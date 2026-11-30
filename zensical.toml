@@ -87,6 +87,7 @@ nav = [
       { "transcription-review" = "transcription-review.md" },
       { "Military records" = "military.md" },
       { "Finding church and civil registers" = "finding-registers.md" },
+      { "Research method for Spanish registers" = "spain-research-method.md" },
       { "France: indexed registers" = "france-registers-indexed.md" },
       { "FamilySearch viewer notes" = "familysearch-viewer.md" },
       { "Archive requests" = "archive-requests.md" },
