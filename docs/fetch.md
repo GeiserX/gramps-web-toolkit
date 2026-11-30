@@ -14,6 +14,9 @@ gwt-fetch digibib URL [--pages ...] [--out DIR] [--list]
 gwt-fetch touraine search QUERY [--start N] [--limit N]
 gwt-fetch touraine catalogue "<place>" [--per-page 20|40|80] [--max-pages N]
 gwt-fetch touraine pages ARK [--pages 1-5,9] [--max N] [--out DIR] [--list]
+gwt-fetch murcia pages ID --pages 55-60 [--out DIR] [--list]
+gwt-fetch murcia sheet ID --pages 55-114 --out SHEET.jpg [--top 0.2] [--width 300] [--cols 6] [--threads 1]
+gwt-fetch murcia letter TABLE.csv BOOK LETTER
 gwt-fetch gazeta search (--text WORDS | --title WORDS) [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit N]
 gwt-fetch gazeta fetch BOE-A-YYYY-N [...] [--out DIR]
 gwt-fetch boe search (--text WORDS | --title WORDS) [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit N]
@@ -108,6 +111,16 @@ gwt-fetch touraine pages ARK --pages 40-44 --out /tmp/reg
 - Every table row must be a parsed record, its recognised following context row, or a header containing only header cells. Unrecognised or partly parsed tables, next links on empty tables, repeated pages, transport errors and refusals stop collection with a reason and retain previous rows. A short populated page requests the following page. `--max-pages` is a request ceiling from 1 to 100 (default 100), including the terminal-page candidate; reaching it leaves pagination incomplete. `--per-page` accepts 20, 40 or 80. Blank places and invalid options exit 2 before any request. Requests use the shared host pacing, follow no redirects and retry no refusals.
 - Coverage also requires a nonempty result set whose dates are all exact four-digit ASCII years or ascending inclusive ranges (`1700-1702`, also with an en dash), present cotes, no conflicts, and explicit row `Lieu` metadata establishing one place throughout. Place identity uses Unicode NFC, case folding and collapsed whitespace only; accents, punctuation and spelling differences remain significant. Missing or mixed places, list separators or conjunctions, repeated place labels, line breaks or multiple place links withhold gaps. Query text and titles never establish place scope. Unknown or approximate dates withhold gaps. These checks remain necessary even if a terminal-page contract is established later; they do not prove survival, digitisation, every record type's coverage, or anything outside the returned dated span.
 - Validation is **offline parser proof, not actual archive compatibility**. Existing Touraine table snippets are invented and do not capture a legitimate complete terminal page. Earlier positive tests incorrectly certified synthetic empty tables; that oracle was unsafe because denial and challenge pages can contain the same table. Independent denial-title, non-English human-challenge, reCAPTCHA-widget and unmarked-empty-table cases now all withhold gaps while preserving rows/provenance. No terminal positive control was added without source evidence. Date-union and explicit-place guard unit tests use an assumed completeness input solely to exercise those guards; they do not establish parser completion. No archive was fetched.
+
+## `murcia`: demographic registers of Murcia city archive
+
+`archivo.murcia.es` serves the page images of the Registros demográficos de Murcia (1841 to about 1880) without a session, at `https://archivo.murcia.es/fondos/pdf.raw?query=id:"00<id>"&page=<n>&jpeg=true`. Each book has an index of first names, and the letter you want sits in a different place in each book. Opening every page to find it is slow; a contact sheet is not.
+
+- `murcia pages ID --pages 55-60` downloads those pages, one `manifest.tsv` row each, and skips pages already saved. A page that answers with something other than an image (a login or error page) is a failure and is not saved. At most 200 pages per run.
+- `murcia sheet ID --pages 55-114 --out sheet.jpg` writes one JPEG: the top fifth of every page, scaled to 300 pixels wide, six tiles a row, the page number in red. The letter headers and the point where the index turns into acts are readable on it. Open only the pages of your letter afterwards, two side by side. It needs Pillow. It downloads one page at a time; `--threads` up to 8 is faster and less polite.
+- `murcia letter TABLE.csv RD1031 S` prints where a letter starts from a table you keep, with the columns `libro_RD,id_pdf_raw,letra,pagina_inicio,paginas_indice_letra`. A book or letter that is not in the table exits 1 and tells you to sweep it with `sheet` and add a row. The table is yours: the tool never writes it.
+
+Exit status follows the rest of `gwt-fetch`: 0 when everything asked was done, 1 when a page failed.
 
 ## `coverage`: which views of a register a sweep read
 
