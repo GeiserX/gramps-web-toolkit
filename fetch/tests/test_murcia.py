@@ -1,0 +1,115 @@
+"""gwt-fetch murcia: URLs, page ranges, downloads, contact sheet and letter table. Offline."""
+import argparse
+import io
+
+import pytest
+
+from gwt_fetch import cli, murcia
+from test_fetch import rows
+
+Image = pytest.importorskip("PIL.Image")
+
+
+def jpeg(w=600, h=800, colour="white"):
+    buf = io.BytesIO()
+    Image.new("RGB", (w, h), colour).save(buf, "JPEG")
+    return buf.getvalue()
+
+
+class Resp:
+    def __init__(self, status=200, ctype="image/jpeg", body=b""):
+        self.status_code, self.headers, self.content = status, {"Content-Type": ctype}, body
+
+    @property
+    def ok(self):
+        return self.status_code < 400
+
+
+class Client:
+    def __init__(self, table):
+        self.table, self.seen = table, []
+
+    def get(self, url, **kw):
+        self.seen.append(url)
+        return self.table.get(url, Resp(404, "text/html"))
+
+
+def test_book_id_pads_and_rejects():
+    assert murcia.book_id("1417464") == "0001417464"
+    assert murcia.book_id("0001417464") == "0001417464"
+    for bad in ("RD1031", "12", "abc", "12345678901"):
+        with pytest.raises(SystemExit):
+            murcia.book_id(bad)
+
+
+def test_page_url_is_the_portal_form():
+    assert murcia.page_url("1417464", 96) == (
+        "https://archivo.murcia.es/fondos/pdf.raw?query=id:%220001417464%22&page=96&jpeg=true")
+
+
+def test_pages_ranges_dedupe_and_limits():
+    assert murcia.pages_of("5-7,6,10") == [5, 6, 7, 10]
+    for bad in (None, "", "0-3", "5-2", "x", "1-500"):
+        with pytest.raises(SystemExit):
+            murcia.pages_of(bad)
+
+
+def test_pages_downloads_resumes_and_reports_failures(tmp_path):
+    ok = murcia.page_url("1417464", 1)
+    client = Client({ok: Resp(body=jpeg())})
+    a = argparse.Namespace(id="1417464", pages="1-2", out=str(tmp_path), list=False)
+    assert murcia.run_pages(a, client) == 1            # page 2 is a 404
+    assert (tmp_path / "0001417464_0001.jpg").exists()
+    assert len(rows(tmp_path / "manifest.tsv")) == 1 and rows(tmp_path / "manifest.tsv")[0]["image_url"] == ok
+    client.seen.clear()
+    murcia.run_pages(argparse.Namespace(id="1417464", pages="1", out=str(tmp_path), list=False), client)
+    assert client.seen == []                           # a finished page is not fetched again
+
+
+def test_a_non_image_answer_is_a_failure_not_a_file(tmp_path):
+    url = murcia.page_url("1417464", 1)
+    client = Client({url: Resp(200, "text/html", b"<html>login</html>")})
+    a = argparse.Namespace(id="1417464", pages="1", out=str(tmp_path), list=False)
+    assert murcia.run_pages(a, client) == 1
+    assert not list(tmp_path.glob("*.jpg"))
+
+
+def test_sheet_tiles_the_top_of_each_page():
+    sheet = murcia.make_sheet({1: jpeg(600, 800), 2: jpeg(600, 800), 3: None}, top=0.25, width=300, cols=2)
+    assert sheet.size == (600, 2 * 100)                # 300 wide, top quarter of 600x800 is 600x200 -> 300x100
+    with pytest.raises(ValueError):
+        murcia.make_sheet({1: jpeg()}, top=0)
+
+
+def test_sheet_command_marks_missing_pages(tmp_path):
+    client = Client({murcia.page_url("1417464", 1): Resp(body=jpeg())})
+    out = tmp_path / "s.jpg"
+    a = argparse.Namespace(id="1417464", pages="1-2", out=str(out), top=0.2, width=300, cols=6, threads=1)
+    assert murcia.run_sheet(a, client) == 1 and out.exists()
+
+
+def table(tmp_path):
+    p = tmp_path / "t.csv"
+    p.write_text("libro_RD,id_pdf_raw,letra,pagina_inicio,paginas_indice_letra\n"
+                 "RD1030,0001417464,S,96,96-97\nRD1031,0001417465,S,70,70-71\n", encoding="utf-8")
+    return str(p)
+
+
+def test_letter_lookup(tmp_path, capsys):
+    a = argparse.Namespace(table=table(tmp_path), book="rd1031", letter="s")
+    assert murcia.run_letter(a) == 0
+    assert capsys.readouterr().out.strip() == "RD1031\t0001417465\tS\t70\t70-71"
+    assert murcia.run_letter(argparse.Namespace(table=table(tmp_path), book="RD1031", letter="Z")) == 1
+
+
+def test_letter_table_needs_its_columns(tmp_path):
+    p = tmp_path / "bad.csv"
+    p.write_text("a,b\n1,2\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        murcia.read_table(str(p))
+
+
+def test_cli_wiring(tmp_path):
+    a = cli.parser().parse_args(["murcia", "letter", table(tmp_path), "RD1030", "S"])
+    assert a.cmd == "murcia" and a.action == "letter"
+    assert cli.parser().parse_args(["murcia", "sheet", "1417464", "--pages", "1-3", "--out", "s.jpg"]).threads == 1

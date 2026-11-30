@@ -5,7 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import boe, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, names, notarial, touraine, variants
+from . import boe, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, murcia, names, notarial, touraine, variants
 
 
 def _max_images(text: str) -> int:
@@ -141,6 +141,27 @@ def parser() -> argparse.ArgumentParser:
     tp.add_argument("--out", default=".")
     tp.add_argument("--list", action="store_true", help="print page numbers and uuids, download nothing")
 
+    s = sub.add_parser("murcia", help="page images of the Murcia city archive demographic registers (archivo.murcia.es)")
+    m = s.add_subparsers(dest="action", required=True)
+    mp = m.add_parser("pages", help="download page images of one book")
+    mp.add_argument("id", help="book id, e.g. 0001417464")
+    mp.add_argument("--pages", required=True, help="1-based pages, e.g. 55-60,70")
+    mp.add_argument("--out", default=".")
+    mp.add_argument("--list", action="store_true", help="print page numbers and URLs, download nothing")
+    ms = m.add_parser("sheet", help="contact sheet of the top of each page, to find where a letter starts")
+    ms.add_argument("id", help="book id, e.g. 0001417464")
+    ms.add_argument("--pages", required=True, help="1-based pages, e.g. 55-114")
+    ms.add_argument("--out", required=True, help="the JPEG to write")
+    ms.add_argument("--top", type=float, default=0.2, help="top fraction of each page kept (default 0.2)")
+    ms.add_argument("--width", type=int, default=300, help="tile width in pixels (default 300)")
+    ms.add_argument("--cols", type=int, default=6, help="tiles per row (default 6)")
+    ms.add_argument("--threads", type=int, default=1, choices=range(1, 9),
+                    help="parallel downloads, 1 to 8 (default 1; more is faster and less polite)")
+    ml = m.add_parser("letter", help="where a letter starts in a book, from your own CSV table")
+    ml.add_argument("table", help="CSV with libro_RD,id_pdf_raw,letra,pagina_inicio,paginas_indice_letra")
+    ml.add_argument("book", help="book label as in the table, e.g. RD1031")
+    ml.add_argument("letter", help="first letter of the first name")
+
     s = sub.add_parser(
         "variants", help="offline surname search suggestions",
         description="Offline search suggestions only; never identity or merge evidence. "
@@ -203,7 +224,7 @@ def main(argv=None, bucket=None) -> int:
         return variants.run(args)
     if args.cmd == "names" and not args.source:
         args.source = ["gazeta", "boe"]
-    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator}[args.cmd]
+    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator}[args.cmd]
     if args.cmd == "touraine" and args.action == "catalogue":
         from . import touraine_catalogue
         mod = touraine_catalogue
