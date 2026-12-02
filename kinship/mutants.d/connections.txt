@@ -1,0 +1,6 @@
+gwt_connections.py | if n.bit_length() > seen_anc[h].bit_length(): | if n.bit_length() >= seen_anc[h].bit_length(): | the stale-entry guard must skip only strictly deeper numbers, or every fresh entry is dropped
+gwt_connections.py | gaps[old] -= 1 | gaps[old] -= 2 | a gap moved to a shorter generation must leave its old generation exactly once
+gwt_connections.py | ends.remove((old, P[h]['gramps_id'])) | ends.append((old, P[h]['gramps_id'])) | a moved gap must leave its old generation's end list, not duplicate it
+gwt_connections.py | g = n.bit_length() - 1 | g = n.bit_length() | the root is generation 0: a number's depth is its bit length minus one
+gwt_connections.py | for fa, mo in ps[:1]: | for fa, mo in ps[:0]: | the walk must follow the first recorded parent couple
+gwt_connections.py | ps[0][0] and ps[0][1] | ps[0][0] or ps[0][1] | a person with only one known parent still has a gap
