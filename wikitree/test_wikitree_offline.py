@@ -163,3 +163,13 @@ def test_family_fields_are_requested_on_demand(monkeypatch):
     monkeypatch.setattr(w, "time", FakeClock())
     p = w.get_person("Z-1", fields=w.FIELDS_FAMILY)
     assert p["Father"] == 5 and "Father%2CMother" in sent["body"]
+
+
+def test_live_confirmed_response_shape_20261202(monkeypatch):
+    """Pin of the REAL WikiTree answer confirmed live on 2 Dec 2026 (21:51 WET, after the
+    429 cooldown): getPerson returns [{"person": {...}, "status": 0}] with INTEGER status 0
+    and INTEGER IsLiving 0. If the API ever changes this shape, update the pin deliberately."""
+    person = {"Name": "Lechat-1", "IsLiving": 0}
+    make_net(monkeypatch, FakeClock(), [[{"person": person, "status": 0}]])
+    assert w.get_person("Lechat-1") == person   # integer IsLiving 0 is accepted as not-living
+    assert w._check({"status": 0}) == {"status": 0}  # integer status 0 means success

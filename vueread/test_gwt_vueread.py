@@ -105,5 +105,40 @@ class SolverTests(unittest.TestCase):
         self.assertGreaterEqual(time.time() - t, 0.15)
 
 
+
+
+class NightSessionTests(unittest.TestCase):
+    """From the 2 Dec night session: the acta-reading path end to end, offline, and a pin
+    for sparse vue numbering (a canvas without images is skipped but keeps its number)."""
+
+    def test_manifest_to_registro_end_to_end(self):
+        p = os.path.join(os.path.dirname(__file__), "fixtures", "manifest_nav1_mini.json")
+        vues = ad41.parse_manifest(json.load(open(p, encoding="utf-8")))
+        r = registro.Registro("Naveil", "BMS 1668-1753", ark="vta534d7def52e96")
+        for v in vues:
+            r.add(registro.Acta(date="1737", kind="B", page="R%d" % v.index,
+                                summary="acta leida de la vue %d" % v.index))
+        txt = r.render()
+        self.assertIn("ark vta534d7def52e96", txt)
+        for v in vues:
+            self.assertIn("R%d" % v.index, txt)
+        self.assertIn("(%d actas, 0 con dudas marcadas)" % len(vues), txt)
+
+    def test_sparse_vue_numbering_pin(self):
+        # PIN: a canvas without images is skipped, so indices can have holes; asking for a
+        # hole raises IndexError. The error text may say "range 1-N" even with holes: that
+        # wording nit stays unpinned on purpose so it can be fixed freely.
+        mani = {"sequences": [{"canvases": [
+            {"label": "Image 1", "images": [{"resource": {"@id": "https://x/1"}}], "@id": "c1"},
+            {"label": "Image 2"},  # no images: skipped, index 2 becomes a hole
+            {"label": "Image 3", "images": [{"resource": {"@id": "https://x/3"}}], "@id": "c3"},
+        ]}]}
+        vues = ad41.parse_manifest(mani)
+        self.assertEqual([v.index for v in vues], [1, 3])
+        self.assertEqual(ad41.vue_image_url(vues, 3), "https://x/3")
+        with self.assertRaises(IndexError):
+            ad41.vue_image_url(vues, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
