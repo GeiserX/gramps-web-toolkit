@@ -1,0 +1,87 @@
+import sys, os, json, unittest
+sys.path.insert(0, os.path.dirname(__file__))
+from gwt_vueread import ad41, registro
+
+
+class Ad41Tests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        p = os.path.join(os.path.dirname(__file__), "fixtures", "manifest_nav1_mini.json")
+        cls.mani = json.load(open(p, encoding="utf-8"))
+        cls.vues = ad41.parse_manifest(cls.mani)
+
+    def test_manifest_url(self):
+        self.assertEqual(ad41.manifest_url("vta534d7def52e96"),
+                         "https://www.archives41.fr/ark:/57457/vta534d7def52e96/manifest")
+
+    def test_parse_manifest_counts_and_labels(self):
+        self.assertEqual(len(self.vues), 3)
+        self.assertEqual(self.vues[0].index, 1)
+        self.assertIn("Image 1", self.vues[0].label)
+        self.assertTrue(self.vues[0].image_url.startswith("https://"))
+
+    def test_vue_image_url_one_based(self):
+        self.assertEqual(ad41.vue_image_url(self.vues, 2), self.vues[1].image_url)
+        with self.assertRaises(IndexError):
+            ad41.vue_image_url(self.vues, 99)
+
+    def test_parse_manifest_rejects_v3(self):
+        with self.assertRaises(ValueError):
+            ad41.parse_manifest({"items": []})
+
+    def test_page_halves(self):
+        halves = ad41.page_halves(3699, 2252)
+        self.assertEqual(halves["L"], (0, 0, 1849, 2252))
+        self.assertEqual(halves["R"], (1849, 0, 3699, 2252))
+
+    def test_fit_width(self):
+        self.assertEqual(ad41.fit_width((1849, 0, 3699, 2252), 891), (891, 1084))
+
+
+class RegistroTests(unittest.TestCase):
+    def test_line_marks_doubt_and_keeps_it(self):
+        a = registro.Acta(date="1737-02-08", kind="B", page="R137",
+                          summary="hija de Jean Dandilieu vigneron x Genevieve(?) Cheneu",
+                          persons=[("padrino", "Louis Cheneu", False), ("madrina", "Marie Dandilieu", False)],
+                          doubts=["nombre de la madre"])
+        line = a.line()
+        self.assertIn("1737-02-08 | B | R137", line)
+        self.assertIn("DUDAS: nombre de la madre", line)
+        self.assertTrue(a.has_doubts())
+
+    def test_crossed_out_is_not_data(self):
+        r = registro.Registro("Naveil", "BMS 1668-1753 (4 E 158/1)", "vta534d7def52e96")
+        r.add(registro.Acta(date="1737-01-07", kind="M", page="R136",
+                            summary="Vincent Rouffineau x Michelle Rouilleau"))
+        r.add(registro.Acta(date="1737-01-07", kind="N", page="R136",
+                            summary="nombre reescrito en margen", crossed_out=True))
+        self.assertEqual(len(r.data_records()), 1)
+        self.assertEqual(len(r.actas), 2)  # tachado queda en la traza
+        self.assertEqual(len(r.by_kind("M")), 1)
+
+    def test_render_counts_doubts(self):
+        r = registro.Registro("Naveil", "BMS 1668-1753")
+        r.add(registro.Acta(date="1737", kind="S", page="R138",
+                            summary="Marguerite Aubry femme de Michel Gillard, 32 a",
+                            persons=[("difunta", "Marguerite Aubry", False)]))
+        r.add(registro.Acta(date="1712-10-03", kind="S", page="L133",
+                            summary="Louise La Touche(?) 42 a", doubts=["apellido: La Touche o La Foucher"]))
+        txt = r.render()
+        self.assertIn("2 actas, 1 con dudas marcadas", txt)
+        self.assertIn("La Touche(?)", txt)
+
+    def test_locator_kwargs_compatible(self):
+        a = registro.Acta(date="1737-02-08", kind="B", page="R137", summary="x", doubts=["madre"])
+        kw = a.locator_kwargs("Naveil", "BMS 1668-1753", vue=137)
+        self.assertEqual(kw["image"], 137)
+        self.assertEqual(kw["year"], 1737)
+        self.assertEqual(kw["reading"], "one_image_reading")
+        self.assertEqual(kw["doubts"], ["madre"])
+
+    def test_bad_kind_raises(self):
+        with self.assertRaises(ValueError):
+            registro.Acta(date="1737", kind="X", page="R1", summary="x")
+
+
+if __name__ == "__main__":
+    unittest.main()

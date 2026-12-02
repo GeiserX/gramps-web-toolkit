@@ -1,0 +1,186 @@
+{
+ "@type": "sc:Manifest",
+ "@id": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/manifest",
+ "label": "Baptêmes, mariages, sépultures.",
+ "metadata": [
+  {
+   "label": "Remarques",
+   "value": "Lacunes : 1669-1693, 1703-1705, 1708-1711, 1713-1736."
+  },
+  {
+   "label": "Commune",
+   "value": "Naveil (Loir-et-Cher, France) - "
+  }
+ ],
+ "sequences": [
+  {
+   "canvases": [
+    {
+     "@id": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/canvas/0/1",
+     "@type": "sc:Canvas",
+     "label": "Image 1 sur 364",
+     "width": 1847,
+     "height": 2243,
+     "rendering": [
+      {
+       "@id": "https://www.archives41.fr/cgi-bin/iipsrv.fcgi?PY=1&FIF=%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0001.jpg&HEI=800&CVT=jpg",
+       "label": "Télécharger le document courant",
+       "format": "image/jpg"
+      },
+      {
+       "@id": "https://www.archives41.fr/archive/download?file=https%3A%2F%2Fwww.archives41.fr%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0001.jpg",
+       "label": "Télécharger le document original",
+       "format": "image/jpg"
+      }
+     ],
+     "ligeoIsprintable": "https://www.archives41.fr/archive/fullSizeImage?file=https%3A%2F%2Fwww.archives41.fr%2Fcgi-bin%2Fiipsrv.fcgi%3FPY%3D1%26CVT%3DJPG%26FIF%3D%252Fdata%252Ffiles%252Fad41.diffusion%252Fimages%252FFRAD041_REGPAROI%252FNAVEIL%252FFRAD041_4_E_158_001%252F%252FFRAD041_4_E_158_001_0001.jpg",
+     "ligeoPermalink": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/img:FRAD041_4_E_158_001_0001",
+     "thumbnail": "https://www.archives41.fr/cgi-bin/iipsrv.fcgi?FIF=%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0001.jpg&PY=1&HEI=80&QLT=80&CVT=JPG&SIZE=0&MTIME=0",
+     "images": [
+      {
+       "@type": "oa:Annotation",
+       "@id": "https://www.archives41.fr/archive/download?file=https%3A%2F%2Fwww.archives41.fr%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0001.jpg",
+       "motivation": "sc:painting",
+       "resource": {
+        "@id": "https://www.archives41.fr/archive/download?file=https%3A%2F%2Fwww.archives41.fr%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0001.jpg",
+        "@type": "dctypes:Image",
+        "service": {
+         "@context": "http://iiif.io/api/image/2/context.json",
+         "@id": "https://www.archives41.fr/iiif/FRAD041_REGPAROI/NAVEIL/FRAD041_4_E_158_001//FRAD041_4_E_158_001_0001.jpg",
+         "profile": "https://iiif.io/api/image/2/level1.json"
+        },
+        "format": "image/jpeg",
+        "width": 1847,
+        "height": 2243
+       },
+       "on": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/canvas/0/1"
+      }
+     ],
+     "ligeoRestrictedAccess": false,
+     "ligeoIsSearchable": false,
+     "ligeoClasseur": {
+      "strImageBase": "FRAD041_4_E_158_001_0001",
+      "strImageDir": "images/FRAD041_REGPAROI/NAVEIL/FRAD041_4_E_158_001",
+      "curTag": "daogrp",
+      "curTagnum": 0,
+      "notice_id": "95881",
+      "ark": "/ark:/57457/vta534d7def52e96",
+      "unitid": "4 E 158/1",
+      "eadid": "FRAD041_IR_4_E"
+     },
+     "ligeoMediaPath": "/data/files/ad41.diffusion/images/FRAD041_REGPAROI/NAVEIL/FRAD041_4_E_158_001//FRAD041_4_E_158_001_0001.jpg"
+    },
+    {
+     "@id": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/canvas/0/2",
+     "@type": "sc:Canvas",
+     "label": "Image 2 sur 364",
+     "width": 1847,
+     "height": 2243,
+     "rendering": [
+      {
+       "@id": "https://www.archives41.fr/cgi-bin/iipsrv.fcgi?PY=1&FIF=%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0002.jpg&HEI=800&CVT=jpg",
+       "label": "Télécharger le document courant",
+       "format": "image/jpg"
+      },
+      {
+       "@id": "https://www.archives41.fr/archive/download?file=https%3A%2F%2Fwww.archives41.fr%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0002.jpg",
+       "label": "Télécharger le document original",
+       "format": "image/jpg"
+      }
+     ],
+     "ligeoIsprintable": "https://www.archives41.fr/archive/fullSizeImage?file=https%3A%2F%2Fwww.archives41.fr%2Fcgi-bin%2Fiipsrv.fcgi%3FPY%3D1%26CVT%3DJPG%26FIF%3D%252Fdata%252Ffiles%252Fad41.diffusion%252Fimages%252FFRAD041_REGPAROI%252FNAVEIL%252FFRAD041_4_E_158_001%252F%252FFRAD041_4_E_158_001_0002.jpg",
+     "ligeoPermalink": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/img:FRAD041_4_E_158_001_0002",
+     "thumbnail": "https://www.archives41.fr/cgi-bin/iipsrv.fcgi?FIF=%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0002.jpg&PY=1&HEI=80&QLT=80&CVT=JPG&SIZE=0&MTIME=0",
+     "images": [
+      {
+       "@type": "oa:Annotation",
+       "@id": "https://www.archives41.fr/archive/download?file=https%3A%2F%2Fwww.archives41.fr%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0002.jpg",
+       "motivation": "sc:painting",
+       "resource": {
+        "@id": "https://www.archives41.fr/archive/download?file=https%3A%2F%2Fwww.archives41.fr%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0002.jpg",
+        "@type": "dctypes:Image",
+        "service": {
+         "@context": "http://iiif.io/api/image/2/context.json",
+         "@id": "https://www.archives41.fr/iiif/FRAD041_REGPAROI/NAVEIL/FRAD041_4_E_158_001//FRAD041_4_E_158_001_0002.jpg",
+         "profile": "https://iiif.io/api/image/2/level1.json"
+        },
+        "format": "image/jpeg",
+        "width": 3348,
+        "height": 2211
+       },
+       "on": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/canvas/0/2"
+      }
+     ],
+     "ligeoRestrictedAccess": false,
+     "ligeoIsSearchable": false,
+     "ligeoClasseur": {
+      "strImageBase": "FRAD041_4_E_158_001_0002",
+      "strImageDir": "images/FRAD041_REGPAROI/NAVEIL/FRAD041_4_E_158_001",
+      "curTag": "daogrp",
+      "curTagnum": 0,
+      "notice_id": "95881",
+      "ark": "/ark:/57457/vta534d7def52e96",
+      "unitid": "4 E 158/1",
+      "eadid": "FRAD041_IR_4_E"
+     },
+     "ligeoMediaPath": "/data/files/ad41.diffusion/images/FRAD041_REGPAROI/NAVEIL/FRAD041_4_E_158_001//FRAD041_4_E_158_001_0002.jpg"
+    },
+    {
+     "@id": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/canvas/0/3",
+     "@type": "sc:Canvas",
+     "label": "Image 3 sur 364",
+     "width": 1847,
+     "height": 2243,
+     "rendering": [
+      {
+       "@id": "https://www.archives41.fr/cgi-bin/iipsrv.fcgi?PY=1&FIF=%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0003.jpg&HEI=800&CVT=jpg",
+       "label": "Télécharger le document courant",
+       "format": "image/jpg"
+      },
+      {
+       "@id": "https://www.archives41.fr/archive/download?file=https%3A%2F%2Fwww.archives41.fr%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0003.jpg",
+       "label": "Télécharger le document original",
+       "format": "image/jpg"
+      }
+     ],
+     "ligeoIsprintable": "https://www.archives41.fr/archive/fullSizeImage?file=https%3A%2F%2Fwww.archives41.fr%2Fcgi-bin%2Fiipsrv.fcgi%3FPY%3D1%26CVT%3DJPG%26FIF%3D%252Fdata%252Ffiles%252Fad41.diffusion%252Fimages%252FFRAD041_REGPAROI%252FNAVEIL%252FFRAD041_4_E_158_001%252F%252FFRAD041_4_E_158_001_0003.jpg",
+     "ligeoPermalink": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/img:FRAD041_4_E_158_001_0003",
+     "thumbnail": "https://www.archives41.fr/cgi-bin/iipsrv.fcgi?FIF=%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0003.jpg&PY=1&HEI=80&QLT=80&CVT=JPG&SIZE=0&MTIME=0",
+     "images": [
+      {
+       "@type": "oa:Annotation",
+       "@id": "https://www.archives41.fr/archive/download?file=https%3A%2F%2Fwww.archives41.fr%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0003.jpg",
+       "motivation": "sc:painting",
+       "resource": {
+        "@id": "https://www.archives41.fr/archive/download?file=https%3A%2F%2Fwww.archives41.fr%2Fdata%2Ffiles%2Fad41.diffusion%2Fimages%2FFRAD041_REGPAROI%2FNAVEIL%2FFRAD041_4_E_158_001%2F%2FFRAD041_4_E_158_001_0003.jpg",
+        "@type": "dctypes:Image",
+        "service": {
+         "@context": "http://iiif.io/api/image/2/context.json",
+         "@id": "https://www.archives41.fr/iiif/FRAD041_REGPAROI/NAVEIL/FRAD041_4_E_158_001//FRAD041_4_E_158_001_0003.jpg",
+         "profile": "https://iiif.io/api/image/2/level1.json"
+        },
+        "format": "image/jpeg",
+        "width": 3348,
+        "height": 2544
+       },
+       "on": "https://www.archives41.fr/ark:/57457/vta534d7def52e96/canvas/0/3"
+      }
+     ],
+     "ligeoRestrictedAccess": false,
+     "ligeoIsSearchable": false,
+     "ligeoClasseur": {
+      "strImageBase": "FRAD041_4_E_158_001_0003",
+      "strImageDir": "images/FRAD041_REGPAROI/NAVEIL/FRAD041_4_E_158_001",
+      "curTag": "daogrp",
+      "curTagnum": 0,
+      "notice_id": "95881",
+      "ark": "/ark:/57457/vta534d7def52e96",
+      "unitid": "4 E 158/1",
+      "eadid": "FRAD041_IR_4_E"
+     },
+     "ligeoMediaPath": "/data/files/ad41.diffusion/images/FRAD041_REGPAROI/NAVEIL/FRAD041_4_E_158_001//FRAD041_4_E_158_001_0003.jpg"
+    }
+   ]
+  }
+ ]
+}
