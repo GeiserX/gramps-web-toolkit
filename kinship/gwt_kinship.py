@@ -1,0 +1,164 @@
+"""Kinship path, certainty state and row-vs-reading cross-checks.
+
+Pure functions over a plain graph, so they run on an export copy and never
+touch the live tree. Input shapes:
+
+  people:   {id: {"name": str, "birth": year|None, "death": year|None,
+                  "parents": family_id|None}}
+  families: {id: {"father": id|None, "mother": id|None, "children": [id],
+                  "verified": bool}}   # verified = parent link read in an image
+
+Labels: "root", "directo", "colateral", "politico", "sin_conexion".
+"""
+from collections import deque
+
+VERIFIED, READ, HYPOTHESIS = "verificado", "leido_sin_verificar", "hipotesis"
+STATES = (VERIFIED, READ, HYPOTHESIS)
+
+
+def ancestors(people, families, root):
+    """{id: (generation, path, edges_verified)}; path like 'P-M-P' (father/mother)."""
+    out = {root: (0, "", True)}
+    q = deque([root])
+    while q:
+        pid = q.popleft()
+        gen, path, ok = out[pid]
+        fam = families.get(people.get(pid, {}).get("parents"))
+        if not fam:
+            continue
+        for role, letter in (("father", "P"), ("mother", "M")):
+            par = fam.get(role)
+            if par and par not in out:
+                out[par] = (gen + 1, (path + "-" if path else "") + letter,
+                            ok and bool(fam.get("verified")))
+                q.append(par)
+    return out
+
+
+def descendants(people, families, start):
+    seen, q = {start}, deque([start])
+    while q:
+        pid = q.popleft()
+        for fam in families.values():
+            if pid in (fam.get("father"), fam.get("mother")):
+                for c in fam.get("children", []):
+                    if c not in seen:
+                        seen.add(c)
+                        q.append(c)
+    return seen
+
+
+def label_all(people, families, root):
+    """{id: {"label", "generation", "path", "confirmed"}}.
+
+    directo = ancestor of root; colateral = descendant of an ancestor (blood,
+    not an ancestor); politico = spouse of a blood relative; confirmed = every
+    parent link used on the way is verified."""
+    anc = ancestors(people, families, root)
+    res = {}
+    for pid, (gen, path, ok) in anc.items():
+        res[pid] = {"label": "root" if pid == root else "directo",
+                    "generation": gen, "path": path, "confirmed": ok}
+    # colaterals: descend from every ancestor; confirmed if the descent edges
+    # are verified and the ancestor chain is.
+    for aid, (gen, path, ok) in anc.items():
+        seen = {aid}
+        q = deque([(aid, ok)])
+        while q:
+            pid, cok = q.popleft()
+            for fam in families.values():
+                if pid in (fam.get("father"), fam.get("mother")):
+                    fok = cok and bool(fam.get("verified"))
+                    for c in fam.get("children", []):
+                        if c in seen:
+                            continue
+                        seen.add(c)
+                        q.append((c, fok))
+                        if c not in res or (not res[c]["confirmed"] and fok and res[c]["label"] == "colateral"):
+                            res[c] = {"label": "colateral", "generation": None,
+                                      "path": "via " + aid, "confirmed": fok}
+    blood = set(res)
+    for fam in families.values():
+        a, b = fam.get("father"), fam.get("mother")
+        for x, y in ((a, b), (b, a)):
+            if x in blood and y and y not in res:
+                res[y] = {"label": "politico", "generation": None,
+                          "path": "conyuge de " + x, "confirmed": res[x]["confirmed"] and bool(fam.get("verified"))}
+    for pid in people:
+        res.setdefault(pid, {"label": "sin_conexion", "generation": None,
+                             "path": "", "confirmed": False})
+    return res
+
+
+def marco_lists(labels, data_rows):
+    """Two lists for Marco: only confirmed links AND only data rows 'verificado'.
+    data_rows: [{"id","field","value","state"}]. Returns (directos, colaterales)."""
+    ok_rows = {}
+    for r in data_rows:
+        if r.get("state") == VERIFIED:
+            ok_rows.setdefault(r["id"], []).append(r)
+    dirs, cols = [], []
+    for pid, info in labels.items():
+        if not info["confirmed"] or pid not in ok_rows:
+            continue
+        item = {"id": pid, "path": info["path"], "generation": info["generation"],
+                "datos": [(r["field"], r["value"]) for r in ok_rows[pid]]}
+        if info["label"] == "directo":
+            dirs.append(item)
+        elif info["label"] == "colateral":
+            cols.append(item)
+    dirs.sort(key=lambda i: (i["generation"], i["id"]))
+    return dirs, sorted(cols, key=lambda i: i["id"])
+
+
+def crosscheck(people, families, rows):
+    """Flag problems before loading. rows are dicts, any of:
+      {"kind":"marriage","cert_year","event_year","id"}      cert before wedding
+      {"kind":"baptism","id","birth_year","bapt_year"}
+      {"kind":"person","id","birth","death"}
+      {"kind":"grandparents","id","side":"paterno"|"materno","names":[a,b]}
+      {"kind":"merge","a","b"}
+    Returns [{"id","rule","msg"}]."""
+    out = []
+
+    def add(i, rule, msg):
+        out.append({"id": i, "rule": rule, "msg": msg})
+
+    for r in rows:
+        k, i = r.get("kind"), r.get("id")
+        if k == "marriage":
+            if r.get("cert_year") and r.get("event_year") and r["cert_year"] < r["event_year"]:
+                add(i, "cert_antes_de_boda", f"certificado {r['cert_year']} anterior a la boda {r['event_year']}")
+        elif k == "baptism":
+            b, bp = r.get("birth_year"), r.get("bapt_year")
+            if b and bp and (bp < b or bp - b > 1):
+                add(i, "bautismo_vs_nacimiento", f"nacimiento {b}, bautismo {bp}")
+        elif k == "person":
+            b, d = r.get("birth"), r.get("death")
+            if b and d and (d < b or d - b > 110):
+                add(i, "edad_imposible", f"{b}-{d}")
+        elif k == "grandparents":
+            side = r.get("side")
+            p = people.get(i, {})
+            fam = families.get(p.get("parents")) or {}
+            par = fam.get("father" if side == "paterno" else "mother")
+            gp_fam = families.get((people.get(par) or {}).get("parents")) if par else None
+            if gp_fam:
+                have = {people.get(gp_fam.get(x), {}).get("name") for x in ("father", "mother")} - {None}
+                if have and not have & set(r.get("names", [])):
+                    add(i, "abuelos_cruzados", f"abuelos {side}s en el acta {r.get('names')} no coinciden con el arbol {sorted(have)}")
+    # structural rules on the whole tree
+    for fid, fam in families.items():
+        for c in fam.get("children", []):
+            cb = people.get(c, {}).get("birth")
+            for role, lo, hi in (("father", 13, 80), ("mother", 12, 55)):
+                pb = (people.get(fam.get(role)) or {}).get("birth")
+                if cb and pb and not (lo <= cb - pb <= hi):
+                    add(c, "edad_padres", f"{role} {fam.get(role)} tenia {cb - pb} anos al nacer")
+    for r in rows:
+        if r.get("kind") == "merge":
+            a, b = people.get(r["a"], {}), people.get(r["b"], {})
+            fa, fb = families.get(a.get("parents")), families.get(b.get("parents"))
+            if fa and fb and fa is not fb and (fa.get("father"), fa.get("mother")) != (fb.get("father"), fb.get("mother")):
+                add(r["a"], "fusion_padres_distintos", f"{r['a']} y {r['b']} tienen padres distintos: no fusionar sin prueba")
+    return out

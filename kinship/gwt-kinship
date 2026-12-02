@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""gwt-kinship GRAPH.json ROOT_ID [--rows ROWS.json] [--checks CHECKS.json]
+GRAPH.json = {"people": {...}, "families": {...}} (see gwt_kinship.py). Read-only."""
+import json, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gwt_kinship as k
+
+def main(a):
+    g = json.load(open(a[0])); root = a[1]
+    lab = k.label_all(g["people"], g["families"], root)
+    opt = lambda f: json.load(open(a[a.index(f) + 1])) if f in a else []
+    out = {"labels": lab}
+    rows = opt("--rows")
+    if rows:
+        d, c = k.marco_lists(lab, rows); out["directos_confirmados"] = d; out["colaterales_confirmados"] = c
+    chk = opt("--checks")
+    if chk:
+        out["alertas"] = k.crosscheck(g["people"], g["families"], chk)
+    print(json.dumps(out, ensure_ascii=False, indent=1))
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
