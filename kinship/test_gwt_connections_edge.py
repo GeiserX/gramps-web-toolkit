@@ -113,3 +113,21 @@ def test_first_parent_pair_wins_pin():
     assert r["ancestor_gaps_by_generation"] == {1: 2}
     assert sorted(r["nearest_gaps"]) == [(1, "P2"), (1, "P3")]
     assert r["linked"] == 6  # the second pair still counts as connected
+
+
+def test_implex_unequal_depth_records_deeper_generation_pin():
+    # PIN (limitation documented in the 2 Dec review): when the same ancestor is reached at
+    # two depths, the walk only re-pushes on a strictly shorter number but never re-processes,
+    # so the gap stays at the DEEPER generation. Here G is grandfather via F (gen 2) and
+    # great-grandfather via M1 (gen 3); the deeper path is walked first and G's missing
+    # parents are recorded at generation 3. If the walk learns to re-process on a shorter
+    # find, update this pin deliberately: the honest count would be {2: 4}.
+    d = dict(ppl=[person(h, g) for h, g in [("r", "P1"), ("f", "P2"), ("m", "P3"),
+                                            ("g", "P4"), ("h", "P5"), ("m1", "P6"), ("m2", "P7")]],
+             fam=[fam("F0", fa="f", mo="m", children=["r"]),
+                  fam("F1", fa="g", mo="h", children=["f"]),
+                  fam("F2", fa="m1", mo="m2", children=["m"]),
+                  fam("F3", fa="g", children=["m1"])])
+    r = check(d, "P1")
+    assert r["ancestor_gaps_by_generation"] == {2: 3, 3: 1}
+    assert sorted(r["nearest_gaps"]) == [(2, "P5"), (2, "P6"), (2, "P7"), (3, "P4")]
