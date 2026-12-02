@@ -2,10 +2,9 @@
 robustness, and pins for the semantics under review (nits from the #183
 independent review, 2 Dec 2026).
 
-Formerly two xfail tests (nits 1 and 3 of the #183 review); now regular tests. The
-genealogy agent is fixing in #183 before merge. They turn green when the fix
-lands. Two others PIN current semantics on purpose; if the fix changes them,
-update the pin deliberately, never silently.
+Nits 1 and 3 of the #183 review are regular tests now. The endogamy test PINs the
+current semantics (shortest path only) on purpose; if that changes, update the pin
+deliberately, never silently.
 """
 import json
 import subprocess
@@ -153,7 +152,7 @@ def test_PIN_endogamy_shortest_path_only():
     assert lab["G"]["label"] == "directo" and not lab["G"]["confirmed"]
 
 
-# --- desired behaviour, xfail until the #183 nit fixes land ------------------
+# --- review nits fixed in #183 ------------------------------------------------
 
 def test_grandparent_names_accent_and_case_insensitive():
     p = {"M": {"name": "Marco", "birth": 1990, "parents": "F1"},

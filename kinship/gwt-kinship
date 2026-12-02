@@ -17,6 +17,8 @@ def main(a):
         g = {"people": p, "families": f}
     else:
         g = json.load(open(a[0]))
+    if root not in g["people"]:
+        sys.exit("ROOT_ID %r no esta en el grafo" % root)
     lab = k.label_all(g["people"], g["families"], root)
     opt = lambda f: json.load(open(a[a.index(f) + 1])) if f in a else []
     out = {"labels": lab}
