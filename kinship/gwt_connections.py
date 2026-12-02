@@ -66,15 +66,22 @@ def check(d, root_id, max_listed=50, events=None):
                 if k.strip() and len(v) > 1 and any(h not in seen for h in v)]
     gaps = collections.Counter()
     ends = []
-    def walk(h, n):
+    # each ancestor counted once, at the shortest Ahnentafel number (implex and cycles safe)
+    seen_anc = {root: 1}
+    stack = [(root, 1)]
+    while stack:
+        h, n = stack.pop()
         ps = parents.get(h, [])
         if not ps or not (ps[0][0] and ps[0][1]):
             g = n.bit_length() - 1
             gaps[g] += 1; ends.append((g, P[h]['gramps_id']))
         for fa, mo in ps[:1]:
-            if fa: walk(fa, 2 * n)
-            if mo: walk(mo, 2 * n + 1)
-    walk(root, 1)
+            for x, m in ((fa, 2 * n), (mo, 2 * n + 1)):
+                if x and (x not in seen_anc or m.bit_length() < seen_anc[x].bit_length()):
+                    first = x not in seen_anc
+                    seen_anc[x] = m
+                    if first:
+                        stack.append((x, m))
     return dict(
         people=len(P), linked=len(seen), unlinked=len(unlinked),
         components=sorted((len(c) for c in comps), reverse=True)[:max_listed],

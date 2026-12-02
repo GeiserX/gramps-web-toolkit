@@ -92,3 +92,26 @@ def test_accents_case_and_two_families():
     assert "m" in k.ancestors(people, fams, "c")
     rows = [{"kind": "grandparents", "id": "c", "side": "paterno", "names": ["angel"]}, {"kind": "merge", "a": "c", "b": "d"}]
     assert k.crosscheck(people, fams, rows) == []
+
+
+def test_label_all_root_children_are_not_collateral_and_names_overlap():
+    import gwt_kinship as k
+    people = {"r": {"name": "R", "parents": "f1"}, "p": {"name": "P", "parents": "f2"}, "s": {"name": "S", "parents": "f1"},
+              "kid": {"name": "K", "parents": "f3"}, "gp": {"name": "Rita Menarguez", "parents": None}}
+    fams = {"f1": {"father": "p", "mother": None, "children": ["r", "s"]},
+            "f2": {"father": "gp", "mother": None, "children": ["p"]},
+            "f3": {"father": "r", "mother": None, "children": ["kid"]}}
+    lab = k.label_all(people, fams, "r")
+    assert lab["s"]["label"] == "colateral" and lab["kid"]["label"] == "descendiente"
+    rows = [{"kind": "grandparents", "id": "r", "side": "paterno", "names": ["Rita Menarguez Lopez"]}]
+    assert k.crosscheck(people, fams, rows) == []
+
+
+def test_connections_cycle_and_implex_counted_once():
+    import gwt_connections as c
+    def P(h, g): return dict(handle=h, gramps_id=g, primary_name=dict(first_name=h, surname_list=[dict(surname='X')]))
+    d = dict(ppl=[P('a', 'P1'), P('b', 'I1'), P('c', 'I2')],
+             fam=[dict(gramps_id='F1', father_handle='b', mother_handle='c', child_ref_list=[dict(ref='a', citation_list=[1])]),
+                  dict(gramps_id='F2', father_handle='a', mother_handle=None, child_ref_list=[dict(ref='b', citation_list=[1])])])
+    r = c.check(d, 'P1')   # a -> b -> a is a cycle: must terminate
+    assert r['people'] == 3

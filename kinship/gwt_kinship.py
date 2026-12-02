@@ -28,6 +28,12 @@ def _norm(s):
     return " ".join(s.split())
 
 
+def _same_name(a, b):
+    """Token overlap: every token of the shorter name is in the longer one."""
+    ta, tb = set(_norm(a).split()), set(_norm(b).split())
+    return bool(ta and tb) and (ta <= tb or tb <= ta)
+
+
 def ancestors(people, families, root):
     """{id: (generation, path, edges_verified)}; path like 'P-M-P' (father/mother)."""
     out = {root: (0, "", True)}
@@ -72,10 +78,14 @@ def label_all(people, families, root):
     # colaterals: descend from every ancestor; confirmed if the descent edges
     # are verified and the ancestor chain is.
     for aid, (gen, path, ok) in anc.items():
+        if gen < 1:      # the root's own descendants are not collaterals
+            continue
         seen = {aid}
         q = deque([(aid, ok)])
         while q:
             pid, cok = q.popleft()
+            if pid == root:      # do not descend through the root: its children are descendants
+                continue
             for fam in families.values():
                 if pid in (fam.get("father"), fam.get("mother")):
                     fok = cok and bool(fam.get("verified"))
@@ -87,6 +97,9 @@ def label_all(people, families, root):
                         if c not in res or (not res[c]["confirmed"] and fok and res[c]["label"] == "colateral"):
                             res[c] = {"label": "colateral", "generation": None,
                                       "path": "via " + aid, "confirmed": fok}
+    for did in descendants(people, families, root) - {root}:
+        res.setdefault(did, {"label": "descendiente", "generation": None,
+                             "path": "descendiente de " + root, "confirmed": False})
     blood = set(res)
     for fam in families.values():
         a, b = fam.get("father"), fam.get("mother")
@@ -158,7 +171,7 @@ def crosscheck(people, families, rows):
             if gp_fam:
                 have = {_norm(people.get(f.get(x), {}).get("name")) for f in gps for x in ("father", "mother")
                         if people.get(f.get(x), {}).get("name")}
-                if have and not have & {_norm(n) for n in r.get("names", [])}:
+                if have and not any(_same_name(a, b) for a in have for b in r.get("names", [])):
                     add(i, "abuelos_cruzados", f"abuelos {side}s en el acta {r.get('names')} no coinciden con el arbol {sorted(have)}")
     # structural rules on the whole tree
     for fid, fam in families.items():
