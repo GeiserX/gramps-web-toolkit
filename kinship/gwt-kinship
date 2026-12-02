@@ -1,12 +1,18 @@
 #!/usr/bin/env python3
-"""gwt-kinship GRAPH.json ROOT_ID [--rows ROWS.json] [--checks CHECKS.json]
+"""gwt-kinship GRAPH.json ROOT_ID [--gramps] [--rows ROWS.json] [--checks CHECKS.json]
 GRAPH.json = {"people": {...}, "families": {...}} (see gwt_kinship.py). Read-only."""
 import json, sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_kinship as k
 
 def main(a):
-    g = json.load(open(a[0])); root = a[1]
+    root = a[1]
+    if "--gramps" in a:   # raw Gramps export {records,families,events,tags}
+        import gwt_kinship_gramps as gg
+        p, f = gg.to_graph(json.load(open(a[0])))
+        g = {"people": p, "families": f}
+    else:
+        g = json.load(open(a[0]))
     lab = k.label_all(g["people"], g["families"], root)
     opt = lambda f: json.load(open(a[a.index(f) + 1])) if f in a else []
     out = {"labels": lab}

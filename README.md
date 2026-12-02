@@ -25,6 +25,8 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-books`: which image of an unindexed register to open next, from the dates already seen (offline, never fetches)
 - `gwt-dates`: converts French Republican dates and old-style months ("7bre") to Gregorian and back, by calculation (offline)
 - `gwt-ledger`: a shared "already searched" ledger, so parallel agents stop repeating each other's negative searches
+- `gwt-novelty`: says whether a finding is already in the tree, conflicts with it, or is new, from a dump
+- `gwt-coverage`: a shared log of the book images already read
 - `gwt-queue`: a durable "what to search next" queue that hands prioritized tasks to lanes, reopens the claims of dead lanes and backs off the tasks that keep failing
 - `gwt-leads`: reads a tree dump offline and lists the gaps (lines that stop, missing vitals, uncited facts), ranked with the root's direct ancestors first, as `gwt-queue` tasks
 - `gwt-fscache`: an on-disk HTTP cache for rate-limited genealogy APIs that never stores a block or an auth header
