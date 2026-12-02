@@ -1,0 +1,3 @@
+      - name: vueread tests
+        working-directory: vueread
+        run: python -m unittest -v test_gwt_vueread
