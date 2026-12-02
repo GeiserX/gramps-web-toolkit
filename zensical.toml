@@ -81,6 +81,7 @@ nav = [
       { "install-doctor" = "install-doctor.md" },
       { "retry-after" = "retry-after.md" },
       { "gwt-books" = "books.md" },
+      { "gwt-film" = "film.md" },
       { "gwt-dates" = "dates.md" },
       { "gwt-acts" = "acts.md" },
       { "act-packet" = "act-packet.md" },
