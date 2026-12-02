@@ -1,0 +1,78 @@
+"""Connection checker over a raw Gramps export {fam, ppl} (read only, stdlib).
+
+Reports, never edits:
+  unlinked   people with no blood or marriage path to ROOT (components, by size)
+  unsourced  parent links (child_ref) with no citation on the link
+  homonyms   unlinked people sharing a normalised name with another person
+  gaps       direct ancestors with a missing parent, by generation
+Counts first, names only on request. No deletion, no write."""
+import collections, unicodedata
+
+
+def _norm(s):
+    s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower()
+    return ' '.join(s.split())
+
+
+def _name(p):
+    n = p.get('primary_name') or {}
+    sl = n.get('surname_list') or []
+    return _norm((n.get('first_name') or '') + ' ' + (sl[0].get('surname', '') if sl else ''))
+
+
+def check(d, root_id, max_listed=50):
+    P = {p['handle']: p for p in d['ppl']}
+    G = {p['gramps_id']: p['handle'] for p in d['ppl']}
+    root = G[root_id]
+    adj = collections.defaultdict(set)
+    parents = collections.defaultdict(list)
+    unsourced = []
+    for f in d['fam']:
+        fa, mo = f.get('father_handle'), f.get('mother_handle')
+        if fa and mo:
+            adj[fa].add(mo); adj[mo].add(fa)
+        for c in f.get('child_ref_list', []):
+            h = c['ref']
+            for x in (fa, mo):
+                if x:
+                    adj[h].add(x); adj[x].add(h)
+            parents[h].append((fa, mo))
+            if not c.get('citation_list'):
+                unsourced.append((f['gramps_id'], P[h]['gramps_id'] if h in P else '?'))
+    seen, stack = {root}, [root]
+    while stack:
+        for y in adj[stack.pop()]:
+            if y not in seen:
+                seen.add(y); stack.append(y)
+    unlinked = [h for h in P if h not in seen]
+    comp, comps = set(), []
+    for h in unlinked:
+        if h in comp: continue
+        c, st = {h}, [h]
+        while st:
+            for y in adj[st.pop()]:
+                if y not in c: c.add(y); st.append(y)
+        comp |= c; comps.append(c)
+    names = collections.defaultdict(list)
+    for h in P:
+        names[_name(P[h])].append(h)
+    homonyms = [(k, [P[h]['gramps_id'] for h in v]) for k, v in names.items()
+                if k.strip() and len(v) > 1 and any(h not in seen for h in v)]
+    gaps = collections.Counter()
+    ends = []
+    def walk(h, n):
+        ps = parents.get(h, [])
+        if not ps or not (ps[0][0] and ps[0][1]):
+            g = n.bit_length() - 1
+            gaps[g] += 1; ends.append((g, P[h]['gramps_id']))
+        for fa, mo in ps[:1]:
+            if fa: walk(fa, 2 * n)
+            if mo: walk(mo, 2 * n + 1)
+    walk(root, 1)
+    return dict(
+        people=len(P), linked=len(seen), unlinked=len(unlinked),
+        components=sorted((len(c) for c in comps), reverse=True)[:max_listed],
+        unsourced_links=len(unsourced), unsourced_sample=unsourced[:max_listed],
+        homonym_groups=len(homonyms), homonym_sample=homonyms[:max_listed],
+        ancestor_gaps_by_generation=dict(sorted(gaps.items())),
+        nearest_gaps=sorted(ends)[:max_listed])
