@@ -131,3 +131,9 @@ def test_arks_reports_missing_images(tmp_path, capsys):
     assert gf.main(['arks', '--film', 'B1', '--map', str(mapfile), '--image', '58']) == 0
     assert gf.main(['arks', '--film', 'B1', '--map', str(mapfile), '--image', '58', '99']) == 1
     assert 'not in' in capsys.readouterr().err
+
+
+def test_images_below_one_are_never_suggested():
+    m = anchors((3, 5, 'r'))  # offset -2: folio 2 would sit at image 0
+    found = gf.candidates(m, 2, 'r')
+    assert found and all(img >= 1 for img, _ in found)

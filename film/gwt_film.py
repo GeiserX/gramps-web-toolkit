@@ -52,9 +52,10 @@ def parse_side(text):
 
 def parse_image(text):
     text = (text or '').strip()
-    if not text.isdigit() or int(text) < 1:
+    n = int(text) if text.isdigit() else 0
+    if n < 1:
         raise SystemExit(f'bad image {text!r}: a number, 1 or more')
-    return int(text)
+    return n
 
 
 def clean(text, flag):

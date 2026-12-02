@@ -6,3 +6,4 @@ gwt_film.py | if any(c in text for c in '\t\r\n'): | if False: | a tab or line b
 gwt_film.py | if not text.isdigit() or int(text) < 1: | if not text.isdigit() or int(text) < -999: | a folio or image below 1 is refused
 gwt_film.py | if side not in SIDES: | if False: | only r and v are taken as a side, so a typo cannot anchor the wrong page order
 gwt_film.py | return 1 if missing else 0 | return 0 | arks exits 1 when an image has no reference in the map
+gwt_film.py | if n < 1: | if n < -999: | an image below 1 is refused
