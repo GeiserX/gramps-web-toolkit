@@ -62,3 +62,22 @@ def test_parent_age():
     P2 = {**P, "Pr": {**P["Pr"], "birth": 1965}}   # father T born 1958 -> 7
     out = k.crosscheck(P2, F, [])
     assert any(r["rule"] == "edad_padres" and r["id"] == "Pr" for r in out)
+
+
+def test_gramps_adapter():
+    import gwt_kinship_gramps as g
+    ex = {
+        "records": [
+            {"handle": "h1", "gramps_id": "I1", "primary_name": {"first_name": "Marco", "surname_list": [{"surname": "Tevar"}]},
+             "event_ref_list": [{"ref": "e1"}], "birth_ref_index": 0, "death_ref_index": -1, "parent_family_list": ["f1"]},
+            {"handle": "h2", "gramps_id": "I2", "primary_name": {"first_name": "Jose", "surname_list": [{"surname": "Tevar"}]},
+             "event_ref_list": [], "birth_ref_index": -1, "death_ref_index": -1, "parent_family_list": []}],
+        "families": [{"handle": "f1", "gramps_id": "F1", "father_handle": "h2", "mother_handle": None,
+                      "child_ref_list": [{"ref": "h1"}], "tag_list": ["t1"]}],
+        "events": [{"handle": "e1", "date": {"dateval": [1, 2, 1990, False]}}],
+        "tags": [{"handle": "t1", "name": "verificado"}]}
+    people, fams = g.to_graph(ex)
+    assert people["I1"]["birth"] == 1990 and people["I1"]["parents"] == "F1"
+    assert fams["F1"]["verified"] and fams["F1"]["father"] == "I2"
+    lab = k.label_all(people, fams, "I1")
+    assert lab["I2"]["label"] == "directo" and lab["I2"]["confirmed"]
