@@ -16,6 +16,18 @@ VERIFIED, READ, HYPOTHESIS = "verificado", "leido_sin_verificar", "hipotesis"
 STATES = (VERIFIED, READ, HYPOTHESIS)
 
 
+def _fams(families, ref):
+    """"parents" may be one family id or a list of them (birth and adoptive families)."""
+    refs = ref if isinstance(ref, (list, tuple)) else [ref]
+    return [families[r] for r in refs if r in families]
+
+
+def _norm(s):
+    import unicodedata
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    return " ".join(s.split())
+
+
 def ancestors(people, families, root):
     """{id: (generation, path, edges_verified)}; path like 'P-M-P' (father/mother)."""
     out = {root: (0, "", True)}
@@ -23,15 +35,13 @@ def ancestors(people, families, root):
     while q:
         pid = q.popleft()
         gen, path, ok = out[pid]
-        fam = families.get(people.get(pid, {}).get("parents"))
-        if not fam:
-            continue
-        for role, letter in (("father", "P"), ("mother", "M")):
-            par = fam.get(role)
-            if par and par not in out:
-                out[par] = (gen + 1, (path + "-" if path else "") + letter,
-                            ok and bool(fam.get("verified")))
-                q.append(par)
+        for fam in _fams(families, people.get(pid, {}).get("parents")):
+            for role, letter in (("father", "P"), ("mother", "M")):
+                par = fam.get(role)
+                if par and par not in out:   # first (shortest) path wins; implex is not listed
+                    out[par] = (gen + 1, (path + "-" if path else "") + letter,
+                                ok and bool(fam.get("verified")))
+                    q.append(par)
     return out
 
 
@@ -140,12 +150,15 @@ def crosscheck(people, families, rows):
         elif k == "grandparents":
             side = r.get("side")
             p = people.get(i, {})
-            fam = families.get(p.get("parents")) or {}
-            par = fam.get("father" if side == "paterno" else "mother")
-            gp_fam = families.get((people.get(par) or {}).get("parents")) if par else None
+            fams = _fams(families, p.get("parents")) or [{}]
+            par = next((f.get("father" if side == "paterno" else "mother") for f in fams
+                        if f.get("father" if side == "paterno" else "mother")), None)
+            gps = _fams(families, (people.get(par) or {}).get("parents")) if par else []
+            gp_fam = gps[0] if gps else None
             if gp_fam:
-                have = {people.get(gp_fam.get(x), {}).get("name") for x in ("father", "mother")} - {None}
-                if have and not have & set(r.get("names", [])):
+                have = {_norm(people.get(f.get(x), {}).get("name")) for f in gps for x in ("father", "mother")
+                        if people.get(f.get(x), {}).get("name")}
+                if have and not have & {_norm(n) for n in r.get("names", [])}:
                     add(i, "abuelos_cruzados", f"abuelos {side}s en el acta {r.get('names')} no coinciden con el arbol {sorted(have)}")
     # structural rules on the whole tree
     for fid, fam in families.items():
@@ -158,7 +171,7 @@ def crosscheck(people, families, rows):
     for r in rows:
         if r.get("kind") == "merge":
             a, b = people.get(r["a"], {}), people.get(r["b"], {})
-            fa, fb = families.get(a.get("parents")), families.get(b.get("parents"))
+            fa, fb = (_fams(families, a.get("parents")) or [None])[0], (_fams(families, b.get("parents")) or [None])[0]
             if fa and fb and fa is not fb and (fa.get("father"), fa.get("mother")) != (fb.get("father"), fb.get("mother")):
                 add(r["a"], "fusion_padres_distintos", f"{r['a']} y {r['b']} tienen padres distintos: no fusionar sin prueba")
     return out

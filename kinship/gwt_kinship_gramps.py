@@ -42,5 +42,5 @@ def to_graph(export, verified_tags=VERIFIED_TAGS):
             "name": (n.get("first_name", "") + " " + sn).strip(),
             "birth": yr(p.get("birth_ref_index")),
             "death": yr(p.get("death_ref_index")),
-            "parents": pf[0] if pf else None}
+            "parents": (pf if len(pf) > 1 else pf[0]) if pf else None}
     return people, families

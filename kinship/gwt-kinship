@@ -6,6 +6,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_kinship as k
 
 def main(a):
+    flags = [f for f in ("--rows", "--checks") if f in a and a.index(f) + 1 >= len(a)]
+    if len(a) < 2 or a[1].startswith("--") or flags:
+        sys.exit("uso: gwt-kinship GRAPH.json ROOT_ID [--gramps] [--rows F] [--checks F]" +
+                 (" (falta el valor de %s)" % flags[0] if flags else ""))
     root = a[1]
     if "--gramps" in a:   # raw Gramps export {records,families,events,tags}
         import gwt_kinship_gramps as gg

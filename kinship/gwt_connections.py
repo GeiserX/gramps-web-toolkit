@@ -20,13 +20,19 @@ def _name(p):
     return _norm((n.get('first_name') or '') + ' ' + (sl[0].get('surname', '') if sl else ''))
 
 
-def check(d, root_id, max_listed=50):
+def check(d, root_id, max_listed=50, events=None):
     P = {p['handle']: p for p in d['ppl']}
     G = {p['gramps_id']: p['handle'] for p in d['ppl']}
     root = G[root_id]
     adj = collections.defaultdict(set)
     parents = collections.defaultdict(list)
     unsourced = []
+    sourced_person = set()
+    if events:   # {'ev': [[handle, type, n_citations]], 'pe': [[person_handle, [event_handles]]]}
+        ec = {e[0]: (e[1], e[2]) for e in events['ev']}
+        for ph, ehs in events['pe']:
+            if any(ec.get(e, ('', 0))[0] in ('Birth', 'Baptism', 'Christening') and ec[e][1] for e in ehs):
+                sourced_person.add(ph)
     for f in d['fam']:
         fa, mo = f.get('father_handle'), f.get('mother_handle')
         if fa and mo:
@@ -37,7 +43,7 @@ def check(d, root_id, max_listed=50):
                 if x:
                     adj[h].add(x); adj[x].add(h)
             parents[h].append((fa, mo))
-            if not c.get('citation_list'):
+            if not c.get('citation_list') and h not in sourced_person:
                 unsourced.append((f['gramps_id'], P[h]['gramps_id'] if h in P else '?'))
     seen, stack = {root}, [root]
     while stack:

@@ -81,3 +81,14 @@ def test_gramps_adapter():
     assert fams["F1"]["verified"] and fams["F1"]["father"] == "I2"
     lab = k.label_all(people, fams, "I1")
     assert lab["I2"]["label"] == "directo" and lab["I2"]["confirmed"]
+
+
+def test_accents_case_and_two_families():
+    import gwt_kinship as k
+    people = {"c": {"name": "C", "parents": ["f1", "f2"]}, "a": {"name": "ÁNGEL", "parents": None},
+              "b": {"name": "Rosa", "parents": None}, "m": {"name": "Mar", "parents": None},
+              "d": {"name": "D", "parents": ["f1", "f2"]}}
+    fams = {"f1": {"father": "a", "mother": "b", "children": ["c"]}, "f2": {"father": None, "mother": "m", "children": ["c"]}}
+    assert "m" in k.ancestors(people, fams, "c")
+    rows = [{"kind": "grandparents", "id": "c", "side": "paterno", "names": ["angel"]}, {"kind": "merge", "a": "c", "b": "d"}]
+    assert k.crosscheck(people, fams, rows) == []
