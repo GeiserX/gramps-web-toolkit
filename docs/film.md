@@ -1,0 +1,56 @@
+# gwt-film: from an index entry to the right film image
+
+A Spanish parish register often has its own index, ordered by first name, that points at a **folio**:
+"baptism of Tomás, f. 160 v". The film is a run of images whose numbers do not match the folios — a cover,
+title pages and two-page spreads shift them, and the shift **drifts** inside a single film (image 57 shows
+f. 59, but image 159 shows f. 160: the offset went from -2 to -1). `gwt-books` finds a date in a book with no
+index; `gwt-film` is for the opposite case: you have the folio from the index and need the image.
+
+It keeps the anchors you have verified and tells you which image to open next, best first, widening the
+window where your anchors show drift. It is offline: it never fetches an image. Open the image in the
+viewer, read the printed folio, and add it as an anchor.
+
+## Commands
+
+```bash
+gwt-film add    --film B --image 57 --folio 59 --side r --note "printed folio top right"
+gwt-film locate --film B --folio 160 --side v --map bautismos-arkmap.tsv
+gwt-film show   --film B
+gwt-film arks   --film B --map bautismos-arkmap.tsv --image 158 159 160
+```
+
+- `add` records that an image shows a folio. `--side` is `r` (recto) or `v` (verso); a two-page spread shows
+  one verso (left) and one recto (right), so one image can carry two anchors. Re-adding the same folio and
+  side with a different image corrects it: the latest row wins.
+- `locate` prints the images to open, best first. Between two anchors it interpolates the offset
+  image-minus-folio; the drift between the anchors widens the window. An image already anchored to another
+  folio is never suggested — its folio is known, and known is not the target. With `--map`, each image gets
+  its reference from the arkmap on the same line.
+- `show` lists the anchors in folio order with their offsets and flags where the offset moves: that is where
+  the film drifts.
+- `arks` prints the map reference of each image and exits 1 if any image is missing from the map.
+
+The log is a TSV: `--log`, else `$GWT_FILM`, else `./films.tsv`.
+
+## Arkmaps
+
+An arkmap is a TSV with a header row, then one row per image: image number, then the site's per-image
+reference (an ark, a manifest id, any string the archive's viewer or API takes). Build it once per film with
+the browser (the filmstrip carries every image's reference) and reuse it for every lookup in that film.
+`gwt-film` never builds archive URLs: hosts and path shapes change between sessions, so the agent owns URL
+construction and this file owns the numbers.
+
+## Worked example
+
+Anchors from one session on a baptism book: image 57 shows f. 59 r; image 159 shows f. 160 r; image 160
+shows f. 160 v and f. 161 r (a spread). The index gives f. 100 r for another entry:
+
+```bash
+$ gwt-film locate --film "Bautismos 1812-1817" --folio 100 --side r
+f.100 r: offset -1.6 interpolated between f.59 r (image 57, offset -2) and f.160 r (image 159, offset -1); drift 1
+open image 98
+open image 97
+open image 99
+```
+
+Open image 98, read its printed folio, add it, and the next `locate` brackets tighter.

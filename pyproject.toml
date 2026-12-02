@@ -40,6 +40,7 @@ gwt-fetch = "gwt_fetch.cli:main"
 gwt-surname-clusters = "gwt_fetch.surname_clusters:main"
 gwt-ledger = "gwt_ledger:main"
 gwt-books = "gwt_books:main"
+gwt-film = "gwt_film:main"
 gwt-dates = "gwt_dates:main"
 gwt-acts = "gwt_acts:main"
 gwt-gate = "gwt_gate:main"
@@ -78,7 +79,7 @@ source = "vcs"
 packages = ["apply/gwt_apply", "check/gwt_check", "fetch/gwt_fetch", "core/gwt_core", "gedcom/gwt_gedcom"]
 # `pip install -e .` puts these folders on sys.path instead of copying files
 dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache", "queue", "leads", "rank",
-                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run"]
+                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "queue/gwt_queue_audit.py" = "gwt_queue_audit.py"
@@ -90,6 +91,7 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "acts/gwt_transcription_review.py" = "gwt_transcription_review.py"
 "ledger/gwt_ledger.py" = "gwt_ledger.py"
 "books/gwt_books.py" = "gwt_books.py"
+"film/gwt_film.py" = "gwt_film.py"
 "dates/gwt_dates.py" = "gwt_dates.py"
 "acts/gwt_acts.py" = "gwt_acts.py"
 "ledger/sources.tsv" = "gwt_ledger_sources.tsv"

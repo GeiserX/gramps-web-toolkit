@@ -1,0 +1,8 @@
+gwt_film.py | if n == number and s == side: | if False: | an anchor recorded showing the exact folio and side is returned as the answer, never interpolated past
+gwt_film.py | if image < 1 or image in anchored: | if image < -999 or image in anchored: | an image already anchored to another folio is never suggested: its folio is known
+gwt_film.py | radius = max(1, abs(d_hi - d_lo)) | radius = abs(d_hi - d_lo) | a stable offset still opens the window by one, because drift between anchors is unverified
+gwt_film.py | latest[(number, r['side'])] = image | latest.setdefault((number, r['side']), image) | correcting a folio's anchor keeps the latest image
+gwt_film.py | if any(c in text for c in '\t\r\n'): | if False: | a tab or line break in a film label or note is refused, so the log stays one row per line
+gwt_film.py | if not text.isdigit() or int(text) < 1: | if not text.isdigit() or int(text) < -999: | a folio or image below 1 is refused
+gwt_film.py | if side not in SIDES: | if False: | only r and v are taken as a side, so a typo cannot anchor the wrong page order
+gwt_film.py | return 1 if missing else 0 | return 0 | arks exits 1 when an image has no reference in the map
