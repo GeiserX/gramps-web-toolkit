@@ -104,7 +104,7 @@ def test_get_person_drops_living_and_unknown(monkeypatch):
         [{"person": {"Name": "Vivo-1", "IsLiving": "1"}}],
         [{"person": {"Name": "Vivo-2", "IsLiving": 1}}],
         [{"person": {"Name": "Vivo-3"}}],          # missing IsLiving counts as living
-        [{"status": "nothing found"}],               # no person key at all
+        [{"person": None}],                          # no person at all
     ])
     for key in ("Vivo-1", "Vivo-2", "Vivo-3", "Vivo-4"):
         assert w.get_person(key) is None
@@ -142,3 +142,24 @@ def test_other_http_errors_raise_without_backoff(monkeypatch):
     with pytest.raises(urllib.error.HTTPError):
         w.search_person(last="Zorvalo")
     assert clock.sleeps == []  # only the 2 s spacing could sleep, and no request preceded this one
+
+
+def test_error_status_raises_instead_of_looking_like_no_results(monkeypatch):
+    make_net(monkeypatch, FakeClock(), [[{"status": "Illegal key"}], [{"status": "Rate limited", "matches": []}]])
+    with pytest.raises(w.WikiTreeError, match="Illegal key"):
+        w.get_person("Zorvalo-1")
+    with pytest.raises(w.WikiTreeError):
+        w.search_person(last="Zorvalo")
+
+
+def test_family_fields_are_requested_on_demand(monkeypatch):
+    sent = {}
+
+    def capture(req, timeout=None):
+        sent["body"] = req.data.decode()
+        return make_response([{"person": {"Name": "Z-1", "IsLiving": "0", "Father": 5, "Mother": 6}}])
+
+    monkeypatch.setattr(w.urllib.request, "urlopen", capture)
+    monkeypatch.setattr(w, "time", FakeClock())
+    p = w.get_person("Z-1", fields=w.FIELDS_FAMILY)
+    assert p["Father"] == 5 and "Father%2CMother" in sent["body"]
