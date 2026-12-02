@@ -1,6 +1,7 @@
 import sys, os, json, unittest
 sys.path.insert(0, os.path.dirname(__file__))
-from gwt_vueread import ad41, registro
+from gwt_vueread import ad41, registro, fetch_ad41
+import hashlib
 
 
 class Ad41Tests(unittest.TestCase):
@@ -81,6 +82,27 @@ class RegistroTests(unittest.TestCase):
     def test_bad_kind_raises(self):
         with self.assertRaises(ValueError):
             registro.Acta(date="1737", kind="X", page="R1", summary="x")
+
+
+class SolverTests(unittest.TestCase):
+    def test_solve_pow_difficulty_1(self):
+        nonce, h = fetch_ad41.solve_pow("abc", 1)
+        self.assertTrue(h.startswith("0"))
+        self.assertEqual(h, hashlib.sha256(("abc" + str(nonce)).encode()).hexdigest())
+
+    def test_solve_pow_is_capped(self):
+        with self.assertRaises(fetch_ad41.ChallengeTooHard):
+            fetch_ad41.solve_pow("abc", 64, max_nonce=1000)
+
+    def test_user_agent_is_honest_with_contact(self):
+        self.assertIn("contact:", fetch_ad41.UA)
+        self.assertNotIn("Chrome", fetch_ad41.UA)
+
+    def test_pause_between_requests(self):
+        s = fetch_ad41.Session(cookies_path="/tmp/gwt_ad41_test_cookies.txt", min_pause=0.2)
+        import time
+        s._wait(); t = time.time(); s._wait()
+        self.assertGreaterEqual(time.time() - t, 0.15)
 
 
 if __name__ == "__main__":
