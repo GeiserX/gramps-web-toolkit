@@ -1,0 +1,117 @@
+import gwt_kinship as k
+
+P = {
+ "M": {"name": "Marco", "birth": 1990, "parents": "F1"},
+ "F": {"name": "Padre", "birth": 1960, "parents": "F2"},
+ "Mo": {"name": "Madre", "birth": 1962, "parents": None},
+ "GP": {"name": "Abuelo", "birth": 1930, "parents": None},
+ "GM": {"name": "Abuela", "birth": 1932, "parents": None},
+ "T": {"name": "Tio", "birth": 1958, "parents": "F2"},
+ "Pr": {"name": "Primo", "birth": 1985, "parents": "F3"},
+ "Es": {"name": "EsposaTio", "birth": 1960, "parents": None},
+ "X": {"name": "Ajeno", "birth": 1900, "parents": None},
+}
+F = {
+ "F1": {"father": "F", "mother": "Mo", "children": ["M"], "verified": True},
+ "F2": {"father": "GP", "mother": "GM", "children": ["F", "T"], "verified": True},
+ "F3": {"father": "T", "mother": "Es", "children": ["Pr"], "verified": False},
+}
+
+def test_labels():
+    l = k.label_all(P, F, "M")
+    assert l["M"]["label"] == "root"
+    assert l["GP"]["label"] == "directo" and l["GP"]["path"] == "P-P"
+    assert l["GM"]["path"] == "P-M" and l["GM"]["generation"] == 2
+    assert l["T"]["label"] == "colateral" and l["T"]["confirmed"]
+    assert l["Pr"]["label"] == "colateral" and not l["Pr"]["confirmed"]
+    assert l["Es"]["label"] == "politico"
+    assert l["X"]["label"] == "sin_conexion"
+
+def test_unverified_link_breaks_confirmation():
+    F2 = {**F, "F2": {**F["F2"], "verified": False}}
+    l = k.label_all(P, F2, "M")
+    assert l["F"]["confirmed"] and not l["GP"]["confirmed"]
+
+def test_marco_lists_only_verified():
+    l = k.label_all(P, F, "M")
+    rows = [{"id": "GP", "field": "birth", "value": 1930, "state": "verificado"},
+            {"id": "GM", "field": "birth", "value": 1932, "state": "hipotesis"},
+            {"id": "T", "field": "birth", "value": 1958, "state": "verificado"},
+            {"id": "Pr", "field": "birth", "value": 1985, "state": "verificado"}]
+    d, c = k.marco_lists(l, rows)
+    assert [i["id"] for i in d] == ["GP"]
+    assert [i["id"] for i in c] == ["T"]   # Pr link unverified
+
+def test_crosscheck():
+    rows = [
+        {"kind": "marriage", "id": "F", "cert_year": 1950, "event_year": 1955},
+        {"kind": "baptism", "id": "F", "birth_year": 1960, "bapt_year": 1965},
+        {"kind": "person", "id": "X", "birth": 1900, "death": 1890},
+        {"kind": "grandparents", "id": "M", "side": "paterno", "names": ["Otro", "Otra"]},
+        {"kind": "merge", "a": "F", "b": "Pr"},
+    ]
+    rules = {r["rule"] for r in k.crosscheck(P, F, rows)}
+    assert {"cert_antes_de_boda", "bautismo_vs_nacimiento", "edad_imposible",
+            "abuelos_cruzados", "fusion_padres_distintos"} <= rules
+
+def test_ok_grandparents_and_ages():
+    rows = [{"kind": "grandparents", "id": "M", "side": "paterno", "names": ["Abuelo", "Abuela"]}]
+    assert k.crosscheck(P, F, rows) == []
+
+def test_parent_age():
+    P2 = {**P, "Pr": {**P["Pr"], "birth": 1965}}   # father T born 1958 -> 7
+    out = k.crosscheck(P2, F, [])
+    assert any(r["rule"] == "edad_padres" and r["id"] == "Pr" for r in out)
+
+
+def test_gramps_adapter():
+    import gwt_kinship_gramps as g
+    ex = {
+        "records": [
+            {"handle": "h1", "gramps_id": "I1", "primary_name": {"first_name": "Marco", "surname_list": [{"surname": "Tevar"}]},
+             "event_ref_list": [{"ref": "e1"}], "birth_ref_index": 0, "death_ref_index": -1, "parent_family_list": ["f1"]},
+            {"handle": "h2", "gramps_id": "I2", "primary_name": {"first_name": "Jose", "surname_list": [{"surname": "Tevar"}]},
+             "event_ref_list": [], "birth_ref_index": -1, "death_ref_index": -1, "parent_family_list": []}],
+        "families": [{"handle": "f1", "gramps_id": "F1", "father_handle": "h2", "mother_handle": None,
+                      "child_ref_list": [{"ref": "h1"}], "tag_list": ["t1"]}],
+        "events": [{"handle": "e1", "date": {"dateval": [1, 2, 1990, False]}}],
+        "tags": [{"handle": "t1", "name": "verificado"}]}
+    people, fams = g.to_graph(ex)
+    assert people["I1"]["birth"] == 1990 and people["I1"]["parents"] == "F1"
+    assert fams["F1"]["verified"] and fams["F1"]["father"] == "I2"
+    lab = k.label_all(people, fams, "I1")
+    assert lab["I2"]["label"] == "directo" and lab["I2"]["confirmed"]
+
+
+def test_accents_case_and_two_families():
+    import gwt_kinship as k
+    people = {"c": {"name": "C", "parents": ["f1", "f2"]}, "a": {"name": "ÁNGEL", "parents": None},
+              "b": {"name": "Rosa", "parents": None}, "m": {"name": "Mar", "parents": None},
+              "d": {"name": "D", "parents": ["f1", "f2"]}}
+    fams = {"f1": {"father": "a", "mother": "b", "children": ["c"]}, "f2": {"father": None, "mother": "m", "children": ["c"]}}
+    assert "m" in k.ancestors(people, fams, "c")
+    rows = [{"kind": "grandparents", "id": "c", "side": "paterno", "names": ["angel"]}, {"kind": "merge", "a": "c", "b": "d"}]
+    assert k.crosscheck(people, fams, rows) == []
+
+
+def test_label_all_root_children_are_not_collateral_and_names_overlap():
+    import gwt_kinship as k
+    people = {"r": {"name": "R", "parents": "f1"}, "p": {"name": "P", "parents": "f2"}, "s": {"name": "S", "parents": "f1"},
+              "kid": {"name": "K", "parents": "f3"}, "gp": {"name": "Rita Menarguez", "parents": None}}
+    fams = {"f1": {"father": "p", "mother": None, "children": ["r", "s"]},
+            "f2": {"father": "gp", "mother": None, "children": ["p"]},
+            "f3": {"father": "r", "mother": None, "children": ["kid"]}}
+    lab = k.label_all(people, fams, "r")
+    assert lab["s"]["label"] == "colateral" and lab["kid"]["label"] == "descendiente"
+    rows = [{"kind": "grandparents", "id": "r", "side": "paterno", "names": ["Rita Menarguez Lopez"]}]
+    assert k.crosscheck(people, fams, rows) == []
+
+
+def test_connections_cycle_and_implex_counted_once():
+    import gwt_connections as c
+    def P(h, g): return dict(handle=h, gramps_id=g, primary_name=dict(first_name=h, surname_list=[dict(surname='X')]))
+    d = dict(ppl=[P('a', 'P1'), P('b', 'I1'), P('c', 'I2')],
+             fam=[dict(gramps_id='F1', father_handle='b', mother_handle='c', child_ref_list=[dict(ref='a', citation_list=[1])]),
+                  dict(gramps_id='F2', father_handle='a', mother_handle=None, child_ref_list=[dict(ref='b', citation_list=[1])])])
+    r = c.check(d, 'P1')   # a -> b -> a is a cycle: must terminate
+    assert r['people'] == 3
