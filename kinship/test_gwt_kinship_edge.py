@@ -2,7 +2,7 @@
 robustness, and pins for the semantics under review (nits from the #183
 independent review, 2 Dec 2026).
 
-Two tests are xfail: they assert the DESIRED behaviour of two nits that the
+Formerly two xfail tests (nits 1 and 3 of the #183 review); now regular tests. The
 genealogy agent is fixing in #183 before merge. They turn green when the fix
 lands. Two others PIN current semantics on purpose; if the fix changes them,
 update the pin deliberately, never silently.
@@ -113,7 +113,7 @@ def test_adapter_empty_name_and_no_date():
 
 # --- pins of current semantics (update deliberately when the nit is fixed) --
 
-def test_PIN_dual_parentage_first_family_wins():
+def test_dual_parentage_keeps_all_families():
     # Nit 2 (#183 review): the adapter keeps only the FIRST parent family.
     # Here f1 is unverified and f2 verified: confirmation is lost. If the fix
     # keeps both or prefers the verified one, update this pin.
@@ -131,9 +131,9 @@ def test_PIN_dual_parentage_first_family_wins():
              "child_ref_list": [{"ref": "h1"}], "tag_list": ["t1"]}],
           "events": [], "tags": [{"handle": "t1", "name": "verificado"}]}
     people, fams = g.to_graph(ex)
-    assert people["I1"]["parents"] == "F1"          # first family wins today
+    assert people["I1"]["parents"] == ["F1", "F2"]   # all parent families are kept (nit 2 fixed)
     lab = k.label_all(people, fams, "I1")
-    assert lab["I2"]["label"] == "sin_conexion"     # father via dropped family
+    assert lab["I2"]["label"] == "directo"          # father found through the second family
 
 
 def test_PIN_endogamy_shortest_path_only():
@@ -155,8 +155,6 @@ def test_PIN_endogamy_shortest_path_only():
 
 # --- desired behaviour, xfail until the #183 nit fixes land ------------------
 
-@pytest.mark.xfail(reason="nit 1: grandparent names compared verbatim; "
-                          "accents/case must be normalised", strict=False)
 def test_grandparent_names_accent_and_case_insensitive():
     p = {"M": {"name": "Marco", "birth": 1990, "parents": "F1"},
          "F": {"name": "Padre", "birth": 1960, "parents": "F2"},
@@ -169,8 +167,6 @@ def test_grandparent_names_accent_and_case_insensitive():
     assert k.crosscheck(p, f, rows) == []
 
 
-@pytest.mark.xfail(reason="nit 3: CLI flag without value raises IndexError; "
-                          "it should exit with a usage error", strict=False)
 def test_cli_flag_without_value_is_a_clean_error(tmp_path):
     graph = tmp_path / "g.json"
     graph.write_text(json.dumps({"people": {}, "families": {}}))
