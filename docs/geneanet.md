@@ -31,6 +31,8 @@ A masked index (the page's obfuscation flag, or values that are only stars) is r
 | `new` | nobody with that name is in the tree |
 | `masked`, `unread` | nothing was compared |
 
+A person stored under another spelling of the surname is not reported as `new`: when a child of the same parents (one of them is enough, and the page says so) carries the first given name, the verdict is `possible` with that person's id. `DUMP` may also be a `gwt-apply --save-snapshot` file.
+
 The per-spouse verdicts are `gwt-novelty`'s. The report says that a dump holds only what the downloading account can see; a `new` is a statement about the dump.
 
 ## The gap queue

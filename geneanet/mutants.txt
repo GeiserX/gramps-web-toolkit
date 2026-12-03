@@ -11,3 +11,6 @@ gwt_geneanet.py | if f.get('date') and not rec['date']: | if False: | an unreada
 gwt_geneanet.py | rec['kind'] in _EVENTS and f.get('p_sur') | rec['kind'] in _EVENTS or f.get('p_sur') | a record type letter that is not known is not structured
 gwt_geneanet.py | if dy and abs(dy - year) > 1: | if False: | a death year that disagrees with the tree is a conflict
 gwt_geneanet.py | if year and rec['event'] in ('birth', 'baptism'): | if False: | a birth or baptism year goes into the comparison
+gwt_geneanet.py | if res['verdict'] != 'new': | if False: | only a new is relaxed, never a present or a conflict
+gwt_geneanet.py | if not any(hit): | if False: | a family where neither parent matches finds nobody
+gwt_geneanet.py | both = any(n == 2 for _, n in found) | both = True | one matching parent is said to be one
