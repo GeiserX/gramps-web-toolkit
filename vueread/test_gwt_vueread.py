@@ -99,10 +99,22 @@ class SolverTests(unittest.TestCase):
         self.assertNotIn("Chrome", fetch_ad41.UA)
 
     def test_pause_between_requests(self):
-        s = fetch_ad41.Session(cookies_path="/tmp/gwt_ad41_test_cookies.txt", min_pause=0.2)
-        import time
-        s._wait(); t = time.time(); s._wait()
-        self.assertGreaterEqual(time.time() - t, 0.15)
+        import tempfile, time
+        with tempfile.TemporaryDirectory() as d:
+            s = fetch_ad41.Session(cookies_path=os.path.join(d, "cookies.txt"), min_pause=0.2)
+            s._wait(); t = time.time(); s._wait()
+            self.assertGreaterEqual(time.time() - t, 0.15)
+
+    def test_cookies_path_without_a_directory_is_accepted(self):
+        import tempfile
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as d:
+            os.chdir(d)
+            try:
+                s = fetch_ad41.Session(cookies_path="cookies.txt", min_pause=0)
+                self.assertEqual(s.cookies_path, "cookies.txt")
+            finally:
+                os.chdir(cwd)
 
 
 
