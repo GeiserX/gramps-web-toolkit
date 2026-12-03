@@ -214,6 +214,29 @@ Exclusions apply in both structural-only and evidence modes; IDs are stripped th
 
 Missing per-person evidence accumulates all applicable codes rather than stopping early. Match searches must be no later than cutoff and within `--max-search-age-days` (default 7, configurable 0-365). Date-only timestamps mean midnight UTC. These checks use the explicit cutoff, not the computer clock; an old packet still requires fresh validation before publishing.
 
+## daily: one report of a day's work across the shared logs
+
+```sh
+gwt report daily [--date YYYY-MM-DD] [--ledger L.tsv] [--coverage C.tsv] [--clues K.tsv]
+                 [--agent NAME] [--lang es|en] [--json]
+```
+
+Every agent already writes what it does: searches to the [ledger](ledger.md), images read
+to the [coverage log](coverage.md), clues to the [clue register](clues.md). `daily` reads
+the three logs and prints one compact report for a day, so the evening summary is one
+message instead of one per agent. Standard library only; it never touches the tree or
+the network. At least one log is required.
+
+A row belongs to the day when its date column starts with it, so a datetime belongs to its
+day. `--agent` keeps one agent's rows, `--lang` prints Spanish (default) or English, and
+`--json` prints the same data as JSON. Search findings are rows whose result is `hit`,
+`found` or `hallazgo`; reading findings are coverage rows marked `hallazgo`.
+
+Clue alerts: a person reaches three distinct pages (book, ark, image) counted up to the
+report's day, and the clue that crosses the threshold arrived that day; an old alert does
+not fire again. A marriage or child clue on the day is always an alert. Exit `0` with
+activity to report, `1` when the day shows nothing, `2` on bad input.
+
 ## Structured occupations, offline
 
 `gwt report occupations DUMP [--root ID] [--categories FILE] [--include-private-deceased]`

@@ -1,0 +1,8 @@
+gwt_daily.py | if not stamp.startswith(date): | if stamp != date: | a datetime row belongs to its day
+gwt_daily.py | if total - len(got) < ALERT_PAGES <= total: | if total - len(got) < ALERT_PAGES < total: | a person reaching exactly 3 appearances today raises the alert
+gwt_daily.py | for r in rows if r['result'] in POSITIVE] | for r in rows if r['result'] not in POSITIVE] | a search with a hit is listed as a finding, a miss is not
+gwt_daily.py | if fold(r['kind']) in ALERT_KINDS: | if False: | a marriage or child clue today raises an alert
+gwt_daily.py | if agent and (r.get('agent') or r.get('agente') or '').strip().lower() != agent.lower(): | if False: | --agent keeps only that agent's rows
+gwt_daily.py | r['hallazgo_o_vacio'] == 'hallazgo' | r['hallazgo_o_vacio'] != 'hallazgo' | an image with a finding is listed, one read empty is not
+gwt_daily.py | if (r.get('date') or '')[:10] > date: | if (r.get('date') or '')[:10] >= date: | a clue of the day itself counts toward its own alert
+gwt_daily.py | return f'{n} {one}' if n == 1 else f'{n} {many}' | return f'{n} {one}' if n != 1 else f'{n} {many}' | one book reads "1 libro", not "1 libros"

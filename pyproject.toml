@@ -122,6 +122,7 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "report/gwt_occupations.py" = "gwt_occupations.py"
 "report/gwt_pedigree_reports.py" = "gwt_pedigree_reports.py"
 "report/gwt_public_preflight.py" = "gwt_public_preflight.py"
+"report/gwt_daily.py" = "gwt_daily.py"
 "read/gwt_openarch.py" = "gwt_openarch.py"
 "read/gwt_wikitree.py" = "gwt_wikitree.py"
 "read/gwt_archiveorg.py" = "gwt_archiveorg.py"

@@ -1014,6 +1014,15 @@ def build_parser():
         a.add_argument('--include-private-deceased', action='store_true')
         if command == 'evidence-fan':a.add_argument('--evidence', help='reviewed structured evidence manifest JSON')
         a.set_defaults(weak_tag=None)
+    y = sub.add_parser('daily', help='one report of a day across the ledger, coverage and clue logs')
+    y.add_argument('--date', help='YYYY-MM-DD (default: today)')
+    y.add_argument('--ledger', metavar='FILE')
+    y.add_argument('--coverage', metavar='FILE')
+    y.add_argument('--clues', metavar='FILE')
+    y.add_argument('--agent')
+    y.add_argument('--lang', default='es')
+    y.add_argument('--json', action='store_true')
+    y.set_defaults(weak_tag=None)
     v = sub.add_parser('public-preflight', help='offline structural deceased CSV checks; never upload approval')
     v.add_argument('csv')
     v.add_argument('--surname-required', action='store_true')
@@ -1076,6 +1085,13 @@ def main(argv=None):
                 return run(args)
             except (OSError, ValueError) as exc:
                 raise BadInput('invalid occupations input') from exc
+        if args.cmd == 'daily':
+            from importlib import import_module
+            run = import_module('gwt_daily').run
+            try:
+                return run(args)
+            except (OSError, ValueError) as exc:
+                raise BadInput('invalid daily input') from exc
         if args.cmd == 'public-preflight':
             from gwt_public_preflight import run
             try:
