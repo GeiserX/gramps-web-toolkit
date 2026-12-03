@@ -2636,6 +2636,12 @@ class Applier:
             return False
         note = stable_handle(op["key"] + "#merge")
         winner = self._merge_winner(cls, op)
+        if cls == "Family" and note not in (winner.get("note_list") or []) and any(
+                winner.get(f"{r}_handle") in self.c.repointed.values() for r in ("father", "mother")):
+            # the person merges before this op made the two families one pair, and Gramps' family_merger joined them
+            self.actions.append(f"skip: {cls} {op['loser']} was already merged into {self.label(winner)} "
+                                "by an earlier person merge of this list")
+            return True
         if note in (winner.get("note_list") or []):
             self.actions.append(f"skip: {cls} {op['loser']} is already merged into {self.label(winner)}")
             return True
@@ -2786,7 +2792,8 @@ class Applier:
             raise Conflict("winner and loser are the same family")
         body = {}
         for role in ("father", "mother"):
-            w, l_ = winner.get(f"{role}_handle"), loser.get(f"{role}_handle")
+            # a dry run leaves the families as they were: read each parent as this list's person merges leave it
+            w, l_ = (self.c._merged_source(h) for h in (winner.get(f"{role}_handle"), loser.get(f"{role}_handle")))
             if w and l_ and w != l_:
                 raise Conflict(
                     f"Family {self.label(winner)} and {self.label(loser)} have different {role}s; "

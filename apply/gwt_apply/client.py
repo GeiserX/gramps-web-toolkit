@@ -117,7 +117,7 @@ class Client:
         self.snapshot: dict[str, dict[str, dict]] | None = None
         self.offline = False  # a dry run on a snapshot: no server at all
         self.stale: set[tuple[str, str]] = set()
-        self.repointed: dict[str, str] = {}  # loser source -> winner, from this run's source merges (also in a dry run)
+        self.repointed: dict[str, str] = {}  # loser source or person -> winner, from this run's merges (also in a dry run)
         self.reads: set[tuple[str, str]] = set()  # every object the run read, for the snapshot check
         self.listed: set[str] = set()  # every class the run searched as a whole
         self.deleted: set[tuple[str, str]] = set()  # objects a merge removed
@@ -576,7 +576,7 @@ class Client:
         A dry run only marks the loser as gone; the op shows what would move.
         """
         self._touched(None, None)  # a merge rewrites whatever pointed at the loser
-        if cls == "Source":
+        if cls in ("Source", "Person"):  # a later op reads the family or citation as this merge leaves it
             self.repointed[loser] = winner
         path = f"/{NAMESPACE[cls]}/{winner}/merge/{loser}"
         self.deleted.add((cls, loser))

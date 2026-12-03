@@ -4943,3 +4943,62 @@ def test_three_chained_source_merges_follow_the_citation_of_the_first_loser_to_t
     assert "Citation C0004 (f. 4): cites S0004 instead of S0001" in third, third
     if not dry_run:
         assert {c["source_handle"] for c in fake.store["citations"].values()} == {"s4"}
+
+
+def _twin_couples(fake):
+    for h, n in (("dad", "John"), ("dad2", "Johan"), ("mum", "Mary"), ("mum2", "Maria")):
+        fake.add("people", {"handle": h, "primary_name": {"first_name": n, "surname_list": [{"surname": "Example"}]}})
+    fake.add("families", {"handle": "f1", "father_handle": "dad", "mother_handle": "mum"})
+    fake.add("families", {"handle": "f2", "father_handle": "dad2", "mother_handle": "mum2"})
+
+
+TWIN_OPS = [
+    {"op": "merge_person", "key": "m-dad", "ruling": R, "winner": "I0001", "loser": "I0002"},
+    {"op": "merge_person", "key": "m-mum", "ruling": R, "winner": "I0003", "loser": "I0004"},
+    {"op": "merge_family", "key": "m-fam", "ruling": R, "winner": "F0001", "loser": "F0002"},
+]
+
+
+def test_a_dry_run_merges_the_family_after_the_person_merges_that_make_its_parents_equal():
+    fake = MergingFake()
+    _twin_couples(fake)
+    res = run(fake, TWIN_OPS, dry_run=True)
+    assert [r.status for r in res] == ["done", "done", "done"], [r.actions for r in res]
+    assert not fake.writes()
+
+
+def test_a_real_run_merges_the_family_after_the_person_merges_too():
+    fake = MergingFake()
+    _twin_couples(fake)
+    res = run(fake, TWIN_OPS)
+    assert [r.status for r in res] == ["done", "done", "done"], [r.actions for r in res]
+    assert "f2" not in fake.store["families"]
+
+
+class AutoFamilyMergeFake(MergingFake):
+    """Gramps' family_merger: when a person merge leaves two families with the same pair, they become one."""
+
+    def _merge_person_refs(self, win, lose, w, l_):
+        super()._merge_person_refs(win, lose, w, l_)
+        fams = list(self.store["families"].items())
+        for i, (ha, fa) in enumerate(fams):
+            for hb, fb in fams[i + 1:]:
+                if fa.get("father_handle") and (fa.get("father_handle"), fa.get("mother_handle")) == (
+                        fb.get("father_handle"), fb.get("mother_handle")):
+                    self.store["families"].pop(hb, None)
+
+
+def test_a_family_the_server_already_joined_after_the_person_merges_is_skipped_not_a_conflict():
+    fake = AutoFamilyMergeFake()
+    _twin_couples(fake)
+    res = run(fake, TWIN_OPS)
+    assert [r.status for r in res] == ["done", "done", "skip"], [r.actions for r in res]
+    assert "already merged" in res[2].actions[-1]
+
+
+def test_a_missing_loser_family_with_no_person_merge_in_the_run_still_conflicts():
+    fake = MergingFake()
+    _twin_couples(fake)
+    fake.store["families"].pop("f2")
+    res = run(fake, TWIN_OPS[2:])
+    assert res[0].status == "conflict" and "has no note of this merge" in res[0].actions[-1]
