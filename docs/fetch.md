@@ -9,7 +9,7 @@ Python 3.11 or newer with `requests` for downloads. The offline `coverage` and `
 ```
 gwt-fetch iiif URL [--pages 1-5,9] [--labels REGEX] [--native] [--out DIR] [--list]
 gwt-fetch iiif --image-base URL/info.json [--pages 1-20] [--out DIR] [--list]
-gwt-fetch crop IMG [...] (--box x,y,w,h [--from-size WxH] | --grid 2x3 [--overlap 10%] | --half left|right) [--max 1600] [--out DIR]
+gwt-fetch crop IMG [...] (--box x,y,w,h [--from-size WxH] | --grid 2x3 [--overlap 10%] | --half left|right | --frac X,Y,W,H [--of-half left|right]) [--max 1600] [--out DIR]
 gwt-fetch digibib URL [--pages ...] [--out DIR] [--list]
 gwt-fetch touraine search QUERY [--start N] [--limit N]
 gwt-fetch touraine catalogue "<place>" [--per-page 20|40|80] [--max-pages N]
@@ -193,6 +193,7 @@ A register page is often too big to read in one look, and a double page holds tw
 - `--box x,y,w,h` cuts one box, in the image's pixels. With `--from-size WxH` the box was measured on a preview of that size and is scaled to the real image. A box that reaches past the edge is refused.
 - `--grid 2x3` cuts 2 columns by 3 rows. `--overlap 10%` makes each tile reach 10% of its size into its neighbours, so a line on a tile edge is whole in one of them.
 - `--half left|right` cuts the left or right half of a double page.
+- `--frac X,Y,W,H` cuts a box given as fractions of the image (0 to 1), so a reader who sees a doubtful word a third of the way down needs no pixel arithmetic: `--frac 0.1,0.33,0.5,0.1`. With `--of-half left|right` the fractions are measured on that half of a double page, and the manifest row still names the box in the source image's pixels.
 - `--max 1600` shrinks each piece so its longest side is at most 1600 px. Leave it out to keep native pixels.
 
 `--from-size` without `--box`, and `--overlap` without `--grid`, are refused rather than ignored.

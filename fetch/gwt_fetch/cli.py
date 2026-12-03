@@ -96,6 +96,10 @@ def parser() -> argparse.ArgumentParser:
     how.add_argument("--box", help="x,y,w,h in pixels")
     how.add_argument("--grid", help="columns x rows, e.g. 2x3")
     how.add_argument("--half", choices=["left", "right"])
+    how.add_argument("--frac", metavar="X,Y,W,H",
+                     help="a box as fractions of the image (0 to 1), e.g. 0.1,0.4,0.5,0.2; no pixel coordinates to work out")
+    s.add_argument("--of-half", choices=["left", "right"],
+                   help="with --frac, measure the fractions on that half of the image (a two-page spread)")
     s.add_argument("--from-size", metavar="WxH",
                    help="the --box was measured on an image of this size (a preview); scale it to the real image")
     s.add_argument("--overlap", default="0%", help="with --grid, how far each tile reaches into its neighbours, e.g. 10%%")
