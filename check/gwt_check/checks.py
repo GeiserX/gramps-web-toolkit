@@ -1094,7 +1094,7 @@ def _find(parent: dict[str, str], h: str) -> str:
 
 def _family_members(P: dict, f: dict) -> list:
     members = [f.get("father_handle"), f.get("mother_handle")]
-    members += [r.get("ref") for r in f.get("child_ref_list", []) if isinstance(r, dict)]
+    members += [r.get("ref") for r in f.get("child_ref_list") or [] if isinstance(r, dict)]
     return [m for m in members if m in P]
 
 
