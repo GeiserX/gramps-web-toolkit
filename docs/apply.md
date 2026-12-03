@@ -289,6 +289,25 @@ The flag covers only the objects this run creates. An object that already exists
 
 Private objects are also hidden from some of the toolkit's own reading. `gwt-check` reports each new object under its `private` check (leave that out with `--ignore-check private`, [check options](check.md#options-of-check)), and it does not read private citations and notes as evidence for a parent link ([links](check.md#what-the-records-say-about-parent-links-links)) or for an act. `gwt-leads` holds back private people and ignores private events.
 
+## Read a list in one minute (`--explain`)
+
+`gwt-apply changes.jsonl --explain` reads only the change list (no server, no snapshot, nothing written) and prints what applying it would do, in plain words: a one-line count by kind of change, one numbered line per op, and a closing warning when the list deletes or merges something that already exists. Spanish by default, `--lang en` for English.
+
+```
+$ gwt-apply changes.jsonl --explain
+La lista tiene 7 cambios: fusiona 1, borra 1, crea 5
+1. Crea a Ana Example (mujer)
+2. Crea a Luis Sample (hombre)
+3. Crea la familia de Luis Sample y Ana Example con 1 hijo
+4. Añade un evento matrimonio (1872-05-04, P0007) a la familia Luis Sample y Ana Example
+5. Cita la fuente S0011, página "libro 3, folio 12v", en el evento matrimonio 1872-05-04, la familia Luis Sample y Ana Example
+6. Fusiona la persona I0002 en Ana Example (se queda Ana Example) (razón: misma persona en dos lecturas)
+7. Borra la nota N0005
+OJO: toca lo que ya existe: 1 borrado, 1 fusión
+```
+
+Objects the list itself creates (`key:<key>`) are narrated with the name of the op that creates them, so a line reads "Ana Example", not `p-ana`. The list is validated first: a malformed list prints its problems and exits `2`. `--explain` combines with no other mode (`--apply`, `--verify`, `--snapshot`, `--save-overlay`). What it cannot say: whether a person it touches is living, or whether an op would conflict with the tree — that needs the dry run or `--verify` against a snapshot.
+
 ## Prove a list landed
 
 `--verify` answers "is this list in the tree?". It is a dry run: it writes nothing and takes no lock. It exits `0` when every op comes out `skip`, and `1` when any op would write, conflicts or errs. Under each op that would write, it says why:

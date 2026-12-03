@@ -1,0 +1,7 @@
+gwt_apply/explain.py | if isinstance(ref, str) and ref.startswith("key:"): | if False: | a key: ref is narrated with the name of the op that creates it
+gwt_apply/explain.py | return text if len(text) <= SHORT else text[:SHORT] + "..." | return text | a long note text is cut
+gwt_apply/explain.py | if not delicate: | if delicate: | a list that deletes or merges something warns about it
+gwt_apply/explain.py | deletes = len(delicate) - merges | deletes = len(delicate) | deletes and merges are counted apart in the warning
+gwt_apply/explain.py | pos = 0 if lang == "es" else 1 | pos = 1 if lang == "es" else 0 | --lang en narrates in English
+gwt_apply/explain.py | kids = " " + (c.w["one_child"] if n == 1 else c.w["children"].format(n)) if n else "" | kids = " " + (c.w["one_child"] if n == 1 else c.w["children"].format(n)) if n > 1 else "" | a family with one child says so
+gwt_apply/explain.py | probable = " (probable)" if op.get("probable") else "" | probable = "" | a probable child link is marked

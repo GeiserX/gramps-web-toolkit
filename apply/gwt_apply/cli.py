@@ -306,7 +306,7 @@ def _at_least_one(text: str) -> int:
     return n
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard per flag combo of the argument parser
     ap = argparse.ArgumentParser(
         prog="gwt-apply",
         description="Apply a change list to a Gramps Web tree. Dry-run unless --apply.",
@@ -342,6 +342,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--server-backup", action="store_true",
                     help="with --apply: ask the server to store a backup of the tree before the first write, and write "
                     "nothing if it refuses (never restores one)")
+    ap.add_argument("--explain", action="store_true",
+                    help="read only the change list and print, in plain words, what applying it would do "
+                         "(counts by kind of change, one line per op, a warning for deletes and merges); "
+                         "no server, no snapshot, nothing is written")
+    ap.add_argument("--lang", default="es", help="language of --explain: es (default) or en")
     ap.add_argument("--break-lock", action="store_true",
                     help="take the tree's lock even if another apply's lock has not expired (only once you have checked on "
                     "its host that it stopped; a PID alone proves nothing)")
@@ -382,6 +387,13 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(errors), file=sys.stderr)
         print(f"{len(errors)} problem(s); nothing was read or written", file=sys.stderr)
         return 2
+    if args.explain:
+        if args.apply or args.verify or args.snapshot or args.save_overlay:
+            ap.error("--explain reads only the change list: no --apply, --verify, --snapshot or --save-overlay")
+        if args.lang not in ("es", "en"):
+            ap.error("--lang: es or en")
+        from . import explain
+        return explain.run(ops, args.lang)
     snap = old = None
     try:
         snap = snapshot.load(args.snapshot) if args.snapshot else None
