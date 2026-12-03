@@ -210,7 +210,13 @@ class NoEmptyNotes(Rule):
 
 ### quarantine
 
-A person you add who has the name of someone already in the snapshot, and a family you add for a couple that already has one, are the two ways a research list quietly duplicates the tree. `gwt-apply` already makes `allow_namesake` and `allow_new_couple` carry a reason and the objects compared. `quarantine` checks that the claim is true to the tree: the flag is there, and `namesake_of` or `new_couple_of` names someone who really shares the name, or a family the couple really has. Names are compared folded (case, accents, spacing), and people added earlier in the same list count as known.
+A person you add who has the name of someone already in the snapshot, and a family you add for a couple that already has one, are the two ways a research list quietly duplicates the tree. `gwt-apply` already makes `allow_namesake` and `allow_new_couple` carry a reason and the objects compared. `quarantine` checks that the claim is true to the tree: the flag is there, and `namesake_of` or `new_couple_of` names someone who really shares the name, or a family the couple really has. Names are compared folded (case, accents, spacing), and people added earlier in the same list count as known. Two limits: the rule reads the snapshot, so a person a `merge_person` in the same list removes still counts as known, and a new person with that name is flagged until you add `allow_namesake` or link to the winner; and a family with only one spouse (`father` or `mother` missing) is not checked, because the rule compares couples.
+
+Example of a namesake that passes (`namesake_of` lists the Gramps ID or `key:<key>` of every person compared):
+
+```json
+{"op": "add_person", "key": "as-ana-2", "ruling": "R-9", "first_name": "Ana", "surname": "Prieto Gil", "allow_namesake": true, "namesake_reason": "Born 30 years later in another town.", "namesake_of": ["I1"]}
+```
 
 | Code | Meaning |
 |---|---|

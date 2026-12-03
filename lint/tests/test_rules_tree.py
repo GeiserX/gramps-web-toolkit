@@ -450,3 +450,22 @@ def test_keys_prefix_is_checked_when_the_config_names_one(tmp_path):
 def test_keys_with_nothing_to_compare_is_nothing_to_check():
     code, _, res = lint("keys-clean.jsonl", "keys", config=None)
     assert code == 2 and res["status"] == "nothing"
+
+
+def test_quarantine_mutant_skips_a_first_person_with_no_name():
+    from types import SimpleNamespace
+    people = {"h1": {"primary_name": {"first_name": "", "surname_list": [{"surname": ""}]}},
+              "h2": {"primary_name": {"first_name": "Ana", "surname_list": [{"surname": "Prieto Gil"}]}}}
+    m = T.Quarantine().mutate(SimpleNamespace(tree=SimpleNamespace(handles={"Person": people}), ops=[]))
+    assert m.ops[-1]["first_name"] == "Ana" and m.ops[-1]["surname"] == "Prieto Gil"
+    assert T.Quarantine().mutate(SimpleNamespace(tree=SimpleNamespace(handles={"Person": {"h1": people["h1"]}}), ops=[])) is None
+
+
+def test_quarantine_still_flags_a_new_person_with_the_name_of_one_the_list_merges_away(tmp_path):
+    """The rule reads the snapshot: a loser of merge_person in the same list is still 'known'. Say so with allow_namesake or link instead."""
+    f = tmp_path / "merge-then-add.jsonl"
+    f.write_text(json.dumps({"op": "merge_person", "key": "q-m", "ruling": "R-9", "winner": "I2", "loser": "I1"}) + "\n"
+                 + json.dumps({"op": "add_person", "key": "q-again", "ruling": "R-9", "first_name": "Ana",
+                               "surname": "Prieto Gil"}) + "\n")
+    code, codes, _ = lint(str(f), "quarantine")
+    assert code == 1 and codes == {"quarantine-namesake": ["q-again"]}

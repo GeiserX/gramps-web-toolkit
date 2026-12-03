@@ -619,12 +619,14 @@ class Quarantine(Rule):
         return out
 
     def mutate(self, ctx):
-        """Add the first known person again, with no flag."""
-        p = next(iter(ctx.tree.handles["Person"].values()), None)
-        if not p:
+        """Add the first person who has a name again, with no flag."""
+        for p in ctx.tree.handles["Person"].values():
+            n = p.get("primary_name") or {}
+            sur = " ".join(s.get("surname") or "" for s in n.get("surname_list") or [])
+            if fold(f"{n.get('first_name') or ''} {sur}"):
+                break
+        else:
             return None
-        n = p.get("primary_name") or {}
-        sur = " ".join(s.get("surname") or "" for s in n.get("surname_list") or [])
         op = {"op": "add_person", "key": "lint-prove-quarantine", "ruling": "prove",
               "first_name": n.get("first_name") or "", "surname": sur, "_line": len(ctx.ops) + 1}
         return Mutant(ctx.ops + [op], "quarantine-namesake")
