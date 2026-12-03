@@ -32,6 +32,17 @@ def test_four_letter_last_group_ark_is_kept_whole():
     assert o.parse_ark('3:1:AAAA-BBBB-CCCC')['ark'] == '3:1:AAAA-BBBB-CCCC'
 
 
+def test_three_letter_last_group_ark_is_kept_whole():
+    assert o.parse_ark('3:1:AAAA-BBB-CCC')['ark'] == '3:1:AAAA-BBB-CCC'
+    assert o.parse_ark('3:1:AAAA-BBB-CC')['ark'] == '3:1:AAAA-BBB-CC'
+
+
+def test_owc_encoded_twice_comes_out_the_same():
+    url = ('https://www.familysearch.org/en/search/image/index?owc=9ABC-123%253A111111111%252C222222222%252C333333333'
+           '%253Fcc%253D999999')
+    assert o.parse_owc(url)['owc'] == OWC
+
+
 @pytest.mark.parametrize('bad', ['', 'hello', '9ABC:111111', '9ABC-123:12ab', '9ABC-123:111111?cc=x', 'zz-1:111111'])
 def test_malformed_strings_are_refused(bad):
     with pytest.raises(ValueError):

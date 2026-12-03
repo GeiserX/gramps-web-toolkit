@@ -46,11 +46,11 @@ def parse_owc(text):
         cc = parse_qs(tail).get('cc', [outer_cc])[0]
     code, sep, ids = head.partition(':')
     if not sep or not WAYPOINT.match(code):
-        raise ValueError(f'bad waypoint code: four and three or four letters or digits, like 9ABC-123')
+        raise ValueError('bad waypoint code: four and three or four letters or digits, like 9ABC-123')
     if not IDS.match(ids):
-        raise ValueError(f'bad path ids: comma-separated numbers')
+        raise ValueError('bad path ids: comma-separated numbers')
     if cc is not None and not cc.isdigit():
-        raise ValueError(f'bad collection: digits')
+        raise ValueError('bad collection: digits')
     path = ids.split(',')
     canon = f'{code}:{ids}' + (f'?cc={cc}' if cc else '')
     return {'kind': 'owc', 'waypoint': code, 'path': path, 'depth': len(path), 'cc': cc, 'owc': canon}
