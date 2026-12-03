@@ -21,6 +21,7 @@ nav = [
   { Home = "index.md" },
   { "Get started" = [
       { "Getting started" = "getting-started.md" },
+      { "What the toolkit already does" = "what-exists.md" },
       { "The research pipeline" = "pipeline.md" },
       { "The autonomous research loop" = "agent-loop.md" },
     ] },
