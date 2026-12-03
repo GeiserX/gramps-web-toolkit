@@ -1,0 +1,3 @@
+{"op": "add_person", "key": "q-new", "ruling": "R-9", "first_name": "Tomás", "surname": "Prieto Gil"}
+{"op": "add_person", "key": "q-ana-2", "ruling": "R-9", "first_name": "Ana", "surname": "Prieto Gil", "allow_namesake": true, "namesake_reason": "Born 30 years later in another town.", "namesake_of": ["I1"]}
+{"op": "add_family", "key": "q-fam", "ruling": "R-9", "father": "key:q-new", "mother": "I3"}

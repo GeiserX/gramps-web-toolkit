@@ -17,7 +17,7 @@ def _ids(values):
     return [i.strip() for v in values or [] for i in v.split(",") if i.strip()]
 
 
-SECTIONS = ("scope", "protect", "living", "overlap", "weak", "count", "quote", "placement")
+SECTIONS = ("scope", "protect", "living", "overlap", "weak", "count", "quarantine", "quote", "placement")
 NAME_LISTS = {None: ("rules",), "scope": ("roots",), "protect": ("ids", "locales"), "weak": ("tag", "machine_sources"),
               "count": ("words",), "placement": ("church", "civil", "church_types", "locales")}  # settings that name things: a list, or one name as a bare string
 NUMBERS = {"living": ("years", "this_year")}

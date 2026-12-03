@@ -33,7 +33,7 @@ def lint(name, rule, *extra, config=CONFIG):
     return code, codes, res
 
 
-RULES = ["scope", "protect", "living", "overlap", "weak", "count"]
+RULES = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine"]
 
 
 @pytest.mark.parametrize("rule", RULES)
@@ -53,6 +53,8 @@ EXPECTED = {
     "overlap": {"overlap-open": ["n-elena-2"], "overlap-applied": ["u-luis-birth-again"]},
     "weak": {"weak-untagged": ["p-ana-3", "c-machine", "u-c1"], "weak-inert-tag": ["u-luis"]},
     "count": {"count-in-text": ["n-ana", "e-luis"]},
+    "quarantine": {"quarantine-namesake": ["q-ana"], "quarantine-namesake-incomplete": ["q-luis"],
+                   "quarantine-couple": ["q-f1"], "quarantine-couple-incomplete": ["q-f2"]},
 }
 
 

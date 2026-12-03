@@ -46,7 +46,7 @@ exit 2: a rule had nothing to check (1 finding from 3 rules)
 Options on the command line win over `lint.toml`. Folders in `lint.toml` are read relative to the file. A setting that takes a list of names also takes one name as a plain string (`roots = "I0001"`); a setting of the wrong type exits 2. All names and IDs below are invented.
 
 ```toml
-rules = ["scope", "protect", "living", "overlap", "weak", "count"]  # default: all of them
+rules = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine"]  # default: all of them
 
 [scope]
 roots = ["I0001"]                    # --root
@@ -196,3 +196,14 @@ class NoEmptyNotes(Rule):
 ```
 
 `check` returns findings, plus plain strings for notes `-v` prints. Its mutant must fire its code on any list, and a test should show the rule's clean list, a list with each code, and the case where it has nothing to check.
+
+### quarantine
+
+A person you add who has the name of someone already in the snapshot, and a family you add for a couple that already has one, are the two ways a research list quietly duplicates the tree. `gwt-apply` already makes `allow_namesake` and `allow_new_couple` carry a reason and the objects compared. `quarantine` checks that the claim is true to the tree: the flag is there, and `namesake_of` or `new_couple_of` names someone who really shares the name, or a family the couple really has. Names are compared folded (case, accents, spacing), and people added earlier in the same list count as known.
+
+| Code | Meaning |
+|---|---|
+| `quarantine-namesake` | a new person with a known name and no `allow_namesake` |
+| `quarantine-namesake-incomplete` | `allow_namesake`, but `namesake_of` names nobody with that name |
+| `quarantine-couple` | a new family for a couple that already has one, without `allow_new_couple` |
+| `quarantine-couple-incomplete` | `allow_new_couple`, but `new_couple_of` names no family of that couple |

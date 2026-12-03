@@ -7,6 +7,8 @@
              any new text
     overlap  no object another open list touches; no update repeated from an applied list
     weak     an op that makes a weak claim carries the weak tag; a tag on an op that makes nothing is inert
+    quarantine  a new person who shares a name with one already known, and a new couple already in a family,
+             must say so (allow_namesake, allow_new_couple) with the reason and the objects they repeat
     count    no new text that counts what the tree holds («the tree has 40 people named ...»)
 """
 from __future__ import annotations
@@ -564,4 +566,66 @@ class Count(Rule):
         return Mutant(ctx.ops + [op], "count-in-text")
 
 
-RULES = [Scope, Protect, Living, Overlap, Weak, Count]
+def _person_name(p) -> str:
+    n = p.get("primary_name") or {}
+    return fold(" ".join([n.get("first_name") or ""] + [s.get("surname") or "" for s in n.get("surname_list") or []]))
+
+
+def _ids(v) -> list[str]:
+    return [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x]
+
+
+class Quarantine(Rule):
+    name = "quarantine"
+    codes = {"quarantine-namesake": "a new person with the name of one already known, without allow_namesake",
+             "quarantine-namesake-incomplete": "allow_namesake whose namesake_of names nobody with that name",
+             "quarantine-couple": "a new family for a couple that already has one, without allow_new_couple",
+             "quarantine-couple-incomplete": "allow_new_couple whose new_couple_of names no family of that couple"}
+
+    def check(self, ctx):
+        known: dict[str, list[str]] = {}
+        for p in ctx.tree.handles["Person"].values():
+            known.setdefault(_person_name(p), []).append(p.get("gramps_id") or p["handle"])
+        pairs: dict[tuple, list[str]] = {}
+        for f in ctx.tree.handles["Family"].values():
+            if f.get("father_handle") and f.get("mother_handle"):
+                pairs.setdefault((f["father_handle"], f["mother_handle"]), []).append(f.get("gramps_id") or f["handle"])
+        out = []
+        for op in ctx.ops:
+            if op["op"] == "add_person":
+                name = fold(f"{op.get('first_name') or ''} {op.get('surname') or ''}")
+                same = list(known.get(name, [])) if name else []
+                if same and not op.get("allow_namesake"):
+                    out.append(self.finding("quarantine-namesake", op, f"{name!r} is already in the tree as "
+                                            f"{', '.join(same)}", "if it is another person, add allow_namesake, "
+                                            "namesake_of and namesake_reason; if it is the same, link instead"))
+                elif same and not set(_ids(op.get("namesake_of"))) & set(same):
+                    out.append(self.finding("quarantine-namesake-incomplete", op, f"namesake_of names none of {', '.join(same)}, the people who share this name"))
+                if name and op.get("key"):
+                    known.setdefault(name, []).append(f"key:{op['key']}")
+            elif op["op"] == "add_family":
+                f, m = (ctx.view.resolve(op.get(k), "Person") for k in ("father", "mother"))
+                same = pairs.get((f, m), []) if f and m else []
+                if same and not op.get("allow_new_couple"):
+                    out.append(self.finding("quarantine-couple", op, f"this couple already has {', '.join(same)}",
+                                            "link children to it, or add allow_new_couple, new_couple_of and "
+                                            "new_couple_reason"))
+                elif same and not set(_ids(op.get("new_couple_of"))) & set(same):
+                    out.append(self.finding("quarantine-couple-incomplete", op, f"new_couple_of names none of {', '.join(same)}, the families this couple already has"))
+                if f and m:
+                    pairs.setdefault((f, m), []).append(f"key:{op.get('key')}")
+        return out
+
+    def mutate(self, ctx):
+        """Add the first known person again, with no flag."""
+        p = next(iter(ctx.tree.handles["Person"].values()), None)
+        if not p:
+            return None
+        n = p.get("primary_name") or {}
+        sur = " ".join(s.get("surname") or "" for s in n.get("surname_list") or [])
+        op = {"op": "add_person", "key": "lint-prove-quarantine", "ruling": "prove",
+              "first_name": n.get("first_name") or "", "surname": sur, "_line": len(ctx.ops) + 1}
+        return Mutant(ctx.ops + [op], "quarantine-namesake")
+
+
+RULES = [Scope, Protect, Living, Overlap, Weak, Count, Quarantine]
