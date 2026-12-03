@@ -203,6 +203,31 @@ class LeadsTest(unittest.TestCase):
         self.assertIn('\tI2\t', out)
         self.assertNotIn('held back', err)
 
+    def test_held_out_writes_every_id_and_stderr_names_at_most_twenty(self):
+        import io, contextlib, tempfile, os
+        held = {f'I{n}': ('private' if n % 2 else 'living') for n in range(1, 31)}
+        out = os.path.join(tempfile.mkdtemp(), 'held.tsv')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            L.report_held(held, 1925, out)
+        lines = open(out, encoding='utf-8').read().splitlines()
+        self.assertEqual(len(lines), 30)
+        self.assertEqual(lines[0], 'I1\tprivate')
+        self.assertEqual(lines[-1], 'I30\tliving')
+        text = err.getvalue()
+        self.assertIn('held back 30 people', text)
+        self.assertIn('I20', text)
+        self.assertNotIn('I21 ', text)
+        self.assertIn(f'and 10 more (all in {out})', text)
+
+    def test_few_held_stay_inline_and_no_file_is_written_without_the_option(self):
+        import io, contextlib
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            L.report_held({'I2': 'living', 'I3': 'private'}, 1925)
+        self.assertIn('I2 I3', err.getvalue())
+        self.assertNotIn('more', err.getvalue())
+
     def test_a_dated_descendant_keeps_the_undated_direct_line(self):
         T = tree()
         for h in ('fa', 'mo', 'gm'):

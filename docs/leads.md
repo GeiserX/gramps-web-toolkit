@@ -30,6 +30,8 @@ A date counts as present when it has a structured year. A date with only text ("
 
 ## Who is held back
 
+The ids of the people held back go to stderr in one line: all of them up to 20, then the count. `--held-out PATH` writes every id and its reason (`private` or `living`), one per line and tab-separated, so a long list never floods the terminal. Names are never written.
+
 Every output format leaves out:
 
 - anyone marked private in Gramps, and

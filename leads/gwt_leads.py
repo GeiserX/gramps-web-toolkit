@@ -1040,6 +1040,9 @@ def build_parser():
                    help='with no death, burial or cremation, someone whose dates (or a descendant\'s) do not prove a '
                         'birth in YEAR or earlier may be living and is held back from every format '
                         '(default: this year minus 100, %(default)s)')
+    p.add_argument('--held-out', metavar='PATH',
+                   help='write the Gramps id and reason of every person held back to PATH, one per line; stderr then '
+                        'names at most %d of them' % HELD_SHOWN)
     p.add_argument('--include-living', action='store_true',
                    help='do not hold back the possibly living and the private: only for a local, private review')
     p.add_argument('--source', default='', help='queue format: the source of every task, part of its dedupe key')
@@ -1088,13 +1091,26 @@ def load_links(path):
     return links
 
 
-def report_held(held, living_after):
-    """The one stderr line naming (ids only) the people held back, when there are any."""
+HELD_SHOWN = 20  # ids named on stderr; the rest go to --held-out
+
+
+def report_held(held, living_after, out_path=None):
+    """The one stderr line naming (ids only) the people held back, when there are any: all of them up to HELD_SHOWN,
+    then the count and where to find the rest. --held-out PATH writes every id and why, one per line."""
     if held:
         n_private = sum(1 for why in held.values() if why == 'private')
-        ids = ' '.join(sorted(held, key=id_order))
+        ordered = sorted(held, key=id_order)
+        if out_path:
+            with open(out_path, 'w', encoding='utf-8') as fh:
+                fh.writelines(f'{gid}\t{held[gid]}\n' for gid in ordered)
+        shown = ' '.join(ordered[:HELD_SHOWN])
+        rest = len(ordered) - HELD_SHOWN
+        if rest > 0:
+            shown += f' ... and {rest} more' + (f' (all in {out_path})' if out_path else ' (all of them with --held-out PATH)')
+        elif out_path:
+            shown += f' (also in {out_path})'
         print(f'gwt-leads: held back {len(held)} people ({n_private} marked private, {len(held) - n_private} who may '
-              f'be living: born after {living_after} or in an unknown year, no death): {ids}', file=sys.stderr)
+              f'be living: born after {living_after} or in an unknown year, no death): {shown}', file=sys.stderr)
 
 
 def queue_rows(rows, args):
@@ -1137,7 +1153,7 @@ def main(argv=None):
     except BadInput as exc:
         print(f'gwt-leads: {exc}', file=sys.stderr)
         return 2
-    report_held(held, args.living_after)
+    report_held(held, args.living_after, args.held_out)
     if args.format == 'queue':
         rows = queue_rows(rows, args)
     if args.limit:
