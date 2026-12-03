@@ -450,7 +450,40 @@ def _command_repos(args):
 
 from .components import command as _command_components
 
+def _command_find(args):
+    from .person import find, print_find
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no event details; use a dump")
+    rows = find(tree, args.term, args.limit)
+    if args.json:
+        json.dump(rows, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+    else:
+        print_find(rows)
+    return 0 if rows else 1
+
+
+def _command_show(args):
+    from .person import print_show, show
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no event details; use a dump")
+    rec = show(tree, args.gramps_id)
+    if rec is None:
+        print(f"no person {args.gramps_id}", file=sys.stderr)
+        return 1
+    if args.json:
+        json.dump(rec, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+    else:
+        print_show(rec)
+    return 0
+
+
 COMMAND_HANDLERS = {
+    'find': _command_find,
+    'show': _command_show,
     'component-review': _command_components,
     'component-evidence': _command_component_evidence,
     'server': _command_server,
@@ -576,6 +609,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--suggest", action="store_true", help="instead of the list: for each source with no repository, the one repository its publication info starts with; proposals only")
     p.add_argument("--ops", metavar="FILE", help="with --suggest, also write the proposals to a new file as gwt-apply link_repository ops with an empty ruling")
     p.add_argument("--classify", action="store_true", help="instead of the list: sort the sources with no repository by what their own text names (a repository the tree has, another institution, nothing)")
+    live_opts(p)
+
+    p = sub.add_parser("find", help="people by surname, name or Gramps ID, with accents and old spellings folded; reads a dump, changes nothing")
+    p.add_argument("term", help="a surname, a first name and surname, or a Gramps ID")
+    p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
+    p.add_argument("--limit", type=int, default=30, help="people listed (default 30)")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
+    live_opts(p)
+
+    p = sub.add_parser("show", help="one person with parents, spouses, children, events, citations and notes; reads a dump, changes nothing")
+    p.add_argument("gramps_id", help="the person's Gramps ID")
+    p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
     live_opts(p)
 
     p = sub.add_parser("fill-places", help="for each event with no place, the place its own citations name, with the quote; proposals only")
