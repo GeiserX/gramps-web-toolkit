@@ -54,3 +54,17 @@ open image 99
 ```
 
 Open image 98, read its printed folio, add it, and the next `locate` brackets tighter.
+
+## gwt-owc: read a catalogue reference without mangling it
+
+Agents walking a FamilySearch catalogue pass around `owc` waypoints, viewer URLs that carry one, and image
+arks. `gwt-owc` takes each apart offline, checks the shape and prints one canonical form, so two agents compare
+the same text. It never fetches, builds no archive URL and holds no cookie.
+
+```bash
+gwt-owc parse 'AAAA-BBB:111111111,222222222?cc=999999' 'https://example.org/ark:/61903/3:1:AAAA-BBB-CC?i=3'
+gwt-owc chain 'AAAA-BBB:111111111,222222222?cc=999999'
+```
+
+A bad string exits 1 with an error that does not repeat the string. A well-formed reference is not permission
+to open an image: access stays the viewer's.
