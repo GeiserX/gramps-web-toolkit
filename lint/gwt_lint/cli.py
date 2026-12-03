@@ -83,6 +83,9 @@ def build_parser():
     ap.add_argument("--readings", metavar="TSV", help="quote: signed readings of images (quote, image sha, reader)")
     ap.add_argument("--prove", action="store_true",
                     help="run every rule on its own mutant of the list; exit 1 unless each fires its own code")
+    ap.add_argument("--summary", action="store_true",
+                    help="print what the list does in plain lines (needs only LIST), then exit")
+    ap.add_argument("--lang", default="en", help="language of --summary: en or es (default en)")
     ap.add_argument("--json", action="store_true", help="one JSON object on stdout")
     ap.add_argument("-v", "--verbose", action="store_true", help="also print each rule's notes (scope paths)")
     ap.add_argument("--list-rules", action="store_true", help="print every rule and its finding codes, then exit")
@@ -115,6 +118,22 @@ def _main(args):
             print(r.name)
             for code, what in r.codes.items():
                 print(f"  {code:<18} {what}")
+        return 0
+    if args.summary:
+        if not args.list:
+            return _fail(args, "give a LIST")
+        try:
+            ops = F.read_list(args.list)
+        except F.InputError as e:
+            return _fail(args, str(e))
+        from .summary import WORDS, summarize
+        if args.lang not in WORDS:
+            return _fail(args, f"--lang is one of {', '.join(WORDS)}")
+        lines = summarize(ops, args.lang)
+        if args.json:
+            print(json.dumps({"list": args.list, "exit": 0, "summary": lines}, ensure_ascii=False, indent=1))
+        else:
+            print("\n".join(lines))
         return 0
     if not args.list or not args.snapshot:
         return _fail(args, "give a LIST and --snapshot DUMP")

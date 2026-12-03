@@ -1,0 +1,3 @@
+gwt_lint/summary.py | i = 0 if lang == "en" else 2 | i = 0 | the Spanish summary is printed in English
+gwt_lint/summary.py | if merges or removals: | if False: | the warning about merges and removals is never printed
+gwt_lint/cli.py | lines = summarize(ops, args.lang) | lines = summarize(ops, "en") | --lang is ignored

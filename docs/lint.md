@@ -41,6 +41,17 @@ exit 2: a rule had nothing to check (1 finding from 3 rules)
 
 `-v` adds each rule's notes, such as the blood path of every person in scope (`I11 (Mario Ruiz): I1 > child I6 > spouse I11`). `--json` prints one object: `exit`, and per rule its `status` (`ok`, `findings` or `nothing`), the `reason` for `nothing`, its `info` notes and its `findings`, each with `rule`, `code`, `key`, `line`, `message` and `fix`. When the run cannot start (an unreadable input, a bad setting), `--json` prints `{"list", "exit": 2, "error"}`.
 
+## Summary
+
+`gwt-lint --summary LIST [--lang es]` prints what a list does in a few plain lines and exits 0. It needs only the list, no tree. A list `gwt-apply` would refuse is refused here too (exit 2), so a summary never describes a list that cannot run.
+
+```
+Adds: 1 source, 2 people, 1 family, 1 event, 1 citation, 1 note.
+8 ops.
+```
+
+Merges and removals are named and followed by a reminder to check them, because they are the hardest to undo. `--json` gives the same lines under `summary`. The summary counts ops, so it does not say whether the tree already has them: a dry run of `gwt-apply` does that. It is not a lint result and says nothing about whether the list is safe.
+
 ## Settings
 
 Options on the command line win over `lint.toml`. Folders in `lint.toml` are read relative to the file. A setting that takes a list of names also takes one name as a plain string (`roots = "I0001"`); a setting of the wrong type exits 2. All names and IDs below are invented.
