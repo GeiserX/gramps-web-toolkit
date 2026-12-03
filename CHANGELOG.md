@@ -8,7 +8,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
-- `gwt-geneanet` reads saved Geneanet archival-index pages (Cercles marriage records, English and French) into structured records, compares them with a tree dump (`confirms`, `possible`, `conflict`, `new`), queues people with no parents by a closed surname and place list, and exports CSV rows. Offline and read-only.
+- `gwt-geneanet` reads saved Geneanet archival-index pages (Cercles marriage records in English and French; birth, baptism, death and burial records in French) into structured records, compares them with a tree dump (`confirms`, `possible`, `conflict`, `new`), queues people with no parents by a closed surname and place list, and exports CSV rows. Offline and read-only.
 
 ### CI
 

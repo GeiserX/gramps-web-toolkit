@@ -79,6 +79,49 @@ class Parse(unittest.TestCase):
         self.assertIn('date not read', r['warnings'][0])
 
 
+class SinglePerson(unittest.TestCase):
+    def test_birth_record(self):
+        r = g.parse_record(rd('birth_fr.html'))
+        self.assertTrue(r['structured'])
+        self.assertEqual((r['event'], r['date'], r['record_id']), ('birth', '1880-07-09', 'colxxtestnai/300'))
+        self.assertEqual(r['person'], {'name': 'Basile Ormond Rouvel', 'surname': 'Rouvel', 'father': 'Armand Rouvel', 'mother': 'Odile Tessier'})
+
+    def test_death_record_keeps_spouse_and_note(self):
+        r = g.parse_record(rd('death_fr.html'))
+        self.assertEqual((r['event'], r['date'], r['note']), ('death', '1945-06-12', '68a'))
+        self.assertEqual(r['person']['spouse'], 'Albane Duperray')
+
+    def test_baptism_and_burial_types_are_events(self):
+        for t, ev in (('B', 'baptism'), ('S', 'burial')):
+            r = g.parse_record(rd('birth_fr.html').replace('\nN\n', '\n' + t + '\n'))
+            self.assertEqual(r['event'], ev)
+
+    def test_unknown_type_letter_is_not_guessed(self):
+        r = g.parse_record(rd('birth_fr.html').replace('\nN\n', '\nZ\n'))
+        self.assertFalse(r['structured'])
+
+    def test_birth_confirms_conflicts_or_is_new(self):
+        live = dump(os.path.join(tempfile.mkdtemp(), 'd.json'))
+        self.assertEqual(g.judge_record(live, g.parse_record(rd('birth_fr.html')))['verdict'], 'confirms')
+        self.assertEqual(g.judge_record(live, g.parse_record(rd('birth_fr.html').replace('1880', '1850')))['verdict'], 'conflict')
+        self.assertEqual(g.judge_record(live, g.parse_record(rd('birth_fr.html').replace('\nROUVEL\n', '\nZZQUEUX\n')))['verdict'], 'new')
+
+    def test_death_year_is_checked_against_the_tree(self):
+        people = [dict(p) for p in PEOPLE]
+        people[0]['death'] = {'date': '1945-06-12'}
+        p = os.path.join(tempfile.mkdtemp(), 'd.json')
+        with open(p, 'w') as fh:
+            json.dump({'objects': {'people': people, 'families': FAMS}}, fh)
+        live = g.Live(p)
+        self.assertEqual(g.judge_record(live, g.parse_record(rd('death_fr.html')))['verdict'], 'confirms')
+        self.assertEqual(g.judge_record(live, g.parse_record(rd('death_fr.html').replace('1945', '1930')))['verdict'], 'conflict')
+
+    def test_export_row_for_a_death(self):
+        r = g.parse_record(rd('death_fr.html'))
+        row = g.export_rows([r], [{'record_id': r['record_id'], 'verdict': 'new', 'why': ''}])[0]
+        self.assertEqual((row['tipo'], row['esposo'], row['esposa']), ('D', 'Basile Ormond Rouvel', 'Albane Duperray'))
+
+
 class Match(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
@@ -90,7 +133,7 @@ class Match(unittest.TestCase):
 
     def test_possible_when_only_the_wife_name_is_there(self):
         live = dump(os.path.join(self.d, 'd.json'))
-        r = g.parse_record(rd('marriage_en.html').replace('>ROUVEL<', '>ZZQUEUX<').replace('Basile Ormond', 'Xavier'))
+        r = g.parse_record(rd('marriage_en.html').replace('\nROUVEL\n', '\nZZQUEUX\n').replace('Basile Ormond', 'Xavier'))
         self.assertEqual(g.judge_record(live, r)['verdict'], 'possible')
 
     def test_confirms_when_a_spouse_has_the_same_parents(self):

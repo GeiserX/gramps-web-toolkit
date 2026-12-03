@@ -9,7 +9,7 @@ Standard library only. It never opens Geneanet and never logs in: it reads pages
 | read | `geneanet/gwt-geneanet parse PAGE...` | JSON Lines, one record per page |
 | compare | `gwt-geneanet match --dump DUMP --records RECORDS` | a verdict per record |
 | queue | `gwt-geneanet gaps --dump DUMP --surnames A,B [--places X,Y] [--seen DONE]` | search tasks for people with no parents |
-| rows | `gwt-geneanet export --records RECORDS --verdicts MATCH` | CSV, one row per marriage record |
+| rows | `gwt-geneanet export --records RECORDS --verdicts MATCH` | CSV, one row per structured record (for a death or birth the person goes in the `esposo` column) |
 
 `DUMP` is the file `gwt-check dump` writes, as for [gwt-novelty](novelty.md).
 
@@ -17,16 +17,18 @@ Standard library only. It never opens Geneanet and never logs in: it reads pages
 
 A marriage record (type `M`) becomes a record with `kind`, `date` (ISO; the page's own text stays in `date_raw`), `place`, `place_code`, `source`, `record_id` (collection and number, from the page title or URL), `husband` and `wife`, each with `name`, `surname` and, when the page gives them, `father` and `mother`. A trailing `+` on a parent's first name is the page's mark for a dead parent: it becomes `father_deceased`, not part of the name. Labels are read in English and French.
 
+A birth, baptism, death or burial record (type `N`, `B`, `D`, `S`) becomes a record with `event` and a single `person` (`name`, `surname`, `father`, `mother`, and `spouse` on a death), plus the page's `note` when it has one. These labels are read in French, as the pages sampled show them; a page whose labels are not in the map is kept as `extra`, not structured.
+
 A masked index (the page's obfuscation flag, or values that are only stars) is reported as `masked` and gives no fields. Any other record type is kept under `extra` with `structured` false and a warning: no field map is guessed.
 
 ## Verdicts
 
 | verdict | meaning |
 |---|---|
-| `confirms` | the record is already cited, or the couple is already a family, or a spouse is there with the same parents |
+| `confirms` | the record is already cited, or the couple is already a family, or the person (or a spouse) is there with the same parents |
 | `possible` | a spouse has the same name in the tree but nothing proves it is the same person; a person decides |
-| `conflict` | a spouse is in the tree and the parents or dates disagree |
-| `new` | neither spouse is in the tree |
+| `conflict` | the person is in the tree and the parents or dates disagree; for a death or burial, the year differs from the tree's death year by more than one |
+| `new` | nobody with that name is in the tree |
 | `masked`, `unread` | nothing was compared |
 
 The per-spouse verdicts are `gwt-novelty`'s. The report says that a dump holds only what the downloading account can see; a `new` is a statement about the dump.

@@ -12,7 +12,7 @@ with whoever runs it. Four steps:
 
 A page whose index is masked (the "obfuscated" flag, or values that are only stars) is reported as masked and
 yields no fields. A page type it has no field map for is kept as `extra` with structured=false, never guessed.
-Marriage records (type M) are the structured case; the labels are read in English and French.
+Marriage records (type M) are read in English and French; births, baptisms, deaths and burials (types N, B, D, S) in French labels, as the pages sampled show them.
 """
 import argparse, csv, html, json, os, re, sys
 from html.parser import HTMLParser
@@ -36,10 +36,14 @@ _LABELS = {
     "name of husband's mother": 'hm_sur', "first name of husband's mother": 'hm_giv',
     "name of wife's father": 'wf_sur', "first name of wife's father": 'wf_giv',
     "name of wife's mother": 'wm_sur', "first name of wife's mother": 'wm_giv',
+    'type acte': 'type', 'date acte': 'date', 'note 1': 'note',
+    'nom': 'p_sur', 'prénom': 'p_giv', 'nom père': 'pf_sur', 'prénom père': 'pf_giv',
+    'nom mère': 'pm_sur', 'prénom mère': 'pm_giv', 'nom conjoint': 'ps_sur', 'prénom conjoint': 'ps_giv',
     'nom époux': 'h_sur', 'prénom époux': 'h_giv', 'nom épouse': 'w_sur', 'prénom épouse': 'w_giv',
     'nom père époux': 'hf_sur', 'prénom père époux': 'hf_giv', 'nom mère époux': 'hm_sur', 'prénom mère époux': 'hm_giv',
     'nom père épouse': 'wf_sur', 'prénom père épouse': 'wf_giv', 'nom mère épouse': 'wm_sur', 'prénom mère épouse': 'wm_giv',
 }
+_EVENTS = {'N': 'birth', 'B': 'baptism', 'D': 'death', 'S': 'burial'}
 _ID = re.compile(r'(col[a-z0-9]+)\s*(?:#|/)\s*(\d+)')
 _URL = re.compile(r'https?://[a-z.]*geneanet\.org/cercles/view/([a-z0-9]+)/(\d+)')
 
@@ -175,10 +179,24 @@ def parse_record(text, url=''):
                     if dead:
                         par[prole + '_deceased'] = True
             rec[role] = dict(name=name, surname=(f.get(pre + '_sur') or '').title(), **par)
+    elif rec['kind'] in _EVENTS and f.get('p_sur'):
+        rec['structured'] = True
+        rec['event'] = _EVENTS[rec['kind']]
+        name, _ = _person(f.get('p_giv'), f.get('p_sur'))
+        per = dict(name=name, surname=(f.get('p_sur') or '').title())
+        for prole, pp in (('father', 'pf'), ('mother', 'pm'), ('spouse', 'ps')):
+            pn, dead = _person(f.get(pp + '_giv'), f.get(pp + '_sur'))
+            if pn:
+                per[prole] = pn
+                if dead:
+                    per[prole + '_deceased'] = True
+        rec['person'] = per
+        if f.get('note'):
+            rec['note'] = f['note']
     elif not rec['kind']:
         rec['warnings'].append('no record type found: not an index page?')
     else:
-        rec['warnings'].append(f"record type {rec['kind']!r} has no field map: kept as extra, not structured")
+        rec['warnings'].append(f"record type {rec['kind']!r}  has no field map: kept as extra, not structured")
     return rec
 
 
@@ -214,6 +232,26 @@ def _couple(live, hh, wh):
     return ''
 
 
+def _judge_person(live, rec):
+    """A birth, baptism, death or burial record: one person, judged by gwt-novelty, plus a death-year check."""
+    per, year = rec['person'], int((rec.get('date') or '0000')[:4]) or None
+    cand = {'name': per['name']}
+    for k in ('father', 'mother'):
+        if per.get(k):
+            cand[k] = per[k]
+    if year and rec['event'] in ('birth', 'baptism'):
+        cand['year'] = year
+    v = nov.judge(live.tree, cand)
+    verdict, why = {'present': 'confirms'}.get(v['verdict'], v['verdict']), v['why']
+    if year and rec['event'] in ('death', 'burial') and verdict in ('confirms', 'possible'):
+        for ref in v.get('refs', []):
+            p = next((q for q in live.tree.people if q['gramps_id'] == ref), None)
+            dy = live.tree.death_year(p) if p else None
+            if dy and abs(dy - year) > 1:
+                verdict, why = 'conflict', f'{ref} died {dy} in the tree, the record says {year}'
+    return {'verdict': verdict, 'why': why, 'refs': v.get('refs', []), 'people': {rec['event']: v['verdict']}}
+
+
 def judge_record(live, rec):
     """confirms / conflict / possible / new, per record; the per-person verdicts come from gwt-novelty."""
     out = {'record_id': rec.get('record_id', ''), 'url': rec.get('url', '')}
@@ -224,6 +262,8 @@ def judge_record(live, rec):
     cited = live.cited.get(rec['record_id'])
     if cited:
         return dict(out, verdict='confirms', why=f'record already cited ({cited[0]} {cited[1]})', refs=[cited[1]], people={})
+    if rec.get('person'):
+        return dict(out, **_judge_person(live, rec))
     people, hits = {}, {}
     for role in ('husband', 'wife'):
         s = rec[role]
@@ -293,6 +333,13 @@ def export_rows(records, verdicts):
             continue
         v = byid.get(r['record_id'], {})
         par = lambda s: ' x '.join(x for x in (s.get('father'), s.get('mother')) if x)
+        if r.get('person'):
+            p = r['person']
+            rows.append({'record_id': r['record_id'], 'url': r['url'], 'tipo': r['kind'], 'fecha': r['date'] or r['date_raw'],
+                         'lugar': r['place'], 'fuente': r['source'], 'esposo': p['name'], 'padres_esposo': par(p),
+                         'esposa': p.get('spouse', ''), 'padres_esposa': '',
+                         'veredicto': v.get('verdict', ''), 'motivo': v.get('why', '')})
+            continue
         rows.append({'record_id': r['record_id'], 'url': r['url'], 'tipo': r['kind'], 'fecha': r['date'] or r['date_raw'],
                      'lugar': r['place'], 'fuente': r['source'], 'esposo': r['husband']['name'], 'padres_esposo': par(r['husband']),
                      'esposa': r['wife']['name'], 'padres_esposa': par(r['wife']),

@@ -8,3 +8,6 @@ gwt_geneanet.py | if wplaces and place and nov.name_key(place) not in wplaces: |
 gwt_geneanet.py | if live.tree.parents(p): | if False: | people who already have parents are not gaps
 gwt_geneanet.py | if rec['kind'] == 'M' and f.get('h_sur') and f.get('w_sur'): | if True: | only a marriage with both surnames is structured
 gwt_geneanet.py | if f.get('date') and not rec['date']: | if False: | an unreadable date is reported
+gwt_geneanet.py | rec['kind'] in _EVENTS and f.get('p_sur') | rec['kind'] in _EVENTS or f.get('p_sur') | a record type letter that is not known is not structured
+gwt_geneanet.py | if dy and abs(dy - year) > 1: | if False: | a death year that disagrees with the tree is a conflict
+gwt_geneanet.py | if year and rec['event'] in ('birth', 'baptism'): | if False: | a birth or baptism year goes into the comparison
