@@ -29,6 +29,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-novelty`: says whether a finding is already in the tree, conflicts with it, or is new, from a dump
 - `gwt-geneanet`: reads saved Geneanet index pages as records and compares them with the tree
 - `gwt-coverage`: a shared log of the book images already read
+- `gwt-noise`: sorts surname hits into noise and worth a deep re-read from a rules file, and flags names that must stay apart
 - `gwt-clues`: a running register of clues about a person or couple across books, with an alert at a threshold
 - `gwt-queue`: a durable "what to search next" queue that hands prioritized tasks to lanes, reopens the claims of dead lanes and backs off the tasks that keep failing
 - `gwt-leads`: reads a tree dump offline and lists the gaps (lines that stop, missing vitals, uncited facts), ranked with the root's direct ancestors first, as `gwt-queue` tasks

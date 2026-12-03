@@ -67,6 +67,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-novelty](novelty.md): says whether a finding is already in the tree, in conflict with it, or new, from a dump, offline.
 - [gwt-geneanet](geneanet.md): reads saved Geneanet index pages as records and compares them with the tree, offline.
 - [gwt-coverage](coverage.md): a shared log of the book images already read, written before moving on.
+- [gwt-noise](noise.md): sorts surname hits into noise and worth a deep re-read, from rules the researcher writes once, and keeps families apart.
 - [gwt-clues](clues.md): a running register of clues about a person or couple across books, with an alert at a threshold.
 - [Archives catalogue](archives.md): where records are kept in about 80 countries, for `gwt-leads --archives builtin:CC`.
 - [gwt-report](report.md): how two people are related, in English, Spanish and French, and what is new since the family was last told.
