@@ -272,7 +272,7 @@ class DigestTest(unittest.TestCase):
         self.assertEqual(sides, ["## father's side", "## mother's side", '## not blood kin'])
         people = [l.split(' (')[0][4:] for l in out.splitlines() if l.startswith('### ')]
         self.assertEqual(people, ['Paul Gale', 'Lena Gale', 'Rosa Pine', 'Tim Reed'])  # grandfather (2) before cousin (4)
-        self.assertIn('Paul Gale (I5), grandfather https://gramps.example.org/person/I5', out)
+        self.assertIn('Paul Gale (I5), grandfather (path: 0 confirmed, 0 probable, 0 weak, 2 unmarked links) https://gramps.example.org/person/I5', out)
         self.assertIn('new event: Baptism, 1890, Greenford https://gramps.example.org/event/E1 '
                       'https://archive.example.org/register/12.jpg', out)
         self.assertIn('new media: Register page 12 https://gramps.example.org/media/O1', out)
@@ -367,7 +367,7 @@ class DigestTest(unittest.TestCase):
 
     def test_html_uses_only_inline_tags_chat_apps_take(self):
         out = self.digest('--root', 'I1', '--format', 'html', '--base-url', 'https://g.example.org', '--lang', 'es')
-        self.assertIn('<b>Lena Gale (I12), prima hermana</b> <a href="https://g.example.org/person/I12">', out)
+        self.assertIn('<b>Lena Gale (I12), prima hermana (camino: confirmados 0, probables 0, débiles 0, sin marcar 4)</b> <a href="https://g.example.org/person/I12">', out)
         self.assertIn('<b><u>rama paterna</u></b>', out)
         self.assertLessEqual(set(re.findall(r'</?([a-z0-9]+)', out)), {'b', 'u', 'i', 'a'})
         old, new = R.load(OLD), R.load(NEW)
