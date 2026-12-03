@@ -1,0 +1,2 @@
+{"op": "add_note", "key": "n-elena-1", "ruling": "R-9", "text": "A different note under a used key.", "attach": [{"person": "I2"}]}
+{"op": "update_event", "key": "u-luis-birth", "ruling": "R-8", "event": "E41", "set": {"date": "1903-01-01"}}

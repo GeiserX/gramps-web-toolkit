@@ -46,7 +46,7 @@ exit 2: a rule had nothing to check (1 finding from 3 rules)
 Options on the command line win over `lint.toml`. Folders in `lint.toml` are read relative to the file. A setting that takes a list of names also takes one name as a plain string (`roots = "I0001"`); a setting of the wrong type exits 2. All names and IDs below are invented.
 
 ```toml
-rules = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine"]  # default: all of them
+rules = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine", "keys", "birth"]  # default: all of them
 
 [scope]
 roots = ["I0001"]                    # --root
@@ -207,3 +207,25 @@ A person you add who has the name of someone already in the snapshot, and a fami
 | `quarantine-namesake-incomplete` | `allow_namesake`, but `namesake_of` names nobody with that name |
 | `quarantine-couple` | a new family for a couple that already has one, without `allow_new_couple` |
 | `quarantine-couple-incomplete` | `allow_new_couple`, but `new_couple_of` names no family of that couple |
+
+### keys
+
+A `key` names an op across every list. Reusing one for different content in another list (open or applied) makes `gwt-apply` see a conflict at the worst moment, so `keys` finds it first. Give the folders as `[keys] open` and `applied`, and optionally a batch `prefix` every key must start with.
+
+```toml
+[keys]
+open = "open"
+applied = "applied"
+prefix = "as-"
+```
+
+| Code | Meaning |
+|---|---|
+| `keys-reused` | the key is used in another list for different content (the same op repeated is `overlap`'s business) |
+| `keys-prefix` | the key does not start with the configured prefix |
+
+Nothing to check: none of `open`, `applied` or `prefix` is set.
+
+### birth
+
+A person has one Birth event. A second reading of the date goes on the existing Birth as a citation, with a note about the discrepancy. `birth-second` fires on an `add_event` of type Birth for a person who already has one, in the snapshot or earlier in the list. It needs no setting.

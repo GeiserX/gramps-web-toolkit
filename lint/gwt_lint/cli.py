@@ -17,11 +17,11 @@ def _ids(values):
     return [i.strip() for v in values or [] for i in v.split(",") if i.strip()]
 
 
-SECTIONS = ("scope", "protect", "living", "overlap", "weak", "count", "quarantine", "quote", "placement")
+SECTIONS = ("scope", "protect", "living", "overlap", "weak", "count", "quarantine", "keys", "quote", "placement")
 NAME_LISTS = {None: ("rules",), "scope": ("roots",), "protect": ("ids", "locales"), "weak": ("tag", "machine_sources"),
               "count": ("words",), "placement": ("church", "civil", "church_types", "locales")}  # settings that name things: a list, or one name as a bare string
 NUMBERS = {"living": ("years", "this_year")}
-TEXTS = {"overlap": ("open", "applied"), "quote": ("readings",)}
+TEXTS = {"overlap": ("open", "applied"), "keys": ("open", "applied", "prefix"), "quote": ("readings",)}
 
 
 def load_config(path) -> dict:
@@ -53,7 +53,8 @@ def load_config(path) -> dict:
     if cfg.get("records") is not None and not isinstance(cfg["records"], str):
         raise F.InputError(f"{path}: records is a text")
     base = Path(path).resolve().parent
-    for sec, key in (("overlap", "open"), ("overlap", "applied"), ("quote", "readings")):
+    for sec, key in (("overlap", "open"), ("overlap", "applied"), ("keys", "open"), ("keys", "applied"),
+                     ("quote", "readings")):
         v = (cfg.get(sec) or {}).get(key)
         if isinstance(v, str):
             cfg[sec][key] = str(base / v)

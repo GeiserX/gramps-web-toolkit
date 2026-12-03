@@ -9,6 +9,8 @@
     weak     an op that makes a weak claim carries the weak tag; a tag on an op that makes nothing is inert
     quarantine  a new person who shares a name with one already known, and a new couple already in a family,
              must say so (allow_namesake, allow_new_couple) with the reason and the objects they repeat
+    keys     a key another list already uses for different content, and a key without the batch prefix
+    birth    one Birth event per person: a second reading goes on a citation, never a second Birth
     count    no new text that counts what the tree holds («the tree has 40 people named ...»)
 """
 from __future__ import annotations
@@ -628,4 +630,89 @@ class Quarantine(Rule):
         return Mutant(ctx.ops + [op], "quarantine-namesake")
 
 
-RULES = [Scope, Protect, Living, Overlap, Weak, Count, Quarantine]
+class Keys(Rule):
+    name = "keys"
+    codes = {"keys-reused": "a key another list already uses for different content",
+             "keys-prefix": "a key without the batch prefix"}
+
+    def check(self, ctx):
+        sec = ctx.section("keys")
+        prefix = sec.get("prefix") or ""
+        if not (sec.get("open") or sec.get("applied") or prefix):
+            raise NothingToCheck("nothing to compare with: give [keys] open, applied or prefix")
+        from .framework import read_lists
+        theirs: dict[str, tuple[str, str]] = {}
+        for folder, loader in ((sec.get("open"), ctx.open_lists), (sec.get("applied"),
+                                lambda d: read_lists(d, skip=ctx.path))):
+            for name, ops in (loader(folder) if folder else {}).items():
+                for o in ops:
+                    if o.get("key"):
+                        theirs.setdefault(o["key"], (name, _same(o)))
+        out = []
+        for op in ctx.ops:
+            key = op.get("key")
+            if not isinstance(key, str):
+                continue
+            if prefix and not key.startswith(prefix):
+                out.append(self.finding("keys-prefix", op, f"key does not start with {prefix!r}",
+                                        f"rename it {prefix}{key}"))
+            if key in theirs and theirs[key][1] != _same(op):
+                out.append(self.finding("keys-reused", op, f"key is already used in {theirs[key][0]} for "
+                                        "different content", "give the new op its own key, with the batch prefix"))
+        return out
+
+    def mutate(self, ctx):
+        sec = ctx.section("keys")
+        if sec.get("prefix"):
+            op = {"op": "add_tag", "key": "lint-prove-keys-" + "z", "ruling": "prove", "name": "prove",
+                  "target": {"person": "I1"}, "_line": len(ctx.ops) + 1}
+            if not op["key"].startswith(sec["prefix"]):
+                return Mutant(ctx.ops + [op], "keys-prefix")
+        from .framework import read_lists
+        for folder, loader in ((sec.get("open"), ctx.open_lists), (sec.get("applied"),
+                                lambda d: read_lists(d, skip=ctx.path))):
+            for ops in (loader(folder) if folder else {}).values():
+                for o in ops:
+                    if o.get("key"):
+                        mine = {"op": "add_tag", "key": o["key"], "ruling": "prove", "name": "prove-keys",
+                                "target": {"person": "I1"}, "_line": len(ctx.ops) + 1}
+                        if _same(mine) != _same(o):
+                            return Mutant(ctx.ops + [mine], "keys-reused")
+        return None
+
+
+class Birth(Rule):
+    name = "birth"
+    codes = {"birth-second": "a second Birth event for a person who has one; put the other reading on a citation "
+                             "of the first and a note about the discrepancy"}
+
+    def check(self, ctx):
+        view, out = ctx.view, []
+        for op in ctx.ops:
+            if op["op"] != "add_event" or text_of(op.get("type")) != "Birth" or not op.get("key"):
+                continue
+            owner = view.resolve(op.get("person"), "Person")
+            person = view.people.get(owner)
+            if not person:
+                continue
+            births = [r.get("ref") for r in person.get("event_ref_list") or []
+                      if text_of((view.events.get(r.get("ref")) or {}).get("type")) == "Birth"
+                      and (r.get("role") or "Primary") in ("Primary", "")]
+            if len(births) > 1 and births[0] != f"key:{op['key']}":
+                out.append(self.finding("birth-second", op, f"{view.label(owner)} already has a Birth event "
+                                        f"({view.gid(births[0])})", "cite the other reading on the existing Birth "
+                                        "and add a discrepancy note"))
+        return out
+
+    def mutate(self, ctx):
+        """Give the first person who has a Birth another one."""
+        for gid, h in ctx.tree.gids["Person"].items():
+            if any(text_of((ctx.view.events.get(r.get("ref")) or {}).get("type")) == "Birth"
+                   for r in ctx.view.people[h].get("event_ref_list") or []):
+                op = {"op": "add_event", "key": "lint-prove-birth", "ruling": "prove", "type": "Birth",
+                      "person": gid, "_line": len(ctx.ops) + 1}
+                return Mutant(ctx.ops + [op], "birth-second")
+        return None
+
+
+RULES = [Scope, Protect, Living, Overlap, Weak, Count, Quarantine, Keys, Birth]

@@ -17,3 +17,7 @@ applied = "applied"
 [weak]
 tag = "weak"
 machine_sources = ["S2"]
+
+[keys]
+open = "open"
+applied = "applied"

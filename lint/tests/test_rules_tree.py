@@ -33,7 +33,7 @@ def lint(name, rule, *extra, config=CONFIG):
     return code, codes, res
 
 
-RULES = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine"]
+RULES = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine", "keys", "birth"]
 
 
 @pytest.mark.parametrize("rule", RULES)
@@ -55,6 +55,8 @@ EXPECTED = {
     "count": {"count-in-text": ["n-ana", "e-luis"]},
     "quarantine": {"quarantine-namesake": ["q-ana"], "quarantine-namesake-incomplete": ["q-luis"],
                    "quarantine-couple": ["q-f1"], "quarantine-couple-incomplete": ["q-f2"]},
+    "keys": {"keys-reused": ["n-elena-1", "u-luis-birth"]},
+    "birth": {"birth-second": ["b-ana-birth-2", "b-two-2"]},
 }
 
 
@@ -436,3 +438,15 @@ def test_count_a_number_that_ends_a_sentence_still_counts():
     ctx = F.Context([{"op": "add_note", "key": "n", "_line": 1, "text": "People with this surname in the tree: 263.",
                       "attach": [{"person": "I1"}]}], F.Tree.load(TREE), {})
     assert [f.code for f in T.Count().check(ctx)] == ["count-in-text"]
+
+
+def test_keys_prefix_is_checked_when_the_config_names_one(tmp_path):
+    cfg = tmp_path / "lint.toml"
+    cfg.write_text('[keys]\nprefix = "k-"\n')
+    code, codes, _ = lint("keys-clean.jsonl", "keys", config=str(cfg))
+    assert code == 1 and codes == {"keys-prefix": ["n-elena-1"]}
+
+
+def test_keys_with_nothing_to_compare_is_nothing_to_check():
+    code, _, res = lint("keys-clean.jsonl", "keys", config=None)
+    assert code == 2 and res["status"] == "nothing"

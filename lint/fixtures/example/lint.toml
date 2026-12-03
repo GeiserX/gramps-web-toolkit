@@ -12,3 +12,6 @@ open = "open"
 
 [weak]
 tag = "weak"
+
+[keys]
+open = "open"
