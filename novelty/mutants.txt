@@ -23,3 +23,14 @@ gwt_noise.py | if len(hit) >= 2: | if len(hit) >= 1: | one name of a distinct gr
 gwt_noise.py | return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split()) | return ' '.join(s.lower().split()) | accents make the same name two names
 gwt_noise.py | if near: | if False: | a doubtful reading beside an anchor is not sent to a deep re-read
 gwt_noise.py | return 'doubtful', f'a doubtful reading that fits {fam["name"]}: read it again, do not drop it' | return 'noise', 'x' | a doubtful reading far from an anchor is dropped as noise
+gwt_sponsors.py | if len(g['acts']) >= a.min_count] | if len(g['acts']) > a.min_count] | a sponsor pair seen exactly --min times is reported
+gwt_sponsors.py | key = (fold(gf), fold(gm)) | key = (fold(gm), fold(gf)) | a pair is godfather and godmother in their own columns, never swapped
+gwt_sponsors.py | if not gf and not gm: | if not gf: | an act with only a godmother still counts her
+gwt_sponsors.py | if not r['child']: | if False: | an act with no child never counts as a sibling
+gwt_sponsors.py | if b['year'] - a['year'] >= gap: | if b['year'] - a['year'] > gap: | a gap of exactly --gap years is flagged
+gwt_sponsors.py | r'\b(1[5-9]\d\d|20\d\d)\b' | r'\b(\d\d\d\d)\b' | a four-digit number that is no plausible year is not read as one
+gwt_sponsors.py | if fc in aliases: | if col in aliases: | a header in another case or with an accent still matches
+gwt_sponsors.py | a['year'] is None | a['year'] is not None | children without a readable date sort last
+gwt_sponsors.py |     doubtful = False |     doubtful = True | only a marked name is listed as doubtful
+gwt_sponsors.py | if '_' in n: | if False: | an unreadable letter marks the name doubtful
+gwt_sponsors.py | if doubtful and original and original not in g['doubt']: | if doubtful and original: | the same marked name in two acts is listed once
