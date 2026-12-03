@@ -18,6 +18,12 @@ why`; the text must occur exactly once.
 Usage:
   python3 .github/scripts/run_tests.py [--only PKG[,PKG...]]
   python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]]
+  python3 .github/scripts/run_tests.py --mutants --changed-files FILE [--budget SECONDS]
+
+--changed-files FILE (one repo-relative path per line, as `git diff --name-only` prints) keeps only
+the rows that target a changed file, or sit in a changed listing; --budget SECONDS stops starting
+new mutants after that long and says how many were left, without failing. A pull request uses both;
+the full list still runs on main (nightly), so a skipped row is late, never lost.
 
 Standard library only.
 """
@@ -28,6 +34,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -136,9 +143,10 @@ def _control(name):
         return subprocess.run(PYTEST + ["-x"], cwd=_copy_repo(tmp) / name, capture_output=True, text=True,
                               env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
 
-def run_mutants(pkgs):
-    total = killed = 0
+def run_mutants(pkgs, changed=None, budget=None):
+    total = killed = skipped = 0
     problems = []
+    started = time.monotonic()
     for name in pkgs:
         listings = mutant_listings(ROOT / name)
         if not listings:
@@ -148,12 +156,20 @@ def run_mutants(pkgs):
         except ValueError as exc:
             problems.append(str(exc))
             continue
+        if changed is not None:
+            rows = [r for r in rows if f"{name}/{r[2]}" in changed or r[0].relative_to(ROOT).as_posix() in changed]
+        if not rows:
+            continue
         control = _control(name)
         if control.returncode != 0:
             problems.append(f"{name}: the tests fail on an unmutated copy, so no mutant can be counted as killed:\n"
                             f"{summary(control.stdout + control.stderr)}")
             continue
-        for listing, n, file, text, repl, why in rows:
+        for i, (listing, n, file, text, repl, why) in enumerate(rows):
+            if budget is not None and time.monotonic() - started > budget:
+                skipped += len(rows) - i
+                print(f"budget of {budget}s reached: {name}: {len(rows) - i} mutants not run here (the nightly run on main covers them)", flush=True)
+                break
             where = f"{listing.relative_to(ROOT)}:{n} ({file})"
             with tempfile.TemporaryDirectory() as tmp:
                 copy = _copy_repo(tmp) / name
@@ -176,7 +192,7 @@ def run_mutants(pkgs):
                 problems.append(f"{where}: pytest exit {r.returncode}, not a test failure:\n{summary(r.stdout + r.stderr)}")
     for p in problems:
         print(f"FAIL {p}", flush=True)
-    print(f"{total} mutants, {killed} killed")
+    print(f"{total} mutants, {killed} killed" + (f", {skipped} skipped for time" if skipped else ""))
     return (total - killed) + len(problems)
 
 
@@ -185,6 +201,8 @@ def main(argv=None):
     ap.add_argument("--only", action="append", default=[], metavar="PKG",
                     help="run only these packages (comma-separated or repeated)")
     ap.add_argument("--mutants", action="store_true", help="apply each <pkg>/mutants.txt row and fail if tests still pass")
+    ap.add_argument("--changed-files", metavar="FILE", help="with --mutants: only rows that target a path listed in FILE")
+    ap.add_argument("--budget", type=int, metavar="SECONDS", help="with --mutants: stop starting new mutants after this long")
     args = ap.parse_args(argv)
     tested, errors = scan()
     if not tested:
@@ -193,7 +211,10 @@ def main(argv=None):
     only = [p for arg in args.only for p in arg.split(",") if p.strip()]
     if args.mutants:
         pkgs = [p for p in tested if not only or p in only]
-        return 1 if run_mutants(pkgs) else 0
+        changed = None
+        if args.changed_files:
+            changed = {l.strip() for l in Path(args.changed_files).read_text().splitlines() if l.strip()}
+        return 1 if run_mutants(pkgs, changed, args.budget) else 0
     unknown = sorted(set(only) - set(tested))
     if unknown:
         print(f"FAIL: no tested package named {', '.join(unknown)}; packages: {', '.join(tested)}")

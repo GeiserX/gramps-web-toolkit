@@ -6,6 +6,10 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+### CI
+
+- Pull requests run only the mutants for the files they change, within 20 minutes; the full mutant list runs nightly on `main`. `run_tests.py --mutants` gains `--changed-files` and `--budget`.
+
 ### Reviewed fork integration (2026-11-20)
 
 - #176 (`ef045c3f`) integrated same-act review candidates, offline scoped-search

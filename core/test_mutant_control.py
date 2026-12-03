@@ -41,3 +41,18 @@ def test_real_mutation_is_killed_after_control(tmp_path, monkeypatch, capsys):
     (pkg / "mutants.txt").write_text("value.py | VALUE = 1 | VALUE = 2 | wrong value\n")
     assert runner.run_mutants(["probe"]) == 0
     assert "1 mutants, 1 killed" in capsys.readouterr().out
+
+
+def test_changed_files_keep_only_rows_for_those_files(tmp_path, monkeypatch, capsys):
+    setup_repo(tmp_path, monkeypatch, "from value import VALUE\ndef test_value():\n    assert VALUE == 1\n")
+    assert runner.run_mutants(["probe"], changed={"probe/other.py"}) == 0
+    assert "0 mutants, 0 killed" in capsys.readouterr().out
+    assert runner.run_mutants(["probe"], changed={"probe/value.py"}) == 1  # the no-op row survives
+    assert "1 mutants, 0 killed" in capsys.readouterr().out
+
+
+def test_budget_stops_new_mutants_without_failing(tmp_path, monkeypatch, capsys):
+    setup_repo(tmp_path, monkeypatch, "from value import VALUE\ndef test_value():\n    assert VALUE == 1\n")
+    assert runner.run_mutants(["probe"], budget=-1) == 0
+    out = capsys.readouterr().out
+    assert "budget of -1s reached" in out and "1 skipped for time" in out
