@@ -31,6 +31,7 @@ nav = [
       { gwt-import-excel = "import-excel.md" },
       { gwt-leads = "leads.md" },
       { gwt-novelty = "novelty.md" },
+      { gwt-geneanet = "geneanet.md" },
       { gwt-coverage = "coverage.md" },
       { gwt-clues = "clues.md" },
       { "Archives catalogue" = "archives.md" },

@@ -1,0 +1,10 @@
+gwt_geneanet.py | if any(_only_stars(v) for v in f.values()): | if False: | values that are only stars are a masked page even without the flag
+gwt_geneanet.py | elif tag == 'input' and a.get('id') == 'acte-is-obfuscated' and (a.get('value') or '').strip(): | elif False: | the obfuscation flag marks a page masked
+gwt_geneanet.py | dead = giv.endswith('+') or sur.endswith('+') | dead = False | a trailing plus is a dead-parent flag
+gwt_geneanet.py | giv, sur = giv.rstrip('+ ').strip(), sur.rstrip('+ ').strip() | giv, sur = giv, sur | the plus is not part of the name
+gwt_geneanet.py | if cited: | if False: | a record already cited in the tree confirms
+gwt_geneanet.py | if tid in seen: | if False: | tasks already done are not queued again
+gwt_geneanet.py | if wplaces and place and nov.name_key(place) not in wplaces: | if False: | a place list closes the queue
+gwt_geneanet.py | if live.tree.parents(p): | if False: | people who already have parents are not gaps
+gwt_geneanet.py | if rec['kind'] == 'M' and f.get('h_sur') and f.get('w_sur'): | if True: | only a marriage with both surnames is structured
+gwt_geneanet.py | if f.get('date') and not rec['date']: | if False: | an unreadable date is reported
