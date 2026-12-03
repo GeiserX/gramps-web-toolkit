@@ -44,7 +44,9 @@ def solve_pow(random_data, difficulty, max_nonce=MAX_NONCE):
 
 class Session:
     def __init__(self, cookies_path=DEFAULT_COOKIES, referer=None, min_pause=MIN_PAUSE):
-        os.makedirs(os.path.dirname(cookies_path), exist_ok=True)
+        cookies_dir = os.path.dirname(cookies_path)
+        if cookies_dir:  # a bare file name has no directory to make
+            os.makedirs(cookies_dir, exist_ok=True)
         self.min_pause = max(float(min_pause), 0.0)
         self._last = 0.0
         self.cookies_path = cookies_path
