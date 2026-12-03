@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 2 * * *"  # nightly: the full mutant list on main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -21,21 +24,19 @@ jobs:
       - run: python -m pip install requests pytest pillow  # pillow: gwt-check --download tests on generated images
       - name: every package's tests
         run: python .github/scripts/run_tests.py
-      - name: mutants (packages this pull request touches; all on main)
+      - name: "mutants (a pull request: rows for the files it changes, 20 minutes at most; main and nightly: all)"
+        timeout-minutes: 90
         env:
           BASE: ${{ github.base_ref }}
         run: |
           if [ "${{ github.event_name }}" != pull_request ]; then
+            # a push to main only runs the tests above; the full list runs nightly and on demand
+            if [ "${{ github.event_name }}" = push ]; then exit 0; fi
             python .github/scripts/run_tests.py --mutants
             exit 0
           fi
-          changed=$(git diff --name-only "origin/$BASE...HEAD")
-          if printf '%s\n' "$changed" | grep -q '^\.github/'; then
-            python .github/scripts/run_tests.py --mutants
-          else
-            pkgs=$(printf '%s\n' "$changed" | { grep / || true; } | cut -d/ -f1 | sort -u | paste -sd, -)
-            python .github/scripts/run_tests.py --mutants --only "${pkgs:-none}"
-          fi
+          git diff --name-only "origin/$BASE...HEAD" > /tmp/changed.txt
+          python .github/scripts/run_tests.py --mutants --changed-files /tmp/changed.txt --budget 1200
 
   wheel:
     runs-on: ubuntu-latest
