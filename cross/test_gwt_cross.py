@@ -45,6 +45,21 @@ class CrossTest(unittest.TestCase):
         self.assertEqual((person, ref), ("I1", "R1"))
         self.assertEqual(int(score), 4 + 3 + 2 + 2)
 
+    def test_a_five_year_gap_scores_nearer_than_a_six_year_gap(self):
+        row = {"surname": "Zorvalo", "given": "", "place": "", "year": 1850}
+        p5 = {"surnames": ["Zorvalo"], "given": "", "places": [], "births": [1845], "deaths": []}
+        p6 = {"surnames": ["Zorvalo"], "given": "", "places": [], "births": [1844], "deaths": []}
+        s5, w5 = C.score(row, p5)
+        s6, w6 = C.score(row, p6)
+        self.assertEqual(s5, s6 + 1)  # d=5 -> "ano" (+2), d=6 -> "ano~" (+1)
+        self.assertIn("ano", w5)
+        self.assertIn("ano~", w6)
+
+    def test_a_row_exactly_at_min_score_is_shown(self):
+        code, out, _ = self.run_(self.idx, "--dump", self.dump, "--min-score", "11")
+        self.assertEqual(code, 0)
+        self.assertIn("I1", out)
+
     def test_min_score_and_parentless_filter(self):
         self.assertEqual(self.run_(self.idx, "--dump", self.dump, "--min-score", "4")[0], 0)
         code, out, _ = self.run_(self.idx, "--dump", self.dump, "--min-score", "1", "--only-parentless")

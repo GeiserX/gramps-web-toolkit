@@ -1,0 +1,2 @@
+gwt_rank.py | TIERS = ('strong', 'possible', 'weak', 'conflict') | TIERS = ('strong', 'weak', 'possible', 'conflict') | the tier order is the rank ladder: strong, possible, weak, conflict
+gwt_rank.py | pts += 3 if exact else 2 | pts += 2 if exact else 3 | an exact year agrees more than a near one, never less

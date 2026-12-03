@@ -1,0 +1,2 @@
+gwt_cross.py | elif d <= 5: | elif d <= 4: | a five-year gap between row and tree still scores as near
+gwt_cross.py | if top >= min_score: | if top > min_score: | a row exactly at the minimum score is a lead, not a cut

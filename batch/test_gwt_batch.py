@@ -166,6 +166,10 @@ class BatchTest(unittest.TestCase):
         self.templates(("zzz", "https://x.example/?q={query}"))
         self.assertEqual(self.run_()[0], 1)
 
+    def test_a_template_without_delay_defaults_to_eight_seconds(self):
+        open(self.t, "w").write("source\turl\na\thttps://x.example/?q={query}\n")
+        self.assertEqual(B.load_templates(self.t)["a"]["delay"], 8.0)
+
     def test_delay_is_kept_between_requests_to_one_host(self):
         slept = []
         t = [0.0]

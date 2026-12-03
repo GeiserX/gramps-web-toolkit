@@ -1,0 +1,1 @@
+gwt_batch.py | float(r.get("delay") or 8) | float(r.get("delay") or 0) | a source without its own delay still waits 8 s between requests to its host

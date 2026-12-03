@@ -1,0 +1,1 @@
+core.py | sort_keys=True | sort_keys=False | the canonical form sorts keys, or two equal payloads digest differently

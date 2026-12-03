@@ -1,8 +1,10 @@
-import unittest,tempfile,pathlib,hashlib,os
+import unittest,tempfile,pathlib,hashlib
 from unittest.mock import Mock
-from core import *
+from core import *  # skipcq: PYL-W0614
 A='11111111-1111-4111-8111-111111111111';B='22222222-2222-4222-8222-222222222222'
 class Tests(unittest.TestCase):
+ def test_canonical_ignores_insertion_order(self):
+  self.assertEqual(digest({'b':1,'a':2}),digest({'a':2,'b':1}))
  def test_lost_ack_no_retry(self):
   with tempfile.TemporaryDirectory()as d:
    o=Once(Journal(d),'create-tree');invoke=Mock(return_value=B)
@@ -13,7 +15,7 @@ class Tests(unittest.TestCase):
   with tempfile.TemporaryDirectory()as d:
    def fail():raise ValueError('PRIVATE_SENTINEL_NOT_A_CREDENTIAL')
    with self.assertRaises(Unknown)as e:Once(Journal(d)).call('owner-login',fail,lambda x:x)
-   self.assertNotIn('PRIVATE_SENTINEL',str(e.exception));self.assertNotIn('PRIVATE_SENTINEL',next(pathlib.Path(d).iterdir()).read_text())
+   self.assertNotIn('PRIVATE_SENTINEL',str(e.exception));self.assertNotIn('PRIVATE_SENTINEL',list(pathlib.Path(d).iterdir())[0].read_text())
  def test_same_uuid_rejected(self):
   with self.assertRaises(Hold):require_clone_identity(A,A,A)
  def test_other_uuid_rejected(self):
@@ -27,8 +29,7 @@ class Tests(unittest.TestCase):
    p=pathlib.Path(d);(p/'a').write_bytes(b'dummy');m=[{'relative':'a','bytes':5,'sha256':hashlib.sha256(b'dummy').hexdigest()}];self.assertTrue(media_verify(p,m)['allVerified']);(p/'a').write_bytes(b'drift')
    with self.assertRaises(Hold):media_verify(p,m)
  def test_media_path_escape(self):
-  with tempfile.TemporaryDirectory()as d:
-   with self.assertRaises(Hold):media_verify(pathlib.Path(d),[{'relative':'../x','bytes':1,'sha256':'x'}])
+  with tempfile.TemporaryDirectory()as d,self.assertRaises(Hold):media_verify(pathlib.Path(d),[{'relative':'../x','bytes':1,'sha256':'x'}])
  def test_media_symlink(self):
   with tempfile.TemporaryDirectory()as d:
    p=pathlib.Path(d);(p/'a').symlink_to('/etc/passwd')

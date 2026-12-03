@@ -59,6 +59,15 @@ class GedcomX(unittest.TestCase):
         r = R.rank(rows(doc), 'Maria del Carmen', ['Perez'], R.parse_facts('by=1901 dy=1970'))[0]
         self.assertEqual((r['tier'], 'given (other part)' in r['why']), ('strong', True))
 
+    def test_an_exact_year_scores_more_than_a_near_year(self):
+        base = {"name": "Ana Zorvalo", "surnames": ["Zorvalo"], "principal": True,
+                "events": {"birth": {"year": 1892, "year_to": 1892, "place": ""}}}
+        near = {"name": "Ana Zorvalo", "surnames": ["Zorvalo"], "principal": True,
+                "events": {"birth": {"year": 1893, "year_to": 1894, "place": ""}}}
+        e = R.score(base, "Ana", ["Zorvalo"], {"by": "1892"})
+        n = R.score(near, "Ana", ["Zorvalo"], {"by": "1892"})
+        self.assertEqual(e[1] - n[1], 1)  # exact +3, near +2
+
     def test_name_plus_one_year_is_not_strong(self):
         doc = search(entry('A1', [person('p1', 'Jose', 'Garcia', True, facts=[('Birth', '1879', 'Spain')])]))
         r = R.rank(rows(doc), 'Jose', ['Garcia'], R.parse_facts('by=1882 bp=Villazul,_Murcia,_Spain'))[0]
