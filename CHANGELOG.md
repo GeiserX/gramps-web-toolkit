@@ -22,6 +22,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 - `gwt-ledger assess`: offline scoped-result advice separating blocked access, incomplete coverage and controlled index/OCR negatives; source and identity checklist.
 
 ### Added
+- `gwt-check component-evidence` lists the citations, notes and media that two of the family groups `unconnected` reports both hold: a documentary bridge the tree already has between groups it does not link. One line per set of groups, main group first; `--json` and `--limit` as in the other reports. It never sets the exit code.
 - `gwt-check` adds information-only same-act person candidates with exact event/citation evidence, conservative spelling compatibility and parent/partner exclusions.
 - Offline queue audit, static install doctor with explicit UNKNOWN results, and Retry-After proposals that never alter live gate state.
 
