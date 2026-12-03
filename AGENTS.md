@@ -24,6 +24,7 @@ page goes into the `zensical.toml` nav and `docs/index.md`, and `python -m zensi
 | `importxl/` | `gwt-import-excel`, workbook to change list | Python standard library (its end-to-end test needs `requests`) |
 | `queue/` | `gwt-queue`, search tasks handed out to lanes | Python standard library |
 | `novelty/` | `gwt-novelty`, `gwt-coverage`, `gwt-clues` | Python standard library |
+| `geneanet/` | `gwt-geneanet`, saved Geneanet index pages to records and verdicts | Python standard library |
 | `leads/` | `gwt-leads`, tree gaps ranked as queue tasks | Python standard library |
 | `spanish-poller/` | `gwt-spanish-poller`, Spain-only sede and DEHú watcher | Node 18+, Playwright |
 | `ocr-bench/` | OCR, HTR and LLM reading benchmark | Python, one venv per engine |
@@ -58,6 +59,7 @@ cd rawstore && python3 -m unittest test_gwt_rawstore
 cd importxl && python3 -m unittest test_gwt_import_excel test_end_to_end
 cd queue && python3 -m unittest test_gwt_queue
 cd leads && python3 -m unittest test_gwt_leads
+cd geneanet && python3 -m unittest test_gwt_geneanet
 cd novelty && python3 -m unittest test_gwt_novelty test_gwt_coverage test_gwt_clues
 cd run && python3 -m pytest -q
 cd dna && python3 -m pytest -q

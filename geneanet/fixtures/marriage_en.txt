@@ -1,0 +1,58 @@
+URL: https://en.geneanet.org/cercles/view/colxxtest01/832441
+Título: Marriages (Exampleshire, France) (colxxtest01 #832441) - Geneanet
+
+Geneanet
+Search
+
+Type of record :	
+M
+
+Date of record :	
+03-09-1912
+
+Husband's last name :	
+ROUVEL
+
+Husband's first name :	
+Basile Ormond
+
+Wife's last name :	
+DUPERRAY
+
+Wife's first name :	
+Albane
+
+Name of husband's father :	
+ROUVEL
+
+First name of husband's father :	
+Armand +
+
+Name of husband's mother :	
+TESSIER
+
+First name of husband's mother :	
+Odile
+
+Name of wife's father :	
+DUPERRAY
+
+First name of wife's father :	
+Jean Louis
+
+Name of wife's mother :	
+VALCOUR
+
+First name of wife's mother :	
+Henriette
+
+Place's code :	
+99001
+
+Place :	
+Villeneuve/Exemple
+
+Source :	
+6NUM8/1/012
+
+Collection updated on   6/23/26

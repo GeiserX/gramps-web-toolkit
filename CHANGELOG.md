@@ -6,6 +6,10 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+### Added
+
+- `gwt-geneanet` reads saved Geneanet archival-index pages (Cercles marriage records in English and French; birth, baptism, death and burial records in French) into structured records, compares them with a tree dump (`confirms`, `possible`, `conflict`, `new`), queues people with no parents by a closed surname and place list, and exports CSV rows. Offline and read-only.
+
 ### CI
 
 - Pull requests run only the mutants for the files they change, within 20 minutes; the full mutant list runs nightly on `main`. `run_tests.py --mutants` gains `--changed-files` and `--budget`.
