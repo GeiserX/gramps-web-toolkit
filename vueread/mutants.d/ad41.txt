@@ -1,0 +1,4 @@
+gwt_vueread/ad41.py | if not seqs: | if seqs: | a IIIF v3 or empty manifest must be rejected, not the valid v2 ones
+gwt_vueread/ad41.py | if not imgs: | if imgs: | canvases without images are skipped, canvases with images are kept
+gwt_vueread/ad41.py | mid = width // 2 | mid = width // 3 | a spread splits into equal L/R halves, not thirds
+gwt_vueread/ad41.py | return (target_width, int(h * target_width / w)) | return (target_width, int(w * target_width / h)) | the resize preserves the crop's aspect ratio
