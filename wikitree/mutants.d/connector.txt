@@ -1,0 +1,6 @@
+wikitree.py | if status not in (None, 0, "0", ""): | if status not in (None,): | an API error status must raise, and a success status (0, "0" or "") must not
+wikitree.py | str(person.get("IsLiving", "1")) != "0" | str(person.get("IsLiving", "0")) != "0" | a profile with no IsLiving flag must count as living, never the other way
+wikitree.py | if not m.get("IsLiving") | if m.get("IsLiving") | search drops flagged-living matches, it never keeps only them
+wikitree.py | if e.code != 429 or delay is None: raise | if e.code != 429 and delay is None: raise | once the backoff steps run out, the 429 is re-raised, not slept on
+wikitree.py | wait = 2.0 - (time.time() - _last[0]) | wait = 0.0 - (time.time() - _last[0]) | at most one request per 2 s is the politeness contract with the public API
+wikitree.py | for delay in (10, 30, None): | for delay in (30, 10, None): | backoff starts at 10 s, then 30 s, then gives up
