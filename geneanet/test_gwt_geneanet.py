@@ -104,7 +104,7 @@ class SinglePerson(unittest.TestCase):
         live = dump(os.path.join(tempfile.mkdtemp(), 'd.json'))
         self.assertEqual(g.judge_record(live, g.parse_record(rd('birth_fr.html')))['verdict'], 'confirms')
         self.assertEqual(g.judge_record(live, g.parse_record(rd('birth_fr.html').replace('1880', '1850')))['verdict'], 'conflict')
-        self.assertEqual(g.judge_record(live, g.parse_record(rd('birth_fr.html').replace('\nROUVEL\n', '\nZZQUEUX\n')))['verdict'], 'new')
+        self.assertEqual(g.judge_record(live, g.parse_record(rd('birth_fr.html').replace('\nROUVEL\n', '\nZZQUEUX\n').replace('TESSIER', 'YYQUEUX')))['verdict'], 'new')
 
     def test_death_year_is_checked_against_the_tree(self):
         people = [dict(p) for p in PEOPLE]
@@ -128,7 +128,7 @@ class Match(unittest.TestCase):
 
     def test_new_when_nobody_is_in_the_tree(self):
         live = dump(os.path.join(self.d, 'd.json'))
-        r = g.parse_record(rd('marriage_en.html').replace('ROUVEL', 'ZZQUEUX').replace('DUPERRAY', 'YYQUEUX'))
+        r = g.parse_record(rd('marriage_en.html').replace('ROUVEL', 'ZZQUEUX').replace('DUPERRAY', 'YYQUEUX').replace('TESSIER', 'XXQUEUX'))
         self.assertEqual(g.judge_record(live, r)['verdict'], 'new')
 
     def test_possible_when_only_the_wife_name_is_there(self):
@@ -159,11 +159,53 @@ class Match(unittest.TestCase):
         self.assertEqual(g.judge_record(live, g.parse_record(rd('marriage_masked.html')))['verdict'], 'masked')
         self.assertEqual(g.judge_record(live, g.parse_record(rd('burial_en.html')))['verdict'], 'unread')
 
+    def test_snapshot_file_with_gramps_type_names_is_read(self):
+        p = os.path.join(self.d, 's.json.gz')
+        import gzip
+        with gzip.open(p, 'wt') as fh:
+            json.dump({'format': 1, 'objects': {'Person': PEOPLE, 'Family': FAMS, 'Citation': []}}, fh)
+        live = g.Live(p)
+        self.assertEqual(len(live.tree.people), len(PEOPLE))
+        self.assertEqual(g.judge_record(live, g.parse_record(rd('marriage_en.html')))['verdict'], 'confirms')
+
     def test_empty_dump_is_refused(self):
         p = os.path.join(self.d, 'e.json')
         json.dump({'objects': {'people': []}}, open(p, 'w'))
         with self.assertRaises(SystemExit):
             g.Live(p)
+
+
+class Relaxed(unittest.TestCase):
+    """The tree spells the surname another way (Rouvet for Rouvel): the parents still find the person."""
+
+    def setUp(self):
+        people = [{'gramps_id': 'I1', 'handle': 'h1', 'name_given': 'Basile', 'name_surname': 'Rouvet'},
+                  {'gramps_id': 'I2', 'handle': 'h2', 'name_given': 'Armand', 'name_surname': 'Rouvel'},
+                  {'gramps_id': 'I3', 'handle': 'h3', 'name_given': 'Odile', 'name_surname': 'Tessier'}]
+        fams = [{'gramps_id': 'F1', 'handle': 'f1', 'father_handle': 'h2', 'mother_handle': 'h3', 'child_ref_list': [{'ref': 'h1'}]}]
+        p = os.path.join(tempfile.mkdtemp(), 'd.json')
+        with open(p, 'w') as fh:
+            json.dump({'objects': {'people': people, 'families': fams}}, fh)
+        self.live = g.Live(p)
+
+    def test_birth_under_another_surname_spelling_is_possible_not_new(self):
+        v = g.judge_record(self.live, g.parse_record(rd('birth_fr.html')))
+        self.assertEqual((v['verdict'], v['refs']), ('possible', ['I1']))
+        self.assertIn('same parents', v['why'])
+
+    def test_one_matching_parent_is_enough_but_says_so(self):
+        v = g.judge_record(self.live, g.parse_record(rd('birth_fr.html').replace('TESSIER', 'LAMBERT')))
+        self.assertEqual(v['verdict'], 'possible')
+        self.assertIn('one of the same parents', v['why'])
+
+    def test_a_different_first_name_stays_new(self):
+        v = g.judge_record(self.live, g.parse_record(rd('birth_fr.html').replace('Basile Ormond', 'Gaston')))
+        self.assertEqual(v['verdict'], 'new')
+
+    def test_marriage_spouse_is_found_through_parents(self):
+        v = g.judge_record(self.live, g.parse_record(rd('marriage_en.html')))
+        self.assertEqual(v['verdict'], 'possible')
+        self.assertEqual(v['people']['husband'], 'possible')
 
 
 class Gaps(unittest.TestCase):

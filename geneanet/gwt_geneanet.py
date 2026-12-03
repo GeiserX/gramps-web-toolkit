@@ -211,16 +211,51 @@ class Live:
     def __init__(self, dump_path):
         d = nov.load(dump_path)
         objs = d.get('objects') if isinstance(d, dict) else None
-        if not isinstance(objs, dict) or not objs.get('people'):
+        if not isinstance(objs, dict) or not (objs.get('people') or objs.get('Person')):
             raise SystemExit(f'{dump_path}: not a gwt-check dump (no objects.people); refusing to say "new" from nothing')
-        g = lambda k: objs.get(k) or []
-        self.tree = nov.Tree(objs['people'], g('families'), g('citations'), g('events'), g('notes'))
+        # a `gwt-check dump` names the lists in lower case; a `gwt-apply --save-snapshot` file uses the Gramps type names
+        names = {'people': 'Person', 'families': 'Family', 'citations': 'Citation', 'notes': 'Note', 'events': 'Event', 'sources': 'Source'}
+        g = lambda k: objs.get(k) or objs.get(names[k]) or []
+        self.tree = nov.Tree(g('people'), g('families'), g('citations'), g('events'), g('notes'))
         self.families = g('families')
         self.cited = {}
         for kind in ('citations', 'notes', 'events', 'sources'):
             for r in g(kind):
                 for m in _CITED.finditer(json.dumps(r, ensure_ascii=False)):
                     self.cited.setdefault(f'{m.group(1)}/{m.group(2)}', (kind[:-1], r.get('gramps_id', '')))
+
+
+def via_parents(live, cand):
+    """People stored under another spelling of the name, found through their parents: a child of a family whose
+    father or mother matches the candidate's, with the candidate's first given name. Returns (id, parents matched)."""
+    first = (cand['name'].split() or [''])[0]
+    fk = nov.name_key(first)
+    out = []
+    if not fk:
+        return out
+    for f in live.families:
+        pars = [live.tree.by_handle.get(f.get(k)) for k in ('father_handle', 'mother_handle')]
+        hit = [bool(q and cand.get(role) and nov._parent_match(cand[role], q)) for role, q in zip(('father', 'mother'), pars)]
+        if not any(hit):
+            continue
+        for c in f.get('child_ref_list', []) or []:
+            q = live.tree.by_handle.get(c.get('ref'))
+            if q and any(fk in {nov.name_key(w) for w in re.split(r'[\s-]+', giv)} for giv, _ in nov._person_names(q)):
+                out.append((q['gramps_id'], sum(hit)))
+    return out
+
+
+def _relax(live, cand, res):
+    """A `new` from gwt-novelty becomes `possible` when a child of the same parents carries the first given name."""
+    if res['verdict'] != 'new':
+        return res
+    found = via_parents(live, cand)
+    if not found:
+        return res
+    ids = [i for i, _ in found]
+    both = any(n == 2 for _, n in found)
+    return dict(res, verdict='possible', refs=ids,
+                why=f"{', '.join(ids)} is a child of {'the same parents' if both else 'one of the same parents'} under another spelling of the name")
 
 
 def _couple(live, hh, wh):
@@ -241,7 +276,7 @@ def _judge_person(live, rec):
             cand[k] = per[k]
     if year and rec['event'] in ('birth', 'baptism'):
         cand['year'] = year
-    v = nov.judge(live.tree, cand)
+    v = _relax(live, cand, nov.judge(live.tree, cand))
     verdict, why = {'present': 'confirms'}.get(v['verdict'], v['verdict']), v['why']
     if year and rec['event'] in ('death', 'burial') and verdict in ('confirms', 'possible'):
         for ref in v.get('refs', []):
@@ -272,7 +307,7 @@ def judge_record(live, rec):
             cand['father'] = s['father']
         if s.get('mother'):
             cand['mother'] = s['mother']
-        people[role] = nov.judge(live.tree, cand)
+        people[role] = _relax(live, dict(cand), nov.judge(live.tree, cand))
         keys = nov._cand_keys(s['name'])
         hits[role] = [p for p in live.tree.people if keys & nov._full_keys(p)]
     vs = {r: people[r]['verdict'] for r in people}
