@@ -5,3 +5,4 @@ gwt_apply/explain.py | deletes = len(delicate) - merges | deletes = len(delicate
 gwt_apply/explain.py | pos = 0 if lang == "es" else 1 | pos = 1 if lang == "es" else 0 | --lang en narrates in English
 gwt_apply/explain.py | kids = " " + (c.w["one_child"] if n == 1 else c.w["children"].format(n)) if n else "" | kids = " " + (c.w["one_child"] if n == 1 else c.w["children"].format(n)) if n > 1 else "" | a family with one child says so
 gwt_apply/explain.py | probable = " (probable)" if op.get("probable") else "" | probable = "" | a probable child link is marked
+gwt_apply/explain.py | r[4:] if r.startswith("key:") else r | r[4:] | a raw Gramps ID father or mother is used as it is, prefix or none

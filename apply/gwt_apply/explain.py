@@ -108,7 +108,9 @@ def _label_linked(op, labels, lang):
     kind = op.get("op")
     if kind == "add_family":
         joiner = " y " if lang == "es" else " and "
-        parents = joiner.join(labels.get((op.get(p) or "")[4:], "?") for p in ("father", "mother") if op.get(p))
+        refs = [(op.get(p) or "") for p in ("father", "mother") if op.get(p)]
+        refs = [r[4:] if r.startswith("key:") else r for r in refs]  # a raw Gramps ID is used as it is
+        parents = joiner.join(labels.get(r, r) for r in refs)
         labels[op.get("key")] = parents or op.get("key")
     elif kind == "add_event":
         when = f" {op['date']}" if op.get("date") else ""

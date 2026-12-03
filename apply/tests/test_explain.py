@@ -87,6 +87,13 @@ class Explain(unittest.TestCase):
         _, out = narrate([op])
         self.assertIn("a la persona p-nadie", out)
 
+    def test_a_family_of_raw_ids_uses_them_as_they_are(self):
+        op = {"op": "add_family", "key": "f-x", "ruling": "R-1", "father": "I0001", "mother": "key:p-ana"}
+        event = {"op": "add_event", "key": "e-x", "ruling": "R-1", "family": "key:f-x", "type": "Marriage"}
+        _, out = narrate([P_ANAmple, op, event])
+        self.assertIn("Crea la familia de I0001 y Ana Example", out)
+        self.assertIn("a la familia I0001 y Ana Example", out)
+
     def test_a_long_note_is_cut(self):
         note = {"op": "add_note", "key": "n-1", "ruling": "R-1",
                 "text": "palabra " * 30, "attach": [{"person": "I0001"}]}
