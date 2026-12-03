@@ -362,6 +362,17 @@ gwt-apply changes.jsonl --snapshot tree-0412.json.gz --apply    # checks the sna
 
 Then it applies, reading from the snapshot. Before each `PUT` of an object read from the snapshot it reads the object's `change` stamp from the server, and stops with an error if it moved. Objects the run itself wrote, and the people whose family lists the server updated for it, are read from the server from then on.
 
+### What a list would break, before it is applied
+
+`--save-overlay FILE` goes with `--snapshot` and a plain dry run (not `--apply` or `--verify`). After the plan it writes the tree as the plan would leave it, as a new snapshot file that [`gwt-check`](check.md) reads. It never overwrites a file. Then `gwt-check` says which problems the list would add, using the rules it already has (a child born before a parent, a parent too young, a death before a birth):
+
+```sh
+gwt-apply changes.jsonl --snapshot tree-0412.json.gz --save-overlay after.json.gz
+gwt-check check after.json.gz --baseline tree-0412.json.gz    # exit 1: the list adds a finding
+```
+
+Findings the tree already had are counted as known, so only the new ones show. Objects the plan creates have no Gramps ID yet, so they carry stand-ins: a letter, `9` and six digits (`I9000003`). A family the plan writes is put in its members' family lists, as the server would. This is a plan, not the server: it shows what the rules see in the planned tree, and it says nothing about ops the plan stopped on (a conflict or an error leaves the overlay partial). Nothing is written to the tree.
+
 ### Checking an apply quickly
 
 After an apply, prove it landed with `--verify` ([Prove a list landed](#prove-a-list-landed)). Against the server that rereads the tree op by op. Instead, bring the snapshot taken before the apply up to date and verify on it, offline:

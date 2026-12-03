@@ -322,6 +322,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--snapshot", metavar="FILE",
                     help="a tree snapshot or gwt-check dump: a dry run reads only it, with no server; --apply checks it "
                     "is current, then reads it")
+    ap.add_argument("--save-overlay", metavar="FILE",
+                    help="with --snapshot, a dry run: also write the tree as the plan would leave it (new gzip snapshot "
+                         "FILE), so `gwt-check check FILE --baseline SNAPSHOT` shows what the list would break")
     ap.add_argument("--save-snapshot", metavar="FILE", help="read the whole tree into a new FILE (gzip JSON) and stop")
     ap.add_argument("--since", metavar="OLD",
                     help="with --save-snapshot: start from OLD, an older snapshot or gwt-check dump, and read only what "
@@ -362,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--json goes with a change list")
     if not args.change_list and not args.save_snapshot:
         ap.error("give a change list, or --save-snapshot FILE, or --revert LOG --pre FILE")
+    if args.save_overlay and not (args.snapshot and not args.apply and not args.verify):
+        ap.error("--save-overlay needs --snapshot and a plain dry run: no --apply or --verify")
     if args.since and not args.save_snapshot:
         ap.error("--since goes with --save-snapshot")
 
@@ -592,6 +597,14 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
             lock.release()
         for sig, handler in handlers.items():
             signal.signal(sig, handler)
+    if args.save_overlay:
+        try:
+            made = snapshot.save_overlay(args.save_overlay, snap, client.pending, client.deleted)
+        except (OSError, ValueError) as exc:
+            print(f"overlay: {exc}", file=sys.stderr)
+            return 2
+        print(f"overlay: the tree as this plan leaves it is in {args.save_overlay} "
+              f"({sum(made.values())} objects; new ones carry stand-in IDs ending in 9nnnnn)")
     for r in results:
         print(f"[{r.status}] {r.key} ({r.op}, ruling {r.ruling})")
         for a in r.actions:
