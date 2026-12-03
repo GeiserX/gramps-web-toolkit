@@ -41,8 +41,11 @@ def parse_manifest(d: dict) -> List[Vue]:
         imgs = c.get("images") or []
         if not imgs:
             continue
-        out.append(Vue(index=i, label=c.get("label", ""),
-                       image_url=imgs[0]["resource"]["@id"],
+        resource = imgs[0].get("resource") if isinstance(imgs[0], dict) else None
+        url = resource.get("@id") if isinstance(resource, dict) else None
+        if not url:
+            raise ValueError("canvas %d has an image with no resource @id" % i)
+        out.append(Vue(index=i, label=c.get("label", ""), image_url=url,
                        canvas_id=c.get("@id", "")))
     if not out:
         raise ValueError("manifest has no canvases with images")
@@ -54,7 +57,10 @@ def vue_image_url(vues: List[Vue], n: int) -> str:
     for v in vues:
         if v.index == n:
             return v.image_url
-    raise IndexError("vue %d out of range 1-%d" % (n, vues[-1].index if vues else 0))
+    if vues and vues[0].index <= n <= vues[-1].index:  # a canvas without images is skipped but keeps its number
+        raise IndexError("vue %d has no image in this manifest (canvases without images are skipped)" % n)
+    raise IndexError("vue %d out of range %d-%d" % (n, vues[0].index, vues[-1].index) if vues
+                     else "vue %d: the manifest has no vues" % n)
 
 
 def page_halves(width: int, height: int) -> Dict[str, Box]:
