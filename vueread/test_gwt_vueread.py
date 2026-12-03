@@ -119,6 +119,36 @@ class SolverTests(unittest.TestCase):
 
 
 
+class VueErrorTests(unittest.TestCase):
+    """Error messages that say what is wrong with the manifest or the vue asked for."""
+
+    @staticmethod
+    def manifest(canvases):
+        return {"sequences": [{"canvases": canvases}]}
+
+    def test_missing_resource_id_names_the_canvas(self):
+        mani = self.manifest([{"images": [{"resource": {"@id": "https://x/1"}}]},
+                              {"images": [{"resource": {}}]}])
+        with self.assertRaisesRegex(ValueError, "canvas 2 has an image with no resource @id"):
+            ad41.parse_manifest(mani)
+        for bad in ({}, {"resource": None}, "nope"):
+            with self.assertRaisesRegex(ValueError, "canvas 1"):
+                ad41.parse_manifest(self.manifest([{"images": [bad]}]))
+
+    def test_hole_in_the_numbering_is_not_reported_as_out_of_range(self):
+        vues = ad41.parse_manifest(self.manifest([
+            {"images": [{"resource": {"@id": "https://x/1"}}]}, {"images": []},
+            {"images": [{"resource": {"@id": "https://x/3"}}]}]))
+        with self.assertRaisesRegex(IndexError, "vue 2 has no image in this manifest"):
+            ad41.vue_image_url(vues, 2)
+        with self.assertRaisesRegex(IndexError, "vue 4 out of range 1-3"):
+            ad41.vue_image_url(vues, 4)
+        with self.assertRaisesRegex(IndexError, "vue 0 out of range 1-3"):
+            ad41.vue_image_url(vues, 0)
+        with self.assertRaisesRegex(IndexError, "no vues"):
+            ad41.vue_image_url([], 1)
+
+
 class NightSessionTests(unittest.TestCase):
     """From the 2 Dec night session: the acta-reading path end to end, offline, and a pin
     for sparse vue numbering (a canvas without images is skipped but keeps its number)."""
