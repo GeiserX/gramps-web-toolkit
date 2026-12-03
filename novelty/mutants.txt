@@ -11,3 +11,8 @@ gwt_coverage.py | return bool(x and y and x[0] <= y[1] and y[0] <= x[1]) | retur
 gwt_coverage.py | if any(key(r) == key(row) for r in rows): | if False: | an exact repeat is not written twice
 gwt_coverage.py | .replace('\t', ' ').replace('\n', ' ') | .replace('\t', '\t').replace('\n', ' ') | a tab inside a field cannot split a row
 gwt_coverage.py | if res not in RESULTS: | if False: | a result the log does not know is refused
+gwt_clues.py | if any(_key(r) == _key(row) for r in rows): | if False: | the same clue read twice is written twice
+gwt_clues.py | p['pages'].add((fold(r['book']), r['ark'], r['image'])) | p['pages'].add((fold(r['book']), r['ark'], r['image'], r['state'], r['kind'])) | a page read twice under two kinds counts twice toward the threshold
+gwt_clues.py | if len(p['pages']) >= threshold: | if len(p['pages']) > threshold: | the alert comes one appearance late
+gwt_clues.py | if p['kinds'] & set(MARRIAGE): | if False: | a marriage of the couple raises no alert
+gwt_clues.py | people = {} | people = {}; rows = [dict(r, person=r['person'] + r['image']) for r in rows] | the same person under two spellings is split into two lines

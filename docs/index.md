@@ -66,6 +66,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-leads](leads.md): reads a tree dump offline and ranks its gaps as queue tasks.
 - [gwt-novelty](novelty.md): says whether a finding is already in the tree, in conflict with it, or new, from a dump, offline.
 - [gwt-coverage](coverage.md): a shared log of the book images already read, written before moving on.
+- [gwt-clues](clues.md): a running register of clues about a person or couple across books, with an alert at a threshold.
 - [Archives catalogue](archives.md): where records are kept in about 80 countries, for `gwt-leads --archives builtin:CC`.
 - [gwt-report](report.md): how two people are related, in English, Spanish and French, and what is new since the family was last told.
 - [gwt-geocode](geocode.md): coordinates for the places events use, in any country, as a change list for gwt-apply.
