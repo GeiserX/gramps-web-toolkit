@@ -176,6 +176,28 @@ def birth_from_age(event, years, months=None, days=None):
         raise ValueError(f'{out} minus {days} days is outside the years the calendar can hold') from None
 
 
+def fits_age(start, end, years, months=None, days=None, baptism_lag=60, death_lag=3):
+    """Does a baptism (or birth) on `start` fit an age stated in the act of `end` (a death or burial)?
+    The birth fell up to `baptism_lag` days before `start`; a burial can follow the death by up to
+    `death_lag` days, which lets the birth be that much earlier. Returns (fits, text)."""
+    if min(baptism_lag, death_lag) < 0:
+        raise ValueError('a lag cannot be negative')
+    if months is None and days is None:
+        latest = minus_years(end, years)
+        earliest = minus_years(end, years + 1) + datetime.timedelta(days=1)
+    else:
+        latest = earliest = datetime.date.fromisoformat(birth_from_age(end, years, months, days))
+    earliest -= datetime.timedelta(days=death_lag)
+    born_from = start - datetime.timedelta(days=baptism_lag)
+    if latest < born_from:
+        gap = (born_from - latest).days
+        return False, f'does not fit: the stated age puts the birth by {latest.isoformat()}, {gap} days before the earliest birth the baptism allows ({born_from.isoformat()})'
+    if earliest > start:
+        gap = (earliest - start).days
+        return False, f'does not fit: the stated age puts the birth from {earliest.isoformat()}, {gap} days after the baptism ({start.isoformat()})'
+    return True, f'fits: the baptism on {start.isoformat()} and the stated age agree (birth between {max(earliest, born_from).isoformat()} and {min(latest, start).isoformat()})'
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-dates', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -193,6 +215,14 @@ def main(argv=None):
     a.add_argument('--years', type=int, required=True)
     a.add_argument('--months', type=int)
     a.add_argument('--days', type=int)
+    f = sub.add_parser('fits', help='does a baptism or birth date fit the age stated in a death or burial act? exit 1 when not')
+    f.add_argument('start', help='baptism or birth date, YYYY-MM-DD')
+    f.add_argument('end', help='death or burial date, YYYY-MM-DD')
+    f.add_argument('--years', type=int, required=True)
+    f.add_argument('--months', type=int)
+    f.add_argument('--days', type=int)
+    f.add_argument('--baptism-lag', type=int, default=60, help='most days a baptism followed the birth (default 60)')
+    f.add_argument('--death-lag', type=int, default=3, help='most days a burial followed the death (default 3)')
     args = ap.parse_args(argv)
     try:
         if args.cmd == 'r2g':
@@ -204,6 +234,11 @@ def main(argv=None):
             print(before(args.text))
         elif args.cmd == 'age':
             print(birth_from_age(datetime.date.fromisoformat(args.event), args.years, args.months, args.days))
+        elif args.cmd == 'fits':
+            ok, text = fits_age(datetime.date.fromisoformat(args.start), datetime.date.fromisoformat(args.end),
+                                args.years, args.months, args.days, args.baptism_lag, args.death_lag)
+            print(text)
+            return 0 if ok else 1
         else:
             print(parse_gregorian_text(args.text).isoformat())
     except ValueError as e:

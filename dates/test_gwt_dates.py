@@ -196,3 +196,35 @@ def test_age_reaching_year_1_is_still_given_and_one_more_year_is_refused():
     assert gd.birth_from_age(D(1, 1, 6), 0, None, 5) == '0001-01-01'
     with pytest.raises(ValueError):
         gd.birth_from_age(D(1850, 6, 10), 1849)
+
+
+def test_fits_says_whether_a_baptism_and_a_stated_age_agree():
+    # baptised 1751-01-25 (invented person), buried 1819-03-10 aged "about 68": born 1750-03-11 .. 1751-03-10
+    ok, text = gd.fits_age(D(1751, 1, 25), D(1819, 3, 10), 68)
+    assert ok and text.startswith('fits')
+    ok, text = gd.fits_age(D(1751, 1, 25), D(1819, 3, 10), 60)
+    assert not ok and 'days after the baptism' in text
+    ok, text = gd.fits_age(D(1751, 1, 25), D(1819, 3, 10), 80)
+    assert not ok and 'days before the earliest birth' in text
+
+
+def test_fits_lags_decide_the_edges():
+    # aged 68 on 1819-03-10 means born at the earliest 1750-03-11; a baptism on 1750-03-10 fits only through the death lag
+    assert gd.fits_age(D(1750, 3, 10), D(1819, 3, 10), 68, death_lag=3)[0]
+    assert gd.fits_age(D(1750, 3, 10), D(1819, 3, 10), 68, death_lag=0)[0] is False
+    assert not gd.fits_age(D(1750, 3, 5), D(1819, 3, 10), 68, death_lag=0)[0]
+    # a baptism 90 days after a birth that the age puts at the latest end is out with the default lag
+    assert not gd.fits_age(D(1751, 6, 8), D(1819, 3, 10), 68)[0]
+    assert gd.fits_age(D(1751, 6, 8), D(1819, 3, 10), 68, baptism_lag=120)[0]
+
+
+def test_fits_with_months_and_days_uses_the_one_date():
+    assert gd.fits_age(D(1787, 4, 6), D(1850, 6, 10), 63, 2, 5)[0]
+    assert not gd.fits_age(D(1790, 4, 6), D(1850, 6, 10), 63, 2, 5)[0]
+
+
+def test_fits_command_exit_codes(capsys):
+    assert gd.main(['fits', '1751-01-25', '1819-03-10', '--years', '68']) == 0
+    assert gd.main(['fits', '1751-01-25', '1819-03-10', '--years', '60']) == 1
+    assert gd.main(['fits', '1751-01-25', '1819-03-10', '--years', '68', '--death-lag', '-1']) == 2
+    assert gd.main(['fits', '1751-01-25', '1819-02-30', '--years', '68']) == 2

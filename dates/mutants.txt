@@ -15,3 +15,6 @@ gwt_dates.py | total = date.year * 12 + date.month - 1 - months | total = date.y
 gwt_dates.py | if not 1 <= year <= 9999: | if False: | a number of months that leaves the calendar is not refused
 gwt_dates.py | if not 1 <= date.year - years <= 9999: | if False: | a number of years that leaves the calendar is not refused
 gwt_dates.py | except OverflowError: | except ZeroDivisionError: | a number of days that leaves the calendar ends in a traceback
+gwt_dates.py | if latest < born_from: | if False: | a stated age that puts the birth before the baptism lag is accepted
+gwt_dates.py | if earliest > start: | if False: | a stated age that puts the birth after the baptism is accepted
+gwt_dates.py | earliest -= datetime.timedelta(days=death_lag) | pass | a burial after the death no longer widens the age range
