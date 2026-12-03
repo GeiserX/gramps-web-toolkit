@@ -35,8 +35,9 @@ def _check_merge(applier, winner, loser, conflict, fold):
             raise conflict(f'places differ in {key}; review before merging')
 
 
-def _moving(loser, conflict, referrers):
-    holders = sorted(referrers('Place', loser['handle']))
+def _moving(loser, conflict, referrers, own_note=None):
+    # the merge note of this very op quotes the loser record: an offline read of the tree sees it as a holder
+    holders = sorted(h for h in referrers('Place', loser['handle']) if h != ('note', own_note))
     if any(kind.lower() not in ('event', 'place') for kind, _ in holders):
         raise conflict('place has an unsupported reference kind; review before merging')
     return holders
@@ -66,7 +67,7 @@ def merge_place(applier, op, conflict, fold, referrers, merge_done, merge_note, 
     winner = copy.deepcopy(applier.obj('Place', op['winner']))
     loser = copy.deepcopy(applier.obj('Place', op['loser']))
     _check_merge(applier, winner, loser, conflict, fold)
-    holders = _moving(loser, conflict, referrers)
+    holders = _moving(loser, conflict, referrers, applier.merge_note_handle(op))
     # Keep the whole loser record in the research note, not only its display name.
     record = {k: v for k, v in loser.items() if k not in ('_read', '_snap', 'backlinks', 'extended', 'profile')}
     merge_note(op, 'Place', f'Place {applier.label(loser)}: {json.dumps(record, ensure_ascii=False)}')
