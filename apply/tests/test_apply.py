@@ -5002,3 +5002,20 @@ def test_a_missing_loser_family_with_no_person_merge_in_the_run_still_conflicts(
     fake.store["families"].pop("f2")
     res = run(fake, TWIN_OPS[2:])
     assert res[0].status == "conflict" and "has no note of this merge" in res[0].actions[-1]
+
+
+@pytest.mark.parametrize("first, surname", [("ANNA", "Example"), ("Ánna", "Example"), ("anna", "  Example ")])
+def test_namesake_ignores_case_accents_and_spacing(fake, first, surname):
+    res = run(fake, [{"op": "add_person", "key": "p", "ruling": R, "first_name": first, "surname": surname}])
+    assert res[0].status == "conflict" and "already exists as I0001" in res[0].actions[-1]
+
+
+def test_namesake_ignores_hyphens_dots_and_apostrophes():
+    fake = FakeGrampsWeb()
+    fake.add("people", {"handle": "h", "gender": 0, "primary_name": {
+        "first_name": "Ana María", "surname_list": [{"surname": "López-Gil", "primary": True}]}})  # I0001
+    for first, surname in (("Ana-Maria", "Lopez Gil"), ("ana.maria", "LOPEZ GIL")):
+        res = run(fake, [{"op": "add_person", "key": "p", "ruling": R, "first_name": first, "surname": surname}])
+        assert res[0].status == "conflict" and "already exists as I0001" in res[0].actions[-1], (first, surname)
+    res = run(fake, [{"op": "add_person", "key": "q", "ruling": R, "first_name": "Ana María", "surname": "López Soler"}])
+    assert res[0].status == "done"

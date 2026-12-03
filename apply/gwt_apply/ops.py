@@ -1335,7 +1335,8 @@ class Applier:
 
     @staticmethod
     def _name_key(first: str, surname: str) -> tuple[str, str]:
-        return (fold(first), fold(surname))
+        # a hyphen, dot or apostrophe is no part of the name: "López-Gil", "Lopez Gil" and "D'Aubigny"/"D Aubigny"
+        return tuple(" ".join(re.sub(r"[^\w]+", " ", fold(t)).split()) for t in (first, surname))
 
     def namesakes(self) -> dict[tuple[str, str], list[str]]:
         """(first name, surname) -> Gramps IDs (or key:<key> for people this run made)."""
