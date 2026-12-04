@@ -40,3 +40,5 @@ gwt_geneanet.py | if not sep or not url.strip().startswith('http'): | if not sep
 gwt_geneanet.py | if label not in rows[key]['found_by']: | if label in rows[key]['found_by']: | a file that found the same URL is added to found_by once
 gwt_geneanet.py | person = person[:rel_m.start()] | rel_m = None | the relationship leaves the name
 gwt_geneanet.py | ev = _RESULTS_EVENT_RE.search(rest) | ev = _RESULTS_EVENT_RE.match(rest) | the event word can follow the collection, it is not the collection
+gwt_geneanet.py | if not line or line.startswith('#'): | if not line: | a comment line in a batch list is skipped
+gwt_geneanet.py | url, page = parts | url, page = '', line | a `URL page` line puts the URL in the record

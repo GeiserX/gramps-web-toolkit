@@ -761,6 +761,27 @@ def _print_trees(paths):
         print(json.dumps(rec, ensure_ascii=False))
 
 
+def _print_tree_list(list_path):
+    """A batch list -> the `tree` records of the pages it names, one JSON line per page. Each line is
+    `URL page` or just `page` (blank lines and `#` comments are skipped); a URL goes into the record."""
+    with open(list_path, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a file the user named
+        lines = f.read().splitlines()
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        url, page = ('', line)
+        parts = line.split(None, 1)
+        if len(parts) == 2 and parts[0].startswith('http'):
+            url, page = parts
+        with open(page, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a page the user saved and named
+            rec = parse_tree(f.read())
+        rec['file'] = os.path.basename(page)
+        if url:
+            rec['url'] = url
+        print(json.dumps(rec, ensure_ascii=False))
+
+
 def _print_match(a):
     live = Live(a.dump)
     res = [judge_record(live, r) for r in _jsonl(a.records)]
@@ -792,7 +813,8 @@ def _main(argv):
     s = sub.add_parser('parse', help='pages -> JSON Lines')
     s.add_argument('pages', nargs='+')
     s = sub.add_parser('tree', help='saved tree-person pages -> JSON Lines (menu trimmed, events and parents)')
-    s.add_argument('pages', nargs='+')
+    s.add_argument('pages', nargs='*')
+    s.add_argument('--list', help='a batch file: one `URL page` (or just `page`) per line, read like pages; a URL goes into the record')
     s = sub.add_parser('match', help='records + tree dump -> verdicts')
     s.add_argument('--dump', required=True)
     s.add_argument('--records', required=True, help='JSON Lines from parse')
@@ -816,7 +838,16 @@ def _main(argv):
     elif a.cmd == 'match':
         _print_match(a)
     elif a.cmd == 'tree':
-        _print_trees(a.pages)
+        if a.list and a.pages:
+            print('gwt-geneanet: tree takes pages or --list, not both', file=sys.stderr)
+            return 2
+        if a.list:
+            _print_tree_list(a.list)
+        elif a.pages:
+            _print_trees(a.pages)
+        else:
+            print('gwt-geneanet: tree takes pages or --list', file=sys.stderr)
+            return 2
     elif a.cmd == 'gaps':
         _print_gaps(a)
     elif a.cmd == 'variants':
