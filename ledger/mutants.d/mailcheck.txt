@@ -10,7 +10,14 @@ gwt_mailcheck.py | and not str(mail.get('reply', '')).strip(): | : | an answered
 gwt_mailcheck.py | key=lambda row: row[0])] | key=lambda row: row[0], reverse=True)] | the oldest follow-up comes first
 gwt_mailcheck.py | for pattern in ('%Y-%m-%d', '%d/%m/%Y'): | for pattern in ('%Y-%m-%d', '%m/%d/%Y'): | a sheet writes day first
 gwt_mailcheck.py | delimiter = '\t' if text.split('\n', 1)[0].count('\t') else ',' | delimiter = ',' | a TSV export is read
-gwt_mailcheck.py | else datetime.date.today() | else datetime.date.max | no --on means today
-gwt_mailcheck.py | if not addresses(args.to): | if False: | an empty recipient is refused
+gwt_mailcheck.py | on = parse_day(args.on) if args.on else datetime.date.today() | on = parse_day(args.on) if args.on else datetime.date.max | no --on means today
+gwt_mailcheck.py | if not addresses(to): | if False: | an empty recipient is refused
 gwt_mailcheck.py | if day is None and str(mail.get('followup', '')).strip(): | if day is None and False: | an unreadable follow-up date is reported
 gwt_mailcheck.py | if day is None and str(mail.get('followup', '')).strip(): | if day is None: | a blank follow-up is not reported
+gwt_mailcheck.py | if found and is_same(found[0][0]): | if found: | another subject does not stop the row
+gwt_mailcheck.py | followup = day + datetime.timedelta(days=args.days) | followup = day + datetime.timedelta(days=args.days + 1) | the follow-up is exactly N days after sending
+gwt_mailcheck.py | type=positive_days, default=10 | type=positive_days, default=11 | the default follow-up is 10 days
+gwt_mailcheck.py | if not value.isdigit() or int(value) < 1: | if not value.isdigit() or int(value) < 0: | zero days is refused
+gwt_mailcheck.py | return ' '.join(str(value or '').split()) | return str(value or '') | tabs and newlines never break the row
+gwt_mailcheck.py | args.to, args.subject, args.id_gmail | args.subject, args.to, args.id_gmail | the row keeps the sheet's column order
+gwt_mailcheck.py | day = parse_day(args.on) if args.on else datetime.date.today() | day = datetime.date.today() | --on sets the sending day

@@ -126,6 +126,42 @@ class MailCheckTest(unittest.TestCase):
         sheet = self.write('envios.csv', 'destino;asunto\narchivo@example.org;Solicitud\n')
         self.assertEqual(self.check(TO, 'Solicitud', sheet)[0], 2)
 
+    @staticmethod
+    def row(*extra, files=()):
+        args = ['row', '--to', TO, '--subject', 'Solicitud', '--on', '2026-12-04', *extra]
+        for path in files:
+            args += ['--sent', path]
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = M.main(args)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_row_prints_the_sheet_row_with_the_follow_up_ten_days_later(self):
+        path = self.sent([])
+        code, out, _ = self.row('--id-gmail', 'g9', '--account', 'yo@example.org', '--note', 'a\tb\nc', files=[path])
+        self.assertEqual(code, 0)
+        self.assertEqual(out, f'2026-12-04\t{TO}\tSolicitud\tg9\tyo@example.org\t2026-12-14\t\ta b c\n')
+        self.assertEqual(self.row('--days', '30', files=[path])[1].split('\t')[5], '2027-01-03')
+
+    def test_row_prints_nothing_and_exits_1_when_the_same_mail_was_sent(self):
+        path = self.sent([{'id': 'm1', 'to': TO, 'subject': 'Re: solicitud', 'date': '2026-11-01'}])
+        code, out, err = self.row(files=[path])
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn('same\tm1', err)
+        self.assertIn('no row', err)
+
+    def test_row_lists_other_subjects_to_the_same_address_and_still_prints_the_row(self):
+        path = self.sent([{'id': 'm1', 'to': TO, 'subject': 'Otra', 'date': '2026-11-01'}])
+        code, out, err = self.row(files=[path])
+        self.assertEqual((code, out.count('\n'), err.split('\t')[0]), (0, 1, 'recipient'))
+
+    def test_row_refuses_an_empty_recipient_a_bad_day_and_zero_days(self):
+        path = self.sent([])
+        self.assertEqual(M.main(['row', '--to', '', '--subject', 'x', '--sent', path]), 2)
+        self.assertEqual(self.row('--on', 'soon', files=[path])[0], 2)
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            M.main(['row', '--to', TO, '--subject', 'x', '--sent', path, '--days', '0'])
+
 
 if __name__ == '__main__':
     unittest.main()

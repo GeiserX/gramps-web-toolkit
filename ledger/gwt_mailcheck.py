@@ -3,11 +3,17 @@
 
   gwt-mailcheck check --to ADDR --subject TEXT --sent FILE [--sent FILE ...]
   gwt-mailcheck due --sent FILE [--on YYYY-MM-DD]
+  gwt-mailcheck row --to ADDR --subject TEXT --sent FILE [--on DAY] [--days 10] [--id-gmail ID] [--account A]
 
 `check` looks for mail to the same recipient in the sent-mail files you give it. Exit 1 when one has the same
 subject too (Re:, Fwd:, case and accents ignored): do not send, reply in that thread. A line `recipient` is mail
 to the same address with another subject: read it first, exit stays 0. An unreadable file exits 2, never "nothing
 sent". Nothing is printed and nothing is sent when no file matches.
+
+`row` is `check` and then the line to add to the sent-mail sheet once the mail is sent: date, recipient, subject,
+id, account, follow-up date (10 days later unless --days), empty reply, note, tab-separated in the sheet's column
+order. When the same mail was already sent it prints nothing, says so on stderr and exits 1. Nothing is sent or
+written by the tool.
 
 `due` lists the rows of a sent-mail sheet whose follow-up date (`seguimiento` / `followup`) has come and that have
 no reply yet (`respuesta` / `reply` empty).
@@ -128,15 +134,51 @@ def load(paths):
     return sent
 
 
-def run_check(args):
-    if not addresses(args.to):
+def need_address(to):
+    if not addresses(to):
         raise ValueError('--to has no address')
+
+
+def run_check(args):
+    need_address(args.to)
     found = precheck(load(args.sent), args.to, args.subject)
     for kind, mail_id, date, subject in found:
         print('\t'.join((kind, mail_id, date, subject)))
     if not found:
         sys.stderr.write(f'gwt-mailcheck: nothing sent to {args.to} in {len(args.sent)} file(s)\n')
     return 1 if found and is_same(found[0][0]) else 0
+
+
+SHEET_ROW = ('fecha', 'destino', 'asunto', 'id_gmail', 'cuenta_origen', 'seguimiento', 'respuesta', 'notas')
+
+
+def cell(value):
+    return ' '.join(str(value or '').split())
+
+
+def positive_days(value):
+    """A whole number of days, 1 or more; anything else is an argparse error."""
+    if not value.isdigit() or int(value) < 1:
+        raise argparse.ArgumentTypeError(f'{value!r} is not a whole number of days (1 or more)')
+    return int(value)
+
+
+def run_row(args):
+    """The check, then the sheet row to add once the mail is sent. Nothing is sent or written here."""
+    need_address(args.to)
+    day = parse_day(args.on) if args.on else datetime.date.today()
+    if day is None:
+        raise ValueError(f'--on {args.on!r} is not YYYY-MM-DD')
+    found = precheck(load(args.sent), args.to, args.subject)
+    for kind, mail_id, date, subject in found:
+        sys.stderr.write('\t'.join((kind, mail_id, date, subject)) + '\n')
+    if found and is_same(found[0][0]):
+        sys.stderr.write('gwt-mailcheck: the same mail was already sent, no row\n')
+        return 1
+    followup = day + datetime.timedelta(days=args.days)
+    values = (day.isoformat(), args.to, args.subject, args.id_gmail, args.account, followup.isoformat(), '', args.note)
+    print('\t'.join(cell(v) for v in values))
+    return 0
 
 
 def run_due(args):
@@ -159,9 +201,19 @@ def main(argv=None):
     pending = sub.add_parser('due', help='follow-ups that have come due and have no reply')
     pending.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
     pending.add_argument('--on', default='', help='the day to check, YYYY-MM-DD (default: today)')
+    row = sub.add_parser('row', help='check, then print the sheet row to add after sending (follow-up in 10 days)')
+    row.add_argument('--to', required=True)
+    row.add_argument('--subject', required=True)
+    row.add_argument('--sent', action='append', required=True, help='a sent-mail file (repeatable)')
+    row.add_argument('--on', default='', help='the day of sending, YYYY-MM-DD (default: today)')
+    row.add_argument('--days', type=positive_days, default=10, help='days until the follow-up (default 10)')
+    row.add_argument('--id-gmail', default='', help='the sent message id, when already known')
+    row.add_argument('--account', default='', help='the mailbox it was sent from')
+    row.add_argument('--note', default='')
     args = parser.parse_args(argv)
+    runners = {'check': run_check, 'due': run_due, 'row': run_row}
     try:
-        return run_check(args) if args.cmd == 'check' else run_due(args)
+        return runners[args.cmd](args)
     except (OSError, ValueError) as exc:  # an unreadable file is never "nothing sent"
         sys.stderr.write(f'gwt-mailcheck: {exc}\n')
         return 2
