@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """gwt-coverage: the shared "already seen" log, one TSV row per book image range, written before moving on.
 
-  gwt-coverage add --file F --branch B --book "Beniel baptisms 1793-1803" --ark ... --images 69 --years 1794
-                   --place Beniel --result finding|empty|blocked|partial --agent A
-  gwt-coverage seen --file F --book "Beniel" [--ark ...] [--images 60-80]   read it BEFORE opening a book
+  gwt-coverage add --file F --branch B --book "Villazul baptisms 1793-1803" --ark ... --images 69 --years 1794
+                   --place Villazul --result finding|empty|blocked|partial --agent A
+  gwt-coverage seen --file F --book "Villazul" [--ark ...] [--images 60-80]   read it BEFORE opening a book
 
 Appends under a file lock, so parallel agents do not lose rows. An exact repeat (same book, ark, images, result)
 is not written twice. `seen` lists every row for the book whose image range overlaps the one asked for.

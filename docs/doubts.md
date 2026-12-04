@@ -22,14 +22,14 @@ vista: 0042
 libro: Libro A
 
 acta (12 mars 1793):
-bautice a Maria alh_ja tevar hija de luis y de ana lopez
+bautice a Maria alh_ja zorvalo hija de luis y de ana lopez
 
 dudas:
 palabra    leida_como    fecha           contexto
-alh_ja     alh_ja        12 mars 1793    bautice a Maria alh_ja tevar hija de luis y
+alh_ja     alh_ja        12 mars 1793    bautice a Maria alh_ja zorvalo hija de luis y
 ```
 
-`--context` is the number of words kept on each side of a doubt (default 5), cut at the act's edges. The reading (`leida_como`) keeps the `_`, because `T_var` is not `Tevar`: the unreadable letter is part of what the reviewer checks. An image name becomes a safe file name (`vue 12/34` becomes `vue_12_34.txt`). Two views whose names clean to the same file name (`vue 1/2` and `vue_1_2`) both keep their sheet: the later one gets a `-2` (`-3`, ...) suffix.
+`--context` is the number of words kept on each side of a doubt (default 5), cut at the act's edges. The reading (`leida_como`) keeps the `_`, because `T_var` is not `Zorvalo`: the unreadable letter is part of what the reviewer checks. An image name becomes a safe file name (`vue 12/34` becomes `vue_12_34.txt`). Two views whose names clean to the same file name (`vue 1/2` and `vue_1_2`) both keep their sheet: the later one gets a `-2` (`-3`, ...) suffix.
 
 Stdout is the index of what was written, tab-separated: image, acts, doubts, file.
 
@@ -46,7 +46,7 @@ vista    palabra    correccion
 gwt-doubts resolve --rows acts.tsv --fixes fixes.tsv --out acts-resolved.tsv
 ```
 
-`resolve` writes a new sheet, never overwrites the one it reads: `--out` equal to `--rows` is refused, exit code 2. Every column and every act of the original is carried over. A correction replaces every occurrence of the marked word in its image and keeps the original reading in a note after the corrected word: `bautice a Maria alhaja (antes: alh_ja) tevar ...`. Edge punctuation stays where it was (`T_var,` becomes `Tevar, (antes: T_var)`). Only the corrected word loses its mark: every other doubtful word stays marked, and a word nobody doubted is never touched.
+`resolve` writes a new sheet, never overwrites the one it reads: `--out` equal to `--rows` is refused, exit code 2. Every column and every act of the original is carried over. A correction replaces every occurrence of the marked word in its image and keeps the original reading in a note after the corrected word: `bautice a Maria alhaja (antes: alh_ja) zorvalo ...`. Edge punctuation stays where it was (`T_var,` becomes `Zorvalo, (antes: T_var)`). Only the corrected word loses its mark: every other doubtful word stays marked, and a word nobody doubted is never touched.
 
 The `(antes: ...)` notes are not scanned again when the new sheet goes through `gwt-doubts`: the corrected word is gone from the doubts, the rest stay.
 

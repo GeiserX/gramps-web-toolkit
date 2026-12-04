@@ -29,7 +29,7 @@ Extra columns are ignored; a file with no known column, or no rows, exits `2`. T
 
 ### Doubtful readings
 
-A trailing note or question mark (`María Navarro (lectura dudosa)`, `Tevar?`), or an unreadable letter left as `_`, marks a doubtful reading. The mark is stripped for grouping, so `María Navarro (lectura dudosa)` joins `María Navarro`, and the group line lists the marked originals in its last field, so the reader knows which acts to re-read. An unreadable letter stays in the key: `T_var` is not `Tevar` until someone reads it again.
+A trailing note or question mark (`María Navarro (lectura dudosa)`, `Zorvalo?`), or an unreadable letter left as `_`, marks a doubtful reading. The mark is stripped for grouping, so `María Navarro (lectura dudosa)` joins `María Navarro`, and the group line lists the marked originals in its last field, so the reader knows which acts to re-read. An unreadable letter stays in the key: `T_var` is not `Zorvalo` until someone reads it again.
 
 ## sponsors
 

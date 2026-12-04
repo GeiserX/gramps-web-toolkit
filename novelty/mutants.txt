@@ -3,7 +3,7 @@ gwt_novelty.py | if not hits: | if False: | a name nobody in the tree has is new
 gwt_novelty.py | if want and same == len(want): | if want and same >= 0: | present needs every named parent to match, not just some
 gwt_novelty.py | return gap > slack and { | return gap > 99 and { | a baptism that does not fit the age in the death act is a conflict
 gwt_novelty.py | abs(by - y) > 2 | abs(by - y) > 200 | a birth year far from the candidate's is a conflict
-gwt_novelty.py | ('v', 'b') | ('v', 'v') | Vallester and Ballester are the same name
+gwt_novelty.py | ('v', 'b') | ('v', 'v') | Valmora and Balmora are the same name
 gwt_novelty.py | return bool(ct) and any(ct <= _tokens(g + ' ' + s) | return bool(ct) and any(ct == _tokens(g + ' ' + s) | a parent named with fewer words (no second given name) still matches
 gwt_novelty.py | if not isinstance(objs, dict) or not objs.get('people'): | if not isinstance(objs, dict): | a dump with no people is refused, never read as everything new
 gwt_novelty.py | if raw[:2] == b'\x1f\x8b': | if False: | a gzipped dump is read whatever its file name

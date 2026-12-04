@@ -2,13 +2,13 @@
 """gwt-noise: which surname hits are probably noise, and which are worth a deep re-read.
 
   gwt-noise classify --rules R.json --in hits.tsv      hits.tsv has `surname` and `context` columns
-  gwt-noise classify --rules R.json --surname Tovar --context "madrina Maria, de Beniel"
+  gwt-noise classify --rules R.json --surname Zorvolo --context "madrina Maria, de Villazul"
   gwt-noise mixed --rules R.json "Fouquet and Foucher in one finding"    names the tree must keep apart
 
-The rules file is JSON: {"families": [{"name": "Tevar", "noise": ["Tovar", "Tobar"], "anchors": ["Manrique", "Beniel"]}],
+The rules file is JSON: {"families": [{"name": "Zorvalo", "noise": ["Zorvolo", "Zorbolo"], "anchors": ["Manrique", "Villazul"]}],
 "distinct": [["Fouquet", "Foucher"]]}. A hit whose surname is in a family's `noise` list is `noise` unless one of the
 family's `anchors` stands in its context, and then it is `deep-read`. The family's own name is `keep`. Any other
-surname is `unknown`. A reading the reader marked doubtful (`T_var`, `Tevar?`) is never noise: if it fits a family it is `deep-read`
+surname is `unknown`. A reading the reader marked doubtful (`T_var`, `Zorvalo?`) is never noise: if it fits a family it is `deep-read`
 near an anchor and `doubtful` elsewhere. Names are compared without case or accents, as whole words. A verdict is a lead for the
 reader; the tool reads text it is given and nothing else.
 """
@@ -80,7 +80,7 @@ def _doubtful_verdict(rules, pattern, ctx_w, ctx_f):
 
 def classify(rules, surname, context=''):
     """(verdict, why): keep, noise, deep-read, doubtful or unknown. A reading marked doubtful (`T_var`,
-    `Tevar?`) is never noise: it is `deep-read` near an anchor and `doubtful` elsewhere, when it fits a family."""
+    `Zorvalo?`) is never noise: it is `deep-read` near an anchor and `doubtful` elsewhere, when it fits a family."""
     ctx_f = fold(context)
     ctx_w = words(context)
     pattern, unsure = doubtful(surname)

@@ -173,8 +173,8 @@ class PageText(unittest.TestCase):
         self.assertEqual([r['tier'] for r in res], ['strong', 'possible', 'weak'])
 
     def test_english_page_and_surname_split(self):
-        page = "Antoine Le Chat\n\nPrincipal\nFrance, Births\nBirth  1861\nVillebleu\nSpouses Rose Bellanger, Marie Roux\n"
-        r = R.rank(R.text_rows(page), 'Antonin', ['Lechat'], R.parse_facts('by=1860 bp=Villebleu'), spouse='Rose Roux')[0]
+        page = "Antoine Le Noir\n\nPrincipal\nFrance, Births\nBirth  1861\nVillebleu\nSpouses Rose Bellanger, Marie Roux\n"
+        r = R.rank(R.text_rows(page), 'Antonin', ['Lenoir'], R.parse_facts('by=1860 bp=Villebleu'), spouse='Rose Roux')[0]
         self.assertEqual(r['tier'], 'possible')       # a given-name variant is never strong
         self.assertIn('given variant', r['why'])
         self.assertFalse(any(w.startswith('spouse ') for w in r['why']))

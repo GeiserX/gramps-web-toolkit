@@ -17,9 +17,9 @@ class Doubts(unittest.TestCase):
         self.outdir = os.path.join(self.dir, 'review')
         with open(self.rows, 'w', encoding='utf-8') as f:
             f.write('vista\tfecha\tlibro\ttexto\textra\n')
-            f.write('0042\t12 mars 1793\tLibro A\tbautice a Maria alh_ja tevar hija de luis y de ana lopez\tx\n')
+            f.write('0042\t12 mars 1793\tLibro A\tbautice a Maria alh_ja zorvalo hija de luis y de ana lopez\tx\n')
             f.write('0042\t\tLibro A\tsepultura de Pedro Garci? anciano vecino del lugar\ty\n')
-            f.write('0043\t1 avril 1793\tLibro A\tbautice a Juan tevar hijo de luis y de ana lopez\tz\n')
+            f.write('0043\t1 avril 1793\tLibro A\tbautice a Juan zorvalo hijo de luis y de ana lopez\tz\n')
 
     def test_a_view_with_doubts_gets_a_sheet_with_only_its_marks(self):
         code, out, err = run(['--rows', self.rows, '--outdir', self.outdir])
@@ -30,7 +30,7 @@ class Doubts(unittest.TestCase):
         self.assertIn('vista: 0042', sheet)
         self.assertIn('libro: Libro A', sheet)
         self.assertIn('acta (12 mars 1793):', sheet)
-        self.assertIn('alh_ja\talh_ja\t12 mars 1793\tbautice a Maria alh_ja tevar hija', sheet)
+        self.assertIn('alh_ja\talh_ja\t12 mars 1793\tbautice a Maria alh_ja zorvalo hija', sheet)
         self.assertIn('Garci?\tGarci\t\tsepultura de Pedro Garci? anciano vecino', sheet)
 
     def test_a_clean_view_gets_no_sheet(self):
@@ -41,11 +41,11 @@ class Doubts(unittest.TestCase):
         code, _, _ = run(['--rows', self.rows, '--outdir', self.outdir, '--context', '2'])
         self.assertEqual(code, 0)
         sheet = open(os.path.join(self.outdir, '0042.txt'), encoding='utf-8').read()
-        self.assertIn('alh_ja\talh_ja\t12 mars 1793\ta Maria alh_ja tevar hija', sheet)
+        self.assertIn('alh_ja\talh_ja\t12 mars 1793\ta Maria alh_ja zorvalo hija', sheet)
 
     def test_no_doubts_anywhere_is_exit_1_and_no_files(self):
         with open(self.rows, 'w', encoding='utf-8') as f:
-            f.write('vista\ttexto\n0043\tbautice a Juan tevar\n')
+            f.write('vista\ttexto\n0043\tbautice a Juan zorvalo\n')
         code, out, _ = run(['--rows', self.rows, '--outdir', self.outdir])
         self.assertEqual(code, 1)
         self.assertNotIn('0043.txt', out)
@@ -108,9 +108,9 @@ class Resolve(unittest.TestCase):
         self.fixes = os.path.join(self.dir, 'fixes.tsv')
         with open(self.rows, 'w', encoding='utf-8') as f:
             f.write('vista\tfecha\ttexto\tnota\n')
-            f.write('0042\t12 mars 1793\tbautice a Maria alh_ja tevar hija de alh_ja luis\tuna nota\n')
+            f.write('0042\t12 mars 1793\tbautice a Maria alh_ja zorvalo hija de alh_ja luis\tuna nota\n')
             f.write('0042\t\tsepultura de Pedro Garci? anciano\t\n')
-            f.write('0043\t1 avril 1793\tbautice a Juan tevar hijo de luis\t\n')
+            f.write('0043\t1 avril 1793\tbautice a Juan zorvalo hijo de luis\t\n')
         with open(self.fixes, 'w', encoding='utf-8') as f:
             f.write('vista\tpalabra\tcorreccion\n')
             f.write('0042\talh_ja\talhaja\n')
@@ -120,11 +120,11 @@ class Resolve(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('0042\talh_ja\talhaja\t2', out)
         resolved = open(self.out, encoding='utf-8').read()
-        self.assertIn('bautice a Maria alhaja (antes: alh_ja) tevar hija de alhaja (antes: alh_ja) luis', resolved)
+        self.assertIn('bautice a Maria alhaja (antes: alh_ja) zorvalo hija de alhaja (antes: alh_ja) luis', resolved)
         self.assertIn('sepultura de Pedro Garci? anciano', resolved)   # no correction: still marked
         self.assertIn('una nota', resolved)                            # the other columns survive
         original = open(self.rows, encoding='utf-8').read()
-        self.assertIn('alh_ja tevar hija de alh_ja luis', original)    # the original sheet is untouched
+        self.assertIn('alh_ja zorvalo hija de alh_ja luis', original)    # the original sheet is untouched
 
     def test_a_corrected_word_is_no_longer_a_doubt_but_the_rest_stay(self):
         run(['resolve', '--rows', self.rows, '--fixes', self.fixes, '--out', self.out])
@@ -144,10 +144,10 @@ class Resolve(unittest.TestCase):
 
     def test_a_correction_matching_a_word_nobody_doubted_is_an_error(self):
         with open(self.fixes, 'w', encoding='utf-8') as f:
-            f.write('vista\tpalabra\tcorreccion\n0042\ttevar\tTevar\n')
+            f.write('vista\tpalabra\tcorreccion\n0042\tzorvalo\tZorvalo\n')
         code, _, err = run(['resolve', '--rows', self.rows, '--fixes', self.fixes, '--out', self.out])
         self.assertEqual(code, 2)
-        self.assertIn('tevar', err)
+        self.assertIn('zorvalo', err)
         self.assertFalse(os.path.exists(self.out))
 
     def test_a_correction_for_an_unknown_image_is_an_error(self):
@@ -166,10 +166,10 @@ class Resolve(unittest.TestCase):
         with open(self.rows, 'w', encoding='utf-8') as f:
             f.write('vista\ttexto\n0042\thija de T_var, vecina\n')
         with open(self.fixes, 'w', encoding='utf-8') as f:
-            f.write('vista\tpalabra\tcorreccion\n0042\tT_var\tTevar\n')
+            f.write('vista\tpalabra\tcorreccion\n0042\tT_var\tZorvalo\n')
         code, _, _ = run(['resolve', '--rows', self.rows, '--fixes', self.fixes, '--out', self.out])
         self.assertEqual(code, 0)
-        self.assertIn('hija de Tevar, (antes: T_var) vecina', open(self.out, encoding='utf-8').read())
+        self.assertIn('hija de Zorvalo, (antes: T_var) vecina', open(self.out, encoding='utf-8').read())
 
     def test_a_second_resolve_over_the_resolved_sheet_changes_nothing(self):
         run(['resolve', '--rows', self.rows, '--fixes', self.fixes, '--out', self.out])
@@ -185,10 +185,10 @@ class Resolve(unittest.TestCase):
         with open(self.rows, 'w', encoding='utf-8') as f:
             f.write('vista\ttexto\n0042\thija de  T_var,   vecina\n')
         with open(self.fixes, 'w', encoding='utf-8') as f:
-            f.write('vista\tpalabra\tcorreccion\n0042\tT_var\tTevar\n')
+            f.write('vista\tpalabra\tcorreccion\n0042\tT_var\tZorvalo\n')
         code, _, _ = run(['resolve', '--rows', self.rows, '--fixes', self.fixes, '--out', self.out])
         self.assertEqual(code, 0)
-        self.assertIn('hija de  Tevar, (antes: T_var)   vecina', open(self.out, encoding='utf-8').read())
+        self.assertIn('hija de  Zorvalo, (antes: T_var)   vecina', open(self.out, encoding='utf-8').read())
 
     def test_an_empty_fixes_file_is_exit_1(self):
         with open(self.fixes, 'w', encoding='utf-8') as f:

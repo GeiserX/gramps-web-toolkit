@@ -257,7 +257,7 @@ def parse_facts(s):
 
 def _surname_at(s, tokens):
     """Index of the first token of a whole surname in tokens, or None: every significant token present,
-    or an exact split (Le Chat = Lechat), never a substring."""
+    or an exact split (Le Noir = Lenoir), never a substring."""
     sig = [w for w in s if w not in NAME_PARTICLES] or s
     if s and all(w in tokens for w in sig):
         return min(tokens.index(w) for w in sig)

@@ -89,8 +89,8 @@ must 'alhaja'
 
 # gwt-doubts: a view with marked words gets a reading sheet, a clean view gets none
 printf 'vista\tfecha\ttexto\n' > "$tmp/lecturas.tsv"
-printf '0042\t12 mars 1793\tbautice a Maria alh_ja tevar hija de luis\n' >> "$tmp/lecturas.tsv"
-printf '0043\t1 avril 1793\tbautice a Juan tevar hijo de luis\n' >> "$tmp/lecturas.tsv"
+printf '0042\t12 mars 1793\tbautice a Maria alh_ja zorvalo hija de luis\n' >> "$tmp/lecturas.tsv"
+printf '0043\t1 avril 1793\tbautice a Juan zorvalo hijo de luis\n' >> "$tmp/lecturas.tsv"
 expect 0 novelty/gwt-doubts --rows "$tmp/lecturas.tsv" --outdir "$tmp/review"
 must '0042'
 [ -f "$tmp/review/0042.txt" ] || { echo 'demo-logs: the view with a doubt got no sheet' >&2; exit 1; }

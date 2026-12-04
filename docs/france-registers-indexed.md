@@ -26,16 +26,9 @@ The [état civil page of the Archives départementales de Loir-et-Cher](http://a
 
 The [Archives en ligne page of the Archives départementales du Nord](https://archivesdepartementales.lenord.fr/page/archives-en-ligne) (checked 10 November 2026) lists online: tables décennales, parish and civil registers, population censuses, military matricules, cadastre plans, succession tables and mortgage tables.
 
-## Surname spellings to search with: two worked examples
+## Surname spellings to search with: a worked example
 
-French indexes match on the spelling that was indexed, so a search plan needs the spellings the clerks actually wrote. The etymologies below come from Geneanet's surname dictionary (entries [LECHAT](https://www.geneanet.org/nom-de-famille/LECHAT) and [BONNET](https://www.geneanet.org/nom-de-famille/BONNET), both checked 10 November 2026); the register sightings are this project's own first readings, without an independent second reading. Spellings are search aids, never identity or merge evidence: feed them to the variant tools ([surname clusters](surname-clusters.md), [variant queries](variant-queries.md)) with their provenance, and keep human review on every match.
-
-**Lechat** (Geneanet rank 1,981; about 118,130 bearers in Geneanet's bases from 1600 to today):
-
-- `Lechat`: the main form, mostly in the West (44, 49, 72).
-- `Le Chat`: the split form, noted as Breton. [gwt-rank](rank.md) already treats an exact split as equal ("Le Chat" = "Lechat").
-- `Lecat`: the Picard variant, mostly Somme, Oise and Nord-Pas-de-Calais.
-- Caution: `Chatelin` is a different surname, not a Lechat spelling. A 1660 baptism names "Gille Chatelin", son of Gille (register [ark:/37621/3q4v2gnt9wcl](https://archives.touraine.fr/ark:/37621/3q4v2gnt9wcl), view 335; first reading). Do not merge Chatelin rows into a Lechat search as identity evidence.
+French indexes match on the spelling that was indexed, so a search plan needs the spellings the clerks actually wrote. The etymologies below come from Geneanet's surname dictionary (entry [BONNET](https://www.geneanet.org/nom-de-famille/BONNET), checked 10 November 2026); the register sightings are this project's own first readings, without an independent second reading. Spellings are search aids, never identity or merge evidence: feed them to the variant tools ([surname clusters](surname-clusters.md), [variant queries](variant-queries.md)) with their provenance, and keep human review on every match. A split form (`Le Noir`) and the joined form (`Lenoir`) are treated as equal by [gwt-rank](rank.md).
 
 **Bonnet** (Geneanet rank 22; about 1,728,984 bearers):
 

@@ -1,6 +1,6 @@
 # gwt-noise
 
-When an agent searches a book for a surname, most hits are another family: Tovar for Tevar, Fouquet for Foucher. A deep re-read of each one is slow. `gwt-noise` sorts the hits with rules the researcher writes once: which spellings are probably noise, which names next to them make a hit worth a deep re-read, and which names must never be mixed in one finding.
+When an agent searches a book for a surname, most hits are another family: Zorvolo for Zorvalo, Fouquet for Foucher. A deep re-read of each one is slow. `gwt-noise` sorts the hits with rules the researcher writes once: which spellings are probably noise, which names next to them make a hit worth a deep re-read, and which names must never be mixed in one finding.
 
 Standard library only. Run it as `novelty/gwt-noise` or `python3 novelty/gwt_noise.py`. It reads the rules and the text it is given, and nothing else.
 
@@ -39,7 +39,7 @@ gwt-noise classify --rules rules.json --surname Samble --context "godmother Mary
 | `doubtful` | A reading the reader marked as uncertain that fits a family, with no anchor near. Read it again; never drop it. |
 | `unknown` | In no family of the rules. |
 
-A reading you are not sure of is written with `_` for a letter you could not read (`T_var`), `*` for several, or a closing `?` (`Tevar?`). It is never `noise`: if it fits a family's name or one of its listed spellings it is `deep-read` when an anchor stands near it and `doubtful` otherwise; if it fits nothing it is `unknown`.
+A reading you are not sure of is written with `_` for a letter you could not read (`T_var`), `*` for several, or a closing `?` (`Zorvalo?`). It is never `noise`: if it fits a family's name or one of its listed spellings it is `deep-read` when an anchor stands near it and `doubtful` otherwise; if it fits nothing it is `unknown`.
 
 Names are compared without case or accents, as whole words (an anchor inside a longer word does not count). An anchor of several words matches as a phrase.
 

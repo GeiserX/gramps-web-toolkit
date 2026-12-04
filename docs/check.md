@@ -621,4 +621,4 @@ gwt-check show I1989 dump.json.gz              # parents, spouses, children, eve
 gwt-check show I1989 dump.json.gz --json
 ```
 
-Names are compared as `gwt-check` compares them everywhere else (accents and case gone, b/v and i/y folded, «de» dropped), so "Tevar" also finds "Tebar" spelled with a v. `find` exits 1 when nobody matches and `show` exits 1 for an ID the tree does not have. A `.gramps` backup is refused: it keeps no event details.
+Names are compared as `gwt-check` compares them everywhere else (accents and case gone, b/v and i/y folded, «de» dropped), so "Zorvalo" also finds "Zorbalo" spelled with a v. `find` exits 1 when nobody matches and `show` exits 1 for an ID the tree does not have. A `.gramps` backup is refused: it keeps no event details.

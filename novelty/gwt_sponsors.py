@@ -43,7 +43,7 @@ DOUBT_TAIL = re.compile(r'\s*(\([^)]*\)|\?)\s*$')
 def split_doubt(name):
     """(clean, doubtful): a trailing (note) or ?, or an unreadable letter _, marks a doubtful
     reading. The mark is not part of the name for grouping; an unreadable letter stays in the
-    key (T_var is not Tevar)."""
+    key (T_var is not Zorvalo)."""
     doubtful = False
     n = (name or '').strip()
     while True:

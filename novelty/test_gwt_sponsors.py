@@ -156,10 +156,10 @@ class Doubt(unittest.TestCase):
 
     def test_an_unreadable_letter_flags_but_does_not_merge(self):
         lines = [('A', 'f', 'm', 'T_var', 'g', '1873', 'b', '1'),
-                 ('B', 'f', 'm', 'Tevar', 'g', '1877', 'b', '2')]
+                 ('B', 'f', 'm', 'Zorvalo', 'g', '1877', 'b', '2')]
         got = s.sponsors(s.read_rows(write(self.d, lines)))
         self.assertIn(('t_var', 'g'), got)
-        self.assertIn(('tevar', 'g'), got)
+        self.assertIn(('zorvalo', 'g'), got)
         self.assertEqual(got[('t_var', 'g')]['doubt'], ['T_var'])
 
     def test_the_cli_prints_the_doubt_field(self):

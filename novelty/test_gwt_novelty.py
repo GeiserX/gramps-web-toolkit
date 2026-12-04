@@ -22,7 +22,7 @@ class Names(unittest.TestCase):
     def test_variants_fold(self):
         self.assertEqual(g.name_key('Avellán'), g.name_key('Abellan'))
         self.assertEqual(g.name_key('La Rosa'), g.name_key('Larrosa'))
-        self.assertEqual(g.name_key('Vallester'), g.name_key('Ballester'))
+        self.assertEqual(g.name_key('Valmora'), g.name_key('Balmora'))
         self.assertNotEqual(g.name_key('Roca'), g.name_key('Rocas'))
 
 
