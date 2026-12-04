@@ -2,3 +2,4 @@ gwt_vueread/ad41.py | if not seqs: | if seqs: | a IIIF v3 or empty manifest must
 gwt_vueread/ad41.py | if not imgs: | if imgs: | canvases without images are skipped, canvases with images are kept
 gwt_vueread/ad41.py | mid = width // 2 | mid = width // 3 | a spread splits into equal L/R halves, not thirds
 gwt_vueread/ad41.py | return (target_width, int(h * target_width / w)) | return (target_width, int(w * target_width / h)) | the resize preserves the crop's aspect ratio
+gwt_vueread/fetch_ad41.py | contact = (os.environ if env is None else env).get("GWT_CONTACT", "").strip() | contact = "" | the operator's contact address is sent when GWT_CONTACT is set

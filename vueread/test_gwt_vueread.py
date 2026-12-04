@@ -94,9 +94,16 @@ class SolverTests(unittest.TestCase):
         with self.assertRaises(fetch_ad41.ChallengeTooHard):
             fetch_ad41.solve_pow("abc", 64, max_nonce=1000)
 
-    def test_user_agent_is_honest_with_contact(self):
-        self.assertIn("contact:", fetch_ad41.UA)
-        self.assertNotIn("Chrome", fetch_ad41.UA)
+    def test_user_agent_carries_the_operators_contact_when_set(self):
+        ua = fetch_ad41.user_agent({"GWT_CONTACT": "ops@example.org"})
+        self.assertIn("contact: ops@example.org", ua)
+        self.assertNotIn("Chrome", ua)
+
+    def test_user_agent_has_no_built_in_address(self):
+        ua = fetch_ad41.user_agent({})
+        self.assertNotIn("@", ua)
+        self.assertNotIn("contact", ua)
+        self.assertTrue(ua.endswith(")"))
 
     def test_pause_between_requests(self):
         import tempfile, time
@@ -158,13 +165,13 @@ class NightSessionTests(unittest.TestCase):
         vues = ad41.parse_manifest(json.load(open(p, encoding="utf-8")))
         r = registro.Registro("Naveil", "BMS 1668-1753", ark="vta534d7def52e96")
         for v in vues:
-            r.add(registro.Acta(date="1737", kind="B", page="R%d" % v.index,
-                                summary="acta leida de la vue %d" % v.index))
+            r.add(registro.Acta(date="1737", kind="B", page=f"R{v.index}",
+                                summary=f"acta leida de la vue {v.index}"))
         txt = r.render()
         self.assertIn("ark vta534d7def52e96", txt)
         for v in vues:
-            self.assertIn("R%d" % v.index, txt)
-        self.assertIn("(%d actas, 0 con dudas marcadas)" % len(vues), txt)
+            self.assertIn(f"R{v.index}", txt)
+        self.assertIn(f"({len(vues)} actas, 0 con dudas marcadas)", txt)
 
     def test_sparse_vue_numbering_pin(self):
         # PIN: a canvas without images is skipped, so indices can have holes; asking for a

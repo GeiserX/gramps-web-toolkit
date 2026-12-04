@@ -19,11 +19,17 @@ import time
 import urllib.parse
 import urllib.request
 
-UA = ("gwt-vueread/0.1 (+https://github.com/HALCONDEORO/gramps-web-toolkit; "
-      "contact: macd@macd.ie)")
+UA_BASE = "gwt-vueread/0.1 (+https://github.com/HALCONDEORO/gramps-web-toolkit"
 MAX_NONCE = 5_000_000   # hard cap on the mining loop (difficulty 4 needs ~65k)
 MIN_PAUSE = 2.0         # seconds between two requests to the archive
 DEFAULT_COOKIES = os.path.join(os.path.expanduser("~"), ".cache", "gwt_ad41_cookies.txt")
+
+
+def user_agent(env=None):
+    """An honest User-Agent: the tool and its repository, plus `contact: <address>` when the operator sets
+    GWT_CONTACT, so an archive can reach whoever runs it. No address is built in."""
+    contact = (os.environ if env is None else env).get("GWT_CONTACT", "").strip()
+    return UA_BASE + ("; contact: " + contact if contact else "") + ")"
 
 
 class ChallengeTooHard(Exception):
@@ -38,8 +44,7 @@ def solve_pow(random_data, difficulty, max_nonce=MAX_NONCE):
         h = hashlib.sha256((random_data + str(nonce)).encode()).hexdigest()
         if h.startswith(target):
             return nonce, h
-    raise ChallengeTooHard("no solution below nonce %d (difficulty %d)"
-                           % (max_nonce, difficulty))
+    raise ChallengeTooHard(f"no solution below nonce {max_nonce} (difficulty {difficulty})")
 
 
 class Session:
@@ -58,7 +63,7 @@ class Session:
                 pass
         self.opener = urllib.request.build_opener(
             urllib.request.HTTPCookieProcessor(self.cj))
-        self.opener.addheaders = [("User-Agent", UA)]
+        self.opener.addheaders = [("User-Agent", user_agent())]
         if referer:
             self.opener.addheaders.append(("Referer", referer))
 
@@ -73,8 +78,7 @@ class Session:
         nonce, h = solve_pow(random_data, diff)
         elapsed = int((time.time() - t0) * 1000)
         base = urllib.parse.urlsplit(page_url)
-        pass_url = ("%s://%s/.within.website/x/cmd/anubis/api/pass-challenge"
-                    % (base.scheme, base.netloc))
+        pass_url = f"{base.scheme}://{base.netloc}/.within.website/x/cmd/anubis/api/pass-challenge"
         qs = urllib.parse.urlencode({"id": rid, "response": h, "nonce": str(nonce),
                                      "redir": page_url, "elapsedTime": str(elapsed)})
         self._wait()
