@@ -362,6 +362,201 @@ def variants(surname, limit=MAX_VARIANTS):
     return out
 
 
+# ---------- a saved tree page ----------
+
+_MONTHS = {m: i for i, names in enumerate((
+    'january janvier enero', 'february février fevrier febrero', 'march mars marzo', 'april avril abril',
+    'may mai mayo', 'june juin junio', 'july juillet julio', 'august août aout agosto',
+    'september septembre septiembre', 'october octobre octubre', 'november novembre noviembre',
+    'december décembre decembre diciembre'), 1) for m in names.split()}
+_TREE_EVENTS = {
+    'born': 'birth', 'né': 'birth', 'née': 'birth', 'nacido': 'birth', 'nacida': 'birth', 'naissance': 'birth',
+    'baptized': 'baptism', 'baptised': 'baptism', 'baptisé': 'baptism', 'baptisée': 'baptism', 'bautizado': 'baptism',
+    'bautizada': 'baptism', 'married': 'marriage', 'marié': 'marriage', 'mariée': 'marriage', 'casado': 'marriage',
+    'casada': 'marriage', 'died': 'death', 'décédé': 'death', 'décédée': 'death', 'fallecido': 'death',
+    'fallecida': 'death', 'buried': 'burial', 'inhumé': 'burial', 'inhumée': 'burial', 'sepultado': 'burial',
+    'sepultada': 'burial', 'birth': 'birth', 'baptism': 'baptism', 'marriage': 'marriage', 'death': 'death',
+    'burial': 'burial', 'nacimiento': 'birth', 'bautismo': 'baptism', 'matrimonio': 'marriage',
+    'defunción': 'death', 'defuncion': 'death', 'entierro': 'burial', 'mariage': 'marriage', 'décès': 'death',
+    'baptême': 'baptism', 'inhumation': 'burial'}
+_EVENT_LINE = re.compile(r'^(' + '|'.join(sorted(map(re.escape, _TREE_EVENTS), key=len, reverse=True)) + r')\b[\s:]*(.*)$', re.I)
+_PARENTS = re.compile(r'^(?:son|daughter|child) of\s+(.+?)(?:\s+and\s+(.+))?$|^(?:fils|fille) de\s+(.+?)(?:\s+et\s+(.+))?$|'
+                      r'^hij[oa] de\s+(.+?)(?:\s+y\s+(.+))?$', re.I)
+
+
+_DATE = re.compile(r'(?:(?P<d1>\d{1,2})\s+(?P<m1>[^\W\d_]+)\.?,?\s+(?P<y1>\d{4})'
+                   r'|(?P<m2>[^\W\d_]+)\.?\s+(?P<d2>\d{1,2}),?\s*(?P<y2>\d{4})'
+                   r'|(?P<m3>[^\W\d_]+)\.?,?\s+(?P<y3>\d{4})|(?P<y4>\d{4}))(?:\s*\([^)]*\))?')
+# "about 1711", "abt. 1711", "before March 3, 1700", "vers 1700", "hacia 1700": the date is approximate or a limit
+_QUALIFIER = re.compile(r'^(about|abt\.?|approximately|around|circa|ca\.?|c\.|before|bef\.?|after|aft\.?|estimated|est\.?|'
+                        r'calculated|cal\.?|vers|avant|après|apres|environ|estimé|estimée|hacia|antes de|'
+                        r'después de|despues de|aprox\.?)\s+', re.I)
+_BARE_EVENT = re.compile(r'^(' + '|'.join(sorted(map(re.escape, _TREE_EVENTS), key=len, reverse=True)) + r')\s*:?$', re.I)
+_SECTIONS = {'parents': 'parents', 'spouses and children': 'children', 'spouses': 'children', 'siblings': 'siblings',
+             'sources': 'sources', 'family tree': ''}
+
+
+def _month(word):
+    """Month number for a name or a three-letter-or-longer abbreviation (`Feb`, `sept`), else 0."""
+    w = word.lower()
+    if w in _MONTHS:
+        return _MONTHS[w]
+    nums = {v for k, v in _MONTHS.items() if len(w) >= 3 and k.startswith(w)}
+    return nums.pop() if len(nums) == 1 else 0
+
+
+def _is_section_line(line):
+    low = line.strip().lower()
+    return any(low == k or (k == 'family tree' and low.startswith(k)) for k in _SECTIONS)
+
+
+def _event_at(lines, i):
+    """(event name, text, index of the next line) when lines[i] opens an event, else None. An event is an event
+    word followed by something with a digit on the same line (`Born about 1711 - Place`), or the word alone on a
+    line followed by a date line and maybe a place line (`Birth` / `Feb., 1922` / `Murcia`). `Married couples`
+    is a menu entry: no digit, no event."""
+    line = lines[i].strip()
+    m = _EVENT_LINE.match(line)
+    if m and re.search(r'\d', m.group(2)):
+        return _TREE_EVENTS[m.group(1).lower()], m.group(2), i + 1
+    m = _BARE_EVENT.match(line)
+    rest = [j for j in range(i + 1, len(lines)) if lines[j].strip()][:2]
+    if not m or not rest or not re.search(r'\d', lines[rest[0]]):
+        return None
+    text, end = lines[rest[0]].strip(), rest[0] + 1
+    if len(rest) > 1 and not (_is_section_line(lines[rest[1]]) or _EVENT_LINE.match(lines[rest[1]].strip())
+                              or _BARE_EVENT.match(lines[rest[1]].strip())):
+        text, end = text + ' - ' + lines[rest[1]].strip(), rest[1] + 1
+    return _TREE_EVENTS[m.group(1).lower()], text, end
+
+
+def trim_menu(text):
+    """A saved tree page starts with the site's menu and a few lines naming the person. Everything before the
+    first event (see `_event_at`) is dropped. (trimmed text, characters dropped)."""
+    lines = text.splitlines(keepends=True)
+    pos = 0
+    for i, line in enumerate(lines):
+        if _event_at(lines, i):
+            return text[pos:], pos
+        pos += len(line)
+    return text, 0
+
+
+def _read_date(text):
+    """(iso date, date text as written, what follows, qualifier) for `12 March 1793`, `March 6, 1764 (Tuesday)`,
+    `Feb., 1922` (ISO `1922-02`), `1793`, with an optional qualifier (`about 1711`). A date with a word that
+    is not a month, or with no date shape at all, keeps only its text and no ISO date."""
+    text = re.sub(r'^(?:le|la|el|on|in|en)\s+', '', text.strip(), flags=re.I)
+    q = _QUALIFIER.match(text)
+    body = text[q.end():] if q else text
+    qual = q.group(1).lower() if q else ''
+    m = _DATE.match(body)
+    if not m:
+        raw, _, rest = text.partition(' - ')
+        return '', raw.strip(), rest, qual
+    raw = (qual + ' ' if qual else '') + re.sub(r'\s*\([^)]*\)$', '', m.group(0))
+    rest = body[m.end():]
+    if m.group('y4'):
+        return m.group('y4'), raw, rest, qual
+    if m.group('d1'):
+        day, mon, year = m.group('d1'), m.group('m1'), m.group('y1')
+    elif m.group('d2'):
+        day, mon, year = m.group('d2'), m.group('m2'), m.group('y2')
+    else:
+        day, mon, year = '', m.group('m3'), m.group('y3')
+    num = _month(mon)
+    if not num:
+        return '', raw, rest, qual
+    return f'{int(year):04d}-{num:02d}' + (f'-{int(day):02d}' if day else ''), raw, rest, qual
+
+
+def _listed_person(line):
+    m = re.match(r'^(.*?)\s+(\d{4})$', line)
+    return {'name': m.group(1), 'year': m.group(2)} if m else {'name': line, 'year': ''}
+
+
+def _source(line):
+    kind, _, text = line.partition(':')
+    m = re.search(r'\bfol(?:io)?\.?\s*(\w+)', text, re.I)
+    return {'for': kind.strip(), 'text': text.strip(), 'folio': m.group(1) if m else ''}
+
+
+def _event(name, text):
+    iso, raw, rest, qual = _read_date(text)
+    place, _, spouse = re.sub(r'^[\s,\-]+', '', rest).partition(', to ')
+    ev = {'event': name, 'date': iso, 'date_raw': raw, 'place': place.strip()}
+    if qual:
+        ev['qualifier'] = qual
+    if spouse:
+        ev['spouse'] = re.sub(r'\s+with$', '', spouse.strip())
+    return ev
+
+
+def _section(line):
+    low = line.strip().lower()
+    for key, name in _SECTIONS.items():
+        if low == key or (key == 'family tree' and low.startswith(key)):
+            return name
+    return None
+
+
+def _names_before(head):
+    """(name, full name, warnings) from the lines before the first event: a name, then maybe `(full name)`. A block
+    heading there is never the name, and a line there that starts with an event word may be an event that was
+    not read, so both are warned."""
+    lines = [l.strip() for l in head.splitlines() if l.strip()]
+    warns = []
+    if any(_is_section_line(l) for l in lines):
+        warns.append('a block heading comes before the first event: the name may be wrong')
+    if any(_EVENT_LINE.match(l) or _BARE_EVENT.match(l) for l in lines):
+        warns.append('a line before the first event starts with an event word: an event may not have been read')
+    lines = [l for l in lines if not _is_section_line(l)]
+    full = lines.pop().strip('()') if lines and lines[-1].startswith('(') else ''
+    return (lines[-1] if lines else ''), full, warns
+
+
+def _read_body(lines, rec):
+    section, i = '', 0
+    while i < len(lines):
+        line = lines[i].strip()
+        ev = None if section == 'sources' else _event_at(lines, i)
+        pm = _PARENTS.match(line)
+        if ev:
+            rec['events'].append(_event(ev[0], ev[1]))
+            i = ev[2]
+            continue
+        if _section(line) is not None:
+            section = _section(line)
+        elif pm:
+            rec['parents'] = [_listed_person(x.strip()) for x in pm.groups() if x and x.strip()]
+        elif line and section == 'sources':
+            rec['sources'].append(_source(line))
+        elif line and section:
+            rec[section].append(_listed_person(line))
+        i += 1
+
+
+def parse_tree(text, url=''):
+    """A saved tree-person page (text) -> {'kind': 'tree', name, events, parents, children, siblings, sources,
+    warnings}. The text before the first event is dropped. An event is `<Born|Baptized|Married|...> <date> -
+    <place>` (a date may start with about, before, after, circa...; `Married ..., <place>, to <spouse> with`) or
+    the same on separate lines (`Birth` / `Feb., 1922` / `Murcia`). The Parents, Spouses and children, Siblings
+    and Sources blocks are read as lists. An event whose date is not read is kept with its text and a warning."""
+    text = text.replace('\xa0', ' ')
+    body, dropped = trim_menu(text)
+    name, full, warns = _names_before(text[:dropped])
+    rec = {'kind': 'tree', 'url': url, 'menu_dropped': dropped, 'name': name, 'full_name': full, 'events': [],
+           'parents': [], 'children': [], 'siblings': [], 'sources': [], 'warnings': warns}
+    _read_body(body.splitlines(), rec)
+    for e in rec['events']:
+        if not e['date']:
+            rec['warnings'].append(f"{e['event']}: the date was not read ({e['date_raw']})")
+    rec['structured'] = bool(rec['events'])
+    if not rec['structured']:
+        rec['warnings'].append('no event line read')
+    return rec
+
+
 # ---------- gaps ----------
 
 person_names = nov._person_names  # skipcq: PYL-W0212 - the helper gwt_novelty shares with its sibling tools
@@ -442,10 +637,36 @@ def _jsonl(path):
     return [json.loads(l) for l in open(path, encoding='utf-8') if l.strip()]
 
 
+def _print_trees(paths):
+    for path in paths:
+        with open(path, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a page the user saved and named
+            rec = parse_tree(f.read())
+        rec['file'] = os.path.basename(path)
+        print(json.dumps(rec, ensure_ascii=False))
+
+
+def _print_match(a):
+    live = Live(a.dump)
+    res = [judge_record(live, r) for r in _jsonl(a.records)]
+    json.dump({'visibility': {'people_seen': len(live.tree.people), 'private_flagged_seen': live.tree.private,
+                              'warning': 'a dump holds only what the downloading account can see; "new" is not proof the writer tree lacks it'},
+               'results': res}, sys.stdout, ensure_ascii=False, indent=1)
+    print()
+
+
+def _print_gaps(a):
+    live = Live(a.dump)
+    seen = [t.get('id') for t in _jsonl(a.seen)] if a.seen else []
+    for t in gaps(live, [x for x in a.surnames.split(',') if x.strip()], [x for x in a.places.split(',') if x.strip()], seen, a.spellings):
+        print(json.dumps(t, ensure_ascii=False))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-geneanet', description=__doc__.split('\n\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
     s = sub.add_parser('parse', help='pages -> JSON Lines')
+    s.add_argument('pages', nargs='+')
+    s = sub.add_parser('tree', help='saved tree-person pages -> JSON Lines (menu trimmed, events and parents)')
     s.add_argument('pages', nargs='+')
     s = sub.add_parser('match', help='records + tree dump -> verdicts')
     s.add_argument('--dump', required=True)
@@ -466,20 +687,13 @@ def main(argv=None):
         for r in _read_pages(a.pages):
             print(json.dumps(r, ensure_ascii=False))
     elif a.cmd == 'match':
-        live = Live(a.dump)
-        res = [judge_record(live, r) for r in _jsonl(a.records)]
-        json.dump({'visibility': {'people_seen': len(live.tree.people), 'private_flagged_seen': live.tree.private,
-                                  'warning': 'a dump holds only what the downloading account can see; "new" is not proof the writer tree lacks it'},
-                   'results': res}, sys.stdout, ensure_ascii=False, indent=1)
-        print()
+        _print_match(a)
+    elif a.cmd == 'tree':
+        _print_trees(a.pages)
     elif a.cmd == 'gaps':
-        live = Live(a.dump)
-        seen = [t.get('id') for t in _jsonl(a.seen)] if a.seen else []
-        for t in gaps(live, [x for x in a.surnames.split(',') if x.strip()], [x for x in a.places.split(',') if x.strip()], seen, a.spellings):
-            print(json.dumps(t, ensure_ascii=False))
+        _print_gaps(a)
     elif a.cmd == 'variants':
-        for name in a.surnames:
-            print(json.dumps({'surname': name, 'search': variants(name)}, ensure_ascii=False))
+        print('\n'.join(json.dumps({'surname': n, 'search': variants(n)}, ensure_ascii=False) for n in a.surnames))
     else:
         v = json.load(open(a.verdicts, encoding='utf-8'))
         w = csv.DictWriter(sys.stdout, COLUMNS, lineterminator='\n')

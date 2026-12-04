@@ -7,6 +7,7 @@ Standard library only. It never opens Geneanet and never logs in: it reads pages
 | step | command | result |
 |---|---|---|
 | read | `geneanet/gwt-geneanet parse PAGE...` | JSON Lines, one record per page |
+| tree page | `geneanet/gwt-geneanet tree PAGE...` | JSON Lines, one record per saved tree-person page |
 | compare | `gwt-geneanet match --dump DUMP --records RECORDS` | a verdict per record |
 | queue | `gwt-geneanet gaps --dump DUMP --surnames A,B [--places X,Y] [--seen DONE]` | search tasks for people with no parents |
 | spellings | `gwt-geneanet variants SURNAME...` | JSON Lines: the spellings worth searching for each surname |
@@ -45,3 +46,13 @@ The list is closed on purpose: nothing outside it is queued. Ids already in the 
 ## Spelling variants
 
 `variants` gives, for a surname, the spellings worth searching: the name itself first, then one swap at a time (y/i, b/v, c/k, ph/f, ou/u, a silent h, a doubled consonant) and a trailing s or x added or dropped. Case and accents are folded and at most 40 are listed. It is a list of candidates to try, not a claim that they are the same family.
+
+## A saved tree page
+
+`tree` reads the text of a tree-person page that a signed-in browser has already saved. Such a page starts with menu lines and the person's name before the facts. `tree` drops everything before the first event and says how many characters it dropped (`menu_dropped`). An event is an event word (`Born`, `Baptized`, `Married`, `Died`, `Buried`, `Birth`, `Death`, or the French and Spanish words) followed on the same line by something with a digit, so a menu entry such as `Married couples` is not one. The name above the first event goes to `name`, and a name in brackets under it to `full_name`; a block heading such as `Spouses` is never taken as the name.
+
+Each event becomes an entry in `events` with an ISO `date`, the date as written in `date_raw`, and the `place`. The date can be a day with a month name (`March 6, 1764 (Tuesday)`, `12 March 1793`, `3 mai 1820`, ISO `1764-03-06`), a month and a year with a full or abbreviated month (`Feb., 1922`, ISO `1922-02`) or a bare year. It can start with a qualifier (`about`, `abt.`, `ca`, `circa`, `before`, `after`, `estimated`, `vers`, `avant`, `après`, `hacia`, `antes de`, `aprox.`): the ISO date keeps the date that follows, `date_raw` keeps the whole text and `qualifier` says which word it was. A marriage line that ends `, to <name> with` gives `spouse`. The view of the tree itself puts the event word on its own line, the date on the next line and the place on the one after (`Birth` / `Feb., 1922` / `Murcia`); that is read the same way.
+
+The blocks `Parents`, `Spouses and children`, `Siblings` and `Sources` are read as lists (`parents`, `children`, `siblings` as `{name, year}`; `sources` as `{for, text, folio}`, the folio taken from text such as `Indexation fol 87`). A `Son of A and B` line (`Fils de`, `Hijo de`) also gives `parents`.
+
+Nothing is dropped without a trace. An event whose date has a digit but no readable shape (`17??`) is kept with its text in `date_raw` and a warning. A line before the first event that starts with an event word, or a block heading before it, gives a warning that an event may not have been read. A page with no event is `structured: false`. The layouts were checked against saved pages of the site and are covered by invented fixtures. When a saved page reads wrong, keep it as a local sample (never in the repository) and say which line failed.

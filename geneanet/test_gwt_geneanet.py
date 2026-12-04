@@ -287,5 +287,124 @@ class Variants(unittest.TestCase):
         self.assertNotIn('search', g.gaps(live, ['Duperray'])[0])
 
 
+MENU = ''.join(f'Menu item {i}\n' for i in range(150))
+SITE_PAGE = (
+    'Browse using this individual as Sosa/Ahnentafel #1\nContact the member who published this data (someone)\n'
+    '\xa0 Ana ZORVALO BALMORA\n(Ana Maria ZORVALO BALMORA)\n\n\n'
+    'Baptized March\xa06,\xa01764 (Tuesday) - Iglesia Villazul, Valmora, Espagne\n\xa0\nParents\nTomas ZORVALO 1736\n'
+    'Eva BALMORA\n\xa0\nSpouses and children\n'
+    'Married July\xa08,\xa01789 (Wednesday), Iglesia Villazul, Valmora, Espagne, to Luis LENOIR ZORBOLO with\n'
+    ' Luis LENOIR ZORVALO 1790\n\xa0\nSiblings\n Pedro ZORVALO BALMORA 1761\n\xa0\nSources\n'
+    'Baptism: Indexation fol 87\nSpouse: Indexation fol 67v\n\xa0\nFamily tree (up to grandparents)\n'
+    'Ancestry Chart\nDiego ZORVALO 1710\n')
+APPROX_PAGE = (
+    'Contact the member\nTomas ZORVALO BALMORA\nBorn about 1711 - Villazul, Valmora\nSpouses\n'
+    'Married January 30, 1741 (Monday), Villazul, to Eva LENOIR SANCHEZ 1714\n')
+PAGE = MENU + (
+    'Born 12 March 1793 - Villazul\nBaptized 14 March 1793 - Villazul\nSon of Luis Zorvalo and Ana Lopez\n'
+    'Married 3 mai 1820 - Villazul\nDied 1850\n')
+
+
+class TreePage(unittest.TestCase):
+    def test_the_menu_before_the_first_event_line_is_dropped(self):
+        body, dropped = g.trim_menu(PAGE)
+        self.assertTrue(body.startswith('Born 12 March'))
+        self.assertEqual(dropped, len(MENU))
+
+    def test_a_page_with_no_event_line_is_kept_whole_and_says_so(self):
+        r = g.parse_tree('Just a menu\nand a footer\n')
+        self.assertEqual(r['menu_dropped'], 0)
+        self.assertFalse(r['structured'])
+        self.assertIn('no event line', ' '.join(r['warnings']))
+
+    def test_events_are_read_with_iso_dates_in_three_languages(self):
+        r = g.parse_tree(PAGE)
+        got = [(e['event'], e['date'], e['place']) for e in r['events']]
+        self.assertEqual(got, [('birth', '1793-03-12', 'Villazul'), ('baptism', '1793-03-14', 'Villazul'),
+                               ('marriage', '1820-05-03', 'Villazul'), ('death', '1850', '')])
+        self.assertEqual(g.parse_tree('Né le 2 août 1801 - Villebleu\n')['events'][0]['date'], '1801-08-02')
+        self.assertEqual(g.parse_tree('Né 2 août 1801 - Villebleu\n')['events'][0]['date'], '1801-08-02')
+        self.assertEqual(g.parse_tree('Nacido 5 mayo 1700\n')['events'][0]['date'], '1700-05-05')
+
+    def test_a_son_of_line_gives_the_parents(self):
+        self.assertEqual([p['name'] for p in g.parse_tree(PAGE)['parents']], ['Luis Zorvalo', 'Ana Lopez'])
+        self.assertEqual([p['name'] for p in g.parse_tree('Born 1700\nFille de Jean Roux et Marie Noir\n')['parents']],
+                         ['Jean Roux', 'Marie Noir'])
+
+    def test_a_date_that_is_not_a_date_keeps_only_its_text(self):
+        e = g.parse_tree('Born 5 foo 1700 - Villazul\n')['events'][0]
+        self.assertEqual((e['date'], e['date_raw'], e['place']), ('', '5 foo 1700', 'Villazul'))
+
+    def test_a_menu_word_that_looks_like_an_event_does_not_start_the_page(self):
+        body, dropped = g.trim_menu('Married couples\nDied recently\nBorn 1700 - Villazul\n')
+        self.assertTrue(body.startswith('Born 1700'))
+        self.assertEqual(dropped, len('Married couples\nDied recently\n'))
+
+    def test_the_site_layout_with_month_first_dates_and_blocks(self):
+        r = g.parse_tree(SITE_PAGE)
+        self.assertEqual((r['name'], r['full_name']), ('Ana ZORVALO BALMORA', 'Ana Maria ZORVALO BALMORA'))
+        self.assertEqual([(e['event'], e['date'], e['date_raw'], e['place']) for e in r['events']],
+                         [('baptism', '1764-03-06', 'March 6, 1764', 'Iglesia Villazul, Valmora, Espagne'),
+                          ('marriage', '1789-07-08', 'July 8, 1789', 'Iglesia Villazul, Valmora, Espagne')])
+        self.assertEqual(r['events'][1]['spouse'], 'Luis LENOIR ZORBOLO')
+        self.assertEqual(r['parents'], [{'name': 'Tomas ZORVALO', 'year': '1736'}, {'name': 'Eva BALMORA', 'year': ''}])
+        self.assertEqual(r['children'], [{'name': 'Luis LENOIR ZORVALO', 'year': '1790'}])
+        self.assertEqual([x['name'] for x in r['siblings']], ['Pedro ZORVALO BALMORA'])
+        self.assertEqual(r['sources'][0], {'for': 'Baptism', 'text': 'Indexation fol 87', 'folio': '87'})
+        self.assertEqual(r['sources'][1]['folio'], '67v')
+
+    def test_an_approximate_date_keeps_its_event_and_says_how(self):
+        r = g.parse_tree(APPROX_PAGE)
+        self.assertEqual(r['name'], 'Tomas ZORVALO BALMORA')
+        self.assertEqual([(e['event'], e['date'], e['qualifier'] if 'qualifier' in e else '', e['place'])
+                          for e in r['events']],
+                         [('birth', '1711', 'about', 'Villazul, Valmora'), ('marriage', '1741-01-30', '', 'Villazul')])
+        self.assertEqual(r['events'][0]['date_raw'], 'about 1711')
+        self.assertEqual(r['events'][1]['spouse'], 'Eva LENOIR SANCHEZ 1714')
+        self.assertEqual(r['warnings'], [])
+
+    def test_every_qualifier_word_is_read_in_three_languages(self):
+        for word in ('about', 'abt.', 'ca', 'circa', 'c.', 'before', 'after', 'estimated', 'vers', 'avant',
+                     'après', 'hacia', 'antes de', 'aprox.'):
+            e = g.parse_tree(f'Born {word} 1711 - Villazul\n')['events'][0]
+            self.assertEqual((e['date'], e['qualifier']), ('1711', word.lower()))
+
+    def test_a_month_with_a_dot_and_only_a_year_gives_a_month_date(self):
+        e = g.parse_tree('Born Feb., 1922 - Villazul\nDied Sept 1980\n')['events']
+        self.assertEqual([x['date'] for x in e], ['1922-02', '1980-09'])
+
+    def test_an_event_word_on_its_own_line_takes_the_date_and_place_below(self):
+        r = g.parse_tree('Birth\nFeb., 1922\nVillazul\nDeath\nabout 2005\n')
+        self.assertEqual([(e['event'], e['date'], e['place']) for e in r['events']],
+                         [('birth', '1922-02', 'Villazul'), ('death', '2005', '')])
+
+    def test_an_event_with_an_unreadable_date_is_kept_with_a_warning(self):
+        r = g.parse_tree('Born 17?? - Villazul\n')
+        self.assertEqual((r['events'][0]['date'], r['events'][0]['date_raw']), ('', '17??'))
+        self.assertIn('birth: the date was not read (17??)', r['warnings'])
+
+    def test_a_block_heading_is_never_the_name_and_a_lost_event_is_warned(self):
+        r = g.parse_tree('Some Name\nSpouses\nMarried 3 May 1700 - Villazul\n')
+        self.assertEqual(r['name'], 'Some Name')
+        self.assertIn('block heading', ' '.join(r['warnings']))
+        r = g.parse_tree('Some Name\nDied recently\nMarried 3 May 1700 - Villazul\n')
+        self.assertIn('event word', ' '.join(r['warnings']))
+
+    def test_sources_that_start_with_an_event_word_are_not_events(self):
+        self.assertEqual(len(g.parse_tree(SITE_PAGE)['events']), 2)
+
+    def test_the_tree_command_prints_one_line_per_page(self):
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, 'p1.txt')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(PAGE)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = g.main(['tree', path])
+        self.assertEqual(code, 0)
+        rec = json.loads(out.getvalue())
+        self.assertEqual((rec['file'], rec['menu_dropped']), ('p1.txt', len(MENU)))
+
+
 if __name__ == '__main__':
     unittest.main()

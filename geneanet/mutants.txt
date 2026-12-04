@@ -18,3 +18,12 @@ gwt_geneanet.py | if base[-1] in 'sx' and len(base) > 3: | if False: | a trailin
 gwt_geneanet.py | out = [base] | out = [] | the surname itself is always the first spelling
 gwt_geneanet.py | names = [v for s in surnames for v in variants(s)] if spell else surnames | names = surnames | a spelling variant of a listed surname is matched when asked
 gwt_geneanet.py | task['search'] = variants(sur.split()[-1] if sur else '') | pass | a task lists the spellings to search
+gwt_geneanet.py | rec['parents'] = [_listed_person(x.strip()) for x in pm.groups() if x and x.strip()] | pass | a "son of" line gives the parents
+gwt_geneanet.py | elif line and section == 'sources': | elif False: | the Sources block is read as sources, not as people
+gwt_geneanet.py | if m and re.search(r'\d', m.group(2)): | if m: | a menu line that starts with an event word but has no digit is not an event
+gwt_geneanet.py | if not num: | if False: | a word that is not a month never becomes a date
+gwt_geneanet.py | if m.group('y4'): | if False: | a bare year is read as a year
+gwt_geneanet.py | if qual: | if False: | an approximate date says how it is approximate
+gwt_geneanet.py | if not e['date']: | if False: | an event whose date was not read is warned
+gwt_geneanet.py | if any(_is_section_line(l) for l in lines): | if False: | a block heading before the first event is warned
+gwt_geneanet.py | ev = None if section == 'sources' else _event_at(lines, i) | ev = _event_at(lines, i) | a Sources line that starts with an event word is not an event
