@@ -32,15 +32,18 @@ A masked index (the page's obfuscation flag, or values that are only stars) is r
 | `possible` | a spouse has the same name in the tree but nothing proves it is the same person; a person decides |
 | `conflict` | the person is in the tree and the parents or dates disagree; for a death or burial, the year differs from the tree's death year by more than one |
 | `new` | nobody with that name is in the tree |
+| `different_surname` | the tree holds the person only under a surname the `--quarantine` list keeps apart; a person decides |
 | `masked`, `unread` | nothing was compared |
 
 A person stored under another spelling of the surname is not reported as `new`: when a child of the same parents (one of them is enough, and the page says so) carries the first given name, the verdict is `possible` with that person's id. `DUMP` may also be a `gwt-apply --save-snapshot` file.
+
+Some near spellings are not one family, and a list can say so: `--quarantine FILE` gives surname groups, one group per line, surnames split by commas or spaces, `#` for comments, case and accents folded. When every child found through the parents is under a surname quarantined against the record's, the verdict is `different_surname` instead of `possible`; a spelling that folds to the same key as the record's is untouched. The list is empty by default and nothing changes without it.
 
 The per-spouse verdicts are `gwt-novelty`'s. The report says that a dump holds only what the downloading account can see; a `new` is a statement about the dump.
 
 ## The gap queue
 
-`gaps` lists people with no parents in the dump whose surname is on the list you give. A place list also has to match the person's birth place when the dump has one. With `--spellings`, a surname on the list also matches its spelling variants in the tree, and each task carries them in `search`, so one Geneanet query can cover every spelling instead of one query per spelling. Without the flag `gaps` is unchanged.
+`gaps` lists people with no parents in the dump whose surname is on the list you give. A place list also has to match the person's birth place when the dump has one. With `--spellings`, a surname on the list also matches its spelling variants in the tree, and each task carries them in `search`, so one Geneanet query can cover every spelling instead of one query per spelling. A `--quarantine` list removes the spellings it keeps apart from both the matching and the `search` list: those are another family, not a search task. Without the flag `gaps` is unchanged.
 
 The list is closed on purpose: nothing outside it is queued. Ids already in the `--seen` file are left out. Private people are flagged `private` in the task.
 

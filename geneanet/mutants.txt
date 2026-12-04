@@ -13,11 +13,11 @@ gwt_geneanet.py | if dy and abs(dy - year) > 1: | if False: | a death year that 
 gwt_geneanet.py | if year and rec['event'] in ('birth', 'baptism'): | if False: | a birth or baptism year goes into the comparison
 gwt_geneanet.py | if res['verdict'] != 'new': | if False: | only a new is relaxed, never a present or a conflict
 gwt_geneanet.py | if not any(hit): | if False: | a family where neither parent matches finds nobody
-gwt_geneanet.py | both = any(n == 2 for _, n in found) | both = True | one matching parent is said to be one
+gwt_geneanet.py | both = any(n == 2 for _, n in ok) | both = True | one matching parent is said to be one
 gwt_geneanet.py | if base[-1] in 'sx' and len(base) > 3: | if False: | a trailing s or x is dropped as a variant
 gwt_geneanet.py | out = [base] | out = [] | the surname itself is always the first spelling
-gwt_geneanet.py | names = [v for s in surnames for v in variants(s)] if spell else surnames | names = surnames | a spelling variant of a listed surname is matched when asked
-gwt_geneanet.py | task['search'] = variants(sur.split()[-1] if sur else '') | pass | a task lists the spellings to search
+gwt_geneanet.py | names = [v for s in surnames for v in _spellings_for(live, s)] if spell else surnames | names = surnames | a spelling variant of a listed surname is matched when asked
+gwt_geneanet.py | task['search'] = _spellings_for(live, last) | pass | a task lists the spellings to search
 gwt_geneanet.py | rec['parents'] = [_listed_person(x.strip()) for x in pm.groups() if x and x.strip()] | pass | a "son of" line gives the parents
 gwt_geneanet.py | elif line and section == 'sources': | elif False: | the Sources block is read as sources, not as people
 gwt_geneanet.py | if m and re.search(r'\d', m.group(2)): | if m: | a menu line that starts with an event word but has no digit is not an event
@@ -42,3 +42,7 @@ gwt_geneanet.py | person = person[:rel_m.start()] | rel_m = None | the relations
 gwt_geneanet.py | ev = _RESULTS_EVENT_RE.search(rest) | ev = _RESULTS_EVENT_RE.match(rest) | the event word can follow the collection, it is not the collection
 gwt_geneanet.py | if not line or line.startswith('#'): | if not line: | a comment line in a batch list is skipped
 gwt_geneanet.py | url, page = parts | url, page = '', line | a `URL page` line puts the URL in the record
+gwt_geneanet.py | if not any(_quarantined(live.quarantine, surname, s) for s in surs) | if any(_quarantined(live.quarantine, surname, s) for s in surs) | a child under a quarantined surname does not make the record possible
+gwt_geneanet.py | if not ok: | if ok: | every child quarantined lowers the verdict, one unquarantined keeps it possible
+gwt_geneanet.py | return [v for v in variants(surname) if not _quarantined(live.quarantine, surname, v)] | return [v for v in variants(surname) if _quarantined(live.quarantine, surname, v)] | a quarantined spelling is not a search task
+gwt_geneanet.py | line = line.split('#', 1)[0] | line = line | a comment in the quarantine file is not a group

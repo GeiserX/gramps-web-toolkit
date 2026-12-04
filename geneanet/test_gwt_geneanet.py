@@ -614,3 +614,56 @@ class TreeList(unittest.TestCase):
             code = g.main(['tree', p1, '--list', lst])
         self.assertEqual(code, 2)
         self.assertIn('not both', err.getvalue())
+
+
+class Quarantine(unittest.TestCase):
+    """A quarantine list keeps near spellings apart: the tree holding the person under such a spelling is not
+    proof of the same family, and a spelling search skips it."""
+
+    def setUp(self):
+        people = [{'gramps_id': 'I1', 'handle': 'h1', 'name_given': 'Basile', 'name_surname': 'Rouvet'},
+                  {'gramps_id': 'I2', 'handle': 'h2', 'name_given': 'Armand', 'name_surname': 'Rouvel'},
+                  {'gramps_id': 'I3', 'handle': 'h3', 'name_given': 'Odile', 'name_surname': 'Tessier'},
+                  {'gramps_id': 'I4', 'handle': 'h4', 'name_given': 'Gaston', 'name_surname': 'Carrasco'},
+                  {'gramps_id': 'I5', 'handle': 'h5', 'name_given': 'Luc', 'name_surname': 'Karrasco'}]
+        fams = [{'gramps_id': 'F1', 'handle': 'f1', 'father_handle': 'h2', 'mother_handle': 'h3', 'child_ref_list': [{'ref': 'h1'}]}]
+        self.d = tempfile.mkdtemp()
+        p = os.path.join(self.d, 'd.json')
+        with open(p, 'w') as fh:
+            json.dump({'objects': {'people': people, 'families': fams}}, fh)
+        q = os.path.join(self.d, 'q.txt')
+        with open(q, 'w', encoding='utf-8') as fh:
+            fh.write('# near spellings that are not one family\nROUVEL, ROUVET\nMARTEL, MARTIN\nKARRASCO, CARRASCO\n')
+        self.live = g.Live(p, q)
+
+    def test_groups_are_read_with_comments_and_folding(self):
+        groups = g.load_quarantine(os.path.join(self.d, 'q.txt'))
+        self.assertEqual(len(groups), 3)
+        self.assertTrue(any(group == {'martel', 'martin'} for group in groups))
+
+    def test_a_quarantined_spelling_lowers_possible_to_different_surname(self):
+        v = g.judge_record(self.live, g.parse_record(rd('birth_fr.html')))
+        self.assertEqual((v['verdict'], v['refs']), ('different_surname', ['I1']))
+        self.assertIn('quarantined', v['why'])
+
+    def test_a_pair_off_the_list_stays_possible(self):
+        q2 = os.path.join(self.d, 'q2.txt')
+        with open(q2, 'w', encoding='utf-8') as fh:
+            fh.write('MARTEL, MARTIN\n')
+        p = os.path.join(self.d, 'd.json')
+        live = g.Live(p, q2)
+        v = g.judge_record(live, g.parse_record(rd('birth_fr.html')))
+        self.assertEqual(v['verdict'], 'possible')
+
+    def test_a_marriage_with_a_quarantined_spouse_is_different_surname(self):
+        v = g.judge_record(self.live, g.parse_record(rd('marriage_en.html')))
+        self.assertEqual(v['verdict'], 'different_surname')
+        self.assertEqual(v['people']['husband'], 'different_surname')
+
+    def test_gaps_spellings_skip_quarantined_variants(self):
+        tasks = g.gaps(self.live, ['Karrasco'], spell=True)
+        ids = sorted(t['gramps_id'] for t in tasks)
+        self.assertEqual(ids, ['I5'])
+        search = tasks[0]['search']
+        self.assertIn('karrasco', search)
+        self.assertNotIn('carrasco', search)
