@@ -8,7 +8,7 @@ COVERAGE_HEAD = 'rama\tlibro\tark_o_item\tvue_imagen\taños\tcomuna\thallazgo_o_
 CLUES_HEAD = 'person\tkind\tbook\tark\timage\tyear\tstate\tnote\tdate\tagent\n'
 
 LEDGER_ROWS = [
-    ('ana-example', 'Ana Example', 'familysearch', 'Santomera bautismos', '2026-12-03 10:11', 'hit', 'ark1', 'a1', '', ''),
+    ('ana-example', 'Ana Example', 'familysearch', 'Villazul bautismos', '2026-12-03 10:11', 'hit', 'ark1', 'a1', '', ''),
     ('luis-sample', 'Luis Sample', 'gazeta', 'Villazul 1880', '2026-12-03', 'none', '', 'a1', '', ''),
     ('rosa-prueba', 'Rosa Prueba', 'bvph', 'Murcia 1870', '2026-12-03', 'blocked', '', 'a2', '', ''),
     ('old-person', 'Old Person', 'familysearch', 'ayer', '2026-12-02', 'hit', 'ark9', 'a1', '', ''),
@@ -56,7 +56,7 @@ class Daily(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('Informe del 2026-12-03', out)
         self.assertIn('Búsquedas: 3 (1 hit, 1 none, 1 blocked)', out)
-        self.assertIn('Ana Example — familysearch (Santomera bautismos)', out)
+        self.assertIn('Ana Example — familysearch (Villazul bautismos)', out)
         self.assertNotIn('Old Person', out)
         self.assertIn('Lecturas: 2 imágenes en 1 libro', out)
         self.assertIn('Bautismos Villaejemplo 1788-1799 13 (Villaejemplo 1790)', out)

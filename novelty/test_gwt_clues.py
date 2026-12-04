@@ -25,7 +25,7 @@ class Clues(unittest.TestCase):
         return c.add(self.f, {**ROW, **kw})
 
     def test_fold_ignores_case_accents_and_spaces(self):
-        self.assertEqual(c.fold('  José  MANRIQUE '), 'jose manrique')
+        self.assertEqual(c.fold('  José  ZORVALO '), 'jose zorvalo')
 
     def test_add_writes_a_header_once_and_refuses_an_exact_repeat(self):
         self.assertTrue(self.add())

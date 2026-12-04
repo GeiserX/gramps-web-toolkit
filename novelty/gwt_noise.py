@@ -5,7 +5,7 @@
   gwt-noise classify --rules R.json --surname Zorvolo --context "madrina Maria, de Villazul"
   gwt-noise mixed --rules R.json "Fouquet and Foucher in one finding"    names the tree must keep apart
 
-The rules file is JSON: {"families": [{"name": "Zorvalo", "noise": ["Zorvolo", "Zorbolo"], "anchors": ["Manrique", "Villazul"]}],
+The rules file is JSON: {"families": [{"name": "Zorvalo", "noise": ["Zorvolo", "Zorbolo"], "anchors": ["Balmora", "Villazul"]}],
 "distinct": [["Fouquet", "Foucher"]]}. A hit whose surname is in a family's `noise` list is `noise` unless one of the
 family's `anchors` stands in its context, and then it is `deep-read`. The family's own name is `keep`. Any other
 surname is `unknown`. A reading the reader marked doubtful (`T_var`, `Zorvalo?`) is never noise: if it fits a family it is `deep-read`

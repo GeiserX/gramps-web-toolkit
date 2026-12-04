@@ -21,7 +21,7 @@ CHILD = ('child', 'hijo', 'baptism-of-child')
 
 
 def fold(text):
-    """Lower case, no accents, single spaces: 'José  Manrique' and 'jose manrique' are one person."""
+    """Lower case, no accents, single spaces: 'José  Zorvalo' and 'jose zorvalo' are one person."""
     s = unicodedata.normalize('NFKD', str(text or ''))
     return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split())
 
