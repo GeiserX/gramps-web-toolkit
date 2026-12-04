@@ -15,6 +15,7 @@ Output (tab separated): `score`, Gramps ID, what agreed, the index reference, th
 | `--min-score N` | default 6; surname alone scores 4 |
 | `--limit N` | print the best N |
 | `--format json` | the same rows as JSON |
+| `--compare` | for a row that fits one person, say what it adds field by field (see below) |
 | `--no-death` | only people with no death event in the tree: who in the index is their death? |
 | `--encoding E` | force the encoding; by default UTF-8 (with or without BOM), UTF-16 or Windows-1252, whichever decodes |
 
@@ -25,6 +26,17 @@ Scoring: surname equal +4 (particles such as "de la" or a double surname +3, sam
 Exit 0 when a row reached the score, 1 when none did, 2 when the index or the dump cannot be read.
 
 Example: the row `DUPRE;Marie;1851;Saint Arnoult;R1` against Marie Anne Dupré, born 1850 in Saint-Arnoult, scores 11 (surname, given name, place, year).
+
+## What a row adds: `--compare`
+
+A score says a row looks like a person. `--compare` says what the row would change. For a row that fits exactly one person it adds a last tab column (and a `compare` key in JSON) with one verdict per field the row has:
+
+| Field | Verdicts |
+| --- | --- |
+| `birth` (the row's year against the tree's birth and baptism years), `death` (the row's second year, INSEE rows, against death years) | `agree` equal, `near` within 5 years, `conflict` further apart, `new` the tree has no such year |
+| `place` | `agree` the place is one the tree has for the person, `conflict` the tree has places and none match, `new` the tree has no place |
+
+Example: `birth=near place=agree`. A field the row does not have is left out. A row that fits several people compares nothing (empty `compare`). Read `conflict` as a question for a person, never as a fix: nothing in the tree is changed. Without the flag the output is exactly what it was.
 
 ## The INSEE file of deceased people
 

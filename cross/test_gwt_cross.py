@@ -137,6 +137,31 @@ class CrossTest(unittest.TestCase):
         self.assertIn("act 12", out)
         self.assertNotIn("ZZZZ", out)
 
+    def test_compare_says_what_the_row_adds_field_by_field(self):
+        p = {"births": [1850], "deaths": [], "places": {"saint arnoult"}}
+        self.assertEqual(C.compare({"year": 1850, "year2": 1900, "place": "saint arnoult"}, p),
+                         {"birth": "agree", "death": "new", "place": "agree"})
+        self.assertEqual(C.compare({"year": 1855, "place": "paris"}, p), {"birth": "near", "place": "conflict"})
+        self.assertEqual(C.compare({"year": 1856, "place": ""}, p), {"birth": "conflict"})
+        self.assertEqual(C.compare({"year": None, "place": "paris"}, dict(p, places=set())), {"place": "new"})
+
+    def test_compare_flag_adds_a_column_and_a_json_key_only_for_one_person(self):
+        _, out, _ = self.run_(self.idx, "--dump", self.dump, "--compare")
+        self.assertEqual(out.splitlines()[0].split("\t")[-1], "birth=near place=agree")
+        _, out, _ = self.run_(self.idx, "--dump", self.dump, "--compare", "--format", "json")
+        self.assertEqual(json.loads(out)[0]["compare"], {"birth": "near", "place": "agree"})
+        _, out, _ = self.run_(self.idx, "--dump", self.dump, "--format", "json")
+        self.assertNotIn("compare", json.loads(out)[0])
+        self.assertEqual(len(self.run_(self.idx, "--dump", self.dump)[1].splitlines()[0].split("\t")), 5)
+
+    def test_a_tie_between_people_compares_nothing(self):
+        d = json.loads(json.dumps(DUMP))
+        d["objects"]["people"].append(dict(d["objects"]["people"][0], handle="c", gramps_id="I3"))
+        json.dump(d, open(self.dump, "w"))
+        _, out, _ = self.run_(self.idx, "--dump", self.dump, "--compare", "--format", "json")
+        self.assertEqual(json.loads(out)[0]["compare"], {})
+        self.assertEqual(json.loads(out)[0]["ties"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

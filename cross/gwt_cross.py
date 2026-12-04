@@ -140,7 +140,38 @@ def score(row, person):
     return s, why
 
 
-def cross(rows, people, min_score):
+def year_verdict(ry, years):
+    """How an index year sits against the tree's years of the same kind: '' (the row has none), new (the tree has
+    none), agree (equal), near (within 5) or conflict."""
+    if not ry:
+        return ""
+    if not years:
+        return "new"
+    d = min(abs(ry - y) for y in years)
+    return "agree" if d == 0 else "near" if d <= 5 else "conflict"
+
+
+def compare(row, person):
+    """What the index row adds to one person, field by field: birth and death year and place, each one of agree,
+    near, conflict (the two differ: for a person to decide), new (the tree has nothing there) or left out (the
+    row has nothing). Words only: nothing in the tree is changed."""
+    out = {"birth": year_verdict(row["year"], person["births"]), "death": year_verdict(row.get("year2"), person["deaths"])}
+    if row["place"]:
+        hit = any(row["place"] == x or (len(row["place"]) > 4 and row["place"] in x) for x in person["places"])
+        out["place"] = "agree" if hit else "conflict" if person["places"] else "new"
+    return {k: v for k, v in out.items() if v}
+
+
+def lead_of(r, top, tied, with_compare):
+    """One lead: the row, its best score and the people tied at it (with compare: what it adds to the one person)."""
+    lead = {"score": top, "person": ",".join(p["id"] for _, p in tied), "why": "+".join(tied[0][0][1]),
+            "row": r["raw"], "ref": r["ref"], "ties": len(tied)}
+    if with_compare:
+        lead["compare"] = compare(r, tied[0][1]) if len(tied) == 1 else {}  # a tie compares nothing
+    return lead
+
+
+def cross(rows, people, min_score, with_compare=False):
     """Rows are only scored against people with a surname word that starts with the same sound letter (after the
     phonetic key: v/b, g/j, c/k share a letter): 20,000 rows against 5,000 people stays under a few seconds."""
     found = []
@@ -155,8 +186,7 @@ def cross(rows, people, min_score):
         top = max((x[0][0] for x in scored), default=0)
         if top >= min_score:
             tied = [(x, p) for x, p in scored if x[0] == top]  # equal scores: show every person, never pick one by order
-            found.append({"score": top, "person": ",".join(p["id"] for _, p in tied), "why": "+".join(tied[0][0][1]),
-                          "row": r["raw"], "ref": r["ref"], "ties": len(tied)})
+            found.append(lead_of(r, top, tied, with_compare))
     return sorted(found, key=lambda f: -f["score"])
 
 
@@ -243,6 +273,9 @@ def main(argv=None):
     p.add_argument("--no-death", action="store_true", help="only people with no death event in the tree: who is the index's death?")
     p.add_argument("--min-score", type=int, default=6)
     p.add_argument("--encoding", help="force the index encoding (default: UTF-8, UTF-16 or Windows-1252 by what decodes)")
+    p.add_argument("--compare", action="store_true",
+                   help="say, for a row that fits one person, what it adds field by field: birth, death, place as "
+                        "agree, near, conflict or new (a last tab column, and a compare key in JSON)")
     p.add_argument("--limit", type=int, default=0, help="print at most this many rows (0 = all)")
     p.add_argument("--format", choices=("tsv", "json"), default="tsv")
     a = p.parse_args(argv)
@@ -256,7 +289,7 @@ def main(argv=None):
     except (OSError, ValueError, KeyError, LookupError) as e:
         print("gwt-cross: cannot read the index or the dump: %s" % e, file=sys.stderr)
         return 2
-    found = cross(rows, people, a.min_score)
+    found = cross(rows, people, a.min_score, a.compare)
     if a.limit > 0:
         found = found[:a.limit]
     print("gwt-cross: %d rows, %d people, %d leads" % (len(rows), len(people), len(found)), file=sys.stderr)
@@ -267,7 +300,8 @@ def main(argv=None):
         print(json.dumps(found, ensure_ascii=False, indent=1))
     else:
         for f in found:
-            print("%d\t%s\t%s\t%s\t%s" % (f["score"], f["person"], f["why"], f["ref"], f["row"]))
+            tail = "\t" + " ".join(f"{k}={v}" for k, v in f["compare"].items()) if a.compare else ""
+            print(f'{f["score"]}\t{f["person"]}\t{f["why"]}\t{f["ref"]}\t{f["row"]}{tail}')
     return 0 if found else 1
 
 
