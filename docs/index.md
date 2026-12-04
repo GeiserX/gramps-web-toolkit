@@ -71,6 +71,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-vocab](vocab.md): lists each book's distinctive words from a sheet of acts, so an agent searches with the scribe's own vocabulary.
 - [gwt-doubts](doubts.md): one reading sheet per image with only its doubtful words, so a review opens each image once and checks only what is marked.
 - [gwt-clues](clues.md): a running register of clues about a person or couple across books, with an alert at a threshold.
+- [gwt-sosa](sosa.md): checks the Sosa numbers of a tree against the rule (father 2n, mother 2n+1, even men, odd women) and against numbers assigned elsewhere.
 - [gwt-collapse](collapse.md): ancestors who appear more than once in a person's ancestry, with their Sosa numbers and generations.
 - [gwt-sponsors](sponsors.md): repeated godparent pairs and sibling groups, with the year gaps, across the acts of a book.
 - [Archives catalogue](archives.md): where records are kept in about 80 countries, for `gwt-leads --archives builtin:CC`.

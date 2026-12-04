@@ -8,6 +8,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- `gwt-sosa check` validates Sosa numbering on a `gwt-check` dump: the computed rule (father 2n, mother 2n+1, even men, odd women, generation floor(log2 n)) and, with `--sosa FILE.csv` or `--sosa-attribute NAME`, wrong, missing, duplicated or sex-incoherent assigned numbers. A repeated ancestor is a collapse, never an error. Writes nothing; exit 1 on errors.
 - `gwt-collapse ancestors` lists the ancestors who appear more than once in a person's ancestry (pedigree collapse) with every Sosa number and generation, as text or CSV, from a `gwt-check dump` file. A repeat is marked as a collapse, not an error; a span warning flags the same ancestor in far-apart generations. It writes nothing.
 - `kinship` is in the editable-install folders, so `gwt-collapse` runs from a source checkout installed with `pip install -e`, not only from the wheel.
 - `gwt-mailcheck render` fills a letter template (two generic ones in `ledger/mail-templates/`: parish baptism, civil-registry certificate) and refuses unfilled, empty or unknown fields, so a half-written letter never goes out.
