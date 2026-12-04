@@ -5,3 +5,8 @@ gwt_cross.py | return "new" | return "conflict" | a year the tree has none of is
 gwt_cross.py | if len(tied) == 1 else {}  # a tie compares nothing | if len(tied) >= 1 else {}  # a tie compares nothing | a row that fits several people compares nothing, never against the first of them
 gwt_cross.py | "conflict" if person["places"] else "new" | "conflict" | a tree with no place gets the index place as new, not as a conflict
 gwt_cross.py | if with_compare: | if True: | without --compare a row has no compare key
+gwt_cross.py | if not common or any(w in why for w in ("lugar", "ano exacto", "ano", "ano~")): | if not common: | a row that agrees on place or year is never marked a probable namesake
+gwt_cross.py | for w in ("lugar", "ano exacto", "ano", "ano~")): | for w in ("lugar",)): | a year agreement also clears the namesake mark
+gwt_cross.py | for x in person["surnames"]), default=0) >= common | for x in person["surnames"]), default=0) > common | a surname borne by exactly N people is common
+gwt_cross.py | if not common or | if common or | with --common 0 nothing is marked
+gwt_cross.py | lead["why"] += "+homonimo?" | pass | the mark also goes into the why text of the TSV

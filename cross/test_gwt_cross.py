@@ -162,6 +162,27 @@ class CrossTest(unittest.TestCase):
         self.assertEqual(json.loads(out)[0]["compare"], {})
         self.assertEqual(json.loads(out)[0]["ties"], 2)
 
+    def test_a_names_only_row_with_a_common_surname_is_marked_a_probable_namesake(self):
+        counts = {"torres": 3, "serpa": 1}
+        names_only = ["apellido", "nombre"]
+        self.assertTrue(C.homonym_risk({"surnames": ["torres"]}, names_only, counts, 3))
+        self.assertFalse(C.homonym_risk({"surnames": ["torres"]}, names_only, counts, 4))  # 3 people are not 4
+        self.assertFalse(C.homonym_risk({"surnames": ["serpa"]}, names_only, counts, 3))  # a rare surname
+        self.assertFalse(C.homonym_risk({"surnames": ["torres"]}, names_only, counts, 0))  # off
+        for agreed in ("lugar", "ano exacto", "ano", "ano~"):
+            self.assertFalse(C.homonym_risk({"surnames": ["torres"]}, names_only + [agreed], counts, 3), agreed)
+
+    def test_common_flag_marks_the_lead_in_text_and_json_and_off_it_does_not(self):
+        d = json.loads(json.dumps(DUMP))
+        d["objects"]["people"][0]["event_ref_list"] = []  # no year, no place in the tree
+        json.dump(d, open(self.dump, "w"))
+        _, out, _ = self.run_(self.idx, "--dump", self.dump, "--min-score", "6", "--common", "1", "--format", "json")
+        first = json.loads(out)[0]
+        self.assertTrue(first["homonym"])
+        self.assertTrue(first["why"].endswith("+homonimo?"))
+        _, out, _ = self.run_(self.idx, "--dump", self.dump, "--min-score", "6", "--format", "json")
+        self.assertNotIn("homonym", json.loads(out)[0])
+
 
 if __name__ == "__main__":
     unittest.main()

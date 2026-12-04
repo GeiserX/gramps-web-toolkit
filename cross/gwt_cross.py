@@ -162,19 +162,39 @@ def compare(row, person):
     return {k: v for k, v in out.items() if v}
 
 
-def lead_of(r, top, tied, with_compare):
+def lead_of(r, top, tied, with_compare, counts=None, common=0):
     """One lead: the row, its best score and the people tied at it (with compare: what it adds to the one person)."""
     lead = {"score": top, "person": ",".join(p["id"] for _, p in tied), "why": "+".join(tied[0][0][1]),
             "row": r["raw"], "ref": r["ref"], "ties": len(tied)}
     if with_compare:
         lead["compare"] = compare(r, tied[0][1]) if len(tied) == 1 else {}  # a tie compares nothing
+    if homonym_risk(tied[0][1], tied[0][0][1], counts or {}, common):
+        lead["homonym"] = True
+        lead["why"] += "+homonimo?"
     return lead
 
 
-def cross(rows, people, min_score, with_compare=False):
+def surname_counts(people):
+    """surname -> how many people of the tree bear it (a person counts once per surname)."""
+    counts = {}
+    for p in people:
+        for x in set(p["surnames"]):
+            counts[x] = counts.get(x, 0) + 1
+    return counts
+
+
+def homonym_risk(person, why, counts, common):
+    """True when the person's surname is borne by common people or more and nothing but names agreed: no place and
+    no year. Such a row fits any namesake of the tree, so it is a lead to check, never a match."""
+    if not common or any(w in why for w in ("lugar", "ano exacto", "ano", "ano~")):
+        return False
+    return max((counts.get(x, 0) for x in person["surnames"]), default=0) >= common
+
+
+def cross(rows, people, min_score, with_compare=False, common=0):
     """Rows are only scored against people with a surname word that starts with the same sound letter (after the
     phonetic key: v/b, g/j, c/k share a letter): 20,000 rows against 5,000 people stays under a few seconds."""
-    found = []
+    found, counts = [], surname_counts(people) if common else {}
     bucket = {}
     for p in people:
         for x in p["surnames"]:
@@ -186,7 +206,7 @@ def cross(rows, people, min_score, with_compare=False):
         top = max((x[0][0] for x in scored), default=0)
         if top >= min_score:
             tied = [(x, p) for x, p in scored if x[0] == top]  # equal scores: show every person, never pick one by order
-            found.append(lead_of(r, top, tied, with_compare))
+            found.append(lead_of(r, top, tied, with_compare, counts, common))
     return sorted(found, key=lambda f: -f["score"])
 
 
@@ -276,6 +296,9 @@ def main(argv=None):
     p.add_argument("--compare", action="store_true",
                    help="say, for a row that fits one person, what it adds field by field: birth, death, place as "
                         "agree, near, conflict or new (a last tab column, and a compare key in JSON)")
+    p.add_argument("--common", type=int, default=0, metavar="N",
+                   help="a surname borne by N people of the tree or more is common: a row whose only agreement is "
+                        "names (no place, no year) gets +homonimo? in why and homonym in JSON (default 0: off)")
     p.add_argument("--limit", type=int, default=0, help="print at most this many rows (0 = all)")
     p.add_argument("--format", choices=("tsv", "json"), default="tsv")
     a = p.parse_args(argv)
@@ -289,7 +312,7 @@ def main(argv=None):
     except (OSError, ValueError, KeyError, LookupError) as e:
         print("gwt-cross: cannot read the index or the dump: %s" % e, file=sys.stderr)
         return 2
-    found = cross(rows, people, a.min_score, a.compare)
+    found = cross(rows, people, a.min_score, a.compare, a.common)
     if a.limit > 0:
         found = found[:a.limit]
     print("gwt-cross: %d rows, %d people, %d leads" % (len(rows), len(people), len(found)), file=sys.stderr)
