@@ -1,0 +1,3 @@
+gwt_batch.py | if res not in ("", "error") and (res != "ok" or os.path.exists(os.path.join(out_dir, f"{i}.html")))} | if False} | --resume skips a task only when its page or final state is really there
+gwt_batch.py | if a.resume: | if False: | the logs of an earlier run are only read with --resume
+gwt_batch.py | for name in ("outcomes.tsv", "manual.tsv"):  # a plain run starts its logs fresh | for name in ():  # a plain run starts its logs fresh | a plain rerun starts outcomes.tsv and manual.tsv fresh instead of appending to the last run

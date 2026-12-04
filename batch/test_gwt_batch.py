@@ -159,6 +159,43 @@ class BatchTest(unittest.TestCase):
         self.run_("--fetch", "--out", os.path.join(self.d.name, "raw"))
         self.assertEqual(Q.read_file(self.q)[0]["status"], "open")
 
+    def test_resume_skips_finished_tasks_and_retries_errors(self):
+        self.queue(("a", "one", 9), ("a", "jsonerr two", 8))
+        self.templates(("a", self.base + "/{query}"))
+        raw = os.path.join(self.d.name, "raw")
+        code, _, _ = self.run_("--fetch", "--out", raw)
+        self.assertEqual(code, 0)
+        self.assertEqual(sum(1 for h in HITS if h == "/one"), 1)
+        self.assertEqual(sum(1 for h in HITS if "jsonerr" in h), 1)
+        code, _, err = self.run_("--fetch", "--out", raw, "--resume")
+        self.assertEqual(code, 0)
+        self.assertIn("1 task(s) already finished", err)
+        self.assertEqual(sum(1 for h in HITS if h == "/one"), 1)      # a saved page is not fetched again
+        self.assertEqual(sum(1 for h in HITS if "jsonerr" in h), 2)  # an error is tried again
+        rows = open(os.path.join(raw, "outcomes.tsv")).read().splitlines()
+        self.assertEqual([r.split("\t")[0] for r in rows[1:]], ["q1", "q2", "q2"])
+
+    def test_resume_with_everything_done_fetches_nothing(self):
+        self.queue(("a", "one", 9))
+        self.templates(("a", self.base + "/{query}"))
+        raw = os.path.join(self.d.name, "raw")
+        self.run_("--fetch", "--out", raw)
+        hits = list(HITS)
+        code, _, err = self.run_("--fetch", "--out", raw, "--resume")
+        self.assertEqual(code, 0)
+        self.assertIn("1 task(s) already finished", err)
+        self.assertEqual(HITS, hits)
+
+    def test_a_plain_rerun_starts_its_logs_fresh(self):
+        self.queue(("a", "one", 9))
+        self.templates(("a", self.base + "/{query}"))
+        raw = os.path.join(self.d.name, "raw")
+        self.run_("--fetch", "--out", raw)
+        self.run_("--fetch", "--out", raw)
+        rows = open(os.path.join(raw, "outcomes.tsv")).read().splitlines()
+        self.assertEqual([r.split("\t")[0] for r in rows[1:]], ["q1"])
+        self.assertEqual(sum(1 for h in HITS if h == "/one"), 2)  # without --resume it is fetched again
+
     def test_bad_template_exits_2_and_no_task_exits_1(self):
         self.queue(("a", "q", 1))
         open(self.t, "w").write("source\turl\na\tftp://x/{query}\n")

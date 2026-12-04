@@ -13,8 +13,10 @@ shows a captcha or a "too many requests" page is left alone for the rest of the 
 login, no captcha solving. The page is saved as OUT/<task id>.html for the reader.
 
 A captcha or rate limit is not "nothing found". Every fetch is listed in OUT/outcomes.tsv, and the ones a person
-has to do by hand (captcha, 403/429, host left alone) are also in OUT/manual.tsv with their URL. With --mark the
-queue row of such a task becomes done with result "blocked" (robots.txt: "denied") and a note with the reason, so
+has to do by hand (captcha, 403/429, host left alone) are also in OUT/manual.tsv with their URL. Both files are
+written as each fetch ends, so an interrupted run loses nothing. A second run with --resume reads them and skips
+every task that already has a saved page or a final state (blocked, denied): only errors and new tasks are
+tried. Without --resume both files start empty, as before. With --mark the queue row of such a task becomes done with result "blocked" (robots.txt: "denied") and a note with the reason, so
 it counts as not searched (a re-seed does not skip it) and shows in `gwt-queue list --result blocked`. Without
 --mark the queue is never changed. A 200 answer that is an error (empty, a JSON error object, a page titled
 error or not found) is not a result: nothing is saved, it shows as result "error" in outcomes.tsv and the task stays open. A page that came back ok is left to the reader (`gwt-queue done`).
@@ -145,6 +147,34 @@ class Polite:
         return "ok", body
 
 
+def _resume_ids(out_dir):
+    """Ids an earlier run in out_dir finished: with --resume they are not fetched again.
+
+    A task with a saved page (result ok and the file is there) or a final state (blocked, denied)
+    is done; an error was no usable page, so it is tried again. The last row of an id wins.
+    """
+    done = {}
+    try:
+        with open(os.path.join(out_dir, "outcomes.tsv"), encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+            rows = list(csv.reader(fh, delimiter="\t"))
+    except OSError:
+        return set()
+    for row in rows[1:]:
+        if len(row) >= 4:
+            done[row[0]] = row[3]
+    return {i for i, res in done.items()
+            if res not in ("", "error") and (res != "ok" or os.path.exists(os.path.join(out_dir, f"{i}.html")))}
+
+
+def _append_rows(path, head, rows):
+    """Append rows to a run log, writing the header first when the file is new or empty."""
+    fresh = not os.path.exists(path) or os.path.getsize(path) == 0
+    with open(path, "a", encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a command line tool writes the log its user names
+        if fresh:
+            fh.write(head + "\n")
+        fh.write("".join("\t".join(x) + "\n" for x in rows))
+
+
 def outcome(status):
     """'blocked', 'denied' or '' (a page came back, or a plain error to retry later) from a fetch status."""
     if status.startswith("skipped (robots"):
@@ -193,6 +223,44 @@ def adopt(queue, src, out):
     return sorted(got)
 
 
+def _fetch_all(a, todo, polite):
+    """Fetch each task's page, politely, logging every outcome as it happens. Returns the closing counts."""
+    out_path, man_path = os.path.join(a.out, "outcomes.tsv"), os.path.join(a.out, "manual.tsv")
+    manual, marks, failed = [], {}, 0
+    for r, t, url in todo:
+        status, body = polite.fetch(url, t["delay"])
+        if body:
+            with open(os.path.join(a.out, f"{r['id']}.html"), "wb") as fh:  # skipcq: PTC-W6004 - a command line tool writes in the directory its user names
+                fh.write(body)
+        print(f"{r['id']}\t{r['source']}\t{status}\t{len(body)} bytes\t{url}")
+        res = outcome(status)
+        _append_rows(out_path, "id\tsource\tstatus\tresult\turl",
+                     [(r["id"], r["source"], status, res or ("ok" if body else "error"), url)])
+        if not res and not body:
+            failed += 1
+        if res:
+            mrow = (r["id"], r["person_label"], r["source"], res, status, url)
+            _append_rows(man_path, "id\tperson\tsource\tresult\tstatus\turl", [mrow])
+            manual.append(mrow)
+            marks[r["id"]] = (res, f"{res}: {status} ({url})")
+    if manual:
+        print(f"gwt-batch: {len(manual)} task(s) need a person (captcha, block or robots): see {man_path}", file=sys.stderr)
+    if failed:
+        print(f"gwt-batch: {failed} fetch(es) gave no usable page (error, bad body): they stay open, see {out_path}", file=sys.stderr)
+    return marks
+
+
+def _prepare_out(a):
+    """The --out directory for a fetch: fresh logs for a plain run, kept ones with --resume."""
+    os.makedirs(a.out, exist_ok=True)
+    if a.resume:
+        return _resume_ids(a.out)
+    for name in ("outcomes.tsv", "manual.tsv"):  # a plain run starts its logs fresh
+        if os.path.exists(os.path.join(a.out, name)):
+            os.remove(os.path.join(a.out, name))
+    return set()
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="gwt-batch", description=__doc__.split("\n\n")[0])
     p.add_argument("--queue", default=os.environ.get("GWT_QUEUE", "cola.tsv"))
@@ -204,6 +272,7 @@ def main(argv=None):
     p.add_argument("--out", default="raw")
     p.add_argument("--mark", action="store_true", help="record blocked/denied tasks in the queue (done, result blocked/denied)")
     p.add_argument("--delay", type=float, default=0.0, help="minimum seconds between requests to one host (never below the template's)")
+    p.add_argument("--resume", action="store_true", help="skip tasks an earlier run in --out already finished (saved page or final state) and append to its logs")
     a = p.parse_args(argv)
     if a.adopt:
         ids = adopt(a.queue, a.adopt, a.out)
@@ -222,35 +291,16 @@ def main(argv=None):
         return 1
     polite = Polite(a.delay)
     if a.fetch:
-        os.makedirs(a.out, exist_ok=True)
-    log, manual, marks, failed = [], [], {}, 0
-    for r, t, url in todo:
-        if not a.fetch:
-            print("%s\t%s\t%s" % (r["id"], r["source"], url))
-            continue
-        status, body = polite.fetch(url, t["delay"])
-        if body:
-            with open(os.path.join(a.out, "%s.html" % r["id"]), "wb") as fh:
-                fh.write(body)
-        print("%s\t%s\t%s\t%d bytes\t%s" % (r["id"], r["source"], status, len(body), url))
-        res = outcome(status)
-        log.append((r["id"], r["source"], status, res or ("ok" if body else "error"), url))
-        if not res and not body:
-            failed += 1
-        if res:
-            manual.append((r["id"], r["person_label"], r["source"], res, status, url))
-            marks[r["id"]] = (res, "%s: %s (%s)" % (res, status, url))
-    if a.fetch:
-        for name, head, rows in (("outcomes.tsv", "id\tsource\tstatus\tresult\turl", log),
-                                 ("manual.tsv", "id\tperson\tsource\tresult\tstatus\turl", manual)):
-            with open(os.path.join(a.out, name), "w", encoding="utf-8") as fh:
-                fh.write(head + "\n" + "".join("\t".join(x) + "\n" for x in rows))
-        if manual:
-            print("gwt-batch: %d task(s) need a person (captcha, block or robots): see %s" % (len(manual), os.path.join(a.out, "manual.tsv")), file=sys.stderr)
-        if failed:
-            print("gwt-batch: %d fetch(es) gave no usable page (error, bad body): they stay open, see outcomes.tsv" % failed, file=sys.stderr)
+        skip = _prepare_out(a)
+        if skip:
+            todo = [(r, t, url) for r, t, url in todo if r["id"] not in skip]
+            print(f"gwt-batch: {len(skip)} task(s) already finished in {a.out}: skipped", file=sys.stderr)
+        marks = _fetch_all(a, todo, polite)
         if a.mark and marks:
             mark(a.queue, marks)
+    else:
+        for r, t, url in todo:
+            print(f"{r['id']}\t{r['source']}\t{url}")
     return 0
 
 
