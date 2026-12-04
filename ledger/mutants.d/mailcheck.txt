@@ -33,3 +33,9 @@ gwt_mailcheck.py | except (OSError, ValueError, OverflowError) as exc: | except 
 gwt_mailcheck.py | if not wanted or subject_key | if subject_key | a mail with no subject is not matched by subject
 gwt_mailcheck.py | or address not in names: | or False: | a sent-mail table needs its destino column
 gwt_mailcheck.py | load(args.inbox, 'from') | load(args.inbox) | an inbox table is read by its de column
+gwt_mailcheck.py | if missing: | if False: | a field left unfilled is refused
+gwt_mailcheck.py | if extra: | if False: | a field the template has no place for is refused
+gwt_mailcheck.py | if any(not values[n] for n in names): | if False: | an empty value is refused
+gwt_mailcheck.py | return cell(fill(subject, values)), fill(body, values) | return fill(subject, values), fill(body, values) | the subject stays on one line
+gwt_mailcheck.py | if not head.startswith('Asunto:') or not body.strip(): | if False: | a template needs a subject line and a body
+gwt_mailcheck.py | if not sep or not PLACEHOLDER.fullmatch('{' + name + '}'): | if not sep: | a field name must be a lowercase name

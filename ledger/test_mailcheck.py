@@ -225,6 +225,48 @@ class MailCheckTest(unittest.TestCase):
         code, rows = self.replies(sent, inbox)
         self.assertEqual((code, [(r[0], r[4]) for r in rows]), (0, [('s1', 'r2')]))  # only the thread matches
 
+    def render(self, text, *sets, fields=False):
+        path = self.write('plantilla.txt', text)
+        args = ['render', path] + [x for pair in sets for x in ('--set', pair)] + (['--fields'] if fields else [])
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = M.main(args)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_render_fills_every_field_and_keeps_the_subject_on_one_line(self):
+        text = 'Asunto: Partida de {persona}\n\nHola {archivo}, busco a {persona}.\n'
+        code, out, _ = self.render(text, 'persona=Ana  Zorvalo', 'archivo=Parroquia {x}')
+        self.assertEqual((code, out), (0, 'Asunto: Partida de Ana Zorvalo\n\nHola Parroquia {x}, busco a Ana  Zorvalo.\n'))
+
+    def test_render_refuses_a_missing_an_unknown_or_an_empty_field_and_prints_nothing(self):
+        text = 'Asunto: A {a}\n\nCuerpo {b}\n'
+        self.assertEqual(self.render(text, 'a=1'), (2, '', 'gwt-mailcheck: not filled: b\n'))
+        self.assertEqual(self.render(text, 'a=1', 'b=2', 'c=3')[1:], ('', 'gwt-mailcheck: the template has no place for: c\n'))
+        self.assertEqual(self.render(text, 'a=1', 'b= ')[1:], ('', 'gwt-mailcheck: empty value for: b\n'))
+        self.assertEqual(self.render(text, 'a')[0], 2)
+        self.assertIn('is not name=value', self.render(text, 'a=1', 'b=2', 'C=3')[2])
+        self.assertIn('is not name=value', self.render(text, 'a=1', 'b=2', 'sin igual')[2])
+
+    def test_render_lists_the_fields_and_refuses_a_template_without_a_subject_line(self):
+        self.assertEqual(self.render('Asunto: {z} {a}\n\n{a} {m}\n', fields=True)[:2], (0, 'a\nm\nz\n'))
+        self.assertEqual(self.render('Hola\n\ncuerpo\n')[0], 2)
+        self.assertEqual(self.render('Asunto: x\n')[0], 2)
+
+    def test_the_shipped_templates_render_with_exactly_their_fields(self):
+        folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mail-templates')
+        names = sorted(os.listdir(folder))
+        self.assertEqual(names, ['parroquia-bautismo.txt', 'registro-civil-acta.txt'])
+        for name in names:
+            path = os.path.join(folder, name)
+            out = io.StringIO()
+            with redirect_stdout(out):
+                self.assertEqual(M.main(['render', path, '--fields']), 0)
+            sets = [x for field in out.getvalue().split() for x in ('--set', f'{field}=Valor {field}')]
+            with redirect_stdout(io.StringIO()) as filled:
+                self.assertEqual(M.main(['render', path] + sets), 0)
+            self.assertTrue(filled.getvalue().startswith('Asunto: '), name)
+            self.assertNotIn('{', filled.getvalue(), name)
+
 
 if __name__ == '__main__':
     unittest.main()

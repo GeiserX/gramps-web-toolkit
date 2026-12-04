@@ -4,6 +4,7 @@
   gwt-mailcheck check --to ADDR --subject TEXT --sent FILE [--sent FILE ...]
   gwt-mailcheck due --sent FILE [--on YYYY-MM-DD]
   gwt-mailcheck replies --sent FILE --inbox FILE
+  gwt-mailcheck render TEMPLATE [--set name=value ...] [--fields]
   gwt-mailcheck row --to ADDR --subject TEXT --sent FILE [--on DAY] [--days 10] [--id-gmail ID] [--account A]
 
 `check` looks for mail to the same recipient in the sent-mail files you give it. Exit 1 when one has the same
@@ -20,6 +21,10 @@ written by the tool.
 the sent id, recipient, subject and the date and id of the answer: the same thread (`hilo`/`thread`, or the sent
 id), or the recipient writing back on the same subject on or after the sending day. Fill `respuesta` from it and
 the row leaves `due`. A match is a lead to read, never proof the archive answered the request.
+
+`render` fills a letter template (ledger/mail-templates/): a first line `Asunto: ...`, a blank line, the body, with
+`{fields}`. A field left unfilled, empty, or a --set the template has no place for exits 2 and prints nothing, so
+a half-written letter never goes out. `--fields` lists the fields. Pipe the subject through `check` before sending.
 
 `due` lists the rows of a sent-mail sheet whose follow-up date (`seguimiento` / `followup`) has come and that have
 no reply yet (`respuesta` / `reply` empty).
@@ -224,6 +229,57 @@ def run_replies(args):
     return 0
 
 
+PLACEHOLDER = re.compile(r'\{([a-z_][a-z0-9_]*)\}')
+
+
+def read_template(path):
+    """A template: a first line `Asunto: ...`, a blank line, then the body. Returns (subject, body)."""
+    with open(path, encoding='utf-8') as stream:  # skipcq: PTC-W6004 - a file the user named
+        text = stream.read()
+    head, _, body = text.partition('\n')
+    if not head.startswith('Asunto:') or not body.strip():
+        raise ValueError(f'{path}: a template starts with "Asunto: ..." and then has a body')
+    return head[len('Asunto:'):].strip(), body.lstrip('\n')
+
+
+def fill(text, values):
+    return PLACEHOLDER.sub(lambda m: values[m.group(1)], text)
+
+
+def parse_sets(pairs):
+    values = {}
+    for pair in pairs:
+        name, sep, value = pair.partition('=')
+        if not sep or not PLACEHOLDER.fullmatch('{' + name + '}'):
+            raise ValueError(f'--set {pair!r} is not name=value with a lowercase name')
+        values[name] = value.strip()
+    return values
+
+
+def render(subject, body, values):
+    """(subject, body) with every {name} filled. A name left unfilled, or a --set the template has no place for,
+    is an error: a typo never reaches an archive as a half-written letter."""
+    names = set(PLACEHOLDER.findall(subject)) | set(PLACEHOLDER.findall(body))
+    missing, extra = sorted(names - set(values)), sorted(set(values) - names)
+    if missing:
+        raise ValueError('not filled: ' + ', '.join(missing))
+    if extra:
+        raise ValueError('the template has no place for: ' + ', '.join(extra))
+    if any(not values[n] for n in names):
+        raise ValueError('empty value for: ' + ', '.join(sorted(n for n in names if not values[n])))
+    return cell(fill(subject, values)), fill(body, values)
+
+
+def run_render(args):
+    subject, body = read_template(args.template)
+    if args.fields:
+        print('\n'.join(sorted(set(PLACEHOLDER.findall(subject + '\n' + body)))))
+        return 0
+    subject, body = render(subject, body, parse_sets(args.set))
+    print(f'Asunto: {subject}\n\n{body}', end='')
+    return 0
+
+
 def run_due(args):
     on = parse_day(args.on) if args.on else datetime.date.today()
     if on is None:
@@ -248,6 +304,10 @@ def main(argv=None):
     answers.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
     answers.add_argument('--inbox', action='append', required=True,
                          help='received mail exported from the mailbox: de/from, asunto/subject, fecha/date, id, hilo/thread')
+    letter = sub.add_parser('render', help='fill an archive template; refuses unfilled or unknown fields')
+    letter.add_argument('template', help='a template file: Asunto: ..., a blank line, the body, with {fields}')
+    letter.add_argument('--set', action='append', default=[], help='name=value for a {field} (repeatable)')
+    letter.add_argument('--fields', action='store_true', help='only list the template\'s fields')
     row = sub.add_parser('row', help='check, then print the sheet row to add after sending (follow-up in 10 days)')
     row.add_argument('--to', required=True)
     row.add_argument('--subject', required=True)
@@ -258,7 +318,7 @@ def main(argv=None):
     row.add_argument('--account', default='', help='the mailbox it was sent from')
     row.add_argument('--note', default='')
     args = parser.parse_args(argv)
-    runners = {'check': run_check, 'due': run_due, 'row': run_row, 'replies': run_replies}
+    runners = {'check': run_check, 'due': run_due, 'row': run_row, 'replies': run_replies, 'render': run_render}
     try:
         return runners[args.cmd](args)
     except (OSError, ValueError, OverflowError) as exc:  # an unreadable file is never "nothing sent"

@@ -1,0 +1,11 @@
+Asunto: Solicitud de certificado literal de {acto} de {persona} ({anio})
+
+Estimados señores de {archivo}:
+
+Solicito un certificado literal de {acto} de {persona}, ocurrido hacia {anio} en {lugar}. Los datos que tengo son: {datos}.
+
+La solicitud es para investigación genealógica familiar. Si necesitan algún documento adicional o hay una tasa, indíquenmelo.
+
+Gracias por su atención.
+
+{firma}

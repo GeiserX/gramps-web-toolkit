@@ -8,6 +8,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- `gwt-mailcheck render` fills a letter template (two generic ones in `ledger/mail-templates/`: parish baptism, civil-registry certificate) and refuses unfilled, empty or unknown fields, so a half-written letter never goes out.
 - `gwt-mailcheck replies` crosses the sent-mail sheet with an inbox export and lists the sent mail that already has an answer (same thread, or the recipient writing back on the same subject), so its follow-up can be closed.
 - `gwt-mailcheck row` runs the pre-send check and prints the sent-mail sheet row to add afterwards, with the follow-up date 10 days later (`--days` to change it); it prints nothing and exits 1 when the same mail was already sent.
 - `gwt-mailcheck check` tells you before an email to an archive goes out whether the same mail (recipient and subject) was already sent, from exported sent mail or a sent-mail sheet; `gwt-mailcheck due` lists the follow-ups that have come due and have no reply. Offline; the mailbox is never opened.
