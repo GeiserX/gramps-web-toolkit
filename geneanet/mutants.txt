@@ -32,3 +32,5 @@ gwt_geneanet.py | if tail and _unknown(tail.group(1) or ''): | if False: | a mar
 gwt_geneanet.py | if spouse and _unknown(spouse): | if False: | an unknown spouse is not a spouse
 gwt_geneanet.py | if more and re.match(r'with\b', lines[more[0]].strip(), re.I): | if False: | a `with <spouse>` line under a stacked event is the spouse, not the place
 gwt_geneanet.py | if spouse is not None: | if False: | a stacked event with a spouse line gives its spouse
+gwt_geneanet.py | elif _MENU_LINE.match(line): | elif False: | a menu line inside a block is not a listed person
+gwt_geneanet.py | 'from_member_tree': True} | 'from_member_tree': False} | a citation read from a member tree is marked as copied

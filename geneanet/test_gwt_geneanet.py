@@ -350,7 +350,7 @@ class TreePage(unittest.TestCase):
         self.assertEqual(r['parents'], [{'name': 'Tomas ZORVALO', 'year': '1736'}, {'name': 'Eva BALMORA', 'year': ''}])
         self.assertEqual(r['children'], [{'name': 'Luis LENOIR ZORVALO', 'year': '1790'}])
         self.assertEqual([x['name'] for x in r['siblings']], ['Pedro ZORVALO BALMORA'])
-        self.assertEqual(r['sources'][0], {'for': 'Baptism', 'text': 'Indexation fol 87', 'folio': '87'})
+        self.assertEqual(r['sources'][0], {'for': 'Baptism', 'text': 'Indexation fol 87', 'folio': '87', 'from_member_tree': True})
         self.assertEqual(r['sources'][1]['folio'], '67v')
 
     def test_an_approximate_date_keeps_its_event_and_says_how(self):
@@ -417,6 +417,17 @@ class TreePage(unittest.TestCase):
     def test_a_known_spouse_is_not_marked_unknown(self):
         e = g.parse_tree('Married 3 May 1700, Villazul, to Eva LENOIR with\n')['events'][0]
         self.assertEqual((e['place'], e['spouse'], 'spouse_unknown' in e), ('Villazul', 'Eva LENOIR', False))
+
+    def test_menu_lines_inside_a_block_are_not_listed_people(self):
+        page = ('Born 1700 - Villazul\nSpouses and children\nMarried 3 May 1710, Villazul, to Eva LENOIR with\n'
+                ' Luis ZORVALO 1711\nPrintable Family Tree\nAncestry Chart\nDescendancy Chart\n'
+                'Siblings\n Pedro ZORVALO 1705\nEdit individual\n')
+        r = g.parse_tree(page)
+        self.assertEqual([c['name'] for c in r['children']], ['Luis ZORVALO'])
+        self.assertEqual([c['name'] for c in r['siblings']], ['Pedro ZORVALO'])
+
+    def test_the_sources_of_a_member_tree_are_marked_as_copied(self):
+        self.assertTrue(all(x['from_member_tree'] for x in g.parse_tree(SITE_PAGE)['sources']))
 
     def test_the_tree_command_prints_one_line_per_page(self):
         d = tempfile.mkdtemp()

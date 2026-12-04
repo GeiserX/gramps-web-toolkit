@@ -490,9 +490,11 @@ def _listed_person(line):
 
 
 def _source(line):
+    """A line of the Sources block. The page is a member's tree, so the citation is what the member typed
+    (`Indexation fol 67v`), not an act anyone here has seen: `from_member_tree` says so."""
     kind, _, text = line.partition(':')
     m = re.search(r'\bfol(?:io)?\.?\s*(\w+)', text, re.I)
-    return {'for': kind.strip(), 'text': text.strip(), 'folio': m.group(1) if m else ''}
+    return {'for': kind.strip(), 'text': text.strip(), 'folio': m.group(1) if m else '', 'from_member_tree': True}
 
 
 def _unknown(text):
@@ -524,7 +526,7 @@ def _section(line):
     return None
 
 
-_MENU_LINE = re.compile(r'^(edit individual|edit|browse using|contact the member|print|share|add a|modifier|editar)\b', re.I)
+_MENU_LINE = re.compile(r'^(edit individual|edit|browse using|contact the member|print|printable family tree|ancestry chart|descendancy chart|share|add a|modifier|editar)\b', re.I)
 
 
 def _names_before(head):
@@ -554,6 +556,8 @@ def _read_body(lines, rec):
             continue
         if _section(line) is not None:
             section = _section(line)
+        elif _MENU_LINE.match(line):
+            pass
         elif pm:
             rec['parents'] = [_listed_person(x.strip()) for x in pm.groups() if x and x.strip()]
         elif line and section == 'sources':
