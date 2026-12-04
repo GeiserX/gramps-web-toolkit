@@ -3,11 +3,14 @@
 
 Offline and read-only. It never opens Geneanet, never logs in and never writes to the tree: it reads pages a
 signed-in browser session has already saved (HTML, or the page text), so the one session per account stays
-with whoever runs it. Four steps:
+with whoever runs it. The commands:
 
   parse    pages -> JSON Lines, one record per page: kind, date, place, source, record id, spouses, parents
+  tree     saved tree-person pages -> JSON Lines: events, parents, children, siblings, sources
   match    records + a live tree dump -> a verdict per record: new, confirms, conflict or possible
   gaps     tree dump -> a closed queue of search tasks, by surname and place, for people with no parents
+  variants surname -> the spellings worth searching
+  compare  saved search-results pages -> one row per result, `found_by` the files (spellings) that found it
   export   match output -> CSV rows ready to paste into the control workbook
 
 A page whose index is masked (the "obfuscated" flag, or values that are only stars) is reported as masked and
@@ -659,6 +662,84 @@ def export_rows(records, verdicts):
     return rows
 
 
+_RESULTS_EVENT_RE = re.compile(r'\b(' + '|'.join((
+    'Marriage', 'Birth', 'Death', 'Baptism', 'Burial', 'Date',
+    'Mariage', 'Naissance', 'D\xe9c\xe8s', 'Bapt\xeame', 'S\xe9pulture',
+    'Matrimonio', 'Nacimiento', 'Defunci\xf3n', 'Bautismo', 'Entierro')) + r')\s+(\d{4})\b\s*(.*)')
+_RESULTS_TREE_RE = re.compile(r'\bFamily tree of\s+')
+_RESULTS_ARCHIVES_RE = re.compile(r'\bArchives\s*:\s*')
+
+
+def parse_results_line(line, found_by):
+    """One line of a saved search-results page -> a row: url, name, spouse/relationship, source, event,
+    year, place, and `found_by` the file that held it. A line with no ` | url` tail or no source marker is
+    kept as `raw` with structured=false and a warning, never dropped. Truncated page text stays as written."""
+    row = {'url': '', 'name': '', 'source': '', 'found_by': [found_by], 'structured': False, 'warnings': []}
+    text, sep, url = line.rpartition(' | ')
+    if not sep or not url.strip().startswith('http'):
+        row['raw'] = line
+        row['warnings'].append('no "| <url>" tail: not a results line')
+        return row
+    row['url'] = url.strip()
+    tree_m = _RESULTS_TREE_RE.search(text)
+    arch_m = _RESULTS_ARCHIVES_RE.search(text)
+    if tree_m and (not arch_m or tree_m.start() < arch_m.start()):
+        marker, row['source'], key = tree_m, 'family tree', 'owner'
+    elif arch_m:
+        marker, row['source'], key = arch_m, 'archives', 'collection'
+    else:
+        row['raw'] = line
+        row['warnings'].append('no "Family tree of" or "Archives :" marker: not a results line')
+        return row
+    rest = text[marker.end():]
+    ev = _RESULTS_EVENT_RE.search(rest)
+    row[key] = rest[:ev.start()].strip(' ,') if ev else rest.strip(' ,')
+    if ev:
+        row['event'] = ev.group(1)
+        row['year'] = int(ev.group(2))
+        if ev.group(3).strip():
+            row['place'] = ev.group(3).strip()
+    person = text[:marker.start()]
+    year_m = re.search(r'\s*\((\d{4})\)\s*$', person)
+    if year_m:
+        person = person[:year_m.start()]
+        row.setdefault('year', int(year_m.group(1)))
+    rel_m = re.search(r'\s+Relationship\s*:\s*(.*?)\s*$', person)
+    if rel_m:
+        row['relationship'] = rel_m.group(1)
+        person = person[:rel_m.start()]
+    sp_m = re.search(r'\s+Spouse\s*:\s*(.*?)\s*$', person)
+    if sp_m:
+        row['spouse'] = sp_m.group(1)
+        person = person[:sp_m.start()]
+    row['name'] = person.strip()
+    row['structured'] = True
+    return row
+
+
+def _print_compare(paths):
+    """Saved search-results pages -> one row per result, `found_by` the files (the searched spellings) that
+    found it. The row's label is the file's name without the extension, so name one file per spelling."""
+    rows, order = {}, []
+    for path in paths:
+        label = os.path.splitext(os.path.basename(path))[0]
+        with open(path, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a page the user saved and named
+            lines = f.read().splitlines()
+        for line in lines:
+            if not line.strip():
+                continue
+            r = parse_results_line(line.strip(), label)
+            key = r['url'] or 'raw:' + line.strip()
+            if key in rows:
+                if label not in rows[key]['found_by']:
+                    rows[key]['found_by'].append(label)
+                continue
+            rows[key] = r
+            order.append(key)
+    for key in order:
+        print(json.dumps(rows[key], ensure_ascii=False))
+
+
 def _read_pages(paths):
     for p in paths:
         with open(p, encoding='utf-8') as f:
@@ -723,6 +804,8 @@ def _main(argv):
     s.add_argument('--spellings', action='store_true', help='also match the spelling variants of each surname; tasks list them in `search`')
     s = sub.add_parser('variants', help='surname -> the spellings worth searching')
     s.add_argument('surnames', nargs='+')
+    s = sub.add_parser('compare', help='saved search-results pages -> one row per result, `found_by` the files that found it')
+    s.add_argument('pages', nargs='+')
     s = sub.add_parser('export', help='records + verdicts -> CSV')
     s.add_argument('--records', required=True)
     s.add_argument('--verdicts', required=True, help='the JSON `match` printed')
@@ -738,6 +821,8 @@ def _main(argv):
         _print_gaps(a)
     elif a.cmd == 'variants':
         print('\n'.join(json.dumps({'surname': n, 'search': variants(n)}, ensure_ascii=False) for n in a.surnames))
+    elif a.cmd == 'compare':
+        _print_compare(a.pages)
     else:
         with open(a.verdicts, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a file the user named
             v = json.load(f)

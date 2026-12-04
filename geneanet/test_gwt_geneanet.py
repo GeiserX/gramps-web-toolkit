@@ -465,3 +465,87 @@ class TreePage(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CompareResults(unittest.TestCase):
+    L1 = 'SOLANO VEGA Marta Spouse : RUIZ PEÑA Tomas (1741) Family tree of arbolito42 Date 1741 Villa Nueva, Murcia, Spain | https://gw.geneanet.org/arbolito42?lang=en&n=solano+vega&p=marta'
+    L2 = 'SOLANO VEGA Marta Spouse : RUIZ PEÑA Tomas Archives : Invented Marriages, 1565-1950 Marriage 1741 Diocese of V | https://en.geneanet.org/cercles/view/colinv1500999/123456'
+    L3 = 'SOLANO Pedro Spouse : MOLINA Juana Relationship : Parent Archives : Invented Baptisms, 1502-1940 Date 1741 Santa Eulalia | https://en.geneanet.org/cercles/view/colinv1500998/987654'
+    L4 = 'VEGA SOLANA Martin Archives : Invented Court Files of the Southern District... Spain | https://en.geneanet.org/cercles/view/invdefensa/555'
+    L5 = 'SOLANO IBÁÑEZ Simón Family tree of fulanito7 | https://gw.geneanet.org/fulanito7?lang=en&n=solano+ibanez&p=simon'
+    L6 = 'SOLANO VEGA Marta Archives : Mariages inventés, 1600-1800 Mariage 1741 Ville Inventée | https://fr.geneanet.org/cercles/view/colinvfr/42'
+
+    def test_a_family_tree_line_gives_owner_event_year_and_place(self):
+        r = g.parse_results_line(self.L1, 'solano')
+        self.assertTrue(r['structured'])
+        self.assertEqual((r['source'], r['owner']), ('family tree', 'arbolito42'))
+        self.assertEqual((r['name'], r['spouse']), ('SOLANO VEGA Marta', 'RUIZ PEÑA Tomas'))
+        self.assertEqual((r['event'], r['year'], r['place']), ('Date', 1741, 'Villa Nueva, Murcia, Spain'))
+        self.assertEqual(r['found_by'], ['solano'])
+
+    def test_an_archives_collection_with_a_date_range_stops_at_the_event_word(self):
+        r = g.parse_results_line(self.L2, 'solano')
+        self.assertEqual((r['source'], r['collection']), ('archives', 'Invented Marriages, 1565-1950'))
+        self.assertEqual((r['event'], r['year'], r['place']), ('Marriage', 1741, 'Diocese of V'))
+
+    def test_a_relationship_line_keeps_the_relationship(self):
+        r = g.parse_results_line(self.L3, 'solano')
+        self.assertEqual(r['relationship'], 'Parent')
+        self.assertEqual((r['name'], r['spouse']), ('SOLANO Pedro', 'MOLINA Juana'))
+        self.assertEqual(r['year'], 1741)
+
+    def test_an_archives_line_with_no_event_keeps_the_whole_collection(self):
+        r = g.parse_results_line(self.L4, 'vega')
+        self.assertEqual(r['collection'], 'Invented Court Files of the Southern District... Spain')
+        self.assertNotIn('event', r)
+        self.assertNotIn('year', r)
+
+    def test_a_bare_family_tree_line_has_owner_and_no_event(self):
+        r = g.parse_results_line(self.L5, 'ibanez')
+        self.assertEqual((r['source'], r['owner'], r['name']), ('family tree', 'fulanito7', 'SOLANO IBÁÑEZ Simón'))
+        self.assertNotIn('event', r)
+
+    def test_french_event_words_are_read(self):
+        r = g.parse_results_line(self.L6, 'solano')
+        self.assertEqual((r['collection'], r['event'], r['year'], r['place']),
+                         ('Mariages inventés, 1600-1800', 'Mariage', 1741, 'Ville Inventée'))
+
+    def test_a_line_that_is_not_a_result_is_kept_raw_with_a_warning(self):
+        r = g.parse_results_line('just some text without a tail', 'solano')
+        self.assertFalse(r['structured'])
+        self.assertEqual(r['raw'], 'just some text without a tail')
+        self.assertTrue(r['warnings'])
+        r2 = g.parse_results_line('A NAME Something | not-a-url', 'solano')
+        self.assertFalse(r2['structured'])
+        self.assertEqual(r2['url'], '')
+
+    def test_compare_merges_the_files_that_found_the_same_url(self):
+        d = tempfile.mkdtemp()
+        p1 = os.path.join(d, 'solano.txt')
+        p2 = os.path.join(d, 'solano-vega.txt')
+        with open(p1, 'w', encoding='utf-8') as f:
+            f.write(self.L2 + '\n' + self.L4 + '\n')
+        with open(p2, 'w', encoding='utf-8') as f:
+            f.write('\n' + self.L2 + '\n')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = g.main(['compare', p1, p2])
+        self.assertEqual(code, 0)
+        rows = [json.loads(l) for l in out.getvalue().splitlines()]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]['found_by'], ['solano', 'solano-vega'])
+        self.assertEqual(rows[1]['found_by'], ['solano'])
+
+    def test_compare_keeps_an_unreadable_line_as_a_raw_row(self):
+        d = tempfile.mkdtemp()
+        p1 = os.path.join(d, 'solano.txt')
+        with open(p1, 'w', encoding='utf-8') as f:
+            f.write('page header junk\n' + self.L5 + '\n')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = g.main(['compare', p1])
+        self.assertEqual(code, 0)
+        rows = [json.loads(l) for l in out.getvalue().splitlines()]
+        self.assertEqual(len(rows), 2)
+        self.assertFalse(rows[0]['structured'])
+        self.assertTrue(rows[1]['structured'])

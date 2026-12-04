@@ -35,3 +35,8 @@ gwt_geneanet.py | if spouse is not None: | if False: | a stacked event with a sp
 gwt_geneanet.py | elif _MENU_LINE.match(line): | elif False: | a menu line inside a block is not a listed person
 gwt_geneanet.py | 'from_member_tree': True} | 'from_member_tree': False} | a citation read from a member tree is marked as copied
 gwt_geneanet.py | except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc: | except UnicodeDecodeError as exc: | a missing file is one line and exit code 2, not a traceback
+gwt_geneanet.py | rest[:ev.start()].strip(' ,') if ev else rest.strip(' ,') | rest.strip(' ,') | a collection or owner stops at the event word, a date range in it is not the event
+gwt_geneanet.py | if not sep or not url.strip().startswith('http'): | if not sep: | a tail that is no URL is not a result
+gwt_geneanet.py | if label not in rows[key]['found_by']: | if label in rows[key]['found_by']: | a file that found the same URL is added to found_by once
+gwt_geneanet.py | person = person[:rel_m.start()] | rel_m = None | the relationship leaves the name
+gwt_geneanet.py | ev = _RESULTS_EVENT_RE.search(rest) | ev = _RESULTS_EVENT_RE.match(rest) | the event word can follow the collection, it is not the collection

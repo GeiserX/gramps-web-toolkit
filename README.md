@@ -27,7 +27,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-dates`: converts French Republican dates and old-style months ("7bre") to Gregorian and back, by calculation (offline)
 - `gwt-ledger`: a shared "already searched" ledger, so parallel agents stop repeating each other's negative searches
 - `gwt-novelty`: says whether a finding is already in the tree, conflicts with it, or is new, from a dump
-- `gwt-geneanet`: reads saved Geneanet index pages as records and compares them with the tree
+- `gwt-geneanet`: reads saved Geneanet index pages as records and compares them with the tree; also reads saved tree pages and compares saved search-results pages across spelling variants
 - `gwt-coverage`: a shared log of the book images already read
 - `gwt-noise`: sorts surname hits into noise and worth a deep re-read from a rules file, and flags names that must stay apart
 - `gwt-vocab`: lists each book's distinctive words from a sheet of acts, so an agent searches with the scribe's own vocabulary
