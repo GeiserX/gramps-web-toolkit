@@ -44,3 +44,6 @@ gwt_report.py | for k in LINK_CLASSES if k != 'confirmed') | for k in LINK_CLASS
 gwt_report.py | for k in LINK_CLASSES if k != 'confirmed') | for k in LINK_CLASSES if k not in ('confirmed', 'probable')) | a digest heading shows path counts when a link is probable
 gwt_report.py | for k in LINK_CLASSES if k != 'confirmed') | for k in LINK_CLASSES if k not in ('confirmed', 'weak')) | a digest heading shows path counts when a link is weak
 gwt_report.py | for k in LINK_CLASSES if k != 'confirmed') | for k in LINK_CLASSES) | a digest heading of a fully confirmed path has no path counts
+gwt_pedigree_reports.py | if not include_private: | if False: | the report says how many sourced deceased ancestors are excluded as private
+gwt_pedigree_reports.py | if priv: | if True: | no hint when nobody is excluded as private
+gwt_pedigree_reports.py | priv = _counted(T, slots_all, True) - _counted(T, slots, False) | priv = _counted(T, slots_all, True) | only ancestors uncountable without the flag are named as excluded

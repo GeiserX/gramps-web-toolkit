@@ -21,6 +21,22 @@ class PedigreeReports(unittest.TestCase):
             if change=='private':T['people']['p']['private']=True
             self.assertEqual(P.completeness(T,'child',1)['rows'][0]['occupied_slots'],0)
 
+    def test_private_sourced_deceased_ancestors_are_counted_as_a_hint_not_in_the_rows(self):
+        T=tree();T['people']['p']['primary_name']={'first_name':'Invented worker'};T['people']['p']['private']=True
+        r=P.completeness(T,'child',2)
+        self.assertEqual(r['rows'][0]['occupied_slots'],0)
+        self.assertEqual(r['private_excluded'],1)
+        self.assertIn('--include-private-deceased',r['private_hint'])
+        r2=P.completeness(T,'child',2,True)
+        self.assertEqual(r2['rows'][0]['occupied_slots'],1)
+        self.assertNotIn('private_excluded',r2)
+
+    def test_no_private_exclusion_no_hint(self):
+        T=tree();T['people']['p']['primary_name']={'first_name':'Invented worker'}
+        r=P.completeness(T,'child',2)
+        self.assertEqual(r['rows'][0]['occupied_slots'],1)
+        self.assertNotIn('private_excluded',r)
+
     def test_implex_positions_and_unique_people(self):
         T=tree();T['people']['p']['primary_name']={'first_name':'Invented worker'}
         T['families']['f']['mother_handle']='p'

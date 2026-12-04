@@ -284,7 +284,9 @@ prints theoretical positions (2^generation), occupied positions, unique people a
 repeated positions, with the person IDs, slot numbers and citations that reproduce
 each count. A discovered position requires a named, sourced, explicitly deceased
 person. Unknown-parent placeholders do not count. Neither private people nor
-conflicting hypotheses count by default. Privacy inclusion remains local and
+conflicting hypotheses count by default; when a sourced deceased ancestor is left
+out only for being private, the report says how many (`private_excluded`) and names
+`--include-private-deceased` as the way to count them. Privacy inclusion remains local and
 explicitly-deceased-only. A filtered dump cannot measure completeness of the full
 tree. A missing source is not proof that the person never existed. Paths reflect
 tree links, not independent proof of parentage.

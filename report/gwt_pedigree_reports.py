@@ -110,6 +110,11 @@ def eligible(T, person, include_private=False):
             (include_private or not person.get('private')) and bool(person_sources(T, person, include_private)))
 
 
+def _counted(T, slots, include_private):
+    """The unique ancestor handles a run with this privacy setting would count."""
+    return {h for h in slots.values() if h in T['people'] and eligible(T, T['people'][h], include_private)}
+
+
 def completeness(T, root, max_generation=12, include_private=False):
     slots, issues = ancestry(T, root, max_generation, include_private)
     rows = []
@@ -125,12 +130,20 @@ def completeness(T, root, max_generation=12, include_private=False):
                          people=[dict(person=T['people'][h].get('gramps_id', h),
                                       slots=sorted(n for n, x in occupied if x == h),
                                       citations=person_sources(T, T['people'][h], include_private)) for h in sorted(unique)]))
-    return dict(schema_version=1, scope='offline sourced named deceased direct ancestors only',
-                root=T['people'][root].get('gramps_id', root), max_generation=max_generation,
-                rows=rows, excluded_links=issues,
+    out = dict(schema_version=1, scope='offline sourced named deceased direct ancestors only',
+               root=T['people'][root].get('gramps_id', root), max_generation=max_generation,
+               rows=rows, excluded_links=issues,
                 caveat='Uncounted includes unknown, unsourced, possibly living, private, placeholder and conflict. '
                        'Occupied does not certify biological identity or record readings. Root is not an ancestor row. '
                        'Missing links in filtered fixtures cannot measure the real complete tree.')
+    if not include_private:
+        slots_all, _ = ancestry(T, root, max_generation, True)
+        priv = _counted(T, slots_all, True) - _counted(T, slots, False)
+        if priv:
+            out['private_excluded'] = len(priv)
+            out['private_hint'] = (f'{len(priv)} sourced deceased ancestor(s) are excluded as private; '
+                                   '--include-private-deceased counts them')
+    return out
 
 
 def validate_evidence_url(value):
