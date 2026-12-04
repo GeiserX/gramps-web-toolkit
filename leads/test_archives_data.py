@@ -19,11 +19,10 @@ class ShippedCatalogueTest(unittest.TestCase):
             rows = L.read_catalogue(os.path.join(DIR, name))  # columns, enums, years, placeholders: BadInput if not
             self.assertTrue(rows, name)
             for row in rows:
-                self.assertTrue(row['url'] or row['notes'], '%s line %d: no url and no note' % (name, row['line']))
+                self.assertTrue(row['url'] or row['notes'], f"{name} line {row['line']}: no url and no note")
                 if row['access'] == 'online':  # online tells a lane it may search there: it needs an address and leave
-                    self.assertTrue(row['url'], '%s line %d: online with no url' % (name, row['line']))
-                    self.assertNotEqual(row['robots'], 'disallow', '%s line %d: online but robots.txt forbids scripts'
-                                        % (name, row['line']))
+                    self.assertTrue(row['url'], f"{name} line {row['line']}: online with no url")
+                    self.assertNotEqual(row['robots'], 'disallow', f"{name} line {row['line']}: online but robots.txt forbids scripts")
                 if row['tested']:
                     self.assertLessEqual(row['tested'], datetime.date.today().isoformat())
 
@@ -98,9 +97,8 @@ class CatalogueCheckTest(unittest.TestCase):
             'missing cell': GOOD.rsplit('\t', 1)[0],
         }
         for what, line in bad.items():
-            with self.subTest(what):
-                with self.assertRaisesRegex(L.BadInput, 'line 2'):
-                    L.read_catalogue(self.write(line))
+            with self.subTest(what), self.assertRaisesRegex(L.BadInput, 'line 2'):
+                L.read_catalogue(self.write(line))
         with self.assertRaisesRegex(L.BadInput, 'header'):
             L.read_catalogue(self.write(GOOD, header=HEAD.replace('robots', 'robot')))
         with self.assertRaisesRegex(L.BadInput, 'header'):
@@ -113,6 +111,26 @@ class CatalogueCheckTest(unittest.TestCase):
         with self.assertRaisesRegex(L.BadInput, r'\(none named\)'):
             L.load_catalogue('builtin:', self.td)
         self.assertIn('examplia', L.load_catalogue('builtin:ZZ', self.td))
+
+
+class ChileRowsTest(unittest.TestCase):
+    """Chiloé: the diocesan archive of Ancud holds 1700-1953, the civil registration starts in 1885."""
+
+    @staticmethod
+    def archives_for(year):
+        T = {'places': {'a': {'handle': 'a', 'name': {'value': 'Ancud'}, 'placeref_list': [{'ref': 'c'}]},
+                        'c': {'handle': 'c', 'name': {'value': 'Chiloé'}, 'placeref_list': [{'ref': 'k'}]},
+                        'k': {'handle': 'k', 'name': {'value': 'Chile'}}}}
+        p = {'primary_name': {'first_name': 'Ana', 'surname_list': [{'surname': 'Test'}]}}
+        ev = {'type': {'string': 'Birth'}, 'date': {'dateval': [0, 0, year, False]}, 'place': 'a'}
+        hints, outside = L.catalogue_hints(T, ev, p, L.load_catalogue('builtin:cl'))
+        return [h['archive'] for h in hints], [o['archive'] for o in outside]
+
+    def test_a_birth_in_ancud_is_asked_where_its_years_are_kept(self):
+        diocese, civil = 'Archivo histórico del Obispado de Ancud', 'Registro Civil e Identificación'
+        self.assertEqual(self.archives_for(1850), ([diocese], [civil]))
+        self.assertEqual(self.archives_for(1900), ([diocese, civil], []))
+        self.assertEqual(self.archives_for(1960), ([civil], [diocese]))
 
 
 if __name__ == '__main__':

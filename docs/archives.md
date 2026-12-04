@@ -72,7 +72,7 @@ A source that forbids scripts stays in the catalogue as `access` `browser`, so a
 | `by` | Belarus | 1 |
 | `ca` | Canada | 6 |
 | `ch` | Switzerland | 3 |
-| `cl` | Chile | 1 |
+| `cl` | Chile | 5 |
 | `cn` | China | 1 |
 | `co` | Colombia | 1 |
 | `cr` | Costa Rica | 1 |
