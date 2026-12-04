@@ -245,3 +245,12 @@ gwt_check/checks.py | if any(least - AGE_TOLERANCE <= age <= most + AGE_TOLERANC
 gwt_check/checks.py | ages += [int(m.group(1)) for m in pat.finditer(blob)] | ages += [] | every age the text states is read, not only that none is
 gwt_check/checks.py | if not spouses: | if False: | a marriage with no dated spouse birth is not checked
 gwt_check/checks.py | if not born: | if False: | with a spouse whose dates are not in the tree a stated age is left alone
+gwt_check/server.py | if limit is not None: | if False: | a batch limit keeps the rest of the tree unasked
+gwt_check/server.py | todo = [p for p in people if p["gramps_id"] not in cache] | todo = list(people) | a cached answer is not asked again
+gwt_check/server.py | "asked": len(todo) | "asked": 0 | the report says how many the server was asked this run
+gwt_check/server.py | if ans is None: | if False: | a failed request is not cached as an answer, it is asked again next run
+gwt_check/server.py | if on_batch: | if False: | the answers are saved after every batch, so a failure later keeps what was asked
+gwt_check/server.py | range(0, len(todo), batch) | range(0, len(todo), len(todo) or 1) | the answers are saved in small batches, not once at the end
+gwt_check/cli.py | if not isinstance(data, dict) or not isinstance(data.get("answers"), dict): | if not isinstance(data, (dict, list)): | an answers file that is a list or has no answers object is refused
+gwt_check/cli.py | if data.get("date") != time.strftime("%Y-%m-%d"): | if False: | an answers file from another day is warned about
+gwt_check/cli.py | raise BadInput(f"--answers {path}: not readable JSON ({exc})") from exc | pass | an answers file that is not JSON stops the run instead of being read as empty

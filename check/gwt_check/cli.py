@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import os
 import sys
@@ -230,6 +231,39 @@ def mark_known(report_path: str, check_name: str, keys: list[str], reason: str, 
     return 0
 
 
+ANSWERS_SHAPE = 'an object {"date": "YYYY-MM-DD", "answers": {Gramps ID: true or false}}'
+
+
+def _read_answers(path) -> dict:
+    """The saved answers of an earlier run; {} for a new file. A file in any other shape is an error, not a start over."""
+    if not os.path.exists(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise BadInput(f"--answers {path}: not readable JSON ({exc})") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("answers"), dict):
+        raise BadInput(f"--answers {path}: must be {ANSWERS_SHAPE}")
+    if data.get("date") != time.strftime("%Y-%m-%d"):
+        print(f"warning: --answers {path} was started on {data.get('date')}; the server's living criterion may have changed since, "
+              "delete the file to ask again", file=sys.stderr)
+    _ANSWER_DATES[path] = data.get("date")
+    return data["answers"]
+
+
+_ANSWER_DATES: dict = {}
+
+
+def _write_answers(path, answers) -> None:
+    doc = {"date": _ANSWER_DATES.setdefault(path, time.strftime("%Y-%m-%d")), "answers": answers}
+    try:
+        with open(path, "w", encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a file the user named
+            json.dump(doc, fh)
+    except OSError as exc:
+        raise BadInput(f"--answers {path}: cannot write ({exc})") from exc
+
+
 def _ask_server(server, client: Client, args):
     if args.what == "history":
         return server.history(client, args.limit)
@@ -242,7 +276,13 @@ def _ask_server(server, client: Client, args):
     tree = load(args.dump)
     if tree.partial:
         raise BadInput(f"{tree.source}: a .gramps backup has no events; use a dump")
-    return server.living_diff(client, list(tree.objs["people"].values()), tree.objs["events"])
+    answers = _read_answers(args.answers) if args.answers else None
+    save_answers = functools.partial(_write_answers, args.answers, answers) if args.answers else None
+    res = server.living_diff(client, list(tree.objs["people"].values()), tree.objs["events"],
+                             answers=answers, limit=args.limit, on_batch=save_answers)
+    if save_answers:
+        save_answers()
+    return res
 
 
 def _command_server(args):
@@ -707,6 +747,8 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--type", help="restrict to one object type, e.g. note")
     q = ss.add_parser("living", help="where the server and possibly_living disagree about who is alive (Gramps IDs only)")
     q.add_argument("dump", help="a dump of the same tree")
+    q.add_argument("--answers", help="a JSON file of saved server answers: only people missing from it are asked, and new answers are merged in")
+    q.add_argument("--limit", type=int, help="ask at most this many new people this run")
     for q in ss.choices.values():
         q.add_argument("--config", help="KEY=VALUE file with GWT_URL, GWT_USERNAME and GWT_PASSWORD (or GWT_TOKEN), GWT_TREE")
 
