@@ -1,0 +1,13 @@
+gwt_collapse.py | (father, 2 * number) | (father, 2 * number + 1) | the father of n is 2n
+gwt_collapse.py | (mother, 2 * number + 1) | (mother, 2 * number) | the mother of n is 2n+1
+gwt_collapse.py | return number.bit_length() - 1 | return number.bit_length() | the generation of n is floor(log2 n)
+gwt_collapse.py | if gid in line: | if False: | a person met inside their own line is a cycle
+gwt_collapse.py | if number.bit_length() > max_gen: | if number.bit_length() >= max_gen: | max-gen generations are read, no fewer
+gwt_collapse.py | origin = any(at.get(n // 2) not in repeated for n in numbers) | origin = all(at.get(n // 2) not in repeated for n in numbers) | one free position makes an origin
+gwt_collapse.py | gens[-1] - gens[0] > span | gens[-1] - gens[0] >= span | a gap of exactly span is not flagged
+gwt_collapse.py | if ref.get('frel') == 'Birth' else None | if True else None | only a birth relation makes a father
+gwt_collapse.py | if ref.get('mrel') == 'Birth' else None | if True else None | only a birth relation makes a mother
+gwt_collapse.py | key=lambda r: (not r['origin'], r['sosas'][0]) | key=lambda r: (r['origin'], r['sosas'][0]) | origins come first
+gwt_collapse.py | (g, 2 ** g, filled[g], len(distinct[g])) | (g, 2 ** (g + 1), filled[g], len(distinct[g])) | a generation has 2^g positions
+gwt_collapse.py | if args.root not in people: | if False: | an unknown root is an error
+gwt_collapse.py | 'yes' if gid in repeated else '' | 'yes' | only repeated people are marked

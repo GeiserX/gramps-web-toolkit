@@ -101,6 +101,7 @@ nav = [
       { "France: indexed registers" = "france-registers-indexed.md" },
       { "FamilySearch viewer notes" = "familysearch-viewer.md" },
       { "Archive requests" = "archive-requests.md" },
+      { "gwt-collapse" = "collapse.md" },
       { "gwt-cross" = "cross.md" },
       { "gwt-access" = "access.md" },
       { "Parish/year coverage" = "access-coverage.md" },
