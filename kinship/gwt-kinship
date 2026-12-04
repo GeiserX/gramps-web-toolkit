@@ -24,7 +24,7 @@ def main(a):
     out = {"labels": lab}
     rows = opt("--rows")
     if rows:
-        d, c = k.marco_lists(lab, rows); out["directos_confirmados"] = d; out["colaterales_confirmados"] = c
+        d, c = k.root_lists(lab, rows); out["directos_confirmados"] = d; out["colaterales_confirmados"] = c
     chk = opt("--checks")
     if chk:
         out["alertas"] = k.crosscheck(g["people"], g["families"], chk)

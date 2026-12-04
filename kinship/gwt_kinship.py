@@ -113,8 +113,8 @@ def label_all(people, families, root):
     return res
 
 
-def marco_lists(labels, data_rows):
-    """Two lists for Marco: only confirmed links AND only data rows 'verificado'.
+def root_lists(labels, data_rows):
+    """Two lists for the root person: only confirmed links AND only data rows 'verificado'.
     data_rows: [{"id","field","value","state"}]. Returns (directos, colaterales)."""
     ok_rows = {}
     for r in data_rows:
@@ -174,7 +174,7 @@ def crosscheck(people, families, rows):
                 if have and not any(_same_name(a, b) for a in have for b in r.get("names", [])):
                     add(i, "abuelos_cruzados", f"abuelos {side}s en el acta {r.get('names')} no coinciden con el arbol {sorted(have)}")
     # structural rules on the whole tree
-    for fid, fam in families.items():
+    for fam in families.values():
         for c in fam.get("children", []):
             cb = people.get(c, {}).get("birth")
             for role, lo, hi in (("father", 13, 80), ("mother", 12, 55)):

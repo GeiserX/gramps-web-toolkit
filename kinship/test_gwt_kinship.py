@@ -1,15 +1,15 @@
 import gwt_kinship as k
 
 P = {
- "M": {"name": "Marco", "birth": 1990, "parents": "F1"},
- "F": {"name": "Padre", "birth": 1960, "parents": "F2"},
- "Mo": {"name": "Madre", "birth": 1962, "parents": None},
- "GP": {"name": "Abuelo", "birth": 1930, "parents": None},
- "GM": {"name": "Abuela", "birth": 1932, "parents": None},
- "T": {"name": "Tio", "birth": 1958, "parents": "F2"},
- "Pr": {"name": "Primo", "birth": 1985, "parents": "F3"},
- "Es": {"name": "EsposaTio", "birth": 1960, "parents": None},
- "X": {"name": "Ajeno", "birth": 1900, "parents": None},
+ "M": {"name": "Tomas", "birth": 1850, "parents": "F1"},
+ "F": {"name": "Padre", "birth": 1820, "parents": "F2"},
+ "Mo": {"name": "Madre", "birth": 1822, "parents": None},
+ "GP": {"name": "Abuelo", "birth": 1790, "parents": None},
+ "GM": {"name": "Abuela", "birth": 1792, "parents": None},
+ "T": {"name": "Tio", "birth": 1818, "parents": "F2"},
+ "Pr": {"name": "Primo", "birth": 1845, "parents": "F3"},
+ "Es": {"name": "EsposaTio", "birth": 1820, "parents": None},
+ "X": {"name": "Ajeno", "birth": 1760, "parents": None},
 }
 F = {
  "F1": {"father": "F", "mother": "Mo", "children": ["M"], "verified": True},
@@ -32,21 +32,21 @@ def test_unverified_link_breaks_confirmation():
     l = k.label_all(P, F2, "M")
     assert l["F"]["confirmed"] and not l["GP"]["confirmed"]
 
-def test_marco_lists_only_verified():
+def test_root_lists_only_verified():
     l = k.label_all(P, F, "M")
-    rows = [{"id": "GP", "field": "birth", "value": 1930, "state": "verificado"},
-            {"id": "GM", "field": "birth", "value": 1932, "state": "hipotesis"},
-            {"id": "T", "field": "birth", "value": 1958, "state": "verificado"},
-            {"id": "Pr", "field": "birth", "value": 1985, "state": "verificado"}]
-    d, c = k.marco_lists(l, rows)
+    rows = [{"id": "GP", "field": "birth", "value": 1790, "state": "verificado"},
+            {"id": "GM", "field": "birth", "value": 1792, "state": "hipotesis"},
+            {"id": "T", "field": "birth", "value": 1818, "state": "verificado"},
+            {"id": "Pr", "field": "birth", "value": 1845, "state": "verificado"}]
+    d, c = k.root_lists(l, rows)
     assert [i["id"] for i in d] == ["GP"]
     assert [i["id"] for i in c] == ["T"]   # Pr link unverified
 
 def test_crosscheck():
     rows = [
-        {"kind": "marriage", "id": "F", "cert_year": 1950, "event_year": 1955},
-        {"kind": "baptism", "id": "F", "birth_year": 1960, "bapt_year": 1965},
-        {"kind": "person", "id": "X", "birth": 1900, "death": 1890},
+        {"kind": "marriage", "id": "F", "cert_year": 1810, "event_year": 1815},
+        {"kind": "baptism", "id": "F", "birth_year": 1820, "bapt_year": 1825},
+        {"kind": "person", "id": "X", "birth": 1760, "death": 1750},
         {"kind": "grandparents", "id": "M", "side": "paterno", "names": ["Otro", "Otra"]},
         {"kind": "merge", "a": "F", "b": "Pr"},
     ]
@@ -59,7 +59,7 @@ def test_ok_grandparents_and_ages():
     assert k.crosscheck(P, F, rows) == []
 
 def test_parent_age():
-    P2 = {**P, "Pr": {**P["Pr"], "birth": 1965}}   # father T born 1958 -> 7
+    P2 = {**P, "Pr": {**P["Pr"], "birth": 1825}}   # father T born 1818 -> 7
     out = k.crosscheck(P2, F, [])
     assert any(r["rule"] == "edad_padres" and r["id"] == "Pr" for r in out)
 
@@ -68,16 +68,16 @@ def test_gramps_adapter():
     import gwt_kinship_gramps as g
     ex = {
         "records": [
-            {"handle": "h1", "gramps_id": "I1", "primary_name": {"first_name": "Marco", "surname_list": [{"surname": "Tevar"}]},
+            {"handle": "h1", "gramps_id": "I1", "primary_name": {"first_name": "Tomas", "surname_list": [{"surname": "Zorvalo"}]},
              "event_ref_list": [{"ref": "e1"}], "birth_ref_index": 0, "death_ref_index": -1, "parent_family_list": ["f1"]},
-            {"handle": "h2", "gramps_id": "I2", "primary_name": {"first_name": "Jose", "surname_list": [{"surname": "Tevar"}]},
+            {"handle": "h2", "gramps_id": "I2", "primary_name": {"first_name": "Jose", "surname_list": [{"surname": "Zorvalo"}]},
              "event_ref_list": [], "birth_ref_index": -1, "death_ref_index": -1, "parent_family_list": []}],
         "families": [{"handle": "f1", "gramps_id": "F1", "father_handle": "h2", "mother_handle": None,
                       "child_ref_list": [{"ref": "h1"}], "tag_list": ["t1"]}],
-        "events": [{"handle": "e1", "date": {"dateval": [1, 2, 1990, False]}}],
+        "events": [{"handle": "e1", "date": {"dateval": [1, 2, 1850, False]}}],
         "tags": [{"handle": "t1", "name": "verificado"}]}
     people, fams = g.to_graph(ex)
-    assert people["I1"]["birth"] == 1990 and people["I1"]["parents"] == "F1"
+    assert people["I1"]["birth"] == 1850 and people["I1"]["parents"] == "F1"
     assert fams["F1"]["verified"] and fams["F1"]["father"] == "I2"
     lab = k.label_all(people, fams, "I1")
     assert lab["I2"]["label"] == "directo" and lab["I2"]["confirmed"]
