@@ -175,6 +175,20 @@ class FSCacheTest(unittest.TestCase):
         _code, out, _ = cli('stats')
         self.assertEqual(json.loads(out)['entries'], 1)
 
+    def test_cli_get_of_something_that_is_not_an_http_url_is_exit_2_and_never_fetches(self):
+        fake = Fake({})
+        for bad in ('notaurl', 'file:///etc/hostname', 'ftp://invented.example/x', ''):
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = C.main(['--dir', self.dir.name, 'get', bad], fetcher=fake)
+            self.assertEqual(code, 2, bad)
+            self.assertIn('not an http(s) URL', err.getvalue())
+        self.assertEqual(fake.calls, [])
+
+    def test_the_stdlib_fetcher_refuses_a_non_http_scheme_without_raising(self):
+        self.assertEqual(C.urllib_fetch('GET', 'file:///etc/hostname', {}, None)[0], 0)
+        self.assertEqual(C.urllib_fetch('GET', 'notaurl', {}, None)[0], 0)
+
     def test_cli_token_file(self):
         path = os.path.join(self.dir.name, 'tok')
         with open(path, 'w') as f:

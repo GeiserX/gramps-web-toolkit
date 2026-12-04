@@ -1,1 +1,4 @@
 gwt_fscache.py | for path in self._paths(self.key(method, url, headers, data))[1:]: | for path in self._paths(self.key(method, url, headers, data))[2:]: | forget removes both files of an answer, never leaves its metadata behind
+gwt_fscache.py | if urllib.parse.urlsplit(args.url).scheme not in ('http', 'https'): | if False: | a get of something that is not an http(s) URL stops with exit 2 instead of a traceback or a file: read
+gwt_fscache.py | if urllib.parse.urlsplit(url).scheme not in ('http', 'https'): | if False: | the stdlib fetcher never opens a file: or ftp: URL
+gwt_fscache.py |         return 2 |         return 1 | a bad URL is exit 2, not the exit 1 of an HTTP error

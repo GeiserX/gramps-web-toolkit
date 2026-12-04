@@ -22,7 +22,7 @@ As a CLI:
 The CLI reads the bearer token from $GWT_FSCACHE_TOKEN or the file in $GWT_FSCACHE_TOKEN_FILE and the
 cache dir from $GWT_FSCACHE_DIR (default ~/.cache/gwt-fscache). Standard library only.
 """
-import argparse, hashlib, json, os, re, sys, tempfile, time, urllib.error, urllib.request
+import argparse, hashlib, json, os, re, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 DAY = 86400
 # First match wins; None = never expires. Defaults fit FamilySearch: records, persons-in-records and
@@ -157,6 +157,8 @@ class FSCache:
 
 def urllib_fetch(method, url, headers, data):
     """Plain stdlib fetcher. HTTP errors come back as their status, never raised."""
+    if urllib.parse.urlsplit(url).scheme not in ('http', 'https'):
+        return 0, {}, f'not an http(s) URL: {url}'.encode()  # never file: or ftp:
     req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -193,6 +195,9 @@ def main(argv=None, fetcher=urllib_fetch):
         print(json.dumps(cache.stats()))
         return 0
 
+    if urllib.parse.urlsplit(args.url).scheme not in ('http', 'https'):
+        print(f'not an http(s) URL: {args.url}', file=sys.stderr)
+        return 2
     headers = {'accept': 'application/json'}
     for h in args.header:
         name, _, value = h.partition(':')
