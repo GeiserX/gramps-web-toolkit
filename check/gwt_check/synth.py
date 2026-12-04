@@ -40,7 +40,7 @@ def big_tree(n_people: int, seed: int = 1) -> dict:
                                                  "media_type": "Book", "note_list": [], "private": False}]))
     counters = {"E": 0, "C": 0, "N": 0, "F": 0}
 
-    def event(kind, year, person_place=True):
+    def event(kind, year):
         counters["E"] += 1
         counters["C"] += 1
         eid, cid = f"E{counters['E']:06d}", f"C{counters['C']:06d}"
