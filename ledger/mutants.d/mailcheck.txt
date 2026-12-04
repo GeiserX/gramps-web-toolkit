@@ -1,0 +1,16 @@
+gwt_mailcheck.py | kind = 'same' if subject_key(mail.get('subject', '')) == subj else 'recipient' | kind = 'same' | another subject is not the same mail
+gwt_mailcheck.py | if want & addresses(mail.get('to', '')): | if bool(want) or addresses(mail.get('to', '')): | another recipient is never a match
+gwt_mailcheck.py | (?:re|rv|fw|fwd|enc) | (?:re|rv|fw|enc) | Fwd: is a prefix the thread adds
+gwt_mailcheck.py | return sorted(found, key=lambda row: not is_same(row[0])) | return found | the same mail is reported first
+gwt_mailcheck.py | return 1 if found and is_same(found[0][0]) else 0 | return 1 if found else 0 | only the same mail blocks
+gwt_mailcheck.py | .strip().casefold() | .strip() | addresses compare in lower case
+gwt_mailcheck.py | re.split(r'[;,]', str(value or '')) | re.split(r';', str(value or '')) | a To field may separate addresses with commas
+gwt_mailcheck.py | if day and day <= on and not str(mail.get('reply', '')).strip(): | if day and day < on and not str(mail.get('reply', '')).strip(): | a follow-up due today is due
+gwt_mailcheck.py | and not str(mail.get('reply', '')).strip(): | : | an answered mail is not chased
+gwt_mailcheck.py | key=lambda row: row[0])] | key=lambda row: row[0], reverse=True)] | the oldest follow-up comes first
+gwt_mailcheck.py | for pattern in ('%Y-%m-%d', '%d/%m/%Y'): | for pattern in ('%Y-%m-%d', '%m/%d/%Y'): | a sheet writes day first
+gwt_mailcheck.py | delimiter = '\t' if text.split('\n', 1)[0].count('\t') else ',' | delimiter = ',' | a TSV export is read
+gwt_mailcheck.py | else datetime.date.today() | else datetime.date.max | no --on means today
+gwt_mailcheck.py | if not addresses(args.to): | if False: | an empty recipient is refused
+gwt_mailcheck.py | if day is None and str(mail.get('followup', '')).strip(): | if day is None and False: | an unreadable follow-up date is reported
+gwt_mailcheck.py | if day is None and str(mail.get('followup', '')).strip(): | if day is None: | a blank follow-up is not reported

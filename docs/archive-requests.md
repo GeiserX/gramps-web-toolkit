@@ -10,7 +10,7 @@ to disclose personal information or contact an institution.
 Open the current draft and the existing conversation before changing either.
 Read the full draft again after editing, not only the changed sentence. Preserve
 answered questions and any narrower limits the requester set. Check whether a
-reply or a request has already been sent before preparing another one.
+reply or a request has already been sent before preparing another one: `gwt-mailcheck check` does it from the exported sent mail (see [gwt-ledger](ledger.md)).
 
 ## Keep dates and spellings visible
 
