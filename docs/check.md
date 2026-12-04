@@ -438,7 +438,7 @@ gwt-check server search "word" --type note --limit 10   # type, Gramps ID and sc
 gwt-check server living dump.json.gz     # where the server and the toolkit disagree about who is alive
 ```
 
-The server's answers are a second opinion, not a replacement for a toolkit rule. `living` lists Gramps IDs in `server_only` (the server says alive, `possibly_living` says no, even counting undated people as possibly alive) and `tool_only`. On a real tree the server called alive some people with a death event and no date; this toolkit's rule does not, so keep the toolkit's rule for privacy and use `living` to look at the differences. `living` exits 1 when `server_only` is not empty.
+The server's answers are a second opinion, not a replacement for a toolkit rule. `living` lists Gramps IDs in `server_only` (the server says alive, `possibly_living` says no, even counting undated people as possibly alive) and `tool_only`. On a real tree the server called alive some people with a death event and no date; this toolkit's rule does not, so keep the toolkit's rule for privacy and use `living` to look at the differences. Who the server calls living is a server setting and can change: on 2026-12-04 this server moved to calling not living anyone who is the parent of someone with a death recorded or was born before 1900 (before that, some 1490 ancestors with no events of their own came out redacted). Read the `living` differences against the criterion the server has now, not against an older run. `living` exits 1 when `server_only` is not empty.
 
 The server sends the whole transaction list oldest first and ignores `pagesize` and `sort` on that endpoint, so `history` sorts it itself.
 
