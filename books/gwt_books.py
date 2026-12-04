@@ -6,7 +6,9 @@ the page for one date. Each image you open tells you a date; this tool keeps tho
 to open next, like a binary search that uses the dates already seen. It is offline: it never fetches an image,
 never talks to a site. A person opens the image, then types what it showed.
 
-  gwt-books add  --book B --image N --date D [--note "..."]   record that image N of book B shows date D
+  gwt-books add  --book B --image N --date D [--note "..."] [--acts "..."] [--priest "..."]
+                                                   record that image N of book B shows date D (and what acts
+                                                   or officiant it holds: the per-view index)
   gwt-books next --book B --target D [--total N]               the image to open next (--total: images in the book)
   gwt-books show --book B [--target D]                         the landmarks and the window still to search
   gwt-books status --book B [--target D] [--total N]           how far the search is and the zone left
@@ -17,7 +19,7 @@ Standard library only.
 """
 import argparse, csv, datetime, os, re, sys, tempfile
 
-COLUMNS = ('book', 'image', 'date', 'note', 'seen')
+COLUMNS = ('book', 'image', 'date', 'note', 'seen', 'acts', 'priest')
 
 
 DATE = re.compile(r'(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?')
@@ -56,6 +58,15 @@ def landmarks(rows, book):
         if r['book'] == book:
             seen[int(r['image'])] = (parse_date(r['date']), r['note'])
     return sorted((n, d, note) for n, (d, note) in seen.items())
+
+
+def views(rows, book):
+    """The latest reading of each image of one book, the whole row, by image number: the per-view index."""
+    seen = {}
+    for r in rows:
+        if r['book'] == book:
+            seen[int(r['image'])] = r
+    return [seen[n] for n in sorted(seen)]
 
 
 def window(marks, target):
@@ -132,13 +143,15 @@ def positive(text):
 
 def cmd_add(args):
     parse_date(args.date)
-    book, note = args.book, clean(args.note, '--note')
+    book = args.book
+    note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note', 'acts', 'priest'))
     path = log_path(args)
     new = not os.path.exists(path) or os.path.getsize(path) == 0
     with open(path, 'a', encoding='utf-8') as fh:
         if new:
             fh.write('\t'.join(COLUMNS) + '\n')
-        fh.write('\t'.join([book, str(args.image), args.date, note, datetime.date.today().isoformat()]) + '\n')
+        fh.write('\t'.join([book, str(args.image), args.date, note, datetime.date.today().isoformat(),
+                             acts, priest]) + '\n')
     print(f'noted: {book} image {args.image} = {args.date}')
     return 0
 
@@ -184,9 +197,12 @@ def cmd_next(args):
 
 
 def cmd_show(args):
-    marks = landmarks(read_log(log_path(args)), args.book)
-    for n, d, note in marks:
-        print(f'{n:6d}  {d}  {note}')
+    vrows = views(read_log(log_path(args)), args.book)
+    for r in vrows:
+        extra = '  '.join(x for x in (r['note'], f"acts: {r['acts']}" if r['acts'] else '',
+                                      f"priest: {r['priest']}" if r['priest'] else '') if x)
+        print(f"{int(r['image']):6d}  {parse_date(r['date'])}" + (f'  {extra}' if extra else ''))
+    marks = [(int(r['image']), parse_date(r['date']), r['note']) for r in vrows]
     if args.target:
         lo, hi = window(marks, parse_date(args.target))
         print(f"target {args.target}: from image {lo[0] if lo else '?'} to image {hi[0] if hi else '?'}")
@@ -219,17 +235,17 @@ def same_file(a, b):
 
 def cmd_export(args):
     log = log_path(args)
-    marks = landmarks(read_log(log), args.book)
+    vrows = views(read_log(log), args.book)
     if args.out and same_file(args.out, log):
         raise SystemExit('--out is the log file itself: export would destroy the other books in it')
     if not args.out:
-        write_csv(sys.stdout, args.book, marks)
+        write_csv(sys.stdout, args.book, vrows)
         return 0
     directory = os.path.dirname(os.path.abspath(args.out))
     fd, tmp = tempfile.mkstemp(prefix='.gwt-books-', suffix='.tmp', dir=directory)
     try:
         with os.fdopen(fd, 'w', newline='', encoding='utf-8') as fh:
-            write_csv(fh, args.book, marks)
+            write_csv(fh, args.book, vrows)
         os.replace(tmp, args.out)
     finally:
         if os.path.lexists(tmp):
@@ -237,11 +253,11 @@ def cmd_export(args):
     return 0
 
 
-def write_csv(out, book, marks):
+def write_csv(out, book, vrows):
     writer = csv.writer(out, lineterminator='\n')
-    writer.writerow(('book', 'image', 'date', 'note'))
-    for n, d, note in marks:
-        writer.writerow((book, n, d.isoformat(), note))
+    writer.writerow(('book', 'image', 'date', 'note', 'acts', 'priest'))
+    for r in vrows:
+        writer.writerow((book, r['image'], parse_date(r['date']).isoformat(), r['note'], r['acts'], r['priest']))
 
 
 EPILOG = """examples:
@@ -262,6 +278,8 @@ def main(argv=None):
     a.add_argument('--image', type=positive, required=True)
     a.add_argument('--date', required=True)
     a.add_argument('--note', default='')
+    a.add_argument('--acts', default='', help='what acts the image holds, as read (baptisms, marriages, ...)')
+    a.add_argument('--priest', default='', help='the officiant named on the image, as read')
     n = sub.add_parser('next')
     n.add_argument('--book', type=book_name, required=True)
     n.add_argument('--target', required=True)

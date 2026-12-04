@@ -18,6 +18,9 @@ Dates are `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; a short date means its first day.
 # you opened image 120 of the register and it shows March 1905
 gwt-books add  --book register-1 --image 120 --date 1905-03 --note "baptisms"
 
+# what the image holds, as read: the per-view index (optional, shown by show and export)
+gwt-books add  --book register-1 --image 121 --date 1905-04 --acts "bautismos" --priest "J. Example"
+
 # which image next, for a baptism of 1926? --total is the number of images in the book
 gwt-books next --book register-1 --target 1926-05 --total 640
 
@@ -31,7 +34,7 @@ gwt-books status --book register-1 --target 1926-05 --total 640
 gwt-books export --book register-1 --out register-1.csv
 ```
 
-`next` picks the image by linear interpolation between the nearest landmarks before and after the target. It never picks an image you already read. With no landmarks it opens the middle of the book (it needs `--total`). With landmarks on one side only it moves toward the other end. It prints the zone still to review (`remaining zone: image 101 to image 199 (99 images)`). With landmarks on one side only, the zone runs to the end of the book (or to `--total`) or back to image 1. When no image is left between the landmarks it says `remaining zone: none`. When two images next to each other bracket the target, it says so and stops: the date is on one of those two images, or on a page the images do not show. Review both. A date per image is all it records, so it cannot tell which page of an image holds a given date. It exits 1 when it has no image to suggest. `add` refuses a tab or line break in `--book` or `--note`, an empty book, and an image or `--total` below 1.
+`next` picks the image by linear interpolation between the nearest landmarks before and after the target. It never picks an image you already read. With no landmarks it opens the middle of the book (it needs `--total`). With landmarks on one side only it moves toward the other end. It prints the zone still to review (`remaining zone: image 101 to image 199 (99 images)`). With landmarks on one side only, the zone runs to the end of the book (or to `--total`) or back to image 1. When no image is left between the landmarks it says `remaining zone: none`. When two images next to each other bracket the target, it says so and stops: the date is on one of those two images, or on a page the images do not show. Review both. A date per image is all it records, so it cannot tell which page of an image holds a given date. It exits 1 when it has no image to suggest. `add` also takes `--acts` (what acts the image holds) and `--priest` (the officiant named on it), the per-view index: `show` and `export` list them. `add` refuses a tab or line break in `--book`, `--note`, `--acts` or `--priest`, an empty book, and an image or `--total` below 1.
 
 ## Where the images come from
 

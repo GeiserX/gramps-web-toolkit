@@ -157,7 +157,7 @@ def test_export_writes_csv_with_quoting_and_to_a_file(tmp_path, capsys):
     gb.main(['--log', log, 'add', '--book', 'B', '--image', '5', '--date', '1900-02', '--note', 'a, "b"'])
     capsys.readouterr()
     gb.main(['--log', log, 'export', '--book', 'B'])
-    assert capsys.readouterr().out.splitlines() == ['book,image,date,note', 'B,5,1900-02-01,"a, ""b"""']
+    assert capsys.readouterr().out.splitlines() == ['book,image,date,note,acts,priest', 'B,5,1900-02-01,"a, ""b""",,']
     out = str(tmp_path / 'o.csv')
     gb.main(['--log', log, 'export', '--book', 'B', '--out', out])
     assert open(out, encoding='utf-8').read().splitlines()[1].startswith('B,5,')
@@ -186,7 +186,7 @@ def test_export_to_a_new_file_leaves_no_temporary_file(tmp_path):
     out = str(tmp_path / 'a.csv')
     assert gb.main(['--log', log, 'export', '--book', 'A', '--out', out]) == 0
     assert sorted(os.listdir(tmp_path)) == ['a.csv', 'b.tsv']
-    assert open(out, encoding='utf-8').read().splitlines()[1] == 'A,1,1900-01-01,'
+    assert open(out, encoding='utf-8').read().splitlines()[1] == 'A,1,1900-01-01,,,'
 
 
 def test_an_empty_zone_is_said_plainly_never_as_the_end_of_the_book_or_an_inverted_range():
@@ -208,4 +208,43 @@ def test_export_never_writes_through_a_preexisting_temporary_name(tmp_path, monk
             link(log, name)
     assert gb.main(['--log', log, 'export', '--book', 'A', '--out', out]) == 0
     assert open(log, encoding='utf-8').read() == before
-    assert open(out, encoding='utf-8').read().splitlines()[1] == 'A,1,1900-01-01,'
+    assert open(out, encoding='utf-8').read().splitlines()[1] == 'A,1,1900-01-01,,,'
+
+
+def test_acts_and_priest_roundtrip_through_add_show_and_export(tmp_path, capsys):
+    log = str(tmp_path / 'b.tsv')
+    gb.main(['--log', log, 'add', '--book', 'B', '--image', '5', '--date', '1900-02',
+             '--acts', 'bautismos', '--priest', 'J. Example'])
+    gb.main(['--log', log, 'add', '--book', 'B', '--image', '9', '--date', '1900-03'])
+    capsys.readouterr()
+    gb.main(['--log', log, 'show', '--book', 'B'])
+    lines = capsys.readouterr().out.splitlines()
+    assert 'acts: bautismos' in lines[0] and 'priest: J. Example' in lines[0]
+    assert 'acts:' not in lines[1] and 'priest:' not in lines[1]
+    gb.main(['--log', log, 'export', '--book', 'B'])
+    rows = capsys.readouterr().out.splitlines()
+    assert rows[1] == 'B,5,1900-02-01,,bautismos,J. Example'
+    assert rows[2] == 'B,9,1900-03-01,,,'
+    # the binary search still works on a log with the new columns
+    gb.main(['--log', log, 'next', '--book', 'B', '--target', '1900-02-15', '--total', '100'])
+    assert 'image' in capsys.readouterr().out
+
+
+def test_acts_and_priest_refuse_a_tab_or_line_break(tmp_path):
+    log = str(tmp_path / 'b.tsv')
+    for flag in ('--acts', '--priest'):
+        with pytest.raises(SystemExit):
+            gb.main(['--log', log, 'add', '--book', 'B', '--image', '5', '--date', '1900-02',
+                     flag, 'a\tb'])
+    assert not os.path.exists(log)
+
+
+def test_an_old_log_without_the_new_columns_still_reads(tmp_path, capsys):
+    log = str(tmp_path / 'b.tsv')
+    open(log, 'w', encoding='utf-8').write(
+        'book\timage\tdate\tnote\tseen\nB\t5\t1900-02\told note\t2024-01-01\n')
+    gb.main(['--log', log, 'show', '--book', 'B'])
+    out = capsys.readouterr().out
+    assert 'old note' in out and 'acts:' not in out
+    gb.main(['--log', log, 'export', '--book', 'B'])
+    assert capsys.readouterr().out.splitlines()[1] == 'B,5,1900-02-01,old note,,'
