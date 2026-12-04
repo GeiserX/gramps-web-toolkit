@@ -9,6 +9,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 ### Added
 
 - `gwt-collapse ancestors` lists the ancestors who appear more than once in a person's ancestry (pedigree collapse) with every Sosa number and generation, as text or CSV, from a `gwt-check dump` file. A repeat is marked as a collapse, not an error; a span warning flags the same ancestor in far-apart generations. It writes nothing.
+- `kinship` is in the editable-install folders, so `gwt-collapse` runs from a source checkout installed with `pip install -e`, not only from the wheel.
 - `gwt-mailcheck render` fills a letter template (two generic ones in `ledger/mail-templates/`: parish baptism, civil-registry certificate) and refuses unfilled, empty or unknown fields, so a half-written letter never goes out.
 - `gwt-mailcheck replies` crosses the sent-mail sheet with an inbox export and lists the sent mail that already has an answer (same thread, or the recipient writing back on the same subject), so its follow-up can be closed.
 - `gwt-mailcheck row` runs the pre-send check and prints the sent-mail sheet row to add afterwards, with the follow-up date 10 days later (`--days` to change it); it prints nothing and exits 1 when the same mail was already sent.

@@ -81,7 +81,7 @@ source = "vcs"
 packages = ["apply/gwt_apply", "check/gwt_check", "fetch/gwt_fetch", "core/gwt_core", "gedcom/gwt_gedcom"]
 # `pip install -e .` puts these folders on sys.path instead of copying files
 dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache", "queue", "leads", "rank",
-                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run"]
+                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run", "kinship"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "queue/gwt_queue_audit.py" = "gwt_queue_audit.py"
