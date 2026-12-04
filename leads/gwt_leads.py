@@ -6,7 +6,7 @@ touches the tree. Exit 2 on a file that is not a dump, never a silent empty list
 100 minus a point per generation (never below 40), everyone else 10.
 
   gwt-leads [--root I0001] [--kinds branch-end,missing-vital,uncited] [--links FILE] [--archives FILE]
-            [--limit N] [--format tsv|json|queue] DUMP
+            [--parent-hints] [--limit N] [--format tsv|json|queue] DUMP
 
 Gaps:
   branch-end     a person with no birth parents recorded: where a line stops
@@ -29,6 +29,7 @@ only.
 import argparse, collections, csv, datetime, gzip, json, os, re, string, sys, time, unicodedata, urllib.parse
 import http.client, urllib.error, urllib.request, urllib.robotparser
 
+PARENT_HINTS = 3  # --parent-hints: families named on a branch end
 KINDS = ('branch-end', 'missing-vital', 'uncited', 'unsupported-link')
 DEFAULT_KINDS = ('branch-end', 'missing-vital', 'uncited')  # unsupported-link needs --links, so it is asked for
 LINK_GAPS = {'cited, names neither': 'a cited record names neither parent',
@@ -681,13 +682,15 @@ def gap_event(T, p, gap):
     return None
 
 
-def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, links=None, archives=None, catalogue=None):
+def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, links=None, archives=None, catalogue=None,
+          parent_hints=False):
     """(rows, held): one row per gap, highest priority first, and {gramps_id: why} for the people held back
     (none when hold is False). With archives (load_archives), a gap whose place matches a row gets 'where'."""
     living_after = default_living_after() if living_after is None else living_after
     gen = root_generations(T, root_gid)
     collector = GapCollector(T, gen, archives, living_after, hold, not_living(T, living_after))
     collector.catalogue = catalogue
+    collector.fathers = father_index(T) if parent_hints and 'branch-end' in kinds else None
     for p in T['people'].values():
         why = collector.hold_reason(p)
         if why:
@@ -701,6 +704,50 @@ def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, l
     out = collector.rows
     out.sort(key=lambda r: (-r['priority'], id_order(r['person']), r['kind'], r['gap']))
     return out, collector.held
+
+
+def first_surname(p):
+    """The folded first surname of a person, '' when none."""
+    for s in (p.get('primary_name') or {}).get('surname_list', []):
+        if s.get('surname', '').strip():
+            return fold(s['surname'].strip())
+    return ''
+
+
+def father_index(T):
+    """folded first surname of the father -> [(family, father)] for every family with a father in the dump."""
+    index = {}
+    for f in T['families'].values():
+        father = T['people'].get(f.get('father_handle'))
+        if father and first_surname(father):
+            index.setdefault(first_surname(father), []).append((f, father))
+    return index
+
+
+def candidate_of(T, p, by, f, father, hold_reason):
+    """One candidate family for p, or None: not p's own, not a family that lists p, father not held back, and a
+    fitting age when both years are known."""
+    if father['handle'] == p['handle'] or any(c.get('ref') == p['handle'] for c in f.get('child_ref_list', [])):
+        return None
+    if hold_reason(father):
+        return None
+    fe = birth_dated(T, father)
+    fy = year(fe) if fe and fe.get('private') is not True else None
+    if by and fy and not 15 <= by - fy <= 65:
+        return None
+    return {'family': f.get('gramps_id', f['handle']), 'father': label(father), 'father_year': fy,
+            'gap': abs(by - fy - 30) if by and fy else 999}
+
+
+def parent_candidates(T, p, by, fathers, hold_reason, limit=PARENT_HINTS):
+    """Families whose father has p's first surname and an age that fits (15 to 65 years older than p when both
+    years are known), that do not already list p as a child, and whose father is not held back. Both years known
+    first, then the age nearest 30. Words only: a surname match proves nothing."""
+    sn = first_surname(p)
+    found = [candidate_of(T, p, by, f, father, hold_reason) for f, father in (fathers.get(sn, []) if sn else [])]
+    out = [c for c in found if c]
+    out.sort(key=lambda c: (c['gap'], id_order(c['family'])))
+    return [{k: v for k, v in c.items() if k != 'gap'} for c in out[:limit]]
 
 
 def root_generations(T, root_gid):
@@ -747,6 +794,7 @@ class GapCollector:
         self.T, self.gen, self.archives = T, gen, archives
         self.living_after, self.hold, self.old = living_after, hold, old
         self.rows, self.held = [], {}
+        self.fathers = None  # surname -> [(family, father)], set by leads() for --parent-hints
 
     def add(self, p, kind, gap, what):
         g = self.gen.get(p['handle'])
@@ -775,12 +823,23 @@ class GapCollector:
         b, d, by = birth(T, p), death(T, p), birth_dated(T, p)
         if 'branch-end' in kinds and not parents(T, p):
             self.add(p, 'branch-end', 'branch-end', 'no parents recorded')
+            if self.fathers is not None:
+                self.hint_parents(p, by)
         if 'missing-vital' in kinds:
             self.vital_gaps(p, b, d, by)
         if 'uncited' in kinds:
             for code, e in (('birth', b), ('death', d)):
                 if e and not e.get('citation_list'):
                     self.add(p, 'uncited', code + '-uncited', f'{etype(e).lower()} has no citation')
+
+    def hint_parents(self, p, by):
+        """Put the families that could be p's on the branch-end row (key 'candidates') and in its text."""
+        found = parent_candidates(self.T, p, year(by) if by else None, self.fathers, self.hold_reason)
+        if found:
+            row = self.rows[-1]
+            row['candidates'] = found
+            row['what'] += '; could be a child of ' + ', '.join(
+                f"{c['family']} ({c['father']}{' b.' + str(c['father_year']) if c['father_year'] else ''})" for c in found)
 
     def vital_gaps(self, p, b, d, by):
         """Missing birth, death, date and place gaps of p (birth b, death d, dated birth or baptism by)."""
@@ -1040,6 +1099,9 @@ def build_parser():
                    help='with no death, burial or cremation, someone whose dates (or a descendant\'s) do not prove a '
                         'birth in YEAR or earlier may be living and is held back from every format '
                         '(default: this year minus 100, %(default)s)')
+    p.add_argument('--parent-hints', action='store_true',
+                   help=f'branch-end rows also name up to {PARENT_HINTS} families whose father has the same first surname and a '
+                        'fitting age (words only: a surname match proves nothing)')
     p.add_argument('--held-out', metavar='PATH',
                    help='write the Gramps id and reason of every person held back to PATH, one per line; stderr then '
                         'names at most %d of them' % HELD_SHOWN)
@@ -1149,7 +1211,7 @@ def main(argv=None):
         archives = load_archives(args.archives) if args.archives and not builtin else None
         catalogue = load_catalogue(args.archives) if builtin else None
         rows, held = leads(load(args.dump), args.root, kinds, args.living_after, hold=not args.include_living,
-                           links=links, archives=archives, catalogue=catalogue)
+                           links=links, archives=archives, catalogue=catalogue, parent_hints=args.parent_hints)
     except BadInput as exc:
         print(f'gwt-leads: {exc}', file=sys.stderr)
         return 2

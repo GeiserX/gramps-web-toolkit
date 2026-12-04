@@ -939,5 +939,75 @@ class LeadsTest(unittest.TestCase):
             self.assertEqual(''.join(stripped), plain)  # the flag only adds the hint, it changes nothing else
 
 
+def hint_tree():
+    """A branch end (Ana Test, b.1890) and four families: a fitting Test father, one too young, one with another
+    surname, one that already lists her; plus a Test father who may be living."""
+    people = [
+        person('a', 'I1', 'Ana', 'Test', ['ea'], ['fx']),
+        person('p1', 'I2', 'Pedro', 'Test', ['e1']),
+        person('p2', 'I3', 'Luis', 'Test', ['e2']),
+        person('p3', 'I4', 'Juan', 'Other', ['e3']),
+        person('p4', 'I5', 'Mario', 'Test', ['e4'], [], []),
+        person('p5', 'I6', 'Raul', 'Test', ['e5', 'd5']),
+        person('x', 'I7', 'Xavier', 'Test', ['e7', 'd7']),
+    ]
+    events = [event('ea', 'Birth', 1890), event('e1', 'Birth', 1840), event('e2', 'Birth', 1880), event('e3', 'Birth', 1860),
+              event('e4', 'Birth', None), event('e5', 'Birth', 1850), event('d5', 'Death', 1910),
+              event('e7', 'Birth', 1860), event('d7', 'Death', 1930)]
+    fams = [{'handle': 'fa', 'gramps_id': 'F1', 'father_handle': 'p1', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fb', 'gramps_id': 'F2', 'father_handle': 'p2', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fc', 'gramps_id': 'F3', 'father_handle': 'p3', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fd', 'gramps_id': 'F4', 'father_handle': 'p4', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fe', 'gramps_id': 'F5', 'father_handle': 'p5', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fx', 'gramps_id': 'F9', 'father_handle': None, 'mother_handle': None, 'child_ref_list': [{'ref': 'a'}], 'event_ref_list': []},
+            {'handle': 'fy', 'gramps_id': 'F8', 'father_handle': 'x', 'mother_handle': None, 'child_ref_list': [{'ref': 'a'}], 'event_ref_list': []}]
+    return {'people': {p['handle']: p for p in people}, 'events': {e['handle']: e for e in events},
+            'families': {f['handle']: f for f in fams}, 'places': {}}
+
+
+def hint_rows(hints=True):
+    T = hint_tree()
+    T['people']['a']['parent_family_list'] = []
+    return [r for r in L.leads(T, None, ('branch-end',), 1925, parent_hints=hints)[0] if r['person'] == 'I1']
+
+
+class ParentHintsTest(unittest.TestCase):
+
+    def test_names_fitting_fathers_with_the_same_surname_nearest_age_30_first(self):
+        r = hint_rows()[0]
+        self.assertEqual([c['family'] for c in r['candidates']], ['F5', 'F1'])
+        self.assertEqual(r['candidates'][1], {'family': 'F1', 'father': 'Pedro Test', 'father_year': 1840})
+        self.assertTrue(r['what'].startswith('no parents recorded; could be a child of F5 (Raul Test b.1850), F1 (Pedro Test b.1840)'))
+
+    def test_drops_a_father_too_young_another_surname_and_a_family_that_lists_her(self):
+        T = hint_tree()
+        T['families']['fe']['child_ref_list'] = [{'ref': 'a'}]
+        T['people']['a']['parent_family_list'] = []
+        r = [x for x in L.leads(T, None, ('branch-end',), 1925, parent_hints=True)[0] if x['person'] == 'I1'][0]
+        self.assertEqual([c['family'] for c in r['candidates']], ['F1'])  # F2 too young, F3 other surname, F4 may be living, F5 lists her
+
+    def test_without_the_flag_a_row_is_unchanged(self):
+        r = hint_rows(False)[0]
+        self.assertNotIn('candidates', r)
+        self.assertEqual(r['what'], 'no parents recorded')
+
+    def test_a_father_who_may_be_living_is_never_named(self):
+        T = hint_tree()
+        T['people']['a']['parent_family_list'] = []
+        T['events']['e5'] = event('e5', 'Birth', 1960)
+        del T['events']['d5']
+        r = [x for x in L.leads(T, None, ('branch-end',), 1925, parent_hints=True)[0] if x['person'] == 'I1'][0]
+        self.assertEqual([c['family'] for c in r['candidates']], ['F1'])
+
+    def test_cli_flag_adds_the_text_to_the_tsv(self):
+        T = hint_tree()
+        T['people']['a']['parent_family_list'] = []
+        path = os.path.join(tempfile.mkdtemp(), 'd.json')
+        json.dump(as_dump(T), open(path, 'w'))
+        out = subprocess.run([sys.executable, CLI, '--kinds', 'branch-end', '--living-after', '1925', '--parent-hints', path],
+                             capture_output=True, text=True, check=False).stdout
+        self.assertIn('could be a child of F5 (Raul Test b.1850), F1 (Pedro Test b.1840)', out)
+
+
 if __name__ == '__main__':
     unittest.main()

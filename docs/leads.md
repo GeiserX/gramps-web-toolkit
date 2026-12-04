@@ -121,6 +121,12 @@ The file must be right, or nothing runs: a file that is not UTF-8, a missing, un
 
 Without `--archives` every format prints exactly what it printed before. The hint changes no priority and no dedupe key, and `gwt-leads` never opens the URL: it only writes it down.
 
+## Who could the parents be: `--parent-hints`
+
+A branch end says only "no parents recorded". With `--parent-hints` the row also names up to three families already in the tree whose father has the same first surname as the person, so the person doing the research knows where to look first. A family qualifies when it does not already list the person as a child, its father is not held back as possibly living, and, when both birth years are known, the father is 15 to 65 years older. Families where both years are known come first, then the father whose age is nearest 30 years older, then Gramps id order. A father with no year can qualify, but, as everywhere in `gwt-leads`, a father with no dates at all is held back as possibly living, so he is never named.
+
+Output: `--format json` rows get `"candidates": [{"family", "father", "father_year"}]` (`father_year` is `null` when unknown), and `what` ends with `; could be a child of F12 (Pedro Test b.1855)`, so the TSV and queue notes carry it too. This is words only: a shared surname proves nothing, and nothing in the tree is changed or linked. Without the flag every format prints what it printed before.
+
 `--source`, `--per-gap` and `--skip-weak` only apply to `--format queue`; with another format they are an error.
 
 ## Archive hints
