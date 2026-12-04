@@ -85,3 +85,23 @@ keep the decision, actual document receipt and any explicitly sourced appeal
 instructions separate. Do not invent a deadline, fee, delivery channel or right
 of access. Obtain the required approval for recipients and final words before
 sending, and approval for any cost before committing to paid work.
+
+## Sending routine
+
+Every email to an archive, parish or registry follows the same six steps. The tools only check, prepare and list;
+they never open a mailbox or a sheet and never send. Export the sent mail and the sheet, and pass the files
+(see [gwt-ledger](ledger.md), "Before sending: gwt-mailcheck").
+
+1. **Write.** `gwt-mailcheck render TEMPLATE --set ...` from a template, or your own words. A letter names only
+   people who have died, and never living people's data.
+2. **Check.** `gwt-mailcheck row --to ADDR --subject S --sent SENT...` before sending. Exit 1 means the same mail
+   was already sent: reply in that thread instead, or wait. Mail to the same address on another subject is listed:
+   read it first.
+3. **Send** by the owner's rules for approval, recipients and cost. Nothing here replaces them.
+4. **Record.** Add the row `row` printed to the sent-mail sheet, with the message id. Its follow-up date is 10 days
+   later unless `--days` says otherwise.
+5. **Chase.** `gwt-mailcheck due --sent SHEET` lists follow-ups that have come and have no reply. Chase in the same
+   thread, and set a new follow-up date.
+6. **Close.** `gwt-mailcheck replies --sent SHEET --inbox INBOX` lists sent mail that already has an answer. Read
+   the answer, then fill `respuesta`. A reply is not the certificate: keep the decision and the document receipt
+   separate, as above.

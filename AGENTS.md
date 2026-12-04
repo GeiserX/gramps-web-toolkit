@@ -41,6 +41,8 @@ page goes into the `zensical.toml` nav and `docs/index.md`, and `python -m zensi
   tree, no real case or expediente numbers, no real tree ids, hostnames, IPs, accounts or emails.
   Public records (a Gaceta page, a published parish entry) are fine with their source.
 - Never commit a secret, a certificate or a config file with credentials.
+- Email to archives, parishes and registries follows the sending routine in `docs/archive-requests.md`: check with
+  `gwt-mailcheck row` before sending, record the row after, chase with `due`, close with `replies`.
 - `README.md` is a short overview: one plain line per tool, with no options, plan or tier differences, limits or deep links
   into the docs. Every detail lives on the tool's page in `docs/` (the site).
 
