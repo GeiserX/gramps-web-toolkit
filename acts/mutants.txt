@@ -57,3 +57,5 @@ gwt_transcription_review.py | if len(text) > MAX_INPUT_CHARS: | if len(text) >= 
 gwt_transcription_review.py | os.link(tmp, path) | os.replace(tmp, path) | an existing output file is overwritten without --overwrite
 gwt_acts.py | return ', '.join(have) if not set(have) & set(CARD_COLUMNS) else '' | return '' | a sheet with none of the card columns is refused once, not rejected row by row
 gwt_acts.py | if wrong_columns(cards): | if False: | a sheet with other column names exits 2
+gwt_acts.py | if low != k and low not in r: | if False: | a column titled `Type` or ` GIVEN ` still reads as a card column
+gwt_acts.py | low = k.strip().lower() if k else k | low = k.strip() if k else k | header names read the same in any case, not only without space

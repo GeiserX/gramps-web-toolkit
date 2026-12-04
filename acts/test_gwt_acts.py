@@ -124,6 +124,15 @@ def test_a_sheet_with_other_column_names_is_one_message_not_a_line_per_row(tmp_p
     assert 'hijo, padre, madre, fecha' in cap.err and len(cap.err.splitlines()) == 1
 
 
+def test_a_header_in_another_case_or_with_space_is_still_a_card_header(tmp_path, capsys):
+    sheet = tmp_path / 'sheet.tsv'
+    sheet.write_text(' Card \tType\tGIVEN\nc1\tbautismo\tAna\n')
+    assert A.main(['check', str(sheet)]) == 1
+    cap = capsys.readouterr()
+    assert cap.err == ''
+    assert cap.out.splitlines()[1].startswith('c1\trejected')
+
+
 def test_a_card_sheet_with_some_columns_missing_is_still_checked_row_by_row(tmp_path, capsys):
     sheet = tmp_path / 'sheet.tsv'
     sheet.write_text('card\ttype\tgiven\nc1\tbautismo\tAna\n')

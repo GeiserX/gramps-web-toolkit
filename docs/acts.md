@@ -35,7 +35,7 @@ The score is the one `gwt-cross` uses, so spelling variants count (a surname tha
 
 ## Output
 
-A TSV on standard output: `card`, `verdict`, `detail`. Cells have no tab or newline and a leading `=`, `+`, `-` or `@` is neutralised. Exit 0 when no card was rejected and no conflict was found, 1 otherwise, 2 when a file cannot be read, or when its header has none of the card columns (a transcription sheet with its own column names): that is one line on stderr naming the columns it has, not a rejection per row.
+A TSV on standard output: `card`, `verdict`, `detail`. Cells have no tab or newline and a leading `=`, `+`, `-` or `@` is neutralised. Exit 0 when no card was rejected and no conflict was found, 1 otherwise, 2 when a file cannot be read, or when its header has none of the card columns (a transcription sheet with its own column names): that is one line on stderr naming the columns it has, not a rejection per row. Header names read the same in any letter case and with space around them (`Type` is the `type` column).
 
 This is a lead for the reader, not an identification: a match is two sets of words that look alike.
 
