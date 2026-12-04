@@ -68,6 +68,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-geneanet](geneanet.md): reads saved Geneanet index pages as records and compares them with the tree, offline.
 - [gwt-coverage](coverage.md): a shared log of the book images already read, written before moving on.
 - [gwt-noise](noise.md): sorts surname hits into noise and worth a deep re-read, from rules the researcher writes once, and keeps families apart.
+- [gwt-vocab](vocab.md): lists each book's distinctive words from a sheet of acts, so an agent searches with the scribe's own vocabulary.
 - [gwt-clues](clues.md): a running register of clues about a person or couple across books, with an alert at a threshold.
 - [gwt-sponsors](sponsors.md): repeated godparent pairs and sibling groups, with the year gaps, across the acts of a book.
 - [Archives catalogue](archives.md): where records are kept in about 80 countries, for `gwt-leads --archives builtin:CC`.

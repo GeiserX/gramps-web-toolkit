@@ -34,3 +34,7 @@ gwt_sponsors.py | a['year'] is None | a['year'] is not None | children without a
 gwt_sponsors.py |     doubtful = False |     doubtful = True | only a marked name is listed as doubtful
 gwt_sponsors.py | if '_' in n: | if False: | an unreadable letter marks the name doubtful
 gwt_sponsors.py | if doubtful and original and original not in g['doubt']: | if doubtful and original: | the same marked name in two acts is listed once
+gwt_vocab.py | if 'book' not in cols or 'text' not in cols: | if False: | a file with no text column has no vocabulary to find
+gwt_vocab.py | and w not in STOP: | : | glue words are not a scribe's vocabulary
+gwt_vocab.py | if n >= min_count and n >= ratio * elsewhere: | if False: | words below the minimum are not vocabulary
+gwt_vocab.py | hits.sort(key=lambda h: (-h[1], h[0])) | hits.sort(key=lambda h: (h[1], h[0])) | most frequent words first
