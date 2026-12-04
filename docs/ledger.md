@@ -251,6 +251,8 @@ gwt-mailcheck row --to archivo@example.org --subject "Solicitud de partida" --se
 # 2026-12-04   archivo@example.org   Solicitud de partida      yo@example.org   2026-12-14
 ```
 
+`replies --sent SHEET --inbox INBOX` crosses the sent-mail sheet with an export of received mail (`de`/`from`, `asunto`/`subject`, `fecha`/`date`, `id`, `hilo`/`thread`) and prints, for each sent row with no `respuesta` yet, the sent id, recipient, subject, and the date and id of the answer. A match is the same thread (or the sent id as thread), or the recipient writing back on the same subject on or after the sending day. Fill `respuesta` from it and the row leaves `due`. A match is a lead to read, not proof that the archive answered the request. A sent-mail file must have a `destino`/`to` column and an inbox file a `de`/`from` column: the wrong kind of file is refused (exit 2), never read as "nothing sent". Two mails with no subject never match by subject, only by thread.
+
 `check` compares the address (`Name <a@b.es>` and a list in To count) and the subject with `Re:`, `Fwd:`, case and accents ignored. A file it cannot read, or an empty `--to`, exits 2, never "nothing sent". `due` takes the date as `YYYY-MM-DD` or `DD/MM/YYYY` and lists rows whose `seguimiento` date has come and whose `respuesta` is empty, oldest first; a follow-up date it cannot read is named on stderr and left out. Run `check` before every send and record the send in your sent-mail sheet with its follow-up date. For letters, costs and `request due`, see Requests to archives above.
 
 ### Calendar

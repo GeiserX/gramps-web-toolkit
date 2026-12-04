@@ -3,6 +3,7 @@
 
   gwt-mailcheck check --to ADDR --subject TEXT --sent FILE [--sent FILE ...]
   gwt-mailcheck due --sent FILE [--on YYYY-MM-DD]
+  gwt-mailcheck replies --sent FILE --inbox FILE
   gwt-mailcheck row --to ADDR --subject TEXT --sent FILE [--on DAY] [--days 10] [--id-gmail ID] [--account A]
 
 `check` looks for mail to the same recipient in the sent-mail files you give it. Exit 1 when one has the same
@@ -14,6 +15,11 @@ sent". Nothing is printed and nothing is sent when no file matches.
 id, account, follow-up date (10 days later unless --days), empty reply, note, tab-separated in the sheet's column
 order. When the same mail was already sent it prints nothing, says so on stderr and exits 1. Nothing is sent or
 written by the tool.
+
+`replies` crosses the sent-mail sheet with an export of the inbox and prints, for every sent row with no reply yet,
+the sent id, recipient, subject and the date and id of the answer: the same thread (`hilo`/`thread`, or the sent
+id), or the recipient writing back on the same subject on or after the sending day. Fill `respuesta` from it and
+the row leaves `due`. A match is a lead to read, never proof the archive answered the request.
 
 `due` lists the rows of a sent-mail sheet whose follow-up date (`seguimiento` / `followup`) has come and that have
 no reply yet (`respuesta` / `reply` empty).
@@ -35,7 +41,8 @@ import unicodedata
 
 COLUMNS = {'destino': 'to', 'to': 'to', 'asunto': 'subject', 'subject': 'subject', 'id_gmail': 'id', 'id': 'id',
            'fecha': 'date', 'date': 'date', 'seguimiento': 'followup', 'followup': 'followup',
-           'respuesta': 'reply', 'reply': 'reply'}
+           'respuesta': 'reply', 'reply': 'reply', 'de': 'from', 'from': 'from', 'hilo': 'thread',
+           'thread': 'thread'}
 SUBJECT_PREFIX = re.compile(r'^(?:(?:re|rv|fw|fwd|enc)\s*:\s*)+', re.I)
 WORD = re.compile(r'[^\W_]+')
 
@@ -63,17 +70,18 @@ def addresses(value):
     return found
 
 
-def table(text):
+def table(text, address='to'):
     """A sheet exported as CSV or TSV: the header names the columns; other columns are ignored."""
     delimiter = '\t' if text.split('\n', 1)[0].count('\t') else ','
     rows = list(csv.reader(io.StringIO(text), delimiter=delimiter))
     names = [COLUMNS.get(fold(c).replace(' ', '_')) for c in rows[0]] if rows else []
-    if 'to' not in names or 'subject' not in names:
-        raise ValueError('a sent-mail table needs a destino (to) and an asunto (subject) column')
+    if 'subject' not in names or address not in names:
+        wanted = 'a destino (to)' if address == 'to' else 'a de (from)'
+        raise ValueError(f'a mail table needs an asunto (subject) and {wanted} column')
     return [{n: c for n, c in zip(names, row) if n} for row in rows[1:] if any(row)]
 
 
-def read_sent(path):
+def read_sent(path, address='to'):
     """The sent mail of one file, as a list of dicts. Raises OSError or ValueError when it cannot be read."""
     with open(path, encoding='utf-8') as stream:  # skipcq: PTC-W6004 - a file the user named
         text = stream.read()
@@ -81,7 +89,7 @@ def read_sent(path):
         items = json.loads(text)
     except ValueError:
         items = [json.loads(line) for line in text.splitlines() if line.strip()] if text.lstrip().startswith('{') \
-            else table(text)
+            else table(text, address)
     if isinstance(items, dict):
         items = [items]
     if not all(isinstance(item, dict) for item in items):
@@ -127,10 +135,10 @@ def due(sent, on):
     return [mail for _, mail in sorted(rows, key=lambda row: row[0])]
 
 
-def load(paths):
+def load(paths, address='to'):
     sent = []
     for path in paths:
-        sent += read_sent(path)
+        sent += read_sent(path, address)
     return sent
 
 
@@ -157,9 +165,9 @@ def cell(value):
 
 
 def positive_days(value):
-    """A whole number of days, 1 or more; anything else is an argparse error."""
-    if not value.isdigit() or int(value) < 1:
-        raise argparse.ArgumentTypeError(f'{value!r} is not a whole number of days (1 or more)')
+    """A whole number of days, 1 to 3650; anything else is an argparse error."""
+    if not value.isdigit() or not 1 <= int(value) <= 3650:
+        raise argparse.ArgumentTypeError(f'{value!r} is not a whole number of days (1 to 3650)')
     return int(value)
 
 
@@ -178,6 +186,41 @@ def run_row(args):
     followup = day + datetime.timedelta(days=args.days)
     values = (day.isoformat(), args.to, args.subject, args.id_gmail, args.account, followup.isoformat(), '', args.note)
     print('\t'.join(cell(v) for v in values))
+    return 0
+
+
+def is_reply(sent, mail):
+    """Is `mail` (from the inbox) an answer to `sent`? The same thread, or the recipient writing back on the same
+    subject on or after the day of sending (when both days can be read)."""
+    ids = {str(sent.get(k, '')).strip() for k in ('thread', 'id')} - {''}
+    if str(mail.get('thread', '')).strip() in ids:
+        return True
+    if not addresses(sent.get('to', '')) & addresses(mail.get('from', '')):
+        return False
+    wanted = subject_key(sent.get('subject', ''))
+    if not wanted or subject_key(mail.get('subject', '')) != wanted:  # no subject on both sides is no match
+        return False
+    sent_day, mail_day = parse_day(sent.get('date')), parse_day(mail.get('date'))
+    return not (sent_day and mail_day and mail_day < sent_day)
+
+
+def replies(sent, inbox):
+    """(sent mail, first matching inbox mail) for every sent row with no reply recorded yet."""
+    found = []
+    for mail in sent:
+        if str(mail.get('reply', '')).strip():
+            continue
+        for incoming in inbox:
+            if is_reply(mail, incoming):
+                found.append((mail, incoming))
+                break
+    return found
+
+
+def run_replies(args):
+    for mail, incoming in replies(load(args.sent), load(args.inbox, 'from')):
+        print('\t'.join(cell(v) for v in (mail.get('id', ''), mail.get('to', ''), mail.get('subject', ''),
+                                          incoming.get('date', ''), incoming.get('id', ''))))
     return 0
 
 
@@ -201,20 +244,24 @@ def main(argv=None):
     pending = sub.add_parser('due', help='follow-ups that have come due and have no reply')
     pending.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
     pending.add_argument('--on', default='', help='the day to check, YYYY-MM-DD (default: today)')
+    answers = sub.add_parser('replies', help='sent mail that already has an answer in the inbox export')
+    answers.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
+    answers.add_argument('--inbox', action='append', required=True,
+                         help='received mail exported from the mailbox: de/from, asunto/subject, fecha/date, id, hilo/thread')
     row = sub.add_parser('row', help='check, then print the sheet row to add after sending (follow-up in 10 days)')
     row.add_argument('--to', required=True)
     row.add_argument('--subject', required=True)
     row.add_argument('--sent', action='append', required=True, help='a sent-mail file (repeatable)')
     row.add_argument('--on', default='', help='the day of sending, YYYY-MM-DD (default: today)')
-    row.add_argument('--days', type=positive_days, default=10, help='days until the follow-up (default 10)')
+    row.add_argument('--days', type=positive_days, default=10, help='days until the follow-up (default 10, at most 3650)')
     row.add_argument('--id-gmail', default='', help='the sent message id, when already known')
     row.add_argument('--account', default='', help='the mailbox it was sent from')
     row.add_argument('--note', default='')
     args = parser.parse_args(argv)
-    runners = {'check': run_check, 'due': run_due, 'row': run_row}
+    runners = {'check': run_check, 'due': run_due, 'row': run_row, 'replies': run_replies}
     try:
         return runners[args.cmd](args)
-    except (OSError, ValueError) as exc:  # an unreadable file is never "nothing sent"
+    except (OSError, ValueError, OverflowError) as exc:  # an unreadable file is never "nothing sent"
         sys.stderr.write(f'gwt-mailcheck: {exc}\n')
         return 2
 
