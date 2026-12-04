@@ -49,3 +49,6 @@ gwt_geneanet.py | line = line.split('#', 1)[0] | line = line | a comment in the 
 gwt_geneanet.py | out = {'snapshot_age_hours': hours, 'snapshot_age_from': live.taken_from, 'stale': hours > max_hours} | out = {'snapshot_age_hours': hours, 'snapshot_age_from': live.taken_from, 'stale': hours >= max_hours} | a snapshot exactly at the limit is not stale
 gwt_geneanet.py | if isinstance(started, (int, float)) and started > 0: | if False: | a snapshot with a read time is aged from it, not from the file date
 gwt_geneanet.py | if vis['stale']: | if False: | a stale snapshot is also warned on stderr
+gwt_geneanet.py | if section and not _menu_known(line): | if False: | a menu-like line in a block that is not a known menu entry is warned
+gwt_geneanet.py | if section and not _menu_known(line): | if False: | a menu-like line in a block that is not a known menu entry is warned (in _menu_skip)
+gwt_geneanet.py | return low in _MENU_EXACT or any(low.startswith(s) for s in _MENU_STARTS) | return low in _MENU_EXACT | `Add a child` in a block is a known menu line and is skipped quietly

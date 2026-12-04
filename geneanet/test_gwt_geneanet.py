@@ -355,6 +355,18 @@ class TreePage(unittest.TestCase):
         self.assertTrue(body.startswith('Born 12 March'))
         self.assertEqual(dropped, len(MENU))
 
+    def test_a_known_menu_line_in_a_block_is_skipped_quietly(self):
+        r = g.parse_tree('Born 1700 - Villazul\nSiblings\nAdd a child\nPrintable Family Tree\nPedro ZORVALO 1761\n')
+        self.assertEqual([p['name'] for p in r['siblings']], ['Pedro ZORVALO'])
+        self.assertEqual(r['warnings'], [])
+
+    def test_a_menu_like_line_in_a_block_that_is_not_known_is_skipped_with_a_warning(self):
+        r = g.parse_tree('Born 1700 - Villazul\nParents\nEditar ficha personal\nTomas ZORVALO 1736\n')
+        self.assertEqual([p['name'] for p in r['parents']], ['Tomas ZORVALO'])
+        self.assertEqual(len(r['warnings']), 1)
+        self.assertIn('looks like a menu line', r['warnings'][0])
+        self.assertIn('Editar ficha personal', r['warnings'][0])
+
     def test_a_page_with_no_event_line_is_kept_whole_and_says_so(self):
         r = g.parse_tree('Just a menu\nand a footer\n')
         self.assertEqual(r['menu_dropped'], 0)
