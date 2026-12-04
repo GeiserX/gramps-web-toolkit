@@ -49,6 +49,12 @@ def phon(text):
     return t
 
 
+def stem(text):
+    """The sound key of a surname without its ie and its last vowel: Sierpe, Serpe and Serpa all give serp."""
+    t = phon(text).replace("ie", "e").replace("ye", "e")
+    return t[:-1] if len(t) >= 5 and t[-1] in "aeo" else t
+
+
 def close(a, b):
     return bool(a and b) and difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
 
@@ -99,32 +105,40 @@ def tree_people(dump, only_parentless=False, no_death=False):
     return out
 
 
-def score(row, person):
-    s, why = 0, []
-    sur = row["surname"]
+def surname_points(sur, person):
+    """(points, why) for the row's surname against the person's surnames, None when none agrees."""
     if sur in person["surnames"]:
-        s += 4; why.append("apellido")
-    elif any(sur and (set(sur.split()) <= set(x.split()) or set(x.split()) <= set(sur.split())) and len(sur) > 3
-             for x in person["surnames"]):
-        s += 3; why.append("apellido(partes)")  # "de la Fontaine" against "Fontaine"
-    elif any(any(a == b for a in phon(sur).split() for b in phon(x).split()) for x in person["surnames"]):
-        s += 3; why.append("apellido(fonetico)")
-    elif any(close(sur, x) for x in person["surnames"]):
-        s += 2; why.append("apellido~")
-    else:
+        return 4, "apellido"
+    if any(sur and (set(sur.split()) <= set(x.split()) or set(x.split()) <= set(sur.split())) and len(sur) > 3
+           for x in person["surnames"]):
+        return 3, "apellido(partes)"  # "de la Fontaine" against "Fontaine"
+    if any(any(a == b for a in phon(sur).split() for b in phon(x).split()) for x in person["surnames"]):
+        return 3, "apellido(fonetico)"
+    if any(close(sur, x) or stem(sur) == stem(x) for x in person["surnames"]):
+        return 2, "apellido~"  # close spelling, or the same stem with another ending (Sierpe, Serpa)
+    return None
+
+
+def given_points(g, pg):
+    """[(points, why)] for the row's given name against the person's."""
+    if not (g and pg):
+        return []
+    if g.split()[0] == pg.split()[0]:
+        return [(3, "nombre")] + ([(1, "nombre completo")] if g == pg else [])
+    if set(g.split()) & set(pg.split()):
+        return [(1, "otro nombre")]  # a shared second name (Marie, Jean) is weak on its own
+    if close(g.split()[0], pg.split()[0]):
+        return [(1, "nombre~")]
+    return [(1, "inicial")] if g[0] == pg[0] else []
+
+
+def score(row, person):
+    sur = surname_points(row["surname"], person)
+    if sur is None:
         return 0, []
-    g, pg = row["given"], person["given"]
-    if g and pg:
-        if g.split()[0] == pg.split()[0]:
-            s += 3; why.append("nombre")
-            if g == pg:
-                s += 1; why.append("nombre completo")
-        elif set(g.split()) & set(pg.split()):
-            s += 1; why.append("otro nombre")  # a shared second name (Marie, Jean) is weak on its own
-        elif close(g.split()[0], pg.split()[0]):
-            s += 1; why.append("nombre~")
-        elif g[0] == pg[0]:
-            s += 1; why.append("inicial")
+    s, why = sur[0], [sur[1]]
+    for pts, w in given_points(row["given"], person["given"]):
+        s += pts; why.append(w)
     if row["place"] and any(row["place"] == x or (len(row["place"]) > 4 and row["place"] in x) for x in person["places"]):
         s += 2; why.append("lugar")
     pairs = [(row["year"], person["births"]), (row.get("year2"), person["deaths"])]

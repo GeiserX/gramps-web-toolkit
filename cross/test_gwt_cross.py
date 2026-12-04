@@ -183,6 +183,16 @@ class CrossTest(unittest.TestCase):
         _, out, _ = self.run_(self.idx, "--dump", self.dump, "--min-score", "6", "--format", "json")
         self.assertNotIn("homonym", json.loads(out)[0])
 
+    def test_a_surname_with_another_vowel_ending_or_ie_for_e_scores_as_a_close_spelling(self):
+        def why(sur, tree):
+            row = {"surname": C.norm(sur), "given": "", "place": "", "year": None}
+            return C.score(row, {"surnames": [C.norm(tree)], "given": "", "births": [], "deaths": [], "places": set()})
+        self.assertEqual(why("Sierpe", "Serpa"), (2, ["apellido~"]))
+        self.assertEqual(why("Serpe", "Serpa"), (2, ["apellido~"]))
+        self.assertEqual(why("Obando", "Obanda")[0], 2)
+        self.assertEqual(why("Serpa", "Sierra")[0], 0)   # another consonant is another surname
+        self.assertEqual(why("Pera", "Pero")[0], 0)      # a four-letter surname keeps its ending
+
 
 if __name__ == "__main__":
     unittest.main()
