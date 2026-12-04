@@ -12,17 +12,30 @@ Standard library only. Run it as `novelty/gwt-doubts` or `python3 novelty/gwt_do
 It reads only the sheet it is given. Two views whose names clean to the same file name both keep their sheet, the later one with a -2 (-3, ...) suffix.
 
     gwt-doubts --rows acts.tsv --outdir review/ [--context 5]
+    gwt-doubts resolve --rows acts.tsv --fixes fixes.tsv --out resolved.tsv
+
+After the review, `resolve` writes the corrections back: a NEW sheet (never over the original),
+each corrected word in place of its marked form with the original reading kept in a note
+(`alhaja (antes: alh_ja)`). Only a word with an explicit correction loses its mark; every other
+doubt stays marked. A correction that matches no marked word of its image, or that matches a
+word nobody doubted, is an error (exit 2) and nothing is written. Every occurrence of the same
+marked token in the same image takes the correction.
+
+The fixes file is a TSV with a header: the image column (same names as the sheet) and the
+word as written (word, palabra, forma) and the correction (correction, correccion, lectura).
 
 The sheet is a TSV with a header. One column names the image (image, imagen, vue, vista) and
 one holds the act text (text, texto, acta, transcription, transcripcion); a date column
 (date, fecha) and a book column (book, libro) are used when present. Any other columns are
 ignored. A sheet without both columns is refused, exit code 2.
 
-Exit codes: 0 sheets written, 1 no doubtful words, 2 bad input. The index of what was written
-(image, acts, doubts, file) is printed to stdout as TSV.
+Exit codes: 0 sheets written (resolve: corrections applied), 1 no doubtful words (resolve: an empty
+fixes file), 2 bad input. The index of what was written (image, acts, doubts, file) is printed to
+stdout as TSV; resolve prints one line per correction (image, word, correction, occurrences).
 """
 import argparse
 import csv
+import os
 import re
 import sys
 from pathlib import Path
@@ -36,6 +49,14 @@ COLUMNS = {
     'date': ('date', 'fecha'),
     'book': ('book', 'libro'),
 }
+FIX_COLUMNS = {
+    'image': COLUMNS['image'],
+    'word': ('word', 'palabra', 'forma'),
+    'correction': ('correction', 'correccion', 'lectura'),
+}
+NOTE = re.compile(r'\s*\(antes: [^)]*\)')
+
+TOKEN_EDGE = re.compile(r'^(\W*)(.*?)(\W*)$')
 WORD = re.compile(r'\S+')
 
 
@@ -52,7 +73,7 @@ def find_columns(fieldnames):
 
 def doubts_in(text, context):
     """The doubtful words of one act: (as_written, clean, context around the word)."""
-    words = WORD.findall(text or '')
+    words = WORD.findall(NOTE.sub(' ', text or ''))
     out = []
     for i, w in enumerate(words):
         clean, doubtful = split_doubt(w.strip('.,;:()[]'))
@@ -108,12 +129,140 @@ def write_sheet(path, image, entry, marks):
     path.write_text('\n'.join(lines) + '\n', encoding='utf-8')  # skipcq: PTC-W6004 - a command line tool writes the file its user names
 
 
+def read_fixes(path):
+    """The corrections file: [(image, word, correction)]. A file without its three columns is refused."""
+    try:
+        with open(path, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+            rd = csv.DictReader(f, delimiter='\t')
+            cols = {}
+            for col in rd.fieldnames or []:
+                fc = fold(col)
+                for canon, aliases in FIX_COLUMNS.items():
+                    if fc in aliases and canon not in cols:
+                        cols[canon] = col
+            if len(cols) < 3:
+                raise ValueError('the fixes file needs an image column, a word column and a correction column')
+            fixes = []
+            for row in rd:
+                image, word, correction = ((row.get(cols[k]) or '').strip() for k in ('image', 'word', 'correction'))
+                if image and word and correction:
+                    fixes.append((image, word, correction))
+            return fixes
+    except OSError as e:
+        raise ValueError(str(e))
+
+
+def correct_token(token, word, correction):
+    """The token with its doubtful core replaced by the correction, the original kept in a note,
+    edge punctuation left where it was; None when the token is not that marked word."""
+    m = TOKEN_EDGE.match(token)
+    pre, core, suf = m.group(1), m.group(2), m.group(3)
+    _, doubtful = split_doubt(core)
+    if not doubtful or core != word:
+        return None
+    return f'{pre}{correction}{suf} (antes: {core})'
+
+
+def fix_run(seg, word, correction):
+    """One stretch of act text with its marked tokens corrected. The whitespace is part of the
+    split, so the act keeps its original spacing."""
+    parts = re.split(r'(\s+)', seg)
+    hits = 0
+    for i, part in enumerate(parts):
+        if not part or part.isspace():
+            continue
+        new = correct_token(part, word, correction)
+        if new is not None:
+            parts[i] = new
+            hits += 1
+    return ''.join(parts), hits
+
+
+def fix_text(text, word, correction):
+    """The act text with every occurrence of the marked word corrected. "(antes: ...)" notes are
+    opaque, so a second run over an already resolved sheet finds nothing to correct in them.
+    Returns (new text, replacements)."""
+    out, hits, pos = [], 0, 0
+    for m in NOTE.finditer(text):
+        seg, n = fix_run(text[pos:m.start()], word, correction)
+        out += [seg, m.group(0)]
+        pos, hits = m.end(), hits + n
+    seg, n = fix_run(text[pos:], word, correction)
+    out.append(seg)
+    return ''.join(out), hits + n
+
+
+def apply_fixes(rows, cols, fixes):
+    """The rows with the corrections applied, and the corrections that matched no marked word."""
+    applied, unmatched = [], []
+    for image, word, correction in fixes:
+        hits = 0
+        for row in rows:
+            if (row.get(cols['image']) or '').strip() != image:
+                continue
+            row[cols['text']], n = fix_text(row[cols['text']], word, correction)
+            hits += n
+        if hits:
+            applied.append((image, word, correction, hits))
+        else:
+            unmatched.append(f'{image}: {word}')
+    return applied, unmatched
+
+
+def cmd_resolve(args):
+    try:
+        fixes = read_fixes(args.fixes)
+    except ValueError as e:
+        print(f'gwt-doubts: {e}', file=sys.stderr)
+        return 2
+    if not fixes:
+        print('gwt-doubts: the fixes file holds no correction', file=sys.stderr)
+        return 1
+    if os.path.abspath(args.out) == os.path.abspath(args.rows):  # the original sheet is never overwritten
+        print('gwt-doubts: --out must not be the sheet itself; resolve writes a new file', file=sys.stderr)
+        return 2
+    try:
+        with open(args.rows, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+            rd = csv.DictReader(f, delimiter='\t')
+            fieldnames, rows = rd.fieldnames, list(rd)
+    except OSError as e:
+        print(f'gwt-doubts: {e}', file=sys.stderr)
+        return 2
+    cols = find_columns(fieldnames)
+    if not {'image', 'text'} <= set(cols):
+        print('gwt-doubts: resolve needs a sheet with an image column and a text column', file=sys.stderr)
+        return 2
+    applied, unmatched = apply_fixes(rows, cols, fixes)
+    if unmatched:
+        print('gwt-doubts: no marked word matches these corrections, nothing was written:', file=sys.stderr)
+        for u in unmatched:
+            print(f'  {u}', file=sys.stderr)
+        return 2
+    with open(args.out, 'w', encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool writes the file its user names
+        w = csv.DictWriter(f, fieldnames=fieldnames, delimiter='\t', lineterminator='\n')
+        w.writeheader()
+        w.writerows(rows)
+    print('image\tword\tcorrection\toccurrences')
+    for image, word, correction, hits in applied:
+        print(f'{image}\t{word}\t{correction}\t{hits}')
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument('--rows', required=True, help='TSV of acts: image, text, optional date and book')
-    ap.add_argument('--outdir', required=True, help='directory the per-image sheets are written to')
+    ap.add_argument('--rows', help='TSV of acts: image, text, optional date and book')
+    ap.add_argument('--outdir', help='directory the per-image sheets are written to')
     ap.add_argument('--context', type=int, default=5, help='words kept on each side of a doubt (default 5)')
+    sub = ap.add_subparsers(dest='cmd')
+    r = sub.add_parser('resolve', help='write reviewed corrections back, into a new sheet')
+    r.add_argument('--rows', required=True)
+    r.add_argument('--fixes', required=True, help='TSV of corrections: image, word, correction')
+    r.add_argument('--out', required=True, help='the new sheet; never the file --rows names')
     args = ap.parse_args(argv)
+    if args.cmd == 'resolve':
+        return cmd_resolve(args)
+    if not args.rows or not args.outdir:
+        ap.error('--rows and --outdir are required (or: gwt-doubts resolve --rows ROWS --fixes FIXES --out OUT)')
     try:
         with open(args.rows, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
             fieldnames = csv.DictReader(f, delimiter='\t').fieldnames

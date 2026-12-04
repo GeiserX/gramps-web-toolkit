@@ -33,8 +33,31 @@ alh_ja     alh_ja        12 mars 1793    bautice a Maria alh_ja tevar hija de lu
 
 Stdout is the index of what was written, tab-separated: image, acts, doubts, file.
 
+## Resolve the doubts
+
+The reviewer answers with a corrections sheet, one row per doubt: the image, the word as marked, the correction.
+
+```
+vista    palabra    correccion
+0042     alh_ja     alhaja
+```
+
+```sh
+gwt-doubts resolve --rows acts.tsv --fixes fixes.tsv --out acts-resolved.tsv
+```
+
+`resolve` writes a new sheet, never overwrites the one it reads: `--out` equal to `--rows` is refused, exit code 2. Every column and every act of the original is carried over. A correction replaces every occurrence of the marked word in its image and keeps the original reading in a note after the corrected word: `bautice a Maria alhaja (antes: alh_ja) tevar ...`. Edge punctuation stays where it was (`T_var,` becomes `Tevar, (antes: T_var)`). Only the corrected word loses its mark: every other doubtful word stays marked, and a word nobody doubted is never touched.
+
+The `(antes: ...)` notes are not scanned again when the new sheet goes through `gwt-doubts`: the corrected word is gone from the doubts, the rest stay.
+
+The act keeps its original spacing: only the marked tokens change. And the `(antes: ...)` notes are opaque to `resolve` itself: running it again over an already resolved sheet corrects nothing, so the earlier corrections simply match no doubt and the command exits 2 without writing. A correction is never applied twice, and a note never nests inside another.
+
+A correction that matches no doubtful word in its image is an error, exit code 2, and nothing is written: the reviewer finds out instead of losing a correction in silence. The same holds for a correction aimed at a word nobody doubted, or at an image the sheet does not have.
+
+Stdout is the index of what was applied, tab-separated: image, word, correction, occurrences.
+
 ## Exit codes
 
-- 0: sheets written
-- 1: no doubtful words
-- 2: the sheet is missing or lacks the two columns
+- 0: sheets written / corrections applied
+- 1: no doubtful words / the fixes file holds no correction
+- 2: the sheet is missing or lacks the two columns; the fixes file is missing or lacks its three columns; a correction matches no doubt; `--out` is the sheet itself
