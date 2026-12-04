@@ -34,3 +34,4 @@ gwt_geneanet.py | if more and re.match(r'with\b', lines[more[0]].strip(), re.I):
 gwt_geneanet.py | if spouse is not None: | if False: | a stacked event with a spouse line gives its spouse
 gwt_geneanet.py | elif _MENU_LINE.match(line): | elif False: | a menu line inside a block is not a listed person
 gwt_geneanet.py | 'from_member_tree': True} | 'from_member_tree': False} | a citation read from a member tree is marked as copied
+gwt_geneanet.py | except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc: | except UnicodeDecodeError as exc: | a missing file is one line and exit code 2, not a traceback

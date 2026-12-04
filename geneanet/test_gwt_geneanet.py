@@ -429,6 +429,27 @@ class TreePage(unittest.TestCase):
     def test_the_sources_of_a_member_tree_are_marked_as_copied(self):
         self.assertTrue(all(x['from_member_tree'] for x in g.parse_tree(SITE_PAGE)['sources']))
 
+    def test_a_missing_file_is_one_line_and_exit_code_2_in_every_command(self):
+        missing = os.path.join(tempfile.mkdtemp(), 'nope.json')
+        for argv in (['parse', missing], ['tree', missing], ['match', '--dump', missing, '--records', missing],
+                     ['gaps', '--dump', missing, '--surnames', 'Zorvalo'], ['export', '--records', missing, '--verdicts', missing]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = g.main(argv)
+            self.assertEqual(code, 2, argv)
+            self.assertTrue(err.getvalue().startswith('gwt-geneanet: '), argv)
+            self.assertEqual(len(err.getvalue().splitlines()), 1, argv)
+
+    def test_a_dump_that_is_not_json_is_one_line_too(self):
+        bad = os.path.join(tempfile.mkdtemp(), 'bad.json')
+        with open(bad, 'w', encoding='utf-8') as f:
+            f.write('{not json')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = g.main(['export', '--records', bad, '--verdicts', bad])
+        self.assertEqual(code, 2)
+        self.assertEqual(len(err.getvalue().splitlines()), 1)
+
     def test_the_tree_command_prints_one_line_per_page(self):
         d = tempfile.mkdtemp()
         path = os.path.join(d, 'p1.txt')

@@ -12,6 +12,14 @@ class Coverage(unittest.TestCase):
         if os.path.exists(self.f):
             os.remove(self.f)
 
+    def test_convert_from_a_missing_file_is_one_line_and_exit_code_2(self):
+        import contextlib, io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            code = c.main(['convert', '--from-file', self.f + '.nope', '--to-file', self.f])
+        self.assertEqual(code, 2)
+        self.assertTrue(err.getvalue().startswith('gwt-coverage: '))
+
     def test_span_and_overlap(self):
         self.assertEqual(c.span('60-80'), (60, 80))
         self.assertEqual(c.span('69'), (69, 69))

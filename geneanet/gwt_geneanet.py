@@ -634,6 +634,10 @@ def gaps(live, surnames, places=(), seen=(), spell=False):
 COLUMNS = ['record_id', 'url', 'tipo', 'fecha', 'lugar', 'fuente', 'esposo', 'padres_esposo', 'esposa', 'padres_esposa', 'veredicto', 'motivo']
 
 
+def _parents(spouse):
+    return ' x '.join(x for x in (spouse.get('father'), spouse.get('mother')) if x)
+
+
 def export_rows(records, verdicts):
     byid = {v['record_id']: v for v in verdicts}
     rows = []
@@ -641,17 +645,16 @@ def export_rows(records, verdicts):
         if not r.get('structured'):
             continue
         v = byid.get(r['record_id'], {})
-        par = lambda s: ' x '.join(x for x in (s.get('father'), s.get('mother')) if x)
         if r.get('person'):
             p = r['person']
             rows.append({'record_id': r['record_id'], 'url': r['url'], 'tipo': r['kind'], 'fecha': r['date'] or r['date_raw'],
-                         'lugar': r['place'], 'fuente': r['source'], 'esposo': p['name'], 'padres_esposo': par(p),
+                         'lugar': r['place'], 'fuente': r['source'], 'esposo': p['name'], 'padres_esposo': _parents(p),
                          'esposa': p.get('spouse', ''), 'padres_esposa': '',
                          'veredicto': v.get('verdict', ''), 'motivo': v.get('why', '')})
             continue
         rows.append({'record_id': r['record_id'], 'url': r['url'], 'tipo': r['kind'], 'fecha': r['date'] or r['date_raw'],
-                     'lugar': r['place'], 'fuente': r['source'], 'esposo': r['husband']['name'], 'padres_esposo': par(r['husband']),
-                     'esposa': r['wife']['name'], 'padres_esposa': par(r['wife']),
+                     'lugar': r['place'], 'fuente': r['source'], 'esposo': r['husband']['name'], 'padres_esposo': _parents(r['husband']),
+                     'esposa': r['wife']['name'], 'padres_esposa': _parents(r['wife']),
                      'veredicto': v.get('verdict', ''), 'motivo': v.get('why', '')})
     return rows
 
@@ -665,7 +668,8 @@ def _read_pages(paths):
 
 
 def _jsonl(path):
-    return [json.loads(l) for l in open(path, encoding='utf-8') if l.strip()]
+    with open(path, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a file the user named
+        return [json.loads(l) for l in f if l.strip()]
 
 
 def _print_trees(paths):
@@ -693,6 +697,15 @@ def _print_gaps(a):
 
 
 def main(argv=None):
+    """Run a command. A file that is missing, unreadable or not JSON is one line on stderr and exit code 2."""
+    try:
+        return _main(argv)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        print(f'gwt-geneanet: {exc}', file=sys.stderr)
+        return 2
+
+
+def _main(argv):
     ap = argparse.ArgumentParser(prog='gwt-geneanet', description=__doc__.split('\n\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
     s = sub.add_parser('parse', help='pages -> JSON Lines')
@@ -726,7 +739,8 @@ def main(argv=None):
     elif a.cmd == 'variants':
         print('\n'.join(json.dumps({'surname': n, 'search': variants(n)}, ensure_ascii=False) for n in a.surnames))
     else:
-        v = json.load(open(a.verdicts, encoding='utf-8'))
+        with open(a.verdicts, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a file the user named
+            v = json.load(f)
         w = csv.DictWriter(sys.stdout, COLUMNS, lineterminator='\n')
         w.writeheader()
         w.writerows(export_rows(_jsonl(a.records), v['results']))

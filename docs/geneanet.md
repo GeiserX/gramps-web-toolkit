@@ -56,3 +56,7 @@ Each event becomes an entry in `events` with an ISO `date`, the date as written 
 The blocks `Parents`, `Spouses and children`, `Siblings` and `Sources` are read as lists (`parents`, `children`, `siblings` as `{name, year}`; `sources` as `{for, text, folio}`, the folio taken from text such as `Indexation fol 87`, and `from_member_tree: true`: the page is a member's tree, so the citation is what the member typed, not an act anyone here has seen). A `Son of A and B` line (`Fils de`, `Hijo de`) also gives `parents`.
 
 Nothing is dropped without a trace. An event whose date has a digit but no readable shape (`17??`) is kept with its text in `date_raw` and a warning. A line before the first event that starts with an event word, or a block heading before it, gives a warning that an event may not have been read. A page with no event is `structured: false`. The layouts were checked against saved pages of the site and are covered by invented fixtures. When a saved page reads wrong, keep it as a local sample (never in the repository) and say which line failed.
+
+## When a file cannot be read
+
+Every `gwt-geneanet` command prints one line on stderr, `gwt-geneanet: <reason>`, and exits `2` when a file it was given is missing, unreadable or not JSON. There is no traceback.

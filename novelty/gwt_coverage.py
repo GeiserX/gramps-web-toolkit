@@ -101,10 +101,14 @@ def main(argv=None):
     if a2.cmd == 'convert':
         old = ['date', 'agent', 'branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'note']
         n = 0
-        with open(a2.from_file, encoding='utf-8', newline='') as f:
-            for r in csv.DictReader(f, delimiter='\t'):
-                if all(k in r for k in old[:9]):
-                    n += add(a2.to_file, {k: r[k] for k in COLS})
+        try:
+            with open(a2.from_file, encoding='utf-8', newline='') as f:
+                for r in csv.DictReader(f, delimiter='\t'):
+                    if all(k in r for k in old[:9]):
+                        n += add(a2.to_file, {k: r[k] for k in COLS})
+        except OSError as e:
+            print(f'gwt-coverage: {e}', file=sys.stderr)
+            return 2
         print(f'{n} rows written')
         return 0
     if a2.cmd == 'add':
