@@ -71,3 +71,14 @@ gwt-queue add --person "Ana Peiró Toledo" --label "Ana Peiró Toledo" \
 `--dedupe` only knows this queue. A search logged in [gwt-ledger](ledger.md) from outside the queue is not seen, so check the ledger before a lane runs a task.
 
 Keep the queue next to the ledger: `buscado.tsv` says what was searched, `cola.tsv` says what is still to do.
+
+## Seeding from the books log
+
+[gwt-books](books.md) knows how much of each book is indexed. `seed-books` turns that picture into work: one task per book that still has views without their acts recorded, the least recorded book first.
+
+```bash
+gwt-queue seed-books --log libros.tsv            # one sweep task per unfinished book
+gwt-queue seed-books --log libros.tsv --kind search
+```
+
+The priority is the share of views still without acts, in percent: 100 for a book with nothing recorded, down to 1 for a book one view short, so `claim` hands out the most unfinished book first. The note carries the counts and the image span (`1/3 views with acts; images 10..12`), and the `dedupe_key` is `book:<name>`, so re-running `seed-books` never queues a book twice. A fully recorded book gets no task; when every book is fully recorded the command says so and exits 1. A log line without a book or with an image that is not a number is refused, exit 2.

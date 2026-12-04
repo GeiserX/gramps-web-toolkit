@@ -596,5 +596,82 @@ class SeedTest(unittest.TestCase):
             self.assertEqual(len(open(q).read().strip().splitlines()), 2)  # header + 1 row
 
 
+class SeedBooksTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.log = os.path.join(self.dir.name, 'libros.tsv')
+        self.q = os.path.join(self.dir.name, 'cola.tsv')
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write_log(self, text):
+        with open(self.log, 'w', encoding='utf-8') as f:
+            f.write('book\timage\tdate\tnote\tseen\tacts\tpriest\n')
+            f.write(text)
+
+    def test_least_recorded_book_claims_first(self):
+        self.write_log(
+            'libro-a\t10\t1905-03\tbautizos\t\tbautizo de ana\tcura uno\n'
+            'libro-a\t11\t1905-04\tbautizos\t\t\t\n'
+            'libro-a\t12\t1905-05\tbautizos\t\t\t\n'
+            'libro-b\t3\t1910-01\t\t\t\t\n'
+            'libro-b\t4\t1910-02\t\t\t\t\n')
+        tasks = Q.book_tasks(self.log)
+        self.assertEqual([tk['person'] for tk in tasks], ['libro-a', 'libro-b'])
+        self.assertEqual(tasks[0]['priority'], 67)   # 2 of 3 views still without acts
+        self.assertEqual(tasks[1]['priority'], 100)  # nothing recorded
+        self.assertEqual(tasks[0]['kind'], 'sweep')
+        self.assertEqual(tasks[0]['dedupe_key'], 'book:libro-a')
+        self.assertIn('1/3 views with acts', tasks[0]['note'])
+        self.assertIn('images 10..12', tasks[0]['note'])
+
+    def test_a_fully_recorded_book_gets_no_task(self):
+        self.write_log('libro-a\t10\t1905-03\t\t\tbautizo de ana\t\n')
+        self.assertEqual(Q.book_tasks(self.log), [])
+
+    def test_the_latest_row_of_an_image_wins(self):
+        self.write_log(
+            'libro-a\t10\t1905-03\t\t\t\t\n'
+            'libro-a\t10\t1905-03\t\t\tbautizo de ana\t\n')
+        self.assertEqual(Q.book_tasks(self.log), [])
+
+    def test_a_line_without_book_or_a_bad_image_is_an_error(self):
+        self.write_log('\t10\t1905-03\t\t\t\t\n')
+        with self.assertRaises(ValueError):
+            Q.book_tasks(self.log)
+        self.write_log('libro-a\tdiez\t1905-03\t\t\t\t\n')
+        with self.assertRaises(ValueError):
+            Q.book_tasks(self.log)
+
+    def test_a_missing_log_is_an_error(self):
+        with self.assertRaises(ValueError):
+            Q.book_tasks(os.path.join(self.dir.name, 'none.tsv'))
+
+    def test_seed_books_command_queues_and_is_idempotent(self):
+        self.write_log('libro-b\t3\t1910-01\t\t\t\t\nlibro-b\t4\t1910-02\t\t\t\t\n')
+        code, out, _ = run('--queue', self.q, 'seed-books', '--log', self.log)
+        self.assertEqual(code, 0)
+        self.assertIn('libro-b', out)
+        run('--queue', self.q, 'seed-books', '--log', self.log)
+        self.assertEqual(len(open(self.q).read().strip().splitlines()), 2)  # header + 1 row
+        row = open(self.q).read().splitlines()[1].split('\t')
+        self.assertEqual(row[1], 'libro-b')
+        self.assertEqual(row[3], 'sweep')
+        self.assertEqual(row[6], '100')
+
+    def test_seed_books_with_every_book_recorded_queues_nothing(self):
+        self.write_log('libro-a\t10\t1905-03\t\t\tbautizo de ana\t\n')
+        code, out, _ = run('--queue', self.q, 'seed-books', '--log', self.log)
+        self.assertEqual(code, 1)
+        self.assertIn('nothing to queue', out)
+        self.assertFalse(os.path.exists(self.q))
+
+    def test_seed_books_with_a_missing_log_is_refused(self):
+        with self.assertRaises(SystemExit) as cm:
+            run('--queue', self.q, 'seed-books', '--log', os.path.join(self.dir.name, 'none.tsv'))
+        self.assertEqual(cm.exception.code, 2)
+
+
 if __name__ == '__main__':
     unittest.main()

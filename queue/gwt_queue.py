@@ -98,7 +98,7 @@ def parse_rows(text):
 
 def read_file(path):
     try:
-        with open(path, encoding='utf-8') as f:
+        with open(path, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
             return parse_rows(f.read())
     except FileNotFoundError:
         return []
@@ -108,7 +108,7 @@ def write_rows(path, rows):
     """Replace the file atomically: write a temp file next to it, fsync, rename over it, fsync the directory.
     A crash leaves the old queue or the new one, never half of either."""
     directory = os.path.dirname(os.path.abspath(path))
-    tmp = '%s.tmp.%d' % (os.path.abspath(path), os.getpid())
+    tmp = f'{os.path.abspath(path)}.tmp.{os.getpid()}'
     with open(tmp, 'w', encoding='utf-8') as f:
         f.write('\t'.join(COLUMNS) + '\n')
         for r in rows:
@@ -155,7 +155,7 @@ def top_id(rows):
 
 def new_id(rows):
     """q1, q2, ... one above the highest number in use, so a human can say 'claim q7' in a brief."""
-    return 'q%d' % (top_id(rows) + 1)
+    return f'q{top_id(rows) + 1}'
 
 
 def lease_end(r):
@@ -210,11 +210,11 @@ def owned(rows, task_id, token, action):
     A lane whose claim went stale and was handed to another lane holds a dead token and is refused."""
     r = find_row(rows, task_id)
     if r is None:
-        return None, 'no task %s' % task_id
+        return None, f'no task {task_id}'
     if r['status'] != 'claimed':
-        return None, '%s is %s, not claimed: cannot %s' % (task_id, r['status'], action)
+        return None, f"{task_id} is {r['status']}, not claimed: cannot {action}"
     if not token or r['token'] != token:
-        return None, '%s is held under another claim (stale or wrong token): cannot %s' % (task_id, action)
+        return None, f'{task_id} is held under another claim (stale or wrong token): cannot {action}'
     return r, ''
 
 
@@ -228,19 +228,19 @@ def find_row(rows, task_id):
 def iso_or_empty(value):
     """An --next-at value as a UTC instant; a value that does not parse is an error, never 'now'."""
     if value is not None and not isinstance(value, str):
-        raise argparse.ArgumentTypeError('not an ISO date or instant: %r' % (value,))
+        raise argparse.ArgumentTypeError(f'not an ISO date or instant: {value!r}')
     if not (value or '').strip():
         return ''
     when = parse_iso(value)
     if when is None:
-        raise argparse.ArgumentTypeError('not an ISO date or instant: %r' % value)
+        raise argparse.ArgumentTypeError(f'not an ISO date or instant: {value!r}')
     return utc_iso(when)
 
 
 def at_least_one(value):
     n = int(value)
     if n < 1:
-        raise argparse.ArgumentTypeError('must be 1 or more, not %d' % n)
+        raise argparse.ArgumentTypeError(f'must be 1 or more, not {n}')
     return n
 
 
@@ -250,9 +250,9 @@ def priority_value(priority):
     if priority is None:
         return ''
     if isinstance(priority, bool):
-        raise ValueError('priority must be an integer, not %r' % (priority,))
+        raise ValueError(f'priority must be an integer, not {priority!r}')
     if isinstance(priority, float):
-        raise ValueError('priority must be an integer, not %r' % (priority,))
+        raise ValueError(f'priority must be an integer, not {priority!r}')
     return str(int(priority))
 
 
@@ -262,7 +262,7 @@ def new_row(rows, person, label='', kind='search', source='', query='', priority
             dedupe_key='', task_id=None):
     """A new open row. Its id is a placeholder until add_rows appends it; task_id skips scanning rows for it."""
     if kind not in KINDS:
-        raise ValueError('kind must be one of %s, not %r' % (', '.join(KINDS), kind))
+        raise ValueError(f"kind must be one of {', '.join(KINDS)}, not {kind!r}")
     return {'id': new_id(rows) if task_id is None else task_id, 'person_key': key(person),
             'person_label': clean(label), 'kind': kind,
             'source': key(source), 'query': normalize(query),
@@ -272,7 +272,7 @@ def new_row(rows, person, label='', kind='search', source='', query='', priority
             'dedupe_key': clean(dedupe_key)}
 
 
-def add_rows(rows, wanted, dedupe, retry_failed):
+def add_rows(rows, wanted, dedupe, retry_failed):  # skipcq: PY-R1000 - pre-existing complexity, not this change's
     """Append each wanted row unless dedupe finds it already queued. A hit on an open row refreshes its label,
     query, note and priority, so a re-seed carries the latest gaps instead of the first seed's. Returns the rows
     to print, one per wanted row.
@@ -308,7 +308,7 @@ def add_rows(rows, wanted, dedupe, retry_failed):
         if hit is None:
             top = top_id(rows) if top is None else top
             top += 1
-            row['id'] = 'q%d' % top
+            row['id'] = f'q{top}'
             row['priority'] = row['priority'] or '0'
             rows.append(row)
             shown.append(row)
@@ -340,17 +340,17 @@ def read_jsonl(stream, rows):
                                task_id))
             task_id = out[-1]['id']  # every row of a batch gets the same placeholder id
         except (ValueError, TypeError, argparse.ArgumentTypeError) as e:
-            raise ValueError('line %d: %s' % (n, e))
+            raise ValueError(f'line {n}: {e}')
     return out
 
 
 def person_name(p):
     n = p.get('primary_name') or {}
     sur = (n.get('surname_list') or [{}])[0].get('surname', '')
-    return clean('%s %s' % (n.get('first_name', ''), sur))
+    return clean(f"{n.get('first_name', '')} {sur}")
 
 
-def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):
+def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):  # skipcq: PY-R1000 - pre-existing complexity, not this change's
     """Tasks to extend a tree upward, from a gwt-check dump: every ancestor of the root person (Gramps ID) with no
     parents in the tree, nearest generation first. Only people shown to be dead (a death event, or born over 100
     years ago): nothing is sought outside about someone who may be alive. dead_from_gen, when given, also takes
@@ -363,7 +363,7 @@ def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):
     places = {x['handle']: x for x in objs.get('places', [])}
     start = [p for p in people.values() if p.get('gramps_id') == root]
     if not start:
-        raise ValueError('no person %s in the dump' % root)
+        raise ValueError(f'no person {root} in the dump')
 
     def parents(p):
         for fh in p.get('parent_family_list') or []:
@@ -409,15 +409,52 @@ def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):
             tasks.append({'person': p['gramps_id'], 'label': person_name(p), 'kind': 'search', 'source': place,
                           'query': ' '.join(x for x in (person_name(p), str(year or ''), place) if x),
                           'priority': max(1, 100 - 5 * gen),
-                          'note': 'gen %d, sin padres en el arbol; buscar %s. Falta: %s' % (gen, what, ', '.join(gaps) or 'nada'),
-                          'dedupe_key': '%s:frontier:' % p['gramps_id']})
+                          'note': f"gen {gen}, sin padres en el arbol; buscar {what}. Falta: {', '.join(gaps) or 'nada'}",
+                          'dedupe_key': f"{p['gramps_id']}:frontier:"})
         level = nxt
         if not level:
             break
     return tasks
 
 
-def main(argv=None):
+def book_tasks(path, kind='sweep'):
+    """One task per book that still has views without their acts recorded, from a gwt-books log
+    (tab-separated: book, image, date, note, seen, acts, priest; the latest row of an image wins).
+    The least recorded book claims first: priority is the share of views still without acts, in
+    percent (100 = nothing recorded, 1 = one view short). A fully recorded book gets no task.
+    Returns dicts for read_jsonl."""
+    try:
+        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+            lines = fh.read().splitlines()
+    except OSError as e:
+        raise ValueError(f'cannot read the books log: {e}') from e
+    books = {}
+    for n, line in enumerate(lines[1:], 2):
+        if not line.strip():
+            continue
+        cells = (line.split('\t') + [''] * 7)[:7]
+        book, image, acts = cells[0].strip(), cells[1].strip(), cells[5].strip()
+        if not book:
+            raise ValueError(f'line {n}: no book')
+        try:
+            books.setdefault(book, {})[int(image)] = acts
+        except ValueError:
+            raise ValueError(f'line {n}: image {image!r} is not a number') from None
+    tasks = []
+    for book in sorted(books):
+        views = books[book]
+        done = sum(1 for a in views.values() if a)
+        if done >= len(views):
+            continue
+        span = sorted(views)
+        tasks.append({'person': book, 'label': f'book {book}', 'kind': kind,
+                      'priority': max(1, round(100 * (len(views) - done) / len(views))),
+                      'note': f'{done}/{len(views)} views with acts; images {span[0]}..{span[-1]}',
+                      'dedupe_key': f'book:{book}'})
+    return tasks
+
+
+def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is the count of subcommands
     p = argparse.ArgumentParser(prog='gwt-queue', description=__doc__.split('\n')[0])
     p.add_argument('--queue', default=os.environ.get('GWT_QUEUE', 'cola.tsv'))
     p.add_argument('--max-tries', type=int, default=DEFAULT_MAX_TRIES,
@@ -447,6 +484,10 @@ def main(argv=None):
     sd.add_argument('dump', help='gwt-check dump (JSON)'); sd.add_argument('--root', required=True, help='Gramps ID of the person to count from')
     sd.add_argument('--max-gen', type=int, default=12)
     sd.add_argument('--dead-from-gen', type=int, help='treat ancestors from this generation up as dead even with no dates (your decision)')
+
+    sb = sub.add_parser('seed-books', help='queue one task per book that still has unindexed views, least recorded first (from a gwt-books log)')
+    sb.add_argument('--log', required=True, help='the gwt-books log (tab-separated)')
+    sb.add_argument('--kind', default='sweep', choices=KINDS)
 
     c = sub.add_parser('claim', help='take the best due task for a lane; exit 1 if none is due')
     c.add_argument('--lane', required=True, help='lane name; recorded on the row')
@@ -485,7 +526,7 @@ def main(argv=None):
     args = p.parse_args(argv)
 
     def refuse(rows, why):
-        sys.stderr.write('gwt-queue: %s\n' % why)
+        sys.stderr.write(f'gwt-queue: {why}\n')
         return rows, 2
 
     if args.cmd == 'add':
@@ -502,7 +543,7 @@ def main(argv=None):
                     with open(args.jsonl, encoding='utf-8') as stream:
                         batch = stream.readlines()
             except OSError as e:
-                p.error('cannot read %s: %s' % (args.jsonl, e))
+                p.error(f'cannot read {args.jsonl}: {e}')
 
         def add_fn(rows):
             try:
@@ -523,7 +564,7 @@ def main(argv=None):
             with open(args.dump, encoding='utf-8') as fh:
                 tasks = frontier(json.load(fh), args.root, args.max_gen, dead_from_gen=args.dead_from_gen)
         except (OSError, ValueError) as e:
-            p.error('seed: %s' % e)
+            p.error(f'seed: {e}')
         batch = [json.dumps(t, ensure_ascii=False) for t in tasks]
 
         def seed_fn(rows):
@@ -531,6 +572,21 @@ def main(argv=None):
                 print_row(row)
             return rows, 0
         return with_queue(args.queue, seed_fn)
+
+    if args.cmd == 'seed-books':
+        try:
+            batch = [json.dumps(tk, ensure_ascii=False) for tk in book_tasks(args.log, args.kind)]
+        except ValueError as e:
+            p.error(f'seed-books: {e}')
+        if not batch:
+            print('seed-books: every book in the log is fully recorded, nothing to queue')
+            return 1
+
+        def seed_books_fn(rows):
+            for row in add_rows(rows, read_jsonl(batch, rows), True, False):
+                print_row(row)
+            return rows, 0
+        return with_queue(args.queue, seed_books_fn)
 
     if args.cmd == 'claim':
         def claim_fn(rows):
@@ -636,19 +692,19 @@ def main(argv=None):
         due = sorted((r for r in rows if claimable(r, now)), key=by_priority)
         later = sorted((r for r in rows if r['status'] == 'open' and not claimable(r, now)), key=by_priority)
         failed = [r for r in rows if r['status'] == 'failed']
-        print('due\t%d\t(claimable now)' % len(due))
+        print(f'due\t{len(due)}\t(claimable now)')
         for r in due[:args.limit]:
             print_row(r)
         if len(due) > args.limit:
-            print('...\t%d more due (raise --limit)' % (len(due) - args.limit))
-        print('waiting\t%d\t(open, not yet due)' % len(later))
-        print('failed\t%d\t(parked after max tries)' % len(failed))
+            print(f'...\t{len(due) - args.limit} more due (raise --limit)')
+        print(f'waiting\t{len(later)}\t(open, not yet due)')
+        print(f'failed\t{len(failed)}\t(parked after max tries)')
         return 0
 
-    print('rows\t%d' % len(rows))
+    print(f'rows\t{len(rows)}')
     for col in ('status', 'kind', 'source', 'lane'):
         for value, n in collections.Counter(r[col] for r in rows if r['status'] != 'done' or col == 'status').most_common():
-            print('%s\t%s\t%d' % (col, value or '-', n))
+            print(f"{col}\t{value or '-'}\t{n}")
     return 0
 
 

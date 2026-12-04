@@ -32,3 +32,6 @@ gwt_queue.py | statuses = ('open', 'claimed', 'done') if retry_failed else ('ope
 gwt_queue.py | index(row) | pass | a row appended by a batch is a dedupe match for the rest of the batch
 gwt_queue.py | if write and code != 2: | if write: | a refused command writes nothing: no new queue file, no rewrite of an existing one
 gwt_queue.py | batch = sys.stdin.readlines()  # stdin belongs to the caller; never close it | batch = sys.stdin.readlines(); sys.stdin.close() | add --jsonl - reads stdin and leaves it open for the caller
+gwt_queue.py | if done >= len(views): | if False: | a fully recorded book gets no task
+gwt_queue.py | max(1, round(100 * (len(views) - done) / len(views))) | round(100 * done / len(views)) | the least recorded book claims first, not the most
+gwt_queue.py | if not batch: | if False: | nothing to queue is said and exits 1, not a silent success
