@@ -115,6 +115,22 @@ def test_cli_prints_a_tsv_and_exit_codes(tmp_path, capsys):
     assert A.main(['check', str(tmp_path / 'missing.tsv')]) == 2
 
 
+def test_a_sheet_with_other_column_names_is_one_message_not_a_line_per_row(tmp_path, capsys):
+    sheet = tmp_path / 'sheet.tsv'
+    sheet.write_text('hijo\tpadre\tmadre\tfecha\nAna Zorvalo\tLuis Zorvalo\tEva Lenoir\t30-07-1873\n' * 1)
+    assert A.main(['check', str(sheet)]) == 2
+    cap = capsys.readouterr()
+    assert cap.out == ''
+    assert 'hijo, padre, madre, fecha' in cap.err and len(cap.err.splitlines()) == 1
+
+
+def test_a_card_sheet_with_some_columns_missing_is_still_checked_row_by_row(tmp_path, capsys):
+    sheet = tmp_path / 'sheet.tsv'
+    sheet.write_text('card\ttype\tgiven\nc1\tbautismo\tAna\n')
+    assert A.main(['check', str(sheet)]) == 1
+    assert capsys.readouterr().out.splitlines()[1].startswith('c1\trejected')
+
+
 def test_an_exact_match_is_told_apart_from_a_possible_one():
     assert verdict(card())[1] == 'already as I1'
     r = verdict(card(given='Paul'))

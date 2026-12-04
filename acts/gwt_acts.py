@@ -72,6 +72,18 @@ def read_cards(path):
     return rows
 
 
+CARD_COLUMNS = ('type', 'given', 'surname', 'date_iso', 'cote', 'ark', 'url', 'filiation', 'state')
+
+
+def wrong_columns(cards):
+    """The header the file has, when it shares none of the columns a card needs (a transcription sheet with its own
+    column names, say); an empty string when the header is a card header or the file has no rows."""
+    if not cards:
+        return ''
+    have = [k for k in cards[0] if k != 'card']
+    return ', '.join(have) if not set(have) & set(CARD_COLUMNS) else ''
+
+
 def type_problems(get):
     out = []
     kind = cross.norm(get('type'))
@@ -266,6 +278,10 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         cards = read_cards(args.cards)
+        if wrong_columns(cards):
+            print(f'gwt-acts: {args.cards} has none of the card columns (it has: {wrong_columns(cards)}). A card needs '
+                  + ', '.join(CARD_COLUMNS) + '; see docs/acts.md', file=sys.stderr)
+            return 2
         dump = json.load(open(args.dump, encoding='utf-8')) if args.dump else None
         results = check(cards, dump)
     except (OSError, ValueError, KeyError, csv.Error) as e:

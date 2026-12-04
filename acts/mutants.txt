@@ -55,3 +55,5 @@ gwt_transcription_review.py | if len(value.split()) > MAX_FIELD_TOKENS: | if len
 gwt_transcription_review.py | if len(value) > limit: | if len(value) >= limit: | text exactly at the character limit is rejected
 gwt_transcription_review.py | if len(text) > MAX_INPUT_CHARS: | if len(text) >= MAX_INPUT_CHARS: | an input file exactly at the size limit is rejected
 gwt_transcription_review.py | os.link(tmp, path) | os.replace(tmp, path) | an existing output file is overwritten without --overwrite
+gwt_acts.py | return ', '.join(have) if not set(have) & set(CARD_COLUMNS) else '' | return '' | a sheet with none of the card columns is refused once, not rejected row by row
+gwt_acts.py | if wrong_columns(cards): | if False: | a sheet with other column names exits 2
