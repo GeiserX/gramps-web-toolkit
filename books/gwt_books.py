@@ -13,6 +13,8 @@ never talks to a site. A person opens the image, then types what it showed.
   gwt-books show --book B [--target D]                         the landmarks and the window still to search
   gwt-books status --book B [--target D] [--total N]           how far the search is and the zone left
   gwt-books export --book B [--out FILE]                       the landmarks as CSV
+  gwt-books books                                              every book in the log, one line each: how much
+                                                               of it is indexed, to pick the next book to work
 
 Dates are YYYY, YYYY-MM or YYYY-MM-DD. The log is a TSV: --log, else $GWT_BOOKS, else ./libros.tsv.
 Standard library only.
@@ -233,6 +235,26 @@ def same_file(a, b):
     return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)
 
 
+def cmd_books(args):
+    """Every book in the log, one line: landmarks, the images and dates they span, and how many views
+    have their acts or officiant recorded, so the next book to work is easy to pick."""
+    rows = read_log(log_path(args))
+    books = {}
+    for r in rows:
+        books.setdefault(r['book'], {})[int(r['image'])] = r
+    if not books:
+        print('no books yet: gwt-books add --book B --image N --date D')
+        return 1
+    print('book\tlandmarks\timages\tdates\tacts\tpriest')
+    for name in sorted(books):
+        vs = [books[name][n] for n in sorted(books[name])]
+        dates = [parse_date(r['date']) for r in vs]
+        acts = sum(1 for r in vs if r['acts'])
+        priest = sum(1 for r in vs if r['priest'])
+        print(f"{name}\t{len(vs)}\t{vs[0]['image']}..{vs[-1]['image']}\t{dates[0]}..{dates[-1]}\t{acts}\t{priest}")
+    return 0
+
+
 def cmd_export(args):
     log = log_path(args)
     vrows = views(read_log(log), args.book)
@@ -264,6 +286,7 @@ EPILOG = """examples:
   gwt-books add --book register-1 --image 120 --date 1905-03 --note baptisms
   gwt-books next --book register-1 --target 1926-05 --total 640
   gwt-books status --book register-1 --target 1926-05
+  gwt-books books
   gwt-books export --book register-1 --out register-1.csv
 """
 
@@ -291,11 +314,14 @@ def main(argv=None):
     t.add_argument('--book', type=book_name, required=True)
     t.add_argument('--target')
     t.add_argument('--total', type=positive)
+    sub.add_parser('books', help='every book in the log, one line each: how much of it is indexed')
+
     e = sub.add_parser('export', help='the landmarks as CSV')
     e.add_argument('--book', type=book_name, required=True)
     e.add_argument('--out')
     args = ap.parse_args(argv)
-    return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status, 'export': cmd_export}[args.cmd](args)
+    return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
+            'books': cmd_books, 'export': cmd_export}[args.cmd](args)
 
 
 if __name__ == '__main__':

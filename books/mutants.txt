@@ -17,3 +17,7 @@ gwt_books.py | if count == 0: | if False: | an empty zone is said plainly
 gwt_books.py | fd, tmp = tempfile.mkstemp(prefix='.gwt-books-', suffix='.tmp', dir=directory) | tmp = f'{args.out}.tmp{os.getpid()}'; fd = os.open(tmp, os.O_WRONLY + os.O_CREAT + os.O_TRUNC) | a predictable temporary name can be a link to the log
 gwt_books.py | note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note', 'acts', 'priest')) | note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note',)) | acts and priest refuse a tab or line break like any other cell
 gwt_books.py | writer.writerow((book, r['image'], parse_date(r['date']).isoformat(), r['note'], r['acts'], r['priest'])) | writer.writerow((book, r['image'], parse_date(r['date']).isoformat(), r['note'])) | the export carries the acts and priest columns
+gwt_books.py | if not books: | if False: | an empty log says how to start and exits 1, it is not a table
+gwt_books.py | for name in sorted(books): | for name in books: | the books come out by name, not by the order they were first noted
+gwt_books.py | books.setdefault(r['book'], {})[int(r['image'])] = r | books.setdefault(r['book'], {}).setdefault(int(r['image']), r) | a re-read image keeps its latest reading
+gwt_books.py | acts = sum(1 for r in vs if r['acts']) | acts = sum(1 for r in vs) | only a view with its acts recorded counts

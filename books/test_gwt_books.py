@@ -248,3 +248,30 @@ def test_an_old_log_without_the_new_columns_still_reads(tmp_path, capsys):
     assert 'old note' in out and 'acts:' not in out
     gb.main(['--log', log, 'export', '--book', 'B'])
     assert capsys.readouterr().out.splitlines()[1] == 'B,5,1900-02-01,old note,,'
+
+
+def test_books_lists_every_book_with_its_span_and_index_progress(tmp_path, capsys):
+    log = str(tmp_path / 'libros.tsv')
+    gb.main(['--log', log, 'add', '--book', 'Libro B', '--image', '5', '--date', '1800'])
+    gb.main(['--log', log, 'add', '--book', 'Libro A', '--image', '100', '--date', '1795',
+             '--acts', '3 baptisms', '--priest', 'curate Example'])
+    gb.main(['--log', log, 'add', '--book', 'Libro A', '--image', '200', '--date', '1808'])
+    gb.main(['--log', log, 'add', '--book', 'Libro A', '--image', '200', '--date', '1809'])  # a re-read replaces
+    capsys.readouterr()
+    assert gb.main(['--log', log, 'books']) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0] == 'book\tlandmarks\timages\tdates\tacts\tpriest'
+    assert lines[1] == 'Libro A\t2\t100..200\t1795-01-01..1809-01-01\t1\t1'
+    assert lines[2] == 'Libro B\t1\t5..5\t1800-01-01..1800-01-01\t0\t0'
+
+
+def test_books_on_an_empty_log_says_how_to_start(tmp_path, capsys):
+    assert gb.main(['--log', str(tmp_path / 'none.tsv'), 'books']) == 1
+    assert 'no books yet' in capsys.readouterr().out
+
+
+def test_books_reads_a_log_from_before_acts_and_priest(tmp_path, capsys):
+    log = tmp_path / 'libros.tsv'
+    log.write_text('book\timage\tdate\tnote\tseen\nB\t5\t1900-02\told note\t2024-01-01\n')
+    assert gb.main(['--log', str(log), 'books']) == 0
+    assert 'B\t1\t5..5\t1900-02-01..1900-02-01\t0\t0' in capsys.readouterr().out
