@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The offline helper tools end to end with invented data: gwt-books, gwt-ledger, gwt-queue,
-# gwt-coverage, gwt-clues, gwt-noise, gwt-sponsors and gwt-vocab. Each `expect` line is one
+# gwt-coverage, gwt-clues, gwt-noise, gwt-sponsors, gwt-vocab and gwt-doubts. Each `expect` line is one
 # command with the exit code it must end with, and the grep after it checks the key line of
 # its output, so a tool whose CLI or output shape changes breaks this script before it breaks
 # an agent's night. Every name, place and ark below is invented.
@@ -86,5 +86,14 @@ printf 'Libro A\talhaja alhaja alhaja alhaja alhaja nacio en 1793\n' >> "$tmp/vo
 printf 'Libro B\tbaptized marie daughter of sample and sample\n' >> "$tmp/vocab.tsv"
 expect 0 novelty/gwt-vocab --rows "$tmp/vocab.tsv"
 must 'alhaja'
+
+# gwt-doubts: a view with marked words gets a reading sheet, a clean view gets none
+printf 'vista\tfecha\ttexto\n' > "$tmp/lecturas.tsv"
+printf '0042\t12 mars 1793\tbautice a Maria alh_ja tevar hija de luis\n' >> "$tmp/lecturas.tsv"
+printf '0043\t1 avril 1793\tbautice a Juan tevar hijo de luis\n' >> "$tmp/lecturas.tsv"
+expect 0 novelty/gwt-doubts --rows "$tmp/lecturas.tsv" --outdir "$tmp/review"
+must '0042'
+[ -f "$tmp/review/0042.txt" ] || { echo 'demo-logs: the view with a doubt got no sheet' >&2; exit 1; }
+[ ! -f "$tmp/review/0043.txt" ] || { echo 'demo-logs: a clean view got a sheet' >&2; exit 1; }
 
 printf '\ndemo-logs: every helper tool ran end to end with invented data\n'
