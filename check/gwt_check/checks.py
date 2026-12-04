@@ -110,6 +110,8 @@ CHECKS = {
     "lifespan": "a life of more than 105 years",
     "death-age-mismatch": "the age a death event states in its description, an age attribute or a note does not "
                           "fit the birth and death dates; old acts often state ages loosely, review only",
+    "marriage-age-mismatch": "an age a marriage event states in its description, an age attribute or a note fits "
+                             "neither spouse's birth dates; old acts often state ages loosely, review only",
     "media-non-viewable": "media Gramps Web shows only as an icon: text, JSON, HTML, mail or an archive",
     "media-file-missing": "media object whose file the server does not have",
     "media-tiny": "image whose longer side is under 200 px (with --download)",
@@ -118,7 +120,7 @@ CHECKS = {
 }
 
 # Checks reported without failing: a finding of these is never new, so it never sets the exit code.
-INFO_CHECKS = {"same-act-person", "event-type-description", "same-person-event", "same-person-citation", "homonym-birth-gap", "unconnected", "parent-age", "marriage-age", "sibling-spacing", "lifespan", "death-age-mismatch", "dup-citation",
+INFO_CHECKS = {"same-act-person", "event-type-description", "same-person-event", "same-person-citation", "homonym-birth-gap", "unconnected", "parent-age", "marriage-age", "sibling-spacing", "lifespan", "death-age-mismatch", "marriage-age-mismatch", "dup-citation",
                "dup-source-ark", "date-false-precision", "place-vs-description", "note-marker-no-tag", "media-uniform", "media-dup-page"}
 
 # words in a note that a tag of the same stem is meant to mark; matched without accents, whole word
@@ -1214,6 +1216,7 @@ def dated_checks(T: dict, out: Findings, info: dict) -> None:
     _marriage_checks(T, out, vit)
     _spacing_checks(T, out, vit)
     _death_age_checks(T, out, vit)
+    _marriage_age_stated_checks(T, out, vit)
     _ancestor_checks(T, out)
     info["dates not read"] = unread
 
@@ -1318,17 +1321,7 @@ def _lifespan(out: Findings, pid: str, v: dict) -> None:
 _AGE_YEARS = re.compile(r"\b(\d{1,3})\s*(?:años|anos|ans|jahre)\b", re.I)
 _AGE_AGED = re.compile(r"\b(?:aged?|âgé|âgée|agee|agé|edad)\D{0,8}(\d{1,3})\b", re.I)
 _AGE_BABY = re.compile(r"\b\d{1,2}\s*(?:meses|mois|monate|días|dias|jours|tage)\b", re.I)
-DEATH_AGE_TOLERANCE = 1  # years; acts often give the age loosely or count the running year of life
-
-
-def _age_attribute(e: dict) -> int | None:
-    """The age an attribute that names it (such as «Edad») carries, or None."""
-    for a in e.get("attribute_list", []):
-        kind_ = norm(str(a.get("type") or ""))
-        value = str(a.get("value") or "").strip()
-        if re.fullmatch(r"\d{1,3}", value) and any(w in kind_.split() for w in ("edad", "age", "alter")):
-            return int(value)
-    return None
+AGE_TOLERANCE = 1  # years; acts often give the age loosely or count the running year of life
 
 
 def _age_texts(T: dict, e: dict) -> str:
@@ -1341,17 +1334,30 @@ def _age_texts(T: dict, e: dict) -> str:
     return "\n".join(texts)
 
 
-def _stated_age(T: dict, e: dict) -> int | None:
-    """The age a death event states, in whole years (a baby aged months or days reads as 0), or None."""
-    attribute = _age_attribute(e)
-    if attribute is not None:
-        return attribute
+def _stated_ages(T: dict, e: dict) -> list[int]:
+    """Every age an event states, in whole years (a baby aged months or days reads as 0).
+
+    An attribute that names the age (such as «Edad») comes first; then the description, the attribute
+    values and the notes, beside a year word or «aged»/«âgé».
+    """
+    ages = []
+    for a in e.get("attribute_list", []):
+        kind_ = norm(str(a.get("type") or ""))
+        value = str(a.get("value") or "").strip()
+        if re.fullmatch(r"\d{1,3}", value) and any(w in kind_.split() for w in ("edad", "age", "alter")):
+            ages.append(int(value))
     blob = _age_texts(T, e)
     for pat in (_AGE_YEARS, _AGE_AGED):
-        m = pat.search(blob)
-        if m:
-            return int(m.group(1))
-    return 0 if _AGE_BABY.search(blob) else None
+        ages += [int(m.group(1)) for m in pat.finditer(blob)]
+    if not ages and _AGE_BABY.search(blob):
+        ages.append(0)
+    return ages
+
+
+def _stated_age(T: dict, e: dict) -> int | None:
+    """The age a death event states, in whole years (a baby aged months or days reads as 0), or None."""
+    ages = _stated_ages(T, e)
+    return ages[0] if ages else None
 
 
 def _death_age_checks(T: dict, out: Findings, vit: dict) -> None:
@@ -1364,11 +1370,47 @@ def _death_age_checks(T: dict, out: Findings, vit: dict) -> None:
         if stated is None:
             continue
         least, most = dates.years_between(born[1], v["death"][1])
-        if least - DEATH_AGE_TOLERANCE <= stated <= most + DEATH_AGE_TOLERANCE:
+        if least - AGE_TOLERANCE <= stated <= most + AGE_TOLERANCE:
             continue
         out.add("death-age-mismatch", _gid(T, "people", h),
                 f"{_ev('Death', v['death'])} says {stated} but the dates give {least:.1f} to {most:.1f}: "
                 f"{born[0]} ({_firm(born[1], v['death'][1])})")
+
+
+def _marriage_age_event(T: dict, out: Findings, vit: dict, fid: str, f: dict, e: dict, mar) -> None:
+    """One marriage event: each age it states must fit at least one spouse."""
+    stated = _stated_ages(T, e)
+    if not stated:
+        return
+    spouses = []
+    for role, ph in (("father", f.get("father_handle")), ("mother", f.get("mother_handle"))):
+        if ph not in T["people"]:
+            continue
+        born = _born(vit, ph)
+        if not born:
+            return  # a stated age may be the other spouse's, whose dates are not in the tree
+        least, most = dates.years_between(born[1], mar)
+        spouses.append((role, least, most, born[1]))
+    if not spouses:
+        return
+    for age in stated:
+        if any(least - AGE_TOLERANCE <= age <= most + AGE_TOLERANCE for _, least, most, _ in spouses):
+            continue
+        desc = "; ".join(f"{role} {least:.1f} to {most:.1f}" for role, least, most, _ in spouses)
+        out.add("marriage-age-mismatch", f"{fid} {e.get('gramps_id')} {age}",
+                f"Marriage {e.get('gramps_id')} {mar.text} says {age} but the spouses were {desc} "
+                f"({_firm(mar, *(s[3] for s in spouses))})")
+
+
+def _marriage_age_stated_checks(T: dict, out: Findings, vit: dict) -> None:
+    """The ages a marriage record states against the spouses' births."""
+    for fh, f in T["families"].items():
+        fid = f.get("gramps_id") or fh
+        for r in f.get("event_ref_list", []):
+            e = T["events"].get(r.get("ref"))
+            mar = e and dates.kind(e.get("type")) in dates.MARRIAGE and dates.span(e.get("date"))
+            if mar:
+                _marriage_age_event(T, out, vit, fid, f, e, mar)
 
 
 def _own_event_checks(T: dict, out: Findings, vit: dict) -> None:

@@ -238,6 +238,10 @@ gwt_check/component_evidence.py | key=lambda c: (c != main, id_order(lowest[c]))
 gwt_check/component_evidence.py | rows.sort(key=lambda r: (not r["groups"][0]["main"], [id_order(g["key"]) for g in r["groups"]])) | rows.sort(key=lambda r: [id_order(g["key"]) for g in r["groups"]]) | rows that touch the main group come first
 gwt_check/component_evidence.py | if isinstance(r, dict) and r.get("ref") in T["events"] and | if isinstance(r, dict) and | a dangling event ref is skipped, not a crash
 gwt_check/component_evidence.py | if isinstance(r, dict) and r.get("ref") in T["media"]: | if isinstance(r, dict): | a dangling media ref bridges nothing
-gwt_check/checks.py | if least - DEATH_AGE_TOLERANCE <= stated <= most + DEATH_AGE_TOLERANCE: | if False: | an age that fits the dates is never flagged
+gwt_check/checks.py | if least - AGE_TOLERANCE <= stated <= most + AGE_TOLERANCE: | if False: | an age that fits the dates is never flagged
 gwt_check/checks.py | return 0 if _AGE_BABY.search(blob) else None | return None | a baby whose age is given in months or days counts as under a year
 gwt_check/checks.py | if re.fullmatch(r"\d{1,3}", value) and any(w in kind_.split() for w in ("edad", "age", "alter")): | if False: | an attribute that names the age, such as Edad, gives the stated age
+gwt_check/checks.py | if any(least - AGE_TOLERANCE <= age <= most + AGE_TOLERANCE for _, least, most, _ in spouses): | if False: | every age a marriage act states must fit at least one spouse
+gwt_check/checks.py | ages += [int(m.group(1)) for m in pat.finditer(blob)] | ages += [] | every age the text states is read, not only that none is
+gwt_check/checks.py | if not spouses: | if False: | a marriage with no dated spouse birth is not checked
+gwt_check/checks.py | if not born: | if False: | with a spouse whose dates are not in the tree a stated age is left alone

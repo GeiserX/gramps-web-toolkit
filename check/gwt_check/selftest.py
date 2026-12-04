@@ -564,6 +564,13 @@ def p_death_age_mismatch(d):
     _get(d, "events", "E0729")["description"] = "fallecio de 75 anos"
 
 
+def p_marriage_age_mismatch(d):
+    par, _, f = _parent_child(d, "F0731", "I0733", "I0734", mother=True, parent_birth=(1850,),
+                              child_birth=(1880,))
+    _event(d, par, "E0734", "Marriage", (1872,), family=f)
+    _get(d, "events", "E0734")["description"] = "de 60 anos"
+
+
 def p_date_modifier_note(d):
     event = _get(d, "events", "E0001")
     event["date"] = _date(1700, modifier=1)
@@ -678,6 +685,7 @@ PLANTS = [
     (p_sibling_spacing, "sibling-spacing", "I0722 I0723,I0724", False),
     (p_lifespan, "lifespan", "I0725", False),
     (p_death_age_mismatch, "death-age-mismatch", "I0728", False),
+    (p_marriage_age_mismatch, "marriage-age-mismatch", "F0731 E0734 60", False),
 ]
 
 

@@ -291,6 +291,34 @@ def test_death_age_from_attribute_note_and_baby():
     assert b.found("death-age-mismatch") == {("death-age-mismatch", "I4")}
 
 
+def test_marriage_age_stated_in_the_act():
+    b = Build()
+    b.person("I1", 1, birth=D(1850, 1, 1))
+    b.person("I2", 0, birth=D(1852, 6, 1))
+    b.family("F1", "I1", "I2", marriage=D(1872, 5, 4))
+    assert b.found("marriage-age-mismatch") == set()
+    event = b.d["events"][-1]
+    event["description"] = "él de 22 años, ella de 19 años"
+    assert b.found("marriage-age-mismatch") == set()
+    event["description"] = "él de 22 años, ella de 70 años"
+    assert b.found("marriage-age-mismatch") == {("marriage-age-mismatch", "F1 E3 70")}
+    (line,) = b.detail("marriage-age-mismatch")
+    assert "says 70" in line and "father 22.3 to 22.3" in line and line.endswith("(firm)")
+
+
+def test_marriage_age_without_dated_spouses_is_not_checked():
+    b = Build()
+    b.person("I1", 1)
+    b.person("I2", 0, birth=D(1852, 6, 1))
+    b.family("F1", "I1", "I2", marriage=D(1872, 5, 4))
+    b.d["events"][-1]["description"] = "él de 60 años"  # one spouse without dates: the age may be his
+    assert b.found("marriage-age-mismatch") == set()
+    b2 = Build()
+    b2.family("F1", None, None, marriage=D(1872, 5, 4))
+    b2.d["events"][-1]["description"] = "de 60 años"
+    assert b2.found("marriage-age-mismatch") == set()
+
+
 def test_death_age_mismatch_is_information_only(tmp_path):
     b = Build()
     b.person("I1", 1, birth=D(1800), death=D(1872))
