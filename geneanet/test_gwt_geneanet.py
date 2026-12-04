@@ -251,5 +251,41 @@ class Export(unittest.TestCase):
         self.assertIn('confirms', out.getvalue())
 
 
+class Variants(unittest.TestCase):
+    def test_the_name_comes_first_and_is_folded(self):
+        self.assertEqual(g.variants('Rouvél')[0], 'rouvel')
+
+    def test_y_and_i_swap_both_ways(self):
+        self.assertIn('duperrai', g.variants('Duperray'))
+        self.assertIn('rouvyl', g.variants('Rouvil'))
+
+    def test_a_silent_h_is_dropped_and_a_doubled_consonant_collapsed(self):
+        self.assertIn('tebar', g.variants('Thebar'))
+        self.assertIn('duperay', g.variants('Duperray'))
+
+    def test_a_trailing_s_is_added_or_dropped(self):
+        self.assertIn('rouvels', g.variants('Rouvel'))
+        self.assertIn('arnoux'[:-1], g.variants('Arnoux'))
+
+    def test_no_duplicates_and_a_cap(self):
+        v = g.variants('Hyppolyte Bbvvcc', limit=5)
+        self.assertEqual(len(v), len(set(v)))
+        self.assertLessEqual(len(v), 5)
+
+    def test_an_empty_name_has_no_variants(self):
+        self.assertEqual(g.variants(' '), [])
+
+    def test_gaps_with_spellings_finds_a_person_under_another_spelling(self):
+        live = dump(os.path.join(tempfile.mkdtemp(), 'd.json'))
+        self.assertEqual(g.gaps(live, ['Duperrays']), [])
+        t = g.gaps(live, ['Duperrays'], spell=True)
+        self.assertEqual([x['gramps_id'] for x in t], ['I4'])
+        self.assertIn('duperray', t[0]['search'])
+
+    def test_gaps_without_spellings_has_no_search_field(self):
+        live = dump(os.path.join(tempfile.mkdtemp(), 'd.json'))
+        self.assertNotIn('search', g.gaps(live, ['Duperray'])[0])
+
+
 if __name__ == '__main__':
     unittest.main()

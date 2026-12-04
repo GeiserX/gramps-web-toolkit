@@ -9,6 +9,7 @@ Standard library only. It never opens Geneanet and never logs in: it reads pages
 | read | `geneanet/gwt-geneanet parse PAGE...` | JSON Lines, one record per page |
 | compare | `gwt-geneanet match --dump DUMP --records RECORDS` | a verdict per record |
 | queue | `gwt-geneanet gaps --dump DUMP --surnames A,B [--places X,Y] [--seen DONE]` | search tasks for people with no parents |
+| spellings | `gwt-geneanet variants SURNAME...` | JSON Lines: the spellings worth searching for each surname |
 | rows | `gwt-geneanet export --records RECORDS --verdicts MATCH` | CSV, one row per structured record (for a death or birth the person goes in the `esposo` column) |
 
 `DUMP` is the file `gwt-check dump` writes, as for [gwt-novelty](novelty.md).
@@ -37,4 +38,10 @@ The per-spouse verdicts are `gwt-novelty`'s. The report says that a dump holds o
 
 ## The gap queue
 
-`gaps` lists people with no parents in the dump whose surname is on the list you give. A place list also has to match the person's birth place when the dump has one. The list is closed on purpose: nothing outside it is queued. Ids already in the `--seen` file are left out. Private people are flagged `private` in the task.
+`gaps` lists people with no parents in the dump whose surname is on the list you give. A place list also has to match the person's birth place when the dump has one. With `--spellings`, a surname on the list also matches its spelling variants in the tree, and each task carries them in `search`, so one Geneanet query can cover every spelling instead of one query per spelling. Without the flag `gaps` is unchanged.
+
+The list is closed on purpose: nothing outside it is queued. Ids already in the `--seen` file are left out. Private people are flagged `private` in the task.
+
+## Spelling variants
+
+`variants` gives, for a surname, the spellings worth searching: the name itself first, then one swap at a time (y/i, b/v, c/k, ph/f, ou/u, a silent h, a doubled consonant) and a trailing s or x added or dropped. Case and accents are folded and at most 40 are listed. It is a list of candidates to try, not a claim that they are the same family.

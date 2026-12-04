@@ -3,9 +3,9 @@ gwt_geneanet.py | elif tag == 'input' and a.get('id') == 'acte-is-obfuscated' an
 gwt_geneanet.py | dead = giv.endswith('+') or sur.endswith('+') | dead = False | a trailing plus is a dead-parent flag
 gwt_geneanet.py | giv, sur = giv.rstrip('+ ').strip(), sur.rstrip('+ ').strip() | giv, sur = giv, sur | the plus is not part of the name
 gwt_geneanet.py | if cited: | if False: | a record already cited in the tree confirms
-gwt_geneanet.py | if tid in seen: | if False: | tasks already done are not queued again
-gwt_geneanet.py | if wplaces and place and nov.name_key(place) not in wplaces: | if False: | a place list closes the queue
-gwt_geneanet.py | if live.tree.parents(p): | if False: | people who already have parents are not gaps
+gwt_geneanet.py | or f"gap-{p['gramps_id']}" in seen: | or False: | tasks already done are not queued again
+gwt_geneanet.py | (wplaces and place and nov.name_key(place) not in wplaces) | False | a place list closes the queue
+gwt_geneanet.py | found = None if live.tree.parents(p) else _listed_name(p, want) | found = _listed_name(p, want) | people who already have parents are not gaps
 gwt_geneanet.py | if rec['kind'] == 'M' and f.get('h_sur') and f.get('w_sur'): | if True: | only a marriage with both surnames is structured
 gwt_geneanet.py | if f.get('date') and not rec['date']: | if False: | an unreadable date is reported
 gwt_geneanet.py | rec['kind'] in _EVENTS and f.get('p_sur') | rec['kind'] in _EVENTS or f.get('p_sur') | a record type letter that is not known is not structured
@@ -14,3 +14,7 @@ gwt_geneanet.py | if year and rec['event'] in ('birth', 'baptism'): | if False: 
 gwt_geneanet.py | if res['verdict'] != 'new': | if False: | only a new is relaxed, never a present or a conflict
 gwt_geneanet.py | if not any(hit): | if False: | a family where neither parent matches finds nobody
 gwt_geneanet.py | both = any(n == 2 for _, n in found) | both = True | one matching parent is said to be one
+gwt_geneanet.py | if base[-1] in 'sx' and len(base) > 3: | if False: | a trailing s or x is dropped as a variant
+gwt_geneanet.py | out = [base] | out = [] | the surname itself is always the first spelling
+gwt_geneanet.py | names = [v for s in surnames for v in variants(s)] if spell else surnames | names = surnames | a spelling variant of a listed surname is matched when asked
+gwt_geneanet.py | task['search'] = variants(sur.split()[-1] if sur else '') | pass | a task lists the spellings to search

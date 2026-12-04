@@ -327,31 +327,79 @@ def judge_record(live, rec):
     return dict(out, verdict=verdict, why=why, people=vs, refs=sorted({r for p in people.values() for r in p.get('refs', [])}))
 
 
+# ---------- spelling variants ----------
+
+# Two-way swaps the registers show for one family name: y/i, b/v, c/k, ph/f, ou/u, silent h, a doubled consonant.
+SWAPS = [('y', 'i'), ('b', 'v'), ('c', 'k'), ('ph', 'f'), ('ou', 'u'), ('ll', 'l'), ('nn', 'n'), ('rr', 'r'),
+         ('tt', 't'), ('ss', 's'), ('z', 's'), ('h', '')]
+MAX_VARIANTS = 40
+
+
+def variants(surname, limit=MAX_VARIANTS):
+    """The spellings worth searching for one surname, the name itself first: one swap at a time from SWAPS
+    (both ways), then a trailing s or x added or dropped. Case and accents are folded; at most `limit`."""
+    base = re.sub(r'[^a-z]', '', nov.strip_accents(str(surname or '')).lower())
+    if not base:
+        return []
+    out = [base]
+    seen = {base}
+
+    def add(v):
+        if v and v not in seen and len(out) < limit:
+            seen.add(v)
+            out.append(v)
+
+    for a, b in SWAPS:
+        for x, y in ((a, b), (b, a)):
+            if not x:
+                continue
+            for m in re.finditer(re.escape(x), base):
+                add(base[:m.start()] + y + base[m.end():])
+    if base[-1] in 'sx' and len(base) > 3:
+        add(base[:-1])
+    elif len(base) > 2:
+        add(base + 's')
+    return out
+
+
 # ---------- gaps ----------
 
-def gaps(live, surnames, places=(), seen=()):
+person_names = nov._person_names  # skipcq: PYL-W0212 - the helper gwt_novelty shares with its sibling tools
+
+
+def _listed_name(p, want):
+    """The (given, surname) of the first name of `p` whose surname, or last surname word, is in `want`."""
+    for giv, sur in person_names(p):
+        if nov.name_key(sur.split()[-1] if sur else '') in want or nov.name_key(sur) in want:
+            return giv, sur
+    return None
+
+
+def _birth_place(p):
+    birth = p.get('birth')
+    return (birth.get('place') or '') if isinstance(birth, dict) else ''
+
+
+def gaps(live, surnames, places=(), seen=(), spell=False):
     """Closed queue: people with no parents in the tree whose surname is on the list. A place on the list also
-    has to match the person's birth place when the dump gives one. Ids in `seen` are left out."""
-    want = {nov.name_key(s) for s in surnames}
+    has to match the person's birth place when the dump gives one. Ids in `seen` are left out. With `spell`, every
+    spelling `variants` gives for a listed surname counts, and a task carries them as `search`."""
+    names = [v for s in surnames for v in variants(s)] if spell else surnames
+    want = {nov.name_key(s) for s in names}
     wplaces = {nov.name_key(p) for p in places}
     seen = set(seen)
     tasks = []
     for p in live.tree.people:
-        if live.tree.parents(p):
+        found = None if live.tree.parents(p) else _listed_name(p, want)
+        place = _birth_place(p)
+        if not found or (wplaces and place and nov.name_key(place) not in wplaces) or f"gap-{p['gramps_id']}" in seen:
             continue
-        for giv, sur in nov._person_names(p):
-            if nov.name_key(sur.split()[-1] if sur else '') in want or nov.name_key(sur) in want:
-                break
-        else:
-            continue
-        place = ((p.get('birth') or {}).get('place') or '') if isinstance(p.get('birth'), dict) else ''
-        if wplaces and place and nov.name_key(place) not in wplaces:
-            continue
-        tid = f"gap-{p['gramps_id']}"
-        if tid in seen:
-            continue
-        tasks.append({'id': tid, 'gramps_id': p['gramps_id'], 'name': f'{giv} {sur}'.strip(), 'need': 'parents',
-                      'surname': sur, 'place': place, 'private': bool(p.get('private'))})
+        giv, sur = found
+        task = {'id': f"gap-{p['gramps_id']}", 'gramps_id': p['gramps_id'], 'name': f'{giv} {sur}'.strip(),
+                'need': 'parents', 'surname': sur, 'place': place, 'private': bool(p.get('private'))}
+        if spell:
+            task['search'] = variants(sur.split()[-1] if sur else '')
+        tasks.append(task)
     return tasks
 
 
@@ -407,6 +455,9 @@ def main(argv=None):
     s.add_argument('--surnames', required=True, help='comma list; only these surnames are queued')
     s.add_argument('--places', default='', help='comma list; limits by birth place when the dump has one')
     s.add_argument('--seen', help='JSON Lines of tasks already done (their id)')
+    s.add_argument('--spellings', action='store_true', help='also match the spelling variants of each surname; tasks list them in `search`')
+    s = sub.add_parser('variants', help='surname -> the spellings worth searching')
+    s.add_argument('surnames', nargs='+')
     s = sub.add_parser('export', help='records + verdicts -> CSV')
     s.add_argument('--records', required=True)
     s.add_argument('--verdicts', required=True, help='the JSON `match` printed')
@@ -424,8 +475,11 @@ def main(argv=None):
     elif a.cmd == 'gaps':
         live = Live(a.dump)
         seen = [t.get('id') for t in _jsonl(a.seen)] if a.seen else []
-        for t in gaps(live, [x for x in a.surnames.split(',') if x.strip()], [x for x in a.places.split(',') if x.strip()], seen):
+        for t in gaps(live, [x for x in a.surnames.split(',') if x.strip()], [x for x in a.places.split(',') if x.strip()], seen, a.spellings):
             print(json.dumps(t, ensure_ascii=False))
+    elif a.cmd == 'variants':
+        for name in a.surnames:
+            print(json.dumps({'surname': name, 'search': variants(name)}, ensure_ascii=False))
     else:
         v = json.load(open(a.verdicts, encoding='utf-8'))
         w = csv.DictWriter(sys.stdout, COLUMNS, lineterminator='\n')
