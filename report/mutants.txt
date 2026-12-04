@@ -47,3 +47,15 @@ gwt_report.py | for k in LINK_CLASSES if k != 'confirmed') | for k in LINK_CLASS
 gwt_pedigree_reports.py | if not include_private: | if False: | the report says how many sourced deceased ancestors are excluded as private
 gwt_pedigree_reports.py | if priv: | if True: | no hint when nobody is excluded as private
 gwt_pedigree_reports.py | priv = _counted(T, slots_all, True) - _counted(T, slots, False) | priv = _counted(T, slots_all, True) | only ancestors uncountable without the flag are named as excluded
+gwt_estimated_years.py | min(marriages) - MARRIAGE_AGE if marriages | min(marriages) + MARRIAGE_AGE if marriages | a marriage year gives a birth 25 years earlier
+gwt_estimated_years.py | min(kids) - CHILDBIRTH_AGE if kids | min(kids) + CHILDBIRTH_AGE if kids | the earliest child gives a birth 25 years earlier
+gwt_estimated_years.py | round(statistics.median(sib)) if sib | round(statistics.mean(sib)) if sib | siblings give the median birth year, which one odd sibling does not pull
+gwt_estimated_years.py | round(statistics.mean(years)) + PARENT_AGE | round(statistics.mean(years)) - PARENT_AGE | a child is born after its parents
+gwt_estimated_years.py | if len(nums) == 1 and 0 < int(nums[0]) < 110: | if len(nums) >= 1 and 0 < int(nums[0]) < 110: | an age with two numbers in the act is ambiguous and ignored
+gwt_estimated_years.py | if len(nums) == 1 and 0 < int(nums[0]) < 110: | if len(nums) == 1 and int(nums[0]) < 110: | an age of zero is ignored
+gwt_estimated_years.py | max(every) if every | min(every) if every | the last event is the latest dated one, the person died after it
+gwt_estimated_years.py | max(kids) if kids | min(kids) if kids | children give the latest birth, the parent died after it
+gwt_estimated_years.py | if event.get('citation_list'): | if True: | a dated event without a citation is not an acta
+gwt_estimated_years.py | return bool(year and year <= 1900) | return bool(year and year <= 1950) | a birth after 1900 is possibly living and is left out
+gwt_estimated_years.py | if cls == 'none': | if True: | a person with a dated cited event keeps it and gets no estimate
+gwt_estimated_years.py | first[entry['rule']] += 1 | first[entry['rule']] += 2 | new colours count one per person

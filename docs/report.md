@@ -306,6 +306,16 @@ the row. Manifest readings are attestations, not authentication or proof of
 independent review. Contradictions stay visible and are not discoveries. No
 command writes, merges, publishes or authorizes any tree change.
 
+### Estimated years
+
+`gwt report estimated-years DUMP --root ID [--max-generation 12] [--include-private-deceased]`
+
+Offline and read-only: it reads a dump and prints JSON, and writes nothing to the tree. For each direct ancestor it says, for the birth and for the death, which of four classes the date is in: `acta` (a dated Birth or Death event with a citation), `no-citation` (dated, no citation), `estimated` (derived by a named rule, with the year) and `no-date` (nothing to derive from). A chart can paint the four classes in four tones, so a derived year is never shown as if an act gave it.
+
+Birth rules, first that applies wins: `baptism` (the baptism or christening year), `age-in-act` (the death or burial year minus the one whole-number age in an "Edad en acta" attribute; two numbers, zero or over 109 is ignored), `siblings` (the median birth or baptism year of the dated siblings), `marriage-25` (the earliest own marriage year minus 25), `child-25` (the earliest child birth or baptism year minus 25), `parents-30` (the mean of the parents' birth years plus 30), `event-25` (the earliest own dated event minus 25). Death rules: `burial` (the burial or cremation year), `last-event` (the latest own dated event or marriage year, died after), `children-born` (the latest child birth or baptism year, died after). Every rule is a guess: the year is a colour or a search hint, never a fact.
+
+Only deceased ancestors are listed: a person with a Death, Burial or Cremation event, or a birth year (dated or derived) up to 1900. Everyone else is in `excluded_possibly_living` by Gramps ID and gets no year. `gain` says, per rule, how many people it could colour alone (`alone`) and how many it colours first, in the order above, that no earlier rule did (`new_colours`), with the class counts; `by_generation` counts the estimated and the undatable people per generation. The `candidates` of each person list every rule that applies, so a reviewer can see when two rules disagree.
+
 ### Review correction v5
 
 Default ancestry traversal withholds private Family and ChildRef edges as well as
