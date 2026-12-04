@@ -778,8 +778,16 @@ def parse_results_line(line, found_by):
     if ev:
         row['event'] = ev.group(1)
         row['year'] = int(ev.group(2))
-        if ev.group(3).strip():
-            row['place'] = ev.group(3).strip()
+        place = ev.group(3).strip()
+        second = _RESULTS_EVENT_RE.search(place)
+        if second:
+            row['extra'] = {'event': second.group(1), 'year': int(second.group(2))}
+            if second.group(3).strip():
+                row['extra']['place'] = second.group(3).strip()
+            row['warnings'].append(f"a second event ({second.group(1)} {second.group(2)}) went to extra")
+            place = place[:second.start()].strip(' ,')
+        if place:
+            row['place'] = place
     person = text[:marker.start()]
     year_m = re.search(r'\s*\((\d{4})\)\s*$', person)
     if year_m:

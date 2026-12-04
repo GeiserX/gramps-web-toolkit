@@ -723,3 +723,19 @@ class Quarantine(unittest.TestCase):
         search = tasks[0]['search']
         self.assertIn('karrasco', search)
         self.assertNotIn('carrasco', search)
+
+
+class TwoEvents(unittest.TestCase):
+    L7 = 'VEGA SOLANA Martin Archives : Invented Parish Registers Birth 1825 Death 1878 Villa Oscura | https://en.geneanet.org/cercles/view/colinv0001/77'
+
+    def test_a_second_event_goes_to_extra_not_into_the_place(self):
+        r = g.parse_results_line(self.L7, 'vega')
+        self.assertEqual((r['event'], r['year']), ('Birth', 1825))
+        self.assertNotIn('place', r)
+        self.assertEqual(r['extra'], {'event': 'Death', 'year': 1878, 'place': 'Villa Oscura'})
+        self.assertTrue(any('second event' in w for w in r['warnings']))
+
+    def test_a_single_event_keeps_its_place(self):
+        r = g.parse_results_line(CompareResults.L2, 'solano')
+        self.assertEqual(r['place'], 'Diocese of V')
+        self.assertNotIn('extra', r)

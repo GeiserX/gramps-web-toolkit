@@ -52,3 +52,5 @@ gwt_geneanet.py | if vis['stale']: | if False: | a stale snapshot is also warned
 gwt_geneanet.py | if section and not _menu_known(line): | if False: | a menu-like line in a block that is not a known menu entry is warned
 gwt_geneanet.py | if section and not _menu_known(line): | if False: | a menu-like line in a block that is not a known menu entry is warned (in _menu_skip)
 gwt_geneanet.py | return low in _MENU_EXACT or any(low.startswith(s) for s in _MENU_STARTS) | return low in _MENU_EXACT | `Add a child` in a block is a known menu line and is skipped quietly
+gwt_geneanet.py | second = _RESULTS_EVENT_RE.search(place) | second = None | a second event on the line goes to extra, not into the place
+gwt_geneanet.py | place = place[:second.start()].strip(' ,') | place = place | the first event's place stops at the second event
