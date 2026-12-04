@@ -89,3 +89,7 @@ gwt_leads.py | if self.fathers is not None: | if True: | without --parent-hints 
 gwt_leads.py | (fathers.get(sn, []) if sn else []) | [x for v in fathers.values() for x in v] | only fathers with the person's own first surname are named
 gwt_leads.py | 'weak': not (by and fy), | 'weak': False, | a candidate without both birth years is marked weak, its age was never checked
 gwt_leads.py | f"{', age not checked' if c['weak'] else ''})" for c in found) | f"{''})" for c in found) | the text of a weak candidate says its age was not checked
+gwt_leads.py | if (r.get('where') or {}).get('online') is True: | if (r.get('where') or {}).get('online') is not False: | a gap whose year is unknown online gets no bonus, only a year that is online does
+gwt_leads.py | r['priority'] = min(100, r['priority'] + ONLINE_BONUS) | r['priority'] = r['priority'] + ONLINE_BONUS | the bonus never takes a priority above 100
+gwt_leads.py | ONLINE_BONUS = 3 | ONLINE_BONUS = 2 | the bonus is three points
+gwt_leads.py | if online_first: | if True: | without --online-first priorities are unchanged

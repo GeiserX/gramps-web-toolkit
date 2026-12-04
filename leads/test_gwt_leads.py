@@ -726,6 +726,31 @@ class LeadsTest(unittest.TestCase):
 
     URL = 'https://archives.example.org/search?commune={place}&year={year}'
 
+    def prios(self, **kw):
+        T = self.archives_tree()  # no root: every gap starts at priority 10
+        path = self.archives('France\tAD Exemple\t3E\t1793-1902\t' + self.URL)
+        rows = L.leads(T, None, ('branch-end', 'missing-vital'), 1925, archives=L.load_archives(path), **kw)[0]
+        return {(r['person'], r['gap']): r['priority'] for r in rows}
+
+    def test_online_first_adds_priority_only_to_gaps_whose_year_is_online(self):
+        base, boosted = self.prios(), self.prios(online_first=True)
+        self.assertEqual(boosted[('I2', 'branch-end')], 13)  # 1860 is online: 10 + 3
+        self.assertEqual(base[('I2', 'branch-end')], 10)
+        self.assertEqual({k: v for k, v in boosted.items() if k != ('I2', 'branch-end')},
+                         {k: v for k, v in base.items() if k != ('I2', 'branch-end')})  # 1930 and the rest are not
+
+    def test_online_first_never_goes_above_100_and_is_off_by_default(self):
+        T = self.archives_tree()
+        T['events']['eb1']['place'] = 'par'
+        T['events']['eb1']['citation_list'] = []
+        path = self.archives('France\tAD Exemple\t3E\t1793-1902\t' + self.URL)
+        boosted = {(r['person'], r['gap']): r['priority'] for r in L.leads(
+            T, 'I1', ('uncited',), 1925, archives=L.load_archives(path), online_first=True)[0]}
+        plain = {(r['person'], r['gap']): r['priority'] for r in L.leads(
+            T, 'I1', ('uncited',), 1925, archives=L.load_archives(path))[0]}
+        self.assertEqual(boosted[('I1', 'birth-uncited')], 100)  # 100 + 3 stays 100
+        self.assertEqual(plain[('I1', 'birth-uncited')], 100)
+
     def test_archives_match_a_country_on_the_whole_place_hierarchy_not_the_two_levels_of_bp(self):
         T = self.archives_tree()
         self.assertEqual(L.facts(T, T['people']['fa'])['bp'], 'Saint-Éxemple, Villexemple')  # France is not in bp

@@ -127,6 +127,10 @@ A branch end says only "no parents recorded". With `--parent-hints` the row also
 
 Output: `--format json` rows get `"candidates": [{"family", "father", "father_year", "weak"}]` (`father_year` is `null` when unknown), and `what` ends with `; could be a child of F12 (Pedro Test b.1855)`, so the TSV and queue notes carry it too. `weak` is `true` when the age filter could not run (the person or the father has no birth year); the text then says `age not checked`, e.g. `F12 (Pedro Test b.1855, age not checked)`. This is words only: a shared surname proves nothing, and nothing in the tree is changed or linked. Without the flag every format prints what it printed before.
 
+## Readable today first: `--online-first`
+
+With `--archives` (or `builtin:`), a gap whose record year the archive has online gets 3 more priority, never above 100, so what can be read today comes before what needs a trip or a letter. A gap with an unknown year, a year that is not online or no archive row gets nothing. Ancestors still rank by generation first: the bonus only reorders neighbours. Without the flag priorities are unchanged. Nothing is fetched.
+
 `--source`, `--per-gap` and `--skip-weak` only apply to `--format queue`; with another format they are an error.
 
 ## Archive hints

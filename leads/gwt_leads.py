@@ -6,7 +6,7 @@ touches the tree. Exit 2 on a file that is not a dump, never a silent empty list
 100 minus a point per generation (never below 40), everyone else 10.
 
   gwt-leads [--root I0001] [--kinds branch-end,missing-vital,uncited] [--links FILE] [--archives FILE]
-            [--parent-hints] [--limit N] [--format tsv|json|queue] DUMP
+            [--parent-hints] [--online-first] [--limit N] [--format tsv|json|queue] DUMP
 
 Gaps:
   branch-end     a person with no birth parents recorded: where a line stops
@@ -29,6 +29,7 @@ only.
 import argparse, collections, csv, datetime, gzip, json, os, re, string, sys, time, unicodedata, urllib.parse
 import http.client, urllib.error, urllib.request, urllib.robotparser
 
+ONLINE_BONUS = 3  # --online-first: priority added to a gap whose record year is online
 PARENT_HINTS = 3  # --parent-hints: families named on a branch end
 KINDS = ('branch-end', 'missing-vital', 'uncited', 'unsupported-link')
 DEFAULT_KINDS = ('branch-end', 'missing-vital', 'uncited')  # unsupported-link needs --links, so it is asked for
@@ -683,7 +684,7 @@ def gap_event(T, p, gap):
 
 
 def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, links=None, archives=None, catalogue=None,
-          parent_hints=False):
+          parent_hints=False, online_first=False):
     """(rows, held): one row per gap, highest priority first, and {gramps_id: why} for the people held back
     (none when hold is False). With archives (load_archives), a gap whose place matches a row gets 'where'."""
     living_after = default_living_after() if living_after is None else living_after
@@ -702,6 +703,10 @@ def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, l
     if 'unsupported-link' in kinds:
         collector.link_gaps(links)
     out = collector.rows
+    if online_first:
+        for r in out:
+            if (r.get('where') or {}).get('online') is True:
+                r['priority'] = min(100, r['priority'] + ONLINE_BONUS)
     out.sort(key=lambda r: (-r['priority'], id_order(r['person']), r['kind'], r['gap']))
     return out, collector.held
 
@@ -1103,6 +1108,9 @@ def build_parser():
     p.add_argument('--parent-hints', action='store_true',
                    help=f'branch-end rows also name up to {PARENT_HINTS} families whose father has the same first surname and a '
                         'fitting age (words only: a surname match proves nothing)')
+    p.add_argument('--online-first', action='store_true',
+                   help=f'with --archives, a gap whose record year is online gets {ONLINE_BONUS} more priority '
+                        '(never above 100): what can be read today comes before what needs a trip or a letter')
     p.add_argument('--held-out', metavar='PATH',
                    help='write the Gramps id and reason of every person held back to PATH, one per line; stderr then '
                         'names at most %d of them' % HELD_SHOWN)
@@ -1212,7 +1220,7 @@ def main(argv=None):
         archives = load_archives(args.archives) if args.archives and not builtin else None
         catalogue = load_catalogue(args.archives) if builtin else None
         rows, held = leads(load(args.dump), args.root, kinds, args.living_after, hold=not args.include_living,
-                           links=links, archives=archives, catalogue=catalogue, parent_hints=args.parent_hints)
+                           links=links, archives=archives, catalogue=catalogue, parent_hints=args.parent_hints, online_first=args.online_first)
     except BadInput as exc:
         print(f'gwt-leads: {exc}', file=sys.stderr)
         return 2
