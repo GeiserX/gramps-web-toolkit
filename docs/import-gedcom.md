@@ -90,6 +90,14 @@ gwt import-gedcom audit cousin.ged [--json]
 
 Writes nothing. Exits 0 whatever it finds, or 2 when the file cannot be read. It reports the version and the encoding (declared, as read, and every line read in another one), bare lines kept as text, records that look like the same person by the preflight's rules, dates that cannot be read, deaths before births, deaths past 110, children born when the mother was under 14 or over 52 or the father under 14 or over 85 (gwt-check's limits, so both tools give a family the same answer; 14 to 85 when the sex is not known), or after the parent died (nine months after, for a father), people linked to nobody, pointers to records that are not in the file, and records nothing points at.
 
+## Count
+
+```sh
+gwt import-gedcom count family.ged [--born-after 1922] [--this-year 2026] [--compare after.ged] [--json]
+```
+
+Writes nothing. Counts people (INDI) and families (FAM), families with both spouses and with children, people the privacy rule would mask (no death, born less than 110 years ago or never dated), people already written as "Living" or "Private", and people born after a year (default 1922, the year after which a site may hide a birth). With `--compare`, a second file is counted the same way and every count is shown side by side with its change; the exit code is 1 when a compared count of people or families differs, so a file can be checked before and after it travels — an import into a site that hides living people drops them on purpose, and the `masked` line says how many were expected to go. It is 2 when a file cannot be read.
+
 ## Split
 
 ```sh

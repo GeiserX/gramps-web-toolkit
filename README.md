@@ -52,7 +52,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-run`: takes one change list through backup, dry run, apply, verify and check in one command, ends a step that hangs, and goes on where it stopped when run again
 - `gwt-import-dna`: turns the DNA match lists a testing site lets you download into a gwt-apply change list for Gramps Web's DNA view
 - `gwt-lint`: checks a change list against the tree before it is applied, with rules that each prove they can still fail
-- `gwt-import-gedcom`: turns a GEDCOM file into a gwt-apply change list for review, holding anyone already in the tree; also audits a GEDCOM, splits one into separate trees, and exports a tree file as a GEDCOM with living people anonymized
+- `gwt-import-gedcom`: turns a GEDCOM file into a gwt-apply change list for review, holding anyone already in the tree; also audits a GEDCOM, counts one and compares two, splits one into separate trees, and exports a tree file as a GEDCOM with living people anonymized
 - `gwt-corpus`: one offline full-text index of every page, record and book already downloaded, so an agent searches its own copies before it goes back to a rate-limited site, and sweeps a book or gazette for the tree's names
 
 - `gwt-report`: names how two people are related (in English, Spanish and French) with their common ancestors and implex, and lists what is new in the tree since the family was last told, with links

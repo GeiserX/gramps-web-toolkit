@@ -21,6 +21,7 @@ import sys
 
 from gwt_apply import snapshot as snapshots
 
+from . import counts as counts_mod
 from . import audit as audit_mod
 from . import split as split_mod
 from . import export as export_mod
@@ -83,6 +84,37 @@ def _pairs(values: list[str], flag: str, check_value) -> dict[str, str]:
     return out
 
 
+def _prepare(a):
+    """Everything an import needs before a line is written: the batch checks, the decisions, the file and the
+    tree, then the built ops and report. The errors it raises are ValueError or OSError; run_import turns one
+    into a line and exit code 2."""
+    if not BATCH.match(a.batch):
+        raise ImportError_(f"--batch {a.batch!r}: use 1-40 of a-z, 0-9 and -, starting with a letter or digit")
+    outs = [p for p in (a.out, a.report, a.write_decisions) if p]
+    if len({os.path.abspath(p) for p in outs}) < len(outs):
+        raise ImportError_("--out, --report and --write-decisions must be different files")
+    for p in outs:
+        if os.path.exists(p) and not a.force:
+            raise ImportError_(f"{p} exists; pass --force to overwrite it")
+        if not os.path.isdir(os.path.dirname(os.path.abspath(p))):
+            raise ImportError_(f"{p}: the folder {os.path.dirname(os.path.abspath(p))} does not exist")
+    more_same, more_different = _decisions(a.decisions) if a.decisions else ([], [])
+    same = _pairs(a.same + more_same, "--same", GRAMPS_ID.match)
+    different = _pairs(a.different + more_different, "--different", lambda v: True)
+    both = set(same) & set(different)
+    if both:
+        raise ImportError_(f"{', '.join(sorted(both))}: --same or --different, not both")
+    ged = read(a.file)
+    snap = snapshots.load(a.tree)
+    only = None
+    if a.root:
+        blood, stubs, _ = split_mod.reach(ged, _xref(a.root))
+        only = blood | stubs
+    ruling = a.ruling or f"GEDCOM import of {os.path.basename(a.file)} (sha256 {ged.sha256[:12]})"
+    return build(ged, snap, batch=a.batch, ruling=ruling, same=same, different=different,
+                 allow_living=a.allow_living, only=only)
+
+
 def run_import(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="gwt-import-gedcom", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -106,32 +138,8 @@ def run_import(argv: list[str]) -> int:
     ap.add_argument("--force", action="store_true", help="overwrite --out and --report")
     a = ap.parse_args(argv)
     try:
-        if not BATCH.match(a.batch):
-            raise ImportError_(f"--batch {a.batch!r}: use 1-40 of a-z, 0-9 and -, starting with a letter or digit")
-        outs = [p for p in (a.out, a.report, a.write_decisions) if p]
-        if len({os.path.abspath(p) for p in outs}) < len(outs):
-            raise ImportError_("--out, --report and --write-decisions must be different files")
-        for p in outs:
-            if os.path.exists(p) and not a.force:
-                raise ImportError_(f"{p} exists; pass --force to overwrite it")
-            if not os.path.isdir(os.path.dirname(os.path.abspath(p))):
-                raise ImportError_(f"{p}: the folder {os.path.dirname(os.path.abspath(p))} does not exist")
-        more_same, more_different = _decisions(a.decisions) if a.decisions else ([], [])
-        same = _pairs(a.same + more_same, "--same", GRAMPS_ID.match)
-        different = _pairs(a.different + more_different, "--different", lambda v: True)
-        both = set(same) & set(different)
-        if both:
-            raise ImportError_(f"{', '.join(sorted(both))}: --same or --different, not both")
-        ged = read(a.file)
-        snap = snapshots.load(a.tree)
-        only = None
-        if a.root:
-            blood, stubs, _ = split_mod.reach(ged, _xref(a.root))
-            only = blood | stubs
-        ruling = a.ruling or f"GEDCOM import of {os.path.basename(a.file)} (sha256 {ged.sha256[:12]})"
-        ops, rep = build(ged, snap, batch=a.batch, ruling=ruling, same=same, different=different,
-                         allow_living=a.allow_living, only=only)
-    except (ImportError_, GedcomError, OSError, ValueError) as e:
+        ops, rep = _prepare(a)
+    except (OSError, ValueError) as e:  # ImportError_ and GedcomError are ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
     with open(a.out, "w", encoding="utf-8") as fh:
@@ -177,6 +185,29 @@ def run_audit(argv: list[str]) -> int:
     return 0
 
 
+def run_count(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(prog="gwt-import-gedcom count", description=counts_mod.__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("file")
+    ap.add_argument("--compare", help="a second GEDCOM file, counted the same way and shown beside the first")
+    ap.add_argument("--born-after", type=int, default=1922, help="count people born after this year (default 1922)")
+    ap.add_argument("--this-year", type=int, help="the year the privacy rule counts from (default: this year)")
+    ap.add_argument("--json", action="store_true", help="the counts as JSON")
+    a = ap.parse_args(argv)
+    try:
+        first = counts_mod.count(read(a.file), a.born_after, a.this_year)
+        second = counts_mod.count(read(a.compare), a.born_after, a.this_year) if a.compare else None
+    except (GedcomError, OSError) as e:
+        print(f"gwt-import-gedcom: {e}", file=sys.stderr)
+        return 2
+    if second is None:
+        print(json.dumps(first, indent=1) if a.json else counts_mod.summary(first, a.born_after))
+        return 0
+    rows = counts_mod.compare(first, second)
+    print(json.dumps({"before": first, "after": second}, indent=1) if a.json else counts_mod.summary_compare(rows, a.born_after))
+    return int(counts_mod.differs(rows))
+
+
 def run_split(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="gwt-import-gedcom split", description=split_mod.__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -189,7 +220,7 @@ def run_split(argv: list[str]) -> int:
         ged = read(a.file)
         roots = [_xref(r) for r in a.root]
         rows = split_mod.split(ged, roots, a.out_dir, force=a.force)
-    except (GedcomError, OSError, ValueError) as e:
+    except (OSError, ValueError) as e:  # GedcomError is a ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
     for r in rows:
@@ -221,7 +252,7 @@ def run_export(argv: list[str]) -> int:
             if not os.path.isdir(folder):
                 raise export_mod.ExportError(f"{p}: the folder {folder} does not exist")
         lines, rep = export_mod.build(export_mod.load(a.file), submitter=a.submitter)
-    except (export_mod.ExportError, OSError, ValueError) as e:
+    except (OSError, ValueError) as e:  # ExportError is a ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
     with open(a.out, "w", encoding="utf-8", newline="\n") as fh:
@@ -240,6 +271,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv and argv[0] == "audit":
         return run_audit(argv[1:])
+    if argv and argv[0] == "count":
+        return run_count(argv[1:])
     if argv and argv[0] == "split":
         return run_split(argv[1:])
     if argv and argv[0] == "export":

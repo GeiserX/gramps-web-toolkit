@@ -84,3 +84,8 @@ gwt_gedcom/export.py | p = places[h] | p = dict(places[h], private=False) | a pr
 gwt_gedcom/export.py | surs = surs.replace("/", " ") | surs = surs | a slash in a surname never ends the GEDCOM surname early
 gwt_gedcom/export.py | and len(gid) <= _XREF_MAX - 4 else | else | a well-formed Gramps ID too long for GEDCOM falls back to the short handle form
 gwt_gedcom/export.py | _esc(_BREAKS.sub(" ", str(text)).replace | _esc(str(text).replace | a lone CR in a name piece cannot start a new GEDCOM line
+gwt_gedcom/counts.py | out["masked"] += (not dead) and (not by or year - by < LIVING_YEARS) | out["masked"] += (not dead) | a person with no death born long ago is not masked
+gwt_gedcom/counts.py | out["born_after"] += bool(by and by > born_after) | out["born_after"] += bool(by and by >= born_after) | the birth year limit is exclusive
+gwt_gedcom/counts.py | out["families_with_both_spouses"] += len(parents) >= 2 | out["families_with_both_spouses"] += len(parents) >= 1 | a family with one spouse is not counted as having both
+gwt_gedcom/counts.py | return any(d for k, _, _, d in rows if k in ("people", "families")) | return any(d for k, _, _, d in rows) | only a difference in people or families fails the comparison
+gwt_gedcom/counts.py | out["placeholders"] += _name(rec) in PLACEHOLDERS | out["placeholders"] += True | a person written as Living or Private is a placeholder, a surname alone is not
