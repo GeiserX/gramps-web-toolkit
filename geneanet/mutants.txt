@@ -27,3 +27,8 @@ gwt_geneanet.py | if qual: | if False: | an approximate date says how it is appr
 gwt_geneanet.py | if not e['date']: | if False: | an event whose date was not read is warned
 gwt_geneanet.py | if any(_is_section_line(l) for l in lines): | if False: | a block heading before the first event is warned
 gwt_geneanet.py | ev = None if section == 'sources' else _event_at(lines, i) | ev = _event_at(lines, i) | a Sources line that starts with an event word is not an event
+gwt_geneanet.py | lines = [l for l in lines if not _is_section_line(l) and not _MENU_LINE.match(l)] | lines = [l for l in lines if not _is_section_line(l)] | a menu line such as Edit individual is never the name
+gwt_geneanet.py | if tail and _unknown(tail.group(1) or ''): | if False: | a marriage line ending with an unknown spouse keeps its place clean
+gwt_geneanet.py | if spouse and _unknown(spouse): | if False: | an unknown spouse is not a spouse
+gwt_geneanet.py | if more and re.match(r'with\b', lines[more[0]].strip(), re.I): | if False: | a `with <spouse>` line under a stacked event is the spouse, not the place
+gwt_geneanet.py | if spouse is not None: | if False: | a stacked event with a spouse line gives its spouse
