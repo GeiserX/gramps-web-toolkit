@@ -28,8 +28,25 @@ Libro A    alhaja    17    0    alhaja
 
 With `--json` the same rows are a JSON object keyed by book.
 
+## Spot a change of scribe (exploratory)
+
+```sh
+gwt-vocab scribes --rows acts.tsv --window 8 --min-dist 0.45
+```
+
+A new hand brings new habits: different spellings, different formulas. `scribes` slides a window of consecutive acts over each book and measures how much the habitual vocabulary before and after each boundary overlaps (distance 0 = same habits, 1 = no word in common; a boundary with no habits on either side is skipped, since there is no evidence). A boundary at `--min-dist` or more is flagged; suspicious boundaries come in runs around one real change, so only the peak of each run is reported. A word counts as a habit from two occurrences in the window, so a one-off name is not a shift. Images sort by number when they are numbers (`10` after `2`, not before).
+
+This is exploratory: a flag says "worth a look at these images", never that the scribe changed. The sheet needs an image column (`image`, `imagen`, `vue` or `vista`) besides the text; the book column is optional. A book with fewer than two windows of acts is skipped with a note.
+
+Output is tab-separated: book, first image of the new hand, distance, words the old hand used, words the new one uses (at most `--show` each, default 5).
+
+```
+book    change_at    distance    lost                          gained
+Libro A    0042       0.83        bautice, hija, padrinos       sepulte, cuerpo, difunta
+```
+
 ## Exit codes
 
-- 0: vocabulary found
-- 1: nothing distinctive at these thresholds
-- 2: the sheet is missing or lacks the two columns
+- 0: vocabulary found / a boundary flagged
+- 1: nothing distinctive at these thresholds / no boundary flagged
+- 2: the sheet is missing or lacks the columns
