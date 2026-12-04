@@ -1,0 +1,12 @@
+gwt_warn.py | if age < 0: | if age <= 0: | a birth in the parent's own birth year is possible, not an error
+gwt_warn.py | elif age < low: | elif age <= low: | the youngest age is allowed
+gwt_warn.py | elif age > high: | elif age >= high: | the oldest age is allowed
+gwt_warn.py | if len(key.split()) >= 2 and person['birth']: | if person['birth']: | a one-word name is never compared
+gwt_warn.py | if len(key.split()) >= 2 and person['birth']: | if len(key.split()) >= 2: | a person with no birth year is never compared
+gwt_warn.py | if abs(people[a]['birth'] - people[b]['birth']) <= years and not related_directly(parents, a, b): | if abs(people[a]['birth'] - people[b]['birth']) < years and not related_directly(parents, a, b): | the years limit is inclusive
+gwt_warn.py | if abs(people[a]['birth'] - people[b]['birth']) <= years and not related_directly(parents, a, b): | if abs(people[a]['birth'] - people[b]['birth']) <= years: | a parent and child with one name are not duplicates
+gwt_warn.py | return a in parents.get(b, ()) or b in parents.get(a, ()) | return a in parents.get(b, ()) | a parent is a parent from either side
+gwt_warn.py | if state.get(gid) == 'open': | if False: | a person met again inside their own line is a cycle
+gwt_warn.py | if not parent or parent not in people or not born or not people[parent]['birth']: | if not parent or parent not in people or not born: | a parent with no birth year is never judged
+gwt_warn.py | return 1 if errors else 0 | return 0 | errors make the exit code 1
+gwt_warn.py | plain = ''.join(ch for ch in plain if not unicodedata.combining(ch)).lower() | plain = plain.lower() | accents do not make a different name

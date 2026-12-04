@@ -102,6 +102,7 @@ nav = [
       { "FamilySearch viewer notes" = "familysearch-viewer.md" },
       { "Archive requests" = "archive-requests.md" },
       { "gwt-sosa" = "sosa.md" },
+      { "gwt-warn" = "warn.md" },
       { "gwt-couple" = "couple.md" },
       { "gwt-collapse" = "collapse.md" },
       { "gwt-cross" = "cross.md" },
