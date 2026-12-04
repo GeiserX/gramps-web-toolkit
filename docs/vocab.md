@@ -6,9 +6,9 @@ Standard library only. Run it as `novelty/gwt-vocab` or `python3 novelty/gwt_voc
 
 ## The sheet
 
-Tab-separated, UTF-8, with a header. One column names the book (`book`, `libro`, `parroquia`, `parish` or `registro`) and one holds the act text (`text`, `texto`, `acta`, `transcription` or `transcripcion`). Any other columns are ignored. A sheet without both columns is refused, exit code 2.
+Tab-separated, UTF-8, with a header; a sheet saved from Excel (with a BOM) reads the same. One column names the book (`book`, `libro`, `parroquia`, `parish` or `registro`) and one holds the act text (`text`, `texto`, `acta`, `transcription` or `transcripcion`). Any other columns are ignored. A sheet without both columns is refused, exit code 2.
 
-The acts sheet `gwt-books` keeps for a parish is ready to read.
+The transcriptions sheet an agent keeps for a parish is ready to read. The per-view index `gwt-books --acts` builds is not: its acts column is a short description of what an image holds, not the act's text.
 
 ## List each book's vocabulary
 

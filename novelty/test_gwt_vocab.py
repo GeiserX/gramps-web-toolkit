@@ -61,6 +61,13 @@ class Vocab(unittest.TestCase):
         words = [l.split('\t')[1] for l in out.splitlines()]
         self.assertEqual(words, ['frecuente', 'raro'])
 
+    def test_a_bom_on_a_saved_sheet_is_not_part_of_the_first_column(self):
+        raw = open(self.rows, 'rb').read()
+        open(self.rows, 'wb').write(b'\xef\xbb\xbf' + raw)
+        code, out, _ = run(['--rows', self.rows])
+        self.assertEqual(code, 0)
+        self.assertIn('Libro A\talhaja', out)
+
     def test_a_file_without_both_columns_is_refused(self):
         bad = os.path.join(self.d, 'bad.tsv')
         open(bad, 'w').write('foo\tbar\n1\t2\n')

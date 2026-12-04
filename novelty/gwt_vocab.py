@@ -61,7 +61,7 @@ def tokens(text):
 def read_rows(path):
     """(book, text) pairs of the rows file. Raises ValueError on a bad file."""
     try:
-        with open(path, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+        with open(path, encoding='utf-8-sig') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
             rows = list(csv.reader(f, delimiter='\t'))
     except OSError as e:
         raise ValueError(str(e))
