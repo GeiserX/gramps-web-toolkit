@@ -46,3 +46,6 @@ gwt_geneanet.py | if not any(_quarantined(live.quarantine, surname, s) for s in 
 gwt_geneanet.py | if not ok: | if ok: | every child quarantined lowers the verdict, one unquarantined keeps it possible
 gwt_geneanet.py | return [v for v in variants(surname) if not _quarantined(live.quarantine, surname, v)] | return [v for v in variants(surname) if _quarantined(live.quarantine, surname, v)] | a quarantined spelling is not a search task
 gwt_geneanet.py | line = line.split('#', 1)[0] | line = line | a comment in the quarantine file is not a group
+gwt_geneanet.py | out = {'snapshot_age_hours': hours, 'snapshot_age_from': live.taken_from, 'stale': hours > max_hours} | out = {'snapshot_age_hours': hours, 'snapshot_age_from': live.taken_from, 'stale': hours >= max_hours} | a snapshot exactly at the limit is not stale
+gwt_geneanet.py | if isinstance(started, (int, float)) and started > 0: | if False: | a snapshot with a read time is aged from it, not from the file date
+gwt_geneanet.py | if vis['stale']: | if False: | a stale snapshot is also warned on stderr

@@ -1,4 +1,4 @@
-import json, os, unittest, tempfile, io, contextlib
+import json, os, time, unittest, tempfile, io, contextlib
 import gwt_geneanet as g
 
 FX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
@@ -21,6 +21,50 @@ FAMS = [{'gramps_id': 'F1', 'handle': 'f1', 'father_handle': 'h2', 'mother_handl
 def dump(path, cits=()):
     json.dump({'tree': 't', 'objects': {'people': PEOPLE, 'families': FAMS, 'citations': list(cits)}}, open(path, 'w'))
     return g.Live(path)
+
+
+class SnapshotAge(unittest.TestCase):
+    @staticmethod
+    def _live(started=None, age_s=None):
+        path = os.path.join(tempfile.mkdtemp(), 'd.json')
+        body = {'tree': 't', 'objects': {'people': PEOPLE, 'families': FAMS, 'citations': []}}
+        if started is not None:
+            body['read_started'] = started
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(body, f)
+        if age_s is not None:
+            os.utime(path, (time.time() - age_s, time.time() - age_s))
+        return g.Live(path)
+
+    def test_a_snapshot_with_a_read_time_is_aged_from_it(self):
+        out = g.snapshot_age(self._live(started=1000.0), 24, now=1000.0 + 5 * 3600)
+        self.assertEqual((out['snapshot_age_hours'], out['snapshot_age_from'], out['stale']), (5.0, 'read_started', False))
+        self.assertNotIn('snapshot_warning', out)
+
+    def test_an_old_snapshot_is_stale_and_says_how_old(self):
+        out = g.snapshot_age(self._live(started=1000.0), 24, now=1000.0 + 72 * 3600)
+        self.assertTrue(out['stale'])
+        self.assertIn('72.0 hours old', out['snapshot_warning'])
+
+    def test_the_limit_is_exclusive_at_the_hour(self):
+        self.assertFalse(g.snapshot_age(self._live(started=1000.0), 24, now=1000.0 + 24 * 3600)['stale'])
+
+    def test_a_dump_without_a_read_time_is_aged_from_the_file_date(self):
+        out = g.snapshot_age(self._live(age_s=48 * 3600), 24)
+        self.assertEqual((out['snapshot_age_from'], out['stale']), ('file date', True))
+        self.assertAlmostEqual(out['snapshot_age_hours'], 48.0, delta=0.2)
+
+    def test_match_prints_the_age_and_warns_on_stderr_when_stale(self):
+        live = self._live(age_s=100 * 3600)
+        records = os.path.join(tempfile.mkdtemp(), 'r.jsonl')
+        with open(records, 'w', encoding='utf-8') as f:
+            f.write('')
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = g.main(['match', '--dump', live.path, '--records', records, '--max-age-hours', '24'])
+        self.assertEqual(code, 0)
+        self.assertTrue(json.loads(out.getvalue())['visibility']['stale'])
+        self.assertIn('hours old', err.getvalue())
 
 
 class Parse(unittest.TestCase):

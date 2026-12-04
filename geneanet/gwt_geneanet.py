@@ -17,7 +17,7 @@ A page whose index is masked (the "obfuscated" flag, or values that are only sta
 yields no fields. A page type it has no field map for is kept as `extra` with structured=false, never guessed.
 Marriage records (type M) are read in English and French; births, baptisms, deaths and burials (types N, B, D, S) in French labels, as the pages sampled show them.
 """
-import argparse, csv, html, json, os, re, sys
+import argparse, csv, html, json, os, re, sys, time
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -208,11 +208,22 @@ def parse_record(text, url=''):
 _CITED = re.compile(r'cercles/view/([a-z0-9]+)/(\d+)')
 
 
+def _snapshot_time(d, path):
+    """(epoch seconds the tree was read, where that comes from): the `read_started` a gwt-apply snapshot carries,
+    else the file's own date."""
+    started = d.get('read_started') if isinstance(d, dict) else None
+    if isinstance(started, (int, float)) and started > 0:
+        return float(started), 'read_started'
+    return os.path.getmtime(path), 'file date'
+
+
 class Live:
     """The live tree plus the Geneanet record ids its citations, notes and events already name."""
 
     def __init__(self, dump_path, quarantine=None):
         d = nov.load(dump_path)
+        self.path = dump_path
+        self.taken_at, self.taken_from = _snapshot_time(d, dump_path)
         objs = d.get('objects') if isinstance(d, dict) else None
         if not isinstance(objs, dict) or not (objs.get('people') or objs.get('Person')):
             raise SystemExit(f'{dump_path}: not a gwt-check dump (no objects.people); refusing to say "new" from nothing')
@@ -835,15 +846,27 @@ def _print_tree_list(list_path):
         if url:
             rec['url'] = url
         print(json.dumps(rec, ensure_ascii=False))
+def snapshot_age(live, max_hours, now=None):
+    """How old the Gramps snapshot is: {hours, from, stale, warning}. `new` against an old snapshot may only mean
+    the tree changed since."""
+    hours = round(((now or time.time()) - live.taken_at) / 3600, 1)
+    out = {'snapshot_age_hours': hours, 'snapshot_age_from': live.taken_from, 'stale': hours > max_hours}
+    if out['stale']:
+        out['snapshot_warning'] = (f'the tree snapshot is {hours} hours old (by {live.taken_from}), more than the {max_hours} '
+                                   'allowed: read the tree again before trusting "new"')
+    return out
 
 
 def _print_match(a):
     live = Live(a.dump, a.quarantine)
     res = [judge_record(live, r) for r in _jsonl(a.records)]
-    json.dump({'visibility': {'people_seen': len(live.tree.people), 'private_flagged_seen': live.tree.private,
-                              'warning': 'a dump holds only what the downloading account can see; "new" is not proof the writer tree lacks it'},
-               'results': res}, sys.stdout, ensure_ascii=False, indent=1)
+    vis = {'people_seen': len(live.tree.people), 'private_flagged_seen': live.tree.private,
+           'warning': 'a dump holds only what the downloading account can see; "new" is not proof the writer tree lacks it'}
+    vis.update(snapshot_age(live, a.max_age_hours))
+    json.dump({'visibility': vis, 'results': res}, sys.stdout, ensure_ascii=False, indent=1)
     print()
+    if vis['stale']:
+        print(f"gwt-geneanet: {vis['snapshot_warning']}", file=sys.stderr)
 
 
 def _print_gaps(a):
@@ -874,6 +897,7 @@ def _main(argv):
     s.add_argument('--dump', required=True)
     s.add_argument('--records', required=True, help='JSON Lines from parse')
     s.add_argument('--quarantine', help='surname groups kept apart: one group per line, comma or space separated; a near spelling in the same group lowers the verdict to different_surname')
+    s.add_argument('--max-age-hours', type=float, default=24.0, help='warn when the tree snapshot is older than this (default 24)')
     s = sub.add_parser('gaps', help='tree dump -> closed queue')
     s.add_argument('--dump', required=True)
     s.add_argument('--surnames', required=True, help='comma list; only these surnames are queued')
