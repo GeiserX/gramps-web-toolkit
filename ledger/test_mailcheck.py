@@ -238,13 +238,19 @@ class MailCheckTest(unittest.TestCase):
         code, out, _ = self.render(text, 'persona=Ana  Zorvalo', 'archivo=Parroquia {x}')
         self.assertEqual((code, out), (0, 'Asunto: Partida de Ana Zorvalo\n\nHola Parroquia {x}, busco a Ana  Zorvalo.\n'))
 
+    def test_render_fills_an_uppercase_field_and_keeps_it_apart_from_the_lowercase_one(self):
+        text = 'Asunto: A {Persona}\n\nHola {persona} y {Persona_2}\n'
+        code, out, _ = self.render(text, 'Persona=Ana', 'persona=Luis', 'Persona_2=Eva')
+        self.assertEqual((code, out), (0, 'Asunto: A Ana\n\nHola Luis y Eva\n'))
+        self.assertEqual(self.render(text, 'Persona=Ana', 'persona=Luis')[1:], ('', 'gwt-mailcheck: not filled: Persona_2\n'))
+
     def test_render_refuses_a_missing_an_unknown_or_an_empty_field_and_prints_nothing(self):
         text = 'Asunto: A {a}\n\nCuerpo {b}\n'
         self.assertEqual(self.render(text, 'a=1'), (2, '', 'gwt-mailcheck: not filled: b\n'))
         self.assertEqual(self.render(text, 'a=1', 'b=2', 'c=3')[1:], ('', 'gwt-mailcheck: the template has no place for: c\n'))
         self.assertEqual(self.render(text, 'a=1', 'b= ')[1:], ('', 'gwt-mailcheck: empty value for: b\n'))
         self.assertEqual(self.render(text, 'a')[0], 2)
-        self.assertIn('is not name=value', self.render(text, 'a=1', 'b=2', 'C=3')[2])
+        self.assertIn('is not name=value', self.render(text, 'a=1', 'b=2', '1c=3')[2])
         self.assertIn('is not name=value', self.render(text, 'a=1', 'b=2', 'sin igual')[2])
 
     def test_render_lists_the_fields_and_refuses_a_template_without_a_subject_line(self):

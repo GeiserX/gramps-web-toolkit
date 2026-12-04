@@ -229,7 +229,7 @@ def run_replies(args):
     return 0
 
 
-PLACEHOLDER = re.compile(r'\{([a-z_][a-z0-9_]*)\}')
+PLACEHOLDER = re.compile(r'\{([A-Za-z_][A-Za-z0-9_]*)\}')
 
 
 def read_template(path):
@@ -251,7 +251,7 @@ def parse_sets(pairs):
     for pair in pairs:
         name, sep, value = pair.partition('=')
         if not sep or not PLACEHOLDER.fullmatch('{' + name + '}'):
-            raise ValueError(f'--set {pair!r} is not name=value with a lowercase name')
+            raise ValueError(f'--set {pair!r} is not name=value with a name of letters, digits and _')
         values[name] = value.strip()
     return values
 

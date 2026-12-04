@@ -39,3 +39,4 @@ gwt_mailcheck.py | if any(not values[n] for n in names): | if False: | an empty 
 gwt_mailcheck.py | return cell(fill(subject, values)), fill(body, values) | return fill(subject, values), fill(body, values) | the subject stays on one line
 gwt_mailcheck.py | if not head.startswith('Asunto:') or not body.strip(): | if False: | a template needs a subject line and a body
 gwt_mailcheck.py | if not sep or not PLACEHOLDER.fullmatch('{' + name + '}'): | if not sep: | a field name must be a lowercase name
+gwt_mailcheck.py | PLACEHOLDER = re.compile(r'\{([A-Za-z_][A-Za-z0-9_]*)\}') | PLACEHOLDER = re.compile(r'\{([a-z_][a-z0-9_]*)\}') | a field written with a capital is a field, never left in the letter
