@@ -38,3 +38,8 @@ gwt_vocab.py | if 'book' not in cols or 'text' not in cols: | if False: | a file
 gwt_vocab.py | and w not in STOP: | : | glue words are not a scribe's vocabulary
 gwt_vocab.py | if n >= min_count and n >= ratio * elsewhere: | if False: | words below the minimum are not vocabulary
 gwt_vocab.py | hits.sort(key=lambda h: (-h[1], h[0])) | hits.sort(key=lambda h: (h[1], h[0])) | most frequent words first
+gwt_doubts.py | if 'image' not in cols or 'text' not in cols: | if False: | a sheet with no image or text column has no doubts to list
+gwt_doubts.py | if doubtful: | if False: | only a marked word is listed as a doubt
+gwt_doubts.py | lo, hi = max(0, i - context), i + context + 1 | lo, hi = i - context, i + context | the context stops at the act's first word, never wraps to its end
+gwt_doubts.py | if not marks: | if False: | a view with no doubt gets no sheet
+gwt_doubts.py | return re.sub(r'[^\w.-]+', '_', image) or 'sin_vista' | return re.sub(r'\w', '_', image) or 'sin_vista' | an image name becomes a safe file name, not underscores

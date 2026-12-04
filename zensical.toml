@@ -36,6 +36,7 @@ nav = [
       { gwt-clues = "clues.md" },
       { gwt-noise = "noise.md" },
       { gwt-vocab = "vocab.md" },
+      { gwt-doubts = "doubts.md" },
       { gwt-sponsors = "sponsors.md" },
       { "Archives catalogue" = "archives.md" },
       { gwt-report = "report.md" },

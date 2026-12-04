@@ -31,6 +31,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-coverage`: a shared log of the book images already read
 - `gwt-noise`: sorts surname hits into noise and worth a deep re-read from a rules file, and flags names that must stay apart
 - `gwt-vocab`: lists each book's distinctive words from a sheet of acts, so an agent searches with the scribe's own vocabulary
+- `gwt-doubts`: one reading sheet per image with only its doubtful words, so a review opens each image once
 - `gwt-clues`: a running register of clues about a person or couple across books, with an alert at a threshold
 - `gwt-sponsors`: finds godparent pairs who sponsor act after act and groups the children of one couple, with the year gaps, across a book of transcription rows
 - `gwt-queue`: a durable "what to search next" queue that hands prioritized tasks to lanes, reopens the claims of dead lanes and backs off the tasks that keep failing
