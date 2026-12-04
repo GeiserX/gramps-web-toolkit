@@ -976,7 +976,7 @@ class ParentHintsTest(unittest.TestCase):
     def test_names_fitting_fathers_with_the_same_surname_nearest_age_30_first(self):
         r = hint_rows()[0]
         self.assertEqual([c['family'] for c in r['candidates']], ['F5', 'F1'])
-        self.assertEqual(r['candidates'][1], {'family': 'F1', 'father': 'Pedro Test', 'father_year': 1840})
+        self.assertEqual(r['candidates'][1], {'family': 'F1', 'father': 'Pedro Test', 'father_year': 1840, 'weak': False})
         self.assertTrue(r['what'].startswith('no parents recorded; could be a child of F5 (Raul Test b.1850), F1 (Pedro Test b.1840)'))
 
     def test_drops_a_father_too_young_another_surname_and_a_family_that_lists_her(self):
@@ -1007,6 +1007,18 @@ class ParentHintsTest(unittest.TestCase):
         out = subprocess.run([sys.executable, CLI, '--kinds', 'branch-end', '--living-after', '1925', '--parent-hints', path],
                              capture_output=True, text=True, check=False).stdout
         self.assertIn('could be a child of F5 (Raul Test b.1850), F1 (Pedro Test b.1840)', out)
+
+
+    def test_a_candidate_without_both_years_is_weak_and_says_the_age_was_not_checked(self):
+        T = hint_tree()
+        T['people']['a']['parent_family_list'] = []
+        T['events']['ea'] = event('ea', 'Birth', None)
+        T['events']['da'] = event('da', 'Death', 1920)
+        T['people']['a']['event_ref_list'].append({'ref': 'da', 'role': 'Primary'})
+        r = [x for x in L.leads(T, None, ('branch-end',), 1925, parent_hints=True)[0] if x['person'] == 'I1'][0]
+        self.assertTrue(all(c['weak'] for c in r['candidates']))
+        self.assertIn('F1 (Pedro Test b.1840, age not checked)', r['what'])
+        self.assertTrue(all(not c['weak'] for c in hint_rows()[0]['candidates']))
 
 
 if __name__ == '__main__':

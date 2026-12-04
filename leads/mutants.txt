@@ -87,3 +87,5 @@ gwt_leads.py | out.sort(key=lambda c: (c['gap'], id_order(c['family']))) | out.s
 gwt_leads.py | if father['handle'] == p['handle'] or any(c.get('ref') == p['handle'] for c in f.get('child_ref_list', [])): | if father['handle'] == p['handle']: | a family that already lists the person as a child is not offered as new
 gwt_leads.py | if self.fathers is not None: | if True: | without --parent-hints a branch-end row is unchanged
 gwt_leads.py | (fathers.get(sn, []) if sn else []) | [x for v in fathers.values() for x in v] | only fathers with the person's own first surname are named
+gwt_leads.py | 'weak': not (by and fy), | 'weak': False, | a candidate without both birth years is marked weak, its age was never checked
+gwt_leads.py | f"{', age not checked' if c['weak'] else ''})" for c in found) | f"{''})" for c in found) | the text of a weak candidate says its age was not checked

@@ -736,7 +736,7 @@ def candidate_of(T, p, by, f, father, hold_reason):
     if by and fy and not 15 <= by - fy <= 65:
         return None
     return {'family': f.get('gramps_id', f['handle']), 'father': label(father), 'father_year': fy,
-            'gap': abs(by - fy - 30) if by and fy else 999}
+            'weak': not (by and fy), 'gap': abs(by - fy - 30) if by and fy else 999}
 
 
 def parent_candidates(T, p, by, fathers, hold_reason, limit=PARENT_HINTS):
@@ -839,7 +839,8 @@ class GapCollector:
             row = self.rows[-1]
             row['candidates'] = found
             row['what'] += '; could be a child of ' + ', '.join(
-                f"{c['family']} ({c['father']}{' b.' + str(c['father_year']) if c['father_year'] else ''})" for c in found)
+                f"{c['family']} ({c['father']}{' b.' + str(c['father_year']) if c['father_year'] else ''}"
+                f"{', age not checked' if c['weak'] else ''})" for c in found)
 
     def vital_gaps(self, p, b, d, by):
         """Missing birth, death, date and place gaps of p (birth b, death d, dated birth or baptism by)."""
