@@ -29,7 +29,7 @@ palabra    leida_como    fecha           contexto
 alh_ja     alh_ja        12 mars 1793    bautice a Maria alh_ja tevar hija de luis y
 ```
 
-`--context` is the number of words kept on each side of a doubt (default 5), cut at the act's edges. The reading (`leida_como`) keeps the `_`, because `T_var` is not `Tevar`: the unreadable letter is part of what the reviewer checks. An image name becomes a safe file name (`vue 12/34` becomes `vue_12_34.txt`).
+`--context` is the number of words kept on each side of a doubt (default 5), cut at the act's edges. The reading (`leida_como`) keeps the `_`, because `T_var` is not `Tevar`: the unreadable letter is part of what the reviewer checks. An image name becomes a safe file name (`vue 12/34` becomes `vue_12_34.txt`). Two views whose names clean to the same file name (`vue 1/2` and `vue_1_2`) both keep their sheet: the later one gets a `-2` (`-3`, ...) suffix.
 
 Stdout is the index of what was written, tab-separated: image, acts, doubts, file.
 

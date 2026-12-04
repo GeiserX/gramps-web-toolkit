@@ -9,7 +9,7 @@ image once and checks only what is marked. The crop of each doubt is the reviewe
 its own viewer; this tool never touches an image.
 
 Standard library only. Run it as `novelty/gwt-doubts` or `python3 novelty/gwt_doubts.py`.
-It reads only the sheet it is given.
+It reads only the sheet it is given. Two views whose names clean to the same file name both keep their sheet, the later one with a -2 (-3, ...) suffix.
 
     gwt-doubts --rows acts.tsv --outdir review/ [--context 5]
 
@@ -77,9 +77,18 @@ def read_rows(path, cols):
     return images
 
 
-def safe_name(image):
-    """An image name that is a safe file name."""
-    return re.sub(r'[^\w.-]+', '_', image) or 'sin_vista'
+def safe_name(image, used):
+    """An image name as a safe file name, not one already used in this run: two views whose names
+    clean to the same file name ("vue 1/2" and "vue_1_2") both keep their sheet, the later one
+    with a -2 (-3, ...) suffix."""
+    name = re.sub(r'[^\w.-]+', '_', image) or 'sin_vista'
+    free = name
+    n = 2
+    while free in used:
+        free = f'{name}-{n}'
+        n += 1
+    used.add(free)
+    return free
 
 
 def write_sheet(path, image, entry, marks):
@@ -120,6 +129,7 @@ def main(argv=None):
     outdir.mkdir(parents=True, exist_ok=True)
     print('image\tacts\tdoubts\tfile')
     found, sheets = 0, 0
+    used = set()
     for image in sorted(images):
         entry = images[image]
         marks = []
@@ -127,7 +137,7 @@ def main(argv=None):
             marks.extend((w, clean, ctx, date) for w, clean, ctx in doubts_in(text, args.context))
         if not marks:
             continue
-        name = safe_name(image) + '.txt'
+        name = safe_name(image, used) + '.txt'
         write_sheet(outdir / name, image, entry, marks)
         print(f'{image}\t{len(entry["acts"])}\t{len(marks)}\t{name}')
         found += len(marks)

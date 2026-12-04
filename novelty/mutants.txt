@@ -42,4 +42,5 @@ gwt_doubts.py | if 'image' not in cols or 'text' not in cols: | if False: | a sh
 gwt_doubts.py | if doubtful: | if False: | only a marked word is listed as a doubt
 gwt_doubts.py | lo, hi = max(0, i - context), i + context + 1 | lo, hi = i - context, i + context | the context stops at the act's first word, never wraps to its end
 gwt_doubts.py | if not marks: | if False: | a view with no doubt gets no sheet
-gwt_doubts.py | return re.sub(r'[^\w.-]+', '_', image) or 'sin_vista' | return re.sub(r'\w', '_', image) or 'sin_vista' | an image name becomes a safe file name, not underscores
+gwt_doubts.py | name = re.sub(r'[^\w.-]+', '_', image) or 'sin_vista' | name = re.sub(r'\w', '_', image) or 'sin_vista' | an image name becomes a safe file name, not underscores
+gwt_doubts.py | while free in used: | while False: | two views whose names clean to the same file name both keep their sheet

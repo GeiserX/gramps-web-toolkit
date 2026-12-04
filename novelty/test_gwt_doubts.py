@@ -74,6 +74,22 @@ class Doubts(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('0042.txt', out)
 
+    def test_two_views_that_clean_to_the_same_file_name_both_keep_their_sheet(self):
+        with open(self.rows, 'w', encoding='utf-8') as f:
+            f.write('vista\ttexto\n')
+            f.write('vue 1/2\talh_ja\n')
+            f.write('vue_1_2\tGarci?\n')
+            f.write('vue  1/2\tT_var\n')  # two spaces and a slash clean to the same name
+        code, out, _ = run(['--rows', self.rows, '--outdir', self.outdir])
+        self.assertEqual(code, 0)
+        files = sorted(os.listdir(self.outdir))
+        self.assertEqual(files, ['vue_1_2-2.txt', 'vue_1_2-3.txt', 'vue_1_2.txt'])
+        sheets = {f: open(os.path.join(self.outdir, f), encoding='utf-8').read() for f in files}
+        self.assertTrue(any('alh_ja' in s for s in sheets.values()))
+        self.assertTrue(any('Garci?' in s for s in sheets.values()))
+        self.assertTrue(any('T_var' in s for s in sheets.values()))
+        self.assertEqual(len([l for l in out.splitlines() if l.endswith('.txt')]), 3)
+
     def test_a_file_without_both_columns_is_refused(self):
         bad = os.path.join(self.dir, 'bad.tsv')
         open(bad, 'w').write('foo\tbar\n1\t2\n')
