@@ -108,6 +108,8 @@ CHECKS = {
     "marriage-age": "bride under 12 or groom under 14 at the marriage",
     "sibling-spacing": "two children of one mother born less than 240 days apart, not twins",
     "lifespan": "a life of more than 105 years",
+    "death-age-mismatch": "the age a death event states in its description, an age attribute or a note does not "
+                          "fit the birth and death dates; old acts often state ages loosely, review only",
     "media-non-viewable": "media Gramps Web shows only as an icon: text, JSON, HTML, mail or an archive",
     "media-file-missing": "media object whose file the server does not have",
     "media-tiny": "image whose longer side is under 200 px (with --download)",
@@ -116,7 +118,7 @@ CHECKS = {
 }
 
 # Checks reported without failing: a finding of these is never new, so it never sets the exit code.
-INFO_CHECKS = {"same-act-person", "event-type-description", "same-person-event", "same-person-citation", "homonym-birth-gap", "unconnected", "parent-age", "marriage-age", "sibling-spacing", "lifespan", "dup-citation",
+INFO_CHECKS = {"same-act-person", "event-type-description", "same-person-event", "same-person-citation", "homonym-birth-gap", "unconnected", "parent-age", "marriage-age", "sibling-spacing", "lifespan", "death-age-mismatch", "dup-citation",
                "dup-source-ark", "date-false-precision", "place-vs-description", "note-marker-no-tag", "media-uniform", "media-dup-page"}
 
 # words in a note that a tag of the same stem is meant to mark; matched without accents, whole word
@@ -1211,6 +1213,7 @@ def dated_checks(T: dict, out: Findings, info: dict) -> None:
     _parent_child_checks(T, out, vit)
     _marriage_checks(T, out, vit)
     _spacing_checks(T, out, vit)
+    _death_age_checks(T, out, vit)
     _ancestor_checks(T, out)
     info["dates not read"] = unread
 
@@ -1308,6 +1311,64 @@ def _lifespan(out: Findings, pid: str, v: dict) -> None:
         if least > MAX_LIFESPAN:
             out.add("lifespan", pid, f"at least {least:.0f} years: {_ev('from', start)} to {_ev('to', end)} "
                                      f"({_firm(start[1], end[1])})")
+
+
+# A stated age is read only beside a year/month/day word or in an attribute that names the age,
+# so a year or a page number in the same text never counts.
+_AGE_YEARS = re.compile(r"\b(\d{1,3})\s*(?:años|anos|ans|jahre)\b", re.I)
+_AGE_AGED = re.compile(r"\b(?:aged?|âgé|âgée|agee|agé|edad)\D{0,8}(\d{1,3})\b", re.I)
+_AGE_BABY = re.compile(r"\b\d{1,2}\s*(?:meses|mois|monate|días|dias|jours|tage)\b", re.I)
+DEATH_AGE_TOLERANCE = 1  # years; acts often give the age loosely or count the running year of life
+
+
+def _age_attribute(e: dict) -> int | None:
+    """The age an attribute that names it (such as «Edad») carries, or None."""
+    for a in e.get("attribute_list", []):
+        kind_ = norm(str(a.get("type") or ""))
+        value = str(a.get("value") or "").strip()
+        if re.fullmatch(r"\d{1,3}", value) and any(w in kind_.split() for w in ("edad", "age", "alter")):
+            return int(value)
+    return None
+
+
+def _age_texts(T: dict, e: dict) -> str:
+    """Description, attribute values and notes of the event, one blob."""
+    texts = [str(e.get("description") or "")]
+    texts += [str(a.get("value") or "") for a in e.get("attribute_list", [])]
+    for h in e.get("note_list", []):
+        t = (T["notes"].get(h) or {}).get("text")
+        texts.append(t.get("string", "") if isinstance(t, dict) else str(t or ""))
+    return "\n".join(texts)
+
+
+def _stated_age(T: dict, e: dict) -> int | None:
+    """The age a death event states, in whole years (a baby aged months or days reads as 0), or None."""
+    attribute = _age_attribute(e)
+    if attribute is not None:
+        return attribute
+    blob = _age_texts(T, e)
+    for pat in (_AGE_YEARS, _AGE_AGED):
+        m = pat.search(blob)
+        if m:
+            return int(m.group(1))
+    return 0 if _AGE_BABY.search(blob) else None
+
+
+def _death_age_checks(T: dict, out: Findings, vit: dict) -> None:
+    """The age a death record states against the birth and death dates."""
+    for h, v in vit.items():
+        born = _born(vit, h)
+        if "death" not in v or not born:
+            continue
+        stated = _stated_age(T, v["death"][0])
+        if stated is None:
+            continue
+        least, most = dates.years_between(born[1], v["death"][1])
+        if least - DEATH_AGE_TOLERANCE <= stated <= most + DEATH_AGE_TOLERANCE:
+            continue
+        out.add("death-age-mismatch", _gid(T, "people", h),
+                f"{_ev('Death', v['death'])} says {stated} but the dates give {least:.1f} to {most:.1f}: "
+                f"{born[0]} ({_firm(born[1], v['death'][1])})")
 
 
 def _own_event_checks(T: dict, out: Findings, vit: dict) -> None:

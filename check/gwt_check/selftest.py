@@ -558,6 +558,12 @@ def p_lifespan(d):
     _event(d, p, "E0726", "Death", (1820,))
 
 
+def p_death_age_mismatch(d):
+    p = _new_person(d, "I0728", "Plantado", "Edad", birth=(1800,))
+    _event(d, p, "E0729", "Death", (1872,))
+    _get(d, "events", "E0729")["description"] = "fallecio de 75 anos"
+
+
 def p_date_modifier_note(d):
     event = _get(d, "events", "E0001")
     event["date"] = _date(1700, modifier=1)
@@ -671,6 +677,7 @@ PLANTS = [
     (p_marriage_age, "marriage-age", "F0719 E0721 I0719", False),
     (p_sibling_spacing, "sibling-spacing", "I0722 I0723,I0724", False),
     (p_lifespan, "lifespan", "I0725", False),
+    (p_death_age_mismatch, "death-age-mismatch", "I0728", False),
 ]
 
 
@@ -711,7 +718,7 @@ def _selftest(verbose: bool) -> int:
     say = print if verbose else (lambda *a, **k: None)
     failed = 0
 
-    got, report = _run(copy.deepcopy(clean), clean)
+    got, _ = _run(copy.deepcopy(clean), clean)
     if got:
         failed += 1
         say(f"FAIL positive control: the clean tree gave {sorted(got)}")

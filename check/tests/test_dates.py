@@ -253,6 +253,54 @@ def test_lifespan_is_information_only(tmp_path):
     assert main(["check", str(path)]) == 0
 
 
+def test_death_age_stated_in_the_act():
+    b = Build()
+    b.person("I1", 1, birth=D(1800, 3, 4), death=D(1872, 5, 6))
+    assert b.found("death-age-mismatch") == set()
+    event = b.d["events"][-1]
+    event["description"] = "falleció de 72 años"
+    assert b.found("death-age-mismatch") == set()
+    event["description"] = "falleció de 75 años"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I1")}
+    (line,) = b.detail("death-age-mismatch")
+    assert "says 75" in line and "72.2" in line and line.endswith("(firm)")
+    event["description"] = "falleció de 73 años"  # a vague birth widens what is allowed
+    b.d["events"][0]["date"] = D(1800)
+    assert b.found("death-age-mismatch") == set()
+    event["description"] = "falleció de 74 años"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I1")}
+
+
+def test_death_age_from_attribute_note_and_baby():
+    b = Build()
+    b.person("I1", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["attribute_list"] = [{"type": "Edad", "value": "99"}]
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I1")}
+    b = Build()
+    b.person("I2", 1, birth=D(1800), death=D(1872))
+    b.d["notes"].append({"handle": "hN1", "gramps_id": "N1", "text": {"string": "décédé de 40 ans"}})
+    b.d["events"][-1]["note_list"] = ["hN1"]
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I2")}
+    b = Build()
+    b.person("I3", 1, birth=D(1872, 1, 1), death=D(1872, 4, 1))
+    b.d["events"][-1]["description"] = "de 3 meses"
+    assert b.found("death-age-mismatch") == set()
+    b = Build()
+    b.person("I4", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "de 3 meses"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I4")}
+
+
+def test_death_age_mismatch_is_information_only(tmp_path):
+    b = Build()
+    b.person("I1", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "murió de 99 años"
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps(b.d), encoding="utf-8")
+    assert b.found() == {("death-age-mismatch", "I1")}
+    assert main(["check", str(path)]) == 0
+
+
 def test_baseline_fails_only_the_contradiction_a_block_wrote(tmp_path, capsys):
     before = Build()
     before.person("I1", 1, birth=D(1801), baptism=D(1800, 5, 3))   # a standing contradiction
