@@ -38,6 +38,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-leads`: reads a tree dump offline and lists the gaps (lines that stop, missing vitals, uncited facts), ranked with the root's direct ancestors first, as `gwt-queue` tasks
 - `gwt-fscache`: an on-disk HTTP cache for rate-limited genealogy APIs that never stores a block or an auth header
 - `gwt-sosa`: checks that Sosa numbers make sense (father 2n, mother 2n+1, even men, odd women, holes, duplicates) on the computed tree and on numbers assigned elsewhere
+- `gwt-couple`: kinship between two people or between the spouses of every family: cousin degree, generations removed, common ancestors, inbreeding coefficient, from a tree dump
 - `gwt-collapse`: lists the ancestors who appear more than once in a person's ancestry, with Sosa numbers and generations, from a tree dump
 - `gwt-cross`: crosses a downloaded name index (CSV/TSV, any common encoding) against the tree dump and lists the rows that agree, best first
 - `gwt-batch`: turns open queue tasks into one lookup URL each per source template and fetches them politely (robots.txt, per-host delay, stops on a block)

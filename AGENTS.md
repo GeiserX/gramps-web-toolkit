@@ -25,7 +25,7 @@ page goes into the `zensical.toml` nav and `docs/index.md`, and `python -m zensi
 | `queue/` | `gwt-queue`, search tasks handed out to lanes | Python standard library |
 | `novelty/` | `gwt-novelty`, `gwt-coverage`, `gwt-clues`, `gwt-noise`, `gwt-sponsors`, `gwt-vocab`, `gwt-doubts` | Python standard library |
 | `geneanet/` | `gwt-geneanet`, saved Geneanet index pages to records and verdicts | Python standard library |
-| `kinship/` (`gwt_collapse.py`) | `gwt-collapse` and `gwt-sosa`, repeated ancestors and Sosa numbers from a dump | Python standard library |
+| `kinship/` (`gwt_collapse.py`) | `gwt-collapse`, `gwt-sosa` and `gwt-couple`, repeated ancestors, Sosa numbers and kinship from a dump | Python standard library |
 | `leads/` | `gwt-leads`, tree gaps ranked as queue tasks | Python standard library |
 | `spanish-poller/` | `gwt-spanish-poller`, Spain-only sede and DEHú watcher | Node 18+, Playwright |
 | `ocr-bench/` | OCR, HTR and LLM reading benchmark | Python, one venv per engine |
