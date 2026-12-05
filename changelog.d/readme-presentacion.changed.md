@@ -1,0 +1,1 @@
+- The README now presents the toolkit as it is today: the tools grouped by what they do, a quick start that names Python 3.11+ (and how the standard-library tools run straight from the clone), and a short, verified section on how this fork differs from GeiserX/gramps-web-toolkit. Badges and links point to this repository and its docs site.
