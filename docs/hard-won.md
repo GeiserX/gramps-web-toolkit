@@ -46,6 +46,14 @@ Format: what happened, why, and the rule.
 
 **Rule.** Every lane opens `browser.newContext()` and works only there. To keep a login between runs, save `context.storageState()` to the lane's own file.
 
+### 62. The full-text search throttles quietly: empty answers, not a block page
+
+**What happened.** After about six quick calls in a row, FamilySearch's full-text search answered empty for a few minutes. Nothing said so: no 429, no block page, exit 0. Lanes read those answers as negatives, and two lanes pacing themselves separately still crossed the limit together.
+
+**Why.** This throttle hides inside a normal-looking empty result, and per-lane pacing cannot see the other lanes' calls.
+
+**Rule.** All lanes share one pace through `gwt-gate` pointed at the same state dir: about one full-text call every 25 seconds for the whole machine. An empty answer from a faster run is not a negative; rerun it through the gate.
+
 ## Git and disk
 
 ### 7. `git grep HEAD` in a partial clone fetched thousands of packs

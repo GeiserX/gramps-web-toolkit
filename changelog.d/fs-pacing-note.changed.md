@@ -1,0 +1,1 @@
+hard-won.md: nota 62 sobre el freno silencioso de la búsqueda full-text de FamilySearch (respuestas vacías tras unas 6 llamadas rápidas, sin aviso): un solo ritmo compartido por gwt-gate, unas 25 s por llamada para toda la máquina.
