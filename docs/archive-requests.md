@@ -100,7 +100,7 @@ they never open a mailbox or a sheet and never send. Export the sent mail and th
 3. **Send** by the owner's rules for approval, recipients and cost. Nothing here replaces them.
 4. **Record.** Add the row `row` printed to the sent-mail sheet, with the message id. Its follow-up date is 10 days
    later unless `--days` says otherwise.
-5. **Chase.** `gwt-mailcheck due --sent SHEET` lists follow-ups that have come and have no reply. Chase in the same
+5. **Chase.** `gwt-mailcheck due --sent SHEET` lists follow-ups that have come and have no reply (`--group` puts them under each archive; `--all --ics` writes every pending follow-up as a calendar file to import). Chase in the same
    thread, and set a new follow-up date.
 6. **Close.** `gwt-mailcheck replies --sent SHEET --inbox INBOX` lists sent mail that already has an answer. Read
    the answer, then fill `respuesta`. A reply is not the certificate: keep the decision and the document receipt

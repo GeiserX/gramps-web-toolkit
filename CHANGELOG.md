@@ -9,6 +9,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 ### Added
 
 - `gwt-sosa check` validates Sosa numbering on a `gwt-check` dump: the computed rule (father 2n, mother 2n+1, even men, odd women, generation floor(log2 n)) and, with `--sosa FILE.csv` or `--sosa-attribute NAME`, wrong, missing, duplicated or sex-incoherent assigned numbers. A repeated ancestor is a collapse, never an error. Writes nothing; exit 1 on errors.
+- `gwt-mailcheck due` takes `--group` (the follow-ups under each recipient, with a count), `--all` (every follow-up with no reply, due or not) and `--ics` (an iCalendar file with one all-day event per follow-up, to import into a calendar; the toolkit still never opens a calendar or a mailbox).
 - `gwt-mailcheck render` now treats a field written with a capital, such as `{Persona}`, as a field (names may use letters, digits and `_`, and `{Persona}` and `{persona}` are two fields). Before, a capitalised field was left in the letter as text.
 - A test now checks that `gwt-collapse` and the pedigree reports (`pedigree-completeness`, `evidence-fan`) give the same Sosa numbers and generations on invented trees, collapse included.
 - `gwt-warn check` lists the incoherences of a `gwt-check` dump: cycles, a child born before a parent, a parent too young or too old at a birth (limits adjustable) and probable duplicates (same name, birth years within a few years, not parent and child). Writes nothing; exit 1 on errors.

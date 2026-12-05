@@ -5,7 +5,7 @@ gwt_mailcheck.py | return sorted(found, key=lambda row: not is_same(row[0])) | r
 gwt_mailcheck.py | return 1 if found and is_same(found[0][0]) else 0 | return 1 if found else 0 | only the same mail blocks
 gwt_mailcheck.py | .strip().casefold() | .strip() | addresses compare in lower case
 gwt_mailcheck.py | re.split(r'[;,]', str(value or '')) | re.split(r';', str(value or '')) | a To field may separate addresses with commas
-gwt_mailcheck.py | if day and day <= on and not str(mail.get('reply', '')).strip(): | if day and day < on and not str(mail.get('reply', '')).strip(): | a follow-up due today is due
+gwt_mailcheck.py | if day and (every or day <= on) and not str(mail.get('reply', '')).strip(): | if day and (every or day < on) and not str(mail.get('reply', '')).strip(): | a follow-up due today is due
 gwt_mailcheck.py | and not str(mail.get('reply', '')).strip(): | : | an answered mail is not chased
 gwt_mailcheck.py | key=lambda row: row[0])] | key=lambda row: row[0], reverse=True)] | the oldest follow-up comes first
 gwt_mailcheck.py | for pattern in ('%Y-%m-%d', '%d/%m/%Y'): | for pattern in ('%Y-%m-%d', '%m/%d/%Y'): | a sheet writes day first
@@ -40,3 +40,13 @@ gwt_mailcheck.py | return cell(fill(subject, values)), fill(body, values) | retu
 gwt_mailcheck.py | if not head.startswith('Asunto:') or not body.strip(): | if False: | a template needs a subject line and a body
 gwt_mailcheck.py | if not sep or not PLACEHOLDER.fullmatch('{' + name + '}'): | if not sep: | a field name must be a lowercase name
 gwt_mailcheck.py | PLACEHOLDER = re.compile(r'\{([A-Za-z_][A-Za-z0-9_]*)\}') | PLACEHOLDER = re.compile(r'\{([a-z_][a-z0-9_]*)\}') | a field written with a capital is a field, never left in the letter
+gwt_mailcheck.py | if day and (every or day <= on) and not str(mail.get('reply', '')).strip(): | if day and (every or day <= on): | an answered follow-up is never listed
+gwt_mailcheck.py | if day and (every or day <= on) and not str(mail.get('reply', '')).strip(): | if day and day <= on and not str(mail.get('reply', '')).strip(): | --all lists the follow-ups not yet due
+gwt_mailcheck.py | groups.setdefault(cell(mail.get('to', '')) or '(no recipient)', []).append(mail) | groups.setdefault(str(len(groups)), []).append(mail) | the follow-ups of one recipient share one heading
+gwt_mailcheck.py | print(f'# {to} ({len(group)})') | print(f'# {to}') | the heading says how many follow-ups the recipient has
+gwt_mailcheck.py | return str(value).replace('\\', '\\\\').replace(';', '\\;').replace(',', '\\,').replace('\n', '\\n') | return str(value) | a comma or semicolon in a subject is escaped for the calendar
+gwt_mailcheck.py | limit = 75 if not out else 74 | limit = 75 | a continuation line carries its leading space inside the 75 bytes
+gwt_mailcheck.py | if len((current + char).encode('utf-8')) > limit: | if len((current + char)) > limit: | lines are cut in bytes, not characters
+gwt_mailcheck.py | f'DTEND;VALUE=DATE:{day + datetime.timedelta(days=1):%Y%m%d}', | f'DTEND;VALUE=DATE:{day:%Y%m%d}', | an all-day event ends the next day
+gwt_mailcheck.py | if args.group and args.ics: | if False: | two output forms at once is an error
+gwt_mailcheck.py | f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}".encode('utf-8')).hexdigest()[:16] | f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}".encode('utf-8')).hexdigest()[:8] | the event id of a mail with no Gmail id is 16 characters

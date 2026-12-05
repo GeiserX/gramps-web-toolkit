@@ -38,6 +38,7 @@ exports them. Python standard library only.
 import argparse
 import csv
 import datetime
+import hashlib
 import io
 import json
 import re
@@ -127,15 +128,15 @@ def parse_day(text):
     return None
 
 
-def due(sent, on):
-    """Rows with a follow-up date up to `on` and no reply, oldest date first."""
+def due(sent, on, every=False):
+    """Rows with a follow-up date up to `on` (any date with every) and no reply, oldest date first."""
     rows = []
     for mail in sent:
         day = parse_day(mail.get('followup'))
         if day is None and str(mail.get('followup', '')).strip():  # never skipped without a word
             sys.stderr.write(f"gwt-mailcheck: {mail.get('id', '') or mail.get('to', '')}: follow-up date "
                              f"{mail['followup']!r} is not YYYY-MM-DD or DD/MM/YYYY, left out\n")
-        if day and day <= on and not str(mail.get('reply', '')).strip():
+        if day and (every or day <= on) and not str(mail.get('reply', '')).strip():
             rows.append((day, mail))
     return [mail for _, mail in sorted(rows, key=lambda row: row[0])]
 
@@ -280,13 +281,76 @@ def run_render(args):
     return 0
 
 
+def due_line(mail):
+    return '\t'.join((str(mail.get('followup', '')), str(mail.get('to', '')), str(mail.get('id', '')),
+                      str(mail.get('subject', ''))))
+
+
+def print_grouped(mails):
+    """The follow-ups under their recipient, the recipient with the oldest follow-up first."""
+    groups = {}
+    for mail in mails:
+        groups.setdefault(cell(mail.get('to', '')) or '(no recipient)', []).append(mail)
+    for to, group in groups.items():
+        print(f'# {to} ({len(group)})')
+        for mail in group:
+            print(due_line(mail))
+
+
+def ics_text(value):
+    return str(value).replace('\\', '\\\\').replace(';', '\\;').replace(',', '\\,').replace('\n', '\\n')
+
+
+def ics_fold(line):
+    """A content line cut at 75 bytes, each continuation starting with a space, never inside a character."""
+    out, current = [], ''
+    for char in line:
+        limit = 75 if not out else 74
+        if len((current + char).encode('utf-8')) > limit:
+            out.append(current)
+            current = ''
+        current += char
+    out.append(current)
+    return '\r\n '.join(out)
+
+
+def ics_event(mail, stamp):
+    day = parse_day(mail.get('followup'))
+    key = str(mail.get('id', '')).strip() or hashlib.sha256(
+        f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}".encode('utf-8')).hexdigest()[:16]
+    summary = cell(f"Seguimiento: {mail.get('to', '')} - {mail.get('subject', '')}")
+    lines = ['BEGIN:VEVENT', f'UID:{key}-followup@gwt-mailcheck', f'DTSTAMP:{stamp:%Y%m%d}T000000Z',
+             f'DTSTART;VALUE=DATE:{day:%Y%m%d}', f'DTEND;VALUE=DATE:{day + datetime.timedelta(days=1):%Y%m%d}',
+             f'SUMMARY:{ics_text(summary)}']
+    if str(mail.get('id', '')).strip():
+        lines.append(f"DESCRIPTION:{ics_text('Gmail id ' + cell(mail['id']))}")
+    lines.append('END:VEVENT')
+    return lines
+
+
+def print_ics(mails, stamp):
+    """The follow-ups as an iCalendar file to import into a calendar: one all-day event each."""
+    lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//gwt-mailcheck//follow-ups//EN']
+    for mail in mails:
+        lines += ics_event(mail, stamp)
+    lines.append('END:VCALENDAR')
+    sys.stdout.write(''.join(ics_fold(line) + '\r\n' for line in lines))
+
+
 def run_due(args):
     on = parse_day(args.on) if args.on else datetime.date.today()
     if on is None:
         raise ValueError(f'--on {args.on!r} is not YYYY-MM-DD')
-    for mail in due(load(args.sent), on):
-        print('\t'.join((str(mail.get('followup', '')), str(mail.get('to', '')), str(mail.get('id', '')),
-                         str(mail.get('subject', '')))))
+    if args.group and args.ics:
+        raise ValueError('use --group or --ics, not both')
+    mails = due(load(args.sent), on, args.all)
+    if args.ics:
+        print_ics(mails, on)
+    elif args.group:
+        print_grouped(mails)
+    else:
+        for mail in mails:
+            print(due_line(mail))
     return 0
 
 
@@ -300,6 +364,9 @@ def main(argv=None):
     pending = sub.add_parser('due', help='follow-ups that have come due and have no reply')
     pending.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
     pending.add_argument('--on', default='', help='the day to check, YYYY-MM-DD (default: today)')
+    pending.add_argument('--all', action='store_true', help='every follow-up with no reply, due or not')
+    pending.add_argument('--group', action='store_true', help='group the lines under each recipient')
+    pending.add_argument('--ics', action='store_true', help='an iCalendar file of the follow-ups, to import into a calendar')
     answers = sub.add_parser('replies', help='sent mail that already has an answer in the inbox export')
     answers.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
     answers.add_argument('--inbox', action='append', required=True,

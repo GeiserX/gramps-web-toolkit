@@ -100,6 +100,55 @@ class MailCheckTest(unittest.TestCase):
         self.assertEqual(run('due', '--sent', sheet, '--on', '2026-12-13')[1].count('\n'), 1)
         self.assertEqual(run('due', '--sent', sheet, '--on', 'soon')[0], 2)
 
+    SHEET = ('destino,asunto,id_gmail,seguimiento,respuesta\n'
+             'a@example.org,A1,1,2026-12-10,\n'
+             'b@example.org,B,2,2026-12-08,\n'
+             'a@example.org,A2,3,2026-12-12,\n'
+             'c@example.org,C,4,2026-12-30,\n'
+             'd@example.org,D,5,2026-12-01,Recibida\n')
+
+    def test_due_all_lists_the_follow_ups_not_yet_due_and_still_skips_answered_ones(self):
+        sheet = self.write('envios.csv', self.SHEET)
+        self.assertEqual([line.split('\t')[2] for line in run('due', '--sent', sheet, '--on', '2026-12-09')[1].splitlines()], ['2'])
+        out = run('due', '--sent', sheet, '--on', '2026-12-09', '--all')[1]
+        self.assertEqual([line.split('\t')[2] for line in out.splitlines()], ['2', '1', '3', '4'])
+
+    def test_due_group_puts_each_recipient_once_with_its_count_oldest_first(self):
+        sheet = self.write('envios.csv', self.SHEET)
+        code, out = run('due', '--sent', sheet, '--on', '2026-12-13', '--group')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), [
+            '# b@example.org (1)', '2026-12-08\tb@example.org\t2\tB',
+            '# a@example.org (2)', '2026-12-10\ta@example.org\t1\tA1', '2026-12-12\ta@example.org\t3\tA2'])
+
+    def test_due_ics_writes_one_all_day_event_per_follow_up_with_crlf_lines(self):
+        sheet = self.write('envios.csv', 'destino,asunto,id_gmail,seguimiento\n'
+                           'a@example.org,"Padr\u00f3n, 1910; imagen",abc123,2026-12-10\n')
+        code, out = run('due', '--sent', sheet, '--on', '2026-12-14', '--ics')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.split('\r\n'), [
+            'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//gwt-mailcheck//follow-ups//EN', 'BEGIN:VEVENT',
+            'UID:abc123-followup@gwt-mailcheck', 'DTSTAMP:20261214T000000Z', 'DTSTART;VALUE=DATE:20261210',
+            'DTEND;VALUE=DATE:20261211', 'SUMMARY:Seguimiento: a@example.org - Padr\u00f3n\\, 1910\\; imagen',
+            'DESCRIPTION:Gmail id abc123', 'END:VEVENT', 'END:VCALENDAR', ''])
+
+    def test_due_ics_without_an_id_has_a_stable_uid_and_long_lines_are_folded_in_bytes(self):
+        sheet = self.write('envios.csv', 'destino,asunto,seguimiento\n'
+                           'a@example.org,' + 'Padr\u00f3n de 1910 ' * 8 + ',2026-12-10\n')
+        out = run('due', '--sent', sheet, '--on', '2026-12-14', '--ics')[1]
+        again = run('due', '--sent', sheet, '--on', '2026-12-14', '--ics')[1]
+        self.assertEqual(out, again)
+        lines = out.split('\r\n')
+        self.assertTrue(all(len(line.encode('utf-8')) <= 75 for line in lines))
+        self.assertTrue(any(line.startswith('UID:') and len(line.split(':')[1].split('-')[0]) == 16 for line in lines))
+        unfolded = out.replace('\r\n ', '')
+        self.assertIn('SUMMARY:Seguimiento: a@example.org - ' + 'Padr\u00f3n de 1910 ' * 7 + 'Padr\u00f3n de 1910', unfolded)
+        self.assertNotIn('DESCRIPTION', unfolded)
+
+    def test_due_group_and_ics_together_are_an_error(self):
+        sheet = self.write('envios.csv', self.SHEET)
+        self.assertEqual(run('due', '--sent', sheet, '--group', '--ics')[0], 2)
+
     def test_due_without_a_day_means_today(self):
         today = datetime.date.today()
         sheet = self.write('envios.csv', 'destino,asunto,seguimiento\n'

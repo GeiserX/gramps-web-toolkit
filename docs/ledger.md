@@ -242,6 +242,8 @@ gwt-mailcheck check --to archivo@example.org --subject "Solicitud de partida" --
 # same        m7    2026-12-04   Solicitud de partida   (exit 1: do not send, reply in that thread)
 # recipient   m3    2026-11-20   Otra consulta          (same address, other subject: read it first; exit 0)
 gwt-mailcheck due --sent envios.csv [--on 2026-12-14]  # follow-ups that have come and have no reply
+gwt-mailcheck due --sent envios.csv --group           # the same, under each recipient
+gwt-mailcheck due --sent envios.csv --all --ics > seguimientos.ics  # every follow-up with no reply, as a calendar file to import
 ```
 
 `row` is the whole step before sending: it runs `check` and, when the same mail was not sent, prints the line to add to the sent-mail sheet afterwards (date, recipient, subject, id, account, follow-up date 10 days later, empty reply, note; `--days N` changes the 10). When the same mail was already sent it prints nothing and exits 1.
