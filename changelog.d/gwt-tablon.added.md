@@ -1,0 +1,1 @@
+- `gwt-tablon` is the shared branch board: one append-only TSV in a shared folder (or handed round by main) records which agent works which branch and what is already read, so parallel agents stop colliding and repeating. `leer` prints each branch's last state; `apuntar` appends a row. Offline.

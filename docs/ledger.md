@@ -449,3 +449,14 @@ Number the images as the source's viewer does (image, vue, canvas), and give one
 The rows are ordinary rows, so `check`, `stats` and `void` see them, and `list --person P` shows the rows logged for P. To retract a wrong read, `void` its query, for instance `void --person '' --source familysearch --query 'book 42 img 1 16' --reason "..."`; `--person ''` takes only the rows with no person.
 
 Concurrent ledger writing is supported only for processes running under the same OS UID as the ledger owner. Group/ACL write sharing across UIDs is not supported, even when ledger permissions allow it. Foreign-owned ledgers/sidecars are refused without replacement. Sidecars remain stable, never delete them. Preserve ledger permissions/ACLs for existing readers; deploy all writers together.
+
+## gwt-tablon: the shared branch board
+
+The agents do not share a disk, so the board is one append-only TSV in a shared folder (a Drive folder, or handed round by main to whoever has no access): nobody edits or deletes a row, everybody appends. Rows are `hora (UTC) | agente | rama | estado | nota`, with estado one of `ocupado`, `leido`, `libre`; the state of a branch is its last row.
+
+```
+gwt-tablon leer [TABLON] [--rama X]
+gwt-tablon apuntar [TABLON] --agente A --rama R --estado ocupado [--nota "leyendo bautismos 1780-90"]
+```
+
+Before starting, an agent runs `gwt-tablon leer` and does not touch a branch marked `ocupado` nor repeat what is `leido`; on starting it appends `ocupado`, and on finishing it appends `leido` or `libre`. The path defaults to `$GWT_TABLON` or `./tablon.tsv`. The same shared folder carries the other state files: point `gwt-ledger --ledger` (or `$GWT_LEDGER`) and `gwt-fsrestrict --registro` at the shared copies. Nothing about living people goes to the shared folder.

@@ -109,3 +109,9 @@ gwt_ledger.py | elif coverage != 'full': | elif False: | incomplete coverage can
 gwt_ledger.py | elif method in ('ocr', 'index') and not (control_verified and filters_verified): | elif False: | OCR and index searches need positive control and verified filters
 gwt_ledger.py | if not scope.strip() or not ref.strip(): | if False: | assessment requires scope and evidence
 gwt_ledger.py | kinship_proven=False | kinship_proven=True | a search result never proves kinship
+gwt_tablon.py | if len(row) >= 4: | if len(row) >= 5: | a row without note is dropped from the board
+gwt_tablon.py | if args.estado not in ESTADOS: | if args.estado not in (): | any estado is accepted
+gwt_tablon.py | if not clean(args.agente) or not clean(args.rama): | if not clean(args.agente): | an empty rama is appended
+gwt_tablon.py | if args.rama and rama != args.rama: | if args.rama and rama == args.rama: | the filter skips the asked branch and prints the rest
+gwt_tablon.py | return (text or '').replace('\t', ' ').replace('\n', ' ').strip() | return (text or '').replace('\t', ' ').strip() | a newline in the note breaks a row in two
+gwt_tablon.py | return args.tablon or os.environ.get('GWT_TABLON') or 'tablon.tsv' | return args.tablon or 'tablon.tsv' | the GWT_TABLON environment variable is ignored
