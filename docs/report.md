@@ -335,6 +335,12 @@ Offline and read-only. It covers every deceased person in the dump who has no da
 
 Offline and read-only: it reads two dumps of the same tree and prints JSON. It gives, per kind of object, how many were added, removed and changed; the Gramps ids of deceased people added and of deceased people removed; the count of the other added or removed people (who could be living) without listing them; and, for deceased people only, each Birth or Death year that moved (`person`, `field`, `before`, `after`). It never prints names. Use it to see what the server changed between two days.
 
+### Missing acts
+
+`gwt report missing-acts DUMP --root ID [--max-generation 12] [--include-private-deceased]`
+
+Offline and read-only. For each deceased direct ancestor of the root it lists the acts still missing: the birth or baptism act and the death or burial act (an act counts when an event of that type carries a citation), and, for each couple, the marriage act. Rows come in three priorities: `link-unproven` (the birth act is missing and the person has a parent in the tree, so that parent link rests on no act), `dead-end` (the birth act is missing and no parent is known) and `other-act` (only a death act is missing). Each row has the generation, the slot, a `hint` with a year from the estimate rules and the first place found on the person's own events, and never a name. The root is not listed. Private people and people who could be living are left out; `--include-private-deceased` adds private people who are explicitly deceased, for local review only.
+
 ### Review correction v5
 
 Default ancestry traversal withholds private Family and ChildRef edges as well as

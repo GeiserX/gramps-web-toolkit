@@ -1,0 +1,117 @@
+import io
+import json
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+from test_estimated_years import Tree
+import gwt_report as R
+import gwt_missing_acts as M
+
+
+def tree(f_events=('fb', 'fd'), g_events=('gb', 'gd'), marriage_cited=True, private=False):
+    """Invented: root r, child of f (father) and m (mother); f is the child of g and h. Birth acts: cited."""
+    t = Tree()
+    t.ev('rb', 'Birth', 1900, True)
+    t.ev('fb', 'Birth', 1870, True)
+    t.ev('fd', 'Death', 1930, True)
+    t.ev('gb', 'Birth', 1840, True)
+    t.ev('gd', 'Death', 1900)
+    t.ev('mk', 'Marriage', 1895, marriage_cited)
+    t.person('r', ['rb'], parents=['fr'])
+    t.person('f', list(f_events), families=['fr'], parents=['fg'])
+    t.person('m', ['fd'], families=['fr'])
+    t.person('g', list(g_events), families=['fg'])
+    t.person('h', ['fd'], families=['fg'])
+    t.family('fr', 'f', 'm', ['r'], ['mk'])
+    t.family('fg', 'g', 'h', ['f'])
+    if private:
+        t.T['people']['f']['private'] = True
+    return t
+
+
+def run_report(t, **kw):
+    return M.report(t.T, 'r', **kw)
+
+
+def by_person(result):
+    return {r['person']: r for r in result['people']}
+
+
+class Missing(unittest.TestCase):
+    def test_a_missing_birth_act_with_parents_in_the_tree_is_link_unproven(self):
+        t = tree(f_events=('fd',))
+        row = by_person(run_report(t))['F']
+        self.assertEqual((row['missing'], row['priority'], row['parents_in_tree']), (['birth'], 'link-unproven', True))
+
+    def test_a_missing_birth_act_without_parents_is_a_dead_end(self):
+        t = tree(g_events=('fd',))
+        t.T['families']['fg']['father_handle'] = 'g'
+        row = by_person(run_report(t))['G']
+        self.assertEqual((row['missing'], row['priority'], row['parents_in_tree']), (['birth'], 'dead-end', False))
+
+    def test_only_a_missing_death_act_is_other(self):
+        row = by_person(run_report(tree()))['G']
+        self.assertEqual((row['missing'], row['priority']), (['death'], 'other-act'))
+
+    def test_people_with_both_acts_are_not_listed_and_the_root_is_never_listed(self):
+        names = by_person(run_report(tree()))
+        self.assertNotIn('F', names)
+        self.assertNotIn('R', names)
+
+    def test_one_known_parent_is_enough_to_make_the_link_unproven(self):
+        t = tree(f_events=('fd',))
+        t.T['families']['fg']['mother_handle'] = None
+        self.assertEqual(by_person(run_report(t))['F']['priority'], 'link-unproven')
+
+    def test_the_root_is_not_listed_even_when_it_is_deceased_and_lacks_acts(self):
+        t = tree()
+        t.T['people']['r']['event_ref_list'] = [{'ref': 'gd', 'role': 'Primary'}]
+        self.assertNotIn('R', by_person(run_report(t)))
+
+    def test_a_couple_with_a_possibly_living_member_is_skipped(self):
+        t = tree(marriage_cited=False)
+        t.ev('mb', 'Birth', 1990, True)
+        t.T['people']['m']['event_ref_list'] = [{'ref': 'mb', 'role': 'Primary'}]
+        self.assertEqual([c['couple'] for c in run_report(t)['couples']], [['G', 'H']])
+
+    def test_the_rows_are_ordered_link_unproven_first(self):
+        t = tree(f_events=('fd',))
+        order = [r['priority'] for r in run_report(t)['people']]
+        self.assertEqual(order, sorted(order, key=lambda p: M.PRIORITY[p]))
+        self.assertEqual(order[0], 'link-unproven')
+
+    def test_a_couple_without_a_cited_marriage_act_is_listed(self):
+        r = run_report(tree(marriage_cited=False))
+        self.assertEqual([c['couple'] for c in r['couples']], [['F', 'M'], ['G', 'H']])
+        self.assertEqual([c['couple'] for c in run_report(tree())['couples']], [['G', 'H']])
+
+    def test_private_people_are_left_out_unless_the_local_flag_is_given(self):
+        t = tree(f_events=('fd',), private=True)
+        self.assertNotIn('F', by_person(run_report(t)))
+        self.assertIn('F', by_person(run_report(t, include_private=True)))
+
+    def test_the_year_hint_comes_from_the_estimate_rules(self):
+        t = tree(f_events=('fd',))
+        t.ev('mb', 'Birth', 1872, True)
+        self.assertIsNotNone(by_person(run_report(t))['F']['hint']['year'])
+
+    def test_counts_match_the_rows(self):
+        r = run_report(tree(f_events=('fd',)))
+        self.assertEqual((r['people_missing_acts'], sum(r['by_priority'].values())), (len(r['people']),) * 2)
+
+    def test_the_command_prints_json_without_names(self):
+        t = tree(f_events=('fd',))
+        with tempfile.TemporaryDirectory() as d:
+            dump = Path(d) / 'dump.json'
+            dump.write_text(json.dumps({k: list(v.values()) for k, v in t.T.items()}))
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = R.main(['missing-acts', str(dump), '--root', 'R'])
+            self.assertEqual(code, 0)
+            self.assertNotIn('Invented', out.getvalue())
+            self.assertEqual(json.loads(out.getvalue())['root'], 'R')
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -12,6 +12,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- `gwt-report missing-acts DUMP --root ID [--include-private-deceased]` lists, for each deceased direct ancestor, the birth, death and marriage acts still without a citation, with the unproven parent links first and a year and place hint; ids only, no names. Offline and read-only.
 - `gwt-report changes OLD NEW` prints what changed between two dumps: counts per kind of object, the ids of new deceased people and of removed deceased people, and the Birth or Death years that moved for deceased people. Offline, read-only, no names, living people only counted.
 - `gwt-report estimated-batch DUMP [--min-confidence low|medium|high] [--csv-dir DIR]` lists an estimated birth year, range, rule, confidence and supporting event ids for every deceased person with no dated Birth, in the whole tree. `--csv-dir` writes batches of at most 40 rows (cited Death up to 1920, no conflicts) for a writer to apply as marked estimates. Offline and read-only.
 - `gwt-report daily --queue` prints the due tasks under "pendientes ahora" (Spanish) instead of "por vencer", which read as tasks about to fall due; they are the open tasks due now.
