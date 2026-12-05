@@ -8,6 +8,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- `gwt-ad37`: the way the Indre-et-Loire archives viewer is built (register page, image list, full image, no cropping, no name index before 1792) and an offline helper that writes the addresses and the two page boxes of a double page. One request at a time; it never fetches.
 - `gwt-sosa check` validates Sosa numbering on a `gwt-check` dump: the computed rule (father 2n, mother 2n+1, even men, odd women, generation floor(log2 n)) and, with `--sosa FILE.csv` or `--sosa-attribute NAME`, wrong, missing, duplicated or sex-incoherent assigned numbers. A repeated ancestor is a collapse, never an error. Writes nothing; exit 1 on errors.
 - `gwt-mailcheck due` takes `--group` (the follow-ups under each recipient, with a count), `--all` (every follow-up with no reply, due or not) and `--ics` (an iCalendar file with one all-day event per follow-up, to import into a calendar; the toolkit still never opens a calendar or a mailbox).
 - `gwt-mailcheck render` now treats a field written with a capital, such as `{Persona}`, as a field (names may use letters, digits and `_`, and `{Persona}` and `{persona}` are two fields). Before, a capitalised field was left in the letter as text.

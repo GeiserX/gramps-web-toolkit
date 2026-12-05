@@ -73,6 +73,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-clues](clues.md): a running register of clues about a person or couple across books, with an alert at a threshold.
 - [gwt-sosa](sosa.md): checks the Sosa numbers of a tree against the rule (father 2n, mother 2n+1, even men, odd women) and against numbers assigned elsewhere.
 - [gwt-warn](warn.md): incoherences of a tree: cycles, a child born before a parent, parents too young or too old, probable duplicates.
+- [gwt-ad37](ad37.md): the addresses and double-page crop boxes for the public viewer of the Indre-et-Loire archives, with its method and limits.
 - [gwt-couple](couple.md): how two people, or the spouses of every family, are related: cousin degree, generations removed, common ancestors and the inbreeding coefficient of a child.
 - [gwt-collapse](collapse.md): ancestors who appear more than once in a person's ancestry, with their Sosa numbers and generations.
 - [gwt-sponsors](sponsors.md): repeated godparent pairs and sibling groups, with the year gaps, across the acts of a book.

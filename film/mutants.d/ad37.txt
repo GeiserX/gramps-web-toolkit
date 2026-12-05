@@ -1,0 +1,8 @@
+gwt_ad37.py | ARK = re.compile(r'[A-Za-z0-9]{12}') | ARK = re.compile(r'[A-Za-z0-9]{6,}') | an ark is exactly twelve characters
+gwt_ad37.py | if not ARK.fullmatch(ark): | if not ARK.match(ark): | an ark with trailing characters is refused
+gwt_ad37.py | if not UUID.fullmatch(uuid): | if not UUID.match(uuid): | an image id with trailing characters is refused
+gwt_ad37.py | if count < 1: | if count < 0: | a count of zero is refused
+gwt_ad37.py | middle = width // 2 | middle = width // 2 + 1 | the double page is cut in the middle
+gwt_ad37.py | size = (target, round(height * target / middle)) | size = (target, round(height * target / width)) | the height scales with one page
+gwt_ad37.py | if width < 2 or height < 1 or target < 1: | if width < 1 or height < 1 or target < 1: | a one-pixel width cannot be cut
+gwt_ad37.py | return f'{HOST}/visualizer/api?arkName={check_ark(ark)}&start=0&end={count}&group=0' | return f'{HOST}/visualizer/api?arkName={check_ark(ark)}&start=1&end={count}&group=0' | the list starts at zero
