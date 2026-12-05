@@ -38,6 +38,7 @@ nav = [
       { gwt-vocab = "vocab.md" },
       { gwt-doubts = "doubts.md" },
       { gwt-sponsors = "sponsors.md" },
+      { gwt-blog = "blog.md" },
       { "Archives catalogue" = "archives.md" },
       { gwt-report = "report.md" },
       { gwt-geocode = "geocode.md" },

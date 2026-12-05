@@ -1,0 +1,14 @@
+gwt_blog.py |     return ' '.join(''.join(c for c in flat if not unicodedata.combining(c)).lower().split()) |     return ' '.join(''.join(c for c in flat if not unicodedata.combining(c)).split()) | a name on the living list with different case would never match
+gwt_blog.py |         late = [y for y in years_in(text) if y > threshold] |         late = [y for y in years_in(text) if y < threshold] | a date past the threshold in a reading's date or free text would pass the filter
+gwt_blog.py |         late_p = [y for y in years_in(date) if y > threshold] |         late_p = [y for y in years_in(date) if y < threshold] | a person born past the threshold would pass the filter
+gwt_blog.py |         if fold(name) in living: |         if fold(name) not in living: | a person on the living list would pass, and everyone else would be blocked
+gwt_blog.py |     if crop and not (crops / crop).is_file(): |     if crop and (crops / crop).is_file(): | a missing crop would pass and a present crop would be reported missing
+gwt_blog.py |              '> **BORRADOR**: no publicar sin el OK de Marco.', '', |              '', '', | the draft would lose the do-not-publish banner
+gwt_blog.py |         if str(reading.get('recorte', '')) not in text: |         if str(reading.get('recorte', '')) in text: | a draft that lost a crop would pass the review
+gwt_blog.py |     if len(ids) != len(set(ids)): |     if len(ids) == len(set(ids)): | two readings sharing an id would pass, and clean sheets would be blocked
+gwt_blog.py |         if rid not in marks: |         if rid in marks: | a draft that lost a reading marker would pass the review
+gwt_blog.py |     if str(reading.get('nivel', '')).strip() and reading.get('nivel') not in LEVELS: |     if False: | a made-up level of reading would pass
+gwt_blog.py |     late_b = [y for y in years_in(sheet.get('buscaba', '')) if y > threshold] |     late_b = [y for y in years_in(sheet.get('buscaba', '')) if y < threshold] | a date past the threshold in the buscaba block would pass the filter
+gwt_blog.py |     late = [y for y in years_in(MARK.sub('', text)) if y > threshold] |     late = [y for y in years_in(MARK.sub('', text)) if y < threshold] | a date past the threshold added while editing the draft would pass the review
+gwt_blog.py |             out.extend(crop_problems('indice', indice, INDEX_KEYS, crops)) |             out.extend([]) | the index crop and its citation are never checked
+gwt_blog.py |                   f"{r['tipo']}, {r['fecha']}. Nivel de lectura: {r['nivel']}. Signatura {r['signatura']}, {r['libro']}, " |                   f"{r['tipo']}, {r['fecha']}. Signatura {r['signatura']}, {r['libro']}, " | the level of reading would not reach the draft

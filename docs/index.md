@@ -102,6 +102,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-queue](queue.md): what to search next, handed out to lanes, with leases and back-off.
 - [gwt-lease](queue.md#gwt-lease-one-browser-many-lanes): a pool of browser turns shared by priority, with a yield mark and a pause lock.
 - [gwt-ledger](ledger.md): the shared "already searched" ledger, so lanes stop repeating negative searches.
+- [gwt-blog](blog.md): from a find sheet to a draft post marked BORRADOR, with a crop and citation enforced for every reading and the privacy filter before anything is written; never publishes.
 - [gwt-books](books.md): which image of an unindexed register to open next, from the dates already seen. Offline, never fetches.
 - [gwt-viewmap](film.md#gwt-viewmap-a-book-that-is-not-one-chronological-series): the view-to-year map of a book whose sections run in different directions, with the next view to open. Offline.
 - [gwt-dates](dates.md): French Republican dates and old-style months (7bre) converted by calculation. Offline; [gwt-calendario](dates.md#gwt-calendario-liturgical-feasts-by-calculation): liturgical feasts by a computed Easter, Spanish and French names.
