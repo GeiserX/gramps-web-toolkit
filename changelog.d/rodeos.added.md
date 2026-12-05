@@ -1,0 +1,1 @@
+- [Rodeos](docs/rodeos.md): the table of routes round a restricted or missing record (Catastro de Ensenada and vecindarios at AGRM, FamilySearch full-text and parent search, children's weddings, French register margins, a restricted book's own typed index), and the AD37 image download without the viewer.

@@ -1,0 +1,27 @@
+# Rodeos: ways round a record you cannot read
+
+When the book that would prove a person is restricted, missing or not digitised, the fact can still be bounded from other sources. Each row of this table is one way round that worked: what it gives, what it never gives, and the pattern to repeat it. None of these replaces the act: everything here is an indicio until an act is read.
+
+| Source | What it gives | What it never gives | Pattern | State |
+|---|---|---|---|---|
+| AGRM, Catastro de Ensenada 3851 Beniel (1757) | Head of family and quota | The parents | `https://archivoconsulta.carm.es/ArchiDocWeb/pages/tiles/imagenes2/FINAL/VOLHACIENDA_3851///HACIENDA_3851_NNNN.jpg` with NNNN from 0001 to 0064; curl with a 4 s pause | Open |
+| AGRM 3937 and 3883 | — | — | Not digitised: the image URL answers 404 | Closed |
+| AGRM, vecindario de la huerta 3908/3909 (1771) | Age, status, trade, children | The parents | Unverified (to confirm by the agent that read it): index has Santomera fols. 186-197, El Raal 205-211; Beniel is not in the 3909 index | Open |
+| FamilySearch, a parish collection with parent search | Children of one couple | The act, when the book is restricted | Search by parents (`q.fatherGivenName`, etc.); coverage ends around 1900 | Open |
+| FamilySearch, full-text search | Paternal grandparents named in a baptism | The closed books | Search "abuelos paternos X y Y" in baptisms of open books (invented example: Ana García, Pueblo Nuevo 1783, ark 3:1:XXXX-XXXX-XXX) | Open |
+| The weddings of the children | Grandparents named | Exact dates | The marriages of the children of a couple, each naming the grandparents | Closed (exhausted) |
+| Margins in French registers (iipsrv viewers) | Surnames per view | The full act | Pull views at 1100 px, crop 13% off each side, mount 7 views per sheet, read the surnames, re-pull the good ones at 2200 px | Open |
+| The typed index of the restricted book itself | Folio and act number without opening the book | The act's content | Many restricted books have a typed index of names and folios at the front or back, itself open; a solid negative there rules the book out | Open |
+
+## AD37: images without the viewer
+
+AD37 images download with curl, no viewer and no lease, in two steps with a 3 s pause between requests:
+
+1. `https://archives.touraine.fr/visualizer/api?arkName=<ark>&start=0&end=<N>&group=0` gives the list of UUIDs.
+2. `https://archives.touraine.fr/images/<uuid>.jpg` gives each image.
+
+Before bisecting, look at the book's structure: in 6NUM7/281/005 the baptisms run forwards (views 1-281) and the marriages backwards (views ~283-323). In the AD37 books examined, the margins carry no surnames before about 1690.
+
+## Discarded
+
+- Cemeteries (Find a Grave and similar): of no value for Beniel.

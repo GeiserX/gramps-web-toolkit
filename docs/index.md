@@ -117,6 +117,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-rawstore](rawstore.md): source images in an S3-compatible bucket, a small manifest in git.
 - [ocr-bench](ocr-bench.md): scores OCR, HTR and LLM readings of the same pages on the names they recover.
 - [gwt-spanish-poller](spanish-poller.md): watches Spanish civil-registry requests and the DEHú inbox, read-only.
+- [Rodeos](rodeos.md): the ways round a record you cannot read, one row per route that worked: what it gives, what it never gives, and the pattern to repeat it.
 
 ## Safety and pacing
 
