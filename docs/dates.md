@@ -28,3 +28,15 @@ gwt-dates age 1850-06-10 --years 63 --months 2 --days 5   # 1787-04-05
 - **`fits`** says whether a baptism or birth date agrees with the age a death or burial act states: `gwt-dates fits 1751-01-25 1819-03-10 --years 68` prints `fits: ...` and exits 0, or `does not fit: ...` with the gap in days and exits 1. The birth may fall up to 60 days before a baptism (`--baptism-lag`), and a burial may follow the death by up to 3 days (`--death-lag`). `--months` and `--days` work as in `age`. A fit is a lead that the two acts may be one person, never a proof: many people share a surname and an age. A miss can be a rounded age, so read the death act again before you decide.
 
 Exit 0 on success (for `fits`, 1 when the dates do not fit), 2 on a date it cannot read or that does not exist.
+
+## gwt-calendario: liturgical feasts by calculation
+
+An act dated "domingo de Ramos de 1783" or "le dimanche de Pâques" is dated by a feast. `gwt-calendario` computes the Gregorian Easter from 1583 on and gives the date of the movable feasts around it (Ramos, Jueves and Viernes Santo, Ascensión, Pentecostés, Trinidad, Corpus, Cuasimodo, the carnival Sundays, Advent), of the fixed feasts an act names (Candelaria, San José, San Juan, Santiago, Asunción, Todos los Santos, Navidad, ...), in Spanish and French names, and names the feast of a given day.
+
+```
+gwt-calendario pascua 1783     -> 1783-04-20
+gwt-calendario movil "domingo de ramos" 1783
+gwt-calendario dia 1783-04-20  -> pascua de resurreccion
+```
+
+`--juliana` switches to the Julian computus for registers before the Gregorian reform; the date then comes out in the Julian calendar, as the scribe wrote it. A Gregorian year before 1583 is refused. Offline, by calculation only.

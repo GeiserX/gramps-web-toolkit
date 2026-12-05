@@ -18,3 +18,10 @@ gwt_dates.py | except OverflowError: | except ZeroDivisionError: | a number of d
 gwt_dates.py | if latest < born_from: | if False: | a stated age that puts the birth before the baptism lag is accepted
 gwt_dates.py | if earliest > start: | if False: | a stated age that puts the birth after the baptism is accepted
 gwt_dates.py | earliest -= datetime.timedelta(days=death_lag) | pass | a burial after the death no longer widens the age range
+gwt_calendario.py | h = (19 * a + b - d - g + 15) % 30 | h = (19 * a + b - d - g + 14) % 30 | Easter shifts by a day and every known Easter fails
+gwt_calendario.py | e = (2 * a + 4 * b - d + 34) % 7 | e = (2 * a + 4 * b - d + 33) % 7 | the Julian Easter shifts by a day
+gwt_calendario.py | return day + datetime.timedelta(days=(6 - day.weekday()) % 7) | return day + datetime.timedelta(days=(6 - day.weekday()) % 6) | Advent stops falling on a Sunday
+gwt_calendario.py | out = [(base + datetime.timedelta(days=off), key) for off, key, _ in MOVABLE] | out = [(base + datetime.timedelta(days=off + 1), key) for off, key, _ in MOVABLE] | every movable feast moves one day late
+gwt_calendario.py | if julian is False: | if julian is True: | Advent is dropped from the Gregorian year and appears in the Julian one
+gwt_calendario.py | return year if 1 <= year <= 9999 else None | return year if 1 <= year <= 9998 else None | the year 9999 is refused
+gwt_calendario.py | if year is None or (year < 1583 and not args.juliana): | if year is None or (year < 1584 and not args.juliana): | the first Gregorian Easter, 1583, is refused

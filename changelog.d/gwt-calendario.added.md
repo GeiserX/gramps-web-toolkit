@@ -1,0 +1,1 @@
+- `gwt-calendario` gives the date of the liturgical feasts an act can be dated by, from a computed Easter (Gregorian from 1583, Julian with `--juliana`): movable and fixed feasts, in Spanish and French names, and the feast of a given day. Offline, by calculation only.
