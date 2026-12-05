@@ -8,6 +8,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- `gwt-report changes OLD NEW` prints what changed between two dumps: counts per kind of object, the ids of new deceased people and of removed deceased people, and the Birth or Death years that moved for deceased people. Offline, read-only, no names, living people only counted.
 - `gwt-report estimated-batch DUMP [--min-confidence low|medium|high] [--csv-dir DIR]` lists an estimated birth year, range, rule, confidence and supporting event ids for every deceased person with no dated Birth, in the whole tree. `--csv-dir` writes batches of at most 40 rows (cited Death up to 1920, no conflicts) for a writer to apply as marked estimates. Offline and read-only.
 - `gwt-report daily --queue` prints the due tasks under "pendientes ahora" (Spanish) instead of "por vencer", which read as tasks about to fall due; they are the open tasks due now.
 - `gwt-report daily` also takes `--queue`: the day report gains the queue state (a count by status and the open tasks due now, highest priority first, at most five in the text; the JSON lists them all), so the evening message covers the day's work and what comes next in one command. A quiet day with a nonempty queue still reports and exits 0.

@@ -1015,6 +1015,10 @@ def build_parser():
     b.add_argument('--min-confidence', default='low')
     b.add_argument('--csv-dir', help='also write server batches of 40 (cited death up to 1920) here')
     b.set_defaults(weak_tag=None)
+    c = sub.add_parser('changes', help='offline notice of what changed between two dumps')
+    c.add_argument('old')
+    c.add_argument('new')
+    c.set_defaults(weak_tag=None)
     y = sub.add_parser('daily', help='one report of a day across the ledger, coverage, clue and queue logs')
     y.add_argument('--date', help='YYYY-MM-DD (default: today)')
     y.add_argument('--ledger', metavar='FILE')
@@ -1075,9 +1079,9 @@ def main(argv=None):
     args = p.parse_args(argv)
     weak = tuple(fold(w) for w in args.weak_tag) if args.weak_tag else WEAK_TAGS
     try:
-        if args.cmd in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'estimated-batch']:
+        if args.cmd in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'estimated-batch', 'changes']:
             from importlib import import_module
-            run = import_module({'estimated-years': 'gwt_estimated_years', 'estimated-batch': 'gwt_estimated_batch'}.get(args.cmd, 'gwt_pedigree_reports')).run
+            run = import_module({'estimated-years': 'gwt_estimated_years', 'estimated-batch': 'gwt_estimated_batch', 'changes': 'gwt_changes'}.get(args.cmd, 'gwt_pedigree_reports')).run
             try:return run(args)
             except (OSError, ValueError) as exc:raise BadInput('invalid report input') from exc
         if args.cmd == 'occupations':

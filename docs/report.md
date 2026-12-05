@@ -329,6 +329,12 @@ Offline and read-only. It covers every deceased person in the dump who has no da
 
 `--csv-dir` first removes the old `lote-*.csv` in that folder, then writes batches of at most 40 rows (`lote-001.csv` and so on) for whoever applies them, with the columns `id_persona,campo,anio_estimado,regla,id_evento`. Only people with a cited Death dated up to 1920, at least one supporting event and no `conflict` get into the files. A derived year is a hint to apply as a marked estimate, never a fact, and never over a dated act.
 
+### Changes between two dumps
+
+`gwt report changes OLD NEW`
+
+Offline and read-only: it reads two dumps of the same tree and prints JSON. It gives, per kind of object, how many were added, removed and changed; the Gramps ids of deceased people added and of deceased people removed; the count of the other added or removed people (who could be living) without listing them; and, for deceased people only, each Birth or Death year that moved (`person`, `field`, `before`, `after`). It never prints names. Use it to see what the server changed between two days.
+
 ### Review correction v5
 
 Default ancestry traversal withholds private Family and ChildRef edges as well as

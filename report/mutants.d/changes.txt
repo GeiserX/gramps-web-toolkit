@@ -1,0 +1,9 @@
+gwt_changes.py | changed = sum(1 for h in a & b if old[kind][h] != new[kind][h]) | changed = sum(1 for h in a & b if old[kind][h] == new[kind][h]) | a changed object is counted when it differs
+gwt_changes.py | if not before or not E.known_deceased(new, person, dict(birth={})): | if not before: | living people never get their years listed
+gwt_changes.py | if was != now: | if was == now: | only moved years are listed
+gwt_changes.py | return [h for h in handles if E.known_deceased(T, T['people'][h], dict(birth={}))] | return list(handles) | possibly living people are only counted, added or removed
+gwt_changes.py | people_removed=ids(old, removed), | people_removed=ids(new, removed), | removed people come from the old dump
+gwt_changes.py | for kind in ('Birth', 'Death'): | for kind in ('Birth',): | death years are also compared
+gwt_changes.py | people_added_other=len(b - a) - len(added) | people_added_other=len(b - a) | the other count excludes the listed ones
+gwt_changes.py | added, removed = deceased(new, b - a), deceased(old, a - b) | added, removed = deceased(new, b - a), deceased(new, a - b) | removed people are judged by the old dump
+gwt_changes.py | people_removed_other=len(a - b) - len(removed) | people_removed_other=len(a - b) | the other-removed count excludes the listed ones
