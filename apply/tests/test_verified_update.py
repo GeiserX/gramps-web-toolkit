@@ -53,13 +53,26 @@ def test_unknown_divergent_state_stops_without_resend(tmp_path):
     assert len(puts)==1 and f.store['events']['event']['description']=='external edit'
 
 def test_success_with_unexpected_field_change_is_not_verified(tmp_path):
-    f,c,obj=setup(tmp_path);real=f.request
+    f,c,obj=setup(tmp_path);c.readback_waits=(0,0,0);real=f.request
     def request(method,url,**kw):
         out=real(method,url,**kw)
         if method=='PUT':f.store['events']['event']['description']='unexpected'
         return out
     f.request=request
     with pytest.raises(ApiError,match='readback differs'):c.update(obj)
+    assert len(f.writes())==1
+
+def test_stale_first_readback_is_reread_until_the_write_is_visible(tmp_path):
+    f,c,obj=setup(tmp_path);c.readback_waits=(0,0,0)
+    before=copy.deepcopy(f.store['events']['event']);real=c.get_live;calls=[]
+    def stale_second_read(cls,handle):
+        calls.append(1)
+        if len(calls)==2:return copy.deepcopy(before)  # the GET right after the PUT still serves the pre-write state
+        return real(cls,handle)
+    c.get_live=stale_second_read
+    c.update(obj)
+    assert len(calls)==3                               # pre-PUT read, one stale readback, one converged readback
+    assert json.loads((tmp_path/'log.jsonl').read_text().splitlines()[-1])['state']=='verified'
     assert len(f.writes())==1
 
 def test_preimage_storage_failure_prevents_put(tmp_path,monkeypatch):

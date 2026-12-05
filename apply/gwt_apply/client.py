@@ -117,6 +117,9 @@ class Client:
         self.snapshot: dict[str, dict[str, dict]] | None = None
         self.offline = False  # a dry run on a snapshot: no server at all
         self.stale: set[tuple[str, str]] = set()
+        # Seconds waited before each extra read after a PUT: a GET right after the PUT can still serve
+        # the pre-write state, so one stale read is not yet a mismatch. Tests set this to zeros.
+        self.readback_waits: tuple[float, ...] = (0.4, 1.0, 2.0)
         self.repointed: dict[str, str] = {}  # loser source or person -> winner, from this run's merges (also in a dry run)
         self.reads: set[tuple[str, str]] = set()  # every object the run read, for the snapshot check
         self.listed: set[str] = set()  # every class the run searched as a whole
@@ -465,6 +468,24 @@ class Client:
             members += [r.get("ref") for r in obj.get("child_ref_list") or []]
             self.stale |= {("Person", h) for h in members if h}
 
+    def _readback(self, cls: str, handle: str, body: dict, path: str) -> dict | None:
+        """The object as the server has it after the PUT, re-read until it matches the intended body
+        or the waits run out; the last state read when it never does. A first read right after the
+        PUT can still serve the pre-write state, so one stale read is not yet a mismatch."""
+        wanted = self._update_state(body)
+        after = None
+        for wait in (0.0,) + tuple(self.readback_waits):
+            if wait:
+                time.sleep(wait)
+            try:
+                after = self.get_live(cls, handle)
+            except ApiError as exc:
+                self.log(event="update-readback", path=path, state="unknown-unreadable")
+                raise ApiError("PUT succeeded but readback unavailable; inspect before retry") from exc
+            if after is not None and self._update_state(after) == wanted:
+                return after
+        return after
+
     @staticmethod
     def _update_state(obj: dict) -> dict:
         """Canonical semantic object for readback; Gramps class tags are transport metadata."""
@@ -530,11 +551,7 @@ class Client:
             raise ApiError("update result differs from both preimage and intended object; no automatic retry") from exc
         if r.status_code != 200:
             raise ApiError(f"update {cls}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
-        try:
-            after = self.get_live(cls, obj["handle"])
-        except ApiError as exc:
-            self.log(event="update-readback", path=path, state="unknown-unreadable")
-            raise ApiError("PUT succeeded but readback unavailable; inspect before retry") from exc
+        after = self._readback(cls, obj["handle"], body, path)
         if after is None or self._update_state(after) != self._update_state(body):
             self.log(event="update-readback", path=path, state="mismatch", after=after)
             raise ApiError("PUT succeeded but readback differs from intended object; no automatic retry")

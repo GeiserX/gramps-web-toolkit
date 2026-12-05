@@ -1,0 +1,1 @@
+gwt-apply no declara "readback differs" en falso: tras un PUT vuelve a leer el objeto hasta tres veces más (0,4 s, 1 s, 2 s) antes de rendirse, porque un GET inmediato puede servir todavía el estado anterior a la escritura; si nunca converge, el error y el no-reintento automático se mantienen.

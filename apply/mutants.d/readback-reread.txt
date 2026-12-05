@@ -1,0 +1,2 @@
+gwt_apply/client.py |         for wait in (0.0,) + tuple(self.readback_waits): |         for wait in (0.0,): | a stale first read after the PUT is declared a mismatch without a second look
+gwt_apply/client.py |             if after is not None and self._update_state(after) == wanted: |             if False: | the readback never verifies, so every write reports a mismatch
