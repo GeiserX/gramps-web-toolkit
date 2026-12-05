@@ -1,8 +1,7 @@
 gwt_mailcheck.py | kind = 'same' if subject_key(mail.get('subject', '')) == subj else 'recipient' | kind = 'same' | another subject is not the same mail
 gwt_mailcheck.py | if want & addresses(mail.get('to', '')): | if bool(want) or addresses(mail.get('to', '')): | another recipient is never a match
 gwt_mailcheck.py | (?:re|rv|fw|fwd|enc) | (?:re|rv|fw|enc) | Fwd: is a prefix the thread adds
-gwt_mailcheck.py | return sorted(found, key=lambda row: not is_same(row[0])) | return found | the same mail is reported first
-gwt_mailcheck.py | return 1 if found and is_same(found[0][0]) else 0 | return 1 if found else 0 | only the same mail blocks
+gwt_mailcheck.py | return 1 if blocks(found) else 0 | return 0 | check exits 1 when the same mail was sent
 gwt_mailcheck.py | .strip().casefold() | .strip() | addresses compare in lower case
 gwt_mailcheck.py | re.split(r'[;,]', str(value or '')) | re.split(r';', str(value or '')) | a To field may separate addresses with commas
 gwt_mailcheck.py | if day and (every or day <= on) and not str(mail.get('reply', '')).strip(): | if day and (every or day < on) and not str(mail.get('reply', '')).strip(): | a follow-up due today is due
@@ -14,7 +13,7 @@ gwt_mailcheck.py | on = parse_day(args.on) if args.on else datetime.date.today()
 gwt_mailcheck.py | if not addresses(to): | if False: | an empty recipient is refused
 gwt_mailcheck.py | if day is None and str(mail.get('followup', '')).strip(): | if day is None and False: | an unreadable follow-up date is reported
 gwt_mailcheck.py | if day is None and str(mail.get('followup', '')).strip(): | if day is None: | a blank follow-up is not reported
-gwt_mailcheck.py | if found and is_same(found[0][0]): | if found: | another subject does not stop the row
+gwt_mailcheck.py | if blocks(found): | if False: | row refuses a mail already sent
 gwt_mailcheck.py | followup = day + datetime.timedelta(days=args.days) | followup = day + datetime.timedelta(days=args.days + 1) | the follow-up is exactly N days after sending
 gwt_mailcheck.py | type=positive_days, default=10 | type=positive_days, default=11 | the default follow-up is 10 days
 gwt_mailcheck.py | not 1 <= int(value) <= 3650 | not 0 <= int(value) <= 3650 | zero days is refused
@@ -50,3 +49,15 @@ gwt_mailcheck.py | if len((current + char).encode('utf-8')) > limit: | if len((c
 gwt_mailcheck.py | f'DTEND;VALUE=DATE:{day + datetime.timedelta(days=1):%Y%m%d}', | f'DTEND;VALUE=DATE:{day:%Y%m%d}', | an all-day event ends the next day
 gwt_mailcheck.py | if args.group and args.ics: | if False: | two output forms at once is an error
 gwt_mailcheck.py | f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}".encode('utf-8')).hexdigest()[:16] | f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}".encode('utf-8')).hexdigest()[:8] | the event id of a mail with no Gmail id is 16 characters
+gwt_mailcheck.py |         if not (want_topic or want_ref) or not how: |         if not (want_topic or want_ref): | a topic match ignores which archive it was sent to
+gwt_mailcheck.py |     if mine & addresses(mail_to): |     if False: | the same address is the same archive
+gwt_mailcheck.py |     return 'domain' if archive_domains(want) & archive_domains(mail_to) else '' |     return '' | the same organisation domain is one archive
+gwt_mailcheck.py |         if kind == 'topic' and how == 'domain': |         if False and kind == 'topic' and how == 'domain': | the same topic under another address of the domain only warns
+gwt_mailcheck.py |     return bool(found) and found[0][0] in ('same', 'ref', 'topic') |     return bool(found) and found[0][0] in ('same', 'ref', 'topic', 'topic?') | a warned topic never blocks
+gwt_mailcheck.py |     if any(kind == 'topic?' for kind, *_ in found): |     if False: | a warned topic is explained
+gwt_mailcheck.py | for a in addresses(value) if '@' in a} - FREE_MAIL | for a in addresses(value) if '@' in a} | a free mail domain counts as one archive
+gwt_mailcheck.py | 'topic' if want_topic and fold(mail.get('topic', '')) == want_topic else '' | '' | a repeated topic is not reported
+gwt_mailcheck.py | kind = 'ref' if want_ref and fold(mail.get('ref', '')) == want_ref else \ | kind = 'ref' if want_ref else \ | any mail counts as the same reference
+gwt_mailcheck.py | if kind and rows.get(key) != 'same': | if kind: | a topic line hides a same-mail line
+gwt_mailcheck.py | return bool(found) and found[0][0] in ('same', 'ref', 'topic') | return bool(found) and found[0][0] in ('same',) | a repeated topic or reference does not block
+gwt_mailcheck.py | if args.topic or args.ref: | if False: | the row lacks the tema and referencia columns

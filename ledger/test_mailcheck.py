@@ -323,5 +323,89 @@ class MailCheckTest(unittest.TestCase):
             self.assertNotIn('{', filled.getvalue(), name)
 
 
+class TopicTest(unittest.TestCase):
+    setUp, tearDown, write, sent = (MailCheckTest.setUp, MailCheckTest.tearDown, MailCheckTest.write,
+                                    MailCheckTest.sent)
+    row = staticmethod(MailCheckTest.row)
+
+    SENT = [{'id': 'm1', 'to': 'archivo@example.org', 'subject': 'Padrones 1870-1900', 'date': '2026-12-04',
+             'topic': 'Padrones y quintas', 'ref': 'EXP-12'}]
+
+    def chk(self, to, subject, *extra, items=None):
+        return run('check', '--to', to, '--subject', subject, '--sent', self.sent(items or self.SENT), *extra)
+
+    def chk3(self, to, subject, *extra, items=None):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = M.main(['check', '--to', to, '--subject', subject,
+                           '--sent', self.sent(items or self.SENT), *extra])
+        return code, out.getvalue(), err.getvalue()
+
+    def test_same_topic_other_subject_is_blocked(self):
+        code, out = self.chk(TO, 'Otra consulta', '--topic', 'padrones  Y quintas')
+        self.assertEqual(code, 1)
+        self.assertTrue(out.startswith('topic\tm1\t'))
+
+    def test_same_topic_other_address_of_the_same_domain_only_warns(self):
+        code, out, err = self.chk3('fondos@example.org', 'Otra', '--topic', 'padrones y quintas')
+        self.assertEqual((code, out.split('\t')[0]), (0, 'topic?'))
+        self.assertIn('does not block', err)
+
+    def test_a_subdomain_is_another_domain(self):
+        items = [dict(self.SENT[0], to='archivo@dip.es')]
+        code, out = self.chk('fondos@archivo.dip.es', 'Otra', '--topic', 'padrones y quintas', items=items)
+        self.assertEqual((code, out), (0, ''))
+
+    def test_same_topic_other_organisation_is_not_blocked(self):
+        code, out = self.chk('archivo@other.org', 'Otra', '--topic', 'padrones y quintas')
+        self.assertEqual((code, out), (0, ''))
+
+    def test_free_mail_domain_is_not_one_archive(self):
+        items = [dict(self.SENT[0], to='ana@gmail.com')]
+        code, out = self.chk('luis@gmail.com', 'Otra', '--topic', 'padrones y quintas', items=items)
+        self.assertEqual((code, out), (0, ''))
+
+    def test_other_topic_to_the_same_address_stays_a_recipient_line(self):
+        code, out = self.chk(TO, 'Otra', '--topic', 'testamentos')
+        self.assertEqual((code, out.split('\t')[0]), (0, 'recipient'))
+
+    def test_same_reference_is_blocked(self):
+        code, out = self.chk('fondos@example.org', 'Otra', '--ref', 'exp-12')
+        self.assertEqual((code, out.split('\t')[0]), (1, 'ref'))
+
+    def test_without_topic_or_ref_nothing_changes(self):
+        code, out = self.chk('fondos@example.org', 'Otra')
+        self.assertEqual((code, out), (0, ''))
+
+    def test_same_mail_stays_first_and_topic_never_hides_it(self):
+        code, out = self.chk(TO, 'padrones 1870-1900', '--topic', 'padrones y quintas')
+        self.assertEqual((code, out.split('\t')[0]), (1, 'same'))
+
+    def test_a_sheet_with_tema_and_referencia_columns_is_read(self):
+        sheet = self.write('e.tsv', 'destino\tasunto\ttema\treferencia\tfecha\tid\n'
+                           'archivo@example.org\tPadrones\tTestamentos Beniel\tR-1\t2026-12-05\tm9\n')
+        code, out = run('check', '--to', 'fondos@example.org', '--subject', 'Y', '--sent', sheet,
+                        '--topic', 'testamentos beniel')
+        self.assertEqual((code, out.split('\t')[0]), (0, 'topic?'))
+        code, out = run('check', '--to', 'archivo@example.org', '--subject', 'Y', '--sent', sheet,
+                        '--topic', 'testamentos beniel')
+        self.assertEqual((code, out.split('\t')[0]), (1, 'topic'))
+
+    def test_row_refuses_a_repeated_topic_and_adds_the_columns_otherwise(self):
+        path = self.sent(self.SENT)
+        code, out, err = self.row('--topic', 'padrones y quintas', files=[path])
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn('no row', err)
+        code, out, _ = self.row('--topic', 'testamentos', '--ref', 'R-7', files=[self.sent([])])
+        self.assertEqual(code, 0)
+        self.assertTrue(out.endswith('\ttestamentos\tR-7\n'))
+
+    def test_a_different_reference_is_not_the_same_reference(self):
+        code, out = self.chk('fondos@example.org', 'Otra', '--ref', 'EXP-99')
+        self.assertEqual((code, out), (0, ''))
+        code, out = self.chk('fondos@example.org', 'Otra', '--ref', 'EXP-99', '--topic', 'padrones y quintas')
+        self.assertEqual((code, out.split('\t')[0]), (0, 'topic?'))
+
+
 if __name__ == '__main__':
     unittest.main()

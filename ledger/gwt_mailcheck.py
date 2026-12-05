@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gwt-mailcheck: before an email goes out, was the same mail already sent? And which follow-ups are due?
 
-  gwt-mailcheck check --to ADDR --subject TEXT --sent FILE [--sent FILE ...]
+  gwt-mailcheck check --to ADDR --subject TEXT --sent FILE [--sent FILE ...] [--topic TEXT] [--ref TEXT]
   gwt-mailcheck due --sent FILE [--on YYYY-MM-DD]
   gwt-mailcheck replies --sent FILE --inbox FILE
   gwt-mailcheck render TEMPLATE [--set name=value ...] [--fields]
@@ -11,6 +11,15 @@
 subject too (Re:, Fwd:, case and accents ignored): do not send, reply in that thread. A line `recipient` is mail
 to the same address with another subject: read it first, exit stays 0. An unreadable file exits 2, never "nothing
 sent". Nothing is printed and nothing is sent when no file matches.
+
+With `--topic` (and `--ref`) `check` and `row` also look for mail to the same archive whose `tema` / `referencia`
+column is the same, even when the subject or the address changed. The same address with the same topic or reference
+blocks: kind `topic` or `ref`, exit 1 like `same`. Another address of the same organisation domain is weaker: one
+domain may group several archives (carm.es, madrid.org, gob.es), so the same topic only warns (kind `topic?`, exit 0,
+a note on stderr) while the same reference still blocks. A subdomain is another domain: archivo@dip.es and
+fondos@archivo.dip.es never coincide. Free mail services such as gmail.com never count as one archive. Only
+metadata is compared: addresses, subjects, topics and references, never the body of a mail. `row` then adds the
+columns tema and referencia at the end of the line.
 
 `row` is `check` and then the line to add to the sent-mail sheet once the mail is sent: date, recipient, subject,
 id, account, follow-up date (10 days later unless --days), empty reply, note, tab-separated in the sheet's column
@@ -48,7 +57,10 @@ import unicodedata
 COLUMNS = {'destino': 'to', 'to': 'to', 'asunto': 'subject', 'subject': 'subject', 'id_gmail': 'id', 'id': 'id',
            'fecha': 'date', 'date': 'date', 'seguimiento': 'followup', 'followup': 'followup',
            'respuesta': 'reply', 'reply': 'reply', 'de': 'from', 'from': 'from', 'hilo': 'thread',
-           'thread': 'thread'}
+           'thread': 'thread', 'tema': 'topic', 'topic': 'topic', 'referencia': 'ref', 'ref': 'ref',
+           'reference': 'ref'}
+FREE_MAIL = {'gmail.com', 'googlemail.com', 'outlook.com', 'outlook.es', 'hotmail.com', 'hotmail.es', 'yahoo.com',
+             'yahoo.es', 'icloud.com', 'live.com', 'proton.me', 'protonmail.com'}
 SUBJECT_PREFIX = re.compile(r'^(?:(?:re|rv|fw|fwd|enc)\s*:\s*)+', re.I)
 WORD = re.compile(r'[^\W_]+')
 
@@ -117,6 +129,53 @@ def precheck(sent, to, subject):
     return sorted(found, key=lambda row: not is_same(row[0]))
 
 
+def archive_domains(value):
+    """The domains of the addresses that belong to an organisation: a free mail service says nothing of who it is."""
+    return {a.rsplit('@', 1)[1] for a in addresses(value) if '@' in a} - FREE_MAIL
+
+
+def same_archive(want, mail_to):
+    """'address' for the same address, 'domain' when only the organisation domain coincides (archivo@x.es and
+    fondos@x.es may be one archive or two: carm.es, madrid.org and gob.es group many), '' elsewhere. A subdomain
+    is another domain: archivo@dip.es and fondos@archivo.dip.es never coincide."""
+    mine = addresses(want)
+    if mine & addresses(mail_to):
+        return 'address'
+    return 'domain' if archive_domains(want) & archive_domains(mail_to) else ''
+
+
+def precheck_topic(sent, to, subject, topic='', ref=''):
+    """precheck, plus mail to the same archive on the same topic or reference, whatever the subject or address.
+
+    Kinds: same (address and subject), ref (same archive and reference), topic (same address and topic),
+    topic? (same organisation domain under another address and topic: one domain may group several archives,
+    so it warns and never blocks), recipient (same address, other subject). A mail that is both `recipient`
+    and a topic kind is listed as the topic kind.
+    """
+    want_topic, want_ref = fold(topic), fold(ref)
+    rows = {}
+    for kind, mail_id, date, subj in precheck(sent, to, subject):
+        rows[(mail_id, date, subj)] = kind
+    for mail in sent:
+        how = same_archive(to, mail.get('to', ''))
+        if not (want_topic or want_ref) or not how:
+            continue
+        kind = 'ref' if want_ref and fold(mail.get('ref', '')) == want_ref else \
+            'topic' if want_topic and fold(mail.get('topic', '')) == want_topic else ''
+        if kind == 'topic' and how == 'domain':
+            kind = 'topic?'
+        key = (str(mail.get('id', '')), str(mail.get('date', '')), str(mail.get('subject', '')))
+        if kind and rows.get(key) != 'same':
+            rows[key] = kind
+    order = {'same': 0, 'ref': 1, 'topic': 2, 'topic?': 3, 'recipient': 4}
+    return sorted(((kind,) + key for key, kind in rows.items()), key=lambda row: order[row[0]])
+
+
+def blocks(found):
+    """Does the first line mean the mail should not go out? Same mail, same reference or same topic."""
+    return bool(found) and found[0][0] in ('same', 'ref', 'topic')
+
+
 def parse_day(text):
     """YYYY-MM-DD or DD/MM/YYYY (how a sheet shows it) as a date; None when it is neither."""
     text = str(text or '').strip()
@@ -153,14 +212,21 @@ def need_address(to):
         raise ValueError('--to has no address')
 
 
+def warn_domain_topic(found):
+    if any(kind == 'topic?' for kind, *_ in found):
+        sys.stderr.write("gwt-mailcheck: 'topic?' is mail to another address of the same domain (one domain may "
+                         "group several archives): read it first; it does not block the send\n")
+
+
 def run_check(args):
     need_address(args.to)
-    found = precheck(load(args.sent), args.to, args.subject)
+    found = precheck_topic(load(args.sent), args.to, args.subject, args.topic, args.ref)
     for kind, mail_id, date, subject in found:
         print('\t'.join((kind, mail_id, date, subject)))
     if not found:
         sys.stderr.write(f'gwt-mailcheck: nothing sent to {args.to} in {len(args.sent)} file(s)\n')
-    return 1 if found and is_same(found[0][0]) else 0
+    warn_domain_topic(found)
+    return 1 if blocks(found) else 0
 
 
 SHEET_ROW = ('fecha', 'destino', 'asunto', 'id_gmail', 'cuenta_origen', 'seguimiento', 'respuesta', 'notas')
@@ -183,14 +249,17 @@ def run_row(args):
     day = parse_day(args.on) if args.on else datetime.date.today()
     if day is None:
         raise ValueError(f'--on {args.on!r} is not YYYY-MM-DD')
-    found = precheck(load(args.sent), args.to, args.subject)
+    found = precheck_topic(load(args.sent), args.to, args.subject, args.topic, args.ref)
     for kind, mail_id, date, subject in found:
         sys.stderr.write('\t'.join((kind, mail_id, date, subject)) + '\n')
-    if found and is_same(found[0][0]):
-        sys.stderr.write('gwt-mailcheck: the same mail was already sent, no row\n')
+    warn_domain_topic(found)
+    if blocks(found):
+        sys.stderr.write('gwt-mailcheck: the same mail, reference or topic was already sent, no row\n')
         return 1
     followup = day + datetime.timedelta(days=args.days)
     values = (day.isoformat(), args.to, args.subject, args.id_gmail, args.account, followup.isoformat(), '', args.note)
+    if args.topic or args.ref:  # a sheet that tracks topics gets two more columns: tema, referencia
+        values += (args.topic, args.ref)
     print('\t'.join(cell(v) for v in values))
     return 0
 
@@ -361,6 +430,8 @@ def main(argv=None):
     check.add_argument('--to', required=True)
     check.add_argument('--subject', required=True)
     check.add_argument('--sent', action='append', required=True, help='a sent-mail file (repeatable)')
+    check.add_argument('--topic', default='', help='what the mail asks about (e.g. testamentos-1795-1860)')
+    check.add_argument('--ref', default='', help='the reference the archive gave (e.g. an expediente number)')
     pending = sub.add_parser('due', help='follow-ups that have come due and have no reply')
     pending.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
     pending.add_argument('--on', default='', help='the day to check, YYYY-MM-DD (default: today)')
@@ -384,6 +455,8 @@ def main(argv=None):
     row.add_argument('--id-gmail', default='', help='the sent message id, when already known')
     row.add_argument('--account', default='', help='the mailbox it was sent from')
     row.add_argument('--note', default='')
+    row.add_argument('--topic', default='', help='what the mail asks about; a repeat to the same archive is refused')
+    row.add_argument('--ref', default='', help='the reference the archive gave')
     args = parser.parse_args(argv)
     runners = {'check': run_check, 'due': run_due, 'row': run_row, 'replies': run_replies, 'render': run_render}
     try:

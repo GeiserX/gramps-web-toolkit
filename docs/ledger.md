@@ -235,12 +235,13 @@ Statuses: `planned`, `sent` (the default), `answered`, `paid`, `closed`, `refuse
 
 ## Before sending: gwt-mailcheck
 
-`gwt-mailcheck` answers two questions about email to archives, offline. It never opens a mailbox or a sheet: export them and pass the files. A sent-mail file is a JSON list, one JSON object per line, or a sheet exported as CSV (commas) or TSV (tabs; a semicolon-separated file is refused, exit 2), with columns `destino`/`to`, `asunto`/`subject`, `id_gmail`/`id`, `fecha`/`date`, `seguimiento`/`followup` and `respuesta`/`reply` (others are ignored).
+`gwt-mailcheck` answers two questions about email to archives, offline. It never opens a mailbox or a sheet: export them and pass the files. A sent-mail file is a JSON list, one JSON object per line, or a sheet exported as CSV (commas) or TSV (tabs; a semicolon-separated file is refused, exit 2), with columns `destino`/`to`, `asunto`/`subject`, `id_gmail`/`id`, `fecha`/`date`, `seguimiento`/`followup` and `respuesta`/`reply`, and optionally `tema`/`topic` and `referencia`/`ref` (others are ignored).
 
 ```sh
 gwt-mailcheck check --to archivo@example.org --subject "Solicitud de partida" --sent sent.json --sent envios.csv
 # same        m7    2026-12-04   Solicitud de partida   (exit 1: do not send, reply in that thread)
 # recipient   m3    2026-11-20   Otra consulta          (same address, other subject: read it first; exit 0)
+gwt-mailcheck check --to fondos@example.org --subject "Otra consulta" --topic "testamentos 1795-1860" --sent envios.csv
 gwt-mailcheck due --sent envios.csv [--on 2026-12-14]  # follow-ups that have come and have no reply
 gwt-mailcheck due --sent envios.csv --group           # the same, under each recipient
 gwt-mailcheck due --sent envios.csv --all --ics > seguimientos.ics  # every follow-up with no reply, as a calendar file to import
@@ -271,6 +272,8 @@ gwt-mailcheck render ledger/mail-templates/parroquia-bautismo.txt --set persona=
 ```sh
 gwt-ledger due --ics > research/due.ics
 ```
+
+**Not twice on the same topic.** With `--topic` (and `--ref`), `check` and `row` also stop a mail to the same archive about the same topic or reference even when the subject or the address changed. The same address blocks: the line starts with `topic` or `ref` and the exit is 1. Another address of the same organisation domain is weaker, because one domain may group several archives (carm.es, madrid.org, gob.es): the same topic only warns (kind `topic?`, exit 0, a note on stderr) while the same reference still blocks. A subdomain is another domain: archivo@dip.es and fondos@archivo.dip.es never coincide. A free mail domain such as gmail.com never counts as one archive. Only metadata is compared (address, subject, topic, reference), never the text of a mail, and the topic is a short label you choose, so use the same label each time. `row --topic T --ref R` adds the two columns to the end of the sheet line.
 
 ## Import another log
 

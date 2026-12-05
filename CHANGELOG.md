@@ -14,6 +14,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- `gwt-mailcheck check|row --topic T [--ref R]` also stops a mail to an archive you already wrote to about the same topic or reference, even when the subject or the address changed. The same address blocks; another address of the same organisation domain only warns on the topic (kind `topic?`, one domain may group several archives) while the same reference still blocks; a subdomain is another domain and free mail domains never count. `row` adds tema and referencia columns. Only metadata is compared. Offline.
 - `gwt-dispensas --rows acts.tsv` finds the dispensations and kinship impediments written in a sheet of transcribed acts (consanguinity, affinity, dispensation, impediment) with their degrees ("tercero con cuarto", "2o", "2º") and a snippet, to point at a shared ancestor. Offline.
 - `gwt-book-gaps --books books.tsv` lists, for each place and kind of register, the years that no book covers (for example baptisms 1796-1802 missing), and `--map` draws the coverage by decade. Offline; it reads only the books sheet.
 - `gwt-report estimated-years` and `estimated-batch` gain the `padrino` rules: a person standing as godparent (Padrino or Madrina) at a dated baptism was born at least 15 years before it (a birth bound) and was alive that day (a death bound). The ranges of the `child-25` and `parents-30` estimates now span the 15 to 45 years of a generation.

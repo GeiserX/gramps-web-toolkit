@@ -96,7 +96,9 @@ they never open a mailbox or a sheet and never send. Export the sent mail and th
    people who have died, and never living people's data.
 2. **Check.** `gwt-mailcheck row --to ADDR --subject S --sent SENT...` before sending. Exit 1 means the same mail
    was already sent: reply in that thread instead, or wait. Mail to the same address on another subject is listed:
-   read it first.
+   read it first. Add `--topic LABEL` (and `--ref` when the archive gave a reference): mail to the same address on the
+   same topic is refused too, even with another subject; under another address of the same domain the same topic only
+   warns (`topic?`, one domain may group several archives) and the same reference still refuses.
 3. **Send** by the owner's rules for approval, recipients and cost. Nothing here replaces them.
 4. **Record.** Add the row `row` printed to the sent-mail sheet, with the message id. Its follow-up date is 10 days
    later unless `--days` says otherwise.
