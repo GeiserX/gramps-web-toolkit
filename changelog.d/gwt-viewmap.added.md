@@ -1,0 +1,1 @@
+- `gwt-viewmap` maps views to years in a viewer book that is not one chronological series: each section (bautismos, matrimonios, entierros) gets its direction from the dated views already read, doubtful readings never anchor, contradicting anchors are flagged, and `siguiente` says which view to open next to reach a year. Offline.

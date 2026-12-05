@@ -101,6 +101,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-lease](queue.md#gwt-lease-one-browser-many-lanes): a pool of browser turns shared by priority, with a yield mark and a pause lock.
 - [gwt-ledger](ledger.md): the shared "already searched" ledger, so lanes stop repeating negative searches.
 - [gwt-books](books.md): which image of an unindexed register to open next, from the dates already seen. Offline, never fetches.
+- [gwt-viewmap](film.md#gwt-viewmap-a-book-that-is-not-one-chronological-series): the view-to-year map of a book whose sections run in different directions, with the next view to open. Offline.
 - [gwt-dates](dates.md): French Republican dates and old-style months (7bre) converted by calculation. Offline; [gwt-calendario](dates.md#gwt-calendario-liturgical-feasts-by-calculation): liturgical feasts by a computed Easter, Spanish and French names.
 - [Military records](military.md): where conscription, decoration and war-death records are, and how to write a `matricule` card for `gwt-acts`.
 - [gwt-acts](acts.md): checks act cards before anything is written and says whether the person is already in the tree. Offline.
