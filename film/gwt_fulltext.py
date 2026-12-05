@@ -3,10 +3,13 @@
   gwt-fulltext url --group DGS --text PHRASE [--text PHRASE ...] [--variants NAME]
   gwt-fulltext variants NAME
   gwt-fulltext scan FILE --name NAME [--name NAME ...] [--cutoff 0.75]
+  gwt-fulltext phrase FILE --phrase PHRASE [--phrase PHRASE ...]
 
 Nothing here touches the network. `url` only writes the address to open in the browser tab the user is already
 signed in on. `scan` reads a text file you saved from an image's TRANSCRIPT. The transcript is a machine reading:
-a name found in a different spelling is listed as "check on the image", never as a finding.
+a name found in a different spelling is listed as "check on the image", never as a finding. `phrase` finds a
+multi-word phrase in the whole transcript and marks each hit whose words are joined by a line break or a wide
+gap as doubtful: the OCR can join the last word of one column with the first of the next into a false phrase.
 """
 import argparse
 import difflib
@@ -43,6 +46,22 @@ def scan(lines, names, cutoff):
     return hits
 
 
+def phrase_hits(text, phrase):
+    """Each place the phrase's words appear in order, adjacent but for whitespace: (line, kind, phrase, why).
+    kind is 'exact' when single spaces on one line join the words, 'doubtful' when a line break or a wider gap
+    does: the OCR may have joined two columns into one false phrase."""
+    words = phrase.split()
+    if not words:
+        raise ValueError('the phrase needs at least one word')
+    pat = re.compile(r'\b' + r'(\s+)'.join(re.escape(w) for w in words) + r'\b', re.IGNORECASE)
+    hits = []
+    for m in pat.finditer(text):
+        gaps = m.groups()
+        why = '+'.join(dict.fromkeys('line break' if '\n' in g else 'wide gap' for g in gaps if g != ' '))
+        hits.append((text.count('\n', 0, m.start()) + 1, 'doubtful' if why else 'exact', ' '.join(words), why))
+    return hits
+
+
 def match_word(number, word, names, cutoff):
     found = []
     for name in names:
@@ -65,6 +84,20 @@ def cmd_url(args):
 
 def cmd_variants(args):
     print('\n'.join(variants(args.name)))
+    return 0
+
+
+def cmd_phrase(args):
+    with open(args.file, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        text = fh.read()
+    hits = []
+    for phrase in args.phrase:
+        hits.extend(phrase_hits(text, phrase))
+    if not hits:
+        return 1
+    hits.sort(key=lambda h: (h[0], h[2]))
+    for line, kind, phrase, why in hits:
+        print(f'{line}\t{kind}\t{phrase}\t{why or "-"}')
     return 0
 
 
@@ -93,6 +126,10 @@ def main(argv=None):
     s.add_argument('--name', action='append', required=True, help='a name to look for (repeatable)')
     s.add_argument('--cutoff', type=float, default=0.75, help='how close a word must be to count as a doubtful reading')
     s.set_defaults(fn=cmd_scan)
+    p = sub.add_parser('phrase', help='where a phrase appears in a saved transcript; a line break or wide gap between its words marks the hit doubtful')
+    p.add_argument('file')
+    p.add_argument('--phrase', action='append', required=True, help='a phrase to look for (repeatable)')
+    p.set_defaults(fn=cmd_phrase)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)

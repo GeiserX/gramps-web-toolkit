@@ -123,5 +123,51 @@ class ScanTest(unittest.TestCase):
         self.assertEqual(run('scan', '/nonexistent/gwt-fulltext-test.txt', '--name', 'Dobar')[0], 2)
 
 
+class PhraseTest(unittest.TestCase):
+    def write(self, text):
+        fd, path = tempfile.mkstemp(suffix='.txt')
+        os.close(fd)
+        self.addCleanup(os.remove, path)
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(text)
+        return path
+
+    def test_words_on_one_line_with_single_spaces_are_exact(self):
+        hits = F.phrase_hits('dijo Ana Erbau Sola ante el cura', 'Erbau Sola')
+        self.assertEqual(hits, [(1, 'exact', 'Erbau Sola', '')])
+
+    def test_a_line_break_between_the_words_is_doubtful(self):
+        hits = F.phrase_hits('hija de Erbau\nSola, vecino del lugar', 'Erbau Sola')
+        self.assertEqual(hits, [(1, 'doubtful', 'Erbau Sola', 'line break')])
+
+    def test_a_wide_gap_between_the_words_is_doubtful(self):
+        hits = F.phrase_hits('hija de Erbau   Sola', 'Erbau Sola')
+        self.assertEqual(hits, [(1, 'doubtful', 'Erbau Sola', 'wide gap')])
+
+    def test_the_line_of_a_late_hit_counts_from_one(self):
+        hits = F.phrase_hits('uno\ndos\ntres Ana Erbau Sola', 'Erbau Sola')
+        self.assertEqual(hits[0][0], 3)
+
+    def test_words_not_adjacent_are_no_hit(self):
+        self.assertEqual(F.phrase_hits('Erbau y luego, páginas más allá, Sola.', 'Erbau Sola'), [])
+
+    def test_case_does_not_matter(self):
+        self.assertEqual(F.phrase_hits('ERBAU SOLA', 'Erbau Sola')[0][1], 'exact')
+
+    def test_an_empty_phrase_is_refused(self):
+        with self.assertRaises(ValueError):
+            F.phrase_hits('texto', '  ')
+
+    def test_cli_prints_line_kind_phrase_and_why(self):
+        path = self.write('hija de Erbau\nSola, vecino del lugar\n')
+        code, out, _ = run('phrase', path, '--phrase', 'Erbau Sola')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip().split('\t'), ['1', 'doubtful', 'Erbau Sola', 'line break'])
+
+    def test_cli_exit_1_without_hits(self):
+        path = self.write('nada que ver\n')
+        self.assertEqual(run('phrase', path, '--phrase', 'Erbau Sola')[0], 1)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -9,3 +9,7 @@ gwt_fulltext.py | return 0 if hits else 1 | return 0 | no hit exits 1
 gwt_fulltext.py | texts.extend(variants(args.variants)) | texts.extend(variants(args.variants)[1:]) | the variants include the name as written
 gwt_fulltext.py | for text in dict.fromkeys(texts): | for text in texts: | a repeated phrase is listed once
 gwt_fulltext.py | except (ValueError, OSError) as exc: | except ValueError as exc: | a missing file is an error message, not a traceback
+gwt_fulltext.py | 'doubtful' if why else 'exact' | 'exact' if why else 'doubtful' | a hit across a line break or wide gap is doubtful
+gwt_fulltext.py | why = '+'.join(dict.fromkeys('line break' if '\n' in g else 'wide gap' for g in gaps if g != ' ')) | why = '+'.join(dict.fromkeys('line break' if '\n' in g else 'wide gap' for g in gaps)) | a gap of one single space is not a doubt
+gwt_fulltext.py | hits.append((text.count('\n', 0, m.start()) + 1, 'doubtful' if why else 'exact', ' '.join(words), why)) | hits.append((text.count('\n', 0, m.start()), 'doubtful' if why else 'exact', ' '.join(words), why)) | the line of a hit counts from one
+gwt_fulltext.py |     if not hits: |     if hits: | a run without a phrase hit exits 1

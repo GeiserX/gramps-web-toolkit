@@ -39,4 +39,14 @@ gwt-fulltext scan transcript.txt --name Dobar --name Marlén
 
 Each line of output is: line number, `exact` or `check on the image`, the word, the name it matched, the line. A word close to a name (default similarity 0.75, change with `--cutoff`) is a doubtful reading, not a finding. Exit 1 when nothing matched.
 
+## `gwt-fulltext phrase`
+
+A search-phrase hit can be false: the OCR joins the last word of one column with the first word of the next, and the search shows them as one phrase. To check a hit against the transcript you saved:
+
+```
+gwt-fulltext phrase transcript.txt --phrase "Erbau Sola"
+```
+
+Each line of output is: line number, `exact` or `doubtful`, the phrase, and why (`line break`, `wide gap`, or both). The words joined by single spaces on one line are exact; a line break or a wider gap between them means the OCR may have crossed a column, so open the image and look. Exit 1 when the phrase is not there at all.
+
 Nothing is fetched, nothing is written to Gramps, and the tests use invented names and numbers only.
