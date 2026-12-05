@@ -7,8 +7,8 @@ import gwt_report as R
 import gwt_estimated_years as E
 
 RULE_CONFIDENCE = {'baptism': ('high', 0, 1), 'age-in-act': ('high', 1, 1), 'siblings': ('medium', 5, 5),
-                   'marriage-25': ('medium', 7, 7), 'child-25': ('low', 7, 7), 'parents-30': ('low', 8, 8),
-                   'event-25': ('low', 10, 10)}
+                   'marriage-25': ('medium', 7, 7), 'child-25': ('low', 20, 10), 'parents-30': ('low', 15, 15),
+                   'padrino': ('low', 45, 0), 'event-25': ('low', 10, 10)}
 MIN_PARENT_GAP = 14
 
 
@@ -56,6 +56,7 @@ def sources(T, person, rule):
            'siblings': lambda: median_ids(T, E.siblings(T, person), born),
            'child-25': lambda: event_ids(T, E.children(T, person), born),
            'parents-30': lambda: event_ids(T, E.parents(T, person), ('Birth',)),
+           'padrino': lambda: [gid(e) for e, _ in sorted(E.godparent_events(T, person), key=lambda p: p[1])],
            'marriage-25': lambda: marriage_ids(T, person)}
     anything = tuple(kind_of(e) for e, y in E.own_events(T, person) if y)
     return ids.get(rule, lambda: event_ids(T, [person], anything))()

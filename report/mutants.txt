@@ -60,3 +60,8 @@ gwt_estimated_years.py | return bool(year and year <= 1900) | return bool(year a
 gwt_estimated_years.py | if cls == 'none': | if True: | a person with a dated cited event keeps it and gets no estimate
 gwt_estimated_years.py | first[entry['rule']] += 1 | first[entry['rule']] += 2 | new colours count one per person
 gwt_estimated_years.py | return [min(y) for y in years if y] | return [y for ys in years for y in ys] | a person with a birth and a baptism counts once
+gwt_estimated_years.py | role in GODPARENT_ROLES | role not in GODPARENT_ROLES | only the godparent roles count, not a witness
+gwt_estimated_years.py | _type(event) in BAPTISM_TYPES | _type(event) not in BAPTISM_TYPES | a godparent stands at a baptism
+gwt_estimated_years.py | 'padrino': min(god) - GODPARENT_AGE if god else None | 'padrino': min(god) + GODPARENT_AGE if god else None | born before the first baptism as godparent, not after
+gwt_estimated_years.py | 'padrino-alive': max(god) if god else None | 'padrino-alive': min(god) if god else None | alive at the latest baptism as godparent
+gwt_estimated_years.py | 'parents-30', 'padrino', 'event-25' | 'parents-30', 'event-25', 'padrino' | the padrino bound beats the earliest-event guess

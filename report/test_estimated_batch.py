@@ -31,7 +31,30 @@ class Batch(unittest.TestCase):
     def test_a_child_year_gives_a_low_estimate_with_its_source_event(self):
         r = row_of(tree())
         self.assertEqual((r['birth_year'], r['rule'], r['confidence']), (1805, 'child-25', 'low'))
-        self.assertEqual((r['range'], r['sources']), ([1798, 1812], ['kb']))
+        self.assertEqual((r['range'], r['sources']), ([1785, 1815], ['kb']))
+
+    def test_a_padrino_role_gives_a_born_before_estimate(self):
+        t = Tree()
+        t.ev('d', 'Death', 1860, True)
+        t.ev('bp', 'Baptism', 1780, True)
+        t.person('x', ['d'])
+        t.T['people']['x']['event_ref_list'].append({'ref': 'bp', 'role': 'Padrino'})
+        r = B.person_entry(t.T, t.T['people']['x'])
+        self.assertEqual((r['rule'], r['birth_year'], r['confidence']), ('padrino', 1765, 'low'))
+        self.assertEqual((r['range'], r['sources']), ([1720, 1765], ['bp']))
+
+    def test_the_parents_rule_gives_the_generation_span_as_its_range(self):
+        t = Tree()
+        t.ev('d', 'Death', 1860, True)
+        t.ev('p1', 'Birth', 1760, True)
+        t.ev('p2', 'Birth', 1770, True)
+        t.person('x', ['d'], parents=['fp'])
+        t.person('pf', ['p1'], families=['fp'])
+        t.person('pm', ['p2'], families=['fp'])
+        t.family('fp', 'pf', 'pm', ['x'])
+        r = B.person_entry(t.T, t.T['people']['x'])
+        self.assertEqual((r['rule'], r['birth_year'], r['range']), ('parents-30', 1795, [1780, 1810]))
+        self.assertEqual(r['sources'], ['p1', 'p2'])
 
     def test_the_first_source_is_the_earliest_event_that_gave_the_year(self):
         t = Tree()

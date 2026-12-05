@@ -121,6 +121,44 @@ class Rules(unittest.TestCase):
             t.ev('dd', 'Death', 1900, True, text)
             self.assertNotIn('age-in-act', E.birth_candidates(t.T, t.T['people']['f']), text)
 
+    def test_a_baptism_as_padrino_bounds_birth_and_death(self):
+        t = base()
+        t.ev('bp', 'Baptism', 1780, True)
+        t.ev('bp2', 'Baptism', 1795, True)
+        t.T['families']['fr']['child_ref_list'] = []
+        t.T['people']['f']['event_ref_list'].append({'ref': 'bp', 'role': 'Padrino'})
+        t.T['people']['f']['event_ref_list'].append({'ref': 'bp2', 'role': 'Padrino'})
+        row = E.person_row(t.T, t.T['people']['f'], 2)
+        self.assertEqual((row['birth']['rule'], row['birth']['year']), ('padrino', 1765))
+        self.assertEqual((row['death']['rule'], row['death']['year']), ('padrino-alive', 1795))
+
+    def test_madrina_counts_and_a_witness_does_not(self):
+        t = base()
+        t.ev('bp', 'Baptism', 1790, True)
+        t.ev('wt', 'Baptism', 1770, True)
+        t.T['families']['fr']['child_ref_list'] = []
+        refs = t.T['people']['f']['event_ref_list']
+        refs.append({'ref': 'wt', 'role': 'Witness'})
+        refs.append({'ref': 'bp', 'role': 'Madrina'})
+        row = E.person_row(t.T, t.T['people']['f'], 2)
+        self.assertEqual((row['birth']['rule'], row['birth']['year']), ('padrino', 1775))
+
+    def test_the_padrino_bound_beats_the_earliest_event_guess(self):
+        t = base(['oc'])
+        t.ev('oc', 'Occupation', 1790)
+        t.ev('bp', 'Baptism', 1770, True)
+        t.T['families']['fr']['child_ref_list'] = []
+        t.T['people']['f']['event_ref_list'].append({'ref': 'bp', 'role': 'Padrino'})
+        b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
+        self.assertEqual((b['rule'], b['year']), ('padrino', 1755))
+
+    def test_a_godparent_role_on_a_non_baptism_does_not_count(self):
+        t = base()
+        t.ev('m', 'Marriage', 1780, True)
+        t.T['families']['fr']['child_ref_list'] = []
+        t.T['people']['f']['event_ref_list'].append({'ref': 'm', 'role': 'Padrino'})
+        self.assertEqual(E.person_row(t.T, t.T['people']['f'], 2)['birth']['cls'], 'no-date')
+
     def test_own_dated_event_minus_25_is_the_last_birth_rule(self):
         t = base(['oc'])
         t.ev('oc', 'Occupation', 1880)

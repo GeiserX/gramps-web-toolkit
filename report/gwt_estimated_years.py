@@ -9,10 +9,12 @@ import gwt_pedigree_reports as P
 MARRIAGE_AGE = 25
 CHILDBIRTH_AGE = 25
 PARENT_AGE = 30
+GODPARENT_AGE = 15
 BAPTISM_TYPES = ('Baptism', 'Christening')
 BURIAL_TYPES = ('Burial', 'Cremation')
-BIRTH_RULES = ('baptism', 'age-in-act', 'siblings', 'marriage-25', 'child-25', 'parents-30', 'event-25')
-DEATH_RULES = ('burial', 'last-event', 'children-born')
+GODPARENT_ROLES = ('padrino', 'madrina', 'godparent')
+BIRTH_RULES = ('baptism', 'age-in-act', 'siblings', 'marriage-25', 'child-25', 'parents-30', 'padrino', 'event-25')
+DEATH_RULES = ('burial', 'last-event', 'children-born', 'padrino-alive')
 RULE_TEXT = {
     'baptism': 'the baptism or christening year',
     'age-in-act': 'the death or burial year minus the age written in the act',
@@ -20,10 +22,12 @@ RULE_TEXT = {
     'marriage-25': 'the earliest own marriage year minus 25',
     'child-25': 'the earliest child birth or baptism year minus 25',
     'parents-30': 'the mean of the parents birth years plus 30',
+    'padrino': 'the earliest baptism as godparent minus 15 (born before)',
     'event-25': 'the earliest own dated event year minus 25',
     'burial': 'the burial or cremation year',
     'last-event': 'the latest own dated event or marriage year (died after)',
     'children-born': 'the latest child birth or baptism year (died after)',
+    'padrino-alive': 'the latest baptism as godparent (died after)',
 }
 AGE_ATTRIBUTE = 'Edad en acta'
 
@@ -114,6 +118,18 @@ def born_years(T, people):
     return [min(y) for y in years if y]
 
 
+def godparent_events(T, person):
+    """The dated baptisms where the person stands as godparent (Padrino, Madrina), each as (event, year):
+    a godparent was alive that day and born at least GODPARENT_AGE years before it."""
+    out = []
+    for ref in person.get('event_ref_list') or []:
+        event = T['events'].get(ref.get('ref'))
+        role = (R.text_of(ref.get('role')) or '').lower()
+        if event and role in GODPARENT_ROLES and _type(event) in BAPTISM_TYPES and R.year_of(event):
+            out.append((event, R.year_of(event)))
+    return out
+
+
 def birth_age_in_act(T, person):
     found = age_in_act(T, person)
     return found[0] - found[1] if found and found[0] else None
@@ -132,11 +148,13 @@ def birth_candidates(T, person):
     kids = born_years(T, children(T, person))
     every = [y for _, y in own_events(T, person) if y]
     marriages = family_events(T, person, 'Marriage')
+    god = [y for _, y in godparent_events(T, person)]
     values = {'baptism': min(own) if own else None, 'age-in-act': birth_age_in_act(T, person),
               'siblings': round(statistics.median(sib)) if sib else None,
               'marriage-25': min(marriages) - MARRIAGE_AGE if marriages else None,
               'child-25': min(kids) - CHILDBIRTH_AGE if kids else None,
               'parents-30': birth_parents(T, person),
+              'padrino': min(god) - GODPARENT_AGE if god else None,
               'event-25': min(every) - MARRIAGE_AGE if every else None}
     for rule in BIRTH_RULES:
         if values[rule]:
@@ -149,8 +167,10 @@ def death_candidates(T, person):
     burial = dated(T, person, BURIAL_TYPES)
     every = [y for _, y in own_events(T, person) if y] + family_events(T, person, 'Marriage')
     kids = born_years(T, children(T, person))
+    god = [y for _, y in godparent_events(T, person)]
     values = {'burial': min(burial) if burial else None, 'last-event': max(every) if every else None,
-              'children-born': max(kids) if kids else None}
+              'children-born': max(kids) if kids else None,
+              'padrino-alive': max(god) if god else None}
     for rule in DEATH_RULES:
         if values[rule]:
             out[rule] = values[rule]
