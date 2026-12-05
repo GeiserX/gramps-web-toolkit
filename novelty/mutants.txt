@@ -62,3 +62,18 @@ gwt_grandparents.py | if not gf and not gm: | if not gf or not gm: | a couple wi
 gwt_grandparents.py | SIDES = (('paternal', 'pgf', 'pgm', 'father'), ('maternal', 'mgf', 'mgm', 'mother')) | SIDES = (('paternal', 'pgf', 'pgm', 'father'), ('maternal', 'mgf', 'mgm', 'father')) | the maternal grandparents come through the mother
 gwt_grandparents.py | return 1 if got else 0 | return 0 | exit 1 when a couple is listed
 gwt_grandparents.py | g = groups.setdefault((fold(gf), fold(gm)), dict(grandfather=gf, grandmother=gm, grandchildren=[])) | g = groups.setdefault((gf, gm), dict(grandfather=gf, grandmother=gm, grandchildren=[])) | spelling in case or spaces does not split a couple
+gwt_dispensas.py | |\bbanns?\b|\bbans\b|publications?') | |\bbanns?\b|\bbans\b|publications?'.replace('proclama', 'zzz')) | a dispensation from the banns by proclamas is banns, not kinship
+gwt_dispensas.py | found = [k for k in found if k != 'dispensation'] + ['banns'] | found = found + ['banns'] | a dispensation from banns is not also a dispensation of kinship
+gwt_dispensas.py | if BANNS.search(folded): | if False: | amonestaciones mark the banns kind
+gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (AFTER,): | a degree written right after a kinship word and no grado is read
+gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (LEAD,): | a degree followed by grado is read
+gwt_dispensas.py | (?!\s+(?:dia|jour|mes|mois)\b) | (?!\s+(?:zzz)\b) | an ordinal that is a day after a kinship word is not a degree
+gwt_dispensas.py | return int(key[0]) if key[:1].isdigit() else ORDINALS.get(key) | return ORDINALS.get(key) | 2o and 3o are read as degrees 2 and 3
+gwt_dispensas.py | return sorted(set(out), key=lambda d: (d[0], d[1] or 0)) | return out | a degree found by two patterns is listed once
+gwt_dispensas.py | first = number(m.group(1)) | first = None | the first degree of a pair is read
+gwt_dispensas.py | out.append((first, number(m.group(2)) if m.group(2) else None)) | out.append((first, None)) | a pair of degrees keeps both numbers
+gwt_dispensas.py | for n, row in enumerate(rows, 2): | for n, row in enumerate(rows, 1): | the line number counts the header
+gwt_dispensas.py | start = max(0, (m.start() if m else 0) - 20) | start = 0 | the snippet starts near the kinship word
+gwt_dispensas.py | return 1 if got else 0 | return 0 | exit 1 when a row is listed
+gwt_dispensas.py | if fold(col) in names and row.get(col): | if fold(col) in names: | an empty cell does not identify the act
+gwt_dispensas.py | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco(?! espiritual)|\bparente\b')), | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco|\bparente\b')), | spiritual kinship is affinity, not consanguinity

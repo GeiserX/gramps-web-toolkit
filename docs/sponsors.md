@@ -54,3 +54,13 @@ gwt-grandparents --rows acts.tsv [--span 45] [--min-parent-age 15] [--json]
 ```
 
 A name with a trailing `?` or `(note)` is read as doubtful and grouped under its clean name. A couple with one name only is marked "one name only". It never touches the tree: to see whether a couple is already known, cross the list with `gwt-novelty`. The window is a rule of thumb, not a date.
+
+## gwt-dispensas: find dispensations and kinship impediments
+
+A marriage act that says the couple were related ("dispensa de consanguinidad en tercer grado", "dispensa de segundo con tercero") points at a shared ancestor the tree may not have yet, and the degree says how far up to look. `gwt-dispensas` scans every text cell of a TSV (a marriage sheet, transcription notes) for those words and lists the rows that carry them, with the kind, the degree and a snippet. It reads the sheet and nothing else.
+
+```
+gwt-dispensas --rows acts.tsv [--json]
+```
+
+Any column can hold the text. The columns `groom`/`novio`, `bride`/`novia`, `child`/`hijo`, `date`/`fecha`, `book`/`libro`, `image`/`imagen` and `ark`, when present, say which act it is. Kinds: `consanguinity`, `affinity` (spiritual kinship counts here), `dispensation`, `impediment`. Degrees are first to fifth, written as words or as `2o`, `2.o`, `2º`, alone or as a pair ("tercero con cuarto"); a bare number such as a year is never a degree. Limits: a degree word in a cell that also has a kinship word is read as a degree even when it means something else ("el tercero de los hijos"), so treat the degrees as a hint and read the act. A kinship word in other wording (for example "deudo") is not found.
