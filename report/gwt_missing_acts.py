@@ -82,8 +82,12 @@ def couple_rows(T, slots, allowed):
 
 def report(T, root, max_generation=12, include_private=False):
     slots, _ = P.ancestry(T, root, max_generation, include_private)
-    listed = {n: h for n, h in slots.items() if n > 1 and P.deceased(T, T['people'][h], include_private)
-              and (include_private or not T['people'][h].get('private'))}
+    listed, seen = {}, set()
+    for n, h in sorted(slots.items()):
+        if n > 1 and h not in seen and P.deceased(T, T['people'][h], include_private) \
+                and (include_private or not T['people'][h].get('private')):
+            listed[n] = h
+            seen.add(h)
     rows = [r for r in (person_row(T, slots, n, h) for n, h in sorted(listed.items())) if r]
     rows.sort(key=lambda r: (PRIORITY[r['priority']], r['generation'], r['slot']))
     counts = {k: sum(1 for r in rows if r['priority'] == k) for k in PRIORITY}

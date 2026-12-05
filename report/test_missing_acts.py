@@ -115,3 +115,21 @@ class Missing(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_a_person_in_two_pedigree_slots_is_listed_once_with_the_lowest_slot():
+    t = tree()
+    t.T['families']['fg']['mother_handle'] = 'm'
+    t.T['people']['m']['parent_family_handles'] = []
+    result = run_report(t)
+    ids = [r['person'] for r in result['people']]
+    assert len(ids) == len(set(ids))
+    slots = [n for n, h in P_slots(t) if h == 'm']
+    assert len(slots) == 2
+    assert by_person(result)['M']['slot'] == min(slots)
+    assert result['people_missing_acts'] == len(result['people'])
+
+
+def P_slots(t):
+    import gwt_pedigree_reports as P
+    return sorted(P.ancestry(t.T, 'r', 12, False)[0].items())

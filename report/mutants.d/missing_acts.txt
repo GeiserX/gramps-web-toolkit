@@ -2,7 +2,8 @@ gwt_missing_acts.py | return 'link-unproven' if has_parents else 'dead-end' | re
 gwt_missing_acts.py | has_parents = 2 * n in slots or 2 * n + 1 in slots | has_parents = 2 * n in slots and 2 * n + 1 in slots | one known parent is enough to make the link unproven
 gwt_missing_acts.py | if not missing: | if missing: | people with both acts are not listed
 gwt_missing_acts.py | rows.sort(key=lambda r: (PRIORITY[r['priority']], r['generation'], r['slot'])) | rows.sort(key=lambda r: (r['generation'], r['slot'])) | link-unproven rows come first
-gwt_missing_acts.py | listed = {n: h for n, h in slots.items() if n > 1 and | listed = {n: h for n, h in slots.items() if n >= 1 and | the root is never listed
+gwt_missing_acts.py | if n > 1 and h not in seen and P.deceased(T, T['people'][h], include_private) | if n >= 1 and h not in seen and P.deceased(T, T['people'][h], include_private) | the root is never listed
+gwt_missing_acts.py | if n > 1 and h not in seen and P.deceased(T, T['people'][h], include_private) | if n > 1 and P.deceased(T, T['people'][h], include_private) | a person in two pedigree slots is listed once
 gwt_missing_acts.py | if not parents or not set(parents) <= allowed: | if not parents: | couples with unlisted members are skipped
 gwt_missing_acts.py | if fam and not marriage_cited(T, fam): | if fam and marriage_cited(T, fam): | a couple without a cited marriage is listed
 gwt_missing_acts.py | if event and kind_of(event) == 'Marriage' and event.get('citation_list'): | if event and kind_of(event) == 'Marriage': | an uncited marriage does not count
