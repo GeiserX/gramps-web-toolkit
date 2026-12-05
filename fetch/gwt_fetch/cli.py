@@ -36,7 +36,9 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("iiif", help="download canvases from a IIIF manifest or a known viewer URL")
     s.add_argument("url", nargs="?", help="manifest URL or viewer URL (omit with --image-base)")
     s.add_argument("--image-base", metavar="URL",
-                   help="a IIIF Image API base or its info.json, no manifest needed; {page} in it takes each --pages number")
+                   help="a IIIF Image API base or its info.json, no manifest needed; {page} in it takes each --pages number, {page:04} or {page:04d} zero-pads it")
+    s.add_argument("--pad", type=int, default=0, metavar="N",
+                   help="zero-pad every plain {page} in --image-base to N digits; an explicit {page:04} wins")
     s.add_argument("--native", action="store_true",
                    help="fetch each canvas at the width its info.json gives, refusing a rescaled file")
     pick(s)

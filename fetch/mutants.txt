@@ -208,3 +208,6 @@ gwt_fetch/store.py | r[0] != "sha256" and "/" | "/" | the header line of rawstor
 gwt_fetch/store.py | and "/" not in r[3]} | } | a rawstore.tsv row for a file in a subfolder does not count as this folder's file
 gwt_fetch/murcia.py | if not r.ok or not ctype.startswith("image/"): | if False: | a login or error page from the portal is saved as a page image
 gwt_fetch/murcia.py | if len(out) > MAX_PAGES: | if False: | one run asks for any number of pages
+gwt_fetch/iiif.py | PAGE = re.compile(r"\{page(?::0?(\d+)d?)?\}") | PAGE = re.compile(r"\{page(?::(0\d+))?\}") | a {page:4} or {page:04d} spec is refused, so agents fix the zeros in the URL again
+gwt_fetch/iiif.py |         width = int(m.group(1)) if m.group(1) else pad |         width = int(m.group(1)) if m.group(1) else 0 | --pad is ignored for a plain {page}
+gwt_fetch/iiif.py |         return f"{page:0{width}d}" if width else str(page) |         return str(page) | no spec ever zero-pads the page number

@@ -1,0 +1,1 @@
+- gwt-fetch iiif: `--pad N` zero-pads a plain `{page}` in `--image-base`, and the URL spec now also takes `{page:4}` and `{page:04d}`; an explicit width wins over `--pad`. The dead duplicate `PAGE` definition at the end of iiif.py is gone.

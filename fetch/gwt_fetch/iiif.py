@@ -239,12 +239,13 @@ def _is_image_info(doc) -> bool:
     return doc.get("protocol") == "http://iiif.io/api/image" or "/api/image/" in str(doc.get("@context", ""))
 
 
-PAGE = re.compile(r"\{page(?::(0\d+))?\}")
+PAGE = re.compile(r"\{page(?::0?(\d+)d?)?\}")
 
 
-def image_bases(spec: str, pages: str | None) -> list[tuple[int, str]]:
+def image_bases(spec: str, pages: str | None, pad: int = 0) -> list[tuple[int, str]]:
     """(position, base URL) for each image. `{page}` in the URL is replaced by each --pages number,
-    `{page:04}` by the number padded with zeros to 4 digits."""
+    `{page:04}` or `{page:04d}` by the number padded with zeros to 4 digits, and a plain `{page}`
+    pads to --pad digits when --pad is given; an explicit width in the URL always wins over --pad."""
     base = re.sub(r"/info\.json$", "", spec.strip()).rstrip("/")
     if not PAGE.search(base):
         if pages:
@@ -255,7 +256,12 @@ def image_bases(spec: str, pages: str | None) -> list[tuple[int, str]]:
     want = parse_pages(pages)
     if not want:
         raise SystemExit(f"gwt-fetch: --pages {pages} selects no page")
-    return [(n, PAGE.sub(lambda m, page=n: format(page, m.group(1) or ""), base)) for n in want]
+
+    def repl(m, page):
+        width = int(m.group(1)) if m.group(1) else pad
+        return f"{page:0{width}d}" if width else str(page)
+
+    return [(n, PAGE.sub(lambda m, page=n: repl(m, page), base)) for n in want]
 
 
 def pixel_width(data: bytes) -> int | None:
@@ -326,7 +332,7 @@ def _fetch_native(client, store: Store, stem: str, label: str, base: str, source
 def run_image_base(args, client) -> int:
     if getattr(args, "labels", None):
         raise SystemExit("gwt-fetch: --labels needs a manifest; --image-base has no labels to match")
-    bases = image_bases(args.image_base, args.pages)
+    bases = image_bases(args.image_base, args.pages, getattr(args, "pad", 0))
     print(f"gwt-fetch: {len(bases)} image(s) from a IIIF Image API base", file=sys.stderr)
     if args.list:
         for n, base in bases:
@@ -342,17 +348,6 @@ def run_image_base(args, client) -> int:
     if store.manifest.exists():
         print(f"gwt-fetch: manifest rows in {store.manifest}", file=sys.stderr)
     return 1 if failed else 0
-
-
-# ---------------------------------------------------------------- Image API base, native width
-
-
-
-PAGE = re.compile(r"\{page(?::(0\d+))?\}")
-
-
-
-
 
 
 NATIVE_URL = re.compile(r"/full/\d+,/0/default\.jpg$")

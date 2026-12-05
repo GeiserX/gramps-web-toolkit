@@ -199,6 +199,12 @@ def test_image_base_pages_are_checked():
         iiif.image_bases(AD + "/f{page}", "a-b")
     assert iiif.image_bases(AD + "/f_{page:04}/info.json", "7,9-10") == [
         (7, AD + "/f_0007"), (9, AD + "/f_0009"), (10, AD + "/f_0010")]
+    # the trailing d of a format-like spec is accepted too
+    assert iiif.image_bases(AD + "/f_{page:04d}", "81") == [(81, AD + "/f_0081")]
+    assert iiif.image_bases(AD + "/f_{page:4}", "81") == [(81, AD + "/f_0081")]
+    # --pad zero-pads a plain {page}; an explicit width in the URL wins over --pad
+    assert iiif.image_bases(AD + "/f_{page}", "81", pad=4) == [(81, AD + "/f_0081")]
+    assert iiif.image_bases(AD + "/f_{page:03}", "81", pad=5) == [(81, AD + "/f_081")]
     # a manifest's open-ended range still runs to the last canvas
     assert iiif.parse_pages("2,4-", 5) == [2, 4, 5]
 
