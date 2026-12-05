@@ -109,7 +109,9 @@ def age_in_act(T, person):
 
 
 def born_years(T, people):
-    return [y for p in people for y in dated(T, p, ('Birth',) + BAPTISM_TYPES)]
+    """One year per person, the earliest of the birth, baptism or christening years, so a person who has both counts once."""
+    years = (dated(T, p, ('Birth',) + BAPTISM_TYPES) for p in people)
+    return [min(y) for y in years if y]
 
 
 def birth_age_in_act(T, person):

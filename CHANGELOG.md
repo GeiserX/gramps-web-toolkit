@@ -6,6 +6,10 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+### Fixed
+
+- The sibling rule of `estimated-years` and `estimated-batch` counts each sibling once (the earliest of the birth, baptism or christening year), so a sibling with both no longer weighs double in the median.
+
 ### Added
 
 - `gwt-report changes OLD NEW` prints what changed between two dumps: counts per kind of object, the ids of new deceased people and of removed deceased people, and the Birth or Death years that moved for deceased people. Offline, read-only, no names, living people only counted.

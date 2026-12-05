@@ -59,3 +59,4 @@ gwt_estimated_years.py | if event.get('citation_list'): | if True: | a dated eve
 gwt_estimated_years.py | return bool(year and year <= 1900) | return bool(year and year <= 1950) | a birth after 1900 is possibly living and is left out
 gwt_estimated_years.py | if cls == 'none': | if True: | a person with a dated cited event keeps it and gets no estimate
 gwt_estimated_years.py | first[entry['rule']] += 1 | first[entry['rule']] += 2 | new colours count one per person
+gwt_estimated_years.py | return [min(y) for y in years if y] | return [y for ys in years for y in ys] | a person with a birth and a baptism counts once

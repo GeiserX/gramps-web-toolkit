@@ -36,8 +36,14 @@ def marriage_ids(T, person):
 
 
 def median_ids(T, people, types):
-    """Event ids at the middle of the sorted dated events: the one or two that give the median year."""
-    found = sorted((y, gid(e)) for p in people for e, y in E.own_events(T, p) if y and kind_of(e) in types)
+    """One event per person, the earliest dated one, as born_years counts them; then the one or two events in the
+    middle of that sorted list give the median year."""
+    found = []
+    for p in people:
+        own = sorted((y, gid(e)) for e, y in E.own_events(T, p) if y and kind_of(e) in types)
+        if own:
+            found.append(own[0])
+    found.sort()
     mid = {(len(found) - 1) // 2, len(found) // 2}
     return [found[i][1] for i in sorted(mid)] if found else []
 

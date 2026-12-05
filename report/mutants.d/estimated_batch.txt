@@ -15,3 +15,4 @@ gwt_estimated_batch.py | RANKS[r['confidence']] >= RANKS[min_confidence]] | RANK
 gwt_estimated_batch.py | if min_confidence not in RANKS or min_confidence == 'conflict': | if min_confidence not in RANKS: | conflict is not a valid minimum
 gwt_estimated_batch.py | old.unlink() | pass | old batch files are removed
 gwt_estimated_batch.py | {'conflict': 0, 'low': 1, 'medium': 2, 'high': 3} | {'conflict': 0, 'low': 1, 'medium': 3, 'high': 3} | medium ranks below high
+gwt_estimated_batch.py | found.append(own[0]) | found.append(own[-1]) | a sibling gives its earliest event

@@ -60,6 +60,31 @@ class Batch(unittest.TestCase):
         r = row_of(t)
         self.assertEqual((r['rule'], r['birth_year'], r['sources']), ('siblings', 1708, ['e2', 'e3']))
 
+    def test_a_sibling_with_a_birth_and_a_baptism_gives_only_the_earliest_event(self):
+        t = Tree()
+        t.ev('b1', 'Birth', 1740, True)
+        t.ev('p1', 'Baptism', 1741, True)
+        t.ev('b2', 'Birth', 1750, True)
+        t.ev('b3', 'Birth', 1760, True)
+        t.ev('d', 'Death', 1800, True)
+        t.person('x', ['d'], parents=['f'])
+        t.person('s1', ['p1', 'b1'], parents=['f'])
+        t.person('s2', ['b2'], parents=['f'])
+        t.person('s3', ['b3'], parents=['f'])
+        t.family('f', None, None, ['x', 's1', 's2', 's3'])
+        r = row_of(t)
+        self.assertEqual((r['rule'], r['birth_year'], r['sources']), ('siblings', 1750, ['b2']))
+        t.T['families']['f']['child_ref_list'] = t.T['families']['f']['child_ref_list'][:3]
+        self.assertEqual(row_of(t)['sources'], ['b1', 'b2'])
+        t.T['families']['f']['child_ref_list'] = t.T['families']['f']['child_ref_list'][:2]
+        self.assertEqual(row_of(t)['sources'], ['b1'])
+        t.T['families']['f']['child_ref_list'] = [{'ref': k, 'frel': 'Birth'} for k in ('x', 's1', 's2', 's3')]
+        t.person('s4', [], parents=['f'])
+        t.T['families']['f']['child_ref_list'].append({'ref': 's4', 'frel': 'Birth'})
+        t.ev('b4', 'Birth', 1745, True)
+        t.T['people']['s4']['event_ref_list'] = [{'ref': 'b4', 'role': 'Primary'}]
+        self.assertEqual(row_of(t)['sources'], ['b4', 'b2'])
+
     def test_a_baptism_beats_the_child_and_is_high(self):
         r = row_of(tree(with_baptism=1802))
         self.assertEqual((r['rule'], r['birth_year'], r['confidence'], r['range']), ('baptism', 1802, 'high', [1802, 1803]))
