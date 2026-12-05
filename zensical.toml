@@ -91,6 +91,7 @@ nav = [
       { "gwt-film" = "film.md" },
       { "gwt-ad37" = "ad37.md" },
       { "gwt-fulltext" = "fulltext.md" },
+      { "Tours Sainte-Croix table" = "tours-sainte-croix.md" },
       { "gwt-dates" = "dates.md" },
       { "gwt-acts" = "acts.md" },
       { "act-packet" = "act-packet.md" },
