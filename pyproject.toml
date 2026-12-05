@@ -116,7 +116,6 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "novelty/gwt_contradict.py" = "gwt_contradict.py"
 "novelty/gwt_sponsors.py" = "gwt_sponsors.py"
 "novelty/gwt_clues.py" = "gwt_clues.py"
-"ledger/gwt_tablon.py" = "gwt_tablon.py"
 "kinship/gwt_sosa.py" = "gwt_sosa.py"
 "kinship/gwt_warn.py" = "gwt_warn.py"
 "kinship/gwt_warn_death.py" = "gwt_warn_death.py"
