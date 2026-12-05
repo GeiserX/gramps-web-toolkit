@@ -29,7 +29,7 @@ WORDS = {
     'es': {'title': 'Informe del {}', 'searches': 'Búsquedas', 'readings': 'Lecturas',
            'clues': 'Indicios nuevos', 'alerts': 'Alertas', 'images_in': '{0} en {1}',
            'image': ('imagen', 'imágenes'), 'book': ('libro', 'libros'),
-           'queue': 'Cola', 'due': 'por vencer',
+           'queue': 'Cola', 'due': 'pendientes ahora',
            'appearances': '{} apariciones', 'none': 'Sin actividad el {}.'},
     'en': {'title': 'Report for {}', 'searches': 'Searches', 'readings': 'Readings',
            'clues': 'New clues', 'alerts': 'Alerts', 'images_in': '{0} in {1}',

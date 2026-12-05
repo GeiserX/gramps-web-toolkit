@@ -8,6 +8,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- `gwt-report daily --queue` prints the due tasks under "pendientes ahora" (Spanish) instead of "por vencer", which read as tasks about to fall due; they are the open tasks due now.
 - `gwt-report daily` also takes `--queue`: the day report gains the queue state (a count by status and the open tasks due now, highest priority first, at most five in the text; the JSON lists them all), so the evening message covers the day's work and what comes next in one command. A quiet day with a nonempty queue still reports and exits 0.
 - `gwt-warn check` also reads death years: `death-before-birth` (error), `born-after-parent-death` (error: after the mother died, or more than a year after the father) and `life-too-long` (warning over `--max-age`, 105). Every rule that compares years now reads the Gramps date modifier (before, after, about, range, span): "after 1778" is only a lower bound, "before 1778" only an upper bound, and a finding built on an about, range or span date is a warning, not an error. Rules taken from comparing it with gedcom_tools; each line is a lead for the researcher, never a change to the tree.
 - `gwt-ad37`: the way the Indre-et-Loire archives viewer is built (register page, image list, full image, no cropping, no name index before 1792) and an offline helper that writes the addresses and the two page boxes of a double page. One request at a time; it never fetches.

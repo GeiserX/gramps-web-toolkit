@@ -127,23 +127,23 @@ class Daily(unittest.TestCase):
         code, out, _ = run(['daily', '--date', '2026-12-03', '--ledger', self.ledger, '--queue', self.queue])
         self.assertEqual(code, 0)
         self.assertIn('Cola: 9 (7 open', out)
-        self.assertIn('por vencer: q1 Ana Example — familysearch (Villazul bautismos)', out)
+        self.assertIn('pendientes ahora: q1 Ana Example — familysearch (Villazul bautismos)', out)
 
     def test_only_open_tasks_due_now_are_listed(self):
         _, out, _ = run(['daily', '--date', '2026-12-03', '--queue', self.queue])
-        self.assertIn('por vencer: q1 ', out)
+        self.assertIn('pendientes ahora: q1 ', out)
         self.assertNotIn('q3 ', out)
         self.assertNotIn('q4 ', out)
         self.assertNotIn('q5 ', out)
 
     def test_due_tasks_are_ordered_by_priority(self):
         _, out, _ = run(['daily', '--date', '2026-12-03', '--queue', self.queue])
-        self.assertLess(out.index('por vencer: q1 '), out.index('por vencer: q2 '))
-        self.assertLess(out.index('por vencer: q2 '), out.index('por vencer: q10 '))
+        self.assertLess(out.index('pendientes ahora: q1 '), out.index('pendientes ahora: q2 '))
+        self.assertLess(out.index('pendientes ahora: q2 '), out.index('pendientes ahora: q10 '))
 
     def test_the_text_lists_at_most_five_due_tasks(self):
         _, out, _ = run(['daily', '--date', '2026-12-03', '--queue', self.queue])
-        self.assertIn('por vencer: q12 ', out)
+        self.assertIn('pendientes ahora: q12 ', out)
         self.assertNotIn('q13', out)
 
     def test_a_quiet_day_with_a_queue_still_reports(self):
