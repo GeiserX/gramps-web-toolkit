@@ -54,3 +54,11 @@ gwt_vocab.py | if dist >= min_dist: | if False: | only a vocabulary shift over t
 gwt_vocab.py | Counter({w: n for w, n in counts.items() if n >= MIN_IN_WINDOW}) | Counter({w: n for w, n in counts.items() if n > MIN_IN_WINDOW}) | a word is a habit from two occurrences, not three
 gwt_vocab.py | if cand[2] > peaks[-1][2]: | if False: | a run of boundaries reports its peak, not its first rise
 gwt_vocab.py | if not both: | if False: | a boundary with no habits on either side is skipped, not flagged
+gwt_grandparents.py | last = min(years) - min_parent_age | last = max(years) - min_parent_age | the window ends before the earliest grandchild, not the latest
+gwt_grandparents.py | return last - span, last | return last, last + span | the window runs back from the latest year to search
+gwt_grandparents.py | return (not both, -len(group['grandchildren']), fold(group['grandfather'] + group['grandmother'])) | return (-len(group['grandchildren']), fold(group['grandfather'] + group['grandmother'])) | a couple with both names comes before one with a single name
+gwt_grandparents.py | return (not both, -len(group['grandchildren']), fold(group['grandfather'] + group['grandmother'])) | return (not both, len(group['grandchildren']), fold(group['grandfather'] + group['grandmother'])) | the couple named by the most grandchildren comes first
+gwt_grandparents.py | if not gf and not gm: | if not gf or not gm: | a couple with one name is kept as a partial entry
+gwt_grandparents.py | SIDES = (('paternal', 'pgf', 'pgm', 'father'), ('maternal', 'mgf', 'mgm', 'mother')) | SIDES = (('paternal', 'pgf', 'pgm', 'father'), ('maternal', 'mgf', 'mgm', 'father')) | the maternal grandparents come through the mother
+gwt_grandparents.py | return 1 if got else 0 | return 0 | exit 1 when a couple is listed
+gwt_grandparents.py | g = groups.setdefault((fold(gf), fold(gm)), dict(grandfather=gf, grandmother=gm, grandchildren=[])) | g = groups.setdefault((gf, gm), dict(grandfather=gf, grandmother=gm, grandchildren=[])) | spelling in case or spaces does not split a couple

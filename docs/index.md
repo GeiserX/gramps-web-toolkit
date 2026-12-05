@@ -79,6 +79,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-fulltext](fulltext.md): the FamilySearch full-text search by film and phrase, with spelling variants, and a check of a saved image transcript that lists doubtful readings.
 - [gwt-collapse](collapse.md): ancestors who appear more than once in a person's ancestry, with their Sosa numbers and generations.
 - [gwt-sponsors](sponsors.md): repeated godparent pairs and sibling groups, with the year gaps, across the acts of a book.
+- [gwt-grandparents](sponsors.md#gwt-grandparents-marriages-to-look-for-from-the-grandchildren): the marriages of the grandparents to look for, from baptism rows that name them.
 - [Archives catalogue](archives.md): where records are kept in about 80 countries, for `gwt-leads --archives builtin:CC`.
 - [gwt-report](report.md): how two people are related, in English, Spanish and French, and what is new since the family was last told.
 - [gwt-geocode](geocode.md): coordinates for the places events use, in any country, as a change list for gwt-apply.

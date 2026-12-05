@@ -44,3 +44,13 @@ Both subcommands exit `1` when they report a group and `0` when they report none
 ## What it is not
 
 The groups are reading aids, not proof: two couples can share a pair of names, and a repeated sponsor can be a friend of the family. The output goes into the research queue or the clue register, and a human (or [gwt-lint](lint.md) on a change list) checks it before anything reaches the tree. For clues about one person or couple across books, use [gwt-clues](clues.md); for surname hits that may be misreadings, use `gwt-noise`.
+
+## gwt-grandparents: marriages to look for, from the grandchildren
+
+Many baptism acts name the grandparents: the father's parents and the mother's parents. Each grandparent couple married before their child was born, so the earliest grandchild baptism gives the latest year to look for that marriage. `gwt-grandparents` reads the same TSV, with up to four more columns (`paternal_grandfather`, `paternal_grandmother`, `maternal_grandfather`, `maternal_grandmother`, or `abuelo paterno`, `abuela paterna`, `abuelo materno`, `abuela materna`), and lists each couple once, ranked: couples with both names first, then the one named by the most grandchildren. For each it gives the grandchildren that name it (and through which parent) and a window of years to search: from `--span` years (default 45) before, up to the earliest grandchild year minus `--min-parent-age` (default 15).
+
+```
+gwt-grandparents --rows acts.tsv [--span 45] [--min-parent-age 15] [--json]
+```
+
+A name with a trailing `?` or `(note)` is read as doubtful and grouped under its clean name. A couple with one name only is marked "one name only". It never touches the tree: to see whether a couple is already known, cross the list with `gwt-novelty`. The window is a rule of thumb, not a date.

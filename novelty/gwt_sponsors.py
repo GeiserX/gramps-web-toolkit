@@ -35,6 +35,10 @@ COLUMNS = {
     'book': ('book', 'libro'),
     'image': ('image', 'imagen', 'vue'),
     'ark': ('ark',),
+    'pgf': ('paternal_grandfather', 'abuelo paterno', 'abuelo_paterno'),
+    'pgm': ('paternal_grandmother', 'abuela paterna', 'abuela_paterna'),
+    'mgf': ('maternal_grandfather', 'abuelo materno', 'abuelo_materno'),
+    'mgm': ('maternal_grandmother', 'abuela materna', 'abuela_materna'),
 }
 YEAR = re.compile(r'\b(1[5-9]\d\d|20\d\d)\b')
 DOUBT_TAIL = re.compile(r'\s*(\([^)]*\)|\?)\s*$')
@@ -96,7 +100,7 @@ def read_rows(path):
     return rows
 
 
-def _appear(row):
+def appear(row):
     return {'child': row['child'], 'date': row['date'], 'year': year_of(row['date']),
             'book': row['book'], 'image': row['image'], 'ark': row['ark']}
 
@@ -118,7 +122,7 @@ def sponsors(rows):
             g['godmother'] = gm
         _note_doubt(g, r['godfather'], gd)
         _note_doubt(g, r['godmother'], md)
-        g['acts'].append(_appear(r))
+        g['acts'].append(appear(r))
     return groups
 
 
@@ -142,7 +146,7 @@ def siblings(rows):
             g['mother'] = mo
         _note_doubt(g, r['father'], fd)
         _note_doubt(g, r['mother'], md)
-        g['children'].append(_appear(r))
+        g['children'].append(appear(r))
     for g in groups.values():
         g['children'].sort(key=lambda a: (a['year'] is None, a['year'] or 0, a['child']))
     return groups
