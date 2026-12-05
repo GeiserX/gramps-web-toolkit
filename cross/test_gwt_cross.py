@@ -20,6 +20,16 @@ INDEX = ("Nom\tPrénoms\tAnnée\tCommune\tCote\n"
          "Martin\tPierre\t1800\tX\tR4\n")
 
 
+CLASS_DUMP = {"objects": {"Person": DUMP["objects"]["people"], "Event": DUMP["objects"]["events"],
+                          "Place": DUMP["objects"]["places"], "Family": []}}
+
+
+class FormatTest(unittest.TestCase):
+    def test_a_snapshot_keyed_by_gramps_class_gives_the_same_people(self):
+        self.assertEqual(C.tree_people(CLASS_DUMP), C.tree_people(DUMP))
+        self.assertTrue(C.tree_people(CLASS_DUMP))
+
+
 class CrossTest(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
@@ -44,6 +54,14 @@ class CrossTest(unittest.TestCase):
         score, person, why, ref = lines[0].split("\t")[:4]
         self.assertEqual((person, ref), ("I1", "R1"))
         self.assertEqual(int(score), 4 + 3 + 2 + 2)
+
+    def test_a_gzip_dump_and_a_snapshot_keyed_by_gramps_class_give_the_same_rows(self):
+        import gzip
+        gz = os.path.join(self.d.name, "d.json.gz")
+        with open(gz, "wb") as fh:
+            fh.write(gzip.compress(json.dumps(CLASS_DUMP).encode()))
+        plain = self.run_(self.idx, "--dump", self.dump)
+        self.assertEqual(self.run_(self.idx, "--dump", gz), plain)
 
     def test_a_five_year_gap_scores_nearer_than_a_six_year_gap(self):
         row = {"surname": "Zorvalo", "given": "", "place": "", "year": 1850}

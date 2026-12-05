@@ -1,0 +1,1 @@
+- A dump keyed by Gramps class (a gwt-apply snapshot, or what a server filter writes from one) is read by gwt-siblings, gwt-sosa, gwt-couple, gwt-warn and gwt-cross like a gwt-check dump; gwt-cross also reads a gzip dump.

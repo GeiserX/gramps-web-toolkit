@@ -13,3 +13,5 @@ gwt_cross.py | lead["why"] += "+homonimo?" | pass | the mark also goes into the 
 gwt_cross.py | return t[:-1] if len(t) >= 5 and t[-1] in "aeo" else t | return t | the same stem with another vowel ending (Serpa, Serpe) is a close spelling
 gwt_cross.py | t = phon(text).replace("ie", "e").replace("ye", "e") | t = phon(text) | Sierpe reads as Serpe: ie for e is the same sound
 gwt_cross.py | if len(t) >= 5 and t[-1] in "aeo" | if len(t) >= 4 and t[-1] in "aeo" | a four-letter surname keeps its ending (Pera is not Pero)
+gwt_cross.py | objs = by_plural(dump.get("objects", dump)) | objs = dump.get("objects", dump) | gwt-cross would fail on a snapshot keyed by Gramps class
+gwt_cross.py | if raw[:2] == b"\x1f\x8b": | if False: | gwt-cross would refuse a gzip dump

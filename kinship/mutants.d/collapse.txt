@@ -11,3 +11,5 @@ gwt_collapse.py | key=lambda r: (not r['origin'], r['sosas'][0]) | key=lambda r:
 gwt_collapse.py | (g, 2 ** g, filled[g], len(distinct[g])) | (g, 2 ** (g + 1), filled[g], len(distinct[g])) | a generation has 2^g positions
 gwt_collapse.py | if args.root not in people: | if False: | an unknown root is an error
 gwt_collapse.py | 'yes' if gid in repeated else '' | 'yes' | only repeated people are marked
+gwt_collapse.py | if cls in objects and plural not in objects: | if cls in objects: | a dump that has both keys would be overwritten by the class list
+gwt_collapse.py | objects = by_plural(data.get('objects', data)) | objects = data.get('objects', data) | gwt-sosa, couple and warn would refuse a snapshot keyed by Gramps class

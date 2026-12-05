@@ -16,3 +16,4 @@ gwt_siblings.py | return 0 if rows else 1 | return 0 | exit 1 when nothing can b
 gwt_siblings.py |         if not person.get('event_ref_list'): |         if False and not person.get('event_ref_list'): | a redacted person is treated as not living
 gwt_siblings.py |         if person.get('private') and deathless and not (birth and birth < LIVING_FROM): |         if False and person.get('private') and deathless and not (birth and birth < LIVING_FROM): | a private person without death or early birth is treated as not living
 gwt_siblings.py |             tag = '# cannot be read: ' if row['acceso'] == 'restricted' else '# not proven open: ' |             tag = '# not proven open: ' if row['acceso'] == 'restricted' else '# cannot be read: ' | restricted and unchecked books swap labels
+gwt_siblings.py | objs = by_plural(objs) if isinstance(objs, dict) else objs | objs = objs | gwt-siblings would refuse a snapshot keyed by Gramps class

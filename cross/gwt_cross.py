@@ -24,6 +24,7 @@ import argparse
 import csv
 import os
 import difflib
+import gzip
 import json
 import sys
 import unicodedata
@@ -76,8 +77,22 @@ def columns(header):
     return out
 
 
+# a gwt-apply snapshot (and the dump a server filter writes from one) keeps its objects by Gramps class
+APPLY_CLASSES = {"Person": 'people', 'Family': 'families', 'Event': 'events', 'Place': 'places', 'Citation': 'citations',
+                 'Source': 'sources', 'Media': 'media', 'Note': 'notes', 'Repository': 'repositories', 'Tag': 'tags'}
+
+
+def by_plural(objects):
+    """The objects under the keys a gwt-check dump uses (people, families...), whichever the file used."""
+    out = dict(objects)
+    for cls, plural in APPLY_CLASSES.items():
+        if cls in objects and plural not in objects:
+            out[plural] = objects[cls]
+    return out
+
+
 def tree_people(dump, only_parentless=False, no_death=False):
-    objs = dump.get("objects", dump)
+    objs = by_plural(dump.get("objects", dump))
     events = {e["handle"]: e for e in objs["events"]}
     places = {x["handle"]: ((x.get("name") or {}).get("value", "")) for x in objs.get("places", [])}
     out = []
@@ -317,8 +332,11 @@ def main(argv=None):
     p.add_argument("--format", choices=("tsv", "json"), default="tsv")
     a = p.parse_args(argv)
     try:
-        with open(a.dump, encoding="utf-8") as fh:
-            people = tree_people(json.load(fh), a.only_parentless, a.no_death)
+        with open(a.dump, "rb") as fh:  # skipcq: PTC-W6004 - the file the user named
+            raw = fh.read()
+        if raw[:2] == b"\x1f\x8b":
+            raw = gzip.decompress(raw)
+        people = tree_people(json.loads(raw.decode("utf-8")), a.only_parentless, a.no_death)
         keep = {t for p in people for x in p["surnames"] for t in phon(x).split()}
         rows = []
         for path in a.index:

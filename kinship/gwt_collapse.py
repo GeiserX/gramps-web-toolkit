@@ -21,12 +21,26 @@ import sys
 MALE, FEMALE = 1, 0
 
 
+# a gwt-apply snapshot (and the dump a server filter writes from one) keeps its objects by Gramps class
+APPLY_CLASSES = {'Person': 'people', 'Family': 'families', 'Event': 'events', 'Place': 'places', 'Citation': 'citations',
+                 'Source': 'sources', 'Media': 'media', 'Note': 'notes', 'Repository': 'repositories', 'Tag': 'tags'}
+
+
+def by_plural(objects):
+    """The objects under the keys a gwt-check dump uses (people, families...), whichever the file used."""
+    out = dict(objects)
+    for cls, plural in APPLY_CLASSES.items():
+        if cls in objects and plural not in objects:
+            out[plural] = objects[cls]
+    return out
+
+
 def load(path):
     """The `objects` of a dump file (people, families), plain or gzip."""
     opener = gzip.open if str(path).endswith('.gz') else open
     with opener(path, 'rt', encoding='utf-8') as stream:  # skipcq: PTC-W6004 - a file the user named
         data = json.load(stream)
-    objects = data.get('objects', data)
+    objects = by_plural(data.get('objects', data))
     if 'people' not in objects or 'families' not in objects:
         raise ValueError('the file has no people and families: is it a gwt-check dump?')
     return objects

@@ -33,6 +33,20 @@ def fold(text):
     return ' '.join(''.join(c for c in text if not unicodedata.combining(c)).split())
 
 
+# a gwt-apply snapshot (and the dump a server filter writes from one) keeps its objects by Gramps class
+APPLY_CLASSES = {'Person': 'people', 'Family': 'families', 'Event': 'events', 'Place': 'places', 'Citation': 'citations',
+                 'Source': 'sources', 'Media': 'media', 'Note': 'notes', 'Repository': 'repositories', 'Tag': 'tags'}
+
+
+def by_plural(objects):
+    """The objects under the keys a gwt-check dump uses (people, families...), whichever the file used."""
+    out = dict(objects)
+    for cls, plural in APPLY_CLASSES.items():
+        if cls in objects and plural not in objects:
+            out[plural] = objects[cls]
+    return out
+
+
 def load_dump(path):
     with open(path, 'rb') as fh:  # skipcq: PTC-W6004 - the file the user named
         raw = fh.read()
@@ -40,6 +54,7 @@ def load_dump(path):
         raw = gzip.decompress(raw)
     try:
         objs = json.loads(raw.decode('utf-8')).get('objects')
+        objs = by_plural(objs) if isinstance(objs, dict) else objs
     except (ValueError, AttributeError) as exc:
         raise ValueError(f'{path}: not a gwt-check dump ({exc})') from None
     if not isinstance(objs, dict) or not objs.get('people'):
