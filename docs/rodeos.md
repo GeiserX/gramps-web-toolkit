@@ -4,9 +4,9 @@ When the book that would prove a person is restricted, missing or not digitised,
 
 | Source | What it gives | What it never gives | Pattern | State |
 |---|---|---|---|---|
-| AGRM, Catastro de Ensenada 3851 Beniel (1757) | Head of family and quota | The parents | `https://archivoconsulta.carm.es/ArchiDocWeb/pages/tiles/imagenes2/FINAL/VOLHACIENDA_3851///HACIENDA_3851_NNNN.jpg` with NNNN from 0001 to 0064; curl with a 4 s pause | Open |
+| AGRM, Catastro de Ensenada 3851 Beniel (1757) | Head of family and quota | The parents | `https://archivoconsulta.carm.es/ArchiDocWeb/pages/tiles/imagenes2/FINAL/VOLHACIENDA_3851///HACIENDA_3851_NNNN.jpg` with NNNN from 0001 to 0064; curl with a 4 s pause; the alphabetical index is images 0005-0013 | Open |
 | AGRM 3937 and 3883 | — | — | Not digitised: the image URL answers 404 | Closed |
-| AGRM, vecindario de la huerta 3908/3909 (1771) | Age, status, trade, children | The parents | Unverified (to confirm by the agent that read it): index has Santomera fols. 186-197, El Raal 205-211; Beniel is not in the 3909 index | Open |
+| AGRM, vecindario de la huerta 3908/3909 (1771) | Age, status, trade, children | The parents | Read in full on 2026-12-05 (direct curl): the index is images 0003-0004; Santomera (partido 20) cover fol. 186 = image 0435, repartimiento fols. 186-197 = images 0435-0458; El Raal (partido 22) fols. 205-211 = images 0475-0488. Beniel is not in the 3909 index | Open |
 | FamilySearch, a parish collection with parent search | Children of one couple | The act, when the book is restricted | Search by parents (`q.fatherGivenName`, etc.); coverage ends around 1900 | Open |
 | FamilySearch, full-text search | Paternal grandparents named in a baptism | The closed books | Search "abuelos paternos X y Y" in baptisms of open books (invented example: Ana García, Pueblo Nuevo 1783, ark 3:1:XXXX-XXXX-XXX) | Open |
 | The weddings of the children | Grandparents named | Exact dates | The marriages of the children of a couple, each naming the grandparents | Closed (exhausted) |
