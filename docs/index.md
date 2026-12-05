@@ -76,6 +76,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-ad37](ad37.md): the addresses and double-page crop boxes for the public viewer of the Indre-et-Loire archives, with its method and limits.
 - [Tours, Sainte-Croix 1701-1782](tours-sainte-croix.md): how to find a person in that parish through its alphabetical table, step by step, and how to reach the act.
 - [gwt-couple](couple.md): how two people, or the spouses of every family, are related: cousin degree, generations removed, common ancestors and the inbreeding coefficient of a child.
+- [gwt-siblings](siblings.md): when an ancestor's baptism is in a restricted book, the weddings, deaths and children's baptisms of the siblings to look for, in open books. Offline, ids only.
 - [gwt-fulltext](fulltext.md): the FamilySearch full-text search by film and phrase, with spelling variants, and a check of a saved image transcript that lists doubtful readings.
 - [gwt-collapse](collapse.md): ancestors who appear more than once in a person's ancestry, with their Sosa numbers and generations.
 - [gwt-sponsors](sponsors.md): repeated godparent pairs and sibling groups, with the year gaps, across the acts of a book.

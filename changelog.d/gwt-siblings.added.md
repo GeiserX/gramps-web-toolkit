@@ -1,0 +1,1 @@
+- `gwt-siblings --dump D --person ID --books books.tsv` is the way round a baptism in a restricted book: from the known brothers and sisters it lists the weddings, deaths and children's baptisms still to look for, in the open books that cover each window (weddings first), and the restricted books it cannot use. Offline, ids only, no living people.

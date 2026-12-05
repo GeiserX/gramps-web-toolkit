@@ -1,0 +1,18 @@
+gwt_siblings.py |         return bool(birth and birth >= LIVING_FROM and deathless) |         return False | a living sibling is listed
+gwt_siblings.py | if other and other != pid and other not in out: | if other and other not in out: | the person is listed as their own sibling
+gwt_siblings.py | out.append(('matrimonios', birth + 16 if birth else span[0], birth + 45 if birth else span[1], pid)) | out.append(('matrimonios', birth + 10 if birth else span[0], birth + 45 if birth else span[1], pid)) | a wedding window opens at 10 years
+gwt_siblings.py | if not weddings: | if True: | a married sibling is looked up for a wedding again
+gwt_siblings.py | if not tree.has(person, 'Death') and not tree.has(person, 'Burial'): | if True: | a sibling with a death is looked up for a death again
+gwt_siblings.py | out.append(('defunciones', first if first else span[0], birth + 90 if birth else span[1], pid)) | out.append(('defunciones', first if first else span[0], birth + 120 if birth else span[1], pid)) | a death window is wider than 90 years
+gwt_siblings.py | if kid and not tree.living(kid) and not tree.has(kid, 'Baptism'): | if kid and not tree.has(kid, 'Baptism'): | a living child is looked up
+gwt_siblings.py | if kid and not tree.living(kid) and not tree.has(kid, 'Baptism'): | if kid and not tree.living(kid): | a child with a baptism is looked up
+gwt_siblings.py | if book['tipo'] != need or book['last_year'] < first or book['first_year'] > last: | if book['tipo'] != need or book['first_year'] > last: | a book that ends before the window is listed
+gwt_siblings.py | if book['tipo'] != need or book['last_year'] < first or book['first_year'] > last: | if book['last_year'] < first or book['first_year'] > last: | a book of another kind is listed
+gwt_siblings.py | (rows if book['acceso'] == 'open' else blocked).append(row) | rows.append(row) | a restricted book is queued as readable
+gwt_siblings.py |     return (NEEDS.index(row['need']), row['width'], row['sibling'], row['book']) |     return (row['width'], row['sibling'], row['book']) | weddings are not listed first
+gwt_siblings.py | 'restricted' if fold(row.get('acceso')).startswith('restringido') else 'unknown' | 'restricted' if fold(row.get('acceso')).startswith('restringido') else 'open' | an unchecked book is taken as open
+gwt_siblings.py | wanted = [b for b in books if not place or not b.get('place') or fold(b['place']) == fold(place)] | wanted = list(books) | the place filter is ignored
+gwt_siblings.py | return 0 if rows else 1 | return 0 | exit 1 when nothing can be read
+gwt_siblings.py |         if not person.get('event_ref_list'): |         if False and not person.get('event_ref_list'): | a redacted person is treated as not living
+gwt_siblings.py |         if person.get('private') and deathless and not (birth and birth < LIVING_FROM): |         if False and person.get('private') and deathless and not (birth and birth < LIVING_FROM): | a private person without death or early birth is treated as not living
+gwt_siblings.py |             tag = '# cannot be read: ' if row['acceso'] == 'restricted' else '# not proven open: ' |             tag = '# not proven open: ' if row['acceso'] == 'restricted' else '# cannot be read: ' | restricted and unchecked books swap labels
