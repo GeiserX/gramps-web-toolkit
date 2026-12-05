@@ -1,0 +1,1 @@
+- `gwt-book-queue` reads an optional `kind` column in the books sheet (`indice`, `transcripcion`, `imagen`) and lists, for each person, the name indexes and transcriptions before the images, so a name is searched before an image is opened. Offline.

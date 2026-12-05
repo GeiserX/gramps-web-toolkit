@@ -1,7 +1,8 @@
 """gwt-book-gaps: which years of a parish no book covers, from the books sheet, offline.
 
 The sheet is the one `gwt-book-queue` reads (book, place, first_year, last_year, total, tab-separated, with a header),
-with an optional `kind` column (baptisms, marriages, burials). For each place and kind it merges the years the books
+with an optional `tipo` column (baptisms, marriages, burials; named so it never collides with the queue's
+`kind` column of indice, transcripcion, imagen). For each place and kind it merges the years the books
 cover and lists the gaps between them, inside --from and --to when given; --map draws the coverage by decade
 (# a year covered, . a year not, one character per year). Nothing is fetched and no tree is read.
 
@@ -14,22 +15,44 @@ import argparse, json, sys
 import gwt_book_queue as Q
 
 
+def tipo_column(header, lines):
+    """The column of the register kind: `tipo`, or an old sheet's `kind` when its values are register kinds
+    (baptisms, marriages, burials), not the queue's indice, transcripcion or imagen. -1 when there is none."""
+    if 'tipo' in header:
+        return header.index('tipo')
+    if 'kind' not in header:
+        return -1
+    i = header.index('kind')
+    values = [Q.fold(line.split('\t')[i]) for line in lines[1:] if line.strip() and i < len(line.split('\t'))]
+    return i if values and not any(v in Q.KINDS for v in values) else -1
+
+
+def sheet_row(header, cells, n, path):
+    """One row of the sheet (book, place, first_year, last_year); a bad year names its line."""
+    row = {name: cells[header.index(name)] if name in header and header.index(name) < len(cells) else ''
+           for name in ('book', 'place', 'first_year', 'last_year')}
+    try:
+        row.update(first_year=int(row['first_year']), last_year=int(row['last_year']))
+    except ValueError:
+        raise SystemExit(f'{path} line {n}: first_year and last_year must be whole numbers') from None
+    return row
+
+
 def read_sheet(path):
-    """The sheet's rows with a kind ('' when the sheet has none). The first five columns are the queue's."""
+    """The sheet's rows (book, place, first_year, last_year, kind) by the header's column names."""
     with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
-        header = fh.readline().rstrip('\n').split('\t')
-    books = Q.read_books(path)
-    kinds = []
-    if 'kind' in [h.strip().casefold() for h in header]:
-        col = [h.strip().casefold() for h in header].index('kind')
-        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
-            for line in fh.read().splitlines()[1:]:
-                if line.strip():
-                    cells = line.split('\t')
-                    kinds.append(cells[col].strip() if col < len(cells) else '')
-    for book, kind in zip(books, kinds or [''] * len(books)):
-        book['kind'] = kind
-    return books
+        lines = fh.read().splitlines()
+    header = [Q.fold(h).replace(' ', '_') for h in (lines[0].split('\t') if lines else [])]
+    tipo = tipo_column(header, lines)
+    out = []
+    for n, line in enumerate(lines[1:], 2):
+        if not line.strip():
+            continue
+        cells = line.split('\t')
+        row = sheet_row(header, cells, n, path)
+        row['kind'] = cells[tipo].strip() if 0 <= tipo < len(cells) else ''
+        out.append(row)
+    return out
 
 
 def merge(spans):

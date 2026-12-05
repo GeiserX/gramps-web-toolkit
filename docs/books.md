@@ -58,6 +58,8 @@ gwt-book-queue --missing missing.json --books books.tsv --log libros.tsv
 
 `gwt-book-queue` joins the list of acts still missing with the books you have indexed. `books.tsv` is yours: a tab-separated sheet with a header and the columns `book`, `place`, `first_year`, `last_year` and `total` (images in the book; leave it empty if unknown). For each person with a year hint it lists every book whose years cover that year with a margin of five, and the image `gwt-books next` would open next in that book for the first day of the year. A book with an empty `place`, or a person with no place hint, matches every place; otherwise the places must match without case or accents. Rows come in the order of `missing-acts`: unproven parent links first, then dead ends, then other acts, by generation. People with no year hint are listed on stderr. `--json` prints the rows as JSON.
 
+Name index first: the books sheet may have a sixth column `kind`: `indice` (a name index), `transcripcion` or `imagen` (the default). For each person the queue lists the name indexes and transcriptions that cover the hinted year before the images, with no image number: search the name there first, and open an image only when the index does not answer. A person with only image books is listed as before.
+
 It reads three local files and writes nothing. It never fetches an image and never touches the tree. A row is a place to look, not a finding: the act stays a lead until someone reads it.
 
 
@@ -78,7 +80,7 @@ The state file is JSON: `--state`, else `$GWT_SWEEP`, else `./barrido.json`.
 
 ## gwt-book-gaps: the years no book covers
 
-`gwt-book-gaps` reads the same books sheet as `gwt-book-queue`, with an optional `kind` column (baptisms, marriages, burials), merges the years the books of each place and kind cover, and lists the gaps between them. It never fetches anything and reads no tree.
+`gwt-book-gaps` reads the same books sheet as `gwt-book-queue`, with an optional `tipo` column (baptisms, marriages, burials; a different name from the queue's `kind`, so one sheet serves both tools), merges the years the books of each place and kind cover, and lists the gaps between them. It never fetches anything and reads no tree.
 
 ```
 gwt-book-gaps --books books.tsv [--kind baptisms] [--place Beniel] [--from 1700] [--to 1900] [--map] [--json]

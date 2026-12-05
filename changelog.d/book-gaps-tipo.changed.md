@@ -1,0 +1,1 @@
+- `gwt-book-gaps` names the register column of the books sheet `tipo` (baptisms, marriages, burials), not `kind`, so it never collides with the queue's `kind` (indice, transcripcion, imagen); an old sheet's `kind` still works when its values are register kinds. Both tools now read the sheet by header names: a column the header names otherwise is ignored, never read by position.

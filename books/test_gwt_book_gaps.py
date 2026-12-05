@@ -2,7 +2,7 @@ import os, sys, tempfile
 sys.path.insert(0, os.path.dirname(__file__))
 import gwt_book_gaps as G
 
-HEADER = 'book\tplace\tfirst_year\tlast_year\ttotal\tkind\n'
+HEADER = 'book\tplace\tfirst_year\tlast_year\ttotal\ttipo\n'
 ROWS = [
     ('B1', 'Beniel', '1700', '1795', '300', 'baptisms'),
     ('B2', 'Beniel', '1803', '1850', '200', 'baptisms'),
@@ -18,6 +18,28 @@ def sheet(rows=None, header=HEADER):
     with open(p, 'w', encoding='utf-8') as f:
         f.write(header + ''.join('\t'.join(r) + '\n' for r in rows))
     return p
+
+
+def test_an_old_sheet_with_register_kinds_in_kind_still_reads():
+    rows = [('B1', 'Beniel', '1700', '1795', '300', 'baptisms'), ('B3', 'Beniel', '1780', '1799', '250', 'marriages')]
+    books = G.read_sheet(sheet(rows, header='book\tplace\tfirst_year\tlast_year\ttotal\tkind\n'))
+    assert [b['kind'] for b in books] == ['baptisms', 'marriages']
+
+
+def test_a_queue_kind_column_is_not_a_register_kind():
+    rows = [('B1', 'Beniel', '1700', '1795', '300', 'indice')]
+    books = G.read_sheet(sheet(rows, header='book\tplace\tfirst_year\tlast_year\ttotal\tkind\n'))
+    assert [b['kind'] for b in books] == ['']
+
+
+def test_a_bad_year_names_its_line():
+    rows = [('B1', 'Beniel', 'x', '1795', '300', 'baptisms')]
+    try:
+        G.read_sheet(sheet(rows))
+    except SystemExit as exc:
+        assert 'line 2' in str(exc)
+    else:
+        raise AssertionError('a bad year is refused')
 
 
 def rep(**kw):

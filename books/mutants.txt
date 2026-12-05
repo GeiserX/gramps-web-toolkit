@@ -21,16 +21,6 @@ gwt_books.py | if not books: | if False: | an empty log says how to start and ex
 gwt_books.py | for name in sorted(books): | for name in books: | the books come out by name, not by the order they were first noted
 gwt_books.py | books.setdefault(r['book'], {})[int(r['image'])] = r | books.setdefault(r['book'], {}).setdefault(int(r['image']), r) | a re-read image keeps its latest reading
 gwt_books.py | acts = sum(1 for r in vs if r['acts']) | acts = sum(1 for r in vs) | only a view with its acts recorded counts
-gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span < year <= book['last_year'] + span | a year exactly five before the first year is covered
-gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span <= year < book['last_year'] + span | a year exactly five after the last year is covered
-gwt_book_queue.py | return not book['place'] or not place or fold(book['place']) == fold(place) | return fold(book['place']) == fold(place) | an empty place on either side matches every book
-gwt_book_queue.py | return not book['place'] or not place or fold(book['place']) == fold(place) | return not book['place'] or not place or book['place'] == place | places match without case or accents
-gwt_book_queue.py | if not year: | if year: | people with no year hint are returned apart
-gwt_book_queue.py | target = datetime.date(year, 1, 1) | target = datetime.date(year, 12, 31) | the target is the first day of the hinted year
-gwt_book_queue.py | rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], r['book'])) | rows.sort(key=lambda r: (r['generation'], r['person'], r['book'])) | unproven links come first
-gwt_book_queue.py | ORDER = {'link-unproven': 0, 'dead-end': 1, 'other-act': 2} | ORDER = {'link-unproven': 2, 'dead-end': 1, 'other-act': 0} | the order is unproven links, dead ends, other acts
-gwt_book_queue.py | for n, line in enumerate(fh.read().splitlines()[1:], 2): | for n, line in enumerate(fh.read().splitlines()[1:], 1): | the error names the real line
-gwt_book_queue.py | if person['person'] in seen: | if False: | a person listed for two pedigree slots gets one row per book, not two
 gwt_sweep.py | if p and datetime.datetime.fromisoformat(p['until']) > at: | if p and datetime.datetime.fromisoformat(p['until']) >= at: | a pause that ends exactly now is over, one second before it is still on
 gwt_sweep.py | if p and datetime.datetime.fromisoformat(p['until']) > at: | if False: | a batch is refused while the pause is on
 gwt_sweep.py | return [n for n in range(book['first'], book['total'] + 1) if n not in done] | return [n for n in range(book['first'], book['total']) if n not in done] | the last image of the book is part of the sweep
@@ -45,15 +35,6 @@ gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) 
 gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) >= until: | if current and datetime.datetime.fromisoformat(current['until']) > until: | an equal pause is kept as it is
 gwt_sweep.py | if not isinstance(state, dict) or not isinstance(state.get('books'), dict): | if not isinstance(state, dict): | a JSON state without a books map is refused
 gwt_sweep.py | done = [n for n in old['done'] if args.first <= n <= args.total] if old else [] | done = old['done'] if old else [] | lowering the total drops done images outside the book
-gwt_book_gaps.py | if out and first <= out[-1][1] + 1: | if out and first <= out[-1][1]: | spans that touch (1795 then 1796) are one run, no gap between them
-gwt_book_gaps.py | out[-1][1] = max(out[-1][1], last) | out[-1][1] = last | a span inside a longer one does not shorten it
-gwt_book_gaps.py | if first > hi: | if False: | spans after the end are ignored
-gwt_book_gaps.py | year = max(year, last + 1) | year = last + 1 | a span that ends before the cursor does not move it back
-gwt_book_gaps.py | if year <= hi: | if year < hi: | a gap of one final year is listed
-gwt_book_gaps.py | if first > year: | if first >= year: | no empty gap is listed when a span starts right at the cursor
-gwt_book_gaps.py | out.setdefault((Q.fold(b['place']), Q.fold(b['kind'])), []).append(b) | out.setdefault((b['place'], b['kind']), []).append(b) | case and accents do not split a place or kind
-gwt_book_gaps.py | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10) if lo <= y <= hi) | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10)) | the map stays inside the range
-gwt_book_gaps.py | return 1 if any(i['gaps'] for i in got) else 0 | return 0 | exit 1 when a gap is listed
 gwt_fsrestrict.py | if acceso.startswith('restringido'): | if acceso.startswith('abierto'): | a row marked restringido is the restricted one
 gwt_fsrestrict.py | if acceso.startswith('abierto'): | if acceso.startswith('restringido'): | a row marked abierto is the open one
 gwt_fsrestrict.py | return 'unknown' | return 'open' | an unchecked row is unknown, never open
@@ -66,3 +47,30 @@ gwt_fsrestrict.py | STATUS_ORDER[status_of(r)] | STATUS_ORDER['open'] | restrict
 gwt_fsrestrict.py | if year and ranges and not any(a <= year <= b for a, b in ranges): | if year and not any(a <= year <= b for a, b in ranges): | a row with unreadable years is dropped by --year
 gwt_fsrestrict.py | mark = ('YEARS-UNREADABLE',) if year and not years_of(row) else () | mark = () | an unreadable-years row is not marked
 gwt_fsrestrict.py | if unknown: | if False: | only unknown rows exit 0 without a note
+gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span < year <= book['last_year'] + span | a year exactly five before the first year is covered
+gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span <= year < book['last_year'] + span | a year exactly five after the last year is covered
+gwt_book_queue.py | return not book['place'] or not place or fold(book['place']) == fold(place) | return fold(book['place']) == fold(place) | an empty place on either side matches every book
+gwt_book_queue.py | return not book['place'] or not place or fold(book['place']) == fold(place) | return not book['place'] or not place or book['place'] == place | places match without case or accents
+gwt_book_queue.py | if not year: | if year: | people with no year hint are returned apart
+gwt_book_queue.py | target = datetime.date(year, 1, 1) | target = datetime.date(year, 12, 31) | the target is the first day of the hinted year
+gwt_book_queue.py | rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book'])) | rows.sort(key=lambda r: (r['generation'], r['person'], KIND_ORDER[r['kind']], r['book'])) | unproven links come first
+gwt_book_queue.py | ORDER = {'link-unproven': 0, 'dead-end': 1, 'other-act': 2} | ORDER = {'link-unproven': 2, 'dead-end': 1, 'other-act': 0} | the order is unproven links, dead ends, other acts
+gwt_book_queue.py |     for n, line in enumerate(lines[1:], 2): |     for n, line in enumerate(lines[1:], 1): | the error names the real line
+gwt_book_queue.py | if person['person'] in seen: | if False: | a person listed for two pedigree slots gets one row per book, not two
+gwt_book_gaps.py | if out and first <= out[-1][1] + 1: | if out and first <= out[-1][1]: | spans that touch (1795 then 1796) are one run, no gap between them
+gwt_book_gaps.py | out[-1][1] = max(out[-1][1], last) | out[-1][1] = last | a span inside a longer one does not shorten it
+gwt_book_gaps.py | if first > hi: | if False: | spans after the end are ignored
+gwt_book_gaps.py | year = max(year, last + 1) | year = last + 1 | a span that ends before the cursor does not move it back
+gwt_book_gaps.py | if year <= hi: | if year < hi: | a gap of one final year is listed
+gwt_book_gaps.py | if first > year: | if first >= year: | no empty gap is listed when a span starts right at the cursor
+gwt_book_gaps.py | out.setdefault((Q.fold(b['place']), Q.fold(b['kind'])), []).append(b) | out.setdefault((b['place'], b['kind']), []).append(b) | case and accents do not split a place or kind
+gwt_book_gaps.py | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10) if lo <= y <= hi) | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10)) | the map stays inside the range
+gwt_book_gaps.py | return 1 if any(i['gaps'] for i in got) else 0 | return 0 | exit 1 when a gap is listed
+gwt_book_queue.py | if book['kind'] == 'image': | if True: | an index gets an image to open
+gwt_book_queue.py | KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2} | KIND_ORDER = {'index': 2, 'transcription': 1, 'image': 0} | the images come before the name index
+gwt_book_queue.py | if kind is None: | if False: | an unknown kind is accepted
+gwt_book_queue.py | KINDS = {'': 'image', | KINDS = {'': 'index', | a book with no kind is taken for an index
+gwt_book_queue.py |     pos = {name: header.index(name) for name in COLUMNS if name in header} |     pos = {name: header.index(name) for name in COLUMNS if name in header and name != 'kind'} | a kind column named in the header is read
+gwt_book_gaps.py |     return i if values and not any(v in Q.KINDS for v in values) else -1 |     return i | an old sheet's kind column is a register kind only when no value is the queue's
+gwt_book_gaps.py |     if 'tipo' in header: |     if False and 'tipo' in header: | the tipo column is read
+gwt_book_gaps.py |     for n, line in enumerate(lines[1:], 2): |     for n, line in enumerate(lines[1:], 1): | the book-gaps error names the real line

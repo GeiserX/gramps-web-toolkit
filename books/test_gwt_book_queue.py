@@ -16,7 +16,8 @@ def person(pid, year, place=None, priority='link-unproven', generation=3, missin
 
 
 def books(*rows):
-    return [dict(book=b, place=pl, first_year=a, last_year=z, total=t) for b, pl, a, z, t in rows]
+    return [dict(book=r[0], place=r[1], first_year=r[2], last_year=r[3], total=r[4], kind=r[5] if len(r) > 5 else 'image')
+            for r in rows]
 
 
 class Queue(unittest.TestCase):
@@ -85,6 +86,58 @@ class Queue(unittest.TestCase):
         b = books(('B1', '', 1800, 1900, 1))
         rows, _ = Q.queue_rows(dict(people=[person('P1', 1850)]), b, log)
         self.assertIsNone(rows[0]['image'])
+
+
+class IndexFirst(unittest.TestCase):
+    @staticmethod
+    def sheet(*lines):
+        path = Path(tempfile.mkdtemp()) / 'books.tsv'
+        path.write_text('book\tplace\tfirst_year\tlast_year\ttotal\tkind\n' + '\n'.join(lines) + '\n', encoding='utf-8')
+        return str(path)
+
+    def test_the_kind_column_is_read_and_defaults_to_image(self):
+        rows = Q.read_books(self.sheet('A\t\t1800\t1900\t10\tindice', 'B\t\t1800\t1900\t10\t', 'C\t\t1800\t1900\t10\tTranscripción'))
+        self.assertEqual([r['kind'] for r in rows], ['index', 'image', 'transcription'])
+
+    def test_a_sixth_column_the_header_does_not_call_kind_is_ignored(self):
+        path = Path(tempfile.mkdtemp()) / 'b.tsv'
+        path.write_text('book\tplace\tfirst_year\tlast_year\ttotal\tnotas\n'
+                        'A\t\t1800\t1900\t10\tlagunas 1810\n', encoding='utf-8')
+        self.assertEqual(Q.read_books(str(path))[0]['kind'], 'image')
+
+    def test_a_sheet_without_the_kind_column_still_reads(self):
+        path = Path(tempfile.mkdtemp()) / 'b.tsv'
+        path.write_text(HEADER + 'A\t\t1800\t1900\t10\n', encoding='utf-8')
+        self.assertEqual(Q.read_books(str(path))[0]['kind'], 'image')
+
+    def test_a_bad_kind_names_its_line(self):
+        with self.assertRaises(SystemExit) as ctx:
+            Q.read_books(self.sheet('A\t\t1800\t1900\t10\tvideo'))
+        self.assertIn('line 2', str(ctx.exception))
+
+    def test_an_index_has_no_image_and_comes_before_the_images_of_the_same_person(self):
+        b = books(('IMG', '', 1800, 1900, 100), ('TRX', '', 1800, 1900, 0, 'transcription'), ('IDX', '', 1800, 1900, 0, 'index'))
+        rows, _ = Q.queue_rows(dict(people=[person('P1', 1850)]), b, [])
+        self.assertEqual([r['kind'] for r in rows], ['image', 'transcription', 'index'])  # sorted in run()
+        self.assertIsNone(rows[2]['image'])
+        self.assertEqual(rows[2]['why'], 'search the name here first')
+
+    def test_run_prints_the_index_first_in_the_text_and_json(self):
+        miss = Path(tempfile.mkdtemp()) / 'm.json'
+        miss.write_text(json.dumps(dict(people=[person('P1', 1850)])), encoding='utf-8')
+        sheet = self.sheet('IMG\t\t1800\t1900\t100\t', 'IDX\t\t1800\t1900\t0\tindex')
+        log = Path(sheet).parent / 'l.tsv'
+        log.write_text(LOG_HEADER, encoding='utf-8')
+        out = StringIO()
+        with redirect_stdout(out):
+            Q.main(['--missing', str(miss), '--books', sheet, '--log', str(log)])
+        lines = out.getvalue().splitlines()
+        self.assertIn('\tkind\t', lines[0])
+        self.assertTrue(lines[1].split('\t')[4:6] == ['IDX', 'index'])
+        out = StringIO()
+        with redirect_stdout(out):
+            Q.main(['--missing', str(miss), '--books', sheet, '--log', str(log), '--json'])
+        self.assertEqual([r['kind'] for r in json.loads(out.getvalue())['rows']], ['index', 'image'])
 
 
 if __name__ == '__main__':

@@ -1,7 +1,9 @@
 """Offline queue of images to open: for each act still missing (the JSON of `gwt report missing-acts`), which indexed
 book covers its year and which image of it to open next. It reads three local files and writes nothing; it never
 fetches an image and never touches the tree. The books sheet is the user's own: book, place, first_year,
-last_year, total (tab-separated, with a header)."""
+last_year, total (tab-separated, with a header) and, optionally, kind: indice, transcripcion or imagen (the default).
+A name index or a transcription is listed before the images of the same person: look up the name first, open an image
+only when the index does not answer."""
 import argparse
 import datetime
 import json
@@ -9,7 +11,10 @@ import sys
 import unicodedata
 import gwt_books as B
 
-COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total')
+COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind')
+KINDS = {'': 'image', 'imagen': 'image', 'image': 'image', 'indice': 'index', 'index': 'index',
+         'transcripcion': 'transcription', 'transcription': 'transcription'}
+KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2}
 SPAN = 5
 ORDER = {'link-unproven': 0, 'dead-end': 1, 'other-act': 2}
 
@@ -20,19 +25,30 @@ def fold(text):
 
 
 def read_books(path):
-    """The sheet's rows as dicts; a row with a non-numeric year or total is refused with its line number."""
+    """The sheet's rows as dicts, by the header's column names: a column the header does not name is ignored
+    (an old sheet's 6th column of notes is not a kind) and without a kind column every book is an image.
+    A row with a non-numeric year or total is refused with its line number."""
     out = []
     with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
-        for n, line in enumerate(fh.read().splitlines()[1:], 2):
-            if not line.strip():
-                continue
-            row = dict(zip(COLUMNS, line.split('\t') + [''] * len(COLUMNS)))
-            try:
-                row.update(first_year=int(row['first_year']), last_year=int(row['last_year']),
-                           total=int(row['total'] or 0))
-            except ValueError:
-                raise SystemExit(f'{path} line {n}: first_year, last_year and total must be whole numbers') from None
-            out.append(row)
+        lines = fh.read().splitlines()
+    header = [fold(c).replace(' ', '_') for c in lines[0].split('\t')] if lines else []
+    pos = {name: header.index(name) for name in COLUMNS if name in header}
+    for n, line in enumerate(lines[1:], 2):
+        if not line.strip():
+            continue
+        cells = line.split('\t')
+        row = {name: '' for name in COLUMNS}
+        row.update({name: cells[i] for name, i in pos.items() if i < len(cells)})
+        try:
+            row.update(first_year=int(row['first_year']), last_year=int(row['last_year']),
+                       total=int(row['total'] or 0))
+        except ValueError:
+            raise SystemExit(f'{path} line {n}: first_year, last_year and total must be whole numbers') from None
+        kind = KINDS.get(fold(row['kind']))
+        if kind is None:
+            raise SystemExit(f'{path} line {n}: kind must be indice, transcripcion or imagen')
+        row['kind'] = kind
+        out.append(row)
     return out
 
 
@@ -69,8 +85,11 @@ def queue_rows(missing, books, log):
             no_year.append(person['person'])
             continue
         for book in candidates(books, person):
-            image, why = next_image(log, book, year)
-            rows.append(dict(person=person['person'], generation=person['generation'], missing='+'.join(person['missing']),
+            if book['kind'] == 'image':
+                image, why = next_image(log, book, year)
+            else:  # an index or a transcription is searched by name: no image to open
+                image, why = None, 'search the name here first'
+            rows.append(dict(kind=book['kind'], person=person['person'], generation=person['generation'], missing='+'.join(person['missing']),
                              priority=person['priority'], year=year, book=book['book'], image=image, why=why))
     return rows, no_year
 
@@ -80,14 +99,14 @@ def run(args):
         missing = json.load(fh)
     books = read_books(args.books)
     rows, no_year = queue_rows(missing, books, B.read_log(args.log or 'libros.tsv'))
-    rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], r['book']))
+    rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book']))
     if args.json:
         print(json.dumps(dict(rows=rows, people_without_year=no_year), ensure_ascii=False, indent=2))
         return 0
-    print('person\tgeneration\tmissing\tyear\tbook\timage\twhy')
+    print('person\tgeneration\tmissing\tyear\tbook\tkind\timage\twhy')
     for r in rows:
         print('\t'.join(str(r[k] if r[k] is not None else '-') for k in
-                        ('person', 'generation', 'missing', 'year', 'book', 'image', 'why')))
+                        ('person', 'generation', 'missing', 'year', 'book', 'kind', 'image', 'why')))
     if no_year:
         print(f'# {len(no_year)} people have no year hint: {", ".join(no_year)}', file=sys.stderr)
     return 0
@@ -96,7 +115,7 @@ def run(args):
 def main(argv=None):
     p = argparse.ArgumentParser(prog='gwt-book-queue', description=__doc__)
     p.add_argument('--missing', required=True, help='JSON from gwt report missing-acts')
-    p.add_argument('--books', required=True, help='TSV: book, place, first_year, last_year, total')
+    p.add_argument('--books', required=True, help='TSV: book, place, first_year, last_year, total, kind (optional)')
     p.add_argument('--log', help='the gwt-books log (default ./libros.tsv)')
     p.add_argument('--json', action='store_true')
     return run(p.parse_args(argv))
