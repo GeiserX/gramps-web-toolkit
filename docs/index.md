@@ -80,6 +80,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-fulltext](fulltext.md): the FamilySearch full-text search by film and phrase, with spelling variants, and a check of a saved image transcript that lists doubtful readings.
 - [gwt-collapse](collapse.md): ancestors who appear more than once in a person's ancestry, with their Sosa numbers and generations.
 - [gwt-sponsors](sponsors.md): repeated godparent pairs and sibling groups, with the year gaps, across the acts of a book.
+- [gwt-deaths](sponsors.md#gwt-deaths-bound-a-parents-death-from-the-childrens-weddings): the latest wedding that names a parent without a death mark and the earliest that marks them dead, from the weddings of their children.
 - [gwt-grandparents](sponsors.md#gwt-grandparents-marriages-to-look-for-from-the-grandchildren): the marriages of the grandparents to look for, from baptism rows that name them.
 - [gwt-dispensas](sponsors.md#gwt-dispensas-find-dispensations-and-kinship-impediments): the dispensations and kinship impediments written in a sheet of acts, with their degrees.
 - [Archives catalogue](archives.md): where records are kept in about 80 countries, for `gwt-leads --archives builtin:CC`.

@@ -77,3 +77,14 @@ gwt_dispensas.py | start = max(0, (m.start() if m else 0) - 20) | start = 0 | th
 gwt_dispensas.py | return 1 if got else 0 | return 0 | exit 1 when a row is listed
 gwt_dispensas.py | if fold(col) in names and row.get(col): | if fold(col) in names: | an empty cell does not identify the act
 gwt_dispensas.py | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco(?! espiritual)|\bparente\b')), | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco|\bparente\b')), | spiritual kinship is affinity, not consanguinity
+gwt_deaths.py | return (max(alive) if alive else None, min(dead) if dead else None) | return (min(alive) if alive else None, min(dead) if dead else None) | alive at the latest wedding where the parent is not marked dead
+gwt_deaths.py | return (max(alive) if alive else None, min(dead) if dead else None) | return (max(alive) if alive else None, max(dead) if dead else None) | dead by the earliest wedding where the parent is marked dead
+gwt_deaths.py | conflict=bool(named_without_mark and dead_by and named_without_mark > dead_by) | conflict=bool(named_without_mark and dead_by and named_without_mark >= dead_by) | a parent alive and dead in the same year is not a conflict
+gwt_deaths.py | conflict=bool(named_without_mark and dead_by and named_without_mark > dead_by) | conflict=False | a parent seen alive after a death mark is a conflict
+gwt_deaths.py | out.sort(key=lambda i: (not i['conflict'], i['dead_by'] is None, i['dead_by'] or 0, fold(i['name']))) | out.sort(key=lambda i: (i['dead_by'] is None, i['dead_by'] or 0, fold(i['name']))) | conflicts come first
+gwt_deaths.py | key = tuple(fold(n) for n, _ in people) | key = tuple(n for n, _ in people) | spelling and marks do not split a person
+gwt_deaths.py | if not name or not year: | if not name: | a wedding with no year adds nothing
+gwt_deaths.py | SIDES = (('groom', 'groom_father', 'groom_mother'), ('bride', 'bride_father', 'bride_mother')) | SIDES = (('groom', 'groom_father', 'groom_mother'),) | the bride's parents are read too
+gwt_deaths.py | ROLES = (('father', 0), ('mother', 1)) | ROLES = (('father', 0),) | the mother is read as well as the father
+gwt_deaths.py | return 1 if got else 0 | return 0 | exit 1 when a parent is listed
+gwt_deaths.py | feu[e]?s?|d[e\u00e9]funt[e]?s?|d[e\u00e9]c[e\u00e9]d[e\u00e9][e]?s? | difunt | the French marks feu, feue, defunt and decede are read as a death mark

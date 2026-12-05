@@ -40,6 +40,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-doubts`: one reading sheet per image with only its doubtful words, so a review opens each image once
 - `gwt-clues`: a running register of clues about a person or couple across books, with an alert at a threshold
 - `gwt-sponsors`: finds godparent pairs who sponsor act after act and groups the children of one couple, with the year gaps, across a book of transcription rows
+- `gwt-deaths`: bounds a parent's death year from the weddings of their children ("difunto/a" or not), conflicts first (offline)
 - `gwt-grandparents`: from baptism rows that name the grandparents, each grandparent couple once with a window of years to look for their marriage (offline)
 - `gwt-dispensas`: finds dispensations and kinship impediments (with degrees) in a sheet of transcribed acts (offline)
 - `gwt-queue`: a durable "what to search next" queue that hands prioritized tasks to lanes, reopens the claims of dead lanes and backs off the tasks that keep failing

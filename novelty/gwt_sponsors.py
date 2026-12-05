@@ -39,6 +39,12 @@ COLUMNS = {
     'pgm': ('paternal_grandmother', 'abuela paterna', 'abuela_paterna'),
     'mgf': ('maternal_grandfather', 'abuelo materno', 'abuelo_materno'),
     'mgm': ('maternal_grandmother', 'abuela materna', 'abuela_materna'),
+    'groom': ('groom', 'novio'),
+    'bride': ('bride', 'novia'),
+    'groom_father': ('groom_father', 'padre del novio', 'padre_novio'),
+    'groom_mother': ('groom_mother', 'madre del novio', 'madre_novio'),
+    'bride_father': ('bride_father', 'padre de la novia', 'padre_novia'),
+    'bride_mother': ('bride_mother', 'madre de la novia', 'madre_novia'),
 }
 YEAR = re.compile(r'\b(1[5-9]\d\d|20\d\d)\b')
 DOUBT_TAIL = re.compile(r'\s*(\([^)]*\)|\?)\s*$')

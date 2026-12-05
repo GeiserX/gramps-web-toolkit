@@ -70,3 +70,13 @@ Limits to keep in mind when reading the list:
 - It groups by the two names, so two different couples with the same names (homonyms) merge into one entry. A window much wider than the spread of the grandchildren, or grandchildren from places far apart, is a sign of that.
 - The window is a hint for where to start, not a bound on the truth: a child born before the wedding (named in the act, or a known earlier birth) puts the marriage outside it.
 - A couple known from one grandchild only gives one end of the window; the other end is the default span, not knowledge.
+
+## gwt-deaths: bound a parent's death from the children's weddings
+
+A marriage act names the parents of the groom and of the bride, and says "difunto" or "difunta" (in French "feu", "feue", "défunt", "décédé") for those who were dead on the wedding day. So a parent marked dead died before that date, and a parent named without the mark was most likely alive on it: a scribe can leave the mark out. `gwt-deaths` reads a TSV of marriage rows and, across the weddings of one couple's children, gives each parent a window: named without the mark at the latest wedding, dead by the earliest wedding where they are marked. No burial has to be read.
+
+```
+gwt-deaths --rows weddings.tsv [--json]
+```
+
+Columns: `groom` (`novio`), `bride` (`novia`), `groom_father` (`padre del novio`), `groom_mother` (`madre del novio`), `bride_father` (`padre de la novia`), `bride_mother` (`madre de la novia`), `date` (`fecha`), and optionally `book`, `image`, `ark`. A parent written with "difunto", "difunta", "finado", "finada", "feu", "feue", "defunt", "defunte", "décédé", "décédée" (with or without accents, plural too), a cross or "(+)" is marked dead; the mark is not part of the name. A parent is the same person when the name and the spouse's name match without case, accents or extra spaces, so two couples that share a husband's name stay apart. A parent named without the mark after a wedding that marks them dead is listed first as `CONFLICT`: a misreading or two people. Named without the mark and marked dead in the same year is not a conflict, since the order within the year is unknown. The output keys are `named_without_mark` and `dead_by`; they are what the acts say, not a death date. A family actually called "Feu" would be read as marked dead on every row, so a couple with that surname gives only conflicts; read the act by hand then.
