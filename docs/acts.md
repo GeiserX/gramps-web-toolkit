@@ -53,3 +53,7 @@ without a dump, with exit 1. Both readings remain unchanged. A partial date vers
 an exact date is flagged conservatively for review, not automatically corrected.
 Name comparison ignores case and accents, not spelling differences. This checker
 reports conflicts; it does not authenticate a document or apply a correction.
+
+## Checking a whole marriage sheet: gwt-sheet
+
+`gwt-sheet check SHEET [--json]` reads a marriage transcription sheet (CSV or TSV) with columns `imagen`, `acta`, `fecha`, `novio`, `padres_novio`, `novia`, `padres_novia`, `difunto`, `dispensa`, `notas`, `confianza`. It needs `imagen`, `novio`, `novia` and `fecha` in every row and reports, by row number (the header is row 1): `missing`, `year` (no year from 1500 to 2099), `confianza` (not alta, media or baja), `repeat-act` (same image and act number), `repeat-pair` (same groom, bride and year) and `act-order` (an act number lower than the one before it on a later image). A repeated pair can be a real homonym couple: it says "look", not "duplicate". Exit 0 clean, 1 findings, 2 unreadable file. It never touches a tree or the network; use `gwt-acts check --dump` to look the people up in a tree dump.

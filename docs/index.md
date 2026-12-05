@@ -102,6 +102,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-dates](dates.md): French Republican dates and old-style months (7bre) converted by calculation. Offline.
 - [Military records](military.md): where conscription, decoration and war-death records are, and how to write a `matricule` card for `gwt-acts`.
 - [gwt-acts](acts.md): checks act cards before anything is written and says whether the person is already in the tree. Offline.
+- [gwt-sheet](acts.md#checking-a-whole-marriage-sheet-gwt-sheet): checks a marriage transcription sheet for missing cells, bad dates and repeated acts. Offline.
 - [Finding church and civil registers](finding-registers.md): public sources for Spanish parish and French civil registers, and how to record what you find.
 - [Research method for Spanish registers](spain-research-method.md): the order of work, reading by image, and what to record.
 - [France: indexed registers](france-registers-indexed.md): which French parish and civil registers are online and which indexes cover them, with the spellings to search them under.

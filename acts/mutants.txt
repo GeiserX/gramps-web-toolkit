@@ -59,3 +59,11 @@ gwt_acts.py | return ', '.join(have) if not set(have) & set(CARD_COLUMNS) else '
 gwt_acts.py | if wrong_columns(cards): | if False: | a sheet with other column names exits 2
 gwt_acts.py | if low != k and low not in r: | if False: | a column titled `Type` or ` GIVEN ` still reads as a card column
 gwt_acts.py | low = k.strip().lower() if k else k | low = k.strip() if k else k | header names read the same in any case, not only without space
+gwt_sheet.py | if conf and conf not in LEVELS: | if False: | a bad confianza value is accepted
+gwt_sheet.py | if row.get('fecha') and year_of(row['fecha']) is None: | if False: | a date with no year is accepted
+gwt_sheet.py | if key in acts: | if False: | a repeated act is not reported
+gwt_sheet.py | if key in pairs: | if False: | a repeated couple is not reported
+gwt_sheet.py | if last and year == last[2] and img > last[0] and act < last[1]: | if False: | an act number that goes back is not reported
+gwt_sheet.py | if last and year == last[2] and img > last[0] and act < last[1]: | if last and img > last[0] and act < last[1]: | the numbering restarts each year
+gwt_sheet.py | if not row.get(col): | if False: | an empty required cell is accepted
+gwt_sheet.py | delim = max('\t;,', key=head.count) | delim = max('\t,', key=head.count) | a semicolon file is read as one column
