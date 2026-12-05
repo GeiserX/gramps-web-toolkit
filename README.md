@@ -24,6 +24,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-fetch`: downloads archive images and text without a browser, with one manifest row per file: any IIIF archive, Europeana search, plus Spanish sources (DIGIBIB, the historical Gaceta de Madrid, CartoCiudad geocoding)
 - `gwt-books`: which image of an unindexed register to open next, from the dates already seen (offline, never fetches)
 - `gwt-book-queue`: for each act still missing (from `gwt report missing-acts`), which book covers its year and which image to open next (offline, never fetches)
+- `gwt-sweep`: walk a whole register in small batches with a checkpoint and a pause lock for when a site warns (offline, never fetches)
 - `gwt-ad37`: the addresses and double-page crop boxes for the public viewer of the Indre-et-Loire archives, with the method and its limits (offline, never fetches) ([guide](docs/ad37.md))
 - `gwt-fulltext`: the addresses of the FamilySearch full-text search by film and phrase, with spelling variants, and a check of a saved image transcript that lists doubtful readings (offline, never fetches) ([guide](docs/fulltext.md))
 - `gwt-film`: which image of a filmed register shows the folio an index points at, from the anchors already verified, widening the window where the film drifts (offline, never fetches) ([guide](docs/film.md))

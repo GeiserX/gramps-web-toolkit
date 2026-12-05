@@ -31,3 +31,17 @@ gwt_book_queue.py | rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['gen
 gwt_book_queue.py | ORDER = {'link-unproven': 0, 'dead-end': 1, 'other-act': 2} | ORDER = {'link-unproven': 2, 'dead-end': 1, 'other-act': 0} | the order is unproven links, dead ends, other acts
 gwt_book_queue.py | for n, line in enumerate(fh.read().splitlines()[1:], 2): | for n, line in enumerate(fh.read().splitlines()[1:], 1): | the error names the real line
 gwt_book_queue.py | if person['person'] in seen: | if False: | a person listed for two pedigree slots gets one row per book, not two
+gwt_sweep.py | if p and datetime.datetime.fromisoformat(p['until']) > at: | if p and datetime.datetime.fromisoformat(p['until']) >= at: | a pause that ends exactly now is over, one second before it is still on
+gwt_sweep.py | if p and datetime.datetime.fromisoformat(p['until']) > at: | if False: | a batch is refused while the pause is on
+gwt_sweep.py | return [n for n in range(book['first'], book['total'] + 1) if n not in done] | return [n for n in range(book['first'], book['total']) if n not in done] | the last image of the book is part of the sweep
+gwt_sweep.py | return [n for n in range(book['first'], book['total'] + 1) if n not in done] | return [n for n in range(book['first'], book['total'] + 1)] | images already done are not given again
+gwt_sweep.py | book['done'] = sorted(set(book['done']).union(nums)) | book['done'] = sorted(set(nums)) | marking a batch keeps what was done before
+gwt_sweep.py | if outside: | if False: | images outside the book are refused
+gwt_sweep.py | done = [n for n in old['done'] if args.first <= n <= args.total] if old else [] | done = [] | starting a book again keeps the images already done
+gwt_sweep.py | until = at + datetime.timedelta(hours=args.hours) | until = at - datetime.timedelta(hours=args.hours) | the pause ends after the hours, not before
+gwt_sweep.py | return f'{args.book}: next batch {",".join(map(str, todo[:args.size]))} ({len(todo)} left)' | return f'{args.book}: next batch {",".join(map(str, todo))} ({len(todo)} left)' | a batch has the size asked for, not the whole book
+gwt_sweep.py | state['pause'] = None | pass | resume lifts the lock
+gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) >= until: | if False: | a shorter pause never shortens a longer one
+gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) >= until: | if current and datetime.datetime.fromisoformat(current['until']) > until: | an equal pause is kept as it is
+gwt_sweep.py | if not isinstance(state, dict) or not isinstance(state.get('books'), dict): | if not isinstance(state, dict): | a JSON state without a books map is refused
+gwt_sweep.py | done = [n for n in old['done'] if args.first <= n <= args.total] if old else [] | done = old['done'] if old else [] | lowering the total drops done images outside the book

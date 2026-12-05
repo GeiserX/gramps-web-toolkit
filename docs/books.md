@@ -60,3 +60,18 @@ gwt-book-queue --missing missing.json --books books.tsv --log libros.tsv
 
 It reads three local files and writes nothing. It never fetches an image and never touches the tree. A row is a place to look, not a finding: the act stays a lead until someone reads it.
 
+
+## gwt-sweep: a whole book in small batches
+
+For a sweep of every image of a book, `gwt-sweep` keeps a local checkpoint so a stopped sweep resumes where it was, and a pause lock for when the site warns. It fetches nothing; the agent that opens the images asks it for a batch, reads it, then marks it done.
+
+```
+gwt-sweep start  --book register-1 --total 250
+gwt-sweep next   --book register-1 --size 10        # refused while paused
+gwt-sweep done   --book register-1 --images 1-10
+gwt-sweep pause  --hours 6 --reason "site warning"   # no batch until then
+gwt-sweep resume
+gwt-sweep status
+```
+
+The state file is JSON: `--state`, else `$GWT_SWEEP`, else `./barrido.json`.
