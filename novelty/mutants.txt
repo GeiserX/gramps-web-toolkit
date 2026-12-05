@@ -88,3 +88,9 @@ gwt_deaths.py | SIDES = (('groom', 'groom_father', 'groom_mother'), ('bride', 'b
 gwt_deaths.py | ROLES = (('father', 0), ('mother', 1)) | ROLES = (('father', 0),) | the mother is read as well as the father
 gwt_deaths.py | return 1 if got else 0 | return 0 | exit 1 when a parent is listed
 gwt_deaths.py | feu[e]?s?|d[e\u00e9]funt[e]?s?|d[e\u00e9]c[e\u00e9]d[e\u00e9][e]?s? | difunt | the French marks feu, feue, defunt and decede are read as a death mark
+gwt_contradict.py | kind = 'one word' if words is not None and len(words) == 1 else 'several words' | kind = 'one word' | a pair that differs in several words would be called a one-word misreading
+gwt_contradict.py | if len(a) != len(b): | if False: | names with another number of words would be compared word by word
+gwt_contradict.py | got['doubtful'] = got['doubtful'] and doubtful | got['doubtful'] = doubtful | a reading read sure in one act would be listed doubtful because of the last act
+gwt_contradict.py | if key not in seen: | if True: | an image carrying two readings would be listed twice
+gwt_contradict.py | out.sort(key=lambda d: (d['kind'] != 'one word', d['side'], d['parent'], d['field'])) | out.sort(key=lambda d: (d['side'], d['parent'], d['field'])) | the likely misreadings would not come first
+gwt_contradict.py | if not parent: | if False: | acts with no named parent would be compared as one parent

@@ -71,6 +71,16 @@ Limits to keep in mind when reading the list:
 - The window is a hint for where to start, not a bound on the truth: a child born before the wedding (named in the act, or a known earlier birth) puts the marriage outside it.
 - A couple known from one grandchild only gives one end of the window; the other end is the default span, not knowledge.
 
+## gwt-contradict: where two readings disagree about the same grandparent
+
+Brothers and sisters are baptised in different books, by different priests, read by different people, and each act names the grandparents of the child. When the acts of the same father (or mother) name a grandfather or grandmother with names that differ, one reading is wrong, or there are two people. `gwt-contradict` reads the same TSV as `gwt-grandparents` and, for each parent that appears in more than one act, compares what every act says about each grandparent. A pair of readings that differ in one word is the likely misreading (Zorvalo / Zorbalo, a different second given name); a pair that differs in more words may be another person. For each disagreement it prints the readings, the words that differ and the images to read again, once each.
+
+```
+gwt-contradict --rows acts.tsv [--json]
+```
+
+Names are compared without accents, case or doubt marks (a trailing ? or note); a doubtful reading is listed as doubtful. Pairs that differ in one word print first. Exits `1` when it lists a disagreement, `0` when none, `2` on bad input. Offline: it touches neither the tree nor the network.
+
 ## gwt-deaths: bound a parent's death from the children's weddings
 
 A marriage act names the parents of the groom and of the bride, and says "difunto" or "difunta" (in French "feu", "feue", "défunt", "décédé") for those who were dead on the wedding day. So a parent marked dead died before that date, and a parent named without the mark was most likely alive on it: a scribe can leave the mark out. `gwt-deaths` reads a TSV of marriage rows and, across the weddings of one couple's children, gives each parent a window: named without the mark at the latest wedding, dead by the earliest wedding where they are marked. No burial has to be read.

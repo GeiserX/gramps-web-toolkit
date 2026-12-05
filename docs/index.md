@@ -83,6 +83,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-sponsors](sponsors.md): repeated godparent pairs and sibling groups, with the year gaps, across the acts of a book.
 - [gwt-deaths](sponsors.md#gwt-deaths-bound-a-parents-death-from-the-childrens-weddings): the latest wedding that names a parent without a death mark and the earliest that marks them dead, from the weddings of their children.
 - [gwt-grandparents](sponsors.md#gwt-grandparents-marriages-to-look-for-from-the-grandchildren): the marriages of the grandparents to look for, from baptism rows that name them.
+- [gwt-contradict](sponsors.md#gwt-contradict-where-two-readings-disagree-about-the-same-grandparent): the readings of the same grandparent that differ between the baptisms of siblings, with the words that differ and the images to read again.
 - [gwt-dispensas](sponsors.md#gwt-dispensas-find-dispensations-and-kinship-impediments): the dispensations and kinship impediments written in a sheet of acts, with their degrees.
 - [Archives catalogue](archives.md): where records are kept in about 80 countries, for `gwt-leads --archives builtin:CC`.
 - [gwt-report](report.md): how two people are related, in English, Spanish and French, and what is new since the family was last told.

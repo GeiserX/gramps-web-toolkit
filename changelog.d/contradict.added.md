@@ -1,0 +1,1 @@
+- gwt-contradict: where two baptism readings of the same grandparent disagree, the words that differ, and the images to read again; offline, reads the `gwt-grandparents` TSV.
