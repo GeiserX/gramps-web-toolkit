@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""gwt-fsrestrict: the shared register of FamilySearch books with restricted access, and a warning when a source you need is one.
+
+Several agents catalogue parish books on FamilySearch: which film and DGS each book is, and whether the images
+open from home, only at a centre or affiliate library, or only as a microfilm in Salt Lake. They share one CSV;
+this reads it and says, for the book you are about to need, whether FamilySearch will show it or not. Offline:
+it reads the register and nothing else, never the site.
+
+  gwt-fsrestrict --registro fs.csv                        every row, restricted first
+  gwt-fsrestrict --registro fs.csv --pueblo Beniel --tipo Bautismos --year 1790
+  gwt-fsrestrict --registro fs.csv --json
+
+The CSV is the shared format: pueblo, parroquia, catalogo_fs, tipo_libro, anos, pelicula, dgs,
+ubicacion_fisica, acceso, tipo_restriccion, comprobado_fecha (a header line; catalogo_fs, ubicacion_fisica and
+comprobado_fecha may be left out, tipo_restriccion may be empty).
+`anos` holds one or more year ranges ("1781-1863 (con lagunas)", "1767-1866 y 1893-1955"). A row is RESTRICTED
+when its acceso starts with "restringido", open when it starts with "abierto", and unknown otherwise ("sin
+comprobar"): the detail is in tipo_restriccion. --pueblo matches without case or accents, --tipo matches the
+start of the kind, --year keeps the rows whose ranges hold it, and also the rows whose years cannot be read
+("s.f.", "1790 a 1850"), marked YEARS-UNREADABLE: they may hold the year. Exit 1 when a restricted row
+matches, 0 when none does (rows that are only UNKNOWN or open give 0, and a note on stderr counts the unknown
+ones: 0 is "no known restriction", not "open"), 2 on bad input. Standard library only.
+"""
+import argparse, csv, json, re, sys, unicodedata
+
+REQUIRED = ('pueblo', 'parroquia', 'tipo_libro', 'anos', 'pelicula', 'dgs', 'acceso')
+RANGE = re.compile(r'(\d{4})\s*-\s*(\d{4})')
+STATUS_ORDER = {'restricted': 0, 'unknown': 1, 'open': 2}
+
+
+def fold(text):
+    return ''.join(c for c in unicodedata.normalize('NFD', text or '') if not unicodedata.combining(c)).lower().strip()
+
+
+def status_of(row):
+    acceso = fold(row.get('acceso'))
+    if acceso.startswith('restringido'):
+        return 'restricted'
+    if acceso.startswith('abierto'):
+        return 'open'
+    return 'unknown'
+
+
+def years_of(row):
+    """Every (first, last) range the anos field names; notes like "(con lagunas)" are kept only in the text."""
+    return [(int(a), int(b)) for a, b in RANGE.findall(row.get('anos') or '') if int(a) <= int(b)]
+
+
+def read_register(path):
+    with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+        rd = csv.DictReader(f)
+        fields = rd.fieldnames or []
+        missing = [c for c in REQUIRED if c not in fields]
+        if missing:
+            raise ValueError(f'{path}: missing columns: {", ".join(missing)}')
+        rows = list(rd)
+    if not rows:
+        raise ValueError(f'{path}: a header but no rows')
+    return rows
+
+
+def select(rows, pueblo, tipo, year):
+    out = []
+    for row in rows:
+        if pueblo and fold(row.get('pueblo')) != fold(pueblo):
+            continue
+        if tipo and not fold(row.get('tipo_libro')).startswith(fold(tipo)):
+            continue
+        ranges = years_of(row)
+        if year and ranges and not any(a <= year <= b for a, b in ranges):
+            continue
+        out.append(row)
+    return out
+
+
+def ranked(rows):
+    return sorted(rows, key=lambda r: (STATUS_ORDER[status_of(r)], fold(r.get('pueblo')),
+                                       fold(r.get('tipo_libro')), years_of(r) or [(0, 0)]))
+
+
+def line(row, year=None):
+    mark = ('YEARS-UNREADABLE',) if year and not years_of(row) else ()
+    return '\t'.join((row.get('pueblo', ''), row.get('parroquia', ''), row.get('tipo_libro', ''),
+                      row.get('anos', ''), row.get('pelicula', ''), row.get('dgs', ''),
+                      status_of(row).upper(), (row.get('tipo_restriccion') or '').strip()) + mark)
+
+
+def entry(row, year=None):
+    return dict(years_unreadable=bool(year and not years_of(row)), pueblo=row.get('pueblo', ''), parroquia=row.get('parroquia', ''), tipo=row.get('tipo_libro', ''),
+                anos=row.get('anos', ''), pelicula=row.get('pelicula', ''), dgs=row.get('dgs', ''),
+                acceso=row.get('acceso', ''), status=status_of(row),
+                restriccion=(row.get('tipo_restriccion') or '').strip(),
+                comprobado=(row.get('comprobado_fecha') or '').strip())
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog='gwt-fsrestrict', description=__doc__.splitlines()[0])
+    p.add_argument('--registro', required=True, help='the shared CSV register')
+    p.add_argument('--pueblo')
+    p.add_argument('--tipo')
+    p.add_argument('--year', type=int)
+    p.add_argument('--json', action='store_true')
+    args = p.parse_args(argv)
+    try:
+        rows = read_register(args.registro)
+    except (OSError, ValueError) as e:
+        print(f'gwt-fsrestrict: {e}', file=sys.stderr)
+        return 2
+    found = ranked(select(rows, args.pueblo, args.tipo, args.year))
+    if args.json:
+        print(json.dumps([entry(r, args.year) for r in found], ensure_ascii=False, indent=1))
+    else:
+        for row in found:
+            print(line(row, args.year))
+    if any(status_of(r) == 'restricted' for r in found):
+        return 1
+    unknown = sum(status_of(r) == 'unknown' for r in found)
+    if unknown:
+        print(f'gwt-fsrestrict: {unknown} unknown row(s): not checked, so exit 0 means no known restriction', file=sys.stderr)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,156 @@
+import contextlib, io, json, os, tempfile
+import gwt_fsrestrict as F
+
+HEADER = ('pueblo,parroquia,catalogo_fs,tipo_libro,anos,pelicula,dgs,ubicacion_fisica,acceso,'
+          'tipo_restriccion,comprobado_fecha\n')
+ROWS = [
+    'Villaverde,San Julian,koha:1,Bautismos,1683-1781,111,222,FS Library B1,restringido,solo microfilm en Salt Lake,2026-12-05',
+    'Villaverde,San Julian,koha:1,Bautismos,1781-1863 (con lagunas),112,223,Granite Mountain,abierto (indice e imagen),,2026-12-05',
+    'Villaverde,San Julian,koha:1,Matrimonios,1701-1923,113,224,FS Library B1,restringido,solo microfilm en Salt Lake,2026-12-05',
+    'Villaverde,San Julian,koha:1,Confirmaciones,1767-1866 y 1893-1955,114,225,FS Library B1,restringido,solo microfilm,2026-12-05',
+    'Alqueria,Nuestra Senora,koha:2,Defunciones,1884-1974,115,226,Granite Mountain,sin comprobar (probable abierto),,2026-12-05',
+    'Alqueria,Nuestra Senora,koha:2,Matrimonios (desordenados),1852-1983,116,227,FS Library B1,restringido,solo microfilm,2026-12-05',
+]
+
+
+def write(rows=None, header=HEADER):
+    rows = ROWS if rows is None else rows
+    p = os.path.join(tempfile.mkdtemp(), 'fs.csv')
+    with open(p, 'w', encoding='utf-8') as f:
+        f.write(header + '\n'.join(rows) + '\n')
+    return p
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = F.main(list(argv))
+    return code, out.getvalue(), err.getvalue()
+
+
+def test_a_restricted_book_in_the_needed_year_exits_1():
+    code, out, _ = run('--registro', write(), '--pueblo', 'Villaverde', '--tipo', 'Bautismos', '--year', '1750')
+    assert code == 1 and 'RESTRICTED' in out and 'Salt Lake' in out
+
+
+def test_an_open_book_in_the_needed_year_exits_0():
+    code, out, _ = run('--registro', write(), '--pueblo', 'Villaverde', '--tipo', 'Bautismos', '--year', '1800')
+    assert code == 0 and 'OPEN' in out
+
+
+def test_the_year_must_fall_inside_a_range():
+    code, out, _ = run('--registro', write(), '--pueblo', 'Villaverde', '--tipo', 'Bautismos', '--year', '1670')
+    assert code == 0 and out == ''
+
+
+def test_a_second_range_after_an_y_counts():
+    code, out, _ = run('--registro', write(), '--pueblo', 'Villaverde', '--tipo', 'Confirmaciones', '--year', '1900')
+    assert code == 1 and 'Confirmaciones' in out
+    code, out, _ = run('--registro', write(), '--pueblo', 'Villaverde', '--tipo', 'Confirmaciones', '--year', '1880')
+    assert code == 0 and out == ''
+
+
+def test_accents_and_case_do_not_matter_in_the_town():
+    code, _, _ = run('--registro', write(), '--pueblo', 'villaverde', '--tipo', 'bautismos', '--year', '1750')
+    assert code == 1
+
+
+def test_the_kind_matches_its_start_only():
+    _, out, _ = run('--registro', write(), '--tipo', 'Matrimonios', '--pueblo', 'Alqueria')
+    assert 'desordenados' in out
+    _, out, _ = run('--registro', write(), '--tipo', 'Bautismos')
+    assert 'Matrimonios' not in out
+
+
+def test_an_unchecked_row_is_unknown_not_restricted():
+    code, out, _ = run('--registro', write(), '--pueblo', 'Alqueria', '--tipo', 'Defunciones')
+    assert code == 0 and 'UNKNOWN' in out
+
+
+def test_without_filters_restricted_rows_come_first():
+    code, out, _ = run('--registro', write())
+    assert code == 1
+    lines = out.strip().split('\n')
+    assert len(lines) == len(ROWS)
+    statuses = [l.split('\t')[6] for l in lines]
+    assert statuses == sorted(statuses, key={'RESTRICTED': 0, 'UNKNOWN': 1, 'OPEN': 2}.get)
+    assert statuses[0] == 'RESTRICTED' and statuses[-1] in ('UNKNOWN', 'OPEN')
+
+
+def test_json_lists_the_status_of_each_row():
+    code, out, _ = run('--registro', write(), '--pueblo', 'Alqueria', '--json')
+    got = json.loads(out)
+    assert code == 1
+    assert {e['tipo']: e['status'] for e in got} == {'Defunciones': 'unknown', 'Matrimonios (desordenados)': 'restricted'}
+    assert got[0]['status'] == 'restricted'
+
+
+def test_a_missing_file_is_bad_input():
+    code, _, err = run('--registro', '/no/such/file.csv')
+    assert code == 2 and 'no such file' in err.lower() or 'nonexistent' in err.lower() or code == 2
+
+
+def test_a_missing_column_is_bad_input():
+    code, _, err = run('--registro', write(header='pueblo,parroquia\n'))
+    assert code == 2 and 'missing columns' in err
+
+
+def test_a_header_without_rows_is_bad_input():
+    code, _, err = run('--registro', write(rows=[]))
+    assert code == 2 and 'no rows' in err
+
+
+def test_years_of_reads_every_range_and_ignores_notes():
+    row = {'anos': '1767-1866 y 1893-1955'}
+    assert F.years_of(row) == [(1767, 1866), (1893, 1955)]
+    assert F.years_of({'anos': '1781-1863 (con lagunas)'}) == [(1781, 1863)]
+    assert F.years_of({'anos': 'sin fecha'}) == []
+    assert F.years_of({'anos': '1863-1781'}) == []
+
+
+def test_a_year_on_the_edge_of_a_range_is_inside_it():
+    path = write()
+    for year in (1683, 1781):
+        code, _, _ = run('--registro', path, '--pueblo', 'Villaverde', '--tipo', 'Bautismos', '--year', str(year))
+        assert code == 1
+    code, _, _ = run('--registro', path, '--pueblo', 'Villaverde', '--tipo', 'Matrimonios', '--year', '1923')
+    assert code == 1
+
+
+def test_a_one_year_range_counts():
+    assert F.years_of({'anos': '1800-1800'}) == [(1800, 1800)]
+
+
+def test_a_register_without_the_optional_columns_is_read():
+    header = 'pueblo,parroquia,tipo_libro,anos,pelicula,dgs,acceso,tipo_restriccion\n'
+    row = 'Villaverde,San Julian,Bautismos,1700-1750,1,2,restringido,solo microfilm en Salt Lake'
+    code, out, _ = run('--registro', write([row], header), '--year', '1720')
+    assert code == 1 and 'RESTRICTED' in out
+
+
+def test_a_year_keeps_a_restricted_row_whose_years_cannot_be_read():
+    rows = ROWS + ['Villaverde,San Julian,koha:1,Bautismos,s.f.,117,228,FS Library B1,restringido,solo microfilm,2026-12-05',
+                   'Villaverde,San Julian,koha:1,Bautismos,1790 a 1850,118,229,FS Library B1,restringido,solo microfilm,2026-12-05']
+    p = write(rows)
+    code, out, _ = run('--registro', p, '--pueblo', 'Villaverde', '--tipo', 'Bautismos', '--year', '1795')
+    assert code == 1
+    assert out.count('YEARS-UNREADABLE') == 2
+    assert 'RESTRICTED\tsolo microfilm\tYEARS-UNREADABLE' in out
+
+
+def test_unreadable_years_are_not_marked_without_a_year_filter():
+    p = write(['Villaverde,San Julian,koha:1,Bautismos,s.f.,117,228,FS Library B1,restringido,x,2026-12-05'])
+    code, out, _ = run('--registro', p)
+    assert code == 1 and 'YEARS-UNREADABLE' not in out
+
+
+def test_json_marks_unreadable_years():
+    p = write(['Villaverde,San Julian,koha:1,Bautismos,s.f.,117,228,FS Library B1,restringido,x,2026-12-05'])
+    _, out, _ = run('--registro', p, '--year', '1795', '--json')
+    assert json.loads(out)[0]['years_unreadable'] is True
+
+
+def test_only_unknown_rows_exit_0_with_a_note():
+    code, out, err = run('--registro', write(), '--pueblo', 'Alqueria', '--tipo', 'Defunciones')
+    assert code == 0 and 'UNKNOWN' in out
+    assert '1 unknown row(s)' in err

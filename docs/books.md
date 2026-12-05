@@ -85,3 +85,15 @@ gwt-book-gaps --books books.tsv [--kind baptisms] [--place Beniel] [--from 1700]
 ```
 
 Without `--from` and `--to` the range is the first to the last covered year. `--map` draws the coverage by decade, one character per year (`#` covered, `.` not). Places and kinds match without case or accents. It exits 1 when it lists a gap, 0 when there is none. The sheet says what the books cover, not what a volume really holds: a volume with missing leaves still counts as covering its years.
+
+## gwt-fsrestrict: which books FamilySearch will not show
+
+Some FamilySearch microfilms are restricted: the images open only from the microfilm in Salt Lake, not at a centre or an affiliate library. Finding that out after planning a search wastes the trip. Agents that catalogue parish books keep one shared CSV, and `gwt-fsrestrict` reads it and says whether the book you are about to need is one of them.
+
+```bash
+gwt-fsrestrict --registro fs.csv --pueblo Villaverde --tipo Bautismos --year 1750
+```
+
+The CSV has a header and these columns: `pueblo`, `parroquia`, `catalogo_fs`, `tipo_libro`, `anos`, `pelicula`, `dgs`, `ubicacion_fisica`, `acceso`, `tipo_restriccion`, `comprobado_fecha`. `catalogo_fs`, `ubicacion_fisica` and `comprobado_fecha` may be left out of a file, and `tipo_restriccion` may be empty on an open book (the Murcia register has no `ubicacion_fisica` column). `anos` holds one or more ranges (`1781-1863 (con lagunas)`, `1767-1866 y 1893-1955`); a note in brackets is ignored. `acceso` starting with `restringido` is restricted, starting with `abierto` is open, anything else (`sin comprobar`) is unknown: an unchecked book is never reported as open. `tipo_restriccion` says how (`solo microfilm en Salt Lake`), and `comprobado_fecha` when someone looked.
+
+`--pueblo` matches without case or accents, `--tipo` matches the start of the kind (`Matrimonios` also finds `Matrimonios (desordenados)`), and `--year` keeps the rows whose ranges hold it, edges included. Without filters it lists every row, restricted first. Each line has the town, parish, kind, years, film, DGS, the status in capitals and the restriction. `--json` prints the same rows with the date checked. Exit 1 when a matching row is restricted, 0 when none is, 2 for a missing file, a missing column or a header without rows. Offline: it reads the register and nothing else, and never the site.

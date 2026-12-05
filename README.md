@@ -23,6 +23,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-import-excel`: turns a research workbook into a gwt-apply change list for review
 - `gwt-fetch`: downloads archive images and text without a browser, with one manifest row per file: any IIIF archive, Europeana search, plus Spanish sources (DIGIBIB, the historical Gaceta de Madrid, CartoCiudad geocoding)
 - `gwt-books`: which image of an unindexed register to open next, from the dates already seen (offline, never fetches)
+- `gwt-fsrestrict`: the shared register of FamilySearch books and their access (open, centre only, or microfilm in Salt Lake only); says whether the book you need for a place, kind and year is restricted (offline, never fetches)
 - `gwt-book-queue`: for each act still missing (from `gwt report missing-acts`), which book covers its year and which image to open next (offline, never fetches)
 - `gwt-sweep`: walk a whole register in small batches with a checkpoint and a pause lock for when a site warns (offline, never fetches)
 - `gwt-book-gaps`: from the books sheet, the years of a place and kind that no book covers, with a coverage map by decade (offline, never fetches)

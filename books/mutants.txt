@@ -54,3 +54,15 @@ gwt_book_gaps.py | if first > year: | if first >= year: | no empty gap is listed
 gwt_book_gaps.py | out.setdefault((Q.fold(b['place']), Q.fold(b['kind'])), []).append(b) | out.setdefault((b['place'], b['kind']), []).append(b) | case and accents do not split a place or kind
 gwt_book_gaps.py | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10) if lo <= y <= hi) | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10)) | the map stays inside the range
 gwt_book_gaps.py | return 1 if any(i['gaps'] for i in got) else 0 | return 0 | exit 1 when a gap is listed
+gwt_fsrestrict.py | if acceso.startswith('restringido'): | if acceso.startswith('abierto'): | a row marked restringido is the restricted one
+gwt_fsrestrict.py | if acceso.startswith('abierto'): | if acceso.startswith('restringido'): | a row marked abierto is the open one
+gwt_fsrestrict.py | return 'unknown' | return 'open' | an unchecked row is unknown, never open
+gwt_fsrestrict.py | if int(a) <= int(b) | if int(a) < int(b) | a one-year range still counts
+gwt_fsrestrict.py | if tipo and not fold(row.get('tipo_libro')).startswith(fold(tipo)): | if tipo and fold(row.get('tipo_libro')).startswith(fold(tipo)): | the kind matches its start
+gwt_fsrestrict.py | a <= year <= b | a < year < b | a year on the edge of a range is inside it
+gwt_fsrestrict.py | if pueblo and fold(row.get('pueblo')) != fold(pueblo): | if pueblo and fold(row.get('pueblo')) == fold(pueblo): | the town filter keeps its own town
+gwt_fsrestrict.py | if any(status_of(r) == 'restricted' for r in found): | if False: | exit 1 when a restricted row matches
+gwt_fsrestrict.py | STATUS_ORDER[status_of(r)] | STATUS_ORDER['open'] | restricted rows come first
+gwt_fsrestrict.py | if year and ranges and not any(a <= year <= b for a, b in ranges): | if year and not any(a <= year <= b for a, b in ranges): | a row with unreadable years is dropped by --year
+gwt_fsrestrict.py | mark = ('YEARS-UNREADABLE',) if year and not years_of(row) else () | mark = () | an unreadable-years row is not marked
+gwt_fsrestrict.py | if unknown: | if False: | only unknown rows exit 0 without a note

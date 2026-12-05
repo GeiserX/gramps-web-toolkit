@@ -94,6 +94,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 
 ## Research tools
 
+- [gwt-fsrestrict](books.md#gwt-fsrestrict-which-books-familysearch-will-not-show): the shared register of FamilySearch books and a warning when a needed book is restricted.
 - [gwt-queue](queue.md): what to search next, handed out to lanes, with leases and back-off.
 - [gwt-lease](queue.md#gwt-lease-one-browser-many-lanes): a pool of browser turns shared by priority, with a yield mark and a pause lock.
 - [gwt-ledger](ledger.md): the shared "already searched" ledger, so lanes stop repeating negative searches.
