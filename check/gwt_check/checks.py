@@ -196,9 +196,9 @@ def sensitive_kind(*texts: str) -> str:
 
 
 def norm(s: str) -> str:
-    """Lowercase, no accents, b/v and i/y folded, the particle «de» dropped."""
+    """Lowercase, no accents, b/v and i/y folded, a doubled s read as one, the particle «de» dropped."""
     s = "".join(c for c in unicodedata.normalize("NFD", s.lower()) if unicodedata.category(c) != "Mn")
-    s = f" {' '.join(s.split())} ".replace(" de ", " ").replace("y", "i").replace("b", "v")
+    s = f" {' '.join(s.split())} ".replace(" de ", " ").replace("y", "i").replace("b", "v").replace("ss", "s")
     return " ".join(s.split())
 
 

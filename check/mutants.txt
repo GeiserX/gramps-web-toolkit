@@ -254,3 +254,4 @@ gwt_check/server.py | range(0, len(todo), batch) | range(0, len(todo), len(todo)
 gwt_check/cli.py | if not isinstance(data, dict) or not isinstance(data.get("answers"), dict): | if not isinstance(data, (dict, list)): | an answers file that is a list or has no answers object is refused
 gwt_check/cli.py | if data.get("date") != time.strftime("%Y-%m-%d"): | if False: | an answers file from another day is warned about
 gwt_check/cli.py | raise BadInput(f"--answers {path}: not readable JSON ({exc})") from exc | pass | an answers file that is not JSON stops the run instead of being read as empty
+gwt_check/checks.py | .replace("b", "v").replace("ss", "s") | .replace("b", "v") | a doubled s is read as one letter in names (Lasa and Lassa)

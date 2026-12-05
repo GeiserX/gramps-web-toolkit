@@ -157,6 +157,12 @@ def test_names_fold_accents_bv_iy_and_de():
     assert checks.norm("Benita  de Yuste Bázquez") == checks.norm("venita iuste vazquez")
 
 
+def test_a_doubled_s_is_one_letter_but_ll_and_rr_stay_distinct():
+    assert checks.norm("Lassa") == checks.norm("Lasa")
+    assert checks.norm("Calle") != checks.norm("Cale")
+    assert checks.norm("Perro") != checks.norm("Pero")
+
+
 class FakeServer:
     """Pages of a fake tree; counts calls; can answer 429 to the first login."""
 
