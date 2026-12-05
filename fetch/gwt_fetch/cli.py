@@ -154,6 +154,10 @@ def parser() -> argparse.ArgumentParser:
     mp.add_argument("--pages", required=True, help="1-based pages, e.g. 55-60,70")
     mp.add_argument("--out", default=".")
     mp.add_argument("--list", action="store_true", help="print page numbers and URLs, download nothing")
+    mp.add_argument("--page-retries", type=int, default=2, metavar="N",
+                    help="extra rounds over the failed pages (default 2; the archive answers 504 at random)")
+    mp.add_argument("--retry-wait", type=float, default=10.0, metavar="S",
+                    help="seconds to wait before each extra round (default 10)")
     ms = m.add_parser("sheet", help="contact sheet of the top of each page, to find where a letter starts")
     ms.add_argument("id", help="book id, e.g. 0001417464")
     ms.add_argument("--pages", required=True, help="1-based pages, e.g. 55-114")

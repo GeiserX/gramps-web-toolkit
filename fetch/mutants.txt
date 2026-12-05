@@ -211,3 +211,7 @@ gwt_fetch/murcia.py | if len(out) > MAX_PAGES: | if False: | one run asks for an
 gwt_fetch/iiif.py | PAGE = re.compile(r"\{page(?::0?(\d+)d?)?\}") | PAGE = re.compile(r"\{page(?::(0\d+))?\}") | a {page:4} or {page:04d} spec is refused, so agents fix the zeros in the URL again
 gwt_fetch/iiif.py |         width = int(m.group(1)) if m.group(1) else pad |         width = int(m.group(1)) if m.group(1) else 0 | --pad is ignored for a plain {page}
 gwt_fetch/iiif.py |         return f"{page:0{width}d}" if width else str(page) |         return str(page) | no spec ever zero-pads the page number
+gwt_fetch/murcia.py |     rounds = 1 + getattr(args, "page_retries", 2) |     rounds = 1 | a page failing to a random 504 never gets its retry round
+gwt_fetch/murcia.py |     return 1 if pending else 0 |     return 0 | pages that never recover are reported as done
+gwt_fetch/murcia.py |     if len(data) in (0, ERROR_IMAGE_BYTES): |     if len(data) == ERROR_IMAGE_BYTES: | an empty body is a failure too
+gwt_fetch/murcia.py |     if prev_md5 is not None and hashlib.md5(data, usedforsecurity=False).hexdigest() == prev_md5: |     if False: | a page byte-identical to the previous one is a gap, not a scan
