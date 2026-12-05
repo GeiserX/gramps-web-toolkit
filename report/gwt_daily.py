@@ -1,18 +1,19 @@
 """daily: one report of a day's work across the shared logs.
 
 Every agent already writes what it does: searches to the [ledger](../ledger.md), images read
-to the [coverage log](../coverage.md), clues to the [clue register](../clues.md). `daily`
-reads the three files and prints a single compact report of one day, so the evening message
-is one message, not one per agent.
+to the [coverage log](../coverage.md), clues to the [clue register](../clues.md), work to the
+[queue](../queue.md). `daily` reads the four files and prints a single compact report of one
+day, so the evening message is one message, not one per agent.
 
 Standard library only. It never touches the tree or the network.
 
     gwt report daily [--date YYYY-MM-DD] [--ledger L.tsv] [--coverage C.tsv] [--clues K.tsv]
-                     [--agent NAME] [--lang es|en] [--json]
+                     [--queue Q.tsv] [--agent NAME] [--lang es|en] [--json]
 
 At least one log is required. A row belongs to the day when its date column starts with it
-(a datetime belongs to its day). `--agent` keeps one agent's rows. Exit 0 with activity to
-report, 1 when the day shows nothing, 2 on bad input.
+(a datetime belongs to its day). `--agent` keeps one agent's rows. The queue section is state,
+not day activity: counts by status and the open tasks due now, highest priority first (at most
+five in the text). Exit 0 with anything to report, 1 when the day shows nothing, 2 on bad input.
 """
 import csv, datetime, json, re
 from collections import Counter
@@ -28,10 +29,12 @@ WORDS = {
     'es': {'title': 'Informe del {}', 'searches': 'Búsquedas', 'readings': 'Lecturas',
            'clues': 'Indicios nuevos', 'alerts': 'Alertas', 'images_in': '{0} en {1}',
            'image': ('imagen', 'imágenes'), 'book': ('libro', 'libros'),
+           'queue': 'Cola', 'due': 'por vencer',
            'appearances': '{} apariciones', 'none': 'Sin actividad el {}.'},
     'en': {'title': 'Report for {}', 'searches': 'Searches', 'readings': 'Readings',
            'clues': 'New clues', 'alerts': 'Alerts', 'images_in': '{0} in {1}',
            'image': ('image', 'images'), 'book': ('book', 'books'),
+           'queue': 'Queue', 'due': 'due',
            'appearances': '{} appearances', 'none': 'No activity on {}.'},
 }
 
@@ -101,6 +104,49 @@ def collect_coverage(args, date):
                           'years': r['años']} for r in rows if r['hallazgo_o_vacio'] == 'hallazgo']}
 
 
+def parse_iso(value):
+    """ISO instant or bare date, read as UTC when it names no zone; empty or invalid -> None."""
+    if not value:
+        return None
+    try:
+        when = datetime.datetime.fromisoformat(value.strip().replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    return when.replace(tzinfo=datetime.timezone.utc) if when.tzinfo is None else when
+
+
+def task_order(r):
+    """Higher priority first, then the older task (q2 before q10); a negative priority never beats zero."""
+    m = re.fullmatch(r'q(\d+)', r.get('id', ''))
+    try:
+        priority = int(r.get('priority') or 0)
+    except ValueError:
+        priority = 0
+    return (-priority, 0 if m else 1, int(m.group(1)) if m else 0, r.get('id', ''))
+
+
+def due_tasks(rows, now):
+    """The open tasks whose next_at is empty or past, highest priority first."""
+    due = []
+    for r in rows:
+        if r.get('status') != 'open':
+            continue
+        nxt = parse_iso(r.get('next_at', ''))
+        if nxt and nxt > now:
+            continue
+        due.append(r)
+    due.sort(key=task_order)
+    return due
+
+
+def collect_queue(args, now):
+    rows = read_tsv(args.queue)
+    due = due_tasks(rows, now)
+    return {'total': len(rows), 'by_status': dict(Counter(r.get('status', '') for r in rows)),
+            'due': [{'id': r.get('id', ''), 'person': r.get('person_label', ''), 'kind': r.get('kind', ''),
+                     'source': r.get('source', ''), 'query': r.get('query', '')} for r in due]}
+
+
 def collect_clues(args, date):
     all_rows = read_tsv(args.clues)
     rows = day_rows(all_rows, date, args.agent)
@@ -108,8 +154,8 @@ def collect_clues(args, date):
 
 
 def run(args):
-    if not (args.ledger or args.coverage or args.clues):
-        raise ValueError('daily needs at least one of --ledger, --coverage or --clues')
+    if not (args.ledger or args.coverage or args.clues or args.queue):
+        raise ValueError('daily needs at least one of --ledger, --coverage, --clues or --queue')
     if args.lang not in WORDS:
         raise ValueError(f'--lang {args.lang}: es or en')
     date = args.date or datetime.date.today().isoformat()
@@ -119,36 +165,62 @@ def run(args):
     for name, collect in (('ledger', collect_ledger), ('coverage', collect_coverage), ('clues', collect_clues)):
         if getattr(args, name):
             out[name] = collect(args, date)
+    if args.queue:
+        out['queue'] = collect_queue(args, datetime.datetime.now(datetime.timezone.utc))
     if args.json:
         print(json.dumps(out, ensure_ascii=False, indent=1))
     else:
         print_text(WORDS[args.lang], out)
     activity = (out.get('ledger', {}).get('total', 0) + out.get('coverage', {}).get('images', 0)
                 + out.get('clues', {}).get('new', 0))
-    return 0 if activity else 1
+    return 0 if activity or out.get('queue', {}).get('total', 0) else 1
+
+
+def ledger_lines(w, out):
+    if 'ledger' not in out or not out['ledger']['total']:
+        return []
+    l = out['ledger']
+    parts = ', '.join(f'{n} {k}' for k, n in sorted(l['by_result'].items(), key=lambda kv: -kv[1]))
+    lines = [f"{w['searches']}: {l['total']} ({parts})"]
+    lines.extend(f"  {f['person']} — {f['source']} ({f['query']})" for f in l['findings'])
+    return lines
+
+
+def coverage_lines(w, out):
+    if 'coverage' not in out or not out['coverage']['images']:
+        return []
+    c = out['coverage']
+    lines = [f"{w['readings']}: " + w['images_in'].format(
+        plural(w, c['images'], 'image'), plural(w, len(c['books']), 'book'))]
+    lines.extend(f'  {b}: {n}' for b, n in sorted(c['books'].items()))
+    lines.extend(f"  {f['book']} {f['image']} ({f['place']} {f['years']})" for f in c['findings'])
+    return lines
+
+
+def queue_lines(w, out):
+    if 'queue' not in out or not out['queue']['total']:
+        return []
+    q = out['queue']
+    parts = ', '.join(f'{n} {k}' for k, n in sorted(q['by_status'].items(), key=lambda kv: -kv[1]))
+    lines = [f"{w['queue']}: {q['total']} ({parts})"]
+    lines.extend(f"  {w['due']}: {f['id']} {f['person']} — {f['source']} ({f['query']})" for f in q['due'][:5])
+    return lines
+
+
+def clue_lines(w, out):
+    if 'clues' not in out or not out['clues']['new']:
+        return []
+    lines = [f"{w['clues']}: {out['clues']['new']}"]
+    for a in out['clues']['alerts']:
+        what = a['kind'] or w['appearances'].format(a['appearances'])
+        lines.append(f"  {w['alerts']}: {a['person']} ({what})")
+    return lines
 
 
 def print_text(w, out):
     lines = [w['title'].format(out['date'])]
-    if 'ledger' in out and out['ledger']['total']:
-        l = out['ledger']
-        parts = ', '.join(f'{n} {k}' for k, n in sorted(l['by_result'].items(), key=lambda kv: -kv[1]))
-        lines.append(f"{w['searches']}: {l['total']} ({parts})")
-        for f in l['findings']:
-            lines.append(f"  {f['person']} — {f['source']} ({f['query']})")
-    if 'coverage' in out and out['coverage']['images']:
-        c = out['coverage']
-        lines.append(f"{w['readings']}: " + w['images_in'].format(
-            plural(w, c['images'], 'image'), plural(w, len(c['books']), 'book')))
-        for b, n in sorted(c['books'].items()):
-            lines.append(f'  {b}: {n}')
-        for f in c['findings']:
-            lines.append(f"  {f['book']} {f['image']} ({f['place']} {f['years']})")
-    if 'clues' in out and out['clues']['new']:
-        lines.append(f"{w['clues']}: {out['clues']['new']}")
-        for a in out['clues']['alerts']:
-            what = a['kind'] or w['appearances'].format(a['appearances'])
-            lines.append(f"  {w['alerts']}: {a['person']} ({what})")
+    for part in (ledger_lines, coverage_lines, queue_lines, clue_lines):
+        lines.extend(part(w, out))
     if len(lines) == 1:
         lines.append(w['none'].format(out['date']))
     print('\n'.join(lines))

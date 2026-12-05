@@ -6,3 +6,8 @@ gwt_daily.py | if agent and (r.get('agent') or r.get('agente') or '').strip().lo
 gwt_daily.py | r['hallazgo_o_vacio'] == 'hallazgo' | r['hallazgo_o_vacio'] != 'hallazgo' | an image with a finding is listed, one read empty is not
 gwt_daily.py | if (r.get('date') or '')[:10] > date: | if (r.get('date') or '')[:10] >= date: | a clue of the day itself counts toward its own alert
 gwt_daily.py | return f'{n} {one}' if n == 1 else f'{n} {many}' | return f'{n} {one}' if n != 1 else f'{n} {many}' | one book reads "1 libro", not "1 libros"
+gwt_daily.py | if r.get('status') != 'open': | if r.get('status') == 'open': | only an open task can be due
+gwt_daily.py | if nxt and nxt > now: | if nxt and nxt < now: | a task with a future next_at is not due yet
+gwt_daily.py | return (-priority, 0 if m else 1, int(m.group(1)) if m else 0, r.get('id', '')) | return (priority, 0 if m else 1, int(m.group(1)) if m else 0, r.get('id', '')) | a higher priority is due first
+gwt_daily.py | for f in q['due'][:5]) | for f in q['due'][:6]) | the evening message lists at most five due tasks
+gwt_daily.py | return 0 if activity or out.get('queue', {}).get('total', 0) else 1 | return 0 if activity else 1 | a queue with tasks is a report even on a quiet day

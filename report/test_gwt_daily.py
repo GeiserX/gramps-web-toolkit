@@ -6,6 +6,8 @@ import gwt_report as R
 LEDGER_HEAD = 'person_key\tperson_label\tsource\tquery\tdate\tresult\tevidence\tagent\tnext_date\tcontrol\n'
 COVERAGE_HEAD = 'rama\tlibro\tark_o_item\tvue_imagen\taños\tcomuna\thallazgo_o_vacio\tfecha\tagente\n'
 CLUES_HEAD = 'person\tkind\tbook\tark\timage\tyear\tstate\tnote\tdate\tagent\n'
+QUEUE_HEAD = ('id\tperson_key\tperson_label\tkind\tsource\tquery\tpriority\tstatus\tlane\tclaimed_at\tdone_at\t'
+              'result\tevidence\ttries\tnext_at\tnote\ttoken\tlease_until\tdedupe_key\n')
 
 LEDGER_ROWS = [
     ('ana-example', 'Ana Example', 'familysearch', 'Villazul bautismos', '2026-12-03 10:11', 'hit', 'ark1', 'a1', '', ''),
@@ -24,6 +26,26 @@ CLUES_ROWS = [
     ('Ana Example x Luis Sample', 'godmother', 'Libro Uno', 'arkA', '30', '1792', 'clue', '', '2026-12-03', 'a1'),
     ('Rosa Prueba', 'marriage', 'Libro Dos', 'arkB', '5', '1801', 'clue', '', '2026-12-03', 'a2'),
     ('Sin Prisa', 'godfather', 'Libro Uno', 'arkA', '40', '1793', 'clue', '', '2026-12-03', 'a2'),
+]
+QUEUE_ROWS = [
+    ('q1', 'ana-example', 'Ana Example', 'search', 'familysearch', 'Villazul bautismos', '100', 'open',
+     '', '', '', '', '', '0', '2020-01-01T00:00:00Z', '', '', '', ''),
+    ('q2', 'luis-sample', 'Luis Sample', 'sweep', 'ad37', 'Bautismos 1790', '50', 'open',
+     '', '', '', '', '', '0', '', '', '', '', ''),
+    ('q10', 'rosa-prueba', 'Rosa Prueba', 'sweep', 'bvph', 'Murcia 1870', '50', 'open',
+     '', '', '', '', '', '0', '', '', '', '', ''),
+    ('q11', 'cuarto-ejemplo', 'Cuarto Ejemplo', 'search', 'fs', 'equis', '10', 'open',
+     '', '', '', '', '', '0', '', '', '', '', ''),
+    ('q12', 'quinto-ejemplo', 'Quinto Ejemplo', 'search', 'fs', 'ygriega', '5', 'open',
+     '', '', '', '', '', '0', '', '', '', '', ''),
+    ('q13', 'sexto-ejemplo', 'Sexto Ejemplo', 'search', 'fs', 'zeta', '1', 'open',
+     '', '', '', '', '', '0', '', '', '', '', ''),
+    ('q3', 'futuro-ejemplo', 'Futuro Ejemplo', 'search', 'fs', 'manana', '900', 'open',
+     '', '', '', '', '', '0', '2999-01-01', '', '', '', ''),
+    ('q4', 'reclamada-ejemplo', 'Reclamada Ejemplo', 'search', 'fs', 'doble u', '80', 'claimed',
+     'lane1', '2026-12-03', '', '', '', '1', '', '', 'tok', '2026-12-04', ''),
+    ('q5', 'hecha-ejemplo', 'Hecha Ejemplo', 'search', 'fs', 'uve', '70', 'done',
+     'lane1', '2026-12-02', '2026-12-02', 'hit', '', '1', '', '', '', '', ''),
 ]
 
 
@@ -49,6 +71,7 @@ class Daily(unittest.TestCase):
         self.ledger = write(tmp, 'l.tsv', LEDGER_HEAD, LEDGER_ROWS)
         self.coverage = write(tmp, 'c.tsv', COVERAGE_HEAD, COVERAGE_ROWS)
         self.clues = write(tmp, 'k.tsv', CLUES_HEAD, CLUES_ROWS)
+        self.queue = write(tmp, 'q.tsv', QUEUE_HEAD, QUEUE_ROWS)
 
     def test_one_report_for_the_day_in_spanish(self):
         code, out, _ = run(['daily', '--date', '2026-12-03', '--ledger', self.ledger,
@@ -99,6 +122,46 @@ class Daily(unittest.TestCase):
         self.assertEqual(data['clues']['new'], 3)
         self.assertEqual(len(data['clues']['alerts']), 2)
         self.assertEqual(code, 0)
+
+    def test_the_queue_state_joins_the_report(self):
+        code, out, _ = run(['daily', '--date', '2026-12-03', '--ledger', self.ledger, '--queue', self.queue])
+        self.assertEqual(code, 0)
+        self.assertIn('Cola: 9 (7 open', out)
+        self.assertIn('por vencer: q1 Ana Example — familysearch (Villazul bautismos)', out)
+
+    def test_only_open_tasks_due_now_are_listed(self):
+        _, out, _ = run(['daily', '--date', '2026-12-03', '--queue', self.queue])
+        self.assertIn('por vencer: q1 ', out)
+        self.assertNotIn('q3 ', out)
+        self.assertNotIn('q4 ', out)
+        self.assertNotIn('q5 ', out)
+
+    def test_due_tasks_are_ordered_by_priority(self):
+        _, out, _ = run(['daily', '--date', '2026-12-03', '--queue', self.queue])
+        self.assertLess(out.index('por vencer: q1 '), out.index('por vencer: q2 '))
+        self.assertLess(out.index('por vencer: q2 '), out.index('por vencer: q10 '))
+
+    def test_the_text_lists_at_most_five_due_tasks(self):
+        _, out, _ = run(['daily', '--date', '2026-12-03', '--queue', self.queue])
+        self.assertIn('por vencer: q12 ', out)
+        self.assertNotIn('q13', out)
+
+    def test_a_quiet_day_with_a_queue_still_reports(self):
+        code, out, _ = run(['daily', '--date', '2026-12-04', '--queue', self.queue])
+        self.assertEqual(code, 0)
+        self.assertIn('Cola: 9', out)
+
+    def test_queue_json(self):
+        code, out, _ = run(['daily', '--date', '2026-12-03', '--queue', self.queue, '--json'])
+        data = json.loads(out)
+        self.assertEqual(data['queue']['by_status'], {'open': 7, 'claimed': 1, 'done': 1})
+        self.assertEqual([d['id'] for d in data['queue']['due']], ['q1', 'q2', 'q10', 'q11', 'q12', 'q13'])
+        self.assertEqual(code, 0)
+
+    def test_english_queue_output(self):
+        _, out, _ = run(['daily', '--date', '2026-12-03', '--queue', self.queue, '--lang', 'en'])
+        self.assertIn('Queue: 9', out)
+        self.assertIn('due: q1 ', out)
 
     def test_no_log_is_bad_input(self):
         code, _, _ = run(['daily', '--date', '2026-12-03'])

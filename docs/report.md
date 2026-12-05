@@ -218,14 +218,19 @@ Missing per-person evidence accumulates all applicable codes rather than stoppin
 
 ```sh
 gwt report daily [--date YYYY-MM-DD] [--ledger L.tsv] [--coverage C.tsv] [--clues K.tsv]
-                 [--agent NAME] [--lang es|en] [--json]
+                 [--queue Q.tsv] [--agent NAME] [--lang es|en] [--json]
 ```
 
 Every agent already writes what it does: searches to the [ledger](ledger.md), images read
-to the [coverage log](coverage.md), clues to the [clue register](clues.md). `daily` reads
-the three logs and prints one compact report for a day, so the evening summary is one
-message instead of one per agent. Standard library only; it never touches the tree or
-the network. At least one log is required.
+to the [coverage log](coverage.md), clues to the [clue register](clues.md), work to the
+[queue](queue.md). `daily` reads the four logs and prints one compact report for a day, so
+the evening summary is one message instead of one per agent. Standard library only; it
+never touches the tree or the network. At least one log is required.
+
+With `--queue` the report gains the queue state: a count by status and the open tasks due
+now (`next_at` empty or past), highest priority first, at most five in the text; the JSON
+lists them all. The queue is state, not day activity, but a quiet day with tasks in the
+queue still reports and exits `0`.
 
 A row belongs to the day when its date column starts with it, so a datetime belongs to its
 day. `--agent` keeps one agent's rows, `--lang` prints Spanish (default) or English, and
@@ -235,7 +240,7 @@ day. `--agent` keeps one agent's rows, `--lang` prints Spanish (default) or Engl
 Clue alerts: a person reaches three distinct pages (book, ark, image) counted up to the
 report's day, and the clue that crosses the threshold arrived that day; an old alert does
 not fire again. A marriage or child clue on the day is always an alert. Exit `0` with
-activity to report, `1` when the day shows nothing, `2` on bad input.
+anything to report, `1` when the day shows nothing and there is no queue, `2` on bad input.
 
 ## Structured occupations, offline
 
