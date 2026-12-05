@@ -1,0 +1,6 @@
+assemble.py | if not m or m.group('kind') not in HEADINGS: | if not m: | an unknown kind is accepted
+assemble.py | if not text: | if False: | an empty fragment is accepted
+assemble.py | while stop > at + 1 and not lines[stop - 1].strip(): | while False: | the bullet goes after the blank line
+assemble.py | if not name.endswith('.md') or name == 'README.md': | if not name.endswith('.md'): | the README is read as a fragment
+assemble.py | os.remove(path) | pass | --write keeps the fragments
+assemble.py | text = re.sub(r'^-\s*', '', text) | pass | a leading dash is doubled

@@ -1,0 +1,1 @@
+`changelog.d/assemble.py` puts one-file-per-change fragments (`changelog.d/<name>.added.md` and the like) into the Unreleased section of `CHANGELOG.md` before a release, so two pull requests no longer edit the same changelog line. Offline; a pull request may still edit `CHANGELOG.md` directly.
