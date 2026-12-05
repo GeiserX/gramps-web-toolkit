@@ -12,18 +12,35 @@ python3 -m venv "$work/venv"
 cd "$work"
 bin="$work/venv/bin"
 "$bin/gwt" --version
-tools=$("$bin/python" - "$work/venv" <<'PY'
+tools=$("$bin/python" - "$work/venv" "$root/pyproject.toml" <<'PY'
 import importlib, os, sys
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11 outside CI
+    import tomli as tomllib
 from gwt_core.cli import TOOLS
 import gwt_reader
 # gwt_mh_browser loads only on a real `gwt mh` run (not on --help), so it is listed by name here, and
 # gwt_reader (the shape gwt-mh and gwt-read share) with every gwt-read source module its registry names
 venv = os.path.realpath(sys.argv[1])   # macOS: mktemp gives /var/..., Python reports /private/var/...
-for mod in [m for m, _ in TOOLS.values()] + ["gwt_mh", "gwt_mh_browser", "gwt_reader"] + list(gwt_reader.SOURCE_MODULES):
+with open(sys.argv[2], "rb") as fh:
+    scripts = tomllib.load(fh)["project"]["scripts"]
+# every entry point's module too: a script whose module is not force-included installs and then fails
+for mod in [m.split(":")[0] for m in scripts.values()] + [m for m, _ in TOOLS.values()] + ["gwt_mh", "gwt_mh_browser", "gwt_reader"] + list(gwt_reader.SOURCE_MODULES):
     f = os.path.realpath(importlib.import_module(mod).__file__)
     if not f.startswith(venv + os.sep):
         sys.exit(f"{mod} loaded from {f}, not from the installed wheel")
 print(" ".join(TOOLS))
+PY
+)
+scripts=$("$bin/python" - "$root/pyproject.toml" <<'PY'
+import sys
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python < 3.11 outside CI
+    import tomli as tomllib
+with open(sys.argv[1], "rb") as fh:
+    print(" ".join(sorted(tomllib.load(fh)["project"]["scripts"])))
 PY
 )
 sources=$("$bin/python" -c 'import gwt_read; print(" ".join(gwt_read.sources()))')
@@ -31,6 +48,12 @@ for t in $tools; do
   "$bin/gwt" "$t" --help >/dev/null
   "$bin/gwt-$t" --help >/dev/null
   echo "ok   gwt $t --help, gwt-$t --help"
+done
+for s in $scripts; do
+  [ "$s" = gwt ] && continue
+  case " $tools " in *" ${s#gwt-} "*) continue;; esac   # already answered --help through gwt above
+  "$bin/$s" --help >/dev/null
+  echo "ok   $s --help"
 done
 for s in $sources; do
   "$bin/gwt" read "$s" --help >/dev/null

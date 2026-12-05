@@ -1,0 +1,1 @@
+- gwt-tablon now ships in the wheel: its module was missing from force-include, so an installed `gwt-tablon` failed. The wheel check now also imports every [project.scripts] entry point's module and runs `--help` on every script, so a tool file missing from the wheel fails CI instead of the install.
