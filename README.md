@@ -42,6 +42,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-grandparents`: from baptism rows that name the grandparents, each grandparent couple once with a window of years to look for their marriage (offline)
 - `gwt-dispensas`: finds dispensations and kinship impediments (with degrees) in a sheet of transcribed acts (offline)
 - `gwt-queue`: a durable "what to search next" queue that hands prioritized tasks to lanes, reopens the claims of dead lanes and backs off the tasks that keep failing
+- `gwt-lease`: a local pool of browser turns (five seats of ten minutes, by priority: direct, blocked, collateral, sweep), with a yield mark and a pause lock for when a site warns (offline)
 - `gwt-leads`: reads a tree dump offline and lists the gaps (lines that stop, missing vitals, uncited facts), ranked with the root's direct ancestors first, as `gwt-queue` tasks
 - `gwt-fscache`: an on-disk HTTP cache for rate-limited genealogy APIs that never stores a block or an auth header
 - `gwt-sosa`: checks that Sosa numbers make sense (father 2n, mother 2n+1, even men, odd women, holes, duplicates) on the computed tree and on numbers assigned elsewhere

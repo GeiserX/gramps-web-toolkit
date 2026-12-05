@@ -82,3 +82,21 @@ gwt-queue seed-books --log libros.tsv --kind search
 ```
 
 The priority is the share of views still without acts, in percent: 100 for a book with nothing recorded, down to 1 for a book one view short, so `claim` hands out the most unfinished book first. The note carries the counts and the image span (`1/3 views with acts; images 10..12`), and the `dedupe_key` is `book:<name>`, so re-running `seed-books` never queues a book twice. A fully recorded book gets no task; when every book is fully recorded the command says so and exits 1. A log line without a book or with an image that is not a number is refused, exit 2.
+
+## gwt-lease: one browser, many lanes
+
+The queue says what to search; several lanes then want the same browser at once. A site warns or an account gets flagged when five agents pile onto it, so `gwt-lease` hands out at most five browser turns of ten minutes each, by priority: `direct` ancestors first, then `blocked` lines, then `collateral`, then `sweep` work.
+
+```bash
+gwt-lease request --lane searcher-1 --priority direct --task "Beniel marriages 1780-1799"
+# exit 0: your turn, ten minutes. 3: paused. 4: pool full, retry in 150s
+gwt-lease check --lane searcher-1     # 0 keep working, 5 release now, 4 still waiting
+gwt-lease release --lane searcher-1
+gwt-lease pause --minutes 30          # a site warned: refuse every request for 30 minutes
+gwt-lease resume
+gwt-lease status
+```
+
+When the pool is full, a waiting request of higher priority than the lowest seated lane marks that seat `yield`; the lane's next `check` exits 5 and the lane should release early. Sweep work never marks anyone. A seat past its ten minutes is dropped on the next command, so a dead lane never holds the pool; a waiter not heard from for five minutes is dropped the same way. A pause is a lock, not a queue: a shorter pause never shortens a longer one, and `resume` clears it.
+
+The state is one JSON file: `--dir`, else `$GWT_LEASES`, else `./leases`. Every command rewrites it whole under a local flock. It fetches nothing and opens nothing: it only hands out turns.

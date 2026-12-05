@@ -35,3 +35,17 @@ gwt_queue.py | batch = sys.stdin.readlines()  # stdin belongs to the caller; nev
 gwt_queue.py | if done >= len(views): | if False: | a fully recorded book gets no task
 gwt_queue.py | max(1, round(100 * (len(views) - done) / len(views))) | round(100 * done / len(views)) | the least recorded book claims first, not the most
 gwt_queue.py | if not batch: | if False: | nothing to queue is said and exits 1, not a silent success
+gwt_lease.py | if s['until'] > now | if s['until'] >= now | a seat at the exact end of its turn frees the pool
+gwt_lease.py | now - w['at'] < STALE_WAITER | now - w['at'] <= STALE_WAITER | a waiter exactly five minutes old is dead
+gwt_lease.py | return state['pause_until'] > now | return state['pause_until'] >= now | a pause that ends exactly now lets requests through
+gwt_lease.py | if RANK[priority] < RANK[lowest[1]['priority']]: | if RANK[priority] <= RANK[lowest[1]['priority']]: | an equal priority never marks a yield
+gwt_lease.py | (-RANK[item[1]['priority']], item[1]['at']) | (RANK[item[1]['priority']], item[1]['at']) | the lowest priority seat yields, not the highest
+gwt_lease.py | code = 5 if seat['yield'] else 0 | code = 0 | a marked seat tells its lane to yield on the next check
+gwt_lease.py | state['pause_until'] = max(state['pause_until'], now + args.minutes * 60) | state['pause_until'] = now + args.minutes * 60 | a shorter pause never shortens a longer one
+gwt_lease.py | if len(state['seats']) < SEATS and not | if len(state['seats']) <= SEATS and not | a full pool grants a seat
+gwt_lease.py | 'until': now + MAX_MINUTES * 60 | 'until': now | a granted seat has its ten minutes
+gwt_lease.py | lowest[1]['yield'] = True | lowest[1]['yield'] = False | a waiting higher priority marks the seat to yield
+gwt_lease.py | and not outranked(state, priority, since) | and True | a free seat goes to a request while a better waiter is queued
+gwt_lease.py | mine = (RANK[priority], since) | mine = (RANK[priority], 0) | the older waiter of the same rank is not served first
+gwt_lease.py | since = state['waiters'].get(lane, {}).get('since', now) | since = now | a retrying waiter loses its place in line
+gwt_lease.py | open_seats = [item for item in state['seats'].items() if not item[1]['yield']] | open_seats = list(state['seats'].items()) | two waiters mark the same seat to yield
