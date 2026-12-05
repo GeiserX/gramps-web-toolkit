@@ -90,6 +90,7 @@ nav = [
       { "gwt-books" = "books.md" },
       { "gwt-film" = "film.md" },
       { "gwt-ad37" = "ad37.md" },
+      { "gwt-fulltext" = "fulltext.md" },
       { "gwt-dates" = "dates.md" },
       { "gwt-acts" = "acts.md" },
       { "act-packet" = "act-packet.md" },

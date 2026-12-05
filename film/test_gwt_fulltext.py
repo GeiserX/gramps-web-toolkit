@@ -1,0 +1,127 @@
+"""gwt-fulltext: query addresses and the transcript check. Every name, number and text is invented."""
+import io
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gwt_fulltext as F
+
+GROUP = '000000042'
+
+
+def run(*argv):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = F.main(list(argv))
+    return code, out.getvalue(), err.getvalue()
+
+
+class VariantsTest(unittest.TestCase):
+    def test_the_name_as_written_comes_first(self):
+        self.assertEqual(F.variants('Dobar')[0], 'dobar')
+
+    def test_b_and_v_swap(self):
+        self.assertIn('dovar', F.variants('Dobar'))
+
+    def test_final_r_and_s_swap(self):
+        self.assertIn('dobas', F.variants('Dobar'))
+
+    def test_ll_becomes_y(self):
+        self.assertIn('bayestero', F.variants('Ballestero'))
+
+
+
+class UrlTest(unittest.TestCase):
+    def test_group_and_text_are_encoded(self):
+        url = F.query_url(GROUP, 'por nombre Ana')
+        self.assertEqual(url, F.BASE + '?q.groupName=000000042&q.text=por+nombre+Ana')
+
+    def test_leading_zeros_kept(self):
+        self.assertIn('q.groupName=000000042', F.query_url(GROUP, 'x'))
+
+    def test_a_short_group_is_refused(self):
+        with self.assertRaises(ValueError):
+            F.query_url('42', 'x')
+
+    def test_a_group_with_letters_is_refused(self):
+        with self.assertRaises(ValueError):
+            F.query_url('00000004a', 'x')
+
+    def test_ten_digits_refused(self):
+        with self.assertRaises(ValueError):
+            F.query_url('0000000421', 'x')
+
+    def test_cli_one_line_per_text_and_variant(self):
+        code, out, _ = run('url', '--group', GROUP, '--text', 'hijo de Ana', '--variants', 'Dobar')
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.splitlines()), 4)
+
+    def test_cli_repeated_text_listed_once(self):
+        _, out, _ = run('url', '--group', GROUP, '--text', 'dobar', '--variants', 'Dobar')
+        self.assertEqual(len(out.splitlines()), 3)
+
+    def test_cli_bad_group_exits_2(self):
+        code, _, err = run('url', '--group', '7', '--text', 'x')
+        self.assertEqual(code, 2)
+        self.assertIn('nine digits', err)
+
+
+class ScanTest(unittest.TestCase):
+    def write(self, text):
+        fd, path = tempfile.mkstemp(suffix='.txt')
+        os.close(fd)
+        self.addCleanup(os.remove, path)
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(text)
+        return path
+
+    def test_exact_name_is_a_hit(self):
+        hits = F.scan(['hijo de Pedro Dobar y de Ana'], ['Dobar'], 0.75)
+        self.assertEqual(hits, [(1, 'exact', 'Dobar', 'Dobar')])
+
+    def test_one_letter_off_is_a_doubtful_reading(self):
+        hits = F.scan(['hijo de Pedro Dobas'], ['Dobar'], 0.75)
+        self.assertEqual(hits, [(1, 'check on the image', 'Dobas', 'Dobar')])
+
+    def test_unrelated_word_is_not_a_hit(self):
+        self.assertEqual(F.scan(['en la iglesia parroquial'], ['Dobar'], 0.75), [])
+
+    def test_a_word_exactly_at_the_cutoff_is_doubtful(self):
+        self.assertEqual(len(F.scan(['Dobas'], ['Dobar'], 0.8)), 1)
+
+    def test_cutoff_is_respected(self):
+        self.assertEqual(F.scan(['Dobas'], ['Dobar'], 0.95), [])
+
+    def test_line_numbers_count_from_one(self):
+        hits = F.scan(['nada', 'nada', 'Dobar'], ['Dobar'], 0.75)
+        self.assertEqual(hits[0][0], 3)
+
+    def test_case_does_not_matter_for_exact(self):
+        self.assertEqual(F.scan(['DOBAR'], ['dobar'], 0.75)[0][1], 'exact')
+
+    def test_accented_names_are_words(self):
+        self.assertEqual(F.scan(['Josefa Marlén'], ['Marlén'], 0.75)[0][1], 'exact')
+
+    def test_two_names_each_reported(self):
+        hits = F.scan(['Ana Dobar'], ['Dobar', 'Ana'], 0.75)
+        self.assertEqual(len(hits), 2)
+
+    def test_cli_prints_line_kind_word_name_and_text(self):
+        path = self.write('uno\nhijo de Dobas\n')
+        code, out, _ = run('scan', path, '--name', 'Dobar')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip().split('\t'), ['2', 'check on the image', 'Dobas', 'Dobar', 'hijo de Dobas'])
+
+    def test_cli_exit_1_without_hits(self):
+        path = self.write('nada que ver\n')
+        self.assertEqual(run('scan', path, '--name', 'Dobar')[0], 1)
+
+    def test_cli_missing_file_exits_2(self):
+        self.assertEqual(run('scan', '/nonexistent/gwt-fulltext-test.txt', '--name', 'Dobar')[0], 2)
+
+
+if __name__ == '__main__':
+    unittest.main()

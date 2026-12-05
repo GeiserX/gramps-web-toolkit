@@ -1,0 +1,11 @@
+gwt_fulltext.py | if not re.fullmatch(r'\d{9}', group): | if not re.fullmatch(r'\d{8,}', group): | the group is exactly nine digits, no more
+gwt_fulltext.py | if not re.fullmatch(r'\d{9}', group): | if not re.match(r'\d{9}', group): | a group with trailing characters is refused
+gwt_fulltext.py | base = name.strip().lower() | base = name.strip() | a name is compared in lower case
+gwt_fulltext.py | out = [base] | out = [] | the name as written is always the first query
+gwt_fulltext.py | if low == name.lower(): | if low != name.lower(): | an identical word is an exact hit
+gwt_fulltext.py | elif difflib.SequenceMatcher(None, low, name.lower()).ratio() >= cutoff: | elif difflib.SequenceMatcher(None, low, name.lower()).ratio() > cutoff: | a word exactly at the cutoff counts as doubtful
+gwt_fulltext.py | for number, line in enumerate(lines, 1): | for number, line in enumerate(lines): | line numbers start at one
+gwt_fulltext.py | return 0 if hits else 1 | return 0 | no hit exits 1
+gwt_fulltext.py | texts.extend(variants(args.variants)) | texts.extend(variants(args.variants)[1:]) | the variants include the name as written
+gwt_fulltext.py | for text in dict.fromkeys(texts): | for text in texts: | a repeated phrase is listed once
+gwt_fulltext.py | except (ValueError, OSError) as exc: | except ValueError as exc: | a missing file is an error message, not a traceback
