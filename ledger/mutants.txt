@@ -114,4 +114,11 @@ gwt_tablon.py | if args.estado not in ESTADOS: | if args.estado not in (): | any
 gwt_tablon.py | if not clean(args.agente) or not clean(args.rama): | if not clean(args.agente): | an empty rama is appended
 gwt_tablon.py | if args.rama and rama != args.rama: | if args.rama and rama == args.rama: | the filter skips the asked branch and prints the rest
 gwt_tablon.py | return (text or '').replace('\t', ' ').replace('\n', ' ').strip() | return (text or '').replace('\t', ' ').strip() | a newline in the note breaks a row in two
-gwt_tablon.py | return args.tablon or os.environ.get('GWT_TABLON') or 'tablon.tsv' | return args.tablon or 'tablon.tsv' | the GWT_TABLON environment variable is ignored
+gwt_tablon.py | return (args.tablon[0] if args.tablon else None) or os.environ.get('GWT_TABLON') or 'tablon.tsv' | return (args.tablon[0] if args.tablon else None) or 'tablon.tsv' | the GWT_TABLON environment variable is ignored
+gwt_tablon.py | rows.sort(key=lambda row: row[0]) | pass | a merged board would not be ordered by hora, and the last row of a branch could lose
+gwt_tablon.py |             if key not in seen: | if True: | identical rows from two boards would be kept twice
+gwt_tablon.py |     good = [row for row in rows if len(row) >= 4] | good = list(rows) | a short row would be kept and break the board
+gwt_tablon.py |     if len(args.tablon) < 2: | if len(args.tablon) < 1: | fusionar of a single board would be accepted
+gwt_tablon.py |         if tuple(row) not in have: | if True: | nuevas would print every row, not only the ones the base lacks
+gwt_tablon.py |         if row[3] == 'ocupado': | if True: | resumen would list the free and read branches as busy
+gwt_tablon.py |         raise OSError(f'{path}: no such file') | continue | a board that does not exist would be skipped without a word

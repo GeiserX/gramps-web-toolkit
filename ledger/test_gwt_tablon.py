@@ -8,6 +8,12 @@ def run(argv):
         code = main(argv)
     return code, out.getvalue()
 
+def run_err(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stderr(err), redirect_stdout(out):
+        code = main(argv)
+    return code, out.getvalue(), err.getvalue()
+
 class Tablon(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.NamedTemporaryFile(suffix='.tsv', delete=False)
@@ -84,6 +90,69 @@ class Tablon(unittest.TestCase):
             if old is not None:
                 os.environ['GWT_TABLON'] = old
         self.assertIn('x\tocupado', out)
+
+def board(rows):
+    path = os.path.join(tempfile.mkdtemp(), 'b.tsv')
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write(''.join('\t'.join(r) + '\n' for r in rows))
+    return path
+
+A1 = ('2026-01-01T10:00:00Z', 'ana', 'libro-1', 'ocupado', 'leyendo')
+A2 = ('2026-01-01T12:00:00Z', 'ana', 'libro-1', 'leido', 'im.1-9')
+B1 = ('2026-01-01T11:00:00Z', 'beto', 'libro-2', 'ocupado', '')
+B2 = ('2026-01-01T09:00:00Z', 'beto', 'libro-3', 'libre')
+
+class Fusion(unittest.TestCase):
+    def test_merge_orders_by_hora_and_drops_identical_rows(self):
+        one, two = board([A2, A1]), board([B1, A1, B2])
+        code, out, _ = run_err(['fusionar', one, two])
+        self.assertEqual(code, 0)
+        lines = out.splitlines()
+        self.assertEqual([ln.split('\t')[0] for ln in lines], [B2[0], A1[0], B1[0], A2[0]])
+        self.assertEqual(len(lines), 4)
+
+    def test_last_row_of_a_branch_wins_after_merging(self):
+        one, two = board([A1]), board([A2])
+        out_path = os.path.join(tempfile.mkdtemp(), 'm.tsv')
+        code, _, err = run_err(['fusionar', two, one, '--salida', out_path])
+        self.assertEqual(code, 0)
+        self.assertIn('2 rows in', err)
+        _, out = run(['leer', out_path])
+        self.assertEqual(out.strip(), 'libro-1\tleido\tana\t2026-01-01T12:00:00Z\tim.1-9')
+
+    def test_equal_horas_keep_the_order_of_the_files(self):
+        late_a = ('2026-01-01T10:00:00Z', 'ana', 'x', 'ocupado', '')
+        late_b = ('2026-01-01T10:00:00Z', 'beto', 'x', 'libre', '')
+        _, out, _ = run_err(['fusionar', board([late_a]), board([late_b])])
+        self.assertEqual([ln.split('\t')[1] for ln in out.splitlines()], ['ana', 'beto'])
+
+    def test_a_short_row_is_left_out_and_said(self):
+        bad = board([A1, ('solo', 'dos')])
+        code, out, err = run_err(['fusionar', bad, board([B1])])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.splitlines()), 2)
+        self.assertIn('1 rows with fewer than 4 columns', err)
+
+    def test_merge_needs_two_boards_that_exist(self):
+        self.assertEqual(run_err(['fusionar', board([A1])])[0], 2)
+        self.assertEqual(run_err(['fusionar', board([A1]), '/nonexistent/x.tsv'])[0], 2)
+
+    def test_nuevas_prints_only_rows_the_base_lacks(self):
+        mine, base = board([A1, A2, B1]), board([A1])
+        _, out, _ = run_err(['nuevas', mine, '--base', base])
+        self.assertEqual([ln.split('\t')[0] for ln in out.splitlines()], [A2[0], B1[0]])
+        self.assertEqual(run_err(['nuevas', mine])[0], 2)
+
+    def test_resumen_counts_by_last_state_and_lists_the_busy(self):
+        path = board([A1, A2, B1, B2])
+        _, out, _ = run_err(['resumen', path])
+        lines = out.splitlines()
+        self.assertEqual(lines[0], 'ocupado: 1\tleido: 1\tlibre: 1')
+        self.assertEqual(lines[1:], ['ocupado\tlibro-2\tbeto\t' + B1[0]])
+
+    def test_resumen_of_a_missing_board_is_all_zero(self):
+        _, out, _ = run_err(['resumen', '/nonexistent/x.tsv'])
+        self.assertEqual(out.strip(), 'ocupado: 0\tleido: 0\tlibre: 0')
 
 if __name__ == '__main__':
     unittest.main()

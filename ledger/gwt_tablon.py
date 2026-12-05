@@ -8,6 +8,15 @@ when it finishes, another row freeing the branch or marking the book read. No li
 
   gwt-tablon leer [TABLON] [--rama X]
   gwt-tablon apuntar [TABLON] --agente A --rama R --estado ocupado|leido|libre [--nota N]
+  gwt-tablon resumen [TABLON]
+  gwt-tablon fusionar A.tsv B.tsv ... [--salida X.tsv]
+  gwt-tablon nuevas TABLON --base OTRO.tsv
+
+Without a shared disk each agent keeps its own board and the boards travel as attachments. `fusionar` joins any
+number of boards into one: identical rows once, ordered by hora (equal horas keep the order of the files), no row
+ever dropped, so the last row of a branch still wins. `nuevas` prints only the rows of TABLON that BASE does not
+have: the small file to send back instead of the whole board. `resumen` counts the branches by state and lists the
+busy ones with who holds them and since when.
 
 Rows are: hora (UTC, ISO) <tab> agente <tab> rama <tab> estado <tab> nota. The state of a branch is its last
 row. The path defaults to $GWT_TABLON or ./tablon.tsv. Exit 0 on success, 2 on input it cannot use.
@@ -18,7 +27,7 @@ ESTADOS = ('ocupado', 'leido', 'libre')
 COLUMNS = ('hora', 'agente', 'rama', 'estado', 'nota')
 
 def board_path(args):
-    return args.tablon or os.environ.get('GWT_TABLON') or 'tablon.tsv'
+    return (args.tablon[0] if args.tablon else None) or os.environ.get('GWT_TABLON') or 'tablon.tsv'
 
 def read_rows(path):
     if not os.path.exists(path):
@@ -59,22 +68,94 @@ def cmd_apuntar(args):
         fh.write(row + '\n')
     return 0
 
+def valid(rows, name, skipped):
+    """The rows with at least hora, agente, rama and estado; the others are counted in skipped[name]."""
+    good = [row for row in rows if len(row) >= 4]
+    if len(good) != len(rows):
+        skipped[name] = len(rows) - len(good)
+    return good
+
+def merged_rows(paths):
+    """(rows, skipped): every valid row of every file once, stable-sorted by hora."""
+    seen, rows, skipped = set(), [], {}
+    for path in paths:
+        if not os.path.exists(path):
+            raise OSError(f'{path}: no such file')
+        for row in valid(read_rows(path), path, skipped):
+            key = tuple(row)
+            if key not in seen:
+                seen.add(key)
+                rows.append(row)
+    rows.sort(key=lambda row: row[0])
+    return rows, skipped
+
+def report_skipped(skipped):
+    for path, count in skipped.items():
+        print(f'gwt-tablon: {path}: {count} rows with fewer than 4 columns left out', file=sys.stderr)
+
+def cmd_fusionar(args):
+    if len(args.tablon) < 2:
+        print('fusionar: dos tablones o mas', file=sys.stderr)
+        return 2
+    try:
+        rows, skipped = merged_rows(args.tablon)
+    except OSError as exc:
+        print(f'gwt-tablon: {exc}', file=sys.stderr)
+        return 2
+    report_skipped(skipped)
+    text = ''.join('\t'.join(row) + '\n' for row in rows)
+    if args.salida:
+        with open(args.salida, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            fh.write(text)
+        print(f'{len(rows)} rows in {args.salida}', file=sys.stderr)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+def cmd_nuevas(args):
+    if not args.base:
+        print('nuevas: --base OTRO.tsv', file=sys.stderr)
+        return 2
+    skipped = {}
+    have = {tuple(row) for row in valid(read_rows(args.base), args.base, skipped)}
+    mine = valid(read_rows(board_path(args)), board_path(args), skipped)
+    report_skipped(skipped)
+    for row in mine:
+        if tuple(row) not in have:
+            print('\t'.join(row))
+    return 0
+
+def cmd_resumen(args):
+    board = state_by_branch(read_rows(board_path(args)))
+    counts = {estado: 0 for estado in ESTADOS}
+    for row in board.values():
+        counts[row[3]] = counts.get(row[3], 0) + 1
+    print('\t'.join(f'{estado}: {counts[estado]}' for estado in ESTADOS))
+    for rama in sorted(board):
+        row = board[rama]
+        if row[3] == 'ocupado':
+            print(f'ocupado\t{rama}\t{row[1]}\t{row[0]}')
+    return 0
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='gwt-tablon', description=__doc__.splitlines()[0])
-    parser.add_argument('cmd', nargs='?', help='leer o apuntar')
-    parser.add_argument('tablon', nargs='?', help='the board TSV (default $GWT_TABLON or ./tablon.tsv)')
+    parser.add_argument('cmd', nargs='?', help='leer, apuntar, resumen, fusionar o nuevas')
+    parser.add_argument('tablon', nargs='*', help='the board TSV (default $GWT_TABLON or ./tablon.tsv); fusionar takes several')
     parser.add_argument('--rama')
     parser.add_argument('--agente')
     parser.add_argument('--estado')
     parser.add_argument('--nota', default='')
+    parser.add_argument('--salida', help='fusionar: write the merged board here (default: standard output)')
+    parser.add_argument('--base', help='nuevas: the board to compare with')
     args = parser.parse_args(argv)
     if args.cmd is None:
         parser.print_help()
         return 0
-    commands = {'leer': cmd_leer, 'apuntar': cmd_apuntar}
+    commands = {'leer': cmd_leer, 'apuntar': cmd_apuntar, 'resumen': cmd_resumen, 'fusionar': cmd_fusionar,
+                'nuevas': cmd_nuevas}
     run = commands.get(args.cmd.lower())
     if run is None:
-        print('comando desconocido: leer o apuntar', file=sys.stderr)
+        print('comando desconocido: leer, apuntar, resumen, fusionar o nuevas', file=sys.stderr)
         return 2
     return run(args)
 

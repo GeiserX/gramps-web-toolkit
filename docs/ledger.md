@@ -457,6 +457,13 @@ The agents do not share a disk, so the board is one append-only TSV in a shared 
 ```
 gwt-tablon leer [TABLON] [--rama X]
 gwt-tablon apuntar [TABLON] --agente A --rama R --estado ocupado [--nota "leyendo bautismos 1780-90"]
+gwt-tablon resumen [TABLON]
+gwt-tablon fusionar A.tsv B.tsv ... [--salida X.tsv]
+gwt-tablon nuevas TABLON --base OTRO.tsv
 ```
+
+`gwt tablon` runs the same tool once the package is installed.
+
+**With no shared disk.** Each agent keeps its own board and the boards travel as attachments through whoever hands files round. `fusionar` joins any number of boards into one: identical rows once, ordered by hora (rows with the same hora keep the order of the files), nothing dropped, so the last row of a branch still wins. A row with fewer than four columns is left out and counted on stderr. `nuevas TABLON --base OTRO.tsv` prints only the rows `OTRO.tsv` lacks: send that small file back instead of the whole board. `resumen` counts the branches by state (`ocupado`, `leido`, `libre`) and lists the busy ones with the agent that holds them and since when. Merging is safe to repeat: merging a merged board with its own sources changes nothing.
 
 Before starting, an agent runs `gwt-tablon leer` and does not touch a branch marked `ocupado` nor repeat what is `leido`; on starting it appends `ocupado`, and on finishing it appends `leido` or `libre`. The path defaults to `$GWT_TABLON` or `./tablon.tsv`. The same shared folder carries the other state files: point `gwt-ledger --ledger` (or `$GWT_LEDGER`) and `gwt-fsrestrict --registro` at the shared copies. Nothing about living people goes to the shared folder.

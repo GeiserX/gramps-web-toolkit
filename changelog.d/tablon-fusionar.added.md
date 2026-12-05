@@ -1,0 +1,1 @@
+- gwt-tablon: fusionar (any number of boards, no row dropped, last row of a branch wins), nuevas (only the rows a base lacks) and resumen; `gwt tablon` was unknown (missing from TOOLS) and gwt_tablon.py was not in the wheel.
