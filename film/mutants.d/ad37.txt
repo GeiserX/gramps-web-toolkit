@@ -6,3 +6,7 @@ gwt_ad37.py | middle = width // 2 | middle = width // 2 + 1 | the double page is
 gwt_ad37.py | size = (target, round(height * target / middle)) | size = (target, round(height * target / width)) | the height scales with one page
 gwt_ad37.py | if width < 2 or height < 1 or target < 1: | if width < 1 or height < 1 or target < 1: | a one-pixel width cannot be cut
 gwt_ad37.py | return f'{HOST}/visualizer/api?arkName={check_ark(ark)}&start=0&end={count}&group=0' | return f'{HOST}/visualizer/api?arkName={check_ark(ark)}&start=1&end={count}&group=0' | the list starts at zero
+gwt_ad37.py | list(range(0, count + 1, every)) | list(range(0, count, every)) | a probe lands on the last index when every divides it
+gwt_ad37.py | band = max(1, round(height * strip / 100)) | band = round(height * strip / 100) | a tiny strip on a tiny image still cuts a row
+gwt_ad37.py | not 1 <= strip <= 100 | not 0 <= strip <= 100 | a strip of zero is refused
+gwt_ad37.py | round(height * strip / 100) | round(height * strip / 1000) | the strip is a percentage of the image height

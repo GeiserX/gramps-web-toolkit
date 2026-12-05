@@ -4,6 +4,7 @@
   gwt-ad37 list --ark ARK [--count 400]
   gwt-ad37 image --uuid UUID
   gwt-ad37 halves --width W --height H [--target 1500]
+  gwt-ad37 scan --count N --every N --width W --height H [--strip 12]
 
 Nothing here touches the network. The addresses are for one request at a time, with a pause, in a browser or by
 hand. The viewer serves whole images only: `halves` gives the boxes to cut a double page locally.
@@ -39,6 +40,16 @@ def image_url(uuid):
     return f'{HOST}/images/{uuid}.jpg'
 
 
+def scan(count, every, width, height, strip):
+    """The probe indices through a register (0, every, 2*every, ... up to the last image index) and the
+    header-strip box: the top band of each image, where the year or section header is written, so a
+    local crop reads the date of a probe without the whole page."""
+    if count < 1 or every < 1 or width < 1 or height < 1 or not 1 <= strip <= 100:
+        raise ValueError('count, every, width and height must be positive and the strip a percentage from 1 to 100')
+    band = max(1, round(height * strip / 100))
+    return {'probes': list(range(0, count + 1, every)), 'strip': (0, 0, width, band)}
+
+
 def halves(width, height, target):
     """The two page boxes (left, top, right, bottom) of a double page, and the size to scale each to."""
     if width < 2 or height < 1 or target < 1:
@@ -60,6 +71,13 @@ def cmd_list(args):
 
 def cmd_image(args):
     print(image_url(args.uuid))
+    return 0
+
+
+def cmd_scan(args):
+    got = scan(args.count, args.every, args.width, args.height, args.strip)
+    print('probes\t' + ' '.join(str(n) for n in got['probes']))
+    print('strip\t' + ' '.join(str(n) for n in got['strip']))
     return 0
 
 
@@ -89,6 +107,13 @@ def main(argv=None):
     ha.add_argument('--height', type=int, required=True)
     ha.add_argument('--target', type=int, default=1500, help='the width to scale each page to')
     ha.set_defaults(fn=cmd_halves)
+    sc = sub.add_parser('scan', help='the probe indices through a register and the header-strip box, to find a year by reading a few strips')
+    sc.add_argument('--count', type=int, required=True, help='the last image index, counted from 0')
+    sc.add_argument('--every', type=int, required=True, help='look at one image in every N')
+    sc.add_argument('--width', type=int, required=True)
+    sc.add_argument('--height', type=int, required=True)
+    sc.add_argument('--strip', type=int, default=12, help='the header strip as a percentage of the image height (default 12)')
+    sc.set_defaults(fn=cmd_scan)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)

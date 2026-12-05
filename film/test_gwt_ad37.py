@@ -82,6 +82,32 @@ class HalvesTest(unittest.TestCase):
             A.halves(3000, 100, 0)
 
 
+class ScanTest(unittest.TestCase):
+    def test_probes_every_nth_up_to_the_last_index(self):
+        got = A.scan(630, 100, 5000, 3500, 12)
+        self.assertEqual(got['probes'], [0, 100, 200, 300, 400, 500, 600])
+        self.assertEqual(got['strip'], (0, 0, 5000, 420))
+
+    def test_a_probe_lands_on_the_last_index_when_it_divides_evenly(self):
+        self.assertEqual(A.scan(200, 100, 3000, 1950, 12)['probes'][-1], 200)
+
+    def test_a_tiny_strip_still_cuts_a_row(self):
+        self.assertEqual(A.scan(10, 5, 3000, 4, 12)['strip'][3], 1)
+
+    def test_every_zero_refused(self):
+        with self.assertRaises(ValueError):
+            A.scan(630, 0, 3000, 1950, 12)
+
+    def test_strip_zero_and_over_a_hundred_refused(self):
+        for strip in (0, 101):
+            with self.assertRaises(ValueError):
+                A.scan(630, 100, 3000, 1950, strip)
+
+    def test_count_zero_refused(self):
+        with self.assertRaises(ValueError):
+            A.scan(0, 100, 3000, 1950, 12)
+
+
 class CliTest(unittest.TestCase):
     def test_register(self):
         self.assertEqual(run('register', '--ark', ARK)[1].strip(), A.register_url(ARK))
@@ -96,6 +122,16 @@ class CliTest(unittest.TestCase):
         code, out, _ = run('halves', '--width', '3000', '--height', '1950')
         self.assertEqual(code, 0)
         self.assertEqual(out.splitlines(), ['left\t0 0 1500 1950', 'right\t1500 0 3000 1950', 'size\t1500 1950'])
+
+    def test_scan_lines(self):
+        code, out, _ = run('scan', '--count', '630', '--every', '100', '--width', '5000', '--height', '3500')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), ['probes\t0 100 200 300 400 500 600', 'strip\t0 0 5000 420'])
+
+    def test_scan_bad_strip_exits_2(self):
+        code, _, err = run('scan', '--count', '630', '--every', '100', '--width', '5000', '--height', '3500', '--strip', '0')
+        self.assertEqual(code, 2)
+        self.assertIn('percentage', err)
 
     def test_bad_ark_exits_2(self):
         code, _, err = run('register', '--ark', 'x')
