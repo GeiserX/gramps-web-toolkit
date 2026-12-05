@@ -64,3 +64,9 @@ gwt-dispensas --rows acts.tsv [--json]
 ```
 
 Any column can hold the text. The columns `groom`/`novio`, `bride`/`novia`, `child`/`hijo`, `date`/`fecha`, `book`/`libro`, `image`/`imagen` and `ark`, when present, say which act it is. Kinds: `consanguinity`, `affinity` (spiritual kinship counts here), `dispensation`, `impediment`. Degrees are first to fifth, written as words or as `2o`, `2.o`, `2º`, alone or as a pair ("tercero con cuarto"); a bare number such as a year is never a degree. Limits: a degree word in a cell that also has a kinship word is read as a degree even when it means something else ("el tercero de los hijos"), so treat the degrees as a hint and read the act. A kinship word in other wording (for example "deudo") is not found.
+
+Limits to keep in mind when reading the list:
+
+- It groups by the two names, so two different couples with the same names (homonyms) merge into one entry. A window much wider than the spread of the grandchildren, or grandchildren from places far apart, is a sign of that.
+- The window is a hint for where to start, not a bound on the truth: a child born before the wedding (named in the act, or a known earlier birth) puts the marriage outside it.
+- A couple known from one grandchild only gives one end of the window; the other end is the default span, not knowledge.
