@@ -79,7 +79,7 @@ def main(argv=None):
     r.set_defaults(fn=cmd_register)
     li = sub.add_parser('list', help='the address of the image list of a register: one entry per image, with its uuid')
     li.add_argument('--ark', required=True)
-    li.add_argument('--count', type=int, default=400, help='at least the number of images (default 400)')
+    li.add_argument('--count', type=int, default=400, help='the last image index, counted from 0; the API refuses an index past the end of the register, so ask in batches of 100 (default 400)')
     li.set_defaults(fn=cmd_list)
     im = sub.add_parser('image', help='the address of one full image')
     im.add_argument('--uuid', required=True)

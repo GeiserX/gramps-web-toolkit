@@ -1,0 +1,1 @@
+- `gwt-ad37 list` and the AD37 docs now say what the API enforces: `end` is the last image index, counted from 0, and an index past the end of the register is refused; ask in batches of 100. The docs point to `gwt-fetch touraine` for serial downloads (it sends the browser headers the server wants and pauses), with an invented example.

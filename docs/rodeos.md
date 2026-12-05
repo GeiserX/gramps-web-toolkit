@@ -17,8 +17,10 @@ When the book that would prove a person is restricted, missing or not digitised,
 
 AD37 images download with curl, no viewer and no lease, in two steps with a 3 s pause between requests:
 
-1. `https://archives.touraine.fr/visualizer/api?arkName=<ark>&start=0&end=<N>&group=0` gives the list of UUIDs.
+1. `https://archives.touraine.fr/visualizer/api?arkName=<ark>&start=0&end=<N>&group=0` gives the list of UUIDs. N is the last image index, counted from 0; the API refuses an N past the end of the register, so ask in batches of 100 until the refusal marks the end.
 2. `https://archives.touraine.fr/images/<uuid>.jpg` gives each image.
+
+The server wants a browser `User-Agent` (starting with `Mozilla/5.0`; no `Referer` needed, checked): `gwt-fetch touraine` sends it and pauses by itself, so prefer it to hand curl.
 
 Before bisecting, look at the book's structure: in 6NUM7/281/005 the baptisms run forwards (views 1-281) and the marriages backwards (views ~283-323). In the AD37 books examined, the margins carry no surnames before about 1690.
 
