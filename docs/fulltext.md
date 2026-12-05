@@ -10,7 +10,10 @@ A FamilySearch film can be searched by words, not only read image by image. This
    `gwt-fulltext url` writes it for you.
 3. The results list images with a snippet. Open one: the viewer has a TRANSCRIPT button that gives the machine reading of that whole image.
 4. Vary the phrase: the surname and its spellings, "hijo de <father> <surname>", a first name next to a surname, a phrase every act of the type shares ("por nombre <first name>").
-5. Treat the transcript as a finder, not as a reading. It confuses letters ("Dobas" for "Dobar", "Alomo" for "Alonso"). A fact needs the image, read with zoom, the margin and the signature.
+5. Treat the transcript as a finder, not as a reading. It confuses letters ("Dobas" for "Dobar", "Alomo" for "Alonso") and misreads handwritten digits (an index entry "34" can come out as "54"). A fact needs the image, read with zoom, the margin and the signature.
+6. Filters come in pairs: to restrict a search to a collection the page wants both `c.collectionId=on` and `f.collectionId=<id>`; the `c.groupName`/`f.groupName` pair with a film number does not filter.
+7. Pace yourself: after about six quick calls in a row the search starts answering empty for a few minutes, which looks like "no hits" and is not. One call every 25 seconds or so keeps it answering (several agents can take turns through `gwt-gate`). Quick clicks in the viewer fail the same way: errors or empty results.
+8. A page whose scan is too poor for the machine to read is NOT in the full-text index at all, even when the rest of the book is: a missing hit there means nothing. Cross with the book's own handwritten index (often the last images) before giving a person up as absent.
 
 A film that is restricted stays restricted: the full-text search does not open it.
 

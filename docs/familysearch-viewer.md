@@ -45,6 +45,17 @@ or URLs to construct blindly. No sanitized response fixture is available here:
    representation; do not invent transformations. A metadata response, redirect,
    login page or HTTP 200 alone is not proof that the image loaded. Inspect the
    actual pixels and reference before treating the image as examined.
+4. Deepzoom tiles answer 401 without the viewer's own token: the viewer sends it as
+   a Bearer header it took when the session started. A tile request without it is
+   refused even when the same image shows fine in the viewer. Never write a token
+   into a script, a note or a URL; read it from the live tab each time, and treat
+   a 401 as an expired session (see `gwt-gate dead`), not as a missing image.
+5. The viewer's `i` parameter is 0-based: image 66 of the film is `?i=65`. While
+   navigating, the viewer's address (`location.href`) carries the ARK of the image
+   on screen, which is how an agent records the per-image ARK. A direct deep link
+   to one image's ARK can answer 404 even though the image exists; enter through
+   the film's own ARK with `?i=<image number minus 1>` (and the film's group
+   parameter, as the viewer itself builds it) instead.
 
 No live endpoint, film, image, session or user identifier is included here. The
 notes are not a downloader implementation or a guarantee that these fields still
