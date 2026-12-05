@@ -48,3 +48,15 @@ FamilySearch's terms of use forbid robots, spiders or other automatic devices on
 ## What it does not do
 
 It does not read the image for you, and it does not know whether the register is sorted by date. Baptisms are usually sorted; a register that mixes years will mislead the interpolation, and the landmarks will show that when the dates stop rising.
+
+## Which book and image for each missing act
+
+```sh
+gwt report missing-acts DUMP --root ID --include-private-deceased > missing.json
+gwt-book-queue --missing missing.json --books books.tsv --log libros.tsv
+```
+
+`gwt-book-queue` joins the list of acts still missing with the books you have indexed. `books.tsv` is yours: a tab-separated sheet with a header and the columns `book`, `place`, `first_year`, `last_year` and `total` (images in the book; leave it empty if unknown). For each person with a year hint it lists every book whose years cover that year with a margin of five, and the image `gwt-books next` would open next in that book for the first day of the year. A book with an empty `place`, or a person with no place hint, matches every place; otherwise the places must match without case or accents. Rows come in the order of `missing-acts`: unproven parent links first, then dead ends, then other acts, by generation. People with no year hint are listed on stderr. `--json` prints the rows as JSON.
+
+It reads three local files and writes nothing. It never fetches an image and never touches the tree. A row is a place to look, not a finding: the act stays a lead until someone reads it.
+
