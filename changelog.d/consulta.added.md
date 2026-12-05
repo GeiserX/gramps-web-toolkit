@@ -1,0 +1,1 @@
+- gwt-consulta: ask a dump who a person is, who carries a surname, and which acts their events cite; offline, read-only, possibly living people reduced to their id.

@@ -110,6 +110,7 @@ nav = [
       { "gwt-couple" = "couple.md" },
       { "gwt-collapse" = "collapse.md" },
       { "gwt-siblings" = "siblings.md" },
+      { "gwt-consulta" = "consulta.md" },
       { "gwt-cross" = "cross.md" },
       { "gwt-access" = "access.md" },
       { "Parish/year coverage" = "access-coverage.md" },
