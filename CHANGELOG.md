@@ -14,6 +14,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- `gwt-report naming-pattern DUMP --root ID` checks the first-son and first-daughter naming custom for the couples of deceased direct ancestors: for each of the four grandparent slots it says match, miss, or the given name to search when the grandparent is not in the tree. A hint for where to look, not evidence. Offline and read-only.
 - `gwt-book-queue` joins the missing acts of `gwt report missing-acts` with your indexed books and says, for each person, which book covers the hinted year and which image to open next. Offline; it reads local files and fetches nothing.
 - `gwt-report missing-acts DUMP --root ID [--include-private-deceased]` lists, for each deceased direct ancestor, the birth, death and marriage acts still without a citation, with the unproven parent links first and a year and place hint; ids only, no names. Offline and read-only.
 - `gwt-report changes OLD NEW` prints what changed between two dumps: counts per kind of object, the ids of new deceased people and of removed deceased people, and the Birth or Death years that moved for deceased people. Offline, read-only, no names, living people only counted.

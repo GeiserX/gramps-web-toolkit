@@ -372,3 +372,9 @@ parentage. No-source roots and filtered fixtures remain incomplete input.
 Exclude Adopted links before building candidate sets or applying candidate privacy
 and conflict blockers. A separate adoptive family cannot suppress a Birth-linked
 parent. Unknown/empty links remain tree links rather than verified parentage.
+
+## naming-pattern
+
+`gwt report naming-pattern DUMP --root ID [--max-generation 12] [--include-private-deceased]`
+
+Checks the old naming custom against the tree: the first son takes the name of the father's father, the first daughter the father's mother, the second son the mother's father, the second daughter the mother's mother. It reads the couples of deceased direct ancestors whose children all have a dated birth or baptism, orders the children by that year, and for each of the four slots says `match` (a given name of the grandparent was given), `miss`, or `predicted` (the grandparent is not in the tree, so the child's given name is the one to look for). Only deceased children are read; a living child in a slot leaves the slot out. Couples where a child has no dated birth or baptism are counted in `couples_children_without_dates` and skipped. It is a hint for where to search, not evidence: a `miss` is a weak hint and proves nothing: the match compares whole given-name words after removing case and accents, so a spelling variant (Juan and Joan, Josefa and Josepha) or a diminutive counts as a `miss`. Offline and read-only; given names appear only for `predicted` slots.

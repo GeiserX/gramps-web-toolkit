@@ -1,0 +1,9 @@
+gwt_naming.py | return sorted(out) | return out | children are ordered by birth year, not by list order
+gwt_naming.py | if not years: | if False: | a child without a dated birth or baptism stops the couple
+gwt_naming.py | if not P.deceased(T, T['people'][child], include_private): | if False: | a living child in a slot is left out
+gwt_naming.py | if kids is None: | if False: | a couple whose children are not all dated is counted and skipped
+gwt_naming.py | result='match' if set(given_words(T['people'][gp])) & set(given_words(T['people'][child])) else 'miss' | result='miss' if set(given_words(T['people'][gp])) & set(given_words(T['people'][child])) else 'match' | a shared given-name word is a match
+gwt_naming.py | if all(p in T['people'] and P.deceased(T, T['people'][p], include_private) for p in parents): | if True: | a couple with a living parent is not read
+gwt_naming.py | ORDINAL = {'father-father': 0, 'father-mother': 0, 'mother-father': 1, 'mother-mother': 1} | ORDINAL = {'father-father': 0, 'father-mother': 0, 'mother-father': 0, 'mother-mother': 0} | the second son and second daughter take the mother's parents
+gwt_naming.py | ('father-mother', 0, 'father', 'mother_handle') | ('father-mother', 1, 'father', 'mother_handle') | a daughter takes the father's mother, not a son
+gwt_naming.py | if not gp or gp not in T['people']: | if False: | a grandparent outside the tree gives a predicted name

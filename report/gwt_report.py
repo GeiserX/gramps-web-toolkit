@@ -1002,7 +1002,7 @@ def build_parser():
     o.add_argument('--categories', help='JSON map: exact original literal to separate normalized category')
     o.add_argument('--include-private-deceased', action='store_true', help='local private review of explicitly deceased only')
     o.set_defaults(weak_tag=None)
-    for command in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'missing-acts']:
+    for command in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'missing-acts', 'naming-pattern']:
         a = sub.add_parser(command, help='offline deceased direct ancestor report')
         a.add_argument('dump')
         a.add_argument('--root', required=True)
@@ -1079,9 +1079,9 @@ def main(argv=None):
     args = p.parse_args(argv)
     weak = tuple(fold(w) for w in args.weak_tag) if args.weak_tag else WEAK_TAGS
     try:
-        if args.cmd in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'estimated-batch', 'changes', 'missing-acts']:
+        if args.cmd in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'estimated-batch', 'changes', 'missing-acts', 'naming-pattern']:
             from importlib import import_module
-            run = import_module({'estimated-years': 'gwt_estimated_years', 'estimated-batch': 'gwt_estimated_batch', 'changes': 'gwt_changes', 'missing-acts': 'gwt_missing_acts'}.get(args.cmd, 'gwt_pedigree_reports')).run
+            run = import_module({'estimated-years': 'gwt_estimated_years', 'estimated-batch': 'gwt_estimated_batch', 'changes': 'gwt_changes', 'missing-acts': 'gwt_missing_acts', 'naming-pattern': 'gwt_naming'}.get(args.cmd, 'gwt_pedigree_reports')).run
             try:return run(args)
             except (OSError, ValueError) as exc:raise BadInput('invalid report input') from exc
         if args.cmd == 'occupations':
