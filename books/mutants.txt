@@ -45,3 +45,12 @@ gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) 
 gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) >= until: | if current and datetime.datetime.fromisoformat(current['until']) > until: | an equal pause is kept as it is
 gwt_sweep.py | if not isinstance(state, dict) or not isinstance(state.get('books'), dict): | if not isinstance(state, dict): | a JSON state without a books map is refused
 gwt_sweep.py | done = [n for n in old['done'] if args.first <= n <= args.total] if old else [] | done = old['done'] if old else [] | lowering the total drops done images outside the book
+gwt_book_gaps.py | if out and first <= out[-1][1] + 1: | if out and first <= out[-1][1]: | spans that touch (1795 then 1796) are one run, no gap between them
+gwt_book_gaps.py | out[-1][1] = max(out[-1][1], last) | out[-1][1] = last | a span inside a longer one does not shorten it
+gwt_book_gaps.py | if first > hi: | if False: | spans after the end are ignored
+gwt_book_gaps.py | year = max(year, last + 1) | year = last + 1 | a span that ends before the cursor does not move it back
+gwt_book_gaps.py | if year <= hi: | if year < hi: | a gap of one final year is listed
+gwt_book_gaps.py | if first > year: | if first >= year: | no empty gap is listed when a span starts right at the cursor
+gwt_book_gaps.py | out.setdefault((Q.fold(b['place']), Q.fold(b['kind'])), []).append(b) | out.setdefault((b['place'], b['kind']), []).append(b) | case and accents do not split a place or kind
+gwt_book_gaps.py | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10) if lo <= y <= hi) | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10)) | the map stays inside the range
+gwt_book_gaps.py | return 1 if any(i['gaps'] for i in got) else 0 | return 0 | exit 1 when a gap is listed
