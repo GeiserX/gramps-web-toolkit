@@ -321,6 +321,14 @@ Birth rules, first that applies wins: `baptism` (the baptism or christening year
 
 Only deceased ancestors are listed: a person with a Death, Burial or Cremation event, or a birth year (dated or derived) up to 1900. Everyone else is in `excluded_possibly_living` by Gramps ID and gets no year. `gain` says, per rule, how many people it could colour alone (`alone`) and how many it colours first, in the order above, that no earlier rule did (`new_colours`), with the class counts; `by_generation` counts the estimated and the undatable people per generation. The `candidates` of each person list every rule that applies, so a reviewer can see when two rules disagree.
 
+### Estimated birth batch
+
+`gwt report estimated-batch DUMP [--min-confidence low|medium|high] [--csv-dir DIR]`
+
+Offline and read-only. It covers every deceased person in the dump who has no dated Birth, not only direct ancestors, and writes nothing to the tree. Each row has the year, a range, the rule (the same birth rules as `estimated-years`), a confidence (`high` for baptism and the age in the act, `medium` for siblings and marriage, `low` for the rest, `conflict` when the year falls after an own dated event or fewer than 14 years after a dated parent), and the Gramps ids of the events behind it, earliest first. `action` says `fill-date` when the person already has a Birth event with no date (fill it, do not create a second one) and `create-event` otherwise. `--min-confidence` keeps that level and above (`low`, the default, keeps everything including conflicts; any other value is refused) and the counts follow it. Private people and people who could be living are left out, and a person with a dated Birth is never listed.
+
+`--csv-dir` first removes the old `lote-*.csv` in that folder, then writes batches of at most 40 rows (`lote-001.csv` and so on) for whoever applies them, with the columns `id_persona,campo,anio_estimado,regla,id_evento`. Only people with a cited Death dated up to 1920, at least one supporting event and no `conflict` get into the files. A derived year is a hint to apply as a marked estimate, never a fact, and never over a dated act.
+
 ### Review correction v5
 
 Default ancestry traversal withholds private Family and ChildRef edges as well as

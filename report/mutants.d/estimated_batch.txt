@@ -1,0 +1,17 @@
+gwt_estimated_batch.py | if own and year > min(own): | if own and year >= min(own): | an estimate equal to the own earliest event year is allowed
+gwt_estimated_batch.py | if born and year - min(born) < MIN_PARENT_GAP: | if born and year - min(born) <= MIN_PARENT_GAP: | exactly 14 years after the parent is allowed
+gwt_estimated_batch.py | if person.get('private') or E.date_class(T, person, 'Birth') != 'none': | if E.date_class(T, person, 'Birth') != 'none': | private people are skipped
+gwt_estimated_batch.py | if person.get('private') or E.date_class(T, person, 'Birth') != 'none': | if person.get('private'): | a dated birth is never replaced
+gwt_estimated_batch.py | if year and year <= max_year and r['sources'] and r['confidence'] != 'conflict': | if year and year < max_year and r['sources'] and r['confidence'] != 'conflict': | a death dated exactly 1920 is accepted
+gwt_estimated_batch.py | if year and year <= max_year and r['sources'] and r['confidence'] != 'conflict': | if r['sources'] and r['confidence'] != 'conflict': | a cited death is required
+gwt_estimated_batch.py | if year and year <= max_year and r['sources'] and r['confidence'] != 'conflict': | if year and year <= max_year and r['sources']: | conflicts stay out of the server batch
+gwt_estimated_batch.py | action='fill-date' if has_undated_birth(T, person) else 'create-event', | action='create-event', | an undated Birth event means fill the date
+gwt_estimated_batch.py | 'child-25': ('low', 7, 7) | 'child-25': ('medium', 7, 7) | the child rule is low confidence
+gwt_estimated_batch.py | 'baptism': ('high', 0, 1) | 'baptism': ('high', 1, 1) | a baptism range starts at the baptism year
+gwt_estimated_batch.py | def csv_batches(rows, size=40): | def csv_batches(rows, size=41): | batches hold at most 40 rows
+gwt_estimated_batch.py | and e.get('citation_list')] | and not e.get('citation_list')] | only a cited death counts
+gwt_estimated_batch.py | mid = {(len(found) - 1) // 2, len(found) // 2} | mid = {len(found) // 2} | an even count uses both middle events
+gwt_estimated_batch.py | RANKS[r['confidence']] >= RANKS[min_confidence]] | RANKS[r['confidence']] > RANKS[min_confidence]] | medium keeps the medium rows
+gwt_estimated_batch.py | if min_confidence not in RANKS or min_confidence == 'conflict': | if min_confidence not in RANKS: | conflict is not a valid minimum
+gwt_estimated_batch.py | old.unlink() | pass | old batch files are removed
+gwt_estimated_batch.py | {'conflict': 0, 'low': 1, 'medium': 2, 'high': 3} | {'conflict': 0, 'low': 1, 'medium': 3, 'high': 3} | medium ranks below high
