@@ -2,7 +2,8 @@
 """gwt-warn: incoherences in a tree, offline, on a gwt-check dump. It writes nothing to Gramps.
 
 `check` lists, from the birth parents and the birth years: a person who is their own ancestor (cycle), a child born before
-a parent, a parent who was too young or too old at the birth, and probable duplicates (the same name and a birth year
+a parent, a parent who was too young or too old at the birth, a death before the birth, a birth after a parent died, a life
+over 105 years, and probable duplicates (the same name and a birth year
 within a few years, in different records). Each line is a lead for the researcher, never a merge.
 """
 import argparse
@@ -13,6 +14,7 @@ import unicodedata
 from collections import defaultdict
 
 import gwt_collapse as C
+import gwt_warn_death as D
 
 SEVERITY = {'error': 0, 'warn': 1, 'info': 2}
 
@@ -49,26 +51,6 @@ def cycles(parents):
     return sorted(bad)
 
 
-def check_ages(people, parents, limits):
-    """Child born before a parent, parent too young or too old."""
-    out = []
-    for gid, (father, mother) in sorted(parents.items()):
-        born = people[gid]['birth']
-        for parent, role in ((father, 'father'), (mother, 'mother')):
-            if not parent or parent not in people or not born or not people[parent]['birth']:
-                continue
-            age = born - people[parent]['birth']
-            low, high = limits[role]
-            if age < 0:
-                out.append(find('error', 'born-before-parent', gid, people,
-                                f"born {born}, {role} {parent} born {people[parent]['birth']}"))
-            elif age < low:
-                out.append(find('warn', 'parent-too-young', gid, people, f'{role} {parent} was {age} at the birth'))
-            elif age > high:
-                out.append(find('warn', 'parent-too-old', gid, people, f'{role} {parent} was {age} at the birth'))
-    return out
-
-
 def related_directly(parents, a, b):
     return a in parents.get(b, ()) or b in parents.get(a, ())
 
@@ -96,7 +78,9 @@ def run_check(args):
     people, parents = C.tree(objects)
     limits = {'father': (args.min_father, args.max_father), 'mother': (args.min_mother, args.max_mother)}
     out = [find('error', 'cycle', gid, people, 'a person is their own ancestor') for gid in cycles(parents)]
-    out.extend(check_ages(people, parents, limits))
+    lives = D.life_bounds(objects)
+    out.extend(D.check_ages(people, parents, lives, limits, find))
+    out.extend(D.check_deaths(people, parents, lives, args.max_age, find))
     out.extend(check_duplicates(people, parents, args.years))
     out.sort(key=lambda f: (SEVERITY[f['severity']], f['code'], f['id']))
     return report(out, args)
@@ -127,6 +111,7 @@ def main(argv=None):
     chk.add_argument('--max-mother', type=C.non_negative, default=50, help='oldest mother at a birth (50)')
     chk.add_argument('--min-father', type=C.non_negative, default=14, help='youngest father at a birth (14)')
     chk.add_argument('--max-father', type=C.non_negative, default=80, help='oldest father at a birth (80)')
+    chk.add_argument('--max-age', type=C.non_negative, default=105, help='oldest age at death before a warning (105)')
     args = parser.parse_args(argv)
     try:
         return run_check(args)

@@ -1,0 +1,22 @@
+gwt_warn_death.py | if death[1] is not None and birth[0] is not None and death[1] < birth[0]: | if death[1] is not None and birth[0] is not None and death[1] <= birth[0]: | a death in the birth year is possible
+gwt_warn_death.py | if death[0] is not None and birth[1] is not None and death[0] - birth[1] > max_age: | if death[0] is not None and birth[1] is not None and death[0] - birth[1] >= max_age: | the oldest age is allowed
+gwt_warn_death.py | if death[1] is not None and birth[0] is not None and death[1] < birth[0]: | if death[1] is not None and death[1] < birth[0]: | a death is compared with a birth only when the birth is known
+gwt_warn_death.py | for parent, role, grace in ((father, 'father', 1), (mother, 'mother', 0)): | for parent, role, grace in ((father, 'father', 0), (mother, 'mother', 0)): | a child can be born up to a year after the father died
+gwt_warn_death.py | for parent, role, grace in ((father, 'father', 1), (mother, 'mother', 0)): | for parent, role, grace in ((father, 'father', 1), (mother, 'mother', 1)): | a child cannot be born after the mother died
+gwt_warn_death.py | if birth[0] is not None and death[1] is not None and birth[0] > death[1] + grace: | if birth[0] is not None and death[1] is not None and birth[0] >= death[1] + grace: | a birth in the year of the death (plus grace) is allowed
+gwt_warn_death.py | if birth[0] is not None and death[1] is not None and birth[0] > death[1] + grace: | if birth[0] is not None and birth[0] > death[1] + grace: | a death with no upper bound proves nothing
+gwt_warn_death.py | return 'warn' if any(d[2] for d in dates) else 'error' | return 'error' | a finding built on a fuzzy date is a warning
+gwt_warn_death.py | if mode == BEFORE: | if mode == AFTER: | before and after are not the same bound
+gwt_warn_death.py | return None, year, False | return year, None, False | a date before a year is an upper bound only
+gwt_warn_death.py | return year, None, False | return None, year, False | a date after a year is a lower bound only
+gwt_warn_death.py | return min(year, end), max(year, end), True | return year, year, True | a span reaches its end year
+gwt_warn_death.py | return year, year, mode == ABOUT | return year, year, False | an about date is fuzzy
+gwt_warn_death.py | if mode in (RANGE, SPAN): | if mode == RANGE: | a span is fuzzy like a range
+gwt_warn_death.py | if child[1] is not None and mother_or_father[0] is not None and child[1] < mother_or_father[0]: | if child[1] is not None and mother_or_father[0] is not None and child[1] <= mother_or_father[0]: | a birth in the parent's own birth year is possible, not an error
+gwt_warn_death.py | if youngest is not None and youngest < low: | if youngest is not None and youngest <= low: | the youngest age is allowed
+gwt_warn_death.py | if oldest is not None and oldest > high: | if oldest is not None and oldest >= high: | the oldest age is allowed
+gwt_warn_death.py | if index is None or not 0 <= index < len(refs): | if index is None or index >= len(refs): | a negative event index means no event
+gwt_warn_death.py | if not year: | if False: | a date without a year has no bounds
+gwt_warn.py | out.extend(D.check_deaths(people, parents, lives, args.max_age, find)) | pass | the death checks run in the report
+gwt_warn.py | out.extend(D.check_ages(people, parents, lives, limits, find)) | pass | the age checks run in the report
+gwt_warn_death.py | return later - earlier if later is not None and earlier is not None else None | return 0 | both years are needed to measure an age

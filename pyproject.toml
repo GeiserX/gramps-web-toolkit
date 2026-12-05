@@ -100,6 +100,7 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "ledger/gwt_mailcheck.py" = "gwt_mailcheck.py"
 "kinship/gwt_sosa.py" = "gwt_sosa.py"
 "kinship/gwt_warn.py" = "gwt_warn.py"
+"kinship/gwt_warn_death.py" = "gwt_warn_death.py"
 "kinship/gwt_couple.py" = "gwt_couple.py"
 "kinship/gwt_collapse.py" = "gwt_collapse.py"
 "books/gwt_books.py" = "gwt_books.py"

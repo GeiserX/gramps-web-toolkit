@@ -8,6 +8,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- `gwt-warn check` also reads death years: `death-before-birth` (error), `born-after-parent-death` (error: after the mother died, or more than a year after the father) and `life-too-long` (warning over `--max-age`, 105). Every rule that compares years now reads the Gramps date modifier (before, after, about, range, span): "after 1778" is only a lower bound, "before 1778" only an upper bound, and a finding built on an about, range or span date is a warning, not an error. Rules taken from comparing it with gedcom_tools; each line is a lead for the researcher, never a change to the tree.
 - `gwt-ad37`: the way the Indre-et-Loire archives viewer is built (register page, image list, full image, no cropping, no name index before 1792) and an offline helper that writes the addresses and the two page boxes of a double page. One request at a time; it never fetches.
 - `gwt-fulltext`: the method for the FamilySearch full-text search (film number, phrase, TRANSCRIPT of an image) and an offline helper: `url` builds the search addresses with spelling variants, `scan` lists where names appear in a saved transcript and marks near spellings as readings to check on the image. It never fetches and carries no session.
 - A method page for the alphabetical table of the Tours Sainte-Croix registers, 1701-1782: its three sections, how to find a surname by halving, why the table gives no year, and year anchors for the main register. Documentation only.
