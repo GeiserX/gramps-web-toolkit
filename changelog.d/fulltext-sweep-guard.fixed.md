@@ -1,0 +1,1 @@
+- gwt-fulltext sweep-js stops with a clear message, keeping its place, when the answer is not JSON or carries an errors list, instead of reading it as an empty result.

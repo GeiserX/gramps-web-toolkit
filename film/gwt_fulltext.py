@@ -190,7 +190,12 @@ SWEEP_JS = r"""(async () => {
       catch (e) { return stop('network error: ' + e); }
       if (res.status === 429) return stop('http 429, stopped: wait before running again');
       if (!res.ok) return stop('http ' + res.status);
-      const data = await res.json();
+      let data;
+      try { data = await res.json(); }
+      catch (e) { return stop('the answer is not JSON: the search service may be failing'); }
+      if (!data || typeof data !== 'object' || (Array.isArray(data.errors) && data.errors.length > 0)) {
+        return stop('the answer is an error, not a result list: the search service may be failing');
+      }
       const entries = data.entries || [];
       if (page === 0 && entries.length === 0 && state.seen > 0 && state.suspect !== state.q) {
         state.suspect = state.q;

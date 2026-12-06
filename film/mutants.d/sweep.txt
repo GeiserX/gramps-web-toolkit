@@ -17,3 +17,5 @@ gwt_fulltext.py | if not isinstance(results, list): | if False: | a file that is
 gwt_fulltext.py | fragment = ' '.join((r.get('fragment') or '').split()) | fragment = (r.get('recordDate') or '') + ' ' + ' '.join((r.get('fragment') or '').split()) | the year never comes from the volume range
 gwt_fulltext.py | fresh_file = fresh_file or (os.path.exists(path) and os.path.getsize(path) == 0) | fresh_file = fresh_file | an empty file gets a header
 gwt_fulltext.py | if not os.path.exists(path) or os.path.getsize(path) == 0: | if not os.path.exists(path): | an empty file is read as no rows
+gwt_fulltext.py | catch (e) { return stop('the answer is not JSON: the search service may be failing'); } | catch (e) { data = {}; } | an answer that is not JSON stops the sweep
+gwt_fulltext.py | (Array.isArray(data.errors) && data.errors.length > 0)) { | false) { | an answer with an errors list stops the sweep

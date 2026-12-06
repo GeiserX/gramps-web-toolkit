@@ -200,10 +200,13 @@ const plan = %s; const calls = []; const delays = [];
 global.setTimeout = (fn, ms) => { delays.push(ms); fn(); };
 const store = {}; global.sessionStorage = {getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; }};
 global.window = {};
-global.fetch = async (url) => { calls.push(url); const [status, n] = plan.shift() || [200, 0];
+global.fetch = async (url) => { calls.push(url); const [status, n, kind] = plan.shift() || [200, 0];
   const entries = Array.from({length: n}, (_, i) => ({id: 'ID' + calls.length + '-' + i, content: {recordDate: '1800-1900',
     recordType: 'Baptism', recordPlace: 'Villarreal Inventada', textDocument: 'xx Dobar hijo de Ana, 1861 yy'}}));
-  return {status, ok: status === 200, json: async () => ({entries})}; };
+  return {status, ok: status === 200, json: async () => {
+    if (kind === 'html') throw new SyntaxError('Unexpected token <');
+    if (kind === 'errors') return {errors: ['Validation failed.']};
+    return {entries}; }}; };
 async function go(code) { return await eval(code); }
 (async () => {
   const out = [];
@@ -295,6 +298,19 @@ class SweepJsTest(unittest.TestCase):
         got = node_run(self.js(), [[200, 0], [200, 2]])
         self.assertTrue(got['first']['done'])
         self.assertEqual(len(got['first']['results']), 2)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_an_answer_that_is_not_json_stops_and_keeps_the_state(self):
+        got = node_run(self.js(queries=('dobar',)), [[200, 100], [200, 0, 'html'], [200, 1]])
+        self.assertIn('not JSON', got['first']['stopped'])
+        self.assertEqual(len(got['first']['results']), 100)
+        self.assertTrue(got['again']['done'])
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_an_answer_with_errors_stops_instead_of_reading_it_as_empty(self):
+        got = node_run(self.js(), [[200, 2], [200, 0, 'errors'], [200, 0]])
+        self.assertIn('an error, not a result list', got['first']['stopped'])
+        self.assertFalse(got['first'].get('done'))
 
     @unittest.skipUnless(NODE, 'node is not installed')
     def test_node_a_server_error_stops(self):
