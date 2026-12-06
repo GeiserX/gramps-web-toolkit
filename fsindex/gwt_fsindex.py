@@ -6,18 +6,22 @@ row with the child and both parents. Searched by the parents it answers two thin
 the couple are already indexed, and where a child is probably missing, because siblings on a baptism index
 tend to arrive every one to three years.
 
-  gwt-fsindex INDEX.tsv --padre "Tibo Arnal" --madre "Rosa Miral" [--hueco-meses 36] [--json]
+  gwt-fsindex INDEX.tsv --padre "Tibo Arnal" --madre "Rosa Miral" [--hueco-meses 36] [--variantes VARIANTES.json] [--json]
 
 INDEX.tsv has a header and the columns given, surname, father, mother, date_iso (YYYY or YYYY-MM-DD), type,
 place, ref; only given, father, mother and date_iso are required. Names match without case or accents, on the
 first given name and the first surname, so a hit is a lead to verify against the act, never a match.
+
+With --variantes (a JSON object of surname: [spellings], the format of gwt-fulltext --table and gwt-fetch
+variants --file) a parent also matches when the index spells the surname as one of its listed variants; the
+given name still has to match. The table stays outside the repository.
 
 The children found print ordered by date. Two siblings more than --hueco-meses apart (default 36) leave a gap
 worth a search ("hueco: posible hijo no indexado"), and two less than nine months apart cannot both be right
 ("revisar fechas"). Exit 0 with children found, 1 when the couple has none in the index, 2 on input it cannot
 use. Offline: it reads the file and nothing else, and writes nothing.
 """
-import argparse, csv, datetime, os, sys, unicodedata
+import argparse, csv, datetime, json, os, sys, unicodedata
 
 COLUMNS = ('given', 'surname', 'father', 'mother', 'date_iso', 'type', 'place', 'ref')
 REQUIRED = ('given', 'father', 'mother', 'date_iso')
@@ -60,11 +64,33 @@ def read_index(path):
         return None
     return rows
 
-def children_of(rows, padre, madre):
-    pf, mf = key_name(padre), key_name(madre)
+def read_variants(path):
+    """The spellings table: {surname: [spellings]}, or None after printing why it cannot be used."""
+    try:
+        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        print(f'gwt-fsindex: {path}: {exc}', file=sys.stderr)
+        return None
+    if not isinstance(data, dict) or not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in data.values()):
+        print(f'gwt-fsindex: {path}: want a JSON object of surname: [spellings]', file=sys.stderr)
+        return None
+    return data
+
+def same_person(row_name, query, variants):
+    """The first given name is equal and the first surname is the query's or one of its listed variants."""
+    rg, rs = key_name(row_name)
+    qg, qs = key_name(query)
+    if rg != qg:
+        return False
+    if rs == qs:
+        return True
+    return rs in {norm(v).strip() for k, vs in (variants or {}).items() if norm(k).strip() == qs for v in vs}
+
+def children_of(rows, padre, madre, variants=None):
     out = []
     for row in rows:
-        if key_name(row.get('father')) == pf and key_name(row.get('mother')) == mf:
+        if same_person(row.get('father'), padre, variants) and same_person(row.get('mother'), madre, variants):
             out.append(row)
     out.sort(key=lambda r: (months_of(r.get('date_iso')) or 0, r.get('given') or ''))
     return out
@@ -94,6 +120,7 @@ def main(argv=None):
     p.add_argument('--padre', required=True, help='the father, as "given surname"')
     p.add_argument('--madre', required=True, help='the mother, as "given surname"')
     p.add_argument('--hueco-meses', type=int, default=GAP_MONTHS, help='a sibling gap wider than this is a lead (default 36)')
+    p.add_argument('--variantes', help='a JSON file of surname: [spellings]; a parent also matches under a listed spelling')
     p.add_argument('--json', action='store_true')
     args = p.parse_args(argv)
     rows = read_index(args.index)
@@ -102,7 +129,12 @@ def main(argv=None):
     if args.hueco_meses < MIN_MONTHS:
         print(f'gwt-fsindex: --hueco-meses under {MIN_MONTHS} hides real gaps', file=sys.stderr)
         return 2
-    children = children_of(rows, args.padre, args.madre)
+    variants = None
+    if args.variantes:
+        variants = read_variants(args.variantes)
+        if variants is None:
+            return 2
+    children = children_of(rows, args.padre, args.madre, variants)
     if args.json:
         import json
         print(json.dumps({'hijos': [dict(r) for r in children],

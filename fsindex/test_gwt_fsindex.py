@@ -11,6 +11,16 @@ Ana\tFerrer Vidal\tGuillem Ferrer\tJoana Vidal\t1731-05-10\tbautismo\tVillarreal
 Sin Fecha\tArnal Miral\tTibo Arnal\tRosa Miral\t\tbautismo\tVillarreal Inventada\tr6
 """
 
+VARIANT_INDEX = """given\tsurname\tfather\tmother\tdate_iso\ttype\tplace\tref
+Ana\tTebar Miral\tTibo Tebar\tRosa Miral\t1730-03-02\tbautismo\tVillarreal Inventada\tv1
+Luis\tTovar Miral\tTibo Tovar\tRosa Miral\t1733-05-02\tbautismo\tVillarreal Inventada\tv2
+Eva\tTevar Miral\tTibo Tevar\tRosa Miral\t1736-05-02\tbautismo\tVillarreal Inventada\tv3
+Ines\tTebar Miral\tPedro Tebar\tRosa Miral\t1731-05-02\tbautismo\tVillarreal Inventada\tv4
+Rut\tOtro Miral\tTibo Otro\tRosa Miral\t1732-05-02\tbautismo\tVillarreal Inventada\tv5
+Noa\tTebar Sola\tTibo Tebar\tRosa Sola\t1734-05-02\tbautismo\tVillarreal Inventada\tv6
+"""
+TABLE = '{"Tevar": ["Tevar", "Tebar", "Tobar", "Tovar"], "Otro": ["Otra"]}'
+
 def run(argv):
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err):
@@ -86,6 +96,64 @@ class Fsindex(unittest.TestCase):
         code, _, err = run([bad, '--padre', 'a b', '--madre', 'c d'])
         self.assertEqual(code, 2)
         self.assertIn('mother', err)
+
+class Variantes(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, 'index.tsv')
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write(VARIANT_INDEX)
+        self.table = os.path.join(self.dir, 'v.json')
+        with open(self.table, 'w', encoding='utf-8') as fh:
+            fh.write(TABLE)
+
+    def refs(self, *extra):
+        code, out, _ = run([self.path, '--padre', 'Tibo Tevar', '--madre', 'Rosa Miral', *extra])
+        return code, [w for w in out.split() if w.startswith('v') and w[1:].isdigit()]
+
+    def test_without_a_table_only_the_exact_surname_matches(self):
+        self.assertEqual(self.refs(), (0, ['v3']))
+
+    def test_with_a_table_the_variants_match(self):
+        code, refs = self.refs('--variantes', self.table)
+        self.assertEqual(code, 0)
+        self.assertEqual(sorted(refs), ['v1', 'v2', 'v3'])
+
+    def test_the_given_name_must_still_match(self):
+        _, refs = self.refs('--variantes', self.table)
+        self.assertNotIn('v4', refs)
+
+    def test_the_other_parent_must_still_match(self):
+        _, refs = self.refs('--variantes', self.table)
+        self.assertNotIn('v6', refs)
+
+    def test_a_surname_not_in_the_table_is_not_widened(self):
+        code, out, _ = run([self.path, '--padre', 'Tibo Otro', '--madre', 'Rosa Miral', '--variantes', self.table])
+        self.assertEqual(out.count('v5'), 1)
+        self.assertNotIn('v1', out)
+
+    def test_table_key_ignores_case_and_accents(self):
+        with open(self.table, 'w', encoding='utf-8') as fh:
+            fh.write('{"TEVÁR": ["Tebar"]}')
+        _, refs = self.refs('--variantes', self.table)
+        self.assertIn('v1', refs)
+
+    def test_bad_table_exits_2(self):
+        for text in ('[1]', '{"Tevar": "Tebar"}', '{"Tevar": [1]}', 'no json'):
+            with open(self.table, 'w', encoding='utf-8') as fh:
+                fh.write(text)
+            code, out, err = run([self.path, '--padre', 'Tibo Tevar', '--madre', 'Rosa Miral', '--variantes', self.table])
+            self.assertEqual((code, out), (2, ''), text)
+            self.assertIn('gwt-fsindex', err)
+
+    def test_missing_table_exits_2(self):
+        code, _, _ = run([self.path, '--padre', 'Tibo Tevar', '--madre', 'Rosa Miral', '--variantes', '/nonexistent/v.json'])
+        self.assertEqual(code, 2)
+
+    def test_json_output_uses_the_table(self):
+        _, out, _ = run([self.path, '--padre', 'Tibo Tevar', '--madre', 'Rosa Miral', '--variantes', self.table, '--json'])
+        self.assertEqual(len(json.loads(out)['hijos']), 3)
+
 
 if __name__ == '__main__':
     unittest.main()
