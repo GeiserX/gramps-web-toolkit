@@ -1,0 +1,19 @@
+gwt_fulltext.py | if not 1 <= args.pages <= 10: | if not 1 <= args.pages <= 100: | pages are capped at ten
+gwt_fulltext.py | if not 1 <= args.pages <= 10: | if not 0 <= args.pages <= 10: | at least one page
+gwt_fulltext.py | if args.page_pause < 2 or args.query_pause < 10: | if args.page_pause < 0 or args.query_pause < 10: | the page pause has a floor
+gwt_fulltext.py | if args.page_pause < 2 or args.query_pause < 10: | if args.page_pause < 2 or args.query_pause < 0: | the query pause has a floor
+gwt_fulltext.py | queries = list(dict.fromkeys(all_variants(args.name, args.table))) | queries = [args.name] | the variants are searched too
+gwt_fulltext.py | if (res.status === 429) return stop('http 429, stopped: wait before running again'); | if (res.status === 429) {} | the sweep stops on 429
+gwt_fulltext.py | if (!res.ok) return stop('http ' + res.status); | if (false) return stop('http ' + res.status); | the sweep stops on an error status
+gwt_fulltext.py | state.suspect !== state.q) { | state.suspect === state.q) { | an empty answer after hits stops once
+gwt_fulltext.py | if (entries.length < 100) break; | if (entries.length < 0) break; | a short page ends the query
+gwt_fulltext.py | for (let page = state.offset / 100; page < CFG.pages; page++) { | for (let page = 0; page < CFG.pages; page++) { | a second run resumes at the saved offset
+gwt_fulltext.py | if (state.q < CFG.queries.length) await sleep(CFG.queryPause * 1000); | if (state.q < 0) await sleep(CFG.queryPause * 1000); | the sweep waits between queries
+gwt_fulltext.py | await sleep(CFG.pagePause * 1000); | await 0; | the sweep waits between pages
+gwt_fulltext.py | if args.lugar and plain(args.lugar) not in plain(r.get('recordPlace')): | if args.lugar and args.lugar not in (r.get('recordPlace') or ''): | the place filter ignores case and accents
+gwt_fulltext.py | if args.lugar and plain(args.lugar) not in plain(r.get('recordPlace')): | if False: | the place filter is applied
+gwt_fulltext.py | if not isinstance(r, dict) or not r.get('id') or not r.get('query'): | if False: | a result without id or query exits 2
+gwt_fulltext.py | if not isinstance(results, list): | if False: | a file that is not a sweep result exits 2
+gwt_fulltext.py | fragment = ' '.join((r.get('fragment') or '').split()) | fragment = (r.get('recordDate') or '') + ' ' + ' '.join((r.get('fragment') or '').split()) | the year never comes from the volume range
+gwt_fulltext.py | fresh_file = fresh_file or (os.path.exists(path) and os.path.getsize(path) == 0) | fresh_file = fresh_file | an empty file gets a header
+gwt_fulltext.py | if not os.path.exists(path) or os.path.getsize(path) == 0: | if not os.path.exists(path): | an empty file is read as no rows

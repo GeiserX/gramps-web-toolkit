@@ -7,6 +7,8 @@
   gwt-fulltext filtra RESULTS.json [--lugar TEXT] [--tipo TEXT] [--desde YEAR] [--hasta YEAR] [--ark-prefix PREFIX] [--detalle]
   gwt-fulltext log HITS.csv --group DGS --image N --name NAME [--phrase PHRASE] [--note TEXT]
   gwt-fulltext log HITS.csv --group DGS --from SEEN.tsv
+  gwt-fulltext sweep-js --group DGS --name NAME [--table FILE] [--pages 4] [--page-pause 3] [--query-pause 20]
+  gwt-fulltext ingest RESULTS.json HITS.csv --group DGS [--lugar TEXT]
 
 Nothing here touches the network. `url` only writes the address to open in the browser tab the user is already
 signed in on. `scan` reads a text file you saved from an image's TRANSCRIPT. The transcript is a machine reading:
@@ -21,6 +23,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 import urllib.parse
 
 BASE = 'https://www.familysearch.org/en/search/full-text/results'
@@ -111,7 +114,7 @@ def log_key(group, image, name):
 
 
 def log_rows(path):
-    if not os.path.exists(path):
+    if not os.path.exists(path) or os.path.getsize(path) == 0:
         return []
     with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
         reader = csv.DictReader(fh)
@@ -131,6 +134,7 @@ def log_add(path, new):
         seen.add(key)
     if fresh:
         fresh_file = not rows and not os.path.exists(path)
+        fresh_file = fresh_file or (os.path.exists(path) and os.path.getsize(path) == 0)
         with open(path, 'a', encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
             writer = csv.DictWriter(fh, fieldnames=LOG_COLUMNS)
             if fresh_file:
@@ -165,6 +169,109 @@ def cmd_log(args):
     for row in skipped:
         print(f"already logged\t{row['image']}\t{row['name']}")
     return 0 if fresh else 1
+
+
+SWEEP_JS = r"""(async () => {
+  // gwt-fulltext sweep: paste in the console of a familysearch.org tab you are already signed in on. Read only.
+  const CFG = __CFG__;
+  const KEY = 'gwt-sweep-' + CFG.group + '-' + CFG.queries.join('|').length;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const state = JSON.parse(sessionStorage.getItem(KEY) || '{"q":0,"offset":0,"results":[],"seen":0,"suspect":-1}');
+  const save = () => sessionStorage.setItem(KEY, JSON.stringify(state));
+  const stop = why => { state.stopped = why; save(); window.gwtSweep = state; return state; };
+  state.stopped = null;
+  while (state.q < CFG.queries.length) {
+    const q = CFG.queries[state.q];
+    for (let page = state.offset / 100; page < CFG.pages; page++) {
+      const url = '/service/search/fulltext/search?count=100&m.defaultFacets=on&m.queryRequireDefault=on&offset=' +
+        (page * 100) + '&q.fullName=' + encodeURIComponent(q) + '&q.groupName=' + encodeURIComponent(CFG.group);
+      let res;
+      try { res = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }); }
+      catch (e) { return stop('network error: ' + e); }
+      if (res.status === 429) return stop('http 429, stopped: wait before running again');
+      if (!res.ok) return stop('http ' + res.status);
+      const data = await res.json();
+      const entries = data.entries || [];
+      if (page === 0 && entries.length === 0 && state.seen > 0 && state.suspect !== state.q) {
+        state.suspect = state.q;
+        return stop('empty answer after earlier hits: the search may be throttling; run again to accept it');
+      }
+      state.seen += entries.length;
+      const first = q.split(/\s+/)[0].toLowerCase();
+      for (const e of entries) {
+        const c = e.content || {};
+        const text = c.textDocument || '';
+        const at = text.toLowerCase().indexOf(first);
+        state.results.push({ query: q, id: e.id, recordDate: c.recordDate, recordType: c.recordType,
+          recordPlace: c.recordPlace, fragment: at < 0 ? '' : text.slice(Math.max(0, at - 120), at + 240) });
+      }
+      state.offset = (page + 1) * 100;
+      save();
+      if (entries.length < 100) break;
+      await sleep(CFG.pagePause * 1000);
+    }
+    state.q += 1;
+    state.offset = 0;
+    save();
+    if (state.q < CFG.queries.length) await sleep(CFG.queryPause * 1000);
+  }
+  state.done = true;
+  save();
+  window.gwtSweep = state;
+  return state;
+})();
+"""
+
+
+def sweep_js(group, queries, pages, page_pause, query_pause):
+    cfg = {'group': group, 'queries': queries, 'pages': pages, 'pagePause': page_pause, 'queryPause': query_pause}
+    return SWEEP_JS.replace('__CFG__', json.dumps(cfg, ensure_ascii=False))
+
+
+def cmd_sweep_js(args):
+    if not re.fullmatch(r'\d{9}', args.group):
+        raise ValueError('the DGS number is nine digits, leading zeros included: ' + args.group)
+    if not 1 <= args.pages <= 10:
+        raise ValueError('--pages is between 1 and 10 (a page holds 100 results)')
+    if args.page_pause < 2 or args.query_pause < 10:
+        raise ValueError('--page-pause is at least 2 seconds and --query-pause at least 10: the search throttles quick calls')
+    queries = list(dict.fromkeys(all_variants(args.name, args.table)))
+    print(sweep_js(args.group, queries, args.pages, args.page_pause, args.query_pause))
+    return 0
+
+
+YEAR = re.compile(r'\b(1[4-9]\d\d)\b')
+
+
+def plain(text):
+    text = unicodedata.normalize('NFD', (text or '').lower())
+    return ''.join(c for c in text if unicodedata.category(c) != 'Mn')
+
+
+def cmd_ingest(args):
+    if not re.fullmatch(r'\d{9}', args.group):
+        raise ValueError('the DGS number is nine digits, leading zeros included: ' + args.group)
+    with open(args.results, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        data = json.load(fh)
+    results = data.get('results') if isinstance(data, dict) else None
+    if not isinstance(results, list):
+        raise ValueError('not a sweep result: want a JSON object with a results list')
+    new = []
+    for r in results:
+        if not isinstance(r, dict) or not r.get('id') or not r.get('query'):
+            raise ValueError('a result without id or query: ' + str(r)[:60])
+        if args.lugar and plain(args.lugar) not in plain(r.get('recordPlace')):
+            continue
+        fragment = ' '.join((r.get('fragment') or '').split())
+        found = YEAR.search(fragment)
+        note = ' | '.join(x for x in (r.get('recordType') or '', ('year in text ' + found.group(1)) if found else '',
+                                       fragment[:160]) if x)
+        new.append({'group': args.group, 'image': str(r['id']), 'name': r['query'], 'phrase': 'sweep', 'note': note})
+    fresh, skipped = log_add(args.csv, new)
+    print(f'added {len(fresh)}, already logged {len(skipped)}')
+    if not fresh:
+        return 1
+    return 0
 
 
 def cmd_url(args):
@@ -299,6 +406,20 @@ def main(argv=None):
     g.add_argument('--note', default='', help='a short note')
     g.add_argument('--from', dest='src', help='a tab-separated file of image, name, phrase, note lines instead of one hit')
     g.set_defaults(fn=cmd_log)
+    w = sub.add_parser('sweep-js', help='print a script to paste in a signed-in FamilySearch tab: a slow, resumable full-text sweep')
+    w.add_argument('--group', required=True, help='the DGS number of the film, nine digits')
+    w.add_argument('--name', required=True, help='the surname (or words) to search; its spelling variants are searched too')
+    w.add_argument('--table', help='a JSON file of name: [spellings] added to the variants')
+    w.add_argument('--pages', type=int, default=4, help='pages of 100 results per query (default 4)')
+    w.add_argument('--page-pause', type=float, default=3, help='seconds between pages (default 3, at least 2)')
+    w.add_argument('--query-pause', type=float, default=20, help='seconds between queries (default 20, at least 10)')
+    w.set_defaults(fn=cmd_sweep_js)
+    i = sub.add_parser('ingest', help='add the hits of a saved sweep result to a hits CSV, skipping repeats')
+    i.add_argument('results')
+    i.add_argument('csv')
+    i.add_argument('--group', required=True, help='the DGS number of the film, nine digits')
+    i.add_argument('--lugar', help='keep only results whose record place contains this text (accents and case ignored)')
+    i.set_defaults(fn=cmd_ingest)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)

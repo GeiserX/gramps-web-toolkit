@@ -48,6 +48,22 @@ gwt-fulltext log hits.csv --group 000000042 --from seen.tsv
 
 The file has the columns `group,image,name,phrase,note` and is created with its header on the first hit. A hit is the same when the film, the image and the name match (the name ignoring case); it is reported as `already logged` and not added again. `--from` reads lines of `image<TAB>name<TAB>phrase<TAB>note` (phrase and note optional) for hits you noted by hand. Exit 0 when something was added, 1 when everything was already there, 2 for a bad film, image, line or a CSV that is not a hits file (it is left untouched). Nothing here calls the network: the hits are the ones you copied yourself from the results page. The CSV holds your research, so keep it outside the repository.
 
+## `gwt-fulltext sweep-js` and `ingest`
+
+A sweep asks the full-text search for a name and its spellings, page after page. The program itself never touches the network. `sweep-js` prints a script that you paste in the console of a familysearch.org tab you are already signed in on (it uses that session, reads only, and sends nothing but search requests):
+
+```
+gwt-fulltext sweep-js --group 000000042 --name Dobar --table variantes.json --pages 4
+```
+
+The script asks for 100 results at a time, waits 3 seconds between pages and 20 seconds between queries (`--page-pause` and `--query-pause`; below 2 and 10 seconds they are refused), and runs one request at a time. It saves its place in the tab's `sessionStorage`, so after a reload you paste it again and it carries on where it stopped. It stops, and says why in `stopped`, on an HTTP 429 or any other error, and on an empty answer after earlier hits (the search may be throttling; run it again to accept the empty answer). When it finishes, `window.gwtSweep` holds `{results: [...], done: true}` and the same object is in `sessionStorage`; save it as a JSON file. The place is not sent as a search parameter (the place parameters make the search answer nothing): filter it afterwards.
+
+```
+gwt-fulltext ingest sweep.json hits.csv --group 000000042 --lugar "Villarreal"
+```
+
+`ingest` adds one row per result to the hits CSV of `gwt-fulltext log`, skipping what is already there. The `image` column then holds the short ark of the page (the result names a page, not an act), `name` the spelling that was searched, and `note` the type, a year read from the text around the name (`year in text 1861`, to check on the image) and a piece of the text. The volume's `recordDate` range is never used as a date. `--lugar` keeps the results whose record place contains the text, ignoring case and accents. Exit 1 when nothing was added. Everything else in step 5 applies: a hit is a lead, and the act is read on the image.
+
 ## `gwt-fulltext scan`
 
 Save the text of an image's TRANSCRIPT to a file, then:

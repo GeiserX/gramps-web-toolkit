@@ -1,6 +1,9 @@
 """gwt-fulltext: query addresses and the transcript check. Every name, number and text is invented."""
 import io
+import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -185,6 +188,187 @@ class LogTest(unittest.TestCase):
 
 def log_notes(path):
     return [r['note'] for r in F.log_rows(path)]
+
+
+NODE = shutil.which('node')
+
+
+def node_run(script_js, plan):
+    """Run the sweep script in node with a fake fetch that answers from plan: a list of (status, entry count)."""
+    harness = """
+const plan = %s; const calls = []; const delays = [];
+global.setTimeout = (fn, ms) => { delays.push(ms); fn(); };
+const store = {}; global.sessionStorage = {getItem: k => store[k] || null, setItem: (k, v) => { store[k] = v; }};
+global.window = {};
+global.fetch = async (url) => { calls.push(url); const [status, n] = plan.shift() || [200, 0];
+  const entries = Array.from({length: n}, (_, i) => ({id: 'ID' + calls.length + '-' + i, content: {recordDate: '1800-1900',
+    recordType: 'Baptism', recordPlace: 'Villarreal Inventada', textDocument: 'xx Dobar hijo de Ana, 1861 yy'}}));
+  return {status, ok: status === 200, json: async () => ({entries})}; };
+async function go(code) { return await eval(code); }
+(async () => {
+  const out = [];
+  out.push(await go(%s));
+  const again = plan.length ? await go(%s) : null;
+  console.log(JSON.stringify({first: out[0], again, calls, delays}));
+})();
+""" % (json.dumps(plan), json.dumps(script_js), json.dumps(script_js))
+    done = subprocess.run([NODE, '-e', harness], capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
+
+
+class SweepJsTest(unittest.TestCase):
+    def js(self, queries=('dobar', 'dovar'), pages=3):
+        return F.sweep_js(GROUP, list(queries), pages, 3, 20)
+
+    def test_script_names_the_film_the_queries_and_the_pauses(self):
+        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar')
+        self.assertIn('"group": "' + GROUP + '"', out)
+        self.assertIn('"dobar"', out)
+        self.assertIn('"dovar"', out)
+        self.assertIn('"pagePause": 3', out)
+        self.assertIn('"queryPause": 20', out)
+
+    def test_table_spellings_become_queries(self):
+        path = table_file('{"Dobar": ["Dovart"]}')
+        self.addCleanup(os.unlink, path)
+        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar', '--table', path)
+        self.assertIn('"dovart"', out)
+
+    def test_script_never_uses_the_place_parameters_that_break_the_search(self):
+        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar')
+        for bad in ('q.birthLikePlace', 'q.recordCountry', 'q.anyPlace'):
+            self.assertNotIn(bad, out)
+
+    def test_script_stops_on_429_and_is_read_only(self):
+        _, out, _ = run('sweep-js', '--group', GROUP, '--name', 'Dobar')
+        self.assertIn('429', out)
+        self.assertNotIn("method: 'POST'", out)
+        self.assertNotIn('DELETE', out)
+
+    def test_bad_group_exits_2(self):
+        code, _, err = run('sweep-js', '--group', '7', '--name', 'Dobar')
+        self.assertEqual(code, 2)
+        self.assertIn('nine digits', err)
+
+    def test_pages_out_of_range_exits_2(self):
+        for pages in ('0', '11'):
+            code, _, err = run('sweep-js', '--group', GROUP, '--name', 'Dobar', '--pages', pages)
+            self.assertEqual(code, 2, pages)
+            self.assertIn('--pages', err)
+
+    def test_quick_pauses_are_refused(self):
+        self.assertEqual(run('sweep-js', '--group', GROUP, '--name', 'D', '--page-pause', '1')[0], 2)
+        self.assertEqual(run('sweep-js', '--group', GROUP, '--name', 'D', '--query-pause', '9')[0], 2)
+        self.assertEqual(run('sweep-js', '--group', GROUP, '--name', 'D', '--page-pause', '2', '--query-pause', '10')[0], 0)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_pages_until_a_short_page_then_goes_to_the_next_query(self):
+        got = node_run(self.js(), [[200, 100], [200, 5], [200, 2]])
+        self.assertTrue(got['first']['done'])
+        self.assertEqual(len(got['first']['results']), 107)
+        offsets = [c.split('offset=')[1].split('&')[0] for c in got['calls']]
+        self.assertEqual(offsets, ['0', '100', '0'])
+        self.assertIn('q.groupName=' + GROUP, got['calls'][0])
+        self.assertIn('q.fullName=dovar', got['calls'][2])
+        self.assertEqual(got['delays'], [3000, 20000])
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_stops_on_429_and_a_second_run_resumes_there(self):
+        got = node_run(self.js(), [[200, 100], [429, 0], [200, 7], [200, 1]])
+        self.assertIn('wait before running again', got['first']['stopped'])
+        self.assertEqual(len(got['first']['results']), 100)
+        self.assertTrue(got['again']['done'])
+        self.assertEqual(len(got['again']['results']), 108)
+        offsets = [c.split('offset=')[1].split('&')[0] for c in got['calls']]
+        self.assertEqual(offsets[:3], ['0', '100', '100'])
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_an_empty_answer_after_hits_stops_once(self):
+        got = node_run(self.js(), [[200, 3], [200, 0], [200, 0]])
+        self.assertIn('throttling', got['first']['stopped'])
+        self.assertTrue(got['again']['done'])
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_an_empty_first_query_is_just_empty(self):
+        got = node_run(self.js(), [[200, 0], [200, 2]])
+        self.assertTrue(got['first']['done'])
+        self.assertEqual(len(got['first']['results']), 2)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_a_server_error_stops(self):
+        got = node_run(self.js(), [[500, 0]])
+        self.assertEqual(got['first']['stopped'], 'http 500')
+
+
+class IngestTest(unittest.TestCase):
+    RESULTS = {'results': [
+        {'query': 'dobar', 'id': '3:1:AAAA-1', 'recordDate': '1830-1848', 'recordType': 'Baptism',
+         'recordPlace': 'Villarreal Inventada, Provincia Inventada', 'fragment': 'Ana hija de Dobar, 12 de mayo de 1861'},
+        {'query': 'dovar', 'id': '3:1:BBBB-2', 'recordDate': '1830-1848', 'recordType': 'Baptism',
+         'recordPlace': 'Otro Lugar', 'fragment': 'sin fecha'},
+        {'query': 'dobar', 'id': '3:1:CCCC-3', 'recordType': 'Burial', 'recordPlace': 'Villarreal Inventada'},
+    ]}
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.res = os.path.join(self.dir, 'res.json')
+        self.csv = os.path.join(self.dir, 'hits.csv')
+        with open(self.res, 'w', encoding='utf-8') as fh:
+            json.dump(self.RESULTS, fh)
+
+    def rows(self):
+        return F.log_rows(self.csv)
+
+    def test_every_result_becomes_a_row_keyed_by_its_ark(self):
+        code, out, _ = run('ingest', self.res, self.csv, '--group', GROUP)
+        self.assertEqual(code, 0)
+        self.assertIn('added 3, already logged 0', out)
+        self.assertEqual([r['image'] for r in self.rows()], ['3:1:AAAA-1', '3:1:BBBB-2', '3:1:CCCC-3'])
+        self.assertEqual(self.rows()[0]['name'], 'dobar')
+
+    def test_the_year_comes_from_the_text_never_from_the_volume_range(self):
+        run('ingest', self.res, self.csv, '--group', GROUP)
+        note = self.rows()[0]['note']
+        self.assertIn('year in text 1861', note)
+        self.assertNotIn('1830', note)
+        self.assertNotIn('year in text', self.rows()[1]['note'])
+
+    def test_place_filter_ignores_case_and_accents(self):
+        run('ingest', self.res, self.csv, '--group', GROUP, '--lugar', 'VILLARRÉAL')
+        self.assertEqual(len(self.rows()), 2)
+
+    def test_second_run_adds_nothing_and_exits_1(self):
+        run('ingest', self.res, self.csv, '--group', GROUP)
+        code, out, _ = run('ingest', self.res, self.csv, '--group', GROUP)
+        self.assertEqual(code, 1)
+        self.assertIn('added 0, already logged 3', out)
+
+    def test_not_a_sweep_result_exits_2(self):
+        with open(self.res, 'w', encoding='utf-8') as fh:
+            fh.write('[1]')
+        code, _, err = run('ingest', self.res, self.csv, '--group', GROUP)
+        self.assertEqual(code, 2)
+        self.assertIn('sweep result', err)
+
+    def test_a_result_without_an_id_exits_2_and_writes_nothing(self):
+        with open(self.res, 'w', encoding='utf-8') as fh:
+            json.dump({'results': [{'query': 'x'}]}, fh)
+        code, _, _ = run('ingest', self.res, self.csv, '--group', GROUP)
+        self.assertEqual(code, 2)
+        self.assertFalse(os.path.exists(self.csv))
+
+    def test_bad_group_exits_2(self):
+        self.assertEqual(run('ingest', self.res, self.csv, '--group', '7')[0], 2)
+
+    def test_an_empty_existing_csv_gets_its_header(self):
+        open(self.csv, 'w').close()
+        run('ingest', self.res, self.csv, '--group', GROUP)
+        with open(self.csv, encoding='utf-8') as fh:
+            self.assertEqual(fh.readline().strip(), 'group,image,name,phrase,note')
+        self.assertEqual(len(self.rows()), 3)
 
 
 class VariantsTest(unittest.TestCase):
