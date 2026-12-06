@@ -58,6 +58,14 @@ class Tablon(unittest.TestCase):
     def test_missing_file_reads_empty(self):
         code, out = run(['leer', self.tmp.name])
         self.assertEqual((code, out), (0, ''))
+    def test_missing_file_warns_on_stderr(self):
+        code, out, err = run_err(['leer', self.tmp.name])
+        self.assertEqual((code, out), (0, ''))
+        self.assertIn('no board yet', err)
+    def test_help_mentions_the_no_shared_disk_loop(self):
+        code, out, _ = run_err([])
+        self.assertEqual(code, 0)
+        self.assertIn('nuevas', out)
     def test_tabs_and_newlines_cleaned(self):
         self.apuntar('a\tb', 'ocupado', nota='uno\ndos')
         _, out = run(['leer', self.tmp.name])

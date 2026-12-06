@@ -46,7 +46,10 @@ def state_by_branch(rows):
     return board
 
 def cmd_leer(args):
-    board = state_by_branch(read_rows(board_path(args)))
+    path = board_path(args)
+    if not os.path.exists(path):
+        print(f'gwt-tablon: {path}: no board yet (apuntar adds rows); nothing is busy', file=sys.stderr)
+    board = state_by_branch(read_rows(path))
     for rama in sorted(board):
         row = board[rama]
         if args.rama and rama != args.rama:
@@ -138,7 +141,10 @@ def cmd_resumen(args):
     return 0
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog='gwt-tablon', description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(prog='gwt-tablon', description=__doc__.splitlines()[0],
+        epilog='No shared disk? Keep your own tablon.tsv: read the board main sends you, apuntar your rows, '
+               'then send back `gwt-tablon nuevas tablon.tsv --base board-you-received.tsv` so main merges. '
+               'No file is an empty board, not an error.')
     parser.add_argument('cmd', nargs='?', help='leer, apuntar, resumen, fusionar o nuevas')
     parser.add_argument('tablon', nargs='*', help='the board TSV (default $GWT_TABLON or ./tablon.tsv); fusionar takes several')
     parser.add_argument('--rama')

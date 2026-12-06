@@ -1,0 +1,1 @@
+gwt-tablon: `leer` on a board that does not exist yet now says so on stderr ("no board yet (apuntar adds rows); nothing is busy") instead of staying silent, and the command help spells out the no-shared-disk loop (read the board main sends, append your rows, send back `nuevas --base`), the confusion that had an agent ask for manual sync.
