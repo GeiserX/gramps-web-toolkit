@@ -1,0 +1,121 @@
+import io, json, os, tempfile, unittest
+from contextlib import redirect_stderr, redirect_stdout
+from gwt_hipotesis import main
+
+def run(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stderr(err), redirect_stdout(out):
+        code = main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+DUMP = {"objects": {
+    "tags": [{"handle": "t1", "name": "Hipotesis"}, {"handle": "t2", "name": "r12"}],
+    "notes": [{"handle": "n1", "text": "HIPÓTESIS. Evidencia: padrón de 1750, hogar 3\nActa que confirmaría: bautismo Villaverde 1704"}],
+    "events": [{"handle": "e1", "type": "Birth", "date": {"dateval": [0, 0, 1704, False]}}],
+    "people": [
+        {"handle": "h1", "gramps_id": "I9001", "tag_list": [{"ref": "t1"}], "note_list": [{"ref": "n1"}],
+         "primary_name": {"first_name": "Tibo", "surname_list": [{"surname": "Arnal"}]},
+         "event_ref_list": [{"ref": "e1"}]},
+        {"handle": "h2", "gramps_id": "I9002", "tag_list": [{"ref": "t1"}], "note_list": [],
+         "primary_name": {"first_name": "Rosa", "surname_list": [{"surname": "Miral"}]}},
+        {"handle": "h3", "gramps_id": "I0001", "tag_list": [{"ref": "t2"}], "note_list": [],
+         "primary_name": {"first_name": "Pere", "surname_list": [{"surname": "Arnal"}]}}
+    ],
+    "families": [{"handle": "f1", "father_handle": "h2", "mother_handle": None}]
+}}
+
+TSV = "first_name\tsurname\tgender\tevidencia\tacta_que_confirma\nTibo\tArnal\tM\tpadrón 1750 hogar 3\tbautismo Villaverde 1704\nRosa\tMiral\tF\tmisma hoja\tmatrimonio 1733\n"
+
+class Hipotesis(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.dump = self._write('dump.json', json.dumps(DUMP))
+        self.tsv = self._write('cand.tsv', TSV)
+    def _write(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(text)
+        return path
+
+    def test_listar_shows_only_tagged_people_with_evidence(self):
+        code, out, _ = run(['listar', '--dump', self.dump])
+        self.assertEqual(code, 0)
+        self.assertIn('I9001\tTibo Arnal (1704)', out)
+        self.assertIn('acta que confirma: bautismo Villaverde 1704', out)
+        self.assertNotIn('Pere Arnal', out)
+
+    def test_listar_flags_no_note_and_parent_link(self):
+        code, out, _ = run(['listar', '--dump', self.dump])
+        self.assertIn('I9002\tRosa Miral [SIN-NOTA ENLAZADA-COMO-PADRE]', out)
+
+    def test_listar_exit_1_when_none(self):
+        path = self._write('empty.json', json.dumps({"objects": {"people": [], "tags": [], "notes": [], "events": [], "families": []}}))
+        code, out, _ = run(['listar', '--dump', path])
+        self.assertEqual((code, out), (1, ''))
+
+    def test_listar_missing_file_is_bad_input(self):
+        code, _, err = run(['listar', '--dump', '/no/such.json'])
+        self.assertEqual(code, 2)
+        self.assertIn('no such file', err)
+
+    def test_cargar_writes_tagged_person_plus_research_note(self):
+        code, out, _ = run(['cargar', self.tsv, '--ruling', 'r99'])
+        self.assertEqual(code, 0)
+        ops = [json.loads(l) for l in out.splitlines()]
+        self.assertEqual([o['op'] for o in ops], ['add_person', 'add_note', 'add_person', 'add_note'])
+        self.assertEqual(ops[0]['tag'], 'Hipotesis')
+        self.assertEqual(ops[0]['first_name'], 'Tibo')
+        self.assertIn('Acta que confirmaría: bautismo Villaverde 1704', ops[1]['text'])
+        self.assertEqual(ops[1]['attach'], [{'person': 'key:hipotesis-1-tibo-arnal'}])
+        self.assertTrue(all(o['ruling'] == 'r99' for o in ops))
+
+    def test_cargar_missing_column_is_bad_input(self):
+        path = self._write('bad.tsv', "first_name\tsurname\nTibo\tArnal\n")
+        code, _, err = run(['cargar', path, '--ruling', 'r99'])
+        self.assertEqual(code, 2)
+        self.assertIn('missing column', err)
+
+    def test_cargar_needs_ruling(self):
+        code, _, err = run(['cargar', self.tsv])
+        self.assertEqual(code, 2)
+        self.assertIn('--ruling', err)
+
+    def test_promover_removes_the_tag_and_records_the_act(self):
+        code, out, err = run(['promover', '--persona', 'I9001', '--acta', 'bautismo Villaverde 1704',
+                              '--motivo', 'padres y fecha cuadran', '--ruling', 'r100'])
+        self.assertEqual(code, 0)
+        ops = [json.loads(l) for l in out.splitlines()]
+        self.assertEqual(ops[0], {'op': 'remove_tag', 'key': 'promocion-I9001-tag', 'ruling': 'r100',
+                                  'target': {'person': 'I9001'}, 'name': 'Hipotesis', 'expect': 'present'})
+        self.assertIn('Confirmada por bautismo Villaverde 1704: padres y fecha cuadran', ops[1]['text'])
+        self.assertIn('agente del servidor', err)
+
+    def test_promover_needs_all_fields(self):
+        code, _, err = run(['promover', '--persona', 'I9001'])
+        self.assertEqual(code, 2)
+        self.assertIn('--acta', err)
+
+    def test_the_real_dump_keys_are_taken(self):
+        import copy
+        dump = copy.deepcopy(DUMP)
+        objs = dump['objects']
+        for singular, plural in (('Person', 'people'), ('Family', 'families'), ('Note', 'notes'),
+                                 ('Tag', 'tags'), ('Event', 'events')):
+            objs[singular] = objs.pop(plural)
+        path = self._write('singular.json', json.dumps(dump))
+        code, out, _ = run(['listar', '--dump', path])
+        self.assertEqual(code, 0)
+        self.assertIn('I9001\tTibo Arnal (1704)', out)
+
+    def test_json_output(self):
+        code, out, _ = run(['listar', '--dump', self.dump, '--json'])
+        data = json.loads(out)
+        self.assertEqual(len(data['hipotesis']), 2)
+        self.assertEqual(data['hipotesis'][0]['acta_que_confirma'], 'bautismo Villaverde 1704')
+
+    def test_unknown_command(self):
+        code, _, _ = run(['borrar'])
+        self.assertEqual(code, 2)
+
+if __name__ == '__main__':
+    unittest.main()

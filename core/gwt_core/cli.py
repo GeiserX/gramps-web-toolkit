@@ -24,6 +24,7 @@ TOOLS = {
     "leads": ("gwt_leads", "list a tree's gaps as queue tasks"),
     "queue": ("gwt_queue", "a durable 'what to search next' queue"),
     "ledger": ("gwt_ledger", "a shared 'already searched' ledger"),
+    "hipotesis": ("gwt_hipotesis", "hypotheses in the tree: list, load and promote them, offline"),
     "tablon": ("gwt_tablon", "the branch board agents read before they start: busy, read, free; merges boards sent as attachments"),
     "rank": ("gwt_rank", "order record-search results by fit to a person"),
     "gate": ("gwt_gate", "one request pace shared by every agent on a machine"),

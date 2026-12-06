@@ -1,0 +1,6 @@
+gwt_hipotesis.py |         if wanted not in [norm(t) for t in mine]: |         if wanted in [norm(t) for t in mine]: | listar shows only people carrying the hypothesis tag
+gwt_hipotesis.py |         if not texts: |         if texts: | a hypothesis without a note is flagged SIN-NOTA
+gwt_hipotesis.py |         if p.get('handle') in parents: |         if p.get('handle') not in parents: | a hypothesis linked as a parent is flagged ENLAZADA-COMO-PADRE
+gwt_hipotesis.py |                 if line.strip().startswith(ACTA_MARK): |                 if not line.strip().startswith(ACTA_MARK): | the settling act comes from the note's Acta que confirmaría line
+gwt_hipotesis.py |             'target': {'person': args.persona}, 'name': args.etiqueta, 'expect': 'present'}, |             'target': {'person': args.persona}, 'name': args.etiqueta}, | promover fails loudly when the tag is already gone (expect present)
+gwt_hipotesis.py |                         ('Event', 'events')): |                         ('Event', 'eventos')): | the real dump's singular Event key is taken
