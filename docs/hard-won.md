@@ -260,6 +260,22 @@ missing=$(git ls-tree -r origin/main -- <paths> | awk '{print $3}' |
 - Search each spelling you would accept as the person, and log each as its own ledger row.
 - Anything you could not settle is `blocked`, not `none` (lesson 3). A captcha, challenge or throttling notice is a `gwt-gate hit`, and an account or IP block is `gwt-gate block` ([gate.md](gate.md)).
 
+### 63. The transcript's margin note invented a surname, and the lane reported a phantom discrepancy
+
+**What happened.** A burial act's body named the dead woman with her two surnames, but the lane, reading the viewer's transcript panel, saw the margin note under a different first surname and reported a "margin versus body" discrepancy. A letter-by-letter zoom of the margin itself showed the margin agreed with the body: the OCR had invented the difference, and the transcript panel's text of the margin note was as machine-made as its text of the body.
+
+**Why.** The transcript panel renders margin notes and body as if both were equally readable text. Margin notes are hasty summaries in a smaller, tighter hand, and their machine reading degrades twice: once for the hand, once for the agent who trusts the panel over the image.
+
+**Rule.** A surname from a transcript is a lead, and a surname from a transcript of a margin note is a weak one. Never report a margin-versus-body discrepancy from the transcript alone: zoom the margin letter by letter against the body's word before claiming it. When margin and body truly disagree on the image, the body wins, and the disagreement is logged with both readings.
+
+### 64. A detached tilde and a descending z made one surname into another
+
+**What happened.** A hurried parish hand wrote "Muñoz" with the tilde detached from the n, which the lane read as "ii" and then as a different surname altogether; the final z, descending below the line, looked like a stray mark. The same hand wrote other names on the page whose letterforms gave the answer: the capital M matched a known word elsewhere on the page, and the "ii" was the tilde's two strokes.
+
+**Why.** The lane read the impossible surname letter by letter but never compared its letterforms against the same writer's known words on the same page.
+
+**Rule.** When a reading produces a surname that does not exist, stop and compare letterforms: find the same letters in words you can read on that page (place names, "bauticé", the priest's signature). Detached diacritics (tilde read as "ii", accent read as a separate letter) and letters that descend below the line (z, g, j) are the usual culprits. Report the reading with the letterform evidence, not just the best guess.
+
 ## Spanish civil registry (DICIREG) and e-notifications
 
 ### 27. One request per applicant, person and certificate type, every 7 days, across all offices
