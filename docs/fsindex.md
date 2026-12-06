@@ -20,3 +20,17 @@ The children found print ordered by date (a year-only date sorts mid-year). Two 
 revisar fechas: 5 meses entre 1732-01-15 y 1732-06-20
 hueco 1732-06-20..1737-11-05 (65 meses): posible hijo no indexado
 ```
+
+## Turn OCR text into the index: `--transcribir`
+
+The free-text transcription FamilySearch shows for an image (one text per image, acts mixed, words split, "mil ochocientos" misread) can become the TSV above, so that `gwt-fsindex` can then search it by the parents.
+
+```bash
+gwt-fsindex --transcribir TEXTO.txt [--ark ARK] [--lugar PLACE] > index.tsv
+```
+
+`TEXTO.txt` holds the OCR text. An act starts at each capital `En la Iglesia`; text before the first one is ignored. A line `--- trozo N ---` (or `--- imagen N ---`) before the acts of an image numbers them, and with `--ark` the `ref` is `ARK?i=N-1`, because the number in the text and the viewer's index differ by one. `--lugar` writes the place you know the register belongs to; the tool does not guess it from the header.
+
+One row per act, with the index columns plus `pat_grandparents`, `mat_grandparents`, `confidence` and `ocr_snippet` (the first 80 characters, to find the act again on the image). For a baptism it reads the child's name after "por nombre", the parents after "hijo/a legítimo/a de X y Y", and the grandparents after "abuelos paternos ... maternos ...". `surname` is the last word of the father and of the mother, a convention to check, not a reading. The date in words ("veinte y seis Enero de mil ochocientos ochenta y cuatro", "diez y ocho de febrero ... mil novecientos ocho") becomes `YYYY-MM-DD`; if the day or the month is unreadable only the year is written, and if the year is unreadable the date stays empty. A marriage (the banns) or a death is typed but never complete.
+
+`confidence` is `completa` only for a baptism with child, father, mother and a full date; everything else is `parcial`. Every row is a lead to check on the image, never a fact. An empty field means the text did not give it; nothing is filled in. Exit 0 with rows written, 1 when no act is found, 2 on an unreadable file or on `--transcribir` given together with `INDEX`, `--padre` or `--madre`. Offline: it reads the text file and writes only to stdout.

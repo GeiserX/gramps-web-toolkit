@@ -21,7 +21,7 @@ worth a search ("hueco: posible hijo no indexado"), and two less than nine month
 ("revisar fechas"). Exit 0 with children found, 1 when the couple has none in the index, 2 on input it cannot
 use. Offline: it reads the file and nothing else, and writes nothing.
 """
-import argparse, csv, datetime, json, os, sys, unicodedata
+import argparse, csv, datetime, json, os, re, sys, unicodedata
 
 COLUMNS = ('given', 'surname', 'father', 'mother', 'date_iso', 'type', 'place', 'ref')
 REQUIRED = ('given', 'father', 'mother', 'date_iso')
@@ -114,15 +114,164 @@ def line(row):
     return (f"{row.get('date_iso')}\t{row.get('given', '')} {row.get('surname', '')}".rstrip() +
             f"\t{row.get('type', '')}\t{row.get('place', '')}\t{row.get('ref', '')}".rstrip())
 
+# ---- --transcribir: free OCR text of an act, one TSV row per act, every row a lead -------------------------------
+TSV_OUT = COLUMNS + ('pat_grandparents', 'mat_grandparents', 'confidence', 'ocr_snippet')
+UNITS = {'un': 1, 'uno': 1, 'primero': 1, 'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5, 'seis': 6, 'siete': 7, 'ocho': 8,
+         'nueve': 9, 'diez': 10, 'once': 11, 'doce': 12, 'trece': 13, 'catorce': 14, 'quince': 15, 'dieciseis': 16,
+         'diecisiete': 17, 'dieciocho': 18, 'diecinueve': 19, 'veinte': 20, 'veintiuno': 21, 'veintiun': 21,
+         'veintidos': 22, 'veintitres': 23, 'veinticuatro': 24, 'veinticinco': 25, 'veintiseis': 26,
+         'veintisiete': 27, 'veintiocho': 28, 'veintinueve': 29, 'treinta': 30}
+TENS = {'veinte': 20, 'treinta': 30, 'cuarenta': 40, 'cincuenta': 50, 'sesenta': 60, 'setenta': 70, 'ochenta': 80, 'noventa': 90}
+HUNDREDS = {'setecientos': 700, 'ochocientos': 800, 'novecientos': 900}
+MONTHS = ('enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre')
+
+def spanish_number(words):
+    """A run of number words ('veinte y seis', 'ochenta y cinco', 'diez y ocho') as an int, or None when any word is unknown."""
+    ws = [w for w in words if w != 'y']
+    if not ws:
+        return None
+    if ws[0] in ('diez',) and len(ws) == 2 and UNITS.get(ws[1], 0) in range(6, 10):
+        return 10 + UNITS[ws[1]]
+    if ws[0] in TENS and ws[0] != 'veinte' and len(ws) <= 2:
+        n = TENS[ws[0]]
+        if len(ws) == 2:
+            u = UNITS.get(ws[1])
+            if u is None or u > 9:
+                return None
+            n += u
+        return n
+    if ws[0] == 'veinte' and len(ws) == 2:
+        u = UNITS.get(ws[1])
+        return 20 + u if u and u < 10 else None
+    if len(ws) == 1:
+        return UNITS.get(ws[0])
+    return None
+
+def parse_date(text):
+    """(iso, complete): the first 'a <day> de <month> de[l año] mil <hundreds> <tens>' in text. A part the OCR broke stays out."""
+    t = norm(text)
+    m = re.search(r'\b(?:a|en)\s+((?:[a-z]+\s+){1,3}?)(?:de\s+)?([a-z]+)\s+(?:de|del)\s+(?:ano\s+)?mil\s+([a-z ]+?)(?:\s*[:;.,]|\s+yo\b|\s+y\s+yo\b|$)', t)
+    if not m:
+        return '', False
+    day = spanish_number(m.group(1).split())
+    month = next((i + 1 for i, name in enumerate(MONTHS) if name == m.group(2)), None)
+    if month is None:  # OCR spelling of a month: accept one close match only
+        import difflib
+        close = difflib.get_close_matches(m.group(2), MONTHS, n=2, cutoff=0.75)
+        month = MONTHS.index(close[0]) + 1 if len(close) == 1 else None
+    words = m.group(3).split()
+    year = None
+    if words and words[0] in HUNDREDS:
+        rest = spanish_number(words[1:]) if len(words) > 1 else 0
+        year = HUNDREDS[words[0]] + rest + 1000 if rest is not None else None
+    if year is None:
+        return '', False
+    if month and day and 1 <= day <= 31:
+        return '%04d-%02d-%02d' % (year, month, day), True
+    return '%04d' % year, False
+
+def _title(name):
+    return re.sub(r'^(?:D\.?|Do\xf1a|Dona|D\.?\xaa|Da)\s+', '', name.strip(' ,;.-'), flags=re.I).strip()
+
+def _split_couple(text):
+    m = re.match(r'(.+?)\s+y\s+(?:(?:D\.?\xaa?|Do\xf1a|Dona|Da)\s+)?(?:de\s+)?(.+)$', text.strip(), flags=re.I)
+    return (_title(m.group(1)), _title(m.group(2))) if m else ('', '')
+
+def parse_act(text, ark='', n=None, place=''):
+    """One act's text as an output row (dict). Only what the text says; an empty field stays empty."""
+    flat = ' '.join(text.split())
+    kind = ''
+    if re.search(r'bauti[cz]|crism', flat, re.I):
+        kind = 'bautismo'
+    elif re.search(r'amonestacion|desposa|contraj|matrimonio', flat, re.I):
+        kind = 'matrimonio'
+    elif re.search(r'sepult|enterr|falleci', flat, re.I):
+        kind = 'defuncion'
+    iso, full = parse_date(flat)
+    row = {c: '' for c in TSV_OUT}
+    row['type'] = kind
+    row['date_iso'] = iso
+    row['place'] = place
+    if ark:
+        row['ref'] = ark + ('?i=%d' % (n - 1) if n else '')
+    m = re.search(r'por nombre\s+([^,;.]+?)(?=\s*[,;.]|\s+y\s+fue|\s+hijo|$)', flat, re.I)
+    if kind == 'bautismo':
+        if m:
+            row['given'] = m.group(1).strip()
+        m = re.search(r'hij[oa]\s+leg[i\xed]tim[oa]\s+de\s+(.+?)(?=\s*[;,:]?\s*(?:abuelos|nieto|natural|vecin|siendo)|\s*[;:]|\s*\.\s|$)', flat, re.I)
+        if m:
+            row['father'], row['mother'] = _split_couple(m.group(1))
+        gm = re.search(r'abuelos\s+paternos\s+(.+?)\s*[;,]?\s*(?:y\s+)?maternos\s+(.+?)(?=\s*[;.:]|\s*,\s*(?:todos|vecin|natural)|$)', flat, re.I)
+        if gm:
+            row['pat_grandparents'] = gm.group(1).strip(' ,;:')
+            row['mat_grandparents'] = gm.group(2).strip(' ,;:')
+        f = row['father'].split()
+        mo = row['mother'].split()
+        if len(f) > 1 and len(mo) > 1:
+            row['surname'] = f[-1] + ' ' + mo[-1]
+        need = (row['given'], row['father'], row['mother'], full)
+    else:
+        need = (False,)
+    row['confidence'] = 'completa' if all(need) else 'parcial'
+    row['ocr_snippet'] = flat[:80]
+    return row
+
+def split_acts(text):
+    """The acts in an OCR text: [(n or None, text)], cut at each 'En la Iglesia' and numbered by '--- trozo N ---' markers."""
+    marker = re.compile(r'^\s*---\s*(?:trozo|imagen|image)\s+(\d+)\s*---\s*$', re.I | re.M)
+    parts, last, cur = [], 0, None
+    chunks = []
+    for m in marker.finditer(text):
+        chunks.append((cur, text[last:m.start()]))
+        cur, last = int(m.group(1)), m.end()
+    chunks.append((cur, text[last:]))
+    for num, chunk in chunks:
+        starts = [m.start() for m in re.finditer(r'(?<![A-Za-z])En\s+la\s+Iglesia\b', chunk)]
+        for i, st in enumerate(starts):
+            parts.append((num, chunk[st:(starts[i + 1] if i + 1 < len(starts) else len(chunk))]))
+        if not starts and re.search(r'bauti[cz]|crism|sepult|enterr|falleci|amonestacion|desposa', chunk, re.I):
+            parts.append((num, chunk.strip()))  # a window cut by gwt-fulltext has no header: one act per window
+    return parts
+
+def transcribe(path, ark='', place='', out=None):
+    out = out or sys.stdout
+    try:
+        with open(path, encoding='utf-8', errors='replace') as fh:  # skipcq: PTC-W6004
+            text = fh.read()
+    except OSError as exc:
+        print(f'gwt-fsindex: {path}: {exc}', file=sys.stderr)
+        return 2
+    acts = split_acts(text)
+    if not acts:
+        print(f'gwt-fsindex: {path}: no act starting "En la Iglesia" found', file=sys.stderr)
+        return 1
+    w = csv.writer(out, delimiter='\t', lineterminator='\n')
+    w.writerow(TSV_OUT)
+    for n, body in acts:
+        row = parse_act(body, ark, n, place)
+        w.writerow([row[c] for c in TSV_OUT])
+    return 0
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='gwt-fsindex', description=__doc__.splitlines()[0])
-    p.add_argument('index', help='the index TSV (given, surname, father, mother, date_iso, type, place, ref)')
-    p.add_argument('--padre', required=True, help='the father, as "given surname"')
-    p.add_argument('--madre', required=True, help='the mother, as "given surname"')
+    p.add_argument('index', nargs='?', help='the index TSV (given, surname, father, mother, date_iso, type, place, ref)')
+    p.add_argument('--padre', help='the father, as "given surname"')
+    p.add_argument('--madre', help='the mother, as "given surname"')
+    p.add_argument('--transcribir', metavar='TEXTO', help='turn the OCR text of acts into an index TSV on stdout (every row a lead)')
+    p.add_argument('--ark', default='', help='with --transcribir: the ark that goes in ref, as ARK?i=N-1 for a "--- trozo N ---" block')
+    p.add_argument('--lugar', default='', help='with --transcribir: the place to write in each row')
     p.add_argument('--hueco-meses', type=int, default=GAP_MONTHS, help='a sibling gap wider than this is a lead (default 36)')
     p.add_argument('--variantes', help='a JSON file of surname: [spellings]; a parent also matches under a listed spelling')
     p.add_argument('--json', action='store_true')
     args = p.parse_args(argv)
+    if args.transcribir:
+        if args.index or args.padre or args.madre:
+            print('gwt-fsindex: --transcribir takes no INDEX, --padre or --madre', file=sys.stderr)
+            return 2
+        return transcribe(args.transcribir, args.ark, args.lugar)
+    if not (args.index and args.padre and args.madre):
+        print('gwt-fsindex: INDEX, --padre and --madre are required (or --transcribir TEXTO)', file=sys.stderr)
+        return 2
     rows = read_index(args.index)
     if rows is None:
         return 2

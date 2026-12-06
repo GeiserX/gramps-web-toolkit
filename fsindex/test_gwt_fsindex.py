@@ -155,5 +155,89 @@ class Variantes(unittest.TestCase):
         self.assertEqual(len(json.loads(out)['hijos']), 3)
 
 
+
+CLEAN_ACT = ('En la Iglesia Parroquial de Nuestra Señora de la Villa Inventada, Provincia de Nada, a trece de Enero de mil '
+             'ochocientos ochenta y cinco: Yo D. N.N., Coadjutor de ella, bauticé solemnemente a una niña que nació el día '
+             'anterior, hija legítima de Juan Pérez Cano y Ana Ruiz Soto; abuelos paternos Pedro y Rosa; maternos Luis y '
+             'Eva, todos de esta; púsele por nombre María, Rosa, y fue su madrina Eva Sanz.')
+
+
+def transcribe_text(text, extra=()):
+    path = os.path.join(tempfile.mkdtemp(), 'ocr.txt')
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write(text)
+    code, out, err = run(['--transcribir', path, *extra])
+    rows = [dict(zip(out.splitlines()[0].split('\t'), r.split('\t'))) for r in out.splitlines()[1:]] if out else []
+    return code, rows, err
+
+
+class Transcribir(unittest.TestCase):
+    def test_a_clean_baptism_gives_one_complete_row(self):
+        code, rows, _ = transcribe_text(CLEAN_ACT, ['--lugar', 'Villa Inventada'])
+        self.assertEqual((code, len(rows)), (0, 1))
+        r = rows[0]
+        self.assertEqual((r['given'], r['father'], r['mother'], r['date_iso'], r['type']),
+                         ('María', 'Juan Pérez Cano', 'Ana Ruiz Soto', '1885-01-13', 'bautismo'))
+        self.assertEqual((r['pat_grandparents'], r['mat_grandparents'], r['place']), ('Pedro y Rosa', 'Luis y Eva', 'Villa Inventada'))
+        self.assertEqual(r['confidence'], 'completa')
+        self.assertLessEqual(len(r['ocr_snippet']), 80)
+
+    def test_the_date_in_words_and_the_ten_and_eight_forms(self):
+        text = 'En la Iglesia Parroquial de X, en veinte y seis Enero de mil ochocientos ochenta y cuatro: bauticé a un niño, hijo legítimo de A B y C D.'
+        self.assertEqual(transcribe_text(text)[1][0]['date_iso'], '1884-01-26')
+        text = 'En la Iglesia parroquial de X a diez y ocho de febrero del año mil novecientos ocho; bauticé a un niño.'
+        self.assertEqual(transcribe_text(text)[1][0]['date_iso'], '1908-02-18')
+
+    def test_a_year_the_ocr_broke_is_left_empty_never_guessed(self):
+        text = 'En la Iglesia parroquial de X a tres de Abril del año mil novecientos vein tinueve ; bauticé a un niño.'
+        r = transcribe_text(text)[1][0]
+        self.assertEqual((r['date_iso'], r['confidence']), ('', 'parcial'))
+
+    def test_an_unknown_month_keeps_only_the_year_and_is_partial(self):
+        text = 'En la Iglesia parroquial de X a tres de Xyzzy de mil ochocientos ochenta; bauticé a un niño.'
+        r = transcribe_text(text)[1][0]
+        self.assertEqual((r['date_iso'], r['confidence']), ('1880', 'parcial'))
+
+    def test_an_erased_mother_makes_the_row_partial_and_gives_no_surname(self):
+        text = CLEAN_ACT.replace('hija legítima de Juan Pérez Cano y Ana Ruiz Soto;', 'hija legítima de Juan Pérez Cano;')
+        r = transcribe_text(text)[1][0]
+        self.assertEqual((r['mother'], r['surname'], r['confidence']), ('', '', 'parcial'))
+
+    def test_two_acts_two_rows_and_the_ref_is_the_ark_with_the_image_minus_one(self):
+        text = '--- trozo 205 ---\n' + CLEAN_ACT + '\n' + CLEAN_ACT.replace('Enero', 'Marzo') + '\n--- trozo 206 ---\n' + CLEAN_ACT
+        code, rows, _ = transcribe_text(text, ['--ark', 'ark:/9999/inventado'])
+        self.assertEqual([r['ref'] for r in rows], ['ark:/9999/inventado?i=204'] * 2 + ['ark:/9999/inventado?i=205'])
+        self.assertEqual(rows[1]['date_iso'], '1885-03-13')
+
+    def test_a_marriage_is_typed_and_never_complete(self):
+        text = 'En la Iglesia parroquial de X a tres de Abril de mil novecientos veinte; habiendo precedido la lectura de las tres canónicas amonestaciones, casé a N y a M.'
+        r = transcribe_text(text)[1][0]
+        self.assertEqual((r['type'], r['date_iso'], r['confidence']), ('matrimonio', '1920-04-03', 'parcial'))
+
+    def test_text_without_an_act_exits_1_and_index_with_transcribir_exits_2(self):
+        self.assertEqual(transcribe_text('nada que ver')[0], 1)
+        path = os.path.join(tempfile.mkdtemp(), 'ocr.txt')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(CLEAN_ACT)
+        self.assertEqual(run(['index.tsv', '--transcribir', path])[0], 2)
+        self.assertEqual(run([])[0], 2)
+
+    def test_the_text_before_the_first_header_and_a_mid_sentence_church_are_not_acts(self):
+        text = 'ruidoEn la Iglesia 12\n' + CLEAN_ACT.replace('de ella, bauticé', 'de ella, en la Iglesia parroquial bauticé')
+        self.assertEqual(len(transcribe_text(text)[1]), 1)
+
+    def test_a_mother_whose_name_starts_with_d_keeps_her_first_letter(self):
+        for tail, want in (('Juan Muñoz y Dolores López', 'Dolores López'), ('Juan Muñoz y de María López', 'María López'),
+                           ('Juan Muñoz y Da Ana López', 'Ana López'), ('Juan Muñoz y Doña Ana López', 'Ana López'),
+                           ('Juan Muñoz y D.ª Ana López', 'Ana López')):
+            text = 'En la Iglesia parroquial de X a tres de Abril de mil ochocientos ochenta; bauticé a un niño, hijo legítimo de %s; púsele por nombre Luis.' % tail
+            self.assertEqual(transcribe_text(text)[1][0]['mother'], want, tail)
+
+    def test_a_window_without_the_header_is_one_act(self):
+        text = '--- trozo 7 ---\nbauticé a una niña, hija de Juan Pérez y Ana Ruiz; púsele por nombre Rosa.'
+        code, rows, _ = transcribe_text(text, ['--ark', 'ark:/9999/inventado'])
+        self.assertEqual((code, len(rows), rows[0]['ref']), (0, 1, 'ark:/9999/inventado?i=6'))
+
+
 if __name__ == '__main__':
     unittest.main()

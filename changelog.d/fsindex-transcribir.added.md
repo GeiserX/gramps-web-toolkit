@@ -1,0 +1,1 @@
+`gwt-fsindex --transcribir TEXTO.txt` pasa el texto OCR de FamilySearch (un acta por 'En la Iglesia') a un TSV de índice, con confianza completa/parcial, abuelos, ref ARK?i=N-1 y fecha en letra; nada se inventa.

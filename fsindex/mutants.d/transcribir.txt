@@ -1,0 +1,8 @@
+gwt_fsindex.py | '?i=%d' % (n - 1) | '?i=%d' % (n) | the ref is the image number minus one
+gwt_fsindex.py | need = (row['given'], row['father'], row['mother'], full) | need = (True,) | a baptism missing a field is partial
+gwt_fsindex.py | return 10 + UNITS[ws[1]] | return 11 + UNITS[ws[1]] | diez y ocho is 18
+gwt_fsindex.py | return '%04d' % year, False | return '', False | a broken day or month still keeps a readable year
+gwt_fsindex.py | r'amonestacion|desposa|contraj|matrimonio' | r'zzz|desposa|contraj|matrimonio' | the banns mark a marriage
+gwt_fsindex.py | (?<![A-Za-z])En\s+la\s+Iglesia\b | En\s+la\s+Iglesia\b | an act starts at a capital En not inside a word
+gwt_fsindex.py | Da)\s+)? | Da)\s*)? | a title needs a space so Dolores keeps her D
+gwt_fsindex.py | if not starts and re.search | if False and re.search | a window without the header is still one act
