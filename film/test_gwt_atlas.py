@@ -62,5 +62,65 @@ class Atlas(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('imagen_desde', err)
 
+REGISTROS = """parroquia\ttipo\tanios_desde\tanios_hasta\tcote\tark\tvistas
+Saint-Étienne-Test\tBMS\t1650\t1700\tXX/1/01\tarkaaaaaaaaa\t300
+Saint-Étienne-Test\tBMS\t1701\t1750\tXX/1/02\tarkbbbbbbbbb\t250
+Saint-Étienne-Test\tétat civil\t1793\t1802\tXX/2/01\tarkccccccccc\t120
+Notre-Dame-Test\tBMS\t1650\t1750\tXX/3/01\tarkddddddddd\t90
+"""
+
+
+class Parroquia(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, 'registros.tsv')
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write(REGISTROS)
+
+    def test_lists_the_registers_of_one_parish_in_year_order(self):
+        code, out, _ = run([self.path, '--parroquia', 'saint etienne test'])  # accents and hyphens ignored
+        self.assertEqual(code, 0)
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertLess(out.index('XX/1/01'), out.index('XX/1/02'))
+        self.assertNotIn('XX/3/01', out)
+        self.assertEqual(lines[0], 'BMS\t1650-1700\tXX/1/01\tarkaaaaaaaaa\t300')
+
+    def test_tipo_narrows_it(self):
+        code, out, _ = run([self.path, '--parroquia', 'Saint-Étienne-Test', '--tipo', 'etat civil'])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count('\n'), 1)
+        self.assertIn('XX/2/01', out)
+
+    def test_anio_keeps_the_registers_that_hold_the_year_edges_included(self):
+        for year, cotes in ((1700, ['XX/1/01']), (1701, ['XX/1/02']), (1750, ['XX/1/02']), (1751, [])):
+            code, out, _ = run([self.path, '--parroquia', 'Saint-Étienne-Test', '--anio', str(year)])
+            self.assertEqual([c for c in ('XX/1/01', 'XX/1/02') if c in out], cotes, year)
+            self.assertEqual(code, 0 if cotes else 1)
+
+    def test_unknown_parish_exits_1(self):
+        self.assertEqual(run([self.path, '--parroquia', 'Nowhere'])[:2], (1, ''))
+
+    def test_a_missing_column_exits_2_and_names_it(self):
+        bad = os.path.join(self.dir, 'bad.tsv')
+        with open(bad, 'w', encoding='utf-8') as fh:
+            fh.write('parroquia\ttipo\na\tb\n')
+        code, _, err = run([bad, '--parroquia', 'a'])
+        self.assertEqual(code, 2)
+        self.assertIn('cote', err)
+
+    def test_json(self):
+        code, out, _ = run([self.path, '--parroquia', 'Notre-Dame-Test', '--json'])
+        self.assertEqual(json.loads(out)[0]['cote'], 'XX/3/01')
+
+    def test_film_and_parroquia_are_exclusive_and_one_is_needed(self):
+        with self.assertRaises(SystemExit):
+            run([self.path])
+        with self.assertRaises(SystemExit):
+            run([self.path, '--film', 'x', '--parroquia', 'y'])
+        with self.assertRaises(SystemExit):
+            run([self.path, '--film', 'x', '--tipo', 'BMS'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -102,3 +102,11 @@ gwt-atlas ATLAS.tsv --film 4E131/1 [--anio 1703] [--json]
 
 With only `--film` it prints every stretch of that film, in image order. With `--anio` it prints the stretch whose year range holds it, edges included. A note saying "por confirmar" prints with the row: an unverified bound is a clue, not a wall. Exit 0 when at least one row prints, 1 when nothing matches, 2 on input it cannot use. Offline: it reads the atlas and nothing else, and writes nothing.
 
+### Registers of a parish
+
+```bash
+gwt-atlas REGISTROS.tsv --parroquia "Saint-Test" [--tipo BMS] [--anio 1703] [--json]
+```
+
+A second list answers "what registers does this parish have, and where": a TSV with a header and the columns `parroquia`, `tipo` (BMS, état civil, table décennale), `anios_desde`, `anios_hasta`, `cote`, `ark`, `vistas` (number of views). It prints one line per register, oldest first: `tipo`, years, `cote`, `ark`, `vistas`. The parish and type match ignoring case, accents and hyphens (`Saint-Étienne` and `saint etienne` are the same). `--anio` keeps the registers whose years hold it, edges included. `--parroquia` and `--film` are exclusive, and `--tipo` goes with `--parroquia`. Exit codes as above. The file lists images by view count only: the image range of each register comes from its manifest, not from this list. Keep the real list outside the repository: references, arks and parish lists of a person's research do not belong in it.
+
