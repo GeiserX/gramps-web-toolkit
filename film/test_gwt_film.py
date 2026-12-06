@@ -137,3 +137,37 @@ def test_images_below_one_are_never_suggested():
     m = anchors((3, 5, 'r'))  # offset -2: folio 2 would sit at image 0
     found = gf.candidates(m, 2, 'r')
     assert found and all(img >= 1 for img, _ in found)
+
+
+def test_one_per_folio_jumps_straight_to_the_image():
+    m = anchors((1106, 1, 'r'), (1205, 100, 'r'))  # offset +1105 at both ends
+    assert gf.one_per_folio(m, 57)[0] == 1162
+
+
+def test_one_per_folio_refuses_when_anchors_disagree_on_the_offset():
+    m = anchors((1106, 1, 'r'), (1210, 100, 'r'))
+    image, why = gf.one_per_folio(m, 57)
+    assert image is None and 'disagree' in why
+
+
+def test_one_per_folio_refuses_without_anchors():
+    assert gf.one_per_folio([], 5)[0] is None
+
+
+def test_one_per_folio_refuses_an_image_before_the_first():
+    assert gf.one_per_folio(anchors((3, 10, 'r')), 2)[0] is None  # offset -7: f.2 -> image -5
+
+
+def test_locate_one_per_folio_prints_one_image_with_its_ref(tmp_path, capsys):
+    log, amap = tmp_path / 'films.tsv', tmp_path / 'map.tsv'
+    amap.write_text('image\tref\n1162\tARK-X\n')
+    for image, folio in (('1106', '1'), ('1205', '100')):
+        gf.main(['--log', str(log), 'add', '--film', 'B', '--image', image, '--folio', folio, '--side', 'r'])
+    capsys.readouterr()
+    code = gf.main(['--log', str(log), 'locate', '--film', 'B', '--folio', '57', '--one-per-folio', '--map', str(amap)])
+    out = capsys.readouterr().out
+    assert code == 0 and out.splitlines()[-1] == 'open image 1162\tARK-X'
+
+
+def test_locate_without_side_and_without_the_flag_is_refused(tmp_path):
+    assert gf.main(['--log', str(tmp_path / 'f.tsv'), 'locate', '--film', 'B', '--folio', '5']) == 2

@@ -10,6 +10,7 @@ fetches an image. A person or a browser opens the image, reads the printed folio
 
   gwt-film add    --film F --image N --folio 160 --side v [--note "..."]   anchor: image N shows f.160 v
   gwt-film locate --film F --folio 160 --side v [--map arkmap.tsv]         images to open, best first
+  gwt-film locate --film F --folio 160 --one-per-folio [--map arkmap.tsv]  one image, when every anchor agrees
   gwt-film show   --film F                                                 anchors, offsets and drift
   gwt-film arks   --film F --map arkmap.tsv --image N [N...]               the reference of each image
 
@@ -160,6 +161,24 @@ def candidates(marks, number, side):
     return [(image, why) for image in out[:2 * radius + 1]]
 
 
+def one_per_folio(marks, number):
+    """The single image for a folio in a book the caller says shows one folio per image: image = folio +
+    offset. It answers only when every anchor gives the same offset image-minus-folio, because one anchor
+    that disagrees proves the book drifts or carries spreads, and a single image would then be a guess.
+    Returns (image, why), or (None, reason). The side is not used: one image, one folio."""
+    if not marks:
+        return None, 'no anchors yet'
+    offsets = sorted({image - n for n, _, image in marks})
+    if len(offsets) != 1:
+        shown = ', '.join(f'{o:+d}' for o in offsets)
+        return None, f'the anchors disagree on the offset ({shown}): the book drifts or has spreads, so use plain locate'
+    image = number + offsets[0]
+    if image < 1:
+        return None, f'offset {offsets[0]:+d} puts f.{number} before image 1'
+    return image, (f'every one of {len(marks)} anchors gives offset {offsets[0]:+d}; '
+                   f'one image per folio puts f.{number} at image {image}')
+
+
 def read_map(path):
     """An arkmap TSV: header, then image and reference per row. Duplicate images keep the latest row."""
     refs = {}
@@ -195,7 +214,13 @@ def cmd_add(args):
 
 
 def cmd_locate(args):
-    number, side = parse_folio(args.folio), parse_side(args.side)
+    number = parse_folio(args.folio)
+    if args.one_per_folio:
+        return locate_one_per_folio(args, number)
+    if args.side is None:
+        print('locate needs --side (or --one-per-folio)', file=sys.stderr)
+        return 2
+    side = parse_side(args.side)
     marks = anchors(read_log(log_path(args)), args.film)
     if not marks:
         print(f'{args.film}: no anchors yet; open any image, read its printed folio, and add it', file=sys.stderr)
@@ -209,6 +234,19 @@ def cmd_locate(args):
     for image, _ in found:
         ref = f'\t{refs[image]}' if image in refs else ''
         print(f'open image {image}{ref}')
+    return 0
+
+
+def locate_one_per_folio(args, number):
+    marks = anchors(read_log(log_path(args)), args.film)
+    image, why = one_per_folio(marks, number)
+    if image is None:
+        print(f'{args.film}: {why}', file=sys.stderr)
+        return 1
+    refs = read_map(args.map) if args.map else {}
+    ref = f'\t{refs[image]}' if image in refs else ''
+    print(f'f.{number}: {why}')
+    print(f'open image {image}{ref}')
     return 0
 
 
@@ -256,7 +294,9 @@ def main(argv=None):
     l = sub.add_parser('locate', help='images to open for a folio, best first')
     l.add_argument('--film', required=True)
     l.add_argument('--folio', required=True)
-    l.add_argument('--side', required=True)
+    l.add_argument('--side', help='r or v (not used with --one-per-folio)')
+    l.add_argument('--one-per-folio', action='store_true',
+                   help='the book shows one folio per image: answer one image, only if every anchor agrees')
     l.add_argument('--map', help='arkmap TSV: image and per-image reference')
     l.set_defaults(fn=cmd_locate)
     s = sub.add_parser('show', help='anchors, offsets and drift')

@@ -15,6 +15,7 @@ viewer, read the printed folio, and add it as an anchor.
 ```bash
 gwt-film add    --film B --image 57 --folio 59 --side r --note "printed folio top right"
 gwt-film locate --film B --folio 160 --side v --map bautismos-arkmap.tsv
+gwt-film locate --film B --folio 160 --one-per-folio
 gwt-film show   --film B
 gwt-film arks   --film B --map bautismos-arkmap.tsv --image 158 159 160
 ```
@@ -26,6 +27,10 @@ gwt-film arks   --film B --map bautismos-arkmap.tsv --image 158 159 160
   image-minus-folio; the drift between the anchors widens the window. An image already anchored to another
   folio is never suggested — its folio is known, and known is not the target. With `--map`, each image gets
   its reference from the arkmap on the same line.
+- `locate --one-per-folio` is for a book where each image shows one folio (say image = 1105 + folio). It
+  prints one image, not a window, and only when every anchor gives the same offset image-minus-folio. One
+  anchor that disagrees means the book drifts or has spreads: it exits 1 and says to use plain `locate`.
+  `--side` is not needed with it. Add two anchors far apart first, so a drift cannot hide.
 - `show` lists the anchors in folio order with their offsets and flags where the offset moves: that is where
   the film drifts.
 - `arks` prints the map reference of each image and exits 1 if any image is missing from the map.
