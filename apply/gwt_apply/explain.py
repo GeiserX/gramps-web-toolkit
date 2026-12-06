@@ -236,6 +236,7 @@ DESCRIBERS = {
     "dedupe_list": lambda op, c: f"{'Quita duplicados de' if c.lang == 'es' else 'Deduplicates'} {op.get('list')} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['target'])}",
     "repair_child_backlink": lambda op, c: f"{'Repara' if c.lang == 'es' else 'Repairs'} {c.w['child_ref']} {c.ref(op['child'])} {c.w['of_family']} {c.ref(op['family'])}",
     "fix_ref": lambda op, c: f"{'Quita la referencia colgante' if c.lang == 'es' else 'Drops the dangling reference'} {op['handle']} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
+    "set_vital_pointer": lambda op, c: f"{'Apunta' if c.lang == 'es' else 'Points'} {op['vital']} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['person'])} {'a' if c.lang == 'es' else 'at'} {c.tgt(op['event'])}",
     "detach": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Detaches'} {c.tgt(op['object'])} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
     "unlink_child": lambda op, c: f"{'Quita a' if c.lang == 'es' else 'Unlinks'} {c.ref(op['child'])} {c.w['of_family']} {c.ref(op['family'])}{_reason(op, c)}",
     "unlink_repository": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Unlinks'} {c.w['source']} {c.ref(op['source'])} {'de' if c.lang == 'es' else 'from'} {c.w['repository']} {c.ref(op['repository'])}",

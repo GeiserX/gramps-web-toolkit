@@ -47,6 +47,7 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "detach": ({"target", "object"}, {"expect"}),
     "fix_ref": ({"target", "list", "handle"}, {"expect"}),
     "link_event": ({"person", "event", "role"}, set()),
+    "set_vital_pointer": ({"person", "vital", "event"}, set()),
     "add_event": ({"type"}, {"person", "family", "role", "date", "place", "description", "gramps_id"}),
     "add_family": (set(), {"father", "mother", "children", "type", "gramps_id", "allow_new_couple", "new_couple_reason",
                            "new_couple_of"}),
@@ -659,6 +660,8 @@ def validate(ops: list[dict]) -> list[str]:
                 cls, _ = _parse_target(op.get("target"))
                 _fix_ref_list(op.get("list"))
                 _check_carrier(cls, op["list"], attaching=False)
+            if name == "set_vital_pointer" and op.get("vital") not in ("birth", "death"):
+                raise ValueError("vital is birth or death")
             if name in ("add_tag", "remove_tag"):
                 _tag_target(op.get("target"))
             if name == "move_event" and _event_owner(op.get("from")) == _event_owner(op.get("to")):
@@ -1638,6 +1641,32 @@ class Applier:
                                "not changed")
         before = copy.deepcopy(person)
         person["event_ref_list"] = [*refs, {"_class": "EventRef", "ref": event["handle"], "role": op["role"]}]
+        self.save(before, person)
+
+    def set_vital_pointer(self, op):
+        """Point a person's birth_ref_index or death_ref_index at an event the person already lists as Primary,
+        for the person whose pointer reads -1 although the event is there. No event is added, moved or edited."""
+        person = self.obj("Person", op["person"])
+        event = self.obj("Event", op["event"])
+        person.setdefault("_class", "Person")
+        etype, key = ("Birth", "birth_ref_index") if op["vital"] == "birth" else ("Death", "death_ref_index")
+        refs = person.get("event_ref_list") or []
+        where = [n for n, r in enumerate(refs) if r.get("ref") == event["handle"]]
+        who = f"Person {self.label(person)}"
+        if str(event.get("type")) != etype:
+            raise Conflict(f"{event.get('gramps_id')} is a {event.get('type')} event, not a {etype}")
+        if not where:
+            raise Conflict(f"{who} does not list {event.get('gramps_id')}: add it first, this op adds nothing")
+        if len(where) > 1:
+            raise Conflict(f"{who} lists {event.get('gramps_id')} {len(where)} times; dedupe it first")
+        if refs[where[0]].get("role") != "Primary":
+            raise Conflict(f"{who} is not the Primary of {event.get('gramps_id')}: a pointer goes only to a Primary event")
+        if person.get(key) == where[0]:
+            self.skip_noop(f"skip: {who} already points its {key} at {event.get('gramps_id')}")
+            return
+        before = copy.deepcopy(person)
+        person[key] = where[0]
+        self.actions.append(f"{key} of {who}: {before.get(key, -1)} -> {where[0]} ({event.get('gramps_id')})")
         self.save(before, person)
 
     def add_family(self, op):
