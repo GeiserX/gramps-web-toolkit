@@ -1,0 +1,5 @@
+gwt_trios.py |         if not any(norm(fila["persona"]) == norm(o["persona"]) for o in out): |         if True: | the act body and the index line of the same child give one row, not two
+gwt_trios.py |     while partes and norm(partes[0]) in ETIQUETAS_INDICE: |     while False: | an index label glued to a name is dropped
+gwt_trios.py |     if ma and mm: |     if False: | year and month together give YYYY-MM
+gwt_trios.py |     return 0 if n else 1 |     return 0 | exit 1 when no window yields a trio
+gwt_trios.py |         if not isinstance(datos, list) or not all( |         if False and not all( | a JSON that is not a list of objects with a win exits 2
