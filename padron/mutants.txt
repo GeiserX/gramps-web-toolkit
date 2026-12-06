@@ -1,0 +1,6 @@
+gwt_padron.py |     return (born - 1, born + 1) |     return (born, born) | the birth window reaches one year each side of anio - edad
+gwt_padron.py |     return (eldest - 6, eldest - 1) |     return (eldest - 6, eldest) | the marriage window stops the year before the eldest child
+gwt_padron.py |     return (eldest - 6, eldest - 1) |     return (eldest - 5, eldest - 1) | the marriage window starts six years before the eldest child
+gwt_padron.py |         if norm(card.get('type')) not in BIRTH_TYPES: |         if norm(card.get('type')) in BIRTH_TYPES: | only baptism and birth cards cross a birth window
+gwt_padron.py |     return bool(window) and year is not None and window[0] <= year <= window[1] |     return bool(window) and year is not None and window[0] < year < window[1] | the window edges count
+gwt_padron.py |         if first_name(card.get('given')) == first: |         if first_name(card.get('given')) != first: | a candidate matches on the first given name
