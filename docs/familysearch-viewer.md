@@ -124,3 +124,22 @@ Do not turn a temporary failure, signed-out response or ignored filter into a
 negative finding. Challenge and throttling notices end the current automated
 route: stop rather than tuning request speed until the block disappears. This
 applies to archive inventories and other index sites as well as FamilySearch.
+
+## Viewer navigation field notes (agent-reported)
+
+Field notes reported by a lane working in the user's signed-in viewer, kept here
+so the next agent does not rediscover them. Verify each one against the current
+viewer before relying on it; the same access and pacing rules above apply.
+
+- A film URL with `grid=on` shows the grid and hides the single-image viewer.
+  The same ARK without `grid`, with `&i=N` appended (and the catalogue link as
+  `cat=koha:527536` where the lane uses it), opens image N directly.
+- The "Enter Image number" box plus Enter jumps to an image in about 5-10
+  seconds; it beats the filmstrip for long hops. Confirm the image that
+  actually opened, as above.
+- Zoom x2 frames roughly a sixth of a page at once. For a handwritten index,
+  zoom x1 full-screen with partial screenshots reads more per capture; at x1 a
+  handwritten surname is not reliable enough to discard a candidate, only to
+  shortlist it.
+- Death books commonly carry an alphabetical index in their first images (2-4
+  per book): read it before paging the whole book.

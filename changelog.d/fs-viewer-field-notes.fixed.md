@@ -1,0 +1,1 @@
+docs: FamilySearch viewer navigation field notes (single-image URL without grid, the image-number box, zoom choice for handwritten indexes, the alphabetical index at the front of death books), agent-reported and marked verify-before-relying.
