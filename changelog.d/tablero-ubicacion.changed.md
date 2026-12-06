@@ -1,0 +1,1 @@
+docs del tablón: dónde vive el tablero por defecto ($GWT_TABLON o ./tablon.tsv), cómo se reparte sin disco compartido (main guarda el fusionado y los agentes le piden la copia y le mandan filas) y que el paquete necesita Python 3.11 o superior.
