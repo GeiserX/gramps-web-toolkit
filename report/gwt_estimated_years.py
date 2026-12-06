@@ -10,6 +10,9 @@ MARRIAGE_AGE = 25
 CHILDBIRTH_AGE = 25
 PARENT_AGE = 30
 GODPARENT_AGE = 15
+PARENT_MIN_AGE = 14   # a parent is at least this old at a child's birth
+MAX_AGE = 110         # nobody is buried older than this
+POSTHUMOUS_YEARS = 1  # a birth at most this long after the father's death (~300 days, in whole years)
 BAPTISM_TYPES = ('Baptism', 'Christening')
 BURIAL_TYPES = ('Burial', 'Cremation')
 GODPARENT_ROLES = ('padrino', 'madrina', 'godparent')
@@ -177,6 +180,50 @@ def death_candidates(T, person):
     return out
 
 
+def father(T, person):
+    """The father of the person's parent family, or None."""
+    for fh in person.get('parent_family_list') or []:
+        dad = T['people'].get((T['families'].get(fh) or {}).get('father_handle'))
+        if dad:
+            return dad
+    return None
+
+
+def birth_bounds(T, person):
+    """Years a birth estimate must not pass, each named by what sets it: the births of the children (a parent is
+    at least PARENT_MIN_AGE old then), the father's death (a posthumous birth within POSTHUMOUS_YEARS) and the
+    person's own death or burial. A burial also bounds from below: nobody is buried older than MAX_AGE."""
+    caps = {}
+    kids = born_years(T, children(T, person))
+    if kids:
+        caps['a child'] = min(kids) - PARENT_MIN_AGE
+    dad = father(T, person)
+    gone = dated(T, dad, ('Death',) + BURIAL_TYPES) if dad else []
+    if gone:
+        caps["the father's death"] = min(gone) + POSTHUMOUS_YEARS
+    end = dated(T, person, ('Death',) + BURIAL_TYPES)
+    if end:
+        caps['own death or burial'] = min(end)
+    return caps
+
+
+def bounded_births(T, person, candidates):
+    """(kept, dropped): the candidates within birth_bounds and the burial age, and the rest with the reason."""
+    caps = birth_bounds(T, person)
+    burial = dated(T, person, BURIAL_TYPES)
+    low = min(burial) - MAX_AGE if burial else None
+    kept, dropped = {}, {}
+    for rule, year in candidates.items():
+        over = next((name for name, cap in caps.items() if year > cap), None)
+        if over:
+            dropped[rule] = (year, f'after {over}')
+        elif low is not None and year < low:
+            dropped[rule] = (year, f'more than {MAX_AGE} before the burial')
+        else:
+            kept[rule] = year
+    return kept, dropped
+
+
 def first_rule(candidates, order):
     return next(((rule, candidates[rule]) for rule in order if rule in candidates), None)
 
@@ -188,11 +235,16 @@ def person_row(T, person, generation):
         entry = dict(cls=cls)
         if cls == 'none':
             candidates = cands(T, person)
+            dropped = {}
+            if kind == 'birth':
+                candidates, dropped = bounded_births(T, person, candidates)
             chosen = first_rule(candidates, order)
             if chosen:
                 entry.update(cls='estimated', rule=chosen[0], year=chosen[1], candidates=candidates)
             else:
                 entry['cls'] = 'no-date'
+            if dropped:
+                entry['dropped'] = {r: f'{y} ({why})' for r, (y, why) in dropped.items()}
         row[kind] = entry
     return row
 

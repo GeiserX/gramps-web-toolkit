@@ -63,7 +63,8 @@ def sources(T, person, rule):
 
 
 def conflict(T, person, year):
-    """Why a derived year cannot hold: after an own dated event, or fewer than 14 years after a dated parent."""
+    """Why a derived year cannot hold: after an own dated event, fewer than 14 years after a dated parent, after
+    the father's death, too late for a dated child, or more than a lifespan before the burial."""
     own = [y for _, y in E.own_events(T, person) if y]
     if own and year > min(own):
         return 'after-own-event'
@@ -71,6 +72,16 @@ def conflict(T, person, year):
         born = E.dated(T, p, ('Birth',))
         if born and year - min(born) < MIN_PARENT_GAP:
             return 'parent-too-close'
+    dad = E.father(T, person)
+    gone = E.dated(T, dad, ('Death',) + E.BURIAL_TYPES) if dad else []
+    if gone and year > min(gone) + E.POSTHUMOUS_YEARS:
+        return 'after-father-death'
+    kids = E.born_years(T, E.children(T, person))
+    if kids and year > min(kids) - MIN_PARENT_GAP:
+        return 'after-child-birth'
+    burial = E.dated(T, person, E.BURIAL_TYPES)
+    if burial and min(burial) - year > E.MAX_AGE:
+        return 'too-old-at-burial'
     return None
 
 

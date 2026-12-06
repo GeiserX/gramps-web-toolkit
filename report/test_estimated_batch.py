@@ -209,3 +209,25 @@ class Batch(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NewConflicts(unittest.TestCase):
+    def test_a_birth_after_the_fathers_death_is_a_conflict(self):
+        t = tree()
+        t.ev('fd', 'Death', 1797)
+        t.person('gp', ['fd'], families=['fd'])
+        t.family('fd', 'gp', None, ['x'])
+        t.T['people']['x']['parent_family_list'] = ['fd']
+        r = row_of(t)
+        self.assertEqual((r['confidence'], r['conflict']), ('conflict', 'after-father-death'))
+
+    def test_a_birth_too_late_for_a_dated_child_is_a_conflict(self):
+        t = tree(child_year=1699, with_baptism=1720)
+        r = row_of(t)
+        self.assertEqual((r['confidence'], r['conflict']), ('conflict', 'after-child-birth'))
+
+    def test_a_birth_a_lifespan_before_the_burial_is_a_conflict(self):
+        t = tree(with_baptism=1500)
+        t.T['events']['d']['type'] = 'Burial'
+        r = row_of(t)
+        self.assertEqual((r['confidence'], r['conflict']), ('conflict', 'too-old-at-burial'))

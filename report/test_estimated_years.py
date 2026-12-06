@@ -245,3 +245,63 @@ class Report(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Bounds(unittest.TestCase):
+    def _grandfather_died(self, t, year):
+        t.ev('fd', 'Death', year)
+        t.person('gp', ['fd'], families=['fd'])
+        t.family('fd', 'gp', None, ['f'])
+        t.T['events']['rb'].pop('date')  # no dated child of f: no child rule, no child cap
+
+    def test_a_birth_after_the_fathers_death_is_dropped_and_marked(self):
+        t = base()
+        self._grandfather_died(t, 1897)
+        t.ev('mar', 'Marriage', 1926)
+        t.T['people']['f']['event_ref_list'] = [{'ref': 'mar', 'role': 'Primary'}]
+        b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
+        self.assertEqual(b['cls'], 'no-date')
+        self.assertEqual(b['dropped'], {'event-25': "1901 (after the father's death)"})
+
+    def test_a_posthumous_birth_within_a_year_stands(self):
+        t = base()
+        self._grandfather_died(t, 1897)
+        t.ev('mar', 'Marriage', 1923)
+        t.T['people']['f']['event_ref_list'] = [{'ref': 'mar', 'role': 'Primary'}]
+        b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
+        self.assertEqual((b['cls'], b['year']), ('estimated', 1898))
+
+    def test_a_birth_too_late_for_a_dated_child_falls_back_to_a_consistent_rule(self):
+        t = base(marriage='mar', extra_kids=('k',))
+        t.ev('mar', 'Marriage', 1739)
+        t.ev('kb', 'Birth', 1699, True)
+        t.person('k', ['kb'])
+        b = E.person_row(t.T, t.T['people']['m'], 2)['birth']
+        self.assertEqual((b['cls'], b['rule'], b['year']), ('estimated', 'child-25', 1674))
+        self.assertEqual(b['dropped'], {'marriage-25': '1714 (after a child)'})
+
+    def test_a_birth_a_lifespan_before_the_burial_is_dropped(self):
+        t = base(['bu', 'bp'])
+        t.ev('bu', 'Burial', 1900)
+        t.ev('bp', 'Baptism', 1780)
+        t.T['events']['rb'].pop('date')
+        b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
+        self.assertEqual(b['cls'], 'no-date')
+        self.assertEqual(b['dropped'], {'baptism': '1780 (more than 110 before the burial)',
+                                        'event-25': '1755 (more than 110 before the burial)'})
+
+    def test_an_estimate_inside_the_bounds_keeps_its_rule(self):
+        t = base(['bp'])
+        t.ev('bp', 'Baptism', 1851)
+        b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
+        self.assertEqual((b['cls'], b['rule'], b['year']), ('estimated', 'baptism', 1851))
+        self.assertNotIn('dropped', b)
+
+    def test_a_birth_after_the_own_death_falls_back_to_a_consistent_rule(self):
+        t = base(['bp', 'dd'])
+        t.ev('bp', 'Baptism', 1810)
+        t.ev('dd', 'Death', 1800)
+        t.T['events']['rb'].pop('date')
+        b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
+        self.assertEqual((b['cls'], b['rule'], b['year']), ('estimated', 'event-25', 1775))
+        self.assertEqual(b['dropped'], {'baptism': '1810 (after own death or burial)'})

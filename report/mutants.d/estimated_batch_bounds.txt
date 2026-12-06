@@ -1,0 +1,3 @@
+gwt_estimated_batch.py | if gone and year > min(gone) + E.POSTHUMOUS_YEARS: | if False: | a birth after the father's death is a conflict
+gwt_estimated_batch.py | if kids and year > min(kids) - MIN_PARENT_GAP: | if False: | a birth too late for a dated child is a conflict
+gwt_estimated_batch.py | if burial and min(burial) - year > E.MAX_AGE: | if False: | a birth a lifespan before the burial is a conflict
