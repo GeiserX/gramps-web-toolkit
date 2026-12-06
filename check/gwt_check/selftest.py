@@ -529,6 +529,23 @@ def p_marriage_after_death(d):
     _event(d, par, "E0713", "Marriage", (1885,), family=f)
 
 
+def p_baptism_after_child(d):
+    par, _, _ = _parent_child(d, "F0735", "I0735", "I0736", parent_birth=(1840,), child_birth=(1861,))
+    _event(d, par, "E0737", "Baptism", (1862, 3, 3))
+
+
+def p_shared_baptism_spouses(d):
+    par = _new_person(d, "I0738", "Plantado", "Padre I0738", birth=(1840,))
+    mom = _new_person(d, "I0739", "Plantado", "Madre I0739", birth=(1840,))
+    par["gender"], mom["gender"] = 1, 0
+    _new_family(d, "F0740", par["handle"], mom["handle"])
+    _event(d, par, "E0741", "Baptism", (1840, 1, 2))
+    _event(d, mom, "E0742", "Baptism", (1840, 1, 2))
+    for e in d["events"]:
+        if e.get("gramps_id") in ("E0741", "E0742"):
+            e["place"] = "hP0001"
+
+
 def p_own_ancestor(d):
     _, kid, f = _parent_child(d, "F0714", "I0714", "I0715", parent_birth=(1850,), child_birth=(1880,))
     _new_family(d, "F0716", kid["handle"], "", ["hI0714"])
@@ -679,6 +696,8 @@ PLANTS = [
     (p_child_after_mother_death, "child-after-parent-death", "F0704 I0704 I0705", False),
     (p_marriage_before_birth, "marriage-before-birth", "F0707 E0709 I0707", False),
     (p_marriage_after_death, "marriage-after-death", "F0710 E0713 I0710", False),
+    (p_baptism_after_child, "baptism-after-child", "F0735 I0735 I0736", False),
+    (p_shared_baptism_spouses, "shared-baptism-spouses", "F0740 I0738 I0739", False),
     (p_own_ancestor, "own-ancestor", "I0714,I0715", False),
     (p_parent_age, "parent-age", "F0717 I0717 I0718", False),
     (p_marriage_age, "marriage-age", "F0719 E0721 I0719", False),

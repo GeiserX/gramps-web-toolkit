@@ -458,3 +458,57 @@ def test_the_age_and_spacing_checks_never_fail_a_run(tmp_path):
     path.write_text(json.dumps(b.d), encoding="utf-8")
     assert {c for c, _ in b.found()} == {"parent-age", "marriage-age", "sibling-spacing"}
     assert main(["check", str(path)]) == 0
+
+
+# -- baptism of the parents ----------------------------------------------------------------------------
+
+def test_a_parent_baptised_after_a_child_is_born_is_flagged_and_before_is_not():
+    b = Build()
+    b.person("I1", 1, baptism=D(1850, 3, 3))
+    b.person("I2", 0, birth=D(1830))
+    b.person("I3", 1, birth=D(1849, 5, 1))
+    b.family("F1", "I1", "I2", ["I3"])
+    assert b.found("baptism-after-child") == {("baptism-after-child", "F1 I1 I3")}
+    b = Build()  # control: the child came after the baptism
+    b.person("I1", 1, baptism=D(1850, 3, 3))
+    b.person("I2", 0, birth=D(1830))
+    b.person("I3", 1, birth=D(1851, 5, 1))
+    b.family("F1", "I1", "I2", ["I3"])
+    assert b.found("baptism-after-child") == set()
+
+
+def test_baptism_after_child_ignores_non_biological_children_and_uses_the_mother_too():
+    b = Build()
+    b.person("I1", 0, baptism=D(1850, 3, 3))
+    b.person("I3", 1, birth=D(1849, 5, 1))
+    b.family("F1", None, "I1", ["I3"], rel="Adopted")
+    assert b.found("baptism-after-child") == set()
+    b = Build()
+    b.person("I1", 0, baptism=D(1850, 3, 3))
+    b.person("I3", 1, birth=D(1849, 5, 1))
+    b.family("F1", None, "I1", ["I3"])
+    assert b.found("baptism-after-child") == {("baptism-after-child", "F1 I1 I3")}
+
+
+def _spouses(day_a, day_b, place_a, place_b, same_event=False):
+    b = Build()
+    b.person("I1", 1, baptism=day_a)
+    b.person("I2", 0, baptism=day_b)
+    ev = {e["gramps_id"]: e for e in b.d["events"]}
+    ev["E1"]["place"], ev["E2"]["place"] = place_a, place_b
+    if same_event:
+        for p in b.d["people"]:
+            p["event_ref_list"] = [{"ref": "he1", "role": "Primary"}]
+    b.family("F1", "I1", "I2")
+    return b
+
+
+def test_spouses_with_the_same_baptism_event_or_the_same_day_and_place_are_flagged():
+    key = {("shared-baptism-spouses", "F1 I1 I2")}
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 7), "pl1", "pl1").found("shared-baptism-spouses") == key
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 8), "pl1", "pl1", same_event=True).found("shared-baptism-spouses") == key
+    # controls: another day, another place, no place, a month only
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 8), "pl1", "pl1").found("shared-baptism-spouses") == set()
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 7), "pl1", "pl2").found("shared-baptism-spouses") == set()
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 7), None, None).found("shared-baptism-spouses") == set()
+    assert _spouses(D(1871, 2), D(1871, 2), "pl1", "pl1").found("shared-baptism-spouses") == set()

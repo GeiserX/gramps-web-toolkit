@@ -258,6 +258,8 @@ gwt-check repos dump.json.gz --json                   # repositories with their 
 | `event-order` | A person's own dates in an order no reading allows: death before birth or baptism, baptism before birth, burial before death. Dates are compared as intervals (below) |
 | `child-before-parent` | A child born before their father or mother |
 | `child-after-parent-death` | A child born after the mother's death, or more than 300 days after the father's |
+| `baptism-after-child` | A father or mother whose own Baptism is after the birth of a biological child. Review only: an adult baptism is possible |
+| `shared-baptism-spouses` | Both spouses of a family with the same Baptism event, or the same exact day and place. Review only |
 | `marriage-before-birth`, `marriage-after-death` | A Marriage event before a spouse's birth or after their death (or burial) |
 | `own-ancestor` | A person who is their own ancestor through the families' father, mother and child links. Keyed by the IDs in the loop |
 | `parent-age` | For information only. A mother under 14 or over 52, or a father under 14 or over 85, at a child's birth |

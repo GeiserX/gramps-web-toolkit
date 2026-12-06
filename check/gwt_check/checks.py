@@ -100,6 +100,8 @@ CHECKS = {
     "event-order": "a person's own dates in an impossible order: death before birth or baptism, baptism before "
                    "birth, burial before death",
     "child-before-parent": "child born before a parent",
+    "baptism-after-child": "a parent's own baptism after the birth of a child; review only, an adult convert is possible",
+    "shared-baptism-spouses": "both spouses of a family with the same Baptism event, or the same exact day and place; review only",
     "child-after-parent-death": "child born after the mother's death, or more than 300 days after the father's",
     "marriage-before-birth": "marriage before a spouse was born",
     "marriage-after-death": "marriage after a spouse's death",
@@ -1213,6 +1215,7 @@ def dated_checks(T: dict, out: Findings, info: dict) -> None:
     vit, unread = _vitals(T)
     _own_event_checks(T, out, vit)
     _parent_child_checks(T, out, vit)
+    _baptism_checks(T, out, vit)
     _marriage_checks(T, out, vit)
     _spacing_checks(T, out, vit)
     _death_age_checks(T, out, vit)
@@ -1451,6 +1454,40 @@ def _parent_children(T: dict, out: Findings, vit: dict, fid: str, role: str, ph:
         if not cb or dates.kind(c.get("frel" if role == "father" else "mrel")) not in BIOLOGICAL:
             continue
         _child_findings(out, f"{fid} {pg} {_gid(T, 'people', ch)}", role, pb, pd, cb)
+
+
+def _baptism_checks(T: dict, out: Findings, vit: dict) -> None:
+    """A parent baptised after a child was born, and two spouses holding one baptism."""
+    for fh, f in T["families"].items():
+        fid = f.get("gramps_id") or fh
+        parents = [(role, ph) for role, ph in (("father", f.get("father_handle")), ("mother", f.get("mother_handle")))
+                   if ph in T["people"]]
+        for role, ph in parents:
+            bap = vit.get(ph, {}).get("baptism")
+            if not bap:
+                continue
+            for c in f.get("child_ref_list", []):
+                ch = c.get("ref") if isinstance(c, dict) else None
+                cb = _born(vit, ch) if ch in T["people"] else None
+                if cb and dates.kind(c.get("frel" if role == "father" else "mrel")) in BIOLOGICAL and cb[1].hi < bap[1].lo:
+                    out.add("baptism-after-child", f"{fid} {_gid(T, 'people', ph)} {_gid(T, 'people', ch)}",
+                            f"{role} {_ev('Baptism', bap)} is after child {cb[0]} ({_firm(bap[1], cb[1])})")
+        if len(parents) == 2:
+            a, b = (vit.get(ph, {}).get("baptism") for _, ph in parents)
+            if a and b and _same_baptism(a, b):
+                out.add("shared-baptism-spouses", f"{fid} {_gid(T, 'people', parents[0][1])} "
+                                                  f"{_gid(T, 'people', parents[1][1])}",
+                        f"father {_ev('Baptism', a)} and mother {_ev('Baptism', b)} are the same event "
+                        f"or the same day and place")
+
+
+def _same_baptism(a, b) -> bool:
+    """One event, or an exact day on both with the same place."""
+    ea, eb = a[0], b[0]
+    if ea.get("handle") and ea.get("handle") == eb.get("handle"):
+        return True
+    day = a[1].firm and b[1].firm and a[1].lo == a[1].hi == b[1].lo == b[1].hi
+    return bool(day and ea.get("place") and ea.get("place") == eb.get("place"))
 
 
 def _parent_child_checks(T: dict, out: Findings, vit: dict) -> None:
