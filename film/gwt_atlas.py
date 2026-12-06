@@ -6,7 +6,7 @@ contiguous stretch once, as the lanes verify it: film, item, imagen_desde, image
 anio_hasta, nota (a header line; both bounds included).
 
   gwt-atlas ATLAS.tsv --film 4E131/1 [--anio 1703] [--json]
-  gwt-atlas REGISTROS.tsv --parroquia "Saint-Test" [--tipo BMS] [--anio 1703] [--json]
+  gwt-atlas REGISTROS.tsv --parroquia "Saint-Test" [--tipo BMS] [--acceso legible] [--anio 1703] [--json]
 
 With only --film it prints every stretch of that film, in image order. With --anio it prints the stretch whose
 year range holds it. A note saying "por confirmar" prints with the row: an unverified bound is a clue, not a
@@ -16,6 +16,9 @@ a missing column, a header without rows). Offline: it reads the atlas and nothin
 import argparse, csv, os, sys, unicodedata
 
 REGISTROS = ('parroquia', 'tipo', 'anios_desde', 'anios_hasta', 'cote', 'ark', 'vistas')
+
+EXTRA = ('acceso', 'dgs', 'fecha')
+ACCESO = ('legible', 'restringida', 'bloqueada')
 
 COLUMNS = ('film', 'item', 'imagen_desde', 'imagen_hasta', 'anio_desde', 'anio_hasta', 'nota')
 
@@ -53,15 +56,22 @@ def plain(text):
     text = unicodedata.normalize('NFD', (text or '').lower().replace('-', ' '))
     return ' '.join(''.join(c for c in text if unicodedata.category(c) != 'Mn').split())
 
-def registro_line(row):
-    return (f"{row.get('tipo')}\t{row.get('anios_desde')}-{row.get('anios_hasta')}\t{row.get('cote')}"
+def registro_line(row, extra=()):
+    base = (f"{row.get('tipo')}\t{row.get('anios_desde')}-{row.get('anios_hasta')}\t{row.get('cote')}"
             f"\t{row.get('ark')}\t{row.get('vistas')}")
+    return '\t'.join([base] + [(row.get(c) or '') for c in extra])
 
 def registros(args):
     rows = read_atlas(args.atlas, REGISTROS)
     if rows is None:
         return 2
+    extra = tuple(c for c in EXTRA if c in rows[0])
+    if args.acceso and 'acceso' not in extra:
+        print(f'gwt-atlas: {args.atlas}: no acceso column to filter on', file=sys.stderr)
+        return 2
     rows = [r for r in rows if plain(r.get('parroquia')) == plain(args.parroquia)]
+    if args.acceso:
+        rows = [r for r in rows if plain(r.get('acceso')) == plain(args.acceso)]
     if args.tipo:
         rows = [r for r in rows if plain(r.get('tipo')) == plain(args.tipo)]
     if args.anio is not None:
@@ -73,7 +83,7 @@ def registros(args):
         print(json.dumps([dict(r) for r in rows], ensure_ascii=False, indent=1))
     else:
         for row in rows:
-            print(registro_line(row))
+            print(registro_line(row, extra))
     return 1 if not rows else 0
 
 def main(argv=None):
@@ -83,6 +93,7 @@ def main(argv=None):
     p.add_argument('--parroquia', help='list the registers of this parish from a register-list TSV '
                    '(parroquia, tipo, anios_desde, anios_hasta, cote, ark, vistas); accents and hyphens ignored')
     p.add_argument('--tipo', help='with --parroquia: only this type of register (BMS, etat civil, ...)')
+    p.add_argument('--acceso', choices=ACCESO, help='with --parroquia: only registers with this access (legible, restringida, bloqueada)')
     p.add_argument('--anio', type=int, help='the year to locate inside the film')
     p.add_argument('--json', action='store_true')
     args = p.parse_args(argv)
@@ -90,6 +101,8 @@ def main(argv=None):
         p.error('give exactly one of --film or --parroquia')
     if args.tipo and not args.parroquia:
         p.error('--tipo goes with --parroquia')
+    if args.acceso and not args.parroquia:
+        p.error('--acceso goes with --parroquia')
     if args.parroquia:
         return registros(args)
     rows = read_atlas(args.atlas)
