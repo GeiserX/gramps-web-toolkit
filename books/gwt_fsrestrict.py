@@ -9,10 +9,14 @@ it reads the register and nothing else, never the site.
   gwt-fsrestrict --registro fs.csv                        every row, restricted first
   gwt-fsrestrict --registro fs.csv --pueblo Beniel --tipo Bautismos --year 1790
   gwt-fsrestrict --registro fs.csv --json
+  gwt-fsrestrict apuntar --registro fs.csv --pueblo Beniel --parroquia San Bartolome --tipo Bautismos \
+      --anos "1781-1863" --pelicula 123 --dgs 456 --acceso "abierto (indice e imagen)"
 
 The CSV is the shared format: pueblo, parroquia, catalogo_fs, tipo_libro, anos, pelicula, dgs,
 ubicacion_fisica, acceso, tipo_restriccion, comprobado_fecha (a header line; catalogo_fs, ubicacion_fisica and
-comprobado_fecha may be left out, tipo_restriccion may be empty).
+comprobado_fecha may be left out, tipo_restriccion may be empty). --registro defaults to $GWT_FSRESTRICT or
+./fs-restringidos.csv; a register that does not exist yet is an empty one (nothing checked), and `apuntar`
+creates it with its header, so a lane without the shared copy keeps its own and the copies are merged by hand.
 `anos` holds one or more year ranges ("1781-1863 (con lagunas)", "1767-1866 y 1893-1955"). A row is RESTRICTED
 when its acceso starts with "restringido", open when it starts with "abierto", and unknown otherwise ("sin
 comprobar"): the detail is in tipo_restriccion. --pueblo matches without case or accents, --tipo matches the
@@ -21,7 +25,10 @@ start of the kind, --year keeps the rows whose ranges hold it, and also the rows
 matches, 0 when none does (rows that are only UNKNOWN or open give 0, and a note on stderr counts the unknown
 ones: 0 is "no known restriction", not "open"), 2 on bad input. Standard library only.
 """
-import argparse, csv, json, re, sys, unicodedata
+import argparse, csv, datetime, json, os, re, sys, unicodedata
+
+COLUMNS = ('pueblo', 'parroquia', 'catalogo_fs', 'tipo_libro', 'anos', 'pelicula', 'dgs',
+           'ubicacion_fisica', 'acceso', 'tipo_restriccion', 'comprobado_fecha')
 
 REQUIRED = ('pueblo', 'parroquia', 'tipo_libro', 'anos', 'pelicula', 'dgs', 'acceso')
 RANGE = re.compile(r'(\d{4})\s*-\s*(\d{4})')
@@ -93,16 +100,60 @@ def entry(row, year=None):
                 comprobado=(row.get('comprobado_fecha') or '').strip())
 
 
+def cmd_apuntar(args, path):
+    row = {'pueblo': args.pueblo.strip(), 'parroquia': args.parroquia.strip(),
+           'catalogo_fs': args.catalogo_fs.strip(), 'tipo_libro': args.tipo.strip(), 'anos': args.anos.strip(),
+           'pelicula': args.pelicula.strip(), 'dgs': args.dgs.strip(),
+           'ubicacion_fisica': args.ubicacion_fisica.strip(), 'acceso': args.acceso.strip(),
+           'tipo_restriccion': args.tipo_restriccion.strip(),
+           'comprobado_fecha': args.comprobado_fecha.strip() or datetime.date.today().isoformat()}
+    missing = [c for c in REQUIRED if not row[c]]
+    if missing:
+        print(f'gwt-fsrestrict: empty required field(s): {", ".join(missing)}', file=sys.stderr)
+        return 2
+    new = not os.path.exists(path)
+    with open(path, 'a', encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool writes the file its user names
+        w = csv.DictWriter(f, fieldnames=COLUMNS)
+        if new:
+            w.writeheader()
+        w.writerow(row)
+    print(line(row))
+    return 0
+
+
 def main(argv=None):
-    p = argparse.ArgumentParser(prog='gwt-fsrestrict', description=__doc__.splitlines()[0])
-    p.add_argument('--registro', required=True, help='the shared CSV register')
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument('--registro', help='the shared CSV register (default $GWT_FSRESTRICT or ./fs-restringidos.csv)')
+    p = argparse.ArgumentParser(prog='gwt-fsrestrict', description=__doc__.splitlines()[0], parents=[common])
     p.add_argument('--pueblo')
     p.add_argument('--tipo')
     p.add_argument('--year', type=int)
     p.add_argument('--json', action='store_true')
+    sub = p.add_subparsers(dest='cmd')
+    subcommon = argparse.ArgumentParser(add_help=False)
+    subcommon.add_argument('--registro', default=argparse.SUPPRESS,
+                           help='same as above; SUPPRESS keeps a --registro given before the subcommand')
+    a = sub.add_parser('apuntar', parents=[subcommon], help='add a checked book to the register; creates the file when missing')
+    a.add_argument('--pueblo', required=True)
+    a.add_argument('--parroquia', required=True)
+    a.add_argument('--tipo', required=True, help='the kind of book (tipo_libro)')
+    a.add_argument('--anos', required=True, help='one or more year ranges, free text')
+    a.add_argument('--pelicula', required=True)
+    a.add_argument('--dgs', required=True)
+    a.add_argument('--acceso', required=True, help='"abierto ...", "restringido ..." or "sin comprobar ..."')
+    a.add_argument('--catalogo-fs', default='')
+    a.add_argument('--ubicacion-fisica', default='')
+    a.add_argument('--tipo-restriccion', default='')
+    a.add_argument('--comprobado-fecha', default='', help='default today')
     args = p.parse_args(argv)
+    registro = args.registro or os.environ.get('GWT_FSRESTRICT') or 'fs-restringidos.csv'
+    if args.cmd == 'apuntar':
+        return cmd_apuntar(args, registro)
     try:
-        rows = read_register(args.registro)
+        rows = read_register(registro)
+    except FileNotFoundError:
+        print(f'gwt-fsrestrict: {registro}: no register yet (apuntar adds rows); exit 0 means no known restriction', file=sys.stderr)
+        rows = []
     except (OSError, ValueError) as e:
         print(f'gwt-fsrestrict: {e}', file=sys.stderr)
         return 2

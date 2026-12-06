@@ -85,9 +85,9 @@ def test_json_lists_the_status_of_each_row():
     assert got[0]['status'] == 'restricted'
 
 
-def test_a_missing_file_is_bad_input():
-    code, _, err = run('--registro', '/no/such/file.csv')
-    assert code == 2 and 'no such file' in err.lower() or 'nonexistent' in err.lower() or code == 2
+def test_a_missing_file_is_an_empty_register():
+    code, out, err = run('--registro', '/no/such/file.csv')
+    assert code == 0 and out == '' and 'no register yet' in err
 
 
 def test_a_missing_column_is_bad_input():
@@ -154,3 +154,55 @@ def test_only_unknown_rows_exit_0_with_a_note():
     code, out, err = run('--registro', write(), '--pueblo', 'Alqueria', '--tipo', 'Defunciones')
     assert code == 0 and 'UNKNOWN' in out
     assert '1 unknown row(s)' in err
+
+
+def test_a_missing_register_is_an_empty_one():
+    code, out, err = run('--registro', '/nonexistent/gwt-fsrestrict-test.csv', '--pueblo', 'Villaverde')
+    assert code == 0 and out == '' and 'no register yet' in err
+
+
+def test_apuntar_creates_the_register_and_the_query_finds_the_row():
+    path = os.path.join(tempfile.mkdtemp(), 'fs.csv')
+    code, out, _ = run('apuntar', '--registro', path, '--pueblo', 'Villaverde', '--parroquia', 'San Julian',
+                       '--tipo', 'Bautismos', '--anos', '1683-1781', '--pelicula', '111', '--dgs', '222',
+                       '--acceso', 'restringido', '--tipo-restriccion', 'solo microfilm en Salt Lake')
+    assert code == 0 and 'RESTRICTED' in out
+    code, out, _ = run('--registro', path, '--pueblo', 'Villaverde', '--year', '1750')
+    assert code == 1 and 'Salt Lake' in out
+
+
+def test_registro_before_the_subcommand_is_kept():
+    path = os.path.join(tempfile.mkdtemp(), 'fs.csv')
+    code, out, _ = run('--registro', path, 'apuntar', '--pueblo', 'Villaverde', '--parroquia', 'San Julian',
+                       '--tipo', 'Bautismos', '--anos', '1683-1781', '--pelicula', '111', '--dgs', '222',
+                       '--acceso', 'restringido')
+    assert code == 0 and os.path.exists(path)
+
+
+def test_apuntar_appends_without_repeating_the_header():
+    path = os.path.join(tempfile.mkdtemp(), 'fs.csv')
+    for tipo in ('Bautismos', 'Defunciones'):
+        run('apuntar', '--registro', path, '--pueblo', 'Villaverde', '--parroquia', 'San Julian',
+            '--tipo', tipo, '--anos', '1683-1781', '--pelicula', '111', '--dgs', '222', '--acceso', 'abierto')
+    text = open(path, encoding='utf-8').read()
+    assert text.count('pueblo,parroquia') == 1 and len(text.splitlines()) == 3
+
+
+def test_apuntar_defaults_the_check_date_to_today():
+    path = os.path.join(tempfile.mkdtemp(), 'fs.csv')
+    run('apuntar', '--registro', path, '--pueblo', 'Villaverde', '--parroquia', 'San Julian',
+        '--tipo', 'Bautismos', '--anos', '1683-1781', '--pelicula', '111', '--dgs', '222', '--acceso', 'abierto')
+    import datetime
+    assert datetime.date.today().isoformat() in open(path, encoding='utf-8').read()
+
+
+def test_the_default_register_comes_from_the_environment(monkeypatch, tmp_path):
+    path = tmp_path / 'env.csv'
+    monkeypatch.setenv('GWT_FSRESTRICT', str(path))
+    code, _, err = run('--pueblo', 'Villaverde')
+    assert code == 0 and str(path) in err
+
+
+def test_a_directory_as_the_register_is_bad_input(tmp_path):
+    code, _, err = run('--registro', str(tmp_path))
+    assert code == 2 and err != ''
