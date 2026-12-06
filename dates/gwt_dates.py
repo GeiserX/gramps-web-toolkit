@@ -8,6 +8,7 @@ September as "7bre" (the seventh month of the old Roman year). Both are easy to 
   gwt-dates r2g "3 jour complementaire an II" --as-note
   gwt-dates g2r 1805-04-04                   -> 14 germinal an XIII
   gwt-dates parse "30 7bre 1812"             -> 1812-09-30
+  gwt-dates header "auril 1683"              -> 1683-04   (a page header: month and year, or the year alone)
 
 Years 1 to 14 only (22 September 1792 to 31 December 1805). Years 3, 7 and 11 had a sixth complementary day,
 as the calendar was applied. Output is one line; --as-note prints the "14 germinal an 13 = 04/04/1805" form
@@ -120,6 +121,25 @@ def parse_gregorian_text(text):
     return datetime.date(int(words[2]), month, int(words[0]))
 
 
+HEADER_SPELLINGS = {'auril': 4, 'may': 5}  # spellings seen in page headers of the 1600s; not in the general table
+
+
+def parse_header(text):
+    """The month and year a register writes at the top of a page: 'mars 1683' as 1683-03, 'auril 1683' as
+    1683-04, '1681' (a year with no month) as 1681. One month word at most, then a year from 1000 to 2100. A folio or anything else around it is refused: read the header alone."""
+    words = [w for w in fold(text).replace(',', ' ').replace('.', ' ').split() if w not in ('de', 'du', 'd')]
+    if not words or len(words) > 2 or not words[-1].isdigit() or not 1000 <= int(words[-1]) <= 2100:
+        raise ValueError(f'cannot read {text!r} as a page header: "<month> <year>" or "<year>"')
+    if len(words) == 1:
+        return words[0]
+    names = {n: i + 1 for i, n in enumerate(GREGORIAN)}
+    names.update({**HEADER_SPELLINGS, **OLD_STYLE})
+    month = names.get(words[0])
+    if not month:
+        raise ValueError(f'unknown month {words[0]!r} in a page header')
+    return f'{words[-1]}-{month:02d}'
+
+
 def read_any_date(text):
     """A date written as YYYY-MM-DD, as a Republican date or as a written Gregorian date."""
     text = text.strip()
@@ -208,6 +228,8 @@ def main(argv=None):
     g.add_argument('date')
     p = sub.add_parser('parse', help='a written Gregorian date ("30 7bre 1812") to YYYY-MM-DD')
     p.add_argument('text')
+    h = sub.add_parser('header', help='the month and year written at the top of a page ("auril 1683") as YYYY-MM, or YYYY')
+    h.add_argument('text')
     b = sub.add_parser('bef', help='an issue date ("acte delivre le ...") as "bef YYYY-MM-DD"')
     b.add_argument('text')
     a = sub.add_parser('age', help='the birth date or range from an event date (YYYY-MM-DD) and the age in the act')
@@ -230,6 +252,8 @@ def main(argv=None):
             print(note(d) if args.as_note else d.isoformat())
         elif args.cmd == 'g2r':
             print(label(*to_republican(datetime.date.fromisoformat(args.date))))
+        elif args.cmd == 'header':
+            print(parse_header(args.text))
         elif args.cmd == 'bef':
             print(before(args.text))
         elif args.cmd == 'age':

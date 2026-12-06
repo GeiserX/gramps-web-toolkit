@@ -228,3 +228,23 @@ def test_fits_command_exit_codes(capsys):
     assert gd.main(['fits', '1751-01-25', '1819-03-10', '--years', '60']) == 1
     assert gd.main(['fits', '1751-01-25', '1819-03-10', '--years', '68', '--death-lag', '-1']) == 2
     assert gd.main(['fits', '1751-01-25', '1819-02-30', '--years', '68']) == 2
+
+
+@pytest.mark.parametrize('text,want', [
+    ('mars 1683', '1683-03'), ('auril 1683', '1683-04'), ('May 1683', '1683-05'), ('avril 1683', '1683-04'),
+    ('1681', '1681'), ('  1682 ', '1682'), ('7bre 1683', '1683-09'), ('Juin, 1683', '1683-06'),
+])
+def test_page_headers(text, want):
+    assert gd.parse_header(text) == want
+
+
+@pytest.mark.parametrize('bad', ['', 'mars', 'mars 83', '12 mars 1683', 'mars 1683 156', 'foo 1683', 'mars juin 1683', '0999', '2101', 'mars 3000'])
+def test_a_page_header_that_is_not_month_and_year_is_refused(bad):
+    with pytest.raises(ValueError):
+        gd.parse_header(bad)
+
+
+def test_header_command(capsys):
+    assert gd.main(['header', 'auril 1683']) == 0
+    assert capsys.readouterr().out.strip() == '1683-04'
+    assert gd.main(['header', '12 mars 1683']) == 2
