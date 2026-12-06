@@ -90,6 +90,103 @@ class TableTest(unittest.TestCase):
         self.assertEqual(code, 2)
 
 
+class LogTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.csv = os.path.join(self.dir, 'hits.csv')
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.dir)
+
+    def text(self):
+        with open(self.csv, encoding='utf-8') as fh:
+            return fh.read().splitlines()
+
+    def test_first_hit_writes_header_and_row(self):
+        code, out, _ = run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar', '--phrase', 'por nombre Ana')
+        self.assertEqual(code, 0)
+        self.assertIn('added\t12\tDobar', out)
+        self.assertEqual(self.text(), ['group,image,name,phrase,note', GROUP + ',12,Dobar,por nombre Ana,'])
+
+    def test_same_film_image_and_name_is_not_added_twice(self):
+        run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar')
+        code, out, _ = run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar')
+        self.assertEqual(code, 1)
+        self.assertIn('already logged\t12\tDobar', out)
+        self.assertEqual(len(self.text()), 2)
+
+    def test_name_case_does_not_make_a_new_hit(self):
+        run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar')
+        code, _, _ = run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'DOBAR')
+        self.assertEqual(code, 1)
+
+    def test_another_image_is_a_new_hit(self):
+        run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar')
+        code, _, _ = run('log', self.csv, '--group', GROUP, '--image', '13', '--name', 'Dobar')
+        self.assertEqual(code, 0)
+        self.assertEqual(len(self.text()), 3)
+
+    def test_another_film_is_a_new_hit(self):
+        run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar')
+        code, _, _ = run('log', self.csv, '--group', '000000043', '--image', '12', '--name', 'Dobar')
+        self.assertEqual(code, 0)
+
+    def test_header_written_once(self):
+        run('log', self.csv, '--group', GROUP, '--image', '1', '--name', 'A')
+        run('log', self.csv, '--group', GROUP, '--image', '2', '--name', 'A')
+        self.assertEqual(sum(1 for l in self.text() if l.startswith('group,')), 1)
+
+    def test_batch_file_adds_new_and_skips_repeats_inside_itself(self):
+        src = os.path.join(self.dir, 'seen.tsv')
+        with open(src, 'w', encoding='utf-8') as fh:
+            fh.write('5\tDobar\tpor nombre Ana\tclear\n\n6\tDobar\n5\tdobar\n')
+        code, out, _ = run('log', self.csv, '--group', GROUP, '--from', src)
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count('added'), 2)
+        self.assertEqual(out.count('already logged'), 1)
+        self.assertIn(GROUP + ',5,Dobar,por nombre Ana,clear', self.text())
+
+    def test_batch_line_without_a_number_exits_2(self):
+        src = os.path.join(self.dir, 'seen.tsv')
+        with open(src, 'w', encoding='utf-8') as fh:
+            fh.write('x\tDobar\n')
+        code, _, err = run('log', self.csv, '--group', GROUP, '--from', src)
+        self.assertEqual(code, 2)
+        self.assertIn('line 1', err)
+        self.assertFalse(os.path.exists(self.csv))
+
+    def test_bad_group_exits_2(self):
+        code, _, err = run('log', self.csv, '--group', '7', '--image', '1', '--name', 'A')
+        self.assertEqual(code, 2)
+        self.assertIn('nine digits', err)
+
+    def test_image_must_be_a_number(self):
+        code, _, err = run('log', self.csv, '--group', GROUP, '--image', 'x', '--name', 'A')
+        self.assertEqual(code, 2)
+        self.assertIn('number', err)
+
+    def test_missing_image_or_name_exits_2(self):
+        code, _, _ = run('log', self.csv, '--group', GROUP, '--name', 'A')
+        self.assertEqual(code, 2)
+
+    def test_a_file_that_is_not_a_hits_file_is_refused_and_untouched(self):
+        with open(self.csv, 'w', encoding='utf-8') as fh:
+            fh.write('a,b\n1,2\n')
+        code, _, err = run('log', self.csv, '--group', GROUP, '--image', '1', '--name', 'A')
+        self.assertEqual(code, 2)
+        self.assertIn('not a hits file', err)
+        self.assertEqual(self.text(), ['a,b', '1,2'])
+
+    def test_commas_and_quotes_survive(self):
+        run('log', self.csv, '--group', GROUP, '--image', '1', '--name', 'A', '--note', 'a, "b"')
+        self.assertEqual(log_notes(self.csv), ['a, "b"'])
+
+
+def log_notes(path):
+    return [r['note'] for r in F.log_rows(path)]
+
+
 class VariantsTest(unittest.TestCase):
     def test_the_name_as_written_comes_first(self):
         self.assertEqual(F.variants('Dobar')[0], 'dobar')

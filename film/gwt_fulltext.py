@@ -4,6 +4,8 @@
   gwt-fulltext variants NAME [--table FILE]
   gwt-fulltext scan FILE --name NAME [--name NAME ...] [--cutoff 0.75]
   gwt-fulltext phrase FILE --phrase PHRASE [--phrase PHRASE ...]
+  gwt-fulltext log HITS.csv --group DGS --image N --name NAME [--phrase PHRASE] [--note TEXT]
+  gwt-fulltext log HITS.csv --group DGS --from SEEN.tsv
 
 Nothing here touches the network. `url` only writes the address to open in the browser tab the user is already
 signed in on. `scan` reads a text file you saved from an image's TRANSCRIPT. The transcript is a machine reading:
@@ -12,8 +14,10 @@ multi-word phrase in the whole transcript and marks each hit whose words are joi
 gap as doubtful: the OCR can join the last word of one column with the first of the next into a false phrase.
 """
 import argparse
+import csv
 import difflib
 import json
+import os
 import re
 import sys
 import urllib.parse
@@ -98,6 +102,70 @@ def match_word(number, word, names, cutoff):
     return found
 
 
+LOG_COLUMNS = ('group', 'image', 'name', 'phrase', 'note')
+
+
+def log_key(group, image, name):
+    return (group.strip(), image.strip(), name.strip().lower())
+
+
+def log_rows(path):
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
+        reader = csv.DictReader(fh)
+        if tuple(reader.fieldnames or ()) != LOG_COLUMNS:
+            raise ValueError('not a hits file (columns ' + ','.join(LOG_COLUMNS) + '): ' + path)
+        return list(reader)
+
+
+def log_add(path, new):
+    """Append the rows whose (group, image, name) is not in the file yet; return (added, skipped)."""
+    rows = log_rows(path)
+    seen = {log_key(r['group'], r['image'], r['name']) for r in rows}
+    fresh, skipped = [], []
+    for row in new:
+        key = log_key(row['group'], row['image'], row['name'])
+        (skipped if key in seen else fresh).append(row)
+        seen.add(key)
+    if fresh:
+        fresh_file = not rows and not os.path.exists(path)
+        with open(path, 'a', encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
+            writer = csv.DictWriter(fh, fieldnames=LOG_COLUMNS)
+            if fresh_file:
+                writer.writeheader()
+            writer.writerows(fresh)
+    return fresh, skipped
+
+
+def cmd_log(args):
+    if not re.fullmatch(r'\d{9}', args.group):
+        raise ValueError('the DGS number is nine digits, leading zeros included: ' + args.group)
+    new = []
+    if args.src:
+        with open(args.src, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            for number, line in enumerate(fh, 1):
+                if not line.strip():
+                    continue
+                cells = line.rstrip('\n').split('\t')
+                if len(cells) < 2 or not cells[0].strip().isdigit() or not cells[1].strip():
+                    raise ValueError(f'line {number}: want image, name, phrase, note separated by tabs')
+                cells += [''] * (4 - len(cells))
+                new.append(dict(zip(LOG_COLUMNS, [args.group] + cells[:4])))
+    else:
+        if not args.image or not args.name:
+            raise ValueError('give --image and --name, or --from FILE')
+        if not args.image.isdigit():
+            raise ValueError('the image is a number: ' + args.image)
+        new.append(dict(zip(LOG_COLUMNS, [args.group, args.image, args.name, args.phrase, args.note])))
+    fresh, skipped = log_add(args.csv, new)
+    for row in fresh:
+        print(f"added\t{row['image']}\t{row['name']}")
+    for row in skipped:
+        print(f"already logged\t{row['image']}\t{row['name']}")
+    return 0 if fresh else 1
+
+
 def cmd_url(args):
     texts = list(args.text)
     if args.variants:
@@ -159,6 +227,15 @@ def main(argv=None):
     p.add_argument('file')
     p.add_argument('--phrase', action='append', required=True, help='a phrase to look for (repeatable)')
     p.set_defaults(fn=cmd_phrase)
+    g = sub.add_parser('log', help='add a hit you have seen to a CSV, skipping one already there')
+    g.add_argument('csv')
+    g.add_argument('--group', required=True, help='the DGS number of the film, nine digits')
+    g.add_argument('--image', help='the image number the hit is on')
+    g.add_argument('--name', help='the name that was found')
+    g.add_argument('--phrase', default='', help='the phrase that was searched')
+    g.add_argument('--note', default='', help='a short note')
+    g.add_argument('--from', dest='src', help='a tab-separated file of image, name, phrase, note lines instead of one hit')
+    g.set_defaults(fn=cmd_log)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)

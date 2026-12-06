@@ -37,6 +37,17 @@ Both `url` and `variants` take `--table variants.json`, a local JSON object of n
 
 The entry for the name (key matched ignoring case) is added after the letter changes, each spelling once. Use it for the spellings a person has seen in the registers, which no letter rule can guess. The table is yours and stays outside the repository. A table that is not an object, or spellings that are not a list of strings, exit 2.
 
+## `gwt-fulltext log`
+
+A search costs a call, and the limit in step 7 is real. Keep the hits you have already seen in a CSV so the same one is not looked up twice:
+
+```
+gwt-fulltext log hits.csv --group 000000042 --image 12 --name Dobar --phrase "por nombre Ana" --note "clear"
+gwt-fulltext log hits.csv --group 000000042 --from seen.tsv
+```
+
+The file has the columns `group,image,name,phrase,note` and is created with its header on the first hit. A hit is the same when the film, the image and the name match (the name ignoring case); it is reported as `already logged` and not added again. `--from` reads lines of `image<TAB>name<TAB>phrase<TAB>note` (phrase and note optional) for hits you noted by hand. Exit 0 when something was added, 1 when everything was already there, 2 for a bad film, image, line or a CSV that is not a hits file (it is left untouched). Nothing here calls the network: the hits are the ones you copied yourself from the results page. The CSV holds your research, so keep it outside the repository.
+
 ## `gwt-fulltext scan`
 
 Save the text of an image's TRANSCRIPT to a file, then:
