@@ -6,11 +6,13 @@ Before a search, ask the tree: is this person already there? `gwt-consulta` answ
 gwt-consulta --dump dump.json.gz --persona I0001
 gwt-consulta --dump dump.json.gz --apellido Garcia
 gwt-consulta --dump dump.json.gz --pareja I0001 I0002
+gwt-consulta --dump dump.json.gz --ancestro I0001 [--raiz P000001]
 ```
 
 - `--persona` prints one card: the name, each event with year and place and the acts it cites (source and page), the parents, the spouses with the wedding, and the children.
 - `--apellido` lists who carries a whole surname (accents and case do not matter; `garci` does not match `garcia`), with the birth year.
 - `--pareja` prints the two cards, and only when a family in the dump lists them as spouses. For two people who are not, use `--persona` twice.
+- `--ancestro` says how a person relates to the root (`--raiz`, default `P000001`): `DIRECTO` for an ancestor, `COLATERAL` for someone who shares an ancestor with the root, `DESCENDIENTE` for someone below it, `RAIZ` for the root itself, `SIN CONEXION` (exit 1) when no ancestor is shared. It prints the chain of families from the root, for example `R0001 > F1 > I0002 > F2 > I0004`. For a collateral the chain goes up to the nearest shared ancestor and down to the person. A person who may be alive prints only the mark, and one inside a chain is marked in place.
 
 Exit 0 when something is found, 1 when nothing matches, 2 on a dump or arguments it cannot read.
 

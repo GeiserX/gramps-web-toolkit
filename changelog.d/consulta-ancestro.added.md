@@ -1,0 +1,1 @@
+- gwt-consulta `--ancestro ID [--raiz ID]` says whether a person is a direct ancestor, a collateral relative, a descendant or unconnected to the root, with the chain of families.

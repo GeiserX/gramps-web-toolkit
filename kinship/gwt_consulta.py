@@ -10,6 +10,9 @@ as in gwt-siblings.
   gwt-consulta --dump dump.json[.gz] --persona I0001 [--json]
   gwt-consulta --dump dump.json[.gz] --apellido Garcia
   gwt-consulta --dump dump.json[.gz] --pareja I0001 I0002      (the two must share a family in the dump)
+  gwt-consulta --dump dump.json[.gz] --ancestro I0001 [--raiz P000001]
+      DIRECTO (an ancestor of the root), COLATERAL (shares an ancestor with it), DESCENDIENTE or SIN CONEXION,
+      with the chain of families from the root. A possibly living person gets only the mark.
 
 Exit 0 when something is found, 1 when nothing matches, 2 on bad input. Standard library only.
 """
@@ -124,6 +127,66 @@ class Consulta:
                 return True
         return False
 
+    def parents_of(self, pid):
+        """[(family gramps id or handle, parent id)] one step up from the person, father then mother."""
+        person = self.tree.people.get(pid) or {}
+        out = []
+        for handle in person.get('parent_family_list', []):
+            family = self.tree.families.get(handle)
+            if not family:
+                continue
+            label = family.get('gramps_id') or handle
+            for key in ('father_handle', 'mother_handle'):
+                parent = self.tree.by_handle.get(family.get(key) or '')
+                if parent:
+                    out.append((label, parent))
+        return out
+
+    def ancestry(self, pid):
+        """{ancestor id: chain} for every ancestor of pid, pid itself included with an empty chain. A chain is the
+        list of (family, ancestor) steps going up; the first, shortest way found wins."""
+        found = {pid: []}
+        queue = [pid]
+        while queue:
+            here = queue.pop(0)
+            for family, parent in self.parents_of(here):
+                if parent not in found:
+                    found[parent] = found[here] + [(family, parent)]
+                    queue.append(parent)
+        return found
+
+    def relation(self, pid, root):
+        """(label, up chain from the root, down chain to the person) against the root.
+        Labels: RAIZ, DIRECTO, DESCENDIENTE, COLATERAL, SIN CONEXION."""
+        if pid == root:
+            return 'RAIZ', [], []
+        mine, theirs = self.ancestry(pid), self.ancestry(root)
+        if pid in theirs:
+            return 'DIRECTO', theirs[pid], []
+        if root in mine:
+            return 'DESCENDIENTE', [], mine[root]
+        common = [a for a in mine if a in theirs]
+        if not common:
+            return 'SIN CONEXION', [], []
+        best = min(common, key=lambda a: (len(mine[a]) + len(theirs[a]), a))
+        return 'COLATERAL', theirs[best], mine[best]
+
+    def chain_text(self, pid, root, label, up, down):
+        tree = self.tree
+
+        def node(i):
+            return f'{i} (posiblemente vivo)' if tree.living(tree.people[i]) else i
+        parts = [node(root)]
+        for family, parent in up:
+            parts += [family, node(parent)]
+        if label in ('COLATERAL', 'DESCENDIENTE'):
+            # the down chain runs from the person up; print it from the top down, one family and one person per step
+            steps = list(reversed(down))
+            below = [step[1] for step in steps[1:]] + [pid]
+            for (family, _), person in zip(steps, below):
+                parts += [family, node(person)]
+        return ' > '.join(parts)
+
     def by_surname(self, apellido):
         want = fold(apellido)
         out = []
@@ -147,6 +210,20 @@ def cmd_consulta(args):
             print(f'gwt-consulta: {args.persona} no está en el volcado', file=sys.stderr)
             return 1
         print('\n'.join(lines))
+        return 0
+    if args.ancestro:
+        for pid in (args.ancestro, args.raiz):
+            if pid not in tree.people:
+                print(f'gwt-consulta: {pid} no está en el volcado', file=sys.stderr)
+                return 1
+        if tree.living(tree.people[args.ancestro]):
+            print(f'{args.ancestro} (posiblemente vivo)')
+            return 0
+        label, up, down = consulta.relation(args.ancestro, args.raiz)
+        if label == 'SIN CONEXION':
+            print(f'{args.ancestro}\t{label}')
+            return 1
+        print(f'{args.ancestro}\t{label}\t{consulta.chain_text(args.ancestro, args.raiz, label, up, down)}')
         return 0
     if args.apellido:
         rows = consulta.by_surname(args.apellido)
@@ -172,10 +249,12 @@ def main(argv=None):
     ap.add_argument('--persona')
     ap.add_argument('--apellido')
     ap.add_argument('--pareja', nargs=2, metavar=('ID1', 'ID2'))
+    ap.add_argument('--ancestro', metavar='ID')
+    ap.add_argument('--raiz', default='P000001', metavar='ID', help='the person the relation is measured from (default P000001)')
     args = ap.parse_args(argv)
-    chosen = sum(1 for v in (args.persona, args.apellido, args.pareja) if v)
+    chosen = sum(1 for v in (args.persona, args.apellido, args.pareja, args.ancestro) if v)
     if chosen != 1:
-        print('gwt-consulta: uno de --persona, --apellido o --pareja', file=sys.stderr)
+        print('gwt-consulta: uno de --persona, --apellido, --pareja o --ancestro', file=sys.stderr)
         return 2
     return cmd_consulta(args)
 
