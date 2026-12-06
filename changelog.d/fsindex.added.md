@@ -1,0 +1,1 @@
+gwt-fsindex: query an exported index by the parents: the couple's indexed children in date order, sibling gaps wider than --hueco-meses (default 36) as leads for missing children, and sibling dates under nine months apart flagged. Also fixes a conflict marker left in docs/index.md by an earlier merge.

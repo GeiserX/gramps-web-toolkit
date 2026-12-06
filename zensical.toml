@@ -55,6 +55,7 @@ nav = [
       { gwt-hipotesis = "hipotesis.md" },
       { gwt-rank = "rank.md" },
       { gwt-padron = "padron.md" },
+      { gwt-fsindex = "fsindex.md" },
       { gwt-fetch = "fetch.md" },
       { "Rodeos" = "rodeos.md" },
       { gwt-mh = "myheritage.md" },

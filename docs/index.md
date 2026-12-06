@@ -102,12 +102,10 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-queue](queue.md): what to search next, handed out to lanes, with leases and back-off.
 - [gwt-lease](queue.md#gwt-lease-one-browser-many-lanes): a pool of browser turns shared by priority, with a yield mark and a pause lock.
 - [gwt-ledger](ledger.md): the shared "already searched" ledger, so lanes stop repeating negative searches.
-<<<<<<< HEAD
 - [gwt-hipotesis](hipotesis.md): hypotheses in the tree: list them with their evidence, load them tagged, promote one to a fact when its act is read.
 - [gwt-blog](blog.md): from a find sheet to a draft post marked BORRADOR, with a crop and citation enforced for every reading and the privacy filter before anything is written; never publishes.
-=======
 - [gwt-padron](padron.md): turn a census page into search leads: a birth window per member and a marriage window per couple, crossed with the acts already transcribed.
->>>>>>> 84eb2c6 (gwt-padron: turn a census page into search leads with year windows)
+- [gwt-fsindex](fsindex.md): query an exported index by the parents: the couple's indexed children in date order, the gaps where a child is probably missing, and sibling dates under nine months apart flagged.
 - [gwt-books](books.md): which image of an unindexed register to open next, from the dates already seen. Offline, never fetches.
 - [gwt-viewmap](film.md#gwt-viewmap-a-book-that-is-not-one-chronological-series): the view-to-year map of a book whose sections run in different directions, with the next view to open. Offline.
 - [gwt-dates](dates.md): French Republican dates and old-style months (7bre) converted by calculation. Offline; [gwt-calendario](dates.md#gwt-calendario-liturgical-feasts-by-calculation): liturgical feasts by a computed Easter, Spanish and French names.

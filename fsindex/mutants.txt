@@ -1,0 +1,4 @@
+gwt_fsindex.py |             if diff > hueco_meses: |             if diff >= hueco_meses: | a gap is a lead only when it is wider than the limit
+gwt_fsindex.py |             elif 0 <= diff < MIN_MONTHS: |             elif 0 <= diff <= MIN_MONTHS: | exactly nine months between siblings is fine
+gwt_fsindex.py |     return (parts[0], parts[1] if len(parts) > 1 else '') if parts else ('', '') |     return (parts[0], parts[-1]) if parts else ('', '') | names match on the first surname, not the last
+gwt_fsindex.py |     return 0 if children else 1  # 1: the couple has no children in the index |     return 0  # 1: the couple has no children in the index | exit 1 when the couple has no children in the index

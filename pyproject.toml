@@ -56,6 +56,7 @@ gwt-book-gaps = "gwt_book_gaps:main"
 gwt-fsrestrict = "gwt_fsrestrict:main"
 gwt-hipotesis = "gwt_hipotesis:main"
 gwt-padron = "gwt_padron:main"
+gwt-fsindex = "gwt_fsindex:main"
 gwt-film = "gwt_film:main"
 gwt-ad37 = "gwt_ad37:main"
 gwt-viewmap = "gwt_viewmap:main"
@@ -101,7 +102,7 @@ source = "vcs"
 packages = ["apply/gwt_apply", "check/gwt_check", "fetch/gwt_fetch", "core/gwt_core", "gedcom/gwt_gedcom"]
 # `pip install -e .` puts these folders on sys.path instead of copying files
 dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache", "queue", "leads", "rank",
-                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run", "kinship", "hypothesis", "padron"]
+                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run", "kinship", "hypothesis", "padron", "fsindex"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "queue/gwt_queue_audit.py" = "gwt_queue_audit.py"
@@ -134,6 +135,7 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "books/gwt_fsrestrict.py" = "gwt_fsrestrict.py"
 "hypothesis/gwt_hipotesis.py" = "gwt_hipotesis.py"
 "padron/gwt_padron.py" = "gwt_padron.py"
+"fsindex/gwt_fsindex.py" = "gwt_fsindex.py"
 "film/gwt_film.py" = "gwt_film.py"
 "film/gwt_ad37.py" = "gwt_ad37.py"
 "film/gwt_fulltext.py" = "gwt_fulltext.py"
