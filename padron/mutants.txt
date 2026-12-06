@@ -4,3 +4,7 @@ gwt_padron.py |     return (eldest - 6, eldest - 1) |     return (eldest - 5, el
 gwt_padron.py |         if norm(card.get('type')) not in BIRTH_TYPES: |         if norm(card.get('type')) in BIRTH_TYPES: | only baptism and birth cards cross a birth window
 gwt_padron.py |     return bool(window) and year is not None and window[0] <= year <= window[1] |     return bool(window) and year is not None and window[0] < year < window[1] | the window edges count
 gwt_padron.py |         if first_name(card.get('given')) == first: |         if first_name(card.get('given')) != first: | a candidate matches on the first given name
+gwt_padron.py |             window = (born - 1, born + 1) |             window = (born, born) | the explicit birth year window reaches one year each side
+gwt_padron.py |         if first_name(row.get('nombre')) != first_name(args.nombre or ''): |         if first_name(row.get('nombre')) == first_name(args.nombre or ''): | seguir keeps only members with that first given name
+gwt_padron.py |         if not in_window(m['nacimiento'], esperado): |         if in_window(m['nacimiento'], esperado): | seguir keeps only members whose birth window holds the expected year
+gwt_padron.py |     return 0 if found else 1 |     return 0 | seguir exits 1 when nobody fits

@@ -88,3 +88,56 @@ class Padron(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+MURCIA_TSV = """# fixture sintetica, nombres inventados
+distrito\tseccion_pedania\tparaje\tnum_familia\tnum_almas\trol\tnombre\tapellido1\tapellido2\tfecha_dia\tfecha_mes\tfecha_anio\tedad\tpueblo\tprovincia\testado\tprofesion\tobservaciones
+D1\tVillarreal Inventada\tCaserio Alto\t1\t3\tcabeza\tTibo\tArnal\tVidal\t12\tmarzo\t1850\t51\tVillarreal Inventada\tMurcia\tcasado\tjornalero\t
+D1\tVillarreal Inventada\tCaserio Alto\t1\t3\thijo\tPere\tArnal\tPliego\t\t\t1894\t\tVillarreal Inventada\tMurcia\tsoltero\t\t
+D1\tVillarreal Inventada\tCaserio Bajo\t2\t2\tcabeza\tPere\tMiral\tSaorin\t\t\t1895\t\tVillarreal Inventada\tMurcia\tsoltero\t\t
+D1\tVillarreal Inventada\tCaserio Alto\t1\t3\thija\tMarta\tArnal\tPliego\t\t\t\t7\tVillarreal Inventada\tMurcia\tsoltera\t\t
+"""
+
+class Murcia(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, 'p1901.tsv')
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write(MURCIA_TSV)
+
+    def test_murcia_layout_reads_households_names_and_ages(self):
+        code, out, _ = run([self.path, '--anio', '1901'])
+        self.assertEqual(code, 0)
+        self.assertIn('Tibo Arnal Vidal (cabeza, 51) -> nac. 1849-1851', out)
+        self.assertIn('hogar Caserio Alto 1', out)
+        self.assertIn('hogar Caserio Bajo 2', out)
+
+    def test_birth_year_comes_from_fecha_anio_when_age_is_empty(self):
+        code, out, _ = run([self.path, '--anio', '1901'])
+        self.assertIn('Pere Arnal Pliego (hijo, ) -> nac. 1893-1895', out)
+
+    def test_seguir_finds_the_same_child_in_another_census(self):
+        code, out, _ = run(['seguir', self.path, '--anio', '1901', '--nombre', 'Pere', '--nacido-esperado', '1894'])
+        self.assertEqual(code, 0)
+        self.assertIn('Pere Arnal Pliego', out)
+        self.assertIn('Pere Miral Saorin', out)  # born 1895, inside the window
+
+    def test_seguir_with_surname_narrows(self):
+        code, out, _ = run(['seguir', self.path, '--anio', '1901', '--nombre', 'Pere',
+                            '--apellido', 'Arnal', '--nacido-esperado', '1894'])
+        self.assertIn('Pere Arnal Pliego', out)
+        self.assertNotIn('Pere Miral Saorin', out)
+
+    def test_seguir_exit_1_when_nobody_fits(self):
+        code, out, _ = run(['seguir', self.path, '--anio', '1901', '--nombre', 'Pere', '--nacido-esperado', '1880'])
+        self.assertEqual((code, out), (1, ''))
+
+    def test_seguir_needs_nombre_and_year(self):
+        code, _, err = run(['seguir', self.path, '--anio', '1901'])
+        self.assertEqual(code, 2)
+        self.assertIn('--nombre', err)
+
+    def test_fixture_file_from_the_lane_reads(self):
+        fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixture_1901_sintetico.tsv')
+        code, out, _ = run([fixture, '--anio', '1901'])
+        self.assertEqual(code, 0)
+        self.assertIn('hogar Caserío Alto 1', out)

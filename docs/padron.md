@@ -21,3 +21,15 @@ hogar 1
 ```
 
 `--json` prints the same report as JSON (windows as `[first, last]` pairs). Exit 0 on success, 2 on input it cannot use (a missing file, a missing column, a header without rows). Offline: it reads the three files and nothing else, and writes nothing.
+
+## The Murcia census layout and `seguir`
+
+A modern census export (the 1901 layout, PH62/PH80) has its own columns: `distrito`, `seccion_pedania`, `paraje`, `num_familia`, `num_almas`, `rol`, `nombre`, `apellido1`, `apellido2`, `fecha_dia`, `fecha_mes`, `fecha_anio`, `edad`, plus origin, civil state and trade. `gwt-padron` reads it directly: the household is `paraje` + `num_familia` (the number restarts per hamlet), the name is `nombre` + both surnames, and the birth year comes from `edad` or, when the age is empty, from `fecha_anio`. Lines starting with `#` are skipped, so an annotated export reads as-is.
+
+`seguir` follows one person into another census to confirm or discard that they are the same one counted before:
+
+```bash
+gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Asensio] --nacido-esperado 1894
+```
+
+It prints every member whose first given name matches `--nombre` (and, when `--apellido` is given, whose full name contains that surname), with a birth window holding `--nacido-esperado`, one year each side, edges included. Exit 0 with candidates, 1 when nobody fits, 2 on unusable input. The expected year usually comes from an earlier census (`anio - edad` there); a candidate is a lead to verify against an act, never a match.

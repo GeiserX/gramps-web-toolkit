@@ -1,0 +1,1 @@
+gwt-padron reads the modern Murcia census layout (paraje + num_familia households, two surnames, birth year from the age or the birth columns, `#` comment lines skipped) and grows `seguir`, which follows one person into another census by first given name, optional surname and expected birth year, to confirm or discard that they are the same one counted before.

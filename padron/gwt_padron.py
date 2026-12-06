@@ -7,9 +7,18 @@ exist". gwt-padron does that arithmetic and crosses the leads with the acts alre
 spends its reading time on the acts still missing instead of re-finding the ones already in the ledger.
 
   gwt-padron PADRON.tsv --anio 1750 [--cards CARDS.tsv] [--hojas HOJAS.tsv] [--json]
+  gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Asensio] --nacido-esperado 1894
 
-PADRON.tsv has a header and the columns hogar, nombre, rol, edad (an empty edad lists the member with no
-window). Roles: cabeza/marido is the head, esposa/mujer the spouse, hijo/hija a child, anything else is kept
+PADRON.tsv has a header. Two layouts: the simple one (columns hogar, nombre, rol, edad; an empty edad lists
+the member with no window) and the Murcia census one (distrito, seccion_pedania, paraje, num_familia,
+num_almas, rol, nombre, apellido1, apellido2, fecha_dia, fecha_mes, fecha_anio, edad, ...): the household is
+paraje + num_familia (the number restarts per hamlet), the name is nombre + both surnames, and the birth year
+comes from edad or, when empty, from fecha_anio. Lines starting with # are skipped.
+
+seguir follows one person into another census: it prints every member whose first given name matches
+--nombre (and first surname --apellido, when given) and whose birth year is --nacido-esperado, one each side,
+edges included: the way to confirm or discard that the Antonio aged 16 of household 14 in the 1910 census is
+the same child counted aged 6 in 1901. Roles: cabeza/marido is the head, esposa/mujer the spouse, hijo/hija a child, anything else is kept
 as "otro". A birth year is anio - edad with a window of one year each side, edges included. For a head with a
 spouse and children, the marriage window runs from six years before the eldest child's earliest birth year to
 one year before it: a guess to aim the search, never a fact.
@@ -49,12 +58,27 @@ def role_of(text):
         return 'hijo'
     return 'otro'
 
+MURCIA = ('num_familia', 'nombre', 'apellido1', 'rol', 'edad')
+
+def from_murcia(row):
+    hogar = f"{(row.get('paraje') or '').strip()} {(row.get('num_familia') or '').strip()}".strip()
+    nombre = ' '.join(x for x in ((row.get('nombre') or '').strip(), (row.get('apellido1') or '').strip(),
+                                  (row.get('apellido2') or '').strip()) if x)
+    out = {'hogar': hogar, 'nombre': nombre, 'rol': row.get('rol'), 'edad': row.get('edad'),
+           'contexto': (row.get('paraje') or '').strip()}
+    if not (out['edad'] or '').strip() and (row.get('fecha_anio') or '').strip():
+        out['nacido'] = row['fecha_anio'].strip()
+    return out
+
 def read_tsv(path, needed):
     if not os.path.exists(path):
         print(f'gwt-padron: {path}: no such file', file=sys.stderr)
         return None
     with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
-        rows = list(csv.DictReader(fh, delimiter='\t'))
+        lines = [l for l in fh if not l.startswith('#')]
+    rows = list(csv.DictReader(lines, delimiter='\t'))
+    if rows and all(c in rows[0] for c in MURCIA):
+        rows = [from_murcia(r) for r in rows]
     if not rows:
         print(f'gwt-padron: {path}: header without rows', file=sys.stderr)
         return None
@@ -88,6 +112,12 @@ def households(rows):
 
 def member_report(row, anio):
     window = birth_window(anio, row.get('edad'))
+    if not window and row.get('nacido'):
+        try:
+            born = int(row['nacido'])
+            window = (born - 1, born + 1)
+        except ValueError:
+            pass
     return {'nombre': (row.get('nombre') or '').strip(), 'rol': role_of(row.get('rol')),
             'edad': (row.get('edad') or '').strip(), 'nacimiento': window}
 
@@ -173,14 +203,47 @@ def print_report(entries):
                 print()
     return 0
 
+def cmd_seguir(args):
+    rows = read_tsv(args.padron, COLUMNS)
+    if rows is None:
+        return 2
+    try:
+        esperado = int(args.nacido_esperado)
+    except (TypeError, ValueError):
+        print('gwt-padron: seguir needs --nacido-esperado YYYY', file=sys.stderr)
+        return 2
+    found = []
+    for row in rows:
+        if first_name(row.get('nombre')) != first_name(args.nombre or ''):
+            continue
+        if args.apellido and norm(row.get('nombre', '')).find(norm(args.apellido)) < 0:
+            continue
+        m = member_report(row, args.anio)
+        if not in_window(m['nacimiento'], esperado):
+            continue
+        found.append((row.get('hogar', ''), m))
+    for hogar, m in found:
+        print(f"hogar {hogar}\t{m['nombre']} ({m['rol']}, {m['edad']}) -> nac. {m['nacimiento'][0]}-{m['nacimiento'][1]}")
+    return 0 if found else 1
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='gwt-padron', description=__doc__.splitlines()[0])
-    p.add_argument('padron', help='the census TSV (hogar, nombre, rol, edad)')
+    p.add_argument('cmd_or_padron', help='the census TSV, or seguir to follow one person into it')
+    p.add_argument('padron2', nargs='?', help=argparse.SUPPRESS)
+    p.add_argument('--nombre', help='seguir: the first given name to follow')
+    p.add_argument('--apellido', help='seguir: a surname to narrow it')
+    p.add_argument('--nacido-esperado', help='seguir: the expected birth year')
     p.add_argument('--anio', type=int, required=True, help='the census year')
     p.add_argument('--cards', help='a gwt-acts cards TSV to cross for baptisms')
     p.add_argument('--hojas', help='a gwt-sheet TSV to cross for marriages')
     p.add_argument('--json', action='store_true')
     args = p.parse_args(argv)
+    args.padron = args.padron2 if args.cmd_or_padron == 'seguir' else args.cmd_or_padron
+    if args.cmd_or_padron == 'seguir':
+        if not args.padron or not args.nombre:
+            print('gwt-padron: seguir needs PADRON.tsv and --nombre', file=sys.stderr)
+            return 2
+        return cmd_seguir(args)
     rows = read_tsv(args.padron, COLUMNS)
     if rows is None:
         return 2
