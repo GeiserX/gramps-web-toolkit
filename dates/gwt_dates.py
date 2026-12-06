@@ -9,6 +9,7 @@ September as "7bre" (the seventh month of the old Roman year). Both are easy to 
   gwt-dates g2r 1805-04-04                   -> 14 germinal an XIII
   gwt-dates parse "30 7bre 1812"             -> 1812-09-30
   gwt-dates header "auril 1683"              -> 1683-04   (a page header: month and year, or the year alone)
+  gwt-dates marriage --first-child 1881      -> between 1878 and 1881   (the years to search for the wedding)
 
 Years 1 to 14 only (22 September 1792 to 31 December 1805). Years 3, 7 and 11 had a sixth complementary day,
 as the calendar was applied. Output is one line; --as-note prints the "14 germinal an 13 = 04/04/1805" form
@@ -140,6 +141,25 @@ def parse_header(text):
     return f'{words[-1]}-{month:02d}'
 
 
+def parse_lag(text):
+    """'0-3' as (0, 3): the fewest and most years a first child came after the wedding."""
+    lo, _, hi = (text or '').strip().partition('-')
+    if not (lo.isdigit() and hi.isdigit()) or int(lo) > int(hi) or int(hi) > 20:
+        raise ValueError(f'bad lag {text!r}: "A-B" years, A not above B, B at most 20')
+    return int(lo), int(hi)
+
+
+def marriage_window(first_child, lag='0-3'):
+    """The years in which to look for a couple's wedding, from the year their first child was born or
+    baptised: that year minus the lag. A range to search, never a date: a first child may be a second
+    marriage's, a stillbirth may be missing, and a couple may have married elsewhere."""
+    year = first_child.strip()[:4]
+    if not year.isdigit() or len(year) != 4 or int(year) < 1000 or (len(first_child.strip()) > 4 and first_child.strip()[4] != '-'):
+        raise ValueError(f'cannot read {first_child!r} as a year or YYYY-MM-DD')
+    lo, hi = parse_lag(lag)
+    return f'between {int(year) - hi} and {int(year) - lo}'
+
+
 def read_any_date(text):
     """A date written as YYYY-MM-DD, as a Republican date or as a written Gregorian date."""
     text = text.strip()
@@ -230,6 +250,9 @@ def main(argv=None):
     p.add_argument('text')
     h = sub.add_parser('header', help='the month and year written at the top of a page ("auril 1683") as YYYY-MM, or YYYY')
     h.add_argument('text')
+    m = sub.add_parser('marriage', help='the years to search for a wedding, from the year of the first child')
+    m.add_argument('--first-child', required=True, help='year (or YYYY-MM-DD) of the first child born or baptised')
+    m.add_argument('--lag', default='0-3', help='years the first child came after the wedding, A-B (default 0-3)')
     b = sub.add_parser('bef', help='an issue date ("acte delivre le ...") as "bef YYYY-MM-DD"')
     b.add_argument('text')
     a = sub.add_parser('age', help='the birth date or range from an event date (YYYY-MM-DD) and the age in the act')
@@ -252,6 +275,8 @@ def main(argv=None):
             print(note(d) if args.as_note else d.isoformat())
         elif args.cmd == 'g2r':
             print(label(*to_republican(datetime.date.fromisoformat(args.date))))
+        elif args.cmd == 'marriage':
+            print(marriage_window(args.first_child, args.lag))
         elif args.cmd == 'header':
             print(parse_header(args.text))
         elif args.cmd == 'bef':

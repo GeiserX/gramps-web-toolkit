@@ -1,0 +1,5 @@
+gwt_dates.py | return f'between {int(year) - hi} and {int(year) - lo}' | return f'between {int(year) - lo} and {int(year) - hi}' | the window runs from the latest lag back to the earliest
+gwt_dates.py | or int(lo) > int(hi) or int(hi) > 20: | or int(lo) > int(hi) + 5 or int(hi) > 20: | a lag whose start is above its end is refused
+gwt_dates.py | or int(lo) > int(hi) or int(hi) > 20: | or int(lo) > int(hi) or int(hi) > 2000: | a lag of more than 20 years is refused
+gwt_dates.py | or int(year) < 1000 or (len(first_child.strip()) > 4 and first_child.strip()[4] != '-'): | or int(year) < 1000: | text glued to the year (18810502, 1881/05) is refused
+gwt_dates.py | or int(year) < 1000 or (len(first_child.strip()) > 4 | or int(year) < 0 or (len(first_child.strip()) > 4 | a year below 1000 is refused

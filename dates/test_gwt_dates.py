@@ -248,3 +248,35 @@ def test_header_command(capsys):
     assert gd.main(['header', 'auril 1683']) == 0
     assert capsys.readouterr().out.strip() == '1683-04'
     assert gd.main(['header', '12 mars 1683']) == 2
+
+
+@pytest.mark.parametrize('child,lag,want', [
+    ('1881', '0-3', 'between 1878 and 1881'),
+    ('1881-05-02', '0-3', 'between 1878 and 1881'),
+    ('1881', '1-3', 'between 1878 and 1880'),
+    ('1700', '2-2', 'between 1698 and 1698'),
+])
+def test_marriage_window(child, lag, want):
+    assert gd.marriage_window(child, lag) == want
+
+
+def test_marriage_window_default_lag_is_zero_to_three_years():
+    assert gd.marriage_window('1881') == 'between 1878 and 1881'
+
+
+@pytest.mark.parametrize('child', ['', '81', '0999', 'abcd', '1881/05', '18810502'])
+def test_marriage_window_refuses_what_is_not_a_year_or_iso_date(child):
+    with pytest.raises(ValueError):
+        gd.marriage_window(child)
+
+
+@pytest.mark.parametrize('lag', ['3', '3-1', 'a-b', '0-21', '', '-3'])
+def test_marriage_window_refuses_a_bad_lag(lag):
+    with pytest.raises(ValueError):
+        gd.marriage_window('1881', lag)
+
+
+def test_marriage_command(capsys):
+    assert gd.main(['marriage', '--first-child', '1881']) == 0
+    assert capsys.readouterr().out.strip() == 'between 1878 and 1881'
+    assert gd.main(['marriage', '--first-child', '1881', '--lag', '9-1']) == 2
