@@ -143,3 +143,13 @@ viewer before relying on it; the same access and pacing rules above apply.
   shortlist it.
 - Death books commonly carry an alphabetical index in their first images (2-4
   per book): read it before paging the whole book.
+- The side panel "Transcript" (reported in the viewer address as `view=fullText`)
+  shows the automatic transcription of the image on screen. For an alphabetical
+  index, read that panel on each image you reach with the image-number box, one
+  image at a time and at the same pace as above, and shortlist the surnames it
+  shows: that is faster than zooming over the page. It is OCR. A surname it
+  misread will not appear, so a miss is never a negative finding. Zoom in to
+  confirm every candidate, and fall back to zoom for a page where the panel is
+  empty or garbled. Record the images read in `gwt-ledger` as examined, with the
+  method (panel or zoom). The panel is a reading aid for an image you may already
+  open; it is not a way to collect transcriptions in bulk.
