@@ -1,0 +1,4 @@
+gwt_ruta.py |         return 3 |         return 0 | a prohibited destination exits 3
+gwt_ruta.py |     if accion == "acumular": |     if False: | an accumulating route prints no draft
+gwt_ruta.py |     if not ruta: |     if False: | an unknown place exits 2
+gwt_ruta.py |                 rutas[norm(row["lugar"])] = row |                 rutas[row["lugar"]] = row | a place key matches without case or accents

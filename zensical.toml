@@ -52,6 +52,7 @@ nav = [
   { "Research tools" = [
       { gwt-queue = "queue.md" },
       { gwt-ledger = "ledger.md" },
+      { "gwt-ruta" = "ruta.md" },
       { gwt-hipotesis = "hipotesis.md" },
       { gwt-rank = "rank.md" },
       { gwt-padron = "padron.md" },
