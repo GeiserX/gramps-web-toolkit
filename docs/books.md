@@ -106,4 +106,7 @@ The `apuntar` subcommand adds a row, creating the register with its header when 
 gwt-fsrestrict apuntar --registro fs.csv --pueblo Villaverde --parroquia 'San Julian' --tipo Bautismos --anos 1683-1781 --pelicula 1128201 --dgs 7894561 --acceso restringido --tipo-restriccion 'solo microfilm en Salt Lake'
 ```
 
+`--pelicula` is optional and defaults to `--catalogo-fs`, the number the FS catalog search already gives, so registering a book found through the catalog takes one lookup less. Without either, `apuntar` refuses with exit 2.
+
+
 `--comprobado-fecha` defaults to today. The default register path is `$GWT_FSRESTRICT`, or `fs-restringidos.csv` in the working directory, and the warning about a missing register names the path being read.

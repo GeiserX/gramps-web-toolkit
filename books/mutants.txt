@@ -78,3 +78,4 @@ gwt_fsrestrict.py |     new = not os.path.exists(path) |     new = False | a reg
 gwt_fsrestrict.py | 'comprobado_fecha': args.comprobado_fecha.strip() or datetime.date.today().isoformat() | 'comprobado_fecha': args.comprobado_fecha.strip() | the check date defaults to today
 gwt_fsrestrict.py |     except FileNotFoundError: |     except OSError: | a register that does not exist yet is an empty one, not bad input
 gwt_fsrestrict.py |     subcommon.add_argument('--registro', default=argparse.SUPPRESS, |     subcommon.add_argument('--registro', | a --registro before the subcommand is kept, not overwritten by the subparser default
+gwt_fsrestrict.py |            'pelicula': args.pelicula.strip() or args.catalogo_fs.strip(), 'dgs': args.dgs.strip(), |            'pelicula': args.pelicula.strip(), 'dgs': args.dgs.strip(), | the film defaults to the FS catalog number when --pelicula is omitted

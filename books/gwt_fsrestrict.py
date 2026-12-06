@@ -11,6 +11,7 @@ it reads the register and nothing else, never the site.
   gwt-fsrestrict --registro fs.csv --json
   gwt-fsrestrict apuntar --registro fs.csv --pueblo Beniel --parroquia San Bartolome --tipo Bautismos \
       --anos "1781-1863" --pelicula 123 --dgs 456 --acceso "abierto (indice e imagen)"
+--pelicula is optional and defaults to --catalogo-fs, the number the FS catalog search already gives.
 
 The CSV is the shared format: pueblo, parroquia, catalogo_fs, tipo_libro, anos, pelicula, dgs,
 ubicacion_fisica, acceso, tipo_restriccion, comprobado_fecha (a header line; catalogo_fs, ubicacion_fisica and
@@ -103,7 +104,7 @@ def entry(row, year=None):
 def cmd_apuntar(args, path):
     row = {'pueblo': args.pueblo.strip(), 'parroquia': args.parroquia.strip(),
            'catalogo_fs': args.catalogo_fs.strip(), 'tipo_libro': args.tipo.strip(), 'anos': args.anos.strip(),
-           'pelicula': args.pelicula.strip(), 'dgs': args.dgs.strip(),
+           'pelicula': args.pelicula.strip() or args.catalogo_fs.strip(), 'dgs': args.dgs.strip(),
            'ubicacion_fisica': args.ubicacion_fisica.strip(), 'acceso': args.acceso.strip(),
            'tipo_restriccion': args.tipo_restriccion.strip(),
            'comprobado_fecha': args.comprobado_fecha.strip() or datetime.date.today().isoformat()}
@@ -138,7 +139,7 @@ def main(argv=None):
     a.add_argument('--parroquia', required=True)
     a.add_argument('--tipo', required=True, help='the kind of book (tipo_libro)')
     a.add_argument('--anos', required=True, help='one or more year ranges, free text')
-    a.add_argument('--pelicula', required=True)
+    a.add_argument('--pelicula', default='', help='default: the FS catalog number (--catalogo-fs)')
     a.add_argument('--dgs', required=True)
     a.add_argument('--acceso', required=True, help='"abierto ...", "restringido ..." or "sin comprobar ..."')
     a.add_argument('--catalogo-fs', default='')

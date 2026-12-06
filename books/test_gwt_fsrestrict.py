@@ -1,4 +1,4 @@
-import contextlib, io, json, os, tempfile
+import contextlib, csv, io, json, os, tempfile
 import gwt_fsrestrict as F
 
 HEADER = ('pueblo,parroquia,catalogo_fs,tipo_libro,anos,pelicula,dgs,ubicacion_fisica,acceso,'
@@ -169,6 +169,24 @@ def test_apuntar_creates_the_register_and_the_query_finds_the_row():
     assert code == 0 and 'RESTRICTED' in out
     code, out, _ = run('--registro', path, '--pueblo', 'Villaverde', '--year', '1750')
     assert code == 1 and 'Salt Lake' in out
+
+
+def test_apuntar_fills_pelicula_from_the_fs_catalog_number():
+    path = os.path.join(tempfile.mkdtemp(), 'fs.csv')
+    code, out, _ = run('apuntar', '--registro', path, '--pueblo', 'Villaverde', '--parroquia', 'San Julian',
+                       '--tipo', 'Matrimonios', '--anos', '1852-1983', '--dgs', '333',
+                       '--catalogo-fs', '1234567', '--acceso', 'restringido')
+    assert code == 0 and 'RESTRICTED' in out
+    with open(path, encoding='utf-8') as fh:
+        row = list(csv.DictReader(fh))[0]
+    assert row['pelicula'] == '1234567' and row['catalogo_fs'] == '1234567'
+
+
+def test_apuntar_refuses_without_pelicula_or_catalog():
+    path = os.path.join(tempfile.mkdtemp(), 'fs.csv')
+    code, _, err = run('apuntar', '--registro', path, '--pueblo', 'Villaverde', '--parroquia', 'San Julian',
+                       '--tipo', 'Matrimonios', '--anos', '1852-1983', '--dgs', '333', '--acceso', 'restringido')
+    assert code == 2 and 'pelicula' in err
 
 
 def test_registro_before_the_subcommand_is_kept():
