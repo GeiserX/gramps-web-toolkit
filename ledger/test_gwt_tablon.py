@@ -1,4 +1,4 @@
-import io, os, tempfile, unittest
+import datetime, io, os, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from gwt_tablon import main
 
@@ -80,9 +80,25 @@ class Tablon(unittest.TestCase):
     def test_row_without_note_reads(self):
         with open(self.tmp.name, 'w', encoding='utf-8') as fh:
             fh.write('2026-01-01T00:00:00Z\tana\tpueblo-inventado\tocupado\n')
-        code, out = run(['leer', self.tmp.name])
+        code, out = run(['leer', self.tmp.name, '--caduca-minutos', '999999999'])
         self.assertEqual(code, 0)
         self.assertIn('pueblo-inventado\tocupado\tana', out)
+    def test_abiertos_skips_busy_branches(self):
+        self.apuntar('cerrada', 'ocupado')
+        self.apuntar('abierta', 'libre')
+        _, out = run(['leer', self.tmp.name, '--abiertos', '--caduca-minutos', '999999999'])
+        self.assertIn('abierta', out)
+        self.assertNotIn('cerrada', out)
+    def test_a_stale_busy_row_prints_ocupado_questioned(self):
+        old_hora = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M:%SZ')
+        with open(self.tmp.name, 'w', encoding='utf-8') as fh:
+            fh.write(f'{old_hora}\tana\tcolgada\tocupado\n')
+        _, out = run(['leer', self.tmp.name])
+        self.assertIn('colgada\tocupado?\tana', out)
+    def test_a_fresh_busy_row_is_not_stale(self):
+        self.apuntar('fresca', 'ocupado')
+        _, out = run(['leer', self.tmp.name])
+        self.assertIn('fresca\tocupado\t', out)
     def test_empty_rama_refused(self):
         code, _ = run(['apuntar', self.tmp.name, '--agente', 'ana', '--rama', ' ', '--estado', 'libre'])
         self.assertEqual(code, 2)

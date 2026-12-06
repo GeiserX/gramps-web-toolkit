@@ -1,0 +1,1 @@
+gwt-tablon leer: --abiertos prints only the branches nobody holds, and a busy row older than --caduca-minutos (default 60) prints as ocupado? so a lane can spot an agent that died without freeing its branch.

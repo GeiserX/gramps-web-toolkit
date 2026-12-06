@@ -123,3 +123,6 @@ gwt_tablon.py |         if tuple(row) not in have: | if True: | nuevas would pri
 gwt_tablon.py |         if row[3] == 'ocupado': | if True: | resumen would list the free and read branches as busy
 gwt_tablon.py |         raise OSError(f'{path}: no such file') | continue | a board that does not exist would be skipped without a word
 gwt_tablon.py |         print(f'gwt-tablon: {path}: no board yet (apuntar adds rows); nothing is busy', file=sys.stderr) |         pass | reading where no board exists warns on stderr that nothing is busy
+gwt_tablon.py |         if args.abiertos and row[3] == 'ocupado': |         if args.abiertos and row[3] != 'ocupado': | --abiertos skips the branches somebody holds
+gwt_tablon.py |     return (datetime.datetime.now(datetime.timezone.utc) - hora) > datetime.timedelta(minutes=minutos) |     return (datetime.datetime.now(datetime.timezone.utc) - hora) < datetime.timedelta(minutes=minutos) | only a busy row older than the limit is stale
+gwt_tablon.py |     if len(row) < 4 or row[3] != 'ocupado': |     if len(row) < 4 or row[3] == 'ocupado': | only a busy row can go stale

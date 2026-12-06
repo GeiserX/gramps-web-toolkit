@@ -6,7 +6,7 @@ handed round by main): nobody edits or deletes a row, everybody appends. Before 
 board and does not touch a branch marked busy nor repeat what is already read. When it starts, it adds a row;
 when it finishes, another row freeing the branch or marking the book read. No living people in the board.
 
-  gwt-tablon leer [TABLON] [--rama X]
+  gwt-tablon leer [TABLON] [--rama X] [--abiertos] [--caduca-minutos 60]
   gwt-tablon apuntar [TABLON] --agente A --rama R --estado ocupado|leido|libre [--nota N]
   gwt-tablon resumen [TABLON]
   gwt-tablon fusionar A.tsv B.tsv ... [--salida X.tsv]
@@ -20,6 +20,10 @@ busy ones with who holds them and since when.
 
 Rows are: hora (UTC, ISO) <tab> agente <tab> rama <tab> estado <tab> nota. The state of a branch is its last
 row. The path defaults to $GWT_TABLON or ./tablon.tsv. Exit 0 on success, 2 on input it cannot use.
+
+`leer --abiertos` prints only the branches nobody holds (leido or libre): the list a lane reads when it looks
+for work. A busy row older than --caduca-minutos (default 60) is printed as `ocupado?`: the agent may have
+died without freeing the branch, so ask main before touching it.
 """
 import argparse, datetime, os, sys
 
@@ -45,6 +49,15 @@ def state_by_branch(rows):
             board[row[2]] = row
     return board
 
+def stale(row, minutos):
+    if len(row) < 4 or row[3] != 'ocupado':
+        return False
+    try:
+        hora = datetime.datetime.fromisoformat(row[0].replace('Z', '+00:00'))
+    except ValueError:
+        return False
+    return (datetime.datetime.now(datetime.timezone.utc) - hora) > datetime.timedelta(minutes=minutos)
+
 def cmd_leer(args):
     path = board_path(args)
     if not os.path.exists(path):
@@ -54,8 +67,11 @@ def cmd_leer(args):
         row = board[rama]
         if args.rama and rama != args.rama:
             continue
+        if args.abiertos and row[3] == 'ocupado':
+            continue
+        estado = 'ocupado?' if stale(row, args.caduca_minutos) else row[3]
         nota = row[4] if len(row) > 4 else ''
-        print(f'{rama}\t{row[3]}\t{row[1]}\t{row[0]}\t{nota}'.rstrip())
+        print(f'{rama}\t{estado}\t{row[1]}\t{row[0]}\t{nota}'.rstrip())
     return 0
 
 def cmd_apuntar(args):
@@ -148,6 +164,8 @@ def main(argv=None):
     parser.add_argument('cmd', nargs='?', help='leer, apuntar, resumen, fusionar o nuevas')
     parser.add_argument('tablon', nargs='*', help='the board TSV (default $GWT_TABLON or ./tablon.tsv); fusionar takes several')
     parser.add_argument('--rama')
+    parser.add_argument('--abiertos', action='store_true', help='leer: only branches nobody holds (leido or libre)')
+    parser.add_argument('--caduca-minutos', type=int, default=60, help='leer: a busy row older than this prints as ocupado?')
     parser.add_argument('--agente')
     parser.add_argument('--estado')
     parser.add_argument('--nota', default='')
