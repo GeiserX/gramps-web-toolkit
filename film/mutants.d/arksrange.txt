@@ -1,0 +1,5 @@
+gwt_film.py | n == prev + 1 | n == prev + 2 | a run of consecutive missing images is named as one range
+gwt_film.py | int(lo) > int(hi) | int(lo) > int(hi) + 1000 | a range whose start is above its end is refused
+gwt_film.py | int(lo) < 1 or | int(lo) < -999 or | a range starting below image 1 is refused
+gwt_film.py | missing = [n for n in wanted if n not in refs] | missing = [n for n in wanted if n not in refs and n > 0 and False] | arks exits 1 and names the gaps when the map lacks images of a range
+gwt_film.py | if not wanted: | if False: | arks with neither --image nor --range is refused

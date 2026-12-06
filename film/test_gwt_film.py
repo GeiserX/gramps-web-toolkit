@@ -171,3 +171,36 @@ def test_locate_one_per_folio_prints_one_image_with_its_ref(tmp_path, capsys):
 
 def test_locate_without_side_and_without_the_flag_is_refused(tmp_path):
     assert gf.main(['--log', str(tmp_path / 'f.tsv'), 'locate', '--film', 'B', '--folio', '5']) == 2
+
+
+def test_as_ranges_collapses_runs():
+    assert gf.as_ranges([711, 709, 710, 720, 709]) == ['709-711', '720']
+    assert gf.as_ranges([]) == []
+
+
+@pytest.mark.parametrize('bad', ['5', '9-3', '0-4', 'a-b', '', '3-'])
+def test_parse_range_refuses_what_is_not_an_ascending_range(bad):
+    with pytest.raises(SystemExit):
+        gf.parse_range(bad)
+
+
+def test_arks_range_prints_each_known_image_and_names_the_gaps(tmp_path, capsys):
+    amap = tmp_path / 'map.tsv'
+    amap.write_text('image\tref\n1\tA1\n2\tA2\n5\tA5\n')
+    code = gf.main(['arks', '--film', 'B', '--map', str(amap), '--range', '1-6'])
+    cap = capsys.readouterr()
+    assert code == 1
+    assert cap.out.splitlines() == ['image 1\tA1', 'image 2\tA2', 'image 5\tA5']
+    assert '3-4, 6' in cap.err
+
+
+def test_arks_range_with_no_gap_exits_0(tmp_path, capsys):
+    amap = tmp_path / 'map.tsv'
+    amap.write_text('image\tref\n1\tA1\n2\tA2\n')
+    assert gf.main(['arks', '--film', 'B', '--map', str(amap), '--range', '1-2']) == 0
+
+
+def test_arks_needs_an_image_or_a_range(tmp_path):
+    amap = tmp_path / 'map.tsv'
+    amap.write_text('image\tref\n1\tA1\n')
+    assert gf.main(['arks', '--film', 'B', '--map', str(amap)]) == 2

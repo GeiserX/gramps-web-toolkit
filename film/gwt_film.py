@@ -13,6 +13,8 @@ fetches an image. A person or a browser opens the image, reads the printed folio
   gwt-film locate --film F --folio 160 --one-per-folio [--map arkmap.tsv]  one image, when every anchor agrees
   gwt-film show   --film F                                                 anchors, offsets and drift
   gwt-film arks   --film F --map arkmap.tsv --image N [N...]               the reference of each image
+  gwt-film arks   --film F --map arkmap.tsv --range 684-899                the reference of each image in a range,
+                                                                           with the images the map lacks, as ranges
 
 An arkmap is a TSV with a header row: image, then the site's per-image reference (an ark, a manifest id, any
 string the archive's viewer or API takes). gwt-film never builds archive URLs: hosts and path shapes change
@@ -269,14 +271,49 @@ def cmd_show(args):
     return 0
 
 
+def parse_range(text):
+    """'A-B' as an image range, both ends included, A not above B."""
+    lo, _, hi = (text or '').strip().partition('-')
+    if not (lo.isdigit() and hi.isdigit()) or int(lo) < 1 or int(lo) > int(hi):
+        raise SystemExit(f'bad range {text!r}: A-B, images 1 or more, A not above B')
+    return int(lo), int(hi)
+
+
+def as_ranges(numbers):
+    """Sorted image numbers as 'A-B' runs: [709, 710, 711, 720] -> ['709-711', '720']."""
+    out, start, prev = [], None, None
+    for n in sorted(set(numbers)):
+        if start is None:
+            start = prev = n
+        elif n == prev + 1:
+            prev = n
+        else:
+            out.append(f'{start}-{prev}' if prev > start else str(start))
+            start = prev = n
+    if start is not None:
+        out.append(f'{start}-{prev}' if prev > start else str(start))
+    return out
+
+
 def cmd_arks(args):
     refs = read_map(args.map)
-    missing = [n for n in args.image if n not in refs]
-    for n in args.image:
+    wanted = list(args.image or [])
+    if args.range:
+        lo, hi = parse_range(args.range)
+        wanted += range(lo, hi + 1)
+    if not wanted:
+        print('arks needs --image or --range', file=sys.stderr)
+        return 2
+    missing = [n for n in wanted if n not in refs]
+    for n in wanted:
         if n in refs:
             print(f'image {n}\t{refs[n]}')
-    for n in missing:
-        print(f'image {n}: not in {args.map}', file=sys.stderr)
+    if args.range:
+        if missing:
+            print(f'{args.film}: {len(missing)} image(s) not in {args.map}: {", ".join(as_ranges(missing))}', file=sys.stderr)
+    else:
+        for n in missing:
+            print(f'image {n}: not in {args.map}', file=sys.stderr)
     return 1 if missing else 0
 
 
@@ -305,7 +342,8 @@ def main(argv=None):
     k = sub.add_parser('arks', help='the map reference of each image')
     k.add_argument('--film', required=True)
     k.add_argument('--map', required=True)
-    k.add_argument('--image', required=True, type=parse_image, nargs='+')
+    k.add_argument('--image', type=parse_image, nargs='+')
+    k.add_argument('--range', help='images A-B, both included; the images the map lacks are named as ranges')
     k.set_defaults(fn=cmd_arks)
     args = p.parse_args(argv)
     return args.fn(args)

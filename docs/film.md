@@ -18,6 +18,7 @@ gwt-film locate --film B --folio 160 --side v --map bautismos-arkmap.tsv
 gwt-film locate --film B --folio 160 --one-per-folio
 gwt-film show   --film B
 gwt-film arks   --film B --map bautismos-arkmap.tsv --image 158 159 160
+gwt-film arks   --film B --map bautismos-arkmap.tsv --range 684-899
 ```
 
 - `add` records that an image shows a folio. `--side` is `r` (recto) or `v` (verso); a two-page spread shows
@@ -33,7 +34,10 @@ gwt-film arks   --film B --map bautismos-arkmap.tsv --image 158 159 160
   `--side` is not needed with it. Add two anchors far apart first, so a drift cannot hide.
 - `show` lists the anchors in folio order with their offsets and flags where the offset moves: that is where
   the film drifts.
-- `arks` prints the map reference of each image and exits 1 if any image is missing from the map.
+- `arks` prints the map reference of each image and exits 1 if any image is missing from the map. With
+  `--range A-B` (both ends included) it prints every image of the range that the map has, and on stderr names
+  the images it lacks as ranges ("3 image(s) not in map.tsv: 709-711"). Run it over a whole book once after
+  building the arkmap: a permanent gap shows up as a range, not as a surprise at lookup time.
 
 The log is a TSV: `--log`, else `$GWT_FILM`, else `./films.tsv`.
 
