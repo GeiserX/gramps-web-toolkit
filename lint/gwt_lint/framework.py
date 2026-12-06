@@ -60,7 +60,7 @@ TEXT_FIELDS = {"delete_place": ("reason",),"add_note": ("text",), "add_transcrip
 LABELS = {"first_name", "surname", "gender", "gramps_id", "person", "event", "place", "note", "citation", "source",
           "family", "child", "father", "mother", "repository", "winner", "loser", "enclosed_by", "date", "role", "type",
           "frel", "mrel", "name", "abbrev", "url", "call_number", "media_type", "file", "path", "mime", "list",
-          "relation", "expect_source", "media", "ref", "call", "nick", "title", "suffix", "lang", "id", "system"}
+          "relation", "expect_source", "media", "ref", "handle", "call", "nick", "title", "suffix", "lang", "id", "system"}
 PROBABLE = "[probable]"
 
 

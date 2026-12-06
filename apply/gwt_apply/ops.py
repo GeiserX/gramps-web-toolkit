@@ -45,6 +45,7 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "update_media": ({"media", "set"}, {"expect"}),
     "update_child_ref": ({"family", "child"}, {"set", "confirm_probable", "expect"}),
     "detach": ({"target", "object"}, {"expect"}),
+    "fix_ref": ({"target", "list", "handle"}, {"expect"}),
     "link_event": ({"person", "event", "role"}, set()),
     "add_event": ({"type"}, {"person", "family", "role", "date", "place", "description", "gramps_id"}),
     "add_family": (set(), {"father", "mother", "children", "type", "gramps_id", "allow_new_couple", "new_couple_reason",
@@ -252,6 +253,14 @@ def _check_carrier(cls: str, lst: str, attaching: bool) -> None:
     hint = f"; a reading you cannot tie to one of these yet goes in add_note on the {name}" if (
         attaching and lst == "citation_list") else ""
     raise ValueError(f"a {cls} cannot carry a {kind}; a {kind} goes on one of: {carriers}{hint}")
+
+
+def _fix_ref_list(name) -> tuple[str, str]:
+    """fix_ref's list: note_list, citation_list or media_list -> (the class its handles point at, the list)."""
+    for cls, lst in ATTACHABLE.values():
+        if name == lst:
+            return cls, lst
+    raise ValueError(f"list is one of {sorted(v[1] for v in ATTACHABLE.values())}, got {name!r}")
 
 
 def _parse_object(spec) -> tuple[str, str, str]:
@@ -646,6 +655,10 @@ def validate(ops: list[dict]) -> list[str]:
                 cls, _ = _parse_target(op.get("target"))
                 ocls, _, lst = _parse_object(op.get("object"))
                 _check_carrier(cls, lst, attaching=False)
+            if name == "fix_ref":
+                cls, _ = _parse_target(op.get("target"))
+                _fix_ref_list(op.get("list"))
+                _check_carrier(cls, op["list"], attaching=False)
             if name in ("add_tag", "remove_tag"):
                 _tag_target(op.get("target"))
             if name == "move_event" and _event_owner(op.get("from")) == _event_owner(op.get("to")):
@@ -679,7 +692,7 @@ def validate(ops: list[dict]) -> list[str]:
                                                              "add_note", "add_transcription") else []:
                 cls, _ = _parse_target(spec)
                 _check_carrier(cls, lst, attaching=True)
-            if "expect" in op and name in ("detach", "remove_tag", "unlink_child", "attach_existing", "delete",
+            if "expect" in op and name in ("detach", "fix_ref", "remove_tag", "unlink_child", "attach_existing", "delete",
                                            "remove_alternate_name") and (
                     op["expect"] not in EXPECT):
                 raise ValueError(f"expect is one of {list(EXPECT)}")
@@ -2023,6 +2036,26 @@ class Applier:
                                "that attach_existing cannot put back; not detached")
         before = copy.deepcopy(target)
         carrier[lst] = keep
+        self.save(before, target)
+
+    def fix_ref(self, op):
+        """Take a dangling reference off a target: a handle in its note, citation or media list that no object has any
+        more (the object was deleted while the reference stayed). It is the one place a bare handle is allowed, since
+        there is no Gramps ID left to name. A handle whose object is still there is a conflict: that is a detach."""
+        ocls, lst = _fix_ref_list(op["list"])
+        handle = op["handle"].strip()
+        if self.c.exists(ocls, handle):
+            raise Conflict(f"{ocls} handle {handle} is not dangling, its object is in the tree: use detach")
+        cls, ref = _parse_target(op["target"])
+        target, carrier, label = self.holder(cls, ref)
+        items = carrier.get(lst) or []
+        keep = [i for i in items if (i if isinstance(i, str) else i.get("ref")) != handle]
+        if len(keep) == len(items):
+            self._absent(op, f"{label} does not have the handle {handle} in {lst}")
+            return
+        before = copy.deepcopy(target)
+        carrier[lst] = keep
+        self.actions.append(f"dropped the dangling {ocls.lower()} handle {handle} from {lst} of {label}")
         self.save(before, target)
 
     def add_place(self, op):

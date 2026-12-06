@@ -13,7 +13,7 @@ name of the op that creates them, so the reader sees "Ana Example", not "p-ana".
 GROUPS = (  # (summary word es, en, op prefixes), in matching order
     ("fusiona", "merges", ("merge_",)),
     ("borra", "deletes", ("delete",)),
-    ("desvincula", "unlinks", ("unlink_", "detach", "remove_")),
+    ("desvincula", "unlinks", ("unlink_", "detach", "fix_ref", "remove_")),
     ("vincula", "links", ("link_", "attach_")),
     ("cambia", "changes", ("update_", "set_", "move_", "reorder_", "repair_", "dedupe_")),
     ("crea", "creates", ("add_",)),
@@ -235,6 +235,7 @@ DESCRIBERS = {
     "reorder_refs": lambda op, c: f"{'Reordena' if c.lang == 'es' else 'Reorders'} {c.ref(op['ref'])} {'a la posición' if c.lang == 'es' else 'to position'} {op.get('position')} {'en' if c.lang == 'es' else 'in'} {op.get('list')} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['target'])}",
     "dedupe_list": lambda op, c: f"{'Quita duplicados de' if c.lang == 'es' else 'Deduplicates'} {op.get('list')} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['target'])}",
     "repair_child_backlink": lambda op, c: f"{'Repara' if c.lang == 'es' else 'Repairs'} {c.w['child_ref']} {c.ref(op['child'])} {c.w['of_family']} {c.ref(op['family'])}",
+    "fix_ref": lambda op, c: f"{'Quita la referencia colgante' if c.lang == 'es' else 'Drops the dangling reference'} {op['handle']} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
     "detach": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Detaches'} {c.tgt(op['object'])} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
     "unlink_child": lambda op, c: f"{'Quita a' if c.lang == 'es' else 'Unlinks'} {c.ref(op['child'])} {c.w['of_family']} {c.ref(op['family'])}{_reason(op, c)}",
     "unlink_repository": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Unlinks'} {c.w['source']} {c.ref(op['source'])} {'de' if c.lang == 'es' else 'from'} {c.w['repository']} {c.ref(op['repository'])}",
