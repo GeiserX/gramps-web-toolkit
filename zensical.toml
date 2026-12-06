@@ -100,6 +100,7 @@ nav = [
       { "gwt-dates" = "dates.md" },
       { "gwt-acts" = "acts.md" },
       { "gwt-trios" = "trios.md" },
+      { "gwt-fiel" = "fiel.md" },
       { "act-packet" = "act-packet.md" },
       { "pagination-audit" = "pagination-audit.md" },
       { "genae-act-link" = "genae-act-link.md" },

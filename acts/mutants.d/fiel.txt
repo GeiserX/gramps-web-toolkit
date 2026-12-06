@@ -1,0 +1,3 @@
+gwt_fiel.py |     if len(v) > 2 and v in ventana: |     if True: | an unsupported value fails the card, and a two-letter value is no literal support
+gwt_fiel.py |     palabras = [p for p in v.split() if len(p) > 2] |     palabras = [p for p in v.split() if len(p) >= 2] | a two-letter word is no support
+gwt_fiel.py |     return 1 if fallos else 0 |     return 0 | an unsupported field exits 1
