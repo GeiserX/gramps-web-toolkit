@@ -337,5 +337,100 @@ class PhraseTest(unittest.TestCase):
         self.assertEqual(run('phrase', path, '--phrase', 'Erbau Sola')[0], 1)
 
 
+RESULTS_JSON = '{"results": 3, "entries": ['     '{"id": "3:1:AAAA-BBBB-CC", "content": {"recordDate": "1963-1974", "recordType": "Church Burial", "recordPlace": "San Ficticio, Archena, Region de Murcia, Spain", "textDocument": "  APELLIDOS   Dobar Plaza "}}, '     '{"id": "3:1:AAAA-BBBB-DD", "content": {"recordDate": "1901-1913", "recordType": "Church Baptism", "recordPlace": "Santa Inventada, Blanca, Region de Murcia, Spain", "textDocument": "bautizo de Ana Dobar"}}, '     '{"id": "3:1:EEEE-FFFF-GG", "content": {"recordDate": "1890", "recordType": "Church Burial", "recordPlace": "San Ficticio, Archena, Region de Murcia, Spain", "textDocument": "entierro"}}]}'
+
+
+def results_file(content):
+    fh = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8')
+    fh.write(content)
+    fh.close()
+    return fh.name
+
+
+class FiltraTest(unittest.TestCase):
+    def setUp(self):
+        self.path = results_file(RESULTS_JSON)
+        self.addCleanup(os.unlink, self.path)
+
+    def test_no_filter_keeps_everything(self):
+        code, out, err = run('filtra', self.path)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.strip().splitlines()), 3)
+        self.assertIn('3 of 3', err)
+
+    def test_lugar_ignores_case(self):
+        code, out, _ = run('filtra', self.path, '--lugar', 'archena')
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.strip().splitlines()), 2)
+
+    def test_tipo(self):
+        code, out, _ = run('filtra', self.path, '--tipo', 'baptism')
+        self.assertEqual(code, 0)
+        self.assertIn('3:1:AAAA-BBBB-DD', out)
+        self.assertNotIn('3:1:AAAA-BBBB-CC\t', out)
+
+    def test_year_window_intersects_ranges(self):
+        code, out, _ = run('filtra', self.path, '--desde', '1970', '--hasta', '1980')
+        self.assertEqual(code, 0)
+        self.assertIn('3:1:AAAA-BBBB-CC', out)
+        self.assertNotIn('EEEE-FFFF-GG', out)
+
+    def test_year_window_drops_earlier_ranges(self):
+        code, out, _ = run('filtra', self.path, '--desde', '1900')
+        self.assertEqual(code, 0)
+        self.assertNotIn('EEEE-FFFF-GG', out)
+
+    def test_year_window_drops_later_ranges(self):
+        code, out, _ = run('filtra', self.path, '--hasta', '1950')
+        self.assertEqual(code, 0)
+        self.assertNotIn('AAAA-BBBB-CC', out)
+        self.assertIn('AAAA-BBBB-DD', out)
+
+    def test_entry_without_a_year_is_dropped_by_a_year_window(self):
+        path = results_file('{"entries": [{"id": "3:1:NNNN-NNNN-NN", "content": {"recordDate": "", "recordType": "Church Burial", "recordPlace": "San Ficticio"}}]}')
+        self.addCleanup(os.unlink, path)
+        code, out, _ = run('filtra', path, '--desde', '1800')
+        self.assertEqual(code, 1)
+        self.assertEqual(out.strip(), '')
+        code, out, _ = run('filtra', path)
+        self.assertEqual(code, 0)
+
+    def test_ark_prefix(self):
+        code, out, _ = run('filtra', self.path, '--ark-prefix', '3:1:EEEE')
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.strip().splitlines()), 1)
+
+    def test_detalle_adds_collapsed_transcript(self):
+        code, out, _ = run('filtra', self.path, '--ark-prefix', '3:1:AAAA-BBBB-CC', '--detalle')
+        self.assertEqual(code, 0)
+        self.assertIn('APELLIDOS Dobar Plaza', out)
+
+    def test_no_match_exits_1(self):
+        code, out, _ = run('filtra', self.path, '--lugar', 'Nopueblo')
+        self.assertEqual(code, 1)
+        self.assertEqual(out.strip(), '')
+
+    def test_bad_file_exits_2(self):
+        bad = results_file('{"foo": 1}')
+        self.addCleanup(os.unlink, bad)
+        code, _, err = run('filtra', bad)
+        self.assertEqual(code, 2)
+        self.assertIn('entries', err)
+
+
+class ParseYearsTest(unittest.TestCase):
+    def test_range(self):
+        self.assertEqual(F.parse_years('1963-1974'), (1963, 1974))
+
+    def test_single_year(self):
+        self.assertEqual(F.parse_years('1890'), (1890, 1890))
+
+    def test_no_year(self):
+        self.assertEqual(F.parse_years('undated'), (None, None))
+
+    def test_nine_digit_group_is_not_a_year(self):
+        self.assertEqual(F.parse_years('film 000000042 burials'), (None, None))
+
+
 if __name__ == '__main__':
     unittest.main()

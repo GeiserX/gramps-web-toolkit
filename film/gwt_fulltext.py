@@ -4,6 +4,7 @@
   gwt-fulltext variants NAME [--table FILE]
   gwt-fulltext scan FILE --name NAME [--name NAME ...] [--cutoff 0.75]
   gwt-fulltext phrase FILE --phrase PHRASE [--phrase PHRASE ...]
+  gwt-fulltext filtra RESULTS.json [--lugar TEXT] [--tipo TEXT] [--desde YEAR] [--hasta YEAR] [--ark-prefix PREFIX] [--detalle]
   gwt-fulltext log HITS.csv --group DGS --image N --name NAME [--phrase PHRASE] [--note TEXT]
   gwt-fulltext log HITS.csv --group DGS --from SEEN.tsv
 
@@ -205,6 +206,59 @@ def cmd_scan(args):
     return 0 if hits else 1
 
 
+def parse_years(text):
+    """The first and last four-digit year of a date range like '1963-1974', or (None, None) when there are none."""
+    years = [int(y) for y in re.findall(r'(?<!\d)(1[4-9]\d\d|20\d\d)(?!\d)', text or '')]
+    return (min(years), max(years)) if years else (None, None)
+
+
+def entry_row(entry):
+    """One results entry as a flat row: image ARK, date range, act type, place and the collapsed transcript."""
+    content = entry.get('content') or {}
+    return {
+        'id': str(entry.get('id') or ''),
+        'date': str(content.get('recordDate') or ''),
+        'type': str(content.get('recordType') or ''),
+        'place': str(content.get('recordPlace') or ''),
+        'text': ' '.join(str(content.get('textDocument') or '').split()),
+    }
+
+
+def cmd_filtra(args):
+    with open(args.file, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        data = json.load(fh)
+    entries = data.get('entries') if isinstance(data, dict) else None
+    if not isinstance(entries, list):
+        raise ValueError('not a saved results answer (no entries list): ' + args.file)
+    kept = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        row = entry_row(entry)
+        if args.lugar and args.lugar.lower() not in row['place'].lower():
+            continue
+        if args.tipo and args.tipo.lower() not in row['type'].lower():
+            continue
+        if args.ark_prefix and not row['id'].startswith(args.ark_prefix):
+            continue
+        if args.desde or args.hasta:
+            low, high = parse_years(row['date'])
+            if low is None:
+                continue
+            if args.hasta and low > args.hasta:
+                continue
+            if args.desde and high < args.desde:
+                continue
+        kept.append(row)
+    for row in kept:
+        line = '\t'.join([row['id'], row['date'], row['type'], row['place']])
+        if args.detalle:
+            line += '\t' + row['text'][:160]
+        print(line)
+    print(f'gwt-fulltext: {len(kept)} of {len(entries)} entries kept', file=sys.stderr)
+    return 0 if kept else 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-fulltext', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -227,6 +281,15 @@ def main(argv=None):
     p.add_argument('file')
     p.add_argument('--phrase', action='append', required=True, help='a phrase to look for (repeatable)')
     p.set_defaults(fn=cmd_phrase)
+    f = sub.add_parser('filtra', help='keep only the entries of a saved results answer that match a place, act type, years or ARK prefix')
+    f.add_argument('file', help='the search answer saved as JSON (it has an entries list)')
+    f.add_argument('--lugar', default='', help='keep entries whose place contains this text, ignoring case')
+    f.add_argument('--tipo', default='', help='keep entries whose act type contains this text, ignoring case')
+    f.add_argument('--desde', type=int, default=0, help='drop entries whose date range ends before this year')
+    f.add_argument('--hasta', type=int, default=0, help='drop entries whose date range starts after this year')
+    f.add_argument('--ark-prefix', dest='ark_prefix', default='', help='keep entries whose image ARK starts with this prefix')
+    f.add_argument('--detalle', action='store_true', help='add the first 160 characters of the transcript to each row')
+    f.set_defaults(fn=cmd_filtra)
     g = sub.add_parser('log', help='add a hit you have seen to a CSV, skipping one already there')
     g.add_argument('csv')
     g.add_argument('--group', required=True, help='the DGS number of the film, nine digits')

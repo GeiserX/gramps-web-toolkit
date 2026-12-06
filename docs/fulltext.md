@@ -11,7 +11,7 @@ A FamilySearch film can be searched by words, not only read image by image. This
 3. The results list images with a snippet. Open one: the viewer has a TRANSCRIPT button that gives the machine reading of that whole image.
 4. Vary the phrase: the surname and its spellings, "hijo de <father> <surname>", a first name next to a surname, a phrase every act of the type shares ("por nombre <first name>").
 5. Treat the transcript as a finder, not as a reading. It confuses letters ("Dobas" for "Dobar", "Alomo" for "Alonso") and misreads handwritten digits (an index entry "34" can come out as "54"). A fact needs the image, read with zoom, the margin and the signature.
-6. Filters come in pairs: to restrict a search to a collection the page wants both `c.collectionId=on` and `f.collectionId=<id>`; the `c.groupName`/`f.groupName` pair with a film number does not filter.
+6. Filters come in pairs: to restrict a search to a collection the page wants both `c.collectionId=on` and `f.collectionId=<id>`; the `c.groupName`/`f.groupName` pair with a film number does not filter. Because the film number does not filter, a surname search answers with hits from the whole collection: keep only the ones of your film or place afterwards (`gwt-fulltext filtra`, below), and never read the total as the film's count.
 7. Pace yourself: after about six quick calls in a row the search starts answering empty for a few minutes, which looks like "no hits" and is not. One call every 25 seconds or so keeps it answering (several agents can take turns through `gwt-gate`). Quick clicks in the viewer fail the same way: errors or empty results.
 8. A page whose scan is too poor for the machine to read is NOT in the full-text index at all, even when the rest of the book is: a missing hit there means nothing. Cross with the book's own handwritten index (often the last images) before giving a person up as absent.
 
@@ -69,3 +69,13 @@ gwt-fulltext phrase transcript.txt --phrase "Erbau Sola"
 Each line of output is: line number, `exact` or `doubtful`, the phrase, and why (`line break`, `wide gap`, or both). The words joined by single spaces on one line are exact; a line break or a wider gap between them means the OCR may have crossed a column, so open the image and look. Exit 1 when the phrase is not there at all.
 
 Nothing is fetched, nothing is written to Gramps, and the tests use invented names and numbers only.
+
+## `gwt-fulltext filtra`
+
+The search answers for the whole collection, so the agent that ran it saves the JSON answer to a file and keeps only the entries that belong to the film or place at hand:
+
+```
+gwt-fulltext filtra answer.json --lugar Archena --tipo Burial --desde 1900 --hasta 1910
+```
+
+Each output line is the image ARK, the date range, the act type and the place, one per kept entry; `--detalle` adds the first 160 characters of the machine transcript, whitespace collapsed. `--ark-prefix` keeps entries whose image ARK starts with a prefix. The year window intersects each entry's date range: an entry dated "1963-1974" survives `--desde 1970 --hasta 1980` and dies under `--desde 1990`; an entry with no year in its date is dropped as soon as a window is given. The count of kept and total entries goes to stderr. Exit 0 when at least one entry was kept, 1 when none matched, 2 when the file is not a saved search answer. Saving the answer is the agent's job, from the tab already signed in; the tool only reads the file. The transcript text is the machine reading: a name in it is a lead to check on the image, never a finding.

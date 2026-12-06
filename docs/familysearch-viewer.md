@@ -153,3 +153,7 @@ viewer before relying on it; the same access and pacing rules above apply.
   empty or garbled. Record the images read in `gwt-ledger` as examined, with the
   method (panel or zoom). The panel is a reading aid for an image you may already
   open; it is not a way to collect transcriptions in bulk.
+
+## The whole image at full resolution (user-reported)
+
+An agent reported that opening the deepzoom address `/dz/v1/<ARK>/dist.jpg` in the signed-in tab itself (typed as a navigation, not fetched from a script) renders the whole page as one full-resolution JPEG, and that from that same tab origin the image bytes can be read once, for the record the agent is already looking at. This avoids the pan-and-screenshot loop when a whole index page must be read. The same rules as above apply: the user's own signed-in session, one image at a time, no batch pulls of a film, and stop on any challenge. The tiles themselves answering 401 without the viewer's token stands; a navigation is not a scripted request. Treat the address shape as unverified until it loads, and prefer the viewer's own download control when it offers one.
