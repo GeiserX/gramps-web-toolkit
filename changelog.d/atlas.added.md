@@ -1,0 +1,1 @@
+gwt-atlas: query the shared film atlas (film, item, imagen_desde, imagen_hasta, anio_desde, anio_hasta, nota): every stretch of a film in image order, or the one covering a year, with 'por confirmar' notes kept visible. Docs: AD41 end-of-film placeholder note (256x256 1-bit PNG past the last image).

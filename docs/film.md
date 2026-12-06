@@ -82,3 +82,14 @@ gwt-viewmap alta --lecturas lecturas.tsv --libro LIBRO-INVENTADO --seccion matri
 (invented book and views). The next view is the middle of the anchor gap that encloses the year, with the comparison inverted in an inverse section. seccion is bautismos, matrimonios or entierros. Offline.
 
 Limits: `siguiente` skips an anchor that `mapa` marks CONTRADICCION (with a warning on stderr), so a misread view cannot pull the search away. A year outside the years read, or with a single anchor of another year, exits 1 and says "extrapola desde vue X": it never hands back a view already read. `alta` refuses a view below 1 or a year outside 1400-1950, and warns when the new reading contradicts its section; the row is still saved, so repeat the reading or mark it `--dudosa`.
+
+## gwt-atlas: which images of a film cover a year
+
+Lanes that page a film keep rediscovering which image range holds which years. The shared atlas TSV records each contiguous stretch once, as the lanes verify it: `film`, `item`, `imagen_desde`, `imagen_hasta`, `anio_desde`, `anio_hasta`, `nota` (a header line; both bounds included).
+
+```bash
+gwt-atlas ATLAS.tsv --film 4E131/1 [--anio 1703] [--json]
+```
+
+With only `--film` it prints every stretch of that film, in image order. With `--anio` it prints the stretch whose year range holds it, edges included. A note saying "por confirmar" prints with the row: an unverified bound is a clue, not a wall. Exit 0 when at least one row prints, 1 when nothing matches, 2 on input it cannot use. Offline: it reads the atlas and nothing else, and writes nothing.
+

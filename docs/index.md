@@ -108,6 +108,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-fsindex](fsindex.md): query an exported index by the parents: the couple's indexed children in date order, the gaps where a child is probably missing, and sibling dates under nine months apart flagged.
 - [gwt-books](books.md): which image of an unindexed register to open next, from the dates already seen. Offline, never fetches.
 - [gwt-viewmap](film.md#gwt-viewmap-a-book-that-is-not-one-chronological-series): the view-to-year map of a book whose sections run in different directions, with the next view to open. Offline.
+- [gwt-atlas](film.md#gwt-atlas-which-images-of-a-film-cover-a-year): the shared film atlas: which image range of a film covers a year. Offline.
 - [gwt-dates](dates.md): French Republican dates and old-style months (7bre) converted by calculation. Offline; [gwt-calendario](dates.md#gwt-calendario-liturgical-feasts-by-calculation): liturgical feasts by a computed Easter, Spanish and French names.
 - [Military records](military.md): where conscription, decoration and war-death records are, and how to write a `matricule` card for `gwt-acts`.
 - [gwt-acts](acts.md): checks act cards before anything is written and says whether the person is already in the tree. Offline.

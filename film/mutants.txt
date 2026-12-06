@@ -22,3 +22,6 @@ gwt_viewmap.py | if not args.dudosa and (args.vue, args.ano) in contradictions(a
 gwt_viewmap.py | return out_of_range(anchors, args.ano, low[0]) | return print(low[0]) or 0 | a year after the last reading would give an already-read vue
 gwt_viewmap.py | return out_of_range(anchors, args.ano, high[0]) | return print(high[0]) or 0 | a year before the first reading would give an already-read vue
 gwt_viewmap.py |         return out_of_range(anchors, args.ano, anchors[0][0]) | return print(anchors[0][0]) or 0 | one anchor of another year would give the read vue
+gwt_atlas.py |     return lo is not None and hi is not None and lo <= anio <= hi |     return lo is not None and hi is not None and lo < anio < hi | the year range edges count
+gwt_atlas.py |     rows = [r for r in rows if (r.get('film') or '').strip() == args.film.strip()] |     rows = [r for r in rows if (r.get('film') or '').strip() != args.film.strip()] | only the asked film prints
+gwt_atlas.py |     return 0 if rows else 1 |     return 0 | exit 1 when nothing matches
