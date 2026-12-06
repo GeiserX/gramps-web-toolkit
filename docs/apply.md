@@ -26,7 +26,7 @@ On a multi-tree server, the tree comes from the user: the login (`POST /api/toke
 
 Every request carries the User-Agent `gramps-web-toolkit/<version> (gwt-apply; +https://github.com/GeiserX/gramps-web-toolkit)`, so a server admin can tell the toolkit apart in the logs.
 
-Other flags: `--verify` and `--json FILE` ([Prove a list landed](#prove-a-list-landed)), `--log PATH`, `--retries N` (default 5, at least 1), `--retry-wait SECONDS` (default 30), `--snapshot FILE`, `--save-snapshot FILE` and `--since OLD` ([Snapshots](#snapshots)), `--tag NAME` ([Tags](#tags)), `--server-backup` ([A backup stored by the server](#a-backup-stored-by-the-server-server-backup)), `--private-new` ([Private by default](#private-by-default)), `--break-lock` (below).
+Other flags: `--verify` and `--json FILE` ([Prove a list landed](#prove-a-list-landed)), `--log PATH`, `--retries N` (default 5, at least 1), `--retry-wait SECONDS` (default 30), `--snapshot FILE`, `--save-snapshot FILE` and `--since OLD` ([Snapshots](#snapshots)), `--tag NAME` ([Tags](#tags)), `--server-backup` ([A backup stored by the server](#a-backup-stored-by-the-server-server-backup)), `--private-new` ([Private by default](#private-by-default)), `--reloop N` and `--reloop-wait SECONDS` ([Reread a slow readback](#reread-a-slow-readback)), `--break-lock` (below).
 
 Every run gets a run id, `<date>-<time>-<6 hex>`. The first line of output names it and the log, before the login, so a run whose login fails still says which run it was. The log path carries `(created once logged in)`: the file appears only after the login. See [The log](#the-log).
 
@@ -307,6 +307,10 @@ OJO: toca lo que ya existe: 1 borrado, 1 fusión
 ```
 
 Objects the list itself creates (`key:<key>`) are narrated with the name of the op that creates them, so a line reads "Ana Example", not `p-ana`. The list is validated first: a malformed list prints its problems and exits `2`. `--explain` combines with no other mode (`--apply`, `--verify`, `--snapshot`, `--save-overlay`). What it cannot say: whether a person it touches is living, or whether an op would conflict with the tree — that needs the dry run or `--verify` against a snapshot.
+
+## Reread a slow readback
+
+Some servers answer a read a moment before the write shows. With `--apply --reloop N`, an op that stopped with `readback differs` is read again, at most N times, `--reloop-wait` seconds apart (default 2). The rereads use the verify comparison and never send a write, so nothing is put twice. An op that reads as landed becomes done. An op that still differs after N reads becomes a conflict. Each read is logged as a `reloop` event with the key, the attempt, the state and a short diff. The run ends with a `VERIFY: k of N op(s) in the tree` line. `--reloop` without `--apply` is refused. Use it with a single writer only.
 
 ## Prove a list landed
 

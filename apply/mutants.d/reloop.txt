@@ -1,0 +1,8 @@
+gwt_apply/cli.py | ok = again is not None and again.status == "skip" | ok = True | a read that does not match is not counted as landed
+gwt_apply/cli.py | ok = again is not None and again.status == "skip" | ok = False | a read that matches makes the op done
+gwt_apply/cli.py | if ok: | if False: | an op that reads as in the tree becomes done
+gwt_apply/cli.py | r.status = "conflict" | r.status = "error" | what never matches is a conflict
+gwt_apply/cli.py | for attempt in range(1, args.reloop + 1): | for attempt in range(1, 2): | the read is repeated up to N times
+gwt_apply/cli.py | client.dry_run = True | client.dry_run = False | the reads of --reloop can never write
+gwt_apply/cli.py | return [r for r in results if r.status == "error" and any(READBACK_DIFFERS in a for a in r.actions)] | return [r for r in results if r.status == "error"] | only an op that failed on a readback is read again
+gwt_apply/cli.py | if args.reloop and not args.apply: | if False: | --reloop needs --apply

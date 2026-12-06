@@ -339,6 +339,10 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     ap.add_argument("--retries", type=_at_least_one, default=5,
                     help="tries per op, and for the login and reads before the first op (at least 1)")
     ap.add_argument("--retry-wait", type=float, default=30.0, help="seconds after a busy server")
+    ap.add_argument("--reloop", type=_at_least_one, metavar="N", default=0,
+                    help="with --apply: an op that failed only on \"readback differs\" is read again up to N times "
+                         "(never written again), then the whole list is verified; ends with one VERIFY line")
+    ap.add_argument("--reloop-wait", type=float, default=2.0, help="seconds between the reads of --reloop")
     ap.add_argument("--server-backup", action="store_true",
                     help="with --apply: ask the server to store a backup of the tree before the first write, and write "
                     "nothing if it refuses (never restores one)")
@@ -366,6 +370,8 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         ap.error("--server-backup goes with --apply: a dry run writes nothing, so it needs no backup")
     if args.verify and (args.apply or args.save_snapshot):
         ap.error("--verify is a dry run: no --apply or --save-snapshot")
+    if args.reloop and not args.apply:
+        ap.error("--reloop goes with --apply: it reads again what an apply could not confirm")
     if args.json and not args.change_list:
         ap.error("--json goes with a change list")
     if not args.change_list and not args.save_snapshot:
@@ -521,6 +527,53 @@ def _server_backup(client: Client, args, lock) -> str | None:
     return None
 
 
+READBACK_DIFFERS = "readback differs"
+
+
+def _reread(client: Client, args, lock, landed, ops: list[dict]) -> list:
+    """Run `ops` in verify mode: reads only. The client is a dry run for the length of the call, so nothing here can
+    write, and what it planned is dropped again."""
+    saved = (dict(client.pending), set(client.deleted), client.dry_run)
+    client.dry_run = True
+    try:
+        return Applier(client, retries=1, retry_wait=0, lock=lock, tag=args.tag, verify=True,
+                       private_new=args.private_new, landed=landed).run(ops)
+    finally:
+        client.pending, client.deleted, client.dry_run = saved
+
+
+def _reloop(args, client: Client, ops: list[dict], results: list, lock, landed) -> int:
+    """After --apply: an op that failed only on "readback differs" (the PUT went through, the first reads still showed
+    the old object) is read again up to --reloop times. It is never written again: a read that now matches makes it
+    done, one that never does makes it a conflict. Then the whole list is verified. Returns the ops in the tree."""
+    by_key = {op["key"]: op for op in ops}
+
+    def stuck():
+        return [r for r in results if r.status == "error" and any(READBACK_DIFFERS in a for a in r.actions)]
+    for attempt in range(1, args.reloop + 1):
+        todo = stuck()
+        if not todo:
+            break
+        if args.reloop_wait:
+            time.sleep(args.reloop_wait)
+        seen = {r.key: r for r in _reread(client, args, lock, landed, [by_key[t.key] for t in todo])}
+        for r in todo:
+            again = seen.get(r.key)
+            ok = again is not None and again.status == "skip"
+            diff = "" if ok else ("; ".join(again.reasons)[:200] if again is not None and again.reasons else "still differs")
+            client.log(event="reloop", key=r.key, attempt=attempt, of=args.reloop, state="landed" if ok else "differs",
+                       diff=diff)
+            print(f"reloop {attempt} of {args.reloop}: {r.key} " + ("is in the tree" if ok else f"still differs ({diff})"))
+            if ok:
+                r.status = "done"
+                r.actions.append(f"reloop {attempt}: read again, the tree has the change; nothing was written again")
+    for r in stuck():
+        r.status = "conflict"
+        r.actions.append(f"reloop: still differs after {args.reloop} read(s); not written again, check it by hand")
+    checked = _reread(client, args, lock, landed, ops)
+    return sum(c.status == "skip" for c in checked)
+
+
 def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool, outcome: dict,
          landed: frozenset = frozenset(), backup_conf: dict | None = None) -> int:
     client.run_info = {"run": run_id, "version": version(), "argv": argv, "list": args.change_list,
@@ -599,6 +652,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
                 return 1
         results = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
                           verify=args.verify, private_new=args.private_new, landed=landed).run(ops)
+        in_tree = _reloop(args, client, ops, results, lock, landed) if args.reloop else None
     except (LockHeld, ApiError) as exc:
         outcome["error"] = str(exc)
         print(exc, file=sys.stderr)
@@ -637,6 +691,10 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
         print(f"NOOP: {len(noop)} of {counts['skip']} skip(s) found the tree already as the op asks"
               + (" (" + ", ".join(f"{r.key} {r.op}" for r in noop) + ")" if noop else ""))
     _write_json(args.json, ops, results, "not run: an earlier op stopped the list")
+    if in_tree is not None:
+        print(f"VERIFY: {in_tree} of {len(ops)} op(s) in the tree" + ("" if in_tree == len(ops) else
+              f"; {len(ops) - in_tree} not (see the lines above)"))
+        return 0 if in_tree == len(ops) and not (counts["conflict"] or counts["error"]) else 1
     if args.verify:
         landed = counts["skip"]
         print(f"VERIFY: {landed} of {len(ops)} op(s) in the tree" + ("" if landed == len(ops) else
