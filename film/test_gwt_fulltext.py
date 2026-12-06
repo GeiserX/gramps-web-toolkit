@@ -19,6 +19,77 @@ def run(*argv):
     return code, out.getvalue(), err.getvalue()
 
 
+def table_file(content):
+    fh = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8')
+    fh.write(content)
+    fh.close()
+    return fh.name
+
+
+class TableTest(unittest.TestCase):
+    def setUp(self):
+        self.path = table_file('{"Dobar": ["Dobar", "Dovart", "Dobare"], "Other": ["Zzz"]}')
+        self.addCleanup(os.unlink, self.path)
+
+    def test_table_spellings_follow_the_letter_changes(self):
+        got = F.all_variants('Dobar', self.path)
+        self.assertEqual(got[0], 'dobar')
+        self.assertIn('dovart', got)
+        self.assertIn('dobare', got)
+        self.assertLess(got.index('dovar'), got.index('dovart'))
+
+    def test_key_ignores_case(self):
+        self.assertIn('dovart', F.all_variants('DOBAR', self.path))
+
+    def test_other_names_are_not_added(self):
+        self.assertNotIn('zzz', F.all_variants('Dobar', self.path))
+
+    def test_each_spelling_once(self):
+        got = F.all_variants('Dobar', self.path)
+        self.assertEqual(len(got), len(set(got)))
+
+    def test_name_missing_from_the_table_gets_only_letter_changes(self):
+        self.assertEqual(F.all_variants('Ballestero', self.path), F.variants('Ballestero'))
+
+    def test_no_table_is_the_old_behaviour(self):
+        self.assertEqual(F.all_variants('Dobar'), F.variants('Dobar'))
+
+    def test_cli_variants_with_table(self):
+        code, out, _ = run('variants', 'Dobar', '--table', self.path)
+        self.assertEqual(code, 0)
+        self.assertIn('dovart', out.splitlines())
+
+    def test_cli_url_with_table_adds_one_address_per_spelling(self):
+        _, out, _ = run('url', '--group', GROUP, '--variants', 'Dobar', '--table', self.path)
+        self.assertIn('dovart', out)
+        self.assertEqual(len(out.splitlines()), len(F.all_variants('Dobar', self.path)))
+
+    def test_bad_table_exits_2(self):
+        bad = table_file('[1, 2]')
+        self.addCleanup(os.unlink, bad)
+        code, _, err = run('variants', 'Dobar', '--table', bad)
+        self.assertEqual(code, 2)
+        self.assertIn('JSON object', err)
+
+    def test_bad_spellings_exit_2(self):
+        bad = table_file('{"Dobar": "Dovart"}')
+        self.addCleanup(os.unlink, bad)
+        code, _, err = run('variants', 'Dobar', '--table', bad)
+        self.assertEqual(code, 2)
+        self.assertIn('list of strings', err)
+
+    def test_a_number_among_the_spellings_exits_2(self):
+        bad = table_file('{"Dobar": ["Dovart", 7]}')
+        self.addCleanup(os.unlink, bad)
+        code, _, err = run('variants', 'Dobar', '--table', bad)
+        self.assertEqual(code, 2)
+        self.assertIn('list of strings', err)
+
+    def test_missing_file_exits_2(self):
+        code, _, _ = run('variants', 'Dobar', '--table', '/nonexistent/table.json')
+        self.assertEqual(code, 2)
+
+
 class VariantsTest(unittest.TestCase):
     def test_the_name_as_written_comes_first(self):
         self.assertEqual(F.variants('Dobar')[0], 'dobar')

@@ -1,7 +1,7 @@
 """gwt-fulltext: query URLs for the FamilySearch full-text search, and a check of a pasted image transcript.
 
-  gwt-fulltext url --group DGS --text PHRASE [--text PHRASE ...] [--variants NAME]
-  gwt-fulltext variants NAME
+  gwt-fulltext url --group DGS --text PHRASE [--text PHRASE ...] [--variants NAME] [--table FILE]
+  gwt-fulltext variants NAME [--table FILE]
   gwt-fulltext scan FILE --name NAME [--name NAME ...] [--cutoff 0.75]
   gwt-fulltext phrase FILE --phrase PHRASE [--phrase PHRASE ...]
 
@@ -13,6 +13,7 @@ gap as doubtful: the OCR can join the last word of one column with the first of 
 """
 import argparse
 import difflib
+import json
 import re
 import sys
 import urllib.parse
@@ -30,6 +31,30 @@ def variants(name):
         for m in re.finditer(a, base):
             out.append(base[:m.start()] + b + base[m.end():])
     return out
+
+
+def table_variants(path, name):
+    """The spellings a local JSON table (the gwt-fetch variants format) lists for the name; the key ignores case."""
+    with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        data = json.load(fh)
+    if not isinstance(data, dict):
+        raise ValueError('the variants table is a JSON object of name: [spellings]: ' + path)
+    out = []
+    for key, spellings in data.items():
+        if key.strip().lower() != name.strip().lower():
+            continue
+        if not isinstance(spellings, list) or not all(isinstance(x, str) for x in spellings):
+            raise ValueError('the spellings of ' + key + ' must be a list of strings')
+        out.extend(x.strip().lower() for x in spellings if x.strip())
+    return out
+
+
+def all_variants(name, table=None):
+    """The letter changes first, then the spellings from the table, each once."""
+    found = variants(name)
+    if table:
+        found += table_variants(table, name)
+    return list(dict.fromkeys(found))
 
 
 def query_url(group, text):
@@ -77,13 +102,15 @@ def cmd_url(args):
     texts = list(args.text)
     if args.variants:
         texts.extend(variants(args.variants))
+        if args.table:
+            texts.extend(table_variants(args.table, args.variants))
     for text in dict.fromkeys(texts):
         print(query_url(args.group, text))
     return 0
 
 
 def cmd_variants(args):
-    print('\n'.join(variants(args.name)))
+    print('\n'.join(all_variants(args.name, args.table)))
     return 0
 
 
@@ -117,9 +144,11 @@ def main(argv=None):
     u.add_argument('--group', required=True, help='the DGS number of the film, nine digits')
     u.add_argument('--text', action='append', default=[], help='a phrase to search (repeatable)')
     u.add_argument('--variants', default='', help='also one address per spelling variant of this surname')
+    u.add_argument('--table', help='a JSON file of name: [spellings] whose entry for --variants is added')
     u.set_defaults(fn=cmd_url)
     v = sub.add_parser('variants', help='spelling variants of a name')
     v.add_argument('name')
+    v.add_argument('--table', help='a JSON file of name: [spellings] whose entry for the name is added')
     v.set_defaults(fn=cmd_variants)
     s = sub.add_parser('scan', help='where the names appear in a saved image transcript')
     s.add_argument('file')

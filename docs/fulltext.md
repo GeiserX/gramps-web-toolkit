@@ -29,6 +29,14 @@ One address per line: each `--text`, then one for each spelling variant of the s
 
 `gwt-fulltext variants Dobar` lists the spellings on its own.
 
+Both `url` and `variants` take `--table variants.json`, a local JSON object of name to spellings, the same format as `gwt-fetch variants --file`:
+
+```json
+{"Dobar": ["Dobar", "Dovart", "Dobare"]}
+```
+
+The entry for the name (key matched ignoring case) is added after the letter changes, each spelling once. Use it for the spellings a person has seen in the registers, which no letter rule can guess. The table is yours and stays outside the repository. A table that is not an object, or spellings that are not a list of strings, exit 2.
+
 ## `gwt-fulltext scan`
 
 Save the text of an image's TRANSCRIPT to a file, then:
