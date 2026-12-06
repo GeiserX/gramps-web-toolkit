@@ -51,7 +51,7 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "add_event": ({"type"}, {"person", "family", "role", "date", "place", "description", "gramps_id"}),
     "add_family": (set(), {"father", "mother", "children", "type", "gramps_id", "allow_new_couple", "new_couple_reason",
                            "new_couple_of"}),
-    "repair_child_backlink": ({"family", "child", "citation", "frel", "mrel"}, set()),
+    "repair_child_backlink": ({"family", "child", "frel", "mrel"}, {"citation", "mechanical_reason"}),
     "link_child": ({"family", "child"}, {"frel", "mrel", "probable", "probable_reason"}),
     "unlink_child": ({"family", "child", "reason"}, {"drop_link_sources", "expect"}),
     "add_place": ({"name", "type"}, {"enclosed_by", "lat", "long", "gramps_id"}),
@@ -134,6 +134,7 @@ CHILD_REF_FIELDS = {"frel", "mrel"}
 CONFIRMED = "[confirmed]"  # what a [probable] mark becomes once a document settles the link
 GENDER = {"F": 0, "M": 1, "U": 2}
 SINGLE_VITAL = {"Birth": "birth_ref_index", "Death": "death_ref_index"}
+MECHANICAL = "mecánico:"  # how a link made without a citation says so: a note on its child_ref starting with this
 PROBABLE = "[probable]"  # how a doubtful parent link is marked: a note on its child_ref starting with this
 WRONG_LINK = "[wrong link]"  # how a parent link pending removal is marked, the same way
 LINK_MARKS = (PROBABLE, CONFIRMED, WRONG_LINK)  # marks that only describe the link: unlink_child removes them with it
@@ -662,6 +663,8 @@ def validate(ops: list[dict]) -> list[str]:
                 _check_carrier(cls, op["list"], attaching=False)
             if name == "set_vital_pointer" and op.get("vital") not in ("birth", "death"):
                 raise ValueError("vital is birth or death")
+            if name == "repair_child_backlink" and ("citation" in op) == ("mechanical_reason" in op):
+                raise ValueError("repair_child_backlink takes a citation, or a mechanical_reason when there is none, not both")
             if name in ("add_tag", "remove_tag"):
                 _tag_target(op.get("target"))
             if name == "move_event" and _event_owner(op.get("from")) == _event_owner(op.get("to")):
@@ -1755,8 +1758,9 @@ class Applier:
         """
         family = self.obj("Family", op["family"])
         person = self.obj("Person", op["child"])
-        citation = self.resolve("Citation", op["citation"])
         fam, child = family["handle"], person["handle"]
+        mech = None if op.get("citation") else stable_handle(op["key"] + "#mechanical")
+        citation = None if mech else self.resolve("Citation", op["citation"])
         if fam not in (person.get("parent_family_list") or []):
             raise Conflict("repair_child_backlink requires the person's existing parent-family link")
         refs = family.get("child_ref_list") or []
@@ -1764,15 +1768,20 @@ class Applier:
         if existing:
             if (len(existing) == 1 and existing[0].get("frel") == op["frel"]
                     and existing[0].get("mrel") == op["mrel"]
-                    and citation in (existing[0].get("citation_list") or [])):
-                self.skip_noop("skip: family-side link and its citation already present")
+                    and (citation in (existing[0].get("citation_list") or []) if citation
+                         else mech in (existing[0].get("note_list") or []))):
+                self.skip_noop("skip: family-side link and its " + ("citation" if citation else "mechanical note") + " already present")
                 return
             raise Conflict("family-side child ref already exists with different relations or citation; review it")
         family.setdefault("_class", "Family")
         before = copy.deepcopy(family)
+        if mech:  # no citation: the link says where it comes from in a note on the ChildRef, made before the one PUT
+            self.create({"_class": "Note", "handle": mech, "gramps_id": "", "type": "Research", "format": 0,
+                         "text": {"_class": "StyledText", "string": f"{MECHANICAL} {op['mechanical_reason'].strip()}",
+                                  "tags": []}})
         family["child_ref_list"] = [*refs, {"_class": "ChildRef", "ref": child,
-            "frel": op["frel"], "mrel": op["mrel"], "citation_list": [citation],
-            "note_list": [], "private": False}]
+            "frel": op["frel"], "mrel": op["mrel"], "citation_list": [citation] if citation else [],
+            "note_list": [mech] if mech else [], "private": False}]
         # The API may remove the person's older reciprocal link when reverting this Family PUT.
         # Record the side effect obligation, not a synthetic Person PUT that never happened.
         old_context = self.c.context
