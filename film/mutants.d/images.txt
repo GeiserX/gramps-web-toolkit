@@ -1,0 +1,20 @@
+gwt_film.py | if not args.url_template.startswith('https://') or '{ref}' not in args.url_template: | if not args.url_template.startswith('https://'): | the template needs {ref}
+gwt_film.py | if not args.url_template.startswith('https://') or '{ref}' not in args.url_template: | if '{ref}' not in args.url_template: | the template is https
+gwt_film.py | if args.pause < 3: | if args.pause < 0: | the pause has a floor
+gwt_film.py | if args.width < 100 or args.width > 4000: | if args.width < 100: | the width has a ceiling
+gwt_film.py | if args.width < 100 or args.width > 4000: | if args.width > 4000: | the width has a floor
+gwt_film.py | if len(want) > MAX_IMAGES: | if len(want) > MAX_IMAGES + 1: | the number of images is capped
+gwt_film.py | MIN_BYTES = 2000 | MIN_BYTES = 1000 | a body under 2000 bytes is a placeholder
+gwt_film.py | if lack: | if False: | images the map lacks stop the script
+gwt_film.py | if not SAFE_REF.fullmatch(refs[n]): | if False: | a reference with odd characters is refused
+gwt_film.py | if os.path.exists(name) and not args.force: | if os.path.exists(name): | --force overwrites
+gwt_film.py | if os.path.exists(name) and not args.force: | if False: | an existing file is kept
+gwt_film.py | if not key.isdigit() or not m: | if not key.isdigit(): | an image that is not base64 data is refused
+gwt_film.py | if (res.status !== 200) { state.stopped = 'http ' + res.status + ' on image ' + item.image; return state; } | if (false) { state.stopped = 'http ' + res.status + ' on image ' + item.image; return state; } | the read stops on an error status
+gwt_film.py | if (!type.startsWith('image/')) { | if (false) { | a page instead of an image stops the read
+gwt_film.py | if (bytes.length < CFG.minBytes) { | if (false) { | a placeholder stops the read
+gwt_film.py | if (location.origin !== origin) { | if (false) { | a wrong tab stops the read before a request
+gwt_film.py | if (i + 1 < CFG.items.length) await sleep(CFG.pause * 1000); | await sleep(CFG.pause * 1000); | no pause after the last image
+gwt_film.py | if (i + 1 < CFG.items.length) await sleep(CFG.pause * 1000); | await 0; | the read waits between images
+gwt_film.py | return 0 if written else 1 | return 0 | nothing written exits 1
+gwt_film.py | if not isinstance(images, dict): | if False: | a file that is not an images result exits 2

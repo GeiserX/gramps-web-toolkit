@@ -1,4 +1,4 @@
-import os, sys
+import base64, json, os, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(__file__))
 import pytest
 import gwt_film as gf
@@ -204,3 +204,181 @@ def test_arks_needs_an_image_or_a_range(tmp_path):
     amap = tmp_path / 'map.tsv'
     amap.write_text('image\tref\n1\tA1\n')
     assert gf.main(['arks', '--film', 'B', '--map', str(amap)]) == 2
+
+
+# ---- images-js / images-save: invented references, a fake fetch in node, no network ----
+
+TEMPLATE = 'https://archive.invalid/iiif/{ref}/full/{w},/0/default.jpg'
+NODE = shutil.which('node')
+
+
+def arkmap(tmp_path, rows='1\tref/a.JPG\n2\tref/b.JPG\n3\tref/c.JPG\n5\tref/e.JPG\n'):
+    path = tmp_path / 'map.tsv'
+    path.write_text('image\tref\n' + rows, encoding='utf-8')
+    return str(path)
+
+
+def js_args(tmp_path, *extra, template=TEMPLATE):
+    return ['images-js', '--film', 'F1', '--map', arkmap(tmp_path), '--url-template', template, *extra]
+
+
+def test_images_js_lists_each_url_with_the_width_filled_in(tmp_path, capsys):
+    assert gf.main(js_args(tmp_path, '--range', '1-3', '--width', '1500')) == 0
+    out = capsys.readouterr().out
+    assert 'https://archive.invalid/iiif/ref/a.JPG/full/1500,/0/default.jpg' in out
+    assert 'https://archive.invalid/iiif/ref/c.JPG/full/1500,/0/default.jpg' in out
+    assert '"pause": 5' in out
+
+
+def test_images_js_names_the_images_the_map_lacks_and_prints_nothing(tmp_path, capsys):
+    assert gf.main(js_args(tmp_path, '--range', '1-5')) == 2
+    cap = capsys.readouterr()
+    assert cap.out == ''
+    assert '4' in cap.err
+
+
+@pytest.mark.parametrize('template', ['http://archive.invalid/{ref}', 'https://archive.invalid/x', 'https://a.invalid/{ref}"x',
+                                      "https://a.invalid/{ref}'x", 'https://a.invalid/{ref} x'])
+def test_images_js_refuses_a_bad_template(tmp_path, capsys, template):
+    assert gf.main(js_args(tmp_path, '--image', '1', template=template)) == 2
+    assert capsys.readouterr().out == ''
+
+
+def test_images_js_refuses_a_quick_pause_and_a_wild_width(tmp_path):
+    assert gf.main(js_args(tmp_path, '--image', '1', '--pause', '2')) == 2
+    assert gf.main(js_args(tmp_path, '--image', '1', '--pause', '3')) == 0
+    assert gf.main(js_args(tmp_path, '--image', '1', '--width', '50')) == 2
+    assert gf.main(js_args(tmp_path, '--image', '1', '--width', '4001')) == 2
+
+
+def test_images_js_caps_the_number_of_images(tmp_path, capsys):
+    rows = ''.join(f'{n}\tr{n}\n' for n in range(1, 60))
+    mp = arkmap(tmp_path, rows)
+    args = ['images-js', '--film', 'F', '--map', mp, '--url-template', TEMPLATE]
+    assert gf.main(args + ['--range', '1-41']) == 2
+    assert gf.main(args + ['--range', '1-40']) == 0
+
+
+def test_images_js_needs_images(tmp_path):
+    assert gf.main(js_args(tmp_path)) == 2
+
+
+def test_images_js_refuses_a_reference_with_odd_characters(tmp_path, capsys):
+    mp = arkmap(tmp_path, '1\ta b\n')
+    assert gf.main(['images-js', '--film', 'F', '--map', mp, '--url-template', TEMPLATE, '--image', '1']) == 2
+
+
+def test_images_js_missing_map_exits_2(tmp_path):
+    assert gf.main(['images-js', '--film', 'F', '--map', str(tmp_path / 'none.tsv'), '--url-template', TEMPLATE, '--image', '1']) == 2
+
+
+def node_images(script, plan, origin='https://archive.invalid'):
+    """plan: list of (status, content-type, byte count) answered in order."""
+    harness = """
+const plan = %s; const calls = []; const delays = [];
+global.setTimeout = (fn, ms) => { delays.push(ms); fn(); };
+global.location = {origin: %s};
+global.window = {};
+global.fetch = async (url) => { calls.push(url); const [status, type, n] = plan.shift() || [404, 'text/html', 10];
+  return {status, headers: {get: () => type}, blob: async () => new Blob([new Uint8Array(n).fill(65)])}; };
+(async () => { const r = await eval(%s); console.log(JSON.stringify({r, calls, delays})); })();
+""" % (json.dumps(plan), json.dumps(origin), json.dumps(script))
+    done = subprocess.run([NODE, '-e', harness], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def script_for(tmp_path, capsys, rng='1-3'):
+    assert gf.main(js_args(tmp_path, '--range', rng, '--pause', '4')) == 0
+    return capsys.readouterr().out
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_reads_each_image_in_order_with_the_pause_between(tmp_path, capsys):
+    got = node_images(script_for(tmp_path, capsys), [(200, 'image/jpeg', 3000)] * 3)
+    assert got['r']['done'] and got['r']['stopped'] is None
+    assert list(got['r']['images']) == ['1', '2', '3']
+    assert got['r']['images']['1'].startswith('data:image/jpeg;base64,')
+    assert got['delays'] == [4000, 4000]
+    assert got['calls'][0].endswith('ref/a.JPG/full/2000,/0/default.jpg')
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+@pytest.mark.parametrize('status', [403, 429, 500])
+def test_node_stops_on_the_first_error_status(tmp_path, capsys, status):
+    got = node_images(script_for(tmp_path, capsys), [(200, 'image/jpeg', 3000), (status, 'text/html', 100)])
+    assert got['r']['stopped'] == f'http {status} on image 2'
+    assert list(got['r']['images']) == ['1']
+    assert len(got['calls']) == 2
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_stops_when_the_answer_is_a_page_not_an_image(tmp_path, capsys):
+    got = node_images(script_for(tmp_path, capsys), [(200, 'text/html; charset=utf-8', 3000)])
+    assert 'not an image' in got['r']['stopped']
+    assert got['r']['images'] == {}
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_stops_on_a_tiny_placeholder(tmp_path, capsys):
+    got = node_images(script_for(tmp_path, capsys), [(200, 'image/png', 1999)])
+    assert 'placeholder' in got['r']['stopped']
+    got = node_images(script_for(tmp_path, capsys), [(200, 'image/png', 2000)] * 3)
+    assert got['r']['done']
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_wrong_tab_stops_before_any_request(tmp_path, capsys):
+    got = node_images(script_for(tmp_path, capsys), [(200, 'image/jpeg', 3000)], origin='https://other.invalid')
+    assert got['r']['stopped'] == 'open a tab on https://archive.invalid first'
+    assert got['calls'] == []
+
+
+def result_file(tmp_path, images, stopped=None):
+    path = tmp_path / 'res.json'
+    path.write_text(json.dumps({'images': images, 'stopped': stopped, 'done': stopped is None}), encoding='utf-8')
+    return str(path)
+
+
+def data_url(kind, payload=b'abc'):
+    return f'data:image/{kind};base64,' + base64.b64encode(payload).decode()
+
+
+def test_images_save_writes_files_named_by_film_and_image(tmp_path, capsys):
+    res = result_file(tmp_path, {'12': data_url('jpeg', b'JPEGDATA'), '7': data_url('png', b'PNGDATA')})
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', res, '--film', 'AB 1/2', '--out', str(out)]) == 0
+    assert (out / 'AB_1_2-0012.jpg').read_bytes() == b'JPEGDATA'
+    assert (out / 'AB_1_2-0007.png').read_bytes() == b'PNGDATA'
+
+
+def test_images_save_keeps_existing_files_unless_forced(tmp_path, capsys):
+    res = result_file(tmp_path, {'1': data_url('jpeg', b'NEW')})
+    out = tmp_path / 'out'
+    out.mkdir()
+    (out / 'F-0001.jpg').write_bytes(b'OLD')
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 1
+    assert (out / 'F-0001.jpg').read_bytes() == b'OLD'
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out), '--force']) == 0
+    assert (out / 'F-0001.jpg').read_bytes() == b'NEW'
+
+
+def test_images_save_says_why_a_read_stopped(tmp_path, capsys):
+    res = result_file(tmp_path, {'1': data_url('jpeg')}, stopped='http 403 on image 2')
+    gf.main(['images-save', res, '--film', 'F', '--out', str(tmp_path / 'o')])
+    assert 'http 403 on image 2' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('images', [{'x': 'data:image/jpeg;base64,AAAA'}, {'1': 'data:text/html;base64,AAAA'},
+                                    {'1': 'not a data url'}, {'1': 5}, ['a']])
+def test_images_save_refuses_bad_input_and_writes_nothing(tmp_path, images):
+    res = result_file(tmp_path, images)
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 2
+    assert not out.exists()
+
+
+def test_images_save_a_file_that_is_not_json_exits_2(tmp_path):
+    bad = tmp_path / 'bad.json'
+    bad.write_text('nope')
+    assert gf.main(['images-save', str(bad), '--film', 'F', '--out', str(tmp_path / 'o')]) == 2

@@ -5,8 +5,8 @@ A parish register index (the church's own, ordered by first name) points at a fo
 The film is a run of images, and image numbers do not match folios: a cover, a title page and two-page spreads
 shift them, and the shift is not constant — it drifts by one or more inside a single film. This tool keeps the
 anchors you have verified (image N shows folio F, side r or v) and says which image to open next for a target
-folio, in order, with the drift between your anchors widening the candidate window. It is offline: it never
-fetches an image. A person or a browser opens the image, reads the printed folio, and adds it as an anchor.
+folio, in order, with the drift between your anchors widening the candidate window. It is offline: the Python never
+fetches an image (`images-js` only prints a script for a browser tab). A person or a browser opens the image, reads the printed folio, and adds it as an anchor.
 
   gwt-film add    --film F --image N --folio 160 --side v [--note "..."]   anchor: image N shows f.160 v
   gwt-film locate --film F --folio 160 --side v [--map arkmap.tsv]         images to open, best first
@@ -15,6 +15,11 @@ fetches an image. A person or a browser opens the image, reads the printed folio
   gwt-film arks   --film F --map arkmap.tsv --image N [N...]               the reference of each image
   gwt-film arks   --film F --map arkmap.tsv --range 684-899                the reference of each image in a range,
                                                                            with the images the map lacks, as ranges
+
+  gwt-film images-js --film F --map arkmap.tsv --range 684-690 --url-template 'https://HOST/PATH/{ref}/full/{w},/0/default.jpg'
+                                                                           a script for a signed-in tab that reads
+                                                                           those images slowly, one at a time
+  gwt-film images-save RESULT.json --film F --out DIR                     the saved result back into image files
 
 An arkmap is a TSV with a header row: image, then the site's per-image reference (an ark, a manifest id, any
 string the archive's viewer or API takes). gwt-film never builds archive URLs: hosts and path shapes change
@@ -25,7 +30,7 @@ spread shows one verso (left) and one recto (right), and one image can carry two
 
 The log is a TSV: --log, else $GWT_FILM, else ./films.tsv. Standard library only.
 """
-import argparse, os, sys, tempfile
+import argparse, base64, json, os, re, sys, tempfile
 
 COLUMNS = ('film', 'image', 'folio', 'side', 'note', 'seen')
 
@@ -317,6 +322,104 @@ def cmd_arks(args):
     return 1 if missing else 0
 
 
+IMAGES_JS = r"""(async () => {
+  // gwt-film images-js: paste in the console of a tab already open on the archive's site. Read only, one image at a time.
+  const CFG = __CFG__;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const state = { images: {}, stopped: null, done: false };
+  window.gwtImages = state;
+  const origin = new URL(CFG.items[0].url).origin;
+  if (location.origin !== origin) { state.stopped = 'open a tab on ' + origin + ' first'; return state; }
+  for (let i = 0; i < CFG.items.length; i++) {
+    const item = CFG.items[i];
+    let res;
+    try { res = await fetch(item.url, { credentials: 'same-origin' }); }
+    catch (e) { state.stopped = 'network error on image ' + item.image + ': ' + e; return state; }
+    if (res.status !== 200) { state.stopped = 'http ' + res.status + ' on image ' + item.image; return state; }
+    const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+    if (!type.startsWith('image/')) { state.stopped = 'image ' + item.image + ' came back as ' + (type || 'no type') + ', not an image (a challenge page?)'; return state; }
+    const bytes = new Uint8Array(await (await res.blob()).arrayBuffer());
+    if (bytes.length < CFG.minBytes) { state.stopped = 'image ' + item.image + ' is only ' + bytes.length + ' bytes: a placeholder, past the last image?'; return state; }
+    let bin = '';
+    for (let k = 0; k < bytes.length; k += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(k, k + 8192));
+    state.images[item.image] = 'data:' + type + ';base64,' + btoa(bin);
+    if (i + 1 < CFG.items.length) await sleep(CFG.pause * 1000);
+  }
+  state.done = true;
+  return state;
+})();
+"""
+
+SAFE_REF = re.compile(r'[A-Za-z0-9._~:/%-]+')
+MAX_IMAGES = 40
+MIN_BYTES = 2000
+
+
+def images_script(items, pause):
+    cfg = {'items': items, 'pause': pause, 'minBytes': MIN_BYTES}
+    return IMAGES_JS.replace('__CFG__', json.dumps(cfg))
+
+
+def cmd_images_js(args):
+    if not args.url_template.startswith('https://') or '{ref}' not in args.url_template:
+        raise ValueError('--url-template is an https address with {ref} where the image reference goes (and {w} for the width)')
+    if re.search(r"""[\s"'<>`\\]""", args.url_template):
+        raise ValueError('--url-template has a character that does not belong in an address')
+    if args.pause < 3:
+        raise ValueError('--pause is at least 3 seconds: the archive serves one image at a time')
+    if args.width < 100 or args.width > 4000:
+        raise ValueError('--width is between 100 and 4000')
+    refs = read_map(args.map)
+    want = list(args.image or [])
+    if args.range:
+        lo, hi = parse_range(args.range)
+        want += range(lo, hi + 1)
+    if not want:
+        raise ValueError('images-js needs --image or --range')
+    want = list(dict.fromkeys(want))
+    if len(want) > MAX_IMAGES:
+        raise ValueError(f'at most {MAX_IMAGES} images per script, {len(want)} asked: split the range')
+    lack = [n for n in want if n not in refs]
+    if lack:
+        raise ValueError(f'{args.film}: image(s) not in {args.map}: {", ".join(as_ranges(lack))}')
+    items = []
+    for n in want:
+        if not SAFE_REF.fullmatch(refs[n]):
+            raise ValueError(f'image {n}: the reference has a character that does not belong in an address')
+        items.append({'image': n, 'url': args.url_template.replace('{ref}', refs[n]).replace('{w}', str(args.width))})
+    print(images_script(items, args.pause))
+    return 0
+
+
+def cmd_images_save(args):
+    with open(args.result, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        data = json.load(fh)
+    images = data.get('images') if isinstance(data, dict) else None
+    if not isinstance(images, dict):
+        raise ValueError('not an images result: want a JSON object with an images object')
+    film = re.sub(r'[^A-Za-z0-9._-]', '_', args.film)
+    decoded = []
+    for key, url in images.items():
+        m = re.fullmatch(r'data:image/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/=]+)', url if isinstance(url, str) else '')
+        if not key.isdigit() or not m:
+            raise ValueError('image ' + key[:20] + ': not a number with a base64 image')
+        decoded.append((f"{film}-{int(key):04d}.{'jpg' if m.group(1) == 'jpeg' else m.group(1)}", m.group(2)))
+    os.makedirs(args.out, exist_ok=True)
+    written = 0
+    for name, payload in decoded:
+        name = os.path.join(args.out, name)
+        if os.path.exists(name) and not args.force:
+            print('exists, kept', name)
+            continue
+        with open(name, 'wb') as fh:  # skipcq: PTC-W6004
+            fh.write(base64.b64decode(payload))
+        print('wrote', name)
+        written += 1
+    if data.get('stopped'):
+        print('the read stopped:', data['stopped'], file=sys.stderr)
+    return 0 if written else 1
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='gwt-film', description=__doc__.splitlines()[0])
     p.add_argument('--log', help='anchor log TSV (default $GWT_FILM or ./films.tsv)')
@@ -345,8 +448,29 @@ def main(argv=None):
     k.add_argument('--image', type=parse_image, nargs='+')
     k.add_argument('--range', help='images A-B, both included; the images the map lacks are named as ranges')
     k.set_defaults(fn=cmd_arks)
+    j = sub.add_parser('images-js', help='print a script for a signed-in tab that reads images slowly, one at a time')
+    j.add_argument('--film', required=True)
+    j.add_argument('--map', required=True, help='arkmap TSV: image and per-image reference')
+    j.add_argument('--image', type=parse_image, nargs='+')
+    j.add_argument('--range', help='images A-B, both included')
+    j.add_argument('--url-template', required=True, help="https address with {ref} (and {w}); you own the host and path")
+    j.add_argument('--width', type=int, default=2000, help='the {w} value (default 2000)')
+    j.add_argument('--pause', type=float, default=5, help='seconds between images (default 5, at least 3)')
+    j.set_defaults(fn=cmd_images_js)
+    v = sub.add_parser('images-save', help='write the images of a saved images-js result as files')
+    v.add_argument('result')
+    v.add_argument('--film', required=True)
+    v.add_argument('--out', required=True)
+    v.add_argument('--force', action='store_true', help='overwrite files that already exist')
+    v.set_defaults(fn=cmd_images_save)
     args = p.parse_args(argv)
-    return args.fn(args)
+    try:
+        return args.fn(args)
+    except (ValueError, OSError) as exc:
+        if args.cmd not in ('images-js', 'images-save'):
+            raise
+        print('gwt-film:', exc, file=sys.stderr)
+        return 2
 
 
 if __name__ == '__main__':

@@ -7,7 +7,7 @@ f. 59, but image 159 shows f. 160: the offset went from -2 to -1). `gwt-books` f
 index; `gwt-film` is for the opposite case: you have the folio from the index and need the image.
 
 It keeps the anchors you have verified and tells you which image to open next, best first, widening the
-window where your anchors show drift. It is offline: it never fetches an image. Open the image in the
+window where your anchors show drift. It is offline: the Python never fetches an image (`images-js` prints a script for a browser tab, see below). Open the image in the
 viewer, read the printed folio, and add it as an anchor.
 
 ## Commands
@@ -48,6 +48,23 @@ reference (an ark, a manifest id, any string the archive's viewer or API takes).
 the browser (the filmstrip carries every image's reference) and reuse it for every lookup in that film.
 `gwt-film` never builds archive URLs: hosts and path shapes change between sessions, so the agent owns URL
 construction and this file owns the numbers.
+
+## Reading a run of images: `images-js` and `images-save`
+
+When an archive protects its images with a challenge that only a real browser passes, read them inside a tab that already passed it and is already open on the archive's site. You give the address shape; the tool never knows a host:
+
+```
+gwt-film images-js --film F --map arkmap.tsv --range 684-690 \
+  --url-template 'https://HOST/PATH/{ref}/full/{w},/0/default.jpg' --width 2000
+```
+
+The `{ref}` of each image comes from the arkmap, `{w}` from `--width` (100 to 4000, default 2000). Paste the printed script in the console of the tab. It reads the images one at a time with the tab's own session, waits `--pause` seconds between them (default 5, at least 3), and reads at most 40 images per script. It stops, and says why in `stopped`, when the tab is on another site, on any status other than 200 (403 and 429 included), when the answer is a page and not an image (the challenge came back), and when a body is under 2000 bytes (the placeholder some archives send past the last image). It does not try to solve a challenge, send cookies anywhere or retry. After a stop, wait before running it again from the first image you do not have. `window.gwtImages` holds `{images: {number: data URL}, stopped, done}`; save it as a JSON file, then:
+
+```
+gwt-film images-save result.json --film F --out DIR [--force]
+```
+
+It writes `DIR/F-0684.jpg` and so on (the film name keeps letters, digits, dot, dash and underscore), keeps a file that already exists unless `--force`, and writes nothing when any entry is not a number with a base64 image. Exit 1 when nothing was written, 2 on bad input. Images are read for you to look at in the viewer's own terms: no bulk collection, one range at a time.
 
 ## Worked example
 
