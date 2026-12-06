@@ -1,0 +1,1 @@
+`gwt-check` avisa de dos parejas con el mismo apellido del novio y el mismo nombre de la novia pero distinto nombre del novio, con fechas a menos de 25 años (`homonym-couple`): posibles parejas homónimas confundidas en una fusión; solo para revisar.

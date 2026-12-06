@@ -546,6 +546,17 @@ def p_shared_baptism_spouses(d):
             e["place"] = "hP0001"
 
 
+def p_homonym_couple(d):
+    pa = _new_person(d, "I0743", "Plantado", "Novio I0743", birth=(1820,))
+    ma = _new_person(d, "I0744", "Plantado", "Novia I0744", birth=(1822,))
+    pb = _new_person(d, "I0745", "Sembrado", "Novio I0745", birth=(1821,))
+    mb = _new_person(d, "I0746", "Plantado", "Novia I0746", birth=(1823,))
+    pa["gender"], pb["gender"] = 1, 1
+    ma["gender"], mb["gender"] = 0, 0
+    _new_family(d, "F0743", pa["handle"], ma["handle"])
+    _new_family(d, "F0744", pb["handle"], mb["handle"])
+
+
 def p_own_ancestor(d):
     _, kid, f = _parent_child(d, "F0714", "I0714", "I0715", parent_birth=(1850,), child_birth=(1880,))
     _new_family(d, "F0716", kid["handle"], "", ["hI0714"])
@@ -698,6 +709,7 @@ PLANTS = [
     (p_marriage_after_death, "marriage-after-death", "F0710 E0713 I0710", False),
     (p_baptism_after_child, "baptism-after-child", "F0735 I0735 I0736", False),
     (p_shared_baptism_spouses, "shared-baptism-spouses", "F0740 I0738 I0739", False),
+    (p_homonym_couple, "homonym-couple", "F0743,F0744", False),
     (p_own_ancestor, "own-ancestor", "I0714,I0715", False),
     (p_parent_age, "parent-age", "F0717 I0717 I0718", False),
     (p_marriage_age, "marriage-age", "F0719 E0721 I0719", False),

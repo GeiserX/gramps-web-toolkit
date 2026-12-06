@@ -66,6 +66,9 @@ CHECKS = {
     "empty-family": "family with no father, mother or child",
     "dup-couple": "two families with the same father and mother",
     "dup-couple-names": "two families whose couples have the same two names",
+    "homonym-couple": "two couples with the same groom's surname and bride's given name but a different "
+                      "groom's given name, their dates no more than 25 years apart; possible homonymous "
+                      "couples confused, review only",
     "homonym-birth-gap": "two people with the same name whose possible birth dates are more than 10 years apart; "
                          "not a safe merge candidate",
     "dup-person-birth": "two people with the same name and a birth or baptism in the same year",
@@ -603,6 +606,63 @@ def couple_checks(T: dict, out: Findings, in_scope) -> None:
         distinct = {(f["father_handle"], f["mother_handle"]) for f in fs}
         if len(distinct) > 1 and any(in_scope("families", f["handle"]) for f in fs):
             out.add("dup-couple-names", ",".join(sorted(f["gramps_id"] for f in fs)), f"{na} × {nb}")
+    _homonym_couples(T, out, in_scope)
+
+
+def _couple_years(T: dict, f: dict) -> set[int]:
+    """The years a family is dated by: its marriages and its children's births and baptisms."""
+    E = T["events"]
+    ys = set()
+    for r in f.get("event_ref_list", []):
+        e = E.get(r.get("ref"))
+        if e and dates.kind(e.get("type")) in dates.MARRIAGE:
+            dv = (e.get("date") or {}).get("dateval") or [0, 0, 0]
+            if dv[2]:
+                ys.add(dv[2])
+    for c in f.get("child_ref_list", []):
+        ch = T["people"].get(c.get("ref") if isinstance(c, dict) else None)
+        if ch:
+            ys.update(y for y, _, _ in _births(E, ch))
+    return ys
+
+
+def _homonym_couples(T: dict, out: Findings, in_scope) -> None:
+    """Same groom's surname and bride's given name, a different groom: two couples a merge confused.
+
+    Bucketed by (a groom's surname token, the bride's given name), so a tree where everyone shares one
+    surname still only compares the couples that can match.
+    """
+    P = T["people"]
+    buckets: dict[tuple, list] = defaultdict(list)
+    for f in T["families"].values():
+        if f.get("father_handle") not in P or f.get("mother_handle") not in P:
+            continue
+        ga, sa = _name_parts(P[f["father_handle"]])
+        gba, _ = _name_parts(P[f["mother_handle"]])
+        if not ga or not sa or not gba:
+            continue
+        for t in sa:
+            buckets[(t, gba)].append((f, ga))
+    for cand in buckets.values():
+        if len(cand) < 2:
+            continue
+        years = {id(f): _couple_years(T, f) for f, _ in cand}
+        for i, (fa, ga) in enumerate(cand):
+            for fb, gb in cand[i + 1:]:
+                if (fa["father_handle"], fa["mother_handle"]) == (fb["father_handle"], fb["mother_handle"]):
+                    continue
+                if not gb or ga & gb:
+                    continue
+                ya, yb = years[id(fa)], years[id(fb)]
+                if ya and yb and min(abs(x - y) for x in ya for y in yb) > 25:
+                    continue
+                if not any(in_scope("families", f["handle"]) for f in (fa, fb)):
+                    continue
+                key = ",".join(sorted(f["gramps_id"] for f in (fa, fb)))
+                out.add("homonym-couple", key,
+                        f"{person_name(P[fa['father_handle']])} x {person_name(P[fa['mother_handle']])} and "
+                        f"{person_name(P[fb['father_handle']])} x {person_name(P[fb['mother_handle']])}: same "
+                        f"groom surname and bride given name, a different groom")
 
 
 # people with the same name

@@ -507,6 +507,8 @@ def test_spouses_with_the_same_baptism_event_or_the_same_day_and_place_are_flagg
     key = {("shared-baptism-spouses", "F1 I1 I2")}
     assert _spouses(D(1871, 2, 7), D(1871, 2, 7), "pl1", "pl1").found("shared-baptism-spouses") == key
     assert _spouses(D(1871, 2, 7), D(1871, 2, 8), "pl1", "pl1", same_event=True).found("shared-baptism-spouses") == key
+    # one event is enough on its own, even with no firm day or place to fall back on
+    assert _spouses(D(1871, 2), D(1871, 2), None, None, same_event=True).found("shared-baptism-spouses") == key
     # controls: another day, another place, no place, a month only
     assert _spouses(D(1871, 2, 7), D(1871, 2, 8), "pl1", "pl1").found("shared-baptism-spouses") == set()
     assert _spouses(D(1871, 2, 7), D(1871, 2, 7), "pl1", "pl2").found("shared-baptism-spouses") == set()

@@ -77,7 +77,7 @@ It trusts the stamps for everything else. A change that reaches the database wit
 | `--live` | The old strict read of the live tree, which stops when the tree changes during it |
 | `--download` | Live tree only: also read each image's 256 px thumbnail for `media-tiny`, `media-uniform` and `media-dup-page` ([below](#media)). Needs Pillow; without it those three are skipped with a note. `gwt-check dump --download` saves the measures in the dump, so a later offline check of it reports them too |
 
-**Scope.** `homonym-birth-gap` counts a pair only when at least one person is in scope. The structural and dated checks always run on the whole tree. The scoped duplicate checks (`dup-couple-names`, `dup-person-birth`, `dup-person-relative`, `dup-person-fuzzy`, `dup-vital-event`, `dup-citation`, `dup-source-ark`, `dup-media`) report a group only when at least one member is in scope, so a run is not blamed for duplicates that were already there. `place-vs-description` reports only events in scope. Without `--since` or `--tag`, everything is in scope.
+**Scope.** `homonym-birth-gap` counts a pair only when at least one person is in scope. The structural and dated checks always run on the whole tree. The scoped duplicate checks (`homonym-couple`, `dup-couple-names`, `dup-person-birth`, `dup-person-relative`, `dup-person-fuzzy`, `dup-vital-event`, `dup-citation`, `dup-source-ark`, `dup-media`) report a group only when at least one member is in scope, so a run is not blamed for duplicates that were already there. `place-vs-description` reports only events in scope. Without `--since` or `--tag`, everything is in scope.
 
 **Reasons.** Rows of a known file may carry a `reason`, and the report prints it (`known N0099: kept on purpose`). `gwt-check mark-known REPORT.json --check NAME --key KEY [--key KEY ...] --reason "..." --out known.json` adds findings of a report to a known file with the reason; it refuses a key the report does not have and a blank reason, and adding one twice changes nothing.
 
@@ -234,6 +234,7 @@ gwt-check repos dump.json.gz --json                   # repositories with their 
 | `empty-family` | A family with no father, mother or child |
 | `dup-couple` | Two families with the same father and mother |
 | `dup-couple-names` | Two families whose couples are different people with the same two names |
+| `homonym-couple` | Two couples with the same groom's surname and bride's given name but a different groom, their dates no more than 25 years apart. Possible homonymous couples confused in a merge. Review only |
 | `homonym-birth-gap` | For information only. Two people with the same normalized name whose possible Primary Birth dates are more than ten years apart; not a safe merge candidate |
 | `dup-person-birth` | Two people with the same name and a birth or baptism in the same year (day and month must not contradict) |
 | `dup-person-relative` | Two people with the same name and a parent, spouse or child of the same name, unless their birth years differ or their birth dates cannot overlap (below) |
