@@ -191,3 +191,27 @@ class NightSessionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Ad41MarginTests(unittest.TestCase):
+    def test_margin_boxes_default(self):
+        m = ad41.margin_boxes(3699, 2252)
+        self.assertEqual(m["L"], (0, 0, 296, 2252))
+        self.assertEqual(m["R"], (3403, 0, 3699, 2252))
+        self.assertEqual(m["gutter"], (1775, 0, 1923, 2252))
+
+    def test_margin_boxes_never_cross_the_gutter(self):
+        m = ad41.margin_boxes(100, 50, band_pct=25, gutter_pct=4)
+        self.assertEqual(m["L"], (0, 0, 25, 50))
+        self.assertEqual(m["R"], (75, 0, 100, 50))
+        self.assertEqual(m["gutter"], (48, 0, 52, 50))
+
+    def test_margin_boxes_rejects_bad_percentages(self):
+        with self.assertRaises(ValueError):
+            ad41.margin_boxes(3699, 2252, band_pct=0)
+        with self.assertRaises(ValueError):
+            ad41.margin_boxes(3699, 2252, band_pct=26)
+        with self.assertRaises(ValueError):
+            ad41.margin_boxes(3699, 2252, gutter_pct=0)
+        with self.assertRaises(ValueError):
+            ad41.margin_boxes(1, 2252)

@@ -73,3 +73,24 @@ def fit_width(box: Box, target_width: int) -> Tuple[int, int]:
     """Resize dims for a crop shown at target_width, aspect preserved."""
     w, h = box[2] - box[0], box[3] - box[1]
     return (target_width, int(h * target_width / w))
+
+
+def margin_boxes(width: int, height: int, band_pct: int = 8, gutter_pct: int = 4) -> Dict[str, Box]:
+    """The strips where the curé wrote the margin names of each act: the outer
+    band of each page plus the gutter between them. A scan of margin strips
+    finds the acts of a surname without reading whole pages; the full page is
+    pulled only for a hit. Bands are a percentage of the spread width."""
+    if width < 2 or height < 1:
+        raise ValueError("width and height must be positive")
+    if not 1 <= band_pct <= 25:
+        raise ValueError("band_pct must be a percentage from 1 to 25")
+    if not 1 <= gutter_pct <= 25:
+        raise ValueError("gutter_pct must be a percentage from 1 to 25")
+    centre = width // 2
+    band = max(1, round(width * band_pct / 100))
+    gut = max(1, round(width * gutter_pct / 100)) // 2
+    return {
+        "L": (0, 0, min(band, centre), height),
+        "R": (max(centre, width - band), 0, width, height),
+        "gutter": (max(0, centre - gut), 0, min(width, centre + gut), height),
+    }

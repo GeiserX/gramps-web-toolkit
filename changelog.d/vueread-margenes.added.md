@@ -1,0 +1,1 @@
+- gwt-vueread ad41: `margin_boxes` gives the margin strips of a spread (outer band of each page plus the gutter), so a scan finds a surname's acts from the margins and pulls the full page only for a hit.
