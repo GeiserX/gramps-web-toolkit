@@ -85,6 +85,7 @@ nav = [
     ] },
   { "Safety and pacing" = [
       { "Hard-won lessons" = "hard-won.md" },
+      { "External endpoints tried" = "endpoints.md" },
       { gwt-gate = "gate.md" },
       { gwt-fscache = "fscache.md" },
       { "Isolated restore: native bootstrap route and custody core" = "isolated-restore-bootstrap.md" },
