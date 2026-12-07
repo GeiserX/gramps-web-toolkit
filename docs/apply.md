@@ -26,7 +26,7 @@ On a multi-tree server, the tree comes from the user: the login (`POST /api/toke
 
 Every request carries the User-Agent `gramps-web-toolkit/<version> (gwt-apply; +https://github.com/GeiserX/gramps-web-toolkit)`, so a server admin can tell the toolkit apart in the logs.
 
-Other flags: `--verify` and `--json FILE` ([Prove a list landed](#prove-a-list-landed)), `--log PATH`, `--retries N` (default 5, at least 1), `--retry-wait SECONDS` (default 30), `--snapshot FILE`, `--save-snapshot FILE` and `--since OLD` ([Snapshots](#snapshots)), `--tag NAME` ([Tags](#tags)), `--server-backup` ([A backup stored by the server](#a-backup-stored-by-the-server-server-backup)), `--private-new` ([Private by default](#private-by-default)), `--reloop N` and `--reloop-wait SECONDS` ([Reread a slow readback](#reread-a-slow-readback)), `--break-lock` (below).
+Other flags: `--verify` and `--json FILE` ([Prove a list landed](#prove-a-list-landed)), `--log PATH`, `--retries N` (default 5, at least 1), `--retry-wait SECONDS` (default 30), `--snapshot FILE`, `--save-snapshot FILE` and `--since OLD` ([Snapshots](#snapshots)), `--tag NAME` ([Tags](#tags)), `--server-backup` ([A backup stored by the server](#a-backup-stored-by-the-server-server-backup)), `--private-new` ([Private by default](#private-by-default)), `--reloop N` and `--reloop-wait SECONDS` ([Reread a slow readback](#reread-a-slow-readback)), `--until-done` and `--until-done-max N` ([Repeat until nothing is left](#repeat-until-nothing-is-left-until-done)), `--break-lock` (below).
 
 Every run gets a run id, `<date>-<time>-<6 hex>`. The first line of output names it and the log, before the login, so a run whose login fails still says which run it was. The log path carries `(created once logged in)`: the file appears only after the login. See [The log](#the-log).
 
@@ -313,6 +313,10 @@ Objects the list itself creates (`key:<key>`) are narrated with the name of the 
 ## Reread a slow readback
 
 Some servers answer a read a moment before the write shows. With `--apply --reloop N`, an op that stopped with `readback differs` is read again, at most N times, `--reloop-wait` seconds apart (default 2). The rereads use the verify comparison and never send a write, so nothing is put twice. An op that reads as landed becomes done. An op that still differs after N reads becomes a conflict. Each read is logged as a `reloop` event with the key, the attempt, the state and a short diff. The run ends with a `VERIFY: k of N op(s) in the tree` line. `--reloop` without `--apply` is refused. Use it with a single writer only.
+
+## Repeat until nothing is left (`--until-done`)
+
+A slow tree can land one op per pass: the write goes through, the readback still shows the old object, and the op is only confirmed on a later read. With `--apply --until-done`, the whole pass repeats on the live tree until one pass writes nothing (`0 done`), at most `--until-done-max` times (default 30). What a pass wrote reads as `skip` in the next one, so nothing is put twice; an op whose readback failed is not written again in the same pass — `--reloop N` reads it again, and only a later pass that finds the tree still without it writes it again. The batch ends with one `VERIFY: k of N op(s) in the tree` line over the whole list. A pass cap that is reached while writes still land says so, and the same command can simply be run again. `--until-done` without `--apply` or with `--snapshot` is refused: every pass plans on the live tree. Use it with a single writer only.
 
 ## Prove a list landed
 

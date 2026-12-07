@@ -339,6 +339,12 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     ap.add_argument("--retries", type=_at_least_one, default=5,
                     help="tries per op, and for the login and reads before the first op (at least 1)")
     ap.add_argument("--retry-wait", type=float, default=30.0, help="seconds after a busy server")
+    ap.add_argument("--until-done", action="store_true",
+                    help="with --apply: repeat the whole pass until one writes nothing (\"0 done\"), then verify the "
+                         "whole list; at most --until-done-max passes")
+    ap.add_argument("--until-done-max", type=_at_least_one, metavar="N", default=30,
+                    help="the most passes --until-done runs before it stops and reports what is still not in the tree "
+                         "(default: 30)")
     ap.add_argument("--reloop", type=_at_least_one, metavar="N", default=0,
                     help="with --apply: an op that failed only on \"readback differs\" is read again up to N times "
                          "(never written again), then the whole list is verified; ends with one VERIFY line")
@@ -372,6 +378,12 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         ap.error("--verify is a dry run: no --apply or --save-snapshot")
     if args.reloop and not args.apply:
         ap.error("--reloop goes with --apply: it reads again what an apply could not confirm")
+    if args.until_done and not args.apply:
+        ap.error("--until-done goes with --apply: a dry run writes nothing, so the one pass is already done")
+    if args.until_done and args.snapshot:
+        ap.error("--until-done plans every pass on the live tree: no --snapshot")
+    if args.until_done_max != 30 and not args.until_done:
+        ap.error("--until-done-max counts the passes of --until-done")
     if args.json and not args.change_list:
         ap.error("--json goes with a change list")
     if not args.change_list and not args.save_snapshot:
@@ -542,10 +554,11 @@ def _reread(client: Client, args, lock, landed, ops: list[dict]) -> list:
         client.pending, client.deleted, client.dry_run = saved
 
 
-def _reloop(args, client: Client, ops: list[dict], results: list, lock, landed) -> int:
+def _reloop(args, client: Client, ops: list[dict], results: list, lock, landed, verify: bool = True) -> int | None:
     """After --apply: an op that failed only on "readback differs" (the PUT went through, the first reads still showed
     the old object) is read again up to --reloop times. It is never written again: a read that now matches makes it
-    done, one that never does makes it a conflict. Then the whole list is verified. Returns the ops in the tree."""
+    done, one that never does makes it a conflict. Then the whole list is verified, unless verify is False (--until-done
+    verifies once, after its last pass). Returns the ops in the tree."""
     by_key = {op["key"]: op for op in ops}
 
     def stuck():
@@ -570,6 +583,8 @@ def _reloop(args, client: Client, ops: list[dict], results: list, lock, landed) 
     for r in stuck():
         r.status = "conflict"
         r.actions.append(f"reloop: still differs after {args.reloop} read(s); not written again, check it by hand")
+    if not verify:
+        return None
     checked = _reread(client, args, lock, landed, ops)
     return sum(c.status == "skip" for c in checked)
 
@@ -650,9 +665,29 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
                 print(f"{refused}; nothing was written", file=sys.stderr)
                 _write_json(args.json, ops, [], "not run: the server backup was refused")
                 return 1
-        results = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
-                          verify=args.verify, private_new=args.private_new, landed=landed).run(ops)
-        in_tree = _reloop(args, client, ops, results, lock, landed) if args.reloop else None
+        # --until-done: the whole pass repeats until one writes nothing. An op a pass could not confirm is not
+        # written again in that pass; the next pass plans it on the live tree and only writes what is still missing.
+        passes = args.until_done_max if args.until_done else 1
+        results, in_tree = [], None
+        for pass_no in range(1, passes + 1):
+            if passes > 1:
+                print(f"pass {pass_no} of at most {passes}")
+            results = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
+                              verify=args.verify, private_new=args.private_new, landed=landed).run(ops)
+            if args.reloop:
+                in_tree = _reloop(args, client, ops, results, lock, landed, verify=not args.until_done)
+            done = sum(r.status == "done" for r in results)
+            if not args.until_done:
+                break
+            client.log(event="until-done", **{"pass": pass_no}, done=done)
+            if done == 0:
+                print(f"until-done: pass {pass_no} wrote nothing; the list is as done as it gets")
+                break
+            if pass_no == args.until_done_max:
+                print(f"until-done: {pass_no} pass(es) reached and writes still land; run the same command again "
+                      "to keep going", file=sys.stderr)
+        if args.until_done:
+            in_tree = sum(c.status == "skip" for c in _reread(client, args, lock, landed, ops))
     except (LockHeld, ApiError) as exc:
         outcome["error"] = str(exc)
         print(exc, file=sys.stderr)

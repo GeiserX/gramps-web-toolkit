@@ -1,0 +1,1 @@
+gwt-apply --until-done: con --apply repite la pasada entera sobre el árbol vivo hasta que una pasa escribe nada (`0 done`), como mucho --until-done-max veces (30 por defecto), y cierra con un VERIFY de toda la lista. Lo ya escrito se lee como skip y nunca se escribe dos veces; lo que falla en la relectura solo lo reintenta una pasada posterior si el árbol sigue sin ello.

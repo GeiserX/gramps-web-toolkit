@@ -1,0 +1,6 @@
+gwt_apply/cli.py | if args.until_done and not args.apply: | if False: | --until-done needs --apply
+gwt_apply/cli.py | if args.until_done and args.snapshot: | if False: | --until-done plans on the live tree, not a snapshot
+gwt_apply/cli.py | if args.until_done_max != 30 and not args.until_done: | if False: | --until-done-max goes with --until-done
+gwt_apply/cli.py | if done == 0: | if done == -1: | a pass that writes nothing stops the loop
+gwt_apply/cli.py | if pass_no == args.until_done_max: | if pass_no == 0: | reaching the pass cap is said out loud
+gwt_apply/cli.py | in_tree = sum(c.status == "skip" for c in _reread(client, args, lock, landed, ops)) | in_tree = None | the batch is verified when the passes end
