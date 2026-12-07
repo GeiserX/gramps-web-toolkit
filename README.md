@@ -76,7 +76,7 @@ The full documentation is at https://geiserx.github.io/gramps-web-toolkit/
 
 Some links below are referral links — using them supports this project at no extra cost to you.
 
-- [Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB): up to 20% off your first 12+ month plan, for a Linux VPS to self-host Gramps Web with Docker.
+- [Hostinger VPS](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB): up to 20% off your first 12+ month plan (new customers), for a Linux VPS to self-host Gramps Web with Docker.
 - [Railway](https://railway.com?referralCode=QfZlHJ): $20 credit when you upgrade to a paid plan, for running Gramps Web as a managed service, no server to look after.
 - [pCloud](https://partner.pcloud.com/r/159820): encrypted cloud storage, for an off-site copy of your family tree and the archive documents you download.
 
