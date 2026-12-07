@@ -1,0 +1,1 @@
+gwt-apply: el rechazo de `delete` sobre un evento que aún tiene dueño nombra también `unlink_event` (antes solo `merge_event` y `move_event`), y un test fija que, al quitar con `unlink_event` el nacimiento indexado, el índice pasa al otro nacimiento Primary que la persona conserva.

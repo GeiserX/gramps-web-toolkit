@@ -128,7 +128,7 @@ DELETABLE = {**TARGET_KINDS, "note": "Note"}  # delete's object kinds
 UNREFERENCE = {"Note": "detach it first", "Citation": "detach it first", "Media": "detach it first",
                "Repository": "unlink_repository it first", "Source": "merge_source, or update_citation the citations to "
                "another source first", "Place": "merge_place, or update_event and update_place them first",
-               "Event": "merge_event or move_event first", "Person": "unlink_child, merge_person or merge_family first",
+               "Event": "merge_event, move_event or unlink_event first", "Person": "unlink_child, merge_person or merge_family first",
                "Family": "unlink_child or merge_family first"}
 _QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')  # every string in a JSON text
 FAMILYSEARCH = "_FSFTID"  # the attribute Gramps' FamilySearch support and its GEDCOM import and export use

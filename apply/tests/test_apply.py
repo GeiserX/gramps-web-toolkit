@@ -877,6 +877,18 @@ def test_unlink_event_takes_the_ref_off_and_leaves_the_event_in_the_tree(fake):
     assert [c for c in fake.writes() if c[0] == "PUT"] == [("PUT", "/api/people/bob")]
 
 
+def test_unlink_event_moves_the_birth_index_to_the_other_birth_the_person_still_lists(fake):
+    _two_people_and_events(fake)
+    fake.add("events", {"handle": "ev-b2b", "gramps_id": "E0006", "type": "Birth"})
+    bob = fake.store["people"]["bob"]
+    bob["event_ref_list"].append({"ref": "ev-b2b", "role": "Primary", "citation_list": [], "note_list": [],
+                                  "private": False})  # a second Primary birth, at index 3
+    assert run(fake, _unlink_ev("E0002", {"person": "I0002"}))[0].status == "done"  # the indexed birth leaves
+    bob = fake.store["people"]["bob"]
+    assert [r["ref"] for r in bob["event_ref_list"]] == ["ev-res", "ev-d2", "ev-b2b"]
+    assert (bob["birth_ref_index"], bob["death_ref_index"]) == (2, 1)  # the other birth takes over; the death follows
+
+
 def test_unlink_event_keeps_the_later_indexes_on_their_events(fake):
     _two_people_and_events(fake)
     assert run(fake, _unlink_ev("E0001", {"person": "I0002"}))[0].status == "done"  # the residence, index 0
