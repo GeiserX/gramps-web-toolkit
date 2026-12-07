@@ -55,6 +55,7 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "estimated_date": ({"person", "vital", "way", "year", "rule", "events"}, set()),
     "link_child": ({"family", "child"}, {"frel", "mrel", "probable", "probable_reason"}),
     "unlink_child": ({"family", "child", "reason"}, {"drop_link_sources", "expect"}),
+    "unlink_spouse": ({"family", "spouse", "reason"}, {"expect"}),
     "add_place": ({"name", "type"}, {"enclosed_by", "lat", "long", "gramps_id"}),
     "add_source": ({"title"}, {"author", "pubinfo", "abbrev", "gramps_id"}),
     "add_repository": ({"name", "type"}, {"gramps_id", "url", "address"}),
@@ -453,7 +454,7 @@ def validate(ops: list[dict]) -> list[str]:
             errors.append(f"{where}: the same change as {payloads[payload]}; one change, one op")
         else:
             payloads[payload] = where
-        refs = [op.get(f) for f in ("person", "family", "father", "mother", "child", "source", "place", "enclosed_by", "event",
+        refs = [op.get(f) for f in ("person", "family", "father", "mother", "child", "spouse", "source", "place", "enclosed_by", "event",
                                     "winner", "loser", "repository", "note", "citation", "media", "ref")]
         if name.startswith("update_") and isinstance(op.get("set"), dict):  # a set value that names another object
             refs += [op["set"].get(f) for f in ("father", "mother", "source") if op["set"].get(f) is not None]
@@ -714,7 +715,7 @@ def validate(ops: list[dict]) -> list[str]:
                 cls, _ = _parse_target(spec)
                 _check_carrier(cls, lst, attaching=True)
             if "expect" in op and name in ("detach", "fix_ref", "remove_tag", "unlink_child", "attach_existing", "delete",
-                                           "remove_alternate_name", "unlink_event") and (
+                                           "remove_alternate_name", "unlink_event", "unlink_spouse") and (
                     op["expect"] not in EXPECT):
                 raise ValueError(f"expect is one of {list(EXPECT)}")
             if "rect" in op:
@@ -1952,6 +1953,51 @@ class Applier:
         del self._unlink_notes[op["key"]]
         if entry is not None and not (family.get("father_handle") or family.get("mother_handle")
                                       or family.get("child_ref_list")):
+            self.actions.append(f"warning: Family {flabel} now has no father, no mother and no children; it is not "
+                                "deleted")
+
+    def unlink_spouse(self, op):
+        """Take a spouse out of a family: the father or mother handle off the family, then the family off the
+        person's own families, then the reason on the person as a Research note "[unlinked as spouse from Family F]
+        <reason>". Nobody is deleted, the family neither, and the children stay. A family that lists events
+        (a marriage describes this very couple) is a conflict: unlink_event or move_event them first. The family
+        goes first, so --revert, newest write first, restores the spouse after its family."""
+        family = self.obj("Family", op["family"])
+        family.setdefault("_class", "Family")
+        person = self.obj("Person", op["spouse"])
+        fam, who = family["handle"], person["handle"]
+        flabel, plabel = self.label(family), self.label(person)
+        role = next((r for r in ("father", "mother") if family.get(r + "_handle") == who), None)
+        listed = fam in (person.get("family_list") or [])
+        if role is None and not listed:
+            self._absent(op, f"Person {plabel} is not a spouse of Family {flabel}")
+            return
+        events = family.get("event_ref_list") or []
+        if events:
+            names = [self.label(e) if e else r["ref"] for r in events for e in [self.c.get("Event", r["ref"])]]
+            raise Conflict(f"Family {flabel} lists {', '.join(names)}, which describe this couple; "
+                           "unlink_event or move_event them first")
+        if role is not None:
+            before = copy.deepcopy(family)
+            family[role + "_handle"] = None
+            self.save(before, family)
+            if not listed:
+                self.actions.append(f"the tree was inconsistent: Person {plabel} did not list Family {flabel}; "
+                                    "fixed the family's side only")
+        self.add_note({"key": op["key"] + "#unlinked", "type": "Research",
+                       "text": f"[unlinked as spouse from Family {flabel}] {op['reason'].strip()}",
+                       "attach": [{"person": op["spouse"]}]})
+        person = self.c.get("Person", who)  # again: the note went on it
+        person.setdefault("_class", "Person")
+        if fam in (person.get("family_list") or []):
+            before = copy.deepcopy(person)
+            person["family_list"] = [h for h in person["family_list"] if h != fam]
+            self.save(before, person)
+            if role is None:
+                self.actions.append(f"the tree was inconsistent: Family {flabel} did not name Person {plabel} as a "
+                                    "parent; fixed the person's side only")
+        if role is not None and not (family.get("father_handle") or family.get("mother_handle")
+                                     or family.get("child_ref_list")):
             self.actions.append(f"warning: Family {flabel} now has no father, no mother and no children; it is not "
                                 "deleted")
 

@@ -1,0 +1,1 @@
+gwt-apply tiene `unlink_spouse`: quita a un cónyuge de una familia (por ejemplo un homónimo enlazado por error) sin borrar a nadie ni la familia; con `reason`, `expect`, simulacro e instantánea. Rechaza, sin escribir nada, una familia que aún lista eventos.

@@ -48,7 +48,7 @@ FIELDS = {"person": "Person", "child": "Person", "father": "Person", "mother": "
 # fields whose value is new free text, per op ("set.text" is the text key inside `set`)
 TEXT_FIELDS = {"delete_place": ("reason",),"add_note": ("text",), "add_transcription": ("text", "margin_reading"),
                "add_event": ("description",), "update_note": ("set.text",), "update_event": ("set.description",),
-               "link_child": ("probable_reason",), "unlink_child": ("reason",), "add_person": ("namesake_reason",),
+               "link_child": ("probable_reason",), "unlink_child": ("reason",), "unlink_spouse": ("reason",), "add_person": ("namesake_reason",),
                "add_family": ("new_couple_reason",), "update_child_ref": ("confirm_probable",),
                "set_attribute": ("value",), "merge_person": ("reason",), "merge_family": ("reason",),
                "merge_event": ("reason",), "merge_repository": ("reason",), "add_citation": ("page",),
@@ -61,7 +61,7 @@ TEXT_FIELDS = {"delete_place": ("reason",),"add_note": ("text",), "add_transcrip
 LABELS = {"first_name", "surname", "gender", "gramps_id", "person", "event", "place", "note", "citation", "source",
           "family", "child", "father", "mother", "repository", "winner", "loser", "enclosed_by", "date", "role", "type",
           "frel", "mrel", "name", "abbrev", "url", "call_number", "media_type", "file", "path", "mime", "list",
-          "relation", "expect_source", "media", "ref", "handle", "vital", "call", "nick", "title", "suffix", "lang", "id", "system", "way"}
+          "spouse", "relation", "expect_source", "media", "ref", "handle", "vital", "call", "nick", "title", "suffix", "lang", "id", "system", "way"}
 PROBABLE = "[probable]"
 
 

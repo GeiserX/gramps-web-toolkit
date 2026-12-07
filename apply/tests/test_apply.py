@@ -5137,3 +5137,70 @@ def test_the_final_tally_counts_what_the_run_did_and_says_a_dry_run_is_simulated
                                "set": {"first_name": "Zed"}, "expect": {"first_name": "Nobody"}}], "bad.jsonl")
     assert main([str(bad), "--apply"]) == 1
     assert "TALLY: nothing" in capsys.readouterr().out  # a conflict wrote nothing, so it is not counted
+
+
+# -- unlink_spouse: take a spouse out of a family linked by mistake -------------
+
+
+def _spouses(fake):
+    """Anna (I0001) and Rick (I0002) as the parents of Family F0001; both sides of the link in place."""
+    fake.add("people", {"handle": "rick", "gender": 1, "primary_name": {"first_name": "Rick", "surname_list": [{"surname": "Example", "primary": True}]}})
+    fake.add("families", {"handle": "fam", "father_handle": "rick", "mother_handle": "anna", "type": "Married"})
+    assert fake.store["people"]["rick"]["family_list"] == ["fam"] and "fam" in fake.store["people"]["anna"]["family_list"]
+
+
+def _spouse_op(**extra):
+    return {"op": "unlink_spouse", "key": "u-rick", "ruling": R, "family": "F0001", "spouse": "I0002",
+            "reason": "the marriage entry names another husband", **extra}
+
+
+def test_unlink_spouse_takes_both_sides_and_keeps_people_and_family(fake):
+    _spouses(fake)
+    assert run(fake, [_spouse_op()], dry_run=True)[0].status == "done" and fake.writes() == []
+    res = run(fake, [_spouse_op()])
+    assert res[0].status == "done", res[0].actions
+    fam = fake.store["families"]["fam"]
+    assert not fam.get("father_handle") and fam["mother_handle"] == "anna"
+    rick = fake.store["people"]["rick"]
+    assert rick["family_list"] == [] and len(fake.store["people"]) == 2
+    (note,) = [fake.store["notes"][h] for h in rick["note_list"]]
+    assert note["text"]["string"] == "[unlinked as spouse from Family F0001] the marriage entry names another husband"
+    assert not any(a.startswith("warning") for a in res[0].actions)  # the family still has its mother
+    writes = len(fake.writes())
+    again = run(fake, [dict(_spouse_op(), expect="absent")])
+    assert again[0].status == "skip" and "not a spouse of Family F0001" in again[0].actions[-1]
+    assert len(fake.writes()) == writes
+    assert run(fake, [_spouse_op(key="u-again")])[0].status == "conflict"  # without expect, a missing spouse is a mistake
+
+
+def test_unlink_spouse_refuses_a_family_that_lists_events_and_writes_nothing(fake):
+    _spouses(fake)
+    fake.add("events", {"handle": "ev-m", "gramps_id": "E0001", "type": "Marriage"})
+    fake.store["families"]["fam"]["event_ref_list"] = [{"ref": "ev-m", "role": "Family"}]
+    res = run(fake, [_spouse_op()])
+    assert res[0].status == "conflict" and "E0001" in res[0].actions[-1] and "unlink_event or move_event" in res[0].actions[-1]
+    assert fake.store["families"]["fam"]["father_handle"] == "rick" and fake.writes() == []
+
+
+def test_unlink_spouse_repairs_a_one_sided_link_and_warns_on_an_empty_family(fake):
+    _spouses(fake)
+    fake.store["people"]["rick"]["family_list"] = []  # only the family has him
+    res = run(fake, [_spouse_op()])
+    assert res[0].status == "done" and any("fixed the family's side only" in a for a in res[0].actions), res[0].actions
+    assert not fake.store["families"]["fam"].get("father_handle")
+    fake.add("families", {"handle": "fam2", "type": "Unknown"})  # F0002: only the person has it
+    fake.store["people"]["rick"]["family_list"] = ["fam2"]
+    res = run(fake, [_spouse_op(key="u2", family="F0002")])
+    assert res[0].status == "done" and any("fixed the person's side only" in a for a in res[0].actions), res[0].actions
+    assert fake.store["people"]["rick"]["family_list"] == [] and "fam2" in fake.store["families"]
+    fake.store["families"]["fam"]["mother_handle"] = "anna"
+    fake.store["families"]["fam"]["father_handle"] = None
+    res = run(fake, [_spouse_op(key="u3", spouse="I0001")])  # the last parent leaves: the family stays, with a warning
+    assert "warning: Family F0001 now has no father, no mother and no children; it is not deleted" in res[0].actions
+    assert "fam" in fake.store["families"]
+
+
+def test_unlink_spouse_needs_a_reason_and_names_its_people():
+    assert validate([{"op": "unlink_spouse", "key": "k", "ruling": R, "family": "F0001", "spouse": "I0002"}])
+    assert validate([_spouse_op(spouse="handle-1234")])  # a handle is never a reference
+    assert validate([_spouse_op()]) == []

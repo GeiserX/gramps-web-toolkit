@@ -78,6 +78,14 @@ class Explain(unittest.TestCase):
         self.assertIn("desvincula 1", out)
         self.assertIn("Desvincula", out)
 
+    def test_unlink_spouse_is_told_as_an_unlink_with_its_reason(self):
+        op = {"op": "unlink_spouse", "key": "u-2", "ruling": "R-5", "family": "F0911", "spouse": "I0030", "reason": "a namesake"}
+        _, out = narrate([op], "en")
+        self.assertIn("unlinks 1", out)
+        self.assertIn("Unlinks I0030", out)
+        _, out = narrate([op], "es")
+        self.assertIn("Quita a I0030", out)
+
     def test_delete_and_merge_warn(self):
         _, out = narrate(LIST)
         self.assertIn("OJO: toca lo que ya existe: 1 borrado, 1 fusión", out)

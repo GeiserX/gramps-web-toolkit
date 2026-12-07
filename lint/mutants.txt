@@ -86,3 +86,5 @@ gwt_lint/rules_tree.py | same = text_of(ev.get(k)) == v | same = True | a new de
 gwt_lint/rules_tree.py | if not same: | if False: | a field an update_event changes is a change to a protected person
 gwt_lint/rules_tree.py | [)\].;:!?]?")  # no comma | [)\].,;:!?]?")  # no comma | a number before a comma («acta 5,») names a record, it counts nothing
 gwt_lint/rules_tree.py | [(\[]?\d+[)\].;:!?]?")  # no comma | [(\[]?\d+[)\];:!?]?")  # no comma | a number that ends a sentence next to the word tree is still a count
+gwt_lint/framework.py | "unlink_spouse": ("reason",), | "unlink_spouse": (), | the reason of an unlink_spouse op is free text and must go through the text rules
+gwt_lint/framework.py | "spouse", "relation", "expect_source" | "relation", "expect_source" | the spouse field of unlink_spouse is an ID, not free text, and must be known to the field check

@@ -241,6 +241,7 @@ DESCRIBERS = {
     "set_vital_pointer": lambda op, c: f"{'Apunta' if c.lang == 'es' else 'Points'} {op['vital']} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['person'])} {'a' if c.lang == 'es' else 'at'} {c.tgt(op['event'])}",
     "detach": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Detaches'} {c.tgt(op['object'])} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
     "unlink_child": lambda op, c: f"{'Quita a' if c.lang == 'es' else 'Unlinks'} {c.ref(op['child'])} {c.w['of_family']} {c.ref(op['family'])}{_reason(op, c)}",
+    "unlink_spouse": lambda op, c: f"{'Quita a' if c.lang == 'es' else 'Unlinks'} {c.ref(op['spouse'])} {c.w['of_family']} {c.ref(op['family'])}{_reason(op, c)}",
     "unlink_repository": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Unlinks'} {c.w['source']} {c.ref(op['source'])} {'de' if c.lang == 'es' else 'from'} {c.w['repository']} {c.ref(op['repository'])}",
     "remove_tag": lambda op, c: f"{'Quita la etiqueta' if c.lang == 'es' else 'Removes the tag'} {op.get('name')} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
     "remove_alternate_name": lambda op, c: f"{'Quita el nombre alternativo' if c.lang == 'es' else 'Removes the alternate name'} {_alt_name(op)} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
