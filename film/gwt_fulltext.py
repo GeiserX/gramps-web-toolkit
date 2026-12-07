@@ -320,6 +320,7 @@ def cmd_scan(args):
 
 
 JOIN_TIGHT = (',', '.', ';', ':', ')', '!', '?')
+JOIN_OPEN = ('¿', '¡', '(')
 
 
 def sls_stuff(data):
@@ -346,7 +347,7 @@ def sls_header(stuff):
 def sls_lines(stuff):
     """[(line text, [token, ...])] in the answer's own reading order: regions, then lines, then tokens.
 
-    A token with no text is skipped; a comma or full stop is joined to the word before it.
+    A token with no text is skipped; a comma or full stop is joined to the word before it, and an opening mark to the word after it.
     """
     out = []
     for region in stuff['regions']:
@@ -356,7 +357,7 @@ def sls_lines(stuff):
             text = ''
             for tok in tokens:
                 word = tok['text'].strip()
-                text += word if (not text or word in JOIN_TIGHT) else ' ' + word
+                text += word if (not text or word in JOIN_TIGHT or text[-1] in JOIN_OPEN) else ' ' + word
             if text:
                 out.append((text, tokens))
     return out

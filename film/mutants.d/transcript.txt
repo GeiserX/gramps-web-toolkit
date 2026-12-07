@@ -1,4 +1,5 @@
-gwt_fulltext.py |                 text += word if (not text or word in JOIN_TIGHT) else ' ' + word |                 text += ' ' + word | a comma or full stop is joined to the word before it, and the first word gets no leading space
+gwt_fulltext.py |                 text += word if (not text or word in JOIN_TIGHT or text[-1] in JOIN_OPEN) else ' ' + word |                 text += ' ' + word | a comma or full stop is joined to the word before it, an opening mark to the word after it, and the first word gets no leading space
+gwt_fulltext.py | JOIN_OPEN = ('¿', '¡', '(') | JOIN_OPEN = () | an opening question mark, exclamation mark or bracket is not left with a space after it
 gwt_fulltext.py |     if isinstance(data, dict) and isinstance(data.get('json'), dict): |     if False: | a saved envelope is read like the bare answer
 gwt_fulltext.py |     if not isinstance(stuff, dict) or not isinstance(stuff.get('regions'), list): |     if False: | a file that is not an image-records answer is refused instead of crashing
 gwt_fulltext.py |                       if isinstance(t, dict) and isinstance(t.get('text'), str) and t['text'].strip()] |                       if isinstance(t, dict) and isinstance(t.get('text'), str)] | a blank token does not make an empty word in the line

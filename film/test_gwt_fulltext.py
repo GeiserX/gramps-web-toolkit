@@ -673,6 +673,11 @@ class TranscriptTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(out, 'Ana Zorvalo,\nhija de Luis\nVillazul.\n')
 
+    def test_an_opening_mark_is_joined_to_the_word_after_it(self):
+        data = sls_answer([region([tok('dijo'), tok('\u00bf'), tok('quien'), tok('?')], [tok('('), tok('hija'), tok(')')], [tok('\u00a1'), tok('Ana'), tok('!')])])
+        code, out, _ = run('transcript', self.saved(data))
+        self.assertEqual((code, out), (0, 'dijo \u00bfquien?\n(hija)\n\u00a1Ana!\n'))
+
     def test_a_token_without_text_or_with_blank_text_is_skipped_and_an_empty_line_dropped(self):
         data = sls_answer([region([tok('uno'), {'id': 'n'}, tok('   '), {'text': 5}, tok('dos')], [tok(' ')], [tok('tres')])])
         code, out, _ = run('transcript', self.saved(data))
