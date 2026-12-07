@@ -147,8 +147,7 @@ gwt_fetch/notarial.py | if not math.isfinite(number): | if False: | overflowing 
 gwt_fetch/iiif.py | if host in ("dam-antenati.cultura.gov.it", "iiif-antenati.cultura.gov.it"): | if False: | an Antenati manifest or image URL is sent with the portal as Referer, which its WAF requires
 gwt_fetch/iiif.py | return url, portal_referer(url) or url | return url, url | a pasted Antenati manifest URL gets the portal Referer, not its own URL
 gwt_fetch/iiif.py | return manifest, portal_referer(manifest) or url | return manifest, url | an Antenati manifest inside a viewer's ?manifest= gets the portal Referer
-gwt_fetch/iiif.py | if got != width: | if got is None: | an image whose pixel width is not info.json's width is refused, never saved
-gwt_fetch/iiif.py | url = f"{base}/full/{width},/0/default.jpg" | url = f"{base}/full/max/0/default.jpg" | an Image API base is fetched at info.json's width, not at full/max
+gwt_fetch/iiif.py | url = f"{base}/{region or 'full'}/{width},/0/default.jpg" | url = f"{base}/full/{width},/0/default.jpg" | a native run with --region fetches the whole page instead of the cut
 gwt_fetch/iiif.py | if getattr(args, "native", False) and c.service: | if False: | --native fetches each canvas at its info.json width
 gwt_fetch/iiif.py | m = _is_canadiana(u.hostname or "") and re.match(r"/view/([^/?#]+)", u.path) | m = None | a Canadiana viewer URL becomes its manifest
 gwt_fetch/iiif.py | if _is_image_info(manifest): | if False: | an info.json passed as a manifest stops with a pointer to --image-base
@@ -167,7 +166,6 @@ gwt_fetch/iiif.py | if row and not NATIVE_URL.search(row["image_url"]): | if Fal
 gwt_fetch/iiif.py | if row: | if None: | a --native resume skips a page saved at native width without fetching its info.json
 gwt_fetch/iiif.py | if not want: | if False: | a --pages range that selects nothing stops with a message instead of exiting 0 with no file
 gwt_fetch/iiif.py | raise SystemExit("gwt-fetch: --pages needs {page} in --image-base; the URL has no {page}") | pass | --pages with an --image-base that has no {page} stops instead of fetching one image
-gwt_fetch/iiif.py | return [(n, PAGE.sub(lambda m, page=n: format(page, m.group(1) or ""), base)) for n in want] | return [(n, PAGE.sub(str(n), base)) for n in want] | {page:04} pads the page number with zeros
 gwt_fetch/iiif.py | return host == "canadiana.ca" or host.endswith(".canadiana.ca") | return host.endswith("canadiana.ca") | a lookalike host such as evilcanadiana.ca is not rewritten as Canadiana
 gwt_fetch/iiif.py | and client.delay < CANADIANA_DELAY: | and False: | a Canadiana run waits the 10 s its robots.txt asks for, without --delay
 gwt_fetch/crop.py | if parse_overlap(args.overlap) and not args.grid: | if False: | --overlap without --grid is refused, not silently ignored
@@ -215,3 +213,8 @@ gwt_fetch/murcia.py |     rounds = 1 + getattr(args, "page_retries", 2) |     ro
 gwt_fetch/murcia.py |     return 1 if pending else 0 |     return 0 | pages that never recover are reported as done
 gwt_fetch/murcia.py |     if len(data) in (0, ERROR_IMAGE_BYTES): |     if len(data) == ERROR_IMAGE_BYTES: | an empty body is a failure too
 gwt_fetch/murcia.py |     if prev_md5 is not None and hashlib.md5(data, usedforsecurity=False).hexdigest() == prev_md5: |     if False: | a page byte-identical to the previous one is a gap, not a scan
+gwt_fetch/iiif.py | if not REGION.fullmatch(text.strip()): | if False: | a malformed --region such as "half" goes into the image URL and fetches a wrong or whole page
+gwt_fetch/iiif.py | if region and c.service: | if False: | a region cut reuses the whole page's stem, so a folder that already has the page reports done and the cut is never downloaded
+gwt_fetch/iiif.py | if got not in want: | if False: | a region the server rescaled is saved as if it were at full scale
+gwt_fetch/iiif.py | slot = region or "full" | slot = "full" | --region asks for a server-side cut and the whole page is downloaded instead
+gwt_fetch/iiif.py | if region.startswith("pct:"): | if False: | a pct region's expected width is computed as pixels, so a correct server answer is refused or a rescaled one accepted

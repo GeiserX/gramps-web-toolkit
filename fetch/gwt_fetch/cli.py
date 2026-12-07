@@ -41,6 +41,9 @@ def parser() -> argparse.ArgumentParser:
                    help="zero-pad every plain {page} in --image-base to N digits; an explicit {page:04} wins")
     s.add_argument("--native", action="store_true",
                    help="fetch each canvas at the width its info.json gives, refusing a rescaled file")
+    s.add_argument("--region", metavar="X,Y,W,H",
+                   help="cut a region server-side (IIIF), e.g. pct:50,0,50,100 for the right half: "
+                        "much less time and bandwidth for one column; a static image arrives whole")
     pick(s)
 
     s = sub.add_parser("digibib", help="download pages from a DIGIBIB viewer (BVPH, Defensa, ...)")

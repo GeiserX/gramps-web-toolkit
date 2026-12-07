@@ -5,6 +5,7 @@ info.json gives, for archives that serve no Presentation manifest.
 """
 from __future__ import annotations
 
+import math
 import re
 import sys
 from dataclasses import dataclass
@@ -152,13 +153,48 @@ def select(cs: list[Canvas], pages: str | None, labels: str | None) -> list[Canv
     return cs
 
 
-def candidates(c: Canvas) -> list[str]:
-    """Image URLs to try, best first: the largest size the Image API serves, then the static image."""
+REGION = re.compile(r"(?:pct:)?\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?){3}")
+
+
+def check_region(text: str | None) -> str | None:
+    """A IIIF region (x,y,w,h or pct:x,y,w,h) ready for the URL, or None. Anything else is a typo:
+    sending it would fetch a wrong or whole page and cost the archive a pointless request."""
+    if text is None:
+        return None
+    if not REGION.fullmatch(text.strip()):
+        raise SystemExit("gwt-fetch: --region wants x,y,w,h or pct:x,y,w,h, e.g. pct:50,0,50,100 "
+                         f"for the right half, got {text!r}")
+    return text.strip()
+
+
+def region_widths(region: str, full: int) -> set[int]:
+    """The pixel widths a server may legitimately give for `region` cut from an image `full` px wide.
+
+    A pct region maps to pixels with the server's own rounding, so floor and ceiling both pass; a
+    pixel region is clipped at the image's right edge. A width outside the set means the server
+    rescaled the cut.
+    """
+    nums = region.split(",")
+    if region.startswith("pct:"):
+        v = full * float(nums[2]) / 100
+    else:
+        x, w = float(nums[0]), float(nums[2])
+        v = max(0.0, min(w, full - x))
+    return {math.floor(v), round(v), math.ceil(v)}
+
+
+def candidates(c: Canvas, region: str | None = None) -> list[str]:
+    """Image URLs to try, best first: the largest size the Image API serves, then the static image.
+
+    With `region` the Image API URLs cut it server-side; a static image has no server to cut it,
+    so it still arrives whole.
+    """
     urls = []
     if c.service:
-        urls.append(f"{c.service}/full/max/0/default.jpg")
+        slot = region or "full"
+        urls.append(f"{c.service}/{slot}/max/0/default.jpg")
         if not c.service_v3:
-            urls.append(f"{c.service}/full/full/0/default.jpg")
+            urls.append(f"{c.service}/{slot}/full/0/default.jpg")
     if c.image:
         urls.append(_unwrap_thumbnail(c.image))
     return list(dict.fromkeys(urls))
@@ -190,31 +226,34 @@ def run(args, client) -> int:
     if _is_image_info(manifest):
         raise SystemExit(f"gwt-fetch: {manifest_url} is a IIIF Image API info.json, not a manifest; "
                          f"use --image-base {manifest_url}")
+    region = check_region(getattr(args, "region", None))
     cs = select(canvases(manifest), args.pages, args.labels)
     title = _label(manifest.get("label"))
     print(f"gwt-fetch: {title or manifest_url}: {len(cs)} canvas(es) selected", file=sys.stderr)
     if args.list:
-        _list_canvases(args, cs)
+        _list_canvases(args, cs, region)
         return 0
     store = Store(args.out)
-    failed = sum(not _fetch_canvas(args, client, store, c, manifest_url, referer) for c in cs)
+    failed = sum(not _fetch_canvas(args, client, store, c, manifest_url, referer, region) for c in cs)
     if store.manifest.exists():
         print(f"gwt-fetch: manifest rows in {store.manifest}", file=sys.stderr)
     return 1 if failed else 0
 
 
-def _list_canvases(args, cs):
+def _list_canvases(args, cs, region=None):
     for c in cs:
         url = f"{c.service}/info.json" if getattr(args, "native", False) and c.service else \
-            (candidates(c) or [""])[0]
+            (candidates(c, region) or [""])[0]
         print(f"{c.index}\t{c.label}\t{url}")
 
 
-def _fetch_canvas(args, client, store, c, manifest_url, referer):
+def _fetch_canvas(args, client, store, c, manifest_url, referer, region=None):
     stem = f"{c.index:04d}_{slug(c.label, 40)}"
+    if region and c.service:
+        stem += "_" + slug(region)  # a cut is a different file from the whole page of the same stem
     if getattr(args, "native", False) and c.service:
-        return _fetch_native(client, store, stem, c.label, c.service, manifest_url, referer)
-    urls = candidates(c)
+        return _fetch_native(client, store, stem, c.label, c.service, manifest_url, referer, region)
+    urls = candidates(c, region)
     if store.done(stem, c.label, urls[0] if urls else "", manifest_url):
         return True
     tried = []
@@ -291,11 +330,14 @@ def pixel_width(data: bytes) -> int | None:
 NATIVE_URL = re.compile(r"/full/\d+,/0/default\.jpg$")
 
 
-def _fetch_native(client, store: Store, stem: str, label: str, base: str, source: str, referer: str) -> bool:
+def _fetch_native(client, store: Store, stem: str, label: str, base: str, source: str, referer: str,
+                  region: str | None = None) -> bool:
     """Fetch one image at the width its info.json gives. Refuse (write nothing) a file of another width.
 
-    A file already saved at native width costs no request. One saved earlier from full/max (a plain
-    run into the same folder) is kept, and the native image goes beside it as <stem>_native.
+    With `region` the URL cuts it server-side and the width check is against the cut's width, not
+    the page's. A file already saved at native width costs no request. One saved earlier from
+    full/max (a plain run into the same folder) is kept, and the native image goes beside it as
+    <stem>_native.
     """
     p = store.find(stem)
     row = store.rows.get(p.name) if p else None
@@ -310,7 +352,7 @@ def _fetch_native(client, store: Store, stem: str, label: str, base: str, source
     except Exception as e:  # a missing page or a broken info.json fails this image, not the run
         print(f"gwt-fetch: {label}: {base}/info.json: {e.__class__.__name__}: {e}", file=sys.stderr)
         return False
-    url = f"{base}/full/{width},/0/default.jpg"
+    url = f"{base}/{region or 'full'}/{width},/0/default.jpg"
     if store.done(stem, label, url, source):
         return True
     r = client.get(url, referer=referer)
@@ -320,8 +362,14 @@ def _fetch_native(client, store: Store, stem: str, label: str, base: str, source
         r.close()
         return False
     got = pixel_width(r.content)
-    if got != width:
-        print(f"gwt-fetch: {label}: {url} is {got} px wide, info.json says {width}; not saved "
+    want = region_widths(region, width) if region else {width}
+    if got not in want:
+        if region:
+            span = f"{min(want)}-{max(want)}" if len(want) > 1 else str(min(want))
+            says = f"the {region} cut of {width} px is {span} px"
+        else:
+            says = f"info.json says {width}"
+        print(f"gwt-fetch: {label}: {url} is {got} px wide, {says}; not saved "
               f"(the server rescaled it)", file=sys.stderr)
         return False
     p = store.write(stem, [r.content], ctype, label, url, source)
@@ -332,6 +380,7 @@ def _fetch_native(client, store: Store, stem: str, label: str, base: str, source
 def run_image_base(args, client) -> int:
     if getattr(args, "labels", None):
         raise SystemExit("gwt-fetch: --labels needs a manifest; --image-base has no labels to match")
+    region = check_region(getattr(args, "region", None))
     bases = image_bases(args.image_base, args.pages, getattr(args, "pad", 0))
     print(f"gwt-fetch: {len(bases)} image(s) from a IIIF Image API base", file=sys.stderr)
     if args.list:
@@ -343,7 +392,10 @@ def run_image_base(args, client) -> int:
     for n, base in bases:
         label = base.rsplit("/", 1)[-1]
         referer = portal_referer(base) or f"{base}/info.json"
-        ok = _fetch_native(client, store, f"{n:04d}_{slug(label, 40)}", label, base, f"{base}/info.json", referer)
+        stem = f"{n:04d}_{slug(label, 40)}"
+        if region:
+            stem += "_" + slug(region)
+        ok = _fetch_native(client, store, stem, label, base, f"{base}/info.json", referer, region)
         failed += not ok
     if store.manifest.exists():
         print(f"gwt-fetch: manifest rows in {store.manifest}", file=sys.stderr)

@@ -7,7 +7,7 @@ Python 3.11 or newer with `requests` for downloads. The offline `coverage` and `
 `iiif` works with any IIIF archive in any country. `digibib`, `gazeta`, `boe` and `geo` cover Spanish sources only. `europeana` searches every provider in any country; `--provider Hispana` narrows it to Spain.
 
 ```
-gwt-fetch iiif URL [--pages 1-5,9] [--labels REGEX] [--native] [--out DIR] [--list]
+gwt-fetch iiif URL [--pages 1-5,9] [--labels REGEX] [--native] [--region X,Y,W,H] [--out DIR] [--list]
 gwt-fetch iiif --image-base URL/info.json [--pages 1-20] [--out DIR] [--list]
 gwt-fetch crop IMG [...] (--box x,y,w,h [--from-size WxH] | --grid 2x3 [--overlap 10%] | --half left|right | --frac X,Y,W,H [--of-half left|right]) [--max 1600] [--out DIR]
 gwt-fetch digibib URL [--pages ...] [--out DIR] [--list]
@@ -50,6 +50,16 @@ Give it a IIIF Presentation manifest URL (v2 or v3), or a viewer URL from a port
 
 The cap is the server's own `maxArea` in `info.json`, and `--native` asks above it, on servers that already take seconds per image. Use it for the pages you will read, not for whole registers.
 
+### `--region`: read one column, not the whole page
+
+`--region X,Y,W,H` cuts the image server-side (a plain IIIF Image API parameter), in pixels (`1850,500,1850,280`) or percent (`pct:50,0,50,100` for the right half). To read a margin column across a register this is several times less time and bandwidth than whole pages. A canvas served only as a static image has no server to cut it, so it arrives whole. The cut goes beside the whole page as `NNNN_<label>_<region>.jpg`, never over it, and `--list` prints the cut URLs. With `--native` the width check is against the cut's width (a pct cut allows the server's own rounding; a pixel cut is clipped at the page's right edge), so a rescaled cut is still refused. `--region` works with `--image-base` too:
+
+```
+gwt-fetch iiif URL --pages 81-150 --region pct:0,0,12,100 --out DIR   # the margin column of every page
+```
+
+Anything that is not four numbers (`--region half`) stops with a message before any request.
+
 ### `--image-base`: an Image API with no manifest
 
 Some viewers serve a IIIF Image API (`.../info.json`) and no Presentation manifest; French departmental archives are the common case. Their `full/max` and `full/full` can redirect to the HTML viewer, and a width above the native one comes back upscaled without an error. `--image-base` takes the image's base URL or its `info.json` and fetches it at native width, with the same width check as `--native`. Put `{page}` where the page number goes and give `--pages` with an end (`1-20`, not `12-`), since there is no manifest to count the pages:
@@ -88,6 +98,9 @@ These archives serve plain manifests that `gwt-fetch iiif` reads as they are; bu
 | Bayerische Staatsbibliothek (digitale-sammlungen) | `https://api.digitale-sammlungen.de/iiif/presentation/v2/{bsb_id}/manifest` |
 | National Diet Library (Japan) | `https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json` |
 | Internet Archive | `https://iiif.archive.org/iiif/{identifier}/manifest.json` |
+| Archives départementales de Loir-et-Cher (AD41, France) | `https://www.archives41.fr/ark:/57457/{ark}/manifest` |
+
+AD41's viewer sits behind an anti-bot page but its manifest answers directly. `--list` gives the canvas table of a register and `--region` cuts a column out of each view, so a separate AD41 tool is not needed; its E dépôt images also work through `--image-base` (recipe above). Stop on any 403 or 429, as everywhere.
 
 Antenati traps from real downloads (two Italian birth registers of the 1850s and 1860s):
 
