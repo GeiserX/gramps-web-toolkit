@@ -1,0 +1,1 @@
+gwt-fulltext sls-scan-js: imprime un script para una pestaña de FamilySearch ya abierta que barre la transcripción de cada imagen de un rango del arkmap con una sola llamada por imagen y devuelve solo las líneas con el nombre o sus variantes (con la caja de la palabra), parando en 401, 403 o 429 y tras tres errores seguidos; sin --hasta barre una tanda de 100 imágenes.

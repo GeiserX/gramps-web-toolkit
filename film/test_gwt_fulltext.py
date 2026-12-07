@@ -732,3 +732,167 @@ class TranscriptTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def arkmap_file(rows):
+    return table_file('image\tref\n' + ''.join(f'{n}\t{a}\n' for n, a in rows))
+
+
+def node_scan(script_js, answers, header=True):
+    """Run the sls-scan script in node: answers is a list of (status, body text) given in call order."""
+    harness = """
+const answers = %s; const calls = []; const delays = [];
+global.setTimeout = (fn, ms) => { delays.push(ms); fn(); };
+global.window = %s;
+global.fetch = async (url, opts) => { calls.push([url, opts]); const [status, body] = answers.shift() || [200, '{}'];
+  return {status, ok: status === 200, text: async () => body}; };
+(async () => { const out = await (new Function(%s))(); console.log(JSON.stringify({out, calls, delays})); })();
+""" % (json.dumps(answers), '{__hh: {Authorization: "x"}}' if header else '{}', json.dumps(script_js))
+    done = subprocess.run([NODE, '-e', harness], capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
+
+
+def scan_answer(*lines):
+    return json.dumps({'stuff': {'regions': [{'lines': [{'tokens': [{'text': w, 'rect': [1, 2, 3, 4]} for w in line.split()]} for line in lines]}]}})
+
+
+class SlsScanJsTest(unittest.TestCase):
+    def setUp(self):
+        self.path = arkmap_file([(1, 'AP1'), (2, 'AP2'), (3, 'AP3')])
+        self.addCleanup(os.unlink, self.path)
+
+    def js(self, *extra):
+        code, out, err = run('sls-scan-js', '--arkmap', self.path, '--name', 'Dobar', *extra)
+        self.assertEqual(code, 0, err)
+        return out
+
+    def test_script_names_the_images_the_apids_the_variants_and_the_pause(self):
+        out = self.js()
+        self.assertIn('"images": [1, 2, 3]', out)
+        self.assertIn('"apids": ["AP1", "AP2", "AP3"]', out)
+        self.assertIn('"pause": 1.5', out)
+        self.assertIn('dovar', out)
+
+    def test_range_keeps_only_the_images_asked_for(self):
+        out = self.js('--desde', '2', '--hasta', '2')
+        self.assertIn('"images": [2]', out)
+        self.assertNotIn('AP1', out)
+        self.assertNotIn('AP3', out)
+
+    def test_range_with_no_rows_exits_2(self):
+        code, _, err = run('sls-scan-js', '--arkmap', self.path, '--name', 'Dobar', '--desde', '9')
+        self.assertEqual(code, 2)
+        self.assertIn('no arkmap row', err)
+
+    def test_quick_pause_is_refused(self):
+        code, _, err = run('sls-scan-js', '--arkmap', self.path, '--name', 'Dobar', '--pause', '0.5')
+        self.assertEqual(code, 2)
+        self.assertIn('--pause', err)
+
+    def test_script_is_read_only_and_stops_on_429_and_403(self):
+        out = self.js()
+        self.assertNotIn("method: 'POST'", out)
+        self.assertNotIn('DELETE', out)
+        self.assertIn('429', out)
+        self.assertIn('403', out)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_returns_only_the_hit_lines_one_call_per_image(self):
+        got = node_scan(self.js(), [[200, scan_answer('hijo de Ana', 'bautizado Dovart hijo')], [200, scan_answer('nada aqui')], [200, '{}']])
+        self.assertEqual([r['im'] for r in got['out']], [1, 2, 3])
+        self.assertEqual(len(got['out'][0]['hits']), 1)
+        self.assertIn('Dovart', got['out'][0]['hits'][0]['line'])
+        self.assertEqual(got['out'][0]['hits'][0]['rect'], [1, 2, 3, 4])
+        self.assertEqual(got['out'][1]['hits'], [])
+        self.assertEqual(got['delays'], [1500, 1500, 1500])
+        self.assertTrue(got['calls'][1][0].endswith('/AP2'))
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_without_the_header_does_nothing(self):
+        got = node_scan(self.js(), [], header=False)
+        self.assertIn('__hh', got['out']['err'])
+        self.assertEqual(got['calls'], [])
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_stops_on_429_and_on_403(self):
+        for status in (429, 403):
+            got = node_scan(self.js(), [[200, scan_answer('Dobar')], [status, 'x'], [200, scan_answer('Dobar')]])
+            self.assertEqual(len(got['out']), 2, status)
+            self.assertIn('stopped', got['out'][1]['err'])
+            self.assertEqual(len(got['calls']), 2)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_a_page_that_is_not_json_is_an_error_and_the_scan_goes_on(self):
+        got = node_scan(self.js(), [[200, '<html>'], [200, scan_answer('Dobar')]])
+        self.assertIn('http 200', got['out'][0]['err'])
+        self.assertEqual(len(got['out'][1]['hits']), 1)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_keeps_at_most_eight_hits_per_image(self):
+        got = node_scan(self.js(), [[200, scan_answer(*(['Dobar'] * 12))]])
+        self.assertEqual(len(got['out'][0]['hits']), 8)
+
+
+class SlsScanGuardsTest(unittest.TestCase):
+    def setUp(self):
+        self.path = arkmap_file([(n, 'AP%d' % n) for n in range(1, 251)])
+        self.addCleanup(os.unlink, self.path)
+
+    def images(self, *extra):
+        code, out, err = run('sls-scan-js', '--arkmap', self.path, '--name', 'Dobar', *extra)
+        self.assertEqual(code, 0, err)
+        return json.loads(out.split('const CFG = ')[1].split(';\n')[0])['images']
+
+    def test_without_a_range_one_batch_of_100_images_is_scanned(self):
+        self.assertEqual(self.images(), list(range(1, 101)))
+        self.assertEqual(self.images('--desde', '101'), list(range(101, 201)))
+
+    def test_an_explicit_range_is_not_capped(self):
+        self.assertEqual(len(self.images('--desde', '1', '--hasta', '250')), 250)
+
+    def test_an_empty_name_is_refused(self):
+        for name in ('', '  '):
+            code, _, err = run('sls-scan-js', '--arkmap', self.path, '--name', name)
+            self.assertEqual(code, 2, repr(name))
+            self.assertIn('--name', err)
+
+    def scan(self, answers, count):
+        path = arkmap_file([(n, 'AP%d' % n) for n in range(1, count + 1)])
+        self.addCleanup(os.unlink, path)
+        code, out, err = run('sls-scan-js', '--arkmap', path, '--name', 'Dobar')
+        self.assertEqual(code, 0, err)
+        return node_scan(out, answers)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_stops_on_401(self):
+        got = self.scan([[200, scan_answer('Dobar')], [401, '{}'], [200, scan_answer('Dobar')]], 3)
+        self.assertEqual(len(got['out']), 2)
+        self.assertIn('http 401', got['out'][1]['err'])
+        self.assertEqual(len(got['calls']), 2)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_a_server_error_is_an_error_not_an_empty_result(self):
+        got = self.scan([[500, '{"x": 1}'], [200, scan_answer('Dobar')]], 2)
+        self.assertEqual(got['out'][0]['err'], 'http 500')
+        self.assertEqual(len(got['out'][1]['hits']), 1)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_an_answer_without_lines_is_an_error(self):
+        got = self.scan([[200, '{}'], [200, scan_answer('Dobar')]], 2)
+        self.assertEqual(got['out'][0]['err'], 'no transcript lines')
+        self.assertEqual(got['out'][0]['nl'], 0)
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_three_errors_in_a_row_stop_the_scan(self):
+        got = self.scan([[500, '{}'], [200, '{}'], [200, '{}'], [200, scan_answer('Dobar')]], 4)
+        self.assertEqual(len(got['calls']), 3)
+        self.assertIn('3 errors in a row', got['out'][-1]['stopped'])
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_a_good_image_resets_the_error_count(self):
+        answers = [[500, '{}'], [500, '{}'], [200, scan_answer('Dobar')], [500, '{}'], [500, '{}'], [200, scan_answer('Dobar')]]
+        got = self.scan(answers, 6)
+        self.assertEqual(len(got['calls']), 6)
+        self.assertNotIn('stopped', json.dumps(got['out']))

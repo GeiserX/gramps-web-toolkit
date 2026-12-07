@@ -64,6 +64,16 @@ gwt-fulltext ingest sweep.json hits.csv --group 000000042 --lugar "Villarreal"
 
 `ingest` adds one row per result to the hits CSV of `gwt-fulltext log`, skipping what is already there. The `image` column then holds the short ark of the page (the result names a page, not an act), `name` the spelling that was searched, and `note` the type, a year read from the text around the name (`year in text 1861`, to check on the image) and a piece of the text. The volume's `recordDate` range is never used as a date. `--lugar` keeps the results whose record place contains the text, ignoring case and accents. Exit 1 when nothing was added. Everything else in step 5 applies: a hit is a lead, and the act is read on the image.
 
+## `gwt-fulltext sls-scan-js`
+
+Reading the transcript of every image of a film one by one costs about 14 round trips per image. `sls-scan-js` prints a script that does one call per image, inside a signed-in familysearch.org tab, and returns only the lines that contain the name or its spellings. The program itself never touches the network.
+
+```
+gwt-fulltext sls-scan-js --arkmap arkmap.tsv --desde 120 --hasta 180 --name Dobar --table variantes.json
+```
+
+`--arkmap` is the file `gwt-film arks-save` writes (image number and per-image reference, one pair per line, header skipped). `--desde` (default 1) and `--hasta` pick the images (both included). Without `--hasta` the scan is one batch of 100 images (`--desde` + 99); run it in batches of 60 to 100 images and wait between batches. No row in the range exits 2, and an empty `--name` exits 2. `--name` is repeatable and its spellings are added, as in `sweep-js`. The script needs the tab's own `Authorization` header in `window.__hh` (an object of header name and value that you capture from one of the tab's calls; it stays in the tab, nothing is printed or saved). It reads only, waits `--pause` seconds between images (default 1.5, below 1 is refused), stops on an HTTP 401, 403 or 429 and says so in the last row. Any other failure (another HTTP error, a page that is not JSON, an answer with no transcript lines) is never an empty result: that row carries `err`, and three errors in a row stop the scan with a `stopped` row (an expired session or a failing service would otherwise look like a film with no hits). For each image it returns `{im, nl, hits: [{line, rect}]}`, at most 8 hits per image, `rect` being the box of the matching word. A hit is a lead: read the act on the image.
+
 ## `gwt-fulltext transcript`
 
 The viewer reads an image's machine transcription from its own request, one answer per image, with no paging. Save that answer from the signed-in tab as a JSON file (the whole answer: a capture cut short is refused) and turn it into the text file `scan` and `phrase` read:

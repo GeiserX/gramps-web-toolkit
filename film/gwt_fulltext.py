@@ -9,6 +9,7 @@
   gwt-fulltext log HITS.csv --group DGS --image N --name NAME [--phrase PHRASE] [--note TEXT]
   gwt-fulltext log HITS.csv --group DGS --from SEEN.tsv
   gwt-fulltext sweep-js --group DGS --name NAME [--table FILE] [--pages 4] [--page-pause 3] [--query-pause 20]
+  gwt-fulltext sls-scan-js --arkmap FILE --name NAME [--name NAME ...] [--desde N] [--hasta N] [--table FILE] [--pause 1.5]
   gwt-fulltext ingest RESULTS.json HITS.csv --group DGS [--lugar TEXT]
 
 Nothing here touches the network. `url` only writes the address to open in the browser tab the user is already
@@ -280,6 +281,93 @@ def cmd_ingest(args):
     return 0
 
 
+SLS_SCAN_JS = r"""return (async () => {
+  // gwt-fulltext sls-scan: paste in a signed-in familysearch.org tab showing the film. Read only.
+  // The records service wants the Authorization header of the tab itself: capture it into
+  // window.__hh first (an object of header name: value from one of the tab's own calls).
+  const hh = window.__hh;
+  if (!hh) return { err: 'window.__hh is not set: capture the Authorization header of the tab first' };
+  const CFG = __CFG__;
+  const re = new RegExp(CFG.pattern, 'i');
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const walk = (o, lines) => {
+    if (!o) return;
+    if (Array.isArray(o)) { o.forEach(x => walk(x, lines)); return; }
+    if (typeof o === 'object') {
+      if (Array.isArray(o.tokens)) { lines.push(o); return; }
+      Object.keys(o).forEach(k => walk(o[k], lines));
+    }
+  };
+  const out = [];
+  let bad = 0;
+  for (let i = 0; i < CFG.apids.length; i++) {
+    const rec = { im: CFG.images[i], hits: [] };
+    try {
+      const r = await fetch('https://sg30p0.familysearch.org/service/records/volunteer/orchestration/sls/image/records/' + CFG.apids[i], { headers: hh });
+      if (r.status === 429 || r.status === 403 || r.status === 401) { rec.err = 'http ' + r.status + ', stopped: wait before running again'; out.push(rec); return out; }
+      const t = await r.text();
+      let j = null;
+      try { j = JSON.parse(t); } catch (e) { rec.err = 'http ' + r.status + ': ' + t.slice(0, 80); }
+      if (j && !r.ok) rec.err = 'http ' + r.status;
+      if (j && r.ok) {
+        const lines = [];
+        walk(j.stuff || {}, lines);
+        rec.nl = lines.length;
+        if (!lines.length) rec.err = 'no transcript lines';
+        for (const L of lines) {
+          const toks = L.tokens || [];
+          const txt = toks.map(x => x.text || '').join(' ');
+          if (re.test(txt)) {
+            const hit = toks.filter(x => re.test(x.text || ''))[0] || {};
+            rec.hits.push({ line: txt.slice(0, 200), rect: hit.rect || hit.bbox || null });
+            if (rec.hits.length >= 8) break;
+          }
+        }
+      }
+    } catch (e) { rec.err = String(e).slice(0, 60); }
+    out.push(rec);
+    bad = rec.err ? bad + 1 : 0;
+    if (bad >= 3) { out.push({ stopped: '3 errors in a row: the session or the service may be failing' }); return out; }
+    await sleep(CFG.pause * 1000);
+  }
+  return out;
+})();
+"""
+
+
+def sls_scan_js(images, apids, names, table=None, pause=1.5):
+    words = set()
+    for n in names:
+        words.add(n)
+        words.update(all_variants(n, table))
+    pattern = '|'.join(sorted((re.escape(w) for w in words if w), key=len, reverse=True))
+    cfg = {'images': images, 'apids': apids, 'pattern': pattern, 'pause': pause}
+    return SLS_SCAN_JS.replace('__CFG__', json.dumps(cfg, ensure_ascii=False))
+
+
+def cmd_sls_scan_js(args):
+    if not any(n.strip() for n in args.name):
+        raise ValueError('--name needs a name')
+    hasta = args.hasta if args.hasta is not None else args.desde + 99  # one batch of 100 images
+    rows = []
+    with open(args.arkmap, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        for line in fh:
+            parts = line.rstrip('\n').split('\t')
+            if len(parts) < 2 or not parts[0].isdigit():
+                continue
+            n = int(parts[0])
+            if args.desde <= n <= hasta:
+                rows.append((n, parts[1]))
+    if not rows:
+        raise ValueError('no arkmap row falls in the --desde/--hasta range')
+    if args.pause < 1:
+        raise ValueError('--pause is at least 1 second: the records service throttles quick calls')
+    images = [n for n, _ in rows]
+    apids = [a for _, a in rows]
+    print(sls_scan_js(images, apids, args.name, args.table, args.pause))
+    return 0
+
+
 def cmd_url(args):
     texts = list(args.text)
     if args.variants:
@@ -496,6 +584,14 @@ def main(argv=None):
     w.add_argument('--page-pause', type=float, default=3, help='seconds between pages (default 3, at least 2)')
     w.add_argument('--query-pause', type=float, default=20, help='seconds between queries (default 20, at least 10)')
     w.set_defaults(fn=cmd_sweep_js)
+    j2 = sub.add_parser('sls-scan-js', help='print a script to paste in a signed-in FamilySearch tab: scan the sls transcript of each image of an arkmap range for name variants, returning only the hit lines')
+    j2.add_argument('--arkmap', required=True, help='a tab-separated file of image number and apid, as saved by gwt-film arks-save')
+    j2.add_argument('--desde', type=int, default=1, help='first image number of the range (default 1)')
+    j2.add_argument('--hasta', type=int, help='last image number of the range (default: --desde + 99, a batch of 100 images)')
+    j2.add_argument('--name', action='append', required=True, help='a name to look for; its spelling variants are added (repeatable)')
+    j2.add_argument('--table', help='a JSON file of name: [spellings] added to the variants')
+    j2.add_argument('--pause', type=float, default=1.5, help='seconds between image calls (default 1.5, at least 1)')
+    j2.set_defaults(fn=cmd_sls_scan_js)
     i = sub.add_parser('ingest', help='add the hits of a saved sweep result to a hits CSV, skipping repeats')
     i.add_argument('results')
     i.add_argument('csv')
