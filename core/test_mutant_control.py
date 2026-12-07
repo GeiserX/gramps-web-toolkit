@@ -73,3 +73,15 @@ def test_a_row_for_a_missing_file_is_named(tmp_path, monkeypatch, capsys):
     (pkg / "mutants.txt").write_text("gone.py | x | y | file was renamed\n")
     assert runner.run_mutants(["probe"]) == 1
     assert "occurs 0 times in gone.py" in capsys.readouterr().out
+
+
+def test_an_old_python_is_refused_with_a_clear_line(monkeypatch, capsys):
+    monkeypatch.setattr(runner.sys, "version_info", (3, 10, 12, "final", 0))
+
+    def scan_must_not_run():  # without the refusal main() would run the tests, this test among them, without end
+        raise AssertionError("the runner went on past the Python check")
+
+    monkeypatch.setattr(runner, "scan", scan_must_not_run)
+    assert runner.main(["--only", "core"]) == 1
+    out = capsys.readouterr().out
+    assert "Python 3.11 or newer is needed (this is 3.10)" in out

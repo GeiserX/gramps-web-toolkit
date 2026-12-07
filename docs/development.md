@@ -11,7 +11,7 @@ python3 .github/scripts/run_tests.py --only apply # one package (comma-separate 
 (cd spanish-poller && node --test)
 ```
 
-`run_tests.py` finds every top-level folder with Python tests (a `test_*.py` file or a `tests/` folder), runs `python -m pytest -q` inside it, then the folder's `ci-extra.sh` when there is one (`check/ci-extra.sh` runs the `gwt-check` self-test), and prints one `ok` or `FAIL` line per package. A new tool needs no CI edit: give its folder tests and CI runs them. A folder that ships a tool (a `gwt-*` wrapper or a `pyproject.toml`) with no tests fails the run, unless `UNTESTED` in the script names it with the reason.
+`run_tests.py` finds every top-level folder with Python tests (a `test_*.py` file or a `tests/` folder), runs `python -m pytest -q` inside it, then the folder's `ci-extra.sh` when there is one (`check/ci-extra.sh` runs the `gwt-check` self-test), and prints one `ok` or `FAIL` line per package. Run it with Python 3.11 or newer, as `pyproject.toml` requires: on an older Python the script stops with one line saying so, instead of letting tests fail in ways that look like bugs in the repo (some need `tomllib`, and `fromisoformat` reads offsets differently). A new tool needs no CI edit: give its folder tests and CI runs them. A folder that ships a tool (a `gwt-*` wrapper or a `pyproject.toml`) with no tests fails the run, unless `UNTESTED` in the script names it with the reason.
 
 CI runs the same script on every pull request ([ci.yml](https://github.com/HALCONDEORO/gramps-web-toolkit/blob/main/.github/workflows/ci.yml)), and `node --test` for `spanish-poller` in its own job.
 

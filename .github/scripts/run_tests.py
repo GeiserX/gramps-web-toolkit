@@ -38,6 +38,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+MIN_PYTHON = (3, 11)  # pyproject.toml requires-python; tomllib and fromisoformat behave differently below it
 
 # folders that ship a tool but have no Python tests, and why that is acceptable
 UNTESTED = {
@@ -229,6 +230,10 @@ def main(argv=None):
     ap.add_argument("--changed-files", metavar="FILE", help="with --mutants: only rows that target a path listed in FILE")
     ap.add_argument("--budget", type=int, metavar="SECONDS", help="with --mutants: stop starting new mutants after this long")
     args = ap.parse_args(argv)
+    if sys.version_info < MIN_PYTHON:  # below it, tests fail with errors that look like bugs in the repo
+        print("FAIL: Python %d.%d or newer is needed (this is %d.%d); on an older Python some tests fail or cannot be collected"
+              % (MIN_PYTHON + sys.version_info[:2]))
+        return 1
     tested, errors = scan()
     if not tested:
         print("FAIL: found no tested packages; the scan itself is broken")
