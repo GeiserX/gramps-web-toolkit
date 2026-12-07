@@ -1,0 +1,1 @@
+gwt-vueread montage: cierra las imágenes que abre de rutas tras pegarlas en la hoja (antes quedaba un descriptor abierto por imagen, y una tanda larga podía agotarlos); las imágenes ya abiertas que recibe siguen siendo de quien las pasa.

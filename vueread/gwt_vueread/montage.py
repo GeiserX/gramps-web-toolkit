@@ -49,22 +49,33 @@ def montage(images: list, out_stem: str, cols: int = 2, rows: int = 2,
         from PIL import Image, ImageOps
     except ImportError:
         raise SystemExit("gwt-vueread montage needs Pillow: pip install Pillow")
-    imgs = [Image.open(p) if not hasattr(p, "convert") else p for p in images]
-    written = []
-    for n, group in enumerate(grid_cells(len(imgs), cols, rows), 1):
-        out = Path(f"{out_stem}-{n}.png")
-        if out.exists():  # never overwrite: a montage is evidence, delete it by hand first
-            raise FileExistsError(f"{out} exists; not overwriting")
-        sheet = Image.new("RGB", (cols * cell[0], rows * cell[1]), "white")
-        for pos, idx in enumerate(group):
-            piece = imgs[idx].convert("L")
-            if autocontrast:
-                piece = ImageOps.autocontrast(piece)
-            w, h = fit_cell(piece.width, piece.height, *cell)
-            piece = piece.resize((w, h))
-            x = (pos % cols) * cell[0] + (cell[0] - w) // 2
-            y = (pos // cols) * cell[1] + (cell[1] - h) // 2
-            sheet.paste(piece, (x, y))
-        sheet.save(out)
-        written.append(out)
-    return written
+    imgs, opened = [], []
+    for p in images:
+        if hasattr(p, "convert"):
+            imgs.append(p)          # the caller owns images it passes in
+        else:
+            im = Image.open(p)
+            imgs.append(im)
+            opened.append(im)       # montage opened it, montage closes it
+    try:
+        written = []
+        for n, group in enumerate(grid_cells(len(imgs), cols, rows), 1):
+            out = Path(f"{out_stem}-{n}.png")
+            if out.exists():  # never overwrite: a montage is evidence, delete it by hand first
+                raise FileExistsError(f"{out} exists; not overwriting")
+            sheet = Image.new("RGB", (cols * cell[0], rows * cell[1]), "white")
+            for pos, idx in enumerate(group):
+                piece = imgs[idx].convert("L")
+                if autocontrast:
+                    piece = ImageOps.autocontrast(piece)
+                w, h = fit_cell(piece.width, piece.height, *cell)
+                piece = piece.resize((w, h))
+                x = (pos % cols) * cell[0] + (cell[0] - w) // 2
+                y = (pos // cols) * cell[1] + (cell[1] - h) // 2
+                sheet.paste(piece, (x, y))
+            sheet.save(out)
+            written.append(out)
+        return written
+    finally:
+        for im in opened:
+            im.close()

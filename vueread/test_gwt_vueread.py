@@ -295,3 +295,41 @@ class MontagePixelTests(unittest.TestCase):
             montage.montage([_gray(100, 800, 90)], os.path.join(d, "m"))
             with self.assertRaises(FileExistsError):
                 montage.montage([_gray(100, 800, 90)], os.path.join(d, "m"))
+
+
+@unittest.skipUnless(HAVE_PIL, "Pillow not installed")
+class MontageCloseTests(unittest.TestCase):
+    def _close_spy(self, closed):
+        real_close = Image.Image.close
+
+        def spy(im):
+            closed.append(im)
+            return real_close(im)
+
+        return spy
+
+    def test_images_opened_from_paths_are_closed_after_the_paste(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for i in range(2):
+                p = os.path.join(d, f"s{i}.png")
+                _gray(60, 700, 100 + i).save(p)
+                paths.append(p)
+            closed = []
+            with mock.patch.object(Image.Image, "close", self._close_spy(closed)):
+                outs = montage.montage(paths, os.path.join(d, "m"), cols=2, rows=1)
+            self.assertEqual([p.name for p in outs], ["m-1.png"])
+            self.assertEqual(len(closed), 2)
+
+    def test_images_passed_as_objects_are_left_open_for_their_owner(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            imgs = [_gray(60, 700, 100), _gray(60, 700, 150)]
+            closed = []
+            with mock.patch.object(Image.Image, "close", self._close_spy(closed)):
+                montage.montage(imgs, os.path.join(d, "m"), cols=2, rows=1)
+            self.assertEqual(closed, [])
+            self.assertEqual(imgs[0].getextrema(), (100, 100))  # still usable by its owner

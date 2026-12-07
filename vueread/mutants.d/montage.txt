@@ -3,3 +3,4 @@ gwt_vueread/montage.py | scale = min(cell_w / src_w, cell_h / src_h, 2.0) | scal
 gwt_vueread/montage.py | if out.exists():  # never overwrite: a montage is evidence, delete it by hand first | if False: | a re-run overwrites the montage that was already read
 gwt_vueread/montage.py | if autocontrast: | if False: | faint margins keep their washed-out gray and the reader misses names
 gwt_vueread/montage.py | range(0, count, per) | range(0, count, count) | pages past the first grid are silently never mounted
+gwt_vueread/montage.py |         for im in opened: |         for im in (): | images montage opened from paths are closed after the paste, or a long batch leaks a descriptor per image
