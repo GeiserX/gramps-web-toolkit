@@ -49,6 +49,16 @@ the browser (the filmstrip carries every image's reference) and reuse it for eve
 `gwt-film` never builds archive URLs: hosts and path shapes change between sessions, so the agent owns URL
 construction and this file owns the numbers.
 
+## Listing every image of a film: `arks-js`
+
+An arkmap starts as the archive's own list of the film's images. When the archive serves that list paged and only to a signed-in tab, walk it there, slowly:
+
+```
+gwt-film arks-js --url-template 'https://HOST/PATH?offset={offset}' --count 2438
+```
+
+You own the address: the tool never knows a host. `{offset}` is where each page's offset goes; the walk requests offsets 0, 100, 200, ... until it has covered `--count` images (`--start` resumes from another offset), one page every `--pause` seconds (default 10, at least 3), at most 300 images per page (`--page-size`, default 100). Paste the printed script in the console of the tab. It stops, and says why in `stopped`, when the tab is on another site, on any status other than 200 (403 and 429 included), and when the answer is not JSON (the challenge came back). It does not try to solve a challenge, send cookies anywhere or retry. `window.gwtArks` holds `{pages: [{offset, body}], stopped, done}`; save it as a JSON file for the step that turns each page's entries into arkmap rows.
+
 ## Reading a run of images: `images-js` and `images-save`
 
 When an archive protects its images with a challenge that only a real browser passes, read them inside a tab that already passed it and is already open on the archive's site. You give the address shape; the tool never knows a host:

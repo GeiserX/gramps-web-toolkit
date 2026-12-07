@@ -25,3 +25,13 @@ gwt_viewmap.py |         return out_of_range(anchors, args.ano, anchors[0][0]) |
 gwt_atlas.py |     return lo is not None and hi is not None and lo <= anio <= hi |     return lo is not None and hi is not None and lo < anio < hi | the year range edges count
 gwt_atlas.py |     rows = [r for r in rows if (r.get('film') or '').strip() == args.film.strip()] |     rows = [r for r in rows if (r.get('film') or '').strip() != args.film.strip()] | only the asked film prints
 gwt_atlas.py |     return 0 if rows else 1 |     return 0 | exit 1 when nothing matches
+gwt_film.py | for (let offset = CFG.start; offset < last; offset += CFG.pageSize) { | for (let offset = CFG.start; offset < last; offset += 1) { | the walk advances a whole page per request, not one image
+gwt_film.py | if (res.status !== 200) { state.stopped = 'http ' + res.status + ' at offset ' + offset; return state; } | if (res.status !== -999) { state.stopped = 'http ' + res.status + ' at offset ' + offset; return state; } | a 403 or 429 stops the walk instead of saving error pages as list data
+gwt_film.py | if (!type.includes('json')) { | if (false) { | a page that is not JSON (the challenge came back) stops the walk
+gwt_film.py | if (offset + CFG.pageSize < last) await sleep(CFG.pause * 1000); | if (offset + CFG.pageSize <= last) await sleep(CFG.pause * 1000); | no pause follows the last page
+gwt_film.py | if (location.origin !== origin) { state.stopped = 'open a tab on ' + origin + ' first: the walk reads with its session'; return state; } | if (false) { state.stopped = 'open a tab on ' + origin + ' first: the walk reads with its session'; return state; } | the walk only runs on the archive's own site
+gwt_film.py | if args.start < 0: | if False: | the walk starts at 0 or later
+gwt_film.py | if args.count < 1 or args.count > MAX_COUNT: | if False: | the walk covers a sane number of images
+gwt_film.py | if args.page_size < 1 or args.page_size > MAX_PAGE_SIZE: | if False: | the page size stays inside what the list serves at once
+gwt_film.py | if args.pause < MIN_PAUSE: | if False: | a walk that hammers the archive is refused
+gwt_film.py | if not args.url_template.startswith('https://') or '{offset}' not in args.url_template: | if False: | the walk needs an https address with its offset slot

@@ -382,3 +382,107 @@ def test_images_save_a_file_that_is_not_json_exits_2(tmp_path):
     bad = tmp_path / 'bad.json'
     bad.write_text('nope')
     assert gf.main(['images-save', str(bad), '--film', 'F', '--out', str(tmp_path / 'o')]) == 2
+
+
+# ---- arks-js: a paged image list walked by a fake fetch in node, no network ----
+
+ARKS_TEMPLATE = 'https://archive.invalid/api/filmstrip?offset={offset}'
+
+
+def arks_js_args(*extra, template=ARKS_TEMPLATE):
+    return ['arks-js', '--url-template', template, '--count', '300', *extra]
+
+
+def test_arks_js_prints_the_walk_with_the_numbers_filled_in(capsys):
+    assert gf.main(arks_js_args('--page-size', '100', '--pause', '4')) == 0
+    out = capsys.readouterr().out
+    assert ARKS_TEMPLATE in out
+    assert '"count": 300' in out and '"pageSize": 100' in out and '"pause": 4' in out
+    assert 'window.gwtArks' in out
+
+
+@pytest.mark.parametrize('template', ['http://archive.invalid/{offset}', 'https://archive.invalid/x',
+                                      'https://a.invalid/{offset}"x', "https://a.invalid/{offset}'x",
+                                      'https://a.invalid/{offset} x'])
+def test_arks_js_refuses_a_bad_template(capsys, template):
+    assert gf.main(arks_js_args(template=template)) == 2
+    assert capsys.readouterr().out == ''
+
+
+def test_arks_js_refuses_a_quick_pause_and_wild_bounds(capsys):
+    assert gf.main(arks_js_args('--pause', '2')) == 2
+    assert gf.main(arks_js_args('--pause', '3')) == 0
+    assert gf.main(arks_js_args('--count', '0')) == 2
+    assert gf.main(arks_js_args('--count', '10001')) == 2
+    assert gf.main(arks_js_args('--count', '10000')) == 0
+    assert gf.main(arks_js_args('--page-size', '0')) == 2
+    assert gf.main(arks_js_args('--page-size', '301')) == 2
+    assert gf.main(arks_js_args('--page-size', '300')) == 0
+    assert gf.main(arks_js_args('--start', '-1')) == 2
+    capsys.readouterr()
+
+
+def node_arks(script, plan, origin='https://archive.invalid'):
+    """plan: list of (status, content-type, body) answered in order."""
+    harness = """
+const plan = %s; const calls = []; const delays = [];
+global.setTimeout = (fn, ms) => { delays.push(ms); fn(); };
+global.location = {origin: %s};
+global.window = {};
+global.fetch = async (url) => { calls.push(url); const [status, type, body] = plan.shift() || [404, 'text/html', null];
+  return {status, headers: {get: () => type}, json: async () => { if (body === null) throw new Error('no JSON'); return body; }}; };
+(async () => { const r = await eval(%s); console.log(JSON.stringify({r, calls, delays})); })();
+""" % (json.dumps(plan), json.dumps(origin), json.dumps(script))
+    done = subprocess.run([NODE, '-e', harness], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def arks_script_for(capsys, *extra):
+    assert gf.main(arks_js_args('--pause', '4', *extra)) == 0
+    return capsys.readouterr().out
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_walks_each_page_in_order_with_the_pause_between(capsys):
+    got = node_arks(arks_script_for(capsys), [(200, 'application/json', {'n': i}) for i in range(3)])
+    assert got['r']['done'] and got['r']['stopped'] is None
+    assert [p['offset'] for p in got['r']['pages']] == [0, 100, 200]
+    assert got['calls'] == ['https://archive.invalid/api/filmstrip?offset=%d' % n for n in (0, 100, 200)]
+    assert got['delays'] == [4000, 4000]
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_walks_from_the_given_start(capsys):
+    got = node_arks(arks_script_for(capsys, '--start', '100'), [(200, 'application/json', {})] * 3)
+    assert [p['offset'] for p in got['r']['pages']] == [100, 200, 300]
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+@pytest.mark.parametrize('status', [403, 429, 500])
+def test_node_arks_stops_on_the_first_error_status(capsys, status):
+    got = node_arks(arks_script_for(capsys), [(200, 'application/json', {}), (status, 'text/html', None)])
+    assert got['r']['stopped'] == f'http {status} at offset 100'
+    assert len(got['r']['pages']) == 1
+    assert len(got['calls']) == 2
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_arks_stops_when_the_answer_is_a_page_not_json(capsys):
+    got = node_arks(arks_script_for(capsys), [(200, 'text/html; charset=utf-8', {'x': 1})] * 3)
+    assert 'came back as' in got['r']['stopped'] and 'not JSON' in got['r']['stopped']
+    assert got['r']['pages'] == []
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_arks_stops_when_the_body_is_not_json(capsys):
+    got = node_arks(arks_script_for(capsys), [(200, 'application/json', None)])
+    assert 'is not JSON' in got['r']['stopped']
+    assert got['r']['pages'] == []
+
+
+@pytest.mark.skipif(not NODE, reason='node is not installed')
+def test_node_arks_wrong_tab_stops_before_any_request(capsys):
+    got = node_arks(arks_script_for(capsys), [(200, 'application/json', {})], origin='https://other.invalid')
+    assert got['r']['stopped'] == 'open a tab on https://archive.invalid first: the walk reads with its session'
+    assert got['calls'] == []

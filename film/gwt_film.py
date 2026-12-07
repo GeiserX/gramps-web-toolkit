@@ -15,6 +15,9 @@ fetches an image (`images-js` only prints a script for a browser tab). A person 
   gwt-film arks   --film F --map arkmap.tsv --image N [N...]               the reference of each image
   gwt-film arks   --film F --map arkmap.tsv --range 684-899                the reference of each image in a range,
                                                                            with the images the map lacks, as ranges
+  gwt-film arks-js --url-template 'https://HOST/PATH?offset={offset}' --count 2438
+                                                                           a script for a signed-in tab that walks the
+                                                                           film's paged image list slowly, page by page
 
   gwt-film images-js --film F --map arkmap.tsv --range 684-690 --url-template 'https://HOST/PATH/{ref}/full/{w},/0/default.jpg'
                                                                            a script for a signed-in tab that reads
@@ -322,6 +325,61 @@ def cmd_arks(args):
     return 1 if missing else 0
 
 
+ARKS_JS = r"""(async () => {
+  // gwt-film arks-js: paste in the console of a tab already open on the archive's site. Read only, one page at a time.
+  const CFG = __CFG__;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const state = { pages: [], stopped: null, done: false };
+  window.gwtArks = state;
+  const origin = new URL(CFG.url.split('{offset}').join('0')).origin;
+  if (location.origin !== origin) { state.stopped = 'open a tab on ' + origin + ' first: the walk reads with its session'; return state; }
+  const last = CFG.start + CFG.count;
+  for (let offset = CFG.start; offset < last; offset += CFG.pageSize) {
+    const url = CFG.url.split('{offset}').join(String(offset));
+    let res;
+    try { res = await fetch(url, { credentials: 'same-origin' }); }
+    catch (e) { state.stopped = 'network error at offset ' + offset + ': ' + e; return state; }
+    if (res.status !== 200) { state.stopped = 'http ' + res.status + ' at offset ' + offset; return state; }
+    const type = (res.headers.get('content-type') || '').split(';')[0].trim();
+    if (!type.includes('json')) { state.stopped = 'offset ' + offset + ' came back as ' + (type || 'no type') + ', not JSON (a challenge page?)'; return state; }
+    let body;
+    try { body = await res.json(); }
+    catch (e) { state.stopped = 'offset ' + offset + ' is not JSON: ' + e; return state; }
+    state.pages.push({ offset, body });
+    if (offset + CFG.pageSize < last) await sleep(CFG.pause * 1000);
+  }
+  state.done = true;
+  return state;
+})();
+"""
+
+MAX_COUNT = 10000
+MAX_PAGE_SIZE = 300
+MIN_PAUSE = 3
+
+
+def arks_script(url_template, start, count, page_size, pause):
+    cfg = {'url': url_template, 'start': start, 'count': count, 'pageSize': page_size, 'pause': pause}
+    return ARKS_JS.replace('__CFG__', json.dumps(cfg))
+
+
+def cmd_arks_js(args):
+    if not args.url_template.startswith('https://') or '{offset}' not in args.url_template:
+        raise ValueError('--url-template is an https address with {offset} where the page offset goes')
+    if re.search(r"""[\s"'<>`\\]""", args.url_template):
+        raise ValueError('--url-template has a character that does not belong in an address')
+    if args.start < 0:
+        raise ValueError('--start is 0 or more')
+    if args.count < 1 or args.count > MAX_COUNT:
+        raise ValueError(f'--count is between 1 and {MAX_COUNT}')
+    if args.page_size < 1 or args.page_size > MAX_PAGE_SIZE:
+        raise ValueError(f'--page-size is between 1 and {MAX_PAGE_SIZE}')
+    if args.pause < MIN_PAUSE:
+        raise ValueError(f'--pause is at least {MIN_PAUSE} seconds: the archive serves one page at a time')
+    print(arks_script(args.url_template, args.start, args.count, args.page_size, args.pause))
+    return 0
+
+
 IMAGES_JS = r"""(async () => {
   // gwt-film images-js: paste in the console of a tab already open on the archive's site. Read only, one image at a time.
   const CFG = __CFG__;
@@ -448,6 +506,13 @@ def main(argv=None):
     k.add_argument('--image', type=parse_image, nargs='+')
     k.add_argument('--range', help='images A-B, both included; the images the map lacks are named as ranges')
     k.set_defaults(fn=cmd_arks)
+    w = sub.add_parser('arks-js', help='print a script for a signed-in tab that walks a paged image list slowly, page by page')
+    w.add_argument('--url-template', required=True, help='https address with {offset} where the page offset goes; you own the host and path')
+    w.add_argument('--count', type=int, required=True, help='images the list covers; the walk stops past start + count')
+    w.add_argument('--start', type=int, default=0, help='offset of the first page (default 0; resume here after a stop)')
+    w.add_argument('--page-size', type=int, default=100, help='images per page, the offset step (default 100, at most 300)')
+    w.add_argument('--pause', type=float, default=10, help='seconds between pages (default 10, at least 3)')
+    w.set_defaults(fn=cmd_arks_js)
     j = sub.add_parser('images-js', help='print a script for a signed-in tab that reads images slowly, one at a time')
     j.add_argument('--film', required=True)
     j.add_argument('--map', required=True, help='arkmap TSV: image and per-image reference')
@@ -467,7 +532,7 @@ def main(argv=None):
     try:
         return args.fn(args)
     except (ValueError, OSError) as exc:
-        if args.cmd not in ('images-js', 'images-save'):
+        if args.cmd not in ('arks-js', 'images-js', 'images-save'):
             raise
         print('gwt-film:', exc, file=sys.stderr)
         return 2
