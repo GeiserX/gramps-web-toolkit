@@ -779,6 +779,7 @@ class Result:
     answer_lost: bool = False  # done because an earlier try's write landed, though its answer never came
     reasons: list[str] = field(default_factory=list)  # why a `done` op is not in the tree yet: missing / differs
     noop: bool = False  # a skip because the object the tree has is already as the op asks (an update, a tag)
+    resumed: bool = False  # --until-done: not read in this pass, an earlier one confirmed it
 
 
 
@@ -812,7 +813,8 @@ def _amended_people(ops: list[dict]) -> dict[str, set[str]]:
 
 class Applier:
     def __init__(self, client: Client, *, retries: int = 5, retry_wait: float = 30.0, lock=None, tag: str | None = None,
-                 verify: bool = False, private_new: bool = False, landed: frozenset = frozenset()):
+                 verify: bool = False, private_new: bool = False, landed: frozenset = frozenset(),
+                 keymap: dict[str, str] | None = None):
         self.c = client
         # op keys an earlier --apply of this same list logged as done: a removal of theirs that finds nothing has landed
         self.landed = landed
@@ -826,7 +828,9 @@ class Applier:
         self._op_tags: list[str] = []
         self.retries = retries
         self.retry_wait = retry_wait
-        self.keymap: dict[str, str] = {}  # key -> handle of the object it ended up as
+        # key -> handle of the object it ended up as; --until-done hands a pass's map to the next, so an op that is
+        # not read again still tells the later ops which object it ended up as
+        self.keymap: dict[str, str] = dict(keymap or {})
         self.actions: list[str] = []
         self.wrote = False
         self._reread_found = False  # set by an op whose re-read found an earlier try's write in place
@@ -1131,16 +1135,18 @@ class Applier:
 
     # -- the loop ---------------------------------------------------------
 
-    def run(self, ops: list[dict]) -> list[Result]:
+    def run(self, ops: list[dict], resume: int = 0) -> list[Result]:
+        """Plan and write `ops` in order. With `resume` n (--until-done), the first n ops are not read again: an
+        earlier pass confirmed them, and they report as skip. The list is still the whole list."""
         results = []
         try:
-            self._run(ops, results)
+            self._run(ops, results, resume)
         finally:  # also on an exception no op caught: what earlier ops reported as held still gets written
             self.flush(list(self._held))
             self.c.context = {}
         return results
 
-    def _run(self, ops: list[dict], results: list[Result]) -> None:
+    def _run(self, ops: list[dict], results: list[Result], resume: int = 0) -> None:
         self._list_deletes = {_delete_object(op["object"]) for op in ops if op.get("op") == "delete"}
         self._amended = _amended_people(ops)
         self._merge_of, self._winners = {}, {}
@@ -1150,6 +1156,10 @@ class Applier:
                 if _GRAMPS_ID.match(op["winner"]):
                     self._winners.setdefault((op["op"][6:].capitalize(), op["winner"]), []).append(op)
         for index, op in enumerate(ops):
+            if index < resume:
+                results.append(Result(op["key"], op["op"], op["ruling"], "skip",
+                                      ["not read again: an earlier pass confirmed it"], resumed=True))
+                continue
             res = Result(op["key"], op["op"], op["ruling"])
             self._op_tags = list(dict.fromkeys(t for t in [self.run_tag, *_tag_names(op.get("tag"))] if t))
             self.c.context = {"key": op["key"], "op": op["op"], "ruling": op["ruling"]}

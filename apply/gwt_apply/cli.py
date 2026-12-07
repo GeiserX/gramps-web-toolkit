@@ -554,6 +554,23 @@ def _reread(client: Client, args, lock, landed, ops: list[dict]) -> list:
         client.pending, client.deleted, client.dry_run = saved
 
 
+def _confirmed_prefix(results: list) -> int:
+    """How many ops from the start of the list the pass left confirmed (done or skip), up to the first op that is not:
+    a later --until-done pass does not read them again, the final verification still does."""
+    n = 0
+    for r in results:
+        if r.status not in ("done", "skip") or (r.status == "skip" and r.reasons):
+            break  # a skip that carries a reason is not a confirmation: it is read again
+        n += 1
+    return n
+
+
+def _resumable(ops: list[dict]) -> bool:
+    """A list with a merge keeps whole passes: an op before a merge that has landed skips on state the add built while
+    it was read, and a pass that does not read that add would not have it."""
+    return not any("loser" in op for op in ops)
+
+
 def _reloop(args, client: Client, ops: list[dict], results: list, lock, landed, verify: bool = True) -> int | None:
     """After --apply: an op that failed only on "readback differs" (the PUT went through, the first reads still showed
     the old object) is read again up to --reloop times. It is never written again: a read that now matches makes it
@@ -668,17 +685,19 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
         # --until-done: the whole pass repeats until one writes nothing. An op a pass could not confirm is not
         # written again in that pass; the next pass plans it on the live tree and only writes what is still missing.
         passes = args.until_done_max if args.until_done else 1
-        results, in_tree = [], None
+        results, in_tree, resume, keymap = [], None, 0, None
         for pass_no in range(1, passes + 1):
             if passes > 1:
                 print(f"pass {pass_no} of at most {passes}")
-            results = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
-                              verify=args.verify, private_new=args.private_new, landed=landed).run(ops)
+            applier = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
+                              verify=args.verify, private_new=args.private_new, landed=landed, keymap=keymap)
+            results = applier.run(ops, resume=resume)
             if args.reloop:
                 in_tree = _reloop(args, client, ops, results, lock, landed, verify=not args.until_done)
             done = sum(r.status == "done" for r in results)
             if not args.until_done:
                 break
+            resume, keymap = (_confirmed_prefix(results) if _resumable(ops) else 0), applier.keymap
             client.log(event="until-done", **{"pass": pass_no}, done=done)
             if done == 0:
                 print(f"until-done: pass {pass_no} wrote nothing; the list is as done as it gets")
@@ -719,11 +738,12 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     lost = sum(r.answer_lost for r in results)
     words = [f"{v} {k}" + (f" (answer lost: {lost})" if k == "done" and lost else "") for k, v in counts.items()]
     print(", ".join(words) + (f", {not_run} not run" if not_run else ""))
-    noop = [r for r in results if r.noop]
+    read = [r for r in results if r.status == "skip" and not r.resumed]  # an op not read again says nothing about the tree
+    noop = [r for r in read if r.noop]
     if counts["skip"]:
         # a first dry run of a list should skip nothing; a no-op skip is the exception a chain can accept: the tree
         # already had that value or tag. The line above keeps its form, so a check that reads it still works
-        print(f"NOOP: {len(noop)} of {counts['skip']} skip(s) found the tree already as the op asks"
+        print(f"NOOP: {len(noop)} of {len(read)} skip(s) found the tree already as the op asks"
               + (" (" + ", ".join(f"{r.key} {r.op}" for r in noop) + ")" if noop else ""))
     _write_json(args.json, ops, results, "not run: an earlier op stopped the list")
     if in_tree is not None:

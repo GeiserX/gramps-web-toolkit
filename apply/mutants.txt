@@ -143,7 +143,7 @@ gwt_apply/cli.py | if not bid or not found: | if not found: | a finished task th
 gwt_apply/cli.py | if isinstance(ro, dict) and ro.get("id"): | if False: | the backup id is read from the task's result_object, where the server puts it
 gwt_apply/cli.py | if b.get("restorable") is False or not b.get("size"): | if b.get("restorable") is False: | a 201 that names an empty backup stops the run before it writes
 gwt_apply/ops.py | if self.private_new and obj.get("_class") != "Tag": | if False: | --private-new saves every object the run creates as private
-gwt_apply/cli.py | verify=args.verify, private_new=args.private_new, landed=landed).run(ops) | verify=args.verify, landed=landed).run(ops) | the --private-new flag reaches the run
+gwt_apply/cli.py | verify=args.verify, private_new=args.private_new, landed=landed, keymap=keymap) | verify=args.verify, landed=landed, keymap=keymap) | the --private-new flag reaches the run
 gwt_apply/ops.py | elif op.get("expect") == "absent": | elif True: | a removal that finds nothing to remove is a conflict unless the list says expect: absent
 gwt_apply/ops.py | elif self.verify: | elif False: | --verify reads nothing left to remove as the landed state, a skip
 gwt_apply/ops.py | if self._lost: | if False: | the retry of a removal whose answer was lost reads its own write back as done
