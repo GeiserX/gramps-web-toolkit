@@ -556,6 +556,20 @@ Run `PYTHONPATH=apply python3 -m gwt_apply changes.jsonl` to plan without writes
 `repair_child_backlink` takes `family`, `child`, an existing `citation`, and explicit `frel` and `mrel` strings, plus the usual `key` and `ruling`. Without a citation it takes `mechanical_reason` instead (exactly one of the two): the link then carries a Research note that starts with `mecánico:` and the reason, made just before the one Family PUT, and a rerun skips only when that note is on the ref. It requires the person's parent-family list to already include that family. It adds a missing Family ChildRef with the citation on that ChildRef in **one Family PUT**. It is not a parentage inference, a general new-child operation, or permission to choose Birth relationships without evidence. An existing ref with different relationships or citation is a conflict, not silently replaced. An exact ref and citation is an idempotent skip.
 
 The private log marks the older Person link that reversal must preserve. Keep pre-run images of **both Family and Person**. The API can automatically remove the older person-side family link when reversing the Family child ref. Reversal therefore may require **two PUTs**, with checks and readback: restore Family, then compensate only that removed Person link at its original position. It is not atomic rollback. Drift stops automatic reversal; a failure after the Family PUT can leave a partial reversal requiring inspection and completion from the persisted log/preimages. `unlink_child` is not this operation's inverse. No automatic rollback on an uncertain response, and no claim of server compare-and-swap or protection against every concurrent writer.
+### Write a year that a rule estimated (`estimated_date`)
+
+`estimated_date` takes `person`, `vital` (`birth` or `death`), `way` (`about`, `before` or `after`), `year`, `rule` and `events`, plus the usual `key` and `ruling`. It is meant to be filled from a row of `gwt report estimated-batch` that has no `conflict`: the row's rule goes in `rule` and the Gramps ids behind it in `events`.
+
+It writes the year as `about`, `before` or `after` that year with the quality `estimated`. A month or a day cannot be given: the `year` is a whole number from 1000 to 1950. A note of type Research on the event says `FECHA ESTIMADA: regla <rule>, eventos <events>`. Nothing is cited: an estimate is not an act, so a citation-based check never takes it for one.
+
+- A person with an empty Primary birth (or death) event gets the date and the note on that event, in one Event PUT. A person with no such event gets a new one, linked as Primary, and the vital pointer is set when the person had none.
+- A vital event that already has any date, even a text one, is never touched: the op skips. A rerun and `--verify` therefore skip too.
+- A private person is a conflict. A year after 1900 is a conflict unless the person has a Death, Burial or Cremation event, so someone who may be living never gets an estimate.
+- Two empty Primary events of the same kind are a conflict to review by hand. An event where the person is only a witness is not the person's own.
+- `--revert` takes the date, the note and a new event back like any other op.
+
+The year is a guess made by a rule, a search hint and a colour in a chart, never a fact. Only the Servidor runs it on the real tree, from a reviewed list.
+
 ### Object update verification
 
 Normal CLI updates now keep an exclusive-created private mode-0600 log, flush and fsync the preimage before PUT, then GET the written object and compare its semantic fields with the intended object (server change stamps and transport class tags excluded). A failed preimage write prevents that PUT. A 200 response without matching readback is not success. This concerns object PUTs, not proof of create/delete/merge/media restore coverage.

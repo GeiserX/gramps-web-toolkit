@@ -235,6 +235,7 @@ DESCRIBERS = {
     "reorder_refs": lambda op, c: f"{'Reordena' if c.lang == 'es' else 'Reorders'} {c.ref(op['ref'])} {'a la posición' if c.lang == 'es' else 'to position'} {op.get('position')} {'en' if c.lang == 'es' else 'in'} {op.get('list')} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['target'])}",
     "dedupe_list": lambda op, c: f"{'Quita duplicados de' if c.lang == 'es' else 'Deduplicates'} {op.get('list')} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['target'])}",
     "repair_child_backlink": lambda op, c: f"{'Repara' if c.lang == 'es' else 'Repairs'} {c.w['child_ref']} {c.ref(op['child'])} {c.w['of_family']} {c.ref(op['family'])}",
+    "estimated_date": lambda op, c: f"{'Estima' if c.lang == 'es' else 'Estimates'} {op['vital']} {'de' if c.lang == 'es' else 'of'} {c.ref(op['person'])}: {op['way']} {op['year']} ({op['rule']})",
     "fix_ref": lambda op, c: f"{'Quita la referencia colgante' if c.lang == 'es' else 'Drops the dangling reference'} {op['handle']} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",
     "set_vital_pointer": lambda op, c: f"{'Apunta' if c.lang == 'es' else 'Points'} {op['vital']} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['person'])} {'a' if c.lang == 'es' else 'at'} {c.tgt(op['event'])}",
     "detach": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Detaches'} {c.tgt(op['object'])} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['target'])}",

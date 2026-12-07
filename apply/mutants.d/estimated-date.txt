@@ -1,0 +1,10 @@
+gwt_apply/ops.py |             raise Conflict(f"Person {self.label(person)} is private: no estimated date is written for it") |             pass | a private person gets no estimated date
+gwt_apply/ops.py |         if op["year"] > 1900 and not kinds & {"death", "burial", "cremation"}: |         if False: | a year after 1900 without a death, burial or cremation is refused
+gwt_apply/ops.py |                and roles.get(ev["handle"]) == "Primary"] |                and True] | only a Primary event of the person is its own birth or death
+gwt_apply/ops.py |         if any(_event_fact(ev, "date") for ev in own): |         if False: | a vital event with a date is never overwritten
+gwt_apply/ops.py |         if len(own) > 1: |         if False: | two empty Primary vital events are a conflict
+gwt_apply/ops.py |         if person.get(index_key, -1) == -1: |         if True: | the vital pointer is set only when the person had none
+gwt_apply/ops.py |                     raise ValueError("an estimated date is for the birth or the death") |                     pass | vital is birth or death
+gwt_apply/ops.py |                 if op.get("way") not in ESTIMATED_WAYS: |                 if False: | way is about, before or after
+gwt_apply/ops.py |                 if not isinstance(op.get("year"), int) or isinstance(op.get("year"), bool) or not 1000 <= op["year"] <= 1950: |                 if False: | year is a whole year from 1000 to 1950
+gwt_apply/ops.py |         date = parse_date(f"est {op['way']} {op['year']}") |         date = parse_date(f"{op['way']} {op['year']}") | the date carries the estimated quality

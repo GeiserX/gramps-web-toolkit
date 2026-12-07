@@ -54,13 +54,14 @@ TEXT_FIELDS = {"delete_place": ("reason",),"add_note": ("text",), "add_transcrip
                "merge_event": ("reason",), "merge_repository": ("reason",), "add_citation": ("page",),
                "update_citation": ("set.page",), "add_media": ("desc",), "add_source": ("title", "author", "pubinfo"),
                "update_source": ("set.title",), "merge_place": ("reason",), "merge_source": ("reason",),
-               "merge_citation": ("reason",), "update_media": ("set.desc",), "repair_child_backlink": ("mechanical_reason",)}
+               "merge_citation": ("reason",), "update_media": ("set.desc",), "repair_child_backlink": ("mechanical_reason",),
+               "estimated_date": ("rule", "events")}
 # fields of gwt-apply ops that are a name, an ID, a type or a path, not free text; a test checks that every field
 # gwt-apply takes is in TEXT_FIELDS or here, so a field it adds later cannot slip past the text rules unseen
 LABELS = {"first_name", "surname", "gender", "gramps_id", "person", "event", "place", "note", "citation", "source",
           "family", "child", "father", "mother", "repository", "winner", "loser", "enclosed_by", "date", "role", "type",
           "frel", "mrel", "name", "abbrev", "url", "call_number", "media_type", "file", "path", "mime", "list",
-          "relation", "expect_source", "media", "ref", "handle", "vital", "call", "nick", "title", "suffix", "lang", "id", "system"}
+          "relation", "expect_source", "media", "ref", "handle", "vital", "call", "nick", "title", "suffix", "lang", "id", "system", "way"}
 PROBABLE = "[probable]"
 
 

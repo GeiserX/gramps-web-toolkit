@@ -52,6 +52,7 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "add_family": (set(), {"father", "mother", "children", "type", "gramps_id", "allow_new_couple", "new_couple_reason",
                            "new_couple_of"}),
     "repair_child_backlink": ({"family", "child", "frel", "mrel"}, {"citation", "mechanical_reason"}),
+    "estimated_date": ({"person", "vital", "way", "year", "rule", "events"}, set()),
     "link_child": ({"family", "child"}, {"frel", "mrel", "probable", "probable_reason"}),
     "unlink_child": ({"family", "child", "reason"}, {"drop_link_sources", "expect"}),
     "add_place": ({"name", "type"}, {"enclosed_by", "lat", "long", "gramps_id"}),
@@ -97,7 +98,7 @@ REF_OWN_LISTS = ("note_list", "citation_list", "attribute_list")  # what a Media
 # fields that are not one line of text; every other field in SPECS is a non-blank string. A field added to SPECS
 # gets that text check by default: list it here if it is not text, or in TEXT_CHECKED_BELOW if validate() checks it
 # by hand further down.
-NOT_TEXT = {"set", "target", "object", "attach", "children", "namesake_of", "use_loser", "address",
+NOT_TEXT = {"year", "set", "target", "object", "attach", "children", "namesake_of", "use_loser", "address",
             "allow_namesake", "new_couple_of", "allow_new_couple", "probable", "confidence", "lat", "long", "expect",
             "drop_link_sources", "from", "to", "rect", "force", "expect_unreferenced", "position", "surnames"}
 TEXT_CHECKED_BELOW = {("add_repository", "name"), ("add_repository", "type"), ("link_repository", "media_type"),
@@ -134,6 +135,8 @@ CHILD_REF_FIELDS = {"frel", "mrel"}
 CONFIRMED = "[confirmed]"  # what a [probable] mark becomes once a document settles the link
 GENDER = {"F": 0, "M": 1, "U": 2}
 SINGLE_VITAL = {"Birth": "birth_ref_index", "Death": "death_ref_index"}
+ESTIMATED_MARK = "FECHA ESTIMADA:"  # the note an estimated_date puts on the event it dates
+ESTIMATED_WAYS = ("about", "before", "after")
 MECHANICAL = "mecánico:"  # how a link made without a citation says so: a note on its child_ref starting with this
 PROBABLE = "[probable]"  # how a doubtful parent link is marked: a note on its child_ref starting with this
 WRONG_LINK = "[wrong link]"  # how a parent link pending removal is marked, the same way
@@ -665,6 +668,13 @@ def validate(ops: list[dict]) -> list[str]:
                 raise ValueError("vital is birth or death")
             if name == "repair_child_backlink" and ("citation" in op) == ("mechanical_reason" in op):
                 raise ValueError("repair_child_backlink takes a citation, or a mechanical_reason when there is none, not both")
+            if name == "estimated_date":
+                if op.get("vital") not in ("birth", "death"):
+                    raise ValueError("an estimated date is for the birth or the death")
+                if op.get("way") not in ESTIMATED_WAYS:
+                    raise ValueError("way is about, before or after")
+                if not isinstance(op.get("year"), int) or isinstance(op.get("year"), bool) or not 1000 <= op["year"] <= 1950:
+                    raise ValueError("year is a whole year from 1000 to 1950: an estimate never names a month or a day")
             if name in ("add_tag", "remove_tag"):
                 _tag_target(op.get("target"))
             if name == "move_event" and _event_owner(op.get("from")) == _event_owner(op.get("to")):
@@ -1790,6 +1800,61 @@ class Applier:
             self.save(before, family)
         finally:
             self.c.context = old_context
+
+    def estimated_date(self, op):
+        """Give a deceased person's empty birth or death a year that a rule estimated, marked as an estimate.
+
+        The date is `about`, `before` or `after` a year, quality estimated, never a month or a day. A note on the
+        event says the rule and the events it came from, and nothing is cited: an estimate is not an act. A vital
+        event that already has any date is left alone. Without a vital event the op makes one and links it.
+        """
+        etype = "Birth" if op["vital"] == "birth" else "Death"
+        index_key = SINGLE_VITAL[etype]
+        person = self.obj("Person", op["person"])
+        person.setdefault("_class", "Person")
+        if person.get("private"):
+            raise Conflict(f"Person {self.label(person)} is private: no estimated date is written for it")
+        refs = person.get("event_ref_list") or []
+        events = self.c.get_many("Event", [r["ref"] for r in refs]) if refs else []
+        roles = {r["ref"]: r.get("role") for r in refs}
+        kinds = {str(ev.get("type")).lower() for ev in events}
+        if op["year"] > 1900 and not kinds & {"death", "burial", "cremation"}:
+            raise Conflict(f"Person {self.label(person)} has no death, burial or cremation and the year is after 1900: "
+                           "a person who may be living gets no estimate")
+        own = [ev for ev in events if str(ev.get("type")).lower() == etype.lower()
+               and roles.get(ev["handle"]) == "Primary"]
+        if any(_event_fact(ev, "date") for ev in own):
+            self.skip_noop(f"skip: Person {self.label(person)} already has a {etype} date; it is never overwritten")
+            return
+        if len(own) > 1:
+            raise Conflict(f"Person {self.label(person)} has {len(own)} Primary {etype} events with no date: review them")
+        date = parse_date(f"est {op['way']} {op['year']}")
+        text = f"{ESTIMATED_MARK} regla {op['rule'].strip()}, eventos {op['events'].strip()}"
+        note = stable_handle(op["key"] + "#estimated")
+        note_obj = {"_class": "Note", "handle": note, "gramps_id": "", "type": "Research", "format": 0,
+                    "text": {"_class": "StyledText", "string": text, "tags": []}}
+        if own:
+            event = own[0]
+            event.setdefault("_class", "Event")
+            before = copy.deepcopy(event)
+            if not self.c.exists("Note", note):
+                self.create(note_obj)
+            event["date"] = date
+            if note not in (event.get("note_list") or []):
+                event["note_list"] = [*(event.get("note_list") or []), note]
+            self.save(before, event)
+            return
+        handle = stable_handle(op["key"])
+        if not self.c.exists("Event", handle):
+            if not self.c.exists("Note", note):
+                self.create(note_obj)
+            self.create({"_class": "Event", "handle": handle, "gramps_id": "", "type": etype, "date": date,
+                         "place": "", "description": "", "note_list": [note]})
+        before = copy.deepcopy(person)
+        person["event_ref_list"] = [*refs, {"_class": "EventRef", "ref": handle, "role": "Primary"}]
+        if person.get(index_key, -1) == -1:
+            person[index_key] = len(refs)
+        self.save(before, person)
 
     def link_child(self, op):
         family = self.resolve("Family", op["family"])
