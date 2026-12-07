@@ -77,7 +77,7 @@ nav = [
       { Development = "development.md" },
       { "Shared rules and locales" = "rules.md" },
     ] },
-  { "Support this project" = "support.md" },
+  { "Tools & Discounts" = "tools.md" },
 ]
 
 [project.validation]
