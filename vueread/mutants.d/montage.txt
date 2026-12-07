@@ -1,0 +1,5 @@
+gwt_vueread/montage.py | if cols < 1 or rows < 1: | if False: | a grid of zero columns divides by zero or writes garbage instead of refusing
+gwt_vueread/montage.py | scale = min(cell_w / src_w, cell_h / src_h, 2.0) | scale = max(cell_w / src_w, cell_h / src_h) | a strip overflows its cell and covers its neighbours
+gwt_vueread/montage.py | if out.exists():  # never overwrite: a montage is evidence, delete it by hand first | if False: | a re-run overwrites the montage that was already read
+gwt_vueread/montage.py | if autocontrast: | if False: | faint margins keep their washed-out gray and the reader misses names
+gwt_vueread/montage.py | range(0, count, per) | range(0, count, count) | pages past the first grid are silently never mounted

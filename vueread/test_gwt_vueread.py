@@ -1,6 +1,6 @@
 import sys, os, json, unittest
 sys.path.insert(0, os.path.dirname(__file__))
-from gwt_vueread import ad41, registro, fetch_ad41
+from gwt_vueread import ad41, registro, fetch_ad41, montage
 import hashlib
 
 
@@ -215,3 +215,83 @@ class Ad41MarginTests(unittest.TestCase):
             ad41.margin_boxes(3699, 2252, gutter_pct=0)
         with self.assertRaises(ValueError):
             ad41.margin_boxes(1, 2252)
+
+
+try:
+    from PIL import Image
+    HAVE_PIL = True
+except ImportError:
+    HAVE_PIL = False
+
+
+class MontageMathTests(unittest.TestCase):
+    def test_grid_cells_split_in_reading_order(self):
+        self.assertEqual(montage.grid_cells(9, 2, 2), [[0, 1, 2, 3], [4, 5, 6, 7], [8]])
+        self.assertEqual(montage.grid_cells(4, 2, 2), [[0, 1, 2, 3]])
+        self.assertEqual(montage.grid_cells(3, 3, 1), [[0, 1, 2]])
+
+    def test_grid_cells_refuse_nonsense(self):
+        for bad in ((0, 2, 2), (4, 0, 2), (4, 2, 0), (4, -1, 2), (4, 2, -1)):
+            with self.assertRaises(ValueError):
+                montage.grid_cells(*bad)
+
+    def test_fit_cell_keeps_aspect_inside_the_cell(self):
+        self.assertEqual(montage.fit_cell(200, 2600, 1300, 1250), (96, 1250))   # height-bound strip
+        self.assertEqual(montage.fit_cell(4000, 1000, 1300, 1250), (1300, 325))  # width-bound
+        self.assertEqual(montage.fit_cell(100, 100, 1300, 1250), (200, 200))     # upscale capped at 2x
+        with self.assertRaises(ValueError):
+            montage.fit_cell(0, 100, 1300, 1250)
+
+
+def _gray(w, h, level):
+    return Image.new("L", (w, h), level)
+
+
+@unittest.skipUnless(HAVE_PIL, "Pillow not installed")
+class MontagePixelTests(unittest.TestCase):
+    def test_four_strips_make_one_2600x2500_sheet(self):
+        with __import__("tempfile").TemporaryDirectory() as d:
+            outs = montage.montage([_gray(100, 800, 90) for _ in range(4)], os.path.join(d, "m"))
+            self.assertEqual([p.name for p in outs], ["m-1.png"])
+            sheet = Image.open(outs[0])
+            self.assertEqual(sheet.size, (2600, 2500))
+
+    def test_five_strips_make_two_sheets_and_the_last_runs_short(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            outs = montage.montage([_gray(100, 800, 200) for _ in range(5)], os.path.join(d, "m"))
+            self.assertEqual([p.name for p in outs], ["m-1.png", "m-2.png"])
+            last = Image.open(outs[1]).convert("L")
+            w, h = montage.fit_cell(100, 800, 1300, 1250)
+            cell = last.crop(((1300 - w) // 2, 0, (1300 - w) // 2 + w, h))
+            self.assertEqual(cell.getextrema(), (200, 200))     # top-left cell has the strip
+            rest = last.crop((0, 1250, 2600, 2500))
+            self.assertEqual(rest.getextrema(), (255, 255))     # the empty cells stay white
+
+    def test_autocontrast_stretches_each_cell(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            img = _gray(100, 800, 90)
+            img.putpixel((0, 0), 120)  # levels span only 90..120 before the stretch
+            outs = montage.montage([img], os.path.join(d, "m"), rows=1, cols=1)
+            w, h = montage.fit_cell(100, 800, 1300, 1250)
+            x0, y0 = (1300 - w) // 2, (1250 - h) // 2
+            cell = Image.open(outs[0]).convert("L").crop((x0, y0, x0 + w, y0 + h))
+            self.assertEqual(cell.getextrema(), (0, 255))
+
+    def test_no_autocontrast_keeps_the_levels(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            outs = montage.montage([_gray(100, 800, 90)], os.path.join(d, "m"), rows=1, cols=1,
+                                   autocontrast=False)
+            w, h = montage.fit_cell(100, 800, 1300, 1250)
+            x0, y0 = (1300 - w) // 2, (1250 - h) // 2
+            cell = Image.open(outs[0]).convert("L").crop((x0, y0, x0 + w, y0 + h))
+            self.assertEqual(cell.getextrema(), (90, 90))
+
+    def test_never_overwrites_a_montage(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            montage.montage([_gray(100, 800, 90)], os.path.join(d, "m"))
+            with self.assertRaises(FileExistsError):
+                montage.montage([_gray(100, 800, 90)], os.path.join(d, "m"))
