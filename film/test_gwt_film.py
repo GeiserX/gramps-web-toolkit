@@ -486,3 +486,90 @@ def test_node_arks_wrong_tab_stops_before_any_request(capsys):
     got = node_arks(arks_script_for(capsys), [(200, 'application/json', {})], origin='https://other.invalid')
     assert got['r']['stopped'] == 'open a tab on https://archive.invalid first: the walk reads with its session'
     assert got['calls'] == []
+
+
+# ---- arks-save: a saved children/walk result into the arkmap, invented references ----
+
+
+def children(*groups):
+    return [{'parentId': f'PX-{i}', 'childIds': list(kids)} for i, kids in enumerate(groups)]
+
+
+def result_json(tmp_path, data):
+    path = tmp_path / 'res.json'
+    path.write_text(json.dumps(data), encoding='utf-8')
+    return str(path)
+
+
+def test_arks_save_numbers_images_in_group_order(tmp_path, capsys):
+    res = result_json(tmp_path, children(['TH-1-1', 'TH-1-2'], ['TH-2-1']))
+    mp = str(tmp_path / 'map.tsv')
+    assert gf.main(['arks-save', res, '--map', mp]) == 0
+    assert open(mp).read() == 'image\tref\n1\tTH-1-1\n2\tTH-1-2\n3\tTH-2-1\n'
+    assert '3 new' in capsys.readouterr().out
+
+
+def test_arks_save_takes_a_walk_result_with_mixed_page_bodies(tmp_path):
+    res = result_json(tmp_path, {'pages': [{'offset': 0, 'body': children(['TH-1-1'])},
+                                           {'offset': 100, 'body': ['TH-2-1', 'TH-2-2']}], 'stopped': None, 'done': True})
+    mp = str(tmp_path / 'map.tsv')
+    assert gf.main(['arks-save', res, '--map', mp]) == 0
+    assert open(mp).read() == 'image\tref\n1\tTH-1-1\n2\tTH-2-1\n3\tTH-2-2\n'
+
+
+def test_arks_save_rerun_adds_nothing_and_keeps_the_map_byte_for_byte(tmp_path, capsys):
+    res = result_json(tmp_path, children(['TH-1-1', 'TH-1-2']))
+    mp = str(tmp_path / 'map.tsv')
+    gf.main(['arks-save', res, '--map', mp])
+    before = open(mp).read()
+    assert gf.main(['arks-save', res, '--map', mp]) == 0
+    assert open(mp).read() == before
+    assert '0 new' in capsys.readouterr().out
+
+
+def test_arks_save_merges_new_images_after_the_existing_rows(tmp_path):
+    mp = tmp_path / 'map.tsv'
+    mp.write_text('image\tref\n1\tTH-1-1\n2\tTH-1-2\n', encoding='utf-8')
+    res = result_json(tmp_path, children(['TH-1-1', 'TH-1-2', 'TH-1-3', 'TH-1-4']))
+    assert gf.main(['arks-save', res, '--map', str(mp)]) == 0
+    assert open(mp).read() == 'image\tref\n1\tTH-1-1\n2\tTH-1-2\n3\tTH-1-3\n4\tTH-1-4\n'
+
+
+def test_arks_save_refuses_a_conflict_and_writes_nothing(tmp_path, capsys):
+    mp = tmp_path / 'map.tsv'
+    mp.write_text('image\tref\n1\tTH-1-1\n2\tTH-OLD\n', encoding='utf-8')
+    res = result_json(tmp_path, children(['TH-1-1', 'TH-NEW']))
+    assert gf.main(['arks-save', res, '--map', str(mp)]) == 2
+    assert open(mp).read() == 'image\tref\n1\tTH-1-1\n2\tTH-OLD\n'
+    assert 'never renumbered' in capsys.readouterr().err
+
+
+def test_arks_save_refuses_a_repeated_reference(tmp_path):
+    res = result_json(tmp_path, children(['TH-1-1'], ['TH-1-1']))
+    assert gf.main(['arks-save', res, '--map', str(tmp_path / 'm.tsv')]) == 2
+
+
+@pytest.mark.parametrize('data', [[{'parentId': 'G'}], [{'childIds': 'nope'}], [{'childIds': [5]}],
+                                  [42], 'x', 5, {'pages': [{'offset': 0}]}])
+def test_arks_save_refuses_bad_shapes_and_writes_nothing(tmp_path, data):
+    res = result_json(tmp_path, data)
+    mp = tmp_path / 'm.tsv'
+    assert gf.main(['arks-save', res, '--map', str(mp)]) == 2
+    assert not mp.exists()
+
+
+@pytest.mark.parametrize('data', [[], {'pages': []}, children()])
+def test_arks_save_refuses_an_empty_result(tmp_path, data):
+    res = result_json(tmp_path, data)
+    assert gf.main(['arks-save', res, '--map', str(tmp_path / 'm.tsv')]) == 2
+
+
+def test_arks_save_refuses_a_reference_with_odd_characters(tmp_path):
+    res = result_json(tmp_path, children(['a b']))
+    assert gf.main(['arks-save', res, '--map', str(tmp_path / 'm.tsv')]) == 2
+
+
+def test_arks_save_a_file_that_is_not_json_exits_2(tmp_path):
+    bad = tmp_path / 'bad.json'
+    bad.write_text('nope')
+    assert gf.main(['arks-save', str(bad), '--map', str(tmp_path / 'm.tsv')]) == 2

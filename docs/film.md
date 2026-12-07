@@ -59,6 +59,16 @@ gwt-film arks-js --url-template 'https://HOST/PATH?offset={offset}' --count 2438
 
 You own the address: the tool never knows a host. `{offset}` is where each page's offset goes; the walk requests offsets 0, 100, 200, ... until it has covered `--count` images (`--start` resumes from another offset), one page every `--pause` seconds (default 10, at least 3), at most 300 images per page (`--page-size`, default 100). Paste the printed script in the console of the tab. It stops, and says why in `stopped`, when the tab is on another site, on any status other than 200 (403 and 429 included), and when the answer is not JSON (the challenge came back). It does not try to solve a challenge, send cookies anywhere or retry. `window.gwtArks` holds `{pages: [{offset, body}], stopped, done}`; save it as a JSON file for the step that turns each page's entries into arkmap rows.
 
+## Writing the arkmap: `arks-save`
+
+A saved list result becomes the arkmap itself:
+
+```
+gwt-film arks-save result.json --map arkmap.tsv
+```
+
+The result is the archive's children body (a list of groups, each with its `childIds`) or a saved `arks-js` walk (`{pages: [...]}`; each page body is a children body or a plain list of reference strings). Images number in list order from 1, the way the viewer counts them, and the reference is the archive's per-image id. Existing rows win: a disagreement between the result and the map is a conflict and nothing is written, an image the map already has with the same reference is kept, and only new images are appended. A re-run with the same result leaves the file byte for byte. A repeated reference, a reference with a character that does not belong in an address, and an empty result are refused.
+
 ## Reading a run of images: `images-js` and `images-save`
 
 When an archive protects its images with a challenge that only a real browser passes, read them inside a tab that already passed it and is already open on the archive's site. You give the address shape; the tool never knows a host:

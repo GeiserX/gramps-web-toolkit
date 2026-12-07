@@ -35,3 +35,9 @@ gwt_film.py | if args.count < 1 or args.count > MAX_COUNT: | if False: | the wal
 gwt_film.py | if args.page_size < 1 or args.page_size > MAX_PAGE_SIZE: | if False: | the page size stays inside what the list serves at once
 gwt_film.py | if args.pause < MIN_PAUSE: | if False: | a walk that hammers the archive is refused
 gwt_film.py | if not args.url_template.startswith('https://') or '{offset}' not in args.url_template: | if False: | the walk needs an https address with its offset slot
+gwt_film.py |     refs = dict(enumerate(refs, 1))  # the viewer numbers images from 1, in list order |     refs = dict(enumerate(refs))  # the viewer numbers images from 1, in list order | the viewer numbers images from 1, like its image counter
+gwt_film.py |     if len(set(refs)) != len(refs): |     if False: | a repeated reference means a bad capture: the numbering would drift
+gwt_film.py |     if clash: |     if False: | an existing row is never renumbered
+gwt_film.py |     if not refs:  # an empty capture must not create a map |     if False: | an empty result writes no map
+gwt_film.py |                 if not isinstance(kids, list) or not all(isinstance(k, str) for k in kids): |                 if False: | a childIds that is not a list of strings is refused
+gwt_film.py |     if new: |     if False: | a map is only written when there is something new

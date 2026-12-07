@@ -18,6 +18,8 @@ fetches an image (`images-js` only prints a script for a browser tab). A person 
   gwt-film arks-js --url-template 'https://HOST/PATH?offset={offset}' --count 2438
                                                                            a script for a signed-in tab that walks the
                                                                            film's paged image list slowly, page by page
+  gwt-film arks-save RESULT.json --map arkmap.tsv                      the saved children/walk result into the arkmap,
+                                                                           images numbered in list order from 1
 
   gwt-film images-js --film F --map arkmap.tsv --range 684-690 --url-template 'https://HOST/PATH/{ref}/full/{w},/0/default.jpg'
                                                                            a script for a signed-in tab that reads
@@ -380,6 +382,65 @@ def cmd_arks_js(args):
     return 0
 
 
+def result_refs(data):
+    """The per-image references of a saved arks-js / children result, in list order.
+
+    Accepts the archive's children body (a list of groups, each with a childIds list)
+    or an arks-js walk result ({pages: [{offset, body}]}), where each page body is a
+    children body or a plain list of reference strings.
+    """
+    if isinstance(data, dict) and isinstance(data.get('pages'), list):
+        bodies = []
+        for page in data['pages']:
+            if not isinstance(page, dict) or 'body' not in page:
+                raise ValueError('a page of the walk result has no body')
+            bodies.append(page['body'])
+    else:
+        bodies = [data]
+    refs = []
+    for body in bodies:
+        if isinstance(body, list) and all(isinstance(g, dict) and 'childIds' in g for g in body):
+            for group in body:
+                kids = group['childIds']
+                if not isinstance(kids, list) or not all(isinstance(k, str) for k in kids):
+                    raise ValueError('childIds is a list of per-image reference strings')
+                refs.extend(kids)
+        elif isinstance(body, list) and all(isinstance(r, str) for r in body):
+            refs.extend(body)
+        else:
+            raise ValueError('want the children body (groups with childIds) or a list of reference strings')
+    return refs
+
+
+def cmd_arks_save(args):
+    with open(args.result, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        data = json.load(fh)
+    refs = result_refs(data)
+    if not refs:  # an empty capture must not create a map
+        raise ValueError('no image references in the result')
+    if len(set(refs)) != len(refs):
+        raise ValueError('the result repeats a reference: a bad capture, the numbering would drift')
+    for ref in refs:
+        if not SAFE_REF.fullmatch(ref):
+            raise ValueError('a reference has a character that does not belong in an address: ' + ref[:20])
+    refs = dict(enumerate(refs, 1))  # the viewer numbers images from 1, in list order
+    have = read_map(args.map) if os.path.exists(args.map) else {}
+    clash = [n for n in refs if n in have and have[n] != refs[n]]
+    if clash:
+        raise ValueError(f'{args.map} already gives image(s) {", ".join(map(str, clash[:5]))} another reference: never renumbered')
+    new = [n for n in refs if n not in have]
+    if new:
+        merged = dict(have)
+        for n in new:
+            merged[n] = refs[n]
+        with open(args.map, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            fh.write('image\tref\n')
+            for n in sorted(merged):
+                fh.write(f'{n}\t{merged[n]}\n')
+    print(f'{len(refs)} image reference(s) in the result, {len(new)} new in {args.map}')
+    return 0
+
+
 IMAGES_JS = r"""(async () => {
   // gwt-film images-js: paste in the console of a tab already open on the archive's site. Read only, one image at a time.
   const CFG = __CFG__;
@@ -513,6 +574,10 @@ def main(argv=None):
     w.add_argument('--page-size', type=int, default=100, help='images per page, the offset step (default 100, at most 300)')
     w.add_argument('--pause', type=float, default=10, help='seconds between pages (default 10, at least 3)')
     w.set_defaults(fn=cmd_arks_js)
+    v2 = sub.add_parser('arks-save', help='write the references of a saved children/walk result into the arkmap')
+    v2.add_argument('result')
+    v2.add_argument('--map', required=True, help='arkmap TSV to create or extend; existing rows are never renumbered')
+    v2.set_defaults(fn=cmd_arks_save)
     j = sub.add_parser('images-js', help='print a script for a signed-in tab that reads images slowly, one at a time')
     j.add_argument('--film', required=True)
     j.add_argument('--map', required=True, help='arkmap TSV: image and per-image reference')
@@ -532,7 +597,7 @@ def main(argv=None):
     try:
         return args.fn(args)
     except (ValueError, OSError) as exc:
-        if args.cmd not in ('arks-js', 'images-js', 'images-save'):
+        if args.cmd not in ('arks-js', 'arks-save', 'images-js', 'images-save'):
             raise
         print('gwt-film:', exc, file=sys.stderr)
         return 2
