@@ -47,6 +47,16 @@ The per-spouse verdicts are `gwt-novelty`'s. The report says that a dump holds o
 
 The list is closed on purpose: nothing outside it is queued. Ids already in the `--seen` file are left out. Private people are flagged `private` in the task.
 
+### Genae addresses for the gaps
+
+```
+gwt-geneanet gaps --dump DUMP --surnames A,B --genae-urls [--genae-province mu] [--genae-margin 5] [--genae-from 1850 --genae-to 1900]
+```
+
+With `--genae-urls` each task also carries `genae_urls`: the [Genae](read.md#genae) search that should show the person's own baptism, whose row names the parents' first names, for example `https://genae.org/buscar?a1=Perez&a2=Soriano&r=mu&d=1910&h=1930` (the tests use it only to check the shape of the string). `a1` and `a2` are the first and the second surname of the person (a bare `y` between two surnames is dropped; a particle stays with the surname after it: `de la Rosa Soriano` is `de la Rosa` and `Soriano`), `r` the province (`--genae-province`: `mu`, `ab`, `al`, `am` or `gr`, default `mu`), and `d` and `h` the birth year in the tree minus and plus `--genae-margin` years (default 5, at most 50). Each task also says `death_known`: `false` when the tree has no death for the person, who may be alive. The addresses are given anyway, because they are only text; the rule for living people applies before anyone searches or notes a row, and a `death_known: false` person is not searched without it. These are search addresses; if the site does not fill the fields from the address, copy the surnames and the years by hand. A person with no birth year gets no address and a `genae_note`; `--genae-from` and `--genae-to`, given together, serve as the range for those people. The `--genae-*` options without `--genae-urls` exit 2.
+
+It is not confirmed that Genae applies these parameters when the address is opened: if the search opens without filters, type the same fields by hand. The address is only a guide to what to search for. This is text only. `gaps` never opens Genae: its robots.txt disallows `/buscar/` for robots and the toolkit keeps no automated Genae searches beyond `gwt read genae search` at a person's pace. A person opens the addresses, or a signed-in tab of a person's own does, slowly, and stops on a 429. Genae adds phonetic suggestions itself, so there is one address per person and not one per spelling. A row found there is a lead for the research, never a link: nothing is written to the tree.
+
 ## Spelling variants
 
 `variants` gives, for a surname, the spellings worth searching: the name itself first, then one swap at a time (y/i, b/v, c/k, ph/f, ou/u, a silent h, a doubled consonant) and a trailing s or x added or dropped. Case and accents are folded and at most 40 are listed. It is a list of candidates to try, not a claim that they are the same family.

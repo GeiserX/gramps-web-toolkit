@@ -8,7 +8,7 @@ with whoever runs it. The commands:
   parse    pages -> JSON Lines, one record per page: kind, date, place, source, record id, spouses, parents
   tree     saved tree-person pages -> JSON Lines: events, parents, children, siblings, sources
   match    records + a live tree dump -> a verdict per record: new, confirms, conflict or possible
-  gaps     tree dump -> a closed queue of search tasks, by surname and place, for people with no parents
+  gaps     tree dump -> a closed queue of search tasks, by surname and place, for people with no parents (--genae-urls adds the Genae search address, text only)
   variants surname -> the spellings worth searching
   compare  saved search-results pages -> one row per result, `found_by` the files (spellings) that found it
   export   match output -> CSV rows ready to paste into the control workbook
@@ -17,7 +17,7 @@ A page whose index is masked (the "obfuscated" flag, or values that are only sta
 yields no fields. A page type it has no field map for is kept as `extra` with structured=false, never guessed.
 Marriage records (type M) are read in English and French; births, baptisms, deaths and burials (types N, B, D, S) in French labels, as the pages sampled show them.
 """
-import argparse, csv, html, json, os, re, sys, time
+import argparse, csv, html, json, os, re, sys, time, urllib.parse
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -688,11 +688,46 @@ def _spellings_for(live, surname):
     return [v for v in variants(surname) if not _quarantined(live.quarantine, surname, v)]
 
 
-def gaps(live, surnames, places=(), seen=(), spell=False):
+GENAE_PROVINCES = ('mu', 'ab', 'al', 'am', 'gr')
+
+
+PARTICLES = ('de', 'del', 'la', 'las', 'los')
+
+
+def surname_parts(surname):
+    """The surnames of a surname field: a particle belongs to the word after it ("de la Rosa Soriano" is
+    "de la Rosa" and "Soriano"), so a particle is never taken for a surname of its own. A bare "y" ("Ruiz y Castillo") only joins two surnames and is dropped."""
+    parts, cur = [], []
+    for w in (surname or '').split():
+        if w.casefold() == 'y' and not cur:
+            continue
+        cur.append(w)
+        if w.casefold() not in PARTICLES:
+            parts.append(' '.join(cur))
+            cur = []
+    if cur:
+        parts.append(' '.join(cur))
+    return parts
+
+
+def genae_url(surname, province, first, last):
+    """The address of a Genae search for a person: first surname, second surname (if any), province, years.
+    Only text: nothing here opens it. The person (or a signed-in tab at a person's pace) does."""
+    parts = surname_parts(surname)
+    q = [('a1', parts[0] if parts else ''), ('a2', parts[1] if len(parts) > 1 else ''), ('r', province), ('d', first), ('h', last)]
+    return 'https://genae.org/buscar?' + urllib.parse.urlencode(q)
+
+
+def gaps(live, surnames, places=(), seen=(), spell=False, genae=None):
     """Closed queue: people with no parents in the tree whose surname is on the list. A place on the list also
     has to match the person's birth place when the dump gives one. Ids in `seen` are left out. With `spell`, every
     spelling `variants` gives for a listed surname counts, and a task carries them as `search` — except the
-    spellings the tree's quarantine list keeps apart: those are another family, not a search task."""
+    spellings the tree's quarantine list keeps apart: those are another family, not a search task. With `genae`
+    (a dict: province, margin, and optionally first and last year for people with no birth year), a task also
+    carries `genae_urls`: the Genae search that should show the person's own baptism, whose row names the parents'
+    first names, and `death_known`: false when the tree has no death for the person, who may be alive (the tree's
+    living-people rule applies before anyone searches). Text only, nothing is fetched; a person with no birth year and no fallback range gets no address
+    and a `genae_note` saying why."""
     names = [v for s in surnames for v in _spellings_for(live, s)] if spell else surnames
     want = {nov.name_key(s) for s in names}
     wplaces = {nov.name_key(p) for p in places}
@@ -709,6 +744,18 @@ def gaps(live, surnames, places=(), seen=(), spell=False):
         if spell:
             last = sur.split()[-1] if sur else ''
             task['search'] = _spellings_for(live, last)
+        if genae:
+            task['death_known'] = live.tree.death_year(p) is not None
+            by = live.tree.birth_year(p)
+            if by is not None:
+                first, last_year = by - genae['margin'], by + genae['margin']
+            else:
+                first, last_year = genae.get('first'), genae.get('last')
+            if first is None or last_year is None:
+                task['genae_urls'] = []
+                task['genae_note'] = 'no birth year in the tree: give --genae-from and --genae-to'
+            else:
+                task['genae_urls'] = [genae_url(sur, genae['province'], first, last_year)]
         tasks.append(task)
     return tasks
 
@@ -892,10 +939,28 @@ def _print_match(a):
         print(f"gwt-geneanet: {vis['snapshot_warning']}", file=sys.stderr)
 
 
+def _genae_options_error(a):
+    """The one-line reason the --genae-* options are wrong, or ''."""
+    if not a.genae_urls:
+        if a.genae_province != 'mu' or a.genae_margin != 5 or a.genae_from is not None or a.genae_to is not None:
+            return 'the --genae-* options go with --genae-urls'
+        return ''
+    if a.genae_province not in GENAE_PROVINCES:
+        return '--genae-province is one of ' + ', '.join(GENAE_PROVINCES)
+    if not 0 <= a.genae_margin <= 50:
+        return '--genae-margin is between 0 and 50 years'
+    if (a.genae_from is None) != (a.genae_to is None):
+        return '--genae-from and --genae-to go together'
+    if a.genae_from is not None and a.genae_from > a.genae_to:
+        return '--genae-from is after --genae-to'
+    return ''
+
+
 def _print_gaps(a):
+    genae = {'province': a.genae_province, 'margin': a.genae_margin, 'first': a.genae_from, 'last': a.genae_to} if a.genae_urls else None
     live = Live(a.dump, a.quarantine)
     seen = [t.get('id') for t in _jsonl(a.seen)] if a.seen else []
-    for t in gaps(live, [x for x in a.surnames.split(',') if x.strip()], [x for x in a.places.split(',') if x.strip()], seen, a.spellings):
+    for t in gaps(live, [x for x in a.surnames.split(',') if x.strip()], [x for x in a.places.split(',') if x.strip()], seen, a.spellings, genae):
         print(json.dumps(t, ensure_ascii=False))
 
 
@@ -928,6 +993,11 @@ def _main(argv):
     s.add_argument('--seen', help='JSON Lines of tasks already done (their id)')
     s.add_argument('--spellings', action='store_true', help='also match the spelling variants of each surname; tasks list them in `search`')
     s.add_argument('--quarantine', help='surname groups kept apart: with --spellings, a variant in the same group is not searched')
+    s.add_argument('--genae-urls', action='store_true', help='each task also carries the Genae search address for the person own baptism (text only, nothing is fetched)')
+    s.add_argument('--genae-province', default='mu', help='Genae province code for --genae-urls: ' + ', '.join(GENAE_PROVINCES) + ' (default mu)')
+    s.add_argument('--genae-margin', type=int, default=5, help='years either side of the birth year for --genae-urls (default 5, at most 50)')
+    s.add_argument('--genae-from', type=int, help='first year for people with no birth year (with --genae-to)')
+    s.add_argument('--genae-to', type=int, help='last year for people with no birth year (with --genae-from)')
     s = sub.add_parser('variants', help='surname -> the spellings worth searching')
     s.add_argument('surnames', nargs='+')
     s = sub.add_parser('compare', help='saved search-results pages -> one row per result, `found_by` the files that found it')
@@ -953,6 +1023,10 @@ def _main(argv):
             print('gwt-geneanet: tree takes pages or --list', file=sys.stderr)
             return 2
     elif a.cmd == 'gaps':
+        bad = _genae_options_error(a)
+        if bad:
+            print('gwt-geneanet: ' + bad, file=sys.stderr)
+            return 2
         _print_gaps(a)
     elif a.cmd == 'variants':
         print('\n'.join(json.dumps({'surname': n, 'search': variants(n)}, ensure_ascii=False) for n in a.surnames))

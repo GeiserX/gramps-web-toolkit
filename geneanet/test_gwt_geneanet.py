@@ -271,6 +271,113 @@ class Gaps(unittest.TestCase):
         self.assertTrue(g.gaps(self.live, ['Other'])[0]['private'])
 
 
+class GenaeUrls(unittest.TestCase):
+    """--genae-urls: the Genae search address of each gap, text only."""
+
+    def setUp(self):
+        self.live = dump(os.path.join(tempfile.mkdtemp(), 'd.json'))
+        self.genae = {'province': 'mu', 'margin': 5, 'first': None, 'last': None}
+
+    def task(self, genae=None, surname='Duperray'):
+        return g.gaps(self.live, [surname], genae=genae or self.genae)[0]
+
+    def test_the_address_names_the_surnames_the_province_and_the_years(self):
+        self.assertEqual(g.genae_url('Perez Soriano', 'mu', 1910, 1930), 'https://genae.org/buscar?a1=Perez&a2=Soriano&r=mu&d=1910&h=1930')
+
+    def test_a_particle_stays_with_the_surname_after_it(self):
+        self.assertEqual(g.surname_parts('de la Rosa Soriano'), ['de la Rosa', 'Soriano'])
+        self.assertEqual(g.surname_parts('Perez de los Rios'), ['Perez', 'de los Rios'])
+        self.assertEqual(g.surname_parts('De la Rosa'), ['De la Rosa'])
+        self.assertEqual(g.surname_parts('del Castillo Ruiz'), ['del Castillo', 'Ruiz'])
+        self.assertEqual(g.surname_parts('Ruiz y Castillo'), ['Ruiz', 'Castillo'])
+        self.assertEqual(g.surname_parts('Garcia y Lopez'), ['Garcia', 'Lopez'])
+        self.assertEqual(g.surname_parts('Perez de'), ['Perez', 'de'])
+        self.assertEqual(g.surname_parts(''), [])
+        self.assertEqual(g.surname_parts('Perez-Soriano'), ['Perez-Soriano'])
+        self.assertEqual(g.genae_url('de la Rosa Soriano', 'mu', 1, 2), 'https://genae.org/buscar?a1=de+la+Rosa&a2=Soriano&r=mu&d=1&h=2')
+        self.assertEqual(g.genae_url('Perez de los Rios', 'mu', 1, 2), 'https://genae.org/buscar?a1=Perez&a2=de+los+Rios&r=mu&d=1&h=2')
+
+    def test_one_surname_leaves_the_second_empty(self):
+        self.assertEqual(g.genae_url('Perez', 'mu', 1, 2), 'https://genae.org/buscar?a1=Perez&a2=&r=mu&d=1&h=2')
+
+    def test_accents_are_percent_encoded(self):
+        self.assertIn('a1=Mu%C3%B1oz', g.genae_url('Mu\u00f1oz', 'mu', 1, 2))
+
+    def test_the_range_is_the_birth_year_plus_and_minus_the_margin(self):
+        self.assertEqual(self.task()['genae_urls'], ['https://genae.org/buscar?a1=Duperray&a2=&r=mu&d=1880&h=1890'])
+
+    def test_province_and_margin_are_used(self):
+        t = self.task({'province': 'al', 'margin': 2, 'first': None, 'last': None})
+        self.assertEqual(t['genae_urls'], ['https://genae.org/buscar?a1=Duperray&a2=&r=al&d=1883&h=1887'])
+
+    def test_no_birth_year_and_no_fallback_gives_no_address_and_says_why(self):
+        t = self.task(surname='Other')
+        self.assertEqual(t['genae_urls'], [])
+        self.assertIn('--genae-from', t['genae_note'])
+
+    def test_the_fallback_range_serves_a_person_with_no_birth_year(self):
+        t = self.task({'province': 'mu', 'margin': 5, 'first': 1850, 'last': 1900}, surname='Other')
+        self.assertEqual(t['genae_urls'], ['https://genae.org/buscar?a1=Other&a2=&r=mu&d=1850&h=1900'])
+        self.assertNotIn('genae_note', t)
+
+    def test_a_person_with_no_known_death_is_marked_possibly_living(self):
+        self.assertFalse(self.task()['death_known'])
+
+    def test_a_person_with_a_death_is_marked_known(self):
+        live = g.Live(self.path_with_death())
+        t = g.gaps(live, ['Duperray'], genae=self.genae)[0]
+        self.assertTrue(t['death_known'])
+
+    def path_with_death(self):
+        people = [dict(p) for p in PEOPLE]
+        people[3]['death'] = {'date': '1950-01-01'}
+        path = os.path.join(tempfile.mkdtemp(), 'dd.json')
+        json.dump({'tree': 't', 'objects': {'people': people, 'families': FAMS, 'citations': []}}, open(path, 'w'))
+        return path
+
+    def test_without_the_option_a_task_has_no_genae_field(self):
+        self.assertNotIn('genae_urls', g.gaps(self.live, ['Duperray'])[0])
+        self.assertNotIn('death_known', g.gaps(self.live, ['Duperray'])[0])
+
+    def test_nothing_is_fetched(self):
+        import urllib.request
+        real, urllib.request.urlopen = urllib.request.urlopen, lambda *a, **k: self.fail('the network was used')
+        self.addCleanup(setattr, urllib.request, 'urlopen', real)
+        self.task()
+
+
+class GenaeUrlsCli(unittest.TestCase):
+    def setUp(self):
+        self.path = os.path.join(tempfile.mkdtemp(), 'd.json')
+        dump(self.path)
+
+    def run_gaps(self, *extra):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = g.main(['gaps', '--dump', self.path, '--surnames', 'Duperray'] + list(extra))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_the_task_line_carries_the_addresses(self):
+        code, out, _ = self.run_gaps('--genae-urls', '--genae-province', 'al', '--genae-margin', '1')
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)['genae_urls'], ['https://genae.org/buscar?a1=Duperray&a2=&r=al&d=1884&h=1886'])
+
+    def test_wrong_options_exit_2_with_one_line(self):
+        for extra, word in ((['--genae-province', 'al'], 'go with'), (['--genae-from', '1800'], 'go with'),
+                            (['--genae-urls', '--genae-province', 'xx'], 'province'), (['--genae-urls', '--genae-margin', '51'], 'margin'),
+                            (['--genae-urls', '--genae-margin', '-1'], 'margin'), (['--genae-urls', '--genae-from', '1800'], 'together'),
+                            (['--genae-urls', '--genae-from', '1900', '--genae-to', '1800'], 'after')):
+            code, out, err = self.run_gaps(*extra)
+            self.assertEqual(code, 2, extra)
+            self.assertEqual(out, '', extra)
+            self.assertIn(word, err, extra)
+            self.assertEqual(len(err.splitlines()), 1, extra)
+
+    def test_margin_zero_and_fifty_are_allowed(self):
+        for m in ('0', '50'):
+            self.assertEqual(self.run_gaps('--genae-urls', '--genae-margin', m)[0], 0, m)
+
+
 class Export(unittest.TestCase):
     def test_rows_carry_the_verdict(self):
         r = g.parse_record(rd('marriage_en.html'))
