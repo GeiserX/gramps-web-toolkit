@@ -30,7 +30,7 @@ def tipo_column(header, lines):
 def sheet_row(header, cells, n, path):
     """One row of the sheet (book, place, first_year, last_year); a bad year names its line."""
     row = {name: cells[header.index(name)] if name in header and header.index(name) < len(cells) else ''
-           for name in ('book', 'place', 'first_year', 'last_year')}
+           for name in ('book', 'place', 'first_year', 'last_year', 'parish')}
     try:
         row.update(first_year=int(row['first_year']), last_year=int(row['last_year']))
     except ValueError:
@@ -104,6 +104,18 @@ def report(books, place=None, kind=None, lo=None, hi=None):
     return out
 
 
+def parish_report(books, place, kind, parish, lo, hi):
+    """Return coverage for one named parish; unlabelled rows cannot fill its gaps."""
+    selected = [b for b in books if Q.fold(b['parish']) == Q.fold(parish)]
+    items = report(selected, place, kind, lo, hi)
+    if not items:
+        return dict(place=place, parish=parish, kind=kind, status='unknown', books=[],
+                    covered=[], gaps=[], range=[lo, hi])
+    item = items[0]
+    item.update(parish=parish, status='gap' if item['gaps'] else 'covered')
+    return item
+
+
 def draw(item):
     """One line per decade: a character per year, # covered, . not."""
     lo, hi = item['range']
@@ -126,24 +138,33 @@ def main(argv=None):
     ap.add_argument('--books', required=True)
     ap.add_argument('--kind')
     ap.add_argument('--place')
+    ap.add_argument('--parish', help='coverage for one named parish; needs --place, --kind, --from and --to')
     ap.add_argument('--from', dest='lo', type=int)
     ap.add_argument('--to', dest='hi', type=int)
     ap.add_argument('--map', action='store_true')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
+    if a.parish is not None and (not a.parish.strip() or not a.place or not a.kind or
+                                 a.lo is None or a.hi is None or a.lo > a.hi):
+        ap.error('--parish needs a named parish, --place, --kind and an ordered --from/--to range')
     try:
         books = read_sheet(a.books)
     except (OSError, SystemExit) as e:
         print(f'gwt-book-gaps: {e}', file=sys.stderr)
         return 2
-    got = report(books, a.place, a.kind, a.lo, a.hi)
+    got = ([parish_report(books, a.place, a.kind, a.parish, a.lo, a.hi)] if a.parish is not None
+           else report(books, a.place, a.kind, a.lo, a.hi))
     if a.json:
         print(json.dumps(got, ensure_ascii=False, indent=1))
     for item in ([] if a.json else got):
-        print(text(item))
+        if item.get('status') == 'unknown':
+            print(f"{item['place']}\t{item['parish']}\t{item['kind']}\t{a.lo}-{a.hi}\tcoverage unknown (no named parish books)")
+            continue
+        prefix = f"{item['parish']}\t" if 'parish' in item else ''
+        print(prefix + text(item))
         if a.map:
             print('\n'.join('  ' + x for x in draw(item)))
-    return 1 if any(i['gaps'] for i in got) else 0
+    return 1 if any(i['gaps'] or i.get('status') == 'unknown' for i in got) else 0
 
 
 if __name__ == '__main__':

@@ -1,0 +1,1 @@
+gwt-book-gaps tiene modo por parroquia: `--parish NOMBRE` con `--place`, `--kind`, `--from` y `--to` (y una columna `parish` opcional en la hoja). Separa cubierto, hueco y desconocido; las filas sin parroquia y las de otras parroquias no rellenan sus huecos. Sin `--parish` el comportamiento no cambia.

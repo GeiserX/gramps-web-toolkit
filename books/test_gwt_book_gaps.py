@@ -122,3 +122,44 @@ def test_json_and_map_flags(capsys):
 def test_the_map_stops_at_the_range():
     item = G.report(G.read_sheet(sheet()), place='Beniel', kind='baptisms', lo=1795, hi=1804)[0]
     assert G.draw(item) == ['1790s #....     ', '1800s ...##     ']
+
+
+def test_parish_cover_does_not_borrow_another_parish_or_unlabelled_books(capsys):
+    rows = [
+        ('B1', 'Exampletown', '1740', '1760', '100', 'marriages', 'River Parish'),
+        ('B2', 'Exampletown', '1740', '1749', '100', 'marriages', 'Hill Parish'),
+        ('B3', 'Exampletown', '1752', '1760', '100', 'marriages', 'Hill Parish'),
+        ('B4', 'Exampletown', '1750', '1751', '100', 'marriages', ''),
+    ]
+    path = sheet(rows, HEADER.rstrip('\n') + '\tparish\n')
+    args = ('--books', path, '--place', 'Exampletown', '--kind', 'marriages', '--from', '1740', '--to', '1760')
+    code, out = run(capsys, *args, '--parish', 'hill parish')
+    assert code == 1 and 'gaps 1750-1751' in out.out
+    code, out = run(capsys, *args, '--parish', 'hill parish', '--json')
+    assert code == 1 and '"status": "gap"' in out.out
+    code, out = run(capsys, *args, '--parish', 'River Parish', '--json')
+    assert code == 0 and '"status": "covered"' in out.out
+    code, out = run(capsys, *args, '--parish', 'Unlisted Parish', '--json')
+    assert code == 1 and '"status": "unknown"' in out.out
+
+
+def test_parish_filter_without_a_named_parish_column_returns_unknown(capsys):
+    code, out = run(capsys, '--books', sheet(), '--place', 'Beniel', '--kind', 'baptisms',
+                    '--from', '1700', '--to', '1795', '--parish', 'Example Parish', '--map')
+    assert code == 1 and 'coverage unknown' in out.out and '####' not in out.out
+
+
+def test_parish_mode_refuses_a_call_without_what_it_needs(capsys):
+    import pytest
+    ok = ['--books', sheet(), '--place', 'Beniel', '--kind', 'baptisms', '--from', '1700', '--to', '1795']
+    for drop in ('--place', '--kind', '--from', '--to'):
+        args = list(ok)
+        i = args.index(drop)
+        del args[i:i + 2]
+        with pytest.raises(SystemExit) as e:
+            G.main(args + ['--parish', 'Example Parish'])
+        assert e.value.code == 2
+    for bad in (['--parish', '  '], ['--parish', 'Example Parish', '--from', '1800']):
+        with pytest.raises(SystemExit) as e:
+            G.main(ok + bad)
+        assert e.value.code == 2

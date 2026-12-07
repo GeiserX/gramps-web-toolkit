@@ -65,7 +65,7 @@ gwt_book_gaps.py | if year <= hi: | if year < hi: | a gap of one final year is l
 gwt_book_gaps.py | if first > year: | if first >= year: | no empty gap is listed when a span starts right at the cursor
 gwt_book_gaps.py | out.setdefault((Q.fold(b['place']), Q.fold(b['kind'])), []).append(b) | out.setdefault((b['place'], b['kind']), []).append(b) | case and accents do not split a place or kind
 gwt_book_gaps.py | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10) if lo <= y <= hi) | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10)) | the map stays inside the range
-gwt_book_gaps.py | return 1 if any(i['gaps'] for i in got) else 0 | return 0 | exit 1 when a gap is listed
+gwt_book_gaps.py | return 1 if any(i['gaps'] or i.get('status') == 'unknown' for i in got) else 0 | return 0 | exit 1 when a gap is listed
 gwt_book_queue.py | if book['kind'] == 'image': | if True: | an index gets an image to open
 gwt_book_queue.py | KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2} | KIND_ORDER = {'index': 2, 'transcription': 1, 'image': 0} | the images come before the name index
 gwt_book_queue.py | if kind is None: | if False: | an unknown kind is accepted
@@ -79,3 +79,10 @@ gwt_fsrestrict.py | 'comprobado_fecha': args.comprobado_fecha.strip() or datetim
 gwt_fsrestrict.py |     except FileNotFoundError: |     except OSError: | a register that does not exist yet is an empty one, not bad input
 gwt_fsrestrict.py |     subcommon.add_argument('--registro', default=argparse.SUPPRESS, |     subcommon.add_argument('--registro', | a --registro before the subcommand is kept, not overwritten by the subparser default
 gwt_fsrestrict.py |            'pelicula': args.pelicula.strip() or args.catalogo_fs.strip(), 'dgs': args.dgs.strip(), |            'pelicula': args.pelicula.strip(), 'dgs': args.dgs.strip(), | the film defaults to the FS catalog number when --pelicula is omitted
+gwt_book_gaps.py | selected = [b for b in books if Q.fold(b['parish']) == Q.fold(parish)] | selected = list(books) | another parish or an unlabelled row never fills the gaps of the parish asked for
+gwt_book_gaps.py | if not items: | if False: | no books for the parish is unknown coverage, not an empty list
+gwt_book_gaps.py | item.update(parish=parish, status='gap' if item['gaps'] else 'covered') | item.update(parish=parish, status='covered') | a parish with a hole in its years reads gap
+gwt_book_gaps.py | return 1 if any(i['gaps'] or i.get('status') == 'unknown' for i in got) else 0 | return 1 if any(i['gaps'] for i in got) else 0 | unknown coverage exits 1 like a gap
+gwt_book_gaps.py | if a.parish is not None and (not a.parish.strip() or not a.place or not a.kind or | if a.parish is not None and (not a.place or not a.kind or | a blank parish name is refused
+gwt_book_gaps.py | a.lo is None or a.hi is None or a.lo > a.hi): | a.lo is None or a.hi is None): | a reversed range is refused in parish mode
+gwt_book_gaps.py | not a.place or not a.kind or | not a.kind or | parish mode needs the place
