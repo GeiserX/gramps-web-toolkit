@@ -72,6 +72,20 @@ The full documentation is at https://geiserx.github.io/gramps-web-toolkit/
 - One page per tool: [gwt-apply](https://geiserx.github.io/gramps-web-toolkit/apply/), [gwt-check](https://geiserx.github.io/gramps-web-toolkit/check/), [gwt-import-excel](https://geiserx.github.io/gramps-web-toolkit/import-excel/), [gwt-leads](https://geiserx.github.io/gramps-web-toolkit/leads/), [gwt-queue](https://geiserx.github.io/gramps-web-toolkit/queue/), [gwt-ledger](https://geiserx.github.io/gramps-web-toolkit/ledger/), [gwt-rank](https://geiserx.github.io/gramps-web-toolkit/rank/), [gwt-fetch](https://geiserx.github.io/gramps-web-toolkit/fetch/), [gwt-mh](https://geiserx.github.io/gramps-web-toolkit/myheritage/), [gwt-rawstore](https://geiserx.github.io/gramps-web-toolkit/rawstore/), [ocr-bench](https://geiserx.github.io/gramps-web-toolkit/ocr-bench/), [gwt-spanish-poller](https://geiserx.github.io/gramps-web-toolkit/spanish-poller/), [gwt-gate](https://geiserx.github.io/gramps-web-toolkit/gate/), [gwt-fscache](https://geiserx.github.io/gramps-web-toolkit/fscache/)
 - [Development](https://geiserx.github.io/gramps-web-toolkit/development/): running the tests, building the site, the rules for a change
 
+## Support this project
+
+**Disclosure.** The links below are affiliate links. The maintainer may earn a commission if you sign up or buy through them, at no extra cost to you.
+
+- [pCloud cloud storage](https://partner.pcloud.com/r/159820).
+- [20% off your first Hostinger VPS plan](https://www.hostinger.com/vps-hosting?REFERRALCODE=ZETQINFOOMAB) with code `ZETQINFOOMAB`.
+- [$20 in starter credit on Railway](https://railway.com?referralCode=QfZlHJ).
+
+[CashPilot](https://github.com/GeiserX/CashPilot) is a self-hosted dashboard for passive-income apps. Earnings depend on your country, internet provider, and hardware. Its referral links also support the project.
+
+See the [GeiserX referral directory](https://geiserx.github.io/referrals/).
+
+A GitHub star helps others find the project. You can also support it through [GitHub Sponsors](https://github.com/sponsors/geiserx), [Patreon](https://www.patreon.com/geiser), or [Buy Me a Coffee](https://www.buymeacoffee.com/geiser).
+
 ## License
 
 [GPL-3.0-or-later](LICENSE)

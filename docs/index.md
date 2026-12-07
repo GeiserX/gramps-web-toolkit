@@ -93,6 +93,10 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [Development](development.md): tests, building this site, and the rules for a change.
 - [Shared rules and locales](rules.md): one rule for who may be living, name folding and date reading, and a word table per language.
 
+## Support this project
+
+[Support this project](support.md). See partner discounts and ways to contribute.
+
 ## License
 
 gramps-web-toolkit is released under the [GPL-3.0-or-later](https://github.com/GeiserX/gramps-web-toolkit/blob/main/LICENSE) license.
