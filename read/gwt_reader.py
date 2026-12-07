@@ -227,12 +227,14 @@ def _drop_beacon(low):
     return ''.join(out) + low[pos:]
 
 
-def classify_answer(status, headers, body, expect=None, page=None):
+def classify_answer(status, headers, body, expect=None, page=None, parse_error=False):
     """'ok', 'blocked' (HTTP 403: the site refused the account or the IP), 'wall' (HTTP 429, a rate page or a
     captcha), 'dead' (signed out), 'empty' (an empty frame: no body or a page with no readable answer, read as
-    a block), 'unexpected' (JSON of the wrong shape) or 'http' (any other non-2xx). A JSON reader passes
-    `expect(parsed) -> bool`; a page reader passes `page(html) -> bool`, true only when the page carries the
-    record text it asked for, so any other page (an empty frame, an error page) is a STOP."""
+    a block), 'parse' (when `parse_error=True` and a non-empty 2xx HTML page fails `page(html)` without wall or
+    login markers: a parser error, never a gate hit), 'unexpected' (JSON of the wrong shape) or 'http' (any
+    other non-2xx). A JSON reader passes `expect(parsed) -> bool`; a page reader passes `page(html) -> bool`,
+    true only when the page carries the record text it asked for, so any other page (an empty frame, an error
+    page) is a STOP."""
     if status == 403:
         return 'blocked'
     if status == 429:
@@ -254,7 +256,7 @@ def classify_answer(status, headers, body, expect=None, page=None):
             return 'ok'
         if any(m in low for m in LOGIN_MARKERS):
             return 'dead'
-        return 'empty'
+        return 'parse' if parse_error else 'empty'
     if expect is not None and not expect(doc):
         return 'unexpected'
     return 'ok'
@@ -267,6 +269,7 @@ STOP_FOR = {  # verdict: (exit code, what the lane reads, what the gate hears: b
     'empty': (EXIT_WALL, 'empty or unreadable page, read as a block; every lane on this account pauses', 'hit'),
     'dead': (EXIT_DEAD, 'signed out or the token expired; get a fresh session token, never retry in a loop', 'dead'),
     'unexpected': (EXIT_ERROR, 'the answer is JSON of an unexpected shape; nothing saved', None),
+    'parse': (EXIT_ERROR, 'parser error: the page did not match the expected markup; nothing saved, no gate hit', None),
     'http': (EXIT_ERROR, 'the site answered an error; nothing saved', None),
 }
 NOT_STORED = 599     # the status the cache sees for a 2xx that is a STOP, so it is never stored
@@ -298,20 +301,23 @@ class Reader:
         self.cache, self.gate, self.lane, self.fetcher = cache, gate, lane, fetcher
         self.log = log or (lambda m: None)
 
-    def get(self, url, headers=None, expect=None, refresh=False, page=None, on_403=None, data=None, on_empty=None):
+    def get(self, url, headers=None, expect=None, refresh=False, page=None, on_403=None, data=None, on_empty=None,
+            parse_error=False):
         """(status, headers, body, from_cache) for a 2xx answer the site really gave; raises Stop otherwise.
         `expect` checks a JSON answer, `page` an HTML one (see classify_answer). `on_403(body)` is asked about a
         403 before the gate blocks: 'restricted' only logs it as a denial (gate.denied: no pause, no block) and raises
         Restricted; anything else is a block, as without it. `data` (bytes) makes it a POST, for a site whose search
         is a form or a JSON body; the cache keeps a POST only when it was built with methods=('GET', 'POST').
         `on_empty()` is asked about an empty answer before the gate hears it: true (a live source control answered)
-        only logs it to the gate (gate.denied: no pause) and raises Unreadable; false or absent keeps the wall."""
+        only logs it to the gate (gate.denied: no pause) and raises Unreadable; false or absent keeps the wall.
+        `parse_error=True` reports a non-empty 2xx HTML page that fails `page(html)` (without wall or login
+        markers) as a parser error (exit 1, no gate hit, not cached) instead of a block."""
         state = {}
 
         def gated(method, u, h, data):
             self.gate.wait(self.lane)       # raises gwt_gate.Paused: the caller exits without a request
             st, rh, body = self.fetcher(method, u, h, data)
-            verdict = classify_answer(st, rh, body, expect, page)
+            verdict = classify_answer(st, rh, body, expect, page, parse_error=parse_error)
             state.update(status=st, verdict=verdict, body=body)
             self.log('%s %s -> HTTP %s %s' % (method, u, st, verdict))
             return (st if verdict == 'ok' or not 200 <= st < 300 else NOT_STORED), rh, body

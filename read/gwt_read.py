@@ -396,7 +396,8 @@ def cmd_genae_search(a, R):
     if a.locality:   # an id too: the site ignores an l it does not know, and an id belongs to one province
         # the form lists the localities and rarely changes: the cache's own age, never --refresh
         _st, _rh, mbody, _cached = R.get(gwt_genae.LOCALITIES_URL, {'accept': gwt_genae.ACCEPT,
-                                         'accept-language': gwt_genae.LANGUAGE}, page=gwt_genae.is_locality_list)
+                                         'accept-language': gwt_genae.LANGUAGE}, page=gwt_genae.is_locality_list,
+                                         parse_error=True)
         try:
             a.locality, label = gwt_genae.resolve_locality(a.locality, a.province,
                                                            gwt_genae.locality_map(mbody.decode('utf-8', 'replace')))

@@ -1,3 +1,7 @@
 gwt_read.py |     if a.locality:   # an id too: the site ignores an l it does not know, and an id belongs to one province |     if False: | a genae locality, name or id, is checked against the search form before searching: an unknown one stops the search, never a silent whole-region search
 gwt_read.py |     if a.locality is not None and not a.locality.strip(): |     if False: | an explicitly blank --locality stops with exit 64 before any request; only an omitted flag searches regionally
 gwt_genae.py |     if not listed: |     if False: | a form that lists no locality for the province is a changed form (exit 1), never the user's typo (exit 64)
+gwt_genae.py |             prov = a.get('data-provincia') or group_prov |             prov = a.get('data-provincia', '') | data-provincia on an enclosing optgroup applies to its options
+gwt_genae.py |             group_prov = ''   # closing </optgroup> or </select> ends the enclosing province |             pass | closing optgroup resets the enclosing province before trailing options
+gwt_read.py |                                          parse_error=True) |                                          parse_error=False) | an unparseable HTTP 200 locality form is a parser error (exit 1), never a gate hit
+gwt_reader.py |         return 'parse' if parse_error else 'empty' |         return 'empty' | classify_answer returns 'parse' when parse_error=True instead of 'empty'
