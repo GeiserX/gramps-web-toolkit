@@ -56,3 +56,20 @@ def test_budget_stops_new_mutants_without_failing(tmp_path, monkeypatch, capsys)
     assert runner.run_mutants(["probe"], budget=-1) == 0
     out = capsys.readouterr().out
     assert "budget of -1s reached" in out and "1 skipped for time" in out
+
+
+def test_a_row_that_cannot_apply_fails_before_any_mutant_runs(tmp_path, monkeypatch, capsys):
+    pkg = setup_repo(tmp_path, monkeypatch, "from value import VALUE\ndef test_value():\n    assert VALUE == 1\n")
+    (pkg / "value.py").write_text("VALUE = 1\nOTHER = VALUE = 1\n")  # the row text now occurs twice
+    (pkg / "mutants.d").mkdir()
+    (pkg / "mutants.d" / "more.txt").write_text("value.py | VALUE = 1 | VALUE = 2 | late row\n")
+    assert runner.run_mutants(["probe"], changed={"probe/other.py"}, budget=-1) == 2  # both rows, though none would run
+    out = capsys.readouterr().out
+    assert out.count("occurs 2 times") == 2 and "no mutant was run" in out and "killed" not in out
+
+
+def test_a_row_for_a_missing_file_is_named(tmp_path, monkeypatch, capsys):
+    pkg = setup_repo(tmp_path, monkeypatch, "def test_value():\n    assert True\n")
+    (pkg / "mutants.txt").write_text("gone.py | x | y | file was renamed\n")
+    assert runner.run_mutants(["probe"]) == 1
+    assert "occurs 0 times in gone.py" in capsys.readouterr().out

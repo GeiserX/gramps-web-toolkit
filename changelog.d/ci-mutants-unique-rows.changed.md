@@ -1,0 +1,1 @@
+CI de mutantes: antes de ejecutar ningún mutante, `run_tests.py --mutants` comprueba al instante TODAS las filas (también las que un PR no alcanzaría por el presupuesto de 20 minutos): que el archivo exista y que el texto aparezca exactamente una vez. Una fila repetida por código nuevo ya no tarda 20 minutos en avisar.

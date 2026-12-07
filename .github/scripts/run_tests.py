@@ -143,9 +143,34 @@ def _control(name):
         return subprocess.run(PYTEST + ["-x"], cwd=_copy_repo(tmp) / name, capture_output=True, text=True,
                               env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
 
+def row_problems(pkgs):
+    """Every row of every listing, whether or not this run would reach it: a listing that cannot be read, a target
+    file that is missing, or a text that does not occur exactly once. Nothing runs, so it answers in a second."""
+    problems = []
+    for name in pkgs:
+        for listing in mutant_listings(ROOT / name):
+            try:
+                rows = read_mutants(listing)
+            except ValueError as exc:
+                problems.append(str(exc))
+                continue
+            for n, file, text, _repl, _why in rows:
+                target = ROOT / name / file
+                hits = target.read_text().count(text) if target.is_file() else 0
+                if hits != 1:
+                    where = f"{listing.relative_to(ROOT)}:{n} ({file})"
+                    problems.append(f"{where}: the text occurs {hits} times in {file}, want exactly once: {text}")
+    return problems
+
+
 def run_mutants(pkgs, changed=None, budget=None):
     total = killed = skipped = 0
-    problems = []
+    problems = row_problems(pkgs)
+    if problems:  # a row that cannot apply fails the run now, not after the 20 minutes of mutants before it
+        for p in problems:
+            print(f"FAIL {p}", flush=True)
+        print(f"{len(problems)} mutants rows cannot apply; no mutant was run")
+        return len(problems)
     started = time.monotonic()
     for name in pkgs:
         listings = mutant_listings(ROOT / name)
