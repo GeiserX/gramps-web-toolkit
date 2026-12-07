@@ -632,5 +632,98 @@ class ParseYearsTest(unittest.TestCase):
         self.assertEqual(F.parse_years('film 000000042 burials'), (None, None))
 
 
+def tok(text, kind=None, sub=None, orig=None, **extra):
+    out = {'id': 'x', 'text': text, 'rect': '0,0,1,1'}
+    if kind:
+        out['type'] = kind
+    if sub:
+        out['subType'] = sub
+    if orig:
+        out['orig'] = orig
+    out.update(extra)
+    return out
+
+
+def sls_answer(regions, props=None):
+    stuff = {'metadata': {'properties': [{'name': k, 'value': v} for k, v in (props or {}).items()]},
+             'pages': [{'filename': 'img-1.jpg', 'pageWidth': 100, 'pageHeight': 100, 'id': 'P1'}],
+             'regions': regions}
+    return {'stuff': stuff}
+
+
+def region(*lines):
+    return {'id': 'R', 'lines': [{'id': 'l', 'rect': '0,0,1,1', 'tokens': list(t)} for t in lines]}
+
+
+def answer_file(data):
+    return table_file(json.dumps(data))
+
+
+class TranscriptTest(unittest.TestCase):
+    def saved(self, data):
+        path = answer_file(data)
+        self.addCleanup(os.unlink, path)
+        return path
+
+    def test_lines_come_out_in_the_answers_reading_order_with_punctuation_tight(self):
+        data = sls_answer([region([tok('Ana', 'PERSON_FEMALE', 'GIVEN'), tok('Zorvalo', 'PERSON_FEMALE', 'SURNAME'), tok(',')],
+                                  [tok('hija'), tok('de'), tok('Luis')]),
+                           region([tok('Villazul', 'LOCALE'), tok('.')])])
+        code, out, _ = run('transcript', self.saved(data))
+        self.assertEqual(code, 0)
+        self.assertEqual(out, 'Ana Zorvalo,\nhija de Luis\nVillazul.\n')
+
+    def test_a_token_without_text_or_with_blank_text_is_skipped_and_an_empty_line_dropped(self):
+        data = sls_answer([region([tok('uno'), {'id': 'n'}, tok('   '), {'text': 5}, tok('dos')], [tok(' ')], [tok('tres')])])
+        code, out, _ = run('transcript', self.saved(data))
+        self.assertEqual((code, out), (0, 'uno dos\ntres\n'))
+
+    def test_a_saved_envelope_is_read_like_the_bare_answer(self):
+        data = {'url': 'https://archive.invalid/x', 'json': sls_answer([region([tok('hola')])])}
+        self.assertEqual(run('transcript', self.saved(data))[1], 'hola\n')
+
+    def test_entities_lists_only_the_tagged_tokens_with_their_line_and_original(self):
+        data = sls_answer([region([tok('Ana', 'PERSON_FEMALE', 'GIVEN', orig='Aaa'), tok('de')],
+                                  [tok('Villazul', 'LOCALE'), tok('Zorvalo', 'PERSON_MALE', 'SURNAME')])])
+        code, out, _ = run('transcript', self.saved(data), '--entities')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(), ['1\tPERSON_FEMALE\tGIVEN\tAna\tAaa',
+                                            '2\tLOCALE\t-\tVillazul\t-',
+                                            '2\tPERSON_MALE\tSURNAME\tZorvalo\t-'])
+
+    def test_header_prints_the_images_own_properties_first(self):
+        data = sls_answer([region([tok('hola')])], {'FS_IMAGE_ID': 'IMG_00007', 'FS_IMAGE_APID': 'TH-0-1', 'OTHER': 'no'})
+        out = run('transcript', self.saved(data), '--header')[1]
+        self.assertEqual(out, '# FS_IMAGE_ID: IMG_00007\n# FS_IMAGE_APID: TH-0-1\nhola\n')
+        self.assertNotIn('#', run('transcript', self.saved(data))[1])
+
+    def test_an_image_with_no_transcription_exits_1_and_says_so(self):
+        for regions in ([], [region()], [region([tok(' ')])]):
+            code, out, err = run('transcript', self.saved(sls_answer(regions)))
+            self.assertEqual((code, out), (1, ''))
+            self.assertIn('no transcription', err)
+
+    def test_what_is_not_an_image_records_answer_exits_2(self):
+        for data in ([], 'x', {}, {'stuff': {}}, {'stuff': {'regions': 'no'}}, {'json': {'regions': []}}):
+            code, out, _ = run('transcript', self.saved(data))
+            self.assertEqual((code, out), (2, ''), data)
+
+    def test_a_capture_cut_short_exits_2_and_says_it_was_cut(self):
+        path = table_file('{"stuff": {"regions": [{"lines": [{"tokens": [{"text": "Ana')
+        self.addCleanup(os.unlink, path)
+        code, out, err = run('transcript', path)
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('cut short', err)
+
+    def test_the_text_feeds_scan_with_the_same_line_numbers(self):
+        data = sls_answer([region([tok('Ana'), tok('Zorvalo', 'PERSON_FEMALE', 'SURNAME')], [tok('Dobar')])])
+        text = run('transcript', self.saved(data))[1]
+        txt = table_file(text)
+        self.addCleanup(os.unlink, txt)
+        code, out, _ = run('scan', txt, '--name', 'Dobar')
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith('2\t'))
+
+
 if __name__ == '__main__':
     unittest.main()

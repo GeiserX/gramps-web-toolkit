@@ -1,0 +1,9 @@
+gwt_fulltext.py |                 text += word if (not text or word in JOIN_TIGHT) else ' ' + word |                 text += ' ' + word | a comma or full stop is joined to the word before it, and the first word gets no leading space
+gwt_fulltext.py |     if isinstance(data, dict) and isinstance(data.get('json'), dict): |     if False: | a saved envelope is read like the bare answer
+gwt_fulltext.py |     if not isinstance(stuff, dict) or not isinstance(stuff.get('regions'), list): |     if False: | a file that is not an image-records answer is refused instead of crashing
+gwt_fulltext.py |                       if isinstance(t, dict) and isinstance(t.get('text'), str) and t['text'].strip()] |                       if isinstance(t, dict) and isinstance(t.get('text'), str)] | a blank token does not make an empty word in the line
+gwt_fulltext.py |             if tok.get('type'): |             if True: | entities lists only the tagged tokens
+gwt_fulltext.py |                 print(f'# {name}: {value}') |                 print(f'# {value}') | the header names each property it prints
+gwt_fulltext.py |     if args.header: |     if True: | the header lines only print on request
+gwt_fulltext.py |         raise ValueError(f'{args.result} is not complete JSON ({exc.msg}): a capture cut short cannot be read') from exc |         raise | a capture cut short says it was cut short
+gwt_fulltext.py |         print('gwt-fulltext: the image has no transcription (an empty answer is the answer)', file=sys.stderr) |         pass | an image with no transcription says so

@@ -64,9 +64,21 @@ gwt-fulltext ingest sweep.json hits.csv --group 000000042 --lugar "Villarreal"
 
 `ingest` adds one row per result to the hits CSV of `gwt-fulltext log`, skipping what is already there. The `image` column then holds the short ark of the page (the result names a page, not an act), `name` the spelling that was searched, and `note` the type, a year read from the text around the name (`year in text 1861`, to check on the image) and a piece of the text. The volume's `recordDate` range is never used as a date. `--lugar` keeps the results whose record place contains the text, ignoring case and accents. Exit 1 when nothing was added. Everything else in step 5 applies: a hit is a lead, and the act is read on the image.
 
+## `gwt-fulltext transcript`
+
+The viewer reads an image's machine transcription from its own request, one answer per image, with no paging. Save that answer from the signed-in tab as a JSON file (the whole answer: a capture cut short is refused) and turn it into the text file `scan` and `phrase` read:
+
+```
+gwt-fulltext transcript image.json > transcript.txt
+gwt-fulltext transcript image.json --entities
+gwt-fulltext transcript image.json --header
+```
+
+The text has one line per transcribed line, in the answer's own order (regions, then lines, then words), with commas and full stops joined to the word before. `--entities` prints instead one line per tagged word: line number, type (`PERSON_MALE`, `PERSON_FEMALE`, `LOCALE`), subtype (`GIVEN`, `SURNAME`, or `-`), the word, and the OCR original when it differs (`-` when it does not). `--header` first prints the image id, apid, group, collection, creator and custodian as `#` lines. The line numbers match what `scan` prints for the saved text. Both the bare answer and a saved envelope with the answer under `json` are read. Offline: the Python never fetches, and the answer's tags are the machine's, so a tagged name is a lead and the act is read on the image. Exit 1 when the image has no transcription (an empty answer is the answer), 2 when the file is not an image-records answer or is cut short.
+
 ## `gwt-fulltext scan`
 
-Save the text of an image's TRANSCRIPT to a file, then:
+Save the text of an image's TRANSCRIPT to a file (or make it with `transcript`), then:
 
 ```
 gwt-fulltext scan transcript.txt --name Dobar --name Marlén

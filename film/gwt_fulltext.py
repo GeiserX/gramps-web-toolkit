@@ -4,6 +4,7 @@
   gwt-fulltext variants NAME [--table FILE]
   gwt-fulltext scan FILE --name NAME [--name NAME ...] [--cutoff 0.75]
   gwt-fulltext phrase FILE --phrase PHRASE [--phrase PHRASE ...]
+  gwt-fulltext transcript RESULT.json [--entities] [--header]
   gwt-fulltext filtra RESULTS.json [--lugar TEXT] [--tipo TEXT] [--desde YEAR] [--hasta YEAR] [--ark-prefix PREFIX] [--detalle]
   gwt-fulltext log HITS.csv --group DGS --image N --name NAME [--phrase PHRASE] [--note TEXT]
   gwt-fulltext log HITS.csv --group DGS --from SEEN.tsv
@@ -318,6 +319,76 @@ def cmd_scan(args):
     return 0 if hits else 1
 
 
+JOIN_TIGHT = (',', '.', ';', ':', ')', '!', '?')
+
+
+def sls_stuff(data):
+    """The `stuff` object of a saved image-records answer, bare or inside a saved envelope ({"json": ...})."""
+    if isinstance(data, dict) and isinstance(data.get('json'), dict):
+        data = data['json']
+    stuff = data.get('stuff') if isinstance(data, dict) else None
+    if not isinstance(stuff, dict) or not isinstance(stuff.get('regions'), list):
+        raise ValueError('not an image-records answer: want a JSON object with stuff.regions')
+    return stuff
+
+
+def sls_header(stuff):
+    """The image's own properties as a name -> value dict (image id, collection, creator, custodian)."""
+    meta = stuff.get('metadata')
+    props = meta.get('properties') if isinstance(meta, dict) else None
+    out = {}
+    for prop in props if isinstance(props, list) else []:
+        if isinstance(prop, dict) and isinstance(prop.get('name'), str):
+            out[prop['name']] = str(prop.get('value', ''))
+    return out
+
+
+def sls_lines(stuff):
+    """[(line text, [token, ...])] in the answer's own reading order: regions, then lines, then tokens.
+
+    A token with no text is skipped; a comma or full stop is joined to the word before it.
+    """
+    out = []
+    for region in stuff['regions']:
+        for line in region.get('lines', []) if isinstance(region, dict) else []:
+            tokens = [t for t in (line.get('tokens', []) if isinstance(line, dict) else [])
+                      if isinstance(t, dict) and isinstance(t.get('text'), str) and t['text'].strip()]
+            text = ''
+            for tok in tokens:
+                word = tok['text'].strip()
+                text += word if (not text or word in JOIN_TIGHT) else ' ' + word
+            if text:
+                out.append((text, tokens))
+    return out
+
+
+def cmd_transcript(args):
+    try:
+        with open(args.result, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            data = json.load(fh)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f'{args.result} is not complete JSON ({exc.msg}): a capture cut short cannot be read') from exc
+    stuff = sls_stuff(data)
+    lines = sls_lines(stuff)
+    if args.header:
+        props = sls_header(stuff)
+        for name in ('FS_IMAGE_ID', 'FS_IMAGE_APID', 'GROUP_APID', 'FS_COLLECTION_ID', 'CREATOR', 'CUSTODIAN'):
+            value = props.get(name)
+            if value:
+                print(f'# {name}: {value}')
+    if not lines:
+        print('gwt-fulltext: the image has no transcription (an empty answer is the answer)', file=sys.stderr)
+        return 1
+    for number, (text, tokens) in enumerate(lines, 1):
+        if not args.entities:
+            print(text)
+            continue
+        for tok in tokens:
+            if tok.get('type'):
+                print(f"{number}\t{tok['type']}\t{tok.get('subType') or '-'}\t{tok['text'].strip()}\t{tok.get('orig') or '-'}")
+    return 0
+
+
 def parse_years(text):
     """The first and last four-digit year of a date range like '1963-1974', or (None, None) when there are none."""
     years = [int(y) for y in re.findall(r'(?<!\d)(1[4-9]\d\d|20\d\d)(?!\d)', text or '')]
@@ -393,6 +464,11 @@ def main(argv=None):
     p.add_argument('file')
     p.add_argument('--phrase', action='append', required=True, help='a phrase to look for (repeatable)')
     p.set_defaults(fn=cmd_phrase)
+    t = sub.add_parser('transcript', help='the plain text lines of a saved image-records answer, ready for scan and phrase; --entities lists its tagged names')
+    t.add_argument('result')
+    t.add_argument('--entities', action='store_true', help='print one line per tagged token: line, type, subtype, text, the OCR original')
+    t.add_argument('--header', action='store_true', help='first print the image id, collection, creator and custodian as # lines')
+    t.set_defaults(fn=cmd_transcript)
     f = sub.add_parser('filtra', help='keep only the entries of a saved results answer that match a place, act type, years or ARK prefix')
     f.add_argument('file', help='the search answer saved as JSON (it has an entries list)')
     f.add_argument('--lugar', default='', help='keep entries whose place contains this text, ignoring case')
