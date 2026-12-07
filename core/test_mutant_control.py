@@ -85,3 +85,15 @@ def test_an_old_python_is_refused_with_a_clear_line(monkeypatch, capsys):
     assert runner.main(["--only", "core"]) == 1
     out = capsys.readouterr().out
     assert "Python 3.11 or newer is needed (this is 3.10)" in out
+
+
+def test_a_mutant_that_keeps_the_tests_running_is_stopped_and_named(tmp_path, monkeypatch, capsys):
+    pkg = setup_repo(tmp_path, monkeypatch, "import subprocess, sys, time\nfrom value import VALUE\ndef test_value():\n    if VALUE == 2:\n        subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)'])  # holds the output pipes\n        time.sleep(30)\n    assert VALUE == 1\n")
+    (pkg / "mutants.txt").write_text("value.py | VALUE = 1 | VALUE = 2 | the tests never end on this one\n")
+    monkeypatch.setattr(runner, "MUTANT_TIMEOUT", 2)
+    monkeypatch.setattr(runner, "PYTEST", runner.PYTEST + ["-s"])  # no capture: the child below keeps the real output pipes
+    started = runner.time.monotonic()
+    assert runner.run_mutants(["probe"]) == 1  # one problem, and the hung mutant is not counted as a run
+    assert runner.time.monotonic() - started < 20
+    out = capsys.readouterr().out
+    assert "ran longer than 2s on this mutant" in out and "the tests never end on this one" in out and "0 mutants, 0 killed" in out

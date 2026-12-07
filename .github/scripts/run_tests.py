@@ -31,6 +31,7 @@ import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,7 @@ UNTESTED = {
 }
 
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+MUTANT_TIMEOUT = 120  # seconds the tests may take on one mutant; a mutant that stops the tests from ending is named, not waited for
 
 
 def _skip(p):
@@ -164,6 +166,23 @@ def row_problems(pkgs):
     return problems
 
 
+def _run_limited(cmd, cwd, env, limit):
+    """Run cmd and return the finished process, or None if it ran past `limit` seconds. The whole process group is
+    stopped, because a mutant that hangs the tests can leave child processes that keep the output pipes open."""
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            start_new_session=True)
+    try:
+        out, err = proc.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate()
+        return None
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
 def run_mutants(pkgs, changed=None, budget=None):
     total = killed = skipped = 0
     problems = row_problems(pkgs)
@@ -206,8 +225,11 @@ def run_mutants(pkgs, changed=None, budget=None):
                     problems.append(f"{where}: the text occurs {hits} times in {file}, want exactly once: {text}")
                     continue
                 target.write_text(src.replace(text, repl))
-                r = subprocess.run(PYTEST + ["-x"], cwd=copy, capture_output=True, text=True,
-                                   env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+                r = _run_limited(PYTEST + ["-x"], copy, {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, MUTANT_TIMEOUT)
+            if r is None:
+                problems.append(f"{where}: the tests ran longer than {MUTANT_TIMEOUT}s on this mutant and were stopped; "
+                                f"it probably makes them run without end: {why}")
+                continue
             total += 1
             if r.returncode == 0:
                 print(f"SURVIVED {where}: {why}", flush=True)
