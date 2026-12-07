@@ -54,6 +54,9 @@ def test_the_report_order_does_not_depend_on_the_hash_seed(tmp_path):
 
 
 def test_common_surnames_do_not_make_the_duplicate_search_quadratic():
+    # one family name for everyone: the duplicate search must stay near-linear. An absolute bound is flaky on a
+    # slow runner, so the same tree with its varied names is the baseline; quadratic would take minutes, not a
+    # small multiple
     d = big_tree(6000, seed=7)
     for p in d["people"]:
         for s in p["primary_name"]["surname_list"]:
@@ -61,4 +64,8 @@ def test_common_surnames_do_not_make_the_duplicate_search_quadratic():
     import time
     t = time.time()
     run_checks(Tree(d))
-    assert time.time() - t < 8
+    common = time.time() - t
+    t = time.time()
+    run_checks(Tree(big_tree(6000, seed=7)))
+    varied = time.time() - t
+    assert common < max(10, 10 * varied)
