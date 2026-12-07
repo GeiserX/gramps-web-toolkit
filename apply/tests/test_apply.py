@@ -5112,3 +5112,28 @@ def test_namesake_ignores_hyphens_dots_and_apostrophes():
         assert res[0].status == "conflict" and "already exists as I0001" in res[0].actions[-1], (first, surname)
     res = run(fake, [{"op": "add_person", "key": "q", "ruling": R, "first_name": "Ana María", "surname": "López Soler"}])
     assert res[0].status == "done"
+
+
+def test_the_final_tally_counts_what_the_run_did_and_says_a_dry_run_is_simulated(fake, tmp_path, env, capsys):
+    ops = [{"op": "add_person", "key": "p", "ruling": R, "first_name": "Carl", "surname": "Sample", "gender": "M",
+            "tag": "Batch"},
+           {"op": "update_person", "key": "u", "ruling": R, "person": "I0001", "set": {"first_name": "Anna Maria"}}]
+    p = _changes(tmp_path, ops)
+    assert main([str(p)]) == 0
+    dry = capsys.readouterr().out
+    lines = dry.splitlines()
+    summary = next(i for i, ln in enumerate(lines) if "done," in ln and "conflict," in ln)
+    assert lines[summary + 1].startswith("TALLY")  # right after the summary line, before NOOP and VERIFY
+    assert "TALLY (dry run, simulated, nothing written): would create 1 Person; update 1 Person" in dry
+    assert main([str(p), "--apply"]) == 0
+    real = capsys.readouterr().out
+    real_line = next(ln for ln in real.splitlines() if ln.startswith("TALLY"))
+    assert "TALLY: create 1 Person; update 1 Person" in real
+    assert "simulated" not in real_line
+    assert main([str(p), "--apply"]) == 0
+    assert "TALLY: nothing" in capsys.readouterr().out  # a rerun writes nothing
+    assert "Tag" not in real_line  # the batch tag is made, but it is not a change of the tree
+    bad = _changes(tmp_path, [{"op": "update_person", "key": "x", "ruling": R, "person": "I0001",
+                               "set": {"first_name": "Zed"}, "expect": {"first_name": "Nobody"}}], "bad.jsonl")
+    assert main([str(bad), "--apply"]) == 1
+    assert "TALLY: nothing" in capsys.readouterr().out  # a conflict wrote nothing, so it is not counted

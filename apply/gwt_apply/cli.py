@@ -738,6 +738,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     lost = sum(r.answer_lost for r in results)
     words = [f"{v} {k}" + (f" (answer lost: {lost})" if k == "done" and lost else "") for k, v in counts.items()]
     print(", ".join(words) + (f", {not_run} not run" if not_run else ""))
+    print(_tally(results, simulated=not args.apply))
     read = [r for r in results if r.status == "skip" and not r.resumed]  # an op not read again says nothing about the tree
     noop = [r for r in read if r.noop]
     if counts["skip"]:
@@ -756,6 +757,23 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
               f"; {len(ops) - landed} not (see the missing, differs, conflict and error lines above)"))
         return 0 if landed == len(ops) else 1
     return 0 if not (counts["conflict"] or counts["error"]) else 1
+
+
+def _tally(results: list, simulated: bool) -> str:
+    """One line on what the run did, by verb and class. A dry run writes nothing, so its `done` only means
+    "would write": the line says so instead of leaving it to the reader."""
+    seen: dict[str, dict[str, int]] = {}
+    for r in results:
+        for a in r.actions:
+            m = re.match(r"(create|update|merge|delete) (\w+)", a)
+            if not m or m.group(2) == "Tag":
+                continue
+            seen.setdefault(m.group(1), {}).setdefault(m.group(2), 0)
+            seen[m.group(1)][m.group(2)] += 1
+    parts = [f"{verb} " + ", ".join(f"{n} {cls}" for cls, n in sorted(seen[verb].items()))
+             for verb in ("create", "update", "merge", "delete") if verb in seen]
+    head = "TALLY (dry run, simulated, nothing written): would " if simulated else "TALLY: "
+    return head + ("; ".join(parts) or "nothing")
 
 
 def _reason(r) -> str:

@@ -369,6 +369,14 @@ NOOP: 2 of 3 skip(s) found the tree already as the op asks (t add_tag, u update_
 
 On a list's first dry run every skip should be a no-op. A chain that refuses any other skip can accept exactly these and still stop on a list that already ran. A no-op does not tell who made the value: on a rerun it is what the earlier run wrote. So a list whose keyed ops skip as well has run before.
 
+Right after the summary line, and before the `NOOP:` and `VERIFY:` lines, the run prints a tally of what the ops changed, by verb and class (a tag made for the batch is not counted):
+
+```
+TALLY: create 1 Person; update 1 Person
+```
+
+A dry run writes nothing, so its `done` only means "would write", and the tally says it: `TALLY (dry run, simulated, nothing written): would create 1 Person; update 1 Person`. The IDs of the new objects are not in it: the server assigns them. A run that wrote nothing prints `TALLY: nothing`.
+
 Use `--verify --snapshot` with a fresh snapshot to verify offline ([Checking an apply quickly](#checking-an-apply-quickly)).
 
 ## Snapshots

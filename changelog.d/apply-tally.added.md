@@ -1,0 +1,1 @@
+gwt-apply imprime justo después de la línea de resumen una línea `TALLY` con lo que hicieron las operaciones `done` (crear, actualizar, fusionar, borrar, por clase); en simulacro dice que es simulado y que no escribió nada.
