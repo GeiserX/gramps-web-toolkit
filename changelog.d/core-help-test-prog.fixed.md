@@ -1,0 +1,1 @@
+Los tests de `gwt_core` que leen el `usage:` de cada herramienta ya no dependen de cómo arranca Python: con 3.14 y `python -m pytest` el programa se llamaba "python3 -m pytest" y fallaban 2 tests (`test_every_tool_answers_help`); el CI con 3.11 y 3.12 no cambia.

@@ -17,11 +17,19 @@ from gwt_core import cli, version  # noqa: E402
 
 def run(argv):
     out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        try:
-            code = cli.main(argv)
-        except SystemExit as e:
-            code = e.code
+    # Python 3.14 names an argparse program "python3 -m pytest" when __main__ was started with -m; the dispatcher
+    # sets sys.argv[0] to "gwt-<tool>", which is what these tests read back, so hide that spec for the call
+    main_module = sys.modules.get("__main__")
+    spec = getattr(main_module, "__spec__", None)
+    main_module.__spec__ = None
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = cli.main(argv)
+            except SystemExit as e:
+                code = e.code
+    finally:
+        main_module.__spec__ = spec
     return code, out.getvalue(), err.getvalue()
 
 
