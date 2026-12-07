@@ -1,0 +1,1 @@
+gwt-apply `unlink_event`: quita la referencia de un evento a una persona o a una familia y deja el evento en el árbol, con su fecha, lugar y citas (`gwt-check` lo lista como evento sin dueño). Sirve para decir "este bautismo no es de esta persona" sin borrar el registro; `--revert` lo devuelve con los índices de nacimiento y defunción que tenía.

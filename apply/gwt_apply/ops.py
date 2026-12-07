@@ -70,6 +70,7 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "add_tag": ({"target", "name"}, set()),
     "remove_tag": ({"target", "name"}, {"expect"}),
     "move_event": ({"event", "from", "to"}, {"role"}),
+    "unlink_event": ({"event", "from"}, {"expect"}),
     "dedupe_list": ({"target", "list"}, set()),
     "set_attribute": ({"target", "type", "value"}, set()),
     "merge_person": ({"winner", "loser"}, {"use_loser", "reason"}),
@@ -119,7 +120,7 @@ FAMILY_FIELDS = {"type", "father", "mother", PRIVATE}
 MEDIA_FIELDS = {"desc", "date", "path", "file", PRIVATE}
 # the updates whose expect is an object, {field of set: the value the object has now}; a field that differs is a conflict
 EXPECT_FIELDS = ("update_person", "update_event", "update_place", "update_family")
-EXPECT = ("present", "absent")  # what detach, remove_tag, unlink_child, attach_existing and delete find before they act
+EXPECT = ("present", "absent")  # what detach, remove_tag, unlink_child, unlink_event, attach_existing and delete find before they act
 # a scan or a photo is a document; these are not, and add_media refuses them unless `force` says it is meant
 NOT_A_DOCUMENT = ("text/", "application/json", "message/rfc822", "application/xhtml")
 DELETABLE = {**TARGET_KINDS, "note": "Note"}  # delete's object kinds
@@ -467,6 +468,8 @@ def validate(ops: list[dict]) -> list[str]:
             refs += _target_refs(t)
         if name in ("detach", "delete"):
             refs += _target_refs(op.get("object"))
+        if name == "unlink_event":
+            refs += _target_refs(op.get("from"))  # "event" is in the list above
         if name == "move_event":
             refs += [*_target_refs(op.get("from")), *_target_refs(op.get("to"))]  # "event" is in the list above
         for ref in refs:
@@ -677,6 +680,8 @@ def validate(ops: list[dict]) -> list[str]:
                     raise ValueError("year is a whole year from 1000 to 1950: an estimate never names a month or a day")
             if name in ("add_tag", "remove_tag"):
                 _tag_target(op.get("target"))
+            if name == "unlink_event":  # from is a person or a family
+                _event_owner(op.get("from"))
             if name == "move_event" and _event_owner(op.get("from")) == _event_owner(op.get("to")):
                 raise ValueError("from and to are the same")
             if name == "set_attribute" and _parse_target(op.get("target"))[0] in ("ChildRef", "PersonRef"):
@@ -709,7 +714,7 @@ def validate(ops: list[dict]) -> list[str]:
                 cls, _ = _parse_target(spec)
                 _check_carrier(cls, lst, attaching=True)
             if "expect" in op and name in ("detach", "fix_ref", "remove_tag", "unlink_child", "attach_existing", "delete",
-                                           "remove_alternate_name") and (
+                                           "remove_alternate_name", "unlink_event") and (
                     op["expect"] not in EXPECT):
                 raise ValueError(f"expect is one of {list(EXPECT)}")
             if "rect" in op:
@@ -2665,6 +2670,36 @@ class Applier:
                                 f"{self.label(dst)}: taking it off {scls} {self.label(src)} failed; a rerun "
                                 "finishes the move")
             raise
+
+    def unlink_event(self, op):
+        """Take an event reference off a person or a family and leave the event in the tree. The event keeps its
+        date, place, citations and notes, so nothing is lost: gwt-check lists it as an event nobody owns, and
+        move_event or link_event can give it to someone else. It is the way to say "this baptism is not this
+        person's" without deleting the record. The reference's own citations, notes and attributes go with it, so
+        a reference that carries any is a conflict: move them first. A person's birth_ref_index and death_ref_index
+        keep pointing at the same events; one that pointed at the event that left moves to the next Primary event
+        of that type, or becomes -1."""
+        handle = self.resolve("Event", op["event"])
+        cls, ref = _event_owner(op["from"])
+        owner = self.obj(cls, ref)
+        owner.setdefault("_class", cls)
+        what = f"Event {op['event']}"
+        mine = [r for r in owner.get("event_ref_list") or [] if r.get("ref") == handle]
+        if not mine:
+            self._absent(op, f"{cls} {self.label(owner)} does not list {what}")
+            return
+        if len(mine) >= 2:
+            raise Conflict(f"{cls} {self.label(owner)} lists {what} {len(mine)} times; dedupe it first")
+        carried = [k for k in REF_OWN_LISTS if mine[0].get(k)]
+        if carried:
+            raise Conflict(f"{cls} {self.label(owner)}: its reference to {what} carries {', '.join(carried)} that "
+                           "unlink_event would lose; move them first, or use delete")
+        before, old = copy.deepcopy(owner), list(owner.get("event_ref_list") or [])
+        owner["event_ref_list"] = [r for r in old if r.get("ref") != handle]
+        if cls == "Person":
+            self._reindex(owner, old)
+        self.save(before, owner)
+        self.actions.append(f"{what} is now on no {cls.lower()} of this run, left in the tree")
 
     def dedupe_list(self, op):
         """Keep the first of each repeated reference in one list: the same citation twice on a person."""

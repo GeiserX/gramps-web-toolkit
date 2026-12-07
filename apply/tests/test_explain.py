@@ -69,6 +69,15 @@ class Explain(unittest.TestCase):
         self.assertIn("Creates Ana Example (female)", out)
         self.assertIn("Creates the family of Luis Sample and Ana Example with 1 child", out)
 
+    def test_unlink_event_is_told_as_an_unlink_that_keeps_the_event(self):
+        op = {"op": "unlink_event", "key": "u-1", "ruling": "R-5", "event": "E0003", "from": {"person": "I0002"}}
+        _, out = narrate([op], "en")
+        self.assertIn("unlinks 1", out)
+        self.assertIn("Unlinks event E0003 from", out)
+        _, out = narrate([op], "es")
+        self.assertIn("desvincula 1", out)
+        self.assertIn("Desvincula", out)
+
     def test_delete_and_merge_warn(self):
         _, out = narrate(LIST)
         self.assertIn("OJO: toca lo que ya existe: 1 borrado, 1 fusión", out)

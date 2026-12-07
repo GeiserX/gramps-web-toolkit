@@ -859,6 +859,72 @@ def test_move_event_conflicts_when_the_tree_is_not_what_the_op_expects(fake):
     assert validate([op]) == []
 
 
+def _unlink_ev(event, owner, key="ul", **extra):
+    return [{"op": "unlink_event", "key": key, "ruling": R, "event": event, "from": owner, **extra}]
+
+
+def test_unlink_event_takes_the_ref_off_and_leaves_the_event_in_the_tree(fake):
+    _two_people_and_events(fake)
+    ops = _unlink_ev("E0003", {"person": "I0002"})  # Bob's death
+    assert run(fake, ops, dry_run=True)[0].status == "done" and fake.writes() == []
+    res = run(fake, ops)[0]
+    assert res.status == "done", res.actions
+    bob = fake.store["people"]["bob"]
+    assert [r["ref"] for r in bob["event_ref_list"]] == ["ev-res", "ev-b2"]
+    assert (bob["birth_ref_index"], bob["death_ref_index"]) == (1, -1)  # the death left: -1
+    assert fake.store["events"]["ev-d2"]["gramps_id"] == "E0003"  # the event itself stays
+    assert [c for c in fake.writes() if c[0] in ("DELETE", "POST")] == []
+    assert [c for c in fake.writes() if c[0] == "PUT"] == [("PUT", "/api/people/bob")]
+
+
+def test_unlink_event_keeps_the_later_indexes_on_their_events(fake):
+    _two_people_and_events(fake)
+    assert run(fake, _unlink_ev("E0001", {"person": "I0002"}))[0].status == "done"  # the residence, index 0
+    bob = fake.store["people"]["bob"]
+    assert [r["ref"] for r in bob["event_ref_list"]] == ["ev-b2", "ev-d2"]
+    assert (bob["birth_ref_index"], bob["death_ref_index"]) == (0, 1)
+
+
+def test_unlink_event_works_on_a_family(fake):
+    _two_people_and_events(fake)
+    fake.add("events", {"handle": "ev-m", "gramps_id": "E0005", "type": "Marriage"})
+    fake.store["families"]["fam1"]["event_ref_list"] = [{"ref": "ev-m", "role": "Family"}]
+    assert run(fake, _unlink_ev("E0005", {"family": "F0001"}))[0].status == "done"
+    assert fake.store["families"]["fam1"]["event_ref_list"] == []
+    assert "ev-m" in fake.store["events"]
+
+
+def test_unlink_event_that_is_not_listed_is_a_conflict_unless_expect_absent(fake):
+    _two_people_and_events(fake)
+    res = run(fake, _unlink_ev("E0004", {"person": "I0002"}))[0]  # Carl's birth, never Bob's
+    assert res.status == "conflict" and "does not list Event E0004" in res.actions[-1], res.actions
+    assert fake.writes() == []
+    res = run(fake, _unlink_ev("E0004", {"person": "I0002"}, expect="absent"))[0]
+    assert res.status == "skip" and "expect: absent" in res.actions[-1], res.actions
+    assert fake.writes() == []
+
+
+def test_unlink_event_refuses_a_ref_that_carries_citations_and_a_double_listing(fake):
+    bob, _ = _two_people_and_events(fake)
+    bob["event_ref_list"][2]["citation_list"] = ["cit-x"]
+    res = run(fake, _unlink_ev("E0003", {"person": "I0002"}))[0]
+    assert res.status == "conflict" and "citation_list" in res.actions[-1], res.actions
+    assert fake.writes() == []
+    bob["event_ref_list"][2]["citation_list"] = []
+    bob["event_ref_list"].append({"ref": "ev-d2", "role": "Witness"})
+    res = run(fake, _unlink_ev("E0003", {"person": "I0002"}))[0]
+    assert res.status == "conflict" and "2 times" in res.actions[-1], res.actions
+    assert fake.writes() == []
+
+
+def test_unlink_event_is_checked_before_any_write(fake):
+    op = _unlink_ev("E0003", {"person": "I0002"})[0]
+    assert validate([op]) == []
+    for bad in (dict(op, **{"from": {"event": "E0002"}}), dict(op, expect="maybe"), dict(op, event="ev-d2"), dict(op, **{"from": {"person": "0123456789abcdef0123456789ab"}}),
+                {k: v for k, v in op.items() if k != "from"}, dict(op, to={"person": "I0003"})):
+        assert validate([bad]), bad
+
+
 def test_move_event_stopped_between_its_writes_is_finished_by_a_rerun(fake, monkeypatch):
     _two_people_and_events(fake)
     real = fake.request
@@ -2915,6 +2981,21 @@ def test_revert_undoes_a_run_and_leaves_what_changed_since(fake, tmp_path):
     assert len(fake.store["notes"]) == 2  # nothing the changed family points at is deleted
     again, _ = _revert(fake, tmp_path, log, pre, apply=False)
     assert all(s["action"] in ("skip", "manual") for s in again)
+
+
+def test_revert_puts_an_unlinked_event_back_on_its_person(fake, tmp_path):
+    _two_people_and_events(fake)
+    pre = str(tmp_path / "pre.json.gz")
+    _pre_copy(fake, pre)
+    log = str(tmp_path / "run.jsonl")
+    client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", dry_run=False, log_path=log, session=fake)
+    client.login()
+    assert [r.status for r in Applier(client, retries=1, retry_wait=0).run(_unlink_ev("E0003", {"person": "I0002"}))] == ["done"]
+    assert [r["ref"] for r in fake.store["people"]["bob"]["event_ref_list"]] == ["ev-res", "ev-b2"]
+    _, problems = _revert(fake, tmp_path, log, pre, apply=True)
+    assert problems == []
+    bob = fake.store["people"]["bob"]
+    assert [r["ref"] for r in bob["event_ref_list"]] == ["ev-res", "ev-b2", "ev-d2"] and bob["death_ref_index"] == 2
 
 
 def test_revert_sends_people_merges_and_deletes_to_the_backup(fake, tmp_path):

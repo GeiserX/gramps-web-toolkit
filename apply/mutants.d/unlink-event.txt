@@ -1,0 +1,9 @@
+gwt_apply/ops.py | self._absent(op, f"{cls} {self.label(owner)} does not list {what}") | pass | an event the owner does not list is a conflict, not a silent write
+gwt_apply/ops.py | carried = [k for k in REF_OWN_LISTS if mine[0].get(k)] | carried = [] | a reference with its own citations or notes is not unlinked
+gwt_apply/ops.py | owner["event_ref_list"] = [r for r in old if r.get("ref") != handle] | owner["event_ref_list"] = list(old) | the reference really leaves the list
+gwt_apply/ops.py | self._reindex(owner, old) | pass | the birth and death pointers follow the events that stay
+gwt_apply/ops.py | "remove_alternate_name", "unlink_event") and ( | "remove_alternate_name") and ( | expect is checked on unlink_event
+gwt_apply/ops.py | refs += _target_refs(op.get("from"))  # "event" is in the list above | pass | a handle in from is refused before any write
+gwt_apply/ops.py | if name == "unlink_event":  # from is a person or a family | if False:  # from is a person or a family | from must be a person or a family
+gwt_apply/explain.py | "unlink_event": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Unlinks'} | "unlink_eventx": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Unlinks'} | the narration of unlink_event is its own line
+gwt_apply/ops.py | if len(mine) >= 2: | if False: | unlink_event refuses an event the owner lists twice

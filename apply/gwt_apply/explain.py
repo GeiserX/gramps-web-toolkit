@@ -232,6 +232,7 @@ DESCRIBERS = {
     "set_attribute": lambda op, c: f"{'Pone el atributo' if c.lang == 'es' else 'Sets the attribute'} {op.get('type')}={_short(op.get('value'))} {'a' if c.lang == 'es' else 'on'} {c.tgt(op['target'])}",
     "set_external_id": lambda op, c: f"{'Anota el id' if c.lang == 'es' else 'Records the'} {op.get('system')} {op.get('id')} {'de' if c.lang == 'es' else 'id of'} {c.tgt(op['target'])}",
     "move_event": lambda op, c: f"{'Mueve' if c.lang == 'es' else 'Moves'} {c.w['event']} {c.ref(op['event'])} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['from'])} {'a' if c.lang == 'es' else 'to'} {c.tgt(op['to'])}",
+    "unlink_event": lambda op, c: f"{'Desvincula' if c.lang == 'es' else 'Unlinks'} {c.w['event']} {c.ref(op['event'])} {'de' if c.lang == 'es' else 'from'} {c.tgt(op['from'])}",
     "reorder_refs": lambda op, c: f"{'Reordena' if c.lang == 'es' else 'Reorders'} {c.ref(op['ref'])} {'a la posición' if c.lang == 'es' else 'to position'} {op.get('position')} {'en' if c.lang == 'es' else 'in'} {op.get('list')} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['target'])}",
     "dedupe_list": lambda op, c: f"{'Quita duplicados de' if c.lang == 'es' else 'Deduplicates'} {op.get('list')} {'de' if c.lang == 'es' else 'of'} {c.tgt(op['target'])}",
     "repair_child_backlink": lambda op, c: f"{'Repara' if c.lang == 'es' else 'Repairs'} {c.w['child_ref']} {c.ref(op['child'])} {c.w['of_family']} {c.ref(op['family'])}",
