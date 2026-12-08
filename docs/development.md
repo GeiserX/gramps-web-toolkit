@@ -54,5 +54,6 @@ The site is built with [Zensical](https://zensical.org/) from `docs/` and `zensi
 - No private data. Examples and test data are invented: no real people's names from anyone's tree, no real case numbers, tree ids, hostnames, IP addresses, accounts or email addresses. Public records, such as a Gaceta page or a published parish entry, are fine with their source.
 - Never commit a secret, a certificate or a configuration file with credentials.
 - A new trap goes into [Hard-won lessons](hard-won.md): what happened, why, and the rule.
+- A block by a site means stop. A page or recipe never advises changing network route, browser profile or user agent to get past a block, never solves a captcha by program, and never loops over a site in a browser to download. It says: stop, wait hours, resume one request at a time with the cache, and tell the person who decides.
 
 Security problems go through the [security policy](https://github.com/HALCONDEORO/gramps-web-toolkit/blob/main/SECURITY.md), never a public issue. The toolkit is licensed [GPL-3.0-or-later](https://github.com/HALCONDEORO/gramps-web-toolkit/blob/main/LICENSE).

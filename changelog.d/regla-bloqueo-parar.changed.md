@@ -1,0 +1,1 @@
+docs/development.md: nueva regla de cambio: un bloqueo de un sitio significa parar, esperar horas y reanudar de una en una; ninguna página aconseja cambiar de ruta, perfil o agente. docs/ad37.md: la lista de deseos del descargador añade esperar horas tras parar.
