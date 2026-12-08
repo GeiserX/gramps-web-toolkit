@@ -1,5 +1,5 @@
 gwt_independent.py | NEED = 2 | NEED = 1 | one checked act is a hypothesis, not a corroboration
-gwt_independent.py | return not (fold(a['folio']) and fold(b['folio']) and fold(a['folio']) != fold(b['folio'])) | return True | two different folios are two acts
+gwt_independent.py | return not (fold(a['folio']) and fold(b['folio']) and not same_folio(a['folio'], b['folio'])) | return True | two different folios are two acts
 gwt_independent.py | return act_key(group[0]) is not None and any(fold(r['nivel']) == 'acta' for r in group) | return True | only a read act checks a group, a folio on an index card does not
 gwt_independent.py | if ka is None or ka != kb: | if ka != kb: | a clue with an unreadable date or empty field is never grouped
 gwt_independent.py | return (place, date, tipo) if place and date and tipo else None | return (place, date, tipo) | a clue with an empty place, date or tipo is never counted

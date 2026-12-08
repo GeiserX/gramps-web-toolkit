@@ -9,13 +9,13 @@ TSV and prints; it never touches a tree or a site.
 clues.tsv has a header and the columns hypothesis, ark, place, date, tipo, folio and nivel. `nivel` is acta (the act
 was read) or indice (only the index card was seen). Clues of one hypothesis that share place, date (read as a
 day, in ISO, "2 May 1805" or "2 mayo 1805", and 02/05/1805 as day first) and tipo are the same act, unless both
-give a folio and the folios differ. Only a clue with nivel acta checks a group: a folio on an index card tells acts
+give a folio and the folios differ (f. 12 recto, 12r and 12 are one folio, 12r and 12v are two). Only a clue with nivel acta checks a group: a folio on an index card tells acts
 apart, it proves nothing. A group with no act is printed as "independencia no comprobada" and does not count. A clue
 with an empty place, date or tipo, or a date that cannot be read, is never grouped and never counted.
 
 A hypothesis is `corroborada` with two or more independent, checked acts and `hipotesis` otherwise: duplicates
 never lift a hypothesis to a certainty. Exit 0 when it printed, 2 on bad input."""
-import argparse, csv, json, re, sys, unicodedata
+import argparse, csv, datetime, json, re, sys, unicodedata
 
 COLUMNS = ('hypothesis', 'ark', 'place', 'date', 'tipo', 'folio', 'nivel')
 NEED = 2
@@ -55,7 +55,10 @@ def iso_date(text):
         day, month, year = int(nums[0]), names[0], int(nums[1])
     else:
         return None
-    return f'{year:04d}-{month:02d}-{day:02d}' if 1 <= month <= 12 and 1 <= day <= 31 else None
+    try:
+        return datetime.date(year, month, day).isoformat()
+    except ValueError:  # 31 February, day 0, month 13: a date that never existed is not read
+        return None
 
 
 TIPOS = {'boda': 'matrimonio', 'casamiento': 'matrimonio', 'marriage': 'matrimonio', 'wedding': 'matrimonio',
@@ -77,11 +80,31 @@ def act_key(row):
     return (place, date, tipo) if place and date and tipo else None
 
 
+FOLIO = re.compile(r'(?:(?:f|fol|folio)\s*)?(\d+)\s*(r|ro|recto|v|vo|vto|vuelto|verso)?')
+
+
+def folio_ref(text):
+    """(number, side) of a folio written only as a number, with or without f./fol./folio before it and r/ro/recto or
+    v/vo/vto/vuelto/verso after it ('f. 12 recto', 'fº 12 r', '12 rº', '12v'); side is 'r', 'v' or None. None when
+    anything else is written (a book or act number before the folio included): that is never cut down to a number."""
+    m = FOLIO.fullmatch(' '.join(re.sub(r'[.,\u00ba\u00b0\u00aa]', ' ', fold(text)).split()))
+    return (int(m.group(1)), m.group(2)[0] if m.group(2) else None) if m else None
+
+
+def same_folio(a, b):
+    """The same folio: equal numbers whose sides do not differ (12 and 12r are one folio, 12r and 12v are two), or,
+    when either is not a plain folio, the same words once folded."""
+    ra, rb = folio_ref(a), folio_ref(b)
+    if ra and rb:
+        return ra[0] == rb[0] and (ra[1] == rb[1] or None in (ra[1], rb[1]))
+    return fold(a) == fold(b)
+
+
 def same_act(a, b):
     ka, kb = act_key(a), act_key(b)
     if ka is None or ka != kb:
         return False
-    return not (fold(a['folio']) and fold(b['folio']) and fold(a['folio']) != fold(b['folio']))
+    return not (fold(a['folio']) and fold(b['folio']) and not same_folio(a['folio'], b['folio']))
 
 
 def group_acts(rows):

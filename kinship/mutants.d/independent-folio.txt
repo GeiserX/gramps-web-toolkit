@@ -1,0 +1,11 @@
+# Guards of the folio spelling and the real-date check in gwt-independent.
+gwt_independent.py | (r|ro|recto|v|vo|vto|vuelto|verso)? | (r|ro|recto|v|vo|verso)? | vto and vuelto are verso
+gwt_independent.py | (?:(?:f|fol|folio)\s*)? | (?:(?:f|fol)\s*)? | folio is a written form of the prefix
+gwt_independent.py | [.,\u00ba\u00b0\u00aa] | [.,] | the ordinal marks of f\u00ba, rº and vº are read as marks
+gwt_independent.py | m.group(2)[0] if m.group(2) else None | 'r' if m.group(2) else None | verso is not read as recto
+gwt_independent.py | FOLIO.fullmatch( | FOLIO.search( | a book or act prefix is never cut off a folio
+gwt_independent.py | return ra[0] == rb[0] and (ra[1] == rb[1] or None in (ra[1], rb[1])) | return ra[0] == rb[0] and ra[1] == rb[1] | a folio with no side is the same folio as the same number with one
+gwt_independent.py | return ra[0] == rb[0] and (ra[1] == rb[1] or None in (ra[1], rb[1])) | return ra[0] == rb[0] | recto and verso are two folios
+gwt_independent.py | return fold(a) == fold(b) | return True | two folios that are not plain numbers are the same only when written the same
+gwt_independent.py | return datetime.date(year, month, day).isoformat() | return f'{year:04d}-{month:02d}-{day:02d}' | a day that never existed is not read
+gwt_independent.py | except ValueError:  # 31 February | except KeyError:  # 31 February | an impossible date is skipped, not a crash

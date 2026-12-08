@@ -1,0 +1,1 @@
+gwt-independent lee 'f. 12 recto' y '12r' como el mismo folio (12r sigue distinto de 12v y no se recorta ningun prefijo de libro) y descarta fechas que no existieron (31/02): antes dos transcripciones del mismo folio daban corroboracion falsa
