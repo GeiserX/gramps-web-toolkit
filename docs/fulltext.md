@@ -163,7 +163,7 @@ The results URL takes the given name, the surname, the surnames of the father an
 https://www.familysearch.org/en/search/record/results?q.givenName=Ana&q.surname=Lopez&q.fatherSurname=Serpa&q.motherSurname=Mella&q.anyDate.from=1840&q.anyDate.to=1860&count=20
 ```
 
-Leave the place filter out: it is fragile, so read the place in the rows instead. To follow a branch with no known parents, put the name of the grandfather in the father field and read the rows for a child with that father.
+These parameter names are the pattern in use; the place filter is fragile, so leave it out and read the place in the rows instead. To follow a branch with no known parents, put the name of the grandfather in the father field and read the rows for a child with that father.
 
 Before you trust a count, check the session:
 
@@ -171,7 +171,7 @@ Before you trust a count, check the session:
 - A page that comes back with no results heading is not a zero: wait a few seconds and read the same page again, up to three times. If it is still empty, say "page empty", never "0 results".
 - The total is in the heading `Results (N)`. Write it down with the search, so a later reader sees which searches were read.
 
-Keep one row per record: the ark, the event, the date, the place, the name, and the list of people with their role (father, mother, spouse, grandfather, witness). To cross the rows with the tree, save one row per event with the columns `persona`, `evento`, `anio` and `lugar` (and `fecha` when the record gives a full date), and run `nuevo` (above) against the latest ya-constan file:
+Keep one row per record: the ark, the event, the date, the place, the name, and the list of people with their role (father, mother, spouse, grandfather, witness). To cross the rows with the tree, save one row per event with the columns `persona`, `evento`, `anio` and `lugar` (and `fecha` when the record gives a full date), and run `nuevo` (above) against the latest ya-constan file. The `evento` column must use the same words as the ya-constan file (`Birth`, `Baptism`, `Marriage`, `Death`, as that file writes them; only accents and case are ignored): a row written `Nacimiento` never matches `Birth`, so every such row comes out `nuevo`.
 
 ```
 gwt-fulltext nuevo filas.csv ya-constan.csv > cruce.csv

@@ -1,0 +1,1 @@
+docs/fulltext.md: la receta de búsqueda a mano dice que la columna `evento` debe usar las mismas palabras que ya-constan (`Birth`, no `Nacimiento`) y que los nombres de parámetro de la URL son el patrón usado, con el filtro de lugar frágil.
