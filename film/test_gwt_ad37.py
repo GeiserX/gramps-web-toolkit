@@ -139,5 +139,96 @@ class CliTest(unittest.TestCase):
         self.assertIn('12 letters', err)
 
 
+def seg(**over):
+    row = {'cota': '3 E 99/12', 'segmento': 'vol. 2', 'ark': 'abc123xyz456', 'titulo': 'Baptemes, mariages, sepultures',
+           'anios': [1680, 1699], 'vistas': 214}
+    row.update(over)
+    return row
+
+
+class SegmentsTest(unittest.TestCase):
+    def test_a_well_formed_registry_has_no_problems(self):
+        rows = [seg(), seg(segmento='vol. 3', ark='def123xyz456', anios=[1700, 1712], serie_rango=[1680, 1750],
+                           pieza_fecha='1705-03', ficha_hija=True)]
+        self.assertEqual(A.check_segments(rows), [])
+
+    def test_empty_or_not_a_list_is_refused(self):
+        self.assertEqual(len(A.check_segments([])), 1)
+        self.assertEqual(len(A.check_segments({'cota': 'x'})), 1)
+
+    def test_missing_and_unknown_fields_are_named(self):
+        row = seg(extra=1)
+        del row['titulo']
+        got = A.check_segments([row])
+        self.assertIn('segment 1: missing titulo', got)
+        self.assertIn('segment 1: unknown field extra', got)
+
+    def test_blank_text_is_refused(self):
+        self.assertEqual(len(A.check_segments([seg(cota='  ')])), 1)
+
+    def test_ark_must_be_twelve_characters_exactly(self):
+        for bad in ('abc123xyz45', 'abc123xyz4567', 'abc123xyz45!', 7):
+            self.assertEqual(len(A.check_segments([seg(ark=bad)])), 1, bad)
+
+    def test_the_same_ark_twice_is_flagged(self):
+        got = A.check_segments([seg(), seg(segmento='vol. 3')])
+        self.assertEqual(got, ['segment 2: ark abc123xyz456 is already segment 1'])
+
+    def test_the_same_cota_and_segmento_twice_is_flagged(self):
+        got = A.check_segments([seg(), seg(ark='def123xyz456')])
+        self.assertEqual(got, ['segment 2: 3 E 99/12 / vol. 2 is already segment 1'])
+
+    def test_year_ranges(self):
+        for bad in ([1699, 1680], [1680], '1680-1699', [1680, '1699'], [999, 1000], [2000, 2101], [True, 2000]):
+            self.assertEqual(len(A.check_segments([seg(anios=bad)])), 1, bad)
+        self.assertEqual(A.check_segments([seg(anios=[1680, 1680])]), [])
+        self.assertEqual(len(A.check_segments([seg(serie_rango=[1750, 1680])])), 1)
+
+    def test_vistas_is_a_whole_number_of_at_least_one(self):
+        for bad in (0, -3, 2.5, '214', True):
+            self.assertEqual(len(A.check_segments([seg(vistas=bad)])), 1, bad)
+
+    def test_pieza_fecha_forms_and_calendar(self):
+        for ok in ('1705', '1705-03', '1705-03-31'):
+            self.assertEqual(A.check_segments([seg(pieza_fecha=ok)]), [], ok)
+        for bad in ('1705-00', '1705-13', '1705-03-00', '1705-03-32', '17050331', '05/03/1705', 1705):
+            self.assertEqual(len(A.check_segments([seg(pieza_fecha=bad)])), 1, bad)
+
+    def test_pieza_fecha_takes_ascii_digits_only(self):
+        for bad in ('\u0661\u0667\u0660\u0665', '1705-\u0660\u0663', '1705-03-\u0660\u0661'):
+            self.assertEqual(len(A.check_segments([seg(pieza_fecha=bad)])), 1, bad)
+
+    def test_pieza_fecha_must_be_a_real_calendar_day(self):
+        for bad in ('1805-02-31', '1805-04-31', '1805-02-29', '1900-02-29'):
+            self.assertEqual(len(A.check_segments([seg(pieza_fecha=bad)])), 1, bad)
+        for ok in ('1804-02-29', '2000-02-29', '1805-02-28', '1805-04-30'):
+            self.assertEqual(A.check_segments([seg(pieza_fecha=ok)]), [], ok)
+
+    def test_pieza_fecha_stays_inside_the_series_range_ends_included(self):
+        self.assertEqual(A.check_segments([seg(serie_rango=[1680, 1750], pieza_fecha='1680')]), [])
+        self.assertEqual(A.check_segments([seg(serie_rango=[1680, 1750], pieza_fecha='1750-12-31')]), [])
+        self.assertEqual(A.check_segments([seg(serie_rango=[1680, 1750], pieza_fecha='1751')]), ['segment 1: pieza_fecha is outside serie_rango'])
+        self.assertEqual(A.check_segments([seg(serie_rango=[1680, 1750], pieza_fecha='1679')]), ['segment 1: pieza_fecha is outside serie_rango'])
+
+    def test_ficha_hija_is_true_or_false(self):
+        self.assertEqual(A.check_segments([seg(ficha_hija=False)]), [])
+        for bad in ('true', 1, None):
+            self.assertEqual(len(A.check_segments([seg(ficha_hija=bad)])), 1, bad)
+
+    def test_command_exit_codes_and_output(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            good, bad = os.path.join(d, 'g.json'), os.path.join(d, 'b.json')
+            json.dump([seg()], open(good, 'w'))
+            json.dump([seg(vistas=0)], open(bad, 'w'))
+            self.assertEqual(run('segments', '--file', good)[:2], (0, 'ok\t1 segments\n'))
+            code, out, _ = run('segments', '--file', bad)
+            self.assertEqual((code, out), (1, 'segment 1: vistas must be a whole number of at least 1\n'))
+            code, _, err = run('segments', '--file', os.path.join(d, 'none.json'))
+            self.assertEqual(code, 2)
+            self.assertIn('cannot read', err)
+
+
 if __name__ == '__main__':
     unittest.main()
