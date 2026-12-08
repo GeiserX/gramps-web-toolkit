@@ -1,0 +1,1 @@
+El lector de FamilySearch ya no se queda esperando si el fichero del token es un FIFO (solo acepta ficheros normales) y avisa con un mensaje propio cuando es un enlace simbolico, en vez de usar el mismo texto para cualquier fallo de lectura.

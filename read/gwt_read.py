@@ -41,7 +41,7 @@ level, not a block; the gate is not told), 6 the account's gate is paused (nothi
 (pares: an empty page the source's control answered: this query's own problem, not a block; nothing saved, the
 gate only logs it), 64 usage (no usable token file).
 """
-import argparse, contextlib, io, json, os, re, shutil, sys, tempfile, urllib.error, urllib.parse, urllib.request
+import argparse, contextlib, errno, io, json, os, re, shutil, stat, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:                     # installed: the other tools are modules beside this one
@@ -312,15 +312,22 @@ def token_from_file(path):
         return '', 'no token file: set GWT_FS_TOKEN_FILE (or --token-file) to a file the secret store wrote, mode 600'
     path = os.path.expanduser(path)
     try:
-        # Open first, then look at the open descriptor: no gap between the check and the read, and a symlink is refused.
-        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        # Open first, then look at the open descriptor: no gap between the check and the read. A symlink is refused
+        # and a FIFO does not block the open (O_NONBLOCK), then it fails the regular-file check.
+        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
         with os.fdopen(fd, encoding='ascii') as f:
             st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode):
+                return '', f'{path} is not a regular file'
             if os.name != 'nt' and st.st_mode & 0o077:
                 return '', f'{path} can be read by other users: chmod 600 it first'
             raw = f.read()
-    except (OSError, UnicodeDecodeError):
-        return '', f'cannot read the token file {path} as ASCII text (a symlink is refused)'
+    except OSError as e:
+        if e.errno == errno.ELOOP:
+            return '', f'{path} is a symlink: point the setting at the real file'
+        return '', f'cannot read the token file {path}'
+    except UnicodeDecodeError:
+        return '', f'{path} is not ASCII text'
     tok = raw.strip()
     if not tok or len(tok) > TOKEN_MAX or not tok.isprintable() or ' ' in tok:
         return '', f'{path} must hold one token on one line (printable ASCII, no spaces, up to {TOKEN_MAX} characters)'

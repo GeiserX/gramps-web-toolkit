@@ -8,3 +8,6 @@ gwt_read.py | if not tok or len(tok) > TOKEN_MAX or not tok.isprintable() or ' '
 gwt_read.py | if not path and (account or 'default') == 'default': | if not path: | a named account never borrows the default account's token
 gwt_read.py | getattr(os, 'O_NOFOLLOW', 0) | 0 | a token file that is a symlink is refused
 gwt_read.py | urllib.request.build_opener(urllib.request.ProxyHandler({}), _SameHostRedirect).open | urllib.request.build_opener(_SameHostRedirect).open | the token is not sent through a proxy taken from the environment
+gwt_read.py | getattr(os, 'O_NONBLOCK', 0) | 0 | a FIFO as token file does not hang the open
+gwt_read.py | if not stat.S_ISREG(st.st_mode): | if False: | a FIFO or a device is not a token file
+gwt_read.py | if e.errno == errno.ELOOP: | if False: | a symlink gets its own message

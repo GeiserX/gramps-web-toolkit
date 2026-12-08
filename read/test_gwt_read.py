@@ -1,6 +1,6 @@
 """Tests for gwt-read and the shared reader shape. Invented people and ids, a fake transport, a fake gate:
 no request ever leaves this machine. Run: cd read && python3 -m unittest -v test_gwt_read"""
-import contextlib, io, json, os, re, sys, tempfile, unittest, unittest.mock, urllib.error, urllib.request
+import contextlib, io, json, os, re, sys, tempfile, threading, unittest, unittest.mock, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for sub in ('rank', 'fscache', 'gate'):
@@ -302,6 +302,28 @@ class Token(Base):
         self.assertEqual((code, net.requests), (64, []))
         self.assertIn('chmod 600', text)
         self.assertNotIn(TOKEN, text)
+
+    def test_a_fifo_does_not_hang_and_a_symlink_says_so(self):
+        fifo = os.path.join(self.dir, 'fifo')
+        os.mkfifo(fifo, 0o600)
+        flags = []
+        real_open = os.open
+
+        def spy(path, fl, *a, **k):
+            flags.append(fl)
+            return real_open(path, fl, *a, **k)
+        # A writer on the other end keeps the open from waiting for ever even if the flag were missing.
+        threading.Thread(target=lambda: os.close(real_open(fifo, os.O_WRONLY)), daemon=True).start()
+        with unittest.mock.patch.object(os, 'open', spy):
+            tok, problem = gwt_read.token_from_file(fifo)
+        self.assertEqual(tok, '')
+        self.assertIn('not a regular file', problem)
+        self.assertTrue(flags and flags[0] & os.O_NONBLOCK, 'the open must not wait for a writer')
+        real = self.write_token(TOKEN, 'real2')
+        link = os.path.join(self.dir, 'link2')
+        os.symlink(real, link)
+        self.assertIn('symlink', gwt_read.token_from_file(link)[1])
+        self.assertNotIn('symlink', gwt_read.token_from_file(self.dir)[1])
 
     def test_a_symlink_or_a_directory_is_refused(self):
         real = self.write_token(TOKEN, 'real')
