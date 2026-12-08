@@ -41,7 +41,7 @@ level, not a block; the gate is not told), 6 the account's gate is paused (nothi
 (pares: an empty page the source's control answered: this query's own problem, not a block; nothing saved, the
 gate only logs it), 64 usage (no usable token file).
 """
-import argparse, contextlib, errno, io, json, os, re, shutil, stat, sys, tempfile, urllib.error, urllib.parse, urllib.request
+import argparse, contextlib, errno, fcntl, io, json, os, re, shutil, stat, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:                     # installed: the other tools are modules beside this one
@@ -914,6 +914,35 @@ def _pares_build(src, a, urlopen, gate):
     return _default_build(src, a, urlopen, gate)
 
 
+def take_account_lock(gate_dir):
+    """One FamilySearch command at a time per account, across processes. The lock is a flock on `search.lock` in the
+    account's gate folder, held while the command runs: a second command on the same account asks nothing and
+    exits 6, and a command that dies leaves no stale lock (the system frees it). Returns the open file, or an exit
+    code after saying why on stderr."""
+    folder = os.path.expanduser(gate_dir)
+    path = os.path.join(folder, 'search.lock')
+    try:
+        os.makedirs(folder, exist_ok=True)
+        flags = os.O_RDWR
+        flags |= os.O_CREAT
+        flags |= os.O_NOFOLLOW      # a planted symlink is never followed
+        fd = os.open(path, flags, 0o600)
+    except OSError as e:
+        err(f'cannot open the account lock {path}: {e.strerror or e}; nothing was requested')
+        return EXIT_ERROR
+    lock = os.fdopen(fd, 'r+')
+    try:
+        op = fcntl.LOCK_EX
+        op |= fcntl.LOCK_NB         # never wait: a busy account is an answer, not a queue
+        fcntl.flock(lock, op)
+    except OSError:
+        lock.close()
+        err(f'another command is using this account right now (lock {path}); nothing was requested. '
+            'Wait for it to end: one request at a time per account')
+        return EXIT_PAUSED
+    return lock
+
+
 def _fs_build(_src, a, urlopen, gate):
     token, problem = token_from_file(token_path(a.account, a.token_file))
     if not token:
@@ -922,7 +951,12 @@ def _fs_build(_src, a, urlopen, gate):
     acct = gwt_reader.slug(a.account)
     gate = gate or Gate(a.gate_dir or f'~/.cache/gwt-gate-fs-{acct}', **FS_PACE)
     cache = FSCache(a.cache_dir, rules=FAMILYSEARCH_RULES)
-    return gwt_reader.Reader(cache, gate, a.lane, fs_fetcher(token, a.user_agent, urlopen), log=err)
+    lock = take_account_lock(a.gate_dir or f'~/.cache/gwt-gate-fs-{acct}')
+    if isinstance(lock, int):
+        return lock
+    R = gwt_reader.Reader(cache, gate, a.lane, fs_fetcher(token, a.user_agent, urlopen), log=err)
+    R.account_lock = lock
+    return R
 
 
 # Canaries: a search any working copy of the site answers with at least min_count rows, read without the cache.
@@ -1078,6 +1112,14 @@ def main(argv=None, urlopen=None, gate=None, srcs=None):
     R = src['build'](src, a, urlopen, gate)
     if isinstance(R, int):
         return R
+    try:
+        return _go(src, a, R)
+    finally:
+        if getattr(R, 'account_lock', None):
+            R.account_lock.close()      # the lock is the open file: closing it (or dying) frees the account
+
+
+def _go(src, a, R):
     if a.cmd == 'control':
         return _run(R, lambda a, R: run_controls(src, src['_search_parser'], a, R), a)
     cmd = src[a.cmd]

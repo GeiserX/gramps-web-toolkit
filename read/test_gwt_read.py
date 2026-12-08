@@ -1,6 +1,6 @@
 """Tests for gwt-read and the shared reader shape. Invented people and ids, a fake transport, a fake gate:
 no request ever leaves this machine. Run: cd read && python3 -m unittest -v test_gwt_read"""
-import contextlib, io, json, os, re, sys, tempfile, threading, unittest, unittest.mock, urllib.error, urllib.request
+import contextlib, io, json, os, re, signal, stat, sys, tempfile, threading, unittest, unittest.mock, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for sub in ('rank', 'fscache', 'gate'):
@@ -359,6 +359,69 @@ class Persons(Base):
         self.assertEqual(code, 0)
         self.assertTrue(lines['persons'].endswith('.persons.tsv'))
         self.assertIn('-all.persons.tsv', lines['persons'])      # the last printed line is the merged one
+
+
+class AccountLock(Base):
+    """One command at a time per account, across processes: a second one asks nothing and exits 6."""
+
+    def lock_free(self, folder=None):
+        r = gwt_read.take_account_lock(folder or self.gatedir)
+        if not isinstance(r, int):
+            r.close()
+        return not isinstance(r, int)
+
+    def test_a_second_command_on_the_account_asks_nothing_and_exits_6(self):
+        held = gwt_read.take_account_lock(self.gatedir)
+        self.addCleanup(held.close)
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        signal.alarm(5)         # a command that waits for the lock fails here instead of hanging
+        self.addCleanup(signal.alarm, 0)
+        old = signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(AssertionError('waited for the lock')))
+        self.addCleanup(signal.signal, signal.SIGALRM, old)
+        code, _, text = self.search(net, gate)
+        self.assertEqual(code, gwt_reader.EXIT_PAUSED)
+        self.assertEqual((net.requests, gate.waits, self.out_files()), ([], [], []))
+        self.assertIn('another command is using this account', text)
+
+    def test_the_lock_is_held_while_the_command_runs(self):
+        seen = []
+        gate = FakeGate()
+        inner = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+
+        def net(req, timeout=None):
+            seen.append(self.lock_free())
+            return inner(req, timeout)
+        code, _, _ = self.search(net, gate)
+        self.assertEqual((code, seen), (0, [False]))
+
+    def test_the_lock_is_free_after_a_normal_run_and_after_a_stop(self):
+        gate = FakeGate()
+        self.assertEqual(self.search(FakeNet(gate, (200, json.dumps(SEARCH).encode())), gate)[0], 0)
+        self.assertTrue(self.lock_free())
+        gate = FakeGate()
+        self.assertEqual(self.run_fs(['search', '--given', 'Eva', '--surname', 'Brin'], FakeNet(gate, (429, b'slow down')), gate)[0], gwt_reader.EXIT_WALL)
+        self.assertTrue(self.lock_free())
+
+    def test_another_account_has_its_own_lock(self):
+        held = gwt_read.take_account_lock(self.gatedir)
+        self.addCleanup(held.close)
+        self.assertTrue(self.lock_free(self.gatedir + '-other'))
+
+    def test_a_symlinked_lock_file_is_refused_before_any_request(self):
+        os.makedirs(self.gatedir)
+        os.symlink(os.path.join(self.dir, 'elsewhere'), os.path.join(self.gatedir, 'search.lock'))
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, _, text = self.search(net, gate)
+        self.assertEqual((code, net.requests), (gwt_reader.EXIT_ERROR, []))
+        self.assertIn('cannot open the account lock', text)
+        self.assertFalse(os.path.exists(os.path.join(self.dir, 'elsewhere')))
+
+    def test_the_lock_file_is_private(self):
+        r = gwt_read.take_account_lock(self.gatedir)
+        self.addCleanup(r.close)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.gatedir, 'search.lock')).st_mode), 0o600)
 
 
 class Pages(Base):

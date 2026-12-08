@@ -1,0 +1,5 @@
+gwt_read.py | flags |= os.O_NOFOLLOW | flags |= 0 | the lock file is never followed through a symlink
+gwt_read.py | fd = os.open(path, flags, 0o600) | fd = os.open(path, flags, 0o666) | the lock file is private
+gwt_read.py | R.account_lock = lock | R.account_lock = None | the lock is held while the command runs
+gwt_read.py | op = fcntl.LOCK_EX | op = fcntl.LOCK_SH | the lock is exclusive
+gwt_read.py | op |= fcntl.LOCK_NB | op |= 0 | a busy account is answered at once, never waited for
