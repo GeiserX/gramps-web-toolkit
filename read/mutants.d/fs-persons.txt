@@ -1,0 +1,8 @@
+gwt_read.py | if g['key'] == name and name and ok_years and ok_parents: | if g['key'] == name and ok_years and ok_parents: | a record without a name is never grouped
+gwt_read.py | if g['key'] == name and name and ok_years and ok_parents: | if g['key'] == name and name and ok_parents: | far years keep two people apart
+gwt_read.py | if g['key'] == name and name and ok_years and ok_parents: | if g['key'] == name and name and ok_years: | other parents keep two people apart
+gwt_read.py | ok_years = year is None or all(abs(year - y) <= year_gap for y in g['years']) or not g['years'] | ok_years = all(abs(year - y) <= year_gap for y in g['years'])  | a record without a year joins the person
+gwt_read.py | if c.get('id') and c['id'] not in home['arks']: | if c.get('id'): | the same ark twice counts once
+gwt_read.py | if pl not in home['places']: | if True: | a place is listed once
+gwt_read.py | clean = lambda v: re.sub(r'[\t\r\n]+', ' ', str(v)) | clean = lambda v: str(v) | a tab or a line break in a value cannot split a line
+gwt_read.py | home = fits[0] if len(fits) == 1 else None | home = fits[0] if fits else None | a record that fits two groups joins none

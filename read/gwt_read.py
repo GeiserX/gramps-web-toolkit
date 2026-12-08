@@ -376,12 +376,83 @@ def novelty_rows(cands, near=()):
     return rows
 
 
+def _typed_places(c):
+    ev = c.get('events') or {}
+    typed = c.get('place_orig') or ''
+    if not isinstance(typed, str):
+        typed = ' / '.join([str(t) for t in typed if t])
+    return [p for p in ((ev.get('birth') or {}).get('place'), typed, (ev.get('death') or {}).get('place')) if p]
+
+
+def person_rows(cands, year_gap=2):
+    """The records grouped by person. Two records are the same person when the names agree (accents and case
+    aside), the parents do not disagree (a parent one record does not give is no disagreement) and the years are
+    within `year_gap` (a record without a year fits any). A grouping to read, never a merge: the arks of every record
+    are kept, and two people of one name and one family stay apart only when their years or parents say so. A record
+    that fits two or more groups joins none and gets its own line, because the first match would be a guess. The
+    groups depend on the order of the records."""
+    groups = []
+    for c in cands:
+        ev = c.get('events') or {}
+        year = (ev.get('birth') or {}).get('year')
+        rel = {r.get('role'): ' '.join(gwt_reader.norm_words(r.get('name'))) for r in c.get('relatives') or []
+               if r.get('role') in ('father', 'mother') and r.get('name')}
+        name = ' '.join(gwt_reader.norm_words(c.get('name')))
+        fits = []
+        for g in groups:
+            ok_years = year is None or all(abs(year - y) <= year_gap for y in g['years']) or not g['years']
+            ok_parents = all(not rel.get(k) or not g['rel'].get(k) or rel[k] == g['rel'][k] for k in ('father', 'mother'))
+            if g['key'] == name and name and ok_years and ok_parents:
+                fits.append(g)
+        home = fits[0] if len(fits) == 1 else None
+        if home is None:
+            home = {'key': name, 'name': c.get('name') or '', 'years': [], 'rel': {}, 'places': [], 'arks': [],
+                    'roles': []}
+            groups.append(home)
+        if year is not None:
+            home['years'].append(year)
+        for k, v in rel.items():
+            home['rel'].setdefault(k, v)
+        for pl in _typed_places(c):
+            if pl not in home['places']:
+                home['places'].append(pl)
+        if c.get('id') and c['id'] not in home['arks']:
+            home['arks'].append(c['id'])
+        if c.get('role') and c['role'] not in home['roles']:
+            home['roles'].append(c['role'])
+    return [{'name': g['name'], 'years': ('%d-%d' % (min(g['years']), max(g['years'])) if min(g['years']) != max(g['years'])
+                                         else str(g['years'][0])) if g['years'] else '',
+             'father': g['rel'].get('father', ''), 'mother': g['rel'].get('mother', ''), 'records': len(g['arks']),
+             'places': ' / '.join(g['places']), 'roles': ' / '.join(g['roles']), 'arks': ','.join(g['arks'])}
+            for g in groups]
+
+
+PERSON_COLUMNS = ('name', 'years', 'father', 'mother', 'records', 'places', 'roles', 'arks')
+
+
+def write_persons(base, rows):
+    """<base>.persons.tsv: one line per person, tabs and line breaks inside a value turned into spaces."""
+    path = base + '.persons.tsv'
+    clean = lambda v: re.sub(r'[\t\r\n]+', ' ', str(v))
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('\t'.join(PERSON_COLUMNS) + '\n')
+        for r in rows:
+            f.write('\t'.join(clean(r[k]) for k in PERSON_COLUMNS) + '\n')
+    return path
+
+
 def write_novelty(base, rows):
     path = base + '.novelty.jsonl'
     with open(path, 'w', encoding='utf-8') as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=True, sort_keys=True) + '\n')
     return path
+
+
+def _persons(base, cands):
+    rows = person_rows(cands)
+    out(f'persons\t{write_persons(base, rows)}')
+    out(f'people\t{len(rows)} in {len(cands)} records')
 
 
 def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None, stats=None):
@@ -393,6 +464,7 @@ def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None, stats
     base = gwt_reader.write_search(a.out, key, env, cands)
     gwt_reader.print_paths(SOURCE, base, out)
     out(f'novelty\t{write_novelty(base, novelty_rows(cands, getattr(a, "near", ())))}')
+    _persons(base, cands)
     total = total_of(doc)
     if stats is not None:
         stats.update(total=total, cands=cands, base=base)
@@ -438,6 +510,7 @@ def _write_all(base, cands, near):
     gwt_reader.write_json(base + '-all.candidates.json', {'candidates': rows})
     out(f'candidates_all\t{base}-all.candidates.json')
     out(f'novelty_all\t{write_novelty(base + "-all", novelty_rows(rows, near))}')
+    _persons(base + '-all', rows)
 
 
 def _fs_on_403(a, R, _ark):

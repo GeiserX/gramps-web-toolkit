@@ -1,0 +1,1 @@
+`gwt-read familysearch search` escribe ahora `<clave>.persons.tsv` (y `-all.persons.tsv` con `--pages`): una linea por persona, con los registros del mismo nombre, anos y padres agrupados y todos sus ark.

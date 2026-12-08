@@ -274,6 +274,93 @@ def _page(total, *arks):
     return json.dumps({'results': total, 'entries': ents}).encode()
 
 
+def _c(ark, name, year=None, father='', mother='', place='', role='Principal', typed=None):
+    c = {'id': ark, 'name': name, 'role': role, 'events': {}, 'relatives': []}
+    if year or place:
+        c['events']['birth'] = {'year': year, 'place': place}
+    if father:
+        c['relatives'].append({'role': 'father', 'name': father})
+    if mother:
+        c['relatives'].append({'role': 'mother', 'name': mother})
+    if typed:
+        c['place_orig'] = typed
+    return c
+
+
+class Persons(Base):
+    """One line per person, with the arks of every record that looks like the same one."""
+
+    def test_records_of_one_person_are_grouped(self):
+        rows = gwt_read.person_rows([
+            _c('QZZ1-AAA', 'Ana Zorvalo', 1851, 'Luis Zorvalo', 'Rosa Quirell', 'Villazul'),
+            _c('QZZ1-AAB', 'ANA ZORVALO', 1852, 'luis zorvalo', place='Montefr\u00edo', role='Child'),
+            _c('QZZ1-AAC', 'Pedro Zorvalo', 1850, 'Luis Zorvalo')])
+        self.assertEqual([r['name'] for r in rows], ['Ana Zorvalo', 'Pedro Zorvalo'])
+        ana = rows[0]
+        self.assertEqual((ana['records'], ana['years'], ana['arks']), (2, '1851-1852', 'QZZ1-AAA,QZZ1-AAB'))
+        self.assertEqual((ana['father'], ana['mother']), ('luis zorvalo', 'rosa quirell'))
+        self.assertEqual(ana['places'], 'Villazul / Montefr\u00edo')
+        self.assertEqual(ana['roles'], 'Principal / Child')
+
+    def test_other_parents_or_far_years_keep_two_people_apart(self):
+        base = _c('QZZ1-AAA', 'Ana Zorvalo', 1851, 'Luis Zorvalo', 'Rosa Quirell')
+        self.assertEqual(len(gwt_read.person_rows([base, _c('QZZ1-AAB', 'Ana Zorvalo', 1851, 'Juan Zorvalo')])), 2)
+        self.assertEqual(len(gwt_read.person_rows([base, _c('QZZ1-AAB', 'Ana Zorvalo', 1851, '', 'Maria Brin')])), 2)
+        self.assertEqual(len(gwt_read.person_rows([base, _c('QZZ1-AAB', 'Ana Zorvalo', 1856, 'Luis Zorvalo')])), 2)
+        self.assertEqual(len(gwt_read.person_rows([base, _c('QZZ1-AAB', 'Ana Zorvalo', 1853, 'Luis Zorvalo')])), 1)
+        self.assertEqual(len(gwt_read.person_rows([base, _c('QZZ1-AAB', 'Ana Zorvalo', 1854, 'Luis Zorvalo')])), 2)
+
+    def test_a_record_without_year_or_parents_joins_the_person(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, 'Luis Zorvalo'), _c('QZZ1-AAB', 'Ana Zorvalo')])
+        self.assertEqual((len(rows), rows[0]['records']), (1, 2))
+
+    def test_a_record_that_fits_two_groups_joins_none(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1820), _c('QZZ1-AAB', 'Ana Zorvalo', 1860),
+                                     _c('QZZ1-AAC', 'Ana Zorvalo')])
+        self.assertEqual([r['arks'] for r in rows], ['QZZ1-AAA', 'QZZ1-AAB', 'QZZ1-AAC'])
+
+    def test_a_record_that_fits_one_group_of_two_joins_it(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1820), _c('QZZ1-AAB', 'Ana Zorvalo', 1860),
+                                     _c('QZZ1-AAC', 'Ana Zorvalo', 1861)])
+        self.assertEqual([r['arks'] for r in rows], ['QZZ1-AAA', 'QZZ1-AAB,QZZ1-AAC'])
+
+    def test_a_record_without_a_name_is_never_grouped(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', ''), _c('QZZ1-AAB', '')])
+        self.assertEqual([r['arks'] for r in rows], ['QZZ1-AAA', 'QZZ1-AAB'])
+
+    def test_the_same_ark_twice_counts_once_and_a_typed_place_list_is_read(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, typed=['Sur', 'Norte']),
+                                     _c('QZZ1-AAA', 'Ana Zorvalo', 1851, typed='Sur / Norte')])
+        self.assertEqual((rows[0]['records'], rows[0]['places']), (1, 'Sur / Norte'))
+
+    def test_a_search_writes_the_tsv_and_prints_two_lines(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.search(net, gate)
+        self.assertEqual(code, 0)
+        self.assertTrue(lines['persons'].endswith('.persons.tsv'))
+        self.assertEqual(lines['people'], '2 in 2 records')
+        with open(lines['persons'], encoding='utf-8') as f:
+            got = [l.rstrip('\n').split('\t') for l in f]
+        self.assertEqual(got[0], list(gwt_read.PERSON_COLUMNS))
+        self.assertEqual([len(r) for r in got], [8, 8, 8])
+        self.assertEqual(got[1][0], 'Ana Zorvalo Quirell')
+
+    def test_tabs_and_line_breaks_in_a_value_cannot_split_a_line(self):
+        path = gwt_read.write_persons(os.path.join(self.dir, 'p'), gwt_read.person_rows(
+            [_c('QZZ1-AAA', 'Ana\tZorvalo\nX', 1851, place='Vil\tla')]))
+        lines = open(path, encoding='utf-8').read().splitlines()
+        self.assertEqual((len(lines), len(lines[1].split('\t'))), (2, 8))
+
+    def test_pages_write_one_merged_persons_file(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, _page(4, 'QZZ1-AAA', 'QZZ1-AAB')), (200, _page(4, 'QZZ1-AAB', 'QZZ1-AAC')))
+        code, lines, _ = self.search(net, gate, '--count', '2', '--pages', '2')
+        self.assertEqual(code, 0)
+        self.assertTrue(lines['persons'].endswith('.persons.tsv'))
+        self.assertIn('-all.persons.tsv', lines['persons'])      # the last printed line is the merged one
+
+
 class Pages(Base):
     def run_pages(self, answers, *extra, pages='3'):
         gate = FakeGate()
