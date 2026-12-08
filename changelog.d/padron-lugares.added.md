@@ -1,0 +1,1 @@
+gwt-padron: columnas opcionales residencia, parcela y jurisdiccion en el padron (formato simple y Murcia). El hogar muestra el primer valor no vacio de sus miembros, en el texto y en --json; un fichero sin esas columnas se lee y se imprime igual. Solo lectura, no cambia ventanas ni cruces.

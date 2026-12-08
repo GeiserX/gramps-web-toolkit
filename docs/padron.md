@@ -33,3 +33,21 @@ gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Asensio] -
 ```
 
 It prints every member whose first given name matches `--nombre` (and, when `--apellido` is given, whose full name contains that surname), with a birth window holding `--nacido-esperado`, one year each side, edges included. Exit 0 with candidates, 1 when nobody fits, 2 on unusable input. The expected year usually comes from an earlier census (`anio - edad` there); a candidate is a lead to verify against an act, never a match.
+
+## Place columns (residencia, parcela, jurisdiccion)
+
+A census row may carry three optional columns, in the simple layout and in the Murcia layout:
+
+| column | meaning |
+| --- | --- |
+| `residencia` | street and number, or the house, as the census states it |
+| `parcela` | the plot or estate |
+| `jurisdiccion` | the parish, district or municipality that counted the household |
+
+Rules:
+
+- The columns are optional. A file without them reads and prints exactly as before.
+- A household shows the first non-empty value among its members. Empty cells are skipped.
+- The text report adds ` | residencia: ... | parcela: ... | jurisdiccion: ...` to the `hogar` line, only for the fields the household has.
+- `--json` adds the same keys to each household, only when present.
+- Values are copied as read (trimmed). The tool does not guess a place, does not normalise it and does not write it anywhere. The windows and the crossings with `--cards` and `--hojas` do not change.

@@ -140,4 +140,65 @@ class Murcia(unittest.TestCase):
         fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixture_1901_sintetico.tsv')
         code, out, _ = run([fixture, '--anio', '1901'])
         self.assertEqual(code, 0)
-        self.assertIn('hogar Caserío Alto 1', out)
+        self.assertIn('hogar Caser\u00edo Alto 1', out)
+
+
+PLACES = ("hogar\tnombre\trol\tedad\tresidencia\tparcela\tjurisdiccion\n"
+          "1\tTibo Arnal\tcabeza\t45\t\t\t\n"
+          "1\tRosa Miral\tesposa\t40\tCalle Inventada 4\tParcela Roja\tParroquia Falsa\n"
+          "1\tPere Arnal\thijo\t12\tOtra Calle 9\t\t\n"
+          "2\tGuillem Ferrer\tcabeza\t60\t\t\t\n")
+
+MURCIA_PLACES = ("distrito\tseccion_pedania\tparaje\tnum_familia\tnum_almas\trol\tnombre\tapellido1\tapellido2\tfecha_dia\tfecha_mes\tfecha_anio\tedad\tresidencia\tparcela\tjurisdiccion\n"
+                 "Distrito Falso\tPedania Falsa\tCaserio Bajo\t3\t2\tcabeza\tLuis\tOrtega\tPrado\t\t\t\t30\t  Calle Falsa 2  \t \tDistrito Septimo\n"
+                 "Distrito Falso\tPedania Falsa\tCaserio Bajo\t3\t2\tesposa\tAna\tRuiz\tMora\t\t\t1890\t\t\t\t\n")
+
+
+class PadronPlaces(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+
+    def _write(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(text)
+        return path
+
+    def test_household_shows_the_first_non_empty_place_values(self):
+        path = self._write('p.tsv', PLACES)
+        code, out, _ = run([path, '--anio', '1900'])
+        self.assertEqual(code, 0)
+        self.assertIn('hogar 1 | residencia: Calle Inventada 4 | parcela: Parcela Roja | jurisdiccion: Parroquia Falsa', out)
+
+    def test_household_without_places_prints_as_before(self):
+        path = self._write('p.tsv', PLACES)
+        code, out, _ = run([path, '--anio', '1900'])
+        self.assertIn('hogar 2\n', out)
+
+    def test_file_without_place_columns_reads_the_same(self):
+        path = self._write('old.tsv', PADRON)
+        code, out, _ = run([path, '--anio', '1750'])
+        self.assertEqual(code, 0)
+        self.assertIn('hogar 1\n', out)
+        self.assertNotIn('residencia', out)
+
+    def test_json_has_place_keys_only_when_present(self):
+        path = self._write('p.tsv', PLACES)
+        code, out, _ = run([path, '--anio', '1900', '--json'])
+        homes = json.loads(out)['hogares']
+        self.assertEqual(homes[0]['residencia'], 'Calle Inventada 4')
+        self.assertEqual(homes[0]['jurisdiccion'], 'Parroquia Falsa')
+        self.assertNotIn('residencia', homes[1])
+
+    def test_murcia_layout_carries_places_trimmed_and_skips_blank_ones(self):
+        path = self._write('m.tsv', MURCIA_PLACES)
+        code, out, _ = run([path, '--anio', '1900'])
+        self.assertEqual(code, 0)
+        self.assertIn('hogar Caserio Bajo 3 | residencia: Calle Falsa 2 | jurisdiccion: Distrito Septimo', out)
+        self.assertNotIn('parcela', out)  # a blank cell is not a value
+
+    def test_places_never_change_the_windows(self):
+        path = self._write('p.tsv', PLACES)
+        code, out, _ = run([path, '--anio', '1900'])
+        self.assertIn('Tibo Arnal (cabeza, 45) -> nac. 1854-1856', out)
+        self.assertIn('matrimonio de Tibo Arnal: ventana 1881-1886', out)

@@ -15,6 +15,11 @@ num_almas, rol, nombre, apellido1, apellido2, fecha_dia, fecha_mes, fecha_anio, 
 paraje + num_familia (the number restarts per hamlet), the name is nombre + both surnames, and the birth year
 comes from edad or, when empty, from fecha_anio. Lines starting with # are skipped.
 
+Optional place columns, in either layout: residencia (street and number or the house as the census states it),
+parcela (the plot or estate) and jurisdiccion (the parish, district or municipality that counted the household).
+A household shows the first non-empty value among its members; a household with none prints exactly as before.
+They are copied as read: the tool never guesses a place and never writes one into any tree.
+
 seguir follows one person into another census: it prints every member whose first given name matches
 --nombre (and first surname --apellido, when given) and whose birth year is --nacido-esperado, one each side,
 edges included: the way to confirm or discard that the Antonio aged 16 of household 14 in the 1910 census is
@@ -39,6 +44,7 @@ HEADS = ('cabeza', 'marido', 'jefe')
 SPOUSES = ('esposa', 'mujer')
 CHILDREN = ('hijo', 'hija')
 BIRTH_TYPES = ('bautismo', 'nacimiento')
+PLACE_FIELDS = ('residencia', 'parcela', 'jurisdiccion')  # optional columns; an old file without them reads the same
 
 def norm(text):
     text = unicodedata.normalize('NFKD', text or '')
@@ -68,6 +74,8 @@ def from_murcia(row):
            'contexto': (row.get('paraje') or '').strip()}
     if not (out['edad'] or '').strip() and (row.get('fecha_anio') or '').strip():
         out['nacido'] = row['fecha_anio'].strip()
+    for field in PLACE_FIELDS:
+        out[field] = row.get(field) or ''
     return out
 
 def read_tsv(path, needed):
@@ -108,6 +116,15 @@ def households(rows):
         if not out or out[-1][0] != hogar:
             out.append((hogar, []))
         out[-1][1].append(row)
+    return out
+
+def household_places(members):
+    """The first non-empty residencia, parcela and jurisdiccion of a household; empty fields are left out."""
+    out = {}
+    for field in PLACE_FIELDS:
+        value = next(((m.get(field) or '').strip() for m in members if (m.get(field) or '').strip()), '')
+        if value:
+            out[field] = value
     return out
 
 def member_report(row, anio):
@@ -160,7 +177,7 @@ def report(rows, anio, cards, hojas):
         head = next((m for m in rep if m['rol'] == 'cabeza'), rep[0] if rep else None)
         spouse = next((m for m in rep if m['rol'] == 'esposa'), None)
         children = [m for m in rep if m['rol'] == 'hijo']
-        entry = {'hogar': hogar, 'miembros': []}
+        entry = {'hogar': hogar, **household_places(members), 'miembros': []}
         for m in rep:
             found = card_candidates(cards, m['nombre'], m['nacimiento']) if cards else []
             entry['miembros'].append({**m, 'candidatos': [
@@ -179,7 +196,8 @@ def report(rows, anio, cards, hojas):
 
 def print_report(entries):
     for e in entries:
-        print(f"hogar {e['hogar']}")
+        places = ''.join(f" | {f}: {e[f]}" for f in PLACE_FIELDS if f in e)
+        print(f"hogar {e['hogar']}{places}")
         for m in e['miembros']:
             if m['nacimiento']:
                 line = f"  {m['nombre']} ({m['rol']}, {m['edad']}) -> nac. {m['nacimiento'][0]}-{m['nacimiento'][1]}"
