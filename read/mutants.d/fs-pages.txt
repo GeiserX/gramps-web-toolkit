@@ -1,0 +1,7 @@
+gwt_read.py | offset = page * a.count | offset = 0 | every page asks for its own offset
+gwt_read.py | len(stats['cands']) < a.count or | False or | a short page ends the loop
+gwt_read.py | (isinstance(total, int) and offset + a.count >= total) | False | the last page the index counts ends the loop without one more request
+gwt_read.py | if c.get('id') in seen: | if False: | a record that came on two pages is written once
+gwt_read.py | return code if not merged else EXIT_OK | return code | an empty later page does not turn a good first page into "none"
+gwt_read.py | if pages > 1 and merged: | if merged: | one page writes no merged file
+gwt_read.py | choices=range(1, 6), metavar='1-5', | choices=range(1, 99), metavar='1-5', | --pages is 1 to 5

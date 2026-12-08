@@ -10,7 +10,7 @@
   gwt-read insee search --files FILE [FILE ...] --surname S [--surname S2 ...] --out DIR
   gwt-read familysearch search [--given G] [--surname S [--surname S2]] [--by Y] [--dy Y] [--years N]
                                [--place P] [--father "G S"] [--mother "G S"] [--collection ID]
-                               [--count N] --out DIR
+                               [--count N] [--pages N] [--near WORD] --out DIR
   gwt-read familysearch record ARK --out DIR          ARK: 1:1:XXXX-XXX or its https://.../ark:/61903/ URL
   gwt-read SOURCE control                             the source's canary searches, read without the cache
   gwt-read SOURCE search ... --controls before|after|both
@@ -384,7 +384,7 @@ def write_novelty(base, rows):
     return path
 
 
-def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None):
+def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None, stats=None):
     status, rh, body, cached = R.get(url, {'accept': accept}, expect=expect, refresh=a.refresh, on_403=on_403)
     doc = json.loads(body)
     cands = to_cands(doc)
@@ -394,6 +394,8 @@ def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None):
     gwt_reader.print_paths(SOURCE, base, out)
     out(f'novelty\t{write_novelty(base, novelty_rows(cands, getattr(a, "near", ())))}')
     total = total_of(doc)
+    if stats is not None:
+        stats.update(total=total, cands=cands, base=base)
     out(f"results\t{'?' if total is None else total} total, {len(cands)} read{' (cache)' if cached else ''}")
     return EXIT_OK if cands else EXIT_EMPTY
 
@@ -402,9 +404,40 @@ def cmd_search(a, R):
     if not (a.given or a.surname):
         err('give --given, --surname or both')
         return EXIT_USAGE
-    url = search_url(a.given, a.surname, a.by, a.dy, a.years, a.place, a.father, a.mother, a.collection, a.count)
-    key = gwt_reader.search_key(url, ['fs', a.given] + list(a.surname) + [a.by])
-    return _save(a, R, url, ACCEPT_SEARCH, is_search, key, search_candidates, lambda d: d.get('results'))
+    pages = getattr(a, 'pages', 1)
+    merged, first_base, code = [], None, EXIT_EMPTY
+    for page in range(pages):
+        offset = page * a.count
+        url = search_url(a.given, a.surname, a.by, a.dy, a.years, a.place, a.father, a.mother, a.collection, a.count,
+                         offset)
+        key = gwt_reader.search_key(url, ['fs', a.given] + list(a.surname) + [a.by])
+        if pages > 1:
+            out(f'page\t{page + 1} of {pages} (offset {offset})')
+        stats = {}
+        code = _save(a, R, url, ACCEPT_SEARCH, is_search, key, search_candidates, lambda d: d.get('results'),
+                     stats=stats)
+        first_base = first_base or stats.get('base')
+        merged += stats.get('cands') or []
+        total = stats.get('total')
+        # A page that is empty, short, or the last one the index says it has ends the loop: no request is wasted.
+        if len(stats['cands']) < a.count or (isinstance(total, int) and offset + a.count >= total):
+            break
+    if pages > 1 and merged:
+        _write_all(first_base, merged, getattr(a, 'near', ()))
+    return code if not merged else EXIT_OK
+
+
+def _write_all(base, cands, near):
+    """One candidates file and one novelty file for all the pages read: a record found on two pages once."""
+    seen, rows = set(), []
+    for c in cands:
+        if c.get('id') in seen:
+            continue
+        seen.add(c.get('id'))
+        rows.append(c)
+    gwt_reader.write_json(base + '-all.candidates.json', {'candidates': rows})
+    out(f'candidates_all\t{base}-all.candidates.json')
+    out(f'novelty_all\t{write_novelty(base + "-all", novelty_rows(rows, near))}')
 
 
 def _fs_on_403(a, R, _ark):
@@ -782,6 +815,10 @@ def _fs_search_args(s):
     s.add_argument('--mother', default='', help='"Given Surname"')
     s.add_argument('--collection', default='', help='a FamilySearch collection id')
     s.add_argument('--count', type=int, default=20, choices=range(1, 101), metavar='1-100')
+    s.add_argument('--pages', type=int, default=1, choices=range(1, 6), metavar='1-5',
+                   help='pages of --count rows to read, one request at a time through the account\'s gate (default 1); '
+                   'it stops early on a short or last page, and on any block; the pages are also written merged, '
+                   'without a record that came twice')
     s.add_argument('--near', action='append', default=[], help='a word to look for in the places of each hit, marked in the '
                    'note of the .novelty.jsonl row, never a filter (the index cannot filter by parish); repeat for more')
 

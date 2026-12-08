@@ -266,6 +266,74 @@ class Stops(Base):
         self.assertEqual((len(net.requests), self.out_files(), gate.hits), (2, [], []))
 
 
+def _page(total, *arks):
+    ents = [entry(k, persona('c' + k[-3:], k, 'Ana', 'Zorvalo ' + k[-3:], 'Female',
+                             [('Christening', '1851', 'Villazul, Nortia')], True),
+                  persona('f' + k[-3:], k + 'F', 'Luis', 'Zorvalo', 'Male'),
+                  persona('m' + k[-3:], k + 'M', 'Rosa', 'Quirell', 'Female')) for k in arks]
+    return json.dumps({'results': total, 'entries': ents}).encode()
+
+
+class Pages(Base):
+    def run_pages(self, answers, *extra, pages='3'):
+        gate = FakeGate()
+        net = FakeNet(gate, *answers)
+        code, lines, text = self.search(net, gate, '--count', '2', '--pages', pages, *extra)
+        return code, lines, text, net, gate
+
+    def test_pages_are_read_one_request_at_a_time_with_the_offset(self):
+        code, lines, text, net, gate = self.run_pages([(200, _page(5, 'QZZ1-AAA', 'QZZ1-AAB')),
+                                                       (200, _page(5, 'QZZ1-AAC', 'QZZ1-AAD')),
+                                                       (200, _page(5, 'QZZ1-AAE'))])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(net.requests), 3)
+        self.assertEqual(len(gate.waits), 3)         # a slot of the gate for every page
+        offsets = [gwt_read.urllib.parse.parse_qs(gwt_read.urllib.parse.urlsplit(r.full_url).query)['offset'][0]
+                   for r in net.requests]
+        self.assertEqual(offsets, ['0', '2', '4'])
+        self.assertIn('page\t3 of 3 (offset 4)', text)
+
+    def test_the_merged_files_hold_every_record_once(self):
+        code, lines, text, net, gate = self.run_pages([(200, _page(4, 'QZZ1-AAA', 'QZZ1-AAB')),
+                                                       (200, _page(4, 'QZZ1-AAB', 'QZZ1-AAC'))])
+        self.assertEqual(len(net.requests), 2)       # offset 2 + 2 reaches the 4 the index counted: no third request
+        merged = json.load(open(lines['candidates_all']))['candidates']
+        self.assertEqual([c['id'] for c in merged], ['QZZ1-AAA', 'QZZ1-AAB', 'QZZ1-AAC'])
+        rows = [json.loads(l) for l in open(lines['novelty_all'], encoding='ascii')]
+        self.assertEqual([r['ark'] for r in rows], ['QZZ1-AAA', 'QZZ1-AAB', 'QZZ1-AAC'])
+
+    def test_a_short_page_stops_the_loop(self):
+        code, lines, text, net, gate = self.run_pages([(200, _page(9, 'QZZ1-AAA'))])
+        self.assertEqual((code, len(net.requests)), (0, 1))
+
+    def test_an_empty_second_page_keeps_the_first(self):
+        code, lines, text, net, gate = self.run_pages([(200, _page(9, 'QZZ1-AAA', 'QZZ1-AAB')),
+                                                       (200, _page(9))])
+        self.assertEqual((code, len(net.requests)), (0, 2))
+        self.assertEqual(len(json.load(open(lines['candidates_all']))['candidates']), 2)
+
+    def test_a_block_on_page_two_stops_and_keeps_page_one(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, _page(9, 'QZZ1-AAA', 'QZZ1-AAB')), (429, b'slow down'), (200, _page(9, 'QZZ1-AAC')))
+        code, lines, text = self.search(net, gate, '--count', '2', '--pages', '3')
+        self.assertEqual(code, 3)
+        self.assertEqual(len(net.requests), 2)       # no third request after a 429
+        self.assertTrue(any(n.endswith('.candidates.json') for n in self.out_files()))
+
+    def test_one_page_is_as_before(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, lines, text = self.search(net, gate)
+        self.assertNotIn('candidates_all', lines)
+        self.assertNotIn('page\t', text)
+
+    def test_pages_must_be_one_to_five(self):
+        for bad in ('0', '6', 'x'):
+            with self.subTest(bad), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    self.run_fs(['search', '--surname', 'Zorvalo', '--pages', bad], FakeNet(FakeGate()), FakeGate())
+
+
 class Novelty(Base):
     """The search also writes a JSON Lines file in the fields gwt-novelty reads."""
 
