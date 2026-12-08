@@ -104,5 +104,87 @@ class Dump(unittest.TestCase):
         os.remove(p)
 
 
+class Persons(unittest.TestCase):
+    """One answer per person of a persons.tsv (new / known / doubtful), from the same judge."""
+
+    def row(self, name, years='', father='', mother='', arks=''):
+        return {'name': name, 'years': years, 'father': father, 'mother': mother, 'records': '1', 'arks': arks}
+
+    def test_known_when_an_ark_is_cited(self):
+        r = g.judge_person(tree(), self.row('Someone Else', arks='QZZ9-AAA,ark:/61903/1:1:ABCD-1234'))
+        self.assertEqual((r['answer'], r['verdict'], r['refs']), ('known', 'present', 'C1'))
+
+    def test_known_when_name_and_parents_are_in_the_tree(self):
+        r = g.judge_person(tree(), self.row('ana roca', '1850', 'luis roca', 'rosa valle'))
+        self.assertEqual((r['answer'], r['verdict']), ('known', 'present'))
+
+    def test_new_when_nobody_has_the_name(self):
+        r = g.judge_person(tree(), self.row('Eva Zorvalo', '1851'))
+        self.assertEqual((r['answer'], r['refs']), ('new', ''))
+
+    def test_doubtful_for_a_possible_and_for_a_conflict(self):
+        self.assertEqual(g.judge_person(tree(), self.row('Luis Roca', '', 'Pedro Roca'))['answer'], 'doubtful')
+        r = g.judge_person(tree(), self.row('Ana Roca', '1850', 'Juan Pons', 'Eva Soto'))
+        self.assertEqual((r['answer'], r['verdict']), ('doubtful', 'conflict'))
+
+    def test_a_person_without_a_name_is_doubtful_never_new(self):
+        r = g.judge_person(tree(), self.row('', '1850', arks='QZZ9-AAA'))
+        self.assertEqual((r['answer'], r['verdict']), ('doubtful', 'possible'))
+        self.assertIn('no name', r['why'])
+
+    def test_a_year_range_keeps_the_better_end(self):
+        r = g.judge_person(tree(), self.row('Ana Roca', '1850-1856', 'Luis Roca', 'Rosa Valle'))
+        self.assertEqual(r['answer'], 'known')
+        r = g.judge_person(tree(), self.row('Ana Roca', '1856-1860', 'Luis Roca', 'Rosa Valle'))
+        self.assertEqual(r['verdict'], 'conflict')
+
+    def test_tsv_in_and_out(self):
+        import io, os, tempfile
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, 'x.persons.tsv')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write('name\tyears\tfather\tmother\trecords\tplaces\troles\tarks\n'
+                    'Eva Zorvalo\t1851\t\t\t1\tVillazul\tPrincipal\tQZZ9-AAA\n'
+                    'Ana Roca\t1850\tluis roca\trosa valle\t2\t\t\tQZZ9-AAB,QZZ9-AAC\n')
+        rows = [g.judge_person(tree(), r) for r in g.read_persons(p)]
+        out = io.StringIO()
+        g.write_persons(rows, out)
+        got = [l.split('\t') for l in out.getvalue().splitlines()]
+        self.assertEqual(got[0], list(g.PERSON_COLUMNS))
+        self.assertEqual([r[0] for r in got[1:]], ['Eva Zorvalo', 'Ana Roca'])
+        self.assertEqual([r[4] for r in got[1:]], ['new', 'known'])
+        self.assertEqual({len(r) for r in got}, {8})
+
+    def test_cli_persons_prints_the_tsv_and_warns_on_stderr(self):
+        import contextlib, io, json, os, tempfile
+        d = tempfile.mkdtemp()
+        dump = os.path.join(d, 'dump.json')
+        json.dump({'objects': {'people': PEOPLE, 'families': FAMS, 'citations': CITS}}, open(dump, 'w'))
+        tsv = os.path.join(d, 'x.persons.tsv')
+        open(tsv, 'w').write('name\tyears\tfather\tmother\trecords\tplaces\troles\tarks\nEva Zorvalo\t1851\t\t\t1\t\t\tQZZ9-AAA\n'
+                             'Ana Roca\t1850\tluis roca\trosa valle\t1\t\t\tQZZ9-AAB\n')
+        o, e = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(e):
+            self.assertEqual(g.main(['--dump', dump, '--persons', tsv, '--only-new']), 0)
+        lines = o.getvalue().splitlines()
+        self.assertEqual([l.split('\t')[0] for l in lines], ['name', 'Eva Zorvalo'])
+        self.assertIn('not the writer tree', e.getvalue())
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            g.main(['--dump', dump, '--persons', tsv, '--candidates', tsv])
+
+    def test_a_file_that_is_not_a_persons_tsv_is_refused(self):
+        import os, tempfile
+        p = os.path.join(tempfile.mkdtemp(), 'x.tsv')
+        open(p, 'w').write('hello\tworld\n')
+        with self.assertRaises(SystemExit):
+            g.read_persons(p)
+
+    def test_a_value_with_a_tab_cannot_split_a_line(self):
+        import io
+        out = io.StringIO()
+        g.write_persons([{'name': 'a\tb\nc', 'answer': 'new'}], out)
+        self.assertEqual({len(l.split('\t')) for l in out.getvalue().splitlines()}, {8})
+
+
 if __name__ == '__main__':
     unittest.main()

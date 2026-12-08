@@ -17,4 +17,14 @@ Names are compared after folding case, accents and the old-register swaps (`b`/`
 
 The age check compares a baptism year with the age a death act states: a 1847 baptism and "died 1899 aged 40" is a `conflict` (the age implies 1859), so the two records are not one person until something else proves it.
 
+## One answer per person: `--persons`
+
+`gwt-read familysearch search` writes a `<key>.persons.tsv` with one line per person, the records that look like one person grouped ([read](read.md)). Give it to `gwt-novelty` instead of `--candidates`:
+
+```
+novelty/gwt-novelty --dump DUMP --persons runs/<key>.persons.tsv [--only-new] > runs/<key>.answers.tsv
+```
+
+The TSV on stdout has the columns `name`, `years`, `records`, `arks`, `answer`, `verdict`, `refs` and `why`. `answer` has three values: `known` (a record id of the person is already cited in the tree, or the same name with the same parents is there), `new` (nobody in the tree has the name or a spelling variant) and `doubtful` (the name is there and nothing proves it is the same person, or something disagrees). `verdict` is the exact verdict of the table above. A person with no name is `doubtful`, never `new`: nothing can be said about it. When `years` is a range, both ends are tried and the better verdict is kept. The warning about what a dump can see goes to stderr, so the TSV stays clean. `--persons` and `--candidates` are exclusive; `--only-new` keeps only the `new` persons. Nothing is written to the tree and there is no network. Crossing with a list of what is already known outside the tree (the `ya-constan` file) is still done by the `nuevo` command of [fulltext](fulltext.md); this answer is about the tree only.
+
 The report always says that a dump holds only what the downloading account can see, and counts the private-flagged people it saw. A `new` is a statement about the dump, not about the tree's writer copy.

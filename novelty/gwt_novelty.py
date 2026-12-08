@@ -227,6 +227,58 @@ def run(tree, cands):
             'results': res}
 
 
+PERSON_COLUMNS = ('name', 'years', 'records', 'arks', 'answer', 'verdict', 'refs', 'why')
+_RANK = {'present': 0, 'possible': 1, 'conflict': 2}
+_ANSWER = {'present': 'known', 'possible': 'doubtful', 'conflict': 'doubtful', 'new': 'new'}
+
+
+def read_persons(path):
+    """The rows of a `<key>.persons.tsv` that gwt-read writes: a header, then one line per person."""
+    with open(path, encoding='utf-8') as f:
+        rows = [l.rstrip('\n').split('\t') for l in f if l.strip()]
+    if not rows or rows[0][:3] != ['name', 'years', 'father']:
+        raise SystemExit(f'{path}: not a persons.tsv (header missing); nothing judged')
+    head = rows[0]
+    return [dict(zip(head, r + [''] * (len(head) - len(r)))) for r in rows[1:]]
+
+
+def judge_person(tree, row):
+    """One answer for one person of a persons.tsv. known: one of its record ids is cited, or the same name with
+    the same parents is in the tree. new: nothing in the tree has the name. doubtful: the name is there and
+    nothing proves it is the same person, something disagrees, or the person has no name (never new: nothing can be
+    said). A year range is tried at both ends and the better verdict kept."""
+    out = {'name': row.get('name', ''), 'years': row.get('years', ''), 'records': row.get('records', ''),
+           'arks': row.get('arks', '')}
+    arks = [a for a in (row.get('arks') or '').split(',') if a]
+    for a in arks:
+        aid = _ark_id(a)
+        if aid and (aid in tree.arks):
+            kind, ref = tree.arks[aid]
+            out.update(verdict='present', why=f'record {aid} is already cited ({kind} {ref})', refs=ref)
+            break
+    else:
+        if not name_key(row.get('name', '')):
+            out.update(verdict='possible', why='the record has no name: nothing can be said, a person decides', refs='')
+        else:
+            ys = [y for y in re.findall(r'\d{4}', row.get('years', ''))] or [None]
+            best = None
+            for y in sorted({ys[0], ys[-1]}, key=str):
+                r = judge(tree, {'name': row['name'], 'father': row.get('father', ''), 'mother': row.get('mother', ''),
+                                 'year': y})
+                if best is None or _RANK.get(r['verdict'], 3) < _RANK.get(best['verdict'], 3):
+                    best = r
+            out.update(verdict=best['verdict'], why=best['why'], refs=','.join(best['refs']))
+    out['answer'] = _ANSWER[out['verdict']]
+    return out
+
+
+def write_persons(rows, stream):
+    clean = lambda v: re.sub(r'[\t\r\n]+', ' ', str(v))
+    stream.write('\t'.join(PERSON_COLUMNS) + '\n')
+    for r in rows:
+        stream.write('\t'.join(clean(r.get(k, '')) for k in PERSON_COLUMNS) + '\n')
+
+
 def load_dump(path):
     """The file `gwt-check dump` writes: {tree, objects: {people, families, events, citations, notes, ...}}."""
     d = load(path)
@@ -245,7 +297,8 @@ def main(argv=None):
     ap.add_argument('--citations')
     ap.add_argument('--events')
     ap.add_argument('--notes')
-    ap.add_argument('--candidates', required=True, help='JSON Lines, one candidate per line')
+    ap.add_argument('--candidates', help='JSON Lines, one candidate per line')
+    ap.add_argument('--persons', help='a persons.tsv written by gwt-read: one answer per person, as a TSV')
     ap.add_argument('--only-new', action='store_true', help='print only the candidates verdict new')
     a = ap.parse_args(argv)
     ld = lambda p: load(p) if p else []
@@ -255,6 +308,16 @@ def main(argv=None):
         tree = Tree(load(a.people), ld(a.families), ld(a.citations), ld(a.events), ld(a.notes))
     else:
         ap.error('give --dump or --people')
+    if bool(a.candidates) == bool(a.persons):
+        ap.error('give --candidates or --persons, not both and not neither')
+    if a.persons:
+        rows = [judge_person(tree, r) for r in read_persons(a.persons)]
+        if a.only_new:
+            rows = [r for r in rows if r['answer'] == 'new']
+        print(f'gwt-novelty: {len(tree.people)} people seen in the dump, {tree.private} private-flagged among them; '
+              'a new answer is about the dump, not the writer tree', file=sys.stderr)
+        write_persons(rows, sys.stdout)
+        return 0
     cands = [json.loads(l) for l in open(a.candidates, encoding='utf-8') if l.strip()]
     rep = run(tree, cands)
     if a.only_new:

@@ -94,3 +94,10 @@ gwt_contradict.py | got['doubtful'] = got['doubtful'] and doubtful | got['doubtf
 gwt_contradict.py | if key not in seen: | if True: | an image carrying two readings would be listed twice
 gwt_contradict.py | out.sort(key=lambda d: (d['kind'] != 'one word', d['side'], d['parent'], d['field'])) | out.sort(key=lambda d: (d['side'], d['parent'], d['field'])) | the likely misreadings would not come first
 gwt_contradict.py | if not parent: | if False: | acts with no named parent would be compared as one parent
+gwt_novelty.py | if not name_key(row.get('name', '')): | if False: | a person without a name is doubtful, never new
+gwt_novelty.py | if aid and (aid in tree.arks): | if False: | a cited record id makes the person known
+gwt_novelty.py | {ys[0], ys[-1]} | {ys[-1]} | both ends of a year range are tried
+gwt_novelty.py | _RANK.get(r['verdict'], 3) < _RANK.get(best['verdict'], 3) | _RANK.get(r['verdict'], 3) > _RANK.get(best['verdict'], 3) | the better verdict of the two ends is kept
+gwt_novelty.py | clean = lambda v: re.sub(r'[\t\r\n]+', ' ', str(v)) | clean = lambda v: str(v) | a tab or line break in a value cannot split a line
+gwt_novelty.py | or rows[0][:3] != ['name', 'years', 'father'] | or False | a file that is not a persons.tsv is refused
+gwt_novelty.py | rows = [r for r in rows if r['answer'] == 'new'] | rows = rows | --only-new keeps only the new persons
