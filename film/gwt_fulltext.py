@@ -12,6 +12,7 @@
   gwt-fulltext sls-scan-js --arkmap FILE --name NAME [--name NAME ...] [--desde N] [--hasta N] [--table FILE] [--pause 1.5]
   gwt-fulltext arkmap-check ARKMAP [--total N]
   gwt-fulltext nuevo CANDIDATES.csv YACONSTAN.csv
+  gwt-fulltext nuevo --persons PERSONS.tsv --evento Birth YACONSTAN.csv
   gwt-fulltext ingest RESULTS.json HITS.csv --group DGS [--lugar TEXT]
 
 Nothing here touches the network. `url` only writes the address to open in the browser tab the user is already
@@ -823,7 +824,74 @@ def candidate_rows(path):
     return read_table(path, CANDIDATE_COLUMNS, 'a candidates file'), 0, False
 
 
+PERSON_EVENTS = {'birth': 'Birth', 'baptism': 'Baptism', 'christening': 'Christening', 'marriage': 'Marriage',
+                 'death': 'Death'}
+_STATE_RANK = {'ya consta': 0, 'revisar': 1, 'nuevo': 2}
+
+
+def person_results(path, evento, known):
+    """One answer per person of a persons.tsv that gwt-read writes, crossed with ya-constan as the event `evento`.
+    Returns (results, skipped): results are (row, state, reason, known row, arks). A years range is tried at both
+    ends and the better state kept; a person with no year or an unreadable one is `revisar`, never `nuevo`; a person
+    with no name is skipped and counted. The places are not compared: a person holds the places of every record."""
+    with open(path, encoding='utf-8-sig') as fh:  # skipcq: PTC-W6004
+        lines = [l.rstrip('\n').split('\t') for l in fh if l.strip()]
+    if not lines or lines[0][:3] != ['name', 'years', 'father']:
+        raise ValueError(path + ': not a persons.tsv (header missing); nothing crossed')
+    head = lines[0]
+    results, skipped = [], 0
+    for line in lines[1:]:
+        row = dict(zip(head, line + [''] * (len(head) - len(line))))
+        name = (row.get('name') or '').strip()
+        if not person_words(name):
+            skipped += 1
+            continue
+        cand = {'persona': name, 'evento': evento, 'anio': '', 'fecha': '', 'lugar': '', 'evento_id': ''}
+        m = re.fullmatch(r'\s*([0-9]{4})(?:\s*-\s*([0-9]{4}))?\s*', row.get('years') or '')
+        arks = row.get('arks') or ''
+        if not m:
+            cand['anio'] = (row.get('years') or '').strip()
+            reason = 'sin anio: nada que cruzar' if not cand['anio'] else 'anio ilegible'
+            results.append((cand, 'revisar', reason, None, arks))
+            continue
+        best = None
+        for year in dict.fromkeys((m.group(1), m.group(2) or m.group(1))):
+            got = nuevo_state(dict(cand, anio=year), known)
+            if best is None or _STATE_RANK[got[0]] < _STATE_RANK[best[0][0]]:
+                best = (got, year)
+        cand['anio'] = best[1]
+        results.append((cand,) + best[0] + (arks,))
+    return results, skipped
+
+
+def cmd_nuevo_persons(args):
+    if len(args.files) != 1 or not args.evento:
+        raise ValueError('with --persons give one file, the ya-constan CSV, and --evento (Birth, Baptism, Christening, Marriage or Death)')
+    kind = PERSON_EVENTS.get(plain(args.evento).strip())
+    if not kind:
+        raise ValueError('--evento must be Birth, Baptism, Christening, Marriage or Death: ' + args.evento)
+    known = read_table(args.files[0], YA_COLUMNS, 'a ya-constan file')
+    results, nameless = person_results(args.persons, kind, known)
+    tally = {'ya consta': 0, 'revisar': 0, 'nuevo': 0}
+    writer = csv.writer(sys.stdout, lineterminator='\n')
+    writer.writerow(NUEVO_OUT + ('arks',))
+    for cand, state, reason, row, arks in results:
+        tally[state] += 1
+        writer.writerow((state, reason) + tuple(cand[c] for c in ('persona', 'evento', 'anio', 'fecha', 'lugar', 'evento_id'))
+                        + ((row.get('persona_id') or '', row.get('evento_id') or '') if row else ('', '')) + (arks,))
+    print('gwt-fulltext: ' + str(len(results)) + ' people as ' + kind + ': ' + str(tally['ya consta']) + ' ya consta, '
+          + str(tally['revisar']) + ' revisar, ' + str(tally['nuevo']) + ' nuevo', file=sys.stderr)
+    if nameless:
+        print('gwt-fulltext: ' + str(nameless) + ' people skipped: no name', file=sys.stderr)
+    return 0
+
+
 def cmd_nuevo(args):
+    if args.persons:
+        return cmd_nuevo_persons(args)
+    if len(args.files) != 2 or args.evento:
+        raise ValueError('give the candidates file and the ya-constan CSV (--evento is only for --persons)')
+    args.candidates, args.known = args.files
     known = read_table(args.known, YA_COLUMNS, 'a ya-constan file')
     cands, skipped, from_json = candidate_rows(args.candidates)
     tally = {'ya consta': 0, 'revisar': 0, 'nuevo': 0}
@@ -917,8 +985,11 @@ def main(argv=None):
     c.add_argument('--table', help='a JSON file of name: [spellings] whose entry for the name is added')
     c.set_defaults(fn=cmd_cruzar)
     n = sub.add_parser('nuevo', help='before marking an act as new: does the tree already hold it? ya consta, revisar or nuevo for each candidate')
-    n.add_argument('candidates', help='a CSV of candidate acts (persona, evento, anio; optional fecha, lugar, evento_id) or a normalized candidates JSON file')
-    n.add_argument('known', help='the ya-constan CSV (persona_id, persona, evento, anio, fecha, lugar, evento_id)')
+    n.add_argument('files', nargs='+', help='a CSV of candidate acts (persona, evento, anio; optional fecha, lugar, evento_id) or a '
+                   'normalized candidates JSON file, then the ya-constan CSV (persona_id, persona, evento, anio, fecha, lugar, '
+                   'evento_id); with --persons only the ya-constan CSV')
+    n.add_argument('--persons', help='a persons.tsv of gwt-read in place of the candidates file: one answer per person')
+    n.add_argument('--evento', help='with --persons, the event every person is crossed as: Birth, Baptism, Christening, Marriage or Death')
     n.set_defaults(fn=cmd_nuevo)
     m = sub.add_parser('arkmap-check', help='check an arkmap before a scan: gaps, repeated numbers or references, numbers out of range')
     m.add_argument('arkmap', help='the arkmap TSV (image number, reference) or a JSON object of image number to reference')

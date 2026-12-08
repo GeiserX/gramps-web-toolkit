@@ -102,6 +102,21 @@ Before you mark an act as new, see whether the tree already holds it. `nuevo` re
 
 The ya-constan file holds real people: keep it outside the repository. A `nuevo` only says the tree has no act that looks like it; read the image before you add anything.
 
+### `nuevo --persons`: one answer per person of a search
+
+```
+gwt-fulltext nuevo --persons runs/<key>.persons.tsv --evento Birth ya-constan.csv > cruce-personas.csv
+```
+
+`--persons` takes the `<key>.persons.tsv` that `gwt-read familysearch search` writes ([read](read.md)) in place of the candidates file, so a search and the ya-constan file are crossed in one step: one row per person, not one per record. Give only the ya-constan CSV after it. `--evento` is required, because a persons file does not say what kind of act the records are: `Birth`, `Baptism`, `Christening`, `Marriage` or `Death` (accents and case ignored; any other word exits 2). Every person is crossed as that one event, so run it once per kind. The states and their reasons are the ones above. The output has the same columns plus `arks`, the record ids of the person, so the answer can be traced to the records.
+
+- A years range (`1851-1852`) is tried at both ends and the better state is kept; the `anio` column says which year gave it.
+- A person with no year, or a year that is not four digits, is `revisar` (`sin anio: nada que cruzar`, `anio ilegible`), never `nuevo`: nothing can be said.
+- A person with no name is skipped; the error output counts them.
+- The places are not compared: a person holds the places of every record, so a place cannot contradict the tree here.
+- The `parents` column of the file is not used yet.
+- A file that does not start with the `name`, `years`, `father` header exits 2. Another argument mix (`--evento` without `--persons`, two files with `--persons`) also exits 2.
+
 ## `gwt-fulltext variants`
 
 `gwt-fulltext variants Dobar` lists the spellings on its own.

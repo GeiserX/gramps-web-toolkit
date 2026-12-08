@@ -894,6 +894,92 @@ def gcand(name, events, date='', **extra):
     return dict(dict(name=name, events=events, date=date, source='genae'), **extra)
 
 
+class NuevoPersonsTest(unittest.TestCase):
+    """gwt-fulltext nuevo --persons: one answer per person of a persons.tsv of gwt-read."""
+    HEAD = 'name\tyears\tfather\tmother\trecords\tplaces\troles\tarks\tparents'
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def files(self, people, *known):
+        pp = os.path.join(self.tmp.name, 'p.tsv')
+        with open(pp, 'w', encoding='utf-8') as fh:
+            fh.write(self.HEAD + '\n' + ''.join('\t'.join(p) + '\n' for p in people))
+        kp = os.path.join(self.tmp.name, 'k.csv')
+        with open(kp, 'w', encoding='utf-8') as fh:
+            fh.write(YA_HEAD + '\n' + ''.join(k + '\n' for k in known))
+        return pp, kp
+
+    def person(self, name, years, places='', arks='QZZ1-AAA'):
+        return (name, years, '', '', '1', places, 'Principal', arks, '')
+
+    def rows(self, people, *known, evento='Birth'):
+        pp, kp = self.files(people, *known)
+        code, out, err = run('nuevo', '--persons', pp, '--evento', evento, kp)
+        import csv as _csv
+        return code, list(_csv.reader(out.splitlines())), err
+
+    def test_a_person_known_in_the_same_year_is_ya_consta_with_its_arks(self):
+        code, rows, _ = self.rows([self.person('Ana Zorvalo', '1851', arks='QZZ1-AAA,QZZ1-AAB')],
+                                  ya('I1', 'Ana Zorvalo', 'Birth', '1851'))
+        self.assertEqual(code, 0)
+        self.assertEqual(rows[0][-1], 'arks')
+        self.assertEqual((rows[1][0], rows[1][8], rows[1][-1]), ('ya consta', 'I1', 'QZZ1-AAA,QZZ1-AAB'))
+
+    def test_a_years_range_is_tried_at_both_ends_and_the_better_state_kept(self):
+        code, rows, _ = self.rows([self.person('Ana Zorvalo', '1851-1852')], ya('I1', 'Ana Zorvalo', 'Birth', '1852'))
+        self.assertEqual((rows[1][0], rows[1][4]), ('ya consta', '1852'))
+        code, rows, _ = self.rows([self.person('Ana Zorvalo', '1851-1852')], ya('I1', 'Ana Zorvalo', 'Birth', '1850'))
+        self.assertEqual(rows[1][0], 'revisar')
+
+    def test_nobody_in_the_tree_is_nuevo(self):
+        code, rows, err = self.rows([self.person('Ana Zorvalo', '1851')], ya('I1', 'Rosa Quirell', 'Birth', '1851'))
+        self.assertEqual(rows[1][0], 'nuevo')
+        self.assertIn('1 people as Birth: 0 ya consta, 0 revisar, 1 nuevo', err)
+
+    def test_a_person_with_no_year_or_an_unreadable_one_is_revisar_never_nuevo(self):
+        code, rows, _ = self.rows([self.person('Ana Zorvalo', ''), self.person('Rosa Quirell', '18x5')],
+                                  ya('I1', 'Luis Brin', 'Birth', '1851'))
+        self.assertEqual([(r[0], r[1]) for r in rows[1:]], [('revisar', 'sin anio: nada que cruzar'),
+                                                           ('revisar', 'anio ilegible')])
+
+    def test_a_person_with_no_name_is_skipped_and_counted(self):
+        code, rows, err = self.rows([self.person('', '1851'), self.person('Ana Zorvalo', '1851')])
+        self.assertEqual(len(rows), 2)
+        self.assertIn('1 people skipped: no name', err)
+
+    def test_the_event_is_chosen_and_must_be_a_known_word(self):
+        pp, kp = self.files([self.person('Ana Zorvalo', '1851')])
+        self.assertEqual(run('nuevo', '--persons', pp, '--evento', 'Nacimiento', kp)[0], 2)
+        self.assertEqual(run('nuevo', '--persons', pp, kp)[0], 2)
+        self.assertEqual(run('nuevo', '--persons', pp, '--evento', 'bAPTISM', kp)[0], 0)
+        code, rows, _ = self.rows([self.person('Ana Zorvalo', '1851')], ya('I1', 'Ana Zorvalo', 'Death', '1851'), evento='Marriage')
+        self.assertEqual(rows[1][0], 'nuevo')
+
+    def test_the_arguments_must_fit_the_mode(self):
+        pp, kp = self.files([self.person('Ana Zorvalo', '1851')])
+        self.assertEqual(run('nuevo', '--persons', pp, '--evento', 'Birth', kp, kp)[0], 2)
+        self.assertEqual(run('nuevo', kp, kp, '--evento', 'Birth')[0], 2)
+
+    def test_a_file_that_is_not_a_persons_tsv_is_refused(self):
+        pp, kp = self.files([])
+        with open(pp, 'w', encoding='utf-8') as fh:
+            fh.write('persona,evento,anio\nAna,Birth,1851\n')
+        code, out, err = run('nuevo', '--persons', pp, '--evento', 'Birth', kp)
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('not a persons.tsv', err)
+
+    def test_a_baptism_against_a_birth_of_the_tree_is_revisar(self):
+        code, rows, _ = self.rows([self.person('Ana Zorvalo', '1851')], ya('I1', 'Ana Zorvalo', 'Birth', '1851'), evento='Baptism')
+        self.assertEqual((rows[1][0], rows[1][1]), ('revisar', 'mismo nombre, nacimiento y bautismo'))
+
+    def test_the_places_of_a_person_are_not_compared(self):
+        code, rows, _ = self.rows([self.person('Ana Zorvalo', '1851', places='Villazul / Montefrio')],
+                                  ya('I1', 'Ana Zorvalo', 'Birth', '1851', place='Otro Lugar'))
+        self.assertEqual(rows[1][0], 'ya consta')
+
+
 class NuevoJsonTest(unittest.TestCase):
     def rows(self, *cands):
         return F.normalized_rows({'candidates': list(cands)})

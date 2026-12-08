@@ -1,0 +1,1 @@
+`gwt-fulltext nuevo --persons PERSONS.tsv --evento Birth YACONSTAN.csv` cruza el `persons.tsv` de `gwt-read` con ya-constan y da una respuesta por persona (ya consta, revisar, nuevo) con sus arks; un rango de anios se prueba en los dos extremos y una persona sin anio es siempre revisar.
