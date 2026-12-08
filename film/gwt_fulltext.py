@@ -321,13 +321,18 @@ SLS_SCAN_JS = r"""return (async () => {
       Object.keys(o).forEach(k => walk(o[k], lines));
     }
   };
+  // Progress lives in the tab: window.gwtScan holds the rows so far and window.gwtScanEnd stays empty
+  // until the scan ends ('done', 'http' or 'errors'), so a run cut short keeps what it read.
   const out = [];
+  window.gwtScan = out;
+  window.gwtScanEnd = '';
+  const finish = why => { window.gwtScanEnd = why; return out; };
   let bad = 0;
   for (let i = 0; i < CFG.apids.length; i++) {
     const rec = { im: CFG.images[i], hits: [] };
     try {
       const r = await fetch('https://sg30p0.familysearch.org/service/records/volunteer/orchestration/sls/image/records/' + CFG.apids[i], { headers: hh });
-      if (r.status === 429 || r.status === 403 || r.status === 401) { rec.err = 'http ' + r.status + ', stopped: wait before running again'; out.push(rec); return out; }
+      if (r.status === 429 || r.status === 403 || r.status === 401) { rec.err = 'http ' + r.status + ', stopped: wait before running again'; out.push(rec); return finish('http'); }
       const t = await r.text();
       let j = null;
       try { j = JSON.parse(t); } catch (e) { rec.err = 'http ' + r.status + ': ' + t.slice(0, 80); }
@@ -350,10 +355,10 @@ SLS_SCAN_JS = r"""return (async () => {
     } catch (e) { rec.err = String(e).slice(0, 60); }
     out.push(rec);
     bad = rec.err ? bad + 1 : 0;
-    if (bad >= 3) { out.push({ stopped: '3 errors in a row: the session or the service may be failing' }); return out; }
+    if (bad >= 3) { out.push({ stopped: '3 errors in a row: the session or the service may be failing' }); return finish('errors'); }
     await sleep(CFG.pause * 1000);
   }
-  return out;
+  return finish('done');
 })();
 """
 
@@ -835,7 +840,7 @@ def cmd_nuevo(args):
     if from_json and tally['ya consta']:
         print('gwt-fulltext: note: a Genae baptism is crossed as Birth, so a ya consta may be against the Birth of the tree and not against the baptism', file=sys.stderr)
     if skipped:
-        print('gwt-fulltext: ' + str(skipped) + ' events skipped: no name or no four-digit year', file=sys.stderr)
+        print('gwt-fulltext: ' + str(skipped) + ' events skipped: no name, no events or no four-digit year', file=sys.stderr)
     return 0
 
 

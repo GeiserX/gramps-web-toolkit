@@ -3,7 +3,7 @@ gwt_fulltext.py | if args.desde <= n <= hasta: | if True: | the image range is a
 gwt_fulltext.py | raise ValueError('no arkmap row falls in the --desde/--hasta range') | pass | an empty range exits 2
 gwt_fulltext.py | if args.pause < 1: | if args.pause < 0: | the image pause has a floor
 gwt_fulltext.py | if (!hh) return { err: 'window.__hh is not set: capture the Authorization header of the tab first' }; | if (false) return { err: 'window.__hh is not set: capture the Authorization header of the tab first' }; | the scan does nothing without the tab header
-gwt_fulltext.py | if (r.status === 429 || r.status === 403 || r.status === 401) { rec.err = 'http ' + r.status + ', stopped: wait before running again'; out.push(rec); return out; } | if (false) { rec.err = 'http ' + r.status + ', stopped: wait before running again'; out.push(rec); return out; } | the scan stops on 429, 403 and 401
+gwt_fulltext.py | if (r.status === 429 || r.status === 403 || r.status === 401) { rec.err = 'http ' + r.status + ', stopped: wait before running again'; out.push(rec); return finish('http'); } | if (false) { rec.err = 'http ' + r.status + ', stopped: wait before running again'; out.push(rec); return finish('http'); } | the scan stops on 429, 403 and 401
 gwt_fulltext.py | if (rec.hits.length >= 8) break; | if (rec.hits.length >= 80) break; | at most eight hits per image
 gwt_fulltext.py | const hit = toks.filter(x => re.test(x.text || ''))[0] || {}; | const hit = {}; | the hit carries the rectangle of the matching word
 gwt_fulltext.py | if (j && !r.ok) rec.err = 'http ' + r.status; | if (false) rec.err = 'http ' + r.status; | an error status is an error, not an empty result

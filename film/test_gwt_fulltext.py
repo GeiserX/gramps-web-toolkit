@@ -959,7 +959,7 @@ class NuevoJsonTest(unittest.TestCase):
         path = cj(gcand('Juan Serpa', {'birth': {'year': 1850}}), gcand('Ana Lopez', {'birth': {}}))
         code, _, err = run('nuevo', path, known)
         self.assertEqual(code, 0)
-        self.assertIn('1 events skipped: no name or no four-digit year', err)
+        self.assertIn('1 events skipped: no name, no events or no four-digit year', err)
 
     def test_cli_a_json_list_a_broken_json_and_a_json_with_a_byte_order_mark(self):
         known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850'), head=YA_HEAD)
@@ -1456,6 +1456,73 @@ class SlsScanJsTest(unittest.TestCase):
     def test_node_keeps_at_most_eight_hits_per_image(self):
         got = node_scan(self.js(), [[200, scan_answer(*(['Dobar'] * 12))]])
         self.assertEqual(len(got['out'][0]['hits']), 8)
+
+
+SCAN_HARNESS = """
+const plan = %s; const seen = [];
+global.setTimeout = (fn, ms) => { fn(); };
+global.window = {__hh: {Authorization: 'x'}};
+global.fetch = (url) => { seen.push(url); const step = plan.shift();
+  if (step === 'hang') return new Promise(() => {});
+  const status = step === 'ok' ? 200 : step;
+  const body = JSON.stringify({stuff: {lines: [{tokens: [{text: 'Dobar'}, {text: 'Ana'}]}]}});
+  return Promise.resolve({status, ok: status === 200, text: async () => (step === 'html' ? '<html>' : body)}); };
+let result = null;
+process.on('exit', () => console.log(JSON.stringify({result, rows: window.gwtScan || null, end: window.gwtScanEnd === undefined ? null : window.gwtScanEnd, calls: seen.length})));
+(async () => { result = await (new Function(%s))(); })();
+"""
+
+
+def scan_run(script_js, plan):
+    done = subprocess.run([NODE, '-e', SCAN_HARNESS % (json.dumps(plan), json.dumps(script_js))], capture_output=True, text=True, timeout=30)
+    if done.returncode:
+        raise AssertionError(done.stderr)
+    return json.loads(done.stdout)
+
+
+@unittest.skipUnless(NODE, 'node is not installed')
+class SlsScanProgressTest(unittest.TestCase):
+    def setUp(self):
+        self.path = arkmap_file([(1, 'AP1'), (2, 'AP2'), (3, 'AP3')])
+        self.addCleanup(os.unlink, self.path)
+        code, self.script, err = run('sls-scan-js', '--arkmap', self.path, '--name', 'Dobar', '--pause', '1')
+        self.assertEqual(code, 0, err)
+
+    def test_a_finished_scan_keeps_every_row_and_says_done(self):
+        got = scan_run(self.script, ['ok', 'ok', 'ok'])
+        self.assertEqual([r['im'] for r in got['result']], [1, 2, 3])
+        self.assertEqual(got['rows'], got['result'])
+        self.assertEqual(got['end'], 'done')
+
+    def test_a_scan_cut_short_keeps_the_rows_read_and_is_not_marked_ended(self):
+        got = scan_run(self.script, ['ok', 'ok', 'hang'])
+        self.assertIsNone(got['result'])
+        self.assertEqual([r['im'] for r in got['rows']], [1, 2])
+        self.assertEqual(got['end'], '')
+        self.assertEqual(got['calls'], 3)
+
+    def test_the_first_image_cut_short_leaves_an_empty_list_not_nothing(self):
+        got = scan_run(self.script, ['hang'])
+        self.assertEqual(got['rows'], [])
+        self.assertEqual(got['end'], '')
+
+    def test_a_throttle_stop_keeps_the_rows_and_says_http(self):
+        got = scan_run(self.script, ['ok', 429, 'ok'])
+        self.assertEqual([r['im'] for r in got['rows']], [1, 2])
+        self.assertIn('429', got['rows'][1]['err'])
+        self.assertEqual(got['end'], 'http')
+        self.assertEqual(got['calls'], 2)
+
+    def test_three_errors_in_a_row_say_errors(self):
+        got = scan_run(self.script, ['html', 'html', 'html'])
+        self.assertEqual(len(got['rows']), 4)
+        self.assertIn('stopped', got['rows'][3])
+        self.assertEqual(got['end'], 'errors')
+
+    def test_the_header_check_runs_before_any_progress_is_set(self):
+        got = scan_run(self.script.replace('const hh = window.__hh;', 'const hh = null;'), ['ok'])
+        self.assertIn('err', got['result'])
+        self.assertIsNone(got['rows'])
 
 
 class SlsScanGuardsTest(unittest.TestCase):

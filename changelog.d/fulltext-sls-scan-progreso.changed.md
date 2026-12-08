@@ -1,0 +1,1 @@
+gwt-fulltext sls-scan-js: el script guarda el progreso en la pestaña (`window.gwtScan` con las filas leídas y `window.gwtScanEnd`, vacío hasta que acaba y luego `done`, `http` o `errors`), de modo que una ejecución cortada conserva lo ya leído; el aviso de omitidos de `nuevo` dice ahora también "no events".

@@ -1,0 +1,6 @@
+gwt_fulltext.py | window.gwtScan = out; | window.gwtScanx = out; | the rows read so far are kept in the tab
+gwt_fulltext.py | window.gwtScanEnd = ''; | window.gwtScanEnd = 'done'; | a scan still running is not marked as ended
+gwt_fulltext.py | return finish('done'); | return out; | a finished scan says done
+gwt_fulltext.py | return finish('http'); } | return out; } | a throttle stop says http
+gwt_fulltext.py | return finish('errors'); } | return out; } | three errors in a row say errors
+gwt_fulltext.py | ' events skipped: no name, no events or no four-digit year' | ' events skipped: no name or no four-digit year' | the skipped count names a candidate with no events
