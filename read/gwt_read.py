@@ -345,6 +345,45 @@ def err(msg):
     print('gwt-read: ' + msg, file=sys.stderr, flush=True)
 
 
+def novelty_rows(cands, near=()):
+    """One JSON Lines row per candidate, in the fields gwt-novelty reads (name, father, mother, year, ark, place,
+    death_year, note). `near` words are looked for in the places, case and accents aside, and the note says whether
+    one was found: a mark on the row, never a filter."""
+    words = [' '.join(gwt_reader.norm_words(w)) for w in near]
+    words = [w for w in words if w]
+    rows = []
+    for c in cands:
+        ev = c.get('events') or {}
+        birth, death = ev.get('birth') or {}, ev.get('death') or {}
+        rel = {}
+        for r in c.get('relatives') or []:
+            if r.get('role') in ('father', 'mother') and r.get('name') and r['role'] not in rel:
+                rel[r['role']] = r['name']
+        typed = c.get('place_orig') or ''
+        if not isinstance(typed, str):          # the index typed places come as a list: one string, in the order found
+            typed = ' / '.join(str(t) for t in typed if t)
+        place = birth.get('place') or typed or death.get('place') or ''
+        note = 'role ' + (c.get('role') or 'unknown')
+        if words:
+            hay = ' ' + ' '.join(gwt_reader.norm_words(' '.join([place, typed]))) + ' '
+            hits = [w for w in words if ' ' + w + ' ' in hay]      # whole words: 'ana' is not in 'Montana'
+            note += '; near ' + (','.join(hits) if hits else 'none')
+        note += '' if c.get('name') else '; NO NAME: a gwt-novelty verdict on this row means nothing'
+        row = {'name': c.get('name') or '', 'father': rel.get('father', ''), 'mother': rel.get('mother', ''),
+               'year': birth.get('year'), 'ark': c.get('id') or '', 'place': place,
+               'death_year': death.get('year'), 'note': note}
+        rows.append({k: v for k, v in row.items() if v not in ('', None)})
+    return rows
+
+
+def write_novelty(base, rows):
+    path = base + '.novelty.jsonl'
+    with open(path, 'w', encoding='utf-8') as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=True, sort_keys=True) + '\n')
+    return path
+
+
 def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None):
     status, rh, body, cached = R.get(url, {'accept': accept}, expect=expect, refresh=a.refresh, on_403=on_403)
     doc = json.loads(body)
@@ -353,6 +392,7 @@ def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None):
                               from_cache=cached)
     base = gwt_reader.write_search(a.out, key, env, cands)
     gwt_reader.print_paths(SOURCE, base, out)
+    out(f'novelty\t{write_novelty(base, novelty_rows(cands, getattr(a, "near", ())))}')
     total = total_of(doc)
     out(f"results\t{'?' if total is None else total} total, {len(cands)} read{' (cache)' if cached else ''}")
     return EXIT_OK if cands else EXIT_EMPTY
@@ -742,6 +782,8 @@ def _fs_search_args(s):
     s.add_argument('--mother', default='', help='"Given Surname"')
     s.add_argument('--collection', default='', help='a FamilySearch collection id')
     s.add_argument('--count', type=int, default=20, choices=range(1, 101), metavar='1-100')
+    s.add_argument('--near', action='append', default=[], help='a word to look for in the places of each hit, marked in the '
+                   'note of the .novelty.jsonl row, never a filter (the index cannot filter by parish); repeat for more')
 
 
 def _fs_record_args(r):

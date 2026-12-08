@@ -24,6 +24,7 @@ It never logs in and never asks for a password. PARES, Genae, the BOE and the IN
 |---|---|
 | `<out>/<key>.json` | the envelope: `url`, `final_url`, `captured_at`, and the answer as `text` (a page) or `json` (an API answer), plus the site's own keys (gwt-mh adds `html`, `graphql`, `plan`) |
 | `<out>/<key>.candidates.json` | `{"candidates": [...]}`, the normalized records [gwt-rank](rank.md#the-candidate-record) reads |
+| `<out>/<key>.novelty.jsonl` | FamilySearch only: one JSON line per candidate in the fields [gwt-novelty](novelty.md) reads, printed as a `novelty` line |
 | `manifest.tsv` | one row per file saved beside a record (an original image, a record page), in the columns [gwt-rawstore](rawstore.md) keeps |
 
 Each command prints the lines a lane needs for its ledger row, one per line, tab-separated:
@@ -94,7 +95,7 @@ When the session expires the tool exits 4. Sign in again in the browser and copy
 
 | Command | What it does |
 |---|---|
-| `search [--given G] [--surname S [--surname S2]] [--by Y] [--dy Y] [--years N] [--place P] [--father "G S"] [--mother "G S"] [--collection ID] [--count N] --out DIR` | one records search. `--by` and `--dy` are the birth and death years, searched as a range of `--years` either side (default 2). `--place` matches any place in the record. `--collection` is a FamilySearch collection id. `--count` is the rows asked for, 1 to 100 (default 20) |
+| `search [--given G] [--surname S [--surname S2]] [--by Y] [--dy Y] [--years N] [--place P] [--father "G S"] [--mother "G S"] [--collection ID] [--count N] [--near WORD] --out DIR` | one records search. `--by` and `--dy` are the birth and death years, searched as a range of `--years` either side (default 2). `--place` matches any place in the record. `--collection` is a FamilySearch collection id. `--count` is the rows asked for, 1 to 100 (default 20). `--near` (repeat for more) looks for a word (or a phrase, as whole words, accents and case aside: `ana` does not match `Montana`) in the places of each hit and says so in the `note` of the `.novelty.jsonl` row; it never drops a row, because the index cannot filter by parish or book |
 | `record ARK --out DIR` | one indexed record, by its ark (`1:1:XXXX-XXX`, or the `https://www.familysearch.org/ark:/61903/1:1:...` URL) |
 
 | Option (before the command) | Default | |
@@ -107,6 +108,8 @@ When the session expires the tool exits 4. Sign in again in the browser and copy
 | `--user-agent UA` | `$GWT_FS_USER_AGENT` or `gramps-web-toolkit (+repo URL)` | the User-Agent header |
 | `--refresh` | off | skip the cache; the request still waits for the gate |
 | `--control-ark ARK` | `$GWT_FS_CONTROL_ARK` or none | a record your account can read, used to tell a restricted record from a block (below) |
+
+Besides the candidates file, a search or a record writes `<key>.novelty.jsonl`, one JSON line per candidate with `name`, `father`, `mother`, `year` (birth or baptism), `ark`, `place`, `death_year` and `note` (the role, and with `--near` which words the place held). It is the shape [gwt-novelty](novelty.md) reads, so a lane can ask whether the tree already has each hit: `gwt-novelty --dump DUMP.json --candidates runs/<key>.novelty.jsonl`. Fields with no value are left out of the line, and the file is plain ASCII. A hit with no name keeps its row, and its note says `NO NAME`: gwt-novelty answers `new` to a row without a name, and that answer means nothing.
 
 The search uses the JSON endpoint the site's own search page calls (`/service/search/hr/v2/personas`), and the record uses the ark URL asking for GEDCOM X JSON. Both answers are turned into candidates by gwt-rank's own GEDCOM X reader, so `gwt-rank` ranks them like any other search. Each candidate keeps its `role` and `principal` flag, and `place_orig` lists the event place as the index typed it, when the record has one: the `EVENT_PLACE..._ORIG` fields (which often name the parish the standard place drops), `EVENT_PARISH_ORIG` and `CP_MAR_PLACE_ORIG`, and the typed place some collections keep only inside the JSON text of `EXT_DATA`, `EXT_DATA_ORIG` (`EVENT_PLACE_ALT_ORIG`) or `FS_UNSUPPORTED` (`EVENT_PLACE_SUP`). Searches stay in the cache for 7 days and records forever (`FAMILYSEARCH_RULES` in [gwt-fscache](fscache.md#freshness)).
 
