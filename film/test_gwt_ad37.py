@@ -303,5 +303,32 @@ class GapsTest(unittest.TestCase):
             self.assertEqual(run('gaps', '--file', good, '--days', '0')[0], 2)
 
 
+class ByteOrderMarkTest(unittest.TestCase):
+    """Excel and Notepad save a file with a byte order mark; both file commands read it."""
+
+    def test_gaps_reads_a_csv_with_a_bom(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'a.csv')
+            open(path, 'wb').write(b'\xef\xbb\xbfimage,date\r\n10,1674-01-01\r\n14,1674-06-01\r\n')
+            code, out, _ = run('gaps', '--file', path)
+            self.assertEqual((code, out.splitlines()[0]), (0, 'gap\t10 1674-01-01\t14 1674-06-01\t151 days\t3 images between'))
+
+    def test_segments_reads_a_json_with_a_bom(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 's.json')
+            open(path, 'wb').write(b'\xef\xbb\xbf' + json.dumps([seg()]).encode('utf-8'))
+            self.assertEqual(run('segments', '--file', path)[:2], (0, 'ok\t1 segments\n'))
+
+    def test_a_file_without_a_bom_still_reads(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'a.csv')
+            open(path, 'w').write('image,date\n10,1674-01-01\n')
+            self.assertEqual(run('gaps', '--file', path)[0], 0)
+
+
 if __name__ == '__main__':
     unittest.main()

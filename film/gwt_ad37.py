@@ -206,7 +206,7 @@ def cmd_scan(args):
 
 def cmd_segments(args):
     try:
-        with open(args.file, encoding='utf-8') as fh:
+        with open(args.file, encoding='utf-8-sig') as fh:
             rows = json.load(fh)
     except (OSError, ValueError) as exc:
         raise ValueError(f'cannot read {args.file}: {exc}')
@@ -222,7 +222,7 @@ def cmd_gaps(args):
     if args.days < 1:
         raise ValueError('--days is at least 1')
     try:
-        with open(args.file, encoding='utf-8', newline='') as fh:
+        with open(args.file, encoding='utf-8-sig', newline='') as fh:
             reader = csv.DictReader(fh)
             if not {'image', 'date'} <= set(reader.fieldnames or []):
                 raise ValueError(f'{args.file} needs a header with image and date')
