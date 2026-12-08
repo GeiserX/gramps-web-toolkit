@@ -266,7 +266,8 @@ def fs_fetcher(token, user_agent, urlopen=None):
     """The fetcher of the FamilySearch reader. It adds the token (the cache never sees it) only to
     https://www.familysearch.org; a URL anywhere else is refused before any request, a redirect to another host
     is not followed, and an answer that ended on another host is dropped."""
-    urlopen = urlopen or urllib.request.build_opener(_SameHostRedirect).open
+    # No proxy from HTTPS_PROXY and friends: the token goes straight to familysearch.org, not through another hop.
+    urlopen = urlopen or urllib.request.build_opener(urllib.request.ProxyHandler({}), _SameHostRedirect).open
 
     def fetch(method, url, headers, data):
         if not token_host_ok(url):
@@ -311,13 +312,15 @@ def token_from_file(path):
         return '', 'no token file: set GWT_FS_TOKEN_FILE (or --token-file) to a file the secret store wrote, mode 600'
     path = os.path.expanduser(path)
     try:
-        mode = os.stat(path).st_mode
-        if os.name != 'nt' and mode & 0o077:
-            return '', f'{path} can be read by other users: chmod 600 it first'
-        with open(path, encoding='ascii') as f:
+        # Open first, then look at the open descriptor: no gap between the check and the read, and a symlink is refused.
+        fd = os.open(path, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0))
+        with os.fdopen(fd, encoding='ascii') as f:
+            st = os.fstat(f.fileno())
+            if os.name != 'nt' and st.st_mode & 0o077:
+                return '', f'{path} can be read by other users: chmod 600 it first'
             raw = f.read()
     except (OSError, UnicodeDecodeError):
-        return '', f'cannot read the token file {path} as ASCII text'
+        return '', f'cannot read the token file {path} as ASCII text (a symlink is refused)'
     tok = raw.strip()
     if not tok or len(tok) > TOKEN_MAX or not tok.isprintable() or ' ' in tok:
         return '', f'{path} must hold one token on one line (printable ASCII, no spaces, up to {TOKEN_MAX} characters)'

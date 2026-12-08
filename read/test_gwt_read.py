@@ -1,6 +1,6 @@
 """Tests for gwt-read and the shared reader shape. Invented people and ids, a fake transport, a fake gate:
 no request ever leaves this machine. Run: cd read && python3 -m unittest -v test_gwt_read"""
-import contextlib, io, json, os, re, sys, tempfile, unittest, urllib.error, urllib.request
+import contextlib, io, json, os, re, sys, tempfile, unittest, unittest.mock, urllib.error, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 for sub in ('rank', 'fscache', 'gate'):
@@ -303,6 +303,18 @@ class Token(Base):
         self.assertIn('chmod 600', text)
         self.assertNotIn(TOKEN, text)
 
+    def test_a_symlink_or_a_directory_is_refused(self):
+        real = self.write_token(TOKEN, 'real')
+        link = os.path.join(self.dir, 'link')
+        os.symlink(real, link)
+        for bad in (link, self.dir):
+            with self.subTest(os.path.basename(bad)):
+                tok, problem = gwt_read.token_from_file(bad)
+                self.assertEqual(tok, '')
+                self.assertTrue(problem)
+                self.assertNotIn(TOKEN, problem)
+        self.assertEqual(gwt_read.token_from_file(real), (TOKEN, ''))
+
     def test_a_token_that_is_not_one_clean_line_is_refused(self):
         for bad in ('', '  \n', 'two words', 'line1\nline2', 'x' * (gwt_read.TOKEN_MAX + 1), 'tab\there'):
             with self.subTest(bad[:12]):
@@ -335,6 +347,24 @@ class Host(unittest.TestCase):
             calls.append(req)
             return Resp(200, b'{}', 'application/json', final or req.full_url)
         return gwt_read.fs_fetcher(TOKEN, 'ua', urlopen)
+
+    def test_the_default_opener_ignores_proxy_variables(self):
+        for var in ('HTTPS_PROXY', 'https_proxy', 'ALL_PROXY'):
+            os.environ[var] = 'http://proxy.invalid:3128'
+        self.addCleanup(lambda: [os.environ.pop(v, None) for v in ('HTTPS_PROXY', 'https_proxy', 'ALL_PROXY')])
+        seen = []
+
+        class Stop(Exception):
+            pass
+
+        def fake_build(*handlers):
+            seen.extend(handlers)
+            raise Stop
+        with unittest.mock.patch.object(gwt_read.urllib.request, 'build_opener', fake_build):
+            with self.assertRaises(Stop):
+                gwt_read.fs_fetcher(TOKEN, 'ua')
+        proxies = [h.proxies for h in seen if isinstance(h, gwt_read.urllib.request.ProxyHandler)]
+        self.assertEqual(proxies, [{}])
 
     def test_the_token_is_sent_to_the_site_and_only_there(self):
         calls = []

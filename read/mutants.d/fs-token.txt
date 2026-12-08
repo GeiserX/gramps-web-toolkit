@@ -3,6 +3,8 @@ gwt_read.py | return u.scheme == 'https' and u.netloc == FS_HOSTNAME | return u.
 gwt_read.py | if not token_host_ok(url): | if False: | a URL on another host is refused before any request, so the token never leaves for it
 gwt_read.py | if not token_host_ok(final): | if False: | an answer that ended on another host is dropped
 gwt_read.py | if not token_host_ok(urllib.parse.urljoin(req.full_url, newurl)): | if False: | a redirect to another host is not followed, so the header never goes with it
-gwt_read.py | if os.name != 'nt' and mode & 0o077: | if False: | a token file other users can read is refused
+gwt_read.py | if os.name != 'nt' and st.st_mode & 0o077: | if False: | a token file other users can read is refused
 gwt_read.py | if not tok or len(tok) > TOKEN_MAX or not tok.isprintable() or ' ' in tok: | if not tok: | a token that is not one clean line is refused, never sent as a header
 gwt_read.py | if not path and (account or 'default') == 'default': | if not path: | a named account never borrows the default account's token
+gwt_read.py | getattr(os, 'O_NOFOLLOW', 0) | 0 | a token file that is a symlink is refused
+gwt_read.py | urllib.request.build_opener(urllib.request.ProxyHandler({}), _SameHostRedirect).open | urllib.request.build_opener(_SameHostRedirect).open | the token is not sent through a proxy taken from the environment

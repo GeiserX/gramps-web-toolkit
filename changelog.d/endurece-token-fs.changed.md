@@ -1,0 +1,1 @@
+El lector de FamilySearch abre el fichero del token sin seguir enlaces simbolicos y comprueba el modo sobre el descriptor ya abierto (sin hueco entre comprobar y leer), y ya no usa `HTTPS_PROXY` ni otras variables de proxy: el token va directo a familysearch.org.
