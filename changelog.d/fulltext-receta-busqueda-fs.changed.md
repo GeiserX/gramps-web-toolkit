@@ -1,0 +1,1 @@
+docs/fulltext.md: receta para buscar a mano en el índice de registros y cruzar las filas con ya-constan (comprobar la sesión antes y después, los ceros falsos, la búsqueda por abuelo) y nota de que `done` en `sls-scan-js` no significa que todas las imágenes se leyeron (mirar los `err`).

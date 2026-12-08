@@ -151,7 +151,33 @@ gwt-fulltext sls-scan-js --arkmap arkmap.tsv --desde 120 --hasta 180 --name Doba
 
 `--arkmap` is the file `gwt-film arks-save` writes (image number and per-image reference, one pair per line, header skipped). `--desde` (default 1) and `--hasta` pick the images (both included). Without `--hasta` the scan is one batch of 100 images (`--desde` + 99); run it in batches of 60 to 100 images and wait between batches. No row in the range exits 2, and an empty `--name` exits 2. `--name` is repeatable and its spellings are added, as in `sweep-js`. The script needs the tab's own `Authorization` header in `window.__hh` (an object of header name and value that you capture from one of the tab's calls; it stays in the tab, nothing is printed or saved). It reads only, waits `--pause` seconds between images (default 1.5, below 1 is refused), stops on an HTTP 401, 403 or 429 and says so in the last row. Any other failure (another HTTP error, a page that is not JSON, an answer with no transcript lines) is never an empty result: that row carries `err`, and three errors in a row stop the scan with a `stopped` row (an expired session or a failing service would otherwise look like a film with no hits). For each image it returns `{im, nl, hits: [{line, rect, line_rect}]}`, at most 8 hits per image, `rect` being the box of the first matching word and `line_rect` the box of the whole transcribed line, so a reader can open the crop of that line. Both are copied as the service gives them, a string `x,y,w,h` (left, top, width, height, in image pixels); a match that crosses two words can give several boxes in one string, separated by a space (`794,625,73,54 867,625,7,54`). Seen on a real answer (one image of a parish register): `line_rect` was present on every line and each word carried its own `rect`. On the index pages of a book `rect` came back `null`, and so can a match that crosses columns; `null` means no box, never a box at 0,0. The scan only reads the fields `rect` and `bbox` of a word and of a line. A hit is a lead: read the act on the image.
 
-The script keeps its progress in the tab. `window.gwtScan` is the list of rows read so far (the same list the script returns) and `window.gwtScanEnd` is an empty string while the scan runs and becomes `done`, `http` (stopped on a 401, 403 or 429) or `errors` (three errors in a row) when it ends. If the call is cut short (the tool timed out, the answer was lost), read `window.gwtScan` in the same tab, without reloading it: the images already read are there and the one being read is not. An empty `window.gwtScanEnd` with rows in `window.gwtScan` means the scan did not finish; resume with `--desde` set to the next image. Both are lost when the tab is reloaded or closed, and each run starts them again.
+The script keeps its progress in the tab. `window.gwtScan` is the list of rows read so far (the same list the script returns) and `window.gwtScanEnd` is an empty string while the scan runs and becomes `done`, `http` (stopped on a 401, 403 or 429) or `errors` (three errors in a row) when it ends. If the call is cut short (the tool timed out, the answer was lost), read `window.gwtScan` in the same tab, without reloading it: the images already read are there and the one being read is not. An empty `window.gwtScanEnd` with rows in `window.gwtScan` means the scan did not finish; resume with `--desde` set to the next image. Both are lost when the tab is reloaded or closed, and each run starts them again. `done` means the loop ended, not that every image was read: an image that gave a network error or a bad answer is a row with `err` and the scan goes on, so look at the `err` of the rows in `window.gwtScan` before you count an image as read.
+
+## Searching the record index by hand and crossing it with ya-constan
+
+This is a recipe for a person who reads the results page of familysearch.org in a signed-in tab. The program does not search: nothing in this repository calls the site, and a script of this kind is run one search at a time, at the pace the site allows, never as a loop over many names.
+
+The results URL takes the given name, the surname, the surnames of the father and of the mother and a range of years:
+
+```
+https://www.familysearch.org/en/search/record/results?q.givenName=Ana&q.surname=Lopez&q.fatherSurname=Serpa&q.motherSurname=Mella&q.anyDate.from=1840&q.anyDate.to=1860&count=20
+```
+
+Leave the place filter out: it is fragile, so read the place in the rows instead. To follow a branch with no known parents, put the name of the grandfather in the father field and read the rows for a child with that father.
+
+Before you trust a count, check the session:
+
+- The page shows a notice that asks to sign in to see all results when the session has fallen. Count that notice on the page before the search and again after it. A count of zero results is a real zero only when the notice is absent both times; with the notice it is a false zero (it has happened twice).
+- A page that comes back with no results heading is not a zero: wait a few seconds and read the same page again, up to three times. If it is still empty, say "page empty", never "0 results".
+- The total is in the heading `Results (N)`. Write it down with the search, so a later reader sees which searches were read.
+
+Keep one row per record: the ark, the event, the date, the place, the name, and the list of people with their role (father, mother, spouse, grandfather, witness). To cross the rows with the tree, save one row per event with the columns `persona`, `evento`, `anio` and `lugar` (and `fecha` when the record gives a full date), and run `nuevo` (above) against the latest ya-constan file:
+
+```
+gwt-fulltext nuevo filas.csv ya-constan.csv > cruce.csv
+```
+
+Read the `estado` column as the verdict for each row: `ya consta` is "known", `nuevo` is "possible new" (the tree holds no act that looks like it), and `revisar` needs the image. A record for a person with a different spelling of the name can come out `nuevo`: try the spellings of `variants` (above) before you call an act new. The rows hold real people, so keep both files outside the repository.
 
 ## `gwt-fulltext transcript`
 
