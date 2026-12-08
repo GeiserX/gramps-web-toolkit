@@ -59,6 +59,26 @@ Before you search an image for a surname, see what the tree already has. `cruzar
 
 The couples index holds real people: keep it outside the repository. The result tells you what is in the tree; it does not say the record is right, so read the image before you add anything.
 
+## `gwt-fulltext arkmap-check`
+
+```
+gwt-fulltext arkmap-check arkmap.tsv
+gwt-fulltext arkmap-check arkmap.tsv --total 1000
+```
+
+Check the image map before a scan. `sls-scan-js` reads the arkmap and quietly skips a line it cannot read, so a gap or a bad line only shows up as images that were never scanned. `arkmap-check` reads the same file (image number and reference, one pair per line; a file saved with a byte order mark is fine). The first line is a header only when its first column is a column name (`image`, `imagen`, `im`, `n`, `num`, `number` or `numero`, any case); any other first line is a row. A JSON object of image number to reference is read too, to check a map kept in that form; the scan itself reads only the TSV, and a JSON list is refused and prints one line per problem:
+
+- an image number that is not a whole number, or below 1. The scan skips a line whose first column is not made of the digits 0 to 9 alone, so a number with a space around it or a digit such as a superscript two is reported here, not passed;
+- an image number above `--total`, the number of images of the film;
+- an image without a reference, or whose reference has spaces around it;
+- an image number that appears twice, with the line of its first appearance;
+- a reference that belongs to two different images;
+- the numbers missing from 1 up to `--total` (or up to the highest number when there is no `--total`), as ranges: `images missing: 3-4, 6`.
+
+With no problem it prints `ok` and the number of rows and exits 0. With any problem it exits 1. A missing or unreadable file, a broken JSON file and a `--total` below 1 exit 2. The lines are counted from the first line of the file, blank lines included. Without `--total` a missing tail cannot be seen: pass the number of images the film has.
+
+It does not open the network and does not check that a reference is real: that is for the scan. A reading agent that saw a scan job vanish when the viewer navigated after a click reports that the tab discards the job; start the header capture and the scan after the last click, not before.
+
 ## `gwt-fulltext nuevo`
 
 ```

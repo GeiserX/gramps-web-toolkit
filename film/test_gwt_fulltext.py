@@ -736,6 +736,156 @@ class NuevoTest(unittest.TestCase):
         self.assertEqual(run('nuevo', cands, known)[0], 2)
 
 
+def map_file(*lines, header='image\tref'):
+    fh = tempfile.NamedTemporaryFile('w', suffix='.tsv', delete=False, encoding='utf-8')
+    fh.write('\n'.join(([header] if header else []) + list(lines)) + '\n')
+    fh.close()
+    return fh.name
+
+
+def check(*lines, total=None, header='image\tref'):
+    return F.arkmap_problems(F.arkmap_entries(map_file(*lines, header=header)), total)
+
+
+class ArkmapCheckTest(unittest.TestCase):
+    def test_a_whole_map_has_no_problems(self):
+        self.assertEqual(check('1\tTH-1', '2\tTH-2', '3\tTH-3'), [])
+
+    def test_the_order_of_the_rows_does_not_matter(self):
+        self.assertEqual(check('3\tTH-3', '1\tTH-1', '2\tTH-2'), [])
+
+    def test_a_gap_is_a_range_and_a_single_number_is_not(self):
+        got = check('1\tA', '2\tB', '5\tC', '7\tD', '10\tE')
+        self.assertEqual(got, ['images missing: 3-4, 6, 8-9'])
+
+    def test_two_missing_numbers_in_a_row_are_a_range_of_two(self):
+        self.assertEqual(check('1\tA', '4\tB'), ['images missing: 2-3'])
+
+    def test_a_map_that_does_not_start_at_1_misses_the_first_images(self):
+        self.assertEqual(check('3\tA', '4\tB'), ['images missing: 1-2'])
+        self.assertEqual(check('2\tA', '3\tB'), ['images missing: 1'])
+
+    def test_total_catches_a_missing_tail(self):
+        self.assertEqual(check('1\tA', '2\tB', total=4), ['images missing: 3-4'])
+        self.assertEqual(check('1\tA', '2\tB', total=2), [])
+
+    def test_total_catches_an_image_above_it_and_it_is_not_also_a_gap(self):
+        got = check('1\tA', '2\tB', '3\tC', total=2)
+        self.assertEqual(got, ['line 4: image 3 is above the total 2'])
+
+    def test_image_zero_is_below_1(self):
+        got = check('0\tA', '1\tB')
+        self.assertEqual(got, ['line 2: image number 0 is below 1'])
+
+    def test_a_repeated_image_number_names_the_first_line(self):
+        got = check('1\tA', '2\tB', '2\tC')
+        self.assertEqual(got, ['line 4: image 2 is repeated (first at line 3)'])
+
+    def test_the_same_image_and_reference_twice_is_a_repeat_but_not_a_shared_reference(self):
+        got = check('1\tA', '1\tA')
+        self.assertEqual(got, ['line 3: image 1 is repeated (first at line 2)'])
+
+    def test_a_reference_on_two_images_is_reported(self):
+        got = check('1\tA', '2\tA')
+        self.assertEqual(got, ['line 3: the reference of image 2 is also the one of image 1'])
+
+    def test_an_image_without_a_reference_is_reported(self):
+        self.assertEqual(check('1\tA', '2\t'), ['line 3: image 2 has no reference'])
+        self.assertEqual(check('1\tA', '2'), ['line 3: image 2 has no reference'])
+
+    def test_two_images_without_a_reference_do_not_share_one(self):
+        got = check('1\t', '2\t')
+        self.assertEqual(got, ['line 2: image 1 has no reference', 'line 3: image 2 has no reference'])
+
+    def test_an_image_number_that_is_not_a_whole_number_is_reported_and_skipped(self):
+        got = check('1\tA', 'x\tB', '1.5\tC', '2\tD')
+        self.assertEqual(got, ["line 3: the image number is not a whole number: 'x'",
+                               "line 4: the image number is not a whole number: '1.5'"])
+
+    def test_a_map_with_only_bad_rows_is_not_also_empty(self):
+        self.assertEqual(check('x\tA'), ["line 2: the image number is not a whole number: 'x'"])
+
+    def test_a_number_with_spaces_or_a_superscript_digit_is_refused_as_the_scanner_would_skip_it(self):
+        got = check('1\tA', ' 2\tB', '3\tC')
+        self.assertEqual(got, ["line 3: the image number is not a whole number: ' 2'", 'images missing: 2'])
+        self.assertEqual(check('1\tA', '2 \tB')[0], "line 3: the image number is not a whole number: '2 '")
+        self.assertEqual(check('1\tA', '\u00b2\tB')[0], "line 3: the image number is not a whole number: '\u00b2'")
+
+    def test_a_first_line_that_is_not_a_column_name_is_a_row_not_a_header(self):
+        got = check('abc\tref', '1\tA', '2\tB', header=None)
+        self.assertEqual(got, ["line 1: the image number is not a whole number: 'abc'"])
+        self.assertEqual(check('2\tB', header=' 1\tA'), ["line 1: the image number is not a whole number: ' 1'", 'images missing: 1'])
+
+    def test_the_known_column_names_are_headers_in_any_case_or_spacing(self):
+        for name in ('image', 'Image', ' IMAGEN ', 'n', 'num', 'number', 'numero', 'im'):
+            self.assertEqual(check('1\tA', header=name + '\tref'), [])
+
+    def test_a_reference_with_spaces_around_it_is_reported(self):
+        self.assertEqual(check('1\t A'), ['line 2: the reference of image 1 has spaces around it'])
+        self.assertEqual(check('1\tA '), ['line 2: the reference of image 1 has spaces around it'])
+
+    def test_a_reference_of_only_spaces_is_no_reference_and_two_of_them_do_not_share_one(self):
+        got = check('1\t ', '2\t ')
+        self.assertEqual(got, ['line 2: image 1 has no reference', 'line 3: image 2 has no reference'])
+
+    def test_a_json_list_is_refused(self):
+        with self.assertRaises(ValueError):
+            F.arkmap_entries(table_file('[1, 2]'))
+
+    def test_a_negative_number_is_not_a_whole_number(self):
+        self.assertEqual(check('-1\tA', '1\tB'), ["line 2: the image number is not a whole number: '-1'"])
+
+    def test_the_header_is_skipped_and_a_map_without_one_is_read(self):
+        self.assertEqual(check('1\tA', header=None), [])
+        self.assertEqual(check('1\tA', header='numero\treferencia'), [])
+
+    def test_a_non_number_after_the_first_line_is_a_problem_not_a_header(self):
+        got = check('1\tA', 'image\tref')
+        self.assertEqual(got, ["line 3: the image number is not a whole number: 'image'"])
+
+    def test_blank_lines_are_ignored_and_line_numbers_stay_true(self):
+        got = check('1\tA', '', '1\tB')
+        self.assertEqual(got, ['line 4: image 1 is repeated (first at line 2)'])
+
+    def test_an_empty_map_is_a_problem(self):
+        self.assertEqual(check(header=None), ['the map has no rows'])
+        self.assertEqual(check(), ['the map has no rows'])
+
+    def test_a_json_object_is_read_like_a_tsv(self):
+        path = table_file('{"1": "A", "3": "B", "2": null}')
+        got = F.arkmap_problems(F.arkmap_entries(path))
+        self.assertEqual(got, ['key 2: image 2 has no reference'])
+        path = table_file('{"1": "A", "3": "B"}')
+        self.assertEqual(F.arkmap_problems(F.arkmap_entries(path)), ['images missing: 2'])
+
+    def test_a_json_that_is_not_an_object_or_broken_is_refused(self):
+        with self.assertRaises(ValueError):
+            F.arkmap_entries(table_file('{"1": '))
+
+    def test_the_real_shape_of_a_thousand_images_is_whole(self):
+        lines = ['%d\tTH-266-11542-%d-%d' % (i, 100000 + i, i % 97) for i in range(1, 1001)]
+        self.assertEqual(check(*lines, total=1000), [])
+
+    def test_cli_ok_exits_0(self):
+        code, out, _ = run('arkmap-check', map_file('1\tA', '2\tB'))
+        self.assertEqual((code, out), (0, 'ok 2 images\n'))
+
+    def test_cli_problems_exit_1_one_line_each(self):
+        code, out, _ = run('arkmap-check', map_file('1\tA', '3\tB'), '--total', '4')
+        self.assertEqual((code, out), (1, 'images missing: 2, 4\n'))
+
+    def test_cli_a_file_with_a_byte_order_mark_is_read(self):
+        fh = tempfile.NamedTemporaryFile('w', suffix='.tsv', delete=False, encoding='utf-8-sig')
+        fh.write('1\tA\n2\tB\n')
+        fh.close()
+        self.assertEqual(run('arkmap-check', fh.name)[:2], (0, 'ok 2 images\n'))
+
+    def test_cli_a_missing_file_a_broken_json_and_a_bad_total_exit_2(self):
+        self.assertEqual(run('arkmap-check', '/nonexistent/map.tsv')[0], 2)
+        self.assertEqual(run('arkmap-check', table_file('{"1": '))[0], 2)
+        self.assertEqual(run('arkmap-check', map_file('1\tA'), '--total', '0')[0], 2)
+
+
 class VariantsTest(unittest.TestCase):
     def test_the_name_as_written_comes_first(self):
         self.assertEqual(F.variants('Dobar')[0], 'dobar')

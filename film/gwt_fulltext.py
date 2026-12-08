@@ -10,6 +10,7 @@
   gwt-fulltext log HITS.csv --group DGS --from SEEN.tsv
   gwt-fulltext sweep-js --group DGS --name NAME [--table FILE] [--pages 4] [--page-pause 3] [--query-pause 20]
   gwt-fulltext sls-scan-js --arkmap FILE --name NAME [--name NAME ...] [--desde N] [--hasta N] [--table FILE] [--pause 1.5]
+  gwt-fulltext arkmap-check ARKMAP [--total N]
   gwt-fulltext nuevo CANDIDATES.csv YACONSTAN.csv
   gwt-fulltext ingest RESULTS.json HITS.csv --group DGS [--lugar TEXT]
 
@@ -387,6 +388,87 @@ def cmd_sls_scan_js(args):
     apids = [a for _, a in rows]
     print(sls_scan_js(images, apids, args.name, args.table, args.pause))
     return 0
+
+
+ARKMAP_HEADERS = ('image', 'imagen', 'im', 'n', 'num', 'number', 'numero')  # the first column name of a header line
+
+
+def arkmap_entries(path):
+    """The (place, image text, reference) rows of an arkmap TSV or of a JSON object of image number to reference.
+    The first line is skipped only when its first column is the name of a column (image, imagen, number...);
+    any other first line is a row, so a bad number there is reported."""
+    with open(path, encoding='utf-8-sig') as fh:  # skipcq: PTC-W6004
+        text = fh.read()
+    if text.lstrip()[:1] in ('{', '['):
+        data = json.loads(text)
+        if type(data) is not dict:
+            raise ValueError('a JSON map is an object of image number to reference: ' + path)
+        return [('key ' + str(k), str(k), '' if v is None else str(v)) for k, v in data.items()]
+    rows = []
+    for number, raw in enumerate(text.splitlines(), 1):
+        if not raw.strip():
+            continue
+        parts = raw.split('\t')
+        if number == 1 and parts[0].strip().lower() in ARKMAP_HEADERS:
+            continue
+        rows.append(('line ' + str(number), parts[0], parts[1] if len(parts) > 1 else ''))
+    return rows
+
+
+def arkmap_gaps(seen, top):
+    """The image numbers from 1 to top that are not in seen, as ranges: '3', '7-9'."""
+    gaps, prev = [], 0
+    for n in sorted(x for x in seen if x <= top) + [top + 1]:
+        if n > prev + 1:
+            gaps.append(str(prev + 1) if n == prev + 2 else str(prev + 1) + '-' + str(n - 1))
+        prev = n
+    return gaps
+
+
+def arkmap_problems(rows, total=None):
+    """One sentence per problem of an arkmap: an image number that is not a whole number or is below 1 or above
+    the total, an image without a reference, an image number twice, a reference on two images, and the numbers
+    missing between 1 and the total (or the highest number). An empty list means the map is whole."""
+    problems, seen, refs = [], {}, {}
+    for where, text, ref in rows:
+        if not re.fullmatch(r'[0-9]+', text):
+            problems.append(where + ': the image number is not a whole number: ' + repr(text))
+            continue
+        n = int(text)
+        if n < 1:
+            problems.append(where + ': image number ' + str(n) + ' is below 1')
+            continue
+        if total and n > total:
+            problems.append(where + ': image ' + str(n) + ' is above the total ' + str(total))
+        if not ref.strip():
+            problems.append(where + ': image ' + str(n) + ' has no reference')
+        elif ref != ref.strip():
+            problems.append(where + ': the reference of image ' + str(n) + ' has spaces around it')
+        if n in seen:
+            problems.append(where + ': image ' + str(n) + ' is repeated (first at ' + seen[n] + ')')
+        else:
+            seen[n] = where
+        if ref.strip() and refs.setdefault(ref, n) != n:
+            problems.append(where + ': the reference of image ' + str(n) + ' is also the one of image ' + str(refs[ref]))
+    if not seen and not problems:
+        problems.append('the map has no rows')
+    top = total or max(seen, default=0)
+    gaps = arkmap_gaps(seen, top) if seen else []
+    if gaps:
+        problems.append('images missing: ' + ', '.join(gaps))
+    return problems
+
+
+def cmd_arkmap_check(args):
+    if args.total is not None and args.total < 1:
+        raise ValueError('--total is at least 1')
+    rows = arkmap_entries(args.arkmap)
+    problems = arkmap_problems(rows, args.total)
+    for line in problems:
+        print(line)
+    if not problems:
+        print('ok ' + str(len(rows)) + ' images')
+    return 1 if problems else 0
 
 
 def cmd_url(args):
@@ -779,6 +861,10 @@ def main(argv=None):
     n.add_argument('candidates', help='a CSV of candidate acts (persona, evento, anio; optional fecha, lugar, evento_id)')
     n.add_argument('known', help='the ya-constan CSV (persona_id, persona, evento, anio, fecha, lugar, evento_id)')
     n.set_defaults(fn=cmd_nuevo)
+    m = sub.add_parser('arkmap-check', help='check an arkmap before a scan: gaps, repeated numbers or references, numbers out of range')
+    m.add_argument('arkmap', help='the arkmap TSV (image number, reference) or a JSON object of image number to reference')
+    m.add_argument('--total', type=int, help='the number of images of the film, to catch numbers above it and a missing tail')
+    m.set_defaults(fn=cmd_arkmap_check)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)

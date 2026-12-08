@@ -1,0 +1,22 @@
+# Guards of `gwt-fulltext arkmap-check`.
+gwt_fulltext.py | if not re.fullmatch(r'[0-9]+', text): | if not text: | an image number is a whole number
+gwt_fulltext.py | if n < 1: | if n < 0: | image 0 does not exist
+gwt_fulltext.py | if total and n > total: | if total and n >= total: | the last image is inside the total
+gwt_fulltext.py | if not ref.strip(): | if not ref: | an image needs a reference
+gwt_fulltext.py | if n in seen: | if False: | an image number twice is reported
+gwt_fulltext.py | if ref.strip() and refs.setdefault(ref, n) != n: | if ref and refs.setdefault(ref, n) != n: | two empty references are not a shared reference
+gwt_fulltext.py | if not seen and not problems: | if not seen: | a map with only bad rows is not also empty
+gwt_fulltext.py | top = total or max(seen, default=0) | top = max(seen, default=0) | the total finds a missing tail
+gwt_fulltext.py | if n == prev + 2 else | if n == prev + 3 else | a single missing number is not a range
+gwt_fulltext.py | if n > prev + 1: | if n > prev + 2: | a gap of one is a gap
+gwt_fulltext.py | + [top + 1]: | : | the tail after the last image is checked
+gwt_fulltext.py | if number == 1 and parts[0].strip().lower() in ARKMAP_HEADERS: | if parts[0].strip().lower() in ARKMAP_HEADERS: | only the first line can be a header
+gwt_fulltext.py | if not raw.strip(): | if False: | blank lines are ignored
+gwt_fulltext.py | if args.total is not None and args.total < 1: | if False: | a total below 1 is refused
+gwt_fulltext.py | return 1 if problems else 0 | return 0 | a problem exits 1
+gwt_fulltext.py | if text.lstrip()[:1] in ('{', '['): | if text.lstrip()[:1] in ('{',): | a JSON list is refused, not read as a TSV
+gwt_fulltext.py | '' if v is None else str(v) | str(v) | a null reference is no reference
+gwt_fulltext.py | elif ref != ref.strip(): | elif False: | a reference with spaces around it is reported
+gwt_fulltext.py | if type(data) is not dict: | if False: | a JSON list is refused
+gwt_fulltext.py | if text.lstrip()[:1] in ('{', '['): | if False: | a JSON map is read
+gwt_fulltext.py | ARKMAP_HEADERS = ('image', 'imagen', 'im', 'n', 'num', 'number', 'numero') | ARKMAP_HEADERS = ('image',) | the usual column names are headers
