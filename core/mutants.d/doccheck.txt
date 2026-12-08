@@ -1,0 +1,7 @@
+gwt_core/doccheck.py | (?<![\w/.#-]) | (?<![\w/.-]) | a link anchor is read as a command
+gwt_core/doccheck.py | (?![\w-])(?!/\d) | (?![\w-]) | a format tag such as gwt-x/1 is read as a command
+gwt_core/doccheck.py | if match.group(1) not in known: | if match.group(1) in known: | known and unknown are swapped
+gwt_core/doccheck.py | enumerate(fh, 1) | enumerate(fh, 0) | the line number is off by one
+gwt_core/doccheck.py | names.add(os.path.basename(path)) | pass | wrapper files are not counted
+gwt_core/doccheck.py | (?<![\w/.#-]) | (?<![/.#-]) | a name inside a longer word is read as a command
+gwt_core/doccheck.py | (?<![\w/.#-]) | (?<![\w.#-]) | a path such as novelty/gwt-x is read as a command
