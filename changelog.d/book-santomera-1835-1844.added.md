@@ -1,0 +1,1 @@
+Nueva ficha de libro en docs/ (Santomera, bautismos 1835-1844): ruta en FamilySearch, tabla de calibración imagen a fecha, mecánica del visor y límite conocido, para no redescubrir la ruta ni confundir las dos rutas al mismo libro.
