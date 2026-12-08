@@ -133,6 +133,17 @@ class Controls(Base):
 
 
 class Legacy(Base):
+    def test_familysearch_control_counts_rows_of_its_public_canary(self):
+        entries = [{'id': 'QZZ8-%03d' % i, 'content': {'gedcomx': {'persons': [
+            persona('p%d' % i, 'QZZ8-%03d' % i, 'John', 'Smith', 'Male', principal=True)]}}} for i in range(12)]
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps({'results': 12, 'entries': entries}).encode()))
+        o = io.StringIO()
+        with contextlib.redirect_stdout(o), contextlib.redirect_stderr(io.StringIO()):
+            code = gwt_read.main(['familysearch', '--cache-dir', self.cache, '--lane', 't', 'control'], urlopen=net, gate=gate)
+        self.assertEqual(code, 0, o.getvalue())
+        self.assertIn('q.surname=Smith', net.requests[0].full_url)
+        self.assertIn('12 read, want at least 10\tok', o.getvalue())
 
     def test_after_canaries_skip_a_search_that_did_not_run(self):
         gate = FakeGate()

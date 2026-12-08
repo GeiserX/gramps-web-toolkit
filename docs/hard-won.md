@@ -38,7 +38,7 @@ Format: what happened, why, and the rule.
 
 **What happened.** FamilySearch's login (behind Incapsula) answered 403 and then "session expired" to headless Chromium, and to any browser launched with `--enable-automation` or a user-agent override. Cloudflare's managed challenge never cleared in Playwright's bundled Chromium. The same kind of block hits Geneanet, Gallica, Geni, MyHeritage and the Spanish national library.
 
-**Rule.** There is no shortcut. A login that refuses an automated browser is a refusal, not a puzzle: sign in by hand in an ordinary browser, as the person who owns the account. Do not automate the login, do not change browser flags or the user agent to get past it, do not solve a challenge by program, and do not reuse the session or its cookie as a Bearer token in a script. If a site blocks, stop, wait hours, and tell the person who decides.
+**Rule.** There is no shortcut. A login that refuses an automated browser is a refusal, not a puzzle: sign in by hand in an ordinary browser, as the person who owns the account. Do not automate the login, do not change browser flags or the user agent to get past it, do not solve a challenge by program. The session of a person who signed in by hand is used only by `gwt-read familysearch` ([read](read.md#familysearch)): from a mode 600 file the secret store wrote, sent only to familysearch.org, one request at a time per account, and stopping on any block. If a site blocks, stop, wait hours, and tell the person who decides.
 
 ### 6. The shared browser profile is not yours
 
@@ -463,7 +463,7 @@ missing=$(git ls-tree -r origin/main -- <paths> | awk '{print $3}' |
 
 **Why.** A 403 alone does not say whether the account or the record is refused. A page alone does not say whether the site looked and found nothing, or never looked.
 
-**Rule.** Before a 403 reaches the gate, read what the refusal says, and read a record the account is known to see: if that one answers, the 403 is about the first record, and it is logged as `restricted` (a gate denial, no pause), not as a block. If the control read fails for any reason, the 403 stays a block (the rule stands for any reader; `gwt-read` no longer has a FamilySearch source, see [FamilySearch](read.md#familysearch)). Every reader names the marks of a page with rows and the site's own words for "nothing found"; any other page is a STOP. Run each source's canary searches before and after a batch, and treat the batch as void when one comes back short ([canary controls](read.md#canary-controls)).
+**Rule.** Before a 403 reaches the gate, read what the refusal says, and read a record the account is known to see: if that one answers, the 403 is about the first record, and it is logged as `restricted` (a gate denial, no pause), not as a block. If the control read fails for any reason, the 403 stays a block ([gwt-read](read.md#a-403-for-one-record-restricted-or-blocked) does this for indexed records; it reads no images). Every reader names the marks of a page with rows and the site's own words for "nothing found"; any other page is a STOP. Run each source's canary searches before and after a batch, and treat the batch as void when one comes back short ([canary controls](read.md#canary-controls)).
 
 ### 59. Separate research passes posted the same person more than once
 

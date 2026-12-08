@@ -1,4 +1,4 @@
-"""Tests for the gwt-read source registry, the page classifier and the typed place of a saved record.
+"""Tests for the gwt-read source registry, the page classifier and FamilySearch's restricted-vs-blocked 403.
 Invented pages and ids, a fake transport, a fake gate: no request leaves this machine. The template source
 (_template.py) is tested here the way a new source tests itself: copy the Template class into test_gwt_<id>.py.
 Run: cd read && python3 -m pytest -q test_registry.py"""
@@ -27,8 +27,8 @@ def with_template():
 class Registry(unittest.TestCase):
     def test_every_source_has_the_shape_gwt_read_builds_from(self):
         srcs = gwt_read.sources()
-        self.assertEqual(list(srcs)[:4], ['pares', 'genae', 'boe', 'insee'])
-        self.assertEqual(list(srcs)[4:], [__import__(m).SPEC['id'] for m in gwt_reader.SOURCE_MODULES
+        self.assertEqual(list(srcs)[:5], ['pares', 'genae', 'boe', 'insee', 'familysearch'])
+        self.assertEqual(list(srcs)[5:], [__import__(m).SPEC['id'] for m in gwt_reader.SOURCE_MODULES
                                           if hasattr(__import__(m), 'SPEC')])
         for src in srcs.values():
             self.assertEqual(gwt_reader.spec_problems(src), [], src['id'])
@@ -41,7 +41,7 @@ class Registry(unittest.TestCase):
         srcs = gwt_read.sources()
         self.assertIs(srcs['pares']['cache_rules'], gwt_read.PARES_RULES)
         self.assertIs(srcs['boe']['cache_rules'], gwt_read.BOE_RULES)
-        self.assertNotIn('familysearch', srcs)
+        self.assertIs(srcs['familysearch']['cache_rules'], gwt_read.FAMILYSEARCH_RULES)
 
     def test_a_module_with_a_spec_becomes_a_subcommand(self):
         srcs = with_template()
@@ -150,13 +150,25 @@ def fs_entry(ark, given, surname, orig=None, principal=True):
     return {'id': ark, 'content': {'gedcomx': g}}
 
 
-class SavedRecords(unittest.TestCase):
-    """Records saved by hand are still read offline: the candidate rows keep the place as typed."""
+class DenyGate(FakeGate):
+    """FakeGate that records a permission refusal instead of failing on it."""
 
+    def __init__(self, paused=False):
+        super().__init__(paused)
+        self.denials = []
+
+    def denied(self, lane, what):
+        self.denials.append(what)
+
+
+class FamilySearch(Base):
     def test_candidates_keep_place_orig_role_and_principal(self):
         doc = {'results': 2, 'entries': [fs_entry('QZZ7-AAA', 'Ana', 'Zorvalo', 'San Bartolo, Villazul'),
                                          fs_entry('QZZ7-BBB', 'Ana', 'Zorvalo')]}
-        c1, c2 = gwt_read.search_candidates(doc)
+        gate = FakeGate()
+        code, lines, _ = self.search(FakeNet(gate, (200, json.dumps(doc).encode())), gate)
+        self.assertEqual(code, 0)
+        c1, c2 = json.load(open(lines['candidates']))['candidates']
         self.assertEqual(c1['place_orig'], ['San Bartolo, Villazul'])
         self.assertNotIn('place_orig', c2, 'a record without the field is written as before')
         self.assertEqual((c1['role'], c1['principal']), ('Principal', True))
@@ -176,3 +188,104 @@ class SavedRecords(unittest.TestCase):
             {'labelId': 'EVENT_PLACE_ORIG', 'value': 'Villazul'}]}]}            # repeated: listed once
         self.assertEqual(gwt_read.place_orig(g), ['Villazul', 'San Bartolo', 'Ermita de Ruvel',
                                                   'Parroquia de Santa Oria, Villazul', 'Caserío Alto'])
+
+    def test_a_record_keeps_its_place_orig(self):
+        doc = dict(RECORD, fields=[{'labelId': 'EVENT_PLACE_ORIG', 'text': 'Villazul, parroquia de San Bartolo'}])
+        gate = FakeGate()
+        code, lines, _ = self.run_fs(['record', '1:1:QZZ1-AAA'], FakeNet(gate, (200, json.dumps(doc).encode())), gate)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.load(open(lines['candidates']))['candidates'][0]['place_orig'],
+                         ['Villazul, parroquia de San Bartolo'])
+
+    def test_a_restricted_record_is_a_result_the_gate_only_logs(self):
+        gate = DenyGate()
+        body = b'{"errors":[{"message":"no access","permissions":"ThemisPrmAffiliate,ThemisPrmFhlc"}]}'
+        code, lines, text = self.run_fs(['record', '1:1:QZZ9-RRR'], FakeNet(gate, (403, body)), gate)
+        self.assertEqual(code, gwt_reader.EXIT_RESTRICTED, text)
+        self.assertEqual((gate.hits, gate.blocks), ([], []))
+        self.assertEqual(len(gate.denials), 1, 'the refusal left no trace in the gate log')
+        self.assertIn('1:1:QZZ9-RRR', gate.denials[0])
+        self.assertTrue(lines['results'].startswith('restricted'))
+        env = json.load(open(lines['evidence']))
+        self.assertEqual((env['access'], env['permissions']), ('restricted', ['ThemisPrmAffiliate', 'ThemisPrmFhlc']))
+        self.assertEqual(json.load(open(lines['candidates'])), {'candidates': []})
+
+    def test_artifact_denied_in_the_403_body_is_restricted(self):
+        gate = DenyGate()
+        body = b'{"errors":[{"code":403,"message":"Access to artifact denied."}]}'
+        code, _, text = self.run_fs(['record', '1:1:QZZ9-RRR'], FakeNet(gate, (403, body)), gate)
+        self.assertEqual((code, gate.hits, gate.blocks, len(gate.denials)), (gwt_reader.EXIT_RESTRICTED, [], [], 1), text)
+
+    def test_a_403_open_to_anyone_is_still_a_block(self):
+        gate = FakeGate()
+        code, _, _ = self.run_fs(['record', '1:1:QZZ9-RRR'], FakeNet(gate, (403, b'ThemisPrmAnyone,ThemisPrmFhlc')), gate)
+        self.assertEqual((code, gate.blocks, len(gate.hits)), (gwt_reader.EXIT_WALL, [24], 1))
+
+    def test_a_plain_403_without_a_control_ark_is_a_block_as_before(self):
+        gate = FakeGate()
+        code, _, _ = self.run_fs(['record', '1:1:QZZ9-RRR'], FakeNet(gate, (403, b'forbidden')), gate)
+        self.assertEqual((code, gate.blocks, len(gate.hits), self.out_files()), (gwt_reader.EXIT_WALL, [24], 1, []))
+
+    def test_a_403_whose_control_record_answers_is_restricted(self):
+        gate = DenyGate()
+        net = FakeNet(gate, (403, b'forbidden'), (200, json.dumps(RECORD).encode()))
+        code, _, text = self.run_fs(['--control-ark', '1:1:QZZ1-AAA', 'record', '1:1:QZZ9-RRR'], net, gate)
+        self.assertEqual(code, gwt_reader.EXIT_RESTRICTED, text)
+        self.assertEqual((gate.hits, gate.blocks), ([], []))
+        self.assertEqual([r.full_url[-12:] for r in net.requests], ['1:1:QZZ9-RRR', '1:1:QZZ1-AAA'])
+
+    def test_a_403_whose_control_is_refused_too_is_a_block(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (403, b'forbidden'), (403, b'forbidden'))
+        code, _, _ = self.run_fs(['--control-ark', '1:1:QZZ1-AAA', 'record', '1:1:QZZ9-RRR'], net, gate)
+        self.assertEqual((code, gate.blocks, len(gate.hits), self.out_files()), (gwt_reader.EXIT_WALL, [24], 1, []))
+
+    def test_a_control_read_that_fails_leaves_the_403_a_block(self):
+        for name, second in (('5xx', (500, b'oops')), ('wrong shape', (200, b'{"x": 1}')), ('429', (429, b''))):
+            with self.subTest(name):
+                gate = FakeGate()
+                net = FakeNet(gate, (403, b'forbidden'), second)
+                code, _, text = self.run_fs(['--control-ark', '1:1:QZZ1-AAA', 'record', '1:1:QZZ9-RRR'], net, gate)
+                self.assertEqual((code, gate.blocks, self.out_files()), (gwt_reader.EXIT_WALL, [24], []), text)
+
+    def test_a_control_read_on_a_paused_gate_leaves_the_403_a_block(self):
+        class PauseAfterOne(FakeGate):
+            def wait(self, lane):
+                if self.waits:
+                    raise gwt_read.Paused(600, 'a hit')
+                super().wait(lane)
+        gate = PauseAfterOne()
+        net = FakeNet(gate, (403, b'forbidden'))
+        code, _, text = self.run_fs(['--control-ark', '1:1:QZZ1-AAA', 'record', '1:1:QZZ9-RRR'], net, gate)
+        self.assertEqual((code, gate.blocks, len(net.requests)), (gwt_reader.EXIT_WALL, [24], 1), text)
+
+    def test_a_control_ark_that_is_not_a_record_or_is_the_record_is_refused(self):
+        for bad in ('3:1:QZZ1-AAAA-BBB', 'not-an-ark', '1:1:QZZ9-RRR'):
+            with self.subTest(bad):
+                gate = FakeGate()
+                net = FakeNet(gate)
+                code, _, text = self.run_fs(['--control-ark', bad, 'record', '1:1:QZZ9-RRR'], net, gate)
+                self.assertEqual((code, len(net.requests)), (gwt_read.EXIT_USAGE, 0), text)
+                self.assertIn('--control-ark', text)
+
+    def test_a_cached_control_proves_nothing_so_it_is_read_again(self):
+        gate = DenyGate()
+        net = FakeNet(gate, (200, json.dumps(RECORD).encode()), (403, b'forbidden'), (200, json.dumps(RECORD).encode()))
+        self.run_fs(['record', '1:1:QZZ1-AAA'], net, gate)
+        code, _, _ = self.run_fs(['--control-ark', '1:1:QZZ1-AAA', 'record', '1:1:QZZ9-RRR'], net, gate)
+        self.assertEqual((code, len(net.requests)), (gwt_reader.EXIT_RESTRICTED, 3))
+
+    def test_a_record_429_stays_a_wall_even_with_a_control_ark(self):
+        gate = DenyGate()
+        net = FakeNet(gate, (429, b'Access to artifact denied'), (200, json.dumps(RECORD).encode()))
+        code, _, text = self.run_fs(['--control-ark', '1:1:QZZ1-AAA', 'record', '1:1:QZZ9-RRR'], net, gate)
+        self.assertEqual((code, len(gate.hits), gate.denials, len(net.requests)), (gwt_reader.EXIT_WALL, 1, [], 1), text)
+
+    def test_a_search_403_is_never_read_as_restricted(self):
+        gate = FakeGate()
+        code, _, _ = self.search(FakeNet(gate, (403, b'ThemisPrmAffiliate')), gate)
+        self.assertEqual((code, gate.blocks), (gwt_reader.EXIT_WALL, [24]))
+
+
+if __name__ == '__main__':
+    unittest.main()

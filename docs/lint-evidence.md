@@ -27,7 +27,7 @@ gwt-lint --prove changes.jsonl --snapshot tree.json.gz --config lint.toml --rule
 | a `gwt-fscache` folder | each entry's `.body`, the answer as the site sent it |
 | `*.txt` | a transcription or OCR text. It belongs to the ark in its file name or on its first line (`ark:/61903/3:1:...` for an image), else to the web address on its first line (a bulletin's PDF, an archive's image viewer); with neither, to ops that cite nothing |
 
-Save a record before you cite it: put its GEDCOM X JSON in the saved folder by hand. A JSON file of another shape is skipped; when an ark is then missing, the NOREC message names the first file that could not be read.
+Save a record before you cite it: `gwt-read familysearch record 1:1:XXXX-XXX --out saved/`. A JSON file of another shape is skipped; when an ark is then missing, the NOREC message names the first file that could not be read.
 
 Every file is read on each run, so point `--records` at the records a list cites, not at a whole `gwt-fscache` of tens of thousands of answers.
 
