@@ -1,0 +1,1 @@
+`persons.tsv` ya no deja a los padres en blanco cuando el indice de FamilySearch da un progenitor sin decir si es padre o madre: sus nombres van en la columna nueva `parents` y `padre`/`madre` siguen vacios, sin adivinar.

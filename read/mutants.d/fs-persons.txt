@@ -1,6 +1,6 @@
-gwt_read.py | if g['key'] == name and name and ok_years and ok_parents: | if g['key'] == name and ok_years and ok_parents: | a record without a name is never grouped
-gwt_read.py | if g['key'] == name and name and ok_years and ok_parents: | if g['key'] == name and name and ok_parents: | far years keep two people apart
-gwt_read.py | if g['key'] == name and name and ok_years and ok_parents: | if g['key'] == name and name and ok_years: | other parents keep two people apart
+gwt_read.py | if g['key'] == name and name and ok_years and ok_parents and ok_both: | if g['key'] == name and ok_years and ok_parents and ok_both: | a record without a name is never grouped
+gwt_read.py | if g['key'] == name and name and ok_years and ok_parents and ok_both: | if g['key'] == name and name and ok_parents and ok_both: | far years keep two people apart
+gwt_read.py | if g['key'] == name and name and ok_years and ok_parents and ok_both: | if g['key'] == name and name and ok_years and ok_both: | other parents keep two people apart
 gwt_read.py | ok_years = year is None or all(abs(year - y) <= year_gap for y in g['years']) or not g['years'] | ok_years = all(abs(year - y) <= year_gap for y in g['years'])  | a record without a year joins the person
 gwt_read.py | if c.get('id') and c['id'] not in home['arks']: | if c.get('id'): | the same ark twice counts once
 gwt_read.py | if pl not in home['places']: | if True: | a place is listed once

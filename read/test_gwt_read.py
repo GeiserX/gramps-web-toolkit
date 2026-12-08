@@ -274,7 +274,7 @@ def _page(total, *arks):
     return json.dumps({'results': total, 'entries': ents}).encode()
 
 
-def _c(ark, name, year=None, father='', mother='', place='', role='Principal', typed=None):
+def _c(ark, name, year=None, father='', mother='', place='', role='Principal', typed=None, both=()):
     c = {'id': ark, 'name': name, 'role': role, 'events': {}, 'relatives': []}
     if year or place:
         c['events']['birth'] = {'year': year, 'place': place}
@@ -282,6 +282,8 @@ def _c(ark, name, year=None, father='', mother='', place='', role='Principal', t
         c['relatives'].append({'role': 'father', 'name': father})
     if mother:
         c['relatives'].append({'role': 'mother', 'name': mother})
+    for q in both:
+        c['relatives'].append({'role': 'parent', 'name': q})
     if typed:
         c['place_orig'] = typed
     return c
@@ -301,6 +303,43 @@ class Persons(Base):
         self.assertEqual((ana['father'], ana['mother']), ('luis zorvalo', 'rosa quirell'))
         self.assertEqual(ana['places'], 'Villazul / Montefr\u00edo')
         self.assertEqual(ana['roles'], 'Principal / Child')
+
+    def test_parents_of_unknown_sex_are_kept_in_their_own_column(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, both=('Luis Zorvalo', 'Rosa Quirell')),
+                                     _c('QZZ1-AAB', 'Ana Zorvalo', 1851, both=('ROSA QUIRELL', 'Luis Zorvalo'))])
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]['father'], rows[0]['mother']), ('', ''))
+        self.assertEqual(rows[0]['parents'], 'luis zorvalo / rosa quirell')
+
+    def test_a_parent_name_is_listed_once_and_a_new_one_is_added(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', both=('Luis Zorvalo',)),
+                                     _c('QZZ1-AAB', 'Ana Zorvalo', both=('Luis Zorvalo', 'Rosa Quirell'))])
+        self.assertEqual(rows[0]['parents'], 'luis zorvalo / rosa quirell')
+
+    def test_two_records_with_other_unsexed_parents_stay_apart(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, both=('Luis Zorvalo',)),
+                                     _c('QZZ1-AAB', 'Ana Zorvalo', 1851, both=('Juan Brin',))])
+        self.assertEqual(len(rows), 2)
+
+    def test_a_record_with_no_parents_joins_a_person_with_unsexed_parents(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, both=('Luis Zorvalo',)),
+                                     _c('QZZ1-AAB', 'Ana Zorvalo', 1851)])
+        self.assertEqual((len(rows), rows[0]['parents']), (1, 'luis zorvalo'))
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851),
+                                     _c('QZZ1-AAB', 'Ana Zorvalo', 1851, both=('Luis Zorvalo',))])
+        self.assertEqual((len(rows), rows[0]['parents']), (1, 'luis zorvalo'))
+
+    def test_a_named_father_and_a_parent_without_sex_are_both_kept(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, father='Luis Zorvalo', both=('Rosa Quirell',))])
+        self.assertEqual((rows[0]['father'], rows[0]['parents']), ('luis zorvalo', 'rosa quirell'))
+
+    def test_novelty_still_reads_the_file_with_the_new_column(self):
+        sys.path.insert(0, os.path.join(HERE, '..', 'novelty'))
+        import gwt_novelty
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, both=('Luis Zorvalo',))])
+        path = gwt_read.write_persons(os.path.join(self.dir, 'x'), rows)
+        got = gwt_novelty.read_persons(path)
+        self.assertEqual((got[0]['name'], got[0]['parents']), ('Ana Zorvalo', 'luis zorvalo'))
 
     def test_other_parents_or_far_years_keep_two_people_apart(self):
         base = _c('QZZ1-AAA', 'Ana Zorvalo', 1851, 'Luis Zorvalo', 'Rosa Quirell')
@@ -343,14 +382,14 @@ class Persons(Base):
         with open(lines['persons'], encoding='utf-8') as f:
             got = [l.rstrip('\n').split('\t') for l in f]
         self.assertEqual(got[0], list(gwt_read.PERSON_COLUMNS))
-        self.assertEqual([len(r) for r in got], [8, 8, 8])
+        self.assertEqual([len(r) for r in got], [9, 9, 9])
         self.assertEqual(got[1][0], 'Ana Zorvalo Quirell')
 
     def test_tabs_and_line_breaks_in_a_value_cannot_split_a_line(self):
         path = gwt_read.write_persons(os.path.join(self.dir, 'p'), gwt_read.person_rows(
             [_c('QZZ1-AAA', 'Ana\tZorvalo\nX', 1851, place='Vil\tla')]))
         lines = open(path, encoding='utf-8').read().splitlines()
-        self.assertEqual((len(lines), len(lines[1].split('\t'))), (2, 8))
+        self.assertEqual((len(lines), len(lines[1].split('\t'))), (2, 9))
 
     def test_pages_write_one_merged_persons_file(self):
         gate = FakeGate()

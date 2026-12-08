@@ -397,22 +397,26 @@ def person_rows(cands, year_gap=2):
         year = (ev.get('birth') or {}).get('year')
         rel = {r.get('role'): ' '.join(gwt_reader.norm_words(r.get('name'))) for r in c.get('relatives') or []
                if r.get('role') in ('father', 'mother') and r.get('name')}
+        both = [' '.join(gwt_reader.norm_words(r.get('name'))) for r in c.get('relatives') or []
+                if r.get('role') == 'parent' and r.get('name')]
         name = ' '.join(gwt_reader.norm_words(c.get('name')))
         fits = []
         for g in groups:
             ok_years = year is None or all(abs(year - y) <= year_gap for y in g['years']) or not g['years']
             ok_parents = all(not rel.get(k) or not g['rel'].get(k) or rel[k] == g['rel'][k] for k in ('father', 'mother'))
-            if g['key'] == name and name and ok_years and ok_parents:
+            ok_both = not both or not g['both'] or bool(set(both) & set(g['both']))
+            if g['key'] == name and name and ok_years and ok_parents and ok_both:
                 fits.append(g)
         home = fits[0] if len(fits) == 1 else None
         if home is None:
-            home = {'key': name, 'name': c.get('name') or '', 'years': [], 'rel': {}, 'places': [], 'arks': [],
-                    'roles': []}
+            home = {'key': name, 'name': c.get('name') or '', 'years': [], 'rel': {}, 'both': [], 'places': [],
+                    'arks': [], 'roles': []}
             groups.append(home)
         if year is not None:
             home['years'].append(year)
         for k, v in rel.items():
             home['rel'].setdefault(k, v)
+        home['both'] += [v for v in both if v not in home['both']]
         for pl in _typed_places(c):
             if pl not in home['places']:
                 home['places'].append(pl)
@@ -423,11 +427,12 @@ def person_rows(cands, year_gap=2):
     return [{'name': g['name'], 'years': ('%d-%d' % (min(g['years']), max(g['years'])) if min(g['years']) != max(g['years'])
                                          else str(g['years'][0])) if g['years'] else '',
              'father': g['rel'].get('father', ''), 'mother': g['rel'].get('mother', ''), 'records': len(g['arks']),
-             'places': ' / '.join(g['places']), 'roles': ' / '.join(g['roles']), 'arks': ','.join(g['arks'])}
+             'places': ' / '.join(g['places']), 'roles': ' / '.join(g['roles']), 'arks': ','.join(g['arks']),
+             'parents': ' / '.join(g['both'])}
             for g in groups]
 
 
-PERSON_COLUMNS = ('name', 'years', 'father', 'mother', 'records', 'places', 'roles', 'arks')
+PERSON_COLUMNS = ('name', 'years', 'father', 'mother', 'records', 'places', 'roles', 'arks', 'parents')
 
 
 def write_persons(base, rows):
