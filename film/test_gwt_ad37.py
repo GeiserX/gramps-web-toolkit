@@ -230,5 +230,78 @@ class SegmentsTest(unittest.TestCase):
             self.assertIn('cannot read', err)
 
 
+def rows(*pairs):
+    return [{'image': str(i), 'date': d} for i, d in pairs]
+
+
+class GapsTest(unittest.TestCase):
+    def gaps(self, *pairs, days=60):
+        acts, problems = A.read_acts(rows(*pairs))
+        self.assertEqual(problems, [])
+        return A.find_gaps(acts, days)
+
+    def test_exactly_the_limit_is_not_a_gap_one_day_more_is(self):
+        self.assertEqual(self.gaps((10, '1674-01-01'), (11, '1674-03-02')), [])
+        self.assertEqual(self.gaps((10, '1674-01-01'), (11, '1674-03-03')),
+                         [('gap', 10, '1674-01-01', 11, '1674-03-03', 61, 0)])
+
+    def test_images_between_are_counted(self):
+        got = self.gaps((10, '1674-01-01'), (14, '1674-06-01'))
+        self.assertEqual(got[0][5:], (151, 3))
+
+    def test_the_order_of_the_rows_does_not_matter(self):
+        got = self.gaps((14, '1674-06-01'), (10, '1674-01-01'))
+        self.assertEqual(got, [('gap', 10, '1674-01-01', 14, '1674-06-01', 151, 3)])
+
+    def test_acts_on_one_image_keep_their_listed_order(self):
+        self.assertEqual(self.gaps((10, '1674-01-15'), (10, '1674-01-01'), (11, '1674-01-20'), days=10), [
+            ('back', 10, '1674-01-15', 10, '1674-01-01', 14, 0), ('gap', 10, '1674-01-01', 11, '1674-01-20', 19, 0)])
+
+    def test_a_long_jump_back_is_flagged_as_back(self):
+        self.assertEqual(self.gaps((10, '1674-06-01'), (11, '1674-01-01')),
+                         [('back', 10, '1674-06-01', 11, '1674-01-01', 151, 0)])
+        self.assertEqual(self.gaps((10, '1674-03-02'), (11, '1674-01-01')), [])
+
+    def test_gaps_are_between_neighbours_only(self):
+        got = self.gaps((1, '1674-01-01'), (2, '1674-02-01'), (3, '1674-03-01'), (4, '1674-04-01'))
+        self.assertEqual(got, [])
+
+    def test_the_days_limit_is_the_one_given(self):
+        self.assertEqual(len(self.gaps((1, '1674-01-01'), (2, '1674-01-12'), days=10)), 1)
+        self.assertEqual(self.gaps((1, '1674-01-01'), (2, '1674-01-11'), days=10), [])
+
+    def test_gaps_cross_a_year_and_a_leap_day(self):
+        self.assertEqual(self.gaps((1, '1675-12-20'), (2, '1676-02-20')), [('gap', 1, '1675-12-20', 2, '1676-02-20', 62, 0)])
+        self.assertEqual(self.gaps((1, '1676-02-28'), (2, '1676-04-28')), [])
+        self.assertEqual(len(self.gaps((1, '1676-02-28'), (2, '1676-04-29'))), 1)
+        self.assertEqual(len(self.gaps((1, '1675-02-28'), (2, '1675-04-30'))), 1)
+        self.assertEqual(self.gaps((1, '1675-02-28'), (2, '1675-04-29')), [])
+
+    def test_rows_not_understood_are_reported_with_their_line(self):
+        acts, problems = A.read_acts(rows((1, '1674-02-31'), (2, '1674-13-01'), (3, '16740101'), (4, '1674-01-1'),
+                                          ('x', '1674-01-01'), ('-3', '1674-01-01'), ('', '1674-01-01'),
+                                          ('\u0661', '1674-01-01'), (5, '\u0661\u0666\u0667\u0664-01-01'), (6, '1674-01-01')))
+        self.assertEqual(acts, [(6, A.datetime.date(1674, 1, 1), 11)])
+        self.assertEqual([p.split(':')[0] for p in problems], ['line %d' % n for n in range(2, 11)])
+
+    def test_command_output_and_exit_codes(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            good, bad, nohead = (os.path.join(d, n) for n in ('g.csv', 'b.csv', 'n.csv'))
+            open(good, 'w').write('image,date\n10,1674-01-01\n11,1674-01-20\n14,1674-06-01\n')
+            open(bad, 'w').write('image,date,note\n10,1674-01-01,x\n11,1674-02-30,y\n')
+            open(nohead, 'w').write('10,1674-01-01\n')
+            code, out, _ = run('gaps', '--file', good)
+            self.assertEqual((code, out.splitlines()), (0, ['gap\t11 1674-01-20\t14 1674-06-01\t132 days\t2 images between',
+                                                              'read\t3 acts\t0 rows not understood']))
+            code, out, _ = run('gaps', '--file', bad)
+            self.assertEqual(code, 1)
+            self.assertIn('line 3: date must be a real day', out)
+            self.assertIn('read\t1 acts\t1 rows not understood', out)
+            self.assertEqual(run('gaps', '--file', nohead)[0], 2)
+            self.assertEqual(run('gaps', '--file', os.path.join(d, 'none.csv'))[0], 2)
+            self.assertEqual(run('gaps', '--file', good, '--days', '0')[0], 2)
+
+
 if __name__ == '__main__':
     unittest.main()

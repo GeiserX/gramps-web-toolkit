@@ -6,11 +6,13 @@
   gwt-ad37 halves --width W --height H [--target 1500]
   gwt-ad37 scan --count N --every N --width W --height H [--strip 12]
   gwt-ad37 segments --file SEGMENTS.json
+  gwt-ad37 gaps --file ACTS.csv [--days 60]
 
 Nothing here touches the network. The addresses are for one request at a time, with a pause, in a browser or by
 hand. The viewer serves whole images only: `halves` gives the boxes to cut a double page locally.
 """
 import argparse
+import csv
 import datetime
 import json
 import re
@@ -134,6 +136,51 @@ def check_segments(rows):
             keys.setdefault(key, i)
     return out
 
+ISO = re.compile(r'([0-9]{4})-([0-9]{2})-([0-9]{2})')
+
+
+def read_acts(rows):
+    """The acts of a reading log as (image, date, line) and the problems found, from rows with `image` and `date`.
+
+    `image` is the image number as counted on the viewer (a whole number from 0) and `date` is YYYY-MM-DD, a day
+    that exists. A row that is not understood is reported with its line, never skipped without a word.
+    """
+    acts, problems = [], []
+    for line, row in enumerate(rows, 2):
+        image, date = (row.get('image') or '').strip(), (row.get('date') or '').strip()
+        m = ISO.fullmatch(date)
+        try:
+            day = datetime.date(int(m.group(1)), int(m.group(2)), int(m.group(3))) if m else None
+        except ValueError:
+            day = None
+        if not re.fullmatch(r'[0-9]+', image):
+            problems.append(f'line {line}: image must be a whole number from 0: {image!r}')
+        elif day is None:
+            problems.append(f'line {line}: date must be a real day, YYYY-MM-DD: {date!r}')
+        else:
+            acts.append((int(image), day, line))
+    return acts, problems
+
+
+def find_gaps(acts, days=60):
+    """The pairs of neighbouring acts, in image order, whose dates are more than `days` apart.
+
+    A register runs forward in time, so a long gap between two acts means an act may have been skipped in
+    between (a margin strip, a short act squeezed at the foot of a page, a missing quire), and a long jump back
+    means loose quires out of order. Each result is (kind, from image, from date, to image, to date, days,
+    images between), kind being 'gap' or 'back'. Acts on the same image keep the order they were listed in.
+    """
+    ordered = sorted(acts, key=lambda a: (a[0], a[2]))
+    out = []
+    for (i1, d1, _), (i2, d2, _) in zip(ordered, ordered[1:]):
+        delta = (d2 - d1).days
+        between = max(0, i2 - i1 - 1)
+        if delta > days:
+            out.append(('gap', i1, d1.isoformat(), i2, d2.isoformat(), delta, between))
+        elif -delta > days:
+            out.append(('back', i1, d1.isoformat(), i2, d2.isoformat(), -delta, between))
+    return out
+
 
 def cmd_register(args):
     print(register_url(args.ark))
@@ -169,6 +216,27 @@ def cmd_segments(args):
     if not problems:
         print(f'ok\t{len(rows)} segments')
     return 1 if problems else 0
+
+
+def cmd_gaps(args):
+    if args.days < 1:
+        raise ValueError('--days is at least 1')
+    try:
+        with open(args.file, encoding='utf-8', newline='') as fh:
+            reader = csv.DictReader(fh)
+            if not {'image', 'date'} <= set(reader.fieldnames or []):
+                raise ValueError(f'{args.file} needs a header with image and date')
+            rows = list(reader)
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        raise ValueError(f'cannot read {args.file}: {exc}')
+    acts, problems = read_acts(rows)
+    for line in problems:
+        print(line)
+    for kind, i1, d1, i2, d2, n, between in find_gaps(acts, args.days):
+        print(f'{kind}\t{i1} {d1}\t{i2} {d2}\t{n} days\t{between} images between')
+    print(f'read\t{len(acts)} acts\t{len(problems)} rows not understood')
+    bad = bool(problems)
+    return 1 if bad else 0
 
 
 def cmd_halves(args):
@@ -207,6 +275,10 @@ def main(argv=None):
     sg = sub.add_parser('segments', help='check a JSON registry of the segments of a shelf mark (cota, segmento, ark, titulo, anios, vistas)')
     sg.add_argument('--file', required=True)
     sg.set_defaults(fn=cmd_segments)
+    gp = sub.add_parser('gaps', help='flag the long date gaps between neighbouring acts of a reading log (image,date): an act may have been skipped')
+    gp.add_argument('--file', required=True)
+    gp.add_argument('--days', type=int, default=60, help='the gap in days above which two neighbouring acts are flagged (default 60)')
+    gp.set_defaults(fn=cmd_gaps)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)
