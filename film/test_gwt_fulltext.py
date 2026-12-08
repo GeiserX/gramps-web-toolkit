@@ -57,6 +57,20 @@ class TableTest(unittest.TestCase):
     def test_no_table_is_the_old_behaviour(self):
         self.assertEqual(F.all_variants('Dobar'), F.variants('Dobar'))
 
+    def test_surname_pairs_a_clerk_wrote_both_ways_are_reached_from_either_side(self):
+        for a, b in (('Serpe', 'Sierpe'), ('Sierpe', 'Serpe'), ('Bahamonde', 'Bahamondes'), ('Bahamondes', 'Bahamonde'),
+                     ('Sornais', 'Solnais'), ('Solnais', 'Sornais')):
+            self.assertIn(b.lower(), F.variants(a), (a, b))
+
+    def test_the_name_stays_first_and_is_never_merged_with_a_variant(self):
+        got = F.variants('Sierpe')
+        self.assertEqual(got[0], 'sierpe')
+        self.assertEqual(got.count('sierpe'), 1 + got[1:].count('sierpe'))
+        self.assertNotIn('siierpe', got)  # e becomes ie only where there is no i before it
+
+    def test_two_changes_at_once_are_left_to_the_table(self):
+        self.assertNotIn('chavon', F.variants('Charron'))
+
     def test_cli_variants_with_table(self):
         code, out, _ = run('variants', 'Dobar', '--table', self.path)
         self.assertEqual(code, 0)
@@ -425,11 +439,11 @@ class UrlTest(unittest.TestCase):
     def test_cli_one_line_per_text_and_variant(self):
         code, out, _ = run('url', '--group', GROUP, '--text', 'hijo de Ana', '--variants', 'Dobar')
         self.assertEqual(code, 0)
-        self.assertEqual(len(out.splitlines()), 4)
+        self.assertEqual(len(out.splitlines()), 6)  # the text, then dobar, dovar, dobas, dobal, dobars
 
     def test_cli_repeated_text_listed_once(self):
         _, out, _ = run('url', '--group', GROUP, '--text', 'dobar', '--variants', 'Dobar')
-        self.assertEqual(len(out.splitlines()), 3)
+        self.assertEqual(len(out.splitlines()), 5)
 
     def test_cli_bad_group_exits_2(self):
         code, _, err = run('url', '--group', '7', '--text', 'x')

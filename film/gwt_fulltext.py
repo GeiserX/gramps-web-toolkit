@@ -29,17 +29,20 @@ import unicodedata
 import urllib.parse
 
 BASE = 'https://www.familysearch.org/en/search/full-text/results'
-SWAPS = (('b', 'v'), ('v', 'b'), ('r', 's'), ('s', 'r'), ('z', 'c'), ('c', 'z'), ('y', 'i'), ('i', 'y'), ('ll', 'y'))
+SWAPS = (('b', 'v'), ('v', 'b'), ('r', 's'), ('s', 'r'), ('z', 'c'), ('c', 'z'), ('y', 'i'), ('i', 'y'), ('ll', 'y'),
+         ('r', 'l'), ('l', 'r'), ('(?<!i)e', 'ie'), ('ie', 'e'))
 WORD = re.compile(r"[^\W\d_]+", re.UNICODE)
 
 
 def variants(name):
-    """The name as written, then each one-letter change a hurried hand or a machine reading makes."""
+    """The name as written, then each one-letter change a hurried hand or a machine reading makes: b/v, r/s, z/c,
+    y/i, ll/y, r/l, e/ie, and a final s added or dropped. The name itself is never merged into another spelling."""
     base = name.strip().lower()
     out = [base]
     for a, b in SWAPS:
         for m in re.finditer(a, base):
             out.append(base[:m.start()] + b + base[m.end():])
+    out.append(base[:-1] if base.endswith('s') else base + 's')  # a final s a clerk added or dropped
     return out
 
 

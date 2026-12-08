@@ -23,7 +23,7 @@ A film that is restricted stays restricted: the full-text search does not open i
 gwt-fulltext url --group 000000042 --text "por nombre Ana" --variants Dobar
 ```
 
-One address per line: each `--text`, then one for each spelling variant of the surname (the name as written, then a b/v, r/s, z/c, y/i or ll/y change). The group must be nine digits; anything else is refused instead of being padded.
+One address per line: each `--text`, then one for each spelling variant of the surname (the name as written, then a b/v, r/s, z/c, y/i, ll/y, r/l or e/ie change, or a final s added or dropped; each is one change on the name as written, so Sierpe gives Serpe and Bahamonde gives Bahamondes, but two changes at once, as in Serpa and Sierpe or Charron and Chavon, are for the table below). The group must be nine digits; anything else is refused instead of being padded.
 
 ## `gwt-fulltext variants`
 
