@@ -1,5 +1,5 @@
 # Guards of the surname spelling changes in `gwt-fulltext variants`.
-gwt_fulltext.py | ('r', 'l'), ('l', 'r'), ('(?<!i)e', 'ie'), ('ie', 'e')) | ('r', 's'), ('(?<!i)e', 'ie'), ('ie', 'e')) | r and l are swapped both ways (Sornais, Solnais)
+gwt_fulltext.py | ('r', 'l'), ('l', 'r'), ('(?<!i)e', 'ie'), ('ie', 'e'), | ('r', 's'), ('(?<!i)e', 'ie'), ('ie', 'e'), | r and l are swapped both ways (Sornais, Solnais)
 gwt_fulltext.py | ('(?<!i)e', 'ie') | ('e', 'ie') | e becomes ie only where no i comes before it
-gwt_fulltext.py | ('ie', 'e')) | ('ie', 'i')) | ie is reduced to e (Sierpe, Serpe)
+gwt_fulltext.py | ('ie', 'e'), | ('ie', 'i'), | ie is reduced to e (Sierpe, Serpe)
 gwt_fulltext.py | out.append(base[:-1] if base.endswith('s') else base + 's') | out.append(base + 's') | a final s is dropped as well as added

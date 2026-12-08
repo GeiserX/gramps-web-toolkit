@@ -59,7 +59,9 @@ class TableTest(unittest.TestCase):
 
     def test_surname_pairs_a_clerk_wrote_both_ways_are_reached_from_either_side(self):
         for a, b in (('Serpe', 'Sierpe'), ('Sierpe', 'Serpe'), ('Bahamonde', 'Bahamondes'), ('Bahamondes', 'Bahamonde'),
-                     ('Sornais', 'Solnais'), ('Solnais', 'Sornais')):
+                     ('Sornais', 'Solnais'), ('Solnais', 'Sornais'), ('Zerpa', 'Serpa'), ('Serpa', 'Zerpa'),
+                     ('Torres', 'Torrez'), ('Torrez', 'Torres'), ('Serpa', 'Serpe'), ('Serpe', 'Serpa'),
+                     ('Oyarzun', 'Oyarzo'), ('Oyarzo', 'Oyarzun')):
             self.assertIn(b.lower(), F.variants(a), (a, b))
 
     def test_the_name_stays_first_and_is_never_merged_with_a_variant(self):
@@ -67,6 +69,16 @@ class TableTest(unittest.TestCase):
         self.assertEqual(got[0], 'sierpe')
         self.assertEqual(got.count('sierpe'), 1 + got[1:].count('sierpe'))
         self.assertNotIn('siierpe', got)  # e becomes ie only where there is no i before it
+
+    def test_final_un_and_o_swap_only_at_the_end_of_the_name(self):
+        self.assertNotIn('mooz', F.variants('Munoz'))  # un inside a name is left alone
+        self.assertNotIn('unyarzo', F.variants('Oyarzo'))  # o at the start is left alone
+        self.assertNotIn('oyarzoun', F.variants('Oyarzo'))
+        self.assertIn('oyarzun', F.variants('Oyarzo'))
+
+    def test_chile_pairs_that_need_two_changes_are_still_left_to_the_table(self):
+        self.assertNotIn('sierpe', F.variants('Zerpa'))
+        self.assertNotIn('zerpa', F.variants('Sierpe'))
 
     def test_two_changes_at_once_are_left_to_the_table(self):
         self.assertNotIn('chavon', F.variants('Charron'))
@@ -439,11 +451,11 @@ class UrlTest(unittest.TestCase):
     def test_cli_one_line_per_text_and_variant(self):
         code, out, _ = run('url', '--group', GROUP, '--text', 'hijo de Ana', '--variants', 'Dobar')
         self.assertEqual(code, 0)
-        self.assertEqual(len(out.splitlines()), 6)  # the text, then dobar, dovar, dobas, dobal, dobars
+        self.assertEqual(len(out.splitlines()), 7)  # the text, then dobar, dovar, dobas, dobal, dober, dobars
 
     def test_cli_repeated_text_listed_once(self):
         _, out, _ = run('url', '--group', GROUP, '--text', 'dobar', '--variants', 'Dobar')
-        self.assertEqual(len(out.splitlines()), 5)
+        self.assertEqual(len(out.splitlines()), 6)
 
     def test_cli_bad_group_exits_2(self):
         code, _, err = run('url', '--group', '7', '--text', 'x')
