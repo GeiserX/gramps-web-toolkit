@@ -474,9 +474,9 @@ Each recipe is a list you can paste, with invented IDs; replace them with the tr
 ```
 <!-- recipes:end -->
 
-- **Add a mother or a father to a family that has none.** `update_family` with `set.mother` or `set.father` fills the empty place and adds the family to that person's own list. It never replaces a parent: a family that already has another mother or father is a conflict (merge the two people with `merge_person` if they are one), and so are a person who is already the other parent or a child of that family, and a couple that another family already has (`merge_family`). If the family does not exist yet, use `add_family` with the parent and `children`.
+- **Add a mother or a father to a family that has none.** `update_family` with `set.mother` or `set.father` fills the empty place; the server adds the family to that person's own list (see the `update_family` row above). It never replaces a parent: a family that already has another mother or father is a conflict (merge the two people with `merge_person` if they are one), and so are a person who is already the other parent or a child of that family, and a couple that another family already has (`merge_family`). If the family does not exist yet, use `add_family` with the parent and `children`.
 - **Move a child to another family.** `unlink_child` from the wrong family with its `reason`, then `link_child` into the right one, in that order in the same list. Nobody is deleted; the reason stays on the child as a Research note. A note or citation on the old link is a conflict unless `drop_link_sources` says what to do with it.
-- **Take a wrongly linked spouse out of a family.** `unlink_spouse` with the `family`, the `spouse` and the `reason`. The person and the family stay; `update_family` can then fill the place with the right person.
+- **Take a wrongly linked spouse out of a family.** `unlink_spouse` with the `family`, the `spouse` and the `reason`. The person and the family stay; `update_family` can then fill the place with the right person. If the family lists events (a marriage describes this very couple), `unlink_spouse` is a conflict: `unlink_event` or `move_event` those events first, in the same list.
 
 ## Traps
 
