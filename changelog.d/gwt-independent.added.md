@@ -1,0 +1,1 @@
+Nuevo `gwt-independent --clues clues.tsv`: cuenta cuántas actas independientes sostienen una hipótesis. Dos fichas de la misma boda (marido y esposa, con ARK distinto) cuentan como una sola pista, y un grupo con solo índice y sin folio sale como "independencia no comprobada" y no suma.
