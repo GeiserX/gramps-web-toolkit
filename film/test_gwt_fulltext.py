@@ -673,6 +673,34 @@ class NuevoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 F.nuevo_state(cand('Juan Serpa', 'Birth', year), known_rows(ya('I1', 'Juan Serpa', 'Birth', '1850')))
 
+    def test_a_baptism_of_a_person_known_by_birth_is_revisar_and_the_other_way(self):
+        got = F.nuevo_state(cand('Juan Serpa', 'Baptism', '1850'), known_rows(ya('I1', 'Juan Serpa', 'Birth', '1850')))
+        self.assertEqual(got[:2], ('revisar', 'mismo nombre, nacimiento y bautismo'))
+        self.assertEqual(self.state(cand('Juan Serpa', 'Birth', '1850'), ya('I1', 'Juan Serpa', 'Christening', '1850')), 'revisar')
+
+    def test_birth_and_baptism_may_fall_in_neighbouring_years_but_not_two_apart(self):
+        row = ya('I1', 'Juan Serpa', 'Birth', '1850')
+        for year in ('1849', '1851'):
+            self.assertEqual(self.state(cand('Juan Serpa', 'Baptism', year), row), 'revisar')
+        for year in ('1848', '1852'):
+            self.assertEqual(self.state(cand('Juan Serpa', 'Baptism', year), row), 'nuevo')
+
+    def test_birth_and_baptism_of_another_person_or_with_no_year_are_nuevo(self):
+        self.assertEqual(self.state(cand('Juan Serpa', 'Baptism', '1850'), ya('I1', 'Juan Lopez', 'Birth', '1850')), 'nuevo')
+        self.assertEqual(self.state(cand('Juan Serpa', 'Baptism', '1850'), ya('I1', 'Juan Serpa', 'Birth', '')), 'nuevo')
+        self.assertEqual(self.state(cand('?', 'Baptism', '1850'), ya('I1', '', 'Birth', '1850')), 'nuevo')
+        self.assertEqual(self.state(cand('Juan Serpa', 'Baptism', '1850'), ya('I1', 'Juan', 'Birth', '1850')), 'nuevo')
+        self.assertEqual(self.state(cand('Juan', 'Baptism', '1850'), ya('I1', 'Juan Serpa', 'Birth', '1850')), 'nuevo')
+
+    def test_a_death_is_not_a_birth_or_a_baptism(self):
+        self.assertEqual(self.state(cand('Juan Serpa', 'Death', '1850'), ya('I1', 'Juan Serpa', 'Birth', '1850')), 'nuevo')
+
+    def test_cli_a_bad_year_prints_no_rows(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850'), head=YA_HEAD)
+        cands = index_file('Juan Serpa,Birth,1850,,,', 'Ana Lopez,Birth,18x0,,,', head=CAND_HEAD)
+        code, out, _ = run('nuevo', cands, known)
+        self.assertEqual((code, out), (2, ''))
+
     def test_cli_prints_a_csv_with_the_matching_ids_and_a_summary(self):
         known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850', '', '', 'E1'), head=YA_HEAD)
         cands = index_file('Juan Serpa,Birth,1850,,,', 'Ana Lopez,Birth,1850,,,', 'Juan Serpa,Birth,1851,,,', head=CAND_HEAD)

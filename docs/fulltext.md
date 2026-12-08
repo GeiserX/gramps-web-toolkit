@@ -72,8 +72,10 @@ Before you mark an act as new, see whether the tree already holds it. `nuevo` re
 - `nuevo`: no known act of that kind has that person. A different kind of act (a death, when only the birth is known) is new.
 - The same person means the same words of the name, in any order, with accents and case ignored. A single word alone never matches part of a longer name.
 - A year-only date (`1853`) agrees with a full date in that year (`1853-02-19`). Two full dates that differ do not agree. An empty date or place on either side does not contradict.
-- `evento` must be the same word in both files after accents and case are ignored (Birth and Birth; Birth and Baptism are different kinds).
-- The year of a candidate is four digits, or the command stops with exit 2. A file without the required columns, or a missing file, also exits 2. The counts of each state go to the error output.
+- `evento` must be the same word in both files after accents and case are ignored. The one exception is the start of a life: Birth, Baptism and Christening are told apart by a person, so a candidate of one of them for a person the tree knows by another of them, in the same year or one year apart, is `revisar` (`mismo nombre, nacimiento y bautismo`), never `ya consta` and never `nuevo`. A Death or a Marriage is a different kind.
+- `ya consta` does not rule out two people with the same name. The same name, kind of act and year with no date or place on either side comes out `ya consta`; give `fecha` and `lugar` when you have them, and read the image when the name is a common one.
+- A candidate with a bad year stops the whole run with exit 2 before any row is printed.
+- The year of a candidate is four digits. A file without the required columns, or a missing file, also exits 2. The counts of each state go to the error output.
 
 The ya-constan file holds real people: keep it outside the repository. A `nuevo` only says the tree has no act that looks like it; read the image before you add anything.
 

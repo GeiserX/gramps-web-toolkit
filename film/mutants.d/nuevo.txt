@@ -1,5 +1,5 @@
 # Guards of `gwt-fulltext nuevo`.
-gwt_fulltext.py | if plain(row.get('evento')).strip() != kind: | if False: | the kind of act must be the same
+gwt_fulltext.py | if rkind != kind: | if False: | the kind of act must be the same
 gwt_fulltext.py | if who == other: | if who <= other: | the same words of the name, not a part of them
 gwt_fulltext.py | if ryear != year: | if False: | another year is not the same act
 gwt_fulltext.py | not (cdate.startswith(rdate) or rdate.startswith(cdate)): | not cdate.startswith(rdate): | a year-only date agrees with a full date in both directions
@@ -9,3 +9,7 @@ gwt_fulltext.py | >= 2 and (who < other or other < who): | >= 1 and (who < other
 gwt_fulltext.py | if not who or not other: | if False: | a name with no letters matches nothing
 gwt_fulltext.py | if (row.get('evento_id') or '').strip() == cid: | if False: | the same event ID is the same act
 gwt_fulltext.py | if not re.fullmatch(r'\d{4}', year): | if not re.match(r'\d{4}', year): | the year is exactly four digits
+gwt_fulltext.py | if kind in BIRTH_KINDS and rkind in BIRTH_KINDS and who and | if kind in BIRTH_KINDS and rkind in BIRTH_KINDS and | a name with no letters is not a birth or baptism match
+gwt_fulltext.py | if byear.isdigit() and abs(int(byear) - int(year)) <= 1: | if True and abs(int(byear) - int(year)) <= 1: | an empty year in ya-constan is not 0
+gwt_fulltext.py | abs(int(byear) - int(year)) <= 1: | abs(int(byear) - int(year)) <= 2: | a baptism is at most a year from the birth
+gwt_fulltext.py | person_words(row.get('persona')) == who: | person_words(row.get('persona')) <= who: | the same words of the name for a birth and a baptism

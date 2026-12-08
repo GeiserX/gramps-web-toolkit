@@ -620,6 +620,7 @@ def cmd_cruzar(args):
 
 YA_COLUMNS = ('persona_id', 'persona', 'evento', 'anio', 'fecha', 'lugar', 'evento_id')
 CANDIDATE_COLUMNS = ('persona', 'evento', 'anio')
+BIRTH_KINDS = ('birth', 'baptism', 'christening')  # one person, one start of life: told apart by a person
 NUEVO_OUT = ('estado', 'motivo', 'persona', 'evento', 'anio', 'fecha', 'lugar', 'evento_id', 'ya_persona_id',
              'ya_evento_id')
 
@@ -655,7 +656,12 @@ def nuevo_state(cand, known):
         raise ValueError('the year must be four digits: ' + year + ' (' + cand['persona'].strip() + ')')
     review = None
     for row in known:
-        if plain(row.get('evento')).strip() != kind:
+        rkind = plain(row.get('evento')).strip()
+        if rkind != kind:
+            if kind in BIRTH_KINDS and rkind in BIRTH_KINDS and who and person_words(row.get('persona')) == who:
+                byear = (row.get('anio') or '').strip()
+                if byear.isdigit() and abs(int(byear) - int(year)) <= 1:
+                    review = review or ('revisar', 'mismo nombre, nacimiento y bautismo', row)
             continue
         other = person_words(row.get('persona'))
         if not who or not other:
@@ -683,11 +689,11 @@ def nuevo_state(cand, known):
 def cmd_nuevo(args):
     known = read_table(args.known, YA_COLUMNS, 'a ya-constan file')
     cands = read_table(args.candidates, CANDIDATE_COLUMNS, 'a candidates file')
+    tally = {'ya consta': 0, 'revisar': 0, 'nuevo': 0}
+    results = [(cand,) + nuevo_state(cand, known) for cand in cands]  # a bad year stops before any row is printed
     writer = csv.writer(sys.stdout, lineterminator='\n')
     writer.writerow(NUEVO_OUT)
-    tally = {'ya consta': 0, 'revisar': 0, 'nuevo': 0}
-    for cand in cands:
-        state, reason, row = nuevo_state(cand, known)
+    for cand, state, reason, row in results:
         tally[state] += 1
         writer.writerow((state, reason) + tuple((cand.get(c) or '').strip() for c in
                                                 ('persona', 'evento', 'anio', 'fecha', 'lugar', 'evento_id'))
