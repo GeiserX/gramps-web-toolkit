@@ -1,0 +1,11 @@
+gwt_film.py | if seen.get(sha, num) != num: | if False: | a page that is a copy of another is not written
+gwt_film.py | seen.setdefault(sha, num) | None | a copy of a page saved by an earlier run is found
+gwt_film.py | seen[sha] = num | seen[sha] = 0 | a page just written counts for the next one
+gwt_film.py | return 3 if refused else (0 if written else 1) | return 0 if written else 1 | a copy exits 3
+gwt_film.py | of = first.setdefault(sha, num) | of = num | the hash table names the earlier image
+gwt_film.py | return 3 if dup else 0 | return 0 | a check that finds a copy exits 3
+gwt_film.py | rows += [(num, sha, of, 'not written') for num, sha, of in refused] | rows += [] | a refused copy is a row of the hash table
+gwt_film.py | m = re.fullmatch(re.escape(film) + r'-(\d{4})\.(?:jpg|png|webp|gif)', entry) | m = re.fullmatch(r'\w+-(\d{4})\.(?:jpg|png|webp|gif)', entry) | another film in the folder is never compared
+gwt_film.py | for name, payload in sorted(decoded, key=lambda d: d[0]): | for name, payload in decoded: | the lower image number is the original
+gwt_film.py | where = 'already in the folder' if seen[sha] in start else 'earlier in this run' | where = 'already in the folder' | the message says whether the kept page was already in the folder
+gwt_film.py | start.add(num) | pass | the pages already in the folder are known as such

@@ -84,7 +84,15 @@ The `{ref}` of each image comes from the arkmap, `{w}` from `--width` (100 to 40
 gwt-film images-save result.json --film F --out DIR [--force]
 ```
 
-It writes `DIR/F-0684.jpg` and so on (the film name keeps letters, digits, dot, dash and underscore), keeps a file that already exists unless `--force`, and writes nothing when any entry is not a number with a base64 image. Exit 1 when nothing was written, 2 on bad input. Images are read for you to look at in the viewer's own terms: no bulk collection, one range at a time.
+It writes `DIR/F-0684.jpg` and so on (the film name keeps letters, digits, dot, dash and underscore), keeps a file that already exists unless `--force`, and writes nothing when any entry is not a number with a base64 image. Exit 1 when nothing was written, 2 on bad input, 3 when a page came back as a copy of another one (see below).
+
+An archive sometimes answers a request for page 711 with the file of page 710. `images-save` takes the sha256 of every image it is given and compares it with the images of the same film already in the folder, from this run or an earlier one. A page whose bytes are the same as another page's is not written. Within one result the lower image number comes first and is kept; against files already in the folder, the saved one is kept even when its number is higher (the message says `already in the folder` and names it). Which of the two is the real page is not decided: the tool only keeps what is there and refuses the second copy, so open both. the copy is named on stderr (`duplicate: image 711 is the same file as image 710 (earlier in this run); not written. Image 710 was kept as it is: open both to see which one is the real page`), it does not exist as a file, so it is not marked as read, and a later `images-save` of the real page writes it. Every run rewrites `DIR/F.hashes.tsv` with the columns `image`, `sha256`, `duplicate_of` (the earlier image with the same bytes, or empty) and `state` (`on disk` or `not written`). To check a folder you already have, with no write at all:
+
+```
+gwt-film images-check --film F --out DIR
+```
+
+It prints the same table, names every page that is a copy of an earlier one on stderr and exits 3 if there is one, 0 if not, 2 if the folder does not exist. Only files named `F-NNNN.jpg|png|webp|gif` count; another film in the folder is not compared. Two pages that are really different never share a sha256, so a match means the archive served the same file twice; a page that is only blank is a different file each time. Images are read for you to look at in the viewer's own terms: no bulk collection, one range at a time.
 
 ## Worked example
 

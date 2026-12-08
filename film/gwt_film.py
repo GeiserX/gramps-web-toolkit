@@ -25,6 +25,8 @@ fetches an image (`images-js` only prints a script for a browser tab). A person 
                                                                            a script for a signed-in tab that reads
                                                                            those images slowly, one at a time
   gwt-film images-save RESULT.json --film F --out DIR                     the saved result back into image files
+  gwt-film images-check --film F --out DIR                                the sha256 of each saved image; a page that is
+                                                                           a copy of another one is named
 
 An arkmap is a TSV with a header row: image, then the site's per-image reference (an ark, a manifest id, any
 string the archive's viewer or API takes). gwt-film never builds archive URLs: hosts and path shapes change
@@ -35,7 +37,7 @@ spread shows one verso (left) and one recto (right), and one image can carry two
 
 The log is a TSV: --log, else $GWT_FILM, else ./films.tsv. Standard library only.
 """
-import argparse, base64, json, os, re, sys, tempfile
+import argparse, base64, hashlib, json, os, re, sys, tempfile
 
 COLUMNS = ('film', 'image', 'folio', 'side', 'note', 'seen')
 
@@ -524,19 +526,85 @@ def cmd_images_save(args):
             raise ValueError('image ' + key[:20] + ': not a number with a base64 image')
         decoded.append((f"{film}-{int(key):04d}.{'jpg' if m.group(1) == 'jpeg' else m.group(1)}", m.group(2)))
     os.makedirs(args.out, exist_ok=True)
-    written = 0
-    for name, payload in decoded:
+    seen = {}       # sha256 -> the first image number that has it, from the files already in the folder
+    start = set()   # the image numbers already in the folder before this run
+    for num, _path, sha in disk_hashes(args.out, film):
+        seen.setdefault(sha, num)
+        start.add(num)
+    written, refused = 0, []
+    for name, payload in sorted(decoded, key=lambda d: d[0]):
+        num = int(re.search(r'-(\d{4})\.\w+$', name).group(1))
+        data_bytes = base64.b64decode(payload)
+        sha = hashlib.sha256(data_bytes).hexdigest()
+        if seen.get(sha, num) != num:       # the archive answered with a page that is already here
+            where = 'already in the folder' if seen[sha] in start else 'earlier in this run'
+            print(f'duplicate: image {num} is the same file as image {seen[sha]} ({where}); not written. '
+                  f'Image {seen[sha]} was kept as it is: open both to see which one is the real page', file=sys.stderr)
+            refused.append((num, sha, seen[sha]))
+            continue
         name = os.path.join(args.out, name)
         if os.path.exists(name) and not args.force:
             print('exists, kept', name)
             continue
         with open(name, 'wb') as fh:  # skipcq: PTC-W6004
-            fh.write(base64.b64decode(payload))
+            fh.write(data_bytes)
+        seen[sha] = num
         print('wrote', name)
         written += 1
+    write_hashes(args.out, film, refused)
+    if refused:
+        print(f'{len(refused)} image(s) came back as a copy of another page: they are not marked as read, read them again later',
+              file=sys.stderr)
     if data.get('stopped'):
         print('the read stopped:', data['stopped'], file=sys.stderr)
-    return 0 if written else 1
+    return 3 if refused else (0 if written else 1)
+
+
+def disk_hashes(folder, film):
+    """(image number, path, sha256) of every `<film>-NNNN.<ext>` in the folder, in image order."""
+    rows = []
+    for entry in os.listdir(folder):
+        m = re.fullmatch(re.escape(film) + r'-(\d{4})\.(?:jpg|png|webp|gif)', entry)
+        if m:
+            path = os.path.join(folder, entry)
+            with open(path, 'rb') as fh:
+                rows.append((int(m.group(1)), path, hashlib.sha256(fh.read()).hexdigest()))
+    return sorted(rows)
+
+
+def hash_rows(folder, film, refused=()):
+    """One row per image: number, sha256, the earlier image with the same bytes (or empty) and whether the file is
+    on disk. A refused copy (never written) is a row of its own."""
+    first, rows = {}, []
+    for num, _path, sha in disk_hashes(folder, film):
+        of = first.setdefault(sha, num)
+        rows.append((num, sha, '' if of == num else of, 'on disk'))
+    rows += [(num, sha, of, 'not written') for num, sha, of in refused]
+    return sorted(rows, key=lambda r: (r[0], r[3]))
+
+
+def write_hashes(folder, film, refused=()):
+    """`<film>.hashes.tsv` in the folder: image, sha256, duplicate_of, state. Rewritten whole, sorted."""
+    path = os.path.join(folder, film + '.hashes.tsv')
+    with open(path, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        fh.write('image\tsha256\tduplicate_of\tstate\n')
+        for r in hash_rows(folder, film, refused):
+            fh.write('\t'.join(str(c) for c in r) + '\n')
+    return path
+
+
+def cmd_images_check(args):
+    film = re.sub(r'[^A-Za-z0-9._-]', '_', args.film)
+    if not os.path.isdir(args.out):
+        raise ValueError(args.out + ': not a folder')
+    rows = hash_rows(args.out, film)
+    print('image\tsha256\tduplicate_of\tstate')
+    for r in rows:
+        print('\t'.join(str(c) for c in r))
+    dup = [r for r in rows if r[2] != '']
+    for r in dup:
+        print(f'duplicate: image {r[0]} is the same file as image {r[2]}', file=sys.stderr)
+    return 3 if dup else 0
 
 
 def main(argv=None):
@@ -593,11 +661,15 @@ def main(argv=None):
     v.add_argument('--out', required=True)
     v.add_argument('--force', action='store_true', help='overwrite files that already exist')
     v.set_defaults(fn=cmd_images_save)
+    c = sub.add_parser('images-check', help='list the sha256 of the saved images of a film and the pages that are a copy of another')
+    c.add_argument('--film', required=True)
+    c.add_argument('--out', required=True, help='the folder images-save wrote to')
+    c.set_defaults(fn=cmd_images_check)
     args = p.parse_args(argv)
     try:
         return args.fn(args)
     except (ValueError, OSError) as exc:
-        if args.cmd not in ('arks-js', 'arks-save', 'images-js', 'images-save'):
+        if args.cmd not in ('arks-js', 'arks-save', 'images-js', 'images-save', 'images-check'):
             raise
         print('gwt-film:', exc, file=sys.stderr)
         return 2

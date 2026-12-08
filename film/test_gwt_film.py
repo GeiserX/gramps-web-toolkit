@@ -573,3 +573,91 @@ def test_arks_save_a_file_that_is_not_json_exits_2(tmp_path):
     bad = tmp_path / 'bad.json'
     bad.write_text('nope')
     assert gf.main(['arks-save', str(bad), '--map', str(tmp_path / 'm.tsv')]) == 2
+
+
+# ---- a page the archive answers with another page's file ----
+
+def hashes(out, film='F'):
+    rows = [l.split('\t') for l in (out / (film + '.hashes.tsv')).read_text().splitlines()]
+    return rows[0], rows[1:]
+
+
+def test_images_save_does_not_write_a_page_that_is_a_copy_of_the_one_before(tmp_path, capsys):
+    res = result_file(tmp_path, {'710': data_url('jpeg', b'PAGE710'), '711': data_url('jpeg', b'PAGE710'),
+                                 '712': data_url('jpeg', b'PAGE712')})
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 3
+    assert sorted(p.name for p in out.glob('*.jpg')) == ['F-0710.jpg', 'F-0712.jpg']
+    err = capsys.readouterr().err
+    assert 'image 711 is the same file as image 710 (earlier in this run)' in err and 'not marked as read' in err
+    head, rows = hashes(out)
+    assert head == ['image', 'sha256', 'duplicate_of', 'state']
+    assert [(r[0], r[2], r[3]) for r in rows] == [('710', '', 'on disk'), ('711', '710', 'not written'), ('712', '', 'on disk')]
+
+
+def test_a_page_that_repeats_one_saved_by_an_earlier_run_is_refused_too(tmp_path, capsys):
+    out = tmp_path / 'out'
+    gf.main(['images-save', result_file(tmp_path, {'1': data_url('jpeg', b'A'), '2': data_url('jpeg', b'B')}),
+             '--film', 'F', '--out', str(out)])
+    res = result_file(tmp_path, {'3': data_url('jpeg', b'A')})
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 3
+    assert not (out / 'F-0003.jpg').exists()
+    assert 'image 3 is the same file as image 1 (already in the folder)' in capsys.readouterr().err
+
+
+def test_a_lower_page_that_repeats_a_saved_higher_one_says_the_saved_one_was_kept(tmp_path, capsys):
+    out = tmp_path / 'out'
+    gf.main(['images-save', result_file(tmp_path, {'4': data_url('jpeg', b'A')}), '--film', 'F', '--out', str(out)])
+    capsys.readouterr()
+    res = result_file(tmp_path, {'2': data_url('jpeg', b'A')})
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 3
+    err = capsys.readouterr().err
+    assert 'image 2 is the same file as image 4 (already in the folder)' in err
+    assert 'Image 4 was kept as it is' in err
+    assert not (out / 'F-0002.jpg').exists() and (out / 'F-0004.jpg').read_bytes() == b'A'
+
+
+def test_a_clean_run_writes_the_hash_file_and_exits_0(tmp_path):
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', result_file(tmp_path, {'1': data_url('jpeg', b'A'), '2': data_url('jpeg', b'B')}),
+                    '--film', 'F', '--out', str(out)]) == 0
+    _, rows = hashes(out)
+    assert [r[2] for r in rows] == ['', ''] and len({r[1] for r in rows}) == 2
+
+
+def test_the_same_page_saved_again_is_kept_not_called_a_duplicate(tmp_path):
+    out = tmp_path / 'out'
+    res = result_file(tmp_path, {'1': data_url('jpeg', b'A')})
+    gf.main(['images-save', res, '--film', 'F', '--out', str(out)])
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 1
+    assert hashes(out)[1][0][2] == ''
+
+
+def test_images_check_names_copies_already_on_disk(tmp_path, capsys):
+    out = tmp_path / 'out'
+    out.mkdir()
+    for n, body in ((1, b'A'), (2, b'B'), (3, b'B'), (4, b'A')):
+        (out / f'F-{n:04d}.jpg').write_bytes(body)
+    (out / 'G-0001.jpg').write_bytes(b'A')          # another film in the same folder is not compared
+    assert gf.main(['images-check', '--film', 'F', '--out', str(out)]) == 3
+    cap = capsys.readouterr()
+    rows = [l.split('\t') for l in cap.out.splitlines()[1:]]
+    assert [(r[0], r[2]) for r in rows] == [('1', ''), ('2', ''), ('3', '2'), ('4', '1')]
+    assert 'image 3 is the same file as image 2' in cap.err and 'image 4 is the same file as image 1' in cap.err
+    assert not (out / 'F.hashes.tsv').exists()      # a check writes nothing
+
+
+def test_images_check_on_distinct_pages_exits_0_and_a_missing_folder_exits_2(tmp_path):
+    out = tmp_path / 'out'
+    out.mkdir()
+    (out / 'F-0001.jpg').write_bytes(b'A')
+    (out / 'F-0002.png').write_bytes(b'B')
+    assert gf.main(['images-check', '--film', 'F', '--out', str(out)]) == 0
+    assert gf.main(['images-check', '--film', 'F', '--out', str(tmp_path / 'none')]) == 2
+
+
+def test_the_lower_image_number_is_the_original_whatever_the_order_in_the_file(tmp_path):
+    out = tmp_path / 'out'
+    res = result_file(tmp_path, {'711': data_url('jpeg', b'P'), '710': data_url('jpeg', b'P')})
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 3
+    assert [p.name for p in out.glob('*.jpg')] == ['F-0710.jpg']
