@@ -1,0 +1,1 @@
+`gwt-fulltext nuevo` tambien lee un fichero de candidatos normalizado (JSON `{"candidates": [...]}`, como el de una busqueda de Genae ya hecha) y lo cruza con ya-constan; cuenta los eventos sin anio que salta.

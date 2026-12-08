@@ -886,6 +886,104 @@ class ArkmapCheckTest(unittest.TestCase):
         self.assertEqual(run('arkmap-check', map_file('1\tA'), '--total', '0')[0], 2)
 
 
+def cj(*cands):
+    return table_file(json.dumps({'candidates': list(cands)}))
+
+
+def gcand(name, events, date='', **extra):
+    return dict(dict(name=name, events=events, date=date, source='genae'), **extra)
+
+
+class NuevoJsonTest(unittest.TestCase):
+    def rows(self, *cands):
+        return F.normalized_rows({'candidates': list(cands)})
+
+    def test_each_event_is_one_row_with_a_capitalised_kind(self):
+        rows, skipped = self.rows(gcand('Juan Serpa', {'birth': {'year': 1850, 'place': 'Villa Uno'}}))
+        self.assertEqual(skipped, 0)
+        self.assertEqual(rows, [{'persona': 'Juan Serpa', 'evento': 'Birth', 'anio': '1850', 'fecha': '',
+                                 'lugar': 'Villa Uno', 'evento_id': ''}])
+
+    def test_a_candidate_with_two_events_gives_two_rows_and_no_date(self):
+        rows, _ = self.rows(gcand('Juan Serpa', {'birth': {'year': 1850}, 'death': {'year': 1900}}, '01/02/1850'))
+        self.assertEqual([(r['evento'], r['anio'], r['fecha']) for r in rows], [('Birth', '1850', ''), ('Death', '1900', '')])
+
+    def test_the_date_of_a_single_event_becomes_year_month_day_when_its_year_matches(self):
+        rows, _ = self.rows(gcand('Ana Lopez', {'marriage': {'year': 1904}}, '29/4/1904'))
+        self.assertEqual((rows[0]['evento'], rows[0]['fecha']), ('Marriage', '1904-04-29'))
+        rows, _ = self.rows(gcand('Ana Lopez', {'marriage': {'year': 1904}}, '29/04/1905'))
+        self.assertEqual(rows[0]['fecha'], '')
+        rows, _ = self.rows(gcand('Ana Lopez', {'marriage': {'year': 1904}}, '1904'))
+        self.assertEqual(rows[0]['fecha'], '')
+
+    def test_a_date_that_is_not_a_real_day_gives_no_date(self):
+        for date in ('45/13/1773', '31/04/1773', '29/02/1773', '00/01/1773', '01/00/1773'):
+            rows, _ = self.rows(gcand('Ana Lopez', {'marriage': {'year': 1773}}, date))
+            self.assertEqual(rows[0]['fecha'], '', date)
+        rows, _ = self.rows(gcand('Ana Lopez', {'marriage': {'year': 1772}}, '29/02/1772'))
+        self.assertEqual(rows[0]['fecha'], '1772-02-29')
+
+    def test_an_event_with_no_year_a_text_year_or_a_range_is_skipped_and_counted(self):
+        rows, skipped = self.rows(gcand('A B', {'birth': {'place': 'x'}}), gcand('C D', {'birth': {'year': 'c.1850'}}),
+                                  gcand('E F', {'birth': {'year': 1850, 'year_to': 1855}}),
+                                  gcand('G H', {'birth': {'year': 1850, 'year_to': 1850}}))
+        self.assertEqual((len(rows), skipped), (1, 3))
+
+    def test_a_candidate_with_no_name_or_no_events_is_skipped_and_counted(self):
+        self.assertEqual(self.rows(gcand('', {'birth': {'year': 1850}})), ([], 1))
+        self.assertEqual(self.rows(gcand('A B', {})), ([], 1))
+        self.assertEqual(self.rows({'name': 'C D'}), ([], 1))
+        self.assertEqual(self.rows({'name': 'E F', 'events': [1]}), ([], 1))
+        self.assertEqual(self.rows('not a candidate'), ([], 1))
+        self.assertEqual(self.rows(gcand('A B', {'birth': {'year': 1850}}), {'name': 'C D'})[1], 1)
+
+    def test_a_file_that_is_not_a_candidates_object_is_refused(self):
+        for data in ([], {}, {'candidates': 5}, {'candidates': {}}):
+            with self.assertRaises(ValueError):
+                F.normalized_rows(data)
+
+    def test_cli_reads_a_candidates_json_and_crosses_it_like_a_csv(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850', '', 'Villa Uno', 'E1'), head=YA_HEAD)
+        path = cj(gcand('Juan Serpa', {'birth': {'year': 1850, 'place': 'Villa Uno'}}),
+                  gcand('Ana Lopez', {'marriage': {'year': 1904, 'place': 'Villa Dos'}}, '29/04/1904'))
+        code, out, err = run('nuevo', path, known)
+        self.assertEqual(code, 0)
+        lines = out.splitlines()
+        self.assertTrue(lines[1].startswith('ya consta,'))
+        self.assertTrue(lines[2].startswith('nuevo,'))
+        self.assertIn('2 candidates: 1 ya consta, 0 revisar, 1 nuevo', err)
+        self.assertIn('a Genae baptism is crossed as Birth', err)
+
+    def test_cli_says_how_many_events_were_skipped(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850'), head=YA_HEAD)
+        path = cj(gcand('Juan Serpa', {'birth': {'year': 1850}}), gcand('Ana Lopez', {'birth': {}}))
+        code, _, err = run('nuevo', path, known)
+        self.assertEqual(code, 0)
+        self.assertIn('1 events skipped: no name or no four-digit year', err)
+
+    def test_cli_a_json_list_a_broken_json_and_a_json_with_a_byte_order_mark(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850'), head=YA_HEAD)
+        self.assertEqual(run('nuevo', table_file('[1, 2]'), known)[0], 2)
+        self.assertEqual(run('nuevo', table_file('{"candidates": '), known)[0], 2)
+        fh = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8-sig')
+        fh.write(json.dumps({'candidates': [gcand('Juan Serpa', {'birth': {'year': 1850}})]}))
+        fh.close()
+        self.assertEqual(run('nuevo', fh.name, known)[0], 0)
+
+    def test_cli_a_csv_is_still_read_as_a_csv_and_has_no_genae_note(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850'), head=YA_HEAD)
+        cands = index_file('Juan Serpa,Birth,1850,,,', head=CAND_HEAD)
+        code, _, err = run('nuevo', cands, known)
+        self.assertEqual(code, 0)
+        self.assertNotIn('Genae', err)
+
+    def test_cli_a_json_with_no_ya_consta_has_no_genae_note(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850'), head=YA_HEAD)
+        code, _, err = run('nuevo', cj(gcand('Ana Lopez', {'birth': {'year': 1850}})), known)
+        self.assertEqual(code, 0)
+        self.assertNotIn('Genae', err)
+
+
 class VariantsTest(unittest.TestCase):
     def test_the_name_as_written_comes_first(self):
         self.assertEqual(F.variants('Dobar')[0], 'dobar')
