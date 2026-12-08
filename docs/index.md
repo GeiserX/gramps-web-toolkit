@@ -124,7 +124,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-fetch](fetch.md): archive images and text without a browser: IIIF, Europeana, and Spanish sources.
 - [gwt-surname-clusters](surname-clusters.md): offline surname search suggestions with literal spellings, provenance and explicit ambiguity, requiring human review.
 - [gwt-mh](myheritage.md): MyHeritage records through a signed-in browser, on a free or a paid account.
-- [gwt-read](read.md): record search and records on FamilySearch (with your own session token) and PARES, index search on Genae, and a name in the BOE and Gaceta de Madrid, slow and cached by default; and INSEE's French deaths files, read offline.
+- [gwt-read](read.md): record search and records on PARES, index search on Genae, and a name in the BOE and Gaceta de Madrid, slow and cached by default; and INSEE's French deaths files, read offline.
 - [gwt-read sources](sources/index.md): every site gwt-read reads, its canary controls, and how to add one.
 - [External endpoints tried](endpoints.md): one row per outside address someone tried: what was opened, the result, the date and who.
 - [gwt-rawstore](rawstore.md): source images in an S3-compatible bucket, a small manifest in git.

@@ -243,8 +243,7 @@ class Records:
         if ark in self.thin:
             return self.thin[ark]
         unread = f" ({len(self.unread)} files could not be read, the first {self.unread[0]})" if self.unread else ""
-        raise NothingToCheck(f"{ark} has no saved record in {self.folder} (NOREC){unread}; save it first: "
-                             f"gwt-read familysearch record {ark} --out {self.folder}")
+        raise NothingToCheck(f"{ark} has no saved record in {self.folder} (NOREC){unread}; save the record's JSON there first")
 
     def texts_of(self, ark) -> list[str]:
         """Every field of the record an ark points into (record ark) and the transcriptions saved for it."""

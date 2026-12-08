@@ -17,7 +17,7 @@ The index lives in `--db`, else `$GWT_CORPUS_DB`, else `~/.cache/gwt-corpus/corp
 ```sh
 gwt corpus update ~/.cache/gwt-fscache research/raw    # after a big download
 gwt corpus search "Ana Olmedo Quiroga"                  # before any site
-gwt read familysearch search --given Ana --surname Olmedo --surname Quiroga ...   # only if the corpus had nothing
+gwt read pares search --given Ana --surname Olmedo --out runs/                    # only if the corpus had nothing
 ```
 
 Exit codes, for every command: 0 hits, 1 none, 2 bad input (no index yet, a bad file, a PDF without `pdftotext`, a PDF `pdftotext` cannot read or with no text layer), 3 void (a control found nothing, so no answer can be trusted).

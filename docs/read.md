@@ -1,24 +1,21 @@
 # gwt-read
 
 ```bash
-export GWT_FS_TOKEN_FILE=~/.fs-session        # your own session token, mode 600 (see below)
-gwt read familysearch search --given Ana --surname Zorvalo --by 1851 --place Villazul --out runs/
-gwt rank runs/<key>.candidates.json --given Ana --surname Zorvalo --facts "by=1851 bp=Villazul"
-gwt read familysearch record 1:1:QZZ1-AAA --out runs/
 gwt read pares search --given Ana --surname Zorvalo --out runs/     # public, no account
+gwt rank runs/<key>.candidates.json --given Ana --surname Zorvalo --facts "by=1851 bp=Villazul"
 gwt read pares record 9000001 --out runs/
 gwt read genae search --given Ana --surname Zorvalo --out runs/    # public, no account
 gwt read boe search --name "Ana Zorvalo Quemada" --out runs/      # public, no account
 gwt read insee search --files deces-1985.txt deces-1986.txt --surname Ortega --surname Sanz --out runs/   # offline
 ```
 
-`gwt-read` runs a record search, or reads one record, on a record site, and writes the answer in the shape every record-site reader in the toolkit shares. It reads four sites: [FamilySearch](#familysearch) historical records, [PARES](#pares), the catalogue of the Spanish state archives, [Genae](#genae), a volunteer index of parish records that `gwt-read` only searches: its rows are leads, not records, and the [BOE and Gaceta de Madrid](#boe-and-gaceta-de-madrid) text search, whose hits are mentions of a name in an official act. It also reads one source offline: [INSEE's French deaths files](#insee-french-deaths-files), downloaded once and read with no request at all. It is slow on purpose and cached, because FamilySearch suspends accounts for volume: one of ours was suspended in 2026 after about 15 parallel lanes called the API through one night ([hard-won lesson 1](hard-won.md#1-volume-got-a-familysearch-account-suspended-and-an-ip-blocked)).
+`gwt-read` runs a record search, or reads one record, on a record site, and writes the answer in the shape every record-site reader in the toolkit shares. It reads three sites: [PARES](#pares), the catalogue of the Spanish state archives, [Genae](#genae), a volunteer index of parish records that `gwt-read` only searches: its rows are leads, not records, and the [BOE and Gaceta de Madrid](#boe-and-gaceta-de-madrid) text search, whose hits are mentions of a name in an official act. It also reads one source offline: [INSEE's French deaths files](#insee-french-deaths-files), downloaded once and read with no request at all. It is slow on purpose and cached. It has no [FamilySearch](#familysearch) source.
 
-It never logs in and never asks for a password. PARES, Genae, the BOE and the INSEE files need no account. For FamilySearch you sign in in your own browser, and the tool uses that session's token. Standard library only.
+It never logs in and never asks for a password. PARES, Genae, the BOE and the INSEE files need no account. Standard library only.
 
 ## The reader shape
 
-[gwt-mh](myheritage.md) (MyHeritage) and `gwt-read` (FamilySearch, PARES, Genae, BOE, INSEE) write the same files, from `read/gwt_reader.py`:
+[gwt-mh](myheritage.md) (MyHeritage) and `gwt-read` (PARES, Genae, BOE, INSEE) write the same files, from `read/gwt_reader.py`:
 
 | File | What it holds |
 |---|---|
@@ -29,9 +26,9 @@ It never logs in and never asks for a password. PARES, Genae, the BOE and the IN
 Each command prints the lines a lane needs for its ledger row, one per line, tab-separated:
 
 ```text
-source	familysearch
-evidence	runs/fs-ana-zorvalo-1851-1a2b3c4d5e.json
-candidates	runs/fs-ana-zorvalo-1851-1a2b3c4d5e.candidates.json
+source	pares
+evidence	runs/pares-ana-zorvalo-1a2b3c4d5e.json
+candidates	runs/pares-ana-zorvalo-1a2b3c4d5e.candidates.json
 results	2 total, 2 read
 ```
 
@@ -42,12 +39,11 @@ Every request goes the same way (the INSEE source makes none). A fresh answer in
 | The site answers | gwt-read does | Exit |
 |---|---|---|
 | HTTP 2xx with the JSON it expects, or a page with the record text it asked for | writes the envelope and the candidates | 0, or 2 with no results |
-| HTTP 403 | blocks the account's gate for 24 h | 3 |
+| HTTP 403 | blocks the site's gate for 24 h | 3 |
 | HTTP 429, a captcha or block page | pauses every lane (20 min) and triples the gap | 3 |
 | HTTP 200 with an empty body, a page that is not JSON from a JSON site, or a page without the record text from a page site (an empty frame, an Imperva block inside an iframe, the site's own error page) | read as a block: pauses every lane (on PARES, only once the source's canary has failed to answer too) | 3 |
 | an empty or unreadable results page on PARES whose canary answers (checked once, live, at the gate's pace) | the query's own problem, not a block: the unreadable query is neither saved nor cached (the successful form and canary answers may be), and the gate hears nothing; record the row as `unproven` in gwt-ledger, never `none`, and carry on with the batch | 7 |
-| HTTP 401, or a sign-in page | pauses every lane; get a fresh token | 4 |
-| HTTP 403 for one FamilySearch record whose access is restricted (see [restricted records](#a-403-for-one-record-restricted-or-blocked)) | writes the envelope with `access: restricted` and no candidates; the gate only logs it as a denial (no pause, no block) | 5 |
+| HTTP 401, or a sign-in page | pauses every lane; stop and tell the person who decides | 4 |
 | JSON of an unexpected shape, or another HTTP error | nothing saved, the gate is not told | 1 |
 | the gate is paused | no request at all | 6 |
 
@@ -75,81 +71,15 @@ A PARES search that gets an empty page checks it once against the canary before 
 | `pares` | `--given Cristóbal --surname Colón` (a surname alone is too broad: the site answers "too many results") | 10 |
 | `genae` | none: the site's robots.txt disallows its search pages for every robot, so gwt-read adds no automated searches there | |
 | `boe` | `--name "Manuel Rodríguez"` | 10 |
-| `familysearch` | `--surname Smith` | 10 |
 | `insee` | none: it reads files you downloaded, offline | |
 
 A source added through the registry also names the marks of its results page: a row of results (`hits`), or the site's own words for "nothing found" (`none`). A page with neither is `unknown`, and `unknown` is a STOP, exit 3, never zero results. PARES, Genae and the BOE apply the same rule through their own page checks. [gwt-read sources](sources/index.md) explains how a new source declares all this.
 
 ## FamilySearch
 
-### The session token
+`gwt-read` has no FamilySearch source. Nothing in the toolkit asks FamilySearch for anything with a person's session: no search, no record read, no token variable, no token file. A reader that took the `fssessionid` cookie as a Bearer token was removed for that reason.
 
-FamilySearch has no API key for personal projects ([hard-won lesson 4](hard-won.md#4-the-official-api-is-not-an-option-for-personal-projects)). Sign in at familysearch.org in a normal browser, then copy the value of the `fssessionid` cookie (in Chrome: Developer tools, Application, Cookies). Put it in a file only you can read and point `GWT_FS_TOKEN_FILE` at it, or put it in `GWT_FS_TOKEN`. It is sent as a Bearer token. It never reaches a file the tool writes, a cache entry or a log line, and the tests check that.
-
-When the session expires the tool exits 4. Sign in again in the browser and copy the new token. Never script the login: FamilySearch's login blocks automation browsers ([hard-won lesson 5](hard-won.md#5-automation-browsers-get-blocked-at-login)).
-
-### Commands
-
-| Command | What it does |
-|---|---|
-| `search [--given G] [--surname S [--surname S2]] [--by Y] [--dy Y] [--years N] [--place P] [--father "G S"] [--mother "G S"] [--collection ID] [--count N] --out DIR` | one records search. `--by` and `--dy` are the birth and death years, searched as a range of `--years` either side (default 2). `--place` matches any place in the record. `--collection` is a FamilySearch collection id. `--count` is the rows asked for, 1 to 100 (default 20) |
-| `record ARK --out DIR` | one indexed record, by its ark (`1:1:XXXX-XXX`, or the `https://www.familysearch.org/ark:/61903/1:1:...` URL) |
-
-| Option (before the command) | Default | |
-|---|---|---|
-| `--account NAME` | `$GWT_FS_ACCOUNT` or `default` | names the account; each account gets its own gate |
-| `--gate-dir DIR` | `~/.cache/gwt-gate-fs-<account>` | the account's pace, shared by every lane on it |
-| `--cache-dir DIR` | `$GWT_FSCACHE_DIR` or `~/.cache/gwt-fscache` | the same cache `gwt-fscache` uses |
-| `--lane NAME` | `$GWT_AGENT` or `gwt-read` | who asked, for the gate log |
-| `--user-agent UA` | `$GWT_FS_USER_AGENT` or `gramps-web-toolkit (+repo URL)` | the User-Agent header |
-| `--refresh` | off | skip the cache; the request still waits for the gate |
-| `--control-ark ARK` | `$GWT_FS_CONTROL_ARK` or none | a record your account can read, used to tell a restricted record from a block (below) |
-
-The search uses the JSON endpoint the site's own search page calls (`/service/search/hr/v2/personas`), and the record uses the ark URL asking for GEDCOM X JSON. Both answers are turned into candidates by gwt-rank's own GEDCOM X reader, so `gwt-rank` ranks them like any other search. Each candidate keeps its `role` and `principal` flag, and `place_orig` lists the event place as the index typed it, when the record has one: the `EVENT_PLACE..._ORIG` fields (which often name the parish the standard place drops), `EVENT_PARISH_ORIG` and `CP_MAR_PLACE_ORIG`, and the typed place some collections keep only inside the JSON text of `EXT_DATA`, `EXT_DATA_ORIG` (`EVENT_PLACE_ALT_ORIG`) or `FS_UNSUPPORTED` (`EVENT_PLACE_SUP`). Searches stay in the cache for 7 days and records forever (`FAMILYSEARCH_RULES` in [gwt-fscache](fscache.md#freshness)).
-
-### The default pace, and why
-
-One account starts at one request every **30 seconds** (120 an hour). After an hour without a hit the gate shortens the gap by a fifth, never below one every 20 seconds, and a hit triples it, up to one every 120 seconds. The gate's own defaults (15 s, floor 8 s) are for a machine-wide pace shared by many tools; this one is for one account and stays well under the volume that got an IP blocked in 2026: 461 requests in 42 minutes, one every 4.8 to 6 seconds ([hard-won lesson 2](hard-won.md#2-the-per-ip-ceiling-is-below-about-10-requests-a-minute-sustained)). A repeated search costs nothing, because the cache answers it before the gate is asked.
-
-These numbers are fixed in `gwt-read` (`FS_PACE`); `gwt gate --dir ~/.cache/gwt-gate-fs-default status` shows where an account's pace stands now. After a 403, the gate stays blocked for 24 hours; `gwt gate --dir ... clear <reason>` ends the block early, which you should only do once you know why it happened.
-
-### A 403 for one record: restricted or blocked
-
-A 403 is a block by default, and it parks the account's gate for a day. Some records are refused to every account of an access level, though, and treating that 403 as a block paused every lane for nothing. So a 403 on `record` (an indexed record, a `1:1:` ark) is checked before the gate blocks:
-
-1. When the answer says `Access to artifact denied`, or names the record's permissions (`ThemisPrm...`) and none of them is `ThemisPrmAnyone`, the record is restricted. No other request is made. This reads the 403 body, so it is best effort: the wording is FamilySearch's to change.
-2. Otherwise, with `--control-ark` set, that control record is read again, without the cache, through the gate. If it answers, the account and the IP are fine, so the 403 was about this record: restricted. If the control is refused too, or its read fails in any other way (a 5xx, an answer of the wrong shape, a 429, a paused gate), the first 403 stays a block, and the gate is blocked as before. This is the dependable check: set it.
-3. Without `--control-ark`, a 403 that says neither is a block, as before.
-
-`--control-ark` must be a `1:1:` record ark other than the one you read; anything else exits 64. A restricted record is logged in the gate log as a denial (`gwt gate denied`), which pauses nothing. `gwt-read` reads no images, so a 403 on a film image is outside this check.
-
-A restricted record exits 5, writes an envelope with `access: restricted`, the permissions it named and an empty candidates file, and prints `results	restricted ...`. Log it as restricted, never as "none": someone with the right access can still read it. A 403 on a search is always a block. Pick a control record your account has read before, and never one that is restricted itself.
-
-### Account safety rules
-
-- **One pace per account.** Every lane that uses an account points at the same `--account` (or `--gate-dir`), so the account sees one slow client, not several polite ones.
-- **Never run parallel lanes on one account.** Lanes on the same account share its gate and wait their turn. Do not add accounts to go faster, and do not move to another account or IP to dodge a block.
-- **Stop on 429 and 403.** The tool exits 3 and the gate pauses or blocks every lane on the account. Do other work. A search made after a block time that says "no results" is not a negative ([hard-won lesson 3](hard-won.md#3-a-no-result-during-a-block-is-not-a-negative)).
-- **Keep a daily budget per lane.** We use about 80 requests a day.
-- **Cache first.** Share one cache directory between lanes, so a record any lane has read is never asked for again. The cache does not record which account fetched an answer: a record read with an affiliate library's access is replayed to a free account that shares the cache. Give an account its own `--cache-dir` if that matters.
-
-### What each kind of access sees
-
-FamilySearch decides who sees an index or an image collection by collection, following the record custodian's terms. Clicking the camera icon on a record says where its image can be seen. Rows marked *unconfirmed* are what we have seen or read in community answers, not on a FamilySearch help page.
-
-| Access | Indexes (search results, record details) | Images |
-|---|---|---|
-| Signed out | No historical-records search; the catalog, books, genealogies and Wiki stay open (FamilySearch help: "Why do I have to sign in to view historical records?", since 13 December 2017) | none through search |
-| Signed in, free account | every collection the custodian allows online | the images the custodian allows online; the rest show a camera with a key |
-| Affiliate library | as signed in | some restricted images, when the restriction message lists affiliate libraries (FamilySearch help: "What are the image restrictions in Historical Records?") |
-| FamilySearch center | as signed in | as an affiliate library, and some images limited to centers; only on a computer the site recognizes as in the center (*unconfirmed*) |
-| Church member account | as signed in (*unconfirmed*) | some collections are limited to members of The Church of Jesus Christ of Latter-day Saints (*unconfirmed*) |
-
-Some images can only be seen at the custodian or on a partner site, not at a center or a library. `gwt-read` uses the access of the account whose token it holds, nothing more.
-
-### Not yet
-
-`gwt-read` does not download images or full-text transcriptions. [gwt-fetch](fetch.md) downloads archive images; keeping FamilySearch originals in rawstore with a manifest is a follow-up.
+What stays is offline. A FamilySearch record a person saved by hand as GEDCOM X JSON can still be read by [gwt-lint](lint-evidence.md), without any request. For the pace and access rules that apply to anything done on the site itself, see [hard-won lessons](hard-won.md) 1 to 5.
 
 ## PARES
 
@@ -332,6 +262,6 @@ So exit 2 means "none found" only when the candidates file was written. A downlo
 cd read && python3 -m unittest -v test_gwt_read test_gwt_pares test_gwt_genae test_gwt_boe test_gwt_insee test_registry test_controls
 ```
 
-`test_registry` checks every source against the registry's shape, the three-state page classifier on fixture pages (a skeleton page is `unknown`, a STOP), and that a restricted FamilySearch record never reaches the gate while a refused control record still blocks it. `test_controls` checks that a canary skips the cache, that a short one voids the run, and that `--controls` brackets a search.
+`test_registry` checks every source against the registry's shape, the three-state page classifier on fixture pages (a skeleton page is `unknown`, a STOP). `test_controls` checks that a canary skips the cache, that a short one voids the run, and that `--controls` brackets a search.
 
-Invented people, descriptions and ids (the PARES pages in `read/fixtures/` keep the site's markup with invented content), a fake transport and a fake gate: the tests make no request to any site. They check that a search writes an envelope and candidates `gwt-rank` ranks, that a repeated search is served from the cache with no network call, that the gate is asked before every request, that a 403, 429, captcha, sign-in page or empty frame stops the run with nothing written or cached, that an empty PARES page its canary answers is unreadable (exit 7, no gate hit or denial) and stays a wall when the canary cannot answer either or is the search itself, and that the token never appears in a written file or a log line. The INSEE tests use invented fixed-width lines (`read/fixtures/insee-deces-1985.txt`, and lines built in the test). They check that the source asks for no gate, cache or network, that each line out of the layout exits 2 with nothing written, and that a value INSEE wrote out of its own rules is kept and marked.
+Invented people, descriptions and ids (the PARES pages in `read/fixtures/` keep the site's markup with invented content), a fake transport and a fake gate: the tests make no request to any site. They check that a search writes an envelope and candidates `gwt-rank` ranks, that a repeated search is served from the cache with no network call, that the gate is asked before every request, that a 403, 429, captcha, sign-in page or empty frame stops the run with nothing written or cached, that an empty PARES page its canary answers is unreadable (exit 7, no gate hit or denial) and stays a wall when the canary cannot answer either or is the search itself. The INSEE tests use invented fixed-width lines (`read/fixtures/insee-deces-1985.txt`, and lines built in the test). They check that the source asks for no gate, cache or network, that each line out of the layout exits 2 with nothing written, and that a value INSEE wrote out of its own rules is kept and marked.

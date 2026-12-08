@@ -24,7 +24,6 @@ of the headers the cache sees. Standard library only.
 import datetime, hashlib, json, os, re, struct, unicodedata
 
 EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_WALL, EXIT_DEAD, EXIT_PAUSED = 0, 1, 2, 3, 4, 6
-EXIT_RESTRICTED = 5      # the site refuses this one record to every account of this access level: a result, not a block
 EXIT_UNREADABLE = 7    # an empty page the source's own canary answers: that query's own problem, not a block
 
 # ---------------------------------------------------------------- small helpers
@@ -272,15 +271,6 @@ STOP_FOR = {  # verdict: (exit code, what the lane reads, what the gate hears: b
 NOT_STORED = 599     # the status the cache sees for a 2xx that is a STOP, so it is never stored
 
 
-class Restricted(Stop):
-    """A 403 the source has shown is about one record's access, not about the account or the IP: a result
-    (`restricted`), never a gate hit."""
-
-    def __init__(self, msg, status=403, body=b''):
-        super().__init__(msg, EXIT_RESTRICTED)
-        self.status, self.body = status, body
-
-
 class Unreadable(Stop):
     """An empty or unreadable page the source's own canary answers: the query's own problem, never the
     site's. A result the lane logs as unreadable (exit 7); the gate hears nothing."""
@@ -299,11 +289,9 @@ class Reader:
         self.cache, self.gate, self.lane, self.fetcher = cache, gate, lane, fetcher
         self.log = log or (lambda m: None)
 
-    def get(self, url, headers=None, expect=None, refresh=False, page=None, on_403=None, data=None, on_empty=None):
+    def get(self, url, headers=None, expect=None, refresh=False, page=None, data=None, on_empty=None):
         """(status, headers, body, from_cache) for a 2xx answer the site really gave; raises Stop otherwise.
-        `expect` checks a JSON answer, `page` an HTML one (see classify_answer). `on_403(body)` is asked about a
-        403 before the gate blocks: 'restricted' only logs it as a denial (gate.denied: no pause, no block) and raises
-        Restricted; anything else is a block, as without it. `data` (bytes) makes it a POST, for a site whose search
+        `expect` checks a JSON answer, `page` an HTML one (see classify_answer). `data` (bytes) makes it a POST, for a site whose search
         is a form or a JSON body; the cache keeps a POST only when it was built with methods=('GET', 'POST').
         `on_empty()` is asked about an empty answer before the gate hears it: true (a live source control answered)
         does not send a denial to the gate and raises Unreadable; false or absent keeps the wall."""
@@ -320,10 +308,6 @@ class Reader:
         status, rh, body = self.cache.fetch('GET' if data is None else 'POST', url, headers or {}, data, gated,
                                             refresh=refresh)
         verdict = state.get('verdict', 'ok')
-        if verdict == 'blocked' and on_403 is not None and on_403(state['body']) == 'restricted':
-            self.gate.denied(self.lane, f'HTTP 403 {url[:120]}')     # logged; no pause, no block
-            raise Restricted(f'restricted: HTTP 403 at {url} is about this record\'s access, not a block; no gate hit',
-                             state['status'], state['body'])
         if verdict != 'ok':
             if verdict == 'empty' and on_empty is not None and on_empty():
                 raise Unreadable(f"empty or unreadable page, but the source's control answered: this query's own "

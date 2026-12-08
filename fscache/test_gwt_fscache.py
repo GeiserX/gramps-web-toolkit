@@ -153,9 +153,9 @@ class FSCacheTest(unittest.TestCase):
         self.assertEqual(get('GET', IMAGE)[2], png)
         self.assertEqual(len(fake.calls), 1)
 
-    def test_cli_get_hit_offline_and_token(self):
+    def test_cli_get_hit_offline_and_sends_no_credential(self):
         fake = Fake({RECORD: (200, b'body-1')})
-        env = {'GWT_FSCACHE_TOKEN': 'tok-123'}
+        env = {'GWT_FSCACHE_TOKEN': 'tok-123', 'GWT_FSCACHE_TOKEN_FILE': '/nonexistent/tok'}
 
         def cli(*argv):
             out, err = io.BytesIO(), io.StringIO()
@@ -168,7 +168,7 @@ class FSCacheTest(unittest.TestCase):
         self.assertEqual(cli('get', '--offline', RECORD)[0], 4)
         self.assertEqual(len(fake.calls), 0)
         self.assertEqual(cli('get', RECORD), (0, b'body-1', 'HTTP 200 MISS\n'))
-        self.assertEqual(fake.calls[0][2]['authorization'], 'Bearer tok-123')
+        self.assertNotIn('authorization', fake.calls[0][2])
         self.assertEqual(cli('get', RECORD), (0, b'body-1', 'HTTP 200 HIT\n'))
         self.assertEqual(cli('get', '--offline', RECORD)[0], 0)
         self.assertEqual(len(fake.calls), 1)
@@ -188,14 +188,6 @@ class FSCacheTest(unittest.TestCase):
     def test_the_stdlib_fetcher_refuses_a_non_http_scheme_without_raising(self):
         self.assertEqual(C.urllib_fetch('GET', 'file:///etc/hostname', {}, None)[0], 0)
         self.assertEqual(C.urllib_fetch('GET', 'notaurl', {}, None)[0], 0)
-
-    def test_cli_token_file(self):
-        path = os.path.join(self.dir.name, 'tok')
-        with open(path, 'w') as f:
-            f.write('from-file\n')
-        with mock.patch.dict(os.environ, {'GWT_FSCACHE_TOKEN_FILE': path}, clear=False):
-            os.environ.pop('GWT_FSCACHE_TOKEN', None)
-            self.assertEqual(C.token_from_env(), 'from-file')
 
 
 if __name__ == '__main__':

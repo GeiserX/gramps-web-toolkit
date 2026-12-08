@@ -8,10 +8,6 @@
   gwt-read boe search --name "Given Surname1 [Surname2]" [--from Y] [--to Y] [--born Y] [--parents "F y M"]
                       [--pdf-context N] [--near W] [--pages N] --out DIR
   gwt-read insee search --files FILE [FILE ...] --surname S [--surname S2 ...] --out DIR
-  gwt-read familysearch search [--given G] [--surname S [--surname S2]] [--by Y] [--dy Y] [--years N]
-                               [--place P] [--father "G S"] [--mother "G S"] [--collection ID]
-                               [--count N] --out DIR
-  gwt-read familysearch record ARK --out DIR          ARK: 1:1:XXXX-XXX or its https://.../ark:/61903/ URL
   gwt-read SOURCE control                             the source's canary searches, read without the cache
   gwt-read SOURCE search ... --controls before|after|both
 
@@ -20,11 +16,10 @@ burials) and the BOE and Gaceta de Madrid search are public: no account and no t
 the record; a BOE hit is a mention of a name in an official act, never a record of a person. `insee` reads INSEE's
 French deaths files the user downloaded from data.gouv.fr, offline: no request, no gate, no cache.
 
-The FamilySearch session token is the one the signed-in browser already holds (its `fssessionid` cookie), read from
-$GWT_FS_TOKEN or the file named in $GWT_FS_TOKEN_FILE. The tool never asks for a password and never logs in.
+There is no FamilySearch reader here: nothing in this tool asks FamilySearch for anything, and no session or token of a person's account is read. Records saved by hand can still be read offline by the other tools.
 
-Every request is served from gwt-fscache when it can be, and otherwise waits for its slot in the site's or
-account's gwt-gate (FamilySearch one request every 30 s at best, PARES one every 15 s, see docs/read.md), so a
+Every request is served from gwt-fscache when it can be, and otherwise waits for its slot in the site's
+gwt-gate (PARES one request every 15 s, see docs/read.md), so a
 search already run costs nothing.
 
 Writes <out>/<key>.json (the answer) and <out>/<key>.candidates.json (what gwt-rank reads), and prints
@@ -32,12 +27,11 @@ Writes <out>/<key>.json (the answer) and <out>/<key>.candidates.json (what gwt-r
 
 Exit codes: 0 ok, 1 an error answer (nothing saved; insee: a file that cannot be read or holds no line), 2 no results
 (insee: also a line out of INSEE's layout, with nothing written: no candidates file means it was not "none"), 3 rate limit, block, captcha or empty page
-(HTTP 429: every lane on the account pauses; HTTP 403: the account's gate is blocked for 24 h; do other
-work; also a canary that read less than its minimum: the run is void), 4 signed out or the token
-expired (get a fresh token; never retry in a loop), 5 restricted (a FamilySearch record refused to this access
-level, not a block; the gate is not told), 6 the account's gate is paused (nothing was requested), 7 unreadable
+(HTTP 429: every lane on the site pauses; HTTP 403: the site's gate is blocked for 24 h; do other
+work; also a canary that read less than its minimum: the run is void), 4 signed out or the session
+expired (stop; never retry in a loop), 6 the site's gate is paused (nothing was requested), 7 unreadable
 (pares: an empty page the source's control answered: this query's own problem, not a block; nothing saved, the
-gate only logs it), 64 usage (no token).
+gate only logs it), 64 usage.
 """
 import argparse, contextlib, io, json, os, re, shutil, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
@@ -48,7 +42,7 @@ try:                     # installed: the other tools are modules beside this on
     import gwt_genae
     import gwt_boe
     import gwt_insee
-    from gwt_fscache import FSCache, FAMILYSEARCH_RULES, PARES_RULES, GENAE_RULES, BOE_RULES
+    from gwt_fscache import FSCache, PARES_RULES, GENAE_RULES, BOE_RULES
     from gwt_gate import Gate, Paused
     import gwt_rank
 except ImportError:      # a clone: they live in ../gate, ../fscache, ../rank
@@ -61,71 +55,27 @@ except ImportError:      # a clone: they live in ../gate, ../fscache, ../rank
     import gwt_genae
     import gwt_boe
     import gwt_insee
-    from gwt_fscache import FSCache, FAMILYSEARCH_RULES, PARES_RULES, GENAE_RULES, BOE_RULES
+    from gwt_fscache import FSCache, PARES_RULES, GENAE_RULES, BOE_RULES
     from gwt_gate import Gate, Paused
     import gwt_rank
 
 from gwt_reader import EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_PAUSED  # noqa: E402
 
-FS_HOST = 'https://www.familysearch.org'
-SEARCH_PATH = '/service/search/hr/v2/personas'
-ARK = re.compile(r'(?:ark:/61903/)?(1:1:[A-Z0-9]+(?:-[A-Z0-9]+)+)(?:[/?#]|$)')
-ACCEPT_SEARCH = 'application/json'
-ACCEPT_RECORD = 'application/x-gedcomx-v1+json'
-# A slow pace for one account: at best one request every 30 s (120 an hour), never faster than one every
-# 20 s, and after a hit one every 120 s. The gate defaults (15 s, floor 8 s) are for a machine-wide pace.
-FS_PACE = {'start': 30.0, 'floor': 20.0, 'ceil': 120.0}
-SOURCE = 'familysearch'
 EXIT_USAGE = 64
 
 
-def _split(full):
-    w = (full or '').split()
-    return (w[0], ' '.join(w[1:])) if w else ('', '')
 
 
-def search_url(given='', surnames=(), by=None, dy=None, years=2, place='', father='', mother='', collection='',
-               count=20, offset=0, host=FS_HOST):
-    """The search the site's own records search runs, as JSON. Years become a from/to range of +-years."""
-    q = []
-    if given:
-        q.append(('q.givenName', given))
-    sur = ' '.join(s for s in surnames if s)
-    if sur:
-        q.append(('q.surname', sur))
-    for key, y in (('birthLikeDate', by), ('deathLikeDate', dy)):
-        if y:
-            q += [(f'q.{key}.from', str(int(y) - years)), (f'q.{key}.to', str(int(y) + years))]
-    if place:
-        q.append(('q.anyPlace', place))
-    for role, name in (('father', father), ('mother', mother)):
-        g, s = _split(name)
-        if g:
-            q.append((f'q.{role}GivenName', g))
-        if s:
-            q.append((f'q.{role}Surname', s))
-    if collection:
-        q.append(('f.collectionId', str(collection)))
-    q += [('count', str(count)), ('offset', str(offset))]
-    return host + SEARCH_PATH + '?' + urllib.parse.urlencode(q, quote_via=urllib.parse.quote)
 
 
-def ark_id(arg):
-    """'1:1:ABCD-123' from an ark id or URL, else None."""
-    m = ARK.search((arg or '').strip())
-    return m.group(1) if m else None
 
 
-def record_url(ark, host=FS_HOST):
-    return f'{host}/ark:/61903/{ark}'
 
 
 def is_search(doc):
     return isinstance(doc, dict) and isinstance(doc.get('entries', []), list) and ('entries' in doc or 'results' in doc)
 
 
-def is_record(doc):
-    return isinstance(doc, dict) and isinstance(doc.get('persons'), list)
 
 
 # Fields that hold a JSON object in their text, and the key in it that holds the event place as typed: some
@@ -190,22 +140,8 @@ def record_candidates(doc, ark):
     return _with_place_orig(gwt_rank.gedcomx_rows(wrapped), wrapped)
 
 
-# A 403 for one record is not always a block: a record the custodian restricts answers 403 to every account of
-# this access level. FamilySearch says so for one artifact in the 403 body ("Access to artifact denied"); when a
-# body names Themis permissions instead, a set without ThemisPrmAnyone means the same. Both are best effort:
-# --control-ark is the check that holds whatever the body says.
-_THEMIS = re.compile(r'ThemisPrm[A-Za-z]+')
-_ARTIFACT_DENIED = 'access to artifact denied'
 
 
-def access_of(body):
-    """'restricted' when a 403 body refuses this one artifact, or names its permissions and none is
-    ThemisPrmAnyone; else None."""
-    text = (body or b'').decode('utf-8', 'replace')
-    if _ARTIFACT_DENIED in text.lower():
-        return 'restricted'
-    perms = set(_THEMIS.findall(text))
-    return 'restricted' if perms and 'ThemisPrmAnyone' not in perms else None
 
 
 # ---------------------------------------------------------------- network
@@ -237,16 +173,6 @@ def urllib_fetcher(token, user_agent, urlopen=urllib.request.urlopen):
     return fetch
 
 
-def token_from_env():
-    tok = os.environ.get('GWT_FS_TOKEN', '').strip()
-    path = os.environ.get('GWT_FS_TOKEN_FILE')
-    if not tok and path:
-        try:
-            with open(os.path.expanduser(path)) as f:
-                tok = f.read().strip()
-        except OSError:
-            return ''
-    return tok
 
 
 # ---------------------------------------------------------------- commands
@@ -260,72 +186,12 @@ def err(msg):
     print('gwt-read: ' + msg, file=sys.stderr, flush=True)
 
 
-def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None):
-    status, rh, body, cached = R.get(url, {'accept': accept}, expect=expect, refresh=a.refresh, on_403=on_403)
-    doc = json.loads(body)
-    cands = to_cands(doc)
-    env = gwt_reader.envelope(url, (rh or {}).get(FINAL_URL_HEADER), json_body=doc, status=status,
-                              from_cache=cached)
-    base = gwt_reader.write_search(a.out, key, env, cands)
-    gwt_reader.print_paths(SOURCE, base, out)
-    total = total_of(doc)
-    out(f"results\t{'?' if total is None else total} total, {len(cands)} read{' (cache)' if cached else ''}")
-    return EXIT_OK if cands else EXIT_EMPTY
 
 
-def cmd_search(a, R):
-    if not (a.given or a.surname):
-        err('give --given, --surname or both')
-        return EXIT_USAGE
-    url = search_url(a.given, a.surname, a.by, a.dy, a.years, a.place, a.father, a.mother, a.collection, a.count)
-    key = gwt_reader.search_key(url, ['fs', a.given] + list(a.surname) + [a.by])
-    return _save(a, R, url, ACCEPT_SEARCH, is_search, key, search_candidates, lambda d: d.get('results'))
 
 
-def _fs_on_403(a, R, _ark):
-    """Is this record's 403 its own access? Its permissions first (no request); then, with --control-ark, the
-    control record read again through the gate: only when it answers is the account fine and the record restricted.
-    If the control read fails in any way (refused, a 5xx, the wrong shape, a paused gate), the first 403 stays a
-    block."""
-    def on_403(body):
-        if access_of(body):
-            return 'restricted'
-        control = ark_id(getattr(a, 'control_ark', ''))
-        if control:          # cmd_record has refused a control equal to the record
-            try:
-                R.get(record_url(control), {'accept': ACCEPT_RECORD}, expect=is_record, refresh=True)
-            except gwt_reader.Stop as e:
-                if e.verdict == 'blocked':
-                    raise           # the control's own 403 has blocked the gate already: that is the block
-                return None
-            except Paused:
-                return None
-            return 'restricted'
-        return None
-    return on_403
 
 
-def cmd_record(a, R):
-    ark = ark_id(a.ark)
-    if not ark:
-        err(f'{a.ark!r} is not a FamilySearch record ark (1:1:XXXX-XXX)')
-        return EXIT_USAGE
-    control = getattr(a, 'control_ark', '')
-    if control and ark_id(control) in (None, ark):
-        err(f'--control-ark {control!r} must be a FamilySearch record ark (1:1:XXXX-XXX) other than the one you read')
-        return EXIT_USAGE
-    key = 'fs-record-' + ark.replace(':', '-')
-    try:
-        return _save(a, R, record_url(ark), ACCEPT_RECORD, is_record, key, lambda d: record_candidates(d, ark),
-                     lambda d: None, on_403=_fs_on_403(a, R, ark))
-    except gwt_reader.Restricted as e:
-        err(str(e))
-        perms = sorted(set(_THEMIS.findall(e.body.decode('utf-8', 'replace'))))
-        env = gwt_reader.envelope(record_url(ark), None, status=e.status, access='restricted', permissions=perms)
-        base = gwt_reader.write_search(a.out, key, env, [])
-        gwt_reader.print_paths(SOURCE, base, out)
-        out('results\trestricted (HTTP 403 for this record only; no gate hit)')
-        return gwt_reader.EXIT_RESTRICTED
 
 
 def _pares_control_probe(R, url, h):
@@ -601,14 +467,6 @@ def _site_args(ua_env, gate_dir):
     return add
 
 
-def _fs_site_args(sp):
-    sp.add_argument('--account', default=os.environ.get('GWT_FS_ACCOUNT', 'default'),
-                    help='names the account; each account gets its own gate (pace)')
-    _common(sp, 'GWT_FS_USER_AGENT')
-    sp.add_argument('--gate-dir', help='default ~/.cache/gwt-gate-fs-<account>')
-    sp.add_argument('--control-ark', default=os.environ.get('GWT_FS_CONTROL_ARK', ''),
-                    help='a record your account can read; on a 403 for a record, it is read again (no cache) and, '
-                    'when it answers, the 403 is that record\'s access ("restricted", exit 5), not a block')
 
 
 def _pares_search_args(s):
@@ -644,21 +502,8 @@ def _insee_search_args(s):
                    'matching any of them is kept, so one pass serves a branch')
 
 
-def _fs_search_args(s):
-    s.add_argument('--given', default='')
-    s.add_argument('--surname', action='append', default=[], help='first surname, then again for the second')
-    s.add_argument('--by', type=int, help='birth or baptism year')
-    s.add_argument('--dy', type=int, help='death or burial year')
-    s.add_argument('--years', type=int, default=2, help='search each year +-N (default 2)')
-    s.add_argument('--place', default='', help='any place in the record')
-    s.add_argument('--father', default='', help='"Given Surname"')
-    s.add_argument('--mother', default='', help='"Given Surname"')
-    s.add_argument('--collection', default='', help='a FamilySearch collection id')
-    s.add_argument('--count', type=int, default=20, choices=range(1, 101), metavar='1-100')
 
 
-def _fs_record_args(r):
-    r.add_argument('ark')
 
 
 def _default_build(src, a, urlopen, gate):
@@ -675,16 +520,6 @@ def _pares_build(src, a, urlopen, gate):
     return _default_build(src, a, urlopen, gate)
 
 
-def _fs_build(_src, a, urlopen, gate):
-    urlopen = urlopen or urllib.request.urlopen
-    token = token_from_env()
-    if not token:
-        err('no session token: set GWT_FS_TOKEN, or GWT_FS_TOKEN_FILE to a file holding it (mode 600)')
-        return EXIT_USAGE
-    acct = gwt_reader.slug(a.account)
-    gate = gate or Gate(a.gate_dir or f'~/.cache/gwt-gate-fs-{acct}', **FS_PACE)
-    cache = FSCache(a.cache_dir, rules=FAMILYSEARCH_RULES)
-    return gwt_reader.Reader(cache, gate, a.lane, urllib_fetcher(token, a.user_agent, urlopen), log=err)
 
 
 # Canaries: a search any working copy of the site answers with at least min_count rows, read without the cache.
@@ -722,14 +557,6 @@ LEGACY = (
      'result_markers': [], 'negative_markers': [], 'offline': True,
      'search_help': 'every line of the files whose surname matches, as candidates',
      'add_search_args': _insee_search_args, 'search': cmd_insee_search},
-    {'id': 'familysearch', 'help': 'FamilySearch historical records, with your own session token',
-     'pace': FS_PACE, 'cache_rules': FAMILYSEARCH_RULES,
-     'controls': [{'argv': ['--surname', 'Smith'], 'min_count': 10}],
-     'result_markers': [], 'negative_markers': [],
-     'site_args': _fs_site_args, 'build': _fs_build,
-     'search_help': 'a records search; writes the answer and its candidates', 'add_search_args': _fs_search_args,
-     'search': cmd_search,
-     'record_help': 'one indexed record by its ark', 'add_record_args': _fs_record_args, 'record': cmd_record},
 )
 _MODULE_KEYS = ('add_search_args', 'search', 'add_record_args', 'record')
 

@@ -19,8 +19,8 @@ As a CLI:
     gwt-fscache get <url> [-H 'Name: value'] [-o FILE] [--refresh] [--offline]
     gwt-fscache stats
 
-The CLI reads the bearer token from $GWT_FSCACHE_TOKEN or the file in $GWT_FSCACHE_TOKEN_FILE and the
-cache dir from $GWT_FSCACHE_DIR (default ~/.cache/gwt-fscache). Standard library only.
+The CLI sends no credential of its own and reads no token. The cache dir comes from $GWT_FSCACHE_DIR
+(default ~/.cache/gwt-fscache). Standard library only.
 """
 import argparse, hashlib, json, os, re, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
@@ -169,15 +169,6 @@ def urllib_fetch(method, url, headers, data):
         return 0, {}, str(e).encode()
 
 
-def token_from_env():
-    tok = os.environ.get('GWT_FSCACHE_TOKEN')
-    path = os.environ.get('GWT_FSCACHE_TOKEN_FILE')
-    if not tok and path:
-        with open(os.path.expanduser(path)) as f:
-            tok = f.read().strip()
-    return tok
-
-
 def main(argv=None, fetcher=urllib_fetch):
     p = argparse.ArgumentParser(prog='gwt-fscache', description=__doc__.split('\n')[0])
     p.add_argument('--dir', default=os.environ.get('GWT_FSCACHE_DIR', '~/.cache/gwt-fscache'))
@@ -207,9 +198,6 @@ def main(argv=None, fetcher=urllib_fetch):
         print('MISS (offline)', file=sys.stderr)
         return 4
     if hit is None:
-        tok = token_from_env()
-        if tok and 'authorization' not in headers:
-            headers['authorization'] = 'Bearer ' + tok
         status, _, body = cache.fetch('GET', args.url, headers, None, fetcher, refresh=True)
     else:
         status, _, body = hit
