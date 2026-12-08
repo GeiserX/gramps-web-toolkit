@@ -1,0 +1,1 @@
+docs/ad37.md: cuatro recetas de campo para los archivos de Indre-et-Loire (listar los ark de una comuna, leer un registro por los nombres del margen, usar las tablas decenales, qué hacer ante SSL EOF), con datos inventados.
