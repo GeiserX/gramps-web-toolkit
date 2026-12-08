@@ -836,6 +836,13 @@ class SlsScanJsTest(unittest.TestCase):
         self.assertEqual(hit['rect'], [1, 2, 3, 4])
 
     @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_several_word_boxes_in_one_string_are_passed_on_as_they_are(self):
+        boxes = '794,625,73,54 867,625,7,54'
+        got = node_scan(self.js(), [[200, scan_answer_boxes('377,228,678,72', boxes, 'bautizado Dovart')]])
+        hit = got['out'][0]['hits'][0]
+        self.assertEqual((hit['rect'], hit['line_rect']), (boxes, '377,228,678,72'))
+
+    @unittest.skipUnless(NODE, 'node is not installed')
     def test_node_line_box_stays_when_the_words_have_none_and_null_when_nothing_has(self):
         got = node_scan(self.js(), [[200, scan_answer_boxes('10,20,300,40', None, 'bautizado Dovart')], [200, scan_answer_boxes(None, None, 'bautizado Dovart')]])
         first, second = got['out'][0]['hits'][0], got['out'][1]['hits'][0]
