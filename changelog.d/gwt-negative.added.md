@@ -1,0 +1,1 @@
+Nuevo `gwt-negative --negatives negatives.tsv`: dice si un "no aparece" es firme o PARCIAL. Solo es firme si se leyeron las actas, constan las variantes de apellido buscadas, el recuento de imágenes sin error y la fecha, y no queda nada sin cubrir.
