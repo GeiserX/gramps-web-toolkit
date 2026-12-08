@@ -35,3 +35,16 @@ Exit 0 when at least one open book is listed, 1 when no open book can be read fo
 Residual: a person with events but no birth, no death or burial, and no private mark is taken as dead and listed (in the real tree of 2026-12-04 that was 9 people of 4372). If one of them is alive, say so in the tree (a private mark) and they drop out.
 
 A row is a place to look, not a finding: a wedding found there names parents only once the act is read and the person is shown to be the sibling. Other people's trees are clues. A homonym of the sibling in the same book is possible. The windows are ranges, not dates.
+
+## Recipe: an ancestor blocked, reached through the siblings
+
+Use it when the parents of a person are not in the tree and the baptism is in a restricted book. The queue comes from `gwt-siblings`; the reading and the writing stay with people.
+
+1. Run `gwt-siblings` for the person. It lists, for each sibling the tree knows, the wedding, the death and the baptisms of the children that are still to look for, in the open books. Add to `--candidates` the ids of people you believe are siblings but the tree does not link yet.
+2. Read the acts of the queue by hand, one search at a time (see the recipe in [fulltext](fulltext.md) for the record index). A wedding names both parents of the sibling; the baptisms of the sibling's children name the grandparents.
+3. Before you call an act new, write one row per act (`persona`, `evento`, `anio`, `lugar`) and cross it with the latest ya-constan file with `gwt-fulltext nuevo`. Use the same event words as that file (`Birth`, `Baptism`, `Marriage`, `Death`). Only `nuevo` is a new act; `ya consta` means the tree already holds it; `revisar` needs the image.
+4. Take a person as a sibling only when the acts agree on both parents, not on one name: a homonym in the same book is possible. The names of the grandparents are read on the image; a name read from an index or from another person's tree is a lead.
+5. Mark who was found: the sibling that is already in the tree goes into `--candidates` until it is linked, and one that is not in the tree yet goes to the person who writes to the tree with the reference of the act. The tree has one writer; this recipe never writes to it.
+6. Run `gwt-siblings` again after the tree is updated: the needs that were found no longer appear.
+
+Keep the real names out of the repository: the dump, the ya-constan file and the rows hold real people, and the program prints ids only.

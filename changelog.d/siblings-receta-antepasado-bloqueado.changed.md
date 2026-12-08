@@ -1,0 +1,1 @@
+docs/siblings.md: receta para un antepasado bloqueado que se alcanza por los hermanos (cola de gwt-siblings, cruce con ya-constan antes de decir nuevo, hermanos hallados en --candidates y entrega al único que escribe en el árbol).
