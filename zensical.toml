@@ -119,6 +119,7 @@ nav = [
       { "gwt-couple" = "couple.md" },
       { "gwt-collapse" = "collapse.md" },
       { "gwt-siblings" = "siblings.md" },
+      { "Spelling variants" = "variantes.md" },
       { "gwt-independent" = "independent.md" },
       { "gwt-negative" = "negative.md" },
       { "gwt-consulta" = "consulta.md" },
