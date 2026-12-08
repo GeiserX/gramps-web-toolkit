@@ -758,6 +758,11 @@ def scan_answer(*lines):
     return json.dumps({'stuff': {'regions': [{'lines': [{'tokens': [{'text': w, 'rect': [1, 2, 3, 4]} for w in line.split()]} for line in lines]}]}})
 
 
+def scan_answer_boxes(line_rect, word_rect, *lines):
+    toks = lambda line: [dict({'text': w}, **({'rect': word_rect} if word_rect else {})) for w in line.split()]
+    return json.dumps({'stuff': {'regions': [{'lines': [dict({'tokens': toks(line)}, **({'rect': line_rect} if line_rect else {})) for line in lines]}]}})
+
+
 class SlsScanJsTest(unittest.TestCase):
     def setUp(self):
         self.path = arkmap_file([(1, 'AP1'), (2, 'AP2'), (3, 'AP3')])
@@ -808,6 +813,20 @@ class SlsScanJsTest(unittest.TestCase):
         self.assertEqual(got['out'][1]['hits'], [])
         self.assertEqual(got['delays'], [1500, 1500, 1500])
         self.assertTrue(got['calls'][1][0].endswith('/AP2'))
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_hit_keeps_the_box_of_the_whole_line(self):
+        got = node_scan(self.js(), [[200, scan_answer_boxes('10,20,300,40', [1, 2, 3, 4], 'hijo de Ana', 'bautizado Dovart hijo')]])
+        hit = got['out'][0]['hits'][0]
+        self.assertEqual(hit['line_rect'], '10,20,300,40')
+        self.assertEqual(hit['rect'], [1, 2, 3, 4])
+
+    @unittest.skipUnless(NODE, 'node is not installed')
+    def test_node_line_box_stays_when_the_words_have_none_and_null_when_nothing_has(self):
+        got = node_scan(self.js(), [[200, scan_answer_boxes('10,20,300,40', None, 'bautizado Dovart')], [200, scan_answer_boxes(None, None, 'bautizado Dovart')]])
+        first, second = got['out'][0]['hits'][0], got['out'][1]['hits'][0]
+        self.assertEqual((first['rect'], first['line_rect']), (None, '10,20,300,40'))
+        self.assertEqual((second['rect'], second['line_rect']), (None, None))
 
     @unittest.skipUnless(NODE, 'node is not installed')
     def test_node_without_the_header_does_nothing(self):

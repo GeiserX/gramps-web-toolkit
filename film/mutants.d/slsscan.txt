@@ -12,3 +12,5 @@ gwt_fulltext.py | bad = rec.err ? bad + 1 : 0; | bad = bad + 1; | a good image r
 gwt_fulltext.py | if (bad >= 3) { | if (bad >= 30) { | three errors in a row stop the scan
 gwt_fulltext.py | if not any(n.strip() for n in args.name): | if False: | an empty name is refused
 gwt_fulltext.py | hasta = args.hasta if args.hasta is not None else args.desde + 99 | hasta = args.hasta if args.hasta is not None else args.desde + 9999 | without --hasta one batch of 100 images
+gwt_fulltext.py | line_rect: L.rect || L.bbox || null | line_rect: null | the hit carries the rectangle of the whole line, so the crop can be opened
+gwt_fulltext.py | line_rect: L.rect || L.bbox || null | line_rect: hit.rect || null | the line box is the line's own, not the word's

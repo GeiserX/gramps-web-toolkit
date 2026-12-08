@@ -319,7 +319,7 @@ SLS_SCAN_JS = r"""return (async () => {
           const txt = toks.map(x => x.text || '').join(' ');
           if (re.test(txt)) {
             const hit = toks.filter(x => re.test(x.text || ''))[0] || {};
-            rec.hits.push({ line: txt.slice(0, 200), rect: hit.rect || hit.bbox || null });
+            rec.hits.push({ line: txt.slice(0, 200), rect: hit.rect || hit.bbox || null, line_rect: L.rect || L.bbox || null });
             if (rec.hits.length >= 8) break;
           }
         }
