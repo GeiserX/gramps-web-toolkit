@@ -461,16 +461,19 @@ def _persons(base, cands):
     out(f'people\t{len(rows)} in {len(cands)} records')
 
 
-def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None, stats=None):
+def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None, stats=None, mark=None):
     status, rh, body, cached = R.get(url, {'accept': accept}, expect=expect, refresh=a.refresh, on_403=on_403)
     doc = json.loads(body)
     cands = to_cands(doc)
+    kept = _marked(mark, cands)
     env = gwt_reader.envelope(url, (rh or {}).get(FINAL_URL_HEADER), json_body=doc, status=status,
                               from_cache=cached)
     base = gwt_reader.write_search(a.out, key, env, cands)
     gwt_reader.print_paths(SOURCE, base, out)
-    out(f'novelty\t{write_novelty(base, novelty_rows(cands, getattr(a, "near", ())))}')
-    _persons(base, cands)
+    if mark:
+        out(f'parents-only\t{len(kept)} of {len(cands)} records kept')
+    out(f'novelty\t{write_novelty(base, novelty_rows(kept, getattr(a, "near", ())))}')
+    _persons(base, kept)
     total = total_of(doc)
     if stats is not None:
         stats.update(total=total, cands=cands, base=base)
@@ -518,15 +521,18 @@ def ledger_add(out_dir, key, account, lane, total, nread, person=''):
                                                '?' if total is None else total, nread, person)) + '\n')
 
 
-def _replay(a, key, prev):
+def _replay(a, key, prev, mark=None):
     """The saved answer of a search read before: no request, no gate slot."""
     base = os.path.join(a.out, key)
     with open(base + '.candidates.json', encoding='utf-8') as fh:
         cands = json.load(fh).get('candidates') or []
+    kept = _marked(mark, cands)
     out(f"done\t{prev['day']}\t{prev['account']}\t{prev['lane']}\talready read, no request made (--refresh asks again)")
     gwt_reader.print_paths(SOURCE, base, out)
-    out(f'novelty\t{write_novelty(base, novelty_rows(cands, getattr(a, "near", ())))}')
-    _persons(base, cands)
+    if mark:
+        out(f'parents-only\t{len(kept)} of {len(cands)} records kept')
+    out(f'novelty\t{write_novelty(base, novelty_rows(kept, getattr(a, "near", ())))}')
+    _persons(base, kept)
     total = int(prev['total']) if prev['total'].isdigit() else None
     out(f"results\t{'?' if total is None else total} total, {len(cands)} read (cache)")
     return {'total': total, 'cands': cands, 'base': base}
@@ -557,11 +563,47 @@ def cmd_ledger(a):
     return 0
 
 
+
+def _marked(mark, cands):
+    """The filter's kept records; the candidates file still gets them all, with the marks."""
+    return mark(cands) if mark else cands
+
+
+def parents_only_kept(cands, father, mother):
+    """--parents-only: keep the records whose relatives name the father or the mother asked for, exactly after
+    normalization (case, accents and extra spaces aside). A record without that relative is kept in the files but
+    marked "parents_only": "out", never deleted, so the replay and the audit still see it. A relative whose role is
+    only "parent" (the index gives no sex) satisfies --father or --mother by name."""
+    want = [('father', father), ('mother', mother)]
+    want = [(role, ' '.join(gwt_reader.norm_words(name))) for role, name in want if name]
+    for c in cands:
+        rels = c.get('relatives') or []
+        have = {'father': [], 'mother': [], 'parent': []}
+        for r in rels:
+            role = r.get('role')
+            if role in have:
+                nm = ' '.join(gwt_reader.norm_words(r.get('name')))
+                if nm:
+                    have[role].append(nm)
+        ok = True
+        for role, nm in want:
+            if nm not in have[role] and nm not in have['parent']:
+                ok = False
+                break
+        if not ok:
+            c['parents_only'] = 'out'
+    return [c for c in cands if c.get('parents_only') != 'out']
+
+
 def cmd_search(a, R):
     if not (a.given or a.surname):
         err('give --given, --surname or both')
         return EXIT_USAGE
+    if getattr(a, 'parents_only', False) and not (a.father or a.mother):
+        err('--parents-only needs --father or --mother')
+        return EXIT_USAGE
     pages = getattr(a, 'pages', 1)
+    mark = (lambda cs: parents_only_kept(cs, a.father, a.mother)) if getattr(a, 'parents_only', False) else None
     merged, first_base, code = [], None, EXIT_EMPTY
     for page in range(pages):
         offset = page * a.count
@@ -572,12 +614,12 @@ def cmd_search(a, R):
             out(f'page\t{page + 1} of {pages} (offset {offset})')
         prev = None if a.refresh else ledger_find(a.out, key)
         if prev:
-            stats = _replay(a, key, prev)
+            stats = _replay(a, key, prev, mark=mark)
             code = EXIT_OK if stats['cands'] else EXIT_EMPTY
         else:
             stats = {}
             code = _save(a, R, url, ACCEPT_SEARCH, is_search, key, search_candidates, lambda d: d.get('results'),
-                         stats=stats)
+                         stats=stats, mark=mark)
             try:
                 ledger_add(a.out, key, a.account, a.lane, stats.get('total'), len(stats.get('cands') or []),
                            getattr(a, 'person', ''))
@@ -590,11 +632,13 @@ def cmd_search(a, R):
         if len(stats['cands']) < a.count or (isinstance(total, int) and offset + a.count >= total):
             break
     if pages > 1 and merged:
-        _write_all(first_base, merged, getattr(a, 'near', ()))
+        _write_all(first_base, merged, getattr(a, 'near', ()), mark=mark)
+    if mark:
+        return EXIT_OK if [c for c in merged if c.get('parents_only') != 'out'] else EXIT_EMPTY
     return code if not merged else EXIT_OK
 
 
-def _write_all(base, cands, near):
+def _write_all(base, cands, near, mark=None):
     """One candidates file and one novelty file for all the pages read: a record found on two pages once."""
     seen, rows = set(), []
     for c in cands:
@@ -602,10 +646,11 @@ def _write_all(base, cands, near):
             continue
         seen.add(c.get('id'))
         rows.append(c)
+    kept = _marked(mark, rows)
     gwt_reader.write_json(base + '-all.candidates.json', {'candidates': rows})
     out(f'candidates_all\t{base}-all.candidates.json')
-    out(f'novelty_all\t{write_novelty(base + "-all", novelty_rows(rows, near))}')
-    _persons(base + '-all', rows)
+    out(f'novelty_all\t{write_novelty(base + "-all", novelty_rows(kept, near))}')
+    _persons(base + '-all', kept)
 
 
 def _fs_on_403(a, R, _ark):
@@ -991,6 +1036,10 @@ def _fs_search_args(s):
                    'note of the .novelty.jsonl row, never a filter (the index cannot filter by parish); repeat for more')
     s.add_argument('--person', default='', help='the tree id of the person the search is for (I...), only written in the '
                    'ledger row so `gwt-read familysearch ledger --person` lists the searches already made for them')
+    s.add_argument('--parents-only', action='store_true', help='hard post-filter: keep only the records whose '
+                   'relatives name --father and --mother exactly (case, accents and spaces aside; a relative with '
+                   'role parent and no sex counts for either). The other records stay in the candidates files marked '
+                   '"parents_only": "out", never deleted; persons and novelty list only the kept ones')
 
 
 def _fs_record_args(r):

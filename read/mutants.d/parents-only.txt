@@ -1,0 +1,7 @@
+gwt_read.py | if getattr(a, 'parents_only', False) and not (a.father or a.mother): | if False: | the filter without a parent to match is a usage error
+gwt_read.py | if nm not in have[role] and nm not in have['parent']: | if nm not in have[role]: | a sexless parent satisfies --father or --mother by name
+gwt_read.py | c['parents_only'] = 'out' | c['parents_only'] = 'x' | the mark names the filter that put the record out
+gwt_read.py | return [c for c in cands if c.get('parents_only') != 'out'] | return list(cands) | persons and novelty list only the kept records
+gwt_read.py | return mark(cands) if mark else cands | return cands | the live read and the replay drop the out records
+gwt_read.py | return EXIT_OK if [c for c in merged if c.get('parents_only') != 'out'] else EXIT_EMPTY | return EXIT_OK if merged else EXIT_EMPTY | all records out of the filter is an empty answer
+gwt_read.py | kept = _marked(mark, rows) | kept = rows | the merged files of a paged search follow the filter

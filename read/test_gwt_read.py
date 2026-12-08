@@ -222,6 +222,94 @@ class Search(Base):
         self.assertEqual(json.load(open(lines['candidates'])), {'candidates': []})
 
 
+class ParentsOnly(Base):
+    def test_parents_only_keeps_the_exact_father_and_marks_the_rest(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.search(net, gate, '--father', 'Luis Zorvalo', '--parents-only')
+        self.assertEqual(code, 0)
+        self.assertEqual(lines['parents-only'], '1 of 2 records kept')
+        cands = json.load(open(lines['candidates']))['candidates']
+        self.assertEqual(len(cands), 2, 'a record out of the filter is marked, never deleted')
+        self.assertNotIn('parents_only', cands[0])
+        self.assertEqual(cands[1]['parents_only'], 'out')
+        persons = open(lines['persons'], encoding='utf-8').read()
+        self.assertIn('Ana Zorvalo Quirell', persons)
+        self.assertNotIn('Zorvalo Brin', persons)
+        nov = [json.loads(l) for l in open(lines['novelty'], encoding='utf-8')]
+        self.assertEqual([n['ark'] for n in nov], ['QZZ1-AAA'])
+
+    def test_parents_only_without_a_parent_is_a_usage_error(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, _, text = self.search(net, gate, '--parents-only')
+        self.assertEqual(code, gwt_read.EXIT_USAGE)
+        self.assertIn('--parents-only needs --father or --mother', text)
+        self.assertEqual(net.requests, [], 'a usage error still asked the index')
+
+    def test_parents_only_without_any_match_exits_empty(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.search(net, gate, '--father', 'Nobody Here', '--parents-only')
+        self.assertEqual(code, gwt_reader.EXIT_EMPTY)
+        self.assertEqual(lines['parents-only'], '0 of 2 records kept')
+        cands = json.load(open(lines['candidates']))['candidates']
+        self.assertEqual([c.get('parents_only') for c in cands], ['out', 'out'])
+
+    def test_a_sexless_parent_satisfies_father_by_name(self):
+        doc = {'results': 1, 'entries': [
+            entry('QZZ3-CCC',
+                  persona('r1', 'QZZ3-CCC', 'Ana', 'Zorvalo Quirell', 'Female',
+                          [('Christening', '1851', 'Villazul, Nortia')], True),
+                  persona('r2', 'QZZ3-CCD', 'Luis', 'Zorvalo', 'Unknown'),
+                  persona('r3', 'QZZ3-CCE', 'Rosa', 'Quirell', 'Female'))]}
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(doc).encode()))
+        code, lines, _ = self.search(net, gate, '--father', 'Luis Zorvalo', '--parents-only')
+        self.assertEqual(code, 0)
+        self.assertEqual(lines['parents-only'], '1 of 1 records kept')
+
+    def test_the_match_is_exact_after_normalization_not_a_substring(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, _, _ = self.search(net, gate, '--father', 'LUIS  ZORVALO ', '--parents-only')
+        self.assertEqual(code, 0, 'case and extra spaces are the same name')
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.search(net, gate, '--mother', 'Rosa Quir\xe9ll', '--parents-only')
+        self.assertEqual(code, 0, 'accents are the same name')
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, _, _ = self.search(net, gate, '--father', 'Luis Zorvalo Quirell', '--parents-only')
+        self.assertEqual(code, gwt_reader.EXIT_EMPTY, 'a longer name is not the father')
+
+    def test_the_replay_filters_without_a_request(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        self.assertEqual(self.search(net, gate, '--father', 'Luis Zorvalo')[0], 0)
+        code, lines, _ = self.search(net, gate, '--father', 'Luis Zorvalo', '--parents-only')
+        self.assertEqual(code, 0)
+        self.assertEqual(len(net.requests), 1, 'the --parents-only search asked the index again')
+        self.assertEqual(lines['parents-only'], '1 of 2 records kept')
+        persons = open(lines['persons'], encoding='utf-8').read()
+        self.assertNotIn('Zorvalo Brin', persons)
+
+    def test_all_pages_are_filtered_in_the_merged_files(self):
+        page1 = {'results': 2, 'entries': [SEARCH['entries'][0]]}
+        page2 = {'results': 2, 'entries': [SEARCH['entries'][1]]}
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(page1).encode()), (200, json.dumps(page2).encode()))
+        code, lines, _ = self.search(net, gate, '--father', 'Luis Zorvalo', '--parents-only',
+                                     '--count', '1', '--pages', '2')
+        self.assertEqual(code, 0)
+        cands = json.load(open(lines['candidates_all']))['candidates']
+        self.assertEqual(len(cands), 2)
+        self.assertEqual([c.get('parents_only') for c in cands], [None, 'out'])
+        persons = open(lines['persons'], encoding='utf-8').read()
+        self.assertIn('Ana Zorvalo Quirell', persons)
+        self.assertNotIn('Zorvalo Brin', persons)
+
+
 class Stops(Base):
     def assert_stop(self, status, body, code, gate_list):
         gate = FakeGate()
