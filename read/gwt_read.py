@@ -41,7 +41,7 @@ level, not a block; the gate is not told), 6 the account's gate is paused (nothi
 (pares: an empty page the source's control answered: this query's own problem, not a block; nothing saved, the
 gate only logs it), 64 usage (no usable token file).
 """
-import argparse, contextlib, errno, fcntl, io, json, os, re, shutil, stat, sys, tempfile, urllib.error, urllib.parse, urllib.request
+import argparse, contextlib, datetime, errno, fcntl, io, json, os, re, shutil, stat, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:                     # installed: the other tools are modules beside this one
@@ -472,6 +472,59 @@ def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None, stats
     return EXIT_OK if cands else EXIT_EMPTY
 
 
+LEDGER_NAME = 'queries.tsv'
+LEDGER_COLUMNS = ('day', 'account', 'lane', 'key', 'total', 'read')
+
+
+def _clean(v):
+    return re.sub(r'[\t\r\n]+', ' ', str(v))
+
+
+def ledger_find(out_dir, key):
+    """The last row of <out>/queries.tsv for this search whose candidates file is still there, else None."""
+    try:
+        with open(os.path.join(out_dir, LEDGER_NAME), encoding='utf-8') as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return None
+    found = None
+    for line in lines[1:]:
+        cols = line.split('\t')
+        if len(cols) == len(LEDGER_COLUMNS) and cols[3] == key:
+            found = dict(zip(LEDGER_COLUMNS, cols))
+    if found and os.path.exists(os.path.join(out_dir, key + '.candidates.json')):
+        return found
+    return None
+
+
+def ledger_add(out_dir, key, account, lane, total, nread):
+    """One row after a search that was read: the day, who asked, which search, how many results."""
+    path = os.path.join(out_dir, LEDGER_NAME)
+    new = not os.path.exists(path)
+    nofollow = os.O_NOFOLLOW if hasattr(os, 'O_NOFOLLOW') else 0
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | nofollow
+    led = os.open(path, flags, 0o600)
+    with os.fdopen(led, 'a', encoding='utf-8') as fh:
+        if new:
+            fh.write('\t'.join(LEDGER_COLUMNS) + '\n')
+        fh.write('\t'.join(_clean(v) for v in (datetime.date.today().isoformat(), account, lane, key,
+                                               '?' if total is None else total, nread)) + '\n')
+
+
+def _replay(a, key, prev):
+    """The saved answer of a search read before: no request, no gate slot."""
+    base = os.path.join(a.out, key)
+    with open(base + '.candidates.json', encoding='utf-8') as fh:
+        cands = json.load(fh).get('candidates') or []
+    out(f"done\t{prev['day']}\t{prev['account']}\t{prev['lane']}\talready read, no request made (--refresh asks again)")
+    gwt_reader.print_paths(SOURCE, base, out)
+    out(f'novelty\t{write_novelty(base, novelty_rows(cands, getattr(a, "near", ())))}')
+    _persons(base, cands)
+    total = int(prev['total']) if prev['total'].isdigit() else None
+    out(f"results\t{'?' if total is None else total} total, {len(cands)} read (cache)")
+    return {'total': total, 'cands': cands, 'base': base}
+
+
 def cmd_search(a, R):
     if not (a.given or a.surname):
         err('give --given, --surname or both')
@@ -485,9 +538,18 @@ def cmd_search(a, R):
         key = gwt_reader.search_key(url, ['fs', a.given] + list(a.surname) + [a.by])
         if pages > 1:
             out(f'page\t{page + 1} of {pages} (offset {offset})')
-        stats = {}
-        code = _save(a, R, url, ACCEPT_SEARCH, is_search, key, search_candidates, lambda d: d.get('results'),
-                     stats=stats)
+        prev = None if a.refresh else ledger_find(a.out, key)
+        if prev:
+            stats = _replay(a, key, prev)
+            code = EXIT_OK if stats['cands'] else EXIT_EMPTY
+        else:
+            stats = {}
+            code = _save(a, R, url, ACCEPT_SEARCH, is_search, key, search_candidates, lambda d: d.get('results'),
+                         stats=stats)
+            try:
+                ledger_add(a.out, key, a.account, a.lane, stats.get('total'), len(stats.get('cands') or []))
+            except OSError as e:
+                err(f'{LEDGER_NAME} not written: {e.strerror or e}')
         first_base = first_base or stats.get('base')
         merged += stats.get('cands') or []
         total = stats.get('total')

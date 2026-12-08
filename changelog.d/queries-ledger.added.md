@@ -1,0 +1,1 @@
+`gwt-read familysearch search` apunta cada busqueda leida en `queries.tsv` (dia, cuenta, carril, huella, resultados) y, si la misma busqueda ya esta en la carpeta de salida, la contesta desde los ficheros guardados sin pedir nada y dice quien la hizo y cuando; `--refresh` vuelve a preguntar.

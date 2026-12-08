@@ -1,0 +1,10 @@
+gwt_read.py | if found and os.path.exists(os.path.join(out_dir, key + '.candidates.json')): | if found: | a search whose saved files are gone is asked again
+gwt_read.py | if len(cols) == len(LEDGER_COLUMNS) and cols[3] == key: | if len(cols) == len(LEDGER_COLUMNS): | a row names only its own search
+gwt_read.py | found = dict(zip(LEDGER_COLUMNS, cols)) | found = found or dict(zip(LEDGER_COLUMNS, cols)) | the newest row of a search is the one named
+gwt_read.py | prev = None if a.refresh else ledger_find(a.out, key) | prev = ledger_find(a.out, key) | --refresh always asks again
+gwt_read.py | code = EXIT_OK if stats['cands'] else EXIT_EMPTY | code = EXIT_OK | a replayed empty answer is still empty
+gwt_read.py | nofollow = os.O_NOFOLLOW if hasattr(os, 'O_NOFOLLOW') else 0 | nofollow = 0 | the ledger is never written through a symlink
+gwt_read.py | led = os.open(path, flags, 0o600) | led = os.open(path, flags, 0o666) | the ledger is private
+gwt_read.py | if new: | if False: | the first row of a new ledger is the header
+gwt_read.py | return re.sub(r'[\t\r\n]+', ' ', str(v)) | return str(v) | a value never breaks the row
+gwt_read.py | err(f'{LEDGER_NAME} not written: {e.strerror or e}') | pass | a ledger that cannot be written is said, not hidden

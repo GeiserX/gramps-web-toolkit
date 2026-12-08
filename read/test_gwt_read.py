@@ -424,6 +424,144 @@ class AccountLock(Base):
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.gatedir, 'search.lock')).st_mode), 0o600)
 
 
+class Ledger(Base):
+    """<out>/queries.tsv: a search read once is answered from its saved files the next time, with who read it."""
+
+    def ledger(self):
+        with open(os.path.join(self.out, 'queries.tsv'), encoding='utf-8') as fh:
+            return [l.split('\t') for l in fh.read().splitlines()]
+
+    def one(self, *extra, answers=None, front=()):
+        gate = FakeGate()
+        net = FakeNet(gate, *(answers or [(200, json.dumps(SEARCH).encode())]))
+        code, lines, text = self.ask(net, gate, front, *extra)
+        return code, lines, text, net, gate
+
+    def ask(self, net, gate, front=(), *extra):
+        if front[:1] == ('--account',):
+            os.environ['GWT_FS_TOKEN_FILE_' + front[1].upper()] = self.write_token(TOKEN, front[1])
+        return self.run_fs([*front, 'search', '--given', 'Ana', '--surname', 'Zorvalo', '--by', '1851', *extra], net, gate)
+
+    def test_a_search_writes_one_row_with_the_day_the_account_and_the_counts(self):
+        self.one(front=('--account', 'second'))
+        rows = self.ledger()
+        self.assertEqual(rows[0], ['day', 'account', 'lane', 'key', 'total', 'read'])
+        self.assertEqual(len(rows), 2)
+        today = gwt_read.datetime.date.today().isoformat()
+        self.assertEqual((rows[1][0], rows[1][1], rows[1][2], rows[1][4], rows[1][5]), (today, 'second', 't', '2', '2'))
+        self.assertTrue(os.path.exists(os.path.join(self.out, rows[1][3] + '.candidates.json')))
+
+    def test_the_same_search_again_makes_no_request_and_says_who_read_it(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        self.ask(net, gate, ('--account', 'first'))
+        code, lines, text = self.ask(net, gate, ('--account', 'second'))
+        self.assertEqual(code, 0)
+        self.assertEqual((len(net.requests), len(gate.waits)), (1, 1))
+        today = gwt_read.datetime.date.today().isoformat()
+        self.assertIn(f'done\t{today}\tfirst\tt\talready read', text)
+        self.assertEqual(len(json.load(open(lines['candidates']))['candidates']), 2)
+        self.assertIn('novelty', lines)
+        self.assertIn('persons', lines)
+        self.assertEqual(len(self.ledger()), 2)      # a replay adds no row
+
+    def test_refresh_asks_again_and_adds_a_row(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()), (200, json.dumps(SEARCH).encode()))
+        self.search(net, gate)
+        code, lines, text = self.ask(net, gate, ('--refresh',))
+        self.assertNotIn('done\t', text)
+        self.assertEqual((len(net.requests), len(self.ledger())), (2, 3))
+
+    def test_a_search_whose_files_are_gone_is_asked_again(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()), (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.search(net, gate)
+        os.remove(lines['candidates'])
+        code, lines, text = self.search(net, gate)
+        self.assertNotIn('done\t', text)
+        self.assertEqual((len(net.requests), len(self.ledger())), (1, 3))   # the cache answered; the row says so
+
+    def test_another_search_is_not_taken_for_the_first(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()), (200, json.dumps(SEARCH).encode()))
+        self.ask(net, gate, ('--account', 'first'))
+        os.environ['GWT_FS_TOKEN_FILE_SECOND'] = self.write_token(TOKEN, 'second')
+        code, lines, text = self.run_fs(['--account', 'second', 'search', '--given', 'Ana', '--surname', 'Zorvalo', '--by', '1852'],
+                                        net, gate)
+        self.assertNotIn('done\t', text)
+        self.assertEqual(len(net.requests), 2)
+        code, lines, text = self.ask(net, gate, ('--account', 'first'))     # the first again: its own row, not the newest
+        self.assertEqual(len(net.requests), 2)
+        self.assertIn('\tfirst\tt\talready read', text)
+
+    def test_the_last_row_of_a_search_is_the_one_named(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.search(net, gate)
+        key = self.ledger()[1][3]
+        with open(os.path.join(self.out, 'queries.tsv'), 'a', encoding='utf-8') as fh:
+            fh.write(f'2020-01-01\told\tx\t{key}\t2\t2\n')
+            fh.write('short\trow\n')
+            fh.write(f'2021-02-02\tnewer\ty\t{key}\t2\t2\n')
+        code, lines, text = self.search(net, gate)
+        self.assertIn('done\t2021-02-02\tnewer\ty\t', text)
+
+    def test_a_row_with_the_wrong_number_of_columns_names_nothing(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()), (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.search(net, gate)
+        key = self.ledger()[1][3]
+        with open(os.path.join(self.out, 'queries.tsv'), 'w', encoding='utf-8') as fh:
+            fh.write('day\taccount\tlane\tkey\ttotal\tread\n' + f'2020-01-01\tx\t{key}\t2\n')
+        code, lines, text = self.search(net, gate)
+        self.assertNotIn('done\t', text)
+
+    def test_an_empty_answer_is_replayed_as_empty(self):
+        empty = json.dumps({'results': 0, 'entries': []}).encode()
+        gate = FakeGate()
+        net = FakeNet(gate, (200, empty))
+        first = self.search(net, gate)[0]
+        code, lines, text = self.search(net, gate)
+        self.assertIn('done\t', text)
+        self.assertEqual((code, len(net.requests)), (first, 1))
+
+    def test_pages_are_replayed_without_requests(self):
+        code, lines, text, net, gate = self.one('--count', '2', '--pages', '3', answers=[
+            (200, _page(5, 'QZZ1-AAA', 'QZZ1-AAB')), (200, _page(5, 'QZZ1-AAC', 'QZZ1-AAD')), (200, _page(5, 'QZZ1-AAE'))])
+        self.assertEqual(len(net.requests), 3)
+        code, lines, text = self.search(net, gate, '--count', '2', '--pages', '3')
+        self.assertEqual((code, len(net.requests)), (0, 3))
+        self.assertEqual(text.count('done\t'), 3)
+        self.assertEqual(len(json.load(open(lines['candidates_all']))['candidates']), 5)
+
+    def test_a_block_writes_no_row(self):
+        code, lines, text, net, gate = self.one(answers=[(429, b'slow down')])
+        self.assertEqual(code, 3)
+        self.assertFalse(os.path.exists(os.path.join(self.out, 'queries.tsv')))
+
+    def test_a_tab_or_line_break_in_a_value_stays_one_column(self):
+        self.assertEqual(gwt_read._clean('a\tb\r\nc'), 'a b c')
+
+    def test_the_ledger_is_private(self):
+        old = os.umask(0)
+        try:
+            self.one()
+        finally:
+            os.umask(old)
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.out, 'queries.tsv')).st_mode), 0o600)
+
+    def test_a_ledger_that_is_a_symlink_is_not_written_through(self):
+        os.makedirs(self.out)
+        target = os.path.join(self.dir, 'elsewhere.txt')
+        open(target, 'w').write('keep')
+        os.symlink(target, os.path.join(self.out, 'queries.tsv'))
+        code, lines, text, net, gate = self.one()
+        self.assertEqual(code, 0)
+        self.assertEqual(open(target).read(), 'keep')
+        self.assertIn('queries.tsv not written', text)
+
+
 class Pages(Base):
     def run_pages(self, answers, *extra, pages='3'):
         gate = FakeGate()
