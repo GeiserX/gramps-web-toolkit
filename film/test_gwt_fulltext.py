@@ -76,6 +76,42 @@ class TableTest(unittest.TestCase):
         self.assertNotIn('oyarzoun', F.variants('Oyarzo'))
         self.assertIn('oyarzun', F.variants('Oyarzo'))
 
+    def test_a_name_written_with_accents_is_tried_as_written_and_without(self):
+        got = F.variants('Oyarz\u00fan')
+        self.assertEqual(got[:2], ['oyarz\u00fan', 'oyarzun'])
+        self.assertIn('oyarzo', got)  # the final un/o change, made on the form without the accent
+        self.assertIn('cardenes', F.variants('C\u00e1rdenas'))
+        self.assertEqual(F.variants('Z\u00e9rpa')[:2], ['z\u00e9rpa', 'zerpa'])
+
+    def test_a_name_without_accents_is_not_listed_twice(self):
+        got = F.variants('Oyarzun')
+        self.assertEqual(got.count('oyarzun'), 1)
+        self.assertEqual(got[0], 'oyarzun')
+
+    def test_the_n_with_a_tilde_is_never_dropped(self):
+        self.assertNotIn('munoz', F.variants('Mu\u00f1oz'))
+        self.assertEqual(F.variants('Mu\u00f1oz')[0], 'mu\u00f1oz')
+
+    def test_each_accent_on_each_vowel_is_dropped(self):
+        got = F.variants('\u00e1\u00e0\u00e9\u00e8\u00ed\u00ec\u00f3\u00f2\u00fa\u00f9\u00fc')
+        self.assertEqual(got[1], 'aaeeiioouuu')
+
+    def test_other_accents_and_the_cedilla_are_dropped_too(self):
+        self.assertEqual(F.variants('Rapha\u00ebl')[:2], ['rapha\u00ebl', 'raphael'])
+        self.assertEqual(F.variants('Hallou\u00efn')[:2], ['hallou\u00efn', 'hallouin'])
+        self.assertEqual(F.variants('Gu\u00eaz')[1], 'guez')
+        self.assertEqual(F.variants('Fran\u00e7a')[1], 'franca')
+        self.assertEqual(F.variants('\u00e2\u00f4\u00fb\u00e4\u00f6')[1], 'aouao')
+
+    def test_a_name_with_a_combining_accent_is_the_same_as_the_composed_one(self):
+        decomposed = 'Oyarzu' + '\u0301' + 'n'
+        self.assertEqual(F.variants(decomposed), F.variants('Oyarz\u00fan'))
+        self.assertEqual(F.variants('Mun\u0303oz'), F.variants('Mu\u00f1oz'))  # the n with a tilde, taken apart
+        self.assertIn('mu\u00f1oz', F.variants('Mun\u0303oz'))
+
+    def test_a_tilde_on_a_letter_other_than_n_is_dropped(self):
+        self.assertEqual(F.variants('A' + '\u0303' + 'bc')[1], 'abc')
+
     def test_chile_pairs_that_need_two_changes_are_still_left_to_the_table(self):
         self.assertNotIn('sierpe', F.variants('Zerpa'))
         self.assertNotIn('zerpa', F.variants('Sierpe'))
