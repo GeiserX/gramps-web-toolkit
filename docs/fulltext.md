@@ -41,6 +41,24 @@ A letter with an accent, a diaeresis or a cedilla (also when typed as a letter p
 
 Two changes at once, for the table (`variants.json`): `{"Sierpe": ["serpa", "zerpa"], "Oyarzun": ["oyarzu"]}`. A name that is not here is not a rule: check it on the image before you trust it.
 
+## `gwt-fulltext cruzar`
+
+```
+gwt-fulltext cruzar parejas.csv Serpa
+gwt-fulltext cruzar parejas.csv Serpa --table variantes.json > serpa-cruce.csv
+```
+
+Before you search an image for a surname, see what the tree already has. `cruzar` reads a couples index CSV (one row per family; the columns `familia_id`, `padre_id`, `padre_nombre`, `padre_apellidos`, `madre_id`, `madre_nombre`, `madre_apellidos`, `boda_anio`, `boda_lugar`, `boda_evento_id`, `n_hijos` and `lado` are required, a file saved with a byte order mark is fine) and prints the families whose father or mother surname is the name or one of its spellings, as a CSV.
+
+- A word of the surname field must equal the name or a spelling, with accents and case ignored. A part of a word does not count: Serpal and Asserpa are not Serpa.
+- A name of several words (`Serpa Mella`) matches those words in a row in the field, and at most one of them may be a spelling (Zerpa Mella, yes; Zerpa Meya, no). Words in another order, or with another word between them, do not match. In a `--table`, give each word its own key.
+- `via` says `exacto`, or `variante zerpa` when the family only carries a spelling. The spellings are the ones `variants` lists, plus `--table`.
+- Families of the same couple (the same father and mother IDs) are one group. A family without both IDs stays alone.
+- `estado` is `consta con IDs` when a family of the group has both the father and the mother ID, and `consta sin IDs` when a parent is not identified. The first come first. `boda` is a separate column: `con evento` when a family of the group has a wedding event ID, `sin evento` when none has.
+- When nothing matches it prints `no consta` and the name, and exits 1. A file without the columns, or a missing file, exits 2.
+
+The couples index holds real people: keep it outside the repository. The result tells you what is in the tree; it does not say the record is right, so read the image before you add anything.
+
 ## `gwt-fulltext variants`
 
 `gwt-fulltext variants Dobar` lists the spellings on its own.

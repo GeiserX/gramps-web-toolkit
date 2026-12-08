@@ -449,6 +449,134 @@ class IngestTest(unittest.TestCase):
         self.assertEqual(len(self.rows()), 3)
 
 
+
+HEAD = ('familia_id,padre_id,padre_nombre,padre_apellidos,madre_id,madre_nombre,madre_apellidos,clave_fonetica_padre,'
+        'clave_fonetica_madre,boda_fecha,boda_anio,boda_lugar,boda_evento_id,n_hijos,lado,indicio,estimada')
+
+
+def index_file(*rows, head=HEAD, bom=False):
+    fh = tempfile.NamedTemporaryFile('w', suffix='.csv', delete=False, encoding='utf-8-sig' if bom else 'utf-8')
+    fh.write(head + '\n' + '\n'.join(rows) + '\n')
+    fh.close()
+    return fh.name
+
+
+def fam(fid, pid, pap, mid, map_, event='', year=''):
+    return ','.join((fid, pid, 'Ana', pap, mid, 'Eva', map_, '', '', '', year, '', event, '1', '', '', ''))
+
+
+class CruzarTest(unittest.TestCase):
+    def rows(self, *lines):
+        import csv as _csv
+        return list(_csv.DictReader([HEAD] + list(lines)))
+
+    def test_a_family_with_both_parent_ids_is_con_ids_with_or_without_an_event(self):
+        for event in ('E1', ''):
+            got = F.cruzar(self.rows(fam('F1', 'I1', 'Serpa', 'I2', 'Lopez', event, '1800')), 'Serpa')
+            self.assertEqual([(g[0], g[1]) for g in got], [('consta con IDs', 'exacto')])
+
+    def test_a_family_without_the_mother_id_is_sin_ids_even_with_an_event(self):
+        got = F.cruzar(self.rows(fam('F1', 'I1', 'Serpa', '', 'Lopez', 'E1')), 'Serpa')
+        self.assertEqual(got[0][0], 'consta sin IDs')
+
+    def test_a_family_without_the_father_id_is_sin_ids(self):
+        got = F.cruzar(self.rows(fam('F1', '', 'Serpa', 'I2', 'Lopez', 'E1')), 'Serpa')
+        self.assertEqual(got[0][0], 'consta sin IDs')
+
+    def test_the_event_of_a_group_is_con_evento_when_any_family_has_one(self):
+        rows = self.rows(fam('F1', 'I1', 'Serpa', 'I2', 'Lopez'), fam('F2', 'I1', 'Serpa', 'I2', 'Lopez', 'E1'))
+        self.assertEqual(F.has_event(F.cruzar(rows, 'Serpa')[0][2]), 'con evento')
+        self.assertEqual(F.has_event(self.rows(fam('F1', 'I1', 'Serpa', 'I2', 'Lopez'))), 'sin evento')
+
+    def test_a_spelling_variant_is_found_and_says_which(self):
+        got = F.cruzar(self.rows(fam('F1', 'I1', 'Zerpa', 'I2', 'Lopez', 'E1')), 'Serpa')
+        self.assertEqual(got[0][1], 'variante zerpa')
+
+    def test_the_exact_name_wins_over_a_variant_in_the_same_group(self):
+        got = F.cruzar(self.rows(fam('F1', 'I1', 'Zerpa', 'I2', 'Lopez'), fam('F2', 'I1', 'Serpa', 'I2', 'Lopez')), 'Serpa')
+        self.assertEqual([(g[1], len(g[2])) for g in got], [('exacto', 2)])
+
+    def test_the_mother_surname_counts(self):
+        got = F.cruzar(self.rows(fam('F1', 'I1', 'Lopez', 'I2', 'Serpa', 'E1')), 'Serpa')
+        self.assertEqual(len(got), 1)
+
+    def test_a_part_of_a_word_does_not_match(self):
+        self.assertEqual(F.cruzar(self.rows(fam('F1', 'I1', 'Serpal', 'I2', 'Lopez')), 'Serpa'), [])
+        self.assertEqual(F.cruzar(self.rows(fam('F1', 'I1', 'Asserpa', 'I2', 'Lopez')), 'Serpa'), [])
+
+    def test_a_second_word_of_the_surname_field_matches_and_accents_are_ignored(self):
+        got = F.cruzar(self.rows(fam('F1', 'I1', 'Lopez Serpa', 'I2', 'Lopez'), fam('F2', 'I3', 'Oyarz\u00fan', 'I4', 'Lopez')),
+                       'Oyarzun')
+        self.assertEqual([g[2][0]['familia_id'] for g in got], ['F2'])
+        self.assertEqual(len(F.cruzar(self.rows(fam('F1', 'I1', 'Lopez Serpa', 'I2', 'Lopez')), 'Serpa')), 1)
+
+    def test_a_name_of_two_words_matches_the_two_words_in_a_row(self):
+        got = F.cruzar(self.rows(fam('F1', 'I1', 'Serpa Mella', 'I2', 'Lopez'), fam('F2', 'I3', 'Serpa', 'I4', 'Mella'),
+                                 fam('F3', 'I5', 'Mella Serpa', 'I6', 'Lopez'), fam('F4', 'I7', 'Serpa Lopez Mella', 'I8', 'X')),
+                       'Serpa Mella')
+        self.assertEqual([(g[1], g[2][0]['familia_id']) for g in got], [('exacto', 'F1')])
+
+    def test_a_name_of_two_words_allows_one_spelling_but_not_two(self):
+        rows = self.rows(fam('F1', 'I1', 'Zerpa Mella', 'I2', 'Lopez'), fam('F2', 'I3', 'Serpa Meya', 'I4', 'Lopez'),
+                         fam('F3', 'I5', 'Zerpa Meya', 'I6', 'Lopez'))
+        got = F.cruzar(rows, 'Serpa Mella')
+        self.assertEqual([(g[1], g[2][0]['familia_id']) for g in got],
+                         [('variante zerpa mella', 'F1'), ('variante serpa meya', 'F2')])
+
+    def test_a_name_of_two_words_in_the_mother_field_and_with_accents(self):
+        got = F.cruzar(self.rows(fam('F1', 'I1', 'Lopez', 'I2', 'Serp\u00e1 Mella')), 'serpa mella')
+        self.assertEqual(len(got), 1)
+
+    def test_a_name_without_letters_is_refused(self):
+        with self.assertRaises(ValueError):
+            F.cruzar(self.rows(fam('F1', 'I1', 'Serpa', 'I2', 'Lopez')), '  123 ')
+
+    def test_two_families_of_the_same_couple_are_one_group(self):
+        got = F.cruzar(self.rows(fam('F1', 'I1', 'Serpa', 'I2', 'Lopez'), fam('F2', 'I1', 'Serpa', 'I2', 'Lopez', 'E1')),
+                       'Serpa')
+        self.assertEqual([(g[0], len(g[2])) for g in got], [('consta con IDs', 2)])
+
+    def test_families_without_ids_are_not_merged(self):
+        got = F.cruzar(self.rows(fam('F1', '', 'Serpa', '', 'Lopez'), fam('F2', '', 'Serpa', '', 'Lopez')), 'Serpa')
+        self.assertEqual(len(got), 2)
+
+    def test_con_ids_come_first(self):
+        got = F.cruzar(self.rows(fam('F1', '', 'Serpa', 'I2', 'Lopez', 'E1'), fam('F2', 'I3', 'Serpa', 'I4', 'Lopez')), 'Serpa')
+        self.assertEqual([g[0] for g in got], ['consta con IDs', 'consta sin IDs'])
+
+    def test_cli_prints_a_csv_and_exits_0(self):
+        path = index_file(fam('F1', 'I1', 'Serpa', 'I2', 'Lopez', 'E1', '1800'))
+        code, out, _ = run('cruzar', path, 'Serpa')
+        self.assertEqual(code, 0)
+        lines = out.splitlines()
+        self.assertEqual(lines[0].split(',')[:4], ['estado', 'via', 'boda', 'familia_id'])
+        self.assertTrue(lines[1].startswith('consta con IDs,exacto,con evento,F1,I1,Ana,Serpa,I2,Eva,Lopez,1800'))
+
+    def test_cli_no_consta_exits_1(self):
+        path = index_file(fam('F1', 'I1', 'Lopez', 'I2', 'Lopez'))
+        code, out, _ = run('cruzar', path, 'Serpa')
+        self.assertEqual((code, out), (1, 'no consta\tSerpa\n'))
+
+    def test_cli_reads_a_file_saved_with_a_byte_order_mark(self):
+        path = index_file(fam('F1', 'I1', 'Serpa', 'I2', 'Lopez'), bom=True)
+        self.assertEqual(run('cruzar', path, 'Serpa')[0], 0)
+
+    def test_cli_a_file_without_the_columns_exits_2(self):
+        path = index_file('a,b', head='a,b')
+        code, _, err = run('cruzar', path, 'Serpa')
+        self.assertEqual(code, 2)
+        self.assertIn('missing columns', err)
+
+    def test_cli_a_missing_file_exits_2(self):
+        self.assertEqual(run('cruzar', '/nonexistent/index.csv', 'Serpa')[0], 2)
+
+    def test_cli_uses_the_table(self):
+        path = index_file(fam('F1', 'I1', 'Sierpe', 'I2', 'Lopez', 'E1'))
+        table = table_file('{"Serpa": ["sierpe"]}')
+        self.assertEqual(run('cruzar', path, 'Serpa')[0], 1)
+        self.assertEqual(run('cruzar', path, 'Serpa', '--table', table)[0], 0)
+
+
 class VariantsTest(unittest.TestCase):
     def test_the_name_as_written_comes_first(self):
         self.assertEqual(F.variants('Dobar')[0], 'dobar')
