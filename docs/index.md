@@ -93,9 +93,9 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [Development](development.md): tests, building this site, and the rules for a change.
 - [Shared rules and locales](rules.md): one rule for who may be living, name folding and date reading, and a word table per language.
 
-## Support this project
+## Useful tools & discounts
 
-[Support this project](support.md). See partner discounts and ways to contribute.
+Looking for encrypted off-site storage for your tree and archive documents, or hosting for Gramps Web (up to 20% off a VPS, $20 credit on Railway)? See [Tools & Discounts](tools.md).
 
 ## License
 
