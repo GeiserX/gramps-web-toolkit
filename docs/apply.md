@@ -461,6 +461,23 @@ There is a `POST /api/transactions/` endpoint that takes many changes in one cal
 
 `apply/bench/` measures this on a throwaway server: `synth.py seed` fills an empty tree with invented people, `synth.py ops` writes an invented change list, and `run.py` runs `gwt-apply` with a timing session and prints the requests by kind.
 
+## Recipes
+
+Each recipe is a list you can paste, with invented IDs; replace them with the tree's. Every one is checked against the op rules by a test, so the docs cannot drift from the code.
+
+<!-- recipes:start -->
+```jsonl
+{"op": "update_family", "key": "mother-f0100", "ruling": "R-20", "family": "F0100", "set": {"mother": "I0200"}}
+{"op": "unlink_child", "key": "unlink-i0300", "ruling": "R-20", "family": "F0101", "child": "I0300", "reason": "The baptism names the parents of F0102, not these."}
+{"op": "link_child", "key": "link-i0300", "ruling": "R-20", "family": "F0102", "child": "I0300"}
+{"op": "unlink_spouse", "key": "unlink-i0400", "ruling": "R-20", "family": "F0103", "spouse": "I0400", "reason": "A namesake was made the mother; the marriage act names another woman."}
+```
+<!-- recipes:end -->
+
+- **Add a mother or a father to a family that has none.** `update_family` with `set.mother` or `set.father` fills the empty place and adds the family to that person's own list. It never replaces a parent: a family that already has another mother or father is a conflict (merge the two people with `merge_person` if they are one), and so are a person who is already the other parent or a child of that family, and a couple that another family already has (`merge_family`). If the family does not exist yet, use `add_family` with the parent and `children`.
+- **Move a child to another family.** `unlink_child` from the wrong family with its `reason`, then `link_child` into the right one, in that order in the same list. Nobody is deleted; the reason stays on the child as a Research note. A note or citation on the old link is a conflict unless `drop_link_sources` says what to do with it.
+- **Take a wrongly linked spouse out of a family.** `unlink_spouse` with the `family`, the `spouse` and the `reason`. The person and the family stay; `update_family` can then fill the place with the right person.
+
 ## Traps
 
 These are the mechanical mistakes `gwt-apply` makes impossible. The lost update is the one exception: it is made rare, not impossible.
