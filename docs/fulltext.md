@@ -59,6 +59,24 @@ Before you search an image for a surname, see what the tree already has. `cruzar
 
 The couples index holds real people: keep it outside the repository. The result tells you what is in the tree; it does not say the record is right, so read the image before you add anything.
 
+## `gwt-fulltext nuevo`
+
+```
+gwt-fulltext nuevo candidatos.csv ya-constan.csv > cruce-nuevo.csv
+```
+
+Before you mark an act as new, see whether the tree already holds it. `nuevo` reads a CSV of candidate acts (the columns `persona`, `evento` and `anio` are required; `fecha`, `lugar` and `evento_id` are optional) and the ya-constan CSV (the columns `persona_id`, `persona`, `evento`, `anio`, `fecha`, `lugar` and `evento_id` are required, one row per event; a file saved with a byte order mark is fine). It prints one row per candidate: `estado`, `motivo`, the candidate columns and the `ya_persona_id` and `ya_evento_id` of the act it matched.
+
+- `ya consta`: the candidate has the `evento_id` of a known act, or it has the same person, the same kind of act and the same year, and no date or place contradicts it.
+- `revisar`: the person and the kind of act match but something differs. The reason says what: another year, an empty year in ya-constan, a full date that differs, a place that differs, or a name that is the same plus more words in the same year (Juan Serpa and Juan Serpa Mella). A person decides these; none is "new" yet.
+- `nuevo`: no known act of that kind has that person. A different kind of act (a death, when only the birth is known) is new.
+- The same person means the same words of the name, in any order, with accents and case ignored. A single word alone never matches part of a longer name.
+- A year-only date (`1853`) agrees with a full date in that year (`1853-02-19`). Two full dates that differ do not agree. An empty date or place on either side does not contradict.
+- `evento` must be the same word in both files after accents and case are ignored (Birth and Birth; Birth and Baptism are different kinds).
+- The year of a candidate is four digits, or the command stops with exit 2. A file without the required columns, or a missing file, also exits 2. The counts of each state go to the error output.
+
+The ya-constan file holds real people: keep it outside the repository. A `nuevo` only says the tree has no act that looks like it; read the image before you add anything.
+
 ## `gwt-fulltext variants`
 
 `gwt-fulltext variants Dobar` lists the spellings on its own.

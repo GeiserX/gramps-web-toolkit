@@ -10,6 +10,7 @@
   gwt-fulltext log HITS.csv --group DGS --from SEEN.tsv
   gwt-fulltext sweep-js --group DGS --name NAME [--table FILE] [--pages 4] [--page-pause 3] [--query-pause 20]
   gwt-fulltext sls-scan-js --arkmap FILE --name NAME [--name NAME ...] [--desde N] [--hasta N] [--table FILE] [--pause 1.5]
+  gwt-fulltext nuevo CANDIDATES.csv YACONSTAN.csv
   gwt-fulltext ingest RESULTS.json HITS.csv --group DGS [--lugar TEXT]
 
 Nothing here touches the network. `url` only writes the address to open in the browser tab the user is already
@@ -617,6 +618,85 @@ def cmd_cruzar(args):
     return 0
 
 
+YA_COLUMNS = ('persona_id', 'persona', 'evento', 'anio', 'fecha', 'lugar', 'evento_id')
+CANDIDATE_COLUMNS = ('persona', 'evento', 'anio')
+NUEVO_OUT = ('estado', 'motivo', 'persona', 'evento', 'anio', 'fecha', 'lugar', 'evento_id', 'ya_persona_id',
+             'ya_evento_id')
+
+
+def read_table(path, needed, what):
+    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
+        reader = csv.DictReader(fh)
+        lacking = [c for c in needed if c not in (reader.fieldnames or [])]
+        if lacking:
+            raise ValueError('not ' + what + ', missing columns: ' + ', '.join(lacking))
+        return list(reader)
+
+
+def person_words(text):
+    return frozenset(WORD.findall(plain(text)))
+
+
+def nuevo_state(cand, known):
+    """Compare one candidate act with the acts the tree already holds. Returns (state, reason, known row or None).
+    'ya consta' when the candidate has the event ID of a known act, or the same person (the same words of the name,
+    in any order), the same kind of act and the same year, with no date or place that contradicts it. 'revisar'
+    when the person and the kind of act match but something differs (another year, a date or a place that
+    disagrees, an empty year) or when the name is the same plus more words in the same year. Else 'nuevo'."""
+    cid = (cand.get('evento_id') or '').strip()
+    if cid:
+        for row in known:
+            if (row.get('evento_id') or '').strip() == cid:
+                return 'ya consta', 'mismo evento_id', row
+    who = person_words(cand['persona'])
+    kind = plain(cand['evento']).strip()
+    year = (cand['anio'] or '').strip()
+    if not re.fullmatch(r'\d{4}', year):
+        raise ValueError('the year must be four digits: ' + year + ' (' + cand['persona'].strip() + ')')
+    review = None
+    for row in known:
+        if plain(row.get('evento')).strip() != kind:
+            continue
+        other = person_words(row.get('persona'))
+        if not who or not other:
+            continue
+        ryear = (row.get('anio') or '').strip()
+        if who == other:
+            if ryear != year:
+                reason = 'mismo nombre y acto, anio vacio en ya-constan' if not ryear else 'mismo nombre y acto, otro anio'
+                review = review or ('revisar', reason, row)
+                continue
+            cdate, rdate = (cand.get('fecha') or '').strip(), (row.get('fecha') or '').strip()
+            if cdate and rdate and not (cdate.startswith(rdate) or rdate.startswith(cdate)):
+                review = review or ('revisar', 'mismo nombre, acto y anio, otra fecha', row)
+                continue
+            cplace, rplace = plain(cand.get('lugar')).strip(), plain(row.get('lugar')).strip()
+            if cplace and rplace and cplace != rplace:
+                review = review or ('revisar', 'mismo nombre, acto y anio, otro lugar', row)
+                continue
+            return 'ya consta', 'mismo nombre, acto y anio', row
+        if ryear == year and min(len(who), len(other)) >= 2 and (who < other or other < who):
+            review = review or ('revisar', 'nombre parcial, mismo acto y anio', row)
+    return review or ('nuevo', 'sin acto parecido en ya-constan', None)
+
+
+def cmd_nuevo(args):
+    known = read_table(args.known, YA_COLUMNS, 'a ya-constan file')
+    cands = read_table(args.candidates, CANDIDATE_COLUMNS, 'a candidates file')
+    writer = csv.writer(sys.stdout, lineterminator='\n')
+    writer.writerow(NUEVO_OUT)
+    tally = {'ya consta': 0, 'revisar': 0, 'nuevo': 0}
+    for cand in cands:
+        state, reason, row = nuevo_state(cand, known)
+        tally[state] += 1
+        writer.writerow((state, reason) + tuple((cand.get(c) or '').strip() for c in
+                                                ('persona', 'evento', 'anio', 'fecha', 'lugar', 'evento_id'))
+                        + ((row.get('persona_id') or '', row.get('evento_id') or '') if row else ('', '')))
+    print('gwt-fulltext: ' + str(len(cands)) + ' candidates: ' + str(tally['ya consta']) + ' ya consta, '
+          + str(tally['revisar']) + ' revisar, ' + str(tally['nuevo']) + ' nuevo', file=sys.stderr)
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-fulltext', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -689,6 +769,10 @@ def main(argv=None):
     c.add_argument('name', help='the surname to look for')
     c.add_argument('--table', help='a JSON file of name: [spellings] whose entry for the name is added')
     c.set_defaults(fn=cmd_cruzar)
+    n = sub.add_parser('nuevo', help='before marking an act as new: does the tree already hold it? ya consta, revisar or nuevo for each candidate')
+    n.add_argument('candidates', help='a CSV of candidate acts (persona, evento, anio; optional fecha, lugar, evento_id)')
+    n.add_argument('known', help='the ya-constan CSV (persona_id, persona, evento, anio, fecha, lugar, evento_id)')
+    n.set_defaults(fn=cmd_nuevo)
     args = ap.parse_args(argv)
     try:
         return args.fn(args)

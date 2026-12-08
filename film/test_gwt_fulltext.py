@@ -577,6 +577,137 @@ class CruzarTest(unittest.TestCase):
         self.assertEqual(run('cruzar', path, 'Serpa', '--table', table)[0], 0)
 
 
+YA_HEAD = 'persona_id,persona,evento,anio,fecha,lugar,fuente_cota,evento_id,hijo_de_familia'
+CAND_HEAD = 'persona,evento,anio,fecha,lugar,evento_id'
+
+
+def ya(pid, person, event, year, date='', place='', eid=''):
+    return ','.join((pid, person, event, year, date, place, '', eid, ''))
+
+
+def cand(person, event, year, date='', place='', eid=''):
+    return dict(persona=person, evento=event, anio=year, fecha=date, lugar=place, evento_id=eid)
+
+
+def known_rows(*lines):
+    import csv as _csv
+    return list(_csv.DictReader([YA_HEAD] + list(lines)))
+
+
+class NuevoTest(unittest.TestCase):
+    def state(self, candidate, *lines):
+        got = F.nuevo_state(candidate, known_rows(*lines))
+        return got[0]
+
+    def test_the_same_person_act_and_year_already_consta(self):
+        got = F.nuevo_state(cand('Juan Serpa', 'Birth', '1850'), known_rows(ya('I1', 'Juan Serpa', 'Birth', '1850')))
+        self.assertEqual(got[:2], ('ya consta', 'mismo nombre, acto y anio'))
+        self.assertEqual(got[2]['persona_id'], 'I1')
+
+    def test_the_words_of_the_name_may_come_in_another_order_and_without_accents(self):
+        row = ya('I1', 'Jos\u00e9 Serpa', 'Birth', '1850')
+        self.assertEqual(self.state(cand('SERPA jose', 'birth', '1850'), row), 'ya consta')
+
+    def test_another_year_is_revisar_not_nuevo(self):
+        for year in ('1849', '1851'):
+            got = F.nuevo_state(cand('Juan Serpa', 'Birth', year), known_rows(ya('I1', 'Juan Serpa', 'Birth', '1850')))
+            self.assertEqual(got[:2], ('revisar', 'mismo nombre y acto, otro anio'))
+
+    def test_an_empty_year_in_ya_constan_is_revisar(self):
+        self.assertEqual(self.state(cand('Juan Serpa', 'Birth', '1850'), ya('I1', 'Juan Serpa', 'Birth', '')), 'revisar')
+
+    def test_another_kind_of_act_is_nuevo(self):
+        self.assertEqual(self.state(cand('Juan Serpa', 'Marriage', '1850'), ya('I1', 'Juan Serpa', 'Birth', '1850')), 'nuevo')
+
+    def test_another_person_is_nuevo(self):
+        self.assertEqual(self.state(cand('Juan Serpa', 'Birth', '1850'), ya('I1', 'Juan Lopez', 'Birth', '1850')), 'nuevo')
+
+    def test_a_name_with_no_letters_matches_nothing(self):
+        self.assertEqual(self.state(cand('?', 'Birth', '1850'), ya('I1', '', 'Birth', '1850')), 'nuevo')
+
+    def test_a_different_place_in_the_same_year_is_revisar(self):
+        row = ya('I1', 'Juan Serpa', 'Death', '1853', '', 'Zorvalo')
+        got = F.nuevo_state(cand('Juan Serpa', 'Death', '1853', '', 'Villa Uno'), known_rows(row))
+        self.assertEqual(got[:2], ('revisar', 'mismo nombre, acto y anio, otro lugar'))
+
+    def test_the_same_place_with_other_case_or_accents_consta_and_an_empty_place_does_not_contradict(self):
+        row = ya('I1', 'Juan Serpa', 'Death', '1853', '', 'Con\u00e1n')
+        self.assertEqual(self.state(cand('Juan Serpa', 'Death', '1853', '', 'CONAN'), row), 'ya consta')
+        self.assertEqual(self.state(cand('Juan Serpa', 'Death', '1853', '', ''), row), 'ya consta')
+        self.assertEqual(self.state(cand('Juan Serpa', 'Death', '1853', '', 'Villa'), ya('I1', 'Juan Serpa', 'Death', '1853')), 'ya consta')
+
+    def test_two_full_dates_that_differ_are_revisar(self):
+        row = ya('I1', 'Juan Serpa', 'Death', '1853', '1853-02-19')
+        got = F.nuevo_state(cand('Juan Serpa', 'Death', '1853', '1853-02-20'), known_rows(row))
+        self.assertEqual(got[:2], ('revisar', 'mismo nombre, acto y anio, otra fecha'))
+        self.assertEqual(self.state(cand('Juan Serpa', 'Death', '1853', '1853-02-19'), row), 'ya consta')
+
+    def test_a_year_only_date_agrees_with_a_full_date_in_both_directions(self):
+        self.assertEqual(self.state(cand('Juan Serpa', 'Death', '1853', '1853'), ya('I1', 'Juan Serpa', 'Death', '1853', '1853-02-19')), 'ya consta')
+        self.assertEqual(self.state(cand('Juan Serpa', 'Death', '1853', '1853-02-19'), ya('I1', 'Juan Serpa', 'Death', '1853', '1853')), 'ya consta')
+
+    def test_the_same_name_with_more_words_in_the_same_year_is_revisar(self):
+        got = F.nuevo_state(cand('Juan Serpa', 'Birth', '1850'), known_rows(ya('I1', 'Juan Serpa Mella', 'Birth', '1850')))
+        self.assertEqual(got[:2], ('revisar', 'nombre parcial, mismo acto y anio'))
+        got = F.nuevo_state(cand('Juan Serpa Mella', 'Birth', '1850'), known_rows(ya('I1', 'Juan Serpa', 'Birth', '1850')))
+        self.assertEqual(got[0], 'revisar')
+
+    def test_a_partial_name_in_another_year_is_nuevo(self):
+        self.assertEqual(self.state(cand('Juan Serpa', 'Birth', '1851'), ya('I1', 'Juan Serpa Mella', 'Birth', '1850')), 'nuevo')
+
+    def test_a_single_word_is_not_a_partial_match(self):
+        self.assertEqual(self.state(cand('Juan', 'Birth', '1850'), ya('I1', 'Juan Serpa', 'Birth', '1850')), 'nuevo')
+
+    def test_the_event_id_decides_even_when_the_names_differ(self):
+        got = F.nuevo_state(cand('Otro Nombre', 'Birth', '1900', eid='E7'), known_rows(ya('I1', 'Juan Serpa', 'Birth', '1850', '', '', 'E7')))
+        self.assertEqual(got[:2], ('ya consta', 'mismo evento_id'))
+        self.assertEqual(self.state(cand('Otro Nombre', 'Birth', '1900', eid='E8'), ya('I1', 'Juan Serpa', 'Birth', '1850', '', '', 'E7')), 'nuevo')
+
+    def test_an_exact_match_later_in_the_file_beats_a_revisar_before_it(self):
+        rows = (ya('I1', 'Juan Serpa', 'Birth', '1849'), ya('I2', 'Juan Serpa', 'Birth', '1850'))
+        got = F.nuevo_state(cand('Juan Serpa', 'Birth', '1850'), known_rows(*rows))
+        self.assertEqual((got[0], got[2]['persona_id']), ('ya consta', 'I2'))
+
+    def test_a_year_that_is_not_four_digits_is_refused(self):
+        for year in ('', '185', '18500', '1850a', 'c.1850'):
+            with self.assertRaises(ValueError):
+                F.nuevo_state(cand('Juan Serpa', 'Birth', year), known_rows(ya('I1', 'Juan Serpa', 'Birth', '1850')))
+
+    def test_cli_prints_a_csv_with_the_matching_ids_and_a_summary(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850', '', '', 'E1'), head=YA_HEAD)
+        cands = index_file('Juan Serpa,Birth,1850,,,', 'Ana Lopez,Birth,1850,,,', 'Juan Serpa,Birth,1851,,,', head=CAND_HEAD)
+        code, out, err = run('nuevo', cands, known)
+        self.assertEqual(code, 0)
+        lines = out.splitlines()
+        self.assertEqual(lines[0], ','.join(F.NUEVO_OUT))
+        self.assertEqual(lines[1], 'ya consta,"mismo nombre, acto y anio",Juan Serpa,Birth,1850,,,,I1,E1')
+        self.assertEqual(lines[2], 'nuevo,sin acto parecido en ya-constan,Ana Lopez,Birth,1850,,,,,')
+        self.assertTrue(lines[3].startswith('revisar,'))
+        self.assertIn('3 candidates: 1 ya consta, 1 revisar, 1 nuevo', err)
+
+    def test_cli_a_file_without_the_columns_exits_2(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850'), head=YA_HEAD)
+        bad = index_file('a,b', head='a,b')
+        code, _, err = run('nuevo', bad, known)
+        self.assertEqual(code, 2)
+        self.assertIn('candidates file, missing columns: persona, evento, anio', err)
+        cands = index_file('Juan Serpa,Birth,1850,,,', head=CAND_HEAD)
+        code, _, err = run('nuevo', cands, bad)
+        self.assertEqual(code, 2)
+        self.assertIn('ya-constan file, missing columns', err)
+
+    def test_cli_reads_files_saved_with_a_byte_order_mark_and_a_missing_file_exits_2(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850'), head=YA_HEAD, bom=True)
+        cands = index_file('Juan Serpa,Birth,1850,,,', head=CAND_HEAD, bom=True)
+        self.assertEqual(run('nuevo', cands, known)[0], 0)
+        self.assertEqual(run('nuevo', cands, '/nonexistent/ya.csv')[0], 2)
+
+    def test_cli_a_bad_year_exits_2(self):
+        known = index_file(ya('I1', 'Juan Serpa', 'Birth', '1850'), head=YA_HEAD)
+        cands = index_file('Juan Serpa,Birth,18x0,,,', head=CAND_HEAD)
+        self.assertEqual(run('nuevo', cands, known)[0], 2)
+
+
 class VariantsTest(unittest.TestCase):
     def test_the_name_as_written_comes_first(self):
         self.assertEqual(F.variants('Dobar')[0], 'dobar')

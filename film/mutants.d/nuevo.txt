@@ -1,0 +1,11 @@
+# Guards of `gwt-fulltext nuevo`.
+gwt_fulltext.py | if plain(row.get('evento')).strip() != kind: | if False: | the kind of act must be the same
+gwt_fulltext.py | if who == other: | if who <= other: | the same words of the name, not a part of them
+gwt_fulltext.py | if ryear != year: | if False: | another year is not the same act
+gwt_fulltext.py | not (cdate.startswith(rdate) or rdate.startswith(cdate)): | not cdate.startswith(rdate): | a year-only date agrees with a full date in both directions
+gwt_fulltext.py | if cplace and rplace and cplace != rplace: | if cplace != rplace: | an empty place does not contradict
+gwt_fulltext.py | if ryear == year and min(len(who), len(other)) >= 2 | if min(len(who), len(other)) >= 2 | a partial name counts only in the same year
+gwt_fulltext.py | >= 2 and (who < other or other < who): | >= 1 and (who < other or other < who): | one word alone is not a partial name
+gwt_fulltext.py | if not who or not other: | if False: | a name with no letters matches nothing
+gwt_fulltext.py | if (row.get('evento_id') or '').strip() == cid: | if False: | the same event ID is the same act
+gwt_fulltext.py | if not re.fullmatch(r'\d{4}', year): | if not re.match(r'\d{4}', year): | the year is exactly four digits
