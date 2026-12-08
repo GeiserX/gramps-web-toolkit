@@ -11,6 +11,7 @@
   gwt-read familysearch search [--given G] [--surname S [--surname S2]] [--by Y] [--dy Y] [--years N]
                                [--place P] [--father "G S"] [--mother "G S"] [--collection ID]
                                [--count N] [--pages N] [--near WORD] --out DIR
+  gwt-read familysearch ledger [--person I-ID] --out DIR
   gwt-read familysearch record ARK --out DIR          ARK: 1:1:XXXX-XXX or its https://.../ark:/61903/ URL
   gwt-read SOURCE control                             the source's canary searches, read without the cache
   gwt-read SOURCE search ... --controls before|after|both
@@ -478,7 +479,7 @@ def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None, stats
 
 
 LEDGER_NAME = 'queries.tsv'
-LEDGER_COLUMNS = ('day', 'account', 'lane', 'key', 'total', 'read')
+LEDGER_COLUMNS = ('day', 'account', 'lane', 'key', 'total', 'read', 'person')
 
 
 def _clean(v):
@@ -495,15 +496,16 @@ def ledger_find(out_dir, key):
     found = None
     for line in lines[1:]:
         cols = line.split('\t')
-        if len(cols) == len(LEDGER_COLUMNS) and cols[3] == key:
+        if len(cols) in (len(LEDGER_COLUMNS) - 1, len(LEDGER_COLUMNS)) and cols[3] == key:  # a row without person predates it
+            cols += [''] * (len(LEDGER_COLUMNS) - len(cols))
             found = dict(zip(LEDGER_COLUMNS, cols))
     if found and os.path.exists(os.path.join(out_dir, key + '.candidates.json')):
         return found
     return None
 
 
-def ledger_add(out_dir, key, account, lane, total, nread):
-    """One row after a search that was read: the day, who asked, which search, how many results."""
+def ledger_add(out_dir, key, account, lane, total, nread, person=''):
+    """One row after a search that was read: the day, who asked, which search, how many results, whose person."""
     path = os.path.join(out_dir, LEDGER_NAME)
     new = not os.path.exists(path)
     nofollow = os.O_NOFOLLOW if hasattr(os, 'O_NOFOLLOW') else 0
@@ -513,7 +515,7 @@ def ledger_add(out_dir, key, account, lane, total, nread):
         if new:
             fh.write('\t'.join(LEDGER_COLUMNS) + '\n')
         fh.write('\t'.join(_clean(v) for v in (datetime.date.today().isoformat(), account, lane, key,
-                                               '?' if total is None else total, nread)) + '\n')
+                                               '?' if total is None else total, nread, person)) + '\n')
 
 
 def _replay(a, key, prev):
@@ -528,6 +530,31 @@ def _replay(a, key, prev):
     total = int(prev['total']) if prev['total'].isdigit() else None
     out(f"results\t{'?' if total is None else total} total, {len(cands)} read (cache)")
     return {'total': total, 'cands': cands, 'base': base}
+
+
+def cmd_ledger(a):
+    """The rows of <out>/queries.tsv, all of them or only the ones of --person. A row without the person column
+    (written before it existed) reads as ''."""
+    try:
+        with open(os.path.join(a.out, LEDGER_NAME), encoding='utf-8') as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        print('gwt-read: no ' + LEDGER_NAME + ' in ' + a.out + ': no search read into that folder yet', file=sys.stderr)
+        lines = []
+    rows = []
+    for line in lines[1:]:
+        cols = line.split('\t')
+        if len(cols) in (len(LEDGER_COLUMNS) - 1, len(LEDGER_COLUMNS)):
+            cols += [''] * (len(LEDGER_COLUMNS) - len(cols))
+            row = dict(zip(LEDGER_COLUMNS, cols))
+            if not a.person or row['person'] == a.person:
+                rows.append(cols)
+    writer = sys.stdout
+    writer.write('\t'.join(LEDGER_COLUMNS) + '\n')
+    for cols in rows:
+        writer.write('\t'.join(cols) + '\n')
+    print('gwt-read: ' + str(len(rows)) + ' rows' + (' for ' + a.person if a.person else ''), file=sys.stderr)
+    return 0
 
 
 def cmd_search(a, R):
@@ -552,7 +579,8 @@ def cmd_search(a, R):
             code = _save(a, R, url, ACCEPT_SEARCH, is_search, key, search_candidates, lambda d: d.get('results'),
                          stats=stats)
             try:
-                ledger_add(a.out, key, a.account, a.lane, stats.get('total'), len(stats.get('cands') or []))
+                ledger_add(a.out, key, a.account, a.lane, stats.get('total'), len(stats.get('cands') or []),
+                           getattr(a, 'person', ''))
             except OSError as e:
                 err(f'{LEDGER_NAME} not written: {e.strerror or e}')
         first_base = first_base or stats.get('base')
@@ -961,6 +989,8 @@ def _fs_search_args(s):
                    'without a record that came twice')
     s.add_argument('--near', action='append', default=[], help='a word to look for in the places of each hit, marked in the '
                    'note of the .novelty.jsonl row, never a filter (the index cannot filter by parish); repeat for more')
+    s.add_argument('--person', default='', help='the tree id of the person the search is for (I...), only written in the '
+                   'ledger row so `gwt-read familysearch ledger --person` lists the searches already made for them')
 
 
 def _fs_record_args(r):
@@ -1067,7 +1097,7 @@ LEGACY = (
      'result_markers': [], 'negative_markers': [],
      'site_args': _fs_site_args, 'build': _fs_build,
      'search_help': 'a records search; writes the answer and its candidates', 'add_search_args': _fs_search_args,
-     'search': cmd_search,
+     'search': cmd_search, 'ledger': True,
      'record_help': 'one indexed record by its ark', 'add_record_args': _fs_record_args, 'record': cmd_record},
 )
 _MODULE_KEYS = ('add_search_args', 'search', 'add_record_args', 'record')
@@ -1163,6 +1193,11 @@ def parser(srcs=None):
             r = commands.add_parser('record', help=src['record_help'])
             src['add_record_args'](r)
             r.add_argument('--out', required=True)
+        if src.get('ledger'):
+            lg = commands.add_parser('ledger', help='the searches already read into a folder (queries.tsv), all of them '
+                                    'or only the ones of one --person; offline')
+            lg.add_argument('--out', required=True)
+            lg.add_argument('--person', default='', help='only the rows of this tree id (I...)')
         if src['controls']:
             commands.add_parser('control', help='run the canary searches (no cache): exit 0 when each reads at least its '
                            'minimum, 3 (void) otherwise')
@@ -1176,6 +1211,8 @@ def main(argv=None, urlopen=None, gate=None, srcs=None):
     src = srcs[a.site]
     if src.get('offline'):
         return src['search'](a, None)       # offline: no gate, no cache, no fetcher
+    if a.cmd == 'ledger':
+        return cmd_ledger(a)                # offline: the folder's own file, no token, no gate, no account
     R = src['build'](src, a, urlopen, gate)
     if isinstance(R, int):
         return R

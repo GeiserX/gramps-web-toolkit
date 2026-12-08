@@ -484,7 +484,8 @@ class Ledger(Base):
     def test_a_search_writes_one_row_with_the_day_the_account_and_the_counts(self):
         self.one(front=('--account', 'second'))
         rows = self.ledger()
-        self.assertEqual(rows[0], ['day', 'account', 'lane', 'key', 'total', 'read'])
+        self.assertEqual(rows[0], ['day', 'account', 'lane', 'key', 'total', 'read', 'person'])
+        self.assertEqual(rows[1][6], '')
         self.assertEqual(len(rows), 2)
         today = gwt_read.datetime.date.today().isoformat()
         self.assertEqual((rows[1][0], rows[1][1], rows[1][2], rows[1][4], rows[1][5]), (today, 'second', 't', '2', '2'))
@@ -599,6 +600,68 @@ class Ledger(Base):
         self.assertEqual(code, 0)
         self.assertEqual(open(target).read(), 'keep')
         self.assertIn('queries.tsv not written', text)
+
+
+class LedgerPerson(Base):
+    """--person on search and the ledger command: the searches already made for a tree id."""
+
+    def one(self, *extra):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, lines, text = self.run_fs(['search', '--given', 'Ana', '--surname', 'Zorvalo', '--by', '1851', *extra], net, gate)
+        return code, lines, text, net
+
+    def ledger(self, *extra):
+        return self.run_fs(['ledger', *extra], FakeNet(FakeGate()), FakeGate())
+
+    def test_a_search_with_person_writes_it_in_its_row(self):
+        self.one('--person', 'I4849')
+        with open(os.path.join(self.out, 'queries.tsv'), encoding='utf-8') as fh:
+            rows = [l.split('\t') for l in fh.read().splitlines()]
+        self.assertEqual(rows[1][6], 'I4849')
+
+    def test_the_ledger_command_lists_the_rows_of_one_person(self):
+        self.one('--person', 'I4849')
+        os.environ['GWT_FS_TOKEN_FILE_SECOND'] = self.write_token(TOKEN, 'second')
+        gate2 = FakeGate()
+        self.run_fs(['--account', 'second', 'search', '--given', 'Ana', '--surname', 'Zorvalo', '--by', '1852',
+                     '--person', 'I990'], FakeNet(gate2, (200, json.dumps(SEARCH).encode())), gate2)
+        code, lines, text = self.ledger('--out', self.out, '--person', 'I4849')
+        self.assertEqual(code, 0)
+        body = [l for l in text.splitlines() if '\t' in l]
+        self.assertEqual(len(body), 2)          # the header and the one row of I4849
+        self.assertTrue(body[1].endswith('\tI4849'))
+        self.assertIn('1 rows for I4849', text)
+        code, lines, text = self.ledger('--out', self.out)
+        self.assertEqual(len([l for l in text.splitlines() if '\t' in l]), 3)
+
+    def test_a_row_without_the_person_column_still_reads(self):
+        self.one('--person', 'I4849')
+        path = os.path.join(self.out, 'queries.tsv')
+        with open(path, encoding='utf-8') as fh:
+            head = fh.readline()
+        with open(path, 'a', encoding='utf-8') as fh:
+            fh.write('2020-01-01\told\tx\tQZZ9-OLD\t2\t2\n')
+        code, lines, text = self.ledger('--out', self.out)
+        self.assertIn('QZZ9-OLD', text)
+        code, lines, text = self.ledger('--out', self.out, '--person', 'I4849')
+        self.assertNotIn('QZZ9-OLD', text)
+
+    def test_the_ledger_command_needs_no_token_and_takes_no_lock(self):
+        self.one('--person', 'I4849')
+        os.environ.pop('GWT_FS_TOKEN_FILE')
+        held = gwt_read.take_account_lock(self.gatedir)
+        self.addCleanup(held.close)
+        code, lines, text = self.ledger('--out', self.out, '--person', 'I4849')
+        self.assertEqual(code, 0)
+        self.assertIn('I4849', text)
+        self.assertNotIn('token', text.lower())
+        self.assertNotIn('another command is using', text)
+
+    def test_a_folder_without_ledger_says_so_and_exits_0(self):
+        code, lines, text = self.ledger('--out', os.path.join(self.dir, 'nothing'))
+        self.assertEqual(code, 0)
+        self.assertIn('no queries.tsv', text)
 
 
 class Pages(Base):

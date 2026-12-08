@@ -1,5 +1,5 @@
 gwt_read.py | if found and os.path.exists(os.path.join(out_dir, key + '.candidates.json')): | if found: | a search whose saved files are gone is asked again
-gwt_read.py | if len(cols) == len(LEDGER_COLUMNS) and cols[3] == key: | if len(cols) == len(LEDGER_COLUMNS): | a row names only its own search
+gwt_read.py | if len(cols) in (len(LEDGER_COLUMNS) - 1, len(LEDGER_COLUMNS)) and cols[3] == key:  # a row without person predates it | if len(cols) in (len(LEDGER_COLUMNS) - 1, len(LEDGER_COLUMNS)): | a row names only its own search
 gwt_read.py | found = dict(zip(LEDGER_COLUMNS, cols)) | found = found or dict(zip(LEDGER_COLUMNS, cols)) | the newest row of a search is the one named
 gwt_read.py | prev = None if a.refresh else ledger_find(a.out, key) | prev = ledger_find(a.out, key) | --refresh always asks again
 gwt_read.py | code = EXIT_OK if stats['cands'] else EXIT_EMPTY | code = EXIT_OK | a replayed empty answer is still empty
@@ -8,3 +8,10 @@ gwt_read.py | led = os.open(path, flags, 0o600) | led = os.open(path, flags, 0o6
 gwt_read.py | if new: | if False: | the first row of a new ledger is the header
 gwt_read.py | return re.sub(r'[\t\r\n]+', ' ', str(v)) | return str(v) | a value never breaks the row
 gwt_read.py | err(f'{LEDGER_NAME} not written: {e.strerror or e}') | pass | a ledger that cannot be written is said, not hidden
+gwt_read.py | if len(cols) in (len(LEDGER_COLUMNS) - 1, len(LEDGER_COLUMNS)) and cols[3] == key:  # a row without person predates it | if len(cols) == len(LEDGER_COLUMNS) and cols[3] == key:  # a row without person predates it | a row without the person column still names its search
+gwt_read.py |         if len(cols) in (len(LEDGER_COLUMNS) - 1, len(LEDGER_COLUMNS)): |         if len(cols) == len(LEDGER_COLUMNS): | the ledger command reads a row without the person column
+gwt_read.py |             if not a.person or row['person'] == a.person: |             if not a.person: | --person lists only its own rows
+gwt_read.py |                                                '?' if total is None else total, nread, person)) + '\n') |                                                '?' if total is None else total, nread)) + '\n') | the person is written in the row
+gwt_read.py |                            getattr(a, 'person', '')) |                            '') | a search with --person writes it
+gwt_read.py |     if a.cmd == 'ledger': |     if a.cmd == 'ledgerx': | the ledger command answers without the account
+gwt_read.py |         print('gwt-read: no ' + LEDGER_NAME + ' in ' + a.out + ': no search read into that folder yet', file=sys.stderr) |         raise | a folder with no ledger says so and still exits 0
