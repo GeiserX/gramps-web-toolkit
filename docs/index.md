@@ -66,6 +66,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-leads](leads.md): reads a tree dump offline and ranks its gaps as queue tasks.
 - [gwt-novelty](novelty.md): says whether a finding is already in the tree, in conflict with it, or new, from a dump, offline.
 - [gwt-geneanet](geneanet.md): reads saved Geneanet index pages as records and compares them with the tree, offline.
+- [gwt-graves](graves.md): reads saved Find a Grave and BillionGraves pages as a graves table, matches names, finds gaps and exports candidates for `nuevo`, offline.
 - [gwt-coverage](coverage.md): a shared log of the book images already read, written before moving on.
 - [gwt-noise](noise.md): sorts surname hits into noise and worth a deep re-read, from rules the researcher writes once, and keeps families apart.
 - [gwt-vocab](vocab.md): lists each book's distinctive words from a sheet of acts, so an agent searches with the scribe's own vocabulary.

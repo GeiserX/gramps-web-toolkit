@@ -1,0 +1,21 @@
+# Guards of gwt-graves.
+gwt_graves.py | if 'billiongraves.com' in text or 'BillionGraves' in text: | if 'BillionGraves' in text: | a BillionGraves page is told by more than its name
+gwt_graves.py | if not person_words(row['nombre']): | if False: | a page with no name is skipped
+gwt_graves.py | if not parsed: | if parsed: | no grave parsed at all is an error
+gwt_graves.py | badges = re.sub(r'<(?:b|span)\b.*?</(?:b|span)>', '', m.group(1), flags=re.S) if m else '' | badges = m.group(1) if m else '' | the badges of a name are not part of it
+gwt_graves.py | text = re.sub(r'\s*\(aged[^)]*\)\s*$', '', text) | text = text | the age note is not part of a death date
+gwt_graves.py | month = MONTHS.get(plain(m.group(2))[:3]) | month = MONTHS.get(plain(m.group(2))[:2]) | a month is its first three letters
+gwt_graves.py | return '%04d-%02d-%02d' % (year, month, day) if 1 <= month <= 12 and 1 <= day <= 31 else str(year) | return str(year) | the BillionGraves unpadded date becomes an ISO day
+gwt_graves.py | if isinstance(node, dict) and node.get('@type') == 'Person': | if isinstance(node, dict) and node.get('@type') == 'WebPage': | the person node of the JSON-LD, not the page node
+gwt_graves.py | m = re.search(r' buried at .*? in (.*)$', caption or '') | m = re.search(r' buried at (.*)$', caption or '') | the place is what follows the cemetery in the caption
+gwt_graves.py | if words == qwords: | if words <= qwords: | the same words are mismo, a part is parcial
+gwt_graves.py | if min(len(words), len(qwords)) >= 2 and (words < qwords or qwords < words): | if min(len(words), len(qwords)) >= 1 and (words < qwords or qwords < words): | one shared word alone is not parcial
+gwt_graves.py | key = (row['cementerio'].strip() or '(sin cementerio)', row['lugar'].strip()) | key = (row['cementerio'].strip(), row['lugar'].strip()) | a grave with no cemetery groups on its own
+gwt_graves.py | if len(group) > 1: | if len(group) > 2: | two equal stones are already a duplicate
+gwt_graves.py | if key[0] and key[1]: | if key[0]: | a duplicate needs a name and a death year
+gwt_graves.py | if evento not in ('Birth', 'Death'): | if False: | the event must be Birth or Death
+gwt_graves.py | col = 'nac' if evento == 'Birth' else 'def' | col = 'def' | a Birth export reads the birth date
+gwt_graves.py | fecha = value if re.fullmatch(r'\d{4}-\d{2}-\d{2}', value) else '' | fecha = value | a year alone is not a full date
+gwt_graves.py | if not rows: | if rows: | no usable year at all is an error
+gwt_graves.py | if cemetery: | if cemetery == '': | the cemetery filter narrows the rows
+gwt_graves.py | return m.group(3)  # 31 Feb 1815 is not a day: keep the year | return ''  # 31 Feb 1815 is not a day: keep the year | a day that is not real keeps the year
