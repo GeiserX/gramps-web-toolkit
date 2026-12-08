@@ -1,0 +1,4 @@
+# Guards of `run_tests.py --rows`.
+../.github/scripts/run_tests.py | problems = row_problems([p for p in tested if not only or p in only]) | problems = [] | --rows must check the rows, not report success without looking
+../.github/scripts/run_tests.py | return 1 if problems else 0 | return 0 | --rows must fail when a row cannot apply
+../.github/scripts/run_tests.py | problems = row_problems([p for p in tested if not only or p in only]) | problems = row_problems(list(tested)) | --rows must honour --only

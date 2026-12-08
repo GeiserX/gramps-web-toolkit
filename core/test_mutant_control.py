@@ -97,3 +97,16 @@ def test_a_mutant_that_keeps_the_tests_running_is_stopped_and_named(tmp_path, mo
     assert runner.time.monotonic() - started < 20
     out = capsys.readouterr().out
     assert "ran longer than 2s on this mutant" in out and "the tests never end on this one" in out and "0 mutants, 0 killed" in out
+
+
+def test_rows_flag_checks_every_row_and_runs_no_test(tmp_path, monkeypatch, capsys):
+    pkg = setup_repo(tmp_path, monkeypatch, "def test_value():\n    assert False\n")  # a failing test must not matter here
+    monkeypatch.setattr(runner, "scan", lambda: (["probe"], []))
+    assert runner.main(["--rows"]) == 0
+    assert "all mutants rows apply" in capsys.readouterr().out
+    (pkg / "value.py").write_text("VALUE = 1\nOTHER = VALUE = 1\n")  # the row text now occurs twice
+    assert runner.main(["--rows", "--only", "probe"]) == 1
+    out = capsys.readouterr().out
+    assert "occurs 2 times" in out and "1 mutants rows cannot apply" in out
+    assert runner.main(["--rows", "--only", "other"]) == 0  # a package that is not named is not checked
+    assert "all mutants rows apply" in capsys.readouterr().out

@@ -19,6 +19,7 @@ Usage:
   python3 .github/scripts/run_tests.py [--only PKG[,PKG...]]
   python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]]
   python3 .github/scripts/run_tests.py --mutants --changed-files FILE [--budget SECONDS]
+  python3 .github/scripts/run_tests.py --rows [--only PKG[,PKG...]]
 
 --changed-files FILE (one repo-relative path per line, as `git diff --name-only` prints) keeps only
 the rows that target a changed file, or sit in a changed listing; --budget SECONDS stops starting
@@ -249,6 +250,8 @@ def main(argv=None):
     ap.add_argument("--only", action="append", default=[], metavar="PKG",
                     help="run only these packages (comma-separated or repeated)")
     ap.add_argument("--mutants", action="store_true", help="apply each <pkg>/mutants.txt row and fail if tests still pass")
+    ap.add_argument("--rows", action="store_true",
+                    help="only check that every mutants row can apply (file exists, text occurs once); runs no test")
     ap.add_argument("--changed-files", metavar="FILE", help="with --mutants: only rows that target a path listed in FILE")
     ap.add_argument("--budget", type=int, metavar="SECONDS", help="with --mutants: stop starting new mutants after this long")
     args = ap.parse_args(argv)
@@ -261,6 +264,12 @@ def main(argv=None):
         print("FAIL: found no tested packages; the scan itself is broken")
         return 1
     only = [p for arg in args.only for p in arg.split(",") if p.strip()]
+    if args.rows:
+        problems = row_problems([p for p in tested if not only or p in only])
+        for p in problems:
+            print(f"FAIL {p}")
+        print(f"{len(problems)} mutants rows cannot apply" if problems else "all mutants rows apply")
+        return 1 if problems else 0
     if args.mutants:
         pkgs = [p for p in tested if not only or p in only]
         changed = None
