@@ -38,7 +38,7 @@ Format: what happened, why, and the rule.
 
 **What happened.** FamilySearch's login (behind Incapsula) answered 403 and then "session expired" to headless Chromium, and to any browser launched with `--enable-automation` or a user-agent override. Cloudflare's managed challenge never cleared in Playwright's bundled Chromium. The same kind of block hits Geneanet, Gallica, Geni, MyHeritage and the Spanish national library.
 
-**Rule.** Use a real, headed Google Chrome with its own profile, started with `--remote-debugging-port`, and attach with `connectOverCDP`. For FamilySearch, log in there, then take the session cookie and call the API with it as a Bearer token. Run these Chromes on remote boxes. Headed windows on the owner's laptop steal keyboard focus.
+**Rule.** There is no shortcut. A login that refuses an automated browser is a refusal, not a puzzle: sign in by hand in an ordinary browser, as the person who owns the account. Do not automate the login, do not change browser flags or the user agent to get past it, do not solve a challenge by program, and do not reuse the session or its cookie as a Bearer token in a script. If a site blocks, stop, wait hours, and tell the person who decides.
 
 ### 6. The shared browser profile is not yours
 

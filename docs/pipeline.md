@@ -146,8 +146,8 @@ The ceiling is lower than you think. See the first entries in [hard-won.md](hard
 We run three remote, headed Chrome instances on boxes with different public IP addresses. None of them belongs to a tree or a lane. For each source:
 
 - Start on the box with the most free slots (count open pages over CDP first; each box has a ceiling).
-- If the site blocks, throttles, asks for a captcha or is slow from that IP, try the other two before giving up.
-- Write in the lane's report which IP worked for which source, so the next lane starts there.
+- If the site blocks, throttles or asks for a captcha, stop on every box and every lane for that site; do not try the other boxes to get past it. A site that is only slow from one box may be tried from another, once, at the same pace.
+- Write in the lane's report which box was used for which source, so the next lane starts there.
 - Each lane opens its own `connectOverCDP` connection and its own `newContext()`. Never `contexts()[0]`: that is the shared persistent profile.
 - At most two contexts per lane. Every process dies with the lane.
 - A step only a person can pass (captcha, certificate picker) goes to a browser on the owner's own screen, left at that step, not to a remote desktop.
