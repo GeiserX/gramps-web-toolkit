@@ -15,14 +15,14 @@ class TestNormalizar(unittest.TestCase):
         self.assertEqual(v.normalizar("Ana Ximeno"), v.normalizar("Ana Gimeno"))
 
     def test_acentos_y_particulas(self):
-        self.assertEqual(v.normalizar("Luisa de la Roca"), v.normalizar("Luisa Roca"))
+        self.assertEqual(v.normalizar("Luisa de la Fota"), v.normalizar("Luisa Fota"))
 
     def test_y_inicial(self):
-        self.assertEqual(v.normalizar("Ysabel Roca"), v.normalizar("Isabel Roca"))
+        self.assertEqual(v.normalizar("Ysabel Fota"), v.normalizar("Isabel Fota"))
 
     def test_y_inicial_regla_general(self):
         # Ygnacio no esta en la tabla: lo resuelve la regla y > i
-        self.assertEqual(v.normalizar("Ygnacio Roca"), v.normalizar("Ignacio Roca"))
+        self.assertEqual(v.normalizar("Ygnacio Fota"), v.normalizar("Ignacio Fota"))
 
     def test_apellidos_distintos_no_se_unen(self):
         # Lovar/Levar/Lobar no se declaran equivalentes
@@ -55,10 +55,10 @@ class TestLimites(unittest.TestCase):
         self.assertEqual(v.normalizar("de la"), "")
 
     def test_espacios_multiples(self):
-        self.assertEqual(v.normalizar("  Ana    Roca "), "ana roca")
+        self.assertEqual(v.normalizar("  Ana    Fota "), "ana fota")
 
     def test_mayusculas_y_acentos_son_igual(self):
-        self.assertEqual(v.clasificar("JOS\u00c9 ROCA", ["Jose Roca"])[0], "igual")
+        self.assertEqual(v.clasificar("JOS\u00c9 FOTA", ["Jose Fota"])[0], "igual")
 
     def test_nombre_compuesto(self):
         self.assertEqual(v.clasificar("Maria Joseph Garcia", ["Maria Jose Garcia"])[0], "variante")
@@ -66,20 +66,20 @@ class TestLimites(unittest.TestCase):
         self.assertEqual(v.clasificar("Ana Maria Ximeno", ["Ana Maria Gimeno"])[0], "variante")
 
     def test_enie_se_conserva(self):
-        self.assertEqual(v.clasificar("Pe\u00f1a Roca", ["Pena Roca"]), ("nuevo", None))
-        self.assertEqual(v.clasificar("Pe\u00f1a Roca", ["PE\u00d1A ROCA"])[0], "igual")
+        self.assertEqual(v.clasificar("Pe\u00f1a Fota", ["Pena Fota"]), ("nuevo", None))
+        self.assertEqual(v.clasificar("Pe\u00f1a Fota", ["PE\u00d1A FOTA"])[0], "igual")
         self.assertEqual(v.clasificar("Pe\u00f1a", ["Pen\u0303a"])[0], "igual")
 
     def test_acento_es_igual_no_variante(self):
-        self.assertEqual(v.clasificar("Jos\u00e9 Roca", ["Jose Roca"]), ("igual", "Jose Roca"))
-        self.assertFalse(v.es_variante("Jos\u00e9 Roca", "Jose Roca"))
+        self.assertEqual(v.clasificar("Jos\u00e9 Fota", ["Jose Fota"]), ("igual", "Jose Fota"))
+        self.assertFalse(v.es_variante("Jos\u00e9 Fota", "Jose Fota"))
 
     def test_lista_vacia(self):
-        self.assertEqual(v.clasificar("Ana Roca", []), ("nuevo", None))
+        self.assertEqual(v.clasificar("Ana Fota", []), ("nuevo", None))
 
     def test_igual_gana_a_variante(self):
-        lista = ["Jose Roca", "Joseph Roca"]
-        self.assertEqual(v.clasificar("Joseph Roca", lista), ("igual", "Joseph Roca"))
+        lista = ["Jose Fota", "Joseph Fota"]
+        self.assertEqual(v.clasificar("Joseph Fota", lista), ("igual", "Joseph Fota"))
 
 
 class TestCache(unittest.TestCase):

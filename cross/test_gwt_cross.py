@@ -16,7 +16,7 @@ DUMP = {"objects": {
 INDEX = ("Nom\tPrénoms\tAnnée\tCommune\tCote\n"
          "DUPRE\tMarie\t1851\tSaint Arnoult\tR1\n"
          "Dupre\tPaul\t1700\tParis\tR2\n"
-         "Durand\tMarie\t1850\tSaint-Arnoult\tR3\n"
+         "Dervan\tMarie\t1850\tSaint-Arnoult\tR3\n"
          "Martin\tPierre\t1800\tX\tR4\n")
 
 
