@@ -1,4 +1,4 @@
-# gwt-trees: plan per-person searches on the big shared trees, offline
+# gwt-trees: plan per-person searches on the big shared trees, and judge the results, offline
 
 Someone else may already have your person: another Geneanet tree, a WikiTree profile, a MyHeritage tree, the FamilySearch family tree. `gwt-trees` prepares those searches, one JSON line per person, site and surname variant. It never opens a site: a person, or an agent a person directs at a person's pace, opens each address or types each query, and the pages it saves come back to the toolkit (`gwt-geneanet compare`, `gwt-mh`, ...).
 
@@ -8,7 +8,7 @@ gwt-trees plan --dump tree.json --persons I1,I2 [--sites geneanet,wikitree,myher
 
 `plan` reads a `gwt-check` dump (or a `gwt-apply --save-snapshot` file) and prints the rows on standard output. `--persons` takes the tree ids (a comma list); an id that is not in the dump exits 2. `--sites` limits the sites (an unknown name exits 2); by default all four are planned. `--max-variants` caps the spellings per surname (default 40; less than 1 exits 2). Each row carries:
 
-- `person`, `name`, `birth_year` (null when the tree has none), `place` (the birth place, left out when the tree has none) and `death_known`: false when the tree has no death for the person.
+- `person`, `name`, `given` (the given name as the tree writes it), `surnames` (the real surname words of the tree, the same list the searches use, no particle and no one-letter word), `birth_year` (null when the tree has none), `place` (the birth place, left out when the tree has none) and `death_known`: false when the tree has no death for the person.
 - `site`, `surname` and `variant`: the surname word the row searches (as the tree writes it) and the spelling of it. A compound surname is searched surname by surname: `Tevar Asensio` plans `Tevar` and `Asensio`, never only the last one; a particle (`de`, `la`, `y`, ...) or a one-letter word is never searched. The spellings are the ones of [gwt-geneanet variants](geneanet.md), the surname itself first.
 
 Who is never planned:
@@ -25,3 +25,28 @@ What a row carries for the search depends on the site:
 - **familysearch**: `query` and a `note`, no address. The family tree is searched by hand: its robots.txt keeps `/tree/` away from robots (see [External endpoints tried](endpoints.md)), so the search runs in the signed-in tree search, at a person's pace. For the records side of the same person, `gwt-read familysearch search --person` already keeps the crossing (see [gwt-read](read.md)).
 
 The dump holds real people: keep it, and the rows, outside the repository.
+
+## verdict
+
+```
+gwt-trees verdict --plan plan.jsonl [--hits hits.jsonl] [--wikitree I1-brin.json ...]
+```
+
+Once the searches are done, `verdict` judges what they found, one JSON line per person of the plan, in plan order: `consta` (another tree has the person), `dudoso` (only possible matches, to review by hand) or `nuevo` (no hit in the sites searched; the person is still ours alone there). The counts go to the error output.
+
+The hits come in two shapes:
+
+- `--hits`: a JSONL file with one hit per line: `person`, `site` and `name`, and optionally `birth_year`, `place` and `url`. A line without `person` or `name` exits 2. A hit for a person that is not in the plan exits 2 (a typo, most likely).
+- `--wikitree`: saved `searchPerson` responses, each file named `<person>-<variant>.json` so the hit knows who was searched (a name that does not split that way exits 2, and so does a file that is not a saved response). Every match becomes a hit (`FirstName` + `LastNameAtBirth`, the year of `BirthDate`, `BirthLocation`, the profile address); a match marked `IsLiving` (`1`, `true`, `True` or `"1"`, the values the API uses; a `0`, a `"0"` or a missing key is not living) is dropped before any matching, never judged.
+
+With neither `--hits` nor `--wikitree` the command exits 2: an empty answer would say nobody searched, not that nobody has the person. `nuevo` only ever means results came in and none matched.
+
+For the other sites the pages saved by hand are read by a person or an agent and written into the `--hits` file; the same reader judges Geneanet pages with [gwt-geneanet compare](geneanet.md) first when the rows help.
+
+How a hit is judged against the plan row of its person (the plan must be one of this version: a plan without the `given` / `surnames` fields exits 2, because the real surnames of the tree cannot be derived from the name string; print it again):
+
+- **same**: the name is strong: the hit has at least two comparable words and carries the given name (its first word) and one of the real surnames the plan row carries from the tree, accents and case aside. A particle (`de`, `la`, `y`, ...) and a one-letter word count for nothing on either side, and a second given name never counts as a surname. The birth years differ by at most 2, and the places do not contradict (when both have one, one holds the other).
+- **doubtful**: the name is strong but the year is missing or off by more, or the places contradict; or the name is weak: it shares some comparable word with the person but falls short of strong (a surname alone, a given name alone, a given name with a surname that is not the person's). A weak name never rises to same, whatever the year says.
+- anything else, a name with no comparable word in common, is a different person and counts for nothing: a shared `de la` is no match.
+
+A person with one same hit is `consta` (the `same` list carries its addresses); with only doubtful hits, `dudoso` (the `doubtful` list carries them); with none, `nuevo`.

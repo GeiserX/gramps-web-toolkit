@@ -1,0 +1,15 @@
+gwt_trees.py |     if not pw or not hw or pw.isdisjoint(hw): |     if not pw or not hw: | a hit with no word in common is a different person, not a weak match
+gwt_trees.py |     if len(hw) >= 2 and given in hw and surnames & hw: |     if len(hw) >= 2 and given in hw: | a strong name needs a surname word of the person, not only the given name
+gwt_trees.py |     if len(hw) >= 2 and given in hw and surnames & hw: |     if len(hw) >= 2 and surnames & hw: | a strong name needs the given name, not only surname words
+gwt_trees.py |     if py is None or hy is None or abs(py - hy) > YEAR_SLACK: |     if py is None or hy is None or abs(py - hy) >= YEAR_SLACK: | a birth year off by exactly YEAR_SLACK still agrees
+gwt_trees.py |     if pp and hp and pp not in hp and hp not in pp: |     if pp and hp and pp in hp and hp not in pp: | contained places agree; only disjoint places downgrade
+gwt_trees.py |         verdict = 'consta' if same else ('dudoso' if doubtful else 'nuevo') |         verdict = 'dudoso' if same else ('dudoso' if doubtful else 'nuevo') | a person with a same hit is consta, not dudoso
+gwt_trees.py |         if pid not in persons: |         if pid in persons: | a hit for a person absent from the plan is an error, not the other way round
+gwt_trees.py |             if not isinstance(h, dict) or not h.get('person') or not h.get('name'): |             if not isinstance(h, dict) or not h.get('person'): | a hit without a name is not a hit
+gwt_trees.py |     if not person or not variant: |     if not person: | the WikiTree file name must carry the variant too, so the stem alone is not enough
+gwt_trees.py |     return 'same' if nv == 'strong' else 'doubtful' |     return 'same' | a weak name never rises to same
+gwt_trees.py |     if _living(m.get('IsLiving')): |     if not _living(m.get('IsLiving')): | a living WikiTree match is dropped before any matching
+gwt_trees.py |         return v.strip().lower() in ('1', 'true') |         return v.strip().lower() == 'true' | the string '1' also marks a living profile
+gwt_trees.py |     if not a.hits and not a.wikitree: |     if not (a.hits and a.wikitree): | without any input there is nothing to judge, whatever was searched
+gwt_trees.py |     return set(w for w in _fold(s).split() if len(w) >= 2 and w not in PARTICLES) |     return set(w for w in _fold(s).split() if len(w) >= 2) | a particle never counts as a shared word: a shared 'de la' is no match
+gwt_trees.py |             if 'given' not in row or 'surnames' not in row: |             if 'given' not in row and 'surnames' not in row: | a plan without the real surnames of the tree cannot judge names; either missing field exits 2
