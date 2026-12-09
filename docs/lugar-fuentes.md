@@ -31,3 +31,7 @@ The marriage events of the families of those relatives, and of the ancestor hims
 A `propio` row is the text of the ancestor's own birth, baptism or christening sources: it keeps the hint when no relative writes the place, and it is never a support for `gwt-lugar`.
 
 Relatives who already have a place are not listed. People who may be alive are never listed, as an ancestor or as a relative. Exit 0 when a row is printed, 1 when none, 2 on bad input.
+
+## Ancestors with no events at all
+
+A person with no events is normally treated as possibly alive and left out, because a redacted person may be anyone. The only exception is an ancestor with no events, never one marked private, who sits six or more generations from the root: nobody that deep is alive, so the ancestor is listed like any other with no place. Everyone else with no events stays held back, however old the dates around them look: a year found along the family can belong to an ancestor of someone living, so a date never unholds anyone.

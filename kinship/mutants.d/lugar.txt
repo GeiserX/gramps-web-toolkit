@@ -23,3 +23,7 @@ gwt_lugar.py | dict(indicio=True, rows=rows) | dict(indicio=False, rows=rows) | 
 gwt_lugar.py | {row['fuentes']}\tindicio") | {row['fuentes']}") | every printed row is marked indicio
 gwt_lugar.py | return 0 if rows else 1 | return 0 | exit 1 when nothing is printed
 gwt_lugar.py | if other and other != pid: | if other: | an ancestor is not his own spouse, so his own place is not support for himself
+gwt_lugar.py | if person.get('private') or person.get('event_ref_list'): | if False: | a private or dated person is never unheld by depth or old kin
+gwt_lugar.py | return gen is not None and gen >= OLD_GEN | return False | a punta with no events at generation six or deeper is listed, not held as possibly living
+gwt_lugar.py | OLD_GEN = 6 | OLD_GEN = 5 | only a punta at generation six or deeper is unheld by depth
+gwt_lugar.py |         if not old_direct(tree, person, gen) or birth_place(tree, places, person): |         if True: | an old punta with no events and no place is listed; the living and the placed are not

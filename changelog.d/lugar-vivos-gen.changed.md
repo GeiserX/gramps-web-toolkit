@@ -1,0 +1,1 @@
+gwt-lugar y gwt-lugar-fuentes ya no descartan como vivos a los directos sin ningun evento que estan a seis o mas generaciones de la raiz (nunca los marcados como privados): salen como puntas con pista de lugar.

@@ -19,7 +19,7 @@ marriage: where the couple lived, not where anyone was born). Every row is an in
 person must check the source before loading the place. Exit 0 when a row is printed, 1 when none, 2 on bad input."""
 import argparse, json, re, sys
 from gwt_siblings import Tree, direct_ancestors, fold, load_dump
-from gwt_lugar import BIRTHS, birth_place, place_name, relatives
+from gwt_lugar import BIRTHS, birth_place, old_direct, place_name, relatives
 
 STOP = r"\s,;.()\u00bb\u00ab\"'"   # the end of a place: a space, punctuation, a bracket or a closing quotation mark
 OPENING = r"\u00ab\"'"   # an opening quotation mark before the place: it is read but never kept
@@ -193,7 +193,8 @@ def rows_for(tree, tables, root, max_gen):
     for pid, gen in sorted(direct_ancestors(tree, root, max_gen).items(), key=lambda kv: (kv[1], kv[0])):
         person = tree.people[pid]
         if tree.living(person) or birth_place(tree, places, person):
-            continue
+            if not old_direct(tree, person, gen) or birth_place(tree, places, person):
+                continue  # living, or a place already known; an old direct with no events and no place is listed
         seen = set()
         for name, via in own_rows(tree, tables, pid):
             out.append(dict(person=pid, gen=gen, pariente=pid, relacion='propio', lugar=name, via=via,

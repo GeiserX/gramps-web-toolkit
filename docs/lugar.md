@@ -30,3 +30,7 @@ Every row is a clue, not a finding. A child's place says where the parent lived 
 People who may be alive are never listed and never count as support, so nothing about them leaves the tree. Ancestors that already have a place are not listed.
 
 Exit 0 when at least one row is printed, 1 when none, 2 on bad input (an unreadable dump, an unknown root, `--max-gen` below 1).
+
+## Ancestors with no events at all
+
+A person with no events is normally treated as possibly alive and left out, because a redacted person may be anyone. The only exception is an ancestor with no events, never one marked private, who sits six or more generations from the root: nobody that deep is alive, so the ancestor is listed like any other with no place. Everyone else with no events stays held back, however old the dates around them look: a year found along the family can belong to an ancestor of someone living, so a date never unholds anyone.

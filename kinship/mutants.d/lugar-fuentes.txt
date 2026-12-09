@@ -48,3 +48,4 @@ gwt_lugar_fuentes.py | if verb.startswith('vecin'): | if False: | a vecino phras
 gwt_lugar_fuentes.py | return 'natural' | return 'vecino' | a natural, nacido or oriundo phrase says natural
 gwt_lugar_fuentes.py | return 'mencion' | return 'natural' | a place named without a birth phrase is a mencion
 gwt_lugar_fuentes.py | natural(?:es)? | naturales | a natural phrase says natural, also after another verb
+gwt_lugar_fuentes.py |         if not old_direct(tree, person, gen) or birth_place(tree, places, person): |         if True: | an old punta with no events and no place is a subject; the living and the placed are not

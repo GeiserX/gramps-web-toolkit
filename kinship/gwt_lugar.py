@@ -60,13 +60,27 @@ def support(tree, places, pid):
     return found
 
 
+OLD_GEN = 6  # a direct this deep was born centuries ago: nobody is alive
+
+
+def old_direct(tree, person, gen):
+    """A direct with no events of its own (and never a private one) at generation OLD_GEN or deeper is long
+    dead: living() keeps it out only by doubt, so the puntas without a single event still get their hint. No
+    date test: a year found along the family can belong to an ancestor of a living redacted person, so only
+    the depth unholds, never a date."""
+    if person.get('private') or person.get('event_ref_list'):
+        return False
+    return gen is not None and gen >= OLD_GEN
+
+
 def rows_for(tree, places, root, max_gen):
     """[dict(person, gen, lugar, apoyos, fuentes)] for every direct ancestor with no place, best supported first."""
     out = []
     for pid, gen in sorted(direct_ancestors(tree, root, max_gen).items(), key=lambda kv: (kv[1], kv[0])):
         person = tree.people[pid]
         if tree.living(person) or birth_place(tree, places, person):
-            continue
+            if not old_direct(tree, person, gen) or birth_place(tree, places, person):
+                continue  # living, or a place already known; an old direct with no events and no place is listed
         found = sorted(support(tree, places, pid).values(), key=lambda e: (-sum(e[s] for s in SOURCES), e['lugar']))
         for entry in found:
             out.append(dict(person=pid, gen=gen, lugar=entry['lugar'], apoyos=sum(entry[s] for s in SOURCES),

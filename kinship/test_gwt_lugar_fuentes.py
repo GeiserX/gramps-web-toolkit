@@ -324,5 +324,44 @@ class Fuentes(unittest.TestCase):
         self.assertEqual(F.written_places('el delmor', ['Delmor']), ['Delmor'])
 
 
+def chain_dump():
+    """root (1990) up a dated chain to a punta with no events at all (gen 7); its child has a note, no place."""
+    years = [1990, 1960, 1935, 1910, 1885, 1860, 1810]
+    ids = ['R'] + [f'A{i}' for i in range(1, 7)]
+    people, events, families, notes = [], [], [], []
+    for i, pid in enumerate(ids):
+        p, e = person(pid, years[i], note=['nc'] if i == 6 else [],
+                      parents=[f'f{i}'], families=[f'f{i - 1}'] if i else [])
+        people.append(p)
+        events += e
+    for i in range(len(ids) - 1):
+        families.append(fam(f'f{i}', ids[i + 1], None, [ids[i]]))
+    people.append({'gramps_id': 'PU', 'handle': 'hPU', 'event_ref_list': [], 'parent_family_list': [],
+                   'family_list': ['f6'],
+                   'primary_name': {'first_name': 'Y', 'surname_list': [{'surname': 'Invented'}]}})
+    families.append(fam('f6', 'PU', None, ['A6']))
+    notes.append({'handle': 'nc', 'text': {'string': 'nacido en la Villa de Quarvan'}})
+    return {'objects': {'people': people, 'families': families, 'events': events, 'citations': [], 'notes': notes,
+                        'places': []}}
+
+
+class VivosGen6(unittest.TestCase):
+    """A punta with no events at all is long dead when it sits deep, and its relatives' sources are read."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, 'c.json')
+        json.dump(chain_dump(), open(self.path, 'w'))
+
+    def test_a_punta_with_no_events_at_gen_7_is_a_subject(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = F.main(['--dump', self.path, '--root', 'R'])
+        rows = [l.split('\t') for l in out.getvalue().splitlines()[1:]]
+        self.assertEqual(0, code)
+        self.assertEqual([['PU', '7', 'A6', 'hijo', 'Villa de Quarvan', 'nota', 'no', 'indicio', 'natural']],
+                         [r for r in rows if r[0] == 'PU'])
+
+
 if __name__ == '__main__':
     unittest.main()
