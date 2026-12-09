@@ -125,6 +125,7 @@ nav = [
       { "gwt-siblings" = "siblings.md" },
       { "gwt-lugar" = "lugar.md" },
       { "gwt-lugar-fuentes" = "lugar-fuentes.md" },
+      { "gwt-georef" = "georef.md" },
       { "gwt-targets" = "targets.md" },
       { "Spelling variants" = "variantes.md" },
       { "gwt-independent" = "independent.md" },

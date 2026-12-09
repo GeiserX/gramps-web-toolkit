@@ -1,0 +1,13 @@
+gwt_georef.py | return bool(str((place or {}).get('lat') or '').strip() and str((place or {}).get('long') or '').strip()) | return False | a place with coordinates is not listed
+gwt_georef.py | return [r for r in rows if fold(r.get('parroquia')) == folded or fold(r.get('pueblo')) == folded] | return [r for r in rows if fold(r.get('parroquia')) == folded] | a place matches on the village name too
+gwt_georef.py | if not name or has_coords(place): | if not name: | a place that already has coordinates gives no row
+gwt_georef.py | if len(coords) > 1: | if False: | two different coordinates make an ambiguo
+gwt_georef.py | elif len(coords) == 1: | elif False: | one matching register row is a propuesta
+gwt_georef.py | except ValueError: | except TypeError: | a register row with unreadable coordinates is skipped
+gwt_georef.py | if not (-90 <= lat <= 90 and -180 <= lon <= 180): | if False: | coordinates out of range are skipped
+gwt_georef.py | return (row.get('koha') or '').strip() or (row.get('pueblo') or '').strip() | return (row.get('koha') or '').strip() | the source is the pueblo when the koha is empty
+gwt_georef.py | out.append(dict(lugar=name, handle=place.get('handle', ''), lat='', lon='', calidad='', fuente='', estado='sin-pista')) | pass | a name with no register row is printed as sin-pista
+gwt_georef.py | for place in sorted(places, key=lambda p: fold(name_of(p))): | for place in places: | the rows come out ordered by place name
+gwt_georef.py | return 0 if out else 1 | return 0 | exit 1 when nothing is printed
+gwt_georef.py | return pueblo + ' (' + provincia + ')' if provincia else pueblo | return pueblo | an ambiguo names each village with its province
+gwt_georef.py | calidad = 'aproximada' if any(fold(r.get('calidad')).startswith('aproximada') for r in found) else (row.get('calidad') or '').strip() | calidad = (row.get('calidad') or '').strip() | one aproximada row makes the proposal aproximada

@@ -1,0 +1,1 @@
+gwt-georef: propone coordenadas para los lugares del arbol que no las tienen, cruzandolos por nombre con un registro parroquial CSV compartido. Nunca inventa coordenadas: una propuesta solo lleva las del registro, con su calidad (exacta o aproximada) y su fuente; un nombre con dos coordenadas distintas queda ambiguo y sin coordenadas. Offline y de solo lectura.
