@@ -46,6 +46,17 @@ SEARCH = {'results': 2, 'entries': [
           persona('q3', 'QZZ2-BBD', 'Inés', 'Brin', 'Female')),
 ]}
 RECORD = SEARCH['entries'][0]['content']['gedcomx']
+
+COLLECTION_LIST = {'searchUtilsPOJO': {}, 'collectionList': [
+    {'collectionId': '1743384', 'title': 'Alabama County Marriages, 1711-1992', 'startYear': 1711,
+     'endYear': 1992, 'placeIds': [33], 'recordType': 'VITAL', 'region': 'UNITED_STATES',
+     'recordCount': 6049753},
+    {'collectionId': '5000626', 'title': 'Africa, French Colonial Civil Registration Records, 1700-1950',
+     'startYear': 1700, 'endYear': 1950, 'placeIds': [1927089], 'recordType': 'VITAL', 'region': 'EUROPE',
+     'recordCount': 2789809},
+    {'collectionId': '9999999', 'title': 'Villazul Bautismos', 'recordType': 'VITAL', 'region': 'EUROPE'},
+    {'collectionId': '7777777', 'title': 'Montana Deaths, 1900-1950', 'startYear': 1900, 'endYear': 1950,
+     'placeIds': [31], 'recordType': 'VITAL', 'region': 'UNITED_STATES', 'recordCount': 100}]}
 CAPTCHA = (b'<html><head><title>Security check</title></head><body><div class="g-recaptcha"></div>'
            b'Please complete the captcha to continue</body></html>')
 LOGIN = b'<html><body><form action="/auth/login"><input type="password" name="p">Sign in</form></body></html>'
@@ -235,6 +246,78 @@ class Search(Base):
         code, lines, _ = self.search(FakeNet(gate, (200, b'{"results": 0, "entries": []}')), gate)
         self.assertEqual(code, 2)
         self.assertEqual(json.load(open(lines['candidates'])), {'candidates': []})
+
+
+class Collections(Base):
+    def list(self, net, gate, *extra):
+        return self.run_fs(['collections', *extra], net, gate)
+
+    def rows(self, lines):
+        with open(lines['collections'], encoding='utf-8') as fh:
+            return [l.split('\t') for l in fh.read().splitlines()]
+
+    def test_collections_writes_the_tsv(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(COLLECTION_LIST).encode()))
+        code, lines, _ = self.list(net, gate)
+        self.assertEqual(code, 0)
+        self.assertEqual(lines['source'], 'familysearch')
+        rows = self.rows(lines)
+        self.assertEqual(rows[0], list(gwt_read.COLLECTIONS_COLUMNS))
+        self.assertEqual(len(rows), 5)
+        alabama = rows[1]
+        self.assertEqual(alabama[0], '1743384')
+        self.assertEqual(alabama[1], 'Alabama County Marriages, 1711-1992')
+        self.assertEqual(alabama[2], '1711-1992')
+        self.assertEqual(alabama[5], '6049753')
+        self.assertEqual(alabama[6], '33')
+        self.assertEqual(rows[3][2], '', 'a collection without years leaves the years cell empty')
+        self.assertTrue(lines['results'].startswith('4 of 4 collections'))
+
+    def test_collections_url_is_the_observed_endpoint(self):
+        self.assertEqual(gwt_read.collections_url(),
+                         'https://www.familysearch.org/search/orchestration/collectionListData')
+
+    def test_is_collection_list(self):
+        self.assertTrue(gwt_read.is_collection_list(COLLECTION_LIST))
+        self.assertFalse(gwt_read.is_collection_list({'collectionList': {}}))
+        self.assertFalse(gwt_read.is_collection_list([]))
+
+    def test_name_filter_matches_words_case_and_accents_aside(self):
+        rows = gwt_read.collection_rows(COLLECTION_LIST, name='MARRIAGES')
+        self.assertEqual([r['id'] for r in rows], ['1743384'])
+        rows = gwt_read.collection_rows(COLLECTION_LIST, name='bautismos')
+        self.assertEqual([r['id'] for r in rows], ['9999999'])
+
+    def test_name_filter_matches_whole_words_only(self):
+        rows = gwt_read.collection_rows(COLLECTION_LIST, name='ana')
+        self.assertEqual(rows, [], "'ana' is a word of no title: Alabama and Montana carry it only inside a word")
+        rows = gwt_read.collection_rows(COLLECTION_LIST, name='montana deaths')
+        self.assertEqual([r['id'] for r in rows], ['7777777'])
+
+    def test_year_filter_keeps_the_edges_and_drops_collections_without_years(self):
+        rows = gwt_read.collection_rows(COLLECTION_LIST, year=1700)
+        self.assertEqual([r['id'] for r in rows], ['5000626'], 'the start year itself is covered')
+        rows = gwt_read.collection_rows(COLLECTION_LIST, year=1992)
+        self.assertEqual([r['id'] for r in rows], ['1743384'], 'the end year itself is covered')
+        rows = gwt_read.collection_rows(COLLECTION_LIST, year=1600)
+        self.assertEqual(rows, [], 'a collection without years never matches a year filter')
+
+    def test_year_filter_without_a_match_is_empty(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(COLLECTION_LIST).encode()))
+        code, lines, _ = self.list(net, gate, '--year', '1600')
+        self.assertEqual(code, gwt_reader.EXIT_EMPTY)
+        self.assertTrue(lines['results'].startswith('0 of 4 collections'))
+
+    def test_second_listing_is_served_from_cache(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(COLLECTION_LIST).encode()))
+        self.assertEqual(self.list(net, gate)[0], 0)
+        code, lines, _ = self.list(net, gate)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(net.requests), 1, 'the second listing went to the network')
+        self.assertIn('(cache)', lines['results'])
 
 
 class ParentsOnly(Base):

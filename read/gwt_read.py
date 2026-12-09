@@ -12,6 +12,7 @@
                                [--place P] [--father "G S"] [--mother "G S"] [--collection ID]
                                [--count N] [--pages N] [--near WORD] --out DIR
   gwt-read familysearch ledger [--person I-ID] --out DIR
+  gwt-read familysearch collections [--name W] [--year Y] --out DIR
   gwt-read familysearch record ARK --out DIR          ARK: 1:1:XXXX-XXX or its https://.../ark:/61903/ URL
   gwt-read SOURCE control                             the source's canary searches, read without the cache
   gwt-read SOURCE search ... --controls before|after|both
@@ -80,6 +81,8 @@ ACCEPT_RECORD = 'application/x-gedcomx-v1+json'
 FS_PACE = {'start': 30.0, 'floor': 20.0, 'ceil': 120.0}
 SOURCE = 'familysearch'
 EXIT_USAGE = 64
+COLLECTIONS_PATH = '/search/orchestration/collectionListData'
+COLLECTIONS_COLUMNS = ('id', 'title', 'years', 'region', 'type', 'records', 'place_ids')
 
 
 def _split(full):
@@ -618,6 +621,61 @@ def parents_only_kept(cands, father, mother):
     return [c for c in cands if c.get('parents_only') != 'out']
 
 
+def collections_url(host=FS_HOST):
+    """The catalogue of the historical record collections, the JSON the site's own collections page loads."""
+    return host + COLLECTIONS_PATH
+
+
+def is_collection_list(doc):
+    return isinstance(doc, dict) and isinstance(doc.get('collectionList'), list)
+
+
+def collection_rows(doc, name='', year=None):
+    """One row per collection of the catalogue, only the ones whose title carries the --name words (case, accents
+    and spaces aside) and whose years cover --year. place_ids stay raw numbers: they are not place-rep ids (a
+    probe resolved 33, of an Alabama marriages collection, to Italy), so no place name is read from them."""
+    want = ' '.join(gwt_reader.norm_words(name))
+    rows = []
+    for c in doc.get('collectionList') or []:
+        title = c.get('title') or ''
+        hay = ' ' + ' '.join(gwt_reader.norm_words(title)) + ' '
+        if want and ' ' + want + ' ' not in hay:
+            continue
+        start, end = c.get('startYear'), c.get('endYear')
+        if year is not None and not (isinstance(start, int) and isinstance(end, int) and start <= year <= end):
+            continue
+        years = f'{start}-{end}' if isinstance(start, int) and isinstance(end, int) else ''
+        rows.append({'id': c.get('collectionId') or '', 'title': title, 'years': years,
+                     'region': c.get('region') or '', 'type': c.get('recordType') or '',
+                     'records': c.get('recordCount'), 'place_ids': c.get('placeIds') or []})
+    return rows
+
+
+def write_collections(out_dir, rows):
+    """<out>/fs-collections.tsv: one line per collection, with the id --collection takes."""
+    path = os.path.join(out_dir, 'fs-collections.tsv')
+    lines = ['\t'.join(COLLECTIONS_COLUMNS)]
+    for r in rows:
+        lines.append('\t'.join(_clean(v) for v in (r['id'], r['title'], r['years'], r['region'], r['type'],
+                                                  '' if r['records'] is None else r['records'],
+                                                  ','.join(str(p) for p in r['place_ids']))))
+    gwt_reader.write_atomic(path, '\n'.join(lines) + '\n')
+    return path
+
+
+def cmd_collections(a, R):
+    """The catalogue of the collections, one request through the account's gate, then fs-collections.tsv."""
+    status, rh, body, cached = R.get(collections_url(), {'accept': ACCEPT_SEARCH}, expect=is_collection_list,
+                                     refresh=a.refresh)
+    doc = json.loads(body)
+    rows = collection_rows(doc, getattr(a, 'name', ''), getattr(a, 'year', None))
+    out(f'source\t{SOURCE}')
+    out(f'collections\t{write_collections(a.out, rows)}')
+    total = len(doc.get('collectionList') or [])
+    out(f"results\t{len(rows)} of {total} collections{' (cache)' if cached else ''}")
+    return EXIT_OK if rows else EXIT_EMPTY
+
+
 def cmd_search(a, R):
     if not (a.given or a.surname):
         err('give --given, --surname or both')
@@ -1127,6 +1185,12 @@ def _fs_search_args(s):
                    '"parents_only": "out", never deleted; persons and novelty list only the kept ones')
 
 
+def _fs_collections_args(c):
+    c.add_argument('--name', default='', help='only the collections whose title carries these words (case, '
+                   'accents and spaces aside)')
+    c.add_argument('--year', type=int, help='only the collections whose years cover this one')
+
+
 def _fs_record_args(r):
     r.add_argument('ark')
     r.add_argument('--probe-image', action='store_true', help='after the record is read, probe its image '
@@ -1241,7 +1305,10 @@ LEGACY = (
      'site_args': _fs_site_args, 'build': _fs_build,
      'search_help': 'a records search; writes the answer and its candidates', 'add_search_args': _fs_search_args,
      'search': cmd_search, 'ledger': True,
-     'record_help': 'one indexed record by its ark', 'add_record_args': _fs_record_args, 'record': cmd_record},
+     'record_help': 'one indexed record by its ark', 'add_record_args': _fs_record_args, 'record': cmd_record,
+     'collections_help': 'the catalogue of the historical record collections (one request): fs-collections.tsv, '
+     'with the id --collection takes, its years and its size', 'add_collections_args': _fs_collections_args,
+     'collections': cmd_collections},
 )
 _MODULE_KEYS = ('add_search_args', 'search', 'add_record_args', 'record')
 
@@ -1336,6 +1403,10 @@ def parser(srcs=None):
             r = commands.add_parser('record', help=src['record_help'])
             src['add_record_args'](r)
             r.add_argument('--out', required=True)
+        if src.get('collections'):
+            co = commands.add_parser('collections', help=src['collections_help'])
+            src['add_collections_args'](co)
+            co.add_argument('--out', required=True)
         if src.get('ledger'):
             lg = commands.add_parser('ledger', help='the searches already read into a folder (queries.tsv), all of them '
                                     'or only the ones of one --person; offline')
