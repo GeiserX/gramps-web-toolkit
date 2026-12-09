@@ -1,0 +1,1 @@
+gwt-lugar: para cada ascendiente directo sin lugar de nacimiento ni bautismo, lista los lugares donde nacieron sus hijos, conyuges y hermanos, con el numero de parientes que apoyan cada lugar. Es un indicio para gwt-siblings, no un hallazgo. Sin red, solo lectura, sin personas posiblemente vivas.

@@ -1,0 +1,24 @@
+gwt_lugar.py | BIRTHS = ('Birth', 'Baptism', 'Christening') | BIRTHS = ('Birth', 'Christening') | a baptism names a place of birth
+gwt_lugar.py | BIRTHS = ('Birth', 'Baptism', 'Christening') | BIRTHS = ('Birth', 'Baptism') | a christening names a place of birth
+gwt_lugar.py | str(event.get('type')) in BIRTHS | str(event.get('type')) not in BIRTHS | only births, baptisms and christenings name the place
+gwt_lugar.py | in BIRTHS and place_name(places, event): | in BIRTHS: | an event with no place does not hide a later one with a place
+gwt_lugar.py | out = [('hermano', other) for other in tree.siblings(pid)] | out = [] | the siblings are support
+gwt_lugar.py | for key in ('father_handle', 'mother_handle'): | for key in ('father_handle',): | the mother of a family is a spouse too
+gwt_lugar.py | out += [('hijo', tree.by_handle[c['ref']]) for c in family.get('child_ref_list', []) if c.get('ref') in tree.by_handle] | out += [] | the children are support
+gwt_lugar.py | if c.get('ref') in tree.by_handle] | ] | a child that is not in the dump is skipped
+gwt_lugar.py | if tree.living(tree.people[other]): | if False: | a possibly living relative is never support
+gwt_lugar.py | if name: | if True: | a relative with no place is not support
+gwt_lugar.py | found.setdefault(fold(name), | found.setdefault(name, | one place written in two ways counts once
+gwt_lugar.py | or place.get('title') or '' | or '' | a place with only a title is read
+gwt_lugar.py | name.get('value') if isinstance(name, dict) else name | name.get('value') | a place name may be a plain string
+gwt_lugar.py | if tree.living(person) or birth_place(tree, places, person): | if birth_place(tree, places, person): | a possibly living ancestor is not listed
+gwt_lugar.py | if tree.living(person) or birth_place(tree, places, person): | if tree.living(person): | an ancestor who has a place is not listed
+gwt_lugar.py | direct_ancestors(tree, root, max_gen) | direct_ancestors(tree, root, 30) | --max-gen limits the walk
+gwt_lugar.py | key=lambda e: (-sum(e[s] for s in SOURCES), e['lugar'])) | key=lambda e: (e['lugar'],)) | the best supported place comes first
+gwt_lugar.py | key=lambda e: (-sum(e[s] for s in SOURCES), e['lugar'])) | key=lambda e: (-sum(e[s] for s in SOURCES),)) | equal support is ordered by place name
+gwt_lugar.py | if args.max_gen < 1: | if args.max_gen < 0: | --max-gen 0 is refused
+gwt_lugar.py | if args.max_gen < 1: | if args.max_gen < 2: | --max-gen 1 is accepted
+gwt_lugar.py | if args.root not in tree.people: | if False: | an unknown root is refused
+gwt_lugar.py | dict(indicio=True, rows=rows) | dict(indicio=False, rows=rows) | the JSON says the rows are an indicio
+gwt_lugar.py | {row['fuentes']}\tindicio") | {row['fuentes']}") | every printed row is marked indicio
+gwt_lugar.py | return 0 if rows else 1 | return 0 | exit 1 when nothing is printed
