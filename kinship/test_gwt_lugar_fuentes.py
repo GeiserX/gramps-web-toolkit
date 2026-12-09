@@ -110,6 +110,35 @@ class Fuentes(unittest.TestCase):
         self.assertEqual(F.main(['--dump', os.path.join(self.dir, 'none.json')]), 2)
         self.assertEqual(self.cli('--root', 'I11')[0], 1)
 
+    def test_the_ancestors_own_sources_are_a_propio_hint(self):
+        def f(o):
+            o['citations'].append({'handle': 'c10', 'page': 'natural de Zorvel, consta'})
+            for e in o['events']:
+                if e['handle'] == 'bI10':
+                    e['citation_list'] = ['c10']
+        self.edit(f)
+        rows = self.rows()[1]
+        self.assertEqual(rows[0], ['I10', '1', 'I10', 'propio', 'Zorvel', 'cita', 'no', 'indicio'])
+        self.assertEqual(len(rows), 5)
+
+    def test_a_propio_row_with_a_known_place_says_si(self):
+        def f(o):
+            o['notes'].append({'handle': 'n10', 'text': {'string': 'natural de Delmor, alli nacio'}})
+            for e in o['events']:
+                if e['handle'] == 'bI10':
+                    e['note_list'] = ['n10']
+        self.edit(f)
+        self.assertEqual(self.rows()[1][0], ['I10', '1', 'I10', 'propio', 'Delmor', 'nota', 'si', 'indicio'])
+
+    def test_a_propio_row_never_comes_from_an_ancestor_with_a_place(self):
+        def f(o):
+            o['citations'].append({'handle': 'c15', 'page': 'natural de Zorvel'})
+            for e in o['events']:
+                if e['handle'] == 'bI15':
+                    e['citation_list'] = ['c15']
+        self.edit(f)
+        self.assertEqual([r for r in self.rows()[1] if r[3] == 'propio'], [])
+
     def edit(self, fn):
         data = dump()
         fn(data['objects'])

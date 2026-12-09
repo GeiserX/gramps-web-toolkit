@@ -3,13 +3,14 @@
 with no place of birth or baptism, it looks at the children, spouses and brothers and sisters whose own birth, baptism
 or christening has NO place but has a citation or a note that writes one ("natural de X", "bautizado en X", or a place
 the tree already knows), and prints that place, so the places can be loaded first and gwt-lugar then has support.
+The birth sources of the ancestor himself are read as well and printed with relacion propio: a hint, never a support.
 Offline and read-only, from a `gwt-check` dump; it writes nothing and never changes the tree. Possibly living people
 are skipped, as a subject and as a relative.
 
   gwt-lugar-fuentes --dump dump.json[.gz] [--root P000001] [--max-gen 30] [--json]
 
 TSV `person gen pariente relacion lugar via conocido indicio`: `person` is the ancestor, `pariente` the relative whose
-birth event carries the text, `relacion` hijo, conyuge or hermano, `via` cita or nota, `conocido` si when the tree
+birth event carries the text, `relacion` propio, hijo, conyuge or hermano, `via` cita or nota, `conocido` si when the tree
 already has a place with that name. Every row is an indicio: the text is read by a pattern, a person must check the
 source before loading the place. Exit 0 when a row is printed, 1 when none, 2 on bad input."""
 import argparse, json, re, sys
@@ -75,6 +76,16 @@ def relative_rows(tree, tables, pid, other):
     return out
 
 
+def own_rows(tree, tables, pid):
+    """[(place, via)] written in the birth sources of the ancestor himself: a propio hint, never a support."""
+    return relative_rows(tree, tables, pid, pid)
+
+
+def known_mark(name, known):
+    """'si' when the tree already has a place with that name, else 'no'."""
+    return 'si' if fold(name) in {fold(k) for k in known} else 'no'
+
+
 def rows_for(tree, tables, root, max_gen):
     places, known = tables[0], tables[1]
     out = []
@@ -83,6 +94,9 @@ def rows_for(tree, tables, root, max_gen):
         if tree.living(person) or birth_place(tree, places, person):
             continue
         seen = set()
+        for name, via in own_rows(tree, tables, pid):
+            out.append(dict(person=pid, gen=gen, pariente=pid, relacion='propio', lugar=name, via=via,
+                            conocido=known_mark(name, known)))
         for source, other in relatives(tree, pid):
             if tree.living(tree.people[other]) or other in seen:
                 continue

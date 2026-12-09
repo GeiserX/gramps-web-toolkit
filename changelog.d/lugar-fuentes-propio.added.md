@@ -1,0 +1,1 @@
+gwt-lugar-fuentes: las fuentes del propio nacimiento del ancestro tambien dan pista, con relacion "propio" (nunca apoyo para gwt-lugar). Asi no se pierde la pista unica de un directo cuando solo esta en su propia cita o nota.

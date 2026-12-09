@@ -1,6 +1,6 @@
 # gwt-lugar-fuentes
 
-[`gwt-lugar`](lugar.md) guesses the birthplace of an ancestor from the places of the relatives. It has little to work with when those relatives have no place loaded either. `gwt-lugar-fuentes` finds places the tree already writes down but has not loaded: for each direct ancestor of the root with no place of birth, baptism or christening, it looks at the children, spouses and brothers and sisters whose own birth, baptism or christening has no place but has a citation or a note that writes one. Load those places first and `gwt-lugar` has support.
+[`gwt-lugar`](lugar.md) guesses the birthplace of an ancestor from the places of the relatives. It has little to work with when those relatives have no place loaded either. `gwt-lugar-fuentes` finds places the tree already writes down but has not loaded: for each direct ancestor of the root with no place of birth, baptism or christening, it looks at the children, spouses and brothers and sisters whose own birth, baptism or christening has no place but has a citation or a note that writes one, and at the ancestor's own birth sources. Load those places first and `gwt-lugar` has support.
 
 Offline and read-only, from a [`gwt-check` dump](check.md): it reads no server and writes nothing. Standard library only.
 
@@ -16,13 +16,15 @@ A TSV with the header `person gen pariente relacion lugar via conocido indicio`:
 |---|---|
 | person | the ancestor with no place |
 | gen | generation from the root (1 is a parent) |
-| pariente | the relative whose birth event carries the text |
-| relacion | `hijo`, `conyuge` or `hermano` |
+| pariente | the relative whose birth event carries the text (the ancestor himself when `relacion` is `propio`) |
+| relacion | `propio`, `hijo`, `conyuge` or `hermano` |
 | lugar | the place written in the text |
 | via | `cita` (the page of a citation) or `nota` (a note) |
 | conocido | `si` when the tree already has a place with that name, `no` when it must be created |
 | indicio | always `indicio` |
 
 A place is read from the text in two ways: the words after "natural de", "nacido en", "bautizado en", "vecino de" or "oriundo de", and any place the tree already holds that the text names as a whole word. Both are patterns, not a reading: the same place may be a residence, not a birthplace. A person must read the source before loading anything.
+
+A `propio` row is the text of the ancestor's own birth, baptism or christening sources: it keeps the hint when no relative writes the place, and it is never a support for `gwt-lugar`.
 
 Relatives who already have a place are not listed. People who may be alive are never listed, as an ancestor or as a relative. Exit 0 when a row is printed, 1 when none, 2 on bad input.
