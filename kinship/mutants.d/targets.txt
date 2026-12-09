@@ -1,0 +1,18 @@
+gwt_targets.py | if event and str(event.get('type')) == 'Marriage': | if event: | only a Marriage event counts as the marriage
+gwt_targets.py | if event and str(event.get('type')) == 'Marriage': | if event and str(event.get('type')) != 'Marriage': | a Marriage event is what makes a family complete
+gwt_targets.py | if other and other != pid and not tree.living(tree.people[other]): | if other and not tree.living(tree.people[other]): | the spouse is the other person of the family
+gwt_targets.py | if other and other != pid and not tree.living(tree.people[other]): | if other and other != pid: | a possibly living spouse is not named
+gwt_targets.py | if tree.living(person): | if False: | a possibly living person is never listed
+gwt_targets.py | living += 1 | living += 0 | the living people left out are counted
+gwt_targets.py | if not families: | if families: | a person with no family is sin-familia
+gwt_targets.py | state = 'completo' if has_marriage(tree, family) else 'sin-acta' | state = 'sin-acta' | a family with a Marriage is completo
+gwt_targets.py | if state == 'completo' and not show_all: | if state == 'completo': | --all prints the completo families
+gwt_targets.py | if state == 'completo' and not show_all: | if False: | completo families stay out without --all
+gwt_targets.py | if item and item not in ids: | if item: | an id given twice is read once
+gwt_targets.py | if item and item not in ids: | if item not in ids: | an empty line is not an id
+gwt_targets.py | raw += f.read().splitlines() | raw += [] | --ids-file is read
+gwt_targets.py | if not ids: | if False: | no ids is bad input
+gwt_targets.py | if missing: | if False: | an unknown id is bad input
+gwt_targets.py | return 0 if rows else 1 | return 0 | exit 1 when no row is printed
+gwt_targets.py | print(json.dumps(dict(indicio=True, rows=rows, vivos_omitidos=living), indent=1)) | print(json.dumps(dict(indicio=True, rows=rows), indent=1)) | the JSON carries the living count
+gwt_targets.py | print(f'# {len(rows)} row(s), {living} possibly living left out', file=sys.stderr) | print(f'# {living} row(s), {len(rows)} possibly living left out', file=sys.stderr) | stderr says rows and living in that order

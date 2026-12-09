@@ -1,0 +1,1 @@
+gwt-targets: dada una lista de ids, dice cuales aun necesitan buscar el acta de matrimonio (sin-familia, sin-acta; completo con --all) y quien es el conyuge. Sin red, solo lectura, sin personas posiblemente vivas.

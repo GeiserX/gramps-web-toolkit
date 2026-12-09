@@ -85,6 +85,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-independent](independent.md): how many independent acts stand behind a hypothesis; two profiles of the same wedding count once, index-only groups are marked as not proven.
 - [gwt-siblings](siblings.md): when an ancestor's baptism is in a restricted book, the weddings, deaths and children's baptisms of the siblings to look for, in open books. Offline, ids only.
 - [gwt-lugar](lugar.md): for direct ancestors with no place of birth, the places where their children, spouses and brothers and sisters were born, as a clue for where to look. Offline, read-only.
+- [gwt-targets](targets.md): from a list of ids, who still needs the marriage act searched, and the spouse to look for. Offline, read-only, no living people.
 - [Spelling variants](variantes.md): two helpers in `cross/variantes.py`: tell the same name, a spelling variant and a new name apart, and keep a per-shelfmark cache of readings. A hint only, never merges people. Not yet wired into `gwt-fulltext nuevo`.
 - [gwt-consulta](consulta.md): ask a dump whether a person, a couple or a surname is already in the tree, with the acts cited, before searching anywhere. Offline, read-only, possibly living people reduced to their id.
 - [gwt-dupes](dupes.md): list pairs of people in a dump that may be the same person entered twice (same name, births within 3 years, one link). Ids only, no living people, merges nothing.
