@@ -190,6 +190,21 @@ class Search(Base):
                      'q.fatherSurname=Zorvalo', 'q.motherGivenName=Rosa', 'f.collectionId=9999999', 'count=20'):
             self.assertIn(part, url)
 
+    def test_search_url_carries_the_marriage_year(self):
+        url = gwt_read.search_url('Ana', ['Zorvalo'], my=1830, years=3)
+        for part in ('q.marriageLikeDate.from=1827', 'q.marriageLikeDate.to=1833'):
+            self.assertIn(part, url)
+        self.assertNotIn('birthLikeDate', url)
+
+    def test_search_with_marriage_year_reaches_the_request(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, _, _ = self.search(net, gate, '--my', '1830')
+        self.assertEqual(code, 0)
+        url = net.requests[0].full_url
+        self.assertIn('q.marriageLikeDate.from=1828', url)
+        self.assertIn('q.marriageLikeDate.to=1832', url)
+
     def test_second_identical_search_is_served_from_cache(self):
         gate = FakeGate()
         net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))

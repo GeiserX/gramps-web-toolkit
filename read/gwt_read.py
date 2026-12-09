@@ -8,7 +8,7 @@
   gwt-read boe search --name "Given Surname1 [Surname2]" [--from Y] [--to Y] [--born Y] [--parents "F y M"]
                       [--pdf-context N] [--near W] [--pages N] --out DIR
   gwt-read insee search --files FILE [FILE ...] --surname S [--surname S2 ...] --out DIR
-  gwt-read familysearch search [--given G] [--surname S [--surname S2]] [--by Y] [--dy Y] [--years N]
+  gwt-read familysearch search [--given G] [--surname S [--surname S2]] [--by Y] [--dy Y] [--my Y] [--years N]
                                [--place P] [--father "G S"] [--mother "G S"] [--collection ID]
                                [--count N] [--pages N] [--near WORD] --out DIR
   gwt-read familysearch ledger [--person I-ID] --out DIR
@@ -87,8 +87,8 @@ def _split(full):
     return (w[0], ' '.join(w[1:])) if w else ('', '')
 
 
-def search_url(given='', surnames=(), by=None, dy=None, years=2, place='', father='', mother='', collection='',
-               count=20, offset=0, host=FS_HOST):
+def search_url(given='', surnames=(), by=None, dy=None, my=None, years=2, place='', father='', mother='',
+               collection='', count=20, offset=0, host=FS_HOST):
     """The search the site's own records search runs, as JSON. Years become a from/to range of +-years."""
     q = []
     if given:
@@ -96,7 +96,7 @@ def search_url(given='', surnames=(), by=None, dy=None, years=2, place='', fathe
     sur = ' '.join(s for s in surnames if s)
     if sur:
         q.append(('q.surname', sur))
-    for key, y in (('birthLikeDate', by), ('deathLikeDate', dy)):
+    for key, y in (('birthLikeDate', by), ('deathLikeDate', dy), ('marriageLikeDate', my)):
         if y:
             q += [(f'q.{key}.from', str(int(y) - years)), (f'q.{key}.to', str(int(y) + years))]
     if place:
@@ -630,8 +630,8 @@ def cmd_search(a, R):
     merged, first_base, code = [], None, EXIT_EMPTY
     for page in range(pages):
         offset = page * a.count
-        url = search_url(a.given, a.surname, a.by, a.dy, a.years, a.place, a.father, a.mother, a.collection, a.count,
-                         offset)
+        url = search_url(a.given, a.surname, a.by, a.dy, a.my, a.years, a.place, a.father, a.mother, a.collection,
+                         a.count, offset)
         key = gwt_reader.search_key(url, ['fs', a.given] + list(a.surname) + [a.by])
         if pages > 1:
             out(f'page\t{page + 1} of {pages} (offset {offset})')
@@ -1106,6 +1106,7 @@ def _fs_search_args(s):
     s.add_argument('--surname', action='append', default=[], help='first surname, then again for the second')
     s.add_argument('--by', type=int, help='birth or baptism year')
     s.add_argument('--dy', type=int, help='death or burial year')
+    s.add_argument('--my', type=int, help='marriage year')
     s.add_argument('--years', type=int, default=2, help='search each year +-N (default 2)')
     s.add_argument('--place', default='', help='any place in the record')
     s.add_argument('--father', default='', help='"Given Surname"')

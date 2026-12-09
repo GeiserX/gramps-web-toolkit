@@ -1,0 +1,2 @@
+gwt_read.py | for key, y in (('birthLikeDate', by), ('deathLikeDate', dy), ('marriageLikeDate', my)): | for key, y in (('birthLikeDate', by), ('deathLikeDate', dy)): | --my becomes a marriageLikeDate from/to range of +-years in the search URL
+gwt_read.py | a.by, a.dy, a.my, a.years, a.place, a.father, a.mother, a.collection, | a.by, a.dy, None, a.years, a.place, a.father, a.mother, a.collection, | --my reaches the search URL of the request, not only the builder
