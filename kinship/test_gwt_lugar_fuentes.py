@@ -174,6 +174,18 @@ class Fuentes(unittest.TestCase):
     def test_the_same_place_written_twice_in_one_text_is_one_row(self):
         self.assertEqual(F.written_places('natural de Zorvel y bautizado en Zorvel', []), ['Zorvel'])
 
+    def test_a_closing_quotation_mark_is_not_part_of_the_place(self):
+        self.assertEqual(F.written_places('natural de Zorvel\u00bb. Pagina 12', []), ['Zorvel'])
+        self.assertEqual(F.written_places('nacido en \u00abZorvel', []), [])
+        self.assertEqual(F.written_places('natural de Zorvel" y de Delmor', []), ['Zorvel'])
+        self.assertEqual(F.written_places("natural de Zorvel' fin", []), ['Zorvel'])
+        self.assertEqual(F.written_places('natural de Zorvel (Delmor)', []), ['Zorvel'])
+        self.assertEqual(F.written_places('natural de Zorvel(Delmor)', []), ['Zorvel'])
+        self.assertEqual(F.written_places('natural de Zorvel\u00abDelmor', []), ['Zorvel'])
+
+    def test_a_place_with_a_known_name_before_a_quotation_mark_is_known(self):
+        self.assertEqual(F.written_places('natural de Zorvel\u00bb', ['Zorvel']), ['Zorvel'])
+
     def test_a_known_place_is_found_as_a_whole_word_only(self):
         self.assertEqual(F.written_places('el Delmorado', ['Delmor']), [])
         self.assertEqual(F.written_places('el delmor', ['Delmor']), ['Delmor'])

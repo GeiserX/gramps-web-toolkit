@@ -20,3 +20,8 @@ gwt_lugar_fuentes.py | if args.max_gen < 1: | if args.max_gen < 0: | --max-gen 0
 gwt_lugar_fuentes.py | if args.root not in tree.people: | if False: | an unknown root is refused
 gwt_lugar_fuentes.py | rows=[dict(r, indicio=True) for r in rows]) | rows=rows) | every JSON row says indicio
 gwt_lugar_fuentes.py | return 0 if rows else 1 | return 0 | exit 1 when nothing is printed
+gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.()\u00ab\"'" | a closing guillemet is not part of the place
+gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.()\u00bb\"'" | an opening guillemet ends the place
+gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.()\u00bb\u00ab'" | a double quote ends the place
+gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.()\u00bb\u00ab\"" | a single quote ends the place
+gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.\u00bb\u00ab\"'" | a bracket ends the place

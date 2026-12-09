@@ -16,7 +16,8 @@ import argparse, json, re, sys
 from gwt_siblings import Tree, direct_ancestors, fold, load_dump
 from gwt_lugar import BIRTHS, birth_place, place_name, relatives
 
-NAME = r"[A-Z][^\s,;.()]*(?:\s+(?:(?:de|del|la|las|los|el)\s+)*[A-Z][^\s,;.()]*)*"
+STOP = r"\s,;.()\u00bb\u00ab\"'"   # the end of a place: a space, punctuation, a bracket or a closing quotation mark
+NAME = r"[A-Z][^" + STOP + r"]*(?:\s+(?:(?:de|del|la|las|los|el)\s+)*[A-Z][^" + STOP + r"]*)*"
 WRITTEN = re.compile(r"(?:natural|naturales|nacid[oa]|bautizad[oa]|vecin[oa]|oriund[oa])\s+(?:de|en)\s+(?:(?:la|el|los|las)\s+)?(" + NAME + ")")
 
 
