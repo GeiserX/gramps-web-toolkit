@@ -38,7 +38,9 @@ Exit codes: 0 ok, 1 an error answer (nothing saved; insee: a file that cannot be
 (insee: also a line out of INSEE's layout, with nothing written: no candidates file means it was not "none"), 3 rate limit, block, captcha or empty page
 (HTTP 429: every lane on the account pauses; HTTP 403: the account's gate is blocked for 24 h; do other
 work; also a canary that read less than its minimum: the run is void), 4 signed out or the token
-expired (get a fresh token; never retry in a loop), 5 restricted (a FamilySearch record refused to this access
+expired (a token file renewed under the run is retried once, strictly re-read; otherwise only this
+account's lanes park until the file changes, up to the gate's auth ceiling of 2 h, then the run exits 4
+all the same; never a retry loop), 5 restricted (a FamilySearch record refused to this access
 level, not a block; the gate is not told), 6 the account's gate is paused (nothing was requested), 7 unreadable
 (pares: an empty page the source's control answered: this query's own problem, not a block; nothing saved, the
 gate only logs it), 64 usage (no usable token file).
@@ -53,7 +55,7 @@ try:                     # installed: the other tools are modules beside this on
     import gwt_boe
     import gwt_insee
     from gwt_fscache import FSCache, FAMILYSEARCH_RULES, PARES_RULES, GENAE_RULES, BOE_RULES
-    from gwt_gate import Gate, Paused
+    from gwt_gate import Gate, Paused, AuthDead
     import gwt_rank
 except ImportError:      # a clone: they live in ../gate, ../fscache, ../rank
     for sub in ('read', 'gate', 'fscache', 'rank'):
@@ -66,10 +68,10 @@ except ImportError:      # a clone: they live in ../gate, ../fscache, ../rank
     import gwt_boe
     import gwt_insee
     from gwt_fscache import FSCache, FAMILYSEARCH_RULES, PARES_RULES, GENAE_RULES, BOE_RULES
-    from gwt_gate import Gate, Paused
+    from gwt_gate import Gate, Paused, AuthDead
     import gwt_rank
 
-from gwt_reader import EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_PAUSED  # noqa: E402
+from gwt_reader import EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_PAUSED, EXIT_DEAD  # noqa: E402
 
 FS_HOST = 'https://www.familysearch.org'
 SEARCH_PATH = '/service/search/hr/v2/personas'
@@ -1302,7 +1304,8 @@ def take_account_lock(gate_dir):
 
 
 def _fs_build(_src, a, urlopen, gate):
-    token, problem = token_from_file(token_path(a.account, a.token_file))
+    tfile = token_path(a.account, a.token_file)
+    token, problem = token_from_file(tfile)
     if not token:
         err(problem)
         return EXIT_USAGE
@@ -1312,7 +1315,21 @@ def _fs_build(_src, a, urlopen, gate):
     lock = take_account_lock(a.gate_dir or f'~/.cache/gwt-gate-fs-{acct}')
     if isinstance(lock, int):
         return lock
-    R = gwt_reader.Reader(cache, gate, a.lane, fs_fetcher(token, a.user_agent, urlopen), log=err)
+
+    current = [token]      # the token the last request carried: a renewal is retried once per run
+
+    def reauth():
+        """A fresh fetcher when the token file was renewed under this run (the same strict re-read as at
+        the start: mode 600, one line), else None. Compared with the token last sent, so a 401 on a later
+        page reads the same renewed file and stops: one retry per run, never one per page."""
+        fresh, _ = token_from_file(tfile)
+        if not fresh or fresh == current[0]:
+            return None
+        current[0] = fresh
+        return fs_fetcher(fresh, a.user_agent, urlopen)
+
+    R = gwt_reader.Reader(cache, gate, a.lane, fs_fetcher(token, a.user_agent, urlopen), log=err,
+                          account=a.account, session=tfile, reauth=reauth)
     R.account_lock = lock
     return R
 
@@ -1550,6 +1567,9 @@ def _run(R, cmd, a):
     except gwt_reader.Stop as e:
         err(str(e))
         return e.exit_code
+    except AuthDead as e:
+        err(str(e))
+        return EXIT_DEAD
     except Paused as e:
         err(f'{e}; do other work')
         return EXIT_PAUSED

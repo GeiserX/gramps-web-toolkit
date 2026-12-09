@@ -23,7 +23,9 @@ As a CLI (the state lives in --dir, so every process pointed at the same dir sha
     gwt-gate wait-clear --probe CMD poll a control command until it passes, then end the parking; one
                                     reminder after --timeout seconds, exit 5 after a second timeout
     gwt-gate auth-expired <lane> --account A --session FILE   a 401 for one account: only lanes that wait
-                                    with --account A park, the gap stays; they resume when FILE changes
+                                    with --account A park, the gap stays; they resume when FILE changes,
+                                    and past --auth-ceiling seconds without a change wait exits 4 (the
+                                    session is dead), so a parked batch never hangs in silence
     gwt-gate eta <n>                seconds n more requests take at the current pace, caps and pause
     gwt-gate challenge [FILE]       name the bot wall (perfdrive, imperva, cloudflare, hcaptcha, recaptcha)
                                     in a saved answer; exit 0 when one is found, 1 when none, 2 when
@@ -48,7 +50,7 @@ import argparse, fcntl, json, os, shlex, subprocess, sys, time, urllib.parse
 # Defaults that kept one FamilySearch IP unblocked in 2026: a block came after a few hundred calls at one
 # every 5-6 s, so the start and the floor sit well below that pace.
 DEFAULTS = {'start': 15.0, 'floor': 8.0, 'ceil': 60.0, 'step_after': 3600.0, 'pause': 1200.0,
-            'share': 3, 'max_wait': 120.0}
+            'share': 3, 'max_wait': 120.0, 'auth_ceiling': 7200.0}
 EXIT_PAUSED, EXIT_DEAD, EXIT_STILL_PARKED = 3, 4, 5
 PARKED = float('inf')  # Paused.left while a person or a new session is needed: no timer ends it
 
@@ -62,17 +64,25 @@ class Paused(Exception):
         self.left, self.why = left, why
 
 
+class AuthDead(Exception):
+    """An account's session file did not change within the gate's auth ceiling: the session is dead for
+    good until someone signs in again. The caller exits 4, exactly like a second 401, so a parked batch
+    never hangs in silence."""
+
+
 class Gate:
     def __init__(self, root, *, priority=(), start=DEFAULTS['start'], floor=DEFAULTS['floor'],
                  ceil=DEFAULTS['ceil'], step_after=DEFAULTS['step_after'], pause=DEFAULTS['pause'],
                  share=DEFAULTS['share'], max_wait=DEFAULTS['max_wait'], per_hour=None, burst=None,
-                 cooldown=None, notify=None, clock=time.time, sleep=time.sleep):
+                 cooldown=None, notify=None, auth_ceiling=DEFAULTS['auth_ceiling'], clock=time.time,
+                 sleep=time.sleep):
         self.root = os.path.expanduser(root)
         os.makedirs(self.root, mode=0o700, exist_ok=True)
         self.state, self.log_path, self.lock = (os.path.join(self.root, n) for n in ('state.json', 'calls.log', 'lock'))
         self.priority, self.share = set(priority), share
         self.start, self.floor, self.ceil, self.step_after, self.pause, self.max_wait = \
             start, floor, ceil, step_after, pause, max_wait
+        self.auth_ceiling = auth_ceiling  # a parked account this many seconds without a new sign-in is dead
         # A site's own limits: at most per_hour calls in any hour, at most burst calls in any cooldown seconds.
         self.per_hour, self.burst, self.cooldown = per_hour or None, burst or None, cooldown or 0
         self.notify_cmd = notify  # a command template run once per parking: {site} {lane} {url} {what}
@@ -131,6 +141,10 @@ class Gate:
                     if _mtime(auth['session']) != auth['mtime']:  # someone signed in again: resume
                         del s['auth'][account]
                         self.log(f'AUTH {account} session renewed ({auth["session"]})')
+                    elif now - auth.get('at', now) > self.auth_ceiling:
+                        raise AuthDead(f'the session of account {account} is still dead '
+                                       f'{round((now - auth.get("at", now)) / 3600, 1)} h after it expired '
+                                       f'({auth["why"]}); get a fresh session token so {auth["session"]} changes')
                     else:
                         return ('paused', PARKED, f'the session of account {account} expired: {auth["why"]}; '
                                                   f'sign in again so {auth["session"]} changes')
@@ -277,7 +291,8 @@ class Gate:
         resume on their own when the session file changes (someone signed in again)."""
         def h(s):
             path = os.path.abspath(os.path.expanduser(session))  # a lane in another directory sees the same file
-            s.setdefault('auth', {})[account] = {'session': path, 'mtime': _mtime(path), 'why': what}
+            s.setdefault('auth', {})[account] = {'session': path, 'mtime': _mtime(path), 'why': what,
+                                                 'at': self.clock()}
             self.log(f'AUTH-EXPIRED {lane} {account} {what} -> account parked until {path} changes, '
                      f'gap={round(s["gap"], 2)}s')
         self._locked(h)
@@ -425,7 +440,7 @@ def main(argv=None):
     p.add_argument('--priority', default=os.environ.get('GWT_GATE_PRIORITY', ''),
                    help='comma-separated lanes that go first')
     for name, cast in (('start', float), ('floor', float), ('ceil', float), ('step_after', float),
-                       ('pause', float), ('share', int), ('max_wait', float)):
+                       ('pause', float), ('share', int), ('max_wait', float), ('auth_ceiling', float)):
         p.add_argument('--' + name.replace('_', '-'), type=cast, default=_env(name, cast))
     p.add_argument('--profile', default=os.environ.get('GWT_GATE_PROFILE', ''),
                    help='apply the limits of this host from the profiles file')
@@ -498,10 +513,14 @@ def main(argv=None):
         return 2
     gate = Gate(a.dir, priority={x.strip() for x in a.priority.split(',') if x.strip()}, start=a.start,
                 floor=a.floor, ceil=a.ceil, step_after=a.step_after, pause=a.pause, share=a.share,
-                max_wait=a.max_wait, per_hour=per_hour, burst=burst, cooldown=cooldown, notify=a.notify or None)
+                max_wait=a.max_wait, per_hour=per_hour, burst=burst, cooldown=cooldown, notify=a.notify or None,
+                auth_ceiling=a.auth_ceiling)
     if a.cmd == 'wait':
         try:
             gate.wait(a.lane, account=a.account)
+        except AuthDead as exc:
+            print(str(exc), file=sys.stderr)
+            return EXIT_DEAD
         except Paused as exc:
             print(f'{exc}; do work that does not need this API', file=sys.stderr)
             return EXIT_PAUSED

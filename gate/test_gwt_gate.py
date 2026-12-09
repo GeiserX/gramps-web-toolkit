@@ -404,6 +404,34 @@ class HumanAuthProfileTest(unittest.TestCase):
         finally:
             os.chdir(here)
 
+    def test_auth_parking_expires_at_the_ceiling(self):
+        session = os.path.join(self.tmp.name, 'session.txt')
+        with open(session, 'w') as f:
+            f.write('old')
+        g = self.gate(start=10)
+        g.auth_expired('a', 'acct-1', session, 'HTTP 401')
+        self.clock.t += 7201  # past the default auth ceiling (2 h) without a new sign-in
+        with self.assertRaises(G.AuthDead) as cm:
+            g.wait('a', account='acct-1')
+        self.assertIn('acct-1', str(cm.exception))
+        self.assertIn('still dead', str(cm.exception))
+        self.assertIn('auth_expired', g.status(), 'the parking stays: every run exits 4 until the file changes')
+        with self.assertRaises(G.AuthDead):
+            g.wait('a', account='acct-1')
+        os.utime(session, ns=(0, os.stat(session).st_mtime_ns + 10 ** 9))  # a late sign-in still resumes
+        g.wait('a', account='acct-1')
+        self.assertNotIn('auth_expired', g.status())
+
+    def test_auth_parking_before_the_ceiling_stays_parked(self):  # the negative control
+        session = os.path.join(self.tmp.name, 'session.txt')
+        with open(session, 'w') as f:
+            f.write('old')
+        g = self.gate(start=10)
+        g.auth_expired('a', 'acct-1', session, 'HTTP 401')
+        self.clock.t += 7199
+        with self.assertRaises(G.Paused):
+            g.wait('a', account='acct-1')
+
     def test_clear_releases_an_expired_account(self):
         session = os.path.join(self.tmp.name, 'never-rewritten.txt')
         g = self.gate()

@@ -250,10 +250,10 @@ class FamilySearch(Base):
 
     def test_a_control_read_on_a_paused_gate_leaves_the_403_a_block(self):
         class PauseAfterOne(FakeGate):
-            def wait(self, lane):
+            def wait(self, lane, account=None):
                 if self.waits:
                     raise gwt_read.Paused(600, 'a hit')
-                super().wait(lane)
+                super().wait(lane, account=account)
         gate = PauseAfterOne()
         net = FakeNet(gate, (403, b'forbidden'))
         code, _, text = self.run_fs(['--control-ark', '1:1:QZZ1-AAA', 'record', '1:1:QZZ9-RRR'], net, gate)

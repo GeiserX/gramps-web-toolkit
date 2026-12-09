@@ -92,7 +92,7 @@ FamilySearch has no API key for personal projects ([hard-won lesson 4](hard-won.
 
 A second account (a premium or a free one) has its own file: `--account NAME` reads `$GWT_FS_TOKEN_FILE_<NAME>` (or `--token-file PATH`), and only the `default` account falls back to `$GWT_FS_TOKEN_FILE`. A named account never borrows another account's token.
 
-When the session expires the tool exits 4. Sign in again in the browser and copy the new token. Never script the login: FamilySearch's login blocks automation browsers ([hard-won lesson 5](hard-won.md#5-automation-browsers-get-blocked-at-login)).
+When the session expires (a 401 or a login page) the tool looks once at the token file: when a sign-in already rewrote it under the run, the request is retried once with the new token (the same strict read as at the start: mode 600, one line); the token last sent, or an invalid file, is no renewal, so a run retries once in total even when it reads several pages. Otherwise only this account's lanes park until the token file changes (see `gwt-gate auth-expired`), and past the gate's auth ceiling (2 hours) without a change the run exits 4, exactly like a second 401, so a parked batch never hangs in silence. There is never a retry loop. Sign in again in the browser and copy the new token. Never script the login: FamilySearch's login blocks automation browsers ([hard-won lesson 5](hard-won.md#5-automation-browsers-get-blocked-at-login)).
 
 ### Commands
 

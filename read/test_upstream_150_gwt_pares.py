@@ -33,10 +33,10 @@ class LoggingGate(FakeGate):
         super().__init__()
         self.denials, self.pause_at = [], pause_at
 
-    def wait(self, lane):
+    def wait(self, lane, account=None):
         if self.pause_at is not None and len(self.waits) + 1 >= self.pause_at:
             raise Paused(600, 'another lane hit the wall')
-        super().wait(lane)
+        super().wait(lane, account=account)
 
     def denied(self, lane, what):
         self.denials.append(what)

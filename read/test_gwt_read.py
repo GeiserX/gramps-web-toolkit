@@ -82,17 +82,21 @@ class Resp:
 class FakeGate:
     def __init__(self, paused=False):
         self.waits, self.hits, self.deads, self.blocks, self.paused = [], [], [], [], paused
+        self.auth_expiries = []
 
-    def wait(self, lane):
+    def wait(self, lane, account=None):
         if self.paused:
             raise Paused(600, 'a hit 1 minute ago')
-        self.waits.append(lane)
+        self.waits.append((lane, account))
 
     def hit(self, lane, what):
         self.hits.append(what)
 
     def dead(self, lane, what):
         self.deads.append(what)
+
+    def auth_expired(self, lane, account, session, what):
+        self.auth_expiries.append((account, session, what))
 
     def block(self, hours, why):
         self.blocks.append(hours)
@@ -411,6 +415,83 @@ class CollectionName(Base):
         self.assertEqual(len(net.requests), 0, 'the option check runs before any request')
 
 
+class SessionAuth(Base):
+    TOKEN2 = 'tok-ZZ9-invented-session-abcdef0123456789'
+
+    def net_401_then(self, gate, rewrite, *after):
+        """A transport whose first answer is a 401; `rewrite` (when given) rewrites the token file before
+        the 401 reaches the reader, as a sign-in under the run would. Later answers come from `after`."""
+        calls = []
+
+        def net(req, timeout=None):
+            calls.append(req)
+            assert len(gate.waits) == len(calls), 'network call without a gate slot'
+            if len(calls) == 1:
+                if rewrite is not None:
+                    self.write_token(rewrite)
+                raise urllib.error.HTTPError(req.full_url, 401, 'x', {'content-type': 'text/html'},
+                                             io.BytesIO(b'{"error":"unauthorized"}'))
+            status, body = after[len(calls) - 2]
+            if status >= 400:
+                raise urllib.error.HTTPError(req.full_url, status, 'x', {'content-type': 'text/html'},
+                                             io.BytesIO(body))
+            return Resp(status, body, 'application/json')
+        net.calls = calls
+        return net
+
+    def test_401_retries_once_with_a_renewed_token(self):
+        gate = FakeGate()
+        net = self.net_401_then(gate, self.TOKEN2, (200, json.dumps(SEARCH).encode()))
+        code, lines, text = self.search(net, gate)
+        self.assertEqual(code, 0, text)
+        self.assertEqual(len(net.calls), 2, 'exactly one retry with the new token')
+        self.assertEqual(net.calls[0].get_header('Authorization'), 'Bearer ' + TOKEN)
+        self.assertEqual(net.calls[1].get_header('Authorization'), 'Bearer ' + self.TOKEN2)
+        self.assertEqual(gate.auth_expiries, [], 'a renewed session is no expiry')
+        self.assertNotIn(TOKEN, text)
+        self.assertNotIn(self.TOKEN2, text, 'the new token never reaches the output or the log')
+
+    def test_401_without_a_renewal_parks_only_this_account(self):
+        gate = FakeGate()
+        net = self.net_401_then(gate, None)
+        code, _, text = self.search(net, gate)
+        self.assertEqual(code, gwt_reader.EXIT_DEAD, text)
+        self.assertEqual(len(net.calls), 1, 'no renewal, no retry')
+        self.assertEqual(len(gate.auth_expiries), 1)
+        account, session, _ = gate.auth_expiries[0]
+        self.assertEqual(account, 'default')
+        self.assertEqual(session, self.tokfile)
+        self.assertEqual(gate.deads, [], 'a named account parks its own lanes, never a global dead')
+
+    def test_second_401_is_dead_without_looping(self):
+        gate = FakeGate()
+        net = self.net_401_then(gate, self.TOKEN2, (401, b'{"error":"unauthorized"}'))
+        code, _, text = self.search(net, gate)
+        self.assertEqual(code, gwt_reader.EXIT_DEAD, text)
+        self.assertEqual(len(net.calls), 2, 'a second 401 retried nothing: one retry per run, never a loop')
+        self.assertEqual(len(gate.auth_expiries), 1)
+
+    def test_one_retry_per_run_even_across_pages(self):
+        gate = FakeGate()
+        one = dict(SEARCH, entries=SEARCH['entries'][:1])
+        net = self.net_401_then(gate, self.TOKEN2, (200, json.dumps(one).encode()),
+                                (401, b'{"error":"unauthorized"}'), (401, b'{"error":"unauthorized"}'))
+        code, _, text = self.search(net, gate, '--pages', '2', '--count', '1')
+        self.assertEqual(code, gwt_reader.EXIT_DEAD, text)
+        self.assertEqual(len(net.calls), 3, 'page 1 retries once; the same renewal retries nothing on page 2')
+        self.assertEqual(net.calls[0].get_header('Authorization'), 'Bearer ' + TOKEN)
+        self.assertEqual(net.calls[1].get_header('Authorization'), 'Bearer ' + self.TOKEN2)
+        self.assertEqual(net.calls[2].get_header('Authorization'), 'Bearer ' + self.TOKEN2)
+
+    def test_an_invalid_renewal_is_no_renewal(self):
+        gate = FakeGate()
+        net = self.net_401_then(gate, 'two tokens\nin one file')
+        code, _, text = self.search(net, gate)
+        self.assertEqual(code, gwt_reader.EXIT_DEAD, text)
+        self.assertEqual(len(net.calls), 1, 'a token file that fails the strict re-read gives no retry')
+        self.assertEqual(len(gate.auth_expiries), 1)
+
+
 class ParentsOnly(Base):
     def test_parents_only_keeps_the_exact_father_and_marks_the_rest(self):
         gate = FakeGate()
@@ -527,13 +608,13 @@ class Stops(Base):
         self.assert_stop(200, CAPTCHA, gwt_reader.EXIT_WALL, 'hits')
 
     def test_200_login_page_is_a_stop(self):
-        self.assert_stop(200, LOGIN, gwt_reader.EXIT_DEAD, 'deads')
+        self.assert_stop(200, LOGIN, gwt_reader.EXIT_DEAD, 'auth_expiries')
 
     def test_200_empty_frame_is_a_stop(self):
         self.assert_stop(200, b'<html><body><iframe src="/x"></iframe></body></html>', gwt_reader.EXIT_WALL, 'hits')
 
     def test_401_is_dead(self):
-        self.assert_stop(401, b'{"error":"unauthorized"}', gwt_reader.EXIT_DEAD, 'deads')
+        self.assert_stop(401, b'{"error":"unauthorized"}', gwt_reader.EXIT_DEAD, 'auth_expiries')
 
     def test_unexpected_json_is_not_saved_or_cached(self):
         gate = FakeGate()

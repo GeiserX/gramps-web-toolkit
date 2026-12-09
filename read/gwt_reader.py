@@ -291,13 +291,18 @@ class Unreadable(Stop):
 
 class Reader:
     """GET through gwt-fscache and gwt-gate. fetcher(method, url, headers, data) -> (status, headers, body)
-    is gwt-fscache's fetcher signature; the token belongs inside it, never in `headers`, which the cache sees."""
+    is gwt-fscache's fetcher signature; the token belongs inside it, never in `headers`, which the cache sees.
+    `account`/`session` name the account and its session (token) file: a 401 parks only this account's lanes
+    (gate.auth_expired) instead of pausing them all (gate.dead). `reauth()` is asked once, on the first 401
+    of a run, for a fresh fetcher built from a renewed session file; None or no renewal means the run stops
+    (exit 4), never a retry loop."""
 
     BLOCK_HOURS = 24     # a refusal parks the account's gate this long (docs/hard-won.md, lesson 2)
 
-    def __init__(self, cache, gate, lane, fetcher, log=None):
+    def __init__(self, cache, gate, lane, fetcher, log=None, account=None, session=None, reauth=None):
         self.cache, self.gate, self.lane, self.fetcher = cache, gate, lane, fetcher
         self.log = log or (lambda m: None)
+        self.account, self.session, self.reauth = account, session, reauth
 
     def get(self, url, headers=None, expect=None, refresh=False, page=None, on_403=None, data=None, on_empty=None):
         """(status, headers, body, from_cache) for a 2xx answer the site really gave; raises Stop otherwise.
@@ -306,20 +311,30 @@ class Reader:
         Restricted; anything else is a block, as without it. `data` (bytes) makes it a POST, for a site whose search
         is a form or a JSON body; the cache keeps a POST only when it was built with methods=('GET', 'POST').
         `on_empty()` is asked about an empty answer before the gate hears it: true (a live source control answered)
-        does not send a denial to the gate and raises Unreadable; false or absent keeps the wall."""
-        state = {}
+        does not send a denial to the gate and raises Unreadable; false or absent keeps the wall. On the first
+        401 of a run `reauth()` (when given) is asked for a fresh fetcher: the request is retried once with it,
+        and a second 401 is dead all the same."""
+        for retried in (False, True):
+            state = {}
 
-        def gated(method, u, h, data):
-            self.gate.wait(self.lane)       # raises gwt_gate.Paused: the caller exits without a request
-            st, rh, body = self.fetcher(method, u, h, data)
-            verdict = classify_answer(st, rh, body, expect, page)
-            state.update(status=st, verdict=verdict, body=body)
-            self.log(f'{method} {u} -> HTTP {st} {verdict}')
-            return (st if verdict == 'ok' or not 200 <= st < 300 else NOT_STORED), rh, body
+            def gated(method, u, h, data):
+                self.gate.wait(self.lane, account=self.account)  # raises Paused: the caller exits without a request
+                st, rh, body = self.fetcher(method, u, h, data)
+                verdict = classify_answer(st, rh, body, expect, page)
+                state.update(status=st, verdict=verdict, body=body)
+                self.log(f'{method} {u} -> HTTP {st} {verdict}')
+                return (st if verdict == 'ok' or not 200 <= st < 300 else NOT_STORED), rh, body
 
-        status, rh, body = self.cache.fetch('GET' if data is None else 'POST', url, headers or {}, data, gated,
-                                            refresh=refresh)
-        verdict = state.get('verdict', 'ok')
+            status, rh, body = self.cache.fetch('GET' if data is None else 'POST', url, headers or {}, data,
+                                                gated, refresh=refresh)
+            verdict = state.get('verdict', 'ok')
+            if verdict == 'dead' and not retried and self.reauth is not None:
+                fresh = self.reauth()
+                if fresh is not None:
+                    self.fetcher = fresh
+                    self.log('the session file changed under the run: one retry with the new token')
+                    continue
+            break
         if verdict == 'blocked' and on_403 is not None and on_403(state['body']) == 'restricted':
             self.gate.denied(self.lane, f'HTTP 403 {url[:120]}')     # logged; no pause, no block
             raise Restricted(f'restricted: HTTP 403 at {url} is about this record\'s access, not a block; no gate hit',
@@ -337,7 +352,10 @@ class Reader:
             elif tell == 'hit':
                 self.gate.hit(self.lane, what)
             elif tell == 'dead':
-                self.gate.dead(self.lane, what)
+                if self.account and self.session:
+                    self.gate.auth_expired(self.lane, self.account, self.session, what)
+                else:
+                    self.gate.dead(self.lane, what)
             raise Stop('%s (HTTP %s at %s)' % (why, state['status'], url), code, verdict, state['status'],
                        state['body'])
         return status, rh, body, 'status' not in state
