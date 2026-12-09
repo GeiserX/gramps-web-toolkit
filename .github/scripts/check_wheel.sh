@@ -4,6 +4,10 @@
 # A tool file missing from the wheel fails here, not on a user's machine.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
+# First the cheap half: every package folder of the repo must be wired into pyproject (or exempt
+# with a reason there). The venv checks below learn the tool list from pyproject itself, so a
+# folder missing from pyproject would pass them green without ever being checked.
+python3 "$root/.github/scripts/check_wheel_sweep.py" "$root"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 python3 -m pip wheel --no-deps -q -w "$work/dist" "$root"

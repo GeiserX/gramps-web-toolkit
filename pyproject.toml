@@ -101,6 +101,18 @@ gwt-lint = "gwt_lint.cli:main"
 gwt-import-gedcom = "gwt_gedcom.cli:main"
 gwt-corpus = "gwt_corpus:main"
 gwt-trees = "gwt_trees:main"
+gwt-geneanet = "gwt_geneanet:main"
+gwt-owc = "gwt_owc:main"
+gwt-novelty = "gwt_novelty:main"
+gwt-clues = "gwt_clues:main"
+gwt-sponsors = "gwt_sponsors:main"
+gwt-coverage = "gwt_coverage:main"
+gwt-deaths = "gwt_deaths:main"
+gwt-dispensas = "gwt_dispensas:main"
+gwt-doubts = "gwt_doubts:main"
+gwt-grandparents = "gwt_grandparents:main"
+gwt-noise = "gwt_noise:main"
+gwt-vocab = "gwt_vocab:main"
 
 # The version comes from the git tag: `v0.2.0` builds 0.2.0; a commit after it builds 0.2.1.devN+g<sha>.
 [tool.hatch.version]
@@ -110,7 +122,7 @@ source = "vcs"
 packages = ["apply/gwt_apply", "check/gwt_check", "fetch/gwt_fetch", "core/gwt_core", "gedcom/gwt_gedcom"]
 # `pip install -e .` puts these folders on sys.path instead of copying files
 dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache", "queue", "leads", "rank",
-                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "graves", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run", "kinship", "hypothesis", "padron", "fsindex", "trees", "novelty", "geneanet"]
+                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "graves", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run", "kinship", "hypothesis", "padron", "fsindex", "trees", "novelty", "geneanet", "blog"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "queue/gwt_queue_audit.py" = "gwt_queue_audit.py"
@@ -212,3 +224,16 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "dna/gwt_dna.py" = "gwt_dna.py"
 "lint/gwt_lint" = "gwt_lint"
 "corpus/gwt_corpus.py" = "gwt_corpus.py"
+"novelty/gwt_coverage.py" = "gwt_coverage.py"
+"novelty/gwt_deaths.py" = "gwt_deaths.py"
+"novelty/gwt_dispensas.py" = "gwt_dispensas.py"
+"novelty/gwt_doubts.py" = "gwt_doubts.py"
+"novelty/gwt_grandparents.py" = "gwt_grandparents.py"
+"novelty/gwt_noise.py" = "gwt_noise.py"
+"novelty/gwt_vocab.py" = "gwt_vocab.py"
+"film/gwt_owc.py" = "gwt_owc.py"
+"report/gwt_changes.py" = "gwt_changes.py"
+"report/gwt_estimated_batch.py" = "gwt_estimated_batch.py"
+"report/gwt_estimated_years.py" = "gwt_estimated_years.py"
+"report/gwt_missing_acts.py" = "gwt_missing_acts.py"
+"report/gwt_naming.py" = "gwt_naming.py"
