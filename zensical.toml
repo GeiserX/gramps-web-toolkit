@@ -24,6 +24,7 @@ nav = [
       { "What the toolkit already does" = "what-exists.md" },
       { "The research pipeline" = "pipeline.md" },
       { "The autonomous research loop" = "agent-loop.md" },
+      { "Agent quickstart" = "agent-quickstart.md" },
     ] },
   { "Tree tools" = [
       { gwt-apply = "apply.md" },

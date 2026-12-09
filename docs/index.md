@@ -57,6 +57,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [What the toolkit already does](what-exists.md): find your task, get the command, before writing a script.
 - [The research pipeline](pipeline.md): who researches, who verifies, who decides, who writes.
 - [The autonomous research loop](agent-loop.md): the queue, leads, ledger, gate and cache wired into one loop an agent runs on its own.
+- [Agent quickstart](agent-quickstart.md): one page for an agent that reads records: get the tools without installing, ask the tree "is this person already there?" in one call, and which command answers what.
 
 ## Tools that read and write the tree
 

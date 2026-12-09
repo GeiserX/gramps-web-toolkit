@@ -1,0 +1,1 @@
+Pagina docs/agent-quickstart.md: guia corta para un agente que lee actas. Como obtener las herramientas sin instalar, como preguntar al volcado si una persona ya consta (gwt-acts who) y que comando responde a cada pregunta.

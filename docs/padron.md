@@ -29,7 +29,7 @@ A modern census export (the 1901 layout, PH62/PH80) has its own columns: `distri
 `seguir` follows one person into another census to confirm or discard that they are the same one counted before:
 
 ```bash
-gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Asensio] --nacido-esperado 1894
+gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Pardo] --nacido-esperado 1894
 ```
 
 It prints every member whose first given name matches `--nombre` (and, when `--apellido` is given, whose full name contains that surname), with a birth window holding `--nacido-esperado`, one year each side, edges included. Exit 0 with candidates, 1 when nobody fits, 2 on unusable input. The expected year usually comes from an earlier census (`anio - edad` there); a candidate is a lead to verify against an act, never a match.
