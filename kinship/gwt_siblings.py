@@ -21,7 +21,13 @@ years after the birth), and the baptism of each child of the sibling that the tr
 the open books whose years overlap its window, narrowest window first, weddings before deaths before baptisms.
 Every row is a place to look, not a finding: nothing here is a fact until the act is read.
 
-Exit 0 when at least one open book is listed, 1 when there is nothing to read in an open book, 2 on bad input."""
+Exit 0 when at least one open book is listed, 1 when there is nothing to read in an open book, 2 on bad input.
+
+  gwt-siblings --dump dump.json[.gz] --blocked [--root P000001] [--max-gen N] --books books.tsv [--place P] [--json]
+
+--blocked walks every direct ancestor of the root (default P000001) whose parents the tree does not name and
+prints one table of the places to look for all of them, nearest generation first. It reads the same files and
+skips the same people as --person; an ancestor with no sibling in the tree is reported on a comment line."""
 import argparse, csv, gzip, json, sys, unicodedata
 
 NEEDS = ('matrimonios', 'defunciones', 'bautismos')
@@ -219,24 +225,84 @@ def line(row):
                       row['book'], row['kind'], row['acceso']))
 
 
+def parents_known(tree, pid):
+    """True when a parent family of the person names a father or a mother who is in the dump."""
+    for handle in tree.people[pid].get('parent_family_list', []):
+        family = tree.families.get(handle) or {}
+        if tree.by_handle.get(family.get('father_handle') or '') or tree.by_handle.get(family.get('mother_handle') or ''):
+            return True
+    return False
+
+
+def direct_ancestors(tree, root, max_gen):
+    """{id: nearest generation} of the root (0) and of every direct ancestor up to max_gen."""
+    gen, level = {root: 0}, [root]
+    for n in range(1, max_gen + 1):
+        step = []
+        for pid in level:
+            for handle in tree.people[pid].get('parent_family_list', []):
+                family = tree.families.get(handle) or {}
+                for key in ('father_handle', 'mother_handle'):
+                    parent = tree.by_handle.get(family.get(key) or '')
+                    if parent and parent not in gen:
+                        gen[parent] = n
+                        step.append(parent)
+        level = step
+    return gen
+
+
+def blocked_queue(tree, root, books, max_gen, place=''):
+    """[(id, generation, rows, restricted rows, siblings)] for every direct ancestor with no known parent."""
+    out = []
+    for pid, n in sorted(direct_ancestors(tree, root, max_gen).items(), key=lambda kv: (kv[1], kv[0])):
+        if pid == root or parents_known(tree, pid) or tree.living(tree.people[pid]):
+            continue
+        rows, blocked, siblings = queue(tree, pid, books, (), place)
+        out.append((pid, n, rows, blocked, siblings))
+    return out
+
+
+def run_blocked(args, tree, books):
+    found = blocked_queue(tree, args.root, books, args.max_gen, args.place)
+    if args.json:
+        print(json.dumps([dict(person=p, generation=n, siblings=sib, queue=rows, restricted=blk) for p, n, rows, blk, sib in found], indent=1))
+    else:
+        print('person\tgen\tsibling\tneed\tsubject\tyears\tbook\tkind\taccess')
+        for pid, n, rows, blocked, siblings in found:
+            for row in rows:
+                print(f'{pid}\t{n}\t{line(row)}')
+            if not rows:
+                print(f'# {pid} (gen {n}): {len(siblings)} sibling(s), no open book to read')
+        print(f'# {len(found)} direct ancestor(s) with no known parent', file=sys.stderr)
+    return 0 if any(rows for _, _, rows, _, _ in found) else 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-siblings', description=__doc__.split('\n\n')[0])
     ap.add_argument('--dump', required=True)
-    ap.add_argument('--person', required=True, help='the person whose baptism cannot be read (a Gramps id)')
+    ap.add_argument('--person', help='the person whose baptism cannot be read (a Gramps id)')
     ap.add_argument('--books', required=True)
+    ap.add_argument('--blocked', action='store_true', help='every direct ancestor of --root with no known parent, in one table')
+    ap.add_argument('--root', default='P000001', help='with --blocked: the person whose ancestors are walked (default P000001)')
+    ap.add_argument('--max-gen', type=int, default=30, help='with --blocked: how many generations to walk (default 30)')
     ap.add_argument('--candidates', help='a TSV (person, note) of people believed to be siblings')
     ap.add_argument('--place', default='', help='keep only the books of this place (and books with no place)')
     ap.add_argument('--json', action='store_true')
     args = ap.parse_args(argv)
     try:
         tree = Tree(load_dump(args.dump))
-        if args.person not in tree.people:
-            raise ValueError(f'{args.person} is not in the dump')
+        if args.blocked == bool(args.person):
+            raise ValueError('give --person or --blocked, one of them')
+        start = args.root if args.blocked else args.person
+        if start not in tree.people:
+            raise ValueError(f'{start} is not in the dump')
         books = read_books(args.books)
         extra = read_candidates(args.candidates) if args.candidates else []
     except (OSError, ValueError) as exc:
         print(f'gwt-siblings: {exc}', file=sys.stderr)
         return 2
+    if args.blocked:
+        return run_blocked(args, tree, books)
     rows, blocked, siblings = queue(tree, args.person, books, extra, args.place)
     if args.json:
         print(json.dumps(dict(person=args.person, siblings=siblings, queue=rows, restricted=blocked), indent=1))

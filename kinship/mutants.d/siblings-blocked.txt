@@ -1,0 +1,13 @@
+gwt_siblings.py | if pid == root or parents_known(tree, pid) or tree.living(tree.people[pid]): | if parents_known(tree, pid) or tree.living(tree.people[pid]): | a root with no parent is listed as its own blocked ancestor
+gwt_siblings.py | if pid == root or parents_known(tree, pid) or tree.living(tree.people[pid]): | if pid == root or tree.living(tree.people[pid]): | an ancestor with known parents is listed as blocked
+gwt_siblings.py | if pid == root or parents_known(tree, pid) or tree.living(tree.people[pid]): | if pid == root or parents_known(tree, pid): | a possibly living ancestor is listed
+gwt_siblings.py | if parent and parent not in gen: | if parent: | an ancestor met on two lines takes the farther generation
+gwt_siblings.py | for n in range(1, max_gen + 1): | for n in range(1, max_gen + 2): | --max-gen walks one generation too many
+gwt_siblings.py | key=lambda kv: (kv[1], kv[0]) | key=lambda kv: kv[0] | the table is not ordered by generation
+gwt_siblings.py | if not rows: | if True: | an ancestor with open books also gets the no-book comment
+gwt_siblings.py | return 0 if any(rows for _, _, rows, _, _ in found) else 1 | return 0 | exit 1 when nothing can be read
+gwt_siblings.py | if args.blocked == bool(args.person): | if False: | --person and --blocked together, or neither, would be accepted
+gwt_siblings.py | start = args.root if args.blocked else args.person | start = args.person | a --root missing from the dump would not be refused
+gwt_siblings.py | if args.blocked: | if False: | --blocked would run the --person path
+gwt_siblings.py | if parent and parent not in gen: | if parent not in gen: | a missing parent would crash the walk
+gwt_siblings.py | for key in ('father_handle', 'mother_handle'): | for key in ('father_handle',): | the mother line is never walked

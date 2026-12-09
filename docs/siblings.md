@@ -36,6 +36,18 @@ Residual: a person with events but no birth, no death or burial, and no private 
 
 A row is a place to look, not a finding: a wedding found there names parents only once the act is read and the person is shown to be the sibling. Other people's trees are clues. A homonym of the sibling in the same book is possible. The windows are ranges, not dates.
 
+## Every blocked direct at once: `--blocked`
+
+```
+gwt-siblings --dump dump.json.gz --blocked [--root P000001] [--max-gen 30] --books books.tsv [--place P] [--json]
+```
+
+`--blocked` walks the direct ancestors of the root (default `P000001`) up to `--max-gen` generations. For each one whose parents the tree does not name (a parent family with no father and no mother counts as not named) it builds the same queue as `--person`, and prints one table, nearest generation first:
+
+`person  gen  sibling  need  subject  years  book  kind  access`
+
+An ancestor met on two lines keeps the nearest generation. A possibly living ancestor is skipped, as in `--person`. An ancestor with no open book to read, or with no sibling in the tree, gets one comment line (`# I0020 (gen 2): 0 sibling(s), no open book to read`): that is where `--candidates` work or a new book is needed. `--blocked` and `--person` cannot be given together, and one of them is required. Exit 0 when at least one open book is listed, 1 when none, 2 on bad input. The count of blocked ancestors goes to stderr. Every row is a place to look, not a finding.
+
 ## Recipe: an ancestor blocked, reached through the siblings
 
 Use it when the parents of a person are not in the tree and the baptism is in a restricted book. The queue comes from `gwt-siblings`; the reading and the writing stay with people.
