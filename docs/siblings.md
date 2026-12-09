@@ -48,6 +48,24 @@ gwt-siblings --dump dump.json.gz --blocked [--root P000001] [--max-gen 30] --boo
 
 An ancestor met on two lines keeps the nearest generation. A possibly living ancestor is skipped, as in `--person`. An ancestor with no open book to read, or with no sibling in the tree, gets one comment line (`# I0020 (gen 2): 0 sibling(s), no open book to read`): that is where `--candidates` work or a new book is needed. `--blocked` and `--person` cannot be given together, and one of them is required. Exit 0 when at least one open book is listed, 1 when none, 2 on bad input. The count of blocked ancestors goes to stderr. Every row is a place to look, not a finding.
 
+## Which row first: `--rank`
+
+```
+gwt-siblings --dump dump.json.gz --person I0001 --books books.tsv --rank
+gwt-siblings --dump dump.json.gz --blocked --books books.tsv --rank
+```
+
+`--rank` keeps the same rows and the same books, adds a `score` column and orders the rows (of each person, with `--blocked`) from the most to the least promising. It never adds or drops a row, and it also puts `score` in the `--json` rows. The points:
+
+| Part | Points |
+|---|---|
+| kind of source | `transcripcion` 30, `imagen` 20, `indice` 10, anything else 0 |
+| need | wedding 30 (it names both parents), baptism of a child 20, death 10 |
+| window of years | 30 minus one point every 3 years of window, never below 0 |
+| surname of the sibling | 20 when two people or fewer in the dump carry it, 10 up to ten, else 0; no surname, 0 |
+
+Equal scores keep the usual order (weddings first, narrowest window first). The score is a guess about where a reading is likely to pay off, not a finding: it does not say the act exists.
+
 ## Recipe: an ancestor blocked, reached through the siblings
 
 Use it when the parents of a person are not in the tree and the baptism is in a restricted book. The queue comes from `gwt-siblings`; the reading and the writing stay with people.

@@ -28,10 +28,12 @@ Exit 0 when at least one open book is listed, 1 when there is nothing to read in
 --blocked walks every direct ancestor of the root (default P000001) whose parents the tree does not name and
 prints one table of the places to look for all of them, nearest generation first. It reads the same files and
 skips the same people as --person; an ancestor with no sibling in the tree is reported on a comment line."""
-import argparse, csv, gzip, json, sys, unicodedata
+import argparse, collections, csv, gzip, json, sys, unicodedata
 
 NEEDS = ('matrimonios', 'defunciones', 'bautismos')
 LIVING_FROM = 1900
+KIND_POINTS = {'transcripcion': 30, 'imagen': 20, 'indice': 10}   # --rank: a transcript is quicker to read than an image or an index
+NEED_POINTS = {'matrimonios': 30, 'bautismos': 20, 'defunciones': 10}   # a wedding names both parents
 
 
 def fold(text):
@@ -222,7 +224,38 @@ def queue(tree, pid, books, extra=(), place=''):
 
 def line(row):
     return '\t'.join((row['sibling'], row['need'], row['subject'], f"{row['window'][0]}-{row['window'][1]}",
-                      row['book'], row['kind'], row['acceso']))
+                      row['book'], row['kind'], row['acceso'])) + score_tail(row)
+
+
+def surname_of(person):
+    """The folded surname of a person, or '' when the tree holds none."""
+    parts = ((person.get('primary_name') or {}).get('surname_list') or [])
+    return fold(' '.join(str(x.get('surname') or '') for x in parts))
+
+
+def surname_counts(tree):
+    """{folded surname: how many people carry it in the dump}."""
+    return collections.Counter(surname_of(p) for p in tree.people.values())
+
+
+def row_score(row, tree, counts):
+    """Points for one open row: kind of source, need, how narrow the window is, how rare the sibling's surname is."""
+    points = KIND_POINTS.get(row['kind'], 0) + NEED_POINTS[row['need']] + max(0, 30 - row['width'] // 3)
+    name = surname_of(tree.people[row['sibling']])
+    if name:
+        points += 20 if counts[name] <= 2 else 10 if counts[name] <= 10 else 0
+    return points
+
+
+def ranked(tree, rows):
+    """The rows with a score, best first; ties keep the order of row_key."""
+    counts = surname_counts(tree)
+    scored = [dict(row, score=row_score(row, tree, counts)) for row in rows]
+    return sorted(scored, key=lambda r: (-r['score'],) + row_key(r))
+
+
+def score_tail(row):
+    return f"\t{row['score']}" if 'score' in row else ''
 
 
 def parents_known(tree, pid):
@@ -264,10 +297,12 @@ def blocked_queue(tree, root, books, max_gen, place=''):
 
 def run_blocked(args, tree, books):
     found = blocked_queue(tree, args.root, books, args.max_gen, args.place)
+    if args.rank:
+        found = [(p, n, ranked(tree, rows), blk, sib) for p, n, rows, blk, sib in found]
     if args.json:
         print(json.dumps([dict(person=p, generation=n, siblings=sib, queue=rows, restricted=blk) for p, n, rows, blk, sib in found], indent=1))
     else:
-        print('person\tgen\tsibling\tneed\tsubject\tyears\tbook\tkind\taccess')
+        print('person\tgen\tsibling\tneed\tsubject\tyears\tbook\tkind\taccess' + ('\tscore' if args.rank else ''))
         for pid, n, rows, blocked, siblings in found:
             for row in rows:
                 print(f'{pid}\t{n}\t{line(row)}')
@@ -287,6 +322,7 @@ def main(argv=None):
     ap.add_argument('--max-gen', type=int, default=30, help='with --blocked: how many generations to walk (default 30)')
     ap.add_argument('--candidates', help='a TSV (person, note) of people believed to be siblings')
     ap.add_argument('--place', default='', help='keep only the books of this place (and books with no place)')
+    ap.add_argument('--rank', action='store_true', help='order the rows of each person by points (open source, kind, need, narrow window, rare surname) and add a score column')
     ap.add_argument('--json', action='store_true')
     args = ap.parse_args(argv)
     try:
@@ -304,10 +340,12 @@ def main(argv=None):
     if args.blocked:
         return run_blocked(args, tree, books)
     rows, blocked, siblings = queue(tree, args.person, books, extra, args.place)
+    if args.rank:
+        rows = ranked(tree, rows)
     if args.json:
         print(json.dumps(dict(person=args.person, siblings=siblings, queue=rows, restricted=blocked), indent=1))
     else:
-        print('sibling\tneed\tsubject\tyears\tbook\tkind\taccess')
+        print('sibling\tneed\tsubject\tyears\tbook\tkind\taccess' + ('\tscore' if args.rank else ''))
         for row in rows:
             print(line(row))
         for row in blocked:
