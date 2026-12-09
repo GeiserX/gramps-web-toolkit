@@ -83,14 +83,16 @@ class FakeGate:
     def __init__(self, paused=False):
         self.waits, self.hits, self.deads, self.blocks, self.paused = [], [], [], [], paused
         self.auth_expiries = []
+        self.asked = []
 
     def wait(self, lane, account=None):
         if self.paused:
             raise Paused(600, 'a hit 1 minute ago')
         self.waits.append((lane, account))
 
-    def hit(self, lane, what):
+    def hit(self, lane, what, retry_after=None, server_date=None):
         self.hits.append(what)
+        self.asked.append((retry_after, server_date))
 
     def dead(self, lane, what):
         self.deads.append(what)
@@ -596,6 +598,46 @@ class Stops(Base):
 
     def test_429_stops_and_pauses(self):
         self.assert_stop(429, b'slow down', gwt_reader.EXIT_WALL, 'hits')
+
+    def stop_with_headers(self, status, headers):
+        gate = FakeGate()
+
+        class HeaderNet(FakeNet):
+            def __call__(self, req, timeout=None):
+                self.requests.append(req)
+                assert len(self.gate.waits) == len(self.requests), 'network call without a gate slot'
+                st, body = self.answers.pop(0)
+                raise urllib.error.HTTPError(req.full_url, st, 'x', headers, io.BytesIO(body))
+
+        net = HeaderNet(gate, (status, b'slow down'))
+        code, _, text = self.search(net, gate)
+        return code, gate
+
+    def test_a_429_passes_its_retry_after_and_date_to_the_gate(self):
+        code, gate = self.stop_with_headers(429, {'Retry-After': '7200', 'Date': 'Wed, 09 Dec 2026 10:00:00 GMT'})
+        self.assertEqual(code, gwt_reader.EXIT_WALL)
+        self.assertEqual(gate.asked, [('7200', 'Wed, 09 Dec 2026 10:00:00 GMT')])
+
+    def test_the_retry_after_header_is_found_in_any_case(self):
+        code, gate = self.stop_with_headers(429, {'retry-AFTER': '90'})
+        self.assertEqual(gate.asked, [('90', None)])
+
+    def test_a_429_without_a_retry_after_hits_the_gate_as_before(self):
+        code, gate = self.stop_with_headers(429, {'content-type': 'text/html'})
+        self.assertEqual((code, len(gate.hits), gate.asked), (gwt_reader.EXIT_WALL, 1, [(None, None)]))
+
+    def test_a_retry_after_on_a_captcha_page_that_is_not_a_429_is_not_passed(self):
+        gate = FakeGate()
+
+        class PageNet(FakeNet):
+            def __call__(self, req, timeout=None):
+                self.requests.append(req)
+                r = Resp(200, CAPTCHA, 'text/html', req.full_url)
+                r.headers['Retry-After'] = '7200'
+                return r
+
+        code, _, _ = self.search(PageNet(gate), gate)
+        self.assertEqual((code, len(gate.hits), gate.asked), (gwt_reader.EXIT_WALL, 1, [(None, None)]))
 
     def test_403_stops_and_blocks_the_account_for_a_day(self):
         gate = FakeGate()

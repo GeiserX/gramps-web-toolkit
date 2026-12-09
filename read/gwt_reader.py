@@ -227,6 +227,14 @@ def _drop_beacon(low):
     return ''.join(out) + low[pos:]
 
 
+def header_of(headers, name):
+    """The value of one response header, found without regard to case; None when it is not there."""
+    for k, v in (headers or {}).items():
+        if str(k).lower() == name:
+            return v
+    return None
+
+
 def classify_answer(status, _headers, body, expect=None, page=None):
     """'ok', 'blocked' (HTTP 403: the site refused the account or the IP), 'wall' (HTTP 429, a rate page or a
     captcha), 'dead' (signed out), 'empty' (an empty frame: no body or a page with no readable answer, read as
@@ -322,6 +330,7 @@ class Reader:
                 st, rh, body = self.fetcher(method, u, h, data)
                 verdict = classify_answer(st, rh, body, expect, page)
                 state.update(status=st, verdict=verdict, body=body)
+                state['headers'] = rh
                 self.log(f'{method} {u} -> HTTP {st} {verdict}')
                 return (st if verdict == 'ok' or not 200 <= st < 300 else NOT_STORED), rh, body
 
@@ -350,7 +359,11 @@ class Reader:
                 self.gate.hit(self.lane, what)
                 self.gate.block(self.BLOCK_HOURS, what)
             elif tell == 'hit':
-                self.gate.hit(self.lane, what)
+                asked = header_of(state.get('headers'), 'retry-after') if state['status'] == 429 else None
+                if asked is None:
+                    self.gate.hit(self.lane, what)
+                else:       # the site said how long: the gate may pause longer, never shorter
+                    self.gate.hit(self.lane, what, retry_after=asked, server_date=header_of(state['headers'], 'date'))
             elif tell == 'dead':
                 if self.account and self.session:
                     self.gate.auth_expired(self.lane, self.account, self.session, what)

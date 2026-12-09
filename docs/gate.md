@@ -18,12 +18,14 @@ Standard library only, Python 3.8 or newer, on macOS or Linux only: it locks a f
 
 | The site answers | Verb | Pause | Gap | Exit |
 |---|---|---|---|---|
-| 429, a block or security page | `hit` | `pause` seconds | triples, up to `ceil` | 0 |
+| 429, a block or security page | `hit` | `pause` seconds, or the site's `Retry-After` if longer (see below) | triples, up to `ceil` | 0 |
 | a captcha only a person can solve | `human` | until cleared, every lane | triples, up to `ceil` | 0 |
 | 403 on one record (no permission to see it) | `denied` | none | unchanged | 0 |
 | 401 (the session is dead) | `dead` | `pause` seconds | unchanged | 4 |
 | 401 for one account, when lanes name their account | `auth-expired` | until the session file changes, that account only | unchanged | 4 |
 | a notice that the account or IP is blocked | `block <hours>` | that many hours | unchanged | 0 |
+
+A 429 may carry a `Retry-After` header (seconds or an HTTP date). `gate.hit(lane, what, retry_after=..., server_date=...)` reads it with `gwt_retry_after`: the pause is the longer of `pause` and what the site asked, never more than 24 hours. A shorter, missing or unreadable value leaves `pause` as it was, so the site can lengthen a pause but never shorten it. A hit also never shortens a pause or a block that is already running: the later of the two end times stands. It is still a stop: the tool exits 3 and nothing is retried.
 
 A 403 that refuses one record and a 401 that ends the session say nothing about the request rate, so they do not slow the pace. `denied` only writes a `DENIED` line, so you can count refusals later. `dead` still pauses every lane, because no lane can work until someone logs in again, but it leaves the gap where it was and never shortens a longer pause or block already running, nor replaces its reason: a 401 during a 6-hour block logs `pause kept` and the block keeps its own text. If a 403 comes back as a block page rather than a refusal of one record, it is a `hit`.
 

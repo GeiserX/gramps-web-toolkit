@@ -1,0 +1,1 @@
+El Retry-After que manda un 429 llega ahora a la puerta (gate): la pausa dura lo que pide el sitio si es mas larga que la pausa por defecto, hasta un maximo de 24 horas. Nunca la acorta. Sigue siendo un STOP (salida 3).

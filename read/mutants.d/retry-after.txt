@@ -1,0 +1,5 @@
+# Mutation rows for the Retry-After a 429 sends to the gate (format: file | old | new | why).
+gwt_reader.py | if state['status'] == 429 else None | else None | only a 429's Retry-After reaches the gate, not a header on a captcha page
+gwt_reader.py | server_date=header_of(state['headers'], 'date')) | server_date=None) | the Date header travels with the Retry-After
+gwt_reader.py | if str(k).lower() == name: | if k == name: | a header name is found in any case
+gwt_reader.py | state['headers'] = rh | state['headers'] = {} | the response headers are kept for the wall branch

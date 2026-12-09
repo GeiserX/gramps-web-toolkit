@@ -47,6 +47,8 @@ Settings come from flags, then GWT_GATE_* variables, then the defaults below. St
 """
 import argparse, fcntl, json, os, shlex, subprocess, sys, time, urllib.parse
 
+import gwt_retry_after
+
 # Defaults that kept one FamilySearch IP unblocked in 2026: a block came after a few hundred calls at one
 # every 5-6 s, so the start and the floor sit well below that pace.
 DEFAULTS = {'start': 15.0, 'floor': 8.0, 'ceil': 60.0, 'step_after': 3600.0, 'pause': 1200.0,
@@ -181,14 +183,24 @@ class Gate:
                 return
             self.sleep(min(left, 30))
 
-    def hit(self, lane, what):
-        """A rate answer (a 429, a captcha, a block page): every lane pauses and the gap triples."""
+    def hit(self, lane, what, retry_after=None, server_date=None):
+        """A rate answer (a 429, a captcha, a block page): every lane pauses and the gap triples. `retry_after`
+        is the raw Retry-After header the site sent (and `server_date` its Date header): when it asks for longer
+        than `pause`, the pause is that long (never more than a day); a shorter or unreadable one changes nothing,
+        so the site can lengthen a pause but never shorten it. A hit never shortens a pause or a block that is already
+        running either."""
         def h(s):
             now = self.clock()
-            s['gap'] = min(self.ceil, s['gap'] * 3); s['pause_until'] = now + self.pause; s['last_hit'] = now
+            asked = 0.0
+            if retry_after is not None:
+                parsed = gwt_retry_after.parse_retry_after(retry_after, now, server_date=server_date)
+                asked = parsed.delay_seconds if parsed.ok else 0.0
+            pause = max(self.pause, asked)
+            s['gap'] = min(self.ceil, s['gap'] * 3); s['pause_until'] = max(s['pause_until'], now + pause); s['last_hit'] = now
             s['why'] = what
             s['hit'] = time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(now)) + f' {lane} {what}'
-            self.log(f'HIT {lane} {what} -> pause {round(self.pause / 60)} min, gap={round(s["gap"], 2)}s')
+            self.log(f'HIT {lane} {what} -> pause {round(pause / 60)} min'
+                     + (' (Retry-After)' if asked > self.pause else '') + f', gap={round(s["gap"], 2)}s')
         self._locked(h)
 
     def denied(self, lane, what):

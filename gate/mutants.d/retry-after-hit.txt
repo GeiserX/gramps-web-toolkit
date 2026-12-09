@@ -1,0 +1,9 @@
+# Mutation rows for the Retry-After a 429 sends to gate.hit (format: file | old | new | why).
+gwt_gate.py | pause = max(self.pause, asked) | pause = self.pause | a Retry-After longer than the pause lengthens it
+gwt_gate.py | pause = max(self.pause, asked) | pause = asked or self.pause | a Retry-After shorter than the pause never shortens it
+gwt_gate.py | parsed = gwt_retry_after.parse_retry_after(retry_after, now, server_date=server_date) | parsed = gwt_retry_after.parse_retry_after(retry_after, now) | a Retry-After date is measured against the server's Date, not this machine's clock
+gwt_gate.py | if retry_after is not None: | if False: | the header is read at all
+gwt_gate.py | + (' (Retry-After)' if asked > self.pause else '') + | + '' + | the log says when the site, not the default, set the pause
+gwt_gate.py | import gwt_retry_after | import gwt_retry_after as gwt_retry_after_unused; gwt_retry_after = None | the gate parses the header with the shared parser
+gwt_gate.py | s['pause_until'] = max(s['pause_until'], now + pause); s['last_hit'] = now | s['pause_until'] = now + pause; s['last_hit'] = now | a later hit never shortens a pause or a block that is already running
+gwt_gate.py | asked = parsed.delay_seconds if parsed.ok else 0.0 | asked = parsed.delay_seconds | a Retry-After the parser rejects is ignored whatever delay it carries

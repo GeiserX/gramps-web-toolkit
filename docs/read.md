@@ -47,7 +47,7 @@ Every request goes the same way (the INSEE source makes none). A fresh answer in
 |---|---|---|
 | HTTP 2xx with the JSON it expects, or a page with the record text it asked for | writes the envelope and the candidates | 0, or 2 with no results |
 | HTTP 403 | blocks the account's gate for 24 h | 3 |
-| HTTP 429, a captcha or block page | pauses every lane (20 min) and triples the gap | 3 |
+| HTTP 429, a captcha or block page | pauses every lane (20 min, or the `Retry-After` of a 429 if longer, up to 24 h) and triples the gap | 3 |
 | HTTP 200 with an empty body, a page that is not JSON from a JSON site, or a page without the record text from a page site (an empty frame, an Imperva block inside an iframe, the site's own error page) | read as a block: pauses every lane (on PARES, only once the source's canary has failed to answer too) | 3 |
 | an empty or unreadable results page on PARES whose canary answers (checked once, live, at the gate's pace) | the query's own problem, not a block: the unreadable query is neither saved nor cached (the successful form and canary answers may be), and the gate hears nothing; record the row as `unproven` in gwt-ledger, never `none`, and carry on with the batch | 7 |
 | HTTP 401, or a sign-in page | pauses every lane; get a fresh token | 4 |
