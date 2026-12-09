@@ -4,18 +4,18 @@ import pytest
 import gwt_acts as A
 import gwt_who as W
 
-# Invented tree. F0: Luis Tebar + Rosa Abellan, child Pedro. F1: Pedro Tevar + Ana Lopez, children Isabel and Juan.
+# Invented tree. F0: Tadeo Vidal + Clara Corbelan, child Hugo. F1: Hugo Bidal + Ana Lopez, children Isabel and Juan.
 ROWS = [  # handle, id, given, surname, birth, death, spouse families, parent families
-    ('p0', 'I10', 'Luis', 'Tebar', 1790, 1850, ['f0'], []),
-    ('p1', 'I11', 'Rosa', 'Abellan', 1795, 1860, ['f0'], []),
-    ('p2', 'I12', 'Pedro', 'Tevar', 1820, 1890, ['f1'], ['f0']),
+    ('p0', 'I10', 'Tadeo', 'Vidal', 1790, 1850, ['f0'], []),
+    ('p1', 'I11', 'Clara', 'Corbelan', 1795, 1860, ['f0'], []),
+    ('p2', 'I12', 'Hugo', 'Bidal', 1820, 1890, ['f1'], ['f0']),
     ('p3', 'I13', 'Ana', 'Lopez', 1825, 1895, ['f1'], []),
-    ('p4', 'I14', 'Isabel', 'Tevar', 1850, 1900, [], ['f1']),
-    ('p5', 'I15', 'Juan', 'Tevar', 1855, 1910, [], ['f1']),
+    ('p4', 'I14', 'Isabel', 'Bidal', 1850, 1900, [], ['f1']),
+    ('p5', 'I15', 'Juan', 'Bidal', 1855, 1910, [], ['f1']),
     ('p6', 'I16', 'Maria del Carmen Ines', 'Jara', 1859, 1930, [], []),
-    ('p7', 'I17', 'Nina', 'Tevar', 1990, None, [], ['f1']),
-    ('p8', 'I18', 'Maria Dolores', 'Carrillo', 1828, 1900, ['f2'], []),
-    ('p9', 'I19', 'Antonio', 'Tevar', 1847, 1920, [], ['f2']),
+    ('p7', 'I17', 'Nina', 'Bidal', 1990, None, [], ['f1']),
+    ('p8', 'I18', 'Maria Ines', 'Pardo', 1828, 1900, ['f2'], []),
+    ('p9', 'I19', 'Tomas', 'Bidal', 1847, 1920, [], ['f2']),
     ('p10', 'I20', 'Rosario', 'Quiroga', 1860, 1930, [], ['f0']),
     ('p11', 'I21', 'Rosario', 'Quiroga', 1861, 1931, [], []),
     ('p12', 'I22', 'Elena', 'Soler', 1870, 1940, [], ['f1']),
@@ -54,16 +54,16 @@ def who(dump, capsys, *args):
 
 
 def test_same_name_year_and_parents_is_ya_consta(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tevar', '--year', '1850',
-                    '--father', 'Pedro Tevar', '--mother', 'Ana Lopez')
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Bidal', '--year', '1850',
+                    '--father', 'Hugo Bidal', '--mother', 'Ana Lopez')
     assert code == 0 and 'VEREDICTO: YA CONSTA' in out and 'padre del acta: coincide con I12' in out
     assert 'FAMILIA CON ESOS PADRES' in out and 'I15' in out
 
 
 def test_spelling_variant_of_the_surname_finds_the_person(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tebar', '--year', '1850')
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Vidal', '--year', '1850')
     assert code == 0 and 'I14' in out
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tovar', '--year', '1850')
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Vodal', '--year', '1850')
     assert code == 0 and 'I14' in out and 'variante' in out
 
 
@@ -73,13 +73,13 @@ def test_jara_and_xara_are_one_surname(dump, capsys):
 
 
 def test_other_parents_make_a_namesake(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tevar', '--year', '1850',
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Bidal', '--year', '1850',
                     '--father', 'Mateo Garcia', '--mother', 'Ana Lopez')
     assert 'HOMONIMO' in out and 'VEREDICTO: HOMONIMO' in out and 'el arbol dice I12' in out
 
 
 def test_a_name_without_the_year_is_a_possible_duplicate(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Juan', '--surname', 'Tevar')
+    code, out = who(dump, capsys, '--given', 'Juan', '--surname', 'Bidal')
     assert 'VEREDICTO: POSIBLE DUPLICADO' in out
 
 
@@ -89,28 +89,28 @@ def test_nobody_is_new_and_exits_1(dump, capsys):
 
 
 def test_grandparent_cross_is_marked(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tevar', '--year', '1850',
-                    '--grandparents', 'Luis Tebar; Carlos Ruiz')
-    assert 'abuelo declarado "Luis Tebar": coincide con I10' in out
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Bidal', '--year', '1850',
+                    '--grandparents', 'Tadeo Vidal; Carlos Ruiz')
+    assert 'abuelo declarado "Tadeo Vidal": coincide con I10' in out
     assert 'abuelo declarado "Carlos Ruiz": no coincide' in out
 
 
 def test_declared_father_is_looked_up_with_his_parents(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Pablo', '--surname', 'Quiroga', '--father', 'Pedro Tevar')
-    assert 'padre declarado "Pedro Tevar" = I12' in out and 'I10' in out
+    code, out = who(dump, capsys, '--given', 'Pablo', '--surname', 'Quiroga', '--father', 'Hugo Bidal')
+    assert 'padre declarado "Hugo Bidal" = I12' in out and 'I10' in out
     code, out = who(dump, capsys, '--given', 'Pablo', '--surname', 'Quiroga', '--father', 'Zacarias Nadie')
     assert 'no esta en el arbol' in out
 
 
 def test_possibly_living_people_are_never_described(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Nina', '--surname', 'Tevar', '--year', '1990')
+    code, out = who(dump, capsys, '--given', 'Nina', '--surname', 'Bidal', '--year', '1990')
     assert 'I17 (posiblemente vivo)' in out and 'Nina' not in out
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tevar', '--year', '1850', '--father', 'Pedro Tevar')
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Bidal', '--year', '1850', '--father', 'Hugo Bidal')
     assert 'Nina' not in out and 'I17 (posiblemente vivo)' in out
 
 
 def test_an_old_dump_is_warned_about(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Juan', '--surname', 'Tevar', '--year', '1855')
+    code, out = who(dump, capsys, '--given', 'Juan', '--surname', 'Bidal', '--year', '1855')
     assert 'AVISO: el volcado tiene' in out and 'gwt-check dump' in out
 
 
@@ -120,45 +120,45 @@ def test_a_fresh_dump_has_no_warning(tmp_path, capsys):
     d['dumped_at'] = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S%z')
     path = tmp_path / 'f.json'
     path.write_text(json.dumps(d))
-    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Tevar', '--year', '1855')
+    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Bidal', '--year', '1855')
     assert 'AVISO' not in out and 'volcado: ' in out
 
 
 def test_a_gzipped_dump_loads(tmp_path, capsys):
     path = tmp_path / 'd.json.gz'
     path.write_bytes(gzip.compress(json.dumps(build()).encode()))
-    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Tevar', '--year', '1855')
+    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Bidal', '--year', '1855')
     assert code == 0 and 'VEREDICTO: YA CONSTA' in out
 
 
 def test_a_bad_dump_exits_2(tmp_path, capsys):
     path = tmp_path / 'x.json'
     path.write_text('{"a": 1}')
-    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Tevar')
+    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Bidal')
     assert code == 2
 
 
 def test_json_output_has_the_verdict(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Juan', '--surname', 'Tevar', '--year', '1855', '--json')
+    code, out = who(dump, capsys, '--given', 'Juan', '--surname', 'Bidal', '--year', '1855', '--json')
     assert json.loads(out)['verdict'] == 'YA CONSTA'
 
 
 def test_variant_key_groups_the_spellings():
-    assert W.variant_key('Abellan') == W.variant_key('Avellan') == W.variant_key('Abella')
+    assert W.variant_key('Corbelan') == W.variant_key('Corvelan') == W.variant_key('Corbela')
     assert W.variant_key('Jara') == W.variant_key('Xara')
-    assert W.variant_key('Tebar') == W.variant_key('Tevar') == W.variant_key('Tovar')
-    assert W.variant_key('Lopez') != W.variant_key('Tevar')
+    assert W.variant_key('Vidal') == W.variant_key('Bidal') == W.variant_key('Vodal')
+    assert W.variant_key('Lopez') != W.variant_key('Bidal')
 
 
 def test_a_declared_parent_spelled_as_a_variant_still_matches(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tevar', '--year', '1850', '--father', 'Pedro Tovar')
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Bidal', '--year', '1850', '--father', 'Hugo Vodal')
     assert 'padre del acta: coincide con I12' in out
 
 
 def test_a_variant_surname_scores_one_point_less(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tevar', '--year', '1850', '--json')
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Bidal', '--year', '1850', '--json')
     exact = json.loads(out)['candidates'][0]['score']
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tovar', '--year', '1850', '--json')
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Vodal', '--year', '1850', '--json')
     assert json.loads(out)['candidates'][0]['score'] == exact - 1
 
 
@@ -168,22 +168,22 @@ def test_one_given_name_of_several_is_not_the_full_name(dump, capsys):
 
 
 def test_a_year_one_off_is_not_the_exact_year(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tevar', '--year', '1851')
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Bidal', '--year', '1851')
     assert 'VEREDICTO: POSIBLE DUPLICADO' in out
 
 
 def test_a_living_candidate_shows_nothing_but_the_id(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Nina', '--surname', 'Tevar', '--year', '1990')
-    assert 'Pedro' not in out and 'padre:' not in out and 'abuelo' not in out
+    code, out = who(dump, capsys, '--given', 'Nina', '--surname', 'Bidal', '--year', '1990')
+    assert 'Hugo' not in out and 'padre:' not in out and 'abuelo' not in out
 
 
 def test_no_declared_parents_lists_no_family(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Tevar', '--year', '1850')
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Bidal', '--year', '1850')
     assert 'FAMILIA CON ESOS PADRES' not in out
 
 
 def test_a_surname_and_a_year_without_the_given_name_is_not_a_candidate(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Pablo', '--surname', 'Tevar', '--year', '1850')
+    code, out = who(dump, capsys, '--given', 'Pablo', '--surname', 'Bidal', '--year', '1850')
     assert code == 1 and 'VEREDICTO: NUEVO' in out
 
 
@@ -193,11 +193,11 @@ def test_a_variant_surname_and_a_shared_second_name_alone_is_too_weak(dump, caps
 
 
 def test_a_parent_written_without_one_of_the_given_names_still_matches(dump, capsys):
-    code, out = who(dump, capsys, '--given', 'Antonio', '--surname', 'Tevar', '--year', '1847',
-                    '--father', 'Pedro Tevar', '--mother', 'Dolores Carrillo')
+    code, out = who(dump, capsys, '--given', 'Tomas', '--surname', 'Bidal', '--year', '1847',
+                    '--father', 'Hugo Bidal', '--mother', 'Ines Pardo')
     assert 'VEREDICTO: YA CONSTA' in out and 'madre del acta: coincide con I18' in out
-    code, out = who(dump, capsys, '--given', 'Antonio', '--surname', 'Tevar', '--year', '1847',
-                    '--father', 'Pedro Tevar', '--mother', 'Maria Carrillo')
+    code, out = who(dump, capsys, '--given', 'Tomas', '--surname', 'Bidal', '--year', '1847',
+                    '--father', 'Hugo Bidal', '--mother', 'Maria Pardo')
     assert 'madre del acta: coincide con I18' in out
 
 
@@ -215,7 +215,7 @@ def test_a_dump_without_a_readable_stamp_says_so(tmp_path, capsys, stamp):
         d['dumped_at'] = stamp
     path = tmp_path / 's.json'
     path.write_text(json.dumps(d))
-    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Tevar', '--year', '1855')
+    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Bidal', '--year', '1855')
     assert 'volcado: sello ilegible' in out and 'AVISO: sello ilegible' in out and 'horas' not in out
 
 
@@ -224,7 +224,7 @@ def test_a_dump_without_events_is_refused_clearly(tmp_path, capsys):
     d['objects'].pop('events')
     path = tmp_path / 'e.json'
     path.write_text(json.dumps(d))
-    code = A.main(['who', '--dump', str(path), '--given', 'Juan', '--surname', 'Tevar'])
+    code = A.main(['who', '--dump', str(path), '--given', 'Juan', '--surname', 'Bidal'])
     err = capsys.readouterr().err
     assert code == 2 and 'has no events' in err
 
@@ -236,7 +236,7 @@ def test_a_dump_stamped_taken_is_read(tmp_path, capsys):
     d['taken'] = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S%z')
     path = tmp_path / 't.json'
     path.write_text(json.dumps(d))
-    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Tevar', '--year', '1855')
+    code, out = who(str(path), capsys, '--given', 'Juan', '--surname', 'Bidal', '--year', '1855')
     assert 'AVISO' not in out and 'volcado: 20' in out
 
 
@@ -250,5 +250,5 @@ def test_json_keeps_the_verdict_clean_and_lists_the_other_ya_consta(dump, capsys
     code, out = who(dump, capsys, '--given', 'Elena', '--surname', 'Soler', '--year', '1870', '--father', 'Mateo Garcia', '--json')
     data = json.loads(out)
     assert data['verdict'] == 'HOMONIMO' and data['also_ya_consta'] == ['I23']
-    code, out = who(dump, capsys, '--given', 'Juan', '--surname', 'Tevar', '--year', '1855', '--json')
+    code, out = who(dump, capsys, '--given', 'Juan', '--surname', 'Bidal', '--year', '1855', '--json')
     assert json.loads(out)['also_ya_consta'] == []

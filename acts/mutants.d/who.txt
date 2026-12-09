@@ -3,9 +3,9 @@ gwt_who.py | CANDIDATE, POSSIBLE, SAME = 5, 7, 10 | CANDIDATE, POSSIBLE, SAME = 
 gwt_who.py | YEAR_GAP = 3 | YEAR_GAP = 30 | a year gap above 3 makes a namesake
 gwt_who.py | MAX_DUMP_HOURS = 24 | MAX_DUMP_HOURS = 24000 | a dump older than 24 h is warned about
 gwt_who.py | t = re.sub(r'^x', 'j', t) | t = t | an initial X is a J (Xara, Jara)
-gwt_who.py | t = cross.phon(t) | t = t | the sound key joins v and b (Tebar, Tevar)
-gwt_who.py | t = ''.join('a' if c in VOWELS else c for c in t) | t = t | collapsed vowels join Tovar and Tebar
-gwt_who.py | t = re.sub(r'[an]+$', '', t) if len(t) > 3 else t | t = t | a final a or n drops (Abella, Abellan)
+gwt_who.py | t = cross.phon(t) | t = t | the sound key joins v and b (Vidal, Bidal)
+gwt_who.py | t = ''.join('a' if c in VOWELS else c for c in t) | t = t | collapsed vowels join Vodal and Vidal
+gwt_who.py | t = re.sub(r'[an]+$', '', t) if len(t) > 3 else t | t = t | a final a or n drops (Corbela, Corbelan)
 gwt_who.py |     return (s - 1, ['apellido(variante)'] + why[1:]) if s else (0, []) |     return (s, ['apellido(variante)'] + why[1:]) if s else (0, []) | a variant counts one point less
 gwt_who.py | return 2, 'apellido(variante)' | return None | a variant surname is a surname hit
 gwt_who.py | if state == 'conflict': | if False: | other declared parents make a namesake

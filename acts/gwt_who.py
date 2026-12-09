@@ -2,8 +2,8 @@
 """gwt-who: one question to the tree, offline and read-only. "Is this person, as an act or a clue names them, already
 there, is it a namesake, and what do the parents and grandparents say?"
 
-  gwt-who --dump DUMP.json[.gz] --given "Maria del Carmen" --surname Tebar --year 1859 --place Murcia \\
-          [--father "Juan Tebar"] [--mother "Isabel Abellan"] [--grandparents "Pedro Tebar; Ana Lopez"] [--json]
+  gwt-who --dump DUMP.json[.gz] --given "Maria del Carmen" --surname Vidal --year 1859 --place Murcia \\
+          [--father "Juan Vidal"] [--mother "Isabel Corbelan"] [--grandparents "Hugo Vidal; Ana Lopez"] [--json]
   gwt-acts who ...     (the same command)
 
 The dump is a `gwt-check dump` file. It never writes to a tree and never fetches anything. It prints the date of the
@@ -17,7 +17,7 @@ years, the grandparents):
   HOMONIMO            the same name, but a declared parent differs from the tree's, or the years are more than 3 apart
   NUEVO               nobody in the tree agrees on the name
 
-A surname also matches by sound and by common variants (Abellan and Avellan, Jara and Xara, Tebar, Tevar and Tovar),
+A surname also matches by sound and by common variants (Corbelan and Corvelan, Jara and Xara, Vidal, Bidal and Vodal),
 marked "variante". A family of the tree whose parents match the declared ones is listed with its children, so a
 child that is the same person under another year shows up. Possibly living people are never described: only
 "ID (posiblemente vivo)".
@@ -42,7 +42,7 @@ GIVEN_WHY = {'nombre', 'otro nombre', 'nombre~'}  # a surname and a year alone n
 
 def variant_key(text):
     """A loose spelling key: an initial X is a J, v is b, the vowels collapse and a final n or vowel drops, so
-    Abellan and Avellan, Jara and Xara, Tebar, Tevar and Tovar share a key."""
+    Corbelan and Corvelan, Jara and Xara, Vidal, Bidal and Vodal share a key."""
     t = cross.norm(text)
     t = re.sub(r'^x', 'j', t)
     t = cross.phon(t)
