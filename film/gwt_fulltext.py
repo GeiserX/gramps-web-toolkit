@@ -829,6 +829,22 @@ PERSON_EVENTS = {'birth': 'Birth', 'baptism': 'Baptism', 'christening': 'Christe
 _STATE_RANK = {'ya consta': 0, 'revisar': 1, 'nuevo': 2}
 
 
+def _parent_hit(row, known):
+    """The ya-constan row of a parent already in the tree, or None. A parent is the father or mother column, or
+    one of the names `parents` joins with ' / ' (the index gives no sex there). The match is the same word set in
+    any order, and a name shorter than two words never matches: 'Rosa' alone is noise."""
+    names = [row.get('father') or '', row.get('mother') or ''] + (row.get('parents') or '').split(' / ')
+    wants = [person_words(n) for n in names]
+    wants = [w for w in wants if len(w) >= 2]
+    if not wants:
+        return None
+    for k in known:
+        who = person_words(k.get('persona'))
+        if who and who in wants:
+            return k
+    return None
+
+
 def person_results(path, evento, known):
     """One answer per person of a persons.tsv that gwt-read writes, crossed with ya-constan as the event `evento`.
     Returns (results, skipped): results are (row, state, reason, known row, arks). A years range is tried at both
@@ -860,7 +876,14 @@ def person_results(path, evento, known):
             if best is None or _STATE_RANK[got[0]] < _STATE_RANK[best[0][0]]:
                 best = (got, year)
         cand['anio'] = best[1]
-        results.append((cand,) + best[0] + (arks,))
+        got = best[0]
+        if got[0] == 'nuevo':
+            hit = _parent_hit(row, known)
+            if hit is not None:
+                pid = (hit.get('persona_id') or '').strip()
+                label = (hit.get('persona') or '').strip() + (' (' + pid + ')' if pid else '')
+                got = ('revisar', 'un progenitor ya consta: ' + label, None)
+        results.append((cand,) + got + (arks,))
     return results, skipped
 
 

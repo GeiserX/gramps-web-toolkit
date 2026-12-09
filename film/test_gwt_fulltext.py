@@ -944,6 +944,51 @@ class NuevoPersonsTest(unittest.TestCase):
         self.assertEqual([(r[0], r[1]) for r in rows[1:]], [('revisar', 'sin anio: nada que cruzar'),
                                                            ('revisar', 'anio ilegible')])
 
+    def person_full(self, name, years, father='', mother='', parents='', arks='QZZ1-AAA'):
+        return (name, years, father, mother, '1', '', 'Principal', arks, parents)
+
+    def test_a_parent_already_in_the_tree_turns_nuevo_into_revisar(self):
+        code, rows, _ = self.rows([self.person_full('Ana Zorvalo Quirell', '1851', father='Luis Zorvalo')],
+                                  ya('I9', 'Luis Zorvalo', 'Birth', '1820'))
+        self.assertEqual(code, 0)
+        self.assertEqual((rows[1][0], rows[1][1], rows[1][8]),
+                         ('revisar', 'un progenitor ya consta: Luis Zorvalo (I9)', ''),
+                         'the id columns are the person match only, never the parent')
+
+    def test_the_mother_and_the_sexless_parents_also_hint(self):
+        code, rows, _ = self.rows([self.person_full('Ana Zorvalo', '1851', mother='Rosa Quirell Brin')],
+                                  ya('I9', 'Rosa Quirell Brin', 'Death', '1890'))
+        self.assertEqual(rows[1][0], 'revisar')
+        code, rows, _ = self.rows([self.person_full('Ana Zorvalo', '1851', parents='Luis Zorvalo / Rosa Quirell')],
+                                  ya('I9', 'Rosa Quirell', 'Birth', '1825'))
+        self.assertEqual((rows[1][0], rows[1][1]), ('revisar', 'un progenitor ya consta: Rosa Quirell (I9)'))
+
+    def test_a_parent_who_is_not_in_the_tree_keeps_nuevo(self):
+        code, rows, _ = self.rows([self.person_full('Ana Zorvalo', '1851', father='Luis Zorvalo')],
+                                  ya('I1', 'Otro Apellido Distinto', 'Birth', '1820'))
+        self.assertEqual(rows[1][0], 'nuevo')
+
+    def test_a_one_word_parent_never_hints(self):
+        code, rows, _ = self.rows([self.person_full('Ana Zorvalo', '1851', father='Luis')],
+                                  ya('I9', 'Luis', 'Birth', '1820'))
+        self.assertEqual(rows[1][0], 'nuevo')
+
+    def test_ya_consta_and_revisar_verdicts_do_not_change(self):
+        code, rows, _ = self.rows([self.person_full('Ana Zorvalo', '1851', father='Luis Zorvalo')],
+                                  ya('I1', 'Ana Zorvalo', 'Birth', '1851'), ya('I9', 'Luis Zorvalo', 'Birth', '1820'))
+        self.assertEqual((rows[1][0], rows[1][8]), ('ya consta', 'I1'))
+        code, rows, _ = self.rows([self.person_full('Ana Zorvalo', '1851', father='Luis Zorvalo')],
+                                  ya('I1', 'Ana Zorvalo', 'Birth', '1853'), ya('I9', 'Luis Zorvalo', 'Birth', '1820'))
+        self.assertEqual((rows[1][0], rows[1][1]), ('revisar', 'mismo nombre y acto, otro anio'))
+
+    def test_the_parent_match_ignores_case_accents_and_word_order(self):
+        code, rows, _ = self.rows([self.person_full('Ana Zorvalo', '1851', father='Zorvalo LUIS')],
+                                  ya('I9', 'Luis Zorvalo', 'Birth', '1820'))
+        self.assertEqual(rows[1][0], 'revisar')
+        code, rows, _ = self.rows([self.person_full('Ana Zorvalo', '1851', father='Rosa Quir\xe9ll')],
+                                  ya('I9', 'Rosa Quirell', 'Birth', '1825'))
+        self.assertEqual(rows[1][0], 'revisar')
+
     def test_a_person_with_no_name_is_skipped_and_counted(self):
         code, rows, err = self.rows([self.person('', '1851'), self.person('Ana Zorvalo', '1851')])
         self.assertEqual(len(rows), 2)

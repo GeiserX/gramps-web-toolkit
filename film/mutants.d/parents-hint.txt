@@ -1,0 +1,6 @@
+gwt_fulltext.py | if got[0] == 'nuevo': | if False: | a parent already in the tree turns a nuevo into revisar
+gwt_fulltext.py | wants = [w for w in wants if len(w) >= 2] | wants = [w for w in wants if len(w) >= 1] | a one-word parent name never hints
+gwt_fulltext.py | if who and who in wants: | if who: | only a parent that is in ya-constan hints
+gwt_fulltext.py | got = ('revisar', 'un progenitor ya consta: ' + label, None) | got = ('revisar', 'un progenitor ya consta: ' + label, hit) | the parent row ids never fill the person id columns
+gwt_fulltext.py | label = (hit.get('persona') or '').strip() + (' (' + pid + ')' if pid else '') | label = (hit.get('persona') or '').strip() | the reason names the parent and its tree id
+gwt_fulltext.py | names = [row.get('father') or '', row.get('mother') or ''] + (row.get('parents') or '').split(' / ') | names = [row.get('father') or ''] | the mother and the sexless parents hint too

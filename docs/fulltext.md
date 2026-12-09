@@ -114,7 +114,7 @@ gwt-fulltext nuevo --persons runs/<key>.persons.tsv --evento Birth ya-constan.cs
 - A person with no year, or a year that is not four digits, is `revisar` (`sin anio: nada que cruzar`, `anio ilegible`), never `nuevo`: nothing can be said.
 - A person with no name is skipped; the error output counts them.
 - The places are not compared: a person holds the places of every record, so a place cannot contradict the tree here.
-- The `parents` column of the file is not used yet.
+- A parent already in the tree turns a `nuevo` into `revisar`: the `father`, `mother` and `parents` columns are crossed with the names of the ya-constan file, the same words in any order (accents and case aside), and a name shorter than two words never matches. The reason is `un progenitor ya consta: NAME (ID)` with the parent's tree id, and the `ya_persona_id` and `ya_evento_id` columns stay empty: they hold a match of the person, never of a parent. It only ever upgrades `nuevo`: a `ya consta` or another `revisar` stands as it was.
 - A file that does not start with the `name`, `years`, `father` header exits 2. Another argument mix (`--evento` without `--persons`, two files with `--persons`) also exits 2.
 
 ## `gwt-fulltext variants`
