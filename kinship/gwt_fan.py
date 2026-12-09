@@ -35,6 +35,7 @@ GAP = {'dark': '#3a3f4b', 'light': '#d4d7de'}
 THEME = {'dark': {'bg': '#14171f', 'ink': '#f3f4f6', 'soft': '#9ca3af', 'line': '#14171f'},
          'light': {'bg': '#ffffff', 'ink': '#111827', 'soft': '#4b5563', 'line': '#ffffff'}}
 MOBILE_WIDTH, MOBILE_RINGS, MOBILE_FONT, DESKTOP_FONT, PAD = 1080, 6, 24, 9, 20
+OUTER_RING, OUTER_FONT = 9, 5   # past this ring the cells are narrow: a label may be as small as OUTER_FONT px (the SVG zooms)
 ID_RINGS = 3             # the first rings also show the tree id of each person; the outer ones show the name only
 NAMES_FROM = 4           # from this ring on, a person with no events whose descendant on the line was born before 1900 is named
 
@@ -234,8 +235,9 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
         ch = cw
         full = 90.0
     else:
-        cx = cy = outer + PAD
-        cw = ch = 2 * (outer + PAD)
+        margin = max(PAD, outer * 0.02)
+        cx = cy = outer + margin
+        cw = ch = 2 * (outer + margin)
         full = 360.0
     again = repeats(sosa)
     cells = [(n, False) for n in sorted(sosa) if n.bit_length() - 1 <= rings]
@@ -264,7 +266,7 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
         parts, status = cell_info(tree, sosa[n], unlocked(tree, sosa, n, names_from))
         mid, rm = (a0 + a1) / 2, (r0 + r1) / 2
         text = ([sosa[n]] if g <= ID_RINGS and status != 'vivo' else []) + [x for x in parts if x]
-        lines, size = fit(text, rm * math.radians(a1 - a0), ring_w, minfont)
+        lines, size = fit(text, rm * math.radians(a1 - a0), ring_w, OUTER_FONT if g > OUTER_RING else minfont)
         if not lines:
             continue
         x, y = polar(cx, cy, rm, mid)

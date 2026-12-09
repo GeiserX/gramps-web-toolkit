@@ -1,0 +1,5 @@
+gwt_fan.py | OUTER_RING, OUTER_FONT = 9, 5 | OUTER_RING, OUTER_FONT = 9, 9 | rings after the 9th may carry labels as small as 5 px
+gwt_fan.py | OUTER_RING, OUTER_FONT = 9, 5 | OUTER_RING, OUTER_FONT = 12, 5 | the small labels start at ring 10
+gwt_fan.py | margin = max(PAD, outer * 0.02) | margin = PAD | the outer margin grows with the chart
+gwt_fan.py | margin = max(PAD, outer * 0.02) | margin = outer * 0.02 | the margin is at least 20 px
+gwt_fan.py | OUTER_FONT if g > OUTER_RING else minfont | OUTER_FONT if g > 1 else minfont | rings up to the 9th keep the 9 px minimum
