@@ -79,6 +79,12 @@ def is_locality_list(page):
     return any(True for _ in _options(page))
 
 
+def is_search_form(page):
+    """True for the site's search form, parseable or not: it carries the locality <select name="l">. An empty frame
+    or any other page does not, so it stays a block rather than a parser error."""
+    return re.search(r"""<select\b[^>]*\bname\s*=\s*["']?l["'\s>]""", page or '', re.I) is not None
+
+
 def locality_map(page):
     """{province: [(id, label)]} from the search form's locality <select>."""
     out = {}

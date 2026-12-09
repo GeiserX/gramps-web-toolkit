@@ -3,5 +3,7 @@ gwt_read.py |     if a.locality is not None and not a.locality.strip(): |     if
 gwt_genae.py |     if not listed: |     if False: | a form that lists no locality for the province is a changed form (exit 1), never the user's typo (exit 64)
 gwt_genae.py |             prov = a.get('data-provincia') or group_prov |             prov = a.get('data-provincia', '') | data-provincia on an enclosing optgroup applies to its options
 gwt_genae.py |             group_prov = ''   # closing </optgroup> or </select> ends the enclosing province |             pass | closing optgroup resets the enclosing province before trailing options
-gwt_read.py |                                          parse_error=True) |                                          parse_error=False) | an unparseable HTTP 200 locality form is a parser error (exit 1), never a gate hit
-gwt_reader.py |         return 'parse' if parse_error else 'empty' |         return 'empty' | classify_answer returns 'parse' when parse_error=True instead of 'empty'
+gwt_read.py |                                          parse_error=gwt_genae.is_search_form) |                                          parse_error=False) | an unparseable HTTP 200 locality form is a parser error (exit 1), never a gate hit
+gwt_reader.py |         return 'parse' if real else 'empty' |         return 'empty' | classify_answer returns 'parse' when parse_error holds instead of 'empty'
+gwt_read.py |                                          parse_error=gwt_genae.is_search_form) |                                          parse_error=True) | an empty frame on the locality request is a block (gate hit), not a parser error
+gwt_genae.py |     return re.search(r"""<select\b[^>]*\bname\s*=\s*["']?l["'\s>]""", page or '', re.I) is not None |     return True | only a page carrying the locality select is the search form; an empty frame is not

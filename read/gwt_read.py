@@ -397,7 +397,7 @@ def cmd_genae_search(a, R):
         # the form lists the localities and rarely changes: the cache's own age, never --refresh
         _st, _rh, mbody, _cached = R.get(gwt_genae.LOCALITIES_URL, {'accept': gwt_genae.ACCEPT,
                                          'accept-language': gwt_genae.LANGUAGE}, page=gwt_genae.is_locality_list,
-                                         parse_error=True)
+                                         parse_error=gwt_genae.is_search_form)
         try:
             a.locality, label = gwt_genae.resolve_locality(a.locality, a.province,
                                                            gwt_genae.locality_map(mbody.decode('utf-8', 'replace')))

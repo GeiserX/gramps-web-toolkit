@@ -230,8 +230,9 @@ def _drop_beacon(low):
 def classify_answer(status, headers, body, expect=None, page=None, parse_error=False):
     """'ok', 'blocked' (HTTP 403: the site refused the account or the IP), 'wall' (HTTP 429, a rate page or a
     captcha), 'dead' (signed out), 'empty' (an empty frame: no body or a page with no readable answer, read as
-    a block), 'parse' (when `parse_error=True` and a non-empty 2xx HTML page fails `page(html)` without wall or
-    login markers: a parser error, never a gate hit), 'unexpected' (JSON of the wrong shape) or 'http' (any
+    a block), 'parse' (when `parse_error` is true, or a predicate `parse_error(html)` that holds for the page,
+    and a non-empty 2xx HTML page fails `page(html)` without wall or login markers: a parser error, never a gate
+    hit; a predicate keeps any other page, such as an empty frame, a block), 'unexpected' (JSON of the wrong shape) or 'http' (any
     other non-2xx). A JSON reader passes `expect(parsed) -> bool`; a page reader passes `page(html) -> bool`,
     true only when the page carries the record text it asked for, so any other page (an empty frame, an error
     page) is a STOP."""
@@ -256,7 +257,9 @@ def classify_answer(status, headers, body, expect=None, page=None, parse_error=F
             return 'ok'
         if any(m in low for m in LOGIN_MARKERS):
             return 'dead'
-        return 'parse' if parse_error else 'empty'
+        html = data.decode('utf-8', 'replace')
+        real = parse_error(html) if callable(parse_error) else parse_error
+        return 'parse' if real else 'empty'
     if expect is not None and not expect(doc):
         return 'unexpected'
     return 'ok'
@@ -311,7 +314,8 @@ class Reader:
         `on_empty()` is asked about an empty answer before the gate hears it: true (a live source control answered)
         only logs it to the gate (gate.denied: no pause) and raises Unreadable; false or absent keeps the wall.
         `parse_error=True` reports a non-empty 2xx HTML page that fails `page(html)` (without wall or login
-        markers) as a parser error (exit 1, no gate hit, not cached) instead of a block."""
+        markers) as a parser error (exit 1, no gate hit, not cached) instead of a block. A predicate
+        `parse_error(html)` does so only for a page it recognises as the real one; any other page stays a block."""
         state = {}
 
         def gated(method, u, h, data):

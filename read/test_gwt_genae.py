@@ -132,6 +132,15 @@ class Localities(unittest.TestCase):
         self.assertEqual(gwt_genae.locality_map(page), {'mu': [('67', 'Lorca')]})
 
 
+    def test_search_form_is_recognised_parseable_or_not(self):
+        self.assertTrue(gwt_genae.is_search_form(BUSCAR.decode()))
+        self.assertTrue(gwt_genae.is_search_form(UNPARSEABLE_FORM.decode()))
+        self.assertTrue(gwt_genae.is_search_form("<SELECT class='x' name='l'>"))
+        self.assertFalse(gwt_genae.is_search_form(EMPTY_FRAME.decode()))
+        self.assertFalse(gwt_genae.is_search_form(SEARCH_FORM.decode()))
+        self.assertFalse(gwt_genae.is_search_form('<select name="lang">'))
+        self.assertFalse(gwt_genae.is_search_form(''))
+
 class Parse(unittest.TestCase):
     def test_params_use_the_sites_own_names_and_skip_empty_ones(self):
         self.assertEqual(gwt_genae.params('Ana', 'Zorvalo', '', 'mu', '', 1850, 1900),
@@ -256,6 +265,16 @@ class Search(Genae):
         self.assertEqual(code2, 1, text2)
         self.assertEqual(len(net.requests), 2)
         self.assertEqual(gate.hits, [])
+
+    def test_empty_frame_on_the_locality_request_is_still_a_gate_hit(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, EMPTY_FRAME))
+        code, lines, text = self.search(net, gate, ('--locality', 'Lorca'))
+        self.assertEqual(code, 3, text)          # a soft block, never a parser error
+        self.assertNotIn('parser error', text)
+        self.assertEqual(len(gate.hits), 1)
+        self.assertEqual(len(net.requests), 1)   # no search request after it
+        self.assertEqual(self.out_files(), [])
 
     def test_captcha_on_buscar_form_is_still_a_gate_hit(self):
         gate = FakeGate()
