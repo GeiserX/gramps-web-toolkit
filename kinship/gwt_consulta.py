@@ -8,7 +8,9 @@ living people are never described: only "ID (posiblemente vivo)", with no events
 as in gwt-siblings.
 
   gwt-consulta --dump dump.json[.gz] --persona I0001 [--json]
-  gwt-consulta --dump dump.json[.gz] --apellido Garcia
+  gwt-consulta --dump dump.json[.gz] --apellido Garcia [--variantes variantes.json]
+      --variantes reads a JSON object of surname: [spellings] (the gwt-fsindex format) and also lists people
+      who carry any spelling of the surname asked for; the table key ignores case and accents.
   gwt-consulta --dump dump.json[.gz] --pareja I0001 I0002      (the two must share a family in the dump)
   gwt-consulta --dump dump.json[.gz] --ancestro I0001 [--raiz P000001]
       DIRECTO (an ancestor of the root), COLATERAL (shares an ancestor with it), DESCENDIENTE or SIN CONEXION,
@@ -16,7 +18,7 @@ as in gwt-siblings.
 
 Exit 0 when something is found, 1 when nothing matches, 2 on bad input. Standard library only.
 """
-import argparse, sys, unicodedata
+import argparse, json, sys, unicodedata
 from gwt_siblings import Tree, load_dump, year_of
 
 def fold(text):
@@ -196,7 +198,38 @@ class Consulta:
                 out.append((pid, person))
         return out
 
+    def by_surname_variants(self, apellido, variants):
+        spellings = [apellido]
+        for key, listed in variants.items():
+            if fold(key) == fold(apellido):
+                spellings += listed
+        found = {}
+        for spelling in spellings:
+            found.update(self.by_surname(spelling))
+        return sorted(found.items())
+
+def read_variants(path):
+    """The spellings table {surname: [spellings]}, or None after printing why it cannot be used."""
+    try:
+        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        print(f'gwt-consulta: {path}: {exc}', file=sys.stderr)
+        return None
+    if not isinstance(data, dict) or not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in data.values()):
+        print(f'gwt-consulta: {path}: want a JSON object of surname: [spellings]', file=sys.stderr)
+        return None
+    return data
+
 def cmd_consulta(args):
+    variants = None
+    if args.variantes:
+        if not args.apellido:
+            print('gwt-consulta: --variantes solo va con --apellido', file=sys.stderr)
+            return 2
+        variants = read_variants(args.variantes)
+        if variants is None:
+            return 2
     try:
         objs = load_dump(args.dump)
     except (ValueError, OSError) as exc:
@@ -226,7 +259,7 @@ def cmd_consulta(args):
         print(f'{args.ancestro}\t{label}\t{consulta.chain_text(args.ancestro, args.raiz, label, up, down)}')
         return 0
     if args.apellido:
-        rows = consulta.by_surname(args.apellido)
+        rows = consulta.by_surname_variants(args.apellido, variants or {})
         for pid, person in rows:
             birth = '' if tree.living(person) else (tree.birth_year(person) or '')
             print(f'{pid}\t{shown(tree, person)}\t{birth}')
@@ -248,6 +281,7 @@ def main(argv=None):
     ap.add_argument('--dump', required=True)
     ap.add_argument('--persona')
     ap.add_argument('--apellido')
+    ap.add_argument('--variantes', metavar='FILE', help='JSON object of surname: [spellings]; with --apellido, also match those spellings')
     ap.add_argument('--pareja', nargs=2, metavar=('ID1', 'ID2'))
     ap.add_argument('--ancestro', metavar='ID')
     ap.add_argument('--raiz', default='P000001', metavar='ID', help='the person the relation is measured from (default P000001)')

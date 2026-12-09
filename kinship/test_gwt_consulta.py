@@ -92,6 +92,49 @@ class Consulta(unittest.TestCase):
         code, out, _ = run(['--dump', self.path, '--apellido', 'garci'])
         self.assertEqual(code, 1)
         self.assertEqual(out, '')
+    def table(self, data):
+        fd, path = tempfile.mkstemp(suffix='.json')
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+            fh.write(data if isinstance(data, str) else json.dumps(data))
+        self.addCleanup(os.remove, path)
+        return path
+    def test_variants_widen_the_surname(self):
+        path = self.table({'PÉREZ': ['Ruiz']})
+        code, out, err = run(['--dump', self.path, '--apellido', 'perez', '--variantes', path])
+        self.assertEqual(code, 0)
+        self.assertIn('I0002\tMaría Pérez', out)
+        self.assertIn('I0005\tMadre Ruiz', out)
+        self.assertIn('3 personas', err)
+    def test_variants_rows_are_ordered_by_id(self):
+        path = self.table({'Ruiz': ['Perez']})
+        _, out, _ = run(['--dump', self.path, '--apellido', 'ruiz', '--variantes', path])
+        ids = [line.split('\t')[0] for line in out.splitlines()]
+        self.assertEqual(ids, sorted(ids))
+        self.assertGreater(len(ids), 1)
+
+    def test_without_a_table_the_surname_is_exact(self):
+        _, out, err = run(['--dump', self.path, '--apellido', 'perez'])
+        self.assertNotIn('Ruiz', out)
+        self.assertIn('2 personas', err)
+    def test_variants_of_another_surname_do_not_apply(self):
+        path = self.table({'Lopez': ['Ruiz']})
+        _, out, _ = run(['--dump', self.path, '--apellido', 'perez', '--variantes', path])
+        self.assertNotIn('Ruiz', out)
+    def test_variants_keep_living_redacted(self):
+        path = self.table({'Garcia': ['Ruiz']})
+        _, out, _ = run(['--dump', self.path, '--apellido', 'garcia', '--variantes', path])
+        self.assertIn('I0007\t(posiblemente vivo)', out)
+        self.assertNotIn('Joven', out)
+    def test_bad_table_exits_2(self):
+        for data in ('not json', '["Perez"]', '{"Perez": "Ruiz"}', '{"Perez": [1]}', '{"Perez": [null]}'):
+            code, out, _ = run(['--dump', self.path, '--apellido', 'perez', '--variantes', self.table(data)])
+            self.assertEqual((code, out), (2, ''))
+        code, _, _ = run(['--dump', self.path, '--apellido', 'perez', '--variantes', '/nonexistent/v.json'])
+        self.assertEqual(code, 2)
+    def test_variants_need_apellido(self):
+        code, out, err = run(['--dump', self.path, '--persona', 'I0001', '--variantes', self.table({})])
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('--apellido', err)
     def test_surname_none(self):
         code, _, err = run(['--dump', self.path, '--apellido', 'Mengano'])
         self.assertEqual(code, 1)
