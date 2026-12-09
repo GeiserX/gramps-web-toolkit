@@ -26,7 +26,7 @@ On a multi-tree server, the tree comes from the user: the login (`POST /api/toke
 
 Every request carries the User-Agent `gramps-web-toolkit/<version> (gwt-apply; +https://github.com/GeiserX/gramps-web-toolkit)`, so a server admin can tell the toolkit apart in the logs.
 
-Other flags: `--verify` and `--json FILE` ([Prove a list landed](#prove-a-list-landed)), `--log PATH`, `--retries N` (default 5, at least 1), `--retry-wait SECONDS` (default 30), `--snapshot FILE`, `--save-snapshot FILE` and `--since OLD` ([Snapshots](#snapshots)), `--tag NAME` ([Tags](#tags)), `--server-backup` ([A backup stored by the server](#a-backup-stored-by-the-server-server-backup)), `--private-new` ([Private by default](#private-by-default)), `--reloop N` and `--reloop-wait SECONDS` ([Reread a slow readback](#reread-a-slow-readback)), `--until-done` and `--until-done-max N` ([Repeat until nothing is left](#repeat-until-nothing-is-left-until-done)), `--break-lock` (below).
+Other flags: `--verify` and `--json FILE` ([Prove a list landed](#prove-a-list-landed)), `--log PATH`, `--retries N` (default 5, at least 1), `--retry-wait SECONDS` (default 30), `--snapshot FILE`, `--save-snapshot FILE` and `--since OLD` ([Snapshots](#snapshots)), `--tag NAME` ([Tags](#tags)), `--server-backup` ([A backup stored by the server](#a-backup-stored-by-the-server-server-backup)), `--private-new` ([Private by default](#private-by-default)), `--reloop N` and `--reloop-wait SECONDS` ([Reread a slow readback](#reread-a-slow-readback)), `--continue-on-conflict` ([Carry on past a conflict](#carry-on-past-a-conflict-continue-on-conflict)), `--until-done` and `--until-done-max N` ([Repeat until nothing is left](#repeat-until-nothing-is-left-until-done)), `--break-lock` (below).
 
 Every run gets a run id, `<date>-<time>-<6 hex>`. The first line of output names it and the log, before the login, so a run whose login fails still says which run it was. The log path carries `(created once logged in)`: the file appears only after the login. See [The log](#the-log).
 
@@ -315,6 +315,11 @@ Objects the list itself creates (`key:<key>`) are narrated with the name of the 
 ## Reread a slow readback
 
 Some servers answer a read a moment before the write shows. With `--apply --reloop N`, an op that stopped with `readback differs` is read again, at most N times, `--reloop-wait` seconds apart (default 2). The rereads use the verify comparison and never send a write, so nothing is put twice. An op that reads as landed becomes done. An op that still differs after N reads becomes a conflict. Each read is logged as a `reloop` event with the key, the attempt, the state and a short diff. The run ends with a `VERIFY: k of N op(s) in the tree` line. `--reloop` without `--apply` is refused. Use it with a single writer only.
+
+## Carry on past a conflict (`--continue-on-conflict`)
+
+By default the first conflict or error ends the run: every later op is "not run". A list of independent ops loses its good tail that way, for example when one `link_child` writes but its readback differs. With `--apply --continue-on-conflict`, the run goes on. Only the ops that name a failed op by `key:` (in any field, at any depth) are held back; they are reported as `error` with `not run: needs key:NAME, which did not land`. A held-back op counts as failed for the ops that name it, so the chain is held back to its end. Every other op is applied as usual. The batch still ends with the conflict, so the exit code and the `VERIFY` line tell the truth about what is missing. Run the same list again later: what landed reads as `skip`. `--continue-on-conflict` without `--apply`, or together with `--until-done`, is refused. Use it with a single writer only.
+
 
 ## Progress while it runs
 

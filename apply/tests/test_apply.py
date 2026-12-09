@@ -5248,3 +5248,48 @@ def test_a_closed_stderr_never_stops_a_run_that_is_writing(fake, scan, tmp_path,
     assert main([str(changes), "--apply"]) == 0
     assert f"{len(ops)} done" in capsys.readouterr().out
     assert fake.store["people"][stable_handle("p-john")]["primary_name"]["first_name"] == "John"
+
+
+def _conflict_list():
+    return [
+        {"op": "add_person", "key": "p-ok", "ruling": R, "first_name": "Rosa", "surname": "Example", "gender": "F"},
+        {"op": "add_family", "key": "f-bad", "ruling": R, "mother": "I9999", "children": []},
+        {"op": "add_citation", "key": "c-needs-bad", "ruling": R, "source": "S0001", "page": "folio 1", "confidence": 3,
+         "attach": [{"family": "key:f-bad"}]},
+        {"op": "add_note", "key": "n-needs-held", "ruling": R, "type": "Research", "text": "On the held citation.",
+         "attach": [{"citation": "key:c-needs-bad"}]},
+        {"op": "add_note", "key": "n-free", "ruling": R, "type": "Research", "text": "On Rosa.",
+         "attach": [{"person": "key:p-ok"}]},
+    ]
+
+
+def test_without_the_flag_the_first_conflict_still_ends_the_run(fake, tmp_path, env, capsys):
+    changes = tmp_path / "changes.jsonl"
+    changes.write_text("\n".join(json.dumps(op) for op in _conflict_list()))
+    main([str(changes), "--apply"])
+    cap = capsys.readouterr()
+    out = cap.out + cap.err
+    assert "[conflict] f-bad" in out and "3 not run" in out and "n-free" not in out
+
+
+def test_continue_on_conflict_holds_back_only_the_ops_that_name_a_failed_key(fake, tmp_path, env, capsys):
+    changes = tmp_path / "changes.jsonl"
+    changes.write_text("\n".join(json.dumps(op) for op in _conflict_list()))
+    main([str(changes), "--apply", "--continue-on-conflict"])
+    out = capsys.readouterr().out
+    assert "[conflict] f-bad" in out
+    assert "[error] c-needs-bad" in out and "not run: needs key:f-bad, which did not land" in out
+    assert "[error] n-needs-held" in out and "not run: needs key:c-needs-bad, which did not land" in out, \
+        "a held-back op is a failed op for the ops that name it"
+    assert "[done] n-free" in out and "[done] p-ok" in out
+    assert "not run" in out and " 0 not run" not in out
+    assert len(fake.store["notes"]) == 1, "only the independent note was written"
+
+
+def test_continue_on_conflict_needs_apply_and_does_not_mix_with_until_done(tmp_path, env, capsys):
+    changes = tmp_path / "changes.jsonl"
+    changes.write_text("\n".join(json.dumps(op) for op in _conflict_list()))
+    for flags in (["--continue-on-conflict"], ["--apply", "--continue-on-conflict", "--until-done"]):
+        with pytest.raises(SystemExit) as exc:
+            main([str(changes)] + flags)
+        assert exc.value.code == 2

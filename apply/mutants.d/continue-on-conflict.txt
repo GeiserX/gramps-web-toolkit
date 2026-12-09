@@ -1,0 +1,12 @@
+gwt_apply/ops.py | if self.continue_on_conflict: | if False: | with the flag a conflict or error does not end the run
+gwt_apply/ops.py | needs = _failed_needs(op, self._failed) if self.continue_on_conflict else None | needs = None | an op that names a failed key is held back, not run
+gwt_apply/ops.py | self._failed.add(held_back.key) | pass | a held-back op counts as failed for the ops that name it
+gwt_apply/ops.py | self._failed.add(op["key"]) | pass | a failed op is remembered so the ops that name it are held back
+gwt_apply/ops.py | return next((k for k in _key_refs(op) if k in failed), None) | return next((k for k in _key_refs(op) if k not in failed), None) | only a failed key holds an op back
+gwt_apply/ops.py | return [value[4:]] if value.startswith("key:") else [] | return [] | a key: reference is found
+gwt_apply/ops.py | return [k for v in value.values() for k in _key_refs(v)] | return [] | key: references are found inside an op's nested fields
+gwt_apply/ops.py | return [k for v in value for k in _key_refs(v)] | return [] | key: references are found inside an op's lists
+gwt_apply/ops.py | op["ruling"], "error", | op["ruling"], "skip", | a held-back op is reported as an error, never as a skip (the tree does not have it)
+gwt_apply/cli.py | if args.continue_on_conflict and not args.apply: | if False and not args.apply: | a dry run refuses --continue-on-conflict
+gwt_apply/cli.py | if args.continue_on_conflict and args.until_done: | if False and args.until_done: | --until-done resumes from a confirmed prefix, which a run with holes breaks
+gwt_apply/cli.py | applier.continue_on_conflict = args.continue_on_conflict | applier.continue_on_conflict = False | the flag reaches the applier

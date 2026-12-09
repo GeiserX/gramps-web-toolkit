@@ -359,6 +359,9 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
                     help="with --apply: an op that failed only on \"readback differs\" is read again up to N times "
                          "(never written again), then the whole list is verified; ends with one VERIFY line")
     ap.add_argument("--reloop-wait", type=float, default=2.0, help="seconds between the reads of --reloop")
+    ap.add_argument("--continue-on-conflict", action="store_true",
+                    help="with --apply: a conflict or an error no longer ends the run; only the ops that name a failed "
+                         "op by key: are held back (reported as errors, not run), every other op goes on")
     ap.add_argument("--server-backup", action="store_true",
                     help="with --apply: ask the server to store a backup of the tree before the first write, and write "
                     "nothing if it refuses (never restores one)")
@@ -388,6 +391,10 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         ap.error("--verify is a dry run: no --apply or --save-snapshot")
     if args.reloop and not args.apply:
         ap.error("--reloop goes with --apply: it reads again what an apply could not confirm")
+    if args.continue_on_conflict and not args.apply:
+        ap.error("--continue-on-conflict goes with --apply: a dry run already plans every op")
+    if args.continue_on_conflict and args.until_done:
+        ap.error("--continue-on-conflict and --until-done do not mix: a pass resumes from a confirmed prefix")
     if args.until_done and not args.apply:
         ap.error("--until-done goes with --apply: a dry run writes nothing, so the one pass is already done")
     if args.until_done and args.snapshot:
@@ -702,6 +709,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
             applier = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
                               verify=args.verify, private_new=args.private_new, landed=landed, keymap=keymap)
             applier.progress = _progress
+            applier.continue_on_conflict = args.continue_on_conflict
             results = applier.run(ops, resume=resume)
             if args.reloop:
                 in_tree = _reloop(args, client, ops, results, lock, landed, verify=not args.until_done)

@@ -790,6 +790,22 @@ class Result:
 
 
 
+def _key_refs(value) -> list[str]:
+    """Every "key:NAME" an op's fields name, at any depth: the keys of the ops it needs."""
+    if isinstance(value, str):
+        return [value[4:]] if value.startswith("key:") else []
+    if isinstance(value, dict):
+        return [k for v in value.values() for k in _key_refs(v)]
+    if isinstance(value, list):
+        return [k for v in value for k in _key_refs(v)]
+    return []
+
+
+def _failed_needs(op: dict, failed: set[str]) -> str | None:
+    """The first failed op's key that `op` names by "key:", or None when it needs none of them."""
+    return next((k for k in _key_refs(op) if k in failed), None)
+
+
 def _joined(*parts: str) -> str:
     """Name parts joined with one space, leaving out the empty ones."""
     return " ".join(x for x in parts if x)
@@ -824,6 +840,10 @@ class Applier:
         self.c = client
         # progress(done_count, total, result, held): called after every op that was read, so a long run shows where it is
         self.progress = progress
+        # --continue-on-conflict: a conflict or error no longer ends the run; only the ops that name a failed op by
+        # "key:" are held back, the rest go on (set by the caller, like progress)
+        self.continue_on_conflict = False
+        self._failed: set[str] = set()
         # op keys an earlier --apply of this same list logged as done: a removal of theirs that finds nothing has landed
         self.landed = landed
         self.verify = verify  # a Gramps ID that was merged away resolves to its winner through the merge note
@@ -1168,6 +1188,16 @@ class Applier:
                 results.append(Result(op["key"], op["op"], op["ruling"], "skip",
                                       ["not read again: an earlier pass confirmed it"], resumed=True))
                 continue
+            needs = _failed_needs(op, self._failed) if self.continue_on_conflict else None
+            if needs:
+                held_back = Result(op["key"], op["op"], op["ruling"], "error",
+                                   [f"not run: needs key:{needs}, which did not land"])
+                results.append(held_back)
+                self._failed.add(held_back.key)
+                if self.progress:
+                    self.progress(index + 1, len(ops), held_back, False)
+                self.c.log(event="op", status=held_back.status, actions=held_back.actions)
+                continue
             res = Result(op["key"], op["op"], op["ruling"])
             self._op_tags = list(dict.fromkeys(t for t in [self.run_tag, *_tag_names(op.get("tag"))] if t))
             self.c.context = {"key": op["key"], "op": op["op"], "ruling": op["ruling"]}
@@ -1233,6 +1263,9 @@ class Applier:
                 continue
             self.c.log(event="op", status=res.status, actions=res.actions)
             if res.status in ("conflict", "error"):
+                if self.continue_on_conflict:
+                    self._failed.add(op["key"])
+                    continue
                 break
 
     # -- held association writes ------------------------------------------

@@ -1,0 +1,1 @@
+gwt-apply: nueva opcion `--continue-on-conflict`. Con `--apply`, un conflicto o un error ya no corta toda la lista: solo se retienen las operaciones que nombran por `key:` a una que fallo (y, en cadena, a las que dependen de estas); el resto se aplica. La tanda termina igualmente con el conflicto a la vista.
