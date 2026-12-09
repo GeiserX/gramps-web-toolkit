@@ -36,3 +36,15 @@ gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, pid, 'propio', name, via, k
 gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, other, source, name, via, known)) | out.append(row_dict(pid, gen, other, 'propio', name, via, known)) | the marriage of a relative keeps the relation
 gwt_lugar_fuentes.py | if ref.get('ref') in seen_events: | if False: | a marriage shared with the spouse is read once
 gwt_lugar_fuentes.py | [" + OPENING + r"]?(" + NAME + ")" | (" + NAME + ")" | an opening quotation mark before the place is read but not kept
+gwt_lugar_fuentes.py | if has_place: | if not has_place: | a person with a birth place gives no source text
+gwt_lugar_fuentes.py | for fh in list(person.get('family_list', [])): | for fh in []: | the families give the marriage texts
+gwt_lugar_fuentes.py | wanted = kind in MARRIAGES if marriage else kind in BIRTHS | wanted = True | only the birth events of the person and the marriage events of the families set the kind
+gwt_lugar_fuentes.py | if row_via == via and name in written_places(text, known): | if row_via == via: | the kind is read from a text that writes the place
+gwt_lugar_fuentes.py | if row_via == via and name in written_places(text, known): | if name in written_places(text, known): | the kind is read from a text of the same via
+gwt_lugar_fuentes.py | 'boda' if marriage else phrase_kind(text, name) | phrase_kind(text, name) | a marriage source says boda
+gwt_lugar_fuentes.py | if match.group(1).strip() == name: | if match.group(1).strip(): | the kind comes from the phrase of this place
+gwt_lugar_fuentes.py | if verb.startswith('bautizad'): | if False: | a bautizado phrase says bautizado
+gwt_lugar_fuentes.py | if verb.startswith('vecin'): | if False: | a vecino phrase says vecino
+gwt_lugar_fuentes.py | return 'natural' | return 'vecino' | a natural, nacido or oriundo phrase says natural
+gwt_lugar_fuentes.py | return 'mencion' | return 'natural' | a place named without a birth phrase is a mencion
+gwt_lugar_fuentes.py | natural(?:es)? | naturales | a natural phrase says natural, also after another verb

@@ -10,7 +10,7 @@ gwt-lugar-fuentes --dump dump.json.gz [--root P000001] [--max-gen 30] [--json]
 
 ## What it prints
 
-A TSV with the header `person gen pariente relacion lugar via conocido indicio`:
+A TSV with the header `person gen pariente relacion lugar via conocido indicio tipo_frase`:
 
 | column | meaning |
 |---|---|
@@ -22,8 +22,9 @@ A TSV with the header `person gen pariente relacion lugar via conocido indicio`:
 | via | `cita` (the page of a citation) or `nota` (a note) |
 | conocido | `si` when the tree already has a place with that name, `no` when it must be created |
 | indicio | always `indicio` |
+| tipo_frase | how the place is written: `natural` (natural de, nacido en, oriundo de), `bautizado`, `vecino`, `mencion` (a known place named without a birth phrase) or `boda` (from a marriage text: where the couple lived, not where anyone was born) |
 
-A place is read from the text in two ways: the words after "natural de", "nacido en", "bautizado en", "vecino de" or "oriundo de", and any place the tree already holds that the text names as a whole word. Both are patterns, not a reading: the same place may be a residence, not a birthplace. An opening or closing quotation mark before or after the place is read but not kept, and text after a comma inside the place is not read. A person must read the source before loading anything.
+A place is read from the text in two ways: the words after "natural de", "nacido en", "bautizado en", "vecino de" or "oriundo de", and any place the tree already holds that the text names as a whole word. Both are patterns, not a reading: the same place may be a residence, not a birthplace. An opening or closing quotation mark before or after the place is read but not kept, and text after a comma inside the place is not read. A person must read the source before loading anything. The `tipo_frase` column helps pick the book: a `boda` row points to where the couple lived, a `natural` or `bautizado` row to a birth book.
 
 The marriage events of the families of those relatives, and of the ancestor himself, are read the same way: the citation of the wedding of a child often writes the place.
 

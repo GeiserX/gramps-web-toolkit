@@ -69,10 +69,10 @@ class Fuentes(unittest.TestCase):
     def test_the_places_written_in_the_sources_of_the_relatives(self):
         code, rows = self.rows()
         self.assertEqual(code, 0)
-        self.assertEqual(rows, [['I10', '1', 'I12', 'hermano', 'Zorvel', 'cita', 'no', 'indicio'],
-                                ['I10', '1', 'I13', 'hermano', 'Villa de Quarvan', 'nota', 'no', 'indicio'],
-                                ['I10', '1', 'I14', 'hermano', 'Delmor', 'nota', 'si', 'indicio'],
-                                ['I10', '1', 'I18', 'conyuge', 'Brenta', 'cita', 'no', 'indicio']])
+        self.assertEqual(rows, [['I10', '1', 'I12', 'hermano', 'Zorvel', 'cita', 'no', 'indicio', 'natural'],
+                                ['I10', '1', 'I13', 'hermano', 'Villa de Quarvan', 'nota', 'no', 'indicio', 'natural'],
+                                ['I10', '1', 'I14', 'hermano', 'Delmor', 'nota', 'si', 'indicio', 'mencion'],
+                                ['I10', '1', 'I18', 'conyuge', 'Brenta', 'cita', 'no', 'indicio', 'bautizado']])
 
     def test_a_relative_with_a_place_already_is_not_listed(self):
         self.assertNotIn('I15', [r[2] for r in self.rows()[1]])
@@ -95,7 +95,7 @@ class Fuentes(unittest.TestCase):
 
     def test_header_and_stderr_count(self):
         _, out, err = self.cli()
-        self.assertEqual(out.splitlines()[0], 'person\tgen\tpariente\trelacion\tlugar\tvia\tconocido\tindicio')
+        self.assertEqual(out.splitlines()[0], 'person\tgen\tpariente\trelacion\tlugar\tvia\tconocido\tindicio\ttipo_frase')
         self.assertIn('1 ancestor(s)', err)
 
     def test_json_marks_every_row_indicio(self):
@@ -103,6 +103,7 @@ class Fuentes(unittest.TestCase):
         doc = json.loads(out)
         self.assertTrue(doc['indicio'] and all(r['indicio'] for r in doc['rows']))
         self.assertEqual(len(doc['rows']), 4)
+        self.assertTrue(all(r['tipo_frase'] for r in doc['rows']))
 
     def test_max_gen_and_root_and_exit_codes(self):
         self.assertEqual(self.cli('--max-gen', '0')[0], 2)
@@ -118,7 +119,7 @@ class Fuentes(unittest.TestCase):
                     e['citation_list'] = ['c10']
         self.edit(f)
         rows = self.rows()[1]
-        self.assertEqual(rows[0], ['I10', '1', 'I10', 'propio', 'Zorvel', 'cita', 'no', 'indicio'])
+        self.assertEqual(rows[0], ['I10', '1', 'I10', 'propio', 'Zorvel', 'cita', 'no', 'indicio', 'natural'])
         self.assertEqual(len(rows), 5)
 
     def test_a_propio_row_with_a_known_place_says_si(self):
@@ -128,7 +129,7 @@ class Fuentes(unittest.TestCase):
                 if e['handle'] == 'bI10':
                     e['note_list'] = ['n10']
         self.edit(f)
-        self.assertEqual(self.rows()[1][0], ['I10', '1', 'I10', 'propio', 'Delmor', 'nota', 'si', 'indicio'])
+        self.assertEqual(self.rows()[1][0], ['I10', '1', 'I10', 'propio', 'Delmor', 'nota', 'si', 'indicio', 'natural'])
 
     def test_a_propio_row_never_comes_from_an_ancestor_with_a_place(self):
         def f(o):
@@ -150,13 +151,13 @@ class Fuentes(unittest.TestCase):
         def f(o):
             self.marriage(o, 'I19', 'c19b', 'casamiento: natural de Harlo, feligres')
         self.edit(f)
-        self.assertIn(['I10', '1', 'I19', 'hijo', 'Harlo', 'cita', 'no', 'indicio'], self.rows()[1])
+        self.assertIn(['I10', '1', 'I19', 'hijo', 'Harlo', 'cita', 'no', 'indicio', 'boda'], self.rows()[1])
 
     def test_the_own_marriage_of_the_ancestor_is_a_propio_hint(self):
         def f(o):
             self.marriage(o, 'I10', 'c10m', 'velaciones: natural de Zorvel')
         self.edit(f)
-        self.assertIn(['I10', '1', 'I10', 'propio', 'Zorvel', 'cita', 'no', 'indicio'], self.rows()[1])
+        self.assertIn(['I10', '1', 'I10', 'propio', 'Zorvel', 'cita', 'no', 'indicio', 'boda'], self.rows()[1])
 
     def test_a_marriage_of_a_relative_with_a_place_gives_no_row(self):
         def f(o):
@@ -183,7 +184,60 @@ class Fuentes(unittest.TestCase):
                     fam_['event_ref_list'] = [{'ref': 'm10s'}]
         self.edit(f)
         rows = [r for r in self.rows()[1] if r[4] == 'Zorvel' and r[2] in ('I10', 'I18')]
-        self.assertEqual(rows, [['I10', '1', 'I10', 'propio', 'Zorvel', 'cita', 'no', 'indicio']])
+        self.assertEqual(rows, [['I10', '1', 'I10', 'propio', 'Zorvel', 'cita', 'no', 'indicio', 'boda']])
+
+    def test_the_kind_of_each_birth_phrase(self):
+        self.assertEqual(F.phrase_kind('natural de Zorvel', 'Zorvel'), 'natural')
+        self.assertEqual(F.phrase_kind('nacido en Zorvel', 'Zorvel'), 'natural')
+        self.assertEqual(F.phrase_kind('oriundo de Zorvel', 'Zorvel'), 'natural')
+        self.assertEqual(F.phrase_kind('bautizado en Zorvel', 'Zorvel'), 'bautizado')
+        self.assertEqual(F.phrase_kind('vecino de Zorvel', 'Zorvel'), 'vecino')
+        self.assertEqual(F.phrase_kind('consta Zorvel en el margen', 'Zorvel'), 'mencion')
+        self.assertEqual(F.phrase_kind('vecino de Delmor, natural de Zorvel', 'Zorvel'), 'natural')
+        self.assertEqual(F.phrase_kind('naturales de Zorvel', 'Zorvel'), 'natural')
+
+    def test_the_kind_of_two_phrases_in_one_text(self):
+        self.assertEqual(F.phrase_kind('natural de Zorvel y bautizado en Brenta', 'Brenta'), 'bautizado')
+
+    def test_a_vecino_phrase_says_vecino(self):
+        def f(o):
+            for n in o['notes']:
+                if n['handle'] == 'n13':
+                    n['text'] = {'string': 'vecino de Quarvan'}
+        self.edit(f)
+        self.assertIn(['I10', '1', 'I13', 'hermano', 'Quarvan', 'nota', 'no', 'indicio', 'vecino'], self.rows()[1])
+
+    def test_the_kind_comes_from_a_text_of_the_same_via(self):
+        def f(o):
+            o['notes'].append({'handle': 'n12', 'text': {'string': 'vecino de Zorvel'}})
+            for e in o['events']:
+                if e['handle'] == 'bI12':
+                    e['note_list'] = ['n12']
+        self.edit(f)
+        rows = [r for r in self.rows()[1] if r[4] == 'Zorvel']
+        self.assertEqual(rows, [['I10', '1', 'I12', 'hermano', 'Zorvel', 'cita', 'no', 'indicio', 'natural'],
+                                ['I10', '1', 'I12', 'hermano', 'Zorvel', 'nota', 'no', 'indicio', 'vecino']])
+
+    def test_the_kind_is_read_from_a_text_that_writes_the_place(self):
+        def f(o):
+            o['citations'].append({'handle': 'c12x', 'page': 'folio 7, sin lugar'})
+            for e in o['events']:
+                if e['handle'] == 'bI12':
+                    e['citation_list'] = ['c12x', 'c12']
+        self.edit(f)
+        rows = [r for r in self.rows()[1] if r[4] == 'Zorvel']
+        self.assertEqual(rows, [['I10', '1', 'I12', 'hermano', 'Zorvel', 'cita', 'no', 'indicio', 'natural']])
+
+    def test_an_event_that_is_not_a_birth_does_not_set_the_kind(self):
+        def f(o):
+            o['citations'].append({'handle': 'c12d', 'page': 'vecino de Zorvel'})
+            for e in o['events']:
+                if e['handle'] == 'dI12':
+                    e['citation_list'] = ['c12d']
+            self.by_id(o, 'I12')['event_ref_list'] = [{'ref': 'dI12'}, {'ref': 'bI12'}]
+        self.edit(f)
+        rows = [r for r in self.rows()[1] if r[4] == 'Zorvel']
+        self.assertEqual(rows, [['I10', '1', 'I12', 'hermano', 'Zorvel', 'cita', 'no', 'indicio', 'natural']])
 
     def edit(self, fn):
         data = dump()

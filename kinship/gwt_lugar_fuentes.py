@@ -11,10 +11,12 @@ are skipped, as a subject and as a relative.
 
   gwt-lugar-fuentes --dump dump.json[.gz] [--root P000001] [--max-gen 30] [--json]
 
-TSV `person gen pariente relacion lugar via conocido indicio`: `person` is the ancestor, `pariente` the relative whose
-birth event carries the text, `relacion` propio, hijo, conyuge or hermano, `via` cita or nota, `conocido` si when the tree
-already has a place with that name. Every row is an indicio: the text is read by a pattern, a person must check the
-source before loading the place. Exit 0 when a row is printed, 1 when none, 2 on bad input."""
+TSV `person gen pariente relacion lugar via conocido indicio tipo_frase`: `person` is the ancestor, `pariente` the
+relative whose birth event carries the text, `relacion` propio, hijo, conyuge or hermano, `via` cita or nota, `conocido`
+si when the tree already has a place with that name. `tipo_frase` says how the place is written: natural (natural de,
+nacido en, oriundo de), bautizado, vecino, mencion (a known place named without a birth phrase) or boda (the text of a
+marriage: where the couple lived, not where anyone was born). Every row is an indicio: the text is read by a pattern, a
+person must check the source before loading the place. Exit 0 when a row is printed, 1 when none, 2 on bad input."""
 import argparse, json, re, sys
 from gwt_siblings import Tree, direct_ancestors, fold, load_dump
 from gwt_lugar import BIRTHS, birth_place, place_name, relatives
@@ -121,6 +123,70 @@ def known_mark(name, known):
     return 'si' if fold(name) in {fold(k) for k in known} else 'no'
 
 
+VERBS = re.compile(r"(bautizad[oa]|vecin[oa]|natural(?:es)?|nacid[oa]|oriund[oa])")
+
+
+def phrase_kind(text, name):
+    """natural, bautizado, vecino or mencion: the birth phrase that writes the place, when there is one."""
+    for match in WRITTEN.finditer(text):
+        if match.group(1).strip() == name:
+            head = text[:match.start(1)]
+            verbs = VERBS.findall(head)
+            verb = verbs[-1] if verbs else ''
+            if verb.startswith('bautizad'):
+                return 'bautizado'
+            if verb.startswith('vecin'):
+                return 'vecino'
+            return 'natural'
+    return 'mencion'
+
+
+def source_texts(tree, tables, pid):
+    """[(text, via, marriage)] of the birth and marriage sources of a person with no birth place."""
+    places, known, citations, notes = tables
+    person = tree.people[pid]
+    has_place = birth_place(tree, places, person)
+    if has_place:
+        return []
+    out = []
+    refs = [(r, False) for r in person.get('event_ref_list', [])]
+    for fh in list(person.get('family_list', [])):
+        family = tree.families.get(fh)
+        refs += [(r, True) for r in (family or {}).get('event_ref_list', [])]
+    for ref, marriage in refs:
+        event = tree.events.get(ref.get('ref'))
+        if event is None:
+            continue
+        kind = str(event.get('type'))
+        wanted = kind in MARRIAGES if marriage else kind in BIRTHS
+        if wanted:
+            out += [(text, via, marriage) for via, text in event_texts(event, citations, notes)]
+    return out
+
+
+def kind_of(tables, texts, name, via):
+    """The tipo_frase of one row: boda from a marriage source, else the birth phrase, else mencion. A place written
+    in a birth source and in a marriage source alike is read from the birth source, the stronger hint."""
+    known = tables[1]
+    kinds = []
+    for text, row_via, marriage in texts:
+        if row_via == via and name in written_places(text, known):
+            kinds.append('boda' if marriage else phrase_kind(text, name))
+    return kinds[0] if kinds else 'mencion'
+
+
+def with_kinds(tree, tables, rows):
+    """The rows with their tipo_frase: the text that wrote each place says how it was written."""
+    cache = {}
+    out = []
+    for row in rows:
+        other = row['pariente']
+        if other not in cache:
+            cache[other] = source_texts(tree, tables, other)
+        out.append(dict(row, tipo_frase=kind_of(tables, cache[other], row['lugar'], row['via'])))
+    return out
+
+
 def rows_for(tree, tables, root, max_gen):
     places, known = tables[0], tables[1]
     out = []
@@ -144,7 +210,7 @@ def rows_for(tree, tables, root, max_gen):
                                 conocido='si' if fold(name) in {fold(k) for k in known} else 'no'))
             for name, via in marriage_rows(tree, tables, pid, other, marriages_seen):
                 out.append(row_dict(pid, gen, other, source, name, via, known))
-    return out
+    return with_kinds(tree, tables, out)
 
 
 def main(argv=None):
@@ -168,9 +234,9 @@ def main(argv=None):
     if args.json:
         print(json.dumps(dict(indicio=True, rows=[dict(r, indicio=True) for r in rows]), indent=1))
     else:
-        print('person\tgen\tpariente\trelacion\tlugar\tvia\tconocido\tindicio')
+        print('person\tgen\tpariente\trelacion\tlugar\tvia\tconocido\tindicio\ttipo_frase')
         for r in rows:
-            print(f"{r['person']}\t{r['gen']}\t{r['pariente']}\t{r['relacion']}\t{r['lugar']}\t{r['via']}\t{r['conocido']}\tindicio")
+            print(f"{r['person']}\t{r['gen']}\t{r['pariente']}\t{r['relacion']}\t{r['lugar']}\t{r['via']}\t{r['conocido']}\tindicio\t{r['tipo_frase']}")
         print(f'# {len({r["person"] for r in rows})} ancestor(s) with a place written in a relative\'s sources', file=sys.stderr)
     return 0 if rows else 1
 

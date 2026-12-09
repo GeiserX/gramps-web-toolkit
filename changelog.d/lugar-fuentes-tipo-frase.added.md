@@ -1,0 +1,1 @@
+`gwt-lugar-fuentes`: nueva columna `tipo_frase` que dice como esta escrito el lugar: `natural`, `bautizado`, `vecino`, `mencion` o `boda`. La boda da pista de donde vivia la pareja, no de donde nacio, y la distincion ayuda a elegir el libro donde buscar.
