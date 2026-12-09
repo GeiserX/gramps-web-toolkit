@@ -1,0 +1,1 @@
+gwt-graves parse: una pagina sin numero de memorial o de tumba ya no pasa en silencio. La fila se conserva con `ref` vacio, el error estandar nombra el fichero y la linea final cuenta las filas sin ref.

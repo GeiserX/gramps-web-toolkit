@@ -19,7 +19,7 @@ gwt-graves export tumbas.csv --evento Death > candidatos.csv
 
 A date is an ISO day (`1851-01-18`) when the stone gives day, month and year, else the four-digit year, else empty. Month names parse in English and Spanish (`18 Jan 1815`, `18 ene 1815`). A note such as `(aged 53)` is dropped. A day that is not real (`31 Feb 1815`) keeps only the year. The table columns are `nombre, nac, def, cementerio, lugar, fuente, ref`.
 
-A page of neither site, and a page with no name, are skipped and counted on the error output. When not one page parses, the command exits 2 and prints nothing.
+A page with no memorial or grave number (no canonical address to read it from) is kept, but its `ref` is empty, so the row cannot be traced back to its page: the error output names the file and the closing line counts them (`3 graves, 1 without a ref`). Save such a page again with its address before relying on the row. A page of neither site, and a page with no name, are skipped and counted on the error output. When not one page parses, the command exits 2 and prints nothing.
 
 ## `cemetery`: coverage per cemetery
 

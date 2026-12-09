@@ -116,6 +116,22 @@ class ParseTest(GravesTest):
         self.assertEqual(len(self.rows(out)), 2)
         self.assertIn('1 skipped', err)
 
+    def test_a_page_with_no_ref_is_kept_warned_and_counted(self):
+        bare = FG_PAGE.replace('<link rel="canonical" href="https://www.findagrave.com/memorial/445566/ana-zorvalo">',
+                               '<meta name="generator" content="findagrave.com">')
+        code, out, err = run('parse', self.page('r.html', bare), self.page('a.html', FG_SPARSE))
+        self.assertEqual(code, 0)
+        rows = self.rows(out)
+        self.assertEqual([r[6] for r in rows[1:]], ['', '778899'], 'the row is kept with an empty ref')
+        self.assertIn('r.html: no memorial or grave number on the page', err)
+        self.assertNotIn('a.html: no memorial', err)
+        self.assertIn('2 graves, 1 without a ref', err)
+
+    def test_pages_that_all_have_a_ref_say_nothing_about_refs(self):
+        code, out, err = run('parse', self.page('a.html', FG_PAGE), self.page('c.html', BG_PAGE))
+        self.assertEqual(code, 0)
+        self.assertNotIn('ref', err)
+
     def test_nothing_parsed_exits_2(self):
         code, out, err = run('parse', self.page('x.html', OTHER_PAGE))
         self.assertEqual((code, out), (2, ''))

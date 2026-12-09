@@ -1,0 +1,3 @@
+gwt_graves.py | if not row['ref']:  # kept, but it has no way back to its page | if False:  # kept, but it has no way back to its page | a page with no ref is warned about
+gwt_graves.py | no_ref += 1 | no_ref += 0 | a page with no ref is counted
+gwt_graves.py | str(no_ref) + ' without a ref' if no_ref else '' | str(no_ref) + ' without a ref' if False else '' | the count of rows without a ref is in the summary

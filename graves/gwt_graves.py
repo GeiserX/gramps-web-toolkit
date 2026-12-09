@@ -155,7 +155,7 @@ def parse_page(text, path):
 
 
 def cmd_parse(args):
-    parsed, skipped = [], 0
+    parsed, skipped, no_ref = [], 0, 0
     for path in args.pages:
         with open(path, encoding='utf-8', errors='replace') as fh:  # skipcq: PTC-W6004
             text = fh.read()
@@ -169,6 +169,10 @@ def cmd_parse(args):
             print('gwt-graves: ' + path + ': no name on the page; skipped', file=sys.stderr)
             skipped += 1
             continue
+        if not row['ref']:  # kept, but it has no way back to its page
+            print('gwt-graves: ' + path + ': no memorial or grave number on the page; the row is kept with an empty ref',
+                  file=sys.stderr)
+            no_ref += 1
         parsed.append(row)
     if not parsed:
         raise ValueError('no graves parsed from ' + str(len(args.pages)) + ' page(s)')
@@ -176,8 +180,8 @@ def cmd_parse(args):
     writer.writerow(GRAVES_COLUMNS)
     for row in parsed:
         writer.writerow(tuple(row[c] for c in GRAVES_COLUMNS))
-    print('gwt-graves: ' + str(len(parsed)) + ' graves' + (', ' + str(skipped) + ' skipped' if skipped else ''),
-          file=sys.stderr)
+    print('gwt-graves: ' + str(len(parsed)) + ' graves' + (', ' + str(skipped) + ' skipped' if skipped else '')
+          + (', ' + str(no_ref) + ' without a ref' if no_ref else ''), file=sys.stderr)
     return 0
 
 
