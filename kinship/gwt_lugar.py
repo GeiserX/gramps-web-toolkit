@@ -41,7 +41,7 @@ def relatives(tree, pid):
     for family in tree.spouse_families(person):
         for key in ('father_handle', 'mother_handle'):
             other = tree.by_handle.get(family.get(key) or '')
-            if other:
+            if other and other != pid:
                 out.append(('conyuge', other))
         out += [('hijo', tree.by_handle[c['ref']]) for c in family.get('child_ref_list', []) if c.get('ref') in tree.by_handle]
     return out

@@ -1,0 +1,1 @@
+gwt-lugar ya no cuenta al propio ascendiente como su conyuge: antes su propio lugar contaba como apoyo de si mismo y algunos ascendientes salian solo por eso. Los recuentos de apoyos bajan en esos casos.

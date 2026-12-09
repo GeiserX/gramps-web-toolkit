@@ -167,6 +167,10 @@ class Lugar(unittest.TestCase):
         self.assertNotIn('I20', [r[0] for r in rows])
         self.assertIn('I21', [r[0] for r in rows])
 
+    def test_the_ancestor_is_never_his_own_spouse(self):
+        self.assertEqual(L.relatives(L.Tree(dump()['objects']), 'I10').count(('conyuge', 'I10')), 0)
+        self.assertIn(('conyuge', 'I15'), L.relatives(L.Tree(dump()['objects']), 'I10'))
+
     def test_a_possibly_living_ancestor_is_not_listed_even_with_support(self):
         _, rows = self.rows('--max-gen', '1')
         self.assertNotIn('P000001', [r[0] for r in rows])

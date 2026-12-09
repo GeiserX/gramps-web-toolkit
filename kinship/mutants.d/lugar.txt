@@ -22,3 +22,4 @@ gwt_lugar.py | if args.root not in tree.people: | if False: | an unknown root is
 gwt_lugar.py | dict(indicio=True, rows=rows) | dict(indicio=False, rows=rows) | the JSON says the rows are an indicio
 gwt_lugar.py | {row['fuentes']}\tindicio") | {row['fuentes']}") | every printed row is marked indicio
 gwt_lugar.py | return 0 if rows else 1 | return 0 | exit 1 when nothing is printed
+gwt_lugar.py | if other and other != pid: | if other: | an ancestor is not his own spouse, so his own place is not support for himself
