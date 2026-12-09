@@ -20,8 +20,9 @@ from gwt_siblings import Tree, direct_ancestors, fold, load_dump
 from gwt_lugar import BIRTHS, birth_place, place_name, relatives
 
 STOP = r"\s,;.()\u00bb\u00ab\"'"   # the end of a place: a space, punctuation, a bracket or a closing quotation mark
+OPENING = r"\u00ab\"'"   # an opening quotation mark before the place: it is read but never kept
 NAME = r"[A-Z][^" + STOP + r"]*(?:\s+(?:(?:de|del|la|las|los|el)\s+)*[A-Z][^" + STOP + r"]*)*"
-WRITTEN = re.compile(r"(?:natural|naturales|nacid[oa]|bautizad[oa]|vecin[oa]|oriund[oa])\s+(?:de|en)\s+(?:(?:la|el|los|las)\s+)?(" + NAME + ")")
+WRITTEN = re.compile(r"(?:natural|naturales|nacid[oa]|bautizad[oa]|vecin[oa]|oriund[oa])\s+(?:de|en)\s+(?:(?:la|el|los|las)\s+)?[" + OPENING + r"]?(" + NAME + ")")
 
 
 def text_of(obj):

@@ -1,0 +1,1 @@
+`gwt-lugar-fuentes`: una comilla de apertura delante del lugar ya se lee y la marca no se conserva; el texto tras una coma dentro del lugar sigue sin leerse. Antes la fila se descartaba y se perdia la pista del lugar.

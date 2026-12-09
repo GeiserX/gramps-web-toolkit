@@ -35,3 +35,4 @@ gwt_lugar_fuentes.py | if event and str(event.get('type')) in MARRIAGES: | if ev
 gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, pid, 'propio', name, via, known)) | out.append(row_dict(pid, gen, pid, 'hijo', name, via, known)) | the own marriage of the ancestor is propio
 gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, other, source, name, via, known)) | out.append(row_dict(pid, gen, other, 'propio', name, via, known)) | the marriage of a relative keeps the relation
 gwt_lugar_fuentes.py | if ref.get('ref') in seen_events: | if False: | a marriage shared with the spouse is read once
+gwt_lugar_fuentes.py | [" + OPENING + r"]?(" + NAME + ")" | (" + NAME + ")" | an opening quotation mark before the place is read but not kept

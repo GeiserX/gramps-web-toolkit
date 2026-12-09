@@ -251,12 +251,16 @@ class Fuentes(unittest.TestCase):
 
     def test_a_closing_quotation_mark_is_not_part_of_the_place(self):
         self.assertEqual(F.written_places('natural de Zorvel\u00bb. Pagina 12', []), ['Zorvel'])
-        self.assertEqual(F.written_places('nacido en \u00abZorvel', []), [])
         self.assertEqual(F.written_places('natural de Zorvel" y de Delmor', []), ['Zorvel'])
         self.assertEqual(F.written_places("natural de Zorvel' fin", []), ['Zorvel'])
         self.assertEqual(F.written_places('natural de Zorvel (Delmor)', []), ['Zorvel'])
         self.assertEqual(F.written_places('natural de Zorvel(Delmor)', []), ['Zorvel'])
         self.assertEqual(F.written_places('natural de Zorvel\u00abDelmor', []), ['Zorvel'])
+
+    def test_an_opening_quotation_mark_before_the_place_is_read_but_not_kept(self):
+        self.assertEqual(F.written_places('natural de \u00abZorvel, vecino', []), ['Zorvel'])
+        self.assertEqual(F.written_places('natural de \u00abZorvel\u00bb', []), ['Zorvel'])
+        self.assertEqual(F.written_places('natural de "Delmor"', ['Delmor']), ['Delmor'])
 
     def test_a_place_with_a_known_name_before_a_quotation_mark_is_known(self):
         self.assertEqual(F.written_places('natural de Zorvel\u00bb', ['Zorvel']), ['Zorvel'])
