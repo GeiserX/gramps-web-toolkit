@@ -75,6 +75,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-doubts](doubts.md): one reading sheet per image with only its doubtful words, so a review opens each image once and checks only what is marked.
 - [gwt-clues](clues.md): a running register of clues about a person or couple across books, with an alert at a threshold.
 - [gwt-sosa](sosa.md): checks the Sosa numbers of a tree against the rule (father 2n, mother 2n+1, even men, odd women) and against numbers assigned elsewhere.
+- [gwt-fan](fan.md): a fan chart (SVG) of the direct ancestors of a person: one colour per grandparent line, new ancestors in amber, gaps in grey, its own legend and counts, and a version for a phone.
 - [gwt-warn](warn.md): incoherences of a tree: cycles, a child born before a parent, parents too young or too old, a death before the birth, a birth after a parent died, probable duplicates.
 - [gwt-ad37](ad37.md): the addresses and double-page crop boxes for the public viewer of the Indre-et-Loire archives, with its method and limits.
 - [Tours, Sainte-Croix 1701-1782](tours-sainte-croix.md): how to find a person in that parish through its alphabetical table, step by step, and how to reach the act.

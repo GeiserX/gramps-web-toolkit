@@ -118,6 +118,7 @@ nav = [
       { "Book sheet: Santomera baptisms 1835-1844" = "book-santomera-bautismos-1835-1844.md" },
       { "Archive requests" = "archive-requests.md" },
       { "gwt-sosa" = "sosa.md" },
+      { "gwt-fan" = "fan.md" },
       { "gwt-warn" = "warn.md" },
       { "gwt-couple" = "couple.md" },
       { "gwt-collapse" = "collapse.md" },

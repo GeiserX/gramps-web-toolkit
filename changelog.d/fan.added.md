@@ -1,0 +1,1 @@
+`gwt-fan`: abanico de ascendientes directos de una persona en SVG, desde un volcado, sin red. Un color por linea de abuelo, los nuevos en ambar, los huecos en gris, leyenda y recuento en la propia imagen y version `--mobile` legible en el telefono. No nombra a los posiblemente vivos.

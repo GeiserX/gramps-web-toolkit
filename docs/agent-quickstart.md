@@ -41,6 +41,7 @@ Run it from the checkout as `python3 acts/gwt_who.py --dump ...` if the command 
 | How two people, or the spouses of each family, are related | `gwt-couple couple D A B` or `gwt-couple couples D` | [couple](couple.md) |
 | Which ancestors appear more than once | `gwt-collapse ancestors D ROOT` | [collapse](collapse.md) |
 | Whether the Sosa numbers make sense | `gwt-sosa check D ROOT` | [sosa](sosa.md) |
+| A fan chart of the direct ancestors | `gwt-fan --dump D --root I1 --out fan.svg` | [fan](fan.md) |
 | How many independent acts stand behind a hypothesis | `gwt-independent --clues FILE` | [independent](independent.md) |
 | A running register of clues, summed over every book | `gwt-clues add --file F ...` and `gwt-clues tally --file F` | [clues](clues.md) |
 | How firm a "found nothing" is | `gwt-negative --negatives FILE` | [negative](negative.md) |

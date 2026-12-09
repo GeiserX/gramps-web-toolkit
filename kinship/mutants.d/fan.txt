@@ -1,0 +1,49 @@
+gwt_fan.py | if n.bit_length() > generations: | if n.bit_length() >= generations: | the last ring is still drawn
+gwt_fan.py | if f or m: | if True: | a family with no parent is skipped
+gwt_fan.py | elif w in ids: | elif True: | a word that is neither a number nor an id is ignored
+gwt_fan.py | return out & set(sosa) | return out | a number outside the chart is not counted as new
+gwt_fan.py | if person is None or tree.living(person): | if person is None: | a possibly living person is only an id
+gwt_fan.py | if gap: | if False: | a gap is grey
+gwt_fan.py | if new: | if False: | a new ancestor is amber
+gwt_fan.py | if branch is None: | if False: | the centre has its own colour
+gwt_fan.py | return '#111827' if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else '#ffffff' | return '#111827' if (0.299 * r + 0.587 * g + 0.114 * b) > 15 else '#ffffff' | dark type on light cells, white on dark
+gwt_fan.py | if g == 0: | if g == 1: | the root has no line
+gwt_fan.py | if g == 1: | if g == 2: | a parent is its own line
+gwt_fan.py | return g >= h and (n >> (g - h)) == root_n | return (n >> (g - h)) == root_n | a number above the branch is not on it
+gwt_fan.py | if size >= minfont: | if True: | a label that does not fit is dropped
+gwt_fan.py | return lines, min(size, 34) | return lines, size | the type of a big cell is capped
+gwt_fan.py | w = (MOBILE_WIDTH - 2 * PAD) / (count + 0.5) if mobile else 118.0 | w = 118.0 | a phone quarter fills its width
+gwt_fan.py | w = (MOBILE_WIDTH / 2.0 - PAD) / (rings + 0.9) if mobile else 118.0 | w = 118.0 | a phone fan fills its width
+gwt_fan.py | first = 2 if quarter else 1 | first = 1 | a quarter starts at the grandparents
+gwt_fan.py | if g < first or (quarter and not on_branch(n, branch)): | if g < first: | a quarter holds only its own line
+gwt_fan.py | if len(body) >= MAX_DRAWN: | if False: | the number of cells is capped
+gwt_fan.py | if is_gap: | if False: | a gap has no label
+gwt_fan.py | if not lines: | if False: | a label that does not fit is not written
+gwt_fan.py | rot = mid + 180 if 90 < (mid % 360) < 270 else mid | rot = mid | labels on the left side are turned to read upright
+gwt_fan.py | if not quarter: | if True: | a quarter has no centre disc
+gwt_fan.py | if mobile: | if False: | the phone legend is shorter
+gwt_fan.py | if x + w > width and x > fs: | if False: | the legend wraps at the canvas width
+gwt_fan.py | if not mobile: | if True: | the per-ring row is only for the large chart
+gwt_fan.py | 'nuevo' if n in new else | status if n in new else | the table marks new ancestors
+gwt_fan.py | if not 1 <= args.generations <= MAX_GEN: | if not 1 <= args.generations: | more than 20 rings is refused
+gwt_fan.py | if not 1 <= args.generations <= MAX_GEN: | if not 0 <= args.generations <= MAX_GEN: | zero rings is refused
+gwt_fan.py | if args.root not in tree.people: | if False: | an unknown root is refused
+gwt_fan.py | if args.mobile and rings > MOBILE_RINGS: | if args.mobile: | up to six rings stay one image
+gwt_fan.py | if args.mobile and rings > MOBILE_RINGS: | if args.mobile and rings >= MOBILE_RINGS: | exactly six rings stay one image
+gwt_fan.py | if b not in sosa: | if False: | a missing grandparent line writes no image
+gwt_fan.py | if parent and not on_own_line(found, n, parent): | if parent: | a person who would be their own ancestor is skipped
+gwt_fan.py | if found[n] == pid: | if False: | the loop check sees the person at the place itself
+gwt_fan.py | if found[n] == pid: | if found[n] != pid: | the loop check compares the same person
+gwt_fan.py | n >>= 1 | n >>= 2 | the loop check looks at every place above
+gwt_fan.py | if sosa[n] in first: | if False: | a person met again is a repeat
+gwt_fan.py | if n in again else f'stroke="{pal["line"]}" | if False else f'stroke="{pal["line"]}" | a repeat has a dashed border
+gwt_fan.py | if n in again else str(n) | if False else str(n) | a repeat label names the first place
+gwt_fan.py | if again: | if False: | the legend names the repeats
+gwt_fan.py | if again else '' | if True else '' | the summary counts repeats only when there are some
+gwt_fan.py | if cut: | if True: | a whole chart has no cut notice
+gwt_fan.py | cut += 1 | cut += 0 | cut cells are counted
+gwt_fan.py | if stats['cut']: | if True: | a whole chart has no stderr warning
+gwt_fan.py | return ' '.join(str(text).split()) | return str(text) | tabs and line breaks become spaces
+gwt_fan.py | if args.table and os.path.realpath(args.table) == os.path.realpath(args.out): | if False: | the table is not the image
+gwt_fan.py | if any(os.path.realpath(o) == os.path.realpath(args.dump) for o in outs): | if False: | an output is never the dump
+gwt_fan.py | f'repetido={again[n]}' if n in again else status | status | the table marks a repeat
