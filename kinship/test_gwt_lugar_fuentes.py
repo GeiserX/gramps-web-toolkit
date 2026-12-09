@@ -1,0 +1,183 @@
+"""gwt-lugar-fuentes on an invented tree.
+P000001 <- I10 (father, no place) and I11 (mother, has a place). I10's siblings: I12 (citation: natural de Zorvel),
+I13 (note: nacido en la Villa de Quarvan), I14 (note naming the known place Delmor without a birth phrase),
+I15 (has a place already, with a note), I16 (a note with no place), I17 (living, with a note). I10's wife I18 has a
+christening with a citation 'bautizada en Brenta'. A child I19 has an empty text."""
+import contextlib, io, json, os, tempfile, unittest
+import gwt_lugar_fuentes as F
+
+
+def person(n, born, kind='Birth', place=None, cite=(), note=(), death=True, parents=(), families=()):
+    refs = [{'ref': f'b{n}'}] + ([{'ref': f'd{n}'}] if death else [])
+    birth = {'handle': f'b{n}', 'type': kind, 'date': {'year': born, 'dateval': [1, 1, born, False]}, 'citation_list': list(cite), 'note_list': list(note)}
+    if place:
+        birth['place'] = place
+    events = [birth] + ([{'handle': f'd{n}', 'type': 'Death', 'date': {'year': born + 60, 'dateval': [1, 1, born + 60, False]}}] if death else [])
+    return {'gramps_id': n, 'handle': f'h{n}', 'event_ref_list': refs, 'parent_family_list': list(parents),
+            'family_list': list(families)}, events
+
+
+def fam(handle, father, mother, kids):
+    return {'handle': handle, 'father_handle': f'h{father}' if father else None, 'mother_handle': f'h{mother}' if mother else None,
+            'child_ref_list': [{'ref': f'h{k}'} for k in kids], 'event_ref_list': []}
+
+
+def dump():
+    specs = [
+        dict(n='P000001', born=1990, death=False, parents=['fr']),
+        dict(n='I10', born=1760, parents=['f10'], families=['fr', 'fm']), dict(n='I11', born=1762, place='pl-v', families=['fr']),
+        dict(n='I12', born=1758, parents=['f10'], cite=['c12']), dict(n='I13', born=1764, parents=['f10'], note=['n13']),
+        dict(n='I14', born=1766, parents=['f10'], note=['n14']), dict(n='I15', born=1768, place='pl-d', parents=['f10'], note=['n15']),
+        dict(n='I16', born=1770, parents=['f10'], note=['n16']), dict(n='I17', born=1990, death=False, parents=['f10'], note=['n17']),
+        dict(n='I18', born=1765, kind='Christening', cite=['c18'], families=['fm']),
+        dict(n='I19', born=1795, parents=['fm'], cite=['c19']),
+    ]
+    people, events = [], []
+    for s in specs:
+        p, e = person(**s)
+        people.append(p)
+        events += e
+    families = [fam('fr', 'I10', 'I11', ['P000001']), fam('f10', None, None, ['I10', 'I12', 'I13', 'I14', 'I15', 'I16', 'I17']),
+                fam('fm', 'I10', 'I18', ['I19'])]
+    citations = [{'handle': 'c12', 'page': 'Bautismo, natural de Zorvel, folio 3'},
+                 {'handle': 'c18', 'page': 'Partida: bautizada en Brenta, libro 2'}, {'handle': 'c19', 'page': ''}]
+    notes = [{'handle': 'n13', 'text': {'string': 'nacido en la Villa de Quarvan'}},
+             {'handle': 'n14', 'text': {'string': 'vecino del pueblo; consta Delmor en el margen'}},
+             {'handle': 'n15', 'text': {'string': 'natural de Zorvel'}}, {'handle': 'n16', 'text': {'string': 'sin datos'}},
+             {'handle': 'n17', 'text': {'string': 'natural de Zorvel'}}]
+    places = [{'handle': 'pl-d', 'name': {'value': 'Delmor'}}, {'handle': 'pl-v', 'name': {'value': 'Vexa'}}]
+    return {'objects': {'people': people, 'families': families, 'events': events, 'citations': citations, 'notes': notes,
+                        'places': places}}
+
+
+class Fuentes(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, 'd.json')
+        json.dump(dump(), open(self.path, 'w'))
+
+    def cli(self, *extra):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = F.main(['--dump', self.path, *extra])
+        return code, out.getvalue(), err.getvalue()
+
+    def rows(self, *extra):
+        code, out, _ = self.cli(*extra)
+        return code, [l.split('\t') for l in out.splitlines()[1:]]
+
+    def test_the_places_written_in_the_sources_of_the_relatives(self):
+        code, rows = self.rows()
+        self.assertEqual(code, 0)
+        self.assertEqual(rows, [['I10', '1', 'I12', 'hermano', 'Zorvel', 'cita', 'no', 'indicio'],
+                                ['I10', '1', 'I13', 'hermano', 'Villa de Quarvan', 'nota', 'no', 'indicio'],
+                                ['I10', '1', 'I14', 'hermano', 'Delmor', 'nota', 'si', 'indicio'],
+                                ['I10', '1', 'I18', 'conyuge', 'Brenta', 'cita', 'no', 'indicio']])
+
+    def test_a_relative_with_a_place_already_is_not_listed(self):
+        self.assertNotIn('I15', [r[2] for r in self.rows()[1]])
+
+    def test_a_text_with_no_place_and_an_empty_citation_give_no_row(self):
+        got = [r[2] for r in self.rows()[1]]
+        self.assertNotIn('I16', got)
+        self.assertNotIn('I19', got)
+
+    def test_a_possibly_living_relative_is_not_listed(self):
+        self.assertNotIn('I17', [r[2] for r in self.rows()[1]])
+
+    def test_an_ancestor_with_a_place_or_the_root_is_not_a_subject(self):
+        got = [r[0] for r in self.rows()[1]]
+        self.assertNotIn('I11', got)
+        self.assertNotIn('P000001', got)
+
+    def test_a_christening_counts_like_a_birth(self):
+        self.assertIn('I18', [r[2] for r in self.rows()[1]])
+
+    def test_header_and_stderr_count(self):
+        _, out, err = self.cli()
+        self.assertEqual(out.splitlines()[0], 'person\tgen\tpariente\trelacion\tlugar\tvia\tconocido\tindicio')
+        self.assertIn('1 ancestor(s)', err)
+
+    def test_json_marks_every_row_indicio(self):
+        _, out, _ = self.cli('--json')
+        doc = json.loads(out)
+        self.assertTrue(doc['indicio'] and all(r['indicio'] for r in doc['rows']))
+        self.assertEqual(len(doc['rows']), 4)
+
+    def test_max_gen_and_root_and_exit_codes(self):
+        self.assertEqual(self.cli('--max-gen', '0')[0], 2)
+        self.assertEqual(self.cli('--root', 'Z9')[0], 2)
+        self.assertEqual(F.main(['--dump', os.path.join(self.dir, 'none.json')]), 2)
+        self.assertEqual(self.cli('--root', 'I11')[0], 1)
+
+    def edit(self, fn):
+        data = dump()
+        fn(data['objects'])
+        json.dump(data, open(self.path, 'w'))
+
+    def by_id(self, objs, pid):
+        return [p for p in objs['people'] if p['gramps_id'] == pid][0]
+
+    def test_only_birth_baptism_and_christening_events_are_read(self):
+        def f(o):
+            for e in o['events']:
+                if e['handle'] == 'dI16':
+                    e['citation_list'] = ['c12']
+        self.edit(f)
+        self.assertNotIn('I16', [r[2] for r in self.rows()[1]])
+
+    def test_a_possibly_living_ancestor_is_not_a_subject(self):
+        def f(o):
+            for e in o['events']:
+                if e['handle'] == 'bI10':
+                    e['date'] = {'year': 1920, 'dateval': [1, 1, 1920, False]}
+            self.by_id(o, 'I10')['event_ref_list'] = [{'ref': 'bI10'}]
+        self.edit(f)
+        self.assertEqual(self.cli()[0], 1)
+
+    def test_an_ancestor_with_a_birth_place_is_not_a_subject(self):
+        def f(o):
+            for e in o['events']:
+                if e['handle'] == 'bI10':
+                    e['place'] = 'pl-v'
+        self.edit(f)
+        self.assertEqual(self.cli()[0], 1)
+
+    def test_a_spouse_met_in_two_families_is_read_once(self):
+        def f(o):
+            o['families'].append(fam('fm2', 'I10', 'I18', []))
+            self.by_id(o, 'I10')['family_list'].append('fm2')
+        self.edit(f)
+        self.assertEqual([r[2] for r in self.rows()[1]].count('I18'), 1)
+
+    def test_max_gen_limits_the_generations_walked(self):
+        def f(o):
+            p, e = person('I20', 1730, families=['f20'])
+            o['people'].append(p)
+            o['events'] += e
+            o['families'].append(fam('f20', 'I20', None, ['I10']))
+            self.by_id(o, 'I10')['parent_family_list'] = ['f20', 'f10']
+            for e in o['events']:
+                if e['handle'] == 'bI10':
+                    e['citation_list'] = ['c12']
+        self.edit(f)
+        self.assertIn('2', [r[1] for r in self.rows()[1]])
+        self.assertEqual({r[1] for r in self.rows('--max-gen', '1')[1]}, {'1'})
+
+    def test_a_place_found_by_a_phrase_and_as_a_known_name_is_one_place(self):
+        self.assertEqual(F.written_places('natural de Delmor', ['Delmor']), ['Delmor'])
+
+    def test_a_citation_text_may_be_a_dict(self):
+        self.assertEqual(F.text_of({'text': {'string': 'abc'}}), 'abc')
+        self.assertEqual(F.text_of({'page': ' '}), '')
+
+    def test_the_same_place_written_twice_in_one_text_is_one_row(self):
+        self.assertEqual(F.written_places('natural de Zorvel y bautizado en Zorvel', []), ['Zorvel'])
+
+    def test_a_known_place_is_found_as_a_whole_word_only(self):
+        self.assertEqual(F.written_places('el Delmorado', ['Delmor']), [])
+        self.assertEqual(F.written_places('el delmor', ['Delmor']), ['Delmor'])
+
+
+if __name__ == '__main__':
+    unittest.main()

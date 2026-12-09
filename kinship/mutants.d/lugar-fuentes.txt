@@ -1,0 +1,22 @@
+gwt_lugar_fuentes.py | for key in ('text', 'page', 'string'): | for key in ('text', 'string'): | a citation writes its text in the page
+gwt_lugar_fuentes.py | for key in ('text', 'page', 'string'): | for key in ('page', 'string'): | a note writes its text in the text field
+gwt_lugar_fuentes.py | value = value.get('string') | value = None | a styled text keeps its words in string
+gwt_lugar_fuentes.py | if isinstance(value, str) and value.strip(): | if isinstance(value, str): | a blank text is no text
+gwt_lugar_fuentes.py | if name and fold(name) not in [fold(f) for f in found]: | if name: | a place written twice is one place
+gwt_lugar_fuentes.py | if f' {fold(name)} ' in folded and fold(name) not in [fold(f) for f in found]: | if f' {fold(name)} ' in folded: | a known place already found by a phrase is not repeated
+gwt_lugar_fuentes.py | if f' {fold(name)} ' in folded and fold(name) not in [fold(f) for f in found]: | if fold(name) in folded and fold(name) not in [fold(f) for f in found]: | a known place counts only as a whole word
+gwt_lugar_fuentes.py | folded = ' ' + fold(re.sub(r'[^\w\s]', ' ', text)) + ' ' | folded = fold(text) | punctuation does not hide a known place
+gwt_lugar_fuentes.py | out = [('cita', text_of(citations.get(h))) for h in event.get('citation_list', [])] | out = [] | the citations of the event are read
+gwt_lugar_fuentes.py | out += [('nota', text_of(notes.get(h))) for h in event.get('note_list', [])] | out += [] | the notes of the event are read
+gwt_lugar_fuentes.py | if birth_place(tree, places, person): | if False: | a relative who already has a place is not listed
+gwt_lugar_fuentes.py | if event and str(event.get('type')) in BIRTHS: | if event: | only birth, baptism and christening events are read
+gwt_lugar_fuentes.py | if tree.living(person) or birth_place(tree, places, person): | if birth_place(tree, places, person): | a possibly living ancestor is not a subject
+gwt_lugar_fuentes.py | if tree.living(person) or birth_place(tree, places, person): | if tree.living(person): | an ancestor with a place is not a subject
+gwt_lugar_fuentes.py | if tree.living(tree.people[other]) or other in seen: | if other in seen: | a possibly living relative is skipped
+gwt_lugar_fuentes.py | if tree.living(tree.people[other]) or other in seen: | if tree.living(tree.people[other]): | a relative reached twice is read once
+gwt_lugar_fuentes.py | conocido='si' if fold(name) in {fold(k) for k in known} else 'no')) | conocido='si')) | conocido says whether the tree has the place
+gwt_lugar_fuentes.py | direct_ancestors(tree, root, max_gen) | direct_ancestors(tree, root, 30) | --max-gen limits the walk
+gwt_lugar_fuentes.py | if args.max_gen < 1: | if args.max_gen < 0: | --max-gen 0 is refused
+gwt_lugar_fuentes.py | if args.root not in tree.people: | if False: | an unknown root is refused
+gwt_lugar_fuentes.py | rows=[dict(r, indicio=True) for r in rows]) | rows=rows) | every JSON row says indicio
+gwt_lugar_fuentes.py | return 0 if rows else 1 | return 0 | exit 1 when nothing is printed

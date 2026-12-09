@@ -1,0 +1,1 @@
+gwt-lugar-fuentes: para cada ascendiente directo sin lugar, lista los lugares que ya constan por escrito en las citas o notas del nacimiento de sus hijos, conyuges y hermanos (sin lugar cargado), para cargarlos primero y dar apoyo a gwt-lugar. Sin red, solo lectura, sin personas posiblemente vivas.
