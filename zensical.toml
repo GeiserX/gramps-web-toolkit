@@ -127,6 +127,7 @@ nav = [
       { "gwt-independent" = "independent.md" },
       { "gwt-negative" = "negative.md" },
       { "gwt-consulta" = "consulta.md" },
+      { "gwt-dupes" = "dupes.md" },
       { "gwt-cross" = "cross.md" },
       { "gwt-access" = "access.md" },
       { "Parish/year coverage" = "access-coverage.md" },

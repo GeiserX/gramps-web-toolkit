@@ -86,6 +86,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-siblings](siblings.md): when an ancestor's baptism is in a restricted book, the weddings, deaths and children's baptisms of the siblings to look for, in open books. Offline, ids only.
 - [Spelling variants](variantes.md): two helpers in `cross/variantes.py`: tell the same name, a spelling variant and a new name apart, and keep a per-shelfmark cache of readings. A hint only, never merges people. Not yet wired into `gwt-fulltext nuevo`.
 - [gwt-consulta](consulta.md): ask a dump whether a person, a couple or a surname is already in the tree, with the acts cited, before searching anywhere. Offline, read-only, possibly living people reduced to their id.
+- [gwt-dupes](dupes.md): list pairs of people in a dump that may be the same person entered twice (same name, births within 3 years, one link). Ids only, no living people, merges nothing.
 - [gwt-fulltext](fulltext.md): the FamilySearch full-text search by film and phrase, with spelling variants, and a check of a saved image transcript that lists doubtful readings.
 - [gwt-collapse](collapse.md): ancestors who appear more than once in a person's ancestry, with their Sosa numbers and generations.
 - [gwt-sponsors](sponsors.md): repeated godparent pairs and sibling groups, with the year gaps, across the acts of a book.
