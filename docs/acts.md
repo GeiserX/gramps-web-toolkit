@@ -60,7 +60,7 @@ reports conflicts; it does not authenticate a document or apply a correction.
 
 ## One question to the tree: gwt-who
 
-`gwt-acts who --dump DUMP --given "Isabel" --surname Zamora --year 1850 [--place P] [--father "Hugo Zamora"] [--mother "Ines Pardo"] [--grandparents "Mateo Zamora; Clara Nieto"] [--json]` (also installed as `gwt-who`) asks the question a search agent has after reading an act: is this person already in the tree, is it a namesake, and do the parents and grandparents fit? It reads a `gwt-check dump` file (JSON, gzipped or not), writes nothing and never uses the network.
+`gwt-acts who --dump DUMP --given "Isabel" --surname Zamora --year 1850 [--place P] [--father "Hugo Zamora"] [--mother "Ines Gadro"] [--grandparents "Mateo Zamora; Clara Nieto"] [--json]` (also installed as `gwt-who`) asks the question a search agent has after reading an act: is this person already in the tree, is it a namesake, and do the parents and grandparents fit? It reads a `gwt-check dump` file (JSON, gzipped or not), writes nothing and never uses the network.
 
 The first lines give the date of the dump and the verdict of the best-scored candidate. When another candidate is `YA CONSTA`, the header says so (`HOMONIMO (hay otro candidato YA CONSTA: I16)`), so a reader of the header alone never concludes that the person is new. In `--json` the `verdict` field stays one clean word and `also_ya_consta` lists those IDs. A declared parent matches when the first word of the name is any of the given names in the tree (Maria or Jose left out, or in another order) and a surname agrees. If the dump is more than 24 hours old it warns you to ask for a new one, because people added since do not appear.
 

@@ -16,13 +16,13 @@ Output (tab separated): `score`, Gramps ID, what agreed, the index reference, th
 | `--limit N` | print the best N |
 | `--format json` | the same rows as JSON |
 | `--compare` | for a row that fits one person, say what it adds field by field (see below) |
-| `--common N` | a surname borne by N people of the tree or more is common (Torres, Vargas): a row whose only agreement is names, with no place and no year, is marked as a probable namesake (see below). Default 0: off |
+| `--common N` | a surname borne by N people of the tree or more is common (Dorgas, Vargas): a row whose only agreement is names, with no place and no year, is marked as a probable namesake (see below). Default 0: off |
 | `--no-death` | only people with no death event in the tree: who in the index is their death? |
 | `--encoding E` | force the encoding; by default UTF-8 (with or without BOM), UTF-16 or Windows-1252, whichever decodes |
 
 The index needs a header. Column names are matched in Spanish, French and English: surname (`apellido`, `nom`), given (`nombre`, `prenom`), year (`ano`, `annee`, a full date is fine), place (`lugar`, `lieu`, `commune`), reference (`ref`, `cote`, `url`). The delimiter (tab, semicolon, comma or bar) is detected.
 
-Scoring: surname equal +4 (particles such as "de la" or a double surname +3, same sound after a rough key, so Vidal and Bidal or Gil and Jil, +3, close spelling +2, and the same stem with another vowel ending or `ie` for `e`, so Sierpe, Serpe and Serpa agree, +2); the first given name equal +3 (another shared name +1) and the full given name equal +1 more; same place +2; year equal to a birth, baptism or death +3, within 5 +2, within 15 +1. A row with no surname agreement is dropped. A row that fits several people equally lists all their IDs, comma separated: a common name or a duplicate in the tree, never a pick. Rows are only compared with people sharing a surname sound letter, so 20,000 rows against thousands of people take a second or two.
+Scoring: surname equal +4 (particles such as "de la" or a double surname +3, same sound after a rough key, so Vinol and Binol or Gero and Jero, +3, close spelling +2, and the same stem with another vowel ending or `ie` for `e`, so Siefre, Sefre and Sefra agree, +2); the first given name equal +3 (another shared name +1) and the full given name equal +1 more; same place +2; year equal to a birth, baptism or death +3, within 5 +2, within 15 +1. A row with no surname agreement is dropped. A row that fits several people equally lists all their IDs, comma separated: a common name or a duplicate in the tree, never a pick. Rows are only compared with people sharing a surname sound letter, so 20,000 rows against thousands of people take a second or two.
 
 Exit 0 when a row reached the score, 1 when none did, 2 when the index or the dump cannot be read.
 
@@ -41,7 +41,7 @@ Example: `birth=near place=agree`. A field the row does not have is left out. A 
 
 ## Common surnames: `--common`
 
-In a tree with many Torres or Vargas, a row that agrees only on surname and given name fits any of them. With `--common 5`, a lead whose person bears a surname that five people or more of the tree bear, and whose row agreed on neither place nor year, gets `+homonimo?` at the end of `why` (and `"homonym": true` in JSON). The score does not change and the row is not dropped: it is a lead to check against a place or a year before anyone believes it. A row that agrees on a place or a year is never marked. A person with several surnames counts by the most common one. Without the flag nothing is marked.
+In a tree with many Dorgas or Vargas, a row that agrees only on surname and given name fits any of them. With `--common 5`, a lead whose person bears a surname that five people or more of the tree bear, and whose row agreed on neither place nor year, gets `+homonimo?` at the end of `why` (and `"homonym": true` in JSON). The score does not change and the row is not dropped: it is a lead to check against a place or a year before anyone believes it. A row that agrees on a place or a year is never marked. A person with several surnames counts by the most common one. Without the flag nothing is marked.
 
 ## The INSEE file of deceased people
 

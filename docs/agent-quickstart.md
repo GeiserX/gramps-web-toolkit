@@ -21,7 +21,7 @@ Every question below reads a `gwt-check dump` file (JSON, gzipped or not). Ask f
 
 ```bash
 gwt-acts who --dump tree.json.gz --given "Isabel" --surname Zamora --year 1850 \
-    --father "Hugo Zamora" --mother "Ines Pardo" --grandparents "Mateo Zamora; Clara Nieto"
+    --father "Hugo Zamora" --mother "Ines Gadro" --grandparents "Mateo Zamora; Clara Nieto"
 ```
 
 The first lines are the verdict: `YA CONSTA`, `POSIBLE DUPLICADO`, `HOMONIMO` or `NUEVO`. Under it come the parents, partner, children and grandparents of each candidate, the families that have the declared parents, and whether each declared grandparent matches. Surnames match by sound and by variant (Corbelan, Corvelan and Corbela; Jara and Xara; Vidal and Bidal), and a given name matches when any of its words matches. Read the whole block, not only the first word: a `HOMONIMO` header can say another candidate is `YA CONSTA`. Details: [gwt-acts](acts.md#one-question-to-the-tree-gwt-who).

@@ -4,13 +4,13 @@ import gwt_sponsors as s
 
 HEADER = 'child\tfather\tmother\tgodfather\tgodmother\tdate\tbook\timage\n'
 ROWS = [
-    ('Ana', 'José del Valle', 'María de la Fuente', 'Pedro Roldán', 'Lucía Sandoval', '1790-03-04', 'Bautismos 1788-1799', '12'),
-    ('Luis', 'José del Valle', 'María de la Fuente', 'Pedro Roldán', 'Lucía Sandoval', '1792-07-11', 'Bautismos 1788-1799', '30'),
-    ('José', 'José del Valle', 'María de la Fuente', 'Pedro Roldan', 'lucia  Sandoval', '1795-01-20', 'Bautismos 1788-1799', '51'),
-    ('Martín', 'Andrés Pardo', 'Elena Ríos', 'Pedro Roldán', '', '1791-05-02', 'Bautismos 1788-1799', '22'),
-    ('Juana', 'Andrés PARDO', ' elena Ríos', 'pedro roldán', 'Lucía Sandoval', '1794-09-09', 'Bautismos 1788-1799', '48'),
-    ('Tomás', 'Andrés Pardo', 'Elena Ríos', '', '', 'folio 1234, 1798', 'Bautismos 1788-1799', '70'),
-    ('Marta', 'Felipe Soto', 'Rosa Gil', '', 'Ana Beltrán', '1793', 'Bautismos 1788-1799', '40'),
+    ('Ana', 'Jos\u00e9 del Tolle', 'Mar\u00eda de la Fuente', 'Pedro Rold\u00e1n', 'Luc\u00eda Sandoval', '1790-03-04', 'Bautismos 1788-1799', '12'),
+    ('Luis', 'Jos\u00e9 del Tolle', 'Mar\u00eda de la Fuente', 'Pedro Rold\u00e1n', 'Luc\u00eda Sandoval', '1792-07-11', 'Bautismos 1788-1799', '30'),
+    ('Jos\u00e9', 'Jos\u00e9 del Tolle', 'Mar\u00eda de la Fuente', 'Pedro Roldan', 'lucia  Sandoval', '1795-01-20', 'Bautismos 1788-1799', '51'),
+    ('Mart\u00edn', 'Andr\u00e9s Gadro', 'Elena Ormes', 'Pedro Rold\u00e1n', '', '1791-05-02', 'Bautismos 1788-1799', '22'),
+    ('Juana', 'Andr\u00e9s GADRO', ' elena Ormes', 'pedro rold\u00e1n', 'Luc\u00eda Sandoval', '1794-09-09', 'Bautismos 1788-1799', '48'),
+    ('Tom\u00e1s', 'Andr\u00e9s Gadro', 'Elena Ormes', '', '', 'folio 1234, 1798', 'Bautismos 1788-1799', '70'),
+    ('Marta', 'Felipe Cudo', 'Rosa Gero', '', 'Ana Beltr\u00e1n', '1793', 'Bautismos 1788-1799', '40'),
 ]
 
 
@@ -82,33 +82,33 @@ class Siblings(unittest.TestCase):
 
     def test_children_of_one_couple_group_folded_and_sorted(self):
         got = s.siblings(s.read_rows(self.rows))
-        valle = got[('jose del valle', 'maria de la fuente')]
-        self.assertEqual([c['child'] for c in valle['children']], ['Ana', 'Luis', 'José'])
-        pardo = got[('andres pardo', 'elena rios')]
-        self.assertEqual([c['child'] for c in pardo['children']], ['Martín', 'Juana', 'Tomás'])
+        tolle = got[('jose del tolle', 'maria de la fuente')]
+        self.assertEqual([c['child'] for c in tolle['children']], ['Ana', 'Luis', 'Jos\u00e9'])
+        gadro = got[('andres gadro', 'elena ormes')]
+        self.assertEqual([c['child'] for c in gadro['children']], ['Mart\u00edn', 'Juana', 'Tom\u00e1s'])
 
     def test_a_row_with_no_child_is_not_a_sibling(self):
-        lines = [('', 'Andrés Pardo', 'Elena Ríos', '', '', '1790', 'b', '1')] + ROWS
+        lines = [('', 'Andr\u00e9s Gadro', 'Elena Ormes', '', '', '1790', 'b', '1')] + ROWS
         got = s.siblings(s.read_rows(write(self.d, lines)))
-        self.assertEqual(len(got[('andres pardo', 'elena rios')]['children']), 3)
+        self.assertEqual(len(got[('andres gadro', 'elena ormes')]['children']), 3)
 
     def test_a_gap_of_exactly_gap_years_is_flagged(self):
         got = s.siblings(s.read_rows(self.rows))
-        gaps = s.year_gaps(got[('jose del valle', 'maria de la fuente')]['children'], 3)
+        gaps = s.year_gaps(got[('jose del tolle', 'maria de la fuente')]['children'], 3)
         self.assertEqual([(x['child'], y['child'], n) for x, y, n in gaps], [('Luis', 'José', 3)])
-        self.assertEqual(s.year_gaps(got[('jose del valle', 'maria de la fuente')]['children'], 4), [])
-        pardo = got[('andres pardo', 'elena rios')]['children']
-        self.assertEqual([n for _, _, n in s.year_gaps(pardo, 3)], [3, 4])
+        self.assertEqual(s.year_gaps(got[('jose del tolle', 'maria de la fuente')]['children'], 4), [])
+        gadro = got[('andres gadro', 'elena ormes')]['children']
+        self.assertEqual([n for _, _, n in s.year_gaps(gadro, 3)], [3, 4])
 
     def test_a_year_is_plausible_not_any_four_digits(self):
         got = s.siblings(s.read_rows(self.rows))
-        tomas = got[('andres pardo', 'elena rios')]['children'][-1]
+        tomas = got[('andres gadro', 'elena ormes')]['children'][-1]
         self.assertEqual(tomas['year'], 1798)
 
     def test_a_child_without_a_date_sorts_last(self):
-        lines = ROWS + [('Zoe', 'Andrés Pardo', 'Elena Ríos', '', '', 'sin fecha', 'b', '99')]
+        lines = ROWS + [('Zoe', 'Andr\u00e9s Gadro', 'Elena Ormes', '', '', 'sin fecha', 'b', '99')]
         got = s.siblings(s.read_rows(write(self.d, lines)))
-        children = got[('andres pardo', 'elena rios')]['children']
+        children = got[('andres gadro', 'elena ormes')]['children']
         self.assertEqual(children[-1]['child'], 'Zoe')
         self.assertEqual([c['child'] for c in children[:3]], ['Martín', 'Juana', 'Tomás'])
 

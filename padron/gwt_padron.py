@@ -7,7 +7,7 @@ exist". gwt-padron does that arithmetic and crosses the leads with the acts alre
 spends its reading time on the acts still missing instead of re-finding the ones already in the ledger.
 
   gwt-padron PADRON.tsv --anio 1750 [--cards CARDS.tsv] [--hojas HOJAS.tsv] [--json]
-  gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Asensio] --nacido-esperado 1894
+  gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Gadro] --nacido-esperado 1894
 
 PADRON.tsv has a header. Two layouts: the simple one (columns hogar, nombre, rol, edad; an empty edad lists
 the member with no window) and the Murcia census one (distrito, seccion_pedania, paraje, num_familia,

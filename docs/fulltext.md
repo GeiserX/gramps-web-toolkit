@@ -23,36 +23,36 @@ A film that is restricted stays restricted: the full-text search does not open i
 gwt-fulltext url --group 000000042 --text "por nombre Ana" --variants Dobar
 ```
 
-One address per line: each `--text`, then one for each spelling variant of the surname (the name as written, then a b/v, r/s, z/c, y/i, ll/y, r/l, e/ie, s/z or a/e change, a final un/o change (Oyarzun, Oyarzo), or a final s added or dropped; each is one change on the name as written, so Sierpe gives Serpe, Zerpa gives Serpa, Torres gives Torrez and Bahamonde gives Bahamondes, but two changes at once, as in Serpa and Sierpe or Charron and Chavon, are for the table below). The group must be nine digits; anything else is refused instead of being padded.
+One address per line: each `--text`, then one for each spelling variant of the surname (the name as written, then a b/v, r/s, z/c, y/i, ll/y, r/l, e/ie, s/z or a/e change, a final un/o change (Edarzun, Edarzo), or a final s added or dropped; each is one change on the name as written, so Siefre gives Sefre, Zefra gives Sefra, Dorgas gives Dorgaz and Gomundo gives Gomundos, but two changes at once, as in Sefra and Siefre or Chervon and Chavon, are for the table below). The group must be nine digits; anything else is refused instead of being padded.
 
 ## Examples of each change (surnames seen in Chile)
 
-A letter with an accent, a diaeresis or a cedilla (also when typed as a letter plus a combining mark) is also tried without it, and the changes are made on that form, so Oyarzun written with an acute accent reaches Oyarzo; the n with a tilde stays as it is. Each pair below is one change, so the plain `--variants` reaches it from either side. Pairs that need two changes go in the table file.
+A letter with an accent, a diaeresis or a cedilla (also when typed as a letter plus a combining mark) is also tried without it, and the changes are made on that form, so Edarzun written with an acute accent reaches Edarzo; the n with a tilde stays as it is. Each pair below is one change, so the plain `--variants` reaches it from either side. Pairs that need two changes go in the table file.
 
 | Written | Also written | Change |
 | --- | --- | --- |
-| Zerpa | Serpa | s/z |
-| Serpa | Serpe | a/e |
-| Sierpe | Serpe | e/ie |
-| Torres | Torrez | s/z |
-| Oyarzun | Oyarzo | final un/o |
-| Bahamonde | Bahamondes | final s |
+| Zefra | Sefra | s/z |
+| Sefra | Sefre | a/e |
+| Siefre | Sefre | e/ie |
+| Dorgas | Dorgaz | s/z |
+| Edarzun | Edarzo | final un/o |
+| Gomundo | Gomundos | final s |
 | Cardenas | Cardenes | a/e |
 
-Two changes at once, for the table (`variants.json`): `{"Sierpe": ["serpa", "zerpa"], "Oyarzun": ["oyarzu"]}`. A name that is not here is not a rule: check it on the image before you trust it.
+Two changes at once, for the table (`variants.json`): `{"Siefre": ["sefra", "zefra"], "Edarzun": ["edarzu"]}`. A name that is not here is not a rule: check it on the image before you trust it.
 
 ## `gwt-fulltext cruzar`
 
 ```
-gwt-fulltext cruzar parejas.csv Serpa
-gwt-fulltext cruzar parejas.csv Serpa --table variantes.json > serpa-cruce.csv
+gwt-fulltext cruzar parejas.csv Sefra
+gwt-fulltext cruzar parejas.csv Sefra --table variantes.json > sefra-cruce.csv
 ```
 
 Before you search an image for a surname, see what the tree already has. `cruzar` reads a couples index CSV (one row per family; the columns `familia_id`, `padre_id`, `padre_nombre`, `padre_apellidos`, `madre_id`, `madre_nombre`, `madre_apellidos`, `boda_anio`, `boda_lugar`, `boda_evento_id`, `n_hijos` and `lado` are required, a file saved with a byte order mark is fine) and prints the families whose father or mother surname is the name or one of its spellings, as a CSV.
 
-- A word of the surname field must equal the name or a spelling, with accents and case ignored. A part of a word does not count: Serpal and Asserpa are not Serpa.
-- A name of several words (`Serpa Mella`) matches those words in a row in the field, and at most one of them may be a spelling (Zerpa Mella, yes; Zerpa Meya, no). Words in another order, or with another word between them, do not match. In a `--table`, give each word its own key.
-- `via` says `exacto`, or `variante zerpa` when the family only carries a spelling. The spellings are the ones `variants` lists, plus `--table`.
+- A word of the surname field must equal the name or a spelling, with accents and case ignored. A part of a word does not count: Sefral and Assefra are not Sefra.
+- A name of several words (`Sefra Quella`) matches those words in a row in the field, and at most one of them may be a spelling (Zefra Quella, yes; Zefra Queya, no). Words in another order, or with another word between them, do not match. In a `--table`, give each word its own key.
+- `via` says `exacto`, or `variante zefra` when the family only carries a spelling. The spellings are the ones `variants` lists, plus `--table`.
 - Families of the same couple (the same father and mother IDs) are one group. A family without both IDs stays alone.
 - `estado` is `consta con IDs` when a family of the group has both the father and the mother ID, and `consta sin IDs` when a parent is not identified. The first come first. `boda` is a separate column: `con evento` when a family of the group has a wedding event ID, `sin evento` when none has.
 - When nothing matches it prints `no consta` and the name, and exits 1. A file without the columns, or a missing file, exits 2.
@@ -91,7 +91,7 @@ Before you mark an act as new, see whether the tree already holds it. `nuevo` re
 `nuevo` also reads a normalized candidates file (a JSON object `{"candidates": [...]}`, the shape [gwt-rank](rank.md) reads and a Genae search writes as `<key>.candidates.json`) in place of the CSV. It never runs a search: give it a file that already exists. Each event of a candidate is one row: `persona` is its `name`, `evento` is the event key with a capital (`birth` is `Birth`, `marriage` is `Marriage`), `anio` is the event `year`, `lugar` is its `place`, `evento_id` is empty. When the candidate has a single event, its `date` in the form day/month/year (the day first: `29/04/1904`) becomes `fecha` as year-month-day if its year is the event year; a candidate with several events gets no date. An event with no four-digit year (or a range of years), and a candidate with no name or with no events (absent, empty or not an object), are skipped, and the error output says how many. A JSON list, or an object with no `candidates` list, exits 2. A date that is not a real day (`45/13/1773`, `31/04/1773`) gives no `fecha`, only the year. A Genae baptism is stored as `birth`, so it is crossed as a `Birth`: a ya-constan Baptism of the same person comes out `revisar`, never `ya consta`, and a `ya consta` is against the `Birth` of the tree, not against the baptism; read the image before you count it as the same act. With a candidates file the command says so on the error output when any row is `ya consta`. A row Genae marks as a phonetic suggestion keeps the name as the site wrote it, so it is crossed on that name.
 
 - `ya consta`: the candidate has the `evento_id` of a known act, or it has the same person, the same kind of act and the same year, and no date or place contradicts it.
-- `revisar`: the person and the kind of act match but something differs. The reason says what: another year, an empty year in ya-constan, a full date that differs, a place that differs, or a name that is the same plus more words in the same year (Juan Serpa and Juan Serpa Mella). A person decides these; none is "new" yet.
+- `revisar`: the person and the kind of act match but something differs. The reason says what: another year, an empty year in ya-constan, a full date that differs, a place that differs, or a name that is the same plus more words in the same year (Juan Sefra and Juan Sefra Quella). A person decides these; none is "new" yet.
 - `nuevo`: no known act of that kind has that person. A different kind of act (a death, when only the birth is known) is new.
 - The same person means the same words of the name, in any order, with accents and case ignored. A single word alone never matches part of a longer name.
 - A year-only date (`1853`) agrees with a full date in that year (`1853-02-19`). Two full dates that differ do not agree. An empty date or place on either side does not contradict.
@@ -175,7 +175,7 @@ This is a recipe for a person who reads the results page of familysearch.org in 
 The results URL takes the given name, the surname, the surnames of the father and of the mother and a range of years:
 
 ```
-https://www.familysearch.org/en/search/record/results?q.givenName=Ana&q.surname=Lopez&q.fatherSurname=Serpa&q.motherSurname=Mella&q.anyDate.from=1840&q.anyDate.to=1860&count=20
+https://www.familysearch.org/en/search/record/results?q.givenName=Ana&q.surname=Lando&q.fatherSurname=Sefra&q.motherSurname=Quella&q.anyDate.from=1840&q.anyDate.to=1860&count=20
 ```
 
 These parameter names are the pattern in use; the place filter is fragile, so leave it out and read the place in the rows instead. To follow a branch with no known parents, put the name of the grandfather in the father field and read the rows for a child with that father.

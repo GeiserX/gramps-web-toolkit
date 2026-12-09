@@ -649,7 +649,7 @@ CRUZAR_STATES = ('consta con IDs', 'consta sin IDs')
 def cruzar(rows, name, table=None):
     """Families of a couples index whose father or mother surname is the name or one of its spellings.
     Returns (state, via, [rows]) groups, one per pair of parents. A word of the surname field must equal a spelling
-    (accents and case ignored); a part of a word does not count. A name of several words (Serpa Mella) matches
+    (accents and case ignored); a part of a word does not count. A name of several words (Sefra Meyra) matches
     the same words in a row, with at most one of them a spelling. State is 'consta con IDs' when a family of the
     group has both parent IDs, else 'consta sin IDs'. The wedding event is a separate fact: see has_event."""
     words = WORD.findall(plain(name))

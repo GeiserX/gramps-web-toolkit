@@ -1,6 +1,6 @@
 import os, tempfile, threading, unittest, gwt_coverage as c
 
-ROW = dict(agent='a1', branch='Roca', book='Sample baptisms 1790-1800', ark='3:1:AAAA-BBBB', images='69',
+ROW = dict(agent='a1', branch='Fota', book='Sample baptisms 1790-1800', ark='3:1:AAAA-BBBB', images='69',
            years='1794', place='Sample', result='hallazgo', note='')
 
 
@@ -70,13 +70,13 @@ class Coverage(unittest.TestCase):
         old = self.f + '.old'
         with open(old, 'w') as fh:
             fh.write('\t'.join(['date', 'agent', 'branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'note']) + '\n')
-            fh.write('2026-11-30\ta1\tRoca\tBook A\t3:1:XXXX-YYYY\t5\t1800\tSample\tfinding\t\n')
+            fh.write('2026-11-30\ta1\tFota\tBook A\t3:1:XXXX-YYYY\t5\t1800\tSample\tfinding\t\n')
         try:
             self.assertEqual(c.main(['convert', '--from-file', old, '--to-file', self.f]), 0)
         finally:
             os.remove(old)
         r = c.read(self.f)
-        self.assertEqual((r[0]['branch'], r[0]['book'], r[0]['result'], r[0]['agent']), ('Roca', 'Book A', 'hallazgo', 'a1'))
+        self.assertEqual((r[0]['branch'], r[0]['book'], r[0]['result'], r[0]['agent']), ('Fota', 'Book A', 'hallazgo', 'a1'))
 
 
 if __name__ == '__main__':

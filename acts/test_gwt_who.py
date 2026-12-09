@@ -14,7 +14,7 @@ ROWS = [  # handle, id, given, surname, birth, death, spouse families, parent fa
     ('p5', 'I15', 'Juan', 'Bidal', 1855, 1910, [], ['f1']),
     ('p6', 'I16', 'Maria del Carmen Ines', 'Jara', 1859, 1930, [], []),
     ('p7', 'I17', 'Nina', 'Bidal', 1990, None, [], ['f1']),
-    ('p8', 'I18', 'Maria Ines', 'Pardo', 1828, 1900, ['f2'], []),
+    ('p8', 'I18', 'Maria Ines', 'Gadro', 1828, 1900, ['f2'], []),
     ('p9', 'I19', 'Tomas', 'Bidal', 1847, 1920, [], ['f2']),
     ('p10', 'I20', 'Rosario', 'Quiroga', 1860, 1930, [], ['f0']),
     ('p11', 'I21', 'Rosario', 'Quiroga', 1861, 1931, [], []),
@@ -194,10 +194,10 @@ def test_a_variant_surname_and_a_shared_second_name_alone_is_too_weak(dump, caps
 
 def test_a_parent_written_without_one_of_the_given_names_still_matches(dump, capsys):
     code, out = who(dump, capsys, '--given', 'Tomas', '--surname', 'Bidal', '--year', '1847',
-                    '--father', 'Hugo Bidal', '--mother', 'Ines Pardo')
+                    '--father', 'Hugo Bidal', '--mother', 'Ines Gadro')
     assert 'VEREDICTO: YA CONSTA' in out and 'madre del acta: coincide con I18' in out
     code, out = who(dump, capsys, '--given', 'Tomas', '--surname', 'Bidal', '--year', '1847',
-                    '--father', 'Hugo Bidal', '--mother', 'Maria Pardo')
+                    '--father', 'Hugo Bidal', '--mother', 'Maria Gadro')
     assert 'madre del acta: coincide con I18' in out
 
 

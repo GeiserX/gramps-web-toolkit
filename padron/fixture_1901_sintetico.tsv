@@ -5,45 +5,45 @@
 # Casos cubiertos: bloques alfabéticos por NOMBRE DE PILA (A, B, C), cabeceras de paraje intercaladas,
 # esposa con apellido propio, hijos con dittos, viuda cabeza, familia de 1 alma, naturaleza fuera de provincia.
 distrito	seccion_pedania	paraje	num_familia	num_almas	rol	nombre	apellido1	apellido2	fecha_dia	fecha_mes	fecha_anio	edad	pueblo	provincia	estado	profesion	observaciones
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	1	7	cabeza	Antonio	Zurita	Novalbos	12	marzo	1850	51	Villanueva de la Risca	Murcia	casado	jornalero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	1	7	esposa	María	Pliego	Saorín	3	junio	1855	46	Villanueva de la Risca	Murcia	casada	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	1	7	hijo	José	Zurita	Pliego	21	enero	1878	23	Villanueva de la Risca	Murcia	soltero	jornalero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	1	7	hija	Ana	Zurita	Pliego			1881	20	Villanueva de la Risca	Murcia	soltera	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	1	7	hijo	Mateo	Zurita	Pliego			1886	15	Villanueva de la Risca	Murcia	soltero	jornalero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	1	7	hija	Rosario	Zurita	Pliego			1891	10	Villanueva de la Risca	Murcia	soltera		
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	1	7	hija	Encarnación	Zurita	Pliego			1895	6	Villanueva de la Risca	Murcia	soltera		
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	2	2	cabeza	Andrés	Soldevila	Trenzano			1843	58	Villanueva de la Risca	Murcia	casado	labrador	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	2	2	esposa	Josefa	Núñez	Artero			1849	52	Olivar Chico	Murcia	casada	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Los Perales	3	1	cabeza	Ángel	Bernabéu	Coste			1829	72	Villanueva de la Risca	Murcia	viudo	labrador	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Los Perales	4	4	cabeza	Bartolomé	Carratalá	Riquelme	5	mayo	1860	41	Villanueva de la Risca	Murcia	casado	jornalero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Los Perales	4	4	esposa	Dolores	Fenollar	Vilaplana			1865	36	Villanueva de la Risca	Murcia	casada	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Los Perales	4	4	hijo	Bartolomé	Carratalá	Fenollar			1890	11	Villanueva de la Risca	Murcia	soltero		
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Los Perales	4	4	hija	María	Carratalá	Fenollar			1893	8	Villanueva de la Risca	Murcia	soltera		
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Los Perales	5	3	cabeza	Concepción	Alburquerque	Serrano			1852	49	Villanueva de la Risca	Murcia	viuda	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Los Perales	5	3	hijo	Félix	Tudela	Alburquerque			1880	21	Villanueva de la Risca	Murcia	soltero	jornalero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Los Perales	5	3	hija	Purificación	Tudela	Alburquerque			1884	17	Villanueva de la Risca	Murcia	soltera	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	6	5	cabeza	Diego	Valcárcel	Miraflores	30	diciembre	1839	61	Villanueva de la Risca	Murcia	casado	propietario	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	6	5	esposa	Teresa	Ordax	Clemente			1846	55	Casilla de Abajo	Murcia	casada	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	6	5	hijo	Diego	Valcárcel	Ordax			1873	28	Villanueva de la Risca	Murcia	soltero	labrador	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	6	5	hija	Juana	Valcárcel	Ordax			1877	24	Villanueva de la Risca	Murcia	soltera	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	6	5	hijo	Remedios	Valcárcel	Ordax			1883	18	Villanueva de la Risca	Murcia	soltero	jornalero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	7	4	cabeza	Francisco	Ibáñez	Castillejo			1857	44	Villanueva de la Risca	Murcia	casado	carpintero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	7	4	esposa	Carmen	Belmonte	Rosique			1862	39	Aldea de los Pinos	Albacete	casada	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	7	4	hija	Carmen	Ibáñez	Belmonte			1888	13	Villanueva de la Risca	Murcia	soltera		
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	7	4	hijo	Francisco	Ibáñez	Belmonte			1892	9	Villanueva de la Risca	Murcia	soltero		
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	8	6	cabeza	Juan	Zarandona	Lledó	19	julio	1854	47	Villanueva de la Risca	Murcia	casado	jornalero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	8	6	esposa	Vicenta	Mira	Quereda			1859	42	Villanueva de la Risca	Murcia	casada	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	8	6	hija	Vicenta	Zarandona	Mira			1885	16	Villanueva de la Risca	Murcia	soltera	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	8	6	hijo	Juan	Zarandona	Mira			1888	13	Villanueva de la Risca	Murcia	soltero		
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	8	6	hija	Adelaida	Zarandona	Mira			1894	7	Villanueva de la Risca	Murcia	soltera		
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Venta del Risco	8	6	hijo	Simón	Zarandona	Mira			1898	3	Villanueva de la Risca	Murcia	soltero		
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	9	2	cabeza	Miguel	Ontalba	Rocamora			1871	30	Villanueva de la Risca	Murcia	casado	molinero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	9	2	esposa	Elena	Cubells	Aznar			1875	26	Olivar Chico	Murcia	casada	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	10	8	cabeza	Pedro	Salmerón	Verdú			1835	66	Villanueva de la Risca	Murcia	casado	labrador	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	10	8	esposa	Sabina	Garcés	Miralles			1840	61	Villanueva de la Risca	Murcia	casada	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	10	8	hijo	Pedro	Salmerón	Garcés			1866	35	Villanueva de la Risca	Murcia	soltero	labrador	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	10	8	hija	Sabina	Salmerón	Garcés			1869	32	Villanueva de la Risca	Murcia	soltera	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	10	8	hijo	Salustio	Salmerón	Garcés			1874	27	Villanueva de la Risca	Murcia	soltero	jornalero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	10	8	hija	Rafaela	Salmerón	Garcés			1878	23	Villanueva de la Risca	Murcia	soltera	su oficio	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	10	8	hijo	Clemente	Salmerón	Garcés			1882	19	Villanueva de la Risca	Murcia	soltero	jornalero	
-Distrito del Mercado (inventado)	Villanueva de la Risca (inventada)	Caserío Alto	10	8	hija	Antonia	Salmerón	Garcés			1887	14	Villanueva de la Risca	Murcia	soltera		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	1	7	cabeza	Antonio	Zurita	Novalbos	12	marzo	1850	51	Altaria de la Risca	Murcia	casado	jornalero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	1	7	esposa	María	Pliego	Saorín	3	junio	1855	46	Altaria de la Risca	Murcia	casada	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	1	7	hijo	José	Zurita	Pliego	21	enero	1878	23	Altaria de la Risca	Murcia	soltero	jornalero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	1	7	hija	Ana	Zurita	Pliego			1881	20	Altaria de la Risca	Murcia	soltera	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	1	7	hijo	Mateo	Zurita	Pliego			1886	15	Altaria de la Risca	Murcia	soltero	jornalero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	1	7	hija	Rosario	Zurita	Pliego			1891	10	Altaria de la Risca	Murcia	soltera		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	1	7	hija	Encarnación	Zurita	Pliego			1895	6	Altaria de la Risca	Murcia	soltera		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	2	2	cabeza	Andrés	Soldevila	Trenzano			1843	58	Altaria de la Risca	Murcia	casado	labrador	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	2	2	esposa	Josefa	Núñez	Artero			1849	52	Olivar Chico	Murcia	casada	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Los Perales	3	1	cabeza	Ángel	Bernabéu	Coste			1829	72	Altaria de la Risca	Murcia	viudo	labrador	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Los Perales	4	4	cabeza	Bartolomé	Carratalá	Riquelme	5	mayo	1860	41	Altaria de la Risca	Murcia	casado	jornalero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Los Perales	4	4	esposa	Dolores	Fenollar	Vilaplana			1865	36	Altaria de la Risca	Murcia	casada	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Los Perales	4	4	hijo	Bartolomé	Carratalá	Fenollar			1890	11	Altaria de la Risca	Murcia	soltero		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Los Perales	4	4	hija	María	Carratalá	Fenollar			1893	8	Altaria de la Risca	Murcia	soltera		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Los Perales	5	3	cabeza	Concepción	Alburquerque	Serrano			1852	49	Altaria de la Risca	Murcia	viuda	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Los Perales	5	3	hijo	Félix	Tudela	Alburquerque			1880	21	Altaria de la Risca	Murcia	soltero	jornalero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Los Perales	5	3	hija	Purificación	Tudela	Alburquerque			1884	17	Altaria de la Risca	Murcia	soltera	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	6	5	cabeza	Diego	Valcárcel	Miraflores	30	diciembre	1839	61	Altaria de la Risca	Murcia	casado	propietario	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	6	5	esposa	Teresa	Ordax	Clemente			1846	55	Casilla de Abajo	Murcia	casada	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	6	5	hijo	Diego	Valcárcel	Ordax			1873	28	Altaria de la Risca	Murcia	soltero	labrador	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	6	5	hija	Juana	Valcárcel	Ordax			1877	24	Altaria de la Risca	Murcia	soltera	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	6	5	hijo	Remedios	Valcárcel	Ordax			1883	18	Altaria de la Risca	Murcia	soltero	jornalero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	7	4	cabeza	Francisco	Ibáñez	Castillejo			1857	44	Altaria de la Risca	Murcia	casado	carpintero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	7	4	esposa	Carmen	Belmonte	Rosique			1862	39	Aldea de los Pinos	Albacete	casada	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	7	4	hija	Carmen	Ibáñez	Belmonte			1888	13	Altaria de la Risca	Murcia	soltera		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	7	4	hijo	Francisco	Ibáñez	Belmonte			1892	9	Altaria de la Risca	Murcia	soltero		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	8	6	cabeza	Juan	Zarandona	Lledó	19	julio	1854	47	Altaria de la Risca	Murcia	casado	jornalero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	8	6	esposa	Vicenta	Mira	Quereda			1859	42	Altaria de la Risca	Murcia	casada	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	8	6	hija	Vicenta	Zarandona	Mira			1885	16	Altaria de la Risca	Murcia	soltera	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	8	6	hijo	Juan	Zarandona	Mira			1888	13	Altaria de la Risca	Murcia	soltero		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	8	6	hija	Adelaida	Zarandona	Mira			1894	7	Altaria de la Risca	Murcia	soltera		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Venta del Risco	8	6	hijo	Simón	Zarandona	Mira			1898	3	Altaria de la Risca	Murcia	soltero		
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	9	2	cabeza	Miguel	Ontalba	Fotamora			1871	30	Altaria de la Risca	Murcia	casado	molinero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	9	2	esposa	Elena	Cubells	Aznar			1875	26	Olivar Chico	Murcia	casada	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	10	8	cabeza	Pedro	Salmerón	Verdú			1835	66	Altaria de la Risca	Murcia	casado	labrador	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	10	8	esposa	Sabina	Garcés	Miralles			1840	61	Altaria de la Risca	Murcia	casada	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	10	8	hijo	Pedro	Salmerón	Garcés			1866	35	Altaria de la Risca	Murcia	soltero	labrador	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	10	8	hija	Sabina	Salmerón	Garcés			1869	32	Altaria de la Risca	Murcia	soltera	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	10	8	hijo	Salustio	Salmerón	Garcés			1874	27	Altaria de la Risca	Murcia	soltero	jornalero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	10	8	hija	Rafaela	Salmerón	Garcés			1878	23	Altaria de la Risca	Murcia	soltera	su oficio	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	10	8	hijo	Clemente	Salmerón	Garcés			1882	19	Altaria de la Risca	Murcia	soltero	jornalero	
+Distrito del Mercado (inventado)	Altaria de la Risca (inventada)	Caserío Alto	10	8	hija	Antonia	Salmerón	Garcés			1887	14	Altaria de la Risca	Murcia	soltera		

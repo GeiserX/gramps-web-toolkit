@@ -13,7 +13,7 @@ A candidate has a `name` and, when the record gives them, `father`, `mother`, `y
 | `conflict` | the same name is in the tree and the parents, the birth year or the age at death disagree |
 | `new` | no person with this name or a spelling variant |
 
-Names are compared after folding case, accents and the old-register swaps (`b`/`v`, `ll`/`l`, `y`/`i`, `z`/`s`, silent `h`, `La Rosa`/`Larrosa`). The written form is kept in the output. A parent named with fewer words than the stored person ("Pere" for "Joan Pere") still matches.
+Names are compared after folding case, accents and the old-register swaps (`b`/`v`, `ll`/`l`, `y`/`i`, `z`/`s`, silent `h`, `La Fota`/`Lafota`). The written form is kept in the output. A parent named with fewer words than the stored person ("Pere" for "Joan Pere") still matches.
 
 The age check compares a baptism year with the age a death act states: a 1847 baptism and "died 1899 aged 40" is a `conflict` (the age implies 1859), so the two records are not one person until something else proves it.
 

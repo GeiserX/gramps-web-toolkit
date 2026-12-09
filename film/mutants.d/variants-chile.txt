@@ -1,7 +1,7 @@
 # Guards of the s/z, a/e and un/o spelling changes in `gwt-fulltext variants`.
-gwt_fulltext.py | ('z', 's'), | ('x', 's'), | z becomes s (Zerpa, Serpa)
-gwt_fulltext.py | ('s', 'z'), | ('s', 'x'), | s becomes z (Torres, Torrez)
-gwt_fulltext.py | ('a', 'e'), | ('a', 'i'), | a becomes e (Serpa, Serpe)
-gwt_fulltext.py | ('e', 'a'), | ('e', 'u'), | e becomes a (Serpe, Serpa)
+gwt_fulltext.py | ('z', 's'), | ('x', 's'), | z becomes s (Zefra, Sefra)
+gwt_fulltext.py | ('s', 'z'), | ('s', 'x'), | s becomes z (Dorgas, Dorgaz)
+gwt_fulltext.py | ('a', 'e'), | ('a', 'i'), | a becomes e (Sefra, Sefre)
+gwt_fulltext.py | ('e', 'a'), | ('e', 'u'), | e becomes a (Sefre, Sefra)
 gwt_fulltext.py | ('un$', 'o'), | ('un', 'o'), | the un/o change is only at the end of the name
 gwt_fulltext.py | ('o$', 'un')) | ('o', 'un')) | the o/un change is only at the end of the name

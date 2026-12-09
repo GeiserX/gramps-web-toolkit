@@ -117,9 +117,9 @@ class CrossTest(unittest.TestCase):
 
     def test_qualified_headers_and_phonetic_spelling(self):
         d = json.loads(json.dumps(DUMP))
-        d["objects"]["people"][0]["primary_name"]["surname_list"] = [{"surname": "Vidal"}, {"surname": "Gil"}]
+        d["objects"]["people"][0]["primary_name"]["surname_list"] = [{"surname": "Vinol"}, {"surname": "Gero"}]
         json.dump(d, open(self.dump, "w"))
-        open(self.idx, "w").write("ID\tNombre\tApellidos_nacimiento\tFecha_nacimiento\nX1\tMarie\tBidal Jil\t1850-01-01\n")
+        open(self.idx, "w").write("ID\tNombre\tApellidos_nacimiento\tFecha_nacimiento\nX1\tMarie\tBinol Jero\t1850-01-01\n")
         code, out, _ = self.run_(self.idx, "--dump", self.dump)
         self.assertEqual(code, 0)
         self.assertIn("I1", out)
@@ -181,14 +181,14 @@ class CrossTest(unittest.TestCase):
         self.assertEqual(json.loads(out)[0]["ties"], 2)
 
     def test_a_names_only_row_with_a_common_surname_is_marked_a_probable_namesake(self):
-        counts = {"torres": 3, "serpa": 1}
+        counts = {"dorgas": 3, "sefra": 1}
         names_only = ["apellido", "nombre"]
-        self.assertTrue(C.homonym_risk({"surnames": ["torres"]}, names_only, counts, 3))
-        self.assertFalse(C.homonym_risk({"surnames": ["torres"]}, names_only, counts, 4))  # 3 people are not 4
-        self.assertFalse(C.homonym_risk({"surnames": ["serpa"]}, names_only, counts, 3))  # a rare surname
-        self.assertFalse(C.homonym_risk({"surnames": ["torres"]}, names_only, counts, 0))  # off
+        self.assertTrue(C.homonym_risk({"surnames": ["dorgas"]}, names_only, counts, 3))
+        self.assertFalse(C.homonym_risk({"surnames": ["dorgas"]}, names_only, counts, 4))  # 3 people are not 4
+        self.assertFalse(C.homonym_risk({"surnames": ["sefra"]}, names_only, counts, 3))  # a rare surname
+        self.assertFalse(C.homonym_risk({"surnames": ["dorgas"]}, names_only, counts, 0))  # off
         for agreed in ("lugar", "ano exacto", "ano", "ano~"):
-            self.assertFalse(C.homonym_risk({"surnames": ["torres"]}, names_only + [agreed], counts, 3), agreed)
+            self.assertFalse(C.homonym_risk({"surnames": ["dorgas"]}, names_only + [agreed], counts, 3), agreed)
 
     def test_common_flag_marks_the_lead_in_text_and_json_and_off_it_does_not(self):
         d = json.loads(json.dumps(DUMP))
@@ -205,10 +205,10 @@ class CrossTest(unittest.TestCase):
         def why(sur, tree):
             row = {"surname": C.norm(sur), "given": "", "place": "", "year": None}
             return C.score(row, {"surnames": [C.norm(tree)], "given": "", "births": [], "deaths": [], "places": set()})
-        self.assertEqual(why("Sierpe", "Serpa"), (2, ["apellido~"]))
-        self.assertEqual(why("Serpe", "Serpa"), (2, ["apellido~"]))
-        self.assertEqual(why("Obando", "Obanda")[0], 2)
-        self.assertEqual(why("Serpa", "Sierra")[0], 0)   # another consonant is another surname
+        self.assertEqual(why("Siefre", "Sefra"), (2, ["apellido~"]))
+        self.assertEqual(why("Sefre", "Sefra"), (2, ["apellido~"]))
+        self.assertEqual(why("Ostando", "Ostanda")[0], 2)
+        self.assertEqual(why("Sefra", "Sierra")[0], 0)   # another consonant is another surname
         self.assertEqual(why("Pera", "Pero")[0], 0)      # a four-letter surname keeps its ending
 
 

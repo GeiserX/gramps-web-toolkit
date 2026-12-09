@@ -3,7 +3,7 @@ import contextlib, io, os, tempfile, unittest
 import gwt_negative as N
 
 HEAD = 'registro\trango\tmetodo\tvariantes\tactos_leidos\tsin_error\tfecha\tno_cubierto\tresultado\n'
-FULL = ['Book A', 'ims 1-90', 'OCR + lectura manual', 'Serpa; Sierpe', 'si', '90', '2026-12-08', '', 'not found']
+FULL = ['Book A', 'ims 1-90', 'OCR + lectura manual', 'Sefra; Siefre', 'si', '90', '2026-12-08', '', 'not found']
 
 
 def run(*rows, extra=()):
@@ -75,7 +75,7 @@ class Negative(unittest.TestCase):
         assert 'range cannot be verified' in run(row(rango='1-90'))[1]
 
     def test_the_result_must_be_a_not_found_value(self):
-        assert 'not-found value' in run(row(resultado='FOUND Serpa im 4'))[1]
+        assert 'not-found value' in run(row(resultado='FOUND Sefra im 4'))[1]
         assert run(row(resultado='No aparece'))[1] == 'Book A\tfirme\n'
 
     def test_the_date_must_be_a_real_iso_date(self):

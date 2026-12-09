@@ -286,16 +286,16 @@ class GenaeUrls(unittest.TestCase):
 
     def test_a_particle_stays_with_the_surname_after_it(self):
         self.assertEqual(g.surname_parts('de la Rosa Soriano'), ['de la Rosa', 'Soriano'])
-        self.assertEqual(g.surname_parts('Perez de los Rios'), ['Perez', 'de los Rios'])
+        self.assertEqual(g.surname_parts('Perez de los Ormes'), ['Perez', 'de los Ormes'])
         self.assertEqual(g.surname_parts('De la Rosa'), ['De la Rosa'])
         self.assertEqual(g.surname_parts('del Castillo Ruiz'), ['del Castillo', 'Ruiz'])
         self.assertEqual(g.surname_parts('Ruiz y Castillo'), ['Ruiz', 'Castillo'])
-        self.assertEqual(g.surname_parts('Garcia y Lopez'), ['Garcia', 'Lopez'])
+        self.assertEqual(g.surname_parts('Garcia y Lando'), ['Garcia', 'Lando'])
         self.assertEqual(g.surname_parts('Perez de'), ['Perez', 'de'])
         self.assertEqual(g.surname_parts(''), [])
         self.assertEqual(g.surname_parts('Perez-Soriano'), ['Perez-Soriano'])
         self.assertEqual(g.genae_url('de la Rosa Soriano', 'mu', 1, 2), 'https://genae.org/buscar?a1=de+la+Rosa&a2=Soriano&r=mu&d=1&h=2')
-        self.assertEqual(g.genae_url('Perez de los Rios', 'mu', 1, 2), 'https://genae.org/buscar?a1=Perez&a2=de+los+Rios&r=mu&d=1&h=2')
+        self.assertEqual(g.genae_url('Perez de los Ormes', 'mu', 1, 2), 'https://genae.org/buscar?a1=Perez&a2=de+los+Ormes&r=mu&d=1&h=2')
 
     def test_one_surname_leaves_the_second_empty(self):
         self.assertEqual(g.genae_url('Perez', 'mu', 1, 2), 'https://genae.org/buscar?a1=Perez&a2=&r=mu&d=1&h=2')
@@ -411,7 +411,7 @@ class Variants(unittest.TestCase):
         self.assertIn('rouvyl', g.variants('Rouvil'))
 
     def test_a_silent_h_is_dropped_and_a_doubled_consonant_collapsed(self):
-        self.assertIn('tebar', g.variants('Thebar'))
+        self.assertIn('tinol', g.variants('Thinol'))
         self.assertIn('duperay', g.variants('Duperray'))
 
     def test_a_trailing_s_is_added_or_dropped(self):
@@ -452,7 +452,7 @@ APPROX_PAGE = (
     'Contact the member\nTomas ZORVALO BALMORA\nBorn about 1711 - Villazul, Valmora\nSpouses\n'
     'Married January 30, 1741 (Monday), Villazul, to Eva LENOIR SANCHEZ 1714\n')
 PAGE = MENU + (
-    'Born 12 March 1793 - Villazul\nBaptized 14 March 1793 - Villazul\nSon of Luis Zorvalo and Ana Lopez\n'
+    'Born 12 March 1793 - Villazul\nBaptized 14 March 1793 - Villazul\nSon of Luis Zorvalo and Ana Lando\n'
     'Married 3 mai 1820 - Villazul\nDied 1850\n')
 
 
@@ -490,7 +490,7 @@ class TreePage(unittest.TestCase):
         self.assertEqual(g.parse_tree('Nacido 5 mayo 1700\n')['events'][0]['date'], '1700-05-05')
 
     def test_a_son_of_line_gives_the_parents(self):
-        self.assertEqual([p['name'] for p in g.parse_tree(PAGE)['parents']], ['Luis Zorvalo', 'Ana Lopez'])
+        self.assertEqual([p['name'] for p in g.parse_tree(PAGE)['parents']], ['Luis Zorvalo', 'Ana Lando'])
         self.assertEqual([p['name'] for p in g.parse_tree('Born 1700\nFille de Jean Roux et Marie Noir\n')['parents']],
                          ['Jean Roux', 'Marie Noir'])
 

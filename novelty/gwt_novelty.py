@@ -26,7 +26,7 @@ def strip_accents(s):
 
 
 def name_key(s):
-    """Fold case, accents, spacing and the usual old-register spelling swaps (Avellan/Abellan, La Rosa/Larrosa)."""
+    """Fold case, accents, spacing and the usual old-register spelling swaps (Corvelan/Corbelan, La Fota/Lafota)."""
     s = strip_accents(str(s or '')).lower()
     s = re.sub(r'[^a-z ]', ' ', s)
     s = re.sub(r'\b(de|del|la|las|los|y)\b', lambda m: m.group(0) if m.group(0) == 'la' else '', s)
@@ -74,7 +74,7 @@ def _tokens(s):
 
 def _parent_match(cand, p):
     """A parent named in a record matches a stored person when every word of it is among the person's
-    words, so "Pedro Avellan" matches a stored "Joseph Pedro Abellan" (a second given name is not a conflict)."""
+    words, so "Pedro Corvelan" matches a stored "Joseph Pedro Corbelan" (a second given name is not a conflict)."""
     ct = _tokens(cand)
     return bool(ct) and any(ct <= _tokens(g + ' ' + s) for g, s in _person_names(p))
 

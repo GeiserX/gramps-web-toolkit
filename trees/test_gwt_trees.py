@@ -185,12 +185,12 @@ def test_max_variants_zero_exits_2(capsys, tmp_path):
 
 
 def test_compound_surname_searches_each_surname(capsys, tmp_path):
-    d = dump(person('IA', 'Maria', '', birth=1859, death=1901, surnames=['Tevar', 'Asensio']),
-             person('IB', 'Josefa', '', birth=1859, death=1901, surnames=['Tevar Asensio']))
+    d = dump(person('IA', 'Maria', '', birth=1859, death=1901, surnames=['Binol', 'Gadro']),
+             person('IB', 'Josefa', '', birth=1859, death=1901, surnames=['Binol Gadro']))
     for pid in ('IA', 'IB'):
         _, rows, _ = plan(capsys, tmp_path, ['--persons', pid, '--sites', 'wikitree', '--max-variants', '1'], d=d)
-        assert [r['surname'] for r in rows] == ['Tevar', 'Asensio']
-        assert [r['variant'] for r in rows] == ['tevar', 'asensio']
+        assert [r['surname'] for r in rows] == ['Binol', 'Gadro']
+        assert [r['variant'] for r in rows] == ['binol', 'gadro']
 
 
 def test_particles_are_not_searched(capsys, tmp_path):
@@ -266,8 +266,8 @@ def test_verdict_consta_same_name_and_year(capsys, tmp_path):
 
 
 def test_verdict_name_subset_both_ways(capsys, tmp_path):
-    hit = {'person': 'I1', 'site': 'geneanet', 'name': 'Maria Dolores Tevar', 'birth_year': 1880, 'url': 'g1'}
-    code, rows, _ = verdict(capsys, tmp_path, [prow('I1', 'Maria Tevar', 1880)], hits=[hit])
+    hit = {'person': 'I1', 'site': 'geneanet', 'name': 'Maria Dolores Binol', 'birth_year': 1880, 'url': 'g1'}
+    code, rows, _ = verdict(capsys, tmp_path, [prow('I1', 'Maria Binol', 1880)], hits=[hit])
     assert rows[0]['verdict'] == 'consta'
     hit2 = {'person': 'I2', 'site': 'geneanet', 'name': 'Ana Brin', 'birth_year': 1900, 'url': 'g2'}
     code, rows, _ = verdict(capsys, tmp_path, [prow('I2', 'Ana Maria Brin', 1900)], hits=[hit2])
@@ -376,8 +376,8 @@ def test_verdict_living_hit_never_same(capsys, tmp_path):
 
 def test_verdict_one_word_hit_never_consta(capsys, tmp_path):
     # a one-word hit fits anybody: a surname alone, or a given name alone, is weak and stays dudoso
-    hit = {'person': 'I1', 'site': 'geneanet', 'name': 'Tevar', 'birth_year': 1850, 'url': 'g1'}
-    code, rows, _ = verdict(capsys, tmp_path, [prow('I1', 'Ana Tevar Asensio', 1850)], hits=[hit])
+    hit = {'person': 'I1', 'site': 'geneanet', 'name': 'Binol', 'birth_year': 1850, 'url': 'g1'}
+    code, rows, _ = verdict(capsys, tmp_path, [prow('I1', 'Ana Binol Gadro', 1850)], hits=[hit])
     assert rows[0]['verdict'] == 'dudoso'
     hit2 = {'person': 'I2', 'site': 'geneanet', 'name': 'Tomas', 'birth_year': 1860,
             'place': 'Madrid', 'url': 'g2'}
@@ -391,8 +391,8 @@ def test_verdict_given_and_surname_required(capsys, tmp_path):
     code, rows, _ = verdict(capsys, tmp_path, [prow('I1', 'Tomas Brin', 1859)], hits=[hit])
     assert rows[0]['verdict'] == 'dudoso'
     # surnames without the given name: weak
-    hit2 = {'person': 'I2', 'site': 'geneanet', 'name': 'Tevar Asensio', 'birth_year': 1850, 'url': 'g1'}
-    code, rows, _ = verdict(capsys, tmp_path, [prow('I2', 'Ana Tevar Asensio', 1850)], hits=[hit2])
+    hit2 = {'person': 'I2', 'site': 'geneanet', 'name': 'Binol Gadro', 'birth_year': 1850, 'url': 'g1'}
+    code, rows, _ = verdict(capsys, tmp_path, [prow('I2', 'Ana Binol Gadro', 1850)], hits=[hit2])
     assert rows[0]['verdict'] == 'dudoso'
     # given and surname, with an extra word in the hit: strong
     hit3 = {'person': 'I3', 'site': 'wikitree', 'name': 'Tomas Brin Garcia', 'birth_year': 1859, 'url': 'w3'}
@@ -418,13 +418,13 @@ def test_verdict_wikitree_living_values(capsys, tmp_path):
 
 def test_plan_rows_carry_given_and_surnames(capsys, tmp_path):
     d = dump(person('I5', 'Ana', '', birth=1850, death=1900, surnames=['de la Cruz']),
-             person('I6', 'Tomas', '', birth=1859, death=1901, surnames=['Tevar', 'Asensio']))
+             person('I6', 'Tomas', '', birth=1859, death=1901, surnames=['Binol', 'Gadro']))
     code, rows, err = plan(capsys, tmp_path, ['--persons', 'I5,I6', '--sites', 'wikitree', '--max-variants', '1'], d=d)
     assert code == 0
     i5 = [r for r in rows if r['person'] == 'I5']
     i6 = [r for r in rows if r['person'] == 'I6']
     assert all(r['given'] == 'Ana' and r['surnames'] == ['Cruz'] for r in i5)
-    assert all(r['given'] == 'Tomas' and r['surnames'] == ['Tevar', 'Asensio'] for r in i6)
+    assert all(r['given'] == 'Tomas' and r['surnames'] == ['Binol', 'Gadro'] for r in i6)
 
 
 def test_verdict_particle_never_counts_as_surname(capsys, tmp_path):
@@ -438,7 +438,7 @@ def test_verdict_particle_never_counts_as_surname(capsys, tmp_path):
 def test_verdict_second_given_name_never_counts_as_surname(capsys, tmp_path):
     hit = {'person': 'I1', 'site': 'geneanet', 'name': 'Ana Maria', 'birth_year': 1850, 'url': 'g1'}
     code, rows, _ = verdict(capsys, tmp_path,
-                            [prow('I1', 'Ana Maria Gil', 1850, given='Ana Maria', surnames=['Gil'])], hits=[hit])
+                            [prow('I1', 'Ana Maria Gero', 1850, given='Ana Maria', surnames=['Gero'])], hits=[hit])
     assert rows[0]['verdict'] == 'dudoso'
 
 
@@ -451,20 +451,20 @@ def test_verdict_shared_particles_alone_is_different(capsys, tmp_path):
 
 
 def test_verdict_reviewer_cases_stand(capsys, tmp_path):
-    person = prow('I1', 'Ana Tevar Asensio', 1850, given='Ana', surnames=['Tevar', 'Asensio'])
-    for hit_name, want in (('Asensio Tevar Ana', 'consta'), ('Tevar Ana', 'consta')):
+    person = prow('I1', 'Ana Binol Gadro', 1850, given='Ana', surnames=['Binol', 'Gadro'])
+    for hit_name, want in (('Gadro Binol Ana', 'consta'), ('Binol Ana', 'consta')):
         hit = {'person': 'I1', 'site': 'wikitree', 'name': hit_name, 'birth_year': 1850, 'url': 'w'}
         code, rows, _ = verdict(capsys, tmp_path, [person], hits=[hit])
         assert rows[0]['verdict'] == want, (hit_name, rows)
-    p2 = prow('I2', 'Maria Josefa Gil', 1880, given='Maria Josefa', surnames=['Gil'])
-    hit = {'person': 'I2', 'site': 'geneanet', 'name': 'Josefa Gil', 'birth_year': 1880, 'url': 'g'}
+    p2 = prow('I2', 'Maria Josefa Gero', 1880, given='Maria Josefa', surnames=['Gero'])
+    hit = {'person': 'I2', 'site': 'geneanet', 'name': 'Josefa Gero', 'birth_year': 1880, 'url': 'g'}
     code, rows, _ = verdict(capsys, tmp_path, [p2], hits=[hit])
     assert rows[0]['verdict'] == 'dudoso'
-    p3 = prow('I3', 'Ana Tevar', 1850, given='Ana', surnames=['Tevar'])
-    hit = {'person': 'I3', 'site': 'geneanet', 'name': 'Ana Tevar Martinez', 'birth_year': 1851, 'url': 'g'}
+    p3 = prow('I3', 'Ana Binol', 1850, given='Ana', surnames=['Binol'])
+    hit = {'person': 'I3', 'site': 'geneanet', 'name': 'Ana Binol Marduz', 'birth_year': 1851, 'url': 'g'}
     code, rows, _ = verdict(capsys, tmp_path, [p3], hits=[hit])
     assert rows[0]['verdict'] == 'consta'
-    hit = {'person': 'I3', 'site': 'geneanet', 'name': 'Ana Tevar', 'birth_year': 1900, 'url': 'g'}
+    hit = {'person': 'I3', 'site': 'geneanet', 'name': 'Ana Binol', 'birth_year': 1900, 'url': 'g'}
     code, rows, _ = verdict(capsys, tmp_path, [p3], hits=[hit])
     assert rows[0]['verdict'] == 'dudoso'
 

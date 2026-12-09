@@ -14,7 +14,7 @@ A birth window is `anio - edad` plus one year each side, edges included (ages on
 
 ```
 hogar 1
-  Tibo Arnal (cabeza, 45) -> nac. 1704-1706 | candidato: card 13 1704-11-20 padres Guillem Arnal y Agnes Vidal
+  Tibo Arnal (cabeza, 45) -> nac. 1704-1706 | candidato: card 13 1704-11-20 padres Guillem Arnal y Agnes Vinol
   Rosa Miral (esposa, 40) -> nac. 1709-1711 | buscar
   Pere Arnal (hijo, 12) -> nac. 1737-1739 | candidato: card 7 1739-03-02 padres Tibo Arnal y Rosa Miral
   matrimonio de Tibo Arnal: ventana 1731-1736 | candidato: acta 4 1733-05-10 con Rosa Miral (padres Guillem Arnal y Agnes / Pere Miral y Joana)
@@ -29,7 +29,7 @@ A modern census export (the 1901 layout, PH62/PH80) has its own columns: `distri
 `seguir` follows one person into another census to confirm or discard that they are the same one counted before:
 
 ```bash
-gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Pardo] --nacido-esperado 1894
+gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Gadro] --nacido-esperado 1894
 ```
 
 It prints every member whose first given name matches `--nombre` (and, when `--apellido` is given, whose full name contains that surname), with a birth window holding `--nacido-esperado`, one year each side, edges included. Exit 0 with candidates, 1 when nobody fits, 2 on unusable input. The expected year usually comes from an earlier census (`anio - edad` there); a candidate is a lead to verify against an act, never a match.

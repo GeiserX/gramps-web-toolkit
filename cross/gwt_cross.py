@@ -51,7 +51,7 @@ def phon(text):
 
 
 def stem(text):
-    """The sound key of a surname without its ie and its last vowel: Sierpe, Serpe and Serpa all give serp."""
+    """The sound key of a surname without its ie and its last vowel: Siefre, Sefre and Sefra all give sefr."""
     t = phon(text).replace("ie", "e").replace("ye", "e")
     return t[:-1] if len(t) >= 5 and t[-1] in "aeo" else t
 
@@ -130,7 +130,7 @@ def surname_points(sur, person):
     if any(any(a == b for a in phon(sur).split() for b in phon(x).split()) for x in person["surnames"]):
         return 3, "apellido(fonetico)"
     if any(close(sur, x) or stem(sur) == stem(x) for x in person["surnames"]):
-        return 2, "apellido~"  # close spelling, or the same stem with another ending (Sierpe, Serpa)
+        return 2, "apellido~"  # close spelling, or the same stem with another ending (Siefre, Sefra)
     return None
 
 

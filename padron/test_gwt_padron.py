@@ -3,7 +3,7 @@ from gwt_padron import main
 
 PADRON = "hogar\tnombre\trol\tedad\n1\tTibo Arnal\tcabeza\t45\n1\tRosa Miral\tesposa\t40\n1\tPere Arnal\thijo\t12\n1\tMarta Arnal\thija\t8\n2\tGuillem Ferrer\tcabeza\t60\n2\tJoana Ferrer\thija\t\n"
 
-CARDS = "card\ttype\tgiven\tsurname\tdate_iso\tfather\tmother\n7\tbautismo\tPere\tArnal\t1739-03-02\tTibo Arnal\tRosa Miral\n9\tbautismo\tPere\tArnal\t1745-01-01\tOtro Padre\tOtra Madre\n11\tdefuncion\tTibo\tArnal\t1705-02-02\t\t\n13\tbautismo\tTibo\tArnal\t1704-11-20\tGuillem Arnal\tAgnes Vidal\n"
+CARDS = "card\ttype\tgiven\tsurname\tdate_iso\tfather\tmother\n7\tbautismo\tPere\tArnal\t1739-03-02\tTibo Arnal\tRosa Miral\n9\tbautismo\tPere\tArnal\t1745-01-01\tOtro Padre\tOtra Madre\n11\tdefuncion\tTibo\tArnal\t1705-02-02\t\t\n13\tbautismo\tTibo\tArnal\t1704-11-20\tGuillem Arnal\tAgnes Vinol\n"
 
 HOJAS = "imagen\tacta\tfecha\tnovio\tpadres_novio\tnovia\tpadres_novia\ndifunto\tdispensa\tnotas\tconfianza\n12\t4\t1733-05-10\tTibo Arnal\tGuillem Arnal y Agnes\tRosa Miral\tPere Miral y Joana\t\t\t\talta\n15\t9\t1741-02-02\tTibo Arnal\tOtro\tSegunda Mujer\t\t\t\t\talta\n"
 
@@ -91,7 +91,7 @@ if __name__ == '__main__':
 
 MURCIA_TSV = """# fixture sintetica, nombres inventados
 distrito\tseccion_pedania\tparaje\tnum_familia\tnum_almas\trol\tnombre\tapellido1\tapellido2\tfecha_dia\tfecha_mes\tfecha_anio\tedad\tpueblo\tprovincia\testado\tprofesion\tobservaciones
-D1\tVillarreal Inventada\tCaserio Alto\t1\t3\tcabeza\tTibo\tArnal\tVidal\t12\tmarzo\t1850\t51\tVillarreal Inventada\tMurcia\tcasado\tjornalero\t
+D1\tVillarreal Inventada\tCaserio Alto\t1\t3\tcabeza\tTibo\tArnal\tVinol\t12\tmarzo\t1850\t51\tVillarreal Inventada\tMurcia\tcasado\tjornalero\t
 D1\tVillarreal Inventada\tCaserio Alto\t1\t3\thijo\tPere\tArnal\tPliego\t\t\t1894\t\tVillarreal Inventada\tMurcia\tsoltero\t\t
 D1\tVillarreal Inventada\tCaserio Bajo\t2\t2\tcabeza\tPere\tMiral\tSaorin\t\t\t1895\t\tVillarreal Inventada\tMurcia\tsoltero\t\t
 D1\tVillarreal Inventada\tCaserio Alto\t1\t3\thija\tMarta\tArnal\tPliego\t\t\t\t7\tVillarreal Inventada\tMurcia\tsoltera\t\t
@@ -107,7 +107,7 @@ class Murcia(unittest.TestCase):
     def test_murcia_layout_reads_households_names_and_ages(self):
         code, out, _ = run([self.path, '--anio', '1901'])
         self.assertEqual(code, 0)
-        self.assertIn('Tibo Arnal Vidal (cabeza, 51) -> nac. 1849-1851', out)
+        self.assertIn('Tibo Arnal Vinol (cabeza, 51) -> nac. 1849-1851', out)
         self.assertIn('hogar Caserio Alto 1', out)
         self.assertIn('hogar Caserio Bajo 2', out)
 

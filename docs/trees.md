@@ -9,7 +9,7 @@ gwt-trees plan --dump tree.json --persons I1,I2 [--sites geneanet,wikitree,myher
 `plan` reads a `gwt-check` dump (or a `gwt-apply --save-snapshot` file) and prints the rows on standard output. `--persons` takes the tree ids (a comma list); an id that is not in the dump exits 2. `--sites` limits the sites (an unknown name exits 2); by default all four are planned. `--max-variants` caps the spellings per surname (default 40; less than 1 exits 2). Each row carries:
 
 - `person`, `name`, `given` (the given name as the tree writes it), `surnames` (the real surname words of the tree, the same list the searches use, no particle and no one-letter word), `birth_year` (null when the tree has none), `place` (the birth place, left out when the tree has none) and `death_known`: false when the tree has no death for the person.
-- `site`, `surname` and `variant`: the surname word the row searches (as the tree writes it) and the spelling of it. A compound surname is searched surname by surname: `Bidal Pardo` plans `Bidal` and `Pardo`, never only the last one; a particle (`de`, `la`, `y`, ...) or a one-letter word is never searched. The spellings are the ones of [gwt-geneanet variants](geneanet.md), the surname itself first.
+- `site`, `surname` and `variant`: the surname word the row searches (as the tree writes it) and the spelling of it. A compound surname is searched surname by surname: `Binol Gadro` plans `Binol` and `Gadro`, never only the last one; a particle (`de`, `la`, `y`, ...) or a one-letter word is never searched. The spellings are the ones of [gwt-geneanet variants](geneanet.md), the surname itself first.
 
 Who is never planned:
 
