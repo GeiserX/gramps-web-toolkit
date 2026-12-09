@@ -218,3 +218,22 @@ gwt_fetch/iiif.py | if region and c.service: | if False: | a region cut reuses t
 gwt_fetch/iiif.py | if got not in want: | if False: | a region the server rescaled is saved as if it were at full scale
 gwt_fetch/iiif.py | slot = region or "full" | slot = "full" | --region asks for a server-side cut and the whole page is downloaded instead
 gwt_fetch/iiif.py | if region.startswith("pct:"): | if False: | a pct region's expected width is computed as pixels, so a correct server answer is refused or a rescaled one accepted
+gwt_fetch/viewmap.py | "flag": "suspect_blank" if ratio < threshold else "", | "flag": "suspect_blank" if ratio <= threshold else "", | a view exactly at the threshold is flagged as blank
+gwt_fetch/viewmap.py | "flag": "suspect_blank" if ratio < threshold else "", | "flag": "", | no view is ever flagged
+gwt_fetch/viewmap.py | median = sizes[len(sizes) // 2] if len(sizes) % 2 else (sizes[len(sizes) // 2 - 1] + sizes[len(sizes) // 2]) / 2 | median = sizes[len(sizes) // 2] | an even count uses the upper middle size instead of the mean of the two middle sizes
+gwt_fetch/viewmap.py | median = sizes[len(sizes) // 2] if len(sizes) % 2 else (sizes[len(sizes) // 2 - 1] + sizes[len(sizes) // 2]) / 2 | median = (sizes[len(sizes) // 2 - 1] + sizes[len(sizes) // 2]) / 2 | an odd count averages two neighbours instead of taking the middle size
+gwt_fetch/viewmap.py | ratio = n / median if median else 0.0 | ratio = n / median | a folder of empty files divides by zero
+gwt_fetch/viewmap.py | "ratio_to_median": f"{ratio:.3f}", | "ratio_to_median": f"{ratio:.2f}", | the ratio is printed with two decimals, not three
+gwt_fetch/viewmap.py | for p in sorted(files): | for p in files: | rows follow the manifest order instead of the file name order
+gwt_fetch/viewmap.py | if p.is_file() and p.suffix.lower() in IMG_EXT: | if p.is_file(): | a name in the manifest that is not an image is measured
+gwt_fetch/viewmap.py | if p.is_file() and p.suffix.lower() in IMG_EXT: | if p.is_file() and p.suffix in IMG_EXT: | an image with an upper case extension is left out
+gwt_fetch/viewmap.py | if p.is_file() and p.suffix.lower() in IMG_EXT: | if p.suffix.lower() in IMG_EXT: | a name in the manifest that is not on disk is measured and crashes
+gwt_fetch/viewmap.py | if not names: | if False: | a manifest with no names stops the fallback to the folder listing
+gwt_fetch/viewmap.py | if manifest.exists(): | if False: | the manifest is never read
+gwt_fetch/viewmap.py | if row.get("file")] | if True] | an empty name in the manifest reaches the folder as a path
+gwt_fetch/viewmap.py | if not folder.is_dir(): | if False: | a missing folder is not reported
+gwt_fetch/viewmap.py | return 2 | return 0 | a missing folder exits 0
+gwt_fetch/viewmap.py | if args.write: | if True: | viewmap.tsv is written without --write
+gwt_fetch/viewmap.py | if args.write: | if False: | --write writes nothing
+gwt_fetch/viewmap.py | flagged = sum(1 for row in data if row["flag"]) | flagged = 0 | the count of flagged views on stderr is always 0
+gwt_fetch/cli.py | if args.cmd == "viewmap": | if False: | viewmap goes through the network client path and builds a network client it never uses

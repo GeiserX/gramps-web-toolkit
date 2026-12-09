@@ -5,7 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import boe, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, murcia, names, notarial, touraine, variants
+from . import boe, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, murcia, names, notarial, touraine, variants, viewmap
 
 
 def _max_images(text: str) -> int:
@@ -45,6 +45,11 @@ def parser() -> argparse.ArgumentParser:
                    help="cut a region server-side (IIIF), e.g. pct:50,0,50,100 for the right half: "
                         "much less time and bandwidth for one column; a static image arrives whole")
     pick(s)
+
+    s = sub.add_parser("viewmap", help="map a downloaded folder: file sizes, ratio to median, suspect_blank flags (reads no network)")
+    s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
+    s.add_argument("--threshold", type=float, default=0.55, help="ratio to folder median below which a view is flagged suspect_blank (default 0.55)")
+    s.add_argument("--write", action="store_true", help="also write viewmap.tsv into the folder")
 
     s = sub.add_parser("digibib", help="download pages from a DIGIBIB viewer (BVPH, Defensa, ...)")
     s.add_argument("url", help=".../catalogo_imagenes/grupo.do?path=N")
@@ -237,7 +242,7 @@ def main(argv=None, bucket=None) -> int:
         return variants.run(args)
     if args.cmd == "names" and not args.source:
         args.source = ["gazeta", "boe"]
-    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator}[args.cmd]
+    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap}[args.cmd]
     if args.cmd == "touraine" and args.action == "catalogue":
         from . import touraine_catalogue
         mod = touraine_catalogue
@@ -249,6 +254,8 @@ def main(argv=None, bucket=None) -> int:
     else:
         prefix = ""
     try:
+        if args.cmd == "viewmap":
+            return mod.run(args, None)
         if args.cmd in ("coverage", "notarial-plan", "index-locate"):
             return mod.run(args, None)
         from .net import Client

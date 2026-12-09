@@ -2,7 +2,7 @@
 
 A research agent that opens a browser to save a register page is slow and leaves no trace of where the file came from. `gwt-fetch` downloads the file straight from the portal and writes one `manifest.tsv` row per file, so every image in your tree can be traced back to its source URL and checksum.
 
-Python 3.11 or newer with `requests` for downloads. The offline `coverage` and `notarial-plan` commands use only the standard library. Run it as [`fetch/gwt-fetch`](https://github.com/HALCONDEORO/gramps-web-toolkit/blob/main/fetch/gwt-fetch), symlinked onto your `PATH` if you like, or install the package (`pipx install gramps-web-toolkit`, see [Getting started](getting-started.md)) for `gwt fetch` and `gwt-fetch`. The code is in [`fetch/gwt_fetch/`](https://github.com/HALCONDEORO/gramps-web-toolkit/tree/main/fetch/gwt_fetch). Tests: `cd fetch && python3 -m pytest`.
+Python 3.11 or newer with `requests` for downloads. The offline `coverage`, `viewmap` and `notarial-plan` commands use only the standard library. Run it as [`fetch/gwt-fetch`](https://github.com/HALCONDEORO/gramps-web-toolkit/blob/main/fetch/gwt-fetch), symlinked onto your `PATH` if you like, or install the package (`pipx install gramps-web-toolkit`, see [Getting started](getting-started.md)) for `gwt fetch` and `gwt-fetch`. The code is in [`fetch/gwt_fetch/`](https://github.com/HALCONDEORO/gramps-web-toolkit/tree/main/fetch/gwt_fetch). Tests: `cd fetch && python3 -m pytest`.
 
 `iiif` works with any IIIF archive in any country. `digibib`, `gazeta`, `boe` and `geo` cover Spanish sources only. `europeana` searches every provider in any country; `--provider Hispana` narrows it to Spain.
 
@@ -138,6 +138,20 @@ gwt-fetch touraine pages ARK --pages 40-44 --out /tmp/reg
 - `murcia letter TABLE.csv RD1031 S` prints where a letter starts from a table you keep, with the columns `libro_RD,id_pdf_raw,letra,pagina_inicio,paginas_indice_letra`. A book or letter that is not in the table exits 1 and tells you to sweep it with `sheet` and add a row. The table is yours: the tool never writes it.
 
 Exit status follows the rest of `gwt-fetch`: 0 when everything asked was done, 1 when a page failed.
+
+## `viewmap`: which downloaded views are probably blank
+
+A sweep of a register costs one image read per view, and reading is the slow step. Blank endpapers and printed placeholder cards are much smaller files than pages with writing. `viewmap` is offline: it measures the files in a folder and never opens the network or an image.
+
+```
+gwt-fetch viewmap --folder /tmp/reg                 # table on stdout, count on stderr
+gwt-fetch viewmap --folder /tmp/reg --threshold 0.4 --write   # also saves viewmap.tsv in the folder
+```
+
+- Columns: `file`, `bytes`, `ratio_to_median` (size divided by the median size of the folder, three decimals) and `flag`, which is `suspect_blank` when the ratio is below `--threshold` (default 0.55; a ratio equal to the threshold is not flagged).
+- The files are the names in `manifest.tsv` when it lists any, otherwise every image file in the folder (`.jpg`, `.jpeg`, `.jp2`, `.png`, `.tif`, `.gif`, `.webp`, `.pdf`, any letter case). Names that are missing or are not images are skipped.
+- Exit 0, or 2 when the folder does not exist. `--write` is the only case where it writes a file.
+- The flag is a hint, not a verdict: a lightly written page can be small and a blank page with show-through can stay near the median. Confirm a view before reporting a range as read, and record what was read with `coverage`.
 
 ## `coverage`: which views of a register a sweep read
 

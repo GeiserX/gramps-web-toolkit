@@ -1,0 +1,1 @@
+gwt-fetch viewmap: marca como "suspect_blank" las vistas descargadas cuyo tamano es muy inferior a la mediana de la carpeta (paginas en blanco o tarjetas de relleno), sin red; no es un veredicto, hay que confirmar antes de dar un rango por leido
