@@ -651,6 +651,38 @@ def collection_rows(doc, name='', year=None):
     return rows
 
 
+def pick_collection(rows, name):
+    """The catalogue row --collection-name picks: the exact title (words, case and accents aside) when one
+    collection has it, else the only title that carries the words. (row, []) when one is picked, else (None,
+    the candidate rows)."""
+    want = ' '.join(gwt_reader.norm_words(name))
+    exact = [r for r in rows if ' '.join(gwt_reader.norm_words(r['title'])) == want]
+    if len(exact) == 1:
+        return exact[0], []
+    if len(exact) > 1:
+        return None, exact
+    carry = [r for r in rows if want and ' ' + want + ' ' in ' ' + ' '.join(gwt_reader.norm_words(r['title'])) + ' ']
+    if len(carry) == 1:
+        return carry[0], []
+    return None, carry
+
+
+def coverage_gap(row, asked, window):
+    """The asked years (each +-window) the collection's years do not cover, as 'A-B' spans clipped to the
+    asked range; [] when it covers them all or its years are unknown. The gap is printed before the search, so
+    an empty answer is never read as 'no results' when the collection does not hold those years at all."""
+    if not asked or not row['years']:
+        return []
+    start, end = (int(y) for y in row['years'].split('-'))
+    lo, hi = min(asked) - window, max(asked) + window
+    gaps = []
+    if lo < start:
+        gaps.append(f'{lo}-{min(hi, start - 1)}')
+    if hi > end:
+        gaps.append(f'{max(lo, end + 1)}-{hi}')
+    return gaps
+
+
 def write_collections(out_dir, rows):
     """<out>/fs-collections.tsv: one line per collection, with the id --collection takes."""
     path = os.path.join(out_dir, 'fs-collections.tsv')
@@ -680,6 +712,25 @@ def cmd_search(a, R):
     if not (a.given or a.surname):
         err('give --given, --surname or both')
         return EXIT_USAGE
+    cname = getattr(a, 'collection_name', '')
+    if cname and a.collection:
+        err('give --collection or --collection-name, not both')
+        return EXIT_USAGE
+    if cname:
+        st, rh, body, cached = R.get(collections_url(), {'accept': ACCEPT_SEARCH}, expect=is_collection_list,
+                                     refresh=a.refresh)
+        row, matches = pick_collection(collection_rows(json.loads(body)), cname)
+        if row is None:
+            err(f'--collection-name {cname!r} picks no one collection' +
+                (':' if matches else '; no title carries those words'))
+            for m in matches[:10]:
+                err(f"  {m['id']}\t{m['title']}")
+            return EXIT_USAGE
+        a.collection = row['id']
+        out(f"collection\t{row['id']}\t{row['title']}")
+        gaps = coverage_gap(row, [y for y in (a.by, a.dy, a.my) if y], a.years)
+        if gaps:
+            out(f"coverage\t{row['id']} covers {row['years']}; not covered: {', '.join(gaps)}")
     if getattr(a, 'parents_only', False) and not (a.father or a.mother):
         err('--parents-only needs --father or --mother')
         return EXIT_USAGE
@@ -1170,6 +1221,9 @@ def _fs_search_args(s):
     s.add_argument('--father', default='', help='"Given Surname"')
     s.add_argument('--mother', default='', help='"Given Surname"')
     s.add_argument('--collection', default='', help='a FamilySearch collection id')
+    s.add_argument('--collection-name', default='', help='the title of a collection of the catalogue, exact or '
+                   'the only one carrying these words (see `gwt-read familysearch collections`); the search says '
+                   'which years of your range the collection does not cover')
     s.add_argument('--count', type=int, default=20, choices=range(1, 101), metavar='1-100')
     s.add_argument('--pages', type=int, default=1, choices=range(1, 6), metavar='1-5',
                    help='pages of --count rows to read, one request at a time through the account\'s gate (default 1); '

@@ -320,6 +320,97 @@ class Collections(Base):
         self.assertIn('(cache)', lines['results'])
 
 
+class CollectionName(Base):
+    def search_named(self, net, gate, *extra):
+        return self.run_fs(['search', '--surname', 'Zorvalo', *extra], net, gate)
+
+    def test_pick_exact_title_then_unique_words(self):
+        rows = gwt_read.collection_rows(COLLECTION_LIST)
+        row, _ = gwt_read.pick_collection(rows, 'alabama county marriages, 1711-1992')
+        self.assertEqual(row['id'], '1743384')
+        row, _ = gwt_read.pick_collection(rows, 'bautismos')
+        self.assertEqual(row['id'], '9999999')
+        row, _ = gwt_read.pick_collection(rows, 'records')
+        self.assertEqual(row['id'], '5000626', "'records' is a whole word of one title only")
+        two = [{'id': '1', 'title': 'Villazul Bautismos', 'years': '', 'region': '', 'type': '',
+                'records': 0, 'place_ids': []},
+               {'id': '2', 'title': 'Villazul Matrimonios', 'years': '', 'region': '', 'type': '',
+                'records': 0, 'place_ids': []}]
+        row, matches = gwt_read.pick_collection(two, 'villazul')
+        self.assertIsNone(row)
+        self.assertEqual([m['id'] for m in matches], ['1', '2'])
+        row, matches = gwt_read.pick_collection(rows, 'no such collection at all')
+        self.assertIsNone(row)
+        self.assertEqual(matches, [])
+
+    def test_pick_collection_duplicate_exact_title_picks_none(self):
+        two = [{'id': '1', 'title': 'Villazul Bautismos'}, {'id': '2', 'title': 'villazul  bautismos'}]
+        row, matches = gwt_read.pick_collection(two, 'Villazul Bautismos')
+        self.assertIsNone(row, 'two collections with the same title pick none, never the first')
+        self.assertEqual([m['id'] for m in matches], ['1', '2'])
+
+    def test_search_by_collection_name_carries_the_id(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(COLLECTION_LIST).encode()), (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.search_named(net, gate, '--collection-name', 'Villazul')
+        self.assertEqual(code, 0)
+        self.assertTrue(lines['collection'].startswith('9999999\tVillazul Bautismos'))
+        self.assertIn('f.collectionId=9999999', net.requests[1].full_url)
+        self.assertNotIn('coverage', lines, 'a collection without years says nothing about coverage')
+
+    def test_coverage_gap_is_printed_before_the_search(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(COLLECTION_LIST).encode()), (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.search_named(net, gate, '--collection-name', 'Alabama', '--by', '1712')
+        self.assertEqual(code, 0)
+        self.assertEqual(lines['coverage'], '1743384 covers 1711-1992; not covered: 1710-1710')
+
+    def test_coverage_full_overlap_stays_quiet(self):
+        rows = gwt_read.collection_rows(COLLECTION_LIST)
+        alabama = [r for r in rows if r['id'] == '1743384'][0]
+        self.assertEqual(gwt_read.coverage_gap(alabama, [1851], 2), [])
+        self.assertEqual(gwt_read.coverage_gap(alabama, [1713], 2), [], 'an asked range starting at the edge is covered')
+        self.assertEqual(gwt_read.coverage_gap(alabama, [1990], 2), [])
+        self.assertEqual(gwt_read.coverage_gap(alabama, [], 2), [])
+
+    def test_coverage_gap_is_clipped_to_the_asked_range(self):
+        rows = gwt_read.collection_rows(COLLECTION_LIST)
+        alabama = [r for r in rows if r['id'] == '1743384'][0]
+        self.assertEqual(gwt_read.coverage_gap(alabama, [2000], 2), ['1998-2002'],
+                         'the asked range is all above the collection: the gap is the asked range, no more')
+        self.assertEqual(gwt_read.coverage_gap(alabama, [1600], 2), ['1598-1602'],
+                         'the asked range is all below the collection: the gap is the asked range, no more')
+
+    def test_a_name_that_picks_nothing_makes_no_search(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(COLLECTION_LIST).encode()))
+        code, _, text = self.search_named(net, gate, '--collection-name', 'no such collection at all')
+        self.assertEqual(code, 64)
+        self.assertEqual(len(net.requests), 1, 'a name that picks no collection still searched')
+        self.assertIn('no title carries those words', text)
+
+    def test_duplicate_exact_titles_pick_none_and_list_both(self):
+        dup = {'collectionList': [
+            {'collectionId': '1', 'title': 'Villazul Bautismos', 'startYear': 1800, 'endYear': 1900,
+             'recordType': 'VITAL', 'region': 'EUROPE', 'recordCount': 10},
+            {'collectionId': '2', 'title': 'villazul  bautismos', 'startYear': 1800, 'endYear': 1900,
+             'recordType': 'VITAL', 'region': 'EUROPE', 'recordCount': 20}]}
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(dup).encode()))
+        code, _, text = self.search_named(net, gate, '--collection-name', 'Villazul Bautismos')
+        self.assertEqual(code, 64)
+        self.assertEqual(len(net.requests), 1, 'an ambiguous name still searched')
+        self.assertIn('1\tVillazul Bautismos', text)
+        self.assertIn('2\tvillazul  bautismos', text)
+
+    def test_collection_and_collection_name_exclude_each_other(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(COLLECTION_LIST).encode()), (200, json.dumps(SEARCH).encode()))
+        code, _, text = self.search_named(net, gate, '--collection', '111', '--collection-name', 'Alabama')
+        self.assertEqual(code, 64)
+        self.assertEqual(len(net.requests), 0, 'the option check runs before any request')
+
+
 class ParentsOnly(Base):
     def test_parents_only_keeps_the_exact_father_and_marks_the_rest(self):
         gate = FakeGate()

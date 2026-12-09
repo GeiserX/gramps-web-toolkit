@@ -1,0 +1,6 @@
+gwt_read.py | if lo < start: | if lo <= start: | an asked range that starts at the collection's first year is covered
+gwt_read.py | if len(carry) == 1: | if len(carry) >= 1: | a name two titles carry picks none, never the first
+gwt_read.py | if cname and a.collection: | if cname and False: | --collection and --collection-name exclude each other
+gwt_read.py | if len(exact) == 1: | if len(exact) >= 1: | two collections with the same title pick none, never the first
+gwt_read.py | gaps.append(f'{lo}-{min(hi, start - 1)}') | gaps.append(f'{lo}-{start - 1}') | the gap below is clipped to the asked range
+gwt_read.py | gaps.append(f'{max(lo, end + 1)}-{hi}') | gaps.append(f'{end + 1}-{hi}') | the gap above is clipped to the asked range
