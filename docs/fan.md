@@ -31,6 +31,7 @@ Possibly living people are never named: their cell shows only the id, in the ima
 | `--root` | tree id of the person in the centre |
 | `--out` | the SVG file to write (never the dump or the `--table` file) |
 | `--generations N` | rings to draw, 1 to 20 (default 12) |
+| `--auto` | read every known generation (up to 20) and draw one empty ring beyond the deepest known ancestor, so the next generation to search shows as a ring of empty cells; replaces `--generations` (an explicit `--generations` is ignored, with a warning on stderr); stderr also says how many generations were read and how many empty cells the extra ring has |
 | `--new FILE` | ids or Sosa numbers to draw in amber |
 | `--theme dark\|light` | dark (default) or light background |
 | `--mobile` | a 1080 px wide image with type of at least 24 px |
