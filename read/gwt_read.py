@@ -43,7 +43,8 @@ account's lanes park until the file changes, up to the gate's auth ceiling of 2 
 all the same; never a retry loop), 5 restricted (a FamilySearch record refused to this access
 level, not a block; the gate is not told), 6 the account's gate is paused (nothing was requested), 7 unreadable
 (pares: an empty page the source's control answered: this query's own problem, not a block; nothing saved, the
-gate only logs it), 64 usage (no usable token file).
+gate only logs it), 8 the site is down or did not answer (a 500, 502, 503 or 504, or no connection: nothing saved,
+nothing retried, the gate is not told; for FamilySearch a cut connection is a stop to tell the person), 64 usage (no usable token file).
 """
 import argparse, contextlib, datetime, errno, fcntl, io, json, os, re, shutil, stat, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
@@ -912,7 +913,7 @@ def _pares_control_probe(R, url, h):
         try:
             _st, _rh, body, _cached = R.get(probe, h, refresh=True, page=gwt_pares.is_results)
         except gwt_reader.Stop as e:
-            if e.verdict in ('http', 'unexpected'):
+            if e.verdict in ('http', 'unexpected', 'transient'):
                 return False    # no proof the site is fine: the empty page keeps its wall
             raise
         except Paused as _paused:   # another lane paused the gate: no proof either

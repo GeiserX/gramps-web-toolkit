@@ -1,0 +1,9 @@
+# Mutation rows for the 'transient' verdict (format: file | old | new | why).
+gwt_reader.py | return status in (500, 502, 503, 504) | return 500 <= status < 600 | only 500, 502, 503 and 504 are transient: a 501 or 505 is an error answer
+gwt_reader.py | return not (body or b'').startswith(b'refused:') | return True | the program's own refusal of an answer is not the site being down
+gwt_reader.py | if status == 0: | if False: | no answer at all (a timeout, a refused connection) is transient
+gwt_reader.py | if _is_transient(status, body): | if False: | a 5xx is its own verdict, not a plain http error
+gwt_reader.py | 'transient': (EXIT_TRANSIENT, | 'transient': (EXIT_ERROR, | a transient answer exits 8, not 1
+gwt_reader.py | e.verdict = 'http'      # an open API's outage stays a block below, as before | pass | an open API's outage is still a block (exit 3), never exit 8
+gwt_kramerius.py | e.verdict = 'http'      # an outage is still a block here, as before | pass | a library's outage is still a block (exit 3), never exit 8
+gwt_read.py | if e.verdict in ('http', 'unexpected', 'transient'): | if e.verdict in ('http', 'unexpected'): | a canary that is down proves nothing: the empty page keeps its wall

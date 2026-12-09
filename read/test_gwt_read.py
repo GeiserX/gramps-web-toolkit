@@ -639,6 +639,37 @@ class Stops(Base):
         code, _, _ = self.search(PageNet(gate), gate)
         self.assertEqual((code, len(gate.hits), gate.asked), (gwt_reader.EXIT_WALL, 1, [(None, None)]))
 
+    def test_a_5xx_is_transient_exit_8_without_a_gate_hit_or_a_retry(self):
+        for status in (500, 502, 503, 504):
+            gate = FakeGate()
+            net = FakeNet(gate, (status, b'maintenance'), (200, json.dumps(SEARCH).encode()))
+            code, lines, text = self.search(net, gate)
+            self.assertEqual(code, gwt_reader.EXIT_TRANSIENT, text)
+            self.assertEqual((gate.hits, gate.blocks, len(net.requests), self.out_files()), ([], [], 1, []))
+
+    def test_other_5xx_and_4xx_stay_an_error_exit_1(self):
+        for status in (501, 505, 404, 418):
+            gate = FakeGate()
+            code, _, text = self.search(FakeNet(gate, (status, b'x')), gate)
+            self.assertEqual((code, gate.hits), (gwt_reader.EXIT_ERROR, []), '%s %s' % (status, text))
+
+    def test_no_connection_is_transient_and_is_not_retried(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (0, b'timed out'), (200, json.dumps(SEARCH).encode()))
+        code, _, text = self.search(net, gate)
+        self.assertEqual((code, len(net.requests), gate.hits), (gwt_reader.EXIT_TRANSIENT, 1, []), text)
+
+    def test_a_transient_answer_is_never_cached(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (503, b'x'), (503, b'x'))
+        self.search(net, gate)
+        self.search(net, gate)
+        self.assertEqual(len(net.requests), 2)
+
+    def test_the_programs_own_refusal_is_not_transient(self):
+        self.assertEqual(gwt_reader.classify_answer(0, {}, b'refused: the answer came from another host'), 'http')
+        self.assertEqual(gwt_reader.classify_answer(0, {}, b'timed out'), 'transient')
+
     def test_403_stops_and_blocks_the_account_for_a_day(self):
         gate = FakeGate()
         code, _, text = self.search(FakeNet(gate, (403, b'forbidden')), gate)
@@ -1515,7 +1546,8 @@ class ReaderShape(unittest.TestCase):
         self.assertEqual(c(200, {}, b'  \n'), 'empty')
         self.assertEqual(c(429, {}, b'{}'), 'wall')
         self.assertEqual(c(403, {}, b'{}'), 'blocked')
-        self.assertEqual(c(500, {}, b'{}'), 'http')
+        self.assertEqual(c(500, {}, b'{}'), 'transient')
+        self.assertEqual(c(418, {}, b'{}'), 'http')
         self.assertEqual(c(200, {}, b'<div id="_Incapsula_Resource"></div>'), 'wall')
         self.assertEqual(c(200, {}, b'{"x": 1}', expect=lambda d: 'entries' in d), 'unexpected')
 

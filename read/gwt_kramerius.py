@@ -138,6 +138,8 @@ class _QueryFirst:
         try:
             return self.R.get(*args, **kw)
         except gwt_reader.Stop as e:
+            if e.verdict == 'transient':
+                e.verdict = 'http'      # an outage is still a block here, as before
             why = gwt_reader.api_reason(e.body)
             if e.verdict == 'http' and 'bad request' in why.lower():
                 raise gwt_reader.Stop('the library could not read the query (%s); check its Solr syntax: quotes, '

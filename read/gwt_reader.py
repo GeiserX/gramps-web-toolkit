@@ -26,6 +26,7 @@ import datetime, hashlib, json, os, re, struct, unicodedata
 EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_WALL, EXIT_DEAD, EXIT_PAUSED = 0, 1, 2, 3, 4, 6
 EXIT_RESTRICTED = 5      # the site refuses this one record to every account of this access level: a result, not a block
 EXIT_UNREADABLE = 7    # an empty page the source's own canary answers: that query's own problem, not a block
+EXIT_TRANSIENT = 8     # the site is down or did not answer (a 5xx, no connection): not a block, nothing retried
 
 # ---------------------------------------------------------------- small helpers
 
@@ -235,6 +236,14 @@ def header_of(headers, name):
     return None
 
 
+def _is_transient(status, body):
+    """A 500, 502, 503 or 504, or no answer at all (status 0: a timeout, a refused connection). Status 0 with a body
+    that starts 'refused:' is the program refusing an answer (another host), not the site being down."""
+    if status == 0:
+        return not (body or b'').startswith(b'refused:')
+    return status in (500, 502, 503, 504)
+
+
 def classify_answer(status, _headers, body, expect=None, page=None):
     """'ok', 'blocked' (HTTP 403: the site refused the account or the IP), 'wall' (HTTP 429, a rate page or a
     captcha), 'dead' (signed out), 'empty' (an empty frame: no body or a page with no readable answer, read as
@@ -247,6 +256,8 @@ def classify_answer(status, _headers, body, expect=None, page=None):
         return 'wall'
     if status == 401:
         return 'dead'
+    if _is_transient(status, body):
+        return 'transient'
     if not 200 <= status < 300:
         return 'http'
     data = body or b''
@@ -276,6 +287,8 @@ STOP_FOR = {  # verdict: (exit code, what the lane reads, what the gate hears: b
     'dead': (EXIT_DEAD, 'signed out or the token expired; get a fresh session token, never retry in a loop', 'dead'),
     'unexpected': (EXIT_ERROR, 'the answer is JSON of an unexpected shape; nothing saved', None),
     'http': (EXIT_ERROR, 'the site answered an error; nothing saved', None),
+    'transient': (EXIT_TRANSIENT, 'the site is down or did not answer (a 5xx or no connection); nothing saved, '
+                  'nothing retried, the gate is not told: try again later', None),
 }
 NOT_STORED = 599     # the status the cache sees for a 2xx that is a STOP, so it is never stored
 
@@ -474,6 +487,8 @@ def get_api(R, url, headers=None, expect=None, refresh=False, page=None, wall=No
     try:
         return R.get(url, headers, expect=expect, refresh=refresh, page=page, data=data)
     except Stop as e:
+        if e.verdict == 'transient':
+            e.verdict = 'http'      # an open API's outage stays a block below, as before
         if e.verdict != 'http':
             raise
         why = api_reason(e.body)

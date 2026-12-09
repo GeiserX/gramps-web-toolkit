@@ -1,0 +1,1 @@
+gwt-read distingue ahora un sitio caido de un error: un 500, 502, 503 o 504, o una conexion que no responde, sale con codigo 8 (antes 1), sin guardar nada, sin avisar al gate y sin reintentar. Las APIs abiertas siguen tratando una caida como bloqueo (codigo 3). En FamilySearch una conexion cortada sigue siendo un alto que se comunica a la persona.

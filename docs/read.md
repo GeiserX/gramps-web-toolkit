@@ -52,7 +52,8 @@ Every request goes the same way (the INSEE source makes none). A fresh answer in
 | an empty or unreadable results page on PARES whose canary answers (checked once, live, at the gate's pace) | the query's own problem, not a block: the unreadable query is neither saved nor cached (the successful form and canary answers may be), and the gate hears nothing; record the row as `unproven` in gwt-ledger, never `none`, and carry on with the batch | 7 |
 | HTTP 401, or a sign-in page | pauses every lane; get a fresh token | 4 |
 | HTTP 403 for one FamilySearch record whose access is restricted (see [restricted records](#a-403-for-one-record-restricted-or-blocked)) | writes the envelope with `access: restricted` and no candidates; the gate only logs it as a denial (no pause, no block) | 5 |
-| JSON of an unexpected shape, or another HTTP error | nothing saved, the gate is not told | 1 |
+| HTTP 500, 502, 503 or 504, or no answer at all (a timeout, a refused connection) | the site is down, not blocking: nothing saved or cached, nothing retried, the gate is not told. For FamilySearch a cut connection is still a stop: tell the person, never retry | 8 |
+| JSON of an unexpected shape, or another HTTP error (a 404, a 501) | nothing saved, the gate is not told | 1 |
 | the gate is paused, or another command of this FamilySearch account is running (the account lock) | no request at all | 6 |
 
 ## Canary controls
