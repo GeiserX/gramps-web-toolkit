@@ -5275,13 +5275,18 @@ def test_without_the_flag_the_first_conflict_still_ends_the_run(fake, tmp_path, 
 def test_continue_on_conflict_holds_back_only_the_ops_that_name_a_failed_key(fake, tmp_path, env, capsys):
     changes = tmp_path / "changes.jsonl"
     changes.write_text("\n".join(json.dumps(op) for op in _conflict_list()))
-    main([str(changes), "--apply", "--continue-on-conflict"])
+    assert main([str(changes), "--apply", "--continue-on-conflict", "--log", str(tmp_path / "apply.jsonl")]) == 1, "held-back ops never read as success"
     out = capsys.readouterr().out
     assert "[conflict] f-bad" in out
     assert "[error] c-needs-bad" in out and "not run: needs key:f-bad, which did not land" in out
     assert "[error] n-needs-held" in out and "not run: needs key:c-needs-bad, which did not land" in out, \
         "a held-back op is a failed op for the ops that name it"
     assert "[done] n-free" in out and "[done] p-ok" in out
+    logged = [json.loads(l) for f in sorted(tmp_path.glob("*.jsonl")) if f.name != "changes.jsonl"
+              for l in f.read_text().splitlines() if l.strip()]
+    held = [e for e in logged if e.get("event") == "op" and any("not run: needs key:" in a for a in e.get("actions", []))]
+    assert [e.get("key") for e in held] == ["c-needs-bad", "n-needs-held"], "a held-back op logs under its own key"
+
     assert "not run" in out and " 0 not run" not in out
     assert len(fake.store["notes"]) == 1, "only the independent note was written"
 
@@ -5293,3 +5298,119 @@ def test_continue_on_conflict_needs_apply_and_does_not_mix_with_until_done(tmp_p
         with pytest.raises(SystemExit) as exc:
             main([str(changes)] + flags)
         assert exc.value.code == 2
+
+
+def _lock_clock(monkeypatch, on_sleep=None):
+    """A fake clock for the lock: sleeping moves it, and on_sleep(clock, slept) may act while the waiter sleeps."""
+    from gwt_apply import lock as lockmod
+    clock, slept = [lockmod._now()], []
+    monkeypatch.setattr(lockmod, "_now", lambda: clock[0])
+
+    def sleep(seconds):
+        slept.append(seconds)
+        assert len(slept) < 100, "a wait that never ends"
+        clock[0] += seconds
+        if on_sleep:
+            on_sleep(clock, slept)
+
+    monkeypatch.setattr(lockmod.time, "sleep", sleep)
+    return clock, slept
+
+
+def test_wait_free_returns_when_the_holder_lets_go_and_reports_each_wait(fake, monkeypatch):
+    from gwt_apply.lock import TreeLock, read_lock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    holder, mine = TreeLock(c, "run-holder"), TreeLock(c, "run-mine")
+    holder.acquire()
+    clock, slept = _lock_clock(monkeypatch, lambda clock, slept: holder.release() if len(slept) == 3 else None)
+    said = []
+    assert mine.wait_free(120, poll=10, say=said.append) is True
+    assert slept == [10, 10, 10] and len(said) == 3
+    assert "waiting for run run-holder" in said[0] and "seconds left on its lease" in said[0]
+    assert read_lock(c) is None, "waiting takes nothing: acquire() is the real test-and-set"
+    mine.acquire()
+    assert read_lock(c)["run"] == "run-mine"
+
+
+def test_wait_free_gives_up_at_the_deadline_and_never_sleeps_past_it(fake, monkeypatch):
+    from gwt_apply.lock import LockHeld, TreeLock, read_lock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    TreeLock(c, "run-holder").acquire()
+    clock, slept = _lock_clock(monkeypatch)
+    mine = TreeLock(c, "run-mine")
+    assert mine.wait_free(25, poll=10) is False
+    assert slept == [10, 10, 5], "the last sleep is cut to the time left"
+    with pytest.raises(LockHeld, match="run-holder"):
+        mine.acquire()
+    assert read_lock(c)["run"] == "run-holder"
+
+
+def test_wait_free_does_not_wait_for_an_expired_lock_or_an_empty_tree(fake, monkeypatch):
+    from gwt_apply.lock import TreeLock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    mine = TreeLock(c, "run-mine")
+    clock, slept = _lock_clock(monkeypatch)
+    assert mine.wait_free(60) is True and slept == []
+    TreeLock(c, "run-dead", ttl=5).acquire()
+    clock[0] += 6
+    assert mine.wait_free(60) is True and slept == []
+    assert mine.wait_free(0) is True
+
+
+def test_wait_free_does_not_wait_for_a_lock_that_is_already_its_own(fake, monkeypatch):
+    from gwt_apply.lock import TreeLock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    mine = TreeLock(c, "run-mine")
+    mine.acquire()
+    clock, slept = _lock_clock(monkeypatch)
+    assert mine.wait_free(30) is True and slept == [], "an earlier try that made the lock is not a holder to wait for"
+
+
+def test_wait_free_stops_waiting_when_the_lease_ends_even_if_time_is_left(fake, monkeypatch):
+    from gwt_apply.lock import TreeLock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    TreeLock(c, "run-holder", ttl=15).acquire()
+    clock, slept = _lock_clock(monkeypatch)
+    assert TreeLock(c, "run-mine").wait_free(600, poll=10) is True
+    assert slept[0] == 10 and len(slept) == 2 and slept[1] == pytest.approx(5, abs=0.5), "never sleeps past the lease"
+
+
+def test_cli_wait_lock_waits_for_the_holder_then_applies(fake, tmp_path, env, monkeypatch, capsys):
+    from gwt_apply.lock import LOCK_HANDLE, TreeLock
+    holder = TreeLock(Client("https://gw.example", "u", "pw", dry_run=False, session=fake), "run-busy")
+    holder.acquire()
+    _lock_clock(monkeypatch, lambda clock, slept: holder.release() if len(slept) == 2 else None)
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": R, "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    assert main([str(p), "--apply", "--wait-lock", "300"]) == 0
+    err = capsys.readouterr().err
+    assert err.count("waiting for run run-busy") == 2
+    assert LOCK_HANDLE not in fake.store["notes"]
+    assert len(fake.store["notes"]) == 1
+
+
+def test_cli_wait_lock_that_runs_out_stops_as_before_and_writes_nothing(fake, tmp_path, env, monkeypatch, capsys):
+    from gwt_apply.lock import TreeLock
+    TreeLock(Client("https://gw.example", "u", "pw", dry_run=False, session=fake), "run-busy").acquire()
+    _lock_clock(monkeypatch)
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": R, "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    before = len(fake.writes())
+    assert main([str(p), "--apply", "--wait-lock", "20"]) == 1
+    assert "another apply holds this tree: run run-busy" in capsys.readouterr().err
+    assert fake.writes()[before:] == []
+
+
+def test_wait_lock_is_refused_without_apply_with_break_lock_and_when_negative(tmp_path, env, capsys):
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": R, "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    for flags, why in ((["--wait-lock", "5"], "goes with --apply"),
+                       (["--apply", "--wait-lock", "5", "--break-lock"], "do not mix"),
+                       (["--apply", "--wait-lock", "-1"], "0 or more")):
+        with pytest.raises(SystemExit) as exc:
+            main([str(p)] + flags)
+        assert exc.value.code == 2 and why in capsys.readouterr().err
+    # a --revert in its own valid form (a log and --pre, no change list): only the --wait-lock guard stops it
+    with pytest.raises(SystemExit) as exc:
+        main(["--revert", "run.jsonl", "--pre", "pre.json", "--apply", "--wait-lock", "5"])
+    assert exc.value.code == 2 and "a --revert takes the lock at once" in capsys.readouterr().err

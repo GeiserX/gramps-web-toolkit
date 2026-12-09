@@ -196,6 +196,13 @@ def _first_line(run_id: str, log: str | None) -> None:
           flush=True)
 
 
+def _wait_for_lock(lock, args) -> None:
+    """--wait-lock: wait for another apply's live lock to go before taking it; a wait that runs out falls through, and
+    the lock's own test-and-set then stops the run as it always did."""
+    if args.wait_lock:
+        lock.wait_free(args.wait_lock, say=lambda m: print(m, file=sys.stderr, flush=True))
+
+
 def _retried(what: str, fn, client: Client, args, lock=None):
     """`fn()`, retried like an op on a busy server: the login and the whole-tree reads before the first op are the
     run's slowest calls, and one timeout there must not end a run that has not written anything yet."""
@@ -370,11 +377,23 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
                          "(counts by kind of change, one line per op, a warning for deletes and merges); "
                          "no server, no snapshot, nothing is written")
     ap.add_argument("--lang", default="es", help="language of --explain: es (default) or en")
+    ap.add_argument("--wait-lock", type=float, default=0.0, metavar="SECONDS",
+                    help="with --apply: when another apply holds the tree, wait up to SECONDS for it to "
+                         "finish (a line on stderr every 10 seconds) instead of stopping at once; if it is still there "
+                         "when the time is up, stop as usual and write nothing")
     ap.add_argument("--break-lock", action="store_true",
                     help="take the tree's lock even if another apply's lock has not expired (only once you have checked on "
                     "its host that it stopped; a PID alone proves nothing)")
     argv = list(sys.argv[1:] if argv is None else argv)
     args = ap.parse_args(argv)
+    if args.wait_lock < 0:
+        ap.error("--wait-lock takes a number of seconds, 0 or more")
+    if args.wait_lock and not args.apply:
+        ap.error("--wait-lock goes with --apply: only an apply takes the lock")
+    if args.wait_lock and args.revert:
+        ap.error("--wait-lock is for a list apply; a --revert takes the lock at once")
+    if args.wait_lock and args.break_lock:
+        ap.error("--wait-lock and --break-lock do not mix: one waits for the holder, the other takes the lock at once")
     if args.revert:
         if args.change_list or args.save_snapshot or args.snapshot:
             ap.error("--revert stands alone: no change list, --snapshot or --save-snapshot")
@@ -660,6 +679,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     try:
         if args.apply:
             lock = TreeLock(client, run_id, retries=args.retries, retry_wait=args.retry_wait)
+            _wait_for_lock(lock, args)
             took = lock.acquire(break_lock=args.break_lock)
             if took:
                 print(took)

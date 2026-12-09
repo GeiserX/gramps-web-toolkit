@@ -1,0 +1,13 @@
+gwt_apply/lock.py | if held is None or held.get("run") == self.run_id: | if held is None: | a lock that is already ours is not waited for
+gwt_apply/lock.py | if left <= 0: | if left < -1e9: | an expired lock is not waited for
+gwt_apply/lock.py | if _now() >= end: | if _now() >= end + 1e9: | the wait ends at the deadline
+gwt_apply/lock.py | time.sleep(max(0.0, min(poll, end - _now(), left))) | time.sleep(poll) | no sleep goes past the deadline or the end of the lease
+gwt_apply/lock.py | if say is not None: | if False: | each wait is reported
+gwt_apply/lock.py | return False  # time is up | return True  # time is up | a wait that runs out says so
+gwt_apply/cli.py | if args.wait_lock < 0: | if False: | a negative wait is refused
+gwt_apply/cli.py | if args.wait_lock and not args.apply: | if False: | only an apply waits for the lock
+gwt_apply/cli.py | if args.wait_lock and args.break_lock: | if False: | waiting and breaking the lock do not mix
+gwt_apply/cli.py | if args.wait_lock: | if False: | the flag makes the apply wait
+gwt_apply/cli.py | say=lambda m: print(m, file=sys.stderr, flush=True) | say=None | each wait is printed on stderr
+gwt_apply/cli.py | if args.wait_lock and args.revert: | if False: | a revert does not wait, so it refuses the flag
+gwt_apply/ops.py | self.c.context = {"key": held_back.key, "op": held_back.op, "ruling": held_back.ruling} | pass | a held-back op logs under its own key

@@ -1193,6 +1193,7 @@ class Applier:
                 held_back = Result(op["key"], op["op"], op["ruling"], "error",
                                    [f"not run: needs key:{needs}, which did not land"])
                 results.append(held_back)
+                self.c.context = {"key": held_back.key, "op": held_back.op, "ruling": held_back.ruling}
                 self._failed.add(held_back.key)
                 if self.progress:
                     self.progress(index + 1, len(ops), held_back, False)
