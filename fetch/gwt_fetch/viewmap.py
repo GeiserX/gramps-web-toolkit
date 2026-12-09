@@ -31,7 +31,9 @@ def _files(folder: Path) -> list[Path]:
     if not names:
         names = [p.name for p in sorted(folder.iterdir())]
     out = []
-    for name in names:
+    for name in dict.fromkeys(names):
+        if name != Path(name).name:
+            continue
         p = folder / name
         if p.is_file() and p.suffix.lower() in IMG_EXT:
             out.append(p)
@@ -49,11 +51,16 @@ def rows(folder: Path, threshold: float) -> list[dict]:
         n = p.stat().st_size
         ratio = n / median if median else 0.0
         out.append({
-            "file": p.name,
+            "file": " ".join(p.name.split()),
             "bytes": str(n),
             "ratio_to_median": f"{ratio:.3f}",
             "flag": "suspect_blank" if ratio < threshold else "",
         })
+    if not median:
+        for row in out:
+            if row["bytes"] != "0":
+                row["flag"] = ""
+                row["ratio_to_median"] = ""
     return out
 
 

@@ -1,0 +1,1 @@
+gwt-fetch viewmap: ignora nombres del manifiesto con carpeta o ruta absoluta y nombres repetidos; con mediana 0 solo marca los ficheros vacios; los tabuladores en un nombre de fichero ya no rompen la fila de la tabla.

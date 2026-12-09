@@ -149,7 +149,8 @@ gwt-fetch viewmap --folder /tmp/reg --threshold 0.4 --write   # also saves viewm
 ```
 
 - Columns: `file`, `bytes`, `ratio_to_median` (size divided by the median size of the folder, three decimals) and `flag`, which is `suspect_blank` when the ratio is below `--threshold` (default 0.55; a ratio equal to the threshold is not flagged).
-- The files are the names in `manifest.tsv` when it lists any, otherwise every image file in the folder (`.jpg`, `.jpeg`, `.jp2`, `.png`, `.tif`, `.gif`, `.webp`, `.pdf`, any letter case). Names that are missing or are not images are skipped.
+- The files are the names in `manifest.tsv` when it lists any, otherwise every image file in the folder (`.jpg`, `.jpeg`, `.jp2`, `.png`, `.tif`, `.gif`, `.webp`, `.pdf`, any letter case). Names that are missing, are not images, repeat an earlier name, or carry a folder part (`../x.jpg`, `sub/x.jpg`, an absolute path) are skipped, so only files directly inside the folder are measured. Tabs and line breaks in a file name become spaces in the table.
+- When the median size is 0 (more than half of the files are empty) there is no ratio to compare with: an empty file is flagged `suspect_blank` and every non-empty file gets a blank ratio and no flag.
 - Exit 0, or 2 when the folder does not exist. `--write` is the only case where it writes a file.
 - The flag is a hint, not a verdict: a lightly written page can be small and a blank page with show-through can stay near the median. Confirm a view before reporting a range as read, and record what was read with `coverage`.
 

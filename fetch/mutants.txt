@@ -63,7 +63,6 @@ gwt_fetch/notarial.py | 'unknown_coverage': sorted(unknown) | 'unknown_coverage'
 gwt_fetch/notarial.py | chain.append( | chain.clear(); chain.append( | same-name notaries and different offices must not silently collapse
 gwt_fetch/cli.py | if args.cmd in ("coverage", "notarial-plan", "index-locate"): | if args.cmd == "coverage": | notarial planning must bypass all network imports and client creation
 gwt_fetch/notarial.py | or fold(row['locality']).strip() != fold(locality).strip() |  | the Spanish helper must not erase distinguishing non-ASCII letters in locality labels
-
 gwt_fetch/notarial.py | object_pairs_hook=_unique_object, parse_constant=_reject_constant, | object_pairs_hook=dict, parse_constant=float, | reject ambiguous duplicate keys and non-JSON constants before any plan
 gwt_fetch/surname_clusters.py | if cid in ids: | if False: | duplicate IDs and conflicting definitions must be rejected
 gwt_fetch/surname_clusters.py | if key in seen: | if False: | folded aliases within one cluster cannot be duplicated
@@ -115,9 +114,7 @@ gwt_fetch/variants.py | if spelling in seen: | if False: | duplicate config spel
 gwt_fetch/variants.py | print("gwt-fetch: warning: empty variant ignored", file=sys.stderr) | pass | empty config spellings are silently discarded
 gwt_fetch/variants.py | if not isinstance(value, str) or not value.strip() or len(value) > MAX_LENGTH: | if not isinstance(value, str) or len(value) > MAX_LENGTH: | empty and whitespace surnames are accepted
 gwt_fetch/variants.py | ("ph", "f"), ("f", "ph") | ("ph", "ph"), ("f", "f") | ph and f are not suggested in either direction
-
 gwt_fetch/variants.py | path = os.path.realpath(os.path.abspath(os.path.expanduser(path))) | path = path | local config paths must be normalized before opening
-
 gwt_fetch/index_locator.py | key(reference)!=key(mapping) | False | cross-book and cross-face mappings must be refused
 gwt_fetch/index_locator.py | act_examined=False | act_examined=True | an index locator must never establish an act was examined
 gwt_fetch/leads.py | return 'low' if '(?)' in left + name or role == 'other' else 'high' | return 'low' if role == 'other' else 'high' | a name marked (?) is promoted to high confidence
@@ -237,3 +234,10 @@ gwt_fetch/viewmap.py | if args.write: | if True: | viewmap.tsv is written withou
 gwt_fetch/viewmap.py | if args.write: | if False: | --write writes nothing
 gwt_fetch/viewmap.py | flagged = sum(1 for row in data if row["flag"]) | flagged = 0 | the count of flagged views on stderr is always 0
 gwt_fetch/cli.py | if args.cmd == "viewmap": | if False: | viewmap goes through the network client path and builds a network client it never uses
+gwt_fetch/viewmap.py | for name in dict.fromkeys(names): | for name in names: | a name repeated in the manifest is measured once
+gwt_fetch/viewmap.py | "file": " ".join(p.name.split()), | "file": p.name, | a tab in a file name stays out of the row
+gwt_fetch/viewmap.py | if not median: | if False: | a median of zero leaves a non-empty file flagged with a ratio of 0
+gwt_fetch/viewmap.py | if row["bytes"] != "0": | if True: | an empty file stays flagged when the median is zero
+gwt_fetch/viewmap.py | row["flag"] = "" | row["flag"] = row["flag"] | a non-empty file is not flagged when the median is zero
+gwt_fetch/viewmap.py | row["ratio_to_median"] = "" | row["ratio_to_median"] = row["ratio_to_median"] | the ratio is blank when the median is zero
+gwt_fetch/viewmap.py | if name != Path(name).name: | if False: | a name with a folder part or an absolute path is not measured
