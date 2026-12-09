@@ -133,6 +133,20 @@ With `--archives` (or `builtin:`), a gap whose record year the archive has onlin
 
 `--source`, `--per-gap` and `--skip-weak` only apply to `--format queue`; with another format they are an error.
 
+## Skip what no open book holds: `--fs-registro`
+
+`--fs-registro FILE` reads the shared register of open digitized books (the CSV `gwt-fsrestrict` keeps) and marks
+every birth task whose estimated year no open baptism book of its place can hold:
+
+- `antes-del-libro-libre`: the year is before every open range, so a full-text search can find nothing.
+- `restringido`: the place has baptism books in the register but none is open from home.
+
+A marked row carries `fs` in the json and queue formats and drops 30 in priority (never below 1), so the lane
+spends its searches on what can be found and the gap goes to the restricted map instead. Only birth events with a
+plain or "about" year count: a death gap, a date in words, a place the register does not hold, a book of another
+kind and a year inside or after an open range are left untouched. A file that does not exist yet reads as an
+empty register; one without the register columns is an error. The mark changes no dedupe key and fetches nothing.
+
 ## Archive hints
 
 `--archives FILE` tells each gap which archive keeps its record, and whether the year is online there. The file is a TSV with a header row, so it can be edited in a spreadsheet. `examples/archives.tsv` is an invented one:

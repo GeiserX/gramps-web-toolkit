@@ -20,6 +20,10 @@ Only the person's own events count: refs with role Primary, the birth and death 
 People who may be living (no death, burial or cremation, and no date of theirs or of a descendant that proves a
 birth in --living-after or earlier) and people or events marked private are held back from every format; their Gramps ids go to stderr.
 
+`--fs-registro FILE` (the shared FS register, the gwt-fsrestrict CSV) marks the birth tasks whose estimated year
+has no open book to search in: "antes-del-libro-libre" (before every open range) or "restringido" (no open book).
+They lose priority, so the lane skips the search and the gap goes to the restricted map.
+
 `--format queue` prints one JSON line per task for `gwt-queue add --jsonl - --dedupe`. `--archives FILE` (a TSV
 of place -> archive rows) adds where each gap's record is kept and whether that year is online; it never fetches
 anything. `--archives builtin:es,fr` (or `builtin:all`) reads the catalogue shipped in leads/archives/ instead, one
@@ -683,8 +687,85 @@ def gap_event(T, p, gap):
     return None
 
 
+FS_RANGE = re.compile(r"(\d{4})\s*-\s*(\d{4})")  # the shared register writes years as "1781-1863 (con lagunas)"
+FS_SKIP = 30  # a task whose book is not open from home sorts after the searchable ones
+FS_BIRTH_BOOK = 'Bautismos'
+
+
+def fs_ranges(row):
+    """Every (first, last) year range of a register row, as gwt-fsrestrict reads them."""
+    return [(int(a), int(b)) for a, b in FS_RANGE.findall(row.get('anos') or '') if int(a) <= int(b)]
+
+
+def fs_status(row):
+    """open, restricted or unknown, from the acceso cell of a register row (the shared CSV format)."""
+    acceso = fold(row.get('acceso'))
+    if acceso.startswith('restringido'):
+        return 'restricted'
+    if acceso.startswith('abierto'):
+        return 'open'
+    return 'unknown'
+
+
+def fs_mark(books, year):
+    """'' to search as usual, 'antes-del-libro-libre' when the year is before every open range, 'restringido' when
+    no book is open: the lane skips the search and the gap goes to the restricted map."""
+    opened = [r for r in books if fs_status(r) == 'open']
+    if opened:
+        starts = [a for r in opened for a, b in fs_ranges(r)]
+        if starts and year < min(starts):
+            return 'antes-del-libro-libre'
+        return ''  # after an open range, or in a gap of one: the book may still appear
+    if any(fs_status(r) == 'restricted' for r in books):
+        return 'restringido'
+    return ''
+
+
+def fs_place_rows(register, names):
+    """The register rows of the deepest place name the register holds; [] when it holds none."""
+    for n in names:
+        rows = [r for r in register if fold(r.get('pueblo')) == fold(n)]
+        if rows:
+            return rows
+    return []
+
+
+def mark_fs(T, rows, register):
+    """Rows whose estimated birth year has no open baptism book to search in: marked fs and dropped FS_SKIP in
+    priority, so the lane skips the search and the gap goes to the restricted map. Only birth events count, and
+    only a plain or "about" year (exact_year)."""
+    by_gid = {}
+    for h, p in T['people'].items():
+        by_gid[p.get('gramps_id', h)] = p
+    for r in rows:
+        p = by_gid.get(r['person'])
+        ev = gap_event(T, p, r['gap']) if p else None
+        year = exact_year(ev) if ev else None
+        if not year or etype(ev) not in BIRTH_LIKE:
+            continue
+        books = [x for x in fs_place_rows(register, place_chain(T, ev.get('place')))
+                 if fold(x.get('tipo_libro')).startswith(fold(FS_BIRTH_BOOK))]
+        mark = fs_mark(books, year) if books else ''
+        if mark:
+            r['fs'] = mark
+            r['priority'] = max(1, r['priority'] - FS_SKIP)
+
+
+def load_fs_register(path):
+    """The shared FS register (the gwt-fsrestrict CSV); a file that does not exist yet is an empty register."""
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+        rows = list(csv.DictReader(f))
+    fields = set(rows[0]) if rows else set()
+    missing = [c for c in ('pueblo', 'tipo_libro', 'anos', 'acceso') if c not in fields]
+    if missing:
+        raise BadInput(f'{path}: missing columns: {", ".join(missing)}')
+    return rows
+
+
 def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, links=None, archives=None, catalogue=None,
-          parent_hints=False, online_first=False):
+          parent_hints=False, online_first=False, fs_register=None):
     """(rows, held): one row per gap, highest priority first, and {gramps_id: why} for the people held back
     (none when hold is False). With archives (load_archives), a gap whose place matches a row gets 'where'."""
     living_after = default_living_after() if living_after is None else living_after
@@ -707,6 +788,8 @@ def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, l
         for r in out:
             if (r.get('where') or {}).get('online') is True:
                 r['priority'] = min(100, r['priority'] + ONLINE_BONUS)
+    if fs_register:
+        mark_fs(T, out, fs_register)
     out.sort(key=lambda r: (-r['priority'], id_order(r['person']), r['kind'], r['gap']))
     return out, collector.held
 
@@ -947,10 +1030,14 @@ def where_note(w):
 
 def group_by_person(rows):
     """One task per person and task kind: the gaps of one person are one search, not one search per gap.
-    Priority is per person, so every row of a group carries the same one."""
+    Priority is per person, so every row of a group carries the same one; an fs-marked gap marks the group and
+    pulls its priority down to its own."""
     groups = {}
     for r in rows:
         g = groups.setdefault((r['person'], task_of(r)), dict(r, task=task_of(r), gaps=[]))
+        if 'fs' in r:
+            g['fs'] = r['fs']  # a marked gap marks the grouped task, so the lane skips the search
+            g['priority'] = min(g['priority'], r['priority'])
         g['gaps'].append(r)
     return list(groups.values())
 
@@ -973,8 +1060,11 @@ def queue_task(r, source=''):
     if r.get('facts'):
         note = f"facts: {fact_note(r['facts'])} | {note}"
     dedupe_key = ':'.join([r['person'].lower(), task, source.lower()] + ([] if 'gaps' in r else [r['gap']]))
-    return {'person': r['person'], 'label': r['label'], 'kind': task, 'source': source, 'query': query_of(r),
-            'priority': r['priority'], 'note': note, 'dedupe_key': dedupe_key}
+    out = {'person': r['person'], 'label': r['label'], 'kind': task, 'source': source, 'query': query_of(r),
+           'priority': r['priority'], 'note': note, 'dedupe_key': dedupe_key}
+    if r.get('fs'):
+        out['fs'] = r['fs']
+    return out
 
 
 def tsv_cell(value):
@@ -1100,6 +1190,9 @@ def build_parser():
                         'matches a row gets where its record is kept and whether its year is online. '
                         'builtin:es,fr (country codes) or builtin:all reads the catalogue shipped with gwt-leads')
     p.add_argument('--limit', type=int, default=0, help='keep the N highest-priority rows (tasks, in queue format)')
+    p.add_argument('--fs-registro', metavar='FILE',
+                   help='the shared FS register (gwt-fsrestrict CSV): birth tasks whose estimated year has no open '
+                        'book are marked fs and dropped in priority, so the lane skips the search')
     p.add_argument('--format', choices=('queue', 'tsv', 'json'), default='tsv')
     p.add_argument('--living-after', type=int, default=default_living_after(), metavar='YEAR',
                    help='with no death, burial or cremation, someone whose dates (or a descendant\'s) do not prove a '
@@ -1219,8 +1312,10 @@ def main(argv=None):
         builtin = (args.archives or '').startswith(BUILTIN)
         archives = load_archives(args.archives) if args.archives and not builtin else None
         catalogue = load_catalogue(args.archives) if builtin else None
+        fs_register = load_fs_register(args.fs_registro) if args.fs_registro else None
         rows, held = leads(load(args.dump), args.root, kinds, args.living_after, hold=not args.include_living,
-                           links=links, archives=archives, catalogue=catalogue, parent_hints=args.parent_hints, online_first=args.online_first)
+                           links=links, archives=archives, catalogue=catalogue, parent_hints=args.parent_hints,
+                           online_first=args.online_first, fs_register=fs_register)
     except BadInput as exc:
         print(f'gwt-leads: {exc}', file=sys.stderr)
         return 2

@@ -1,0 +1,1 @@
+`gwt-leads --fs-registro FILE` marks the birth tasks whose estimated year has no open book in the shared FS register: `fs` = `antes-del-libro-libre` or `restringido`, priority -30 (floor 1), so the lane skips the search and the gap goes to the restricted map.

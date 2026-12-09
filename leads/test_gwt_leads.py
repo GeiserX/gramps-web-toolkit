@@ -1045,6 +1045,127 @@ class ParentHintsTest(unittest.TestCase):
         self.assertIn('F1 (Pedro Test b.1840, age not checked)', r['what'])
         self.assertTrue(all(not c['weak'] for c in hint_rows()[0]['candidates']))
 
+class FsRegistroTest(unittest.TestCase):
+    """--fs-registro: a birth task whose estimated year has no open book is marked fs and drops in priority."""
+
+    REG = ("pueblo,parroquia,tipo_libro,anos,pelicula,dgs,acceso\n"
+           "Quarvan,San Harlo,Bautismos,1781-1863,001,1001,abierto (indice)\n"
+           "Delmor,San Vexa,Bautismos,1700-1760,002,1002,restringido (solo centro)\n"
+           "Xerla,San Zor,Bautismos,1700-1720,003,1003,desconocido\n"
+           "Brenta,San Ner,Matrimonios,1750-1800,004,1004,abierto\n")
+
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+
+    def tearDown(self):
+        self.td.cleanup()
+
+    def register(self, text=None):
+        path = os.path.join(self.td.name, 'registro.csv')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(self.REG if text is None else text)
+        return L.load_fs_register(path)
+
+    def fs_tree(self, byear=1750, place='pq', with_parents=False, death_place=None, **ekw):
+        events = [event('eb', 'Birth', byear, place=place, **ekw)]
+        if death_place is not None:
+            events.append(event('ed', 'Death', 1820, place=death_place))
+        people = [person('p1', 'I1', 'Root', 'Test', [e['handle'] for e in events],
+                         ['f1'] if with_parents else [], [])]
+        fams = []
+        if with_parents:
+            people += [person('fa', 'I2', 'Father', 'Test', [], [], ['f1']),
+                       person('mo', 'I3', 'Mother', 'Test', [], [], ['f1'])]
+            fams = [{'handle': 'f1', 'gramps_id': 'F1', 'father_handle': 'fa', 'mother_handle': 'mo',
+                     'child_ref_list': [{'ref': 'p1'}], 'event_ref_list': []}]
+        places = {h: {'handle': h, 'name': n} for h, n in
+                  (('pq', 'Quarvan'), ('pd', 'Delmor'), ('px', 'Xerla'), ('pb', 'Brenta'), ('pn', 'Nerid'))}
+        return {'people': {p['handle']: p for p in people}, 'events': {e['handle']: e for e in events},
+                'families': {f['handle']: f for f in fams}, 'places': places}
+
+    def rows(self, T, **kw):
+        return L.leads(T, None, L.KINDS, 1925, fs_register=self.register(), **kw)[0]
+
+    def branch_end(self, T, **kw):
+        return next(r for r in self.rows(T, **kw) if r['gap'] == 'branch-end')
+
+    def test_inside_an_open_range_is_not_marked(self):
+        r = self.branch_end(self.fs_tree(byear=1800))
+        self.assertNotIn('fs', r)
+        self.assertEqual(10, r['priority'])
+
+    def test_before_every_open_range_is_marked_and_drops_in_priority(self):
+        r = self.branch_end(self.fs_tree(byear=1750))
+        self.assertEqual('antes-del-libro-libre', r['fs'])
+        self.assertEqual(1, r['priority'])  # 10 - 30, floored at 1
+
+    def test_after_the_open_ranges_is_not_marked(self):
+        self.assertNotIn('fs', self.branch_end(self.fs_tree(byear=1900)))
+
+    def test_only_restricted_books_are_marked_restringido(self):
+        self.assertEqual('restringido', self.branch_end(self.fs_tree(byear=1720, place='pd'))['fs'])
+
+    def test_unknown_access_is_not_marked(self):
+        self.assertNotIn('fs', self.branch_end(self.fs_tree(byear=1710, place='px')))
+
+    def test_a_place_the_register_does_not_hold_is_not_marked(self):
+        self.assertNotIn('fs', self.branch_end(self.fs_tree(place='pn')))
+
+    def test_a_non_baptism_book_does_not_count(self):
+        self.assertNotIn('fs', self.branch_end(self.fs_tree(place='pb')))
+
+    def test_a_date_without_a_year_is_not_marked(self):
+        T = self.fs_tree(byear=None, text='sin ano legible')
+        self.assertTrue(all('fs' not in r for r in self.rows(T)))
+
+    def test_a_death_gap_is_not_marked(self):
+        T = self.fs_tree(byear=1800, with_parents=True)
+        T['events']['ed'] = event('ed', 'Death', 1750, place='pq', cites=())
+        T['people']['p1']['event_ref_list'].append({'ref': 'ed', 'role': 'Primary'})
+        rows = self.rows(T)
+        self.assertTrue(any(r['gap'] == 'death-uncited' for r in rows))
+        self.assertTrue(all('fs' not in r for r in rows))
+
+    def dump(self, T):
+        path = os.path.join(self.td.name, 'dump.json')
+        with open(path, 'w') as f:
+            json.dump(as_dump(T), f)
+        return path
+
+    def cli(self, *argv):
+        p = subprocess.run([sys.executable, CLI] + list(argv), capture_output=True, text=True)
+        return p.returncode, p.stdout, p.stderr
+
+    def test_queue_format_carries_the_mark(self):
+        reg_path = os.path.join(self.td.name, 'registro.csv')
+        with open(reg_path, 'w', encoding='utf-8') as f:
+            f.write(self.REG)
+        rc, out, err = self.cli(self.dump(self.fs_tree()), '--format', 'queue', '--fs-registro', reg_path)
+        self.assertEqual(0, rc, err)
+        task = next(json.loads(line) for line in out.splitlines() if 'branch-end' in line)
+        self.assertEqual('antes-del-libro-libre', task['fs'])
+        self.assertEqual(1, task['priority'])
+
+    def test_without_the_flag_nothing_is_marked(self):
+        rc, out, err = self.cli(self.dump(self.fs_tree()), '--format', 'queue')
+        self.assertEqual(0, rc, err)
+        self.assertTrue(all('fs' not in json.loads(line) for line in out.splitlines()))
+
+    def test_a_missing_register_file_is_an_empty_register(self):
+        rc, out, err = self.cli(self.dump(self.fs_tree()), '--fs-registro',
+                                os.path.join(self.td.name, 'no-existe.csv'))
+        self.assertEqual(0, rc, err)
+        self.assertTrue(all('fs' not in r for r in L.leads(self.fs_tree(), None, L.KINDS, 1925,
+                                                           fs_register=[])[0]))
+
+    def test_a_register_without_the_columns_is_refused(self):
+        reg_path = os.path.join(self.td.name, 'malo.csv')
+        with open(reg_path, 'w', encoding='utf-8') as f:
+            f.write('pueblo,anos\nQuarvan,1781-1863\n')
+        rc, out, err = self.cli(self.dump(self.fs_tree()), '--fs-registro', reg_path)
+        self.assertEqual(2, rc)
+        self.assertIn('missing columns', err)
+
 
 if __name__ == '__main__':
     unittest.main()

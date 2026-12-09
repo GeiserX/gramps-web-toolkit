@@ -93,3 +93,17 @@ gwt_leads.py | if (r.get('where') or {}).get('online') is True: | if (r.get('whe
 gwt_leads.py | r['priority'] = min(100, r['priority'] + ONLINE_BONUS) | r['priority'] = r['priority'] + ONLINE_BONUS | the bonus never takes a priority above 100
 gwt_leads.py | ONLINE_BONUS = 3 | ONLINE_BONUS = 2 | the bonus is three points
 gwt_leads.py | if online_first: | if True: | without --online-first priorities are unchanged
+gwt_leads.py | if acceso.startswith('restringido'): | if False: | a restricted book counts as restricted, so a year with only those books is marked restringido
+gwt_leads.py | if acceso.startswith('abierto'): | if False: | only an open book makes a year searchable from home; without it every register row reads as unknown
+gwt_leads.py |     if opened: |     if not opened: | with open books the mark can only be antes-del-libro-libre; without them it can only be restringido
+gwt_leads.py | if starts and year < min(starts): | if starts and year > min(starts): | only a year before every open range is marked antes-del-libro-libre; one after an open range may still appear
+gwt_leads.py | if any(fs_status(r) == 'restricted' for r in books): | if False: | a year with no open book and some restricted one is marked restringido; unknown alone marks nothing
+gwt_leads.py |         if rows: |         if False: | the register rows of a place the register holds decide the mark, never the ones of a parent place
+gwt_leads.py | if not year or etype(ev) not in BIRTH_LIKE: | if not year: | only birth-like events are pre-checked; a death gap is never marked
+gwt_leads.py |         if mark: |         if False: | only a marked row carries fs and loses priority
+gwt_leads.py | r['priority'] = max(1, r['priority'] - FS_SKIP) | r['priority'] = r['priority'] - FS_SKIP | priority never drops below 1, so a marked task stays a positive number
+gwt_leads.py | if not os.path.exists(path): | if False: | a register file that does not exist yet is an empty register, never an error
+gwt_leads.py |     if fs_register: |     if False: | without --fs-registro no row is marked and no priority changes
+gwt_leads.py | fs_register = load_fs_register(args.fs_registro) if args.fs_registro else None | fs_register = None | the flag actually loads the register; without it nothing would ever be marked
+gwt_leads.py | if 'fs' in r: | if False: | a marked gap marks its grouped task, so the lane skips the search
+gwt_leads.py | g['priority'] = min(g['priority'], r['priority']) | g['priority'] = g['priority'] | the grouped task takes the marked gap's lower priority, so it sorts after the searchable ones
