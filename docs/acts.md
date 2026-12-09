@@ -57,3 +57,20 @@ reports conflicts; it does not authenticate a document or apply a correction.
 ## Checking a whole marriage sheet: gwt-sheet
 
 `gwt-sheet check SHEET [--json]` reads a marriage transcription sheet (CSV or TSV) with columns `imagen`, `acta`, `fecha`, `novio`, `padres_novio`, `novia`, `padres_novia`, `difunto`, `dispensa`, `notas`, `confianza`. It needs `imagen`, `novio`, `novia` and `fecha` in every row and reports, by row number (the header is row 1): `missing`, `year` (no year from 1500 to 2099), `confianza` (not alta, media or baja), `repeat-act` (same image and act number), `repeat-pair` (same groom, bride and year) and `act-order` (an act number lower than the one before it on a later image). A repeated pair can be a real homonym couple: it says "look", not "duplicate". Exit 0 clean, 1 findings, 2 unreadable file. It never touches a tree or the network; use `gwt-acts check --dump` to look the people up in a tree dump.
+
+## One question to the tree: gwt-who
+
+`gwt-acts who --dump DUMP --given "Isabel" --surname Tevar --year 1850 [--place P] [--father "Pedro Tevar"] [--mother "Ana Lopez"] [--grandparents "Luis Tebar; Rosa Abellan"] [--json]` (also installed as `gwt-who`) asks the question a search agent has after reading an act: is this person already in the tree, is it a namesake, and do the parents and grandparents fit? It reads a `gwt-check dump` file (JSON, gzipped or not), writes nothing and never uses the network.
+
+The first lines give the date of the dump and the verdict of the best-scored candidate. When another candidate is `YA CONSTA`, the header says so (`HOMONIMO (hay otro candidato YA CONSTA: I16)`), so a reader of the header alone never concludes that the person is new. In `--json` the `verdict` field stays one clean word and `also_ya_consta` lists those IDs. A declared parent matches when the first word of the name is any of the given names in the tree (Maria or Jose left out, or in another order) and a surname agrees. If the dump is more than 24 hours old it warns you to ask for a new one, because people added since do not appear.
+
+| Verdict | Meaning |
+| --- | --- |
+| `YA CONSTA` | full given name and exact year agree and no declared parent contradicts the tree |
+| `POSIBLE DUPLICADO` | the name agrees but the full name, the exact year or the parents are missing |
+| `HOMONIMO` | the same name, but a declared parent differs from the tree's, or the years are more than 3 apart |
+| `NUEVO` | nobody agrees on the name (exit 1) |
+
+Each candidate is followed by its parents, partner, children and grandparents with their years. Each declared grandparent is marked as matching or not matching a grandparent of the candidate. Each declared parent is looked up in the tree with his or her own parents, and every family of the tree with those parents is listed with its children, so the same child under another year shows up.
+
+A surname also matches by sound and by common spelling variants (Abellan, Avellan and Abella; Jara and Xara; Tebar, Tevar and Tovar). A match that rests only on a variant scores one point less and says `variante`. The check is loose on purpose: it says "look", not "same person". Possibly living people are never described, only `ID (posiblemente vivo)`. The living check is the one of `gwt-consulta` and `gwt-siblings` (events, privacy flag, birth year); it is not verified against any record, so a candidate shown only as an ID can still carry the verdict `YA CONSTA`. A dump with no readable `dumped_at` (or `taken`) prints `sello ilegible` and a warning instead of a date, and a dump without events is refused with exit 2. Exit 0 when a candidate is found, 1 for `NUEVO`, 2 when the dump cannot be read.

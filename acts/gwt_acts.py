@@ -276,6 +276,10 @@ def check(cards, dump=None):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['who']:
+        import gwt_who
+        return gwt_who.main(argv[1:])
     ap = argparse.ArgumentParser(prog='gwt-acts', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
     c = sub.add_parser('check', help='check act cards, and look them up in a tree dump')

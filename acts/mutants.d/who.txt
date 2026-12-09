@@ -1,0 +1,28 @@
+gwt_who.py | CANDIDATE, POSSIBLE, SAME = 5, 7, 10 | CANDIDATE, POSSIBLE, SAME = 5, 7, 99 | a full name and exact year reach YA CONSTA
+gwt_who.py | CANDIDATE, POSSIBLE, SAME = 5, 7, 10 | CANDIDATE, POSSIBLE, SAME = 0, 7, 10 | a weak surname-only hit is not a candidate
+gwt_who.py | YEAR_GAP = 3 | YEAR_GAP = 30 | a year gap above 3 makes a namesake
+gwt_who.py | MAX_DUMP_HOURS = 24 | MAX_DUMP_HOURS = 24000 | a dump older than 24 h is warned about
+gwt_who.py | t = re.sub(r'^x', 'j', t) | t = t | an initial X is a J (Xara, Jara)
+gwt_who.py | t = cross.phon(t) | t = t | the sound key joins v and b (Tebar, Tevar)
+gwt_who.py | t = ''.join('a' if c in VOWELS else c for c in t) | t = t | collapsed vowels join Tovar and Tebar
+gwt_who.py | t = re.sub(r'[an]+$', '', t) if len(t) > 3 else t | t = t | a final a or n drops (Abella, Abellan)
+gwt_who.py |     return (s - 1, ['apellido(variante)'] + why[1:]) if s else (0, []) |     return (s, ['apellido(variante)'] + why[1:]) if s else (0, []) | a variant counts one point less
+gwt_who.py | return 2, 'apellido(variante)' | return None | a variant surname is a surname hit
+gwt_who.py | if state == 'conflict': | if False: | other declared parents make a namesake
+gwt_who.py | if far: | if False: | a far year makes a namesake
+gwt_who.py | if s >= SAME and 'nombre completo' in why and 'ano exacto' in why: | if s >= SAME and 'ano exacto' in why: | YA CONSTA needs the full given name
+gwt_who.py | if s >= SAME and 'nombre completo' in why and 'ano exacto' in why: | if s >= SAME and 'nombre completo' in why: | YA CONSTA needs the exact year
+gwt_who.py | if w.living(pid): | if False: | possibly living candidates are never described
+gwt_who.py |     elif age > MAX_DUMP_HOURS: |     elif False: | the 24 h warning is printed
+gwt_who.py | return 1 if best == 'NUEVO' else 0 | return 0 | exit 1 when nobody matches
+gwt_who.py | return p is None or self.tree.living(p) | return p is None | a living person is redacted
+gwt_who.py | if father or mother: | if True: | no declared parents lists no family
+gwt_who.py | state = 'ok' if state != 'conflict' else state | state = 'ok' | one parent that matches does not hide a conflict
+gwt_who.py | if s >= CANDIDATE and (not row['given'] or GIVEN_WHY & set(why)): | if s >= CANDIDATE: | a surname and a year alone are not a candidate
+gwt_who.py |         ok_given = any(given == g or cross.close(given, g) for g in info['given'].split()) |         ok_given = info['given'].split()[:1] == [given] or cross.close(given, (info['given'].split() or [''])[0]) | a parent written without one of the given names still matches
+gwt_who.py |     best = verdicts[0] if verdicts else 'NUEVO'  # the verdict of the best-scored candidate |     best = 'POSIBLE DUPLICADO' if 'POSIBLE DUPLICADO' in verdicts else (verdicts[0] if verdicts else 'NUEVO') | the global verdict is the best-scored candidate's
+gwt_who.py |     if age is None: |     if False: | an unreadable stamp is said, not guessed from the file date
+gwt_who.py |         if not objs.get('events'): |         if False: | a dump without events is refused with a clear message
+gwt_who.py |     stamp = (dump_meta or {}).get('taken') or (dump_meta or {}).get('dumped_at') |     stamp = (dump_meta or {}).get('dumped_at') | a dump stamped taken is read too
+gwt_who.py |     also = others if best != 'YA CONSTA' else [] |     also = [] | a header never hides a candidate that is already in the tree
+gwt_who.py |     also = others if best != 'YA CONSTA' else [] |     also = others | the best candidate is not listed as another YA CONSTA
