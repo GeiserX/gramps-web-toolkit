@@ -4,11 +4,12 @@
   gwt-fan --dump DUMP.json[.gz] --root I1 --out fan.svg [--generations 12] [--new NEW.txt] [--theme dark|light]
           [--mobile] [--table fan.tsv]
 
-The root is always the centre. Ring 1 holds the parents, ring 2 the grandparents, and so on. Each cell is one Sosa
-number (the father of n is 2n, the mother 2n+1) and the number is written in the cell. The four lines of the
+The root is always the centre. Ring 1 holds the parents, ring 2 the grandparents, and so on. Each cell is one place of
+the Sosa numbering (the father of n is 2n, the mother 2n+1); the number is only in the hover text and the table. Rings 1
+to 3 write the tree id, the name and the years; from ring 4 the name and the years. The four lines of the
 grandparents get four colours, lighter ring by ring. Ancestors named in --new (a text file of tree ids or Sosa
 numbers, one per line or separated by commas or spaces) are drawn in amber. A grey cell is a gap: the child is known
-and the parent is not. A person met on two lines keeps one dashed cell on each (n=m). The image carries its own legend, the counts of known and new direct ancestors per ring and
+and the parent is not. A person met on two lines keeps one dashed cell on each. The image carries its own legend, the counts of known and new direct ancestors per ring and
 the date of the dump. The canvas is computed from the number of rings, so nothing is cut.
 
 --mobile writes a tall image 1080 px wide with large type, at most 6 rings. With more rings it writes one image per
@@ -34,6 +35,8 @@ GAP = {'dark': '#3a3f4b', 'light': '#d4d7de'}
 THEME = {'dark': {'bg': '#14171f', 'ink': '#f3f4f6', 'soft': '#9ca3af', 'line': '#14171f'},
          'light': {'bg': '#ffffff', 'ink': '#111827', 'soft': '#4b5563', 'line': '#ffffff'}}
 MOBILE_WIDTH, MOBILE_RINGS, MOBILE_FONT, DESKTOP_FONT, PAD = 1080, 6, 24, 9, 20
+ID_RINGS = 3             # the first rings also show the tree id of each person; the outer ones show the name only
+NAMES_FROM = 4           # from this ring on, a person with no events whose descendant on the line was born before 1900 is named
 
 
 def load(path):
@@ -114,9 +117,29 @@ def read_new(path, tree, sosa):
     return out & set(sosa)
 
 
-def cell_info(tree, pid):
+def unlocked(tree, sosa, n, names_from):
+    """True when the cell of Sosa number n may show a name although the tree calls the person possibly living only
+    because the person has no events at all (a person with any event, a private one included, keeps the rule of the
+    tree): the ring is names_from or more and the nearest person below on the line with a birth year was born before
+    1900, so nobody on that line above can be alive."""
+    if tree.people[sosa[n]].get('private'):
+        return False
+    if n.bit_length() - 1 < names_from or tree.people[sosa[n]].get('event_ref_list'):
+        return False
+    m = n // 2
+    while m >= 1:
+        born = tree.birth_year(tree.people[sosa[m]])
+        if born:
+            return born < sib.LIVING_FROM
+        m //= 2
+    return False
+
+
+def cell_info(tree, pid, unlock=False):
     """(label parts, status) of a person: a possibly living person is only an id."""
     person = tree.people.get(pid)
+    if unlock:
+        return [name_of(person) or pid, years(tree, person)], 'sin fechas'
     if person is None or tree.living(person):
         return [pid], 'vivo'
     return [name_of(person) or pid, years(tree, person)], 'consta'
@@ -200,7 +223,7 @@ def lines_svg(lines, size, x):
     return ''.join(out)
 
 
-def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=False, branch=None, stats=None):
+def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=False, branch=None, stats=None, names_from=NAMES_FROM):
     """The SVG text. `branch` (a Sosa number 4..7) draws only that grandparent line as a quarter fan."""
     pal = THEME[theme]
     minfont = MOBILE_FONT if mobile else DESKTOP_FONT
@@ -238,9 +261,9 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
                     + (f' (repetido: es el mismo que {again[n]})' if n in again else '') + '</title></path>')
         if is_gap:
             continue
-        parts, status = cell_info(tree, sosa[n])
+        parts, status = cell_info(tree, sosa[n], unlocked(tree, sosa, n, names_from))
         mid, rm = (a0 + a1) / 2, (r0 + r1) / 2
-        text = [f'{n}={again[n]}' if n in again else str(n)] + [x for x in parts if x]
+        text = ([sosa[n]] if g <= ID_RINGS and status != 'vivo' else []) + [x for x in parts if x]
         lines, size = fit(text, rm * math.radians(a1 - a0), ring_w, minfont)
         if not lines:
             continue
@@ -253,7 +276,7 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
         parts, _ = cell_info(tree, sosa[1])
         size = max(min(core * 0.2, 34), minfont)
         labels.append(f'<text text-anchor="middle" dominant-baseline="central" font-size="{size:.1f}" fill="#ffffff" '
-                      f'y="{cy:.1f}">{lines_svg(["1"] + [x for x in parts if x], size, f"{cx:.1f}")}</text>')
+                      f'y="{cy:.1f}">{lines_svg([sosa[1]] + [x for x in parts if x and x != sosa[1]], size, f"{cx:.1f}")}</text>')
     head, top = legend(tree, sosa, new, root_label, rings, theme, dumped, cw, mobile, branch, cut)
     if stats is not None:
         stats['cut'] = cut
@@ -281,9 +304,9 @@ def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, bra
     out = [f'<text x="{fs}" y="{y:.0f}" font-size="{fs * 1.35:.0f}" font-weight="bold" fill="{pal["ink"]}">Abanico de ascendientes: {escape(root_label)}</text>']
     y += lh
     lines = ['Centro: la persona raiz. Cada anillo es una generacion (1 padres, 2 abuelos, 3 bisabuelos...).',
-             'El numero de cada casilla es su numero Sosa: el padre de n es 2n y la madre 2n+1.']
+             'Hasta la generacion 3 cada casilla lleva su id del arbol; desde la 4 solo el nombre y los anos.']
     if mobile:
-        lines = ['Centro: la raiz. Cada anillo = una generacion.', 'El numero de cada casilla es su Sosa.']
+        lines = ['Centro: la raiz. Cada anillo = una generacion.', 'Hasta la generacion 3, id; desde la 4, nombre.']
     for t in lines:
         out.append(f'<text x="{fs}" y="{y:.0f}" font-size="{fs}" fill="{pal["soft"]}">{escape(t)}</text>')
         y += lh
@@ -327,13 +350,13 @@ def tsv_text(text):
     return ' '.join(str(text).split())
 
 
-def table(tree, sosa, new):
+def table(tree, sosa, new, names_from=NAMES_FROM):
     rows = ['sosa\tid\tnombre\tanos\testado']
     again = repeats(sosa)
     for n in sorted(sosa):
-        parts, status = cell_info(tree, sosa[n])
-        name = parts[0] if status == 'consta' else ''
-        yrs = parts[1] if status == 'consta' and len(parts) > 1 else ''
+        parts, status = cell_info(tree, sosa[n], unlocked(tree, sosa, n, names_from))
+        name = parts[0] if status != 'vivo' else ''
+        yrs = parts[1] if len(parts) > 1 else ''
         rows.append(f'{n}\t{tsv_text(sosa[n])}\t{tsv_text(name)}\t{tsv_text(yrs)}\t' + ('nuevo' if n in new else f'repetido={again[n]}' if n in again else status))
     return '\n'.join(rows) + '\n'
 
@@ -348,9 +371,13 @@ def main(argv=None):
     ap.add_argument('--theme', choices=('dark', 'light'), default='dark')
     ap.add_argument('--mobile', action='store_true', help='1080 px wide, large type; one image per grandparent line past 6 rings')
     ap.add_argument('--table', help='write every cell as TSV')
+    ap.add_argument('--names-from', type=int, default=NAMES_FROM, help=f'ring from which a person with no events is named when a descendant on the line was born before 1900 (default {NAMES_FROM}; a number above --generations turns it off)')
     args = ap.parse_args(argv)
     if not 1 <= args.generations <= MAX_GEN:
         print(f'gwt-fan: --generations must be between 1 and {MAX_GEN}', file=sys.stderr)
+        return 2
+    if args.names_from < 1:
+        print('gwt-fan: --names-from must be 1 or more', file=sys.stderr)
         return 2
     stem, ext = os.path.splitext(args.out)
     outs = [args.out] + [f'{stem}-{i}{ext or ".svg"}' for i in (1, 2, 3, 4)] + ([args.table] if args.table else [])
@@ -386,15 +413,15 @@ def main(argv=None):
                 continue
             path = f'{stem}-{b - 3}{ext or ".svg"}'
             with open(path, 'w', encoding='utf-8') as fh:
-                fh.write(render(tree, sosa, new, label, rings, args.theme, dumped, True, b, stats))
+                fh.write(render(tree, sosa, new, label, rings, args.theme, dumped, True, b, stats, args.names_from))
             written.append(path)
     else:
         with open(args.out, 'w', encoding='utf-8') as fh:
-            fh.write(render(tree, sosa, new, label, min(rings, MOBILE_RINGS) if args.mobile else rings, args.theme, dumped, args.mobile, None, stats))
+            fh.write(render(tree, sosa, new, label, min(rings, MOBILE_RINGS) if args.mobile else rings, args.theme, dumped, args.mobile, None, stats, args.names_from))
         written.append(args.out)
     if args.table:
         with open(args.table, 'w', encoding='utf-8') as fh:
-            fh.write(table(tree, sosa, new))
+            fh.write(table(tree, sosa, new, args.names_from))
     if stats['cut']:
         print(f'gwt-fan: warning: {stats["cut"]} cells were not drawn (too many); use fewer --generations', file=sys.stderr)
     print(f'gwt-fan: {len(sosa) - 1} direct ancestors, {len(new)} new, {rings} rings -> ' + ', '.join(written))

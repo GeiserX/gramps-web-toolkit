@@ -13,15 +13,15 @@ From a checkout, without installing: `python3 kinship/gwt_fan.py --help`.
 ## What the image shows
 
 - The root is always in the centre. Ring 1 holds the parents, ring 2 the grandparents, ring 3 the great-grandparents, and so on.
-- Each cell is one Sosa number: the father of n is 2n and the mother is 2n+1. The number is written in the cell, with the name and the years where they fit.
+- Each cell is one place of the Sosa numbering (the father of n is 2n and the mother is 2n+1). The number is not written in the cell: hover over a cell for its Sosa number, or read it in `--table`. Rings 1 to 3 write the tree id first, then the name and the years; from ring 4 a cell writes the name and the years only, so the type can be larger. A cell that does not fit drops the years, then the name.
 - The four lines of the grandparents have four colours, lighter ring by ring (the father in blue, the mother in violet at ring 1). The centre is grey.
 - Amber: an ancestor named in `--new` (a text file of tree ids or Sosa numbers, one per line or separated by commas or spaces). Dark grey: a gap, a parent that is not in the tree while the child is.
 - The top of the image carries its own legend: what a ring and a number are, the colour of each line named after its grandparent, the number of new ancestors and gaps, the direct ancestors known, a count per ring (known/possible, and +new), and the date of the dump.
-- A person who is an ancestor along two lines (cousins who married) keeps one cell on each line, with the ascendants of both lines drawn. The second and later cells have a dashed border and show `n=m` (their own number and the first number of the same person); they are not gaps. The legend counts them, and `--table` marks them `repetido=m`. A person who would be their own ancestor (a loop in the data) is left out of that line.
+- A person who is an ancestor along two lines (cousins who married) keeps one cell on each line, with the ascendants of both lines drawn. The second and later cells have a dashed border and name the same person again (the hover text says which number came first); they are not gaps. The legend counts them, and `--table` marks them `repetido=m` (m is the first number of the same person). A person who would be their own ancestor (a loop in the data) is left out of that line.
 - If the chart has more cells than the file limit (40000), the cells past the limit are not drawn, the legend says how many, and a warning goes to stderr. Use fewer `--generations`.
-- The canvas is computed from the number of rings, so nothing is cut. A cell whose text would be smaller than 9 px keeps its Sosa number only if that fits, and is left blank otherwise: use `--table` for the full list.
+- The canvas is computed from the number of rings, so nothing is cut. A cell whose text would be smaller than 9 px is left blank: use `--table` for the full list.
 
-Possibly living people are never named: their cell shows only the id, in the image and in the table.
+Possibly living people are never named: their cell shows only the id, in the image and in the table. One case is named: a person the tree calls possibly living only because the person has no events at all, in ring 4 or beyond (`--names-from`), when the nearest person below on the same line with a birth year was born before 1900. Nobody above that person can be alive. The cell is named, the table status is `sin fechas`, and there are no years to show. A person with any event, a private one included, keeps the rule of the tree, and so does everybody when no one below on the line has a birth year. A person marked private is never named this way.
 
 ## Options
 
@@ -34,11 +34,12 @@ Possibly living people are never named: their cell shows only the id, in the ima
 | `--new FILE` | ids or Sosa numbers to draw in amber |
 | `--theme dark\|light` | dark (default) or light background |
 | `--mobile` | a 1080 px wide image with type of at least 24 px |
-| `--table FILE` | every cell as TSV: sosa, id, name, years, status (`consta`, `vivo`, `nuevo` or `repetido=m`); tabs and line breaks in names become spaces |
+| `--names-from N` | ring from which that case is named (default 4; a number above `--generations` turns it off; 1 or more) |
+| `--table FILE` | every cell as TSV: sosa, id, name, years, status (`consta`, `sin fechas`, `vivo`, `nuevo` or `repetido=m`); tabs and line breaks in names become spaces |
 
 ## On a phone
 
-With `--mobile` and up to 6 rings the chart is one image 1080 px wide. With more rings it writes one image per grandparent line (`fan-1.svg` to `fan-4.svg`, named after `--out`), each a quarter of the fan with the inner rings left out, so the cells stay large. Names only appear where they fit at 24 px, so a quarter with 6 or 7 rings shows names for most cells and a deeper one shows only the Sosa numbers; the TSV from `--table` has the rest.
+With `--mobile` and up to 6 rings the chart is one image 1080 px wide. With more rings it writes one image per grandparent line (`fan-1.svg` to `fan-4.svg`, named after `--out`), each a quarter of the fan with the inner rings left out, so the cells stay large. Names only appear where they fit at 24 px, so a quarter with 6 or 7 rings shows names for most cells and a deeper one leaves the farthest cells blank; the TSV from `--table` has the rest.
 
 An SVG opens in any browser. To send a PNG, convert it with any SVG tool (for example `magick -density 100 fan.svg fan.png`).
 

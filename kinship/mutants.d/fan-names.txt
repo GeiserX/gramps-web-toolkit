@@ -1,0 +1,26 @@
+gwt_fan.py | ID_RINGS = 3 | ID_RINGS = 4 | the id is also written in ring 4
+gwt_fan.py | NAMES_FROM = 4 | NAMES_FROM = 5 | the default ring for naming people with no events moves outward
+gwt_fan.py | if n.bit_length() - 1 < names_from or tree.people[sosa[n]].get('event_ref_list'): | if n.bit_length() - 1 <= names_from or tree.people[sosa[n]].get('event_ref_list'): | the ring named in --names-from is itself left unnamed
+gwt_fan.py | if n.bit_length() - 1 < names_from or tree.people[sosa[n]].get('event_ref_list'): | if n.bit_length() - 1 < names_from: | a person with events, a private one included, can be unlocked
+gwt_fan.py | if n.bit_length() - 1 < names_from or tree.people[sosa[n]].get('event_ref_list'): | if tree.people[sosa[n]].get('event_ref_list'): | people in the rings before --names-from are named
+gwt_fan.py | m = n // 2 | m = n // 4 | the person right below on the line is skipped when looking for a birth year
+gwt_fan.py | while m >= 1: | while m > 1: | the root is not asked for a birth year
+gwt_fan.py | m //= 2 | m -= 1 | the walk down the line leaves the line
+gwt_fan.py | return born < sib.LIVING_FROM | return born <= sib.LIVING_FROM | a line born exactly in 1900 is treated as dead
+gwt_fan.py | return born < sib.LIVING_FROM | return True | a descendant born after 1900 still unlocks the name
+gwt_fan.py | return born < sib.LIVING_FROM | return False | no name is ever unlocked
+gwt_fan.py | m //= 2 | break | only the nearest person below is asked, an undated one ends the search
+gwt_fan.py | if unlock: | if False: | no name is ever unlocked in a cell
+gwt_fan.py | if unlock: | if True: | every cell is named, living ones included
+gwt_fan.py | text = ([sosa[n]] if g <= ID_RINGS and status != 'vivo' else []) + [x for x in parts if x] | text = ([sosa[n]] if g < ID_RINGS and status != 'vivo' else []) + [x for x in parts if x] | the id is missing in ring 3
+gwt_fan.py | text = ([sosa[n]] if g <= ID_RINGS and status != 'vivo' else []) + [x for x in parts if x] | text = ([sosa[n]] if g <= ID_RINGS else []) + [x for x in parts if x] | a living cell in the inner rings writes its id twice
+gwt_fan.py | text = ([sosa[n]] if g <= ID_RINGS and status != 'vivo' else []) + [x for x in parts if x] | text = [x for x in parts if x] | no cell shows its id
+gwt_fan.py | [sosa[1]] + [x for x in parts if x and x != sosa[1]] | [sosa[1]] + [x for x in parts if x] | the centre writes the root id twice when the root has no events
+gwt_fan.py | name = parts[0] if status != 'vivo' else '' | name = parts[0] | the table names a person the chart keeps as an id
+gwt_fan.py | if args.names_from < 1: | if args.names_from < 0: | --names-from 0 is accepted
+gwt_fan.py | if args.names_from < 1: | if args.names_from < 2: | --names-from 1 is refused
+gwt_fan.py | type=int, default=NAMES_FROM, | type=int, default=99, | the default of --names-from turns naming off
+gwt_fan.py | args.theme, dumped, args.mobile, None, stats, args.names_from)) | args.theme, dumped, args.mobile, None, stats)) | the full image ignores --names-from
+gwt_fan.py | dumped, True, b, stats, args.names_from)) | dumped, True, b, stats)) | the phone quarters ignore --names-from
+gwt_fan.py | fh.write(table(tree, sosa, new, args.names_from)) | fh.write(table(tree, sosa, new)) | the table ignores --names-from
+gwt_fan.py | if tree.people[sosa[n]].get('private'): | if False: | a private person with no events is never unlocked

@@ -12,10 +12,10 @@ import gwt_fan as F
 import gwt_siblings as sib
 
 # id, given, surname, birth, death, parent family. I5 has no events at all, so it counts as possibly living.
-PEOPLE = [('I1', 'Ines', 'Zamora', 1850, 1910, 'f0'), ('I2', 'Hugo', 'Pardo', 1820, 1890, 'f1'),
-          ('I3', 'Clara', 'Nieto', 1825, 1895, 'f2'), ('I4', 'Tadeo', 'Roca', 1790, 1860, 'f3'),
-          ('I5', 'Mara', 'Vidal', None, None, None), ('I6', 'Leon', 'Soler', 1795, 1860, None),
-          ('I8', 'Aldo', 'Valle', 1760, 1830, None)]
+PEOPLE = [('I1', 'Ines', 'Zarmen', 1850, 1910, 'f0'), ('I2', 'Hugo', 'Gadro', 1820, 1890, 'f1'),
+          ('I3', 'Clara', 'Nieto', 1825, 1895, 'f2'), ('I4', 'Tadeo', 'Fota', 1790, 1860, 'f3'),
+          ('I5', 'Mara', 'Vinol', None, None, None), ('I6', 'Leon', 'Soler', 1795, 1860, None),
+          ('I8', 'Aldo', 'Tolle', 1760, 1830, None)]
 FAMILIES = [('f0', 'I2', 'I3'), ('f1', 'I4', 'I5'), ('f2', 'I6', None), ('f3', 'I8', None)]
 EXPECTED = {1: 'I1', 2: 'I2', 3: 'I3', 4: 'I4', 5: 'I5', 6: 'I6', 8: 'I8'}
 
@@ -36,7 +36,7 @@ def build(people=PEOPLE, families=FAMILIES):
 
 def chain(n):
     """A single line of fathers, n people deep: I1 is the child of I2, who is the child of I3, and so on."""
-    people = [(f'I{i}', 'Hugo', 'Roca', 1900 - 30 * i, 1960 - 30 * i, f'f{i}' if i < n else None) for i in range(1, n + 1)]
+    people = [(f'I{i}', 'Hugo', 'Fota', 1900 - 30 * i, 1960 - 30 * i, f'f{i}' if i < n else None) for i in range(1, n + 1)]
     return build(people, [(f'f{i}', f'I{i + 1}', None) for i in range(1, n)])
 
 
@@ -100,7 +100,8 @@ class Ancestors(Base):
         self.assertIn('Sosa 6 (repetido: es el mismo que 4)', text)
         self.assertIn('Repetido (borde discontinuo): mismo antepasado por otra linea (2)', text)
         self.assertIn('Repetidos: 2.', text)
-        self.assertIn('>6=4<', text)
+        self.assertNotIn('>6=4<', text)
+        self.assertEqual(text.count('>I4<'), 2)
         with open(self.path('t.tsv'), encoding='utf-8') as fh:
             rows = {r.split('\t')[0]: r.rstrip('\n').split('\t') for r in fh}
         self.assertEqual(rows['6'][1], 'I4')
@@ -147,7 +148,7 @@ class Chart(Base):
         titles = [t.text for t in root.iter(ns + 'title')]
         self.assertEqual(len(titles), 12)           # 6 known ancestors and 6 gaps
         self.assertEqual(len(list(root.iter(ns + 'circle'))), 1)
-        self.assertIn('Ines Zamora', self.svg())
+        self.assertIn('Ines Zarmen', self.svg())
         self.assertIn('1850-1910', self.svg())
 
     def test_gaps_are_grey_known_are_coloured_new_are_amber(self):
@@ -173,7 +174,7 @@ class Chart(Base):
             rows = fh.read().splitlines()
         self.assertNotIn('Mara', self.svg() + '\n'.join(rows))
         self.assertIn('5\tI5\t\t\tvivo', rows)
-        self.assertIn('4\tI4\tTadeo Roca\t1790-1860\tconsta', rows)
+        self.assertIn('4\tI4\tTadeo Fota\t1790-1860\tconsta', rows)
         self.assertEqual(rows[0], 'sosa\tid\tnombre\tanos\testado')
 
     def test_the_table_marks_new_ones(self):
@@ -226,7 +227,7 @@ class Chart(Base):
         self.assertNotIn('Recortado', self.svg())
 
     def test_tabs_and_line_breaks_cannot_break_a_table_row(self):
-        self.assertEqual(F.tsv_text('Ana\tMaria\nRoca'), 'Ana Maria Roca')
+        self.assertEqual(F.tsv_text('Ana\tMaria\nFota'), 'Ana Maria Fota')
         data = build()
         data['objects']['people'][1]['primary_name']['first_name'] = 'Hugo\tX\nY'
         self.assertEqual(self.run_fan('--table', self.path('t.tsv'), data=data), 0)
@@ -251,7 +252,7 @@ class Chart(Base):
     def test_the_legend_names_the_four_lines(self):
         data = chain(4)
         self.assertEqual(self.run_fan(data=data), 0)
-        self.assertIn('Linea de Hugo Roca', self.svg())
+        self.assertIn('Linea de Hugo Fota', self.svg())
         self.assertEqual(self.svg().count('Linea de '), 1)   # a single line of fathers has a single grandparent line
 
     def test_a_chain_of_unreadable_cells_is_still_drawn(self):
@@ -286,7 +287,7 @@ class Mobile(Base):
         self.assertFalse(os.path.exists(self.path('fan-2.svg')))   # the chain has only one grandparent line
         titles = re.findall(r'<title>Sosa (\d+)</title>', self.svg('fan-1.svg'))
         self.assertTrue(titles and all(F.on_branch(int(n), 4) for n in titles))
-        self.assertIn('Linea de Hugo Roca', self.svg('fan-1.svg'))
+        self.assertIn('Linea de Hugo Fota', self.svg('fan-1.svg'))
         self.assertNotIn('<circle', self.svg('fan-1.svg'))
 
     def test_the_type_stays_large_or_the_label_is_dropped(self):
@@ -295,10 +296,10 @@ class Mobile(Base):
         self.assertTrue(sizes and min(sizes) >= F.MOBILE_FONT * 0.9)
 
     def test_fit_keeps_the_name_when_there_is_room_and_drops_lines_when_not(self):
-        lines, size = F.fit(['4', 'Tadeo Roca', '1790-1860'], 400, 200, 9)
-        self.assertEqual(lines, ['4', 'Tadeo Roca', '1790-1860'])
+        lines, size = F.fit(['4', 'Tadeo Fota', '1790-1860'], 400, 200, 9)
+        self.assertEqual(lines, ['4', 'Tadeo Fota', '1790-1860'])
         self.assertGreaterEqual(size, 9)
-        lines, size = F.fit(['4', 'Tadeo Roca', '1790-1860'], 20, 200, 9)
+        lines, size = F.fit(['4', 'Tadeo Fota', '1790-1860'], 20, 200, 9)
         self.assertEqual(lines, ['4'])
         self.assertEqual(F.fit(['400'], 3, 5, 9), (None, 0))
         self.assertLessEqual(F.fit(['4'], 4000, 4000, 9)[1], 34)
@@ -323,7 +324,7 @@ class Errors(Base):
         self.assertFalse(os.path.exists(self.path('a.svg')))
 
     def test_one_ring_for_a_person_without_parents(self):
-        data = build([('I1', 'Ines', 'Zamora', 1850, 1910, None)], [])
+        data = build([('I1', 'Ines', 'Zarmen', 1850, 1910, None)], [])
         self.assertEqual(self.run_fan(data=data), 0)
         self.assertIn('Directos conocidos: 0.', self.svg())
 
