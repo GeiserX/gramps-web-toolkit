@@ -38,6 +38,7 @@ THEME = {'dark': {'bg': '#14171f', 'ink': '#f3f4f6', 'soft': '#9ca3af', 'line': 
          'light': {'bg': '#ffffff', 'ink': '#111827', 'soft': '#4b5563', 'line': '#ffffff'}}
 MOBILE_WIDTH, MOBILE_RINGS, MOBILE_FONT, DESKTOP_FONT, PAD = 1080, 6, 24, 9, 20
 OUTER_RING, OUTER_FONT = 9, 5   # past this ring the cells are narrow: a label may be as small as OUTER_FONT px (the SVG zooms)
+LOOK = {'outer_from': None}   # set by --outer-from: from that ring on the cells carry colour only, no text
 ID_RINGS = 3             # the first rings also show the tree id of each person; the outer ones show the name only
 NAMES_FROM = 4           # from this ring on, a person with no events whose descendant on the line was born before 1900 is named
 
@@ -199,6 +200,12 @@ def fit(parts, arc, width, minfont):
     return None, 0
 
 
+def colour_only(g):
+    """True when ring g is at or past --outer-from: its cells carry no text."""
+    start = LOOK['outer_from']
+    return start is not None and g >= start
+
+
 def polar(cx, cy, r, deg):
     a = math.radians(deg)
     return cx + r * math.cos(a), cy + r * math.sin(a)
@@ -273,6 +280,8 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
                     + (f' (repetido: es el mismo que {again[n]})' if n in again else '') + '</title></path>')
         if is_gap:
             body.append(f'<path d="{sector_path(cx, cy, r0, r1, a0, a1)}" fill="url(#gap-hatch)" stroke="none"/>')
+            continue
+        if colour_only(g):
             continue
         parts, status = cell_info(tree, sosa[n], unlocked(tree, sosa, n, names_from))
         mid, rm = (a0 + a1) / 2, (r0 + r1) / 2
@@ -390,6 +399,7 @@ def main(argv=None):
     ap.add_argument('--mobile', action='store_true', help='1080 px wide, large type; one image per grandparent line past 6 rings')
     ap.add_argument('--table', help='write every cell as TSV')
     ap.add_argument('--names-from', type=int, default=NAMES_FROM, help=f'ring from which a person with no events is named when a descendant on the line was born before 1900 (default {NAMES_FROM}; a number above --generations turns it off)')
+    ap.add_argument('--outer-from', type=int, default=None, help='from this ring on draw colour only, no text (default: every ring that fits a label keeps it); the names stay in --table')
     ap.add_argument('--auto', action='store_true', help='read every known generation and draw one empty ring beyond the deepest one (replaces --generations)')
     args = ap.parse_args(argv)
     if not 1 <= args.generations <= MAX_GEN:
@@ -398,6 +408,10 @@ def main(argv=None):
     if args.names_from < 1:
         print('gwt-fan: --names-from must be 1 or more', file=sys.stderr)
         return 2
+    if args.outer_from is not None and args.outer_from < 1:
+        print('gwt-fan: --outer-from must be 1 or more', file=sys.stderr)
+        return 2
+    LOOK['outer_from'] = args.outer_from
     if args.auto:
         if any(a.startswith('--gen') for a in (sys.argv[1:] if argv is None else argv)):
             print('gwt-fan: warning: --auto replaces --generations, which is ignored', file=sys.stderr)

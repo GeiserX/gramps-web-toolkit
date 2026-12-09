@@ -1,0 +1,6 @@
+gwt_fan.py | return start is not None and g >= start | return start is not None and g > start | the ring named by --outer-from is already colour only
+gwt_fan.py | return start is not None and g >= start | return start is None or g >= start | without --outer-from every ring keeps its label
+gwt_fan.py | if colour_only(g): | if False: | a ring past --outer-from carries no text
+gwt_fan.py | LOOK['outer_from'] = args.outer_from | LOOK['outer_from'] = None | --outer-from reaches the drawing
+gwt_fan.py | if args.outer_from is not None and args.outer_from < 1: | if args.outer_from is not None and args.outer_from < 0: | --outer-from 0 is refused
+gwt_fan.py | if args.outer_from is not None and args.outer_from < 1: | if args.outer_from is not None and args.outer_from < 2: | --outer-from 1 is accepted

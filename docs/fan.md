@@ -38,6 +38,7 @@ Possibly living people are never named: their cell shows only the id, in the ima
 | `--theme dark\|light` | dark (default) or light background |
 | `--mobile` | a 1080 px wide image with type of at least 24 px |
 | `--names-from N` | ring from which that case is named (default 4; a number above `--generations` turns it off; 1 or more) |
+| `--outer-from N` | from ring N on the cells are drawn in colour only, with no text (1 or more; default: off, every ring that fits a label keeps it). The names of those cells stay in `--table`. Useful past ring 10, where a cell is only a few px wide |
 | `--table FILE` | every cell as TSV: sosa, id, name, years, status (`consta`, `sin fechas`, `vivo`, `nuevo` or `repetido=m`); tabs and line breaks in names become spaces |
 
 ## On a phone
