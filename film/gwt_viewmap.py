@@ -9,6 +9,7 @@ anchors), works out each section's direction, and says which view to open next t
   gwt-viewmap mapa --lecturas readings.tsv
   gwt-viewmap siguiente --lecturas readings.tsv --libro L --seccion bautismos --ano 1655
   gwt-viewmap alta --lecturas readings.tsv --libro L --seccion matrimonios --vue 303 --ano 1658 [--dudosa]
+  gwt-viewmap lee --lecturas readings.tsv --libro L --seccion bautismos --transcripts DIR [--apellido NAME ...]
 
 The readings sheet is a TSV with header: libro, seccion, vue, ano (a year alone, or a date whose year is
 taken; a trailing "?" marks a doubtful reading, never used as an anchor). seccion is bautismos, matrimonios
@@ -16,7 +17,7 @@ or entierros. Offline, standard library only. Exit 0 on success, 1 when `siguien
 2 on input it cannot read. A year outside the readings, or beside contradictory anchors that are skipped
 (with a warning), says so and extrapolates nothing.
 """
-import argparse, csv, os, sys
+import argparse, csv, os, re, sys, unicodedata
 
 MIN_YEAR, MAX_YEAR = 1400, 1950
 
@@ -156,6 +157,111 @@ def cmd_alta(args):
               'repite la lectura o marcala --dudosa', file=sys.stderr)
     return 0
 
+CENTURIES = {'quinientos': 1500, 'seiscientos': 1600, 'setecientos': 1700, 'ochocientos': 1800, 'novecientos': 1900}
+TENS = {'veinte': 20, 'treinta': 30, 'cuarenta': 40, 'cincuenta': 50, 'sesenta': 60, 'setenta': 70,
+        'ochenta': 80, 'noventa': 90}
+UNITS = {'un': 1, 'uno': 1, 'dos': 2, 'tres': 3, 'cuatro': 4, 'cinco': 5, 'seis': 6, 'siete': 7, 'ocho': 8,
+         'nueve': 9}
+TEENS = {'diez': 10, 'once': 11, 'doce': 12, 'trece': 13, 'catorce': 14, 'quince': 15,
+         'dieciseis': 16, 'diecisiete': 17, 'dieciocho': 18, 'diecinueve': 19,
+         'veintiun': 21, 'veintiuno': 21, 'veintidos': 22, 'veintitres': 23, 'veinticuatro': 24,
+         'veinticinco': 25, 'veintiseis': 26, 'veintisiete': 27, 'veintiocho': 28, 'veintinueve': 29}
+NUMERAL = re.compile(r'\b(1[4-9]\d\d)\b')
+WORDS = re.compile(r'[^\W\d_]+')
+
+def fold(text):
+    return ''.join(c for c in unicodedata.normalize('NFD', text.lower()) if unicodedata.category(c) != 'Mn')
+
+def year_in(text):
+    """(year, sure) of the first year the text writes, or None. A year in words with exact tens is sure. A
+    tens word that is only a clipped OCR reading (Novta for noventa) is doubtful. A number in digits is
+    read only when the text writes no year in words, and is always doubtful: a folio or an entry number
+    such as 1655 looks like a year. A year whose tens word cannot be read at all is not guessed."""
+    folded = fold(text)
+    found = NUMERAL.search(folded)
+    words = WORDS.findall(folded)
+    for n, word in enumerate(words):
+        if word != 'mil' or n + 1 >= len(words) or words[n + 1] not in CENTURIES:
+            continue
+        year, sure = CENTURIES[words[n + 1]], True
+        rest = words[n + 2:n + 6]
+        while rest and rest[0] in ('y', 'e'):
+            rest = rest[1:]
+        if not rest:
+            break
+        head = rest[0]
+        if head in TENS:
+            year += TENS[head]
+        elif head in TEENS:
+            year += TEENS[head]
+        elif head in UNITS:
+            year += UNITS[head]
+        elif len(head) >= 3 and head[:3] == 'nov' and head not in CENTURIES:
+            year, sure = year + 90, False
+        else:
+            break
+        if head in TENS or head == 'diez' or not sure:
+            if len(rest) >= 3 and rest[1] in ('y', 'e') and rest[2] in UNITS:
+                year += UNITS[rest[2]]
+        return year, sure
+    if found:
+        return int(found.group(1)), False
+    return None
+
+def cmd_lee(args):
+    if args.seccion not in SECCIONES:
+        print('seccion: bautismos, matrimonios o entierros', file=sys.stderr)
+        return 2
+    try:
+        names = sorted(f for f in os.listdir(args.transcripts) if f.lower().endswith('.txt'))
+    except OSError:
+        print('no puedo leer ' + args.transcripts, file=sys.stderr)
+        return 2
+    known = set()
+    if os.path.exists(args.lecturas):
+        rows = read_rows(args.lecturas)
+        if rows is None:
+            return 2
+        known = {(r['libro'], r['seccion'], r['vue']) for r in rows}
+    surnames = [fold(a) for a in args.apellido]
+    added = unread = 0
+    for name in names:
+        stem = name[:-4]
+        if not stem.isdigit() or int(stem) < 1:
+            print(f'{name}: el nombre debe ser el numero de la vista', file=sys.stderr)
+            unread += 1
+            continue
+        vue = int(stem)
+        with open(os.path.join(args.transcripts, name), encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            text = fh.read()
+        for sn in surnames:
+            at = fold(text).find(sn)
+            if at >= 0:
+                print(f'apellido\tvue {vue}\t' + ' '.join(text[max(0, at - 40):at + 60].split()))
+        got = year_in(text)
+        if got is None or not MIN_YEAR <= got[0] <= MAX_YEAR:
+            print(f'vue {vue}: sin ano legible, no se anade', file=sys.stderr)
+            unread += 1
+            continue
+        if (args.libro, args.seccion, vue) in known:
+            continue
+        mark = '' if got[1] else '?'
+        new = not os.path.exists(args.lecturas)
+        with open(args.lecturas, 'a+', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            if new:
+                fh.write('libro\tseccion\tvue\tano\n')
+            else:
+                fh.seek(0, os.SEEK_END)
+                if fh.tell():
+                    fh.seek(fh.tell() - 1)
+                    if fh.read(1) != '\n':
+                        fh.write('\n')
+            fh.write(f'{args.libro}\t{args.seccion}\t{vue}\t{got[0]}{mark}\n')
+        known.add((args.libro, args.seccion, vue))
+        added += 1
+    print(f'{added} lecturas anadidas, {unread} sin leer')
+    return 0 if added or not unread else 1
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-viewmap', description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -176,6 +282,13 @@ def main(argv=None):
     a.add_argument('--ano', type=int, required=True)
     a.add_argument('--dudosa', action='store_true')
     a.set_defaults(fn=cmd_alta)
+    l = sub.add_parser('lee', help='add the readings found in saved image transcripts (one TXT per view, named by its number)')
+    l.add_argument('--lecturas', required=True)
+    l.add_argument('--libro', required=True)
+    l.add_argument('--seccion', required=True)
+    l.add_argument('--transcripts', required=True, help='a folder of N.txt files, N being the view number')
+    l.add_argument('--apellido', action='append', default=[], help='also list the views that mention this surname (repeatable)')
+    l.set_defaults(fn=cmd_lee)
     args = ap.parse_args(argv)
     return args.fn(args)
 

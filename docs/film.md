@@ -137,6 +137,14 @@ gwt-viewmap alta --lecturas lecturas.tsv --libro LIBRO-INVENTADO --seccion matri
 
 Limits: `siguiente` skips an anchor that `mapa` marks CONTRADICCION (with a warning on stderr), so a misread view cannot pull the search away. A year outside the years read, or with a single anchor of another year, exits 1 and says "extrapola desde vue X": it never hands back a view already read. `alta` refuses a view below 1 or a year outside 1400-1950, and warns when the new reading contradicts its section; the row is still saved, so repeat the reading or mark it `--dudosa`.
 
+`lee` fills the sheet from saved transcripts, so the readings need no hand typing. Save the transcript of each view you read as `N.txt`, N being the view number, then:
+
+```
+gwt-viewmap lee --lecturas lecturas.tsv --libro LIBRO-INVENTADO --seccion bautismos --transcripts /tmp/tr --apellido sefra
+```
+
+It takes the year of the first date the text writes in words ("mil setecientos noventa y ocho", "mil setecientos diez y siete", "mil setecientos veintitres", "mil setecientos y cinco"). A number in digits ("1799") is read only when the text writes no year in words, and is saved doubtful (`?`) because a folio or entry number such as 1655 looks like a year. A tens word that is only a clipped OCR reading ("Novta" for noventa) saves the row with a trailing `?`, so it is never an anchor. A transcript with no readable year adds nothing and is named on stderr; a view already in the sheet is not added twice; a file not named by its view number is refused. `--apellido` (repeatable) also lists the views that mention that surname, ignoring case and accents. It never opens the network. Exit 0 when at least one reading was added or nothing was unreadable, 1 when some transcript could not be read and none was added, 2 on a folder or sheet it cannot read.
+
 ## gwt-atlas: which images of a film cover a year
 
 Lanes that page a film keep rediscovering which image range holds which years. The shared atlas TSV records each contiguous stretch once, as the lanes verify it: `film`, `item`, `imagen_desde`, `imagen_hasta`, `anio_desde`, `anio_hasta`, `nota` (a header line; both bounds included).

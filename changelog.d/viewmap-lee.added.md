@@ -1,0 +1,1 @@
+- `gwt-viewmap lee` fills the readings sheet from saved image transcripts (one `N.txt` per view): it reads the year written in digits or words, marks a clipped OCR tens word as doubtful, and can list the views that mention a surname.

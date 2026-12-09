@@ -1,0 +1,9 @@
+gwt_viewmap.py | mark = '' if got[1] else '?' | mark = '' | a clipped OCR tens word is saved as doubtful, never as an anchor
+gwt_viewmap.py | if (args.libro, args.seccion, vue) in known: | if False: | a view already in the sheet is not added twice
+gwt_viewmap.py | if head in TENS or head == 'diez' or not sure: | if head in TENS or not sure: | diez y siete reads the unit as well
+gwt_viewmap.py | elif head in TEENS: | elif False: | once to quince are read as written
+gwt_viewmap.py | if not stem.isdigit() or int(stem) < 1: | if False: | a file not named by its view number is refused
+gwt_viewmap.py | if got is None or not MIN_YEAR <= got[0] <= MAX_YEAR: | if got is None: | a year outside the supported range is not added
+gwt_viewmap.py | if fh.read(1) != '\n': | if False: | a sheet that does not end in a newline still gets one row per line
+gwt_viewmap.py | return int(found.group(1)), False | return int(found.group(1)), True | a number in digits may be a folio, so it is doubtful
+gwt_viewmap.py | 'veintitres': 23, | 'veintitres': 24, | veintitres reads as 23

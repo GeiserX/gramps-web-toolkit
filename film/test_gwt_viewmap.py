@@ -1,6 +1,6 @@
 import io, os, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
-from gwt_viewmap import main, direction, contradictions
+from gwt_viewmap import main, direction, contradictions, year_in
 
 SHEET = ('libro\tseccion\tvue\tano\n'
          'LIBRO-INVENTADO\tbautismos\t21\t1646\n'
@@ -163,6 +163,109 @@ class Viewmap(unittest.TestCase):
         self.assertEqual(direction([(10, 1650), (1, 1600)]), 'inverso')
         self.assertIsNone(direction([(1, 1650), (2, 1650)]))
         self.assertEqual(contradictions([(1, 1600), (10, 1500)], 'directo'), [(10, 1500)])
+
+
+
+
+class Lee(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.sheet = os.path.join(self.dir, 'lecturas.tsv')
+        self.tr = os.path.join(self.dir, 'tr')
+        os.mkdir(self.tr)
+
+    def put(self, name, text):
+        with open(os.path.join(self.tr, name), 'w', encoding='utf-8') as fh:
+            fh.write(text)
+
+    def args(self, *extra):
+        return ['lee', '--lecturas', self.sheet, '--libro', 'LIBRO-INVENTADO', '--seccion', 'bautismos',
+                '--transcripts', self.tr, *extra]
+
+    def test_year_in_words_digits_and_doubtful(self):
+        self.assertEqual(year_in('en seis de enero de mil setecientos noventa y ocho'), (1798, True))
+        self.assertEqual(year_in('mil Setecientos Novta y dos anos'), (1792, False))
+        self.assertEqual(year_in('en el ano 1799 se'), (1799, False))
+        self.assertEqual(year_in('folio 1655, a tres de mayo de mil setecientos noventa'), (1790, True))
+        self.assertEqual(year_in('mil setecientos veintitres'), (1723, True))
+        self.assertEqual(year_in('mil setecientos veintiuno'), (1721, True))
+        self.assertEqual(year_in('mil setecientos veinte y cuatro'), (1724, True))
+        self.assertEqual(year_in('mil setecientos diecisiete'), (1717, True))
+        self.assertEqual(year_in('mil setecientos diez y siete'), (1717, True))
+        self.assertEqual(year_in('mil setecientos diez y seis'), (1716, True))
+        self.assertEqual(year_in('mil setecientos diez'), (1710, True))
+        self.assertEqual(year_in('mil setecientos once'), (1711, True))
+        self.assertEqual(year_in('mil setecientos y cinco'), (1705, True))
+        self.assertIsNone(year_in('sin fecha escrita'))
+        self.assertIsNone(year_in('de mil setecientos qwxz'))
+
+    def test_adds_readings_and_mapa_reads_them(self):
+        self.put('10.txt', 'a tres de marzo de mil setecientos noventa y cinco anos')
+        self.put('20.txt', 'a dos de abril de mil setecientos noventa y siete anos')
+        code, out = run(self.args())
+        self.assertEqual(code, 0)
+        self.assertIn('2 lecturas anadidas', out)
+        code, out = run(['mapa', '--lecturas', self.sheet])
+        self.assertIn('LIBRO-INVENTADO\tbautismos\tdirecto\t2 anclas\tv10=1795 v20=1797', out)
+
+    def test_doubtful_year_is_marked_and_not_an_anchor(self):
+        self.put('10.txt', 'mil setecientos noventa y cinco')
+        self.put('30.txt', 'mil Setecientos Novta y dos')
+        run(self.args())
+        with open(self.sheet, encoding='utf-8') as fh:
+            text = fh.read()
+        self.assertIn('\t30\t1792?', text)
+        code, out = run(['mapa', '--lecturas', self.sheet])
+        self.assertIn('1 anclas', out)
+
+    def test_sheet_without_final_newline_keeps_one_row_per_line(self):
+        with open(self.sheet, 'w', encoding='utf-8') as fh:
+            fh.write('libro\tseccion\tvue\tano\nLIBRO-INVENTADO\tbautismos\t5\t1790')
+        self.put('10.txt', 'mil setecientos noventa y cinco')
+        run(self.args())
+        with open(self.sheet, encoding='utf-8') as fh:
+            lines = fh.read().splitlines()
+        self.assertEqual(lines[1:], ['LIBRO-INVENTADO\tbautismos\t5\t1790', 'LIBRO-INVENTADO\tbautismos\t10\t1795'])
+
+    def test_view_already_in_the_sheet_is_not_added_twice(self):
+        self.put('10.txt', 'mil setecientos noventa y cinco')
+        run(self.args())
+        code, out = run(self.args())
+        self.assertIn('0 lecturas anadidas', out)
+        with open(self.sheet, encoding='utf-8') as fh:
+            self.assertEqual(fh.read().count('\t10\t'), 1)
+
+    def test_unreadable_transcript_adds_nothing_and_says_so(self):
+        self.put('10.txt', 'texto sin fecha')
+        code, out, err = run_err(self.args())
+        self.assertEqual(code, 1)
+        self.assertIn('vue 10: sin ano legible', err)
+        self.assertFalse(os.path.exists(self.sheet))
+
+    def test_year_beyond_the_supported_range_adds_nothing(self):
+        self.put('10.txt', 'impreso en el ano 1999')
+        code, out, err = run_err(self.args())
+        self.assertEqual(code, 1)
+        self.assertFalse(os.path.exists(self.sheet))
+
+    def test_file_not_named_by_view_number_is_refused(self):
+        self.put('hoja.txt', 'mil setecientos noventa y cinco')
+        code, out, err = run_err(self.args())
+        self.assertIn('el nombre debe ser el numero de la vista', err)
+        self.assertFalse(os.path.exists(self.sheet))
+
+    def test_surname_lists_the_views_that_mention_it(self):
+        self.put('10.txt', 'hijo de Pol Delmor de esta, ano mil setecientos noventa y dos')
+        self.put('11.txt', 'hijo de Ana Quarvan, ano mil setecientos noventa y dos')
+        code, out = run(self.args('--apellido', 'delmor'))
+        self.assertIn('apellido\tvue 10\t', out)
+        self.assertNotIn('vue 11\t', out)
+
+    def test_missing_folder_exits_2(self):
+        code, out, err = run_err(['lee', '--lecturas', self.sheet, '--libro', 'L', '--seccion', 'bautismos',
+                                  '--transcripts', os.path.join(self.dir, 'nada')])
+        self.assertEqual(code, 2)
+
 
 if __name__ == '__main__':
     unittest.main()
