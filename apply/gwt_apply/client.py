@@ -77,6 +77,11 @@ def jwt_claims(token: str) -> dict:
     return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
 
 
+REF_DEFAULTS = {
+    "event_ref_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False},
+    "child_ref_list": {"citation_list": [], "note_list": [], "private": False},
+}
+
 class Client:
     """One tree, one login. In dry-run every write lands in `self.pending` instead."""
 
@@ -495,8 +500,17 @@ class Client:
             if isinstance(value, list):
                 return [clean(v) for v in value]
             return value
-        return clean({k: v for k, v in obj.items()
-                      if k not in ("change", "_read", "_snap", "extended", "profile", "backlinks")})
+        return Client._with_ref_defaults(clean({k: v for k, v in obj.items()
+                                                if k not in ("change", "_read", "_snap", "extended", "profile", "backlinks")}))
+
+    @staticmethod
+    def _with_ref_defaults(obj: dict) -> dict:
+        """The server fills the empty lists and the private flag of an event reference or a child reference we
+        wrote without them; the same reference with and without those defaults is the same reference."""
+        for key, defaults in REF_DEFAULTS.items():
+            if isinstance(obj.get(key), list):
+                obj[key] = [{**defaults, **r} if isinstance(r, dict) else r for r in obj[key]]
+        return obj
 
     def update(self, obj: dict) -> None:
         """Recheck, persist preimage, PUT, read back. This is not atomic compare-and-swap.

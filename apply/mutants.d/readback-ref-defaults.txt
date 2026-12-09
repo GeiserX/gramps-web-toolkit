@@ -1,0 +1,4 @@
+gwt_apply/client.py |             if isinstance(obj.get(key), list): |             if False: | a reference the server filled with its defaults is not a readback mismatch
+gwt_apply/client.py |                 obj[key] = [{**defaults, **r} if isinstance(r, dict) else r for r in obj[key]] |                 obj[key] = [{**r, **defaults} if isinstance(r, dict) else r for r in obj[key]] | what the object itself says wins over a default (a private reference stays private)
+gwt_apply/client.py |     "child_ref_list": {"citation_list": [], "note_list": [], "private": False}, |     "child_ref_list": {}, | a child reference gets the same defaults
+gwt_apply/client.py |     "event_ref_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False}, |     "event_ref_list": {}, | an event reference gets the same defaults

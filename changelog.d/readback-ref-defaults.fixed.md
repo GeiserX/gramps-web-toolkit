@@ -1,0 +1,1 @@
+La comprobacion de lectura tras un PUT ya no da 'readback differs' cuando el servidor rellena los valores por defecto (listas vacias y private) de una referencia de evento o de hijo recien escrita. Antes, add_event, link_child y repair_child_backlink fallaban aunque la escritura habia entrado. Cualquier otra diferencia sigue siendo un error.
