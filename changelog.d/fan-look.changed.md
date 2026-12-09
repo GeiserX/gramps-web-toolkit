@@ -1,0 +1,1 @@
+gwt-fan: las casillas vecinas de un anillo alternan de tono, los huecos llevan rayas diagonales, las etiquetas tienen un contorno fino y las cuatro lineas de abuelos se separan con una raya; el abanico se lee mejor y no cambia nada mas

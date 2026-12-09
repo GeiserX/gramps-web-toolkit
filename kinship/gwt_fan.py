@@ -31,6 +31,8 @@ MAX_GEN = 20
 MAX_DRAWN = 40000        # a sector count above this makes an unreadable and huge file
 BRANCH_HUES = (212, 168, 276, 336)   # blue, green, violet, rose: the four grandparent lines
 AMBER = '#f59e0b'
+ALT_STEP = 0.045          # lightness added to every other cell of a ring
+HATCH = {'dark': '#555c6b', 'light': '#aab0bd'}   # the diagonal lines drawn over a gap
 GAP = {'dark': '#3a3f4b', 'light': '#d4d7de'}
 THEME = {'dark': {'bg': '#14171f', 'ink': '#f3f4f6', 'soft': '#9ca3af', 'line': '#14171f'},
          'light': {'bg': '#ffffff', 'ink': '#111827', 'soft': '#4b5563', 'line': '#ffffff'}}
@@ -146,7 +148,7 @@ def cell_info(tree, pid, unlock=False):
     return [name_of(person) or pid, years(tree, person)], 'consta'
 
 
-def colour(branch, gen, new, theme, gap=False):
+def colour(branch, gen, new, theme, gap=False, alt=False):
     if gap:
         return GAP[theme]
     if new:
@@ -154,6 +156,7 @@ def colour(branch, gen, new, theme, gap=False):
     if branch is None:
         return '#6b7280'
     light = (0.34 + 0.035 * gen) if theme == 'dark' else (0.40 + 0.035 * gen)
+    light += ALT_STEP if alt else 0.0   # neighbours on one ring differ a little, so each cell reads on its own
     r, g, b = colorsys.hls_to_rgb(BRANCH_HUES[branch] / 360.0, min(light, 0.82), 0.62)
     return '#%02x%02x%02x' % (round(r * 255), round(g * 255), round(b * 255))
 
@@ -176,6 +179,13 @@ def on_branch(n, root_n):
 def textcolour(fill):
     r, g, b = int(fill[1:3], 16), int(fill[3:5], 16), int(fill[5:7], 16)
     return '#111827' if (0.299 * r + 0.587 * g + 0.114 * b) > 150 else '#ffffff'
+
+
+def halo(fill, size):
+    """A thin outline in the opposite shade, drawn under the letters, so small type stays readable on any cell colour."""
+    ink = textcolour(fill)
+    return (f'stroke="{"#111827" if ink == "#ffffff" else "#ffffff"}" stroke-opacity="0.35" stroke-width="{max(size * 0.1, 0.4):.2f}" '
+            'stroke-linejoin="round" paint-order="stroke"')
 
 
 def fit(parts, arc, width, minfont):
@@ -257,11 +267,12 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
         r0, r1 = core + ring_w * rel, core + ring_w * (rel + 1)
         a0 = -90.0 + (n - base) * full / sectors
         a1 = a0 + full / sectors
-        fill = colour(branch_of(n), g, n in new, theme, gap=is_gap)
+        fill = colour(branch_of(n), g, n in new, theme, gap=is_gap, alt=bool(n & 1))
         body.append(f'<path d="{sector_path(cx, cy, r0, r1, a0, a1)}" fill="{fill}" '
                     + (f'stroke="{pal["ink"]}" stroke-dasharray="6 3" stroke-width="3"' if n in again else f'stroke="{pal["line"]}" stroke-width="1.5"') + f'><title>Sosa {n}'
                     + (f' (repetido: es el mismo que {again[n]})' if n in again else '') + '</title></path>')
         if is_gap:
+            body.append(f'<path d="{sector_path(cx, cy, r0, r1, a0, a1)}" fill="url(#gap-hatch)" stroke="none"/>')
             continue
         parts, status = cell_info(tree, sosa[n], unlocked(tree, sosa, n, names_from))
         mid, rm = (a0 + a1) / 2, (r0 + r1) / 2
@@ -272,8 +283,11 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
         x, y = polar(cx, cy, rm, mid)
         rot = mid + 180 if 90 < (mid % 360) < 270 else mid
         labels.append(f'<text transform="translate({x:.1f},{y:.1f}) rotate({rot:.1f})" text-anchor="middle" '
-                      f'dominant-baseline="central" font-size="{size:.1f}" fill="{textcolour(fill)}">{lines_svg(lines, size, 0)}</text>')
+                      f'dominant-baseline="central" font-size="{size:.1f}" fill="{textcolour(fill)}" {halo(fill, size)}>{lines_svg(lines, size, 0)}</text>')
     if not quarter:
+        for k in range(4):   # a clear seam between the four grandparent lines
+            x2, y2 = polar(cx, cy, outer, -90.0 + 90.0 * k)
+            body.append(f'<line x1="{cx:.1f}" y1="{cy:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{pal["bg"]}" stroke-width="4"/>')
         body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{core:.1f}" fill="#6b7280" stroke="{pal["line"]}" stroke-width="1.5"/>')
         parts, _ = cell_info(tree, sosa[1])
         size = max(min(core * 0.2, 34), minfont)
@@ -283,7 +297,9 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
     if stats is not None:
         stats['cut'] = cut
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cw:.0f} {ch + top:.0f}" width="{cw:.0f}" height="{ch + top:.0f}" '
-            f'font-family="DejaVu Sans, Verdana, sans-serif">\n<rect width="100%" height="100%" fill="{pal["bg"]}"/>\n{head}\n'
+            f'font-family="DejaVu Sans, Verdana, sans-serif">\n<defs><pattern id="gap-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+            f'<line x1="0" y1="0" x2="0" y2="8" stroke="{HATCH[theme]}" stroke-width="2"/></pattern></defs>\n'
+            f'<rect width="100%" height="100%" fill="{pal["bg"]}"/>\n{head}\n'
             f'<g transform="translate(0,{top:.0f})">\n' + '\n'.join(body + labels) + '\n</g>\n</svg>\n')
 
 

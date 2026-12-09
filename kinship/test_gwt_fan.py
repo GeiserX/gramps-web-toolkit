@@ -348,5 +348,50 @@ class Errors(Base):
         self.assertNotEqual(F.colour(0, 3, False, 'dark'), F.colour(1, 3, False, 'dark'))
 
 
+class LookTests(unittest.TestCase):
+    def svg(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'd.json')
+            json.dump(build(), open(path, 'w'))
+            out = os.path.join(d, 'o.svg')
+            F.main(['--dump', path, '--root', 'I1', '--out', out, '--generations', '4'])
+            return open(out).read()
+
+    def test_neighbours_on_a_ring_differ_in_shade(self):
+        self.assertNotEqual(F.colour(0, 3, False, 'dark', alt=False), F.colour(0, 3, False, 'dark', alt=True))
+        self.assertEqual(F.colour(0, 3, False, 'dark'), F.colour(0, 3, False, 'dark', alt=False))
+        self.assertEqual(F.colour(None, 0, False, 'dark', alt=True), '#6b7280')
+        self.assertEqual(F.colour(0, 3, True, 'dark', alt=True), F.AMBER)
+
+    def test_labels_carry_an_outline_and_gaps_are_hatched(self):
+        text = self.svg()
+        self.assertIn('paint-order="stroke"', text)
+        self.assertIn('id="gap-hatch"', text)
+        self.assertIn('fill="url(#gap-hatch)"', text)
+
+    def test_four_seams_between_the_grandparent_lines(self):
+        self.assertEqual(self.svg().count('stroke-width="4"'), 4)
+
+    def test_halo_is_opposite_to_the_letters(self):
+        self.assertIn('#111827', F.halo('#101010', 10))
+        self.assertIn('stroke="#ffffff"', F.halo('#f0f0f0', 10))
+
+    def test_halo_width_has_a_floor(self):
+        self.assertIn('stroke-width="0.40"', F.halo('#101010', 1))
+        self.assertIn('stroke-width="1.00"', F.halo('#101010', 10))
+
+    def test_two_cells_of_one_line_and_ring_have_different_fills(self):
+        people = PEOPLE + [('I9', 'Rosa', 'Brenta', 1765, 1835, None)]
+        families = [('f3', 'I8', 'I9') if f[0] == 'f3' else f for f in FAMILIES]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'd.json')
+            json.dump(build(people, families), open(path, 'w'))
+            out = os.path.join(d, 'o.svg')
+            F.main(['--dump', path, '--root', 'I1', '--out', out, '--generations', '4'])
+            text = open(out).read()
+        fill = {int(n): f for f, n in re.findall(r'fill="(#[0-9a-f]{6})" stroke="[^"]*"[^>]*><title>Sosa (\d+)', text)}
+        self.assertNotEqual(fill[8], fill[9])
+
+
 if __name__ == '__main__':
     unittest.main()
