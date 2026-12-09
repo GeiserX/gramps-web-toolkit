@@ -633,10 +633,23 @@ class Client:
             headers={"Content-Type": mime},
         )
         if r.status_code == 200:
+            self.verify_file(handle, data)
             return "uploaded"
         if r.status_code == 409:
             return "file already on server"
         raise ApiError(f"upload {handle}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
+
+    def verify_file(self, handle: str, data: bytes) -> None:
+        """Read the stored file back and compare it with what was sent: the byte count first, then the MD5.
+        A short or different file stays a media object the web UI cannot open, so it stops the op."""
+        r = self._request("GET", f"/media/{handle}/file")
+        if r.status_code != 200:
+            raise ApiError(f"upload {handle}: the file was sent but reading it back gave HTTP {r.status_code}",
+                           r.status_code)
+        if len(r.content) != len(data):
+            raise ApiError(f"upload {handle}: the server holds {len(r.content)} bytes, the file has {len(data)}")
+        if hashlib.md5(r.content).hexdigest() != hashlib.md5(data).hexdigest():
+            raise ApiError(f"upload {handle}: the server holds a file of the same size but another MD5")
 
     def replace_file(self, handle: str, data: bytes, mime: str, expect: str) -> str:
         """Replace the file of a media object (PUT /media/<handle>/file). If-Match carries the MD5 the object must

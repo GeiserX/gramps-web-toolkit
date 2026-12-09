@@ -1,0 +1,1 @@
+gwt-apply add_media: tras subir un fichero se lee de vuelta del servidor y se comparan el numero de bytes y el MD5 con el fichero local; un fichero corto o distinto es un error de esa op. Docs: lote de actas escaneadas y aviso sobre los media con path <md5>.<ext> en la raiz.

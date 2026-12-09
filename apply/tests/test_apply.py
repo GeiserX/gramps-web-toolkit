@@ -5414,3 +5414,55 @@ def test_wait_lock_is_refused_without_apply_with_break_lock_and_when_negative(tm
     with pytest.raises(SystemExit) as exc:
         main(["--revert", "run.jsonl", "--pre", "pre.json", "--apply", "--wait-lock", "5"])
     assert exc.value.code == 2 and "a --revert takes the lock at once" in capsys.readouterr().err
+
+
+def _scan_op(scan):
+    return [{"op": "add_media", "key": "m-acta", "ruling": R, "file": str(scan), "path": "actas/baptism-1890.jpg",
+             "attach": [{"person": "I0001"}]}]
+
+
+def test_an_uploaded_file_is_read_back_and_a_match_is_done(fake, scan):
+    res = run(fake, _scan_op(scan))
+    assert res[0].status == "done", res[0].actions
+    handle = stable_handle("m-acta")
+    assert fake.calls.count(("GET", f"/api/media/{handle}/file")) == 1
+    assert "file: uploaded" in res[0].actions
+
+
+def test_a_short_file_on_the_server_is_an_error_naming_both_sizes(fake, scan):
+    fake.file_read_as = lambda b: b[:-3]
+    res = run(fake, _scan_op(scan))
+    assert res[0].status == "error"
+    n = len(scan.read_bytes())
+    assert f"the server holds {n - 3} bytes, the file has {n}" in "\n".join(res[0].actions)
+
+
+def test_a_file_of_the_same_size_but_other_bytes_is_an_error(fake, scan):
+    fake.file_read_as = lambda b: b[:-1] + bytes([b[-1] ^ 1])
+    res = run(fake, _scan_op(scan))
+    assert res[0].status == "error"
+    assert "same size but another MD5" in "\n".join(res[0].actions)
+
+
+def test_a_failed_read_back_is_an_error_not_a_pass(fake, scan):
+    fake.file_read_status = 404
+    res = run(fake, _scan_op(scan))
+    assert res[0].status == "error"
+    assert "reading it back gave HTTP 404" in "\n".join(res[0].actions)
+
+
+def test_a_dry_run_reads_no_file_back(fake, scan):
+    res = run(fake, _scan_op(scan), dry_run=True)
+    assert res[0].status == "done" and "file: would upload" in res[0].actions
+    assert not [c for c in fake.calls if c[0] == "GET" and c[1].endswith("/file")]
+
+
+def test_a_file_already_on_the_server_is_not_read_back(fake, scan):
+    import hashlib
+    handle = stable_handle("m-acta")
+    data = scan.read_bytes()
+    fake.add("media", {"handle": handle, "path": "actas/baptism-1890.jpg", "checksum": hashlib.md5(data).hexdigest()})
+    fake.files[handle] = data
+    res = run(fake, _scan_op(scan))
+    assert "file: file already on server" in res[0].actions
+    assert not [c for c in fake.calls if c[0] == "GET" and c[1].endswith("/file")]

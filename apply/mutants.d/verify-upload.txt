@@ -1,0 +1,4 @@
+gwt_apply/client.py | self.verify_file(handle, data) | pass | the stored file is read back after an upload
+gwt_apply/client.py | if len(r.content) != len(data): | if False: | a file of another size is an error that names both sizes
+gwt_apply/client.py | if hashlib.md5(r.content).hexdigest() != hashlib.md5(data).hexdigest(): | if False: | a file of the same size and other bytes is an error
+gwt_apply/client.py | the file was sent but reading it back gave HTTP | the file was sent | a failed read back is an error that says so

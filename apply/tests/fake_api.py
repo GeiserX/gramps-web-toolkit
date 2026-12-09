@@ -39,10 +39,14 @@ class Resp:
         self.status_code = status
         self._body = body
         self.headers = headers or {}
-        self.text = body if isinstance(body, str) else json.dumps(body)
+        self.text = body if isinstance(body, str) else body.decode('latin-1') if isinstance(body, bytes) else json.dumps(body)
 
     def json(self):
         return self._body
+
+    @property
+    def content(self) -> bytes:
+        return self._body if isinstance(self._body, bytes) else str(self.text).encode()
 
 
 def make_jwt(tree: str) -> str:
@@ -201,6 +205,13 @@ class FakeGrampsWeb:
             assert params.get("uploadmissing") == "true"
             self.files[parts[1]] = data
             return Resp(200, "")
+        if parts[0] == "media" and len(parts) == 3 and parts[2] == "file" and method == "GET":
+            if getattr(self, "file_read_status", 200) != 200:
+                return Resp(self.file_read_status, "no file")
+            stored = self.files.get(parts[1])
+            if stored is None:
+                return Resp(404, "no file")
+            return Resp(200, getattr(self, "file_read_as", lambda b: b)(stored))
         ns = parts[0]
         store = self.store[ns]
         if len(parts) == 1 and method == "GET":
