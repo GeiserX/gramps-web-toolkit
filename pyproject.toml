@@ -100,6 +100,7 @@ gwt-import-dna = "gwt_dna:main"
 gwt-lint = "gwt_lint.cli:main"
 gwt-import-gedcom = "gwt_gedcom.cli:main"
 gwt-corpus = "gwt_corpus:main"
+gwt-trees = "gwt_trees:main"
 
 # The version comes from the git tag: `v0.2.0` builds 0.2.0; a commit after it builds 0.2.1.devN+g<sha>.
 [tool.hatch.version]
@@ -109,7 +110,7 @@ source = "vcs"
 packages = ["apply/gwt_apply", "check/gwt_check", "fetch/gwt_fetch", "core/gwt_core", "gedcom/gwt_gedcom"]
 # `pip install -e .` puts these folders on sys.path instead of copying files
 dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache", "queue", "leads", "rank",
-                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "graves", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run", "kinship", "hypothesis", "padron", "fsindex"]
+                 "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "graves", "dates", "acts", "report", "doctor", "geocode", "gedcom", "dna", "lint", "corpus", "run", "kinship", "hypothesis", "padron", "fsindex", "trees", "novelty", "geneanet"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "queue/gwt_queue_audit.py" = "gwt_queue_audit.py"
@@ -198,6 +199,9 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "read/gwt_hiski.py" = "gwt_hiski.py"
 "read/gwt_digitalarkivet.py" = "gwt_digitalarkivet.py"
 "read/gwt_geneteka.py" = "gwt_geneteka.py"
+"trees/gwt_trees.py" = "gwt_trees.py"
+"novelty/gwt_novelty.py" = "gwt_novelty.py"
+"geneanet/gwt_geneanet.py" = "gwt_geneanet.py"
 "read/gwt_freeukgen.py" = "gwt_freeukgen.py"
 "read/gwt_bvph.py" = "gwt_bvph.py"
 "read/gwt_delpher.py" = "gwt_delpher.py"

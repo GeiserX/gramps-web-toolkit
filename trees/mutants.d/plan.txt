@@ -1,0 +1,9 @@
+gwt_trees.py |         if p is None: |         if p is not None: | an id missing from the dump must exit 2
+gwt_trees.py |         if p.get('private') is not False: |         if p.get('private') is False: | a private person is never planned, and a missing private key counts as private
+gwt_trees.py |         if not a.include_possibly_living and possibly_living(tree, p): |         if a.include_possibly_living and possibly_living(tree, p): | a possibly living person is skipped unless the flag says so
+gwt_trees.py |     return by is None or by > _this_year() - LIVING_YEARS |     return False | no death and no birth year, or a recent one, may be alive
+gwt_trees.py |     if not surnames: |     if surnames: | a person with no surname gets no plan and is counted
+gwt_trees.py |     if bad: |     if not bad: | an unknown site name exits 2
+gwt_trees.py |     if a.max_variants < 1: |     if a.max_variants < 0: | --max-variants 0 or less exits 2
+gwt_trees.py |         if len(key) >= 2 and key not in PARTICLES and key not in seen: |         if len(key) >= 2 and key in PARTICLES and key not in seen: | a particle or a one-letter word is never searched
+gwt_trees.py |     if year: |     if not year: | a search URL carries the birth year only when the tree knows it
