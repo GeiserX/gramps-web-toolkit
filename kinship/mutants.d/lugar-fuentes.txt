@@ -29,3 +29,9 @@ gwt_lugar_fuentes.py | return relative_rows(tree, tables, pid, pid) | return [] 
 gwt_lugar_fuentes.py | for name, via in own_rows(tree, tables, pid): | for name, via in []: | the propio rows are printed
 gwt_lugar_fuentes.py | pariente=pid, relacion='propio', lugar=name, via=via, | pariente=pid, relacion='hermano', lugar=name, via=via, | a propio row says propio
 gwt_lugar_fuentes.py | return 'si' if fold(name) in {fold(k) for k in known} else 'no' | return 'si' | a propio row says si only when the tree has the place
+gwt_lugar_fuentes.py | if placed: | if not placed: | a relative with a birth place gives no marriage row
+gwt_lugar_fuentes.py | for fh in person.get('family_list', []): | for fh in []: | the families of the relative are read
+gwt_lugar_fuentes.py | if event and str(event.get('type')) in MARRIAGES: | if event: | only marriage events of the families are read
+gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, pid, 'propio', name, via, known)) | out.append(row_dict(pid, gen, pid, 'hijo', name, via, known)) | the own marriage of the ancestor is propio
+gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, other, source, name, via, known)) | out.append(row_dict(pid, gen, other, 'propio', name, via, known)) | the marriage of a relative keeps the relation
+gwt_lugar_fuentes.py | if ref.get('ref') in seen_events: | if False: | a marriage shared with the spouse is read once

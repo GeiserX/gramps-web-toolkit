@@ -139,6 +139,52 @@ class Fuentes(unittest.TestCase):
         self.edit(f)
         self.assertEqual([r for r in self.rows()[1] if r[3] == 'propio'], [])
 
+    def marriage(self, o, who, handle, page):
+        o['citations'].append({'handle': handle, 'page': page})
+        o['events'].append({'handle': 'm' + handle, 'type': 'Marriage', 'date': {'year': 1820}, 'citation_list': [handle]})
+        o['families'].append({'handle': 'f' + handle, 'father_handle': 'h' + who, 'mother_handle': None,
+                              'child_ref_list': [], 'event_ref_list': [{'ref': 'm' + handle}]})
+        self.by_id(o, who)['family_list'] = ['f' + handle]
+
+    def test_the_marriage_of_a_child_is_a_hint(self):
+        def f(o):
+            self.marriage(o, 'I19', 'c19b', 'casamiento: natural de Harlo, feligres')
+        self.edit(f)
+        self.assertIn(['I10', '1', 'I19', 'hijo', 'Harlo', 'cita', 'no', 'indicio'], self.rows()[1])
+
+    def test_the_own_marriage_of_the_ancestor_is_a_propio_hint(self):
+        def f(o):
+            self.marriage(o, 'I10', 'c10m', 'velaciones: natural de Zorvel')
+        self.edit(f)
+        self.assertIn(['I10', '1', 'I10', 'propio', 'Zorvel', 'cita', 'no', 'indicio'], self.rows()[1])
+
+    def test_a_marriage_of_a_relative_with_a_place_gives_no_row(self):
+        def f(o):
+            self.marriage(o, 'I15', 'c15m', 'casamiento: natural de Harlo')
+        self.edit(f)
+        self.assertEqual([r for r in self.rows()[1] if r[2] == 'I15'], [])
+
+    def test_only_marriage_events_of_the_families_are_read(self):
+        def f(o):
+            o['citations'].append({'handle': 'c19d', 'page': 'natural de Harlo'})
+            o['events'].append({'handle': 'x19', 'type': 'Death', 'date': {'year': 1860}, 'citation_list': ['c19d']})
+            o['families'].append({'handle': 'fx19', 'father_handle': 'hI19', 'mother_handle': None,
+                                  'child_ref_list': [], 'event_ref_list': [{'ref': 'x19'}]})
+            self.by_id(o, 'I19')['family_list'] = ['fx19']
+        self.edit(f)
+        self.assertEqual([r for r in self.rows()[1] if r[2] == 'I19'], [])
+
+    def test_a_marriage_shared_with_the_spouse_is_read_once(self):
+        def f(o):
+            o['citations'].append({'handle': 'c10s', 'page': 'velaciones: natural de Zorvel'})
+            o['events'].append({'handle': 'm10s', 'type': 'Marriage', 'date': {'year': 1785}, 'citation_list': ['c10s']})
+            for fam_ in o['families']:
+                if fam_['handle'] == 'fm':
+                    fam_['event_ref_list'] = [{'ref': 'm10s'}]
+        self.edit(f)
+        rows = [r for r in self.rows()[1] if r[4] == 'Zorvel' and r[2] in ('I10', 'I18')]
+        self.assertEqual(rows, [['I10', '1', 'I10', 'propio', 'Zorvel', 'cita', 'no', 'indicio']])
+
     def edit(self, fn):
         data = dump()
         fn(data['objects'])

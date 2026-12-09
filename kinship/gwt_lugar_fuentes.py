@@ -4,6 +4,8 @@ with no place of birth or baptism, it looks at the children, spouses and brother
 or christening has NO place but has a citation or a note that writes one ("natural de X", "bautizado en X", or a place
 the tree already knows), and prints that place, so the places can be loaded first and gwt-lugar then has support.
 The birth sources of the ancestor himself are read as well and printed with relacion propio: a hint, never a support.
+The marriage events of the families of those relatives, and of the ancestor himself, are read the same way: the
+citation of the wedding of a child often writes the place.
 Offline and read-only, from a `gwt-check` dump; it writes nothing and never changes the tree. Possibly living people
 are skipped, as a subject and as a relative.
 
@@ -76,6 +78,38 @@ def relative_rows(tree, tables, pid, other):
     return out
 
 
+MARRIAGES = {'Marriage'}
+
+
+def marriage_rows(tree, tables, pid, other, seen_events):
+    """[(place, via)] written in the sources of the marriage events of the families of a relative with no birth
+    place. A marriage already read through another relative (the own wedding of the ancestor is also the wedding of
+    the spouse) is not read twice."""
+    places, known, citations, notes = tables
+    person = tree.people[other]
+    placed = bool(birth_place(tree, places, person))
+    out = []
+    if placed:
+        return out
+    for fh in person.get('family_list', []):
+        family = tree.families.get(fh)
+        for ref in (family or {}).get('event_ref_list', []):
+            event = tree.events.get(ref.get('ref'))
+            if event and str(event.get('type')) in MARRIAGES:
+                if ref.get('ref') in seen_events:
+                    continue
+                seen_events.add(ref.get('ref'))
+                for via, text in event_texts(event, citations, notes):
+                    out += [(name, via) for name in written_places(text, known)]
+    return out
+
+
+def row_dict(pid, gen, other, source, name, via, known):
+    """One output row: an indicio, never a support."""
+    return dict(person=pid, gen=gen, pariente=other, relacion=source, lugar=name, via=via,
+                conocido=known_mark(name, known))
+
+
 def own_rows(tree, tables, pid):
     """[(place, via)] written in the birth sources of the ancestor himself: a propio hint, never a support."""
     return relative_rows(tree, tables, pid, pid)
@@ -97,6 +131,9 @@ def rows_for(tree, tables, root, max_gen):
         for name, via in own_rows(tree, tables, pid):
             out.append(dict(person=pid, gen=gen, pariente=pid, relacion='propio', lugar=name, via=via,
                             conocido=known_mark(name, known)))
+        marriages_seen = set()
+        for name, via in marriage_rows(tree, tables, pid, pid, marriages_seen):
+            out.append(row_dict(pid, gen, pid, 'propio', name, via, known))
         for source, other in relatives(tree, pid):
             if tree.living(tree.people[other]) or other in seen:
                 continue
@@ -104,6 +141,8 @@ def rows_for(tree, tables, root, max_gen):
             for name, via in relative_rows(tree, tables, pid, other):
                 out.append(dict(person=pid, gen=gen, pariente=other, relacion=source, lugar=name, via=via,
                                 conocido='si' if fold(name) in {fold(k) for k in known} else 'no'))
+            for name, via in marriage_rows(tree, tables, pid, other, marriages_seen):
+                out.append(row_dict(pid, gen, other, source, name, via, known))
     return out
 
 

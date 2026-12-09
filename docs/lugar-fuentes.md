@@ -25,6 +25,8 @@ A TSV with the header `person gen pariente relacion lugar via conocido indicio`:
 
 A place is read from the text in two ways: the words after "natural de", "nacido en", "bautizado en", "vecino de" or "oriundo de", and any place the tree already holds that the text names as a whole word. Both are patterns, not a reading: the same place may be a residence, not a birthplace. A person must read the source before loading anything.
 
+The marriage events of the families of those relatives, and of the ancestor himself, are read the same way: the citation of the wedding of a child often writes the place.
+
 A `propio` row is the text of the ancestor's own birth, baptism or christening sources: it keeps the hint when no relative writes the place, and it is never a support for `gwt-lugar`.
 
 Relatives who already have a place are not listed. People who may be alive are never listed, as an ancestor or as a relative. Exit 0 when a row is printed, 1 when none, 2 on bad input.

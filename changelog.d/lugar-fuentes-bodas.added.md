@@ -1,0 +1,1 @@
+gwt-lugar-fuentes: tambien lee los matrimonios de las familias de los parientes (y el del propio ancestro, como propio): la cita de la boda de un hijo suele llevar el lugar. Pensado para los directos atascados sin pista.
