@@ -26,6 +26,7 @@ It never logs in and never asks for a password. PARES, Genae, the BOE and the IN
 | `<out>/<key>.candidates.json` | `{"candidates": [...]}`, the normalized records [gwt-rank](rank.md#the-candidate-record) reads |
 | `<out>/<key>.novelty.jsonl` | FamilySearch only: one JSON line per candidate in the fields [gwt-novelty](novelty.md) reads, printed as a `novelty` line |
 | `<out>/<key>.persons.tsv` | FamilySearch only: one line per person, the records that look like one person grouped (see below), printed as `persons` and `people` lines |
+| `<out>/<key>.record-persons.tsv` | FamilySearch record only: one line per person of the record, with its role, its years and the state of the record's image (see below), printed as a `record-persons` line |
 | `<out>/queries.tsv` | FamilySearch search only: one row for each search that was read, with the columns `day`, `account`, `lane`, `key`, `total` and `read` (see below) |
 | `manifest.tsv` | one row per file saved beside a record (an original image, a record page), in the columns [gwt-rawstore](rawstore.md) keeps |
 
@@ -98,7 +99,7 @@ When the session expires the tool exits 4. Sign in again in the browser and copy
 | Command | What it does |
 |---|---|
 | `search [--given G] [--surname S [--surname S2]] [--by Y] [--dy Y] [--years N] [--place P] [--father "G S"] [--mother "G S"] [--collection ID] [--count N] [--pages N] [--near WORD] [--parents-only] --out DIR` | one records search. `--by` and `--dy` are the birth and death years, searched as a range of `--years` either side (default 2). `--place` matches any place in the record. `--collection` is a FamilySearch collection id. `--count` is the rows asked for, 1 to 100 (default 20). `--pages` reads 1 to 5 pages of `--count` rows (default 1), see below. `--near` (repeat for more) looks for a word (or a phrase, as whole words, accents and case aside: `ana` does not match `Montana`) in the places of each hit and says so in the `note` of the `.novelty.jsonl` row; it never drops a row, because the index cannot filter by parish or book. `--parents-only` needs `--father` or `--mother` and keeps only the records whose relatives name them exactly (below) |
-| `record ARK --out DIR` | one indexed record, by its ark (`1:1:XXXX-XXX`, or the `https://www.familysearch.org/ark:/61903/1:1:...` URL) |
+| `record ARK [--probe-image] [--control-image-ark ARK] --out DIR` | one indexed record, by its ark (`1:1:XXXX-XXX`, or the `https://www.familysearch.org/ark:/61903/1:1:...` URL). It also writes `<key>.record-persons.tsv` (below). `--probe-image` probes the record's image descriptor once (never the image), off by default |
 
 | Option (before the command) | Default | |
 |---|---|---|
@@ -139,7 +140,13 @@ A 403 is a block by default, and it parks the account's gate for a day. Some rec
 2. Otherwise, with `--control-ark` set, that control record is read again, without the cache, through the gate. If it answers, the account and the IP are fine, so the 403 was about this record: restricted. If the control is refused too, or its read fails in any other way (a 5xx, an answer of the wrong shape, a 429, a paused gate), the first 403 stays a block, and the gate is blocked as before. This is the dependable check: set it.
 3. Without `--control-ark`, a 403 that says neither is a block, as before.
 
-`--control-ark` must be a `1:1:` record ark other than the one you read; anything else exits 64. A restricted record is logged in the gate log as a denial (`gwt gate denied`), which pauses nothing. `gwt-read` reads no images, so a 403 on a film image is outside this check.
+`--control-ark` must be a `1:1:` record ark other than the one you read; anything else exits 64. A restricted record is logged in the gate log as a denial (`gwt gate denied`), which pauses nothing.
+
+### The persons of a record, and whether its image opens
+
+`record` also writes `<key>.record-persons.tsv`: one line per person of the record's GEDCOM X, in the columns `role`, `name`, `birth`, `death`, `image_ark` and `image`. The role is the record's own when it gives one, else the relationship to the principal person (father, mother, parent, spouse, child), so who the mother is no longer takes parsing the raw JSON. `image_ark` is the record's image ark (`3:1:...`) when it has one, and `image` its state: `unchecked` by default, or with `--probe-image`, `open` or `restricted`. The file is written before the probe runs, so a probe that blocks the account still leaves the persons of the read record on disk, with `unchecked`.
+
+`--probe-image` is never on by default: it costs one request. After the record is read it asks once for the image's deepzoom descriptor (`/service/records/storage/deepzoomcloud/dz/v1/<ark>/image.xml`, a small XML, through the gate and the account lock like any request, no retry, never a tile of the image itself). A descriptor with the Image and TileSize tags is `open`. A 403 there carries an empty body, and the index says `recordPermissions: Anyone` for open and restricted images alike, so only the control probe tells a restricted image from a blocked account: with `--control-image-ark` (or `$GWT_FS_CONTROL_IMAGE_ARK`), an image ark your account can open, that descriptor is probed again without the cache. When it answers, the 403 is this image's access: `restricted`, logged as a denial, exit 0. When it fails in any way, or without a control, the 403 is a block: the gate is blocked and every lane on the account stops, as with any 403. `--control-image-ark` without `--probe-image` exits 64.
 
 A restricted record exits 5, writes an envelope with `access: restricted`, the permissions it named and an empty candidates file, and prints `results	restricted ...`. Log it as restricted, never as "none": someone with the right access can still read it. A 403 on a search is always a block. Pick a control record your account has read before, and never one that is restricted itself.
 
@@ -168,7 +175,7 @@ Some images can only be seen at the custodian or on a partner site, not at a cen
 
 ### Not yet
 
-`gwt-read` does not download images or full-text transcriptions. [gwt-fetch](fetch.md) downloads archive images; keeping FamilySearch originals in rawstore with a manifest is a follow-up.
+`gwt-read` does not download images or full-text transcriptions (`--probe-image` reads only the image's descriptor, an XML, never the image). [gwt-fetch](fetch.md) downloads archive images; keeping FamilySearch originals in rawstore with a manifest is a follow-up.
 
 ## PARES
 

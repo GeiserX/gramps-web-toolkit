@@ -123,6 +123,29 @@ def record_url(ark, host=FS_HOST):
     return f'{host}/ark:/61903/{ark}'
 
 
+IMAGE_ARK_ONLY = re.compile(r'3:1:[A-Z0-9]+(?:-[A-Z0-9]+)+')
+IMAGE_ARK = re.compile(r'ark:/61903/(' + IMAGE_ARK_ONLY.pattern + ')')
+
+
+def image_ark_of(doc):
+    """The record's image ark (3:1:...), from the source descriptions first, then anywhere in the document."""
+    for blob in (json.dumps(doc.get('sourceDescriptions') or []), json.dumps(doc)):
+        m = IMAGE_ARK.search(blob)
+        if m:
+            return m.group(1)
+    return ''
+
+
+def image_url(ark, host=FS_HOST):
+    """The deepzoom descriptor of an image: a small XML, never the image itself."""
+    return f'{host}/service/records/storage/deepzoomcloud/dz/v1/{ark}/image.xml'
+
+
+def is_dzi(text):
+    """The descriptor of an open image is XML with the Image and TileSize tags."""
+    return '<Image' in text and 'TileSize' in text
+
+
 def is_search(doc):
     return isinstance(doc, dict) and isinstance(doc.get('entries', []), list) and ('entries' in doc or 'results' in doc)
 
@@ -676,6 +699,40 @@ def _fs_on_403(a, R, _ark):
     return on_403
 
 
+def _image_on_403(a, R, image_ark):
+    """A 403 of the image descriptor carries an empty body, so only the control probe tells a restricted image
+    from a blocked account: with --control-image-ark, that known-open descriptor is probed again through the
+    gate (no cache); when it answers, the 403 is this image's access. Any other case keeps the block."""
+    def on_403(_body):
+        control = getattr(a, 'control_image_ark', '')
+        if control and control != image_ark:
+            try:
+                R.get(image_url(control), page=is_dzi, refresh=True)
+            except (gwt_reader.Stop, Paused) as e:
+                if isinstance(e, gwt_reader.Stop) and e.verdict == 'blocked':
+                    raise       # the control's own 403 has blocked the gate already: that is the block
+                return None
+            return 'restricted'
+        return None
+    return on_403
+
+
+RECORD_PERSONS_COLUMNS = ('role', 'name', 'birth', 'death', 'image_ark', 'image')
+
+
+def write_record_persons(base, persons, image_ark, state):
+    """<base>.record-persons.tsv: one line per person of the record, with its role, its years and the state of
+    the record's image. The state is 'open' or 'restricted' only when --probe-image asked (a single probe,
+    never the image itself); without it the row says 'unchecked'."""
+    path = base + '.record-persons.tsv'
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write('\t'.join(RECORD_PERSONS_COLUMNS) + '\n')
+        for p in persons:
+            fh.write('\t'.join(_clean(v) for v in (p['role'], p['name'], p['birth'] or '', p['death'] or '',
+                                                   image_ark, state)) + '\n')
+    return path
+
+
 def cmd_record(a, R):
     ark = ark_id(a.ark)
     if not ark:
@@ -685,9 +742,17 @@ def cmd_record(a, R):
     if control and ark_id(control) in (None, ark):
         err(f'--control-ark {control!r} must be a FamilySearch record ark (1:1:XXXX-XXX) other than the one you read')
         return EXIT_USAGE
+    probe = getattr(a, 'probe_image', False)
+    control_image = getattr(a, 'control_image_ark', '')
+    if control_image and not probe:
+        err('--control-image-ark only makes sense with --probe-image')
+        return EXIT_USAGE
+    if control_image and not IMAGE_ARK_ONLY.fullmatch(control_image):
+        err(f'--control-image-ark {control_image!r} must be a FamilySearch image ark (3:1:XXXX-XXX)')
+        return EXIT_USAGE
     key = 'fs-record-' + ark.replace(':', '-')
     try:
-        return _save(a, R, record_url(ark), ACCEPT_RECORD, is_record, key, lambda d: record_candidates(d, ark),
+        code = _save(a, R, record_url(ark), ACCEPT_RECORD, is_record, key, lambda d: record_candidates(d, ark),
                      lambda d: None, on_403=_fs_on_403(a, R, ark))
     except gwt_reader.Restricted as e:
         err(str(e))
@@ -697,6 +762,25 @@ def cmd_record(a, R):
         gwt_reader.print_paths(SOURCE, base, out)
         out('results\trestricted (HTTP 403 for this record only; no gate hit)')
         return gwt_reader.EXIT_RESTRICTED
+    base = os.path.join(a.out, key)
+    with open(base + '.json', encoding='utf-8') as fh:
+        doc = json.load(fh).get('json') or {}
+    image_ark = image_ark_of(doc)
+    persons = gwt_rank.gedcomx_persons(doc)
+    path = write_record_persons(base, persons, image_ark, 'unchecked')    # the record is read: its rows survive a blocked probe
+    state = 'unchecked'
+    if probe and image_ark:
+        try:
+            R.get(image_url(image_ark), page=is_dzi, on_403=_image_on_403(a, R, image_ark))
+            state = 'open'
+        except gwt_reader.Restricted:
+            state = 'restricted'
+        write_record_persons(base, persons, image_ark, state)
+        out(f'image\t{state}\t{image_ark}')
+    elif probe:
+        err(f'{key}: the record names no image ark; nothing to probe')
+    out(f'record-persons\t{path}')
+    return code
 
 
 def _pares_control_probe(R, url, h):
@@ -1044,6 +1128,15 @@ def _fs_search_args(s):
 
 def _fs_record_args(r):
     r.add_argument('ark')
+    r.add_argument('--probe-image', action='store_true', help='after the record is read, probe its image '
+                   'descriptor once (the deepzoom image.xml, through the gate, one probe, no retry): the '
+                   'record-persons rows say whether the image is open or restricted. Off by default: it costs '
+                   'a request. On a 403 without --control-image-ark the account is read as blocked, never as '
+                   'restricted')
+    r.add_argument('--control-image-ark', default=os.environ.get('GWT_FS_CONTROL_IMAGE_ARK', ''),
+                   help='an image ark (3:1:XXXX-XXX) your account can open; on a 403 of the probe it is probed '
+                   'again (no cache) and, when it answers, the 403 is that image\'s access, not a block. Only '
+                   'with --probe-image')
 
 
 def _default_build(src, a, urlopen, gate):

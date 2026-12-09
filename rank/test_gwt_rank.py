@@ -161,6 +161,50 @@ Matrimonio  1925
 """
 
 
+class RecordPersons(unittest.TestCase):
+    """gedcomx_persons: every person of a single record's GEDCOM X, with its role and years."""
+
+    def record(self, persons, rels):
+        return {'persons': persons, 'relationships': rels}
+
+    def test_roles_come_from_the_relationship_to_the_principal(self):
+        doc = self.record([person('p1', 'Ana', 'Perez Lopez', True, role='',
+                                  facts=[('Christening', '1851', 'Villazul')]),
+                           person('p2', 'Luis', 'Perez', role=''),
+                           person('p3', 'Rosa', 'Lopez', role='')],
+                          [{'type': GX + 'ParentChild', 'person1': {'resource': '#p2'},
+                            'person2': {'resource': '#p1'}},
+                           {'type': GX + 'ParentChild', 'person1': {'resource': '#p3'},
+                            'person2': {'resource': '#p1'}}])
+        got = R.gedcomx_persons(doc)
+        self.assertEqual([(r['role'], r['name']) for r in got],
+                         [('Principal', 'Ana Perez Lopez'), ('parent', 'Luis Perez'), ('parent', 'Rosa Lopez')])
+
+    def test_a_parent_with_a_gender_is_father_or_mother(self):
+        pa, ma = person('p2', 'Luis', 'Perez', role=''), person('p3', 'Rosa', 'Lopez', role='')
+        pa['gender'], ma['gender'] = {'type': GX + 'Male'}, {'type': GX + 'Female'}
+        doc = self.record([person('p1', 'Ana', 'Perez Lopez', True, role=''), pa, ma],
+                          [{'type': GX + 'ParentChild', 'person1': {'resource': '#p2'},
+                            'person2': {'resource': '#p1'}},
+                           {'type': GX + 'ParentChild', 'person1': {'resource': '#p3'},
+                            'person2': {'resource': '#p1'}}])
+        got = R.gedcomx_persons(doc)
+        self.assertEqual([r['role'] for r in got], ['Principal', 'father', 'mother'])
+
+    def test_the_records_own_role_wins_and_years_come_from_the_facts(self):
+        doc = self.record([person('p1', 'Ana', 'Perez Lopez', True, role='Principal',
+                                  facts=[('Christening', '1851', ''), ('Death', '1901', '')]),
+                           person('p2', 'Rosa', 'Lopez', role='Mother')], [])
+        got = R.gedcomx_persons(doc)
+        self.assertEqual([(r['role'], r['birth'], r['death'], r['principal']) for r in got],
+                         [('Principal', 1851, 1901, True), ('Mother', None, None, False)])
+
+    def test_a_person_unrelated_to_the_principal_is_other(self):
+        doc = self.record([person('p1', 'Ana', 'Perez', True, role=''), person('p9', 'Ema', 'Soler', role='')], [])
+        got = R.gedcomx_persons(doc)
+        self.assertEqual([r['role'] for r in got], ['Principal', 'other'])
+
+
 class PageText(unittest.TestCase):
     def test_spanish_page(self):
         rs = R.text_rows(TEXT_ES)

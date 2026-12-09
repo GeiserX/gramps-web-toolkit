@@ -1,0 +1,5 @@
+gwt_read.py | if control_image and not probe: | if control_image and probe: | --control-image-ark without --probe-image is a usage error, not a silent ignore
+gwt_read.py | return '<Image' in text and 'TileSize' in text | return '<Image' in text or 'TileSize' in text | a page with an Image tag but no TileSize is not a descriptor
+gwt_read.py | if probe and image_ark: | if probe and not image_ark: | the probe needs the image ark of the record; without one there is no request
+gwt_read.py | if isinstance(e, gwt_reader.Stop) and e.verdict == 'blocked': | if True: | a 403 whose control probe fails with a 5xx or a 429 stays a 24 h block, never an exit 1 that tells the gate nothing
+gwt_read.py | if isinstance(e, gwt_reader.Stop) and e.verdict == 'blocked': | if False: | a control probe that is refused with its own 403 has blocked the gate already: it blocks once, not twice

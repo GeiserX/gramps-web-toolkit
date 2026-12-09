@@ -1079,6 +1079,122 @@ class Record(Base):
         self.assertEqual(gwt_read.ark_id('https://www.familysearch.org/ark:/61903/1:1:QZZ1-AAA?lang=es'), '1:1:QZZ1-AAA')
 
 
+DZI = (b'<?xml version="1.0" encoding="UTF-8"?>'
+       b'<Image TileSize="256" Overlap="0" Format="jpg" xmlns="http://schemas.microsoft.com/deepzoom/2008">'
+       b'<Size Width="5000" Height="4000"/></Image>')
+IMG_RECORD = dict(RECORD, sourceDescriptions=[
+    {'about': 'https://www.familysearch.org/ark:/61903/3:1:939K-2GST-6W'}])
+
+
+class DenyGate(FakeGate):
+    def denied(self, lane, what):
+        self.denials = getattr(self, 'denials', []) + [what]
+
+
+class RecordPersons(Base):
+    def rows(self, lines):
+        with open(lines['record-persons'], encoding='utf-8') as fh:
+            return [l.split('\t') for l in fh.read().splitlines()]
+
+    def test_record_writes_one_row_per_person_of_the_record(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(RECORD).encode()))
+        code, lines, _ = self.run_fs(['record', '1:1:QZZ1-AAA'], net, gate)
+        self.assertEqual(code, 0)
+        rows = self.rows(lines)
+        self.assertEqual(rows[0], ['role', 'name', 'birth', 'death', 'image_ark', 'image'])
+        self.assertEqual([r[:3] for r in rows[1:]], [['Principal', 'Ana Zorvalo Quirell', '1851'],
+                                                     ['father', 'Luis Zorvalo', ''],
+                                                     ['mother', 'Rosa Quirell', '']])
+        self.assertTrue(all(r[5] == 'unchecked' and r[4] == '' for r in rows[1:]))
+
+    def test_probe_image_open_marks_the_rows(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(IMG_RECORD).encode()), (200, DZI))
+        code, lines, _ = self.run_fs(['record', '1:1:QZZ1-AAA', '--probe-image'], net, gate)
+        self.assertEqual(code, 0)
+        self.assertEqual(lines['image'], 'open\t3:1:939K-2GST-6W')
+        self.assertEqual(net.requests[1].full_url,
+                         'https://www.familysearch.org/service/records/storage/deepzoomcloud/dz/v1/'
+                         '3:1:939K-2GST-6W/image.xml')
+        self.assertTrue(all(r[4:] == ['3:1:939K-2GST-6W', 'open'] for r in self.rows(lines)[1:]))
+
+    def test_a_probe_403_without_a_control_is_a_block(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(IMG_RECORD).encode()), (403, b''))
+        code, lines, _ = self.run_fs(['record', '1:1:QZZ1-AAA', '--probe-image'], net, gate)
+        self.assertEqual((code, gate.blocks, len(gate.hits)), (gwt_reader.EXIT_WALL, [24], 1))
+        self.assertEqual([r.full_url for r in net.requests],
+                         ['https://www.familysearch.org/ark:/61903/1:1:QZZ1-AAA',
+                          'https://www.familysearch.org/service/records/storage/deepzoomcloud/dz/v1/'
+                          '3:1:939K-2GST-6W/image.xml'])
+        self.assertNotIn('record-persons', lines)
+        tsv = open(os.path.join(self.out, 'fs-record-1-1-QZZ1-AAA.record-persons.tsv'), encoding='utf-8').read()
+        self.assertIn('mother\tRosa Quirell\t\t\t3:1:939K-2GST-6W\tunchecked', tsv)
+
+    def test_a_probe_403_whose_control_answers_is_a_restricted_image(self):
+        gate = DenyGate()
+        net = FakeNet(gate, (200, json.dumps(IMG_RECORD).encode()), (403, b''), (200, DZI))
+        code, lines, _ = self.run_fs(['record', '1:1:QZZ1-AAA', '--probe-image',
+                                      '--control-image-ark', '3:1:939K-2GST-OK'], net, gate)
+        self.assertEqual(code, 0)
+        self.assertEqual(lines['image'], 'restricted\t3:1:939K-2GST-6W')
+        self.assertEqual(net.requests[2].full_url,
+                         'https://www.familysearch.org/service/records/storage/deepzoomcloud/dz/v1/'
+                         '3:1:939K-2GST-OK/image.xml')
+        self.assertEqual((len(gate.denials), gate.blocks), (1, []))
+        self.assertTrue(all(r[5] == 'restricted' for r in self.rows(lines)[1:]))
+
+    def test_a_probe_403_whose_control_is_refused_too_is_a_block(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(IMG_RECORD).encode()), (403, b''), (403, b''))
+        code, _, _ = self.run_fs(['record', '1:1:QZZ1-AAA', '--probe-image',
+                                  '--control-image-ark', '3:1:939K-2GST-OK'], net, gate)
+        self.assertEqual((code, gate.blocks, len(gate.hits)), (gwt_reader.EXIT_WALL, [24], 1))
+
+    def test_a_probe_403_whose_control_fails_with_a_500_is_a_block(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(IMG_RECORD).encode()), (403, b''), (500, b''))
+        code, _, _ = self.run_fs(['record', '1:1:QZZ1-AAA', '--probe-image',
+                                  '--control-image-ark', '3:1:939K-2GST-OK'], net, gate)
+        self.assertEqual((code, gate.blocks, len(gate.hits)), (gwt_reader.EXIT_WALL, [24], 1))
+
+    def test_a_probe_403_whose_control_meets_a_429_is_a_block(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(IMG_RECORD).encode()), (403, b''), (429, b'slow down'))
+        code, _, _ = self.run_fs(['record', '1:1:QZZ1-AAA', '--probe-image',
+                                  '--control-image-ark', '3:1:939K-2GST-OK'], net, gate)
+        self.assertEqual((code, gate.blocks, len(gate.hits)), (gwt_reader.EXIT_WALL, [24], 2))   # the 429 is a hit and a pause; the image 403 is the second hit and the block
+
+    def test_a_probe_answer_without_tilesize_is_not_a_descriptor(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(IMG_RECORD).encode()), (200, b'<Image></Image>'))
+        code, _, _ = self.run_fs(['record', '1:1:QZZ1-AAA', '--probe-image'], net, gate)
+        self.assertEqual((code, gate.blocks, len(gate.hits)), (gwt_reader.EXIT_WALL, [], 1))
+
+    def test_probe_with_no_image_ark_in_the_record_probes_nothing(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(RECORD).encode()))
+        code, lines, text = self.run_fs(['record', '1:1:QZZ1-AAA', '--probe-image'], net, gate)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(net.requests), 1)
+        self.assertIn('nothing to probe', text)
+        self.assertTrue(all(r[5] == 'unchecked' for r in self.rows(lines)[1:]))
+
+    def test_control_image_ark_without_probe_is_a_usage_error(self):
+        gate = FakeGate()
+        net = FakeNet(gate)
+        code, _, _ = self.run_fs(['record', '1:1:QZZ1-AAA', '--control-image-ark', '3:1:939K-2GST-OK'], net, gate)
+        self.assertEqual((code, net.requests), (64, []))
+
+    def test_a_bad_control_image_ark_is_refused_without_a_request(self):
+        gate = FakeGate()
+        net = FakeNet(gate)
+        code, _, _ = self.run_fs(['record', '1:1:QZZ1-AAA', '--probe-image',
+                                  '--control-image-ark', 'garbage'], net, gate)
+        self.assertEqual((code, net.requests), (64, []))
+
+
 class ReaderShape(unittest.TestCase):
     def test_classify_answer(self):
         c = gwt_reader.classify_answer

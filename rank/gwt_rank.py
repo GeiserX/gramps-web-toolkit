@@ -155,6 +155,46 @@ def gedcomx_rows(doc):
     return rows
 
 
+def gedcomx_persons(doc):
+    """One row per person of a single record's GEDCOM X: name, role, birth and death years. The role is the
+    record's own (display.role) when it gives one, else the relationship to the principal person
+    (father/mother/parent/spouse/child), else 'Principal' for the principal or 'other'. The rows follow the
+    document's order; a lane reads them instead of parsing the raw JSON for who the mother is."""
+    persons = doc.get('persons') or []
+    by_ref = {'#' + p.get('id', ''): p for p in persons}
+    principal = next((p for p in persons if p.get('principal')), None)
+    pref = '#' + (principal or {}).get('id', '')
+    rel_of = {}
+    for r in doc.get('relationships') or []:
+        ends = [(r.get('person1') or {}).get('resource'), (r.get('person2') or {}).get('resource')]
+        if pref not in ends:
+            continue
+        other = by_ref.get(ends[1] if ends[0] == pref else ends[0])
+        if not other:
+            continue
+        if r.get('type') == GX + 'Couple':
+            rel = 'spouse'
+        elif r.get('type') == GX + 'ParentChild' and ends[1] == pref:
+            rel = {GX + 'Male': 'father', GX + 'Female': 'mother'}.get((other.get('gender') or {}).get('type'), 'parent')
+        elif r.get('type') == GX + 'ParentChild':
+            rel = 'child'
+        else:
+            rel = 'other'
+        rel_of['#' + other.get('id', '')] = rel
+    rows = []
+    for p in persons:
+        full, given, sur = _name(p)
+        ref = '#' + p.get('id', '')
+        role = (p.get('display') or {}).get('role') or rel_of.get(ref) or ('Principal' if p.get('principal') else 'other')
+        facts = p.get('facts') or []
+        birth = _event(facts, BIRTH_TYPES)[0]
+        death = _event(facts, DEATH_TYPES)[0]
+        rows.append({'name': full, 'given': given, 'surnames': sur, 'role': role,
+                     'principal': bool(p.get('principal')),
+                     'birth': birth[0] if birth else None, 'death': death[0] if death else None})
+    return rows
+
+
 def _bad_record(r):
     """Why a normalized record does not have the documented shape, or '' when it does."""
     def strs(v):
