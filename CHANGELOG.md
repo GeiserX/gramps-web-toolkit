@@ -6,6 +6,12 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-09
+
+### Change lists
+
+None.
+
 ### Added
 
 - `gwt-check component-evidence` lists the citations, notes and media that two of the family groups `unconnected` reports both hold: a documentary bridge the tree already has between groups it does not link. One line per set of groups, main group first; `--json` and `--limit` as in the other reports. It never sets the exit code.
@@ -13,6 +19,10 @@ Every release has a **Change lists** heading. It names each change that makes a 
 ### Changed
 
 - A digest with a root now shows the path counts beside a relationship whenever a link on the path is not confirmed, so also when it is only unmarked. Before, it showed them only for a probable or weak link, and a heading without counts read as a proven path. A relationship without counts now means every link on its path is confirmed.
+
+### Fixed
+
+- `gwt-read genae search --locality` works again. genae.org moved the province of each locality from the locality to its group on the search form, so the toolkit read no localities and took the form for a blocked page: the search exited 3 and the shared gate paused every Genae lane for 20 minutes. It now reads the province from either place. A form that loads but whose localities cannot be read now exits 1 as a read error, and the page is neither cached nor reported to the gate. A real block (403, 429, a CAPTCHA, an empty answer) still reaches the gate as before (#286).
 
 ## [1.6.0] - 2026-11-26
 
