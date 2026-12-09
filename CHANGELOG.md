@@ -22,7 +22,7 @@ None.
 
 ### Fixed
 
-- `gwt-read genae search --locality` works again. genae.org moved the province of each locality from the locality to its group on the search form, so the toolkit read no localities and took the form for a blocked page: the search exited 3 and the shared gate paused every Genae lane for 20 minutes. It now reads the province from either place. A form that loads but whose localities cannot be read now exits 1 as a read error, and the page is neither cached nor reported to the gate. A real block (403, 429, a CAPTCHA, an empty answer) still reaches the gate as before (#286).
+- `gwt-read genae search --locality` works again. genae.org moved the province of each locality from the locality to its group on the search form, so the toolkit read no localities and took the form for a blocked page: the search exited 3 and the shared gate paused every Genae lane for 20 minutes. It now reads the province from either place. When the search form loads but not one of its localities can be read, the search now exits 1 as a read error, and the form is neither cached nor reported to the gate. A form that shows a login or a rate limit, and a real block (403, 429, a CAPTCHA, an empty answer), still reach the gate as before (#286).
 
 ## [1.6.0] - 2026-11-26
 
