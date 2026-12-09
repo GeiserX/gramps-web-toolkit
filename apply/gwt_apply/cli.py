@@ -176,6 +176,16 @@ def _landed(args, tree: str | None) -> frozenset:
     return frozenset(keys)
 
 
+def _progress(n: int, total: int, res, held: bool) -> None:
+    """One flushed line per op as it finishes, on stderr: the full list on stdout comes only at the end, and a long
+    run must not look hung. A held association write is not final yet: it says so instead of a status. A closed
+    stderr never stops a run that may already have written to the tree."""
+    try:
+        print(f"progress {n}/{total} {res.key} {'held' if held else res.status}", file=sys.stderr, flush=True)
+    except (OSError, ValueError):  # a dead pipe or a closed terminal: the ops go on, the log still records them
+        pass
+
+
 def _sha256(path: str) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -691,6 +701,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
                 print(f"pass {pass_no} of at most {passes}")
             applier = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
                               verify=args.verify, private_new=args.private_new, landed=landed, keymap=keymap)
+            applier.progress = _progress
             results = applier.run(ops, resume=resume)
             if args.reloop:
                 in_tree = _reloop(args, client, ops, results, lock, landed, verify=not args.until_done)

@@ -820,8 +820,10 @@ def _amended_people(ops: list[dict]) -> dict[str, set[str]]:
 class Applier:
     def __init__(self, client: Client, *, retries: int = 5, retry_wait: float = 30.0, lock=None, tag: str | None = None,
                  verify: bool = False, private_new: bool = False, landed: frozenset = frozenset(),
-                 keymap: dict[str, str] | None = None):
+                 keymap: dict[str, str] | None = None, progress=None):
         self.c = client
+        # progress(done_count, total, result, held): called after every op that was read, so a long run shows where it is
+        self.progress = progress
         # op keys an earlier --apply of this same list logged as done: a removal of theirs that finds nothing has landed
         self.landed = landed
         self.verify = verify  # a Gramps ID that was merged away resolves to its winner through the merge note
@@ -1224,6 +1226,8 @@ class Applier:
                     break
             res.actions, res.reasons = self.actions, self.reasons
             results.append(res)
+            if self.progress is not None:
+                self.progress(index + 1, len(ops), res, bool(self._holding))
             if self._holding:  # logged when the held write is made
                 self._held[self._holding]["results"].append(res)
                 continue
