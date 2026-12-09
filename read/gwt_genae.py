@@ -39,7 +39,7 @@ def text(fragment):
     return re.sub(r'\s+', ' ', t).strip()
 
 
-_OPTION = re.compile(r'<option\b([^>]*)>(.*?)</option>', re.S)
+_OPTION = re.compile(r'<optgroup\b([^>]*)>|</optgroup>|</select>|<option\b([^>]*)>(.*?)</option>', re.S | re.I)
 _ATTR = re.compile(r'([\w-]+)="([^"]*)"')
 
 
@@ -58,16 +58,31 @@ def fold(name):
 
 
 def _options(page):
-    """(id, province, label) of each locality <option>, its attributes in any order."""
-    for attrs, label in _OPTION.findall(page or ''):
-        a = dict(_ATTR.findall(attrs))
-        if re.fullmatch(r'[0-9]+', a.get('value', '')) and re.fullmatch(r'\w+', a.get('data-provincia', '')):
-            yield a['value'], a['data-provincia'], label
+    """(id, province, label) of each locality <option>, its attributes in any order.
+    `data-provincia` may sit on the <option> itself or on its enclosing <optgroup>."""
+    group_prov = ''
+    for m in _OPTION.finditer(page or ''):
+        if m.group(1) is not None:
+            group_prov = dict(_ATTR.findall(m.group(1))).get('data-provincia', '')
+        elif m.group(2) is not None:
+            a = dict(_ATTR.findall(m.group(2)))
+            prov = a.get('data-provincia') or group_prov
+            if re.fullmatch(r'[0-9]+', a.get('value', '')) and re.fullmatch(r'\w+', prov):
+                yield a['value'], prov, m.group(3)
+        else:
+            group_prov = ''   # closing </optgroup> or </select> ends the enclosing province
 
 
 def is_locality_list(page):
-    """True for the site's search form, which lists every locality as <option value=id data-provincia=..>."""
+    """True for the site's search form, which lists localities as <option value=id> carrying data-provincia
+    either on the <option> itself or on its enclosing <optgroup>."""
     return any(True for _ in _options(page))
+
+
+def is_search_form(page):
+    """True for the site's search form, parseable or not: it carries the locality <select name="l">. An empty frame
+    or any other page does not, so it stays a block rather than a parser error."""
+    return re.search(r"""<select\b[^>]*\bname\s*=\s*["']?l["'\s>]""", page or '', re.I) is not None
 
 
 def locality_map(page):

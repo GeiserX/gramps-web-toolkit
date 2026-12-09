@@ -9,8 +9,12 @@ import gwt_rank  # noqa: E402
 
 FIX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
 PAGE = {b: open(os.path.join(FIX, 'genae-%s.html' % b), 'rb').read() for b in gwt_genae.BLOCKS}
+BUSCAR = open(os.path.join(FIX, 'genae-buscar.html'), 'rb').read()
 ANSWERS = [(200, PAGE[b]) for b in gwt_genae.BLOCKS]
 EMPTY_FRAME = b'<html><body><div id="resultados"></div></body></html>'
+UNPARSEABLE_FORM = (b'<html><body><form id="form-busqueda" action="/buscar">'
+                    b'<select name="l"><option value="">Todas</option>'
+                    b'<option value="67">Lorca</option></select></form></body></html>')
 NO_BOOKS = (b'<aside id="resultados-cobertura"><strong>Sin registros indexados disponibles</strong></aside>'
             b'<section id="bloque-casadas" class="bloque-categoria" data-aviso-cobertura="No hay registros indexados '
             b'de Casadas para los a\xc3\xb1os pedidos en esta localidad."></section>')
@@ -108,6 +112,34 @@ class Localities(unittest.TestCase):
         with self.assertRaises(gwt_genae.LocalityError):
             gwt_genae.resolve_locality('Noloconozco', 'mu', self.MAP)
 
+    def test_optgroup_fixture_parses_provinces_and_known_localities(self):
+        html = BUSCAR.decode('utf-8')
+        self.assertTrue(gwt_genae.is_locality_list(html))
+        lmap = gwt_genae.locality_map(html)
+        self.assertEqual(gwt_genae.resolve_locality('Lorca', 'mu', lmap), ('67', 'Lorca'))
+        self.assertEqual(gwt_genae.resolve_locality('Puerto Lumbreras', 'mu', lmap), ('82', 'Puerto Lumbreras'))
+        self.assertEqual(gwt_genae.resolve_locality('Totana', 'mu', lmap), ('94', 'Totana'))
+        self.assertEqual(gwt_genae.resolve_locality('Águilas', 'mu', lmap), ('3', 'Aguilas'))
+        self.assertEqual(gwt_genae.resolve_locality('Almansa', 'ab', lmap), ('1007', 'Almansa'))
+        with self.assertRaises(gwt_genae.LocalityError):
+            gwt_genae.resolve_locality('Almansa', 'mu', lmap)
+
+    def test_optgroup_closes_before_trailing_options_without_province(self):
+        page = ('<select name="l">'
+                '<optgroup data-provincia="mu" label="Murcia"><option value="67">Lorca</option></optgroup>'
+                '<option value="999">Fuera</option>'
+                '</select>')
+        self.assertEqual(gwt_genae.locality_map(page), {'mu': [('67', 'Lorca')]})
+
+
+    def test_search_form_is_recognised_parseable_or_not(self):
+        self.assertTrue(gwt_genae.is_search_form(BUSCAR.decode()))
+        self.assertTrue(gwt_genae.is_search_form(UNPARSEABLE_FORM.decode()))
+        self.assertTrue(gwt_genae.is_search_form("<SELECT class='x' name='l'>"))
+        self.assertFalse(gwt_genae.is_search_form(EMPTY_FRAME.decode()))
+        self.assertFalse(gwt_genae.is_search_form(SEARCH_FORM.decode()))
+        self.assertFalse(gwt_genae.is_search_form('<select name="lang">'))
+        self.assertFalse(gwt_genae.is_search_form(''))
 
 class Parse(unittest.TestCase):
     def test_params_use_the_sites_own_names_and_skip_empty_ones(self):
@@ -206,6 +238,50 @@ class Search(Genae):
         self.assertEqual(code, 1, text)
         self.assertIn('changed its form', text)
         self.assertEqual(len(net.requests), 1)
+
+    def test_optgroup_buscar_fixture_resolves_locality_and_searches(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, BUSCAR), *ANSWERS)
+        code, lines, text = self.search(net, gate, ('--locality', 'Lorca'))
+        self.assertEqual(code, 0, text)
+        self.assertEqual(len(net.requests), 5)
+        for req in net.requests[1:]:
+            self.assertIn('l=67', req.full_url)
+        self.assertEqual(lines['locality'], '67\tLorca')
+        self.assertEqual(gate.hits, [])
+
+    def test_unparseable_200_buscar_form_is_a_parser_error_not_a_gate_hit(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, UNPARSEABLE_FORM), (200, UNPARSEABLE_FORM))
+        code, lines, text = self.search(net, gate, ('--locality', 'Lorca'))
+        self.assertEqual(code, 1, text)
+        self.assertIn('parser error', text)
+        self.assertEqual(gate.hits, [])
+        self.assertEqual(gate.blocks, [])
+        self.assertNotIn('candidates', lines)
+        self.assertEqual(self.out_files(), [])
+        # never cached: a second call still reaches the site
+        code2, _, text2 = self.search(net, gate, ('--locality', 'Lorca'))
+        self.assertEqual(code2, 1, text2)
+        self.assertEqual(len(net.requests), 2)
+        self.assertEqual(gate.hits, [])
+
+    def test_empty_frame_on_the_locality_request_is_still_a_gate_hit(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, EMPTY_FRAME))
+        code, lines, text = self.search(net, gate, ('--locality', 'Lorca'))
+        self.assertEqual(code, 3, text)          # a soft block, never a parser error
+        self.assertNotIn('parser error', text)
+        self.assertEqual(len(gate.hits), 1)
+        self.assertEqual(len(net.requests), 1)   # no search request after it
+        self.assertEqual(self.out_files(), [])
+
+    def test_captcha_on_buscar_form_is_still_a_gate_hit(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, CAPTCHA))
+        code, _, text = self.search(net, gate, ('--locality', 'Lorca'))
+        self.assertEqual(code, 3, text)
+        self.assertEqual(len(gate.hits), 1)
 
     def test_refresh_reads_the_locality_form_from_the_cache(self):
         gate = FakeGate()
