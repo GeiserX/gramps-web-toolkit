@@ -23,7 +23,7 @@ A film that is restricted stays restricted: the full-text search does not open i
 gwt-fulltext url --group 000000042 --text "por nombre Ana" --variants Dobar
 ```
 
-One address per line: each `--text`, then one for each spelling variant of the surname (the name as written, then a b/v, r/s, z/c, y/i, ll/y, r/l, e/ie, s/z or a/e change, a final un/o change (Edarzun, Edarzo), or a final s added or dropped; each is one change on the name as written, so Siefre gives Sefre, Zefra gives Sefra, Dorgas gives Dorgaz and Gomundo gives Gomundos, but two changes at once, as in Sefra and Siefre or Chervon and Chavon, are for the table below). The group must be nine digits; anything else is refused instead of being padded.
+One address per line: each `--text`, then one for each spelling variant of the surname (the name as written, then a b/v, r/s, z/c, y/i, ll/y, r/l, e/ie, s/z or a/e change, a final un/o change (Edarzun, Edarzo), or a final s added or dropped; the article la or el is also fused with the name or split from it, and a single r is doubled or an rr made single, so Rosa reaches larosa and larrosa and either reaches rosa back; each is one change on the name as written, so Siefre gives Sefre, Zefra gives Sefra, Dorgas gives Dorgaz and Gomundo gives Gomundos, but two changes at once, as in Sefra and Siefre or Chervon and Chavon, are for the table below). The group must be nine digits; anything else is refused instead of being padded.
 
 ## Examples of each change (surnames seen in Chile)
 

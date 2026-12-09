@@ -13,3 +13,9 @@ gwt_fulltext.py | 'doubtful' if why else 'exact' | 'exact' if why else 'doubtful
 gwt_fulltext.py | why = '+'.join(dict.fromkeys('line break' if '\n' in g else 'wide gap' for g in gaps if g != ' ')) | why = '+'.join(dict.fromkeys('line break' if '\n' in g else 'wide gap' for g in gaps)) | a gap of one single space is not a doubt
 gwt_fulltext.py | hits.append((text.count('\n', 0, m.start()) + 1, 'doubtful' if why else 'exact', ' '.join(words), why)) | hits.append((text.count('\n', 0, m.start()), 'doubtful' if why else 'exact', ' '.join(words), why)) | the line of a hit counts from one
 gwt_fulltext.py |     if not hits: |     if hits: | a run without a phrase hit exits 1
+gwt_fulltext.py |     for m in re.finditer('r', base): |     for m in []: | a single r is also written rr and an rr as r
+gwt_fulltext.py |         if before == 'r': |         if False: | an rr is also written r
+gwt_fulltext.py |         elif after != 'r': |         elif True: | the first r of an rr is not doubled again
+gwt_fulltext.py |         if base.startswith(art) and len(base) > len(art) + 2: |         if False: | a fused article is also written without it
+gwt_fulltext.py |     return [art + base for art in ARTICLES] |     return [] | a bare name is also written with the article fused
+gwt_fulltext.py |     for f in fused: |     for f in []: | a doubled article form joins the queries

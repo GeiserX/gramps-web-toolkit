@@ -52,6 +52,30 @@ def without_accents(text):
     return unicodedata.normalize('NFC', ''.join(out))
 
 
+ARTICLES = ('la', 'el')  # the article a clerk fused with the name or wrote apart from it
+
+
+def doubled(base):
+    """The name with each single r doubled and each rr made single: Larosa and Larrosa are one name."""
+    out = []
+    for m in re.finditer('r', base):
+        before = base[m.start() - 1:m.start()]
+        after = base[m.end():m.end() + 1]
+        if before == 'r':
+            out.append(base[:m.start()] + base[m.end():])  # an rr is also written r
+        elif after != 'r':
+            out.append(base[:m.start()] + 'rr' + base[m.end():])  # a single r is also written rr
+    return out
+
+
+def articles(base):
+    """The name with the article la or el fused or split from it: Rosa, la Rosa and Larosa are one name."""
+    for art in ARTICLES:
+        if base.startswith(art) and len(base) > len(art) + 2:
+            return [base[len(art):]]
+    return [art + base for art in ARTICLES]
+
+
 def variants(name):
     """The name as written, then each one-letter change a hurried hand or a machine reading makes: b/v, r/s, z/c,
     y/i, ll/y, r/l, e/ie, s/z, a/e, a final un/o, and a final s added or dropped. A letter with an accent or a cedilla is also
@@ -64,6 +88,11 @@ def variants(name):
         for m in re.finditer(a, base):
             out.append(base[:m.start()] + b + base[m.end():])
     out.append(base[:-1] if base.endswith('s') else base + 's')  # a final s a clerk added or dropped
+    fused = articles(base)
+    out.extend(fused)
+    out.extend(doubled(base))
+    for f in fused:
+        out.extend(doubled(f))
     return out
 
 

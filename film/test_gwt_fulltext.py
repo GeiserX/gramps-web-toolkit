@@ -64,6 +64,18 @@ class TableTest(unittest.TestCase):
                      ('Edarzun', 'Edarzo'), ('Edarzo', 'Edarzun')):
             self.assertIn(b.lower(), F.variants(a), (a, b))
 
+    def test_an_article_fused_or_split_and_a_doubled_r_are_one_name(self):
+        for b in ('larosa', 'elrosa', 'larrosa', 'elrrosa', 'rrosa'):
+            self.assertIn(b, F.variants('Rosa'))
+        self.assertIn('rosa', F.variants('Larosa'))
+        self.assertIn('rosa', F.variants('Larrosa'))
+        self.assertIn('larosa', F.variants('Larrosa'))
+        self.assertIn('larrosa', F.variants('Larosa'))
+
+    def test_a_short_name_keeps_its_first_letters(self):
+        self.assertNotIn('ma', F.variants('Lama'))
+        self.assertNotIn('larrrosa', F.variants('Larrosa'))
+
     def test_the_name_stays_first_and_is_never_merged_with_a_variant(self):
         got = F.variants('Siefre')
         self.assertEqual(got[0], 'siefre')
@@ -1160,11 +1172,11 @@ class UrlTest(unittest.TestCase):
     def test_cli_one_line_per_text_and_variant(self):
         code, out, _ = run('url', '--group', GROUP, '--text', 'hijo de Ana', '--variants', 'Dobar')
         self.assertEqual(code, 0)
-        self.assertEqual(len(out.splitlines()), 7)  # the text, then dobar, dovar, dobas, dobal, dober, dobars
+        self.assertEqual(len(out.splitlines()), 12)  # the text, then dobar, dovar, dobas, dobal, dober, dobars, ladobar, eldobar, dobarr, ladobarr, eldobarr
 
     def test_cli_repeated_text_listed_once(self):
         _, out, _ = run('url', '--group', GROUP, '--text', 'dobar', '--variants', 'Dobar')
-        self.assertEqual(len(out.splitlines()), 6)
+        self.assertEqual(len(out.splitlines()), 11)
 
     def test_cli_bad_group_exits_2(self):
         code, _, err = run('url', '--group', '7', '--text', 'x')
