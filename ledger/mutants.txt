@@ -147,3 +147,5 @@ gwt_ledger.py |             if not f.tell(): |             if False: | the heade
 gwt_ledger.py |     if len(prefix) < 4: |     if False: | an id prefix shorter than 4 characters is refused
 gwt_ledger.py |             if args.estado == 'confirmado' and row['source_type'] != 'acta': |             if False: | a confirmado stands on a primary acta, an index tree or text stays an indicio
 gwt_ledger.py |             cur = current.get(r['id'], {'state': 'indicio'}) |             cur = current.get(r['id'], {}) | a finding with no state row lists as an indicio
+gwt_ledger.py | if args.no_acta and r['source_type'] == 'acta': | if False: | --no-acta keeps only the findings whose source is not a primary acta
+gwt_ledger.py | evidence=cur.get('evidence', '')) | evidence='') | list shows the evidence ref of the last state row

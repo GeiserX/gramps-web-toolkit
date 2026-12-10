@@ -169,6 +169,30 @@ class FindingTest(unittest.TestCase):
         self.assertEqual([r['id'] for r in self.list('--estado', 'indicio', '--sin-evidencia')], [fid])
         self.assertEqual(self.list()[0]['state'], 'indicio')
 
+    def test_list_shows_the_evidence_ref_of_the_last_state(self):
+        queued = self.add(person='xp-101')
+        seen = self.add('xp-102', 'archivo-quarvan', 'acta delmor, folio 7', '--source-type', 'acta',
+                        '--evidence', 'captura-inventada.png')
+        self.cli('finding', 'set-estado', '--id', seen, '--estado', 'confirmado',
+                 '--evidence', 'nota-inventada.txt')
+        rows = {r['id']: r for r in self.list()}
+        self.assertEqual(rows[queued]['evidence'], '')
+        self.assertEqual(rows[seen]['evidence'], 'nota-inventada.txt')  # the last state row speaks
+        rows = {r['id']: r for r in self.list('--estado', 'confirmado')}
+        self.assertEqual(rows[seen]['evidence'], 'nota-inventada.txt')
+
+    def test_no_acta_audits_confirmations_without_a_primary_acta(self):
+        good = self.add('xp-102', 'archivo-quarvan', 'acta delmor, folio 7', '--source-type', 'acta')
+        self.cli('finding', 'set-estado', '--id', good, '--estado', 'confirmado',
+                 '--evidence', 'nota-inventada.txt')
+        loose = self.add('xp-103', 'archivo-quarvan', 'apunte de indice', '--source-type', 'indice')
+        self.assertEqual([r['id'] for r in self.list('--no-acta')], [loose])
+        self.assertEqual(self.list('--estado', 'confirmado', '--no-acta'), [])  # the guard keeps it empty
+        with self.states.open('a', encoding='utf-8') as f:  # a states file from before the acta rule
+            f.write('\t'.join([loose, 'confirmado', '2026-11-01', 'ReaderB', '', 'viejo.txt']) + '\n')
+        rows = self.list('--estado', 'confirmado', '--no-acta')
+        self.assertEqual([(r['id'], r['evidence']) for r in rows], [(loose, 'viejo.txt')])
+
     def test_source_type_is_stored(self):
         self.add('xp-101', 'archivo-quarvan', 'acta de bautismo de 1881, folio 12', '--source-type', 'acta')
         self.assertEqual(self.list()[0]['source_type'], 'acta')

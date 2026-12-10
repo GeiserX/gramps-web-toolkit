@@ -29,8 +29,11 @@ Agents run `check` before a search and `add` after it, so two lanes never pay fo
   gwt-ledger finding set-estado --id ID --estado indicio|confirmado|descartado [--motivo "..."] [--evidence F]
                                                              append a state row; confirmado needs --evidence,
                                                              descartado needs --motivo
-  gwt-ledger finding list [--person ID] [--estado S] [--sin-evidencia]   last state per finding; the flags
-                                                             together are the verification queue
+  gwt-ledger finding list [--person ID] [--estado S] [--sin-evidencia] [--no-acta]
+                                                             last state per finding with its evidence ref;
+                                                             indicio + --sin-evidencia is the verification
+                                                             queue, confirmado + --no-acta the audit of
+                                                             confirmations without a primary acta
 
 Sources are canonical ids from ledger/sources.tsv (extend it with --registry or $GWT_LEDGER_SOURCES): `fs` is
 logged and matched as `familysearch`. A source the registry does not know is kept as its slug, unless it is close to
@@ -88,7 +91,8 @@ FINDING_COLUMNS = ('id', 'person_key', 'source', 'finding', 'source_type', 'crea
 FINDING_STATE_COLUMNS = ('id', 'state', 'date', 'agent', 'reason', 'evidence')
 FINDING_STATES = ('indicio', 'confirmado', 'descartado')  # every finding is born an indicio
 FINDING_SOURCE_TYPES = ('acta', 'indice', 'arbol', 'texto')
-FINDING_LIST_COLUMNS = ('id', 'person_key', 'source', 'source_type', 'state', 'state_date', 'finding')
+FINDING_LIST_COLUMNS = ('id', 'person_key', 'source', 'source_type', 'state', 'state_date', 'finding',
+                        'evidence')
 
 
 WORD = re.compile(r'[^\W_]+')
@@ -790,10 +794,13 @@ def finding_command(args, err, path):
                 continue
             if args.sin_evidencia and any(s['evidence'] for s in states if s['id'] == r['id']):
                 continue
+            if args.no_acta and r['source_type'] == 'acta':
+                continue
             if args.person and key(r['person_key']) != key(args.person):
                 continue
             row = dict.fromkeys(FINDING_LIST_COLUMNS, '')
-            row.update(r, state=cur.get('state', ''), state_date=cur.get('date', ''))
+            row.update(r, state=cur.get('state', ''), state_date=cur.get('date', ''),
+                       evidence=cur.get('evidence', ''))
             out.append(row)
     except ValueError as exc:
         return err(str(exc))
@@ -1474,6 +1481,9 @@ def main(argv=None):
     fl.add_argument('--estado', choices=FINDING_STATES)
     fl.add_argument('--sin-evidencia', action='store_true',
                     help='only findings no state row gives evidence for: the verification queue')
+    fl.add_argument('--no-acta', action='store_true',
+                    help='only findings whose source is not a primary acta: with --estado confirmado,'
+                         ' the audit of confirmations that should not stand')
     m = sub.add_parser('mark', help='record an inclusive image reading range offline; preserve every reading')
     m.add_argument('--ark', required=True, help='exact source identifier; never fetched or normalized')
     m.add_argument('--image-from', required=True, type=positive_image)
