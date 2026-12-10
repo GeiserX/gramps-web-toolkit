@@ -24,6 +24,9 @@ gazeta	gaceta,gaceta-de-madrid,gazeta-de-madrid,gazeta-anexos,gaceta-anexos,boe-
 bvph	prensa-historica,prensahistorica	ES	newspaper	1600	
 hemeroteca-bne	hemeroteca-digital,hdbne	ES	newspaper	1683	
 bdh	bdh-bne,biblioteca-digital-hispanica	ES	fulltext		
+raices-reino-valencia	rrv,raices-rv,raices-reino	ES	index		
+carmesi	regmurcia,regmurcia-carmesi	ES	catalogue		
+censo-guia	censoarchivos,censo-guia-archivos	ES	catalogue		
 digitarq		PT	image	1500	
 antenati	portale-antenati	IT	image	1809	1949
 gallica	bnf-gallica	FR	fulltext		
@@ -31,6 +34,10 @@ retronews		FR	newspaper	1631
 matchid	deces-matchid	FR	index	1970	
 insee	insee-deces	FR	index	1970	
 memoire-des-hommes	mdh	FR	index	1914	
+cglc	cglc41,cercle-loir-et-cher	FR	index		
+ad37	archives-touraine,ad-indre-et-loire	FR	image		
+ad59	archives-nord,ad-nord,archives-departementales-nord	FR	image		
+touraine-cgt	cgt,tourainegenealogie,centre-genealogique-touraine	FR	index		
 openarchieven	open-archives,openarch	NL	index	1600	1950
 wiewaswie		NL	index	1600	1950
 delpher		NL	newspaper	1618	1995
@@ -49,3 +56,4 @@ digitalarkivet		NO	index	1600
 rigsarkivet	arkivalieronline	DK	image	1640	1969
 hiski		FI	index	1600	
 geneteka		PL	index	1600	1969
+genealog-cl	genealog.cl,genealogchile	CL	catalogue		

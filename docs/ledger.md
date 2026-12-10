@@ -58,7 +58,7 @@ In a script: `gwt-ledger check ... >/dev/null && echo "already done, skip"`. Exi
 
 ## Sources
 
-One source has one id. Without that, the same site gets logged as `fs`, `familysearch` and `familysearch-index`, and a check under one name misses the searches logged under the others. [`ledger/sources.tsv`](https://github.com/GeiserX/gramps-web-toolkit/blob/main/ledger/sources.tsv) is the shipped registry: one row per source, tab-separated.
+One source has one id. Without that, the same site gets logged as `fs`, `familysearch` and `familysearch-index`, and a check under one name misses the searches logged under the others. [`ledger/sources.tsv`](https://github.com/HALCONDEORO/gramps-web-toolkit/blob/main/ledger/sources.tsv) is the shipped registry: one row per source, tab-separated. [Ledger source sheets](source-sheets.md) records the exact public reference behind the ids this project has adopted, and what a search there can prove.
 
 | column | meaning |
 |---|---|

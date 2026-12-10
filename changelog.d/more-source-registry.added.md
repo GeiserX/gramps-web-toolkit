@@ -1,0 +1,1 @@
+Ledger source sheets: public references, kinds and limits for the sources the lanes adopted (Raices Reino de Valencia, Carmesi, Censo-Guia, CGLC, Centre Genealogique de Touraine, the AD37 and AD59 viewers, genealog.cl), with the matching registry ids and a consistency test.
