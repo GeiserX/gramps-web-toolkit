@@ -1923,6 +1923,7 @@ def test_a_failed_read_of_a_merge_won_by_an_id_is_read_again_on_the_next_try(mon
     ops = [note, *CHAINS["Person, 2 merges"]]
     fake = _chain_fake()
     assert [r.status for r in run(fake, ops)] == ["done"] * len(ops)
+    _old_merge_notes(fake)  # else the second merge's note, which records another loser, shows I0004 is reused anyway
     fake.add("people", {"handle": "unrelated", "gramps_id": "I0004", **UNRELATED["Person"]})
     client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", session=fake)
     client.login()
