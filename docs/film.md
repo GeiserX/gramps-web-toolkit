@@ -163,3 +163,18 @@ gwt-atlas REGISTROS.tsv --parroquia "Saint-Test" [--tipo BMS] [--acceso legible]
 
 A second list answers "what registers does this parish have, and where": a TSV with a header and the columns `parroquia`, `tipo` (BMS, état civil, table décennale), `anios_desde`, `anios_hasta`, `cote`, `ark`, `vistas` (number of views). It prints one line per register, oldest first: `tipo`, years, `cote`, `ark`, `vistas`. The parish and type match ignoring case, accents and hyphens (`Saint-Étienne` and `saint etienne` are the same). `--anio` keeps the registers whose years hold it, edges included. `--parroquia` and `--film` are exclusive, and `--tipo` goes with `--parroquia`. Exit codes as above. The file lists images by view count only: the image range of each register comes from its manifest, not from this list. Three optional columns may follow: `acceso` (`legible`, `restringida` or `bloqueada`), `dgs` (the film number, nine digits) and `fecha` (the day the row was checked). When the file has one, it is printed after `vistas`, in that order; a file without them prints as before. `--acceso legible` keeps only the registers with that access, and exits 2 when the file has no `acceso` column. Keep the real list outside the repository: references, arks and parish lists of a person's research do not belong in it.
 
+
+### Private handoff when the catalogue and the images disagree
+
+Keep one short note per item in the private research workspace. Use it to pass on what was checked and choose the next offline check, rather than reopening the viewer to reconstruct someone else's work. The note is not an atlas entry or a claim of coverage.
+
+| Field | Fictional example |
+| --- | --- |
+| Source and item | Example Parish, reel `DEMO-0004`, item `02`. Keep the exact identifiers. |
+| Catalogue label | `Marriages 1740–1750`, from the saved item list (`inventory-note-02`). |
+| Observed content | Item view 8: burial, sample only; item view 11: burial, one entry. Both views are linked to item `02` in the saved reading note. Roll frame 8: content uncertain, link to item `02` unconfirmed. |
+| Record sought and locator | Marriage in 1744. The index gives marriage book 3, folio 12 verso. No independent reference links that book or folio to this copy. |
+| Next offline check | Check the saved parish inventory for a shelfmark or a concordance linking book 3 to a specific copy and item. If it only repeats the book title, leave the copy locator pending. |
+| Do not repeat or infer | Do not rerun the same index search or reopen views 8 and 11 just to check the label. The observations do not exclude marriages elsewhere in the item or show that the requested act is missing. |
+
+For each observation, record the numbering system (item view, roll frame, or canvas), number, kind of record seen, scope (one entry, sample, or full view), and a reference to the local evidence. Keep the link to the item explicit. An unlinked observation or mixed or uncertain content cannot settle a disagreement. Even a confirmed full view is not a full item, and a folio is not a view number. Keep real research notes, references and images out of the repository.
