@@ -1,0 +1,181 @@
+"""Offline contract tests for gwt-ledger finding: every person id and name below is invented."""
+import io
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
+
+import gwt_ledger as L
+
+
+class FindingTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.ledger = Path(self.tmp.name) / 'buscado.tsv'
+        self.findings = Path(self.tmp.name) / 'findings.tsv'
+        self.states = Path(self.tmp.name) / 'findings-states.tsv'
+
+    def cli(self, *args):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = L.main(['--ledger', str(self.ledger), *args])
+        return code, out.getvalue()
+
+    def add(self, person='xp-101', source='archivo-quarvan', text='acta de bautismo de 1881, folio 12',
+            *extra):
+        code, out = self.cli('finding', 'add', '--person', person, '--source', source,
+                             '--finding', text, '--date', '2026-12-01', '--agent', 'ReaderA', *extra)
+        self.assertEqual(code, 0)
+        return out.strip()
+
+    def list(self, *args):
+        code, out = self.cli('finding', 'list', *args)
+        self.assertEqual(code, 0)
+        lines = out.splitlines()
+        self.assertEqual(lines[0].split('\t'), list(L.FINDING_LIST_COLUMNS))
+        return [dict(zip(L.FINDING_LIST_COLUMNS, l.split('\t'))) for l in lines[1:]]
+
+    def test_a_finding_is_born_indicio_with_a_stable_id(self):
+        fid = self.add()
+        self.assertRegex(fid, r'^[0-9a-f]{16}$')
+        self.assertEqual(fid, L.finding_id('xp-101', 'archivo-quarvan', 'acta de bautismo de 1881, folio 12'))
+        rows = self.list()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual((rows[0]['state'], rows[0]['person_key']), ('indicio', 'xp-101'))
+
+    def test_a_repeat_add_is_refused(self):
+        self.add()
+        code, _ = self.cli('finding', 'add', '--person', 'xp-101', '--source', 'archivo-quarvan',
+                           '--finding', 'acta de bautismo de 1881, folio 12')
+        self.assertEqual(code, 2)
+
+    def test_person_and_source_are_folded_like_slugs(self):
+        fid = self.add(person='XP 101', source='Archivo Quarvan')
+        code, _ = self.cli('finding', 'add', '--person', 'xp-101', '--source', 'archivo-quarvan',
+                           '--finding', 'acta de bautismo de 1881, folio 12')
+        self.assertEqual(code, 2)  # the folded twin is the same finding
+        self.assertEqual(self.list()[0]['id'], fid)
+
+    def test_descartado_needs_a_motivo(self):
+        fid = self.add()
+        with redirect_stderr(io.StringIO()):
+            code, _ = self.cli('finding', 'set-estado', '--id', fid, '--estado', 'descartado')
+        self.assertEqual(code, 2)
+        self.assertEqual(self.list()[0]['state'], 'indicio')  # nothing appended
+
+    def test_confirmado_needs_evidence(self):
+        fid = self.add('xp-101', 'archivo-quarvan', 'acta de bautismo de 1881, folio 12', '--source-type', 'acta')
+        with redirect_stderr(io.StringIO()):
+            code, _ = self.cli('finding', 'set-estado', '--id', fid, '--estado', 'confirmado')
+        self.assertEqual(code, 2)
+        self.assertEqual(self.list()[0]['state'], 'indicio')
+
+    def test_the_last_state_row_speaks(self):
+        fid = self.add('xp-101', 'archivo-quarvan', 'acta de bautismo de 1881, folio 12', '--source-type', 'acta')
+        code, _ = self.cli('finding', 'set-estado', '--id', fid, '--estado', 'confirmado',
+                           '--evidence', 'nota-inventada.txt', '--date', '2026-12-02')
+        self.assertEqual(code, 0)
+        code, _ = self.cli('finding', 'set-estado', '--id', fid, '--estado', 'descartado',
+                           '--motivo', 'era otro Quarvan, homonimo sin relacion', '--date', '2026-12-03')
+        self.assertEqual(code, 0)
+        row = self.list()[0]
+        self.assertEqual((row['state'], row['state_date']), ('descartado', '2026-12-03'))
+        states = self.states.read_text(encoding='utf-8').splitlines()
+        self.assertEqual(len(states), 4)  # header + indicio + confirmado + descartado: nothing rewritten
+
+    def test_an_id_prefix_names_one_finding_only(self):
+        fid = self.add('xp-101', 'archivo-quarvan', 'acta de bautismo de 1881, folio 12', '--source-type', 'acta')
+        other = self.add(person='xp-102')
+        with redirect_stderr(io.StringIO()):
+            code, _ = self.cli('finding', 'set-estado', '--id', fid[:2], '--estado', 'confirmado',
+                               '--evidence', 'x.txt')
+        if fid[:2] == other[:2]:
+            self.assertEqual(code, 2)  # ambiguous prefix refused
+        code, _ = self.cli('finding', 'set-estado', '--id', fid[:8], '--estado', 'confirmado',
+                           '--evidence', 'x.txt')
+        self.assertEqual(code, 0)
+        with redirect_stderr(io.StringIO()):
+            code, _ = self.cli('finding', 'set-estado', '--id', 'zzzz', '--estado', 'indicio')
+        self.assertEqual(code, 2)
+
+    def test_an_ambiguous_prefix_is_refused(self):
+        with patch.object(L, 'finding_id', side_effect=['aaaa1111bbbb2222', 'aaaa3333bbbb4444']):
+            self.add('xp-101', 'archivo-quarvan', 'acta de bautismo de 1881, folio 12', '--source-type', 'acta')
+            self.add('xp-102', 'archivo-quarvan', 'acta delmor, folio 7', '--source-type', 'acta')
+        with redirect_stderr(io.StringIO()):
+            code, _ = self.cli('finding', 'set-estado', '--id', 'aaaa', '--estado', 'confirmado',
+                               '--evidence', 'x.txt')
+        self.assertEqual(code, 2)
+        code, _ = self.cli('finding', 'set-estado', '--id', 'aaaa1111', '--estado', 'confirmado',
+                           '--evidence', 'x.txt')
+        self.assertEqual(code, 0)
+
+    def test_an_empty_or_tiny_id_is_refused(self):
+        fid = self.add('xp-101', 'archivo-quarvan', 'acta de bautismo de 1881, folio 12', '--source-type', 'acta')
+        for bad in ('', 'a', fid[:3]):
+            with self.subTest(bad=bad), redirect_stderr(io.StringIO()):
+                code, _ = self.cli('finding', 'set-estado', '--id', bad, '--estado', 'indicio')
+            self.assertEqual(code, 2)
+        code, _ = self.cli('finding', 'set-estado', '--id', fid[:4], '--estado', 'confirmado',
+                           '--evidence', 'x.txt')
+        self.assertEqual(code, 0)  # 4 characters is enough when the prefix names one finding
+        states = self.states.read_text(encoding='utf-8').splitlines()
+        self.assertEqual(len(states), 3)  # header + indicio + confirmado: the refused ids appended nothing
+
+    def test_the_verification_queue_lists_indicios_without_evidence(self):
+        queued = self.add(person='xp-101')
+        seen = self.add('xp-102', 'archivo-quarvan', 'acta delmor, folio 7', '--source-type', 'acta')
+        self.cli('finding', 'set-estado', '--id', seen, '--estado', 'confirmado',
+                 '--evidence', 'nota-inventada.txt')
+        self.add('xp-103', 'archivo-quarvan', 'arbol ajeno de los vexa', '--evidence', 'captura-inventada.png')
+        rows = self.list('--estado', 'indicio', '--sin-evidencia')
+        self.assertEqual([r['id'] for r in rows], [queued])
+
+    def test_list_filters_by_person_and_estado(self):
+        a = self.add(person='xp-101')
+        b = self.add('xp-102', 'archivo-quarvan', 'acta delmor, folio 7', '--source-type', 'acta')
+        self.cli('finding', 'set-estado', '--id', b, '--estado', 'confirmado', '--evidence', 'x.txt')
+        self.assertEqual([r['id'] for r in self.list('--person', 'XP 101')], [a])
+        self.assertEqual([r['id'] for r in self.list('--estado', 'confirmado')], [b])
+        self.assertEqual(len(self.list()), 2)
+
+    def test_confirmado_needs_a_primary_acta(self):
+        for tipo in ('indice', 'arbol', 'texto'):
+            with self.subTest(tipo=tipo):
+                fid = self.add('xp-2' + tipo, 'archivo-quarvan', 'apunte ' + tipo, '--source-type', tipo)
+                with redirect_stderr(io.StringIO()):
+                    code, _ = self.cli('finding', 'set-estado', '--id', fid, '--estado', 'confirmado',
+                                       '--evidence', 'x.txt')
+                self.assertEqual(code, 2)
+        fid = self.add('xp-250', 'archivo-quarvan', 'acta vexa, folio 3', '--source-type', 'acta')
+        code, _ = self.cli('finding', 'set-estado', '--id', fid, '--estado', 'confirmado',
+                           '--evidence', 'x.txt')
+        self.assertEqual(code, 0)
+        fid2 = self.add('xp-251', 'archivo-quarvan', 'anotacion suelta')  # no source_type: not known an acta
+        with redirect_stderr(io.StringIO()):
+            code, _ = self.cli('finding', 'set-estado', '--id', fid2, '--estado', 'confirmado',
+                               '--evidence', 'x.txt')
+        self.assertEqual(code, 2)
+        states = self.states.read_text(encoding='utf-8').splitlines()
+        self.assertEqual(len(states), 7)  # header + 5 indicios + 1 confirmado: every refusal appended nothing
+
+    def test_a_finding_with_no_state_row_is_an_indicio(self):
+        fid = self.add()
+        self.states.unlink()  # a cut between the two writes: the finding has no state row at all
+        self.assertEqual([r['id'] for r in self.list('--estado', 'indicio')], [fid])
+        self.assertEqual([r['id'] for r in self.list('--estado', 'indicio', '--sin-evidencia')], [fid])
+        self.assertEqual(self.list()[0]['state'], 'indicio')
+
+    def test_source_type_is_stored(self):
+        self.add('xp-101', 'archivo-quarvan', 'acta de bautismo de 1881, folio 12', '--source-type', 'acta')
+        self.assertEqual(self.list()[0]['source_type'], 'acta')
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.cli('finding', 'add', '--person', 'xp-109', '--source', 's', '--finding', 't',
+                     '--source-type', 'prensa')
+
+
+if __name__ == '__main__':
+    unittest.main()

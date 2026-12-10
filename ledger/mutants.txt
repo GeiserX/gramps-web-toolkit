@@ -133,3 +133,15 @@ gwt_ledger.py | scope=row.get('scope') or 'full' | scope=row.get('scope') | an o
 gwt_ledger.py | if m['scope'] != 'full'] | if m['scope'] == 'full'] | targeted lists the targeted readings only
 gwt_ledger.py | any(r.get('scope') for r in rows): | any(True for r in rows): | the scope column is added only when a row carries a scope
 gwt_ledger.py | COLUMNS + READING_COLUMNS, COLUMNS + READING_COLUMNS + SCOPE_COLUMNS) if columns == COLUMNS else (columns,) | COLUMNS + READING_COLUMNS) if columns == COLUMNS else (columns,) | a ledger with the scope column is a supported header
+gwt_ledger.py |     if not found: |     if False: | an unknown finding id is refused
+gwt_ledger.py |     if len(found) > 1: |     if False: | an ambiguous id prefix is refused
+gwt_ledger.py |     if estado == 'descartado' and not motivo: |     if False: | a descartado carries its reason on the row
+gwt_ledger.py |     if estado == 'confirmado' and not evidence: |     if False: | a confirmado carries its evidence on the row
+gwt_ledger.py |             if any(r['id'] == fid for r in findings): |             if False: | one finding is recorded once
+gwt_ledger.py |             if args.estado and cur.get('state') != args.estado: |             if False: | list --estado keeps only findings in that state
+gwt_ledger.py |             if args.sin_evidencia and any(s['evidence'] for s in states if s['id'] == r['id']): |             if False: | the verification queue keeps only findings with no evidence
+gwt_ledger.py |             if args.person and key(r['person_key']) != key(args.person): |             if False: | list --person keeps only that person
+gwt_ledger.py |             if not f.tell(): |             if False: | the header is written when the file is new
+gwt_ledger.py |     if len(prefix) < 4: |     if False: | an id prefix shorter than 4 characters is refused
+gwt_ledger.py |             if args.estado == 'confirmado' and row['source_type'] != 'acta': |             if False: | a confirmado stands on a primary acta, an index tree or text stays an indicio
+gwt_ledger.py |             cur = current.get(r['id'], {'state': 'indicio'}) |             cur = current.get(r['id'], {}) | a finding with no state row lists as an indicio

@@ -1,0 +1,1 @@
+gwt-ledger finding add|set-estado|list: hallazgos con id fijo al crearlos (sha1 de persona, fuente y hallazgo), estados en filas solo-anexadas (confirmado exige --evidence, descartado exige --motivo) y list --estado indicio --sin-evidencia como cola de verificacion. Nada escribe al arbol.

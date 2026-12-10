@@ -24,6 +24,13 @@ Agents run `check` before a search and `add` after it, so two lanes never pay fo
                                                              book read (rows `<book> img N M`); check prints the gaps
   gwt-ledger request add|update|list|due ...                 letters and forms sent to archives
   gwt-ledger costs [--by payer|archive|person]               what the requests cost, per currency
+  gwt-ledger finding add --person ID --source SRC --finding "..." [--source-type acta|indice|arbol|texto]
+                                                             a lead to verify, born an indicio with a stable id
+  gwt-ledger finding set-estado --id ID --estado indicio|confirmado|descartado [--motivo "..."] [--evidence F]
+                                                             append a state row; confirmado needs --evidence,
+                                                             descartado needs --motivo
+  gwt-ledger finding list [--person ID] [--estado S] [--sin-evidencia]   last state per finding; the flags
+                                                             together are the verification queue
 
 Sources are canonical ids from ledger/sources.tsv (extend it with --registry or $GWT_LEDGER_SOURCES): `fs` is
 logged and matched as `familysearch`. A source the registry does not know is kept as its slug, unless it is close to
@@ -76,6 +83,12 @@ REQUEST_COLUMNS = ('id', 'person_key', 'person_label', 'archive', 'channel', 'th
                    'currency', 'payer', 'status', 'note', 'date')
 STATUSES = ('planned', 'sent', 'answered', 'paid', 'closed', 'refused')
 CLOSED = ('closed', 'refused')
+
+FINDING_COLUMNS = ('id', 'person_key', 'source', 'finding', 'source_type', 'created', 'agent')
+FINDING_STATE_COLUMNS = ('id', 'state', 'date', 'agent', 'reason', 'evidence')
+FINDING_STATES = ('indicio', 'confirmado', 'descartado')  # every finding is born an indicio
+FINDING_SOURCE_TYPES = ('acta', 'indice', 'arbol', 'texto')
+FINDING_LIST_COLUMNS = ('id', 'person_key', 'source', 'source_type', 'state', 'state_date', 'finding')
 
 
 WORD = re.compile(r'[^\W_]+')
@@ -684,6 +697,114 @@ def add_request(path, row):
     return row['id']
 
 
+# ---------------------------------------------------------------- findings
+
+
+def finding_id(person, source, text):
+    """A finding keeps the id it was born with: the first digits of the sha1 of who, where and what was seen."""
+    return hashlib.sha1('\t'.join((person, source, text)).encode('utf-8')).hexdigest()[:16]
+
+
+def append_finding(path, columns, row):
+    """Append one row under the lock, writing the header first when the file is new."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, 'a+', encoding='utf-8') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            f.seek(0, os.SEEK_END)
+            if not f.tell():
+                f.write('\t'.join(columns) + '\n')
+            f.write('\t'.join(clean(row.get(c)) for c in columns) + '\n')
+            f.flush()
+            os.fsync(f.fileno())
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def resolve_finding(rows, prefix):
+    """The one finding whose id starts with the prefix; anything else is an error."""
+    if len(prefix) < 4:
+        raise ValueError('the id needs at least 4 characters')
+    found = [r['id'] for r in rows if r['id'].startswith(prefix)]
+    if not found:
+        raise ValueError('no finding ' + prefix)
+    if len(found) > 1:
+        raise ValueError('%s names %d findings; give more of the id' % (prefix, len(found)))
+    return found[0]
+
+
+def finding_state_row(fid, estado, motivo, evidence, date, agent):
+    """The state row to append: a descartado carries its reason and a confirmado its evidence on the same row."""
+    if estado == 'descartado' and not motivo:
+        raise ValueError('descartado needs --motivo')
+    if estado == 'confirmado' and not evidence:
+        raise ValueError('confirmado needs --evidence')
+    return dict(id=fid, state=estado, date=date, agent=agent, reason=clean(motivo), evidence=clean(evidence))
+
+
+def last_states(rows):
+    """The last state row of each finding: states are append-only and the newest one speaks."""
+    last = {}
+    for r in rows:
+        last[r['id']] = r
+    return last
+
+
+def finding_command(args, err, path):
+    """finding add|set-estado|list: leads with a stable id and append-only states; the tree is never written."""
+    root, _ = os.path.splitext(path)
+    states_path = root + '-states.tsv'
+    try:
+        findings = read_rows(path, FINDING_COLUMNS)
+        states = read_rows(states_path, FINDING_STATE_COLUMNS)
+    except (OSError, UnicodeDecodeError) as exc:
+        return err('cannot read the findings: %s' % exc)
+    try:
+        if args.fcmd == 'add':
+            fid = finding_id(key(args.person), key(args.source), clean(args.finding))
+            if any(r['id'] == fid for r in findings):
+                return err('already recorded as ' + fid)
+            append_finding(path, FINDING_COLUMNS,
+                           dict(id=fid, person_key=key(args.person), source=key(args.source),
+                                finding=clean(args.finding), source_type=args.source_type,
+                                created=args.date, agent=args.agent))
+            append_finding(states_path, FINDING_STATE_COLUMNS,
+                           finding_state_row(fid, 'indicio', '', args.evidence, args.date, args.agent))
+            print(fid)
+            return 0
+        current = last_states(states)
+        if args.fcmd == 'set-estado':
+            fid = resolve_finding(findings, args.id)
+            row = next(r for r in findings if r['id'] == fid)
+            if args.estado == 'confirmado' and row['source_type'] != 'acta':
+                return err('confirmado needs a primary acta; source_type ' + (row['source_type'] or '(none)') +
+                           ' stays an indicio')
+            append_finding(states_path, FINDING_STATE_COLUMNS,
+                           finding_state_row(fid, args.estado, args.motivo, args.evidence, args.date, args.agent))
+            print(fid)
+            return 0
+        out = []
+        for r in findings:
+            cur = current.get(r['id'], {'state': 'indicio'})
+            if args.estado and cur.get('state') != args.estado:
+                continue
+            if args.sin_evidencia and any(s['evidence'] for s in states if s['id'] == r['id']):
+                continue
+            if args.person and key(r['person_key']) != key(args.person):
+                continue
+            row = dict.fromkeys(FINDING_LIST_COLUMNS, '')
+            row.update(r, state=cur.get('state', ''), state_date=cur.get('date', ''))
+            out.append(row)
+    except ValueError as exc:
+        return err(str(exc))
+    except OSError as exc:
+        return err('cannot write the findings: %s' % exc)
+    sys.stdout.write('\t'.join(FINDING_LIST_COLUMNS) + '\n')
+    for row in out:
+        sys.stdout.write('\t'.join(row[c] for c in FINDING_LIST_COLUMNS) + '\n')
+    return 0
+
+
 # ---------------------------------------------------------------- calendar export
 
 
@@ -1216,6 +1337,8 @@ def main(argv=None):
                    help='your own sources file, same columns as ledger/sources.tsv; it extends the shipped one')
     p.add_argument('--requests', default=os.environ.get('GWT_REQUESTS', ''),
                    help='the requests file (default: requests.tsv beside the ledger)')
+    p.add_argument('--findings', default=os.environ.get('GWT_FINDINGS', ''),
+                   help='the findings file (default: findings.tsv beside the ledger; states in <name>-states.tsv)')
     sub = p.add_subparsers(dest='cmd', required=True)
     a = sub.add_parser('assess', help='offline advice for a scoped search result; no reads or writes')
     a.add_argument('--method', required=True, choices=('ocr', 'index', 'images', 'catalog'))
@@ -1328,6 +1451,27 @@ def main(argv=None):
     r = rsub.add_parser('due'); r.add_argument('--on', default='', type=iso_date)
     co = sub.add_parser('costs', help='request costs totalled per payer (or archive, person) and currency')
     co.add_argument('--by', choices=('payer', 'archive', 'person'), default='payer')
+    f = sub.add_parser('finding', help='leads to verify: a stable id per finding and append-only states; '
+                                       'nothing here writes to the tree')
+    fsub = f.add_subparsers(dest='fcmd', required=True)
+    fa = fsub.add_parser('add', help='record a finding; it is born an indicio with a stable id')
+    fa.add_argument('--person', required=True, help='person id, folded like a slug; an id, never a name to unify')
+    fa.add_argument('--source', required=True, help='where it was seen, folded like a slug')
+    fa.add_argument('--finding', required=True, help='what was seen, one line')
+    fa.add_argument('--source-type', default='', choices=FINDING_SOURCE_TYPES)
+    fa.add_argument('--evidence', default='', help='local reference, stored without opening it')
+    agent_and_date(fa)
+    fs = fsub.add_parser('set-estado', help='append a state: confirmado needs --evidence, descartado --motivo')
+    fs.add_argument('--id', required=True, help='the finding id or an unambiguous prefix of 4+ characters')
+    fs.add_argument('--estado', required=True, choices=FINDING_STATES)
+    fs.add_argument('--motivo', default='')
+    fs.add_argument('--evidence', default='')
+    agent_and_date(fs)
+    fl = fsub.add_parser('list', help='findings with their last state')
+    fl.add_argument('--person')
+    fl.add_argument('--estado', choices=FINDING_STATES)
+    fl.add_argument('--sin-evidencia', action='store_true',
+                    help='only findings no state row gives evidence for: the verification queue')
     m = sub.add_parser('mark', help='record an inclusive image reading range offline; preserve every reading')
     m.add_argument('--ark', required=True, help='exact source identifier; never fetched or normalized')
     m.add_argument('--image-from', required=True, type=positive_image)
@@ -1384,6 +1528,7 @@ def main(argv=None):
         return sid
 
     requests_path = args.requests or os.path.join(os.path.dirname(os.path.abspath(args.ledger)), 'requests.tsv')
+    findings_path = args.findings or os.path.join(os.path.dirname(os.path.abspath(args.ledger)), 'findings.tsv')
     today = datetime.date.today().isoformat()
 
     if args.cmd == 'sources':
@@ -1471,6 +1616,8 @@ def main(argv=None):
                          key=lambda r: r['next_date'])
         print_rows([(1.0, r) for r in sel], columns=REQUEST_COLUMNS)
         return 0
+    if args.cmd == 'finding':
+        return finding_command(args, err, findings_path)
     batch = None
     if args.cmd == 'check' and args.jsonl:
         if args.person is not None or args.source is not None or args.query is not None:

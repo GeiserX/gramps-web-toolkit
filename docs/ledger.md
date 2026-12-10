@@ -260,7 +260,7 @@ gwt-mailcheck row --to archivo@example.org --subject "Solicitud de partida" --se
 
 ```sh
 gwt-mailcheck render ledger/mail-templates/parroquia-bautismo.txt --set persona="Ana Zorvalo" --set anio=1850 \
-  --set archivo="Parish of San Pedro" --set lugar="San Pedro" --set datos="parents Luis and Eva" --set firma="Marco"
+  --set archivo="Parish of San Pedro" --set lugar="San Pedro" --set datos="parents Luis and Eva" --set firma="Nerid Vexa"
 ```
 
 `check` compares the address (`Name <a@b.es>` and a list in To count) and the subject with `Re:`, `Fwd:`, case and accents ignored. A file it cannot read, or an empty `--to`, exits 2, never "nothing sent". `due` takes the date as `YYYY-MM-DD` or `DD/MM/YYYY` and lists rows whose `seguimiento` date has come and whose `respuesta` is empty, oldest first; a follow-up date it cannot read is named on stderr and left out. Run `check` before every send and record the send in your sent-mail sheet with its follow-up date. For letters, costs and `request due`, see Requests to archives above.
@@ -342,6 +342,26 @@ gwt-ledger --ledger research/shared.tsv query --ark ark:/fake/register-A --total
 With no `--total`, `total` is null and `unknown_tail` is true. Only gaps from image 1 through the highest logged image can be listed: the example then reports image 16 unread, with the tail after 19 unknown. An empty index has no known gaps and an unknown tail. Supply `--total 30` to report 1–30 unread on an empty index. A total below a logged image is an error (exit 2), so it cannot hide coverage. A successful query exits 0 even when gaps remain; usage and read/write errors exit 2.
 
 With `--ledger-dir`, marks write `<dir>/<key(reader)>.tsv` using the existing lane slug helper and query reads the shared ledger plus all lane TSV files. Read commands include each resolved path once, even when the shared ledger is inside the lane directory or reached through a directory alias. Identical rows in separate files remain separate records. Separate reading rows and overlapping readers are preserved even if their names select the same lane filename. Each file is atomic; querying several lane files is not a single transaction across them. Locks coordinate processes on one host, as for search rows.
+
+## Findings: leads to verify (offline)
+
+Use `gwt-ledger finding` for something seen that is worth a lookup later: an acta that might name a relative, an index entry, a tree owned by somebody else, a line in a text. A finding is not a search result and never writes to the tree; it is a note with a state, and the real evidence stays outside the repo, named by a local reference.
+
+`finding add --person ID --source SRC --finding "..."` records the lead and prints its id. The id is stable: the first 16 hex digits of the sha1 of the person key, the source and the text, fixed at creation and never recomputed from later edits. `--person` is an id folded like a slug (`XP 101` and `xp-101` are the same), never a name to unify with another person; homonyms stay separate findings. A finding text never carries living people's data: it is a reference (an acta, a folio, a local file), not a record about a living person. Adding the same finding twice is refused (exit 2). `--source-type` is optional: `acta`, `indice`, `arbol` or `texto`. Every finding is born an `indicio`.
+
+States are append-only rows `(id, state, date, agent, reason, evidence)` in `<name>-states.tsv` beside the findings file; nothing is ever rewritten, and `list` shows the last row of each finding. `finding set-estado --id ID --estado confirmado --evidence F` requires the evidence reference, and the finding's `source_type` must be `acta`: a primary record is what confirms anything, so an `indice`, an `arbol`, a `texto` or an untyped finding is refused (exit 2) and stays an `indicio`. `--estado descartado` requires `--motivo`. The id may be an unambiguous prefix of at least 4 characters; an empty or shorter one is refused (exit 2), so a script with an empty `$id` changes nothing. `finding list` prints `id`, `person_key`, `source`, `source_type`, `state`, `state_date` and `finding`, with `--person` and `--estado` filters. `finding list --estado indicio --sin-evidencia` is the verification queue: the indicios no state row gives evidence for yet.
+
+All identifiers in this example are invented:
+
+```sh
+gwt-ledger --ledger research/shared.tsv finding add --person xp-101 --source archivo-quarvan \
+  --finding "acta de bautismo de 1881, folio 12" --source-type acta
+gwt-ledger --ledger research/shared.tsv finding set-estado --id 9f2c4a --estado confirmado \
+  --evidence invented-notes.txt
+gwt-ledger --ledger research/shared.tsv finding list --estado indicio --sin-evidencia
+```
+
+The file comes from `--findings` or `$GWT_FINDINGS`, defaulting to `findings.tsv` beside the ledger; the states live in `<name>-states.tsv` next to it. Appends take the same writer lock as the rest of the ledger.
 
 ## Assess a result before logging it
 
