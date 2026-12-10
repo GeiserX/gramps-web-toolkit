@@ -71,7 +71,7 @@ gwt-fetch iiif --image-base 'https://archives.example.fr/iiif/ark:/00000/abc/f{p
 Where the archive pads its page numbers (`f_0007`), write `{page:04}` (or `{page:04d}`), or give `--pad 4` with a plain `{page}`; an explicit width in the URL wins over `--pad`. Do not fix the zeros in the URL (`f00{page}`): that only works up to page 99. `--pages` without `{page}` in the URL, a range that selects nothing, and `--labels` stop with a message. A padded recipe checked in the field (Archives départementales de Loir-et-Cher):
 
 ```
-gwt-fetch --delay 4 iiif --image-base 'https://www.archives41.fr/iiif/FRAD041_REGPAROI/MONTOIRE_SUR_LE_LOIR/FRAD041_4_E_149_012//FRAD041_4_E_149_012_{page:04}.jpg/info.json' --pages 81 --out DIR
+gwt-fetch --delay 4 --stop-on-refusal iiif --image-base 'https://www.archives41.fr/iiif/FRAD041_REGPAROI/MONTOIRE_SUR_LE_LOIR/FRAD041_4_E_149_012//FRAD041_4_E_149_012_{page:04}.jpg/info.json' --pages 81 --out DIR
 ```
 
 Each file is `NNNN_<last path part>.jpg` (`0010_f10.jpg`), and its row has the `info.json` URL as `manifest_url`. A page whose `info.json` fails is reported and the rest still download. Passing an `info.json` as the plain URL stops with a message that points here.
@@ -100,7 +100,7 @@ These archives serve plain manifests that `gwt-fetch iiif` reads as they are; bu
 | Internet Archive | `https://iiif.archive.org/iiif/{identifier}/manifest.json` |
 | Archives départementales de Loir-et-Cher (AD41, France) | `https://www.archives41.fr/ark:/57457/{ark}/manifest` |
 
-AD41's viewer sits behind an anti-bot page but its manifest answers directly. `--list` gives the canvas table of a register and `--region` cuts a column out of each view, so a separate AD41 tool is not needed; its E dépôt images also work through `--image-base` (recipe above). Stop on any 403 or 429, as everywhere.
+AD41's viewer sits behind an anti-bot page but its manifest answers directly. `--list` gives the canvas table of a register and `--region` cuts a column out of each view, so a separate AD41 tool is not needed; its E dépôt images also work through `--image-base` (recipe above). For AD41, use `--stop-on-refusal` before `iiif`: a 403 or 429 stops the whole batch without trying another URL or page. Files already verified and their manifest rows remain.
 
 Antenati traps from real downloads (two Italian birth registers of the 1850s and 1860s):
 

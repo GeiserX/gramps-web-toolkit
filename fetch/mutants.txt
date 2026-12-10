@@ -241,3 +241,9 @@ gwt_fetch/viewmap.py | if row["bytes"] != "0": | if True: | an empty file stays 
 gwt_fetch/viewmap.py | row["flag"] = "" | row["flag"] = row["flag"] | a non-empty file is not flagged when the median is zero
 gwt_fetch/viewmap.py | row["ratio_to_median"] = "" | row["ratio_to_median"] = row["ratio_to_median"] | the ratio is blank when the median is zero
 gwt_fetch/viewmap.py | if name != Path(name).name: | if False: | a name with a folder part or an absolute path is not measured
+gwt_fetch/cli.py | if args.stop_on_refusal and args.cmd != "iiif": | if False: | reject the strict option outside IIIF, even for local commands
+gwt_fetch/cli.py | stop_on_refusal=True) if args.stop_on_refusal else | stop_on_refusal=False) if args.stop_on_refusal else | an opted-in IIIF client must stop on refusal
+gwt_fetch/iiif.py | except ArchiveRefused: | except ValueError: | refusal during native info.json must escape the per-image fallback
+gwt_fetch/net.py | if self.stop_on_refusal and r.status_code in {403, 429}: | if self.stop_on_refusal and r.status_code == 429: | strict mode stops on HTTP 403
+gwt_fetch/net.py | if self.stop_on_refusal and r.status_code in {403, 429}: | if self.stop_on_refusal and r.status_code == 403: | strict mode stops on HTTP 429
+gwt_fetch/net.py | if self.stop_on_refusal and r.status_code in {403, 429}: | if r.status_code in {403, 429}: | without explicit opt-in legacy behavior stays unchanged

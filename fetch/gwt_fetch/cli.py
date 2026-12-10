@@ -23,6 +23,8 @@ RAWSTORE_HELP = "move each downloaded binary to the gwt-rawstore bucket once it 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="gwt-fetch", description=__doc__)
     p.add_argument("--delay", type=float, default=1.0, help="seconds between requests to one host (default 1)")
+    p.add_argument("--stop-on-refusal", action="store_true",
+                   help="stop the batch without fallback or retry on HTTP 403 or 429 (IIIF only)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def pick(sp, labels=True):
@@ -231,7 +233,10 @@ def to_bucket(out, bucket, prefix="", log=print) -> int:
 
 
 def main(argv=None, bucket=None) -> int:
-    args = parser().parse_args(argv)
+    p = parser()
+    args = p.parse_args(argv)
+    if args.stop_on_refusal and args.cmd != "iiif":
+        p.error("--stop-on-refusal is only supported for iiif")
     if args.cmd == "leads":
         try:
             return leads.run(args, None)
@@ -259,7 +264,7 @@ def main(argv=None, bucket=None) -> int:
         if args.cmd in ("coverage", "notarial-plan", "index-locate"):
             return mod.run(args, None)
         from .net import Client
-        client = Client(delay=args.delay)
+        client = Client(delay=args.delay, stop_on_refusal=True) if args.stop_on_refusal else Client(delay=args.delay)
         rc = mod.run(args, client)
         if rawstore and to_bucket(args.out, bucket, prefix, log=print):
             rc = max(rc, 1)

@@ -11,6 +11,7 @@ import sys
 from dataclasses import dataclass
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .net import ArchiveRefused
 from .store import Store, slug
 
 
@@ -349,6 +350,8 @@ def _fetch_native(client, store: Store, stem: str, label: str, base: str, source
         return True
     try:
         width = int(client.json(f"{base}/info.json", referer=referer)["width"])
+    except ArchiveRefused:
+        raise
     except Exception as e:  # a missing page or a broken info.json fails this image, not the run
         print(f"gwt-fetch: {label}: {base}/info.json: {e.__class__.__name__}: {e}", file=sys.stderr)
         return False
@@ -403,7 +406,6 @@ def run_image_base(args, client) -> int:
 
 
 NATIVE_URL = re.compile(r"/full/\d+,/0/default\.jpg$")
-
 
 
 

@@ -13,11 +13,16 @@ USER_AGENT = "Mozilla/5.0 (compatible; gwt-fetch/0.1; +https://github.com/Geiser
 RETRY_STATUS = {429, 500, 502, 503, 504}
 
 
+class ArchiveRefused(requests.HTTPError):
+    """A batch must stop on a source refusal when strict mode is requested."""
+
+
 class Client:
-    def __init__(self, delay: float = 1.0, retries: int = 4, timeout: float = 60.0, session=None):
+    def __init__(self, delay: float = 1.0, retries: int = 4, timeout: float = 60.0, session=None, *, stop_on_refusal: bool = False):
         self.delay = delay
         self.retries = retries
         self.timeout = timeout
+        self.stop_on_refusal = stop_on_refusal
         self.session = session or requests.Session()
         self.session.headers["User-Agent"] = USER_AGENT
         self._last: dict[str, float] = {}
@@ -45,6 +50,9 @@ class Client:
                 time.sleep(backoff)
                 backoff *= 2
                 continue
+            if self.stop_on_refusal and r.status_code in {403, 429}:
+                r.close()
+                raise ArchiveRefused(f"HTTP {r.status_code} on {url}; stopped without retry", response=r)
             if r.status_code in RETRY_STATUS and attempt < self.retries:
                 wait = _retry_after(r) or backoff
                 print(f"gwt-fetch: HTTP {r.status_code} on {url}, retrying in {wait:.0f}s", file=sys.stderr)
