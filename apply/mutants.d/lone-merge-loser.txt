@@ -1,0 +1,15 @@
+# A rerun of a merge whose loser's Gramps ID names another object now (issue 277): the merge note records the loser's
+# handle. And an add that the list merged away skips before it reads the owner, source or parents it names.
+gwt_apply/ops.py | f"{_LOSER_LINE}{loser}", | "", | the merge note records the loser's handle, so a rerun of a lone merge never merges an unrelated object that got the loser's Gramps ID
+gwt_apply/ops.py | if not lines or not lines[-1].startswith(_LOSER_LINE): | if not lines: | a merge note of an earlier version records no loser handle, so a rerun after a run that stopped after that note still merges the loser
+gwt_apply/ops.py | return recorded != handle | return False | a lone merge skips when the object with its loser's Gramps ID is not the loser its note records
+gwt_apply/ops.py | return merge["key"] in self.landed | return False | with a merge note of an earlier version, a log that shows the merge landed means the object with the loser's ID is another one
+gwt_apply/ops.py | replaced = handle is not None and self._loser_replaced(cls, op, handle) | replaced = False | the merge itself compares the object with its loser's Gramps ID with the loser its note records
+gwt_apply/ops.py | if replaced: | if False: | a merge whose loser's ID names another object while no object holds its note stops, saying so
+gwt_apply/ops.py | self._read_merges_lost_by(cls, ref, handle) | pass | an op before a lone merge that names its reused loser ID stops instead of writing to the unrelated object
+gwt_apply/ops.py | if holder is None or stable_handle(merge["key"] + "#merge") not in (holder.get("note_list") or []): | if holder is None: | an op that names a reused loser ID stops when no object holds the merge note, and --verify never reads it on a winner without the note
+gwt_apply/ops.py | merge = "of" if (cls, ref) in self._gone_losers else "into" | merge = "into" | a reused loser ID is named as taken by a merge of it, not into it
+gwt_apply/ops.py | self._losers[(cls, ref)] = merges | pass | a try whose read of the merges that took an ID failed leaves them for the next try to read
+gwt_apply/ops.py | read: dict[str, dict] = {} | read: dict[str, dict] = {"target": {**self.obj(target_cls, op.get("person") or op.get("family")), "_class": target_cls}} | a rerun of add_event skips an event the list merged away before it reads the owner, which the list may have merged away too
+gwt_apply/ops.py | read: dict[str, str] = {} | read: dict[str, str] = {"source": self.resolve("Source", op["source"])} | a rerun of add_citation skips a citation the list merged away before it reads its source, which the list may have merged away too
+gwt_apply/ops.py | parents: dict = {}  # role -> handle, read once | parents: dict = {r: self.resolve("Person", op[r]) if op.get(r) else None for r in ("father", "mother")} | a rerun of add_family skips a family the list merged away before it reads the parents, which the list may have merged away too

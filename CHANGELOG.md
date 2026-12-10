@@ -6,6 +6,15 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+### Change lists
+
+- A rerun of a merge whose loser's Gramps ID now names another object skips. For example, a list merges I0005 into I0004, and a new, unrelated person got I0005 after the run. Before, the rerun merged that person into I0004. Now the merge note records the loser's handle on its last line, so the rerun sees that the new I0005 is not the loser and skips the merge. It holds for every merge op, with no other op before the merge. An op before the merge that names I0005 now stops instead of changing the new I0005, and `--verify` reads it on I0004. A merge note that an earlier version wrote records no handle: there the rerun skips only when the log of an earlier `--apply` of the list shows the merge as done, and otherwise merges as before (#277).
+- A rerun of `add_event`, `add_citation` or `add_family` that the list merged away skips when the list also merged away the person or family the event is on, the source the citation cites, or a parent of the family. Before, the rerun stopped with `no Person with Gramps ID ...` (#277).
+
+### Fixed
+
+- A second `gwt-apply --apply` of a list with a merge no longer merges an unrelated object that got the loser's Gramps ID after the first run. The merge note now records the loser's handle, and the rerun compares it with the object that has the ID now (#277).
+
 ## [1.7.0] - 2026-12-09
 
 ### Change lists
