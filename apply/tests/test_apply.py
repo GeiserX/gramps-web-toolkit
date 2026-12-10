@@ -2018,8 +2018,9 @@ LOSER_ID_REUSED = {**{f"made {cls}": (cls, _classes_fake, ops) for cls, ops in A
                       for cls, (_, ops) in REUSE_THEN_MERGE.items()}}
 
 
+@pytest.mark.parametrize("old_notes", [False, True])
 @pytest.mark.parametrize("case", list(LOSER_ID_REUSED))
-def test_rerun_of_an_add_whose_loser_id_now_names_another_object_writes_nothing(case):
+def test_rerun_of_an_add_whose_loser_id_now_names_another_object_writes_nothing(case, old_notes):
     """The merge freed the Gramps ID the add's object had, and an unrelated object got it. No log of the list is at
     hand. The rerun must not read that object as a loser the merge never took: it is not one the add would reuse."""
     cls, make, ops = LOSER_ID_REUSED[case]
@@ -2027,6 +2028,9 @@ def test_rerun_of_an_add_whose_loser_id_now_names_another_object_writes_nothing(
     res = run(fake, ops)  # an add that reuses an object is a skip
     assert [r.status for r in res][-1] == "done" and "conflict" not in [r.status for r in res], [r.actions for r in res]
     made = res[-1].actions[-1].split()[-1]  # "delete Place P0004": the Gramps ID the loser had
+    if old_notes:
+        # a note of an earlier version records no loser handle: only the add's own rule tells the object from the loser
+        _old_merge_notes(fake)
     unrelated = fake.add(NS_OF[cls], {"handle": "unrelated", "gramps_id": made, **UNRELATED[cls]})
     _assert_rerun_writes_nothing(fake, ops, ops[-1]["winner"])
     assert fake.store[NS_OF[cls]]["unrelated"] == unrelated
@@ -2043,6 +2047,7 @@ def test_an_object_with_the_freed_loser_id_that_matches_only_part_of_the_reuse_r
     res = run(fake, ops)
     assert [r.status for r in res] == ["done"] * len(ops), [r.actions for r in res]
     made = res[-1].actions[-1].split()[-1]  # "delete Event E0004": the Gramps ID the add's object had
+    _old_merge_notes(fake)  # else the recorded loser handle settles it before the add's own rule
     unrelated = fake.add(NS_OF[cls], {"handle": "unrelated", "gramps_id": made, **unrelated_fields})
     _assert_rerun_writes_nothing(fake, ops, ops[-1]["winner"])
     assert fake.store[NS_OF[cls]]["unrelated"] == unrelated
@@ -2084,6 +2089,7 @@ def test_an_object_with_the_freed_loser_id_that_the_full_reuse_rule_rejects_is_n
     res = run(fake, ops)
     assert [r.status for r in res] == ["done"] * len(ops), [r.actions for r in res]
     made = res[-1].actions[-1].split()[-1]  # "delete Source S0004": the Gramps ID the add's object had
+    _old_merge_notes(fake)  # else the recorded loser handle settles it before the add's own rule
     unrelated = fake.add(NS_OF[cls], {"handle": "unrelated", "gramps_id": made, **fields})
     if cls == "Event":  # on the add's person, so only the field after type and date tells it apart
         fake.store["people"]["anna"]["event_ref_list"].append({"ref": "unrelated", "role": "Primary"})
