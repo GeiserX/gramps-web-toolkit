@@ -126,3 +126,10 @@ gwt_tablon.py |         print(f'gwt-tablon: {path}: no board yet (apuntar adds r
 gwt_tablon.py |         if args.abiertos and row[3] == 'ocupado': |         if args.abiertos and row[3] != 'ocupado': | --abiertos skips the branches somebody holds
 gwt_tablon.py |     return (datetime.datetime.now(datetime.timezone.utc) - hora) > datetime.timedelta(minutes=minutos) |     return (datetime.datetime.now(datetime.timezone.utc) - hora) < datetime.timedelta(minutes=minutos) | only a busy row older than the limit is stale
 gwt_tablon.py |     if len(row) < 4 or row[3] != 'ocupado': |     if len(row) < 4 or row[3] == 'ocupado': | only a busy row can go stale
+gwt_ledger.py | if text == 'full': | if False: | scope full is stored as an empty cell, a full reading
+gwt_ledger.py |     if not name: |     if False: | a scope with no name is refused
+gwt_ledger.py | if mark['scope'] != 'full': | if False: | a targeted reading closes no page for other names
+gwt_ledger.py | scope=row.get('scope') or 'full' | scope=row.get('scope') | an old row with no scope is a full reading
+gwt_ledger.py | if m['scope'] != 'full'] | if m['scope'] == 'full'] | targeted lists the targeted readings only
+gwt_ledger.py | any(r.get('scope') for r in rows): | any(True for r in rows): | the scope column is added only when a row carries a scope
+gwt_ledger.py | COLUMNS + READING_COLUMNS, COLUMNS + READING_COLUMNS + SCOPE_COLUMNS) if columns == COLUMNS else (columns,) | COLUMNS + READING_COLUMNS) if columns == COLUMNS else (columns,) | a ledger with the scope column is a supported header

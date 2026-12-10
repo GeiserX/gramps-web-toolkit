@@ -44,6 +44,7 @@ COLUMNS = ('person_key', 'person_label', 'source', 'query', 'date', 'result', 'e
            'control')
 READING_COLUMNS = ('ark', 'image_from', 'image_to', 'reader', 'ref')
 READING_RESULTS = ('negative', 'found', 'partial')
+SCOPE_COLUMNS = ('scope',)  # empty is a full reading; targeted:<name> is a reading made to find one name
 LEGACY_COLUMNS = COLUMNS[:-1]
 RESULTS = ('hit', 'none', 'partial', 'blocked', 'denied', 'restricted', 'paid', 'in-person', 'out-of-coverage',
            'unproven')
@@ -428,7 +429,7 @@ def validate_write_schema(path, columns=COLUMNS):
     with open(path, encoding='utf-8') as f:
         names = columns
         allowed = (LEGACY_COLUMNS[:-1], LEGACY_COLUMNS, LEGACY_COLUMNS + READING_COLUMNS,
-                   COLUMNS, COLUMNS + READING_COLUMNS) if columns == COLUMNS else (columns,)
+                   COLUMNS, COLUMNS + READING_COLUMNS, COLUMNS + READING_COLUMNS + SCOPE_COLUMNS) if columns == COLUMNS else (columns,)
         for n, line in enumerate(f):
             parts = line.rstrip('\n').split('\t')
             if n == 0 and parts[0] == columns[0]:
@@ -439,6 +440,13 @@ def validate_write_schema(path, columns=COLUMNS):
             widths = (8, 9) if columns == COLUMNS and names in (LEGACY_COLUMNS[:-1], LEGACY_COLUMNS) else (9, 10) if columns == COLUMNS and names == COLUMNS else (len(names) - 1, len(names)) if columns == COLUMNS and names == COLUMNS + READING_COLUMNS else (len(names),)
             if len(parts) not in widths:
                 raise OSError('unsupported ledger row width; refusing to discard cells')
+
+
+def with_scope(columns, rows):
+    """The header with the scope column added once any row carries a scope."""
+    if columns in (COLUMNS, COLUMNS + READING_COLUMNS) and any(r.get('scope') for r in rows):
+        return COLUMNS + READING_COLUMNS + SCOPE_COLUMNS
+    return columns
 
 
 def add_rows(path, incoming, columns=COLUMNS, unless=None):
@@ -466,6 +474,7 @@ def add_rows(path, incoming, columns=COLUMNS, unless=None):
             rows = _raw_rows(path, columns)
             rows.extend(incoming)
             columns = COLUMNS + READING_COLUMNS if columns == COLUMNS and any(r.get(c) for r in rows for c in READING_COLUMNS) else columns
+            columns = with_scope(columns, rows)
             fd, tmp = tempfile.mkstemp(prefix='.gwt-ledger-', suffix='.tmp', dir=directory)
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 f.write('\t'.join(columns) + '\n')
@@ -1064,8 +1073,10 @@ def reading_events(rows, ark):
         if start > end or row['result'] not in READING_RESULTS or not clean(row['reader']):
             raise ValueError('invalid stored reading row')
         mark = {c: row[c] for c in ('ark', 'image_from', 'image_to', 'reader', 'date', 'result', 'ref')}
-        mark.update(image_from=start, image_to=end)
+        mark.update(image_from=start, image_to=end, scope=row.get('scope') or 'full')
         marks.append(mark)
+        if mark['scope'] != 'full':
+            continue  # a reading made to find one name closes no page for other names
         events[start][row['reader']] += 1
         events[end + 1][row['reader']] -= 1
     return marks, events
@@ -1101,7 +1112,8 @@ def reading_coverage(rows, ark, total=None):
     events.setdefault(1, collections.Counter())
     events.setdefault(bound + 1, collections.Counter())
     covered, unread, double = sweep_ranges(events)
-    return dict(ark=ark, rows=marks, covered=covered, unread=unread, double_read=double,
+    targeted = [m for m in marks if m['scope'] != 'full']
+    return dict(ark=ark, rows=marks, targeted=targeted, covered=covered, unread=unread, double_read=double,
                 total=total, unknown_tail=total is None)
 
 def lane_path(p, args, lane, message):
@@ -1111,6 +1123,16 @@ def lane_path(p, args, lane, message):
     if not key(lane):
         p.error(message)
     return os.path.join(args.ledger_dir, key(lane) + '.tsv')
+
+def scope_value(text):
+    """The stored scope: empty for a full reading, targeted:<name> (name folded like a slug) for a targeted one."""
+    if text == 'full':
+        return ''
+    name = key(text[len('targeted:'):]) if text.startswith('targeted:') else ''
+    if not name:
+        raise ValueError('--scope is full or targeted:NAME')
+    return 'targeted:' + name
+
 
 def run_reading(p, args):
     """mark and query: offline reading index commands."""
@@ -1123,8 +1145,9 @@ def run_reading(p, args):
     try:
         if args.cmd == 'mark':
             path = lane_path(p, args, args.reader, '--reader needs a lane name after normalising')
-            add_row(path, {c: getattr(args, c) for c in
-                          ('ark', 'image_from', 'image_to', 'reader', 'date', 'result', 'ref')})
+            row = {c: getattr(args, c) for c in ('ark', 'image_from', 'image_to', 'reader', 'date', 'result', 'ref')}
+            row['scope'] = scope_value(args.scope)
+            add_row(path, row)
         else:
             rows = [r for path in ledger_paths(args.ledger, args.ledger_dir) for r in read_rows(path)]
             print(json.dumps(reading_coverage(rows, args.ark, args.total), ensure_ascii=False))
@@ -1313,6 +1336,7 @@ def main(argv=None):
     m.add_argument('--date', default=datetime.date.today().isoformat(), type=iso_date)
     m.add_argument('--result', required=True, choices=READING_RESULTS)
     m.add_argument('--ref', required=True, help='local evidence reference, stored without opening it')
+    m.add_argument('--scope', default='full', help='full (default) or targeted:NAME, a reading made to find one name')
     q = sub.add_parser('query', help='offline JSON: covered, unread, distinct-reader double_read ranges and rows')
     q.add_argument('--ark', required=True, help='exact source identifier')
     q.add_argument('--total', type=positive_image,

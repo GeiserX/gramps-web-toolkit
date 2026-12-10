@@ -13,6 +13,70 @@ from unittest.mock import patch
 import gwt_ledger as L
 
 
+class ReadingScopeTest(unittest.TestCase):
+    """A reading made to find one name closes no page for other names."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / 'shared.tsv'
+
+    def mark(self, start, end, *scope, reader='ReaderA'):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = L.main(['--ledger', str(self.path), 'mark', '--ark', 'ark:/fake/register-A',
+                           '--image-from', str(start), '--image-to', str(end), '--reader', reader,
+                           '--date', '2026-11-01', '--result', 'negative', '--ref', 'invented-note.txt', *scope])
+        self.assertEqual(code, 0)
+
+    def query(self):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            L.main(['--ledger', str(self.path), 'query', '--ark', 'ark:/fake/register-A', '--total', '30'])
+        return json.loads(out.getvalue())
+
+    def test_a_targeted_reading_is_listed_apart_and_covers_nothing(self):
+        self.mark(1, 10)
+        self.mark(11, 20, '--scope', 'targeted:Quarvan Delmor')
+        q = self.query()
+        self.assertEqual(q['covered'], [[1, 10]])
+        self.assertEqual(q['unread'], [[11, 30]])
+        self.assertEqual([(m['image_from'], m['scope']) for m in q['targeted']], [(11, 'targeted:quarvan-delmor')])
+
+    def test_a_reading_with_no_scope_is_full(self):
+        self.mark(1, 10)
+        self.mark(11, 20, '--scope', 'full')
+        q = self.query()
+        self.assertEqual(q['covered'], [[1, 20]])
+        self.assertEqual(q['targeted'], [])
+        self.assertEqual({m['scope'] for m in q['rows']}, {'full'})
+
+    def test_an_old_file_without_the_scope_column_keeps_its_rows_when_a_scope_is_added(self):
+        self.mark(1, 10)
+        header = self.path.read_text(encoding='utf-8').splitlines()[0]
+        self.assertNotIn('scope', header.split('\t'))
+        self.mark(11, 20, '--scope', 'targeted:Harlo')
+        lines = self.path.read_text(encoding='utf-8').splitlines()
+        self.assertEqual(lines[0].split('\t')[-1], 'scope')
+        self.assertEqual(len(lines), 3)
+        self.mark(21, 25)  # a later full mark keeps the column and the targeted row
+        self.assertEqual(self.query()['covered'], [[1, 10], [21, 25]])
+        self.assertEqual(len(self.query()['targeted']), 1)
+
+    def test_a_scope_that_is_neither_full_nor_a_named_target_is_refused(self):
+        for bad in ('targeted:', 'targeted:   ', 'partial', ''):
+            with self.subTest(bad=bad), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as cm:
+                    self.mark(1, 2, '--scope', bad)
+                self.assertEqual(cm.exception.code, 2)
+        self.assertFalse(self.path.exists())
+
+    def test_a_targeted_reading_still_bounds_the_total(self):
+        self.mark(1, 40, '--scope', 'targeted:Harlo')
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.query()
+
+
 class ReadingIndexTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
