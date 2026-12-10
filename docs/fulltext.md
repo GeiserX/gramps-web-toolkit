@@ -121,6 +121,8 @@ gwt-fulltext nuevo --persons runs/<key>.persons.tsv --evento Birth ya-constan.cs
 
 `gwt-fulltext variants Dobar` lists the spellings on its own.
 
+The variants come most plausible first, so a sweep cut short by the per-turn limit has already spent its calls on the likelier spellings: the combined article plus doubled-r forms are the last to go. For a quick first pass there is `--variants-basic` on `url`, `variants` and `sweep-js`: it skips the article forms and their combined doubled-r spellings (about a quarter fewer queries) and prints a `variants: basic` warning, because a negative from a basic pass is PARTIAL, never firme. When you record that negative, the `variantes` cell must carry the `basica` marker (see `gwt-negative`), or the row can read firmer than the search was. The full sweep stays the default and is the only way to call a surname absent.
+
 Both `url` and `variants` take `--table variants.json`, a local JSON object of name to spellings, the same format as `gwt-fetch variants --file`:
 
 ```json

@@ -71,6 +71,8 @@ def judge(row):
         why.append('the acts were not read')
     why += [text for col, text in (('rango', 'no range of images or pages'), ('metodo', 'no method'),
                                    ('variantes', 'no surname variants named')) if not real(row[col])]
+    if re.search(r'\bbasic(?:as?)?\b', fold(row['variantes'])):
+        why.append('only the basic spelling variants were searched')
     kind = METHODS.get(' + '.join(p.strip() for p in fold(row['metodo']).split('+')))
     if real(row['metodo']) and kind is None:
         why.append('the method is not recognised (use: lectura manual, OCR, OCR + lectura manual)')

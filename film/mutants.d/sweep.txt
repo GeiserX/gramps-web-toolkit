@@ -2,7 +2,7 @@ gwt_fulltext.py | if not 1 <= args.pages <= 10: | if not 1 <= args.pages <= 100:
 gwt_fulltext.py | if not 1 <= args.pages <= 10: | if not 0 <= args.pages <= 10: | at least one page
 gwt_fulltext.py | if args.page_pause < 2 or args.query_pause < 10: | if args.page_pause < 0 or args.query_pause < 10: | the page pause has a floor
 gwt_fulltext.py | if args.page_pause < 2 or args.query_pause < 10: | if args.page_pause < 2 or args.query_pause < 0: | the query pause has a floor
-gwt_fulltext.py | queries = list(dict.fromkeys(all_variants(args.name, args.table))) | queries = [args.name] | the variants are searched too
+gwt_fulltext.py | queries = list(dict.fromkeys(all_variants(args.name, args.table, args.variants_basic))) | queries = [args.name] | the variants are searched too
 gwt_fulltext.py | if (res.status === 429) return stop('http 429, stopped: wait before running again'); | if (res.status === 429) {} | the sweep stops on 429
 gwt_fulltext.py | if (!res.ok) return stop('http ' + res.status); | if (false) return stop('http ' + res.status); | the sweep stops on an error status
 gwt_fulltext.py | state.suspect !== state.q) { | state.suspect === state.q) { | an empty answer after hits stops once
@@ -19,3 +19,4 @@ gwt_fulltext.py | fresh_file = fresh_file or (os.path.exists(path) and os.path.g
 gwt_fulltext.py | if not os.path.exists(path) or os.path.getsize(path) == 0: | if not os.path.exists(path): | an empty file is read as no rows
 gwt_fulltext.py | catch (e) { return stop('the answer is not JSON: the search service may be failing'); } | catch (e) { data = {}; } | an answer that is not JSON stops the sweep
 gwt_fulltext.py | (Array.isArray(data.errors) && data.errors.length > 0)) { | false) { | an answer with an errors list stops the sweep
+gwt_fulltext.py |         warn_basic_pass('sweep-js') |         pass | the sweep-js basic pass warns its negative is PARTIAL

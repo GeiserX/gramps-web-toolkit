@@ -99,6 +99,37 @@ class TableTest(unittest.TestCase):
         self.assertLess(got.index('larosa'), got.index('rrosa'))  # the doubled r before the article forms
         self.assertLess(got.index('rrosa'), got.index('rosa'))  # the article split before its doubled form
 
+    def test_basic_variants_skip_the_article_forms_and_the_default_is_unchanged(self):
+        full = F.variants('Rosa')
+        basic = F.variants('Rosa', basic=True)
+        self.assertEqual(full, F.variants('Rosa'))  # the default never changes
+        self.assertEqual([v for v in full if v not in basic], ['larosa', 'elrosa', 'larrosa'])
+        self.assertIn('rrosa', basic)  # the doubled r of the name itself stays
+        self.assertEqual(F.variants('Rosa', basic=True), F.variants('Rosa', True))
+
+    def test_cli_variants_basic_marks_a_partial_negative(self):
+        code, out, err = run('variants', 'Rosa', '--variants-basic')
+        self.assertEqual(code, 0)
+        self.assertNotIn('larosa', out.splitlines())
+        self.assertIn('rrosa', out.splitlines())
+        self.assertIn('PARTIAL', err)
+        code, out, err = run('url', '--group', GROUP, '--variants', 'Rosa', '--variants-basic')
+        self.assertEqual(code, 0)
+        self.assertNotIn('larosa', out)
+        self.assertIn('PARTIAL', err)
+        code, out, err = run('url', '--group', GROUP, '--variants', 'Rosa')
+        self.assertIn('larosa', out)
+        self.assertEqual(err, '')
+
+    def test_cli_sweep_js_basic_marks_a_partial_negative(self):
+        code, out, err = run('sweep-js', '--group', GROUP, '--name', 'Rosa', '--variants-basic')
+        self.assertEqual(code, 0)
+        self.assertIn('PARTIAL', err)
+        self.assertNotIn('larosa', out)
+        code, out, err = run('sweep-js', '--group', GROUP, '--name', 'Rosa')
+        self.assertEqual(code, 0)
+        self.assertEqual(err, '')
+
     def test_the_name_stays_first_and_is_never_merged_with_a_variant(self):
         got = F.variants('Siefre')
         self.assertEqual(got[0], 'siefre')

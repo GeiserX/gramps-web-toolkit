@@ -27,6 +27,13 @@ class Negative(unittest.TestCase):
     def test_a_complete_search_is_firme(self):
         assert run(row())[1] == 'Book A\tfirme\n'
 
+    def test_basic_variants_are_never_firme(self):
+        out = run(row(variantes='basicas: Sefra; Siefre'))[1]
+        assert 'PARCIAL' in out and 'only the basic spelling variants were searched' in out
+        out = run(row(variantes='Sefra; Siefre (basic)'))[1]
+        assert 'PARCIAL' in out
+        assert run(row(variantes='Sefra; Siefre'))[1] == 'Book A\tfirme\n'  # full sweep stays firme
+
     def test_margin_only_is_never_firme(self):
         out = run(row(actos_leidos='no'))[1]
         assert 'PARCIAL' in out and 'the acts were not read' in out

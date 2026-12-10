@@ -1,0 +1,1 @@
+gwt-fulltext gana --variants-basic (url, variants, sweep-js): primera pasada sin las formas de articulo, marcada como basica; gwt-negative trata un negativo con variantes basicas como PARCIAL, nunca firme.

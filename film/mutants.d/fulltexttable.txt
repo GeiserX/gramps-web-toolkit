@@ -6,5 +6,5 @@ gwt_fulltext.py | if table: | if False: | a table is read when given
 gwt_fulltext.py | if not isinstance(data, dict): | if False: | a table that is not an object exits 2
 gwt_fulltext.py | if not isinstance(spellings, list) or not all(isinstance(x, str) for x in spellings): | if not isinstance(spellings, list): | spellings that are not strings exit 2
 gwt_fulltext.py | out.extend(x.strip().lower() for x in spellings if x.strip()) | out.extend(x for x in spellings) | spellings are trimmed, lowered and blanks dropped
-gwt_fulltext.py | print('\n'.join(all_variants(args.name, args.table))) | print('\n'.join(variants(args.name))) | variants uses the table
+gwt_fulltext.py | print('\n'.join(all_variants(args.name, args.table, args.variants_basic))) | print('\n'.join(variants(args.name))) | variants uses the table
 gwt_fulltext.py | if args.table: | if False: | url adds the table spellings

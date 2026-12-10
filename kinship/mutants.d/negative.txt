@@ -14,3 +14,4 @@ gwt_negative.py | if last < first: | if False: | a range that runs backwards is 
 gwt_negative.py | if real(row['rango']) and total is None: | if False: | a range that cannot be read is not verified
 gwt_negative.py | PREFIX = r'(?:ims?|imgs?|imagenes|imagen|images?|pags?|paginas?|pages?|p)\.?' | PREFIX = r'(?:ims?|imgs?|imagenes|imagen|images?|pags?|paginas?|pages?|p)?\.?' | a number without ims, im or p is not an image
 gwt_negative.py | if total == -1: | if False: | numbers the prefixes did not explain make the range not verified
+gwt_negative.py |     if re.search(r'\bbasic(?:as?)?\b', fold(row['variantes'])): |     if False: | a search with only the basic spelling variants is never firme

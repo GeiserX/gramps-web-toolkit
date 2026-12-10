@@ -84,13 +84,15 @@ def articles(base):
     return [art + base for art in ARTICLES]
 
 
-def variants(name):
+def variants(name, basic=False):
     """The name as written, then the spellings a hurried hand or a machine reading makes, the most plausible
     first so a list cut short keeps them: the accent dropped, the one-letter changes (b/v, r/s, z/c, y/i, ll/y,
     r/l, e/ie, s/z, a/e, a final un/o, a final s added or dropped), the r doubled where a rr can stand or made
     single, and last the article fused or split and its doubled-r forms. A letter with an accent or a cedilla
     is also tried without it, and the changes are made on that form (the n with a tilde stays). The name itself
-    is never merged into another spelling."""
+    is never merged into another spelling. With basic=True the article forms and their combined
+    doubled-r spellings are left out (the quick first pass); the default is unchanged, and the order stays
+    most plausible first so a list cut short by the per-turn limit drops the combined forms last."""
     written = unicodedata.normalize('NFC', name.strip().lower())
     base = without_accents(written)  # an index often drops the accent, a name with one is still the same name
     out = [written] + ([base] if base != written else [])
@@ -99,6 +101,8 @@ def variants(name):
             out.append(base[:m.start()] + b + base[m.end():])
     out.append(base[:-1] if base.endswith('s') else base + 's')  # a final s a clerk added or dropped
     out.extend(doubled(base))
+    if basic:
+        return out  # the quick first pass stops here; a negative from it is only PARTIAL
     fused = articles(base)
     out.extend(fused)
     for f in fused:
@@ -122,9 +126,14 @@ def table_variants(path, name):
     return out
 
 
-def all_variants(name, table=None):
+def warn_basic_pass(cmd):
+    """A first pass with --variants-basic never grounds a firm negative: say so on stderr."""
+    print('variants: basic; a negative from this pass is PARTIAL, never firme (' + cmd + ')', file=sys.stderr)
+
+
+def all_variants(name, table=None, basic=False):
     """The letter changes first, then the spellings from the table, each once."""
-    found = variants(name)
+    found = variants(name, basic)
     if table:
         found += table_variants(table, name)
     return list(dict.fromkeys(found))
@@ -305,7 +314,9 @@ def cmd_sweep_js(args):
         raise ValueError('--pages is between 1 and 10 (a page holds 100 results)')
     if args.page_pause < 2 or args.query_pause < 10:
         raise ValueError('--page-pause is at least 2 seconds and --query-pause at least 10: the search throttles quick calls')
-    queries = list(dict.fromkeys(all_variants(args.name, args.table)))
+    queries = list(dict.fromkeys(all_variants(args.name, args.table, args.variants_basic)))
+    if args.variants_basic:
+        warn_basic_pass('sweep-js')
     print(sweep_js(args.group, queries, args.pages, args.page_pause, args.query_pause))
     return 0
 
@@ -520,16 +531,20 @@ def cmd_arkmap_check(args):
 def cmd_url(args):
     texts = list(args.text)
     if args.variants:
-        texts.extend(variants(args.variants))
+        texts.extend(variants(args.variants, args.variants_basic))
         if args.table:
             texts.extend(table_variants(args.table, args.variants))
+    if args.variants and args.variants_basic:
+        warn_basic_pass('url')
     for text in dict.fromkeys(texts):
         print(query_url(args.group, text))
     return 0
 
 
 def cmd_variants(args):
-    print('\n'.join(all_variants(args.name, args.table)))
+    print('\n'.join(all_variants(args.name, args.table, args.variants_basic)))
+    if args.variants_basic:
+        warn_basic_pass('variants')
     return 0
 
 
@@ -982,10 +997,12 @@ def main(argv=None):
     u.add_argument('--text', action='append', default=[], help='a phrase to search (repeatable)')
     u.add_argument('--variants', default='', help='also one address per spelling variant of this surname')
     u.add_argument('--table', help='a JSON file of name: [spellings] whose entry for --variants is added')
+    u.add_argument('--variants-basic', action='store_true', help='quick first pass without the article spellings; a negative from it is PARTIAL')
     u.set_defaults(fn=cmd_url)
     v = sub.add_parser('variants', help='spelling variants of a name')
     v.add_argument('name')
     v.add_argument('--table', help='a JSON file of name: [spellings] whose entry for the name is added')
+    v.add_argument('--variants-basic', action='store_true', help='quick first pass without the article spellings; a negative from it is PARTIAL')
     v.set_defaults(fn=cmd_variants)
     s = sub.add_parser('scan', help='where the names appear in a saved image transcript')
     s.add_argument('file')
@@ -1026,6 +1043,7 @@ def main(argv=None):
     w.add_argument('--pages', type=int, default=4, help='pages of 100 results per query (default 4)')
     w.add_argument('--page-pause', type=float, default=3, help='seconds between pages (default 3, at least 2)')
     w.add_argument('--query-pause', type=float, default=20, help='seconds between queries (default 20, at least 10)')
+    w.add_argument('--variants-basic', action='store_true', help='quick first pass without the article spellings; a negative from it is PARTIAL')
     w.set_defaults(fn=cmd_sweep_js)
     j2 = sub.add_parser('sls-scan-js', help='print a script to paste in a signed-in FamilySearch tab: scan the sls transcript of each image of an arkmap range for name variants, returning only the hit lines')
     j2.add_argument('--arkmap', required=True, help='a tab-separated file of image number and apid, as saved by gwt-film arks-save')
