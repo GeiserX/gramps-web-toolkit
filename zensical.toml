@@ -130,6 +130,7 @@ nav = [
       { "Spelling variants" = "variantes.md" },
       { "gwt-independent" = "independent.md" },
       { "gwt-negative" = "negative.md" },
+      { "gwt-ventanas" = "ventanas.md" },
       { "gwt-consulta" = "consulta.md" },
       { "gwt-dupes" = "dupes.md" },
       { "gwt-cross" = "cross.md" },

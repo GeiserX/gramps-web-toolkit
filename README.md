@@ -72,6 +72,7 @@ Reading aids, so an image is opened once (all offline):
 Ways round a record you cannot read (all offline):
 
 - `gwt-negative`: says whether a "not found" is firm or partial, and what is missing
+- `gwt-ventanas`: a tighter birth window for a direct ancestor, from the ages the acts record
 - `gwt-independent`: counts the independent acts behind a hypothesis (the same wedding under two ARKs is one clue)
 - `gwt-siblings`: from the known brothers and sisters, the weddings, deaths and children's baptisms still to look for, in the open books that cover each window
 - `gwt-deaths`: bounds a parent's death year from the weddings of their children ("difunto/a" or not), conflicts first

@@ -1,0 +1,367 @@
+"""gwt-ventanas on an invented tree.
+P000001 (living) <- I10 (father, Death 1901 "Delmor Quarvan, 66, tejedor") and I11 (mother).
+I10 <- I12 (father, no birth date) and I14. I12 <- I20 (contradictory mentions) and I21.
+I11 <- I40 (living) and I41. I22 is another child of I20: his birth act ages I20.
+I50 is a dead child of I10 and I11: his birth act ages I11 (the living root's act does not)."""
+import contextlib, io, json, os, tempfile, unittest
+import gwt_ventanas as V
+
+
+def ev(handle, kind, year, desc=None):
+    out = {'handle': handle, 'type': kind, 'date': {'year': year, 'dateval': [1, 1, year, False]}}
+    if desc:
+        out['description'] = desc
+    return out
+
+
+def person(n, refs, first, surname, parents=(), families=()):
+    return {'gramps_id': n, 'handle': f'h{n}', 'event_ref_list': [{'ref': r} for r in refs],
+            'parent_family_list': list(parents), 'family_list': list(families),
+            'primary_name': {'first_name': first, 'surname_list': [{'surname': surname}]}}
+
+
+def fam(handle, father, mother, kids):
+    return {'handle': handle, 'father_handle': f'h{father}' if father else None,
+            'mother_handle': f'h{mother}' if mother else None,
+            'child_ref_list': [{'ref': f'h{k}'} for k in kids], 'event_ref_list': []}
+
+
+def dump():
+    people = [
+        person('P000001', ['b-root', 'x-root'], 'Rosa', 'Quarvan', parents=['fr']),
+        person('I10', ['b10', 'd10'], 'Delmor', 'Quarvan', parents=['f10'], families=['fr']),
+        person('I11', ['b11', 'd11'], 'Vexa', 'Nerid', parents=['f40'], families=['fr']),
+        person('I12', ['d12'], 'Harlo', 'Quarvan', parents=['f20'], families=['f10']),
+        person('I14', ['d14'], 'Maria', 'Brenta', families=['f10']),
+        person('I20', ['d20'], 'Zorvel', 'Quarvan', families=['f20']),
+        person('I21', ['d21'], 'Elena', 'Harlo', families=['f20']),
+        person('I22', ['b22'], 'Jorge', 'Quarvan', parents=['f20']),
+        person('I40', ['b40'], 'Miguel', 'Harlo', families=['f40']),
+        person('I41', ['d41'], 'Rosa', 'Vexa', families=['f40']),
+        person('I50', ['b50', 'd50', 'x50'], 'Tomas', 'Quarvan', parents=['fr']),
+    ]
+    events = [
+        ev('b-root', 'Birth', 1990, 'hijo de Quarvan Delmor y Vexa Nerid, 25 anos'),
+        ev('x-root', 'Census', 1991, 'hijo de Vexa Nerid, 99 anos'),
+        ev('b10', 'Birth', 1835, 'hijo de Harlo Quarvan 41 ans'),
+        ev('d10', 'Death', 1901, 'Delmor Quarvan, 66, tejedor'),
+        ev('b11', 'Birth', 1965, 'hija de Miguel Harlo 40 anos'),
+        ev('d11', 'Death', 2020),
+        ev('d12', 'Death', 1860),
+        ev('d14', 'Death', 1870),
+        ev('d20', 'Death', 1800, 'Zorvel Quarvan, 30, tejedor'),
+        ev('d21', 'Death', 1805),
+        ev('b22', 'Birth', 1794, 'hijo de Zorvel Quarvan, 50 ans'),
+        ev('b40', 'Birth', 1930),
+        ev('d41', 'Death', 1999),
+        ev('b50', 'Birth', 1985, 'hijo de Vexa Nerid, 20 anos'),
+        ev('x50', 'Census', 1986, 'hijo de Vexa Nerid, 99 anos'),
+        ev('d50', 'Death', 2010),
+    ]
+    families = [fam('fr', 'I10', 'I11', ['P000001', 'I50']), fam('f10', 'I12', 'I14', ['I10']),
+                fam('f20', 'I20', 'I21', ['I12', 'I22']), fam('f40', 'I40', 'I41', ['I11'])]
+    return {'objects': {'people': people, 'families': families, 'events': events, 'places': []}}
+
+
+class Mentions(unittest.TestCase):
+    def test_the_measured_formats(self):
+        found = V.mentions('fallecio Jean Bellanger, 39, tuilier; su hijo de edad 42; el padre 37ans; age de 51')
+        self.assertEqual([(m['name'], m['age']) for m in found],
+                         [('fallecio jean bellanger', 39), ('', 42), ('el padre', 37), ('', 51)])
+
+    def test_stuck_number_and_accented_unit(self):
+        found = V.mentions('hijo de Harlo Quarvan 37ans')
+        self.assertEqual([(m['name'], m['age']) for m in found], [('hijo de harlo quarvan', 37)])
+        found = V.mentions('agé de 66')
+        self.assertEqual([m['age'] for m in found], [66])
+
+    def test_one_number_one_mention(self):
+        found = V.mentions('de edad de 37 anos')
+        self.assertEqual(len(found), 1)
+
+    def test_an_impossible_age_is_dropped(self):
+        self.assertEqual(V.mentions('murio a los 150 anos'), [])
+
+    def test_the_age_belongs_to_the_nearest_name(self):
+        found = V.mentions('hijo de Quarvan Delmor y Vexa Nerid, 25 anos')
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]['name'], 'vexa nerid')
+        self.assertEqual(found[0]['quote'], 'Vexa Nerid, 25 anos')
+
+    def test_y_de_splits_two_names(self):
+        found = V.mentions('hijo de Jean Moreau 40 ans y de Marie Moreau 35 ans')
+        self.assertEqual([(m['name'], m['age']) for m in found],
+                         [('hijo de jean moreau', 40), ('marie moreau', 35)])
+
+    def test_a_spouse_age_is_not_the_ancestors(self):
+        self.assertEqual(V.mentions('bautice a Maria hijo de Pedro Almarzo casado con Rita Velande 30 anos'), [])
+        self.assertEqual(V.mentions('hijo de Pedro Almarzo casado con Rita Quarvan 30 anos'), [])
+        self.assertEqual(V.mentions('esposo de Marie Moreau 35 ans'), [])
+
+    def test_a_wife_label_drops_the_age(self):
+        self.assertEqual(V.mentions('padre Pedro Almarzo mujer Rita Velande 30 anos'), [])
+
+    def test_a_widow_age_stays_hers(self):
+        self.assertEqual(V.mentions('hijo de Rita Velande viuda de Pedro Almarzo 50 anos'), [])
+
+    def test_a_grandfather_age_stays_his(self):
+        self.assertEqual(V.mentions('hijo de Pedro Almarzo abuelos paternos Juan Almarzo 70 anos'), [])
+        self.assertEqual(V.mentions('nieto de Juan Almarzo 70 anos'), [])
+        self.assertEqual(V.mentions('nieto de Harlo Quarvan 80 ans'), [])
+        self.assertEqual(V.mentions('hija de Pedro Almarzo y Rosa Velande, nieta de Juan Almarzo 70 anos'), [])
+
+    def test_a_doubtful_digit_is_not_an_age(self):
+        self.assertEqual(V.mentions('agé de 5? ans'), [])
+        self.assertEqual([(m['name'], m['age']) for m in V.mentions('Julen Dorvay, 70 anos (margen: 76)')],
+                         [('julen dorvay', 70)])
+
+    def test_a_bare_relation_word_is_not_a_nameless_age(self):
+        self.assertEqual(V.mentions('Julen Dorvay, viudo, 70 anos (margen: 76)'), [])
+
+    def test_an_office_drops_the_age(self):
+        self.assertEqual(V.mentions('el maire Pierre Bouju, 40, firma'), [])
+        self.assertEqual(V.mentions('el testigo Juan Almarzo 60 anos'), [])
+
+
+class Anchor(unittest.TestCase):
+    def test_no_anchor(self):
+        self.assertIsNone(V.tail_after_anchor('comparecio el cura de la parroquia'))
+
+    def test_anchor_at_the_start(self):
+        self.assertEqual(V.tail_after_anchor('hijo de Harlo Quarvan 41 ans'), 0)
+
+    def test_anchor_after_other_words(self):
+        pos = V.tail_after_anchor('el dia cinco nacio, hijo de Harlo Quarvan')
+        self.assertEqual(pos, len('el dia cinco nacio, '))
+
+
+def who(first, surname):
+    return {'primary_name': {'first_name': first, 'surname_list': [{'surname': surname}]}}
+
+
+class Attribution(unittest.TestCase):
+    def test_same_surname_spouse_is_not_the_ancestor(self):
+        self.assertFalse(V.name_points_at('rita quarvan', who('Harlo', 'Quarvan')))
+
+    def test_a_homonym_brother_is_not_the_ancestor(self):
+        pierre = who('Pierre Philippe', 'Lechat')
+        self.assertFalse(V.name_points_at('antonin lechat', pierre))
+        self.assertTrue(V.name_points_at('pierre philippe lechat', pierre))
+
+    def test_a_surname_used_as_a_given_name_is_not_the_ancestor(self):
+        louis = who('Louis', 'Martin')
+        self.assertFalse(V.name_points_at('martin blot', louis))
+        self.assertFalse(V.name_points_at('louis blot', louis))
+        self.assertTrue(V.name_points_at('louis martin', louis))
+
+    def test_a_homonym_official_is_not_the_ancestor(self):
+        self.assertFalse(V.name_points_at('michel bouju', who('Pierre', 'Bouju')))
+
+    def test_a_different_given_name_is_not_the_ancestor(self):
+        self.assertFalse(V.name_points_at('alexandre bonnet', who('Henriette', 'Bonnet')))
+
+    def test_a_spelling_variant_of_the_given_name_counts(self):
+        self.assertTrue(V.name_points_at('javiela mulero', who('Xaviera', 'Mulero')))
+        self.assertTrue(V.name_points_at('zorvell quarvan', who('Zorvel', 'Quarvan')))
+
+    def test_a_compound_surname_matches_whole_or_by_one_word(self):
+        pedro = who('Pedro', 'Almarzo Velande')
+        self.assertTrue(V.name_points_at('pedro almarzo velande', pedro))
+        self.assertTrue(V.name_points_at('pedro almarzo', pedro))
+        self.assertTrue(V.name_points_at('pedro velande', pedro))
+        self.assertTrue(V.name_points_at('almarzo velande', pedro))
+        self.assertFalse(V.name_points_at('antonin almarzo', pedro))
+        self.assertFalse(V.name_points_at('pedro velande tormano', pedro))
+
+    def test_the_surname_is_a_whole_word(self):
+        self.assertFalse(V.name_points_at('pepe tormano', who('Rosa', 'Torma')))
+
+    def test_the_surname_alone_contradicts_no_one(self):
+        self.assertTrue(V.name_points_at('quarvan', who('Harlo', 'Quarvan')))
+
+    def test_role_words_before_the_name_do_not_hide_the_given(self):
+        self.assertTrue(V.name_points_at('hijo de harlo quarvan', who('Harlo', 'Quarvan')))
+        self.assertTrue(V.name_points_at('fallecio delmor quarvan', who('Delmor', 'Quarvan')))
+
+
+class Rows(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, 'dump.json')
+        json.dump(dump(), open(self.path, 'w'))
+
+    def cli(self, *extra):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                code = V.main(['--dump', self.path, *extra])
+        return code, out.getvalue(), err.getvalue()
+
+    def rows(self):
+        code, out, err = self.cli()
+        assert code == 0, err
+        lines = out.strip().split('\n')[1:]
+        return {r.split('\t')[0]: r.split('\t') for r in lines}
+
+    def test_a_death_age_closes_the_window(self):
+        row = self.rows()['I10']
+        self.assertEqual(row[2], '1835')
+        self.assertEqual(row[3], '1834-1835')
+        self.assertEqual(row[4], '1829-1840')
+        self.assertEqual(row[6], 'ok')
+        self.assertIn('Delmor Quarvan, 66,', row[7])
+        self.assertIn('(Death 1901)', row[7])
+
+    def test_a_childs_birth_ages_the_parent(self):
+        row = self.rows()['I11']
+        self.assertEqual(row[3], '1964-1965')
+        self.assertEqual(row[6], 'ok')
+        self.assertIn('(Birth de un hijo 1985)', row[7])
+
+    def test_no_birth_date_is_sin_fecha(self):
+        row = self.rows()['I12']
+        self.assertEqual(row[2], '')
+        self.assertEqual(row[3], '1793-1794')
+        self.assertEqual(row[4], '1788-1799')
+        self.assertEqual(row[6], 'sin fecha')
+
+    def test_contradictory_mentions(self):
+        row = self.rows()['I20']
+        self.assertEqual(row[3], '1769-1770 vs 1743-1744')
+        self.assertEqual(row[4], '')
+        self.assertEqual(row[6], 'contradiccion')
+
+    def test_two_names_contradicting_is_ambigua(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'd20':
+                e['description'] = 'Zorvell Quarvan, 30, tejedor'
+        json.dump(data, open(self.path, 'w'))
+        row = self.rows()['I20']
+        self.assertEqual(row[3], '1769-1770 vs 1743-1744')
+        self.assertEqual(row[6], 'ambigua')
+
+    def test_living_people_are_skipped(self):
+        rows = self.rows()
+        self.assertNotIn('I40', rows)
+        self.assertNotIn('P000001', rows)
+        self.assertEqual(sorted(rows), ['I10', 'I11', 'I12', 'I20'])
+
+    def test_the_living_childs_act_is_not_read(self):
+        data = dump()
+        for f in data['objects']['families']:
+            if f['handle'] == 'fr':
+                f['child_ref_list'] = [{'ref': 'hP000001'}]
+        json.dump(data, open(self.path, 'w'))
+        self.assertNotIn('I11', self.rows())
+
+    def test_json(self):
+        code, out, err = self.cli('--json')
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertTrue(data['indicio'])
+        self.assertEqual(len(data['rows']), 4)
+
+    def test_no_mentions_exits_1(self):
+        data = dump()
+        for e in data['objects']['events']:
+            e.pop('description', None)
+        json.dump(data, open(self.path, 'w'))
+        code, out, err = self.cli()
+        self.assertEqual(code, 1)
+        self.assertIn('# 0 ancestor(s)', err)
+
+    def test_bad_root_exits_2(self):
+        code, out, err = self.cli('--root', 'P999999')
+        self.assertEqual(code, 2)
+        self.assertIn('P999999 is not in the dump', err)
+
+    def test_a_death_mention_must_name_the_deceased(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'd10':
+                e['description'] = 'declaro Harlo Brenta, 40, vecino; fallecio Delmor Quarvan, 66, tejedor'
+        json.dump(data, open(self.path, 'w'))
+        row = self.rows()['I10']
+        self.assertEqual(row[3], '1834-1835')
+        self.assertEqual(row[5], '1')
+        self.assertEqual(row[6], 'ok')
+
+    def test_a_widow_with_the_same_surname_makes_no_contradiction(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'd10':
+                e['description'] = 'fallecio Delmor Quarvan, 66, tejedor; su viuda Rosa Quarvan, 70, tejedora'
+        json.dump(data, open(self.path, 'w'))
+        row = self.rows()['I10']
+        self.assertEqual(row[3], '1834-1835')
+        self.assertEqual(row[5], '1')
+        self.assertEqual(row[6], 'ok')
+
+    def test_a_wrong_given_name_in_a_birth_act_is_not_read(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'b22':
+                e['description'] = 'hijo de Rosa Quarvan, 50 ans'
+        json.dump(data, open(self.path, 'w'))
+        row = self.rows()['I20']
+        self.assertEqual(row[3], '1769-1770')
+        self.assertEqual(row[6], 'sin fecha')
+
+    def test_a_parent_cannot_die_under_twelve(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'd10':
+                e['description'] = 'Delmor Quarvan, 5, tejedor'
+        json.dump(data, open(self.path, 'w'))
+        self.assertNotIn('I10', self.rows())
+
+    def test_a_nameless_death_age_counts(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'd14':
+                e['description'] = 'fallecio age de 66'
+        json.dump(data, open(self.path, 'w'))
+        rows = self.rows()
+        self.assertEqual(rows['I14'][3], '1803-1804')
+
+    def test_the_declarant_age_before_the_anchor_does_not_count(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'b10':
+                e['description'] = 'presente Harlo Quarvan, 80, vecino; hijo de Harlo Quarvan 41 ans'
+        json.dump(data, open(self.path, 'w'))
+        row = self.rows()['I12']
+        self.assertEqual(row[3], '1793-1794')
+        self.assertEqual(row[5], '1')
+
+    def test_a_child_parent_age_is_dropped(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'b10':
+                e['description'] = 'hijo de Harlo Quarvan 5 ans'
+        json.dump(data, open(self.path, 'w'))
+        self.assertNotIn('I12', self.rows())
+
+    def test_a_birth_act_without_the_kinship_phrase_is_not_read(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'b10':
+                e['description'] = 'Harlo Quarvan 41 ans'
+        json.dump(data, open(self.path, 'w'))
+        self.assertNotIn('I12', self.rows())
+
+    def test_max_gen_zero_exits_2(self):
+        code, out, err = self.cli('--max-gen', '0')
+        self.assertEqual(code, 2)
+        self.assertIn('--max-gen must be 1 or more', err)
+
+    def test_a_missing_file_exits_2(self):
+        code, out, err = contextlib.redirect_stderr(io.StringIO()), None, None
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = V.main(['--dump', os.path.join(self.dir, 'none.json')])
+        self.assertEqual(code, 2)
+
+
+if __name__ == '__main__':
+    unittest.main()
