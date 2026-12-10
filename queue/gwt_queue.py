@@ -37,7 +37,7 @@ DEFAULT_BACKOFF_MINUTES = 60
 
 
 def normalize(text):
-    """Casefold, strip accents and punctuation, collapse spaces: «Peiró, José» -> «peiro jose». Letters and
+    """Casefold, strip accents and punctuation, collapse spaces: «Velándé, José» -> «velande jose». Letters and
     digits of every script stay (Иван -> иван, Ørsted -> ørsted); the underscore separates words."""
     text = unicodedata.normalize('NFKD', (text or '').casefold())
     text = ''.join(c for c in text if not unicodedata.combining(c))

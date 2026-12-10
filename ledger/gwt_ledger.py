@@ -101,7 +101,7 @@ WORD = re.compile(r'[^\W_]+')
 
 
 def normalize(text):
-    """Casefold, strip accents and punctuation, collapse spaces: «Peiró, José» -> «peiro jose». Letters and
+    """Casefold, strip accents and punctuation, collapse spaces: «Velándé, José» -> «velande jose». Letters and
     digits of every script stay (Иван -> иван, Ørsted -> ørsted); the underscore separates words."""
     text = (text or '').casefold()
     if not text.isascii():  # ASCII has nothing to decompose: skip NFKD, the cost of every row
@@ -131,7 +131,7 @@ def one_edit(a, b):
 
 def words_covered(new, logged):
     """Every word of `new` matches its own word of `logged`: exactly, or (words of five letters or more,
-    no digits) with one typo, Villanueba for Villanueva. One logged word never covers two new words."""
+    no digits) with one typo, Brentba for Brenta. One logged word never covers two new words."""
     free = set(logged)
     rest = []
     for w in new:

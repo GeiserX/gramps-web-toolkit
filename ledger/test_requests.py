@@ -63,9 +63,9 @@ class RequestsTest(unittest.TestCase):
         self.request('--next-date', '2026-11-10', '--thread', 'mail; reply, please', '--cost', '5', '--currency', 'EUR')
         closed = self.request('--next-date', '2026-11-12')
         run(*self.base, 'request', 'update', closed, '--status', 'refused')
-        run(*self.base, 'add', '--person', 'Luis Gil', '--source', 'boe', '--query', 'edicto 1902', '--result', 'denied',
+        run(*self.base, 'add', '--person', 'Luis Torma', '--source', 'boe', '--query', 'edicto 1902', '--result', 'denied',
             '--next-date', '2026-12-01')
-        run(*self.base, 'add', '--person', 'Luis Gil', '--source', 'boe', '--query', 'edicto 1903', '--result', 'hit')
+        run(*self.base, 'add', '--person', 'Luis Torma', '--source', 'boe', '--query', 'edicto 1903', '--result', 'hit')
         code, out = run(*self.base, 'due', '--ics')
         self.assertEqual(code, 0)
         self.assertTrue(out.endswith('\r\n'))
@@ -92,11 +92,11 @@ class RequestsTest(unittest.TestCase):
         self.request('--cost', '10', '--currency', 'EUR', '--payer', 'Zorvalo family')
         r = self.request('--cost', '4.50', '--currency', 'EUR', '--payer', 'Zorvalo family')
         self.request('--cost', '7', '--currency', 'USD', '--payer', 'Zorvalo family')
-        self.request('--cost', '3', '--currency', 'EUR', '--payer', 'Gil family')
+        self.request('--cost', '3', '--currency', 'EUR', '--payer', 'Torma family')
         self.request()  # no cost: not counted
         run(*self.base, 'request', 'update', r, '--cost', '5.50')
         out = run(*self.base, 'costs', '--by', 'payer')[1].splitlines()
-        self.assertEqual(out, ['Gil family\tEUR\t3\t1', 'Zorvalo family\tEUR\t15.50\t2', 'Zorvalo family\tUSD\t7\t1'])
+        self.assertEqual(out, ['Torma family\tEUR\t3\t1', 'Zorvalo family\tEUR\t15.50\t2', 'Zorvalo family\tUSD\t7\t1'])
 
     def test_a_bad_cost_or_status_is_refused(self):
         for extra in (('--cost', 'ten'), ('--cost', '-3'), ('--status', 'lost'), ('--sent', '20/11/2026')):

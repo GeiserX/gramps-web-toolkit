@@ -33,13 +33,13 @@ class LedgerTest(unittest.TestCase):
             os.environ['GWT_LEDGER_SOURCES'] = self.env
         self.dir.cleanup()
 
-    def add(self, person='Ana Peiro Toledo', source='FamilySearch', query='Ana Peiro bautismo 1850-1860',
+    def add(self, person='Ana Velande Almarzo', source='FamilySearch', query='Ana Velande bautismo 1850-1860',
             result='none', agent='lane-1'):
         return run('--ledger', self.path, 'add', '--person', person, '--label', person, '--source', source,
                    '--query', query, '--result', result, '--agent', agent, '--control-ok', 'run-1')
 
     def test_normalize_strips_accents_and_punctuation(self):
-        self.assertEqual(L.normalize('  Peiró, JOSÉ «Pepe»  1890-1900 '), 'peiro jose pepe 1890 1900')
+        self.assertEqual(L.normalize('  Velándé, JOSÉ «Pepe»  1890-1900 '), 'velande jose pepe 1890 1900')
         self.assertEqual(L.key('José Pérez'), L.key('jose-perez'))
 
     def test_check_on_empty_ledger_says_not_done(self):
@@ -48,52 +48,52 @@ class LedgerTest(unittest.TestCase):
 
     def test_add_then_check_exact_and_fuzzy(self):
         self.add()
-        code, out = run('--ledger', self.path, 'check', '--person', 'ana-peiro-toledo',
-                        '--source', 'familysearch', '--query', 'Ana Peiro bautismo 1850-1860')
+        code, out = run('--ledger', self.path, 'check', '--person', 'ana-velande-almarzo',
+                        '--source', 'familysearch', '--query', 'Ana Velande bautismo 1850-1860')
         self.assertEqual(code, 0)
-        self.assertTrue(out.startswith('1.00\tana-peiro-toledo\tAna Peiro Toledo\tfamilysearch\t'))
+        self.assertTrue(out.startswith('1.00\tana-velande-almarzo\tAna Velande Almarzo\tfamilysearch\t'))
         # Reworded with accents and a different order still counts as done.
-        code, _ = run('--ledger', self.path, 'check', '--person', 'Ana Peiro Toledo',
-                      '--source', 'FamilySearch', '--query', 'bautismo de Ana Peiró, 1850-1860')
+        code, _ = run('--ledger', self.path, 'check', '--person', 'Ana Velande Almarzo',
+                      '--source', 'FamilySearch', '--query', 'bautismo de Ana Velándé, 1850-1860')
         self.assertEqual(code, 0)
 
     def test_check_is_scoped_by_person_and_source(self):
         self.add()
-        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Luis Gil',
-                             '--query', 'Ana Peiro bautismo 1850-1860')[0], 1)
-        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Peiro Toledo', '--source',
-                             'gaceta', '--query', 'Ana Peiro bautismo 1850-1860')[0], 1)
+        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Luis Torma',
+                             '--query', 'Ana Velande bautismo 1850-1860')[0], 1)
+        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Velande Almarzo', '--source',
+                             'gaceta', '--query', 'Ana Velande bautismo 1850-1860')[0], 1)
         # A different search on the same person and source is not done.
-        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Peiro Toledo', '--source',
-                             'familysearch', '--query', 'defunciones Toledo 1900-1910 viuda')[0], 1)
+        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Velande Almarzo', '--source',
+                             'familysearch', '--query', 'defunciones Almarzo 1900-1910 viuda')[0], 1)
         # Without --person, the check looks across everyone.
-        self.assertEqual(run('--ledger', self.path, 'check', '--query', 'Ana Peiro bautismo 1850 1860')[0], 0)
+        self.assertEqual(run('--ledger', self.path, 'check', '--query', 'Ana Velande bautismo 1850 1860')[0], 0)
 
     def test_short_query_is_covered_by_a_longer_logged_one(self):
-        self.add(query='Villanueva del Campo bautismos 1801-1850 libro 3 Ana Peiro hija de Pedro Peiro y Juana Toledo')
-        code, _ = run('--ledger', self.path, 'check', '--person', 'Ana Peiro Toledo',
-                      '--query', 'Villanueva del Campo bautismos 1801-1850')
+        self.add(query='Brenta del Campo bautismos 1801-1850 libro 3 Ana Velande hija de Pedro Velande y Juana Almarzo')
+        code, _ = run('--ledger', self.path, 'check', '--person', 'Ana Velande Almarzo',
+                      '--query', 'Brenta del Campo bautismos 1801-1850')
         self.assertEqual(code, 0)
 
     def test_a_different_name_after_a_shared_prefix_is_not_done(self):
         # Two searches of one archive catalogue share the long prefix and differ in one surname.
         # The old scoring matched them (4 of 5 words covered, character ratio over 0.8) and the
         # second search was skipped as already done.
-        self.add(source='archive', query='Real Chancilleria de Granada: Peiro Villanueva')
-        for q in ('Real Chancilleria de Granada: Toledo', 'Real Chancilleria de Granada: Peiro Campo',
-                  'Ana Peiro bautismo 1850-1870'):
-            self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Peiro Toledo', '--source',
+        self.add(source='archive', query='Real Chancilleria de Granada: Velande Brenta')
+        for q in ('Real Chancilleria de Granada: Almarzo', 'Real Chancilleria de Granada: Velande Campo',
+                  'Ana Velande bautismo 1850-1870'):
+            self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Velande Almarzo', '--source',
                                  'archive', '--query', q)[0], 1, q)
         # A typo or a dropped particle in the same search still counts as done.
-        for q in ('Real Chancilleria Granada: Peiro Villanueba', 'real chancillería de granada peiro villanueva'):
-            self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Peiro Toledo', '--source',
+        for q in ('Real Chancilleria Granada: Velande Brentba', 'real chancillería de granada velande brenta'):
+            self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Velande Almarzo', '--source',
                                  'archive', '--query', q)[0], 0, q)
 
     def test_typo_rule_is_one_edit_and_spares_identifiers(self):
-        self.assertTrue(L.words_covered({'peira'}, {'peiro'}))
-        self.assertFalse(L.words_covered({'villanuevaa1'}, {'villanueva1'}))
+        self.assertTrue(L.words_covered({'velanda'}, {'velande'}))
+        self.assertFalse(L.words_covered({'brentaa1'}, {'brenta1'}))
         self.assertFalse(L.words_covered({'a123456'}, {'a123457'}))
-        self.assertFalse(L.words_covered({'peiroxx'}, {'peiro'}))
+        self.assertFalse(L.words_covered({'velandexx'}, {'velande'}))
         # One logged word cannot cover two new ones.
         self.assertFalse(L.words_covered({'antonio', 'antonia'}, {'antonio'}))
 
@@ -124,12 +124,12 @@ class LedgerTest(unittest.TestCase):
                 free.discard(hit)
             return True
 
-        texts = ['Peiró, José', 'Señal Ñandú', 'ﬁzz ﬂux Æsir œuvre ﬀ ﬃ ﬆ', 'ＡＢＣ　１２３', 'é ñ Ä',
+        texts = ['Velándé, José', 'Señal Ñandú', 'ﬁzz ﬂux Æsir œuvre ﬀ ﬃ ﬆ', 'ＡＢＣ　１２３', 'é ñ Ä',
                  'Ἀθῆναι ΐ ΰ ͅ', 'Иван Йошкар Ёлка', 'Straße GROSS ẞ', 'ılık İstanbul I ı', 'Ørsted Łódź Đặng',
                  '½ ² ⅓ Ⅻ', 'K Kelvin', 'ǅ ǈ ǋ ŉ ǰ', '李 小龍', 'עִבְרִית', 'a_b c-d  e\tf', 'Book 42, img 7', '', None]
         for t in texts:
             self.assertEqual(L.normalize(t), plain_normalize(t), t)
-        words = ['peiro', 'peira', 'peir', 'peirox', 'peir0', 'zuq', 'zuqq', 'zebrafish', 'zebrafisk', 'a1850', 'a1851']
+        words = ['velande', 'velanda', 'veland', 'velandex', 'veland0', 'zuq', 'zuqq', 'zebrafish', 'zebrafisk', 'a1850', 'a1851']
         for n in range(4):
             for new in itertools.combinations(words, n):
                 for logged in itertools.combinations(words, 2):
@@ -154,8 +154,8 @@ class LedgerTest(unittest.TestCase):
     def test_list_and_stats(self):
         self.add()
         self.add(query='padron 1860', result='hit', agent='lane-2')
-        self.add(person='Luis Gil', source='gaceta', query='edicto 1902', result='blocked')
-        code, out = run('--ledger', self.path, 'list', '--person', 'ana peiro toledo')
+        self.add(person='Luis Torma', source='gaceta', query='edicto 1902', result='blocked')
+        code, out = run('--ledger', self.path, 'list', '--person', 'ana velande almarzo')
         self.assertEqual((code, len(out.splitlines())), (0, 2))
         code, out = run('--ledger', self.path, 'stats')
         lines = out.splitlines()
@@ -180,22 +180,22 @@ class LedgerTest(unittest.TestCase):
         self.assertTrue(all(len(l.split('\t')) == len(L.COLUMNS) for l in lines))
 
     def test_ledger_dir_writes_one_file_per_lane_and_reads_them_all(self):
-        self.add(query='Ana Peiro defuncion 1890', agent='lane-old')  # the shared ledger from before
+        self.add(query='Ana Velande defuncion 1890', agent='lane-old')  # the shared ledger from before
         lanes = os.path.join(self.dir.name, 'lanes')
-        for agent, query in (('Lane A', 'Ana Peiro bautismo 1850'), ('lane-b', 'Ana Peiro boda 1875')):
-            self.assertEqual(run('--ledger', self.path, '--ledger-dir', lanes, 'add', '--person', 'Ana Peiro Toledo',
+        for agent, query in (('Lane A', 'Ana Velande bautismo 1850'), ('lane-b', 'Ana Velande boda 1875')):
+            self.assertEqual(run('--ledger', self.path, '--ledger-dir', lanes, 'add', '--person', 'Ana Velande Almarzo',
                                  '--source', 'FamilySearch', '--query', query, '--result', 'none', '--control-ok', 'run-1',
                                  '--agent', agent)[0], 0)
         self.assertEqual(sorted(p for p in os.listdir(lanes) if p.endswith('.tsv')), ['lane-a.tsv', 'lane-b.tsv'])
         with open(self.path) as f:
             self.assertEqual(len(f.read().splitlines()), 2)  # the shared file got no new rows
-        for query in ('Ana Peiro bautismo 1850', 'Ana Peiro boda 1875', 'Ana Peiro defuncion 1890'):
-            code, _ = run('--ledger', self.path, '--ledger-dir', lanes, 'check', '--person', 'Ana Peiro Toledo',
+        for query in ('Ana Velande bautismo 1850', 'Ana Velande boda 1875', 'Ana Velande defuncion 1890'):
+            code, _ = run('--ledger', self.path, '--ledger-dir', lanes, 'check', '--person', 'Ana Velande Almarzo',
                           '--source', 'FamilySearch', '--query', query)
             self.assertEqual(code, 0, query)  # a row of lane A is seen from lane B, and the old ledger still counts
         self.assertIn('rows\t3', run('--ledger', self.path, '--ledger-dir', lanes, 'stats')[1])
-        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Peiro Toledo', '--source', 'FamilySearch',
-                             '--query', 'Ana Peiro boda 1875')[0], 1)  # without the dir, the lane files are not read
+        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Velande Almarzo', '--source', 'FamilySearch',
+                             '--query', 'Ana Velande boda 1875')[0], 1)  # without the dir, the lane files are not read
 
     def test_two_runs_of_one_logger_at_once_log_each_search_once(self):
         # run B adds the same search while run A is between its check and its write; the check runs under the
@@ -224,8 +224,8 @@ class LedgerTest(unittest.TestCase):
         def add(agent='lane-a', result='none', date='2026-03-04'):
             err = io.StringIO()
             with redirect_stderr(err):
-                code, _ = run('--ledger', self.path, '--ledger-dir', lanes, 'add', '--person', 'Ana Peiro Toledo',
-                              '--source', 'FamilySearch', '--query', 'Ana Peiro bautismo 1850', '--result', result,
+                code, _ = run('--ledger', self.path, '--ledger-dir', lanes, 'add', '--person', 'Ana Velande Almarzo',
+                              '--source', 'FamilySearch', '--query', 'Ana Velande bautismo 1850', '--result', result,
                               '--control-ok', 'run-1', '--agent', agent, '--date', date, '--evidence', 'runs/1.log')
             return code, err.getvalue()
 
@@ -253,7 +253,7 @@ class LedgerTest(unittest.TestCase):
 
     def test_cli_launcher(self):
         self.add()
-        p = subprocess.run([sys.executable, CLI, '--ledger', self.path, 'check', '--query', 'ana peiro bautismo 1850 1860'],
+        p = subprocess.run([sys.executable, CLI, '--ledger', self.path, 'check', '--query', 'ana velande bautismo 1850 1860'],
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
         env = dict(os.environ, GWT_LEDGER=self.path)
@@ -264,13 +264,13 @@ class LedgerTest(unittest.TestCase):
         # A search that never ran is not a negative: check prints the row and still answers "not done".
         for result in ('blocked', 'denied'):
             self.path = os.path.join(self.dir.name, result + '.tsv')
-            self.add(person='Ana Peiro', query='registro civil birth act', result=result)
-            argv = ('--ledger', self.path, 'check', '--person', 'ana-peiro', '--query', 'registro civil birth act')
+            self.add(person='Ana Velande', query='registro civil birth act', result=result)
+            argv = ('--ledger', self.path, 'check', '--person', 'ana-velande', '--query', 'registro civil birth act')
             code, out = run(*argv)
             self.assertEqual(code, 1, result)
             self.assertIn(result, out)
             self.assertEqual(run(*argv, '--any-result'), (0, out))  # the old meaning: any matching row
-            self.add(person='Ana Peiro', query='registro civil birth act', result='none')
+            self.add(person='Ana Velande', query='registro civil birth act', result='none')
             self.assertEqual(run(*argv)[0], 0, result)
 
     def test_a_row_whose_next_date_has_arrived_is_not_done(self):
@@ -304,7 +304,7 @@ class LedgerTest(unittest.TestCase):
 
     def test_nothing_left_after_normalising_exits_2_never_a_wildcard(self):
         self.add()
-        for argv in (('check', '--query', '!!! ...'), ('check', '--person', '«»', '--query', 'Ana Peiro'),
+        for argv in (('check', '--query', '!!! ...'), ('check', '--person', '«»', '--query', 'Ana Velande'),
                      ('list', '--person', '...'),
                      ('add', '--person', '?', '--source', 's', '--query', 'q', '--result', 'none', '--control-ok', 'run-1'),
                      ('add', '--person', 'x', '--source', 's', '--query', '—', '--result', 'none', '--control-ok', 'run-1')):
@@ -319,14 +319,14 @@ class LedgerTest(unittest.TestCase):
         # Rows written by the old ASCII-only normalize: lowercase, no accents, words joined by single spaces.
         with open(self.path, 'w', encoding='utf-8') as f:
             f.write('\t'.join(L.COLUMNS) + '\n')
-            f.write('jose-peiro-ruiz\tJose\tfamilysearch\tpeiro jose bautismo 1850 1860\t2026-01-01\tnone\t\ta1\t\trun-1\n')
-        for person, query in (('José Peiró Ruiz', 'Peiró, JOSÉ: bautismo 1850-1860'),
-                              ('jose-peiro-ruiz', 'bautismo de Jose Peiro 1850 1860')):
+            f.write('jose-velande-dorvay\tJose\tfamilysearch\tvelande jose bautismo 1850 1860\t2026-01-01\tnone\t\ta1\t\trun-1\n')
+        for person, query in (('José Velándé Dorvay', 'Velándé, JOSÉ: bautismo 1850-1860'),
+                              ('jose-velande-dorvay', 'bautismo de Jose Velande 1850 1860')):
             code, out = run('--ledger', self.path, 'check', '--person', person, '--source', 'FamilySearch',
                             '--query', query)
             self.assertEqual(code, 0, query)
         self.assertEqual(run('--ledger', self.path, 'check', '--exact', '--source', 'familysearch',
-                             '--query', 'PEIRÓ José bautismo 1850/1860')[0], 0)
+                             '--query', 'VELÁNDÉ José bautismo 1850/1860')[0], 0)
 
     def test_next_date_and_due(self):
         run('--ledger', self.path, 'add', '--person', 'x', '--source', 's', '--query', 'q one', '--result', 'denied',
@@ -355,7 +355,7 @@ class LedgerTest(unittest.TestCase):
         rows = L.read_rows(self.path)
         self.assertEqual([(r['person_key'], r['next_date']) for r in rows], [('ana', ''), ('b', '2026-12-01')])
         self.assertIn('new q', run('--ledger', self.path, 'due', '--on', '2026-12-01')[1])
-    def dated(self, date, result, query='Ana Peiro bautismo 1850-1860', source='familysearch'):
+    def dated(self, date, result, query='Ana Velande bautismo 1850-1860', source='familysearch'):
         run('--ledger', self.path, 'add', '--person', 'ana', '--source', source, '--query', query,
             '--result', result, '--date', date, '--control-ok', 'run-1')
 
@@ -366,32 +366,32 @@ class LedgerTest(unittest.TestCase):
         self.dated('2026-03-01', 'partial')  # backfilled later, but older: the date wins over file order
         self.dated('2026-06-01', 'blocked')  # same day as the hit, logged after it
         code, out = run('--ledger', self.path, 'check', '--source', 'familysearch',
-                        '--query', 'Ana Peiro bautismo 1850-1860')
+                        '--query', 'Ana Velande bautismo 1850-1860')
         self.assertEqual(code, 0)
         self.assertEqual([line.split('\t')[6] for line in out.splitlines()], ['blocked', 'hit', 'partial', 'none'])
         # A better score still comes first: a newer row that only matches with a typo goes last.
-        self.dated('2027-01-01', 'hit', query='Ana Peiro bautizmo 1850-1860')
-        out = run('--ledger', self.path, 'check', '--query', 'Ana Peiro bautismo 1850-1860')[1]
+        self.dated('2027-01-01', 'hit', query='Ana Velande bautizmo 1850-1860')
+        out = run('--ledger', self.path, 'check', '--query', 'Ana Velande bautismo 1850-1860')[1]
         self.assertEqual(out.splitlines()[-1].split('\t')[6], 'hit')
         self.assertEqual(out.splitlines()[0].split('\t')[6], 'blocked')
 
     def test_exact_needs_the_same_source_and_the_identical_query(self):
-        self.dated('2026-01-01', 'none', query='Ana Peiro bautismo 1850-1860 Toledo')  # fuzzy match only
+        self.dated('2026-01-01', 'none', query='Ana Velande bautismo 1850-1860 Almarzo')  # fuzzy match only
         self.dated('2026-01-02', 'none', source='gaceta')                             # other source
-        self.dated('2026-01-03', 'hit', query='ANA Peiró, bautismo 1850 1860')        # same once normalized
-        base = ('--ledger', self.path, 'check', '--source', 'FamilySearch', '--query', 'Ana Peiro bautismo 1850-1860')
+        self.dated('2026-01-03', 'hit', query='ANA Velándé, bautismo 1850 1860')        # same once normalized
+        base = ('--ledger', self.path, 'check', '--source', 'FamilySearch', '--query', 'Ana Velande bautismo 1850-1860')
         self.assertEqual(len(run(*base)[1].splitlines()), 2)
         code, out = run(*base, '--exact', '--threshold', '0')
         self.assertEqual(code, 0)
         self.assertEqual([line.split('\t')[6] for line in out.splitlines()], ['hit'])
         # A reworded query is done for the fuzzy check, not for --exact.
-        reworded = ('--ledger', self.path, 'check', '--source', 'familysearch', '--query', 'bautismo de Ana Peiro 1850-1860')
+        reworded = ('--ledger', self.path, 'check', '--source', 'familysearch', '--query', 'bautismo de Ana Velande 1850-1860')
         self.assertEqual(run(*reworded)[0], 0)
         self.assertEqual(run(*reworded, '--exact'), (1, ''))
         # --exact refuses to run without a source, so it can never match across sites.
         for src in ((), ('--source', ''), ('--source', '!!')):
             with self.assertRaises(SystemExit) as e, redirect_stderr(io.StringIO()):
-                run('--ledger', self.path, 'check', *src, '--query', 'Ana Peiro bautismo 1850-1860', '--exact')
+                run('--ledger', self.path, 'check', *src, '--query', 'Ana Velande bautismo 1850-1860', '--exact')
             self.assertEqual(e.exception.code, 2)
 
     def test_an_unreadable_ledger_exits_2_not_1(self):
@@ -648,7 +648,7 @@ class RegistryTest(unittest.TestCase):
         write(src, 'who\twhere\twhat\toutcome\twhen\tproof\n'
                    'Ana Zorvalo\tfs\tbautismo 1850\tfound\t2026-01-02\t\n'
                    'Ana Zorvalo\tgaceta\tedicto 1902\tnegative\t2026-01-03\trun-7\n'
-                   'Luis Gil\tbvph\tesquela 1930\tnothing\t2026-01-04\t\n')
+                   'Luis Torma\tbvph\tesquela 1930\tnothing\t2026-01-04\t\n')
         code, out = run('--ledger', self.path, 'import-tsv', src, '--agent', 'import',
                         '--map', 'person_key=who,source=where,query=what,result=outcome,date=when,control=proof')
         self.assertEqual(code, 0)
@@ -716,7 +716,7 @@ class RegistryTest(unittest.TestCase):
         write(good, 'control\tcontrol\t--name x\t25 read, want at least 10\tok\n')
         src = os.path.join(self.dir.name, 'old-log.tsv')
         write(src, 'who\twhere\twhat\toutcome\nAna Zorvalo\tboe\tedicto 1902\tnegative\n'
-                   'Luis Gil\tboe\tedicto 1903\tfound\n')
+                   'Luis Torma\tboe\tedicto 1903\tfound\n')
         argv = ('--ledger', self.path, 'import-tsv', src, '--map', 'person_key=who,source=where,query=what,result=outcome')
         code, out = run(*argv, '--control-ok', good)
         self.assertEqual(code, 0)
@@ -774,12 +774,12 @@ class RegistryTest(unittest.TestCase):
 class VoidTest(unittest.TestCase):
     setUp, tearDown, add = LedgerTest.setUp, LedgerTest.tearDown, LedgerTest.add
 
-    def void(self, query='Ana Peiro bautismo 1850-1860', *extra):
-        return run('--ledger', self.path, *extra, 'void', '--person', 'Ana Peiro Toledo', '--source', 'FamilySearch',
+    def void(self, query='Ana Velande bautismo 1850-1860', *extra):
+        return run('--ledger', self.path, *extra, 'void', '--person', 'Ana Velande Almarzo', '--source', 'FamilySearch',
                    '--query', query, '--reason', 'the record was another Ana', '--agent', 'lane-2')
 
-    def check(self, query='Ana Peiro bautismo 1850-1860'):
-        return run('--ledger', self.path, 'check', '--person', 'Ana Peiro Toledo', '--source', 'FamilySearch',
+    def check(self, query='Ana Velande bautismo 1850-1860'):
+        return run('--ledger', self.path, 'check', '--person', 'Ana Velande Almarzo', '--source', 'FamilySearch',
                    '--query', query)[0]
 
     def test_void_retracts_a_search_and_a_later_row_counts_again(self):
@@ -800,16 +800,16 @@ class VoidTest(unittest.TestCase):
         self.void()
         rows = L.read_rows(self.path)
         self.assertEqual(rows[-1]['result'], 'void')
-        self.assertEqual(rows[-1]['person_label'], 'Ana Peiro Toledo')  # no --label: the retracted row's label
+        self.assertEqual(rows[-1]['person_label'], 'Ana Velande Almarzo')  # no --label: the retracted row's label
         self.assertEqual(rows[-1]['evidence'], 'voids %s; the record was another Ana' % ids[0])
-        out = run('--ledger', self.path, 'list', '--person', 'Ana Peiro Toledo')[1]
+        out = run('--ledger', self.path, 'list', '--person', 'Ana Velande Almarzo')[1]
         self.assertEqual([l.split('\t')[5] for l in out.splitlines()], ['none', 'void'])
 
     def test_list_marks_the_voided_row_and_not_its_identical_re_add(self):
         self.add()
         self.void()
         self.add()  # the same line again, logged after the void: it is live
-        out = run('--ledger', self.path, 'list', '--person', 'Ana Peiro Toledo')[1]
+        out = run('--ledger', self.path, 'list', '--person', 'Ana Velande Almarzo')[1]
         ids = [r['id'] for r in L.with_ids(L.read_rows(self.path))]
         cells = [l.split('\t') for l in out.splitlines()]
         self.assertEqual(sorted((c[5], c[10], c[11]) for c in cells),
@@ -818,7 +818,7 @@ class VoidTest(unittest.TestCase):
 
     def test_import_after_a_void_counts_again(self):
         src = os.path.join(self.dir.name, 'old-log.tsv')
-        write(src, 'who\twhere\twhat\toutcome\twhen\nAna Peiro Toledo\tfs\tAna Peiro bautismo 1850-1860\tfound\t'
+        write(src, 'who\twhere\twhat\toutcome\twhen\nAna Velande Almarzo\tfs\tAna Velande bautismo 1850-1860\tfound\t'
                    '2026-01-02\n')
         argv = ('--ledger', self.path, 'import-tsv', src, '--map',
                 'person_key=who,source=where,query=what,result=outcome,date=when')
@@ -845,23 +845,23 @@ class VoidTest(unittest.TestCase):
 
     def test_void_takes_only_the_identical_query_and_needs_a_live_row(self):
         self.add()
-        self.add(query='bautismo de Ana Peiró, 1850-1860')  # close enough for check, not the same query
+        self.add(query='bautismo de Ana Velándé, 1850-1860')  # close enough for check, not the same query
         self.void()
-        self.assertEqual(self.check('bautismo de Ana Peiró, 1850-1860'), 0)
+        self.assertEqual(self.check('bautismo de Ana Velándé, 1850-1860'), 0)
         with redirect_stderr(io.StringIO()) as err:
             self.assertEqual(self.void()[0], 2)  # nothing live left to void
         self.assertIn('no row to void', err.getvalue())
         void_id = L.with_ids(L.read_rows(self.path))[2]['id']
         self.assertIn('already voided by %s' % void_id, err.getvalue())  # a retry, not a typo
         with redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(self.void('Ana Peiro boda 1870')[0], 2)
+            self.assertEqual(self.void('Ana Velande boda 1870')[0], 2)
         self.assertNotIn('already voided', err.getvalue())
         self.assertEqual(len(L.read_rows(self.path)), 3)
 
     def test_void_rows_and_what_they_retract_leave_stats_and_due(self):
-        run('--ledger', self.path, 'add', '--person', 'Ana Peiro Toledo', '--source', 'FamilySearch', '--query',
-            'Ana Peiro bautismo 1850-1860', '--result', 'blocked', '--agent', 'lane-1', '--next-date', '2026-01-01')
-        self.add(person='Luis Gil')
+        run('--ledger', self.path, 'add', '--person', 'Ana Velande Almarzo', '--source', 'FamilySearch', '--query',
+            'Ana Velande bautismo 1850-1860', '--result', 'blocked', '--agent', 'lane-1', '--next-date', '2026-01-01')
+        self.add(person='Luis Torma')
         self.assertIn('2026-01-01', run('--ledger', self.path, 'due', '--on', '2026-02-01')[1])
         self.void()
         self.assertEqual(run('--ledger', self.path, 'due', '--on', '2026-02-01'), (0, ''))
@@ -872,33 +872,33 @@ class VoidTest(unittest.TestCase):
     def test_void_takes_every_lane_s_row_and_only_a_void_row_retracts(self):
         self.add(result='hit')
         first = L.with_ids(L.read_rows(self.path))[0]['id']
-        run('--ledger', self.path, 'add', '--person', 'Luis Gil', '--label', 'Luis Gil', '--source', 'FamilySearch',
-            '--query', 'Luis Gil 1870', '--result', 'hit', '--agent', 'lane-1', '--evidence', 'voids %s; x' % first)
+        run('--ledger', self.path, 'add', '--person', 'Luis Torma', '--label', 'Luis Torma', '--source', 'FamilySearch',
+            '--query', 'Luis Torma 1870', '--result', 'hit', '--agent', 'lane-1', '--evidence', 'voids %s; x' % first)
         self.assertEqual(self.check(), 0)  # a hit whose evidence reads like a void retracts nothing
         self.add(agent='lane-3')  # the same search, logged by another lane
         self.void()
         rows = L.read_rows(self.path)
         self.assertEqual(len(rows[-1]['evidence'].split(';')[0].split()), 3)  # `voids` and both rows' ids
-        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Peiro Toledo', '--source',
-                             'FamilySearch', '--query', 'Ana Peiro bautismo 1850-1860', '--any-result')[0], 1)
+        self.assertEqual(run('--ledger', self.path, 'check', '--person', 'Ana Velande Almarzo', '--source',
+                             'FamilySearch', '--query', 'Ana Velande bautismo 1850-1860', '--any-result')[0], 1)
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.void_reason('!!')  # a reason with nothing in it is refused
 
     def void_reason(self, reason):
-        return run('--ledger', self.path, 'void', '--person', 'Ana Peiro Toledo', '--source', 'FamilySearch',
-                   '--query', 'Luis Gil 1870', '--reason', reason, '--agent', 'lane-2')
+        return run('--ledger', self.path, 'void', '--person', 'Ana Velande Almarzo', '--source', 'FamilySearch',
+                   '--query', 'Luis Torma 1870', '--reason', reason, '--agent', 'lane-2')
 
     def test_void_with_a_ledger_dir_goes_to_the_lane_file_and_needs_an_agent(self):
         lanes = os.path.join(self.dir.name, 'lanes')
-        run('--ledger', self.path, '--ledger-dir', lanes, 'add', '--person', 'Ana Peiro Toledo', '--source', 's',
+        run('--ledger', self.path, '--ledger-dir', lanes, 'add', '--person', 'Ana Velande Almarzo', '--source', 's',
             '--query', 'q', '--result', 'hit', '--agent', 'lane-1')
-        argv = ('--ledger', self.path, '--ledger-dir', lanes, 'void', '--person', 'Ana Peiro Toledo', '--source', 's',
+        argv = ('--ledger', self.path, '--ledger-dir', lanes, 'void', '--person', 'Ana Velande Almarzo', '--source', 's',
                 '--query', 'q', '--reason', 'wrong person')
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             run(*argv)
         self.assertEqual(run(*argv, '--agent', 'lane-2')[0], 0)
         self.assertEqual(L.read_rows(os.path.join(lanes, 'lane-2.tsv'))[0]['result'], 'void')
-        self.assertEqual(run('--ledger', self.path, '--ledger-dir', lanes, 'check', '--person', 'Ana Peiro Toledo',
+        self.assertEqual(run('--ledger', self.path, '--ledger-dir', lanes, 'check', '--person', 'Ana Velande Almarzo',
                              '--source', 's', '--query', 'q')[0], 1)
 
 
@@ -990,7 +990,7 @@ class CoverageTest(unittest.TestCase):
         # An invented family: Ana (I1) is the child of Pedro (I2) and Juana (I3); Luis (I4) is unrelated.
         tree = {'people': [person('h1', 'I1', 'Ana', 'Zorvalo', ['e1'], 'f1'),
                            person('h2', 'I2', 'Pedro', 'Zorvalo', ['e2', 'e3']),
-                           person('h3', 'I3', 'Juana', 'Toledo'), person('h4', 'I4', 'Luis', 'Gil')],
+                           person('h3', 'I3', 'Juana', 'Almarzo'), person('h4', 'I4', 'Luis', 'Torma')],
                 'families': [{'handle': 'f1', 'father_handle': 'h2', 'mother_handle': 'h3',
                               'child_ref_list': [{'ref': 'h1'}]}],
                 'events': [event('e1', 'Birth', 1850), event('e2', 'Birth', 1810), event('e3', 'Death', 1880)]}
@@ -1033,14 +1033,14 @@ class CoverageTest(unittest.TestCase):
 
     def test_a_key_that_starts_with_the_gramps_id_counts_for_that_person(self):
         with open(self.path, 'a', encoding='utf-8') as f:
-            f.write('i4-luis-gil-1901\tLuis\tfs\tq\t2026-01-01\thit\t\t\t\t\n')
+            f.write('i4-luis-torma-1901\tLuis\tfs\tq\t2026-01-01\thit\t\t\t\t\n')
         self.assertEqual({r[0]: r[2:] for r in self.matrix()[1:]}['I4'], ['hit', '-', '-'])
 
     def test_a_key_of_a_suffixed_id_goes_to_that_id_only(self):
-        self.tree['people'].append(person('h5', 'I4-b', 'Luis', 'Gil'))  # an import may suffix an id: I4-b
+        self.tree['people'].append(person('h5', 'I4-b', 'Luis', 'Torma'))  # an import may suffix an id: I4-b
         write(self.dump, json.dumps({'objects': self.tree}))
         with open(self.path, 'a', encoding='utf-8') as f:
-            f.write('i4-b-luis-gil\tLuis\tfs\tq\t2026-01-01\thit\t\t\t\t\n')
+            f.write('i4-b-luis-torma\tLuis\tfs\tq\t2026-01-01\thit\t\t\t\t\n')
         rows = {r[0]: r[2:] for r in self.matrix()[1:]}
         self.assertEqual((rows['I4'][0], rows['I4-b'][0]), ('-', 'hit'))
 

@@ -22,8 +22,8 @@ class QueueTest(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def add(self, *extra, person='Ana Peiro Toledo', kind='sweep', source='familysearch',
-            query='ana peiro 1850', priority=0):
+    def add(self, *extra, person='Ana Velande Almarzo', kind='sweep', source='familysearch',
+            query='ana velande 1850', priority=0):
         return run('--queue', self.path, 'add', '--person', person, '--label', person, '--kind', kind,
                    '--source', source, '--query', query, '--priority', str(priority), *extra)
 
@@ -42,12 +42,12 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(code, 0)
         r = self.rows()[0]
         self.assertEqual(r['id'], 'q1')
-        self.assertEqual(r['person_key'], 'ana-peiro-toledo')
+        self.assertEqual(r['person_key'], 'ana-velande-almarzo')
         self.assertEqual(r['status'], 'open')
         self.assertEqual(r['tries'], '0')
 
     def test_ids_increase(self):
-        self.add(); self.add(person='Jose Ruiz', query='jose ruiz 1880')
+        self.add(); self.add(person='Jose Dorvay', query='jose dorvay 1880')
         self.assertEqual([r['id'] for r in self.rows()], ['q1', 'q2'])
 
     def test_dedupe_skips_open_duplicate(self):
@@ -89,22 +89,22 @@ class QueueTest(unittest.TestCase):
         self.assertEqual((rows[0]['note'], rows[0]['priority']), ('second round', '90'))
 
     def test_dedupe_hit_on_an_open_task_refreshes_the_query(self):
-        self.add('--dedupe-key', 'i7:search:fs', query='Ana Peiro 1850')
-        self.add('--dedupe-key', 'i7:search:fs', '--dedupe', query='Ana Peiro Toledo 1850 Villa')
-        self.assertEqual(self.rows()[0]['query'], 'ana peiro toledo 1850 villa')
+        self.add('--dedupe-key', 'i7:search:fs', query='Ana Velande 1850')
+        self.add('--dedupe-key', 'i7:search:fs', '--dedupe', query='Ana Velande Almarzo 1850 Villa')
+        self.assertEqual(self.rows()[0]['query'], 'ana velande almarzo 1850 villa')
 
     def test_dedupe_hit_without_priority_keeps_the_old_one(self):
         self.add(priority=10)
-        run('--queue', self.path, 'add', '--person', 'Ana Peiro Toledo', '--kind', 'sweep', '--source',
-            'familysearch', '--query', 'ana peiro 1850', '--dedupe')
+        run('--queue', self.path, 'add', '--person', 'Ana Velande Almarzo', '--kind', 'sweep', '--source',
+            'familysearch', '--query', 'ana velande 1850', '--dedupe')
         self.assertEqual(self.rows()[0]['priority'], '10')
 
     def test_dedupe_key_ignores_the_query(self):
-        self.add('--dedupe-key', 'i7:search:fs', query='Ana Peiro 1850')
-        self.add('--dedupe-key', 'i7:search:fs', '--dedupe', query='Ana Peiro Toledo 1850 Villa')
+        self.add('--dedupe-key', 'i7:search:fs', query='Ana Velande 1850')
+        self.add('--dedupe-key', 'i7:search:fs', '--dedupe', query='Ana Velande Almarzo 1850 Villa')
         rows = self.rows()
         self.assertEqual(len(rows), 1)
-        self.add('--dedupe-key', 'i7:verify:fs', '--dedupe', query='Ana Peiro 1850')
+        self.add('--dedupe-key', 'i7:verify:fs', '--dedupe', query='Ana Velande 1850')
         self.assertEqual(len(self.rows()), 2)
 
     def test_jsonl_adds_a_batch_under_one_write(self):
@@ -137,7 +137,7 @@ class QueueTest(unittest.TestCase):
 
     def test_claim_takes_highest_priority_first(self):
         self.add(priority=10)
-        self.add(person='Jose Ruiz', query='jose ruiz 1880', priority=100)
+        self.add(person='Jose Dorvay', query='jose dorvay 1880', priority=100)
         code, out, _ = run('--queue', self.path, 'claim', '--lane', 'lane-2')
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith('q2\t'))
@@ -165,7 +165,7 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(code, 0)
 
     def test_two_lanes_never_get_the_same_task(self):
-        self.add(); self.add(person='Jose Ruiz', query='jose ruiz 1880')
+        self.add(); self.add(person='Jose Dorvay', query='jose dorvay 1880')
         code1, out1, _ = run('--queue', self.path, 'claim', '--lane', 'l1')
         code2, out2, _ = run('--queue', self.path, 'claim', '--lane', 'l2')
         self.assertEqual((code1, code2), (0, 0))
@@ -244,7 +244,7 @@ class QueueTest(unittest.TestCase):
         self.add(priority=100)
         self.add('--next-at', (datetime.datetime.now(datetime.timezone.utc)
                                + datetime.timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M:%SZ'),
-                 person='Jose Ruiz', query='jose ruiz 1880')
+                 person='Jose Dorvay', query='jose dorvay 1880')
         code, out, _ = run('--queue', self.path, 'report')
         self.assertEqual(code, 0)
         self.assertIn('due\t1\t', out)
@@ -253,22 +253,22 @@ class QueueTest(unittest.TestCase):
 
     def test_list_filters(self):
         self.add()
-        self.add(person='Jose Ruiz', query='jose ruiz 1880')
+        self.add(person='Jose Dorvay', query='jose dorvay 1880')
         run('--queue', self.path, 'claim', '--lane', 'l1')
         code, out, _ = run('--queue', self.path, 'list', '--status', 'open')
         self.assertEqual(len([l for l in out.splitlines() if l]), 1)
-        code, out, _ = run('--queue', self.path, 'list', '--person', 'josé ruiz')
+        code, out, _ = run('--queue', self.path, 'list', '--person', 'josé dorvay')
         self.assertTrue(out.startswith('q2\t'))
 
     def test_stats_counts_open_work(self):
-        self.add(); self.add(person='Jose Ruiz', query='jose ruiz 1880')
+        self.add(); self.add(person='Jose Dorvay', query='jose dorvay 1880')
         run('--queue', self.path, 'claim', '--lane', 'l1')
         code, out, _ = run('--queue', self.path, 'stats')
         self.assertIn('status\tclaimed\t1', out)
         self.assertIn('status\topen\t1', out)
 
     def test_cli_entrypoint(self):
-        p = subprocess.run([CLI, '--queue', self.path, 'add', '--person', 'Ana Peiro',
+        p = subprocess.run([CLI, '--queue', self.path, 'add', '--person', 'Ana Velande',
                             '--kind', 'search', '--source', 'fs', '--query', 'ana'],
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0)
@@ -359,13 +359,13 @@ class QueueTest(unittest.TestCase):
         Q.os.replace = boom
         try:
             with self.assertRaises(OSError):
-                self.add(person='Jose Ruiz', query='jose ruiz 1880')
+                self.add(person='Jose Dorvay', query='jose dorvay 1880')
         finally:
             Q.os.replace = real
         with open(self.path) as f:
             self.assertEqual(f.read(), before)  # old file whole, not truncated
         self.assertEqual(sorted(os.listdir(self.dir.name)), ['cola.tsv', 'cola.tsv.lock'])  # no temp file left
-        code, _, _ = self.add(person='Jose Ruiz', query='jose ruiz 1880')  # and the queue still works
+        code, _, _ = self.add(person='Jose Dorvay', query='jose dorvay 1880')  # and the queue still works
         self.assertEqual(code, 0)
         self.assertEqual(len(self.rows()), 2)
 
@@ -436,7 +436,7 @@ class QueueTest(unittest.TestCase):
         self.add('--next-at', '2030-01-01T10:00:00+02:00')
         self.assertEqual(self.rows()[0]['next_at'], '2030-01-01T08:00:00Z')
         with self.assertRaises(SystemExit):
-            self.add('--next-at', 'tomorrow', person='Jose Ruiz')
+            self.add('--next-at', 'tomorrow', person='Jose Dorvay')
         self.assertEqual(len(self.rows()), 1)
 
     def test_blank_lines_and_bad_tries_do_not_break_the_queue(self):
@@ -498,7 +498,7 @@ class QueueTest(unittest.TestCase):
         # The queue normalizes like gwt-ledger, so a query in Cyrillic keeps its words and two names differ.
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ledger'))
         import gwt_ledger
-        for text in ('Иван Петров, 1880', 'Ørsted', 'Peiró, JOSÉ «Pepe»', 'snake_case'):
+        for text in ('Иван Петров, 1880', 'Ørsted', 'Velándé, JOSÉ «Pepe»', 'snake_case'):
             self.assertEqual(Q.normalize(text), gwt_ledger.normalize(text), text)
         self.add(person='Ivan Petrov', query='Иван Петров 1880')
         self.assertEqual(self.rows()[0]['query'], 'иван петров 1880')
