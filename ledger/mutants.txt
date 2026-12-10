@@ -149,3 +149,7 @@ gwt_ledger.py |             if args.estado == 'confirmado' and row['source_type'
 gwt_ledger.py |             cur = current.get(r['id'], {'state': 'indicio'}) |             cur = current.get(r['id'], {}) | a finding with no state row lists as an indicio
 gwt_ledger.py | if args.no_acta and r['source_type'] == 'acta': | if False: | --no-acta keeps only the findings whose source is not a primary acta
 gwt_ledger.py | evidence=cur.get('evidence', '')) | evidence='') | list shows the evidence ref of the last state row
+gwt_ledger.py |             if key(r['person_key']) != wanted: |             if False: | variantes counts only the asked name's searches
+gwt_ledger.py |             cell[1] += r['result'] == 'hit' |             cell[1] += 1 | variantes never counts a search without a hit as a hit
+gwt_ledger.py |         if not key(args.name): |         if False: | a variantes --name that normalizes to nothing is refused
+gwt_ledger.py | key=lambda kv: (-kv[1][1], -kv[1][0], kv[0]) | key=lambda kv: kv[0] | variantes orders by hits, then searches, then the variant

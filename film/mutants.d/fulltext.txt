@@ -15,15 +15,19 @@ gwt_fulltext.py | hits.append((text.count('\n', 0, m.start()) + 1, 'doubtful' if
 gwt_fulltext.py |     if not hits: |     if hits: | a run without a phrase hit exits 1
 gwt_fulltext.py |     for m in re.finditer('r', base): |     for m in []: | a single r is also written rr and an rr as r
 gwt_fulltext.py |         if before == 'r': |         if False: | an rr is also written r
-gwt_fulltext.py |         elif after and after in VOWELS and (m.start() == 0 or before in VOWELS): |         elif False: | a single r is also written rr where a Spanish rr can stand
-gwt_fulltext.py |         elif after and after in VOWELS and (m.start() == 0 or before in VOWELS): |         elif True: | a rr never stands before a consonant or at the end of a word
+gwt_fulltext.py |         elif after and after in VOWELS and ((head and m.start() == 0) or (before and before in VOWELS)): |         elif False: | a single r is also written rr where a Spanish rr can stand
+gwt_fulltext.py |         elif after and after in VOWELS and ((head and m.start() == 0) or (before and before in VOWELS)): |         elif True: | a rr never stands before a consonant or at the end of a word
 gwt_fulltext.py |         if base.startswith(art) and len(base) >= len(art) + 4: |         if False: | a fused article is also written without it
 gwt_fulltext.py |         if base.startswith(art) and len(base) >= len(art) + 4: |         if base.startswith(art) and len(base) >= len(art) + 3: | the article splits off only before four or more letters, so Elena is not la plus ena
 gwt_fulltext.py |     if ' ' in base: |     if False: | an article is never fused onto a name that already has a space
-gwt_fulltext.py |     return [art + base for art in ARTICLES] |     return [] | a bare name is also written with the article fused
+gwt_fulltext.py |     return [art + base for art in ARTICLES if not base.startswith(art)] |     return [] | a bare name is also written with the article fused
 gwt_fulltext.py |     for f in fused: |     for f in []: | a doubled article form joins the queries
 gwt_fulltext.py |     if basic: |     if False: | the basic pass skips the article forms and their doubled spellings
 gwt_fulltext.py |     if args.variants and args.variants_basic: |     if False: | a basic url pass warns its negative is PARTIAL
 gwt_fulltext.py |         warn_basic_pass('variants') |         pass | the variants command warns its basic pass negative is PARTIAL
 gwt_fulltext.py |         warn_basic_pass('url') |         pass | the url basic pass warns its negative is PARTIAL
 gwt_fulltext.py |     print('variants: basic; a negative from this pass is PARTIAL, never firme (' + cmd + ')', file=sys.stderr) |     pass | the basic pass warning reaches stderr
+gwt_fulltext.py |     return [art + base for art in ARTICLES if not base.startswith(art)] |     return [art + base for art in ARTICLES] | the article never fuses onto a name that already starts with it (elelena is noise, laorden is real)
+gwt_fulltext.py | (head and m.start() == 0) | m.start() == 0 | a word split off an article never doubles its first r (Larosa reaches rosa, never rrosa)
+gwt_fulltext.py | (before and before in VOWELS) | before in VOWELS | the empty text before a first letter is no vowel: a split word start stays single with head=False
+gwt_fulltext.py |         out.extend(doubled(f, head=False)) |         out.extend(doubled(f)) | the doubled forms of the article spellings never double a word-start r

@@ -58,16 +58,17 @@ ARTICLES = ('la', 'el')  # the article a clerk fused with the name or wrote apar
 VOWELS = 'aeiou'  # a doubled r only stands between vowels or at the start of a word in Spanish
 
 
-def doubled(base):
+def doubled(base, head=True):
     """The name with each rr made single and each single r doubled where Spanish writes it: between vowels
-    or at the start of a word. Larosa and Larrosa are one name; a rr never comes before a consonant or at the end."""
+    or at the start of a word. Larosa and Larrosa are one name; a rr never comes before a consonant or at the end.
+    With head=False the word start does not count: a word split off an article is not the start the clerk wrote."""
     out = []
     for m in re.finditer('r', base):
         before = base[m.start() - 1:m.start()]
         after = base[m.end():m.end() + 1]
         if before == 'r':
             out.append(base[:m.start()] + base[m.end():])  # an rr is also written r
-        elif after and after in VOWELS and (m.start() == 0 or before in VOWELS):
+        elif after and after in VOWELS and ((head and m.start() == 0) or (before and before in VOWELS)):
             out.append(base[:m.start()] + 'rr' + base[m.end():])  # a single r where rr can stand is also written rr
     return out
 
@@ -75,20 +76,23 @@ def doubled(base):
 def articles(base):
     """The name with the article la or el split from it when the rest still has four letters or more (Larosa
     and Rosa are one name, but Elena is not la plus ena), or, for a name of one word, the article fused with
-    it: fusing la onto 'de la Rosa' only makes noise."""
+    it: fusing la onto 'de la Rosa' only makes noise, and the article never fuses onto a name that already
+    starts with it (elelena is noise, but laorden is a real fused form a clerk wrote)."""
     for art in ARTICLES:
         if base.startswith(art) and len(base) >= len(art) + 4:
             return [base[len(art):]]
     if ' ' in base:
         return []
-    return [art + base for art in ARTICLES]
+    return [art + base for art in ARTICLES if not base.startswith(art)]  # elelena and lalaura are only noise
 
 
 def variants(name, basic=False):
     """The name as written, then the spellings a hurried hand or a machine reading makes, the most plausible
     first so a list cut short keeps them: the accent dropped, the one-letter changes (b/v, r/s, z/c, y/i, ll/y,
     r/l, e/ie, s/z, a/e, a final un/o, a final s added or dropped), the r doubled where a rr can stand or made
-    single, and last the article fused or split and its doubled-r forms. A letter with an accent or a cedilla
+    single, and last the article fused or split and its doubled-r forms (the article never fuses onto a name
+    that already starts with it, and a word split from an article never doubles its first r). A letter with an
+    accent or a cedilla
     is also tried without it, and the changes are made on that form (the n with a tilde stays). The name itself
     is never merged into another spelling. With basic=True the article forms and their combined
     doubled-r spellings are left out (the quick first pass); the default is unchanged, and the order stays
@@ -106,7 +110,7 @@ def variants(name, basic=False):
     fused = articles(base)
     out.extend(fused)
     for f in fused:
-        out.extend(doubled(f))
+        out.extend(doubled(f, head=False))
     return out
 
 

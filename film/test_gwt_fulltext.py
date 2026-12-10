@@ -93,6 +93,19 @@ class TableTest(unittest.TestCase):
         self.assertNotIn('ena', F.variants('Elena'))
         self.assertNotIn('ias', F.variants('Elias'))
 
+    def test_an_article_never_fuses_onto_a_name_that_starts_with_it(self):
+        self.assertNotIn('elelena', F.variants('Elena'))
+        self.assertIn('laelena', F.variants('Elena'))  # the other article still fuses
+        self.assertNotIn('lalaura', F.variants('Laura'))
+        self.assertIn('ellaura', F.variants('Laura'))  # laorden is real: only the same article is noise
+        self.assertIn('laorden', F.variants('Orden'))
+
+    def test_a_word_split_from_an_article_never_doubles_its_first_r(self):
+        self.assertNotIn('rrosa', F.variants('Larosa'))
+        self.assertIn('rosa', F.variants('Larosa'))
+        self.assertIn('larrosa', F.variants('Larosa'))  # the rr between vowels of the fused form stays
+        self.assertIn('rrosa', F.variants('Rosa'))  # the start of the name itself still doubles
+
     def test_the_variants_come_most_plausible_first(self):
         got = F.variants('Larrosa')
         self.assertEqual(got[0], 'larrosa')
@@ -119,6 +132,12 @@ class TableTest(unittest.TestCase):
         self.assertIn('PARTIAL', err)
         code, out, err = run('url', '--group', GROUP, '--variants', 'Rosa')
         self.assertIn('larosa', out)
+        self.assertEqual(err, '')
+
+    def test_cli_variants_without_the_flag_warns_nothing(self):
+        code, out, err = run('variants', 'Rosa')
+        self.assertEqual(code, 0)
+        self.assertIn('larosa', out.splitlines())
         self.assertEqual(err, '')
 
     def test_cli_sweep_js_basic_marks_a_partial_negative(self):

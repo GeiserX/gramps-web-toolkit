@@ -15,6 +15,8 @@ Agents run `check` before a search and `add` after it, so two lanes never pay fo
                                                              exact search: check, due, stats and coverage ignore them
                                                              from now on (--label: default, the first row's label)
   gwt-ledger list --person KEY [--source SRC]                 every row, voided ones too, then its id and `voided`
+  gwt-ledger variantes --name NAME                            searches and hits per query variant of the name
+                                                             (read-only: which spellings ever answered)
   gwt-ledger due [--on YYYY-MM-DD] [--ics]                   rows whose next_date has arrived; --ics: a calendar
   gwt-ledger stats [--by source]
   gwt-ledger sources [--country XX]                          the source registry: ids, aliases, kinds, years
@@ -1421,7 +1423,9 @@ def main(argv=None):
     d.add_argument('--ics', action='store_true', help='print a calendar (.ics) of every pending next_date, ledger rows '
                                                       'and open requests; with --on, only those up to that day')
     l = sub.add_parser('list', help='rows for one person')
+    vs = sub.add_parser('variantes', help='searches and hits per query variant of one name (read-only)')
     l.add_argument('--person', required=True); l.add_argument('--source')
+    vs.add_argument('--name', required=True, help='the name whose rows are grouped by query variant')
     st = sub.add_parser('stats', help='counts by result, source and agent')
     st.add_argument('--by', choices=('source',), help='hit, partial and blocked rates per canonical source')
     so = sub.add_parser('sources', help='the source registry')
@@ -1735,6 +1739,21 @@ def main(argv=None):
         gone = retracted(everything)  # two more cells: the row's id, and `voided` on a row a void names
         for _, r in find(everything, args.person, args.source, registry=reg):
             sys.stdout.write('\t'.join([r[c] for c in COLUMNS] + [r['id'], 'voided' if r['id'] in gone else '']) + '\n')
+        return 0
+    if args.cmd == 'variantes':
+        if not key(args.name):
+            return err('variantes --name: nothing left to match after normalising')
+        wanted = key(args.name)
+        counts = {}
+        for r in rows:  # rows is live(): reading marks and voided rows are already out
+            if key(r['person_key']) != wanted:
+                continue  # only this name's searches count
+            cell = counts.setdefault(r['query'], [0, 0])
+            cell[0] += 1
+            cell[1] += r['result'] == 'hit'
+        print('variant\thits\tsearches')
+        for query, (searches, hits) in sorted(counts.items(), key=lambda kv: (-kv[1][1], -kv[1][0], kv[0])):
+            print('%s\t%d\t%d' % (query, hits, searches))
         return 0
     if args.cmd == 'coverage':
         return coverage(args, reg, rows, err)

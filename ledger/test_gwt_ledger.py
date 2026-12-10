@@ -31,6 +31,32 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(L.normalize('  Peiró, JOSÉ «Pepe»  1890-1900 '), 'peiro jose pepe 1890 1900')
         self.assertEqual(L.key('José Pérez'), L.key('jose-perez'))
 
+    def test_variantes_counts_hits_and_searches_per_query(self):
+        self.assertEqual(self.add(person='Elena Quarvan Delmor', query='quarvan', result='none')[0], 0)
+        self.assertEqual(self.add(person='Elena Quarvan Delmor', query='quarvan', result='hit',
+                                  agent='lane-2')[0], 0)
+        self.assertEqual(self.add(person='Elena Quarvan Delmor', query='quarban', result='none')[0], 0)
+        self.assertEqual(self.add(person='Rosa Zorvel Harlo', query='quarvan', result='hit')[0], 0)
+        code, out = run('--ledger', self.path, 'variantes', '--name', 'elena-quarvan-delmor')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(),
+                         ['variant\thits\tsearches', 'quarvan\t1\t2', 'quarban\t0\t1'])
+
+    def test_variantes_orders_by_hits_then_searches(self):
+        self.assertEqual(self.add(person='Elena Quarvan Delmor', query='quarvan', result='hit')[0], 0)
+        self.assertEqual(self.add(person='Elena Quarvan Delmor', query='quarban', result='none')[0], 0)
+        self.assertEqual(self.add(person='Elena Quarvan Delmor', query='quarbon', result='none',
+                                  agent='lane-2')[0], 0)
+        self.assertEqual(self.add(person='Elena Quarvan Delmor', query='quarbon', result='hit')[0], 0)
+        code, out = run('--ledger', self.path, 'variantes', '--name', 'Elena Quarvan Delmor')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.splitlines(),
+                         ['variant\thits\tsearches', 'quarbon\t1\t2', 'quarvan\t1\t1', 'quarban\t0\t1'])
+
+    def test_variantes_refuses_a_name_that_normalizes_to_nothing(self):
+        code, _ = run('--ledger', self.path, 'variantes', '--name', '...')
+        self.assertEqual(code, 2)
+
     def test_check_on_empty_ledger_says_not_done(self):
         code, out = run('--ledger', self.path, 'check', '--person', 'x', '--query', 'anything')
         self.assertEqual((code, out), (1, ''))

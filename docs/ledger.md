@@ -41,6 +41,10 @@ gwt-ledger add --person "Ana Peiro Toledo" --label "Ana Peiro Toledo" --source f
 gwt-ledger list --person ana-peiro-toledo [--source familysearch]
 gwt-ledger stats [--by source]
 
+# Which spellings of a name ever answered: one line per query variant, hits and total searches
+# (read-only; a variant never searched is absent, a search without a hit counts under searches).
+gwt-ledger variantes --name elena-quarvan-delmor
+
 # Refused with an appeal window: log it with the date to look again, then list what is due.
 gwt-ledger add --person ... --source ... --query ... --result denied --next-date 2026-11-10
 gwt-ledger due            # rows whose next_date is today or earlier; --on YYYY-MM-DD for another day
@@ -196,6 +200,18 @@ Each line goes through the same code as a single `check`, so a batch never answe
 source	rows	hit	partial	none	blocked	hit_rate	partial_rate	blocked_rate
 familysearch	3	1	1	0	1	0.33	0.33	0.33
 boe	1	0	0	1	0	0.00	0.00	0.00
+```
+
+## Variant hits
+
+`variantes --name NAME` groups the name's live rows by exact query and prints, most hits first, each variant with
+its hits and its total searches: the spellings that pay off, and the ones tried again and again with nothing. It
+never writes; the ordering it could one day give to a search plan stays a proposal until real counts justify it.
+
+```text
+variant	hits	searches
+quarvan	1	2
+quarban	0	1
 ```
 
 ## Coverage
