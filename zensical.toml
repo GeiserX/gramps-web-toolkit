@@ -114,6 +114,7 @@ nav = [
       { "Military records" = "military.md" },
       { "Finding church and civil registers" = "finding-registers.md" },
       { "Research method for Spanish registers" = "spain-research-method.md" },
+      { "Working back from the tree tips" = "puntas.md" },
       { "France: indexed registers" = "france-registers-indexed.md" },
       { "FamilySearch viewer notes" = "familysearch-viewer.md" },
       { "Book sheet: Santomera baptisms 1835-1844" = "book-santomera-bautismos-1835-1844.md" },

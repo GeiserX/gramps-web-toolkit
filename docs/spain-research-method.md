@@ -6,7 +6,7 @@ Working rules learned from reading Spanish parish and civil books by image. They
 
 1. **Census first, then the act.** Use the census or household list (the Spanish *padrón* and the ten-year *decennale* lists, where they exist) to learn names, ages and the likely parish. Then open the act. The list does not replace the act: it gives the target, the act gives the proof.
 2. **Try the bride's parish and the groom's parish.** A marriage is usually in the bride's parish. If it is not there, read the groom's before you call it missing.
-3. **Follow the chain to the end before closing a branch.** A prison or pension record gives a place and a date. A marriage gives a birth. A birth gives parents and grandparents. A pension gives children. Keep going until the chain stops on its own.
+3. **Follow the chain to the end before closing a branch.** A prison or pension record gives a place and a date. A marriage gives a birth. A birth gives parents and grandparents. A pension gives children. Keep going until the chain stops on its own. For the tree tips themselves, [working back from the tree tips](puntas.md) turns that chain into a queue per couple.
 4. **Newspapers confirm side facts.** Digitised newspapers record causes, accidents and trials that parish and civil books leave out. Treat them as support for a collateral fact, not as a filiation.
 5. **Unindexed collections are read by section.** Archive series described only in an online catalogue (prisons, courts, welfare) are not indexed by name in the usual search engines. Walk the series section by section and open the images. Record the full shelf mark and the detail-page URL of each file so it can be cited.
 
