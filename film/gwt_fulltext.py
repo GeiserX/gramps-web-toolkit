@@ -55,32 +55,42 @@ def without_accents(text):
 ARTICLES = ('la', 'el')  # the article a clerk fused with the name or wrote apart from it
 
 
+VOWELS = 'aeiou'  # a doubled r only stands between vowels or at the start of a word in Spanish
+
+
 def doubled(base):
-    """The name with each single r doubled and each rr made single: Larosa and Larrosa are one name."""
+    """The name with each rr made single and each single r doubled where Spanish writes it: between vowels
+    or at the start of a word. Larosa and Larrosa are one name; a rr never comes before a consonant or at the end."""
     out = []
     for m in re.finditer('r', base):
         before = base[m.start() - 1:m.start()]
         after = base[m.end():m.end() + 1]
         if before == 'r':
             out.append(base[:m.start()] + base[m.end():])  # an rr is also written r
-        elif after != 'r':
-            out.append(base[:m.start()] + 'rr' + base[m.end():])  # a single r is also written rr
+        elif after and after in VOWELS and (m.start() == 0 or before in VOWELS):
+            out.append(base[:m.start()] + 'rr' + base[m.end():])  # a single r where rr can stand is also written rr
     return out
 
 
 def articles(base):
-    """The name with the article la or el fused or split from it: Rosa, la Rosa and Larosa are one name."""
+    """The name with the article la or el split from it when the rest still has four letters or more (Larosa
+    and Rosa are one name, but Elena is not la plus ena), or, for a name of one word, the article fused with
+    it: fusing la onto 'de la Rosa' only makes noise."""
     for art in ARTICLES:
-        if base.startswith(art) and len(base) > len(art) + 2:
+        if base.startswith(art) and len(base) >= len(art) + 4:
             return [base[len(art):]]
+    if ' ' in base:
+        return []
     return [art + base for art in ARTICLES]
 
 
 def variants(name):
-    """The name as written, then each one-letter change a hurried hand or a machine reading makes: b/v, r/s, z/c,
-    y/i, ll/y, r/l, e/ie, s/z, a/e, a final un/o, and a final s added or dropped. A letter with an accent or a cedilla is also
-    tried without it, and the changes are made on that form (the n with a tilde stays). The name itself is never merged into
-    another spelling."""
+    """The name as written, then the spellings a hurried hand or a machine reading makes, the most plausible
+    first so a list cut short keeps them: the accent dropped, the one-letter changes (b/v, r/s, z/c, y/i, ll/y,
+    r/l, e/ie, s/z, a/e, a final un/o, a final s added or dropped), the r doubled where a rr can stand or made
+    single, and last the article fused or split and its doubled-r forms. A letter with an accent or a cedilla
+    is also tried without it, and the changes are made on that form (the n with a tilde stays). The name itself
+    is never merged into another spelling."""
     written = unicodedata.normalize('NFC', name.strip().lower())
     base = without_accents(written)  # an index often drops the accent, a name with one is still the same name
     out = [written] + ([base] if base != written else [])
@@ -88,9 +98,9 @@ def variants(name):
         for m in re.finditer(a, base):
             out.append(base[:m.start()] + b + base[m.end():])
     out.append(base[:-1] if base.endswith('s') else base + 's')  # a final s a clerk added or dropped
+    out.extend(doubled(base))
     fused = articles(base)
     out.extend(fused)
-    out.extend(doubled(base))
     for f in fused:
         out.extend(doubled(f))
     return out

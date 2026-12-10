@@ -65,8 +65,9 @@ class TableTest(unittest.TestCase):
             self.assertIn(b.lower(), F.variants(a), (a, b))
 
     def test_an_article_fused_or_split_and_a_doubled_r_are_one_name(self):
-        for b in ('larosa', 'elrosa', 'larrosa', 'elrrosa', 'rrosa'):
+        for b in ('larosa', 'elrosa', 'larrosa', 'rrosa'):
             self.assertIn(b, F.variants('Rosa'))
+        self.assertNotIn('elrrosa', F.variants('Rosa'))  # a rr never stands after the l of the article
         self.assertIn('rosa', F.variants('Larosa'))
         self.assertIn('rosa', F.variants('Larrosa'))
         self.assertIn('larosa', F.variants('Larrosa'))
@@ -75,6 +76,28 @@ class TableTest(unittest.TestCase):
     def test_a_short_name_keeps_its_first_letters(self):
         self.assertNotIn('ma', F.variants('Lama'))
         self.assertNotIn('larrrosa', F.variants('Larrosa'))
+
+    def test_a_doubled_r_stands_only_where_spanish_writes_it(self):
+        self.assertIn('marria', F.variants('Maria'))  # between vowels
+        self.assertIn('rrosa', F.variants('Rosa'))  # at the start of the word
+        self.assertNotIn('marrkel', F.variants('Markel'))  # never before a consonant
+        self.assertNotIn('velarr', F.variants('Velar'))  # never at the end
+        self.assertIn('larosa', F.variants('Larrosa'))  # an rr is always undone
+
+    def test_an_article_is_never_fused_onto_a_name_with_a_space(self):
+        self.assertEqual(F.articles('de la rosa'), [])
+        self.assertIn('rosa quarvan', F.variants('Larosa Quarvan'))
+
+    def test_an_article_splits_off_only_before_four_or_more_letters(self):
+        self.assertIn('rosa', F.variants('Larosa'))
+        self.assertNotIn('ena', F.variants('Elena'))
+        self.assertNotIn('ias', F.variants('Elias'))
+
+    def test_the_variants_come_most_plausible_first(self):
+        got = F.variants('Larrosa')
+        self.assertEqual(got[0], 'larrosa')
+        self.assertLess(got.index('larosa'), got.index('rrosa'))  # the doubled r before the article forms
+        self.assertLess(got.index('rrosa'), got.index('rosa'))  # the article split before its doubled form
 
     def test_the_name_stays_first_and_is_never_merged_with_a_variant(self):
         got = F.variants('Siefre')
@@ -1172,11 +1195,11 @@ class UrlTest(unittest.TestCase):
     def test_cli_one_line_per_text_and_variant(self):
         code, out, _ = run('url', '--group', GROUP, '--text', 'hijo de Ana', '--variants', 'Dobar')
         self.assertEqual(code, 0)
-        self.assertEqual(len(out.splitlines()), 12)  # the text, then dobar, dovar, dobas, dobal, dober, dobars, ladobar, eldobar, dobarr, ladobarr, eldobarr
+        self.assertEqual(len(out.splitlines()), 9)  # the text, then dobar, dovar, dobas, dobal, dober, dobars, ladobar, eldobar; a rr never ends a word
 
     def test_cli_repeated_text_listed_once(self):
         _, out, _ = run('url', '--group', GROUP, '--text', 'dobar', '--variants', 'Dobar')
-        self.assertEqual(len(out.splitlines()), 11)
+        self.assertEqual(len(out.splitlines()), 8)
 
     def test_cli_bad_group_exits_2(self):
         code, _, err = run('url', '--group', '7', '--text', 'x')

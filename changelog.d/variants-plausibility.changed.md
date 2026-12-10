@@ -1,0 +1,1 @@
+gwt-fulltext variants: la doble r solo se genera donde el castellano la escribe (entre vocales o al inicio; deshacer rr siempre vale), el articulo se separa solo si quedan 4+ letras (Elena ya no da ena) y nunca se pega a un nombre con espacio (de la Rosa ya no da lade la rosa). La lista sale de mas plausible a menos, para que un corte por limite deje las menos probables.
