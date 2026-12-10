@@ -71,6 +71,8 @@ Limits to keep in mind when reading the list:
 - The window is a hint for where to start, not a bound on the truth: a child born before the wedding (named in the act, or a known earlier birth) puts the marriage outside it.
 - A couple known from one grandchild only gives one end of the window; the other end is the default span, not knowledge.
 
+To locate the separate parish or diocesan file, see [Church marriage files](spain-research-method.md#church-marriage-files-search-for-the-file-as-well-as-the-act).
+
 ## gwt-contradict: where two readings disagree about the same grandparent
 
 Brothers and sisters are baptised in different books, by different priests, read by different people, and each act names the grandparents of the child. When the acts of the same father (or mother) name a grandfather or grandmother with names that differ, one reading is wrong, or there are two people. `gwt-contradict` reads the same TSV as `gwt-grandparents` and, for each parent that appears in more than one act, compares what every act says about each grandparent. A pair of readings that differ in one word is the likely misreading (Zorvalo / Zorbalo, a different second given name); a pair that differs in more words may be another person. For each disagreement it prints the readings, the words that differ and the images to read again, once each.

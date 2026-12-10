@@ -22,6 +22,8 @@ hogar 1
 
 `--json` prints the same report as JSON (windows as `[first, last]` pairs). Exit 0 on success, 2 on input it cannot use (a missing file, a missing column, a header without rows). Offline: it reads the three files and nothing else, and writes nothing.
 
+To locate a Murcia census register before transcribing it, see [the Carmesí catalogue recipe](spain-research-method.md#carmesi-find-a-murcia-household-register). `gwt-padron` reads a local transcription; it does not search the catalogue.
+
 ## The Murcia census layout and `seguir`
 
 A modern census export (the 1901 layout, PH62/PH80) has its own columns: `distrito`, `seccion_pedania`, `paraje`, `num_familia`, `num_almas`, `rol`, `nombre`, `apellido1`, `apellido2`, `fecha_dia`, `fecha_mes`, `fecha_anio`, `edad`, plus origin, civil state and trade. `gwt-padron` reads it directly: the household is `paraje` + `num_familia` (the number restarts per hamlet), the name is `nombre` + both surnames, and the birth year comes from `edad` or, when the age is empty, from `fecha_anio`. Lines starting with `#` are skipped, so an annotated export reads as-is.
