@@ -1327,12 +1327,15 @@ class Applier:
         that ID shows the object is still there. The object with that ID counts only when the add would reuse it:
         once the merge freed the ID, another object can have it, and that one is not the add's. An add that made its
         object (add_person always does) is found by its key when the merge did not run. A merge an earlier --apply of
-        this list logged as done has landed, even when another object has the loser's ID now."""
+        this list logged as done has landed, even when another object has the loser's ID now, and so has one whose
+        note records another loser handle than that object's."""
         if reuses is None or merge["key"] in self.landed:
             return False
         note = self.c.get("Note", stable_handle(merge["key"] + "#merge")) or {}
         m = re.match(rf"Merged {cls} (\S+) ", (note.get("text") or {}).get("string") or "")
         handle = self.c.handle_for_gramps_id(cls, m[1]) if m is not None else None
+        if handle is not None and _recorded_loser(note) not in (None, handle):  # another object, even if alike
+            return False
         return handle is not None and reuses(self.c.get(cls, handle) or {})
 
     def _before_landed_merge(self, index: int, op: dict) -> bool:

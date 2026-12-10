@@ -2091,12 +2091,27 @@ def test_an_object_with_the_freed_loser_id_that_the_full_reuse_rule_rejects_is_n
     assert fake.store[NS_OF[cls]]["unrelated"] == unrelated
 
 
-def test_a_merge_an_earlier_apply_logged_as_done_skips_its_add_when_its_loser_id_names_another_object():
-    """The object that got the freed loser ID has the add's own fields, so only the log tells it from a loser the
-    merge never took: without the log the dry run reuses it and merges it, the limit docs/apply.md names."""
+def test_an_add_whose_loser_id_names_an_object_with_its_own_fields_skips_by_the_recorded_handle():
+    """The object that got the freed loser ID has the add's own fields, but not the handle the merge note records:
+    the rerun neither reuses it nor merges it."""
     fake, ops = _classes_fake(), ADD_THEN_MERGE_ANY["Place"]
     res = run(fake, ops)
     assert [r.status for r in res] == ["done"] * len(ops)
+    made = res[-1].actions[-1].split()[-1]  # "delete Place P0004": the Gramps ID the place got
+    unrelated = fake.add("places", {"handle": "unrelated", "gramps_id": made, "name": {"value": "Shelbyville"},
+                                    "place_type": "Town"})
+    _assert_rerun_writes_nothing(fake, ops, ops[-1]["winner"])
+    assert fake.store["places"]["unrelated"] == unrelated
+
+
+def test_a_merge_an_earlier_apply_logged_as_done_skips_its_add_when_its_loser_id_names_another_object():
+    """With a merge note of an earlier version, which records no loser handle, the object that got the freed loser
+    ID has the add's own fields, so only the log tells it from a loser the merge never took: without the log the
+    dry run reuses it and merges it, the limit docs/apply.md names."""
+    fake, ops = _classes_fake(), ADD_THEN_MERGE_ANY["Place"]
+    res = run(fake, ops)
+    assert [r.status for r in res] == ["done"] * len(ops)
+    _old_merge_notes(fake)
     made = res[-1].actions[-1].split()[-1]  # "delete Place P0004": the Gramps ID the place got
     unrelated = fake.add("places", {"handle": "unrelated", "gramps_id": made, "name": {"value": "Shelbyville"},
                                     "place_type": "Town"})
