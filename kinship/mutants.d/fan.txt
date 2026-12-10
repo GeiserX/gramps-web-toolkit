@@ -36,7 +36,7 @@ gwt_fan.py | if found[n] == pid: | if False: | the loop check sees the person at
 gwt_fan.py | if found[n] == pid: | if found[n] != pid: | the loop check compares the same person
 gwt_fan.py | n >>= 1 | n >>= 2 | the loop check looks at every place above
 gwt_fan.py | if sosa[n] in first: | if False: | a person met again is a repeat
-gwt_fan.py | if n in again else f'stroke="{pal["line"]}" | if False else f'stroke="{pal["line"]}" | a repeat has a dashed border
+gwt_fan.py | if n in again else 'stroke="none"' if narrow else | if False else 'stroke="none"' if narrow else | a repeat has a dashed border
 gwt_fan.py | if again: | if False: | the legend names the repeats
 gwt_fan.py | if again else '' | if True else '' | the summary counts repeats only when there are some
 gwt_fan.py | if cut: | if True: | a whole chart has no cut notice

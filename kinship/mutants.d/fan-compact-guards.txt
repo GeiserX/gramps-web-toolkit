@@ -1,0 +1,9 @@
+gwt_fan.py | if not args.compact or not args.root_label or len(args.root_label) > 60: | if not args.root_label or len(args.root_label) > 60: | the explicit root label must be compact-only
+gwt_fan.py | if not args.compact or not args.root_label or len(args.root_label) > 60: | if not args.compact or len(args.root_label) > 60: | a whitespace-only explicit label is not allowed
+gwt_fan.py | if not args.compact or not args.root_label or len(args.root_label) > 60: | if not args.compact or not args.root_label or len(args.root_label) > 61: | a 61-character explicit label is rejected
+gwt_fan.py | if not args.compact or not args.root_label or len(args.root_label) > 60: | if not args.compact or not args.root_label or len(args.root_label) >= 60: | a 60-character explicit label is allowed
+gwt_fan.py | narrow = compact and r1 * math.radians(a1 - a0) < 2.5 | narrow = compact and False | narrow compact cells need the thinner border behavior
+gwt_fan.py | narrow = compact and r1 * math.radians(a1 - a0) < 2.5 | narrow = r1 * math.radians(a1 - a0) < 2.5 | legacy layouts retain borders even in deep narrow cells
+gwt_fan.py | narrow = compact and r1 * math.radians(a1 - a0) < 2.5 | narrow = compact | compact wide cells retain standard borders
+gwt_fan.py | if args.compact and not args.auto: | if False: | compact without auto draws the requested depth even with empty outer rings
+gwt_fan.py | if args.compact and not args.auto: | if args.compact: | compact auto must retain computed depth and one extra ring

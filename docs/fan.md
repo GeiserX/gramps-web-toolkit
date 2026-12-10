@@ -48,3 +48,9 @@ With `--mobile` and up to 6 rings the chart is one image 1080 px wide. With more
 An SVG opens in any browser. To send a PNG, convert it with any SVG tool (for example `magick -density 100 fan.svg fan.png`).
 
 Exit code 0 when the image is written, 2 for a bad dump, an unknown root, a bad number of rings or an unreadable `--new` file.
+
+### Full fan for a phone
+
+`--compact` keeps every selected generation in one 1080 px wide image. It reduces the margin and replaces the long header with a short caption above the circle. If `--new` marks positions in one ring, the caption gives their count and generation, with the root counted as generation 1. When the selected depth exceeds the known ancestry, slim circles outline the empty outer rings without adding people. `--auto` still picks the depth from the tree. The branch colours and amber highlights stay the same. For a small batch (up to 12 new positions), amber dots keep narrow highlighted cells visible at phone size. Nearby positions share one numbered callout with a short line to the group; every selected cell remains amber. The long legend is still available in the default layout. For readable detail on deep lines, use `--mobile` instead or zoom into the SVG; `--table` still works with either layout.
+
+Use `--root-label LABEL` with `--compact` only for a private export whose owner approved that label. It replaces the centre text and does not change or expose the root record. Without it, the normal rules about displaying the root apply.

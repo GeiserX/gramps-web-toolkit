@@ -1,0 +1,1 @@
+Add an opt-in compact single-image ancestor fan with an optional explicit center label, narrow-cell markers and empty outer rings up to the requested depth. Existing layouts and defaults are unchanged.
