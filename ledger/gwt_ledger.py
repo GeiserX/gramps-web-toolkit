@@ -1222,7 +1222,7 @@ def sweep_ranges(events):
             append_range(double, lo, hi)
     return covered, unread, double
 
-def reading_coverage(rows, ark, total=None):
+def reading_coverage(rows, ark, total=None, name=''):
     """Sweep interval endpoints, retaining independent readers without expanding images."""
     marks, events = reading_events(rows, ark)
     upper = max((r['image_to'] for r in marks), default=0)
@@ -1233,7 +1233,7 @@ def reading_coverage(rows, ark, total=None):
     events.setdefault(1, collections.Counter())
     events.setdefault(bound + 1, collections.Counter())
     covered, unread, double = sweep_ranges(events)
-    targeted = [m for m in marks if m['scope'] != 'full']
+    targeted = [m for m in marks if m['scope'] != 'full' and (not name or m['scope'] == 'targeted:' + name)]
     return dict(ark=ark, rows=marks, targeted=targeted, covered=covered, unread=unread, double_read=double,
                 total=total, unknown_tail=total is None)
 
@@ -1263,6 +1263,8 @@ def run_reading(p, args):
             p.error(f'--{name} must be non-empty with no tabs, newlines or edge spaces')
     if args.cmd == 'mark' and args.image_from > args.image_to:
         p.error('--image-from must not exceed --image-to')
+    if args.cmd == 'query' and args.name and not key(args.name):
+        p.error('--name %r: nothing left to match after folding' % args.name)
     try:
         if args.cmd == 'mark':
             path = lane_path(p, args, args.reader, '--reader needs a lane name after normalising')
@@ -1271,7 +1273,7 @@ def run_reading(p, args):
             add_row(path, row)
         else:
             rows = [r for path in ledger_paths(args.ledger, args.ledger_dir) for r in read_rows(path)]
-            print(json.dumps(reading_coverage(rows, args.ark, args.total), ensure_ascii=False))
+            print(json.dumps(reading_coverage(rows, args.ark, args.total, key(args.name)), ensure_ascii=False))
     except (OSError, UnicodeDecodeError) as exc:  # before ValueError: UnicodeDecodeError is a ValueError
         sys.stderr.write(f'gwt-ledger: cannot read/write the ledger: {exc}\n')
         return 2
@@ -1483,6 +1485,8 @@ def main(argv=None):
     m.add_argument('--scope', default='full', help='full (default) or targeted:NAME, a reading made to find one name')
     q = sub.add_parser('query', help='offline JSON: covered, unread, distinct-reader double_read ranges and rows')
     q.add_argument('--ark', required=True, help='exact source identifier')
+    q.add_argument('--name', default='',
+                   help='list only the targeted readings of this name; the rows and the coverage are not touched')
     q.add_argument('--total', type=positive_image,
                    help='known final image; without it the tail after known coverage stays unknown')
     args = p.parse_args(argv)

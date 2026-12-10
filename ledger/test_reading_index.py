@@ -76,6 +76,33 @@ class ReadingScopeTest(unittest.TestCase):
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.query()
 
+    def query_name(self, name):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            L.main(['--ledger', str(self.path), 'query', '--ark', 'ark:/fake/register-A', '--total', '30',
+                    '--name', name])
+        return json.loads(out.getvalue())
+
+    def test_query_name_lists_only_the_targeted_of_that_name(self):
+        self.mark(1, 10)
+        self.mark(11, 20, '--scope', 'targeted:Quarvan Delmor')
+        self.mark(21, 25, '--scope', 'targeted:Harlo')
+        q = self.query_name('quarvan-delmor')
+        self.assertEqual([(m['image_from'], m['scope']) for m in q['targeted']], [(11, 'targeted:quarvan-delmor')])
+        self.assertEqual(len(q['rows']), 3)  # the rows and the coverage are not touched
+        self.assertEqual(q['covered'], [[1, 10]])
+        self.assertEqual(self.query_name('zorvel')['targeted'], [])  # a name nobody read is an empty answer
+
+    def test_query_name_folds_like_a_scope(self):
+        self.mark(11, 20, '--scope', 'targeted:Quarvan Delmor')
+        self.assertEqual([m['scope'] for m in self.query_name('Quarvan Delmor')['targeted']],
+                         ['targeted:quarvan-delmor'])
+
+    def test_query_name_without_a_slug_is_refused(self):
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
+            self.query_name('...')
+        self.assertEqual(cm.exception.code, 2)
+
 
 class ReadingIndexTest(unittest.TestCase):
     def setUp(self):

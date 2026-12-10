@@ -1,0 +1,1 @@
+gwt-ledger query --name NOMBRE: la lista targeted del JSON muestra solo las lecturas dirigidas de ese nombre (plegado igual que en targeted:NOMBRE). rows, covered, unread y double_read no cambian; un nombre que se pliega a nada sale con codigo 2.

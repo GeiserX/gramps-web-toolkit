@@ -130,7 +130,9 @@ gwt_ledger.py | if text == 'full': | if False: | scope full is stored as an empt
 gwt_ledger.py |     if not name: |     if False: | a scope with no name is refused
 gwt_ledger.py | if mark['scope'] != 'full': | if False: | a targeted reading closes no page for other names
 gwt_ledger.py | scope=row.get('scope') or 'full' | scope=row.get('scope') | an old row with no scope is a full reading
-gwt_ledger.py | if m['scope'] != 'full'] | if m['scope'] == 'full'] | targeted lists the targeted readings only
+gwt_ledger.py | if m['scope'] != 'full' and (not name or m['scope'] == 'targeted:' + name)] | if m['scope'] == 'full' and (not name or m['scope'] == 'targeted:' + name)] | targeted lists the targeted readings only
+gwt_ledger.py | if m['scope'] != 'full' and (not name or m['scope'] == 'targeted:' + name)] | if m['scope'] != 'full'] | query --name keeps only the targeted readings of that name
+gwt_ledger.py |     if args.cmd == 'query' and args.name and not key(args.name): |     if False: | a query --name that folds to nothing is refused
 gwt_ledger.py | any(r.get('scope') for r in rows): | any(True for r in rows): | the scope column is added only when a row carries a scope
 gwt_ledger.py | COLUMNS + READING_COLUMNS, COLUMNS + READING_COLUMNS + SCOPE_COLUMNS) if columns == COLUMNS else (columns,) | COLUMNS + READING_COLUMNS) if columns == COLUMNS else (columns,) | a ledger with the scope column is a supported header
 gwt_ledger.py |     if not found: |     if False: | an unknown finding id is refused
