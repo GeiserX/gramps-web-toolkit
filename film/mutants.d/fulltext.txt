@@ -31,3 +31,4 @@ gwt_fulltext.py |     return [art + base for art in ARTICLES if not base.startsw
 gwt_fulltext.py | (head and m.start() == 0) | m.start() == 0 | a word split off an article never doubles its first r (Larosa reaches rosa, never rrosa)
 gwt_fulltext.py | (before and before in VOWELS) | before in VOWELS | the empty text before a first letter is no vowel: a split word start stays single with head=False
 gwt_fulltext.py |         out.extend(doubled(f, head=False)) |         out.extend(doubled(f)) | the doubled forms of the article spellings never double a word-start r
+gwt_fulltext.py | ('un$', 'o') | ('un', 'o') | the un/o swap keeps its end-of-name anchor: an un inside a name is left alone

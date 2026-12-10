@@ -163,7 +163,7 @@ class TableTest(unittest.TestCase):
         self.assertNotIn('siefriie', F.variants('Siefre'))
 
     def test_final_un_and_o_swap_only_at_the_end_of_the_name(self):
-        self.assertNotIn('mooz', F.variants('Munoz'))  # un inside a name is left alone
+        self.assertNotIn('zopel', F.variants('Zunpel'))  # un inside a name is left alone
         self.assertNotIn('unyarzo', F.variants('Edarzo'))  # o at the start is left alone
         self.assertNotIn('edarzoun', F.variants('Edarzo'))
         self.assertIn('edarzun', F.variants('Edarzo'))
@@ -181,8 +181,8 @@ class TableTest(unittest.TestCase):
         self.assertEqual(got[0], 'edarzun')
 
     def test_the_n_with_a_tilde_is_never_dropped(self):
-        self.assertNotIn('munoz', F.variants('Mu\u00f1oz'))
-        self.assertEqual(F.variants('Mu\u00f1oz')[0], 'mu\u00f1oz')
+        self.assertNotIn('zunar', F.variants('Zu\u00f1ar'))
+        self.assertEqual(F.variants('Zu\u00f1ar')[0], 'zu\u00f1ar')
 
     def test_each_accent_on_each_vowel_is_dropped(self):
         got = F.variants('\u00e1\u00e0\u00e9\u00e8\u00ed\u00ec\u00f3\u00f2\u00fa\u00f9\u00fc')
@@ -198,8 +198,8 @@ class TableTest(unittest.TestCase):
     def test_a_name_with_a_combining_accent_is_the_same_as_the_composed_one(self):
         decomposed = 'Edarzu' + '\u0301' + 'n'
         self.assertEqual(F.variants(decomposed), F.variants('Edarz\u00fan'))
-        self.assertEqual(F.variants('Mun\u0303oz'), F.variants('Mu\u00f1oz'))  # the n with a tilde, taken apart
-        self.assertIn('mu\u00f1oz', F.variants('Mun\u0303oz'))
+        self.assertEqual(F.variants('Zun\u0303ar'), F.variants('Zu\u00f1ar'))  # the n with a tilde, taken apart
+        self.assertIn('zu\u00f1ar', F.variants('Zun\u0303ar'))
 
     def test_a_tilde_on_a_letter_other_than_n_is_dropped(self):
         self.assertEqual(F.variants('A' + '\u0303' + 'bc')[1], 'abc')
