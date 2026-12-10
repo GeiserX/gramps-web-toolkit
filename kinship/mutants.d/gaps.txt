@@ -1,0 +1,11 @@
+gwt_gaps.py | if not 0 <= args.max_gen <= 16: | if not 1 <= args.max_gen <= 16: | zero is a valid generation limit
+gwt_gaps.py | if not 0 <= args.max_gen <= 16: | if not 0 <= args.max_gen < 16: | sixteen is a valid generation limit
+gwt_gaps.py | if not 0 <= args.max_gen <= 16: | if not -1 <= args.max_gen <= 16: | negative limits are refused
+gwt_gaps.py | if not 0 <= args.max_gen <= 16: | if not 0 <= args.max_gen <= 17: | limits above sixteen are refused
+gwt_gaps.py | generation > max_gen | generation >= max_gen | the requested depth is inclusive
+gwt_gaps.py | if len(roots) != 1: | if not roots: | ambiguous roots are refused
+gwt_gaps.py | or handle in path: | or False: | a cycle does not add another pedigree position
+gwt_gaps.py | row[1] += not parents | row[1] += bool(parents) | endpoints have no loaded parent
+gwt_gaps.py | row[1] += not parents | row[1] += False | terminal positions contribute to the count
+gwt_gaps.py | if raw.startswith(b'\x1f\x8b'): | if False: | gzip is detected by format, not filename
+gwt_gaps.py | raw = gzip.decompress(raw) | raw = raw | gzip bytes are decompressed before parsing

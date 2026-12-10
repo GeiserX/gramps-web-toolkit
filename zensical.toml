@@ -122,6 +122,7 @@ nav = [
       { "gwt-warn" = "warn.md" },
       { "gwt-couple" = "couple.md" },
       { "gwt-collapse" = "collapse.md" },
+      { "gwt-gaps" = "gaps.md" },
       { "gwt-siblings" = "siblings.md" },
       { "gwt-lugar" = "lugar.md" },
       { "gwt-lugar-fuentes" = "lugar-fuentes.md" },

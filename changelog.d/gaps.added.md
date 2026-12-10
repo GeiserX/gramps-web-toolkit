@@ -1,0 +1,1 @@
+Add `gwt-gaps`, an offline ancestry map with counts for each generation: possible and present pedigree positions, percentage present, and positions with no parent loaded. The output contains no person identifiers, names, or citation counts.
