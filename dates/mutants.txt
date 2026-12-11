@@ -25,3 +25,7 @@ gwt_calendario.py | out = [(base + datetime.timedelta(days=off), key) for off, k
 gwt_calendario.py | if julian is False: | if julian is True: | Advent is dropped from the Gregorian year and appears in the Julian one
 gwt_calendario.py | return year if 1 <= year <= 9999 else None | return year if 1 <= year <= 9998 else None | the year 9999 is refused
 gwt_calendario.py | if year is None or (year < 1583 and not args.juliana): | if year is None or (year < 1584 and not args.juliana): | the first Gregorian Easter, 1583, is refused
+gwt_calendario.py | if year < 1583 and not args.juliana and hit[1] in MOVABLE_KEYS: | if False: | a movable feast before 1583 without --juliana is refused in movil
+gwt_calendario.py | if day.year >= 1583 or args.juliana: | if True: | dia does not answer a movable feast before 1583 without --juliana
+gwt_dates.py | day = re.fullmatch(r'(\d{1,2})(?:er|e)?', words[0]) if words else None | day = None | the first of the month written 1er or 1e still reads
+gwt_dates.py | datetime.date.fromisoformat(first_child.strip()) | True | a malformed full date is refused

@@ -280,3 +280,18 @@ def test_marriage_command(capsys):
     assert gd.main(['marriage', '--first-child', '1881']) == 0
     assert capsys.readouterr().out.strip() == 'between 1878 and 1881'
     assert gd.main(['marriage', '--first-child', '1881', '--lag', '9-1']) == 2
+
+
+def test_first_of_month_written_1er_or_1e():
+    import datetime
+    assert gd.parse_gregorian_text('1er mars 1805') == datetime.date(1805, 3, 1)
+    assert gd.parse_gregorian_text('1e mai 1700') == datetime.date(1700, 5, 1)
+
+
+def test_marriage_window_refuses_a_malformed_full_date():
+    import pytest
+    with pytest.raises(ValueError):
+        gd.marriage_window('1812-13-01')
+    with pytest.raises(ValueError):
+        gd.marriage_window('1812x05')
+    assert gd.marriage_window('1812-05-06') == gd.marriage_window('1812')

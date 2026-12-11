@@ -98,3 +98,19 @@ class Cli(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class AntesDe1583(unittest.TestCase):
+    def test_movil_movable_feast_before_1583_needs_juliana(self):
+        code, _ = run(['movil', 'domingo de ramos', '1500'])
+        self.assertEqual(code, 2)
+        code, out = run(['movil', 'domingo de ramos', '1500', '--juliana'])
+        self.assertEqual(code, 0)
+        self.assertEqual(out, '1500-04-12')  # one week before julian Easter 1500-04-19
+    def test_movil_fixed_feast_before_1583_is_answered(self):
+        code, out = run(['movil', 'navidad', '1500'])
+        self.assertEqual((code, out), (0, '1500-12-25'))
+    def test_dia_before_1583_skips_movable_but_keeps_fixed(self):
+        code, _ = run(['dia', '1500-04-01'])  # gregorian Easter 1500: no movable answer without --juliana
+        self.assertEqual(code, 1)
+        code, out = run(['dia', '1500-12-25'])
+        self.assertEqual((code, out), (0, 'navidad'))

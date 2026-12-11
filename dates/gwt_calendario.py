@@ -79,6 +79,10 @@ FIXED = (
     ((12, 25), 'navidad', ('navidad', 'noel', 'natividad')),
 )
 
+MOVABLE_KEYS = {key for _, key, _ in MOVABLE}
+BEFORE_1583 = 'las fiestas movibles antes de 1583 necesitan --juliana para el cómputo juliano'
+
+
 def movable_feasts(year, julian):
     base = (easter_julian if julian else easter_gregorian)(year)
     out = [(base + datetime.timedelta(days=off), key) for off, key, _ in MOVABLE]
@@ -130,6 +134,12 @@ def cmd_movil(args):
     if hit is None:
         print('fiesta o año que no sé leer', file=sys.stderr)
         return 2
+    if year < 1583 and not args.juliana and hit[1] in MOVABLE_KEYS:
+        # A movable feast needs Easter, and the Gregorian computus starts in 1583: `pascua` already
+        # refuses such a year. A fixed feast needs no Easter, so it is still answered, and Advent
+        # is computed from the weekday alone.
+        print(BEFORE_1583, file=sys.stderr)
+        return 2
     print(hit[0].isoformat())
     return 0
 
@@ -139,9 +149,10 @@ def cmd_dia(args):
         print('fecha AAAA-MM-DD', file=sys.stderr)
         return 2
     found = []
-    for date, key in movable_feasts(day.year, args.juliana):
-        if date == day:
-            found.append(key)
+    if day.year >= 1583 or args.juliana:
+        for date, key in movable_feasts(day.year, args.juliana):
+            if date == day:
+                found.append(key)
     for (month, dom), key, _ in FIXED:
         if (day.month, day.day) == (month, dom):
             found.append(key)

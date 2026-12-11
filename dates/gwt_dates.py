@@ -107,10 +107,12 @@ def parse_republican(text):
 
 
 def parse_gregorian_text(text):
-    """'30 7bre 1812', '3 mars 1805', '3 de marzo de 1805' as a date."""
+    """'30 7bre 1812', '3 mars 1805', '3 de marzo de 1805' as a date. The first day of the month
+    is written '1er' (or '1e') in French acts, as in the Republican parser."""
     words = fold(text).replace(',', ' ').replace('.', ' ').split()
     words = [w for w in words if w not in ('de', 'du', 'd')]
-    if len(words) != 3 or not words[0].isdigit() or not words[2].isdigit():
+    day = re.fullmatch(r'(\d{1,2})(?:er|e)?', words[0]) if words else None
+    if len(words) != 3 or not day or not words[2].isdigit():
         raise ValueError(f'cannot read {text!r} as "<day> <month> <year>"')
     names = {n: i + 1 for i, n in enumerate(GREGORIAN)}
     names.update({'enero': 1, 'febrero': 2, 'marzo': 3, 'abril': 4, 'mayo': 5, 'junio': 6, 'julio': 7,
@@ -119,7 +121,7 @@ def parse_gregorian_text(text):
     month = names.get(words[1])
     if not month:
         raise ValueError(f'unknown month {words[1]!r}')
-    return datetime.date(int(words[2]), month, int(words[0]))
+    return datetime.date(int(words[2]), month, int(day[1]))
 
 
 HEADER_SPELLINGS = {'auril': 4, 'may': 5}  # spellings seen in page headers of the 1600s; not in the general table
@@ -154,8 +156,16 @@ def marriage_window(first_child, lag='0-3'):
     baptised: that year minus the lag. A range to search, never a date: a first child may be a second
     marriage's, a stillbirth may be missing, and a couple may have married elsewhere."""
     year = first_child.strip()[:4]
-    if not year.isdigit() or len(year) != 4 or int(year) < 1000 or (len(first_child.strip()) > 4 and first_child.strip()[4] != '-'):
+    if not year.isdigit() or len(year) != 4 or int(year) < 1000:
         raise ValueError(f'cannot read {first_child!r} as a year or YYYY-MM-DD')
+    rest = first_child.strip()[4:]
+    if rest:
+        if not rest.startswith('-'):
+            raise ValueError(f'cannot read {first_child!r} as a year or YYYY-MM-DD')
+        try:
+            datetime.date.fromisoformat(first_child.strip())
+        except ValueError:
+            raise ValueError(f'cannot read {first_child!r} as a year or YYYY-MM-DD') from None
     lo, hi = parse_lag(lag)
     return f'between {int(year) - hi} and {int(year) - lo}'
 
