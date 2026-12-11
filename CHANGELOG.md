@@ -6,6 +6,8 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-11
+
 ### Change lists
 
 - A rerun of a merge whose loser's Gramps ID now names another object skips. For example, a list merges I0005 into I0004, and a new, unrelated person got I0005 after the run. Before, the rerun merged that person into I0004. Now the merge note records the loser's handle on its last line, so the rerun sees that the new I0005 is not the loser and skips the merge. A line a person adds to the note after that one, or blank lines at its end, do not hide the handle. It holds for every merge op, with no other op before the merge, and also when the loser is the `key:` of an add in the list: an object that got the freed Gramps ID and has the add's fields is no longer reused by the add and merged. An op before the merge that names I0005 now stops instead of changing the new I0005, and `--verify` reads it on I0004. A merge note that an earlier version wrote records no handle: there the rerun skips only when the log of an earlier `--apply` of the list shows the merge as done, and otherwise merges as before (#277).
