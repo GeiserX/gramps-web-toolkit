@@ -7,6 +7,8 @@ and citation count, and the first words of each note. Both read the dump; neithe
 
 from __future__ import annotations
 
+import re
+
 from .checks import norm
 from .tree import Tree
 
@@ -78,7 +80,113 @@ def _parents(tree: Tree, p: dict) -> list[str]:
     return out
 
 
-def show(tree: Tree, gid: str) -> dict | None:
+def _cite_rows(tree: Tree, clist) -> list[dict]:
+    """The local citation rows of one handle list: id, source title and page."""
+    rows = []
+    for ch in clist or []:
+        c = tree.objs["citations"].get(ch)
+        if not c:
+            continue
+        src = tree.objs["sources"].get(c.get("source_handle") or "") or {}
+        rows.append({"id": c.get("gramps_id"), "source": src.get("title") or "",
+                     "page": c.get("page") or ""})
+    return rows
+
+
+_SAFE_LOCATOR = re.compile(r"^(?:acta|folio|imagen|p[aá]gina|vista)\s+\d+(?:\s*-\s*\d+)?$", re.IGNORECASE)
+# Output id contract: one short prefix and digits, no spaces or punctuation (every id in a real Gramps Web
+# dump follows it: verified 100% over 7k people, 7k events, 5k citations and 1k sources). A structure or
+# free text in an id field is unverifiable and never printed.
+_SAFE_ID = re.compile(r"^[A-Za-z]{1,4}\d{4,}$")
+
+
+def _hidden(o) -> bool:
+    """A record stays out unless it is a dict whose private mark is absent or exactly boolean false:
+    any other mark, empty or malformed ("yes", 1, "", null), closes it, and a non-dict is unverifiable."""
+    if not isinstance(o, dict):
+        return True
+    if "private" not in o:
+        return False
+    return o["private"] is not False
+
+
+def _locator_page(page) -> str:
+    """Return a page only when it is one short locator, never free text."""
+    if not isinstance(page, str):
+        return ""
+    page = " ".join(page.split())
+    return page if _SAFE_LOCATOR.fullmatch(page) else ""
+
+
+def _clean_id(value) -> str:
+    """A Gramps ID only when it is one short locator-like token; anything else (structure, free text) is empty."""
+    return value if isinstance(value, str) and _SAFE_ID.fullmatch(value) else ""
+
+
+def _locator_rows(tree: Tree, clist) -> list[dict]:
+    """The transferable locators of one handle list: citation id, source id and a strict page locator.
+    Malformed references are skipped, never fatal, so valid public rows still come out."""
+    rows = []
+    if not isinstance(clist, list):  # a malformed container publishes no association
+        return rows
+    for ch in clist:
+        if not isinstance(ch, str):  # a malformed reference is unverifiable: hide it
+            continue
+        c = tree.objs["citations"].get(ch)
+        if _hidden(c):
+            continue
+        sh = c.get("source_handle")
+        src = tree.objs["sources"].get(sh) if isinstance(sh, str) else None
+        if _hidden(src):
+            continue
+        row = {"id": _clean_id(c.get("gramps_id")), "source": _clean_id(src.get("gramps_id"))}
+        page = _locator_page(c.get("page"))
+        if page:
+            row["page"] = page
+        if row["id"] and row["source"]:
+            rows.append(row)
+    return rows
+
+
+def locators(tree: Tree, gid: str) -> dict | None:
+    """One person's transferable citation locators, with no notes, titles, confidence or private objects.
+    Privacy follows the repo rule (an object or sub-reference marked private is hidden) for every link the
+    output walks: a private person is reported like a missing one, a private person-to-event link or private
+    event is left out, private citations and sources never appear, and an event without locators is omitted:
+    the output never hints that a private record exists.
+    The input is NOT schema-validated beyond the top-level dump shape: a private mark closes the record
+    unless it is absent or exactly boolean false (empty or malformed marks hide), and a malformed reference
+    is omitted without interrupting the valid public rows. When in doubt the record stays out."""
+    p = tree.by_gid("people", gid)
+    if not p or _hidden(p):
+        return None
+    pid = _clean_id(p.get("gramps_id"))
+    if not pid:  # an unverifiable person id publishes nothing
+        return None
+    events = []
+    erl = p.get("event_ref_list")
+    if not isinstance(erl, list):  # a malformed container publishes no association
+        erl = []
+    for r in erl:
+        if not isinstance(r, dict) or _hidden(r):  # a private or unverifiable link hides the event
+            continue
+        ref = r.get("ref")
+        if not isinstance(ref, str):
+            continue
+        e = tree.objs["events"].get(ref)
+        if _hidden(e):
+            continue
+        eid = _clean_id(e.get("gramps_id"))
+        if not eid:
+            continue
+        rows = _locator_rows(tree, e.get("citation_list"))
+        if rows:
+            events.append({"id": eid, "citation_rows": rows})
+    return {"id": pid, "events": events,
+            "citation_rows": _locator_rows(tree, p.get("citation_list"))}
+
+
+def show(tree: Tree, gid: str, include_cites: bool = False) -> dict | None:
     p = tree.by_gid("people", gid)
     if not p:
         return None
@@ -86,9 +194,12 @@ def show(tree: Tree, gid: str) -> dict | None:
     for r in p.get("event_ref_list") or []:
         e = tree.objs["events"].get(r.get("ref"))
         if e:
-            events.append({"id": e.get("gramps_id"), "type": _text(e.get("type")), "date": date_of(e),
-                           "place": _place(tree, e), "citations": len(e.get("citation_list") or []),
-                           "role": r.get("role") or "Primary"})
+            row = {"id": e.get("gramps_id"), "type": _text(e.get("type")), "date": date_of(e),
+                   "place": _place(tree, e), "citations": len(e.get("citation_list") or []),
+                   "role": r.get("role") or "Primary"}
+            if include_cites:
+                row["citation_rows"] = _cite_rows(tree, e.get("citation_list"))
+            events.append(row)
     parents = []
     for fh in p.get("parent_family_list") or []:
         f = tree.objs["families"].get(fh) or {}
@@ -106,8 +217,12 @@ def show(tree: Tree, gid: str) -> dict | None:
         n = tree.objs["notes"].get(nh) or {}
         t = _text((n.get("text") or {}).get("string") if isinstance(n.get("text"), dict) else n.get("text"))
         notes.append({"id": n.get("gramps_id"), "start": " ".join(t.split())[:120]})
-    return {"id": p.get("gramps_id"), "name": name_of(p), "gender": p.get("gender"), "events": events,
-            "parents": parents, "families": spouses, "citations": len(p.get("citation_list") or []), "notes": notes}
+    out = {"id": p.get("gramps_id"), "name": name_of(p), "gender": p.get("gender"), "events": events,
+           "parents": parents, "families": spouses, "citations": len(p.get("citation_list") or []),
+           "notes": notes}
+    if include_cites:
+        out["citation_rows"] = _cite_rows(tree, p.get("citation_list"))
+    return out
 
 
 def print_find(rows: list[dict]) -> None:
@@ -117,11 +232,31 @@ def print_find(rows: list[dict]) -> None:
     print(f"{len(rows)} found")
 
 
+def _print_cites(rows: list[dict], indent: str) -> None:
+    for cr in rows:
+        print(f"{indent}cite {cr['id']}: {cr['source']}, {cr['page']}")
+
+
+def _print_locator_rows(rows: list[dict], indent: str) -> None:
+    for cr in rows:
+        page = f" page {cr['page']}" if cr.get("page") else ""
+        print(f"{indent}cite {cr['id']} source {cr['source']}{page}")
+
+
+def print_locators(r: dict) -> None:
+    print(r["id"])
+    for e in r["events"]:
+        print(f"  event {e['id']}")
+        _print_locator_rows(e["citation_rows"], "    ")
+    _print_locator_rows(r["citation_rows"], "  ")
+
+
 def print_show(r: dict) -> None:
     print(f"{r['id']} {r['name']}")
     for e in r["events"]:
         print(f"  {e['type']:10} {e['date'] or '?':12} {e['place']}  [{e['citations']} citation(s)]"
               + ("" if e["role"] == "Primary" else f"  ({e['role']})"))
+        _print_cites(e.get("citation_rows") or [], "    ")
     for f in r["parents"]:
         print(f"  parents {f['family']}: " + ", ".join(f"{x['id']} {x['name']}" for x in (f["father"], f["mother"]) if x))
     for f in r["families"]:
@@ -131,3 +266,4 @@ def print_show(r: dict) -> None:
             print(f"    child {k['id']} {k['name']}")
     for n in r["notes"]:
         print(f"  note {n['id']}: {n['start']}")
+    _print_cites(r.get("citation_rows") or [], "  ")

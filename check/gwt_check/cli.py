@@ -505,17 +505,22 @@ def _command_find(args):
 
 
 def _command_show(args):
-    from .person import print_show, show
+    from .person import locators, print_locators, print_show, show
     tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
     if tree.partial:
         raise BadInput(f"{tree.source}: a .gramps backup has no event details; use a dump")
-    rec = show(tree, args.gramps_id)
+    if args.locators:
+        rec = locators(tree, args.gramps_id)
+    else:
+        rec = show(tree, args.gramps_id, include_cites=args.cites)
     if rec is None:
         print(f"no person {args.gramps_id}", file=sys.stderr)
         return 1
     if args.json:
         json.dump(rec, sys.stdout, ensure_ascii=False, indent=1)
         print()
+    elif args.locators:
+        print_locators(rec)
     else:
         print_show(rec)
     return 0
@@ -661,6 +666,12 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("show", help="one person with parents, spouses, children, events, citations and notes; reads a dump, changes nothing")
     p.add_argument("gramps_id", help="the person's Gramps ID")
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
+    cites_mode = p.add_mutually_exclusive_group()
+    cites_mode.add_argument("--cites", action="store_true", help="also print each citation: id, source title and page")
+    cites_mode.add_argument("--locators", action="store_true",
+                            help="print only citation locators: public citation and source ids are kept even "
+                                 "without a valid page; the page appears only when it is one strict locator. "
+                                 "Private records and links never appear. The output alone is not cleared for sharing")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
     live_opts(p)
 
