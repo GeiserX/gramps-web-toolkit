@@ -1,0 +1,1 @@
+- `gwt-sheet` ahora compara cada pareja de filas del mismo asiento para `parents-sides` y no declara un lado cuando las lecturas marcadas como originales discrepan.

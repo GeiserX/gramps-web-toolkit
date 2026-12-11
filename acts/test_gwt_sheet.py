@@ -73,3 +73,93 @@ class SheetTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+HEAD2 = 'imagen\tacta\tfecha\tnovio\tpadres_novio\tnovia\tpadres_novia\ttipo\torigen\tconfianza\n'
+
+
+class VelacionTests(unittest.TestCase):
+    def test_velacion_keeps_both_citations(self):
+        _, out, _ = run(HEAD2 +
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\t\tRosa Quirell\t\tboda\toriginal\talta\n'
+                        '40\t25\t26/07/1699\tAlonso Zorvalo\t\tRosa Quirell\t\tvelacion\toriginal\talta\n')
+        self.assertIn('velacion', out)
+        self.assertIn('act 12, image 31', out)
+        self.assertIn('act 25, image 40', out)
+        self.assertIn('possible link', out)
+        self.assertIn('names and year alone do not prove identity or link', out)
+        self.assertIn('keep both citations', out)
+        self.assertNotIn('not a second marriage', out)
+        self.assertNotIn('repeat-pair', out)
+
+    def test_no_type_no_velacion_assumed(self):
+        _, out, _ = run(HEAD + '5\t1\t1790\tAna X\tLuis Y\t\n6\t2\t1790\tana x\tLUIS Y\t\n')
+        self.assertIn('repeat-pair', out)
+        self.assertNotIn('velacion', out)
+
+    def test_velacion_other_year_is_not_repeat(self):
+        _, out, _ = run(HEAD2 +
+                        '5\t1\t3 mayo 1790\tAna X\t\tLuis Y\t\tboda\t\talta\n'
+                        '9\t4\t1795\tAna X\t\tLuis Y\t\tvelacion\t\talta\n')
+        self.assertNotIn('velacion', out)
+        self.assertNotIn('repeat-pair', out)
+
+
+class ParentsSidesTests(unittest.TestCase):
+    def test_swap_without_original_not_declared(self):
+        _, out, _ = run(HEAD2 +
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\t\tRosa Quirell\tJuan Quirell y Rafaela Brineda\tboda\t\talta\n'
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\tJuan Quirell y Rafaela Brineda\tRosa Quirell\t\t\t\tbaja\n')
+        self.assertIn('parents-sides', out)
+        self.assertIn('gives to the groom the parents row 2 gives to the bride', out)
+        self.assertIn('no row is marked as read from the original: the side is not declared', out)
+
+    def test_original_marks_the_side(self):
+        _, out, _ = run(HEAD2 +
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\t\tRosa Quirell\tJuan Quirell y Rafaela Brineda\tboda\toriginal\talta\n'
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\tJuan Quirell y Rafaela Brineda\tRosa Quirell\t\t\tindice\tbaja\n')
+        self.assertIn('parents-sides', out)
+        self.assertIn('row 2 is marked as read from the original', out)
+        self.assertNotIn('not declared', out)
+
+    def test_same_side_no_finding(self):
+        code, out, _ = run(HEAD2 +
+                           '31\t12\t20/04/1699\tAlonso Zorvalo\t\tRosa Quirell\tJuan Quirell\tboda\t\talta\n'
+                           '31\t13\t21/04/1699\tOtro Z\t\tOtra Q\t\tboda\t\talta\n')
+        self.assertNotIn('parents-sides', out)
+
+    def test_new_columns_optional(self):
+        code, out, _ = run(HEAD2 + '5\t1\t3 mayo 1790\tAna X\t\tLuis Y\t\tboda\t\talta\n')
+        self.assertEqual((code, out), (0, ''))
+
+
+class ParentsSidesSeatTests(unittest.TestCase):
+    def test_swap_between_later_rows_found(self):
+        # La primera fila del asiento no tiene padres; la contradicción está
+        # entre la fila 3 (original: padres de la novia) y la 4 (índice: los
+        # mismos padres al novio).
+        _, out, _ = run(HEAD2 +
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\t\tRosa Quirell\t\tboda\t\talta\n'
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\t\tRosa Quirell\tJuan Quirell y Rafaela Brineda\tboda\toriginal\talta\n'
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\tJuan Quirell y Rafaela Brineda\tRosa Quirell\t\t\tindice\tbaja\n')
+        self.assertIn('parents-sides', out)
+        self.assertIn('gives to the groom the parents row 3 gives to the bride', out)
+        self.assertIn('row 3 is marked as read from the original', out)
+
+    def test_disagreeing_originals_no_side_declared(self):
+        # Dos filas marcadas como lectura del original se contradicen:
+        # ningún lado se declara correcto.
+        _, out, _ = run(HEAD2 +
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\t\tRosa Quirell\tJuan Quirell y Rafaela Brineda\tboda\toriginal\talta\n'
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\tJuan Quirell y Rafaela Brineda\tRosa Quirell\t\tboda\toriginal\talta\n')
+        self.assertIn('parents-sides', out)
+        self.assertIn('the side is not declared', out)
+
+    def test_three_rows_one_contradiction_reported_once_per_pair(self):
+        # Tres filas con padres: la 2 y la 3 coinciden (novia), la 4 discrepa.
+        # Solo los pares con cruce real disparan el hallazgo.
+        _, out, _ = run(HEAD2 +
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\t\tRosa Quirell\tJuan Quirell\tboda\toriginal\talta\n'
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\t\tRosa Quirell\tJuan Quirell\tboda\t\tmedia\n'
+                        '31\t12\t20/04/1699\tAlonso Zorvalo\tJuan Quirell\tRosa Quirell\t\t\tindice\tbaja\n')
+        self.assertEqual(out.count('parents-sides'), 2)
+        self.assertIn('row 2 is marked as read from the original', out)

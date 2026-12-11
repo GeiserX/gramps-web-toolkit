@@ -67,3 +67,5 @@ gwt_sheet.py | if last and year == last[2] and img > last[0] and act < last[1]: 
 gwt_sheet.py | if last and year == last[2] and img > last[0] and act < last[1]: | if last and img > last[0] and act < last[1]: | the numbering restarts each year
 gwt_sheet.py | if not row.get(col): | if False: | an empty required cell is accepted
 gwt_sheet.py | delim = max('\t;,', key=head.count) | delim = max('\t,', key=head.count) | a semicolon file is read as one column
+gwt_sheet.py | if fold(row.get('tipo')) == 'velacion' or fold(first.get('tipo')) == 'velacion': | if False: | a velacion with a marked type is reported as velacion, not assumed a repeated couple
+gwt_sheet.py | if not later or later != first: | if True: | parents given to different sides of the same seat are reported

@@ -7,15 +7,23 @@ CSV, TSV or semicolon-separated file; it never writes a tree and never fetches a
   gwt-sheet check SHEET [--json]
 
 Columns (matched without case or accents): imagen, acta, fecha, novio, padres_novio, novia, padres_novia,
-difunto, dispensa, notas, confianza. Required in every row: imagen, novio, novia, fecha. `confianza` is
-alta, media or baja when filled. `fecha` needs a year from 1500 to 2099.
+difunto, dispensa, notas, confianza, and the optional tipo and origen. Required in every row: imagen, novio,
+novia, fecha. `confianza` is alta, media or baja when filled. `fecha` needs a year from 1500 to 2099. `tipo`
+names the kind of act; only `velacion` is read, anything else is ignored. `origen` names where the row comes
+from; only `original` (a reading of the original act) is read.
 
 Findings, one line each, by row number (the header is row 1):
   missing      a required cell is empty
   year         the date has no plausible year
   confianza    the value is not alta, media or baja
   repeat-act   two rows with the same image and act number
-  repeat-pair  two rows with the same groom, bride and year (a repeat of the same act, or a homonym couple)
+  repeat-pair  two rows with the same groom, bride and year (a repeat of the same act, a homonym couple or a
+               velacion with no type marked; without a `tipo` the kind of act is not assumed)
+  velacion     a row whose tipo is velacion with the same groom, bride and year as another row: the match
+               is only a lead, and both act/image references are kept in the detail for checking
+  parents-sides two rows of the same seat (image and act) that give the same parents to different sides;
+               every pair of rows of the seat is checked, rows marked origen=original are named only when
+               they agree, and when they disagree or none is marked the side is not declared
   act-order    an act number is lower than the one before it on a later image, in the same year
                (numbering restarts each year, so a row with another or no year is not compared)
 
@@ -25,7 +33,8 @@ none of the required columns.
 import argparse, csv, json, re, sys, unicodedata
 
 REQUIRED = ('imagen', 'novio', 'novia', 'fecha')
-KNOWN = REQUIRED + ('acta', 'padres_novio', 'padres_novia', 'difunto', 'dispensa', 'notas', 'confianza')
+KNOWN = REQUIRED + ('acta', 'padres_novio', 'padres_novia', 'difunto', 'dispensa', 'notas', 'confianza',
+                    'tipo', 'origen')
 LEVELS = ('alta', 'media', 'baja')
 YEAR = re.compile(r'(?<!\d)(1[5-9]\d\d|20\d\d)(?!\d)')
 
@@ -71,6 +80,10 @@ def row_findings(n, row):
     return out
 
 
+def cite_of(row):
+    return f"act {row.get('acta') or '?'}, image {row.get('imagen') or '?'}"
+
+
 def repeats(rows):
     out, acts, pairs = [], {}, {}
     for n, row in rows:
@@ -84,9 +97,60 @@ def repeats(rows):
         if row.get('novio') and row.get('novia') and year:
             key = (fold(row['novio']), fold(row['novia']), year)
             if key in pairs:
-                out.append((n, 'repeat-pair', f'same as row {pairs[key]}'))
+                first_n, first = pairs[key]
+                if fold(row.get('tipo')) == 'velacion' or fold(first.get('tipo')) == 'velacion':
+                    out.append((n, 'velacion',
+                                f'possible link to row {first_n} ({cite_of(first)}); own {cite_of(row)}: '
+                                'names and year alone do not prove identity or link; keep both citations'))
+                else:
+                    out.append((n, 'repeat-pair', f'same as row {first_n}'))
             else:
-                pairs[key] = n
+                pairs[key] = (n, row)
+    return out
+
+
+def parents_sides(rows):
+    """Rows of one seat (image and act) that give the same parents to different sides. Every pair of
+    rows of the seat is checked. Rows marked origen=original are named only while they agree; when they
+    disagree, or no row is marked, the side is not declared."""
+    out, seats = [], {}
+    for n, row in rows:
+        if not (row.get('acta') and row.get('imagen')):
+            continue
+        key = (fold(row['imagen']), fold(row['acta']))
+        seats.setdefault(key, []).append((n, row))
+    for items in seats.values():
+        originals = {}
+        for n, row in items:
+            if fold(row.get('origen')) != 'original':
+                continue
+            for side, field in (('groom', 'padres_novio'), ('bride', 'padres_novia')):
+                value = fold(row.get(field))
+                if value:
+                    originals.setdefault(value, {}).setdefault(side, []).append(n)
+        for pos, (first_n, first_row) in enumerate(items):
+            for n, row in items[pos + 1:]:
+                for later_field, first_field, later_side, first_side in (
+                        ('padres_novio', 'padres_novia', 'groom', 'bride'),
+                        ('padres_novia', 'padres_novio', 'bride', 'groom')):
+                    later = fold(row.get(later_field))
+                    first = fold(first_row.get(first_field))
+                    if not later or later != first:
+                        continue
+                    sides = originals.get(later) or {}
+                    if len(sides) > 1:
+                        tail = '; rows marked as read from the original disagree: the side is not declared'
+                    elif sides:
+                        marked = sorted({mark for marks in sides.values() for mark in marks})
+                        label = 'row' if len(marked) == 1 else 'rows'
+                        tail = f'; {label} {", ".join(str(mark) for mark in marked)} '
+                        tail += 'is marked as read from the original' if len(marked) == 1 else \
+                                'are marked as read from the original'
+                    else:
+                        tail = '; no row is marked as read from the original: the side is not declared'
+                    out.append((n, 'parents-sides',
+                                f'gives to the {later_side} the parents row {first_n} gives to the '
+                                f'{first_side} ({cite_of(row)})' + tail))
     return out
 
 
@@ -108,7 +172,7 @@ def check(rows):
     found = []
     for n, row in numbered:
         found += row_findings(n, row)
-    found += repeats(numbered) + order_findings(numbered)
+    found += repeats(numbered) + parents_sides(numbered) + order_findings(numbered)
     return sorted(found, key=lambda f: (f[0], f[1]))
 
 
