@@ -39,6 +39,10 @@ COLUMNS = {
     'pgm': ('paternal_grandmother', 'abuela paterna', 'abuela_paterna'),
     'mgf': ('maternal_grandfather', 'abuelo materno', 'abuelo_materno'),
     'mgm': ('maternal_grandmother', 'abuela materna', 'abuela_materna'),
+    'pgf_origin': ('paternal_grandfather_origin', 'origen abuelo paterno', 'origen_abuelo_paterno'),
+    'pgm_origin': ('paternal_grandmother_origin', 'origen abuela paterna', 'origen_abuela_paterna'),
+    'mgf_origin': ('maternal_grandfather_origin', 'origen abuelo materno', 'origen_abuelo_materno'),
+    'mgm_origin': ('maternal_grandmother_origin', 'origen abuela materna', 'origen_abuela_materna'),
     'groom': ('groom', 'novio'),
     'bride': ('bride', 'novia'),
     'groom_father': ('groom_father', 'padre del novio', 'padre_novio'),
@@ -98,8 +102,9 @@ def read_rows(path):
         for raw in rd:
             row = {canon: '' for canon in COLUMNS}
             for col, canon in mapping.items():
-                if raw.get(col):
-                    row[canon] = raw[col].strip()
+                value = raw.get(col)
+                if value:
+                    row[canon] = (value if value.strip() else '') if canon.endswith('_origin') else value.strip()
             rows.append(row)
     if not rows:
         raise ValueError(f'{path}: a header but no rows')

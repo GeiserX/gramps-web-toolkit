@@ -47,13 +47,15 @@ The groups are reading aids, not proof: two couples can share a pair of names, a
 
 ## gwt-grandparents: marriages to look for, from the grandchildren
 
-Many baptism acts name the grandparents: the father's parents and the mother's parents. Each grandparent couple married before their child was born, so the earliest grandchild baptism gives the latest year to look for that marriage. `gwt-grandparents` reads the same TSV, with up to four more columns (`paternal_grandfather`, `paternal_grandmother`, `maternal_grandfather`, `maternal_grandmother`, or `abuelo paterno`, `abuela paterna`, `abuelo materno`, `abuela materna`), and lists each couple once, ranked: couples with both names first, then the one named by the most grandchildren. For each it gives the grandchildren that name it (and through which parent) and a window of years to search: from `--span` years (default 45) before, up to the earliest grandchild year minus `--min-parent-age` (default 15).
+Many baptism acts name the grandparents: the father's parents and the mother's parents. `gwt-grandparents` reads the same TSV, with up to four more columns (`paternal_grandfather`, `paternal_grandmother`, `maternal_grandfather`, `maternal_grandmother`, or `abuelo paterno`, `abuela paterna`, `abuelo materno`, `abuela materna`), and groups appearances by the names as a reading aid, ranked: couples with both names first, then the one named by the most grandchildren. For each it gives the grandchildren that name it (and through which parent) and a window of years to search: from `--span` years (default 45) before, up to the earliest grandchild year minus `--min-parent-age` (default 15).
 
 ```
-gwt-grandparents --rows acts.tsv [--span 45] [--min-parent-age 15] [--json]
+gwt-grandparents --rows acts.tsv [--span 45] [--min-parent-age 15] [--json | --with-origins]
 ```
 
-A name with a trailing `?` or `(note)` is read as doubtful and grouped under its clean name. A couple with one name only is marked "one name only". It never touches the tree: to see whether a couple is already known, cross the list with `gwt-novelty`. The window is a rule of thumb, not a date.
+A name with a trailing `?` or `(note)` is read as doubtful and grouped under its clean name. A couple with one name only is marked "one name only". It never touches the tree: to see whether a couple is already known, cross the list with `gwt-novelty`. The window is a rule of thumb, not a date. Optional origin columns such as `maternal_grandmother_origin` keep the origin as given in each appearance. An omitted origin stays unknown even if another act names one. Different declared origins are flagged for comparison. A group is based only on the names, never a claim that those people are the same. Empty, missing and whitespace-only cells mean unknown (`""` per appearance). Nonempty origin text keeps its spacing and punctuation, even in quoted TSV cells.
+
+The default five-column text output is unchanged. `--json` includes literal origins and a `window_heuristic` flag. `--with-origins` marks the window `heuristic` and adds a sixth column containing JSON for the group and its appearances. The first five fields in that mode escape backslash, tab, carriage return and newline; the JSON column escapes its own control characters. This keeps one physical line per group.
 
 ## gwt-dispensas: find dispensations and kinship impediments
 
@@ -67,7 +69,7 @@ Any column can hold the text. The columns `groom`/`novio`, `bride`/`novia`, `chi
 
 Limits to keep in mind when reading the list:
 
-- It groups by the two names, so two different couples with the same names (homonyms) merge into one entry. A window much wider than the spread of the grandchildren, or grandchildren from places far apart, is a sign of that.
+- It groups by the two names, so two different couples with the same names (homonyms) appear in one reading group, with their separate appearances retained. A window much wider than the spread of the grandchildren, or grandchildren from places far apart, is a sign of that.
 - The window is a hint for where to start, not a bound on the truth: a child born before the wedding (named in the act, or a known earlier birth) puts the marriage outside it.
 - A couple known from one grandchild only gives one end of the window; the other end is the default span, not knowledge.
 

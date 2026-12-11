@@ -1,4 +1,4 @@
-import io, os, tempfile, unittest
+import csv, io, json, os, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 import gwt_grandparents as g
 
@@ -15,8 +15,9 @@ ROWS = [
 def write(rows, header=HEADER):
     d = tempfile.mkdtemp()
     p = os.path.join(d, 'rows.tsv')
-    with open(p, 'w', encoding='utf-8') as f:
-        f.write(header + ''.join('\t'.join(r) + '\n' for r in rows))
+    with open(p, 'w', encoding='utf-8', newline='') as f:
+        f.write(header)
+        csv.writer(f, delimiter='\t', lineterminator='\r\n').writerows(rows)
     return p
 
 
@@ -77,8 +78,53 @@ class Grandparents(unittest.TestCase):
     def test_exit_codes_and_output(self):
         code, out, _ = run('--rows', write(ROWS))
         self.assertEqual(code, 1)
-        self.assertIn('Juan Roda x Maria Soler\t1735-1780', out.splitlines()[0])
+        self.assertEqual(out.encode('utf-8'), (
+            b'3\tJuan Roda x Maria Soler\t1735-1780\t\tAna (paternal, via Luis Roda, 1800); '
+            b'Beto (paternal, via Luis Roda, 1803); Cleo (paternal, via Hugo Roda, 1795)\n'
+            b'2\tPedro Gil x Rosa Cano\t1740-1785\t\tAna (maternal, via Eva Gil, 1800); '
+            b'Beto (maternal, via Eva Gil, 1803)\n'
+            b'1\tTomas Mir\t1750-1795\tone name only\tDani (maternal, via Lola Mir, 1810)\n'))
         self.assertEqual(run('--rows', '/nonexistent/x.tsv')[0], 2)
+
+    def test_distinct_declared_origins_are_kept_per_appearance_and_flagged(self):
+        header = HEADER.rstrip('\n') + '\tmaternal_grandmother_origin\n'
+        rows = [('Ana', 'Luis Roda', 'Eva Gil', '1800-03-04', 'B1', '10', 'Juan Roda', 'Maria Soler', 'Pedro Gil', 'Rosa Cano', 'Villa Cobre'),
+                ('Beto', 'Luis Roda', 'Eva Gil', '1803-05-01', 'B1', '33', 'Juan Roda', 'Maria Soler', 'Pedro Gil', 'Rosa Cano', 'Puerto Tinta')]
+        gil = by_names(write(rows, header))[('Pedro Gil', 'Rosa Cano')]
+        self.assertEqual(gil['group_basis'], 'names-only')
+        self.assertEqual([c['child'] for c in gil['grandchildren']], ['Ana', 'Beto'])
+        self.assertTrue(gil['origins_differ'])
+        self.assertEqual(gil['origins']['grandmother'], ['Villa Cobre', 'Puerto Tinta'])
+        self.assertEqual(gil['origins']['grandfather'], [])
+        self.assertEqual([c['grandmother_origin'] for c in gil['grandchildren']], ['Villa Cobre', 'Puerto Tinta'])
+
+    def test_a_missing_origin_stays_unknown_and_is_never_filled(self):
+        header = HEADER.rstrip('\n') + '\tmaternal_grandmother_origin\n'
+        rows = [('Ana', 'Luis Roda', 'Eva Gil', '1800-03-04', 'B1', '10', 'Juan Roda', 'Maria Soler', 'Pedro Gil', 'Rosa Cano', ''),
+                ('Beto', 'Luis Roda', 'Eva Gil', '1803-05-01', 'B1', '33', 'Juan Roda', 'Maria Soler', 'Pedro Gil', 'Rosa Cano', 'Villa Cobre')]
+        gil = by_names(write(rows, header))[('Pedro Gil', 'Rosa Cano')]
+        self.assertFalse(gil['origins_differ'])
+        self.assertEqual([c['grandmother_origin'] for c in gil['grandchildren']], ['', 'Villa Cobre'])   # the empty act stays empty
+
+    def test_quoted_origin_keeps_literal_content_in_json_and_cannot_break_extended_tsv(self):
+        header = HEADER.rstrip('\n') + '\tmaternal_grandmother_origin\n'
+        literal = '  Puerto\tTinta\r\n \"zona\"  '
+        path = write([ROWS[0] + (literal,), ROWS[1] + ('Villa Cobre',),
+                      ROWS[1] + (' \t\n ',)], header)
+        code, text, _ = run('--rows', path, '--json')
+        self.assertEqual(code, 1)
+        maternal = next(i for i in json.loads(text) if i['grandmother'] == 'Rosa Cano')
+        self.assertEqual(maternal['origins']['grandmother'], [literal, 'Villa Cobre'])
+        self.assertEqual(maternal['grandchildren'][-1]['grandmother_origin'], '')
+        code, text, _ = run('--rows', path, '--with-origins')
+        self.assertEqual(code, 1)
+        groups = [line.split('\t') for line in text.splitlines()]
+        self.assertEqual([len(group) for group in groups], [6, 6])
+        maternal = next(group for group in groups if group[1] == 'Pedro Gil x Rosa Cano')
+        self.assertTrue(maternal[2].startswith('heuristic '))
+        self.assertEqual(json.loads(maternal[5])['origins']['grandmother'], [literal, 'Villa Cobre'])
+        self.assertTrue(json.loads(maternal[5])['origins_differ'])
+        self.assertNotIn(literal, run('--rows', path)[1])
 
     def test_json_output(self):
         code, out, _ = run('--rows', write(ROWS), '--json')

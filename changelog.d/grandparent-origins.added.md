@@ -1,0 +1,1 @@
+`gwt-grandparents` preserves origins as stated in each act and flags differences without identifying people. The default five-column output stays unchanged; `--with-origins` adds a research-only evidence column, and JSON retains the literal origins.
