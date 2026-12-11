@@ -22,7 +22,7 @@ gwt_dna.py | if os.path.exists(n) and not a.force: | if False: | --out and --rep
 gwt_dna.py | raise BadInput(f"--tested {tested}: not in the snapshot") | pass | a tested person who is not in the snapshot stops the run
 gwt_dna.py | SEGMENT_HEADER = "Chromosome,Start Location,End Location,Centimorgans,Matching SNPs" | SEGMENT_HEADER = "Chr,Start,End,cM,SNPs" | the segment note is the string Gramps Web was seen to accept
 gwt_dna.py | rows = sorted(segs, key=lambda s: (CHROM_ORDER.get(s["chromosome"], 99), s["chromosome"], s["start"])) | rows = segs | segments are written in chromosome order, X after 22
-gwt_dna.py | if _hfold(overrides.get(field, "")) in folded: | if field in overrides: | --column names its column in the file that has it, so a match list and its segment file import together
+gwt_dna.py | if override is not None and _hfold(override) in folded: | if field in overrides: | --column names its column in the file that has it, so a match list and its segment file import together
 gwt_dna.py | for field in sorted(set(overrides) - used): | for field in []: | a --column header no file has stops the run
 gwt_dna.py | for n in set(older) - set(names): | for n in []: | a run with fewer batch files than the last one leaves none of the old ones to be applied
 gwt_dna.py | if (gone := sorted(set(id_map.values()) - set(tree["ids"]))): | if False: | an --id-map target not in the snapshot stops the run before gwt-apply
@@ -41,3 +41,9 @@ gwt_dna.py | if len(rows) < 2: | if False: | an empty file is exit 2 and one lin
 gwt_dna.py | if need or not ({"id", "name"} & set(found)): | if False: | a segment file missing a column it needs is exit 2 and one line
 gwt_dna.py | if not isinstance(people, list) or not people: | if False: | a snapshot with no people is exit 2 and one line
 gwt_dna.py | if a.batch < 4: | if False: | a --batch smaller than one match's ops is exit 2
+gwt_dna.py | if not math.isfinite(value): | if False: | digits that overflow to infinity read as no amount
+gwt_dna.py | if "\x00" in text: | if False: | a CSV with NUL bytes is refused
+gwt_dna.py | elif not 0 <= cm <= MAX_CM: | elif False: | a segment with an impossible shared cM is skipped and listed
+gwt_dna.py | elif chrom not in CHROMOSOMES: | elif False: | a segment on a chromosome outside 1-22, X, Y or MT is skipped
+gwt_dna.py | if cm is not None and not 0 <= cm <= MAX_CM: | if False: | a match with an impossible shared cM is skipped and listed
+gwt_dna.py | raise BadInput(f"{path}: not UTF-8 text ({exc}); save the id map as UTF-8") | pass | an id map that is not UTF-8 is refused with its reason
