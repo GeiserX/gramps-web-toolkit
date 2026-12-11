@@ -1,0 +1,28 @@
+{
+  "candidates": [
+    {
+      "source": "genae",
+      "id": "B-9000123",
+      "role": "B",
+      "principal": true,
+      "phonetic": false,
+      "url": "https://genae.org/buscar/resultados?d=1850&h=1852",
+      "date": "",
+      "note": "",
+      "locality": "Villazul",
+      "name": "Ana Perez",
+      "given": "Ana",
+      "surnames": [
+        "Perez"
+      ],
+      "events": {
+        "birth": {
+          "year": 1851,
+          "year_to": 1851,
+          "place": "Villazul"
+        }
+      },
+      "relatives": []
+    }
+  ]
+}

@@ -13,6 +13,12 @@ Rows the site adds as phonetic suggestions (class `fila-fonetica`) are kept but 
 a spelling variant for an exact hit. Only the first page of each block is read (PAGE_SIZE rows): a block that fills
 it is flagged as cut, and the lane narrows the search instead of paging. A block the site answers with "no indexed
 records for these years in this place" is a real answer with no rows. Standard library only.
+
+A baptism row's date is the baptism date: the event is `baptism`, never relabeled as a birth the index does not
+declare. Grouped grandparents (`paternal_grandparents`, `maternal_grandparents`) stay as written, with the index as
+provenance. A position is populated only by its own explicitly named column, never by splitting a pair.
+No grandparent entry is promoted to a relative. When a filtered search omits the Localidad column the place stays empty; the search command
+marks it as `place_filter` instead of filling it in.
 """
 import html, re, unicodedata, urllib.parse
 
@@ -164,6 +170,12 @@ def _rel(role, value):
     return [{'role': role, 'name': v} for v in re.split(r'\s*/\s*', value or '') if v.strip()]
 
 
+# Grandparent columns of a baptism or burial row, kept as literal pairs exactly as the index types them.
+GRANDPARENT_GROUPS = (('paternal_grandparents', 'Abuelos paternos'), ('maternal_grandparents', 'Abuelos maternos'))
+GRANDPARENT_POSITIONS = (('paternal_grandfather', 'Abuelo paterno'), ('paternal_grandmother', 'Abuela paterna'),
+                         ('maternal_grandfather', 'Abuelo materno'), ('maternal_grandmother', 'Abuela materna'))
+
+
 def candidates(page, block, url=HOST + '/buscar'):
     """Each row as a gwt-rank candidate. A baptism or a burial is about one person, who is the principal; a
     marriage names two, so both are principals of their own candidate, with the other as spouse."""
@@ -176,15 +188,18 @@ def candidates(page, block, url=HOST + '/buscar'):
                 'locality': place}
         if block in ('bautismos', 'defunciones'):
             sur = [s for s in (c.get('1º Apellido'), c.get('2º Apellido')) if s]
-            ev = 'birth' if block == 'bautismos' else 'death'
+            ev = 'baptism' if block == 'bautismos' else 'death'
             rel = []
             if c.get('Padre'):
                 rel.append({'role': 'father', 'name': c['Padre']})
             if c.get('Madre'):
                 rel.append({'role': 'mother', 'name': c['Madre']})
-            out.append(dict(base, name=_name(c.get('Nombre'), *sur), given=c.get('Nombre') or None,
-                            surnames=sur or None, events={ev: {'year': y, 'year_to': y, 'place': place}},
-                            relatives=rel))
+            cand = dict(base, name=_name(c.get('Nombre'), *sur), given=c.get('Nombre') or None,
+                        surnames=sur or None, events={ev: {'year': y, 'year_to': y, 'place': place}},
+                        relatives=rel)
+            for key, column in GRANDPARENT_GROUPS + GRANDPARENT_POSITIONS:
+                cand[key] = c.get(column) or None
+            out.append(cand)
         else:
             for who, other, parents in (('Esposo', 'Esposa', 'Padres esposo'), ('Esposa', 'Esposo', 'Padres esposa')):
                 full = c.get(who, '')

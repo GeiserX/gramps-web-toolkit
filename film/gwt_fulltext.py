@@ -32,6 +32,12 @@ import sys
 import unicodedata
 import urllib.parse
 
+try:
+    from gwt_rank import normalized_event_kind
+except ModuleNotFoundError:  # run from a repository clone
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'rank'))
+    from gwt_rank import normalized_event_kind
+
 BASE = 'https://www.familysearch.org/en/search/full-text/results'
 SWAPS = (('b', 'v'), ('v', 'b'), ('r', 's'), ('s', 'r'), ('z', 'c'), ('c', 'z'), ('y', 'i'), ('i', 'y'), ('ll', 'y'),
          ('r', 'l'), ('l', 'r'), ('(?<!i)e', 'ie'), ('ie', 'e'),
@@ -801,6 +807,8 @@ def nuevo_state(cand, known):
     year = (cand['anio'] or '').strip()
     if not re.fullmatch(r'\d{4}', year):
         raise ValueError('the year must be four digits: ' + year + ' (' + cand['persona'].strip() + ')')
+    if kind == 'unclassified':
+        return 'revisar', 'tipo de acto sin clasificar; revisar el indice', None
     review = None
     for row in known:
         rkind = plain(row.get('evento')).strip()
@@ -867,6 +875,7 @@ def normalized_rows(data):
                 skipped += 1
                 continue
             date = iso_date(cand.get('date'), int(year)) if len(events) == 1 else ''
+            kind = normalized_event_kind(cand, kind)
             rows.append({'persona': name, 'evento': str(kind).capitalize(), 'anio': year, 'fecha': date,
                          'lugar': str(ev.get('place') or '').strip(), 'evento_id': ''})
     return rows, skipped
@@ -987,7 +996,7 @@ def cmd_nuevo(args):
     print('gwt-fulltext: ' + str(len(cands)) + ' candidates: ' + str(tally['ya consta']) + ' ya consta, '
           + str(tally['revisar']) + ' revisar, ' + str(tally['nuevo']) + ' nuevo', file=sys.stderr)
     if from_json and tally['ya consta']:
-        print('gwt-fulltext: note: a Genae baptism is crossed as Birth, so a ya consta may be against the Birth of the tree and not against the baptism', file=sys.stderr)
+        print('gwt-fulltext: note: a candidate match is a reading lead; verify the original before treating it as the same act', file=sys.stderr)
     if skipped:
         print('gwt-fulltext: ' + str(skipped) + ' events skipped: no name, no events or no four-digit year', file=sys.stderr)
     return 0

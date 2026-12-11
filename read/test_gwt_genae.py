@@ -96,9 +96,44 @@ class Parse(unittest.TestCase):
         c = gwt_genae.candidates(PAGE['bautismos'].decode(), 'bautismos')
         self.assertEqual(c[0]['id'], 'bautismos-9000101')
         self.assertEqual((c[0]['given'], c[0]['surnames']), ('Ana', ['Zorvalo', 'Quirell']))
-        self.assertEqual(c[0]['events'], {'birth': {'year': 1851, 'year_to': 1851, 'place': 'Villazul'}})
+        self.assertEqual(c[0]['events'], {'baptism': {'year': 1851, 'year_to': 1851, 'place': 'Villazul'}})
         self.assertEqual(c[0]['relatives'], [{'role': 'father', 'name': 'Luis'}, {'role': 'mother', 'name': 'Rosa'}])
         self.assertTrue(c[0]['principal'])
+
+    def test_a_baptism_row_keeps_its_date_as_a_baptism_and_its_grandparents_as_literal_pairs(self):
+        page = ('<section id="bloque-bautismos"><table><tbody>'
+                '<tr class="" data-registro-tipo="B" data-registro-id="900099" data-registro-ano="1753">'
+                '<td data-col="Nombre">Zqnario</td><td data-col="1º Apellido">Bxztler</td>'
+                '<td data-col="Fecha">3 de marzo de 1753</td><td data-col="Padre">Bqnardo</td>'
+                '<td data-col="Madre">Jxviera</td><td data-col="Abuelo paterno">Toribio</td>'
+                '<td data-col="Abuela paterna">Rosa</td><td data-col="Abuelo materno">Miguel</td>'
+                '<td data-col="Abuela materna">Ynes</td></tr></tbody></table></section>')
+        c = gwt_genae.candidates(page, 'bautismos')
+        self.assertEqual(c[0]['events'], {'baptism': {'year': 1753, 'year_to': 1753, 'place': ''}})   # never relabeled birth
+        self.assertEqual(c[0]['locality'], '')
+        self.assertEqual([c[0][key] for key, _ in gwt_genae.GRANDPARENT_POSITIONS], ['Toribio', 'Rosa', 'Miguel', 'Ynes'])
+        self.assertIsNone(c[0]['paternal_grandparents'])
+        self.assertIsNone(c[0]['maternal_grandparents'])
+        self.assertEqual([r['role'] for r in c[0]['relatives']], ['father', 'mother'])   # never promoted to relatives
+
+    def test_grouped_source_columns_stay_literal_and_do_not_fill_positions(self):
+        cells = '<td data-col="Abuelos paternos">Talo / Mir [duda]</td><td data-col="Abuelos maternos">Cira y Teso</td>'
+        c = self.grandparent_cells(cells)
+        self.assertEqual((c['paternal_grandparents'], c['maternal_grandparents']), ('Talo / Mir [duda]', 'Cira y Teso'))
+        self.assertEqual([c[key] for key, _ in gwt_genae.GRANDPARENT_POSITIONS], [None] * 4)
+
+    def grandparent_cells(self, cells):
+        page = ('<section id="bloque-bautismos" data-categoria="bautismos"><table><tbody>'
+                '<tr class="" data-registro-tipo="bautismos" data-registro-id="9000123" data-registro-ano="1753">'
+                '<td data-col="Nombre">Zim Boral</td>' + cells + '</tr></tbody></table></section>')
+        return gwt_genae.candidates(page, 'bautismos')[0]
+
+    def test_a_single_named_position_is_never_confused_with_another(self):
+        for i, column in enumerate(('Abuelo paterno', 'Abuela paterna', 'Abuelo materno', 'Abuela materna')):
+            c = self.grandparent_cells(f'<td data-col="{column}">Ari</td>')
+            self.assertEqual([c[key] for key in ('paternal_grandfather', 'paternal_grandmother',
+                                                'maternal_grandfather', 'maternal_grandmother')],
+                             [None] * i + ['Ari'] + [None] * (3 - i))
 
     def test_phonetic_suggestion_is_kept_and_marked(self):
         c = gwt_genae.candidates(PAGE['bautismos'].decode(), 'bautismos')
@@ -149,6 +184,23 @@ class Search(Genae):
         self.assertEqual(len(net.requests), 5)   # the form, then the four blocks
         for req in net.requests[1:]:
             self.assertIn('l=701', req.full_url)
+
+    def test_a_filtered_search_marks_the_filter_locality_when_the_table_omits_the_column(self):
+        page = (b'<section id="bloque-bautismos"><table><tbody>'
+                b'<tr class="" data-registro-tipo="B" data-registro-id="9000101" data-registro-ano="1851">'
+                b'<td data-col="Nombre">Ana</td><td data-col="1\xc2\xba Apellido">Zorvalo</td>'
+                b'<td data-col="Fecha">3 de mayo de 1851</td><td data-col="Padre">Luis</td></tr>'
+                b'</tbody></table></section>')
+        gate = FakeGate()
+        net = FakeNet(gate, (200, LOCALITIES), (200, page), (200, PAGE['casados']), (200, PAGE['casadas']),
+                      (200, PAGE['defunciones']))
+        code, lines, text = self.search(net, gate, ('--locality', 'Villazul'))
+        self.assertEqual(code, 0, text)
+        cands = json.load(open(lines['candidates']))['candidates']
+        no_column = [c for c in cands if not c.get('locality')]
+        self.assertTrue(no_column)
+        self.assertEqual({c['place_filter'] for c in no_column}, {'Villazul'})   # the filter, never the act's place
+        self.assertTrue(all('place_filter' not in c for c in cands if c.get('locality')))
 
     def test_a_blank_locality_stops_before_any_request(self):
         gate = FakeGate()

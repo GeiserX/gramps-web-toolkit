@@ -988,6 +988,10 @@ def cmd_genae_search(a, R):
             if c['id'] not in seen:   # a marriage both spouses match is in the groom and the bride blocks
                 seen.add(c['id'])
                 cands.append(c)
+    if a.locality:   # a filtered table can omit the Localidad column: mark the filter, never fill the place
+        for c in cands:
+            if not c.get('locality'):
+                c['place_filter'] = label
     key = gwt_reader.search_key(gwt_genae.block_url('bautismos', query), ['genae', a.given] + list(a.surname))
     cached = all(p['from_cache'] for p in pages.values())
     env = gwt_reader.envelope(gwt_genae.block_url('bautismos', query), None,

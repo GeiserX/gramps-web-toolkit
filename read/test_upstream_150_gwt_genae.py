@@ -128,7 +128,7 @@ class Parse(unittest.TestCase):
         c = gwt_genae.candidates(PAGE['bautismos'].decode(), 'bautismos')
         self.assertEqual(c[0]['id'], 'bautismos-9000101')
         self.assertEqual((c[0]['given'], c[0]['surnames']), ('Ana', ['Zorvalo', 'Quirell']))
-        self.assertEqual(c[0]['events'], {'birth': {'year': 1851, 'year_to': 1851, 'place': 'Villazul'}})
+        self.assertEqual(c[0]['events'], {'baptism': {'year': 1851, 'year_to': 1851, 'place': 'Villazul'}})
         self.assertEqual(c[0]['relatives'], [{'role': 'father', 'name': 'Luis'}, {'role': 'mother', 'name': 'Rosa'}])
         self.assertTrue(c[0]['principal'])
 

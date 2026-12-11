@@ -27,6 +27,7 @@ import json
 import re
 import sys
 import unicodedata
+import urllib.parse
 
 YEAR = re.compile(r'(?<!\d)(1[0-9]{3}|20[0-9]{2})(?!\d)')
 GX = 'http://gedcomx.org/'
@@ -218,6 +219,24 @@ def _bad_record(r):
     return ''
 
 
+def normalized_event_kind(candidate, kind):
+    """Classify Genae's old birth-only export using its block evidence, never a short row code alone."""
+    events = candidate.get('events') or {}
+    if kind != 'birth' or candidate.get('source') != 'genae' or 'baptism' in events:
+        return kind
+    if str(candidate.get('id') or '').startswith('bautismos-') or candidate.get('role') == 'bautismos':
+        return 'baptism'
+    url = candidate.get('url')
+    if isinstance(url, str):
+        try:
+            p = urllib.parse.urlsplit(url)
+            if p.scheme == 'https' and p.netloc in ('genae.org', 'www.genae.org') and p.path == '/buscar/resultados':
+                return 'baptism'  # the previous exporter used this endpoint only for its baptism block
+        except ValueError:
+            pass
+    return 'unclassified'  # no documentary event type: keep as a lead but never score or cross as a birth
+
+
 def normalized_rows(doc):
     """Records another normalizer already wrote, checked for the fields the scorer reads."""
     rows = []
@@ -227,10 +246,11 @@ def normalized_rows(doc):
             raise ValueError('candidate %d: %s' % (n + 1, bad))
         c = record(r.get('source', ''), str(r.get('id', '')), r['name'], r.get('role', ''), bool(r.get('principal')),
                    r.get('given'), r.get('surnames'))
-        for kind in ('birth', 'death'):
+        for kind in ('birth', 'baptism', 'christening', 'death', 'burial'):
             e = (r.get('events') or {}).get(kind)
             if e:
-                _set_event(c, kind, _year_range(e), e.get('place'))
+                indexed_kind = normalized_event_kind(r, kind)
+                _set_event(c, indexed_kind, _year_range(e), e.get('place'))
         c['relatives'] = [{'role': x.get('role', ''), 'name': x.get('name', '')} for x in r.get('relatives') or []]
         rows.append(c)
     return rows
@@ -335,11 +355,17 @@ def _spouse_match(want, spouses):
     return False
 
 
+def scoring_events(events):
+    """A named substitute can help rank a lead, without becoming a birth or death in the result."""
+    return {k: next(((kind, events[kind]) for kind in (k,) + alternatives if events.get(kind)), (k, {}))
+            for k, alternatives in (('birth', ('baptism', 'christening')), ('death', ('burial',)))}
+
+
 def score(c, given, surnames, facts, spouse='', window=3):
     """(tier, points, reasons) for one row. Never drops a row: a rejection is a tier, not a cut."""
     rn = norm(c['name'])
     rs = norm(' '.join(c['surnames'])) if c.get('surnames') is not None else rn
-    ev = c.get('events') or {}
+    ev = scoring_events(c.get('events') or {})
     sur = [norm(s) for s in surnames if norm(s)]
     parts = c['name'].split(',')
     while len(parts) > 1 and all(w in NAME_SUFFIXES for w in norm(parts[-1])):   # 'Juan Garcia,' or ', Jr'
@@ -380,25 +406,33 @@ def score(c, given, surnames, facts, spouse='', window=3):
         why.append('given differs' if g else 'no given name to check')
 
     for key, kind in (('by', 'birth'), ('dy', 'death')):
-        want, have = years(facts.get(key, '')), _year_range(ev.get(kind))
+        source, event = ev[kind]
+        key_label = key if source == kind else '%s (%s proxy)' % (key, source)
+        want, have = years(facts.get(key, '')), _year_range(event)
         if not want or not have:
             continue
         w = want[0]
         if have[0] - window <= w <= have[1] + window:
             agree += 1; exact = have[0] == have[1] == w
-            pts += 3 if exact else 2; why.append('%s %s%s%s' % (key, have[0], '=' if exact else '~', w))
+            pts += 3 if exact else 2; why.append('%s %s%s%s' % (key_label, have[0], '=' if exact else '~', w))
+        elif source != kind:
+            why.append('%s %s outside search window; review' % (key_label, have[0]))
         else:
-            conflict = True; why.append('%s %s contradicts %s' % (key, have[0], w))
+            conflict = True; why.append('%s %s contradicts %s' % (key_label, have[0], w))
     for key, kind in (('bp', 'birth'), ('dp', 'death')):   # each place against its own event, never across
-        have = (ev.get(kind) or {}).get('place')
+        source, event = ev[kind]
+        key_label = key if source == kind else '%s (%s proxy)' % (key, source)
+        have = event.get('place')
         if facts.get(key) and have and _place_match(facts[key], have):
-            agree += 1; pts += 2; why.append('%s %s' % (key, facts[key]))
+            agree += 1; pts += 2; why.append('%s %s' % (key_label, facts[key]))
     if spouse:
         m = _spouse_match(spouse, [x['name'] for x in c.get('relatives') or [] if x.get('role') == 'spouse'])
         if m is None:
             why.append('spouse needs a given name and a surname')
         elif m:
             agree += 1; pts += 2; why.append('spouse ' + m)
+    if 'unclassified' in (c.get('events') or {}):
+        why.append('Genae event type unclassified; review original; not scored as birth')
     if not c['principal']:
         why.append('matched as %s, not the principal' % (c['role'] or 'a relative'))
 
@@ -436,6 +470,10 @@ def rank(rows, given, surnames, facts, spouse=''):
         out.append({'tier': tier, 'score': pts, 'source': c['source'], 'name': c['name'], 'role': c['role'], 'id': c['id'],
                     'by': b.get('year'), 'bp': b.get('place', ''), 'dy': d.get('year'), 'dp': d.get('place', ''),
                     'relatives': c['relatives'], 'why': why, 'n': i + 1})
+        proxy = {k: dict(event, kind=source) for k, (source, event) in scoring_events(c['events']).items()
+                 if source != k}
+        if proxy:
+            out[-1]['scoring_proxy'] = proxy
     out.sort(key=lambda r: (TIERS.index(r['tier']), -r['score'], r['n']))
     return out
 

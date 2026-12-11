@@ -1,0 +1,1 @@
+Genae candidate exports keep indexed baptisms separate from births, preserve the grouped grandparent columns and any separately named positions, and distinguish a locality filter from a locality in the result. Normalized ranking labels baptism proxies without contradicting a birth date.

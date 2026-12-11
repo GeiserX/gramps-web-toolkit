@@ -11,6 +11,6 @@ gwt_fulltext.py | str(kind).capitalize() | str(kind) | birth is Birth
 gwt_fulltext.py | if text.lstrip().startswith(('{', '[')): | if False: | a candidates JSON is read
 gwt_fulltext.py | if skipped: | if False: | the skipped events are counted aloud
 gwt_fulltext.py | except ValueError: | except TypeError: | a date that is not a real day gives no date
-gwt_fulltext.py | if from_json and tally['ya consta']: | if tally['ya consta']: | the Genae note only for a candidates file
-gwt_fulltext.py | if from_json and tally['ya consta']: | if from_json: | the Genae note only when something ya consta
+gwt_fulltext.py | if from_json and tally['ya consta']: | if tally['ya consta']: | the candidate note only for a candidates file
+gwt_fulltext.py | if from_json and tally['ya consta']: | if from_json: | the candidate note only when something ya consta
 gwt_fulltext.py | skipped += 1  # a candidate with no events is counted, not lost | pass | a candidate with no events is counted

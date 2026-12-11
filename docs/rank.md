@@ -45,7 +45,7 @@ Every input is first turned into the normalized candidate record below, one per 
 | `principal` | `true` only when the candidate is the record's main person. Only a principal can be strong |
 | `given` | Given name(s) as one string, or `null` when the source gives only the full name |
 | `surnames` | List of surname strings, or `null`. One entry may hold both surnames (`"Perez Lopez"`): each tree surname is matched against every token |
-| `events.birth`, `events.death` | The candidate's own birth and death, each optional. `year` and `year_to` give a range (equal for a plain year), `place` the place as written. A normalizer picks the stand-in itself: baptism or christening for birth, burial or cremation for death |
+| `events.birth`, `events.death` | The candidate's own birth and death, each optional. `year` and `year_to` give a range (equal for a plain year), `place` the place as written. Prefer the literal event key. Normalized `baptism` or `christening` and `burial` can stand in for scoring when birth or death is missing |
 | `relatives` | People named in the record with the candidate's relation to them: `spouse`, `father`, `mother`, `parent`, `child`, `other`. Only `spouse` is scored today |
 
 A record must carry only the candidate's own facts. A child's baptism year in a record where the candidate is the father belongs to the child, never to the candidate. A record that breaks this shape (no `name`, `surnames` as a string instead of a list, a year that is not a number, a relative that is a bare string) makes the run exit 2, and so does any other malformed input file. Exit 1 always means rows were read.
@@ -68,7 +68,7 @@ Each agreement beyond the name counts once: birth year within 3 years, death yea
 | `weak` | Everything else. Still a row worth reading |
 | `conflict` | A birth or death year more than 3 years from the tree's. Listed last, never hidden |
 
-Within a tier, rows go by points, then by the search's own order. Tabs and line breaks inside a field print as a space, so every row is one TSV line. TSV columns are tier, points, record id, name, role, birth year, birth place, death year, death place and the reasons. `--format json` prints one object per row with the spouses too. A summary of the counts per tier goes to stderr.
+Within a tier, rows go by points, then by the search's own order. Tabs and line breaks inside a field print as a space, so every row is one TSV line. TSV columns are tier, points, record id, name, role, birth year, birth place, death year, death place and the reasons. `--format json` prints one object per row with the spouses too. For normalized candidates (including Genae), a substitute is named in the reasons and does not fill the birth or death columns; JSON exposes its value and kind under `scoring_proxy`. Outside the scoring window, its year does not score or produce a conflict by itself. Older Genae records with a birth key but no baptism key are interpreted as baptisms only if the role, id prefix, or original Genae search endpoint identifies the baptism block. A bare short row code such as `B` is not enough: an unknown record stays a reading lead without birth scoring. Explicit birth and baptism keys are both preserved. The GEDCOM X and page-text readers are unchanged here and can still put baptism in the birth slot before ranking; do not read that slot as proof of birth. A summary of the counts per tier goes to stderr.
 
 ## Exit codes and the ledger
 
