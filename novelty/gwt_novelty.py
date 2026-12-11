@@ -13,7 +13,9 @@ A dump only holds what the account that downloaded it can see. Every run says so
 private-flagged people it could not see. It never writes anywhere and never merges anything.
 
 Candidate fields (all optional except name): name, father, mother, year (baptism or birth year), ark,
-place, death_year and age_at_death (to test a link to a person who died), note.
+place, death_year and age_at_death (to test a link to a person who died), note. When year_kind,
+place_kind or death_year_kind is present, it names the source event; a named baptism/christening year is an
+approximation, never a birth contradiction.
 """
 import argparse, gzip, json, re, sys, unicodedata
 
@@ -197,9 +199,13 @@ def judge(tree, c):
     pool = [best] if best else hits
     for p in pool:
         by = tree.birth_year(p)
-        if y and by and abs(by - y) > 2:
+        proxy_birth = c.get('year_kind') in ('baptism', 'christening')
+        far_from_birth = y and by and abs(by - y) > 2
+        if far_from_birth and not proxy_birth:
             status = 'conflict' if status != 'present' else 'conflict'
             notes.append(f"{p['gramps_id']} is born {by}, candidate {y}")
+        elif far_from_birth:
+            notes.append(f"{p['gramps_id']} is born {by}, candidate {c.get('year_kind')} {y}; approximation, not a birth contradiction")
         ac = age_conflict(y, tree.death_year(p), c.get('age_at_death'))
         if ac:
             status = 'conflict'

@@ -32,9 +32,18 @@ import urllib.parse
 YEAR = re.compile(r'(?<!\d)(1[0-9]{3}|20[0-9]{2})(?!\d)')
 GX = 'http://gedcomx.org/'
 FS = 'http://familysearch.org/types/facts/'
-# best evidence first: a baptism or burial stands in when the record has no birth or death
-BIRTH_TYPES = (GX + 'Birth', GX + 'Christening', GX + 'Baptism', FS + 'BirthRegistration')
-DEATH_TYPES = (GX + 'Death', GX + 'Burial', GX + 'Cremation', FS + 'DeathRegistration')
+# GEDCOM X facts keep their own event keys; scoring names a substitute as a proxy.
+BIRTH_TYPES = (GX + 'Birth', FS + 'BirthRegistration')
+BAPTISM_TYPES = (GX + 'Baptism',)
+CHRISTENING_TYPES = (GX + 'Christening',)
+DEATH_TYPES = (GX + 'Death', FS + 'DeathRegistration')
+BURIAL_TYPES = (GX + 'Burial',)
+CREMATION_TYPES = (GX + 'Cremation',)
+GEDCOMX_EVENTS = (('birth', BIRTH_TYPES), ('baptism', BAPTISM_TYPES), ('christening', CHRISTENING_TYPES),
+                  ('death', DEATH_TYPES), ('burial', BURIAL_TYPES), ('cremation', CREMATION_TYPES))
+# record-persons.tsv keeps its established birth/death columns and best-evidence order.
+PERSON_BIRTH_TYPES = (GX + 'Birth', GX + 'Christening', GX + 'Baptism', FS + 'BirthRegistration')
+PERSON_DEATH_TYPES = (GX + 'Death', GX + 'Burial', GX + 'Cremation', FS + 'DeathRegistration')
 NAME_PARTICLES = {'de', 'del', 'la', 'las', 'los', 'y', 'i', 'e', 'da', 'das', 'do', 'dos', 'di', 'van', 'von', 'der'}
 PLACE_GENERIC = {'san', 'santa', 'santo', 'saint', 'sainte', 'st', 'ste', 'la', 'le', 'les', 'el', 'los', 'las', 'new',
                  'de', 'del', 'du', 'des', 'sur', 'sous', 'en', 'y', 'and', 'of', 'the', 'villa', 'puerto', 'port',
@@ -133,8 +142,8 @@ def gedcomx_rows(doc):
             role = (p.get('display') or {}).get('role') or ('Principal' if p.get('principal') else '')
             c = record('familysearch', eid, full, role, bool(p.get('principal')), given, sur)
             facts = p.get('facts') or []
-            _set_event(c, 'birth', *_event(facts, BIRTH_TYPES))
-            _set_event(c, 'death', *_event(facts, DEATH_TYPES))
+            for kind, types in GEDCOMX_EVENTS:
+                _set_event(c, kind, *_event(facts, types))
             ref = '#' + p.get('id', '')
             for r in g.get('relationships') or []:
                 ends = [(r.get('person1') or {}).get('resource'), (r.get('person2') or {}).get('resource')]
@@ -188,8 +197,8 @@ def gedcomx_persons(doc):
         ref = '#' + p.get('id', '')
         role = (p.get('display') or {}).get('role') or rel_of.get(ref) or ('Principal' if p.get('principal') else 'other')
         facts = p.get('facts') or []
-        birth = _event(facts, BIRTH_TYPES)[0]
-        death = _event(facts, DEATH_TYPES)[0]
+        birth = _event(facts, PERSON_BIRTH_TYPES)[0]
+        death = _event(facts, PERSON_DEATH_TYPES)[0]
         rows.append({'name': full, 'given': given, 'surnames': sur, 'role': role,
                      'principal': bool(p.get('principal')),
                      'birth': birth[0] if birth else None, 'death': death[0] if death else None})
@@ -246,7 +255,7 @@ def normalized_rows(doc):
             raise ValueError('candidate %d: %s' % (n + 1, bad))
         c = record(r.get('source', ''), str(r.get('id', '')), r['name'], r.get('role', ''), bool(r.get('principal')),
                    r.get('given'), r.get('surnames'))
-        for kind in ('birth', 'baptism', 'christening', 'death', 'burial'):
+        for kind in ('birth', 'baptism', 'christening', 'death', 'burial', 'cremation'):
             e = (r.get('events') or {}).get(kind)
             if e:
                 indexed_kind = normalized_event_kind(r, kind)
@@ -283,7 +292,13 @@ def text_rows(text):
         j = 1   # body[0] is the collection title: 'Baptism Register 1850-1900' is not an event
         while j < len(body):
             line = body[j]
-            kind = 'b' if BIRTH_TEXT.match(line) else 'd' if DEATH_TEXT.match(line) else None
+            first = (norm(line) or [''])[0]
+            if BIRTH_TEXT.match(line):
+                kind = {'birth': 'birth', 'nacimiento': 'birth', 'nacido': 'birth', 'christening': 'christening'}.get(first, 'baptism')
+            elif DEATH_TEXT.match(line):
+                kind = {'death': 'death', 'defuncion': 'death', 'fallecimiento': 'death', 'muerte': 'death'}.get(first, 'burial')
+            else:
+                kind = None
             if kind:
                 # the year sits on the event line, or on the next line when the date is on its own line
                 k = j if years(line) else (j + 1 if j + 1 < len(body) and years(body[j + 1]) else None)
@@ -297,9 +312,9 @@ def text_rows(text):
                 c['relatives'] += [{'role': 'spouse', 'name': s} for s in re.split(r'\s*[,;]\s*|\s+(?:and|y)\s+', value) if s.strip()]
                 j += 0 if m.group(2) else 1
             j += 1
-        for kind, name in (('b', 'birth'), ('d', 'death')):
+        for kind in ('birth', 'baptism', 'christening', 'death', 'burial'):
             if kind in ev:
-                _set_event(c, name, *ev[kind])
+                _set_event(c, kind, *ev[kind])
         rows.append(c)
     return rows
 
@@ -358,7 +373,7 @@ def _spouse_match(want, spouses):
 def scoring_events(events):
     """A named substitute can help rank a lead, without becoming a birth or death in the result."""
     return {k: next(((kind, events[kind]) for kind in (k,) + alternatives if events.get(kind)), (k, {}))
-            for k, alternatives in (('birth', ('baptism', 'christening')), ('death', ('burial',)))}
+            for k, alternatives in (('birth', ('baptism', 'christening')), ('death', ('burial', 'cremation')))}
 
 
 def score(c, given, surnames, facts, spouse='', window=3):

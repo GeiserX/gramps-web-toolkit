@@ -375,6 +375,16 @@ def err(msg):
     print('gwt-read: ' + msg, file=sys.stderr, flush=True)
 
 
+def _birth_death_events(events):
+    """(kind, event) for read-side output: literal first, then the established person-row substitute order."""
+    def pick(kind, substitutes):
+        for source in (kind,) + substitutes:
+            if events.get(source):
+                return source, events[source]
+        return kind, {}
+    return (pick('birth', ('christening', 'baptism')), pick('death', ('burial', 'cremation')))
+
+
 def novelty_rows(cands, near=()):
     """One JSON Lines row per candidate, in the fields gwt-novelty reads (name, father, mother, year, ark, place,
     death_year, note). `near` words are looked for in the places, case and accents aside, and the note says whether
@@ -384,7 +394,7 @@ def novelty_rows(cands, near=()):
     rows = []
     for c in cands:
         ev = c.get('events') or {}
-        birth, death = ev.get('birth') or {}, ev.get('death') or {}
+        (birth_kind, birth), (death_kind, death) = _birth_death_events(ev)
         rel = {}
         for r in c.get('relatives') or []:
             if r.get('role') in ('father', 'mother') and r.get('name') and r['role'] not in rel:
@@ -399,9 +409,14 @@ def novelty_rows(cands, near=()):
             hits = [w for w in words if ' ' + w + ' ' in hay]      # whole words: 'ana' is not in 'Montana'
             note += '; near ' + (','.join(hits) if hits else 'none')
         note += '' if c.get('name') else '; NO NAME: a gwt-novelty verdict on this row means nothing'
+        place_kind = birth_kind if birth.get('place') else ('place_orig' if typed else death_kind)
         row = {'name': c.get('name') or '', 'father': rel.get('father', ''), 'mother': rel.get('mother', ''),
-               'year': birth.get('year'), 'ark': c.get('id') or '', 'place': place,
-               'death_year': death.get('year'), 'note': note}
+               'year': birth.get('year'), 'year_kind': birth_kind if birth.get('year') is not None else None,
+               'ark': c.get('id') or '', 'place': place,
+               'place_kind': place_kind if place else None,
+               'death_year': death.get('year'),
+               'death_year_kind': death_kind if death.get('year') is not None else None,
+               'note': note}
         rows.append({k: v for k, v in row.items() if v not in ('', None)})
     return rows
 
@@ -411,7 +426,8 @@ def _typed_places(c):
     typed = c.get('place_orig') or ''
     if not isinstance(typed, str):
         typed = ' / '.join([str(t) for t in typed if t])
-    return [p for p in ((ev.get('birth') or {}).get('place'), typed, (ev.get('death') or {}).get('place')) if p]
+    (_, birth), (_, death) = _birth_death_events(ev)
+    return [p for p in (birth.get('place'), typed, death.get('place')) if p]
 
 
 def person_rows(cands, year_gap=2):
@@ -424,7 +440,7 @@ def person_rows(cands, year_gap=2):
     groups = []
     for c in cands:
         ev = c.get('events') or {}
-        year = (ev.get('birth') or {}).get('year')
+        year = _birth_death_events(ev)[0][1].get('year')
         rel = {r.get('role'): ' '.join(gwt_reader.norm_words(r.get('name'))) for r in c.get('relatives') or []
                if r.get('role') in ('father', 'mother') and r.get('name')}
         both = [' '.join(gwt_reader.norm_words(r.get('name'))) for r in c.get('relatives') or []

@@ -48,6 +48,15 @@ class Verdicts(unittest.TestCase):
         r = g.judge(tree(), {'name': 'Ana Fota', 'father': 'Luis Fota', 'mother': 'Rosa Tolle', 'year': 1790})
         self.assertEqual(r['verdict'], 'conflict')
 
+    def test_a_named_baptism_year_is_not_a_birth_conflict(self):
+        c = {'name': 'Ana Fota', 'father': 'Luis Fota', 'mother': 'Rosa Tolle', 'year': 1790,
+             'year_kind': 'baptism'}
+        r = g.judge(tree(), c)
+        self.assertEqual(r['verdict'], 'present')
+        self.assertIn('approximation, not a birth contradiction', r['why'])
+        r = g.judge(tree(), dict(c, year_kind='birth'))
+        self.assertEqual(r['verdict'], 'conflict')
+
     def test_second_given_name_is_not_a_parent_conflict(self):
         people = PEOPLE + [person('I6', 'Eva', 'Cudo', 'h6'), person('I7', 'Joan Pere', 'Pons', 'h7'),
                            person('I8', 'Nina', 'Pons', 'h8')]
