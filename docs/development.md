@@ -13,6 +13,34 @@ python3 .github/scripts/run_tests.py --only apply # one package (comma-separate 
 
 `run_tests.py` finds every top-level folder with Python tests (a `test_*.py` file or a `tests/` folder), runs `python -m pytest -q` inside it, then the folder's `ci-extra.sh` when there is one (`check/ci-extra.sh` runs the `gwt-check` self-test), and prints one `ok` or `FAIL` line per package. Run it with Python 3.11 or newer, as `pyproject.toml` requires: on an older Python the script stops with one line saying so, instead of letting tests fail in ways that look like bugs in the repo (some need `tomllib`, and `fromisoformat` reads offsets differently). A new tool needs no CI edit: give its folder tests and CI runs them. A folder that ships a tool (a `gwt-*` wrapper or a `pyproject.toml`) with no tests fails the run, unless `UNTESTED` in the script names it with the reason.
 
+### Persistent virtualenvs
+
+The test and docs virtualenvs live outside the clone, under `~/workspace/gwt-venvs/`, so they survive a VM
+restart. Virtualenvs in `/tmp` do not: they are wiped with every restart and have to be recreated. The docs
+venv needs Python 3.11 or newer (zensical 0.1.x); use the same Python the CI uses.
+
+```sh
+python3 -m venv ~/workspace/gwt-venvs/pytest
+~/workspace/gwt-venvs/pytest/bin/pip install 'pytest==9.2.0' 'requests==2.34.2'
+python3 -m venv ~/workspace/gwt-venvs/zensical
+~/workspace/gwt-venvs/zensical/bin/pip install -r docs/requirements-docs.txt # zensical==0.1.4
+```
+
+Use them by their full path instead of `python3 -m`:
+
+```sh
+~/workspace/gwt-venvs/pytest/bin/python .github/scripts/run_tests.py
+~/workspace/gwt-venvs/zensical/bin/zensical build --clean --strict
+```
+
+Verify a venv after creating or repairing it: `~/workspace/gwt-venvs/pytest/bin/pytest --version` (9.2.0) and one
+package run, e.g. `(cd core && ~/workspace/gwt-venvs/pytest/bin/python -m pytest -q test_doccheck.py)` (a
+self-contained test file; the dispatcher tests need every package on the path, which only run_tests.py sets up);
+`~/workspace/gwt-venvs/zensical/bin/zensical --version` (0.1.4) and a `zensical build --clean --strict` on a
+scratch copy of the tree, never in the worktree itself, since the build writes `site/`. To repair a broken venv,
+delete its folder and recreate it with the commands above. Never copy a venv from another location: the paths
+baked into it point at the old one.
+
 CI runs the same script on every pull request ([ci.yml](https://github.com/HALCONDEORO/gramps-web-toolkit/blob/main/.github/workflows/ci.yml)), and `node --test` for `spanish-poller` in its own job.
 
 CI also builds the package in a `wheel` job: `.github/scripts/check_wheel.sh` installs the wheel into a clean virtualenv outside the clone and runs `gwt --version`, `gwt <tool> --help` and `gwt-<tool> --help` for every tool, then `gwt check selftest`. A new Python tool goes in three places: its module in `[tool.hatch.build.targets.wheel.force-include]` and its `gwt-<tool>` line in `[project.scripts]` of the root `pyproject.toml`, and a row in `TOOLS` in `core/gwt_core/cli.py`. The `wheel` job starts with `.github/scripts/check_wheel_sweep.py`: every folder holding `gwt_*.py` modules, `gwt-*` launcher files or a `gwt_*` subpackage (a directory with `__init__.py`, the layout lint uses) must be in `dev-mode-dirs`, every module and subpackage must reach the wheel and every launcher must have a script entry or a row in `TOOLS`, so miss any of them and the `wheel` job fails before it even builds. A launcher without the executable bit still counts and gets a warning. A folder that must stay out of the distribution goes in the sweep's exemption lists, with the reason; an exemption whose reason is empty fails the sweep.
