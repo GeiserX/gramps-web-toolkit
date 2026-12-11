@@ -1807,11 +1807,16 @@ def test_rerun_of_an_add_whose_winner_id_now_names_another_object_writes_nothing
     assert fake.store[NS_OF[cls]]["unrelated"] == unrelated  # never touched
 
 
+@pytest.mark.parametrize("old_notes", [False, True])
 @pytest.mark.parametrize("chain", ["Person add, 2 merges", "Person, 2 merges", "Family add, 2 merges",
                                    "Place, 2 merges", "Repository, 2 merges"])
-def test_rerun_of_a_chain_whose_middle_winner_id_now_names_another_object_writes_nothing(chain):
+def test_rerun_of_a_chain_whose_middle_winner_id_now_names_another_object_writes_nothing(chain, old_notes):
+    """A note of this version shows it twice: the last merge's note records another loser. A note of an earlier
+    version records none, so only the first merge shows that the ID names another object now."""
     fake, ops = _chain_fake(), CHAINS[chain]
     assert [r.status for r in run(fake, ops)] == ["done"] * len(ops)
+    if old_notes:
+        _old_merge_notes(fake)
     cls = ops[-1]["op"][6:].capitalize()
     unrelated = fake.add(NS_OF[cls], {"handle": "unrelated", "gramps_id": ops[-1]["loser"], **UNRELATED[cls]})
     res = _assert_rerun_writes_nothing(fake, ops, ops[-1]["winner"])
@@ -1819,18 +1824,35 @@ def test_rerun_of_a_chain_whose_middle_winner_id_now_names_another_object_writes
     assert fake.store[NS_OF[cls]]["unrelated"] == unrelated  # never merged into the last winner
 
 
-def test_an_op_between_the_merges_naming_a_reused_id_stops_and_verify_reads_it_on_the_holder(tmp_path, monkeypatch, capsys):
+def _old_merge_notes(fake):
+    """Every merge note as an earlier version wrote it: no last line with the loser's handle."""
+    for n in fake.store["notes"].values():
+        text = n["text"]["string"]
+        if text.startswith("Merged ") and "\nLoser handle: " in text:
+            n["text"]["string"] = text.rsplit("\n", 1)[0]
+
+
+# the merge that shows the op's ID is gone: the later one that took it as its loser, which only a note of this version
+# records, or, for a note an earlier version wrote, the earlier one that made it a winner
+GONE_BY = {False: "the note of this list's merge of it is on I0001 now",
+           True: "the note of this list's merge into it is on I0001 now"}
+
+
+@pytest.mark.parametrize("old_notes", [False, True])
+def test_an_op_between_the_merges_naming_a_reused_id_stops_and_verify_reads_it_on_the_holder(old_notes, tmp_path, monkeypatch, capsys):
     import gwt_apply.client as clientmod
     note = {"op": "add_note", "key": "n-mid", "ruling": R, "text": "Godmother.", "attach": [{"person": "I0004"}]}
     c = CHAINS["Person add, 2 merges"]
     ops = [*c[:2], note, c[2]]
     fake = _chain_fake()
     assert [r.status for r in run(fake, ops)] == ["done"] * len(ops)
+    if old_notes:
+        _old_merge_notes(fake)
     unrelated = fake.add("people", {"handle": "unrelated", "gramps_id": "I0004", **UNRELATED["Person"]})
     writes = len(fake.writes())
     res = run(fake, ops)  # the note is never put on the unrelated person who has I0004 now
     assert [r.status for r in res] == ["skip", "skip", "conflict"], [r.actions for r in res]
-    assert "the note of this list's merge into it is on I0001 now" in res[-1].actions[-1], res[-1].actions
+    assert GONE_BY[old_notes] in res[-1].actions[-1], res[-1].actions
     assert len(fake.writes()) == writes and fake.store["people"]["unrelated"] == unrelated
     monkeypatch.setattr(clientmod.requests, "Session", lambda: fake)
     for k, v in {"GWT_URL": "https://gw.example", "GWT_USERNAME": "u", "GWT_PASSWORD": "pw", "GWT_TREE": "tree-test"}.items():
@@ -1851,17 +1873,20 @@ def _verify(fake, ops, tmp_path, monkeypatch):
     return main([str(changes), "--verify"])
 
 
-def test_an_op_before_the_first_merge_naming_a_reused_winner_id_stops(tmp_path, monkeypatch, capsys):
+@pytest.mark.parametrize("old_notes", [False, True])
+def test_an_op_before_the_first_merge_naming_a_reused_winner_id_stops(old_notes, tmp_path, monkeypatch, capsys):
     """The op comes before every merge of the list, so no merge has read the reused ID yet when it runs."""
     note = {"op": "add_note", "key": "n-pre", "ruling": R, "text": "Godmother.", "attach": [{"person": "I0004"}]}
     ops = [note, *CHAINS["Person, 2 merges"]]
     fake = _chain_fake()
     assert [r.status for r in run(fake, ops)] == ["done"] * len(ops)
+    if old_notes:
+        _old_merge_notes(fake)
     unrelated = fake.add("people", {"handle": "unrelated", "gramps_id": "I0004", **UNRELATED["Person"]})
     writes = len(fake.writes())
     res = run(fake, ops)  # the note is never put on the unrelated person who has I0004 now
     assert [r.status for r in res] == ["conflict"], [r.actions for r in res]
-    assert "the note of this list's merge into it is on I0001 now" in res[0].actions[-1], res[0].actions
+    assert GONE_BY[old_notes] in res[0].actions[-1], res[0].actions
     assert len(fake.writes()) == writes and fake.store["people"]["unrelated"] == unrelated
     assert _verify(fake, ops, tmp_path, monkeypatch) == 0  # --verify reads I0004 on I0001, which holds both notes now
     assert f"VERIFY: {len(ops)} of {len(ops)} op(s) in the tree" in capsys.readouterr().out
@@ -1898,6 +1923,7 @@ def test_a_failed_read_of_a_merge_won_by_an_id_is_read_again_on_the_next_try(mon
     ops = [note, *CHAINS["Person, 2 merges"]]
     fake = _chain_fake()
     assert [r.status for r in run(fake, ops)] == ["done"] * len(ops)
+    _old_merge_notes(fake)  # else the second merge's note, which records another loser, shows I0004 is reused anyway
     fake.add("people", {"handle": "unrelated", "gramps_id": "I0004", **UNRELATED["Person"]})
     client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", session=fake)
     client.login()
@@ -1992,8 +2018,9 @@ LOSER_ID_REUSED = {**{f"made {cls}": (cls, _classes_fake, ops) for cls, ops in A
                       for cls, (_, ops) in REUSE_THEN_MERGE.items()}}
 
 
+@pytest.mark.parametrize("old_notes", [False, True])
 @pytest.mark.parametrize("case", list(LOSER_ID_REUSED))
-def test_rerun_of_an_add_whose_loser_id_now_names_another_object_writes_nothing(case):
+def test_rerun_of_an_add_whose_loser_id_now_names_another_object_writes_nothing(case, old_notes):
     """The merge freed the Gramps ID the add's object had, and an unrelated object got it. No log of the list is at
     hand. The rerun must not read that object as a loser the merge never took: it is not one the add would reuse."""
     cls, make, ops = LOSER_ID_REUSED[case]
@@ -2001,6 +2028,9 @@ def test_rerun_of_an_add_whose_loser_id_now_names_another_object_writes_nothing(
     res = run(fake, ops)  # an add that reuses an object is a skip
     assert [r.status for r in res][-1] == "done" and "conflict" not in [r.status for r in res], [r.actions for r in res]
     made = res[-1].actions[-1].split()[-1]  # "delete Place P0004": the Gramps ID the loser had
+    if old_notes:
+        # a note of an earlier version records no loser handle: only the add's own rule tells the object from the loser
+        _old_merge_notes(fake)
     unrelated = fake.add(NS_OF[cls], {"handle": "unrelated", "gramps_id": made, **UNRELATED[cls]})
     _assert_rerun_writes_nothing(fake, ops, ops[-1]["winner"])
     assert fake.store[NS_OF[cls]]["unrelated"] == unrelated
@@ -2017,6 +2047,7 @@ def test_an_object_with_the_freed_loser_id_that_matches_only_part_of_the_reuse_r
     res = run(fake, ops)
     assert [r.status for r in res] == ["done"] * len(ops), [r.actions for r in res]
     made = res[-1].actions[-1].split()[-1]  # "delete Event E0004": the Gramps ID the add's object had
+    _old_merge_notes(fake)  # else the recorded loser handle settles it before the add's own rule
     unrelated = fake.add(NS_OF[cls], {"handle": "unrelated", "gramps_id": made, **unrelated_fields})
     _assert_rerun_writes_nothing(fake, ops, ops[-1]["winner"])
     assert fake.store[NS_OF[cls]]["unrelated"] == unrelated
@@ -2058,6 +2089,7 @@ def test_an_object_with_the_freed_loser_id_that_the_full_reuse_rule_rejects_is_n
     res = run(fake, ops)
     assert [r.status for r in res] == ["done"] * len(ops), [r.actions for r in res]
     made = res[-1].actions[-1].split()[-1]  # "delete Source S0004": the Gramps ID the add's object had
+    _old_merge_notes(fake)  # else the recorded loser handle settles it before the add's own rule
     unrelated = fake.add(NS_OF[cls], {"handle": "unrelated", "gramps_id": made, **fields})
     if cls == "Event":  # on the add's person, so only the field after type and date tells it apart
         fake.store["people"]["anna"]["event_ref_list"].append({"ref": "unrelated", "role": "Primary"})
@@ -2065,12 +2097,27 @@ def test_an_object_with_the_freed_loser_id_that_the_full_reuse_rule_rejects_is_n
     assert fake.store[NS_OF[cls]]["unrelated"] == unrelated
 
 
-def test_a_merge_an_earlier_apply_logged_as_done_skips_its_add_when_its_loser_id_names_another_object():
-    """The object that got the freed loser ID has the add's own fields, so only the log tells it from a loser the
-    merge never took: without the log the dry run reuses it and merges it, the limit docs/apply.md names."""
+def test_an_add_whose_loser_id_names_an_object_with_its_own_fields_skips_by_the_recorded_handle():
+    """The object that got the freed loser ID has the add's own fields, but not the handle the merge note records:
+    the rerun neither reuses it nor merges it."""
     fake, ops = _classes_fake(), ADD_THEN_MERGE_ANY["Place"]
     res = run(fake, ops)
     assert [r.status for r in res] == ["done"] * len(ops)
+    made = res[-1].actions[-1].split()[-1]  # "delete Place P0004": the Gramps ID the place got
+    unrelated = fake.add("places", {"handle": "unrelated", "gramps_id": made, "name": {"value": "Shelbyville"},
+                                    "place_type": "Town"})
+    _assert_rerun_writes_nothing(fake, ops, ops[-1]["winner"])
+    assert fake.store["places"]["unrelated"] == unrelated
+
+
+def test_a_merge_an_earlier_apply_logged_as_done_skips_its_add_when_its_loser_id_names_another_object():
+    """With a merge note of an earlier version, which records no loser handle, the object that got the freed loser
+    ID has the add's own fields, so only the log tells it from a loser the merge never took: without the log the
+    dry run reuses it and merges it, the limit docs/apply.md names."""
+    fake, ops = _classes_fake(), ADD_THEN_MERGE_ANY["Place"]
+    res = run(fake, ops)
+    assert [r.status for r in res] == ["done"] * len(ops)
+    _old_merge_notes(fake)
     made = res[-1].actions[-1].split()[-1]  # "delete Place P0004": the Gramps ID the place got
     unrelated = fake.add("places", {"handle": "unrelated", "gramps_id": made, "name": {"value": "Shelbyville"},
                                     "place_type": "Town"})
@@ -2114,10 +2161,15 @@ def test_a_merge_person_whose_key_names_its_winner_stops_instead_of_deleting_it(
     assert not [c for c in fake.writes() if "/merge/" in c[1] or c[0] == "DELETE"]
 
 
+@pytest.mark.parametrize("old_notes", [False, True])
 @pytest.mark.parametrize("holders", [0, 2])
-def test_a_reused_winner_id_whose_note_no_one_object_holds_stops_as_before(holders):
+def test_a_reused_winner_id_whose_note_no_one_object_holds_stops_as_before(holders, old_notes):
+    """With a note of this version the later merge, which took I0004 as its loser, shows that I0004 is another
+    person now; with a note of an earlier version the first merge stops on the winner it cannot find."""
     fake, ops = _chain_fake(), CHAINS["Person, 2 merges"]
     assert all(r.status == "done" for r in run(fake, ops))
+    if old_notes:
+        _old_merge_notes(fake)
     fake.add("people", {"handle": "unrelated", "gramps_id": "I0004", **UNRELATED["Person"]})
     if holders == 0:
         _drop_merge_note(fake, "m1")
@@ -2125,7 +2177,8 @@ def test_a_reused_winner_id_whose_note_no_one_object_holds_stops_as_before(holde
         fake.store["people"]["kid"]["note_list"] = [stable_handle("m1#merge")]
     writes = len(fake.writes())
     res = run(fake, ops)
-    assert res[0].status == "conflict" and "I0004 has no note of this merge" in res[0].actions[-1], res[0].actions
+    stop = "I0004 has no note of this merge" if old_notes else GONE_BY[False]
+    assert res[0].status == "conflict" and stop in res[0].actions[-1], res[0].actions
     assert len(fake.writes()) == writes
 
 
@@ -2137,6 +2190,207 @@ def test_an_add_whose_reused_winner_id_and_note_no_one_holds_is_made_again_as_be
         o["note_list"] = [h for h in o.get("note_list") or [] if h != stable_handle("m1#merge")]
     plan = run(fake, ops, dry_run=True)  # no evidence the merge landed: the add makes the place, as after a single merge
     assert plan[0].status == "done" and plan[0].actions[-1].startswith("create Place"), plan[0].actions
+
+
+# a lone merge of each class, between two objects _classes_fake has: no op before it shows the loser's ID is freed
+LONE = {"Person": _merge("Person", "m1", "I0004", "I0005"), "Family": _merge("Family", "m1", "F0002", "F0003"),
+        "Place": _merge("Place", "m1", "P0002", "P0003"), "Source": _merge("Source", "m1", "S0001", "S0002"),
+        "Repository": _merge("Repository", "m1", "R0002", "R0003"), "Event": _merge("Event", "m1", "E0001", "E0002"),
+        "Citation": _merge("Citation", "m1", "C0001", "C0002")}
+
+
+def _reuse_loser_id(fake, cls):
+    """An unrelated object gets the Gramps ID the lone merge of `cls` freed."""
+    return fake.add(NS_OF[cls], {"handle": "unrelated", "gramps_id": LONE[cls]["loser"], **UNRELATED[cls]})
+
+
+@pytest.mark.parametrize("cls", list(LONE))
+def test_rerun_of_a_lone_merge_whose_loser_id_names_another_object_writes_nothing(cls, tmp_path, monkeypatch, capsys):
+    """The merge note records the loser's handle, so the rerun tells the unrelated object from the loser."""
+    fake, ops = _classes_fake(), [LONE[cls]]
+    assert [r.status for r in run(fake, ops)] == ["done"]
+    unrelated = _reuse_loser_id(fake, cls)
+    res = _assert_rerun_writes_nothing(fake, ops, LONE[cls]["winner"])
+    assert res[0].actions[-1].endswith(f"and {LONE[cls]['loser']} names another {cls.lower()} now"), res[0].actions
+    assert fake.store[NS_OF[cls]]["unrelated"] == unrelated  # never merged into the winner
+    assert _verify(fake, ops, tmp_path, monkeypatch) == 0
+    assert "VERIFY: 1 of 1 op(s) in the tree" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("suffix", ["\nVerified against parish book.", "\n\n"])
+def test_user_appended_line_on_merge_note_still_protects_reused_loser_id(suffix):
+    fake = MergingFake()
+    for h, gid in [("p1", "I0001"), ("p7", "I0007")]:
+        fake.add("people", {"handle": h, "gramps_id": gid, "gender": 1,
+            "primary_name": {"first_name": "Ana", "surname_list": [{"surname": "Ruiz"}]},
+            "event_ref_list": [], "family_list": [], "parent_family_list": [], "note_list": [], "tag_list": []})
+    op = {"op": "merge_person", "key": "m1", "ruling": R, "winner": "I0001", "loser": "I0007", "reason": "dup"}
+    assert [r.status for r in run(fake, [op])] == ["done"]
+    fake.store["notes"][stable_handle("m1#merge")]["text"]["string"] += suffix
+    fake.add("people", {"handle": "u7", "gramps_id": "I0007", "gender": 0,
+        "primary_name": {"first_name": "Luis", "surname_list": [{"surname": "Vega"}]},
+        "event_ref_list": [], "family_list": [], "parent_family_list": [], "note_list": [], "tag_list": []})
+    writes = len(fake.writes())
+    res = run(fake, [op])
+    assert [r.status for r in res] == ["skip"], [r.actions for r in res]
+    assert len(fake.writes()) == writes
+    assert "u7" in fake.store["people"]
+
+
+@pytest.mark.parametrize("suffix", ["\nVerified against parish book.", "\n\n"])
+def test_user_appended_line_on_merge_note_still_protects_a_key_loser_id_with_the_adds_fields(suffix):
+    """The key: loser path: the object that got the freed ID has the add's own fields, and a line the user added
+    after the loser handle must not turn the note into one of an earlier version, which would reuse and merge it."""
+    fake, ops = _classes_fake(), ADD_THEN_MERGE_ANY["Place"]
+    res = run(fake, ops)
+    assert [r.status for r in res] == ["done"] * len(ops)
+    made = res[-1].actions[-1].split()[-1]  # "delete Place P0004": the Gramps ID the place got
+    fake.store["notes"][stable_handle(ops[-1]["key"] + "#merge")]["text"]["string"] += suffix
+    unrelated = fake.add("places", {"handle": "unrelated", "gramps_id": made, "name": {"value": "Shelbyville"},
+                                    "place_type": "Town"})
+    _assert_rerun_writes_nothing(fake, ops, ops[-1]["winner"])
+    assert fake.store["places"]["unrelated"] == unrelated
+
+
+@pytest.mark.parametrize("cls", list(LONE))
+@pytest.mark.parametrize("old_notes", [False, True])
+def test_a_rerun_finishes_a_lone_merge_that_stopped_after_its_note(cls, old_notes):
+    """The loser is still there with the handle the note records (or a note of an earlier version records none):
+    the merge never ran, so the rerun runs it."""
+    fake, ops = _classes_fake(), [LONE[cls]]
+    _fail_first_merge(fake)
+    assert run(fake, ops)[0].status == "error"
+    if old_notes:
+        _old_merge_notes(fake)
+    loser = fake.by_id(NS_OF[cls], LONE[cls]["loser"])["handle"]
+    res = run(fake, ops)
+    assert [r.status for r in res] == ["done"], [r.actions for r in res]
+    assert loser not in fake.store[NS_OF[cls]]
+
+
+def test_a_lone_merge_with_a_note_of_an_earlier_version_skips_when_a_log_shows_it_landed():
+    """A note an earlier version wrote records no loser handle; the log of an earlier --apply of the list does."""
+    fake, ops = _classes_fake(), [LONE["Person"]]
+    assert [r.status for r in run(fake, ops)] == ["done"]
+    _old_merge_notes(fake)
+    unrelated = _reuse_loser_id(fake, "Person")
+    client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", session=fake)
+    client.login()
+    writes = len(fake.writes())
+    res = Applier(client, retries=1, retry_wait=0, landed=frozenset({"m1"})).run(ops)
+    assert [r.status for r in res] == ["skip"], [r.actions for r in res]
+    assert len(fake.writes()) == writes and fake.store["people"]["unrelated"] == unrelated
+
+
+def test_a_lone_merge_whose_loser_id_names_another_object_and_whose_note_no_one_holds_stops():
+    fake, ops = _classes_fake(), [LONE["Person"]]
+    assert [r.status for r in run(fake, ops)] == ["done"]
+    _drop_merge_note(fake, "m1")
+    _reuse_loser_id(fake, "Person")
+    writes = len(fake.writes())
+    res = run(fake, ops)
+    assert res[0].status == "conflict" and "I0005 is another person than the one this merge took" in res[0].actions[-1]
+    assert len(fake.writes()) == writes
+
+
+@pytest.mark.parametrize("cls", list(LONE))
+def test_an_op_before_a_lone_merge_naming_its_reused_loser_id_stops_and_verify_reads_it_on_the_winner(
+        cls, tmp_path, monkeypatch, capsys):
+    """The op ran on the loser before the merge took it: a rerun never sends it to the unrelated object."""
+    before = {"op": "add_note", "key": "n-pre", "ruling": R, "text": "Seen twice.",
+              "attach": [{cls.lower(): LONE[cls]["loser"]}]}
+    fake, ops = _classes_fake(), [before, LONE[cls]]
+    assert [r.status for r in run(fake, ops)] == ["done"] * 2
+    unrelated = _reuse_loser_id(fake, cls)
+    writes = len(fake.writes())
+    res = run(fake, ops)
+    assert [r.status for r in res] == ["conflict"], [r.actions for r in res]
+    assert (f"no {cls} with Gramps ID {LONE[cls]['loser']}: the note of this list's merge of it is on "
+            f"{LONE[cls]['winner']} now") in res[0].actions[-1], res[0].actions
+    assert len(fake.writes()) == writes and fake.store[NS_OF[cls]]["unrelated"] == unrelated
+    assert _verify(fake, ops, tmp_path, monkeypatch) == 0  # the note is on the winner, with the merge's own
+    assert "VERIFY: 2 of 2 op(s) in the tree" in capsys.readouterr().out
+
+
+def test_an_op_before_a_lone_merge_naming_its_reused_loser_id_stops_when_no_one_holds_the_note():
+    """No object holds the note, but it records another loser: the object with the ID is not the list's."""
+    before = {"op": "add_note", "key": "n-pre", "ruling": R, "text": "Seen twice.", "attach": [{"person": "I0005"}]}
+    fake, ops = _classes_fake(), [before, LONE["Person"]]
+    assert [r.status for r in run(fake, ops)] == ["done"] * 2
+    _drop_merge_note(fake, "m1")
+    _reuse_loser_id(fake, "Person")
+    writes = len(fake.writes())
+    res = run(fake, ops)
+    assert res[0].status == "conflict" and "no one object holds the note of that merge" in res[0].actions[-1], res[0].actions
+    assert len(fake.writes()) == writes
+
+
+def test_a_failed_read_of_a_merge_that_took_an_id_is_read_again_on_the_next_try(monkeypatch):
+    from gwt_apply.client import Retryable
+    before = {"op": "add_note", "key": "n-pre", "ruling": R, "text": "Seen twice.", "attach": [{"person": "I0005"}]}
+    fake, ops = _classes_fake(), [before, LONE["Person"]]
+    assert [r.status for r in run(fake, ops)] == ["done"] * 2
+    unrelated = _reuse_loser_id(fake, "Person")
+    client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", session=fake)
+    client.login()
+    applier, real, failed = Applier(client, retries=3, retry_wait=0), Applier._merge_winner, []
+
+    def flaky(self, cls, merge):
+        if not failed:
+            failed.append(merge["key"])
+            raise Retryable("answer lost")
+        return real(self, cls, merge)
+
+    monkeypatch.setattr(Applier, "_merge_winner", flaky)
+    res = applier.run(ops)
+    assert failed == ["m1"] and [r.status for r in res] == ["conflict"], [r.actions for r in res]
+    assert fake.store["people"]["unrelated"] == unrelated
+
+
+# an add whose owner, source or parent the list merges away by Gramps ID, after it merges the add's own object away
+OWNER_MERGED_AWAY = {
+    "Event": [{"op": "add_event", "key": "e-new", "ruling": R, "type": "Baptism", "date": "1890", "person": "I0005"},
+              _merge("Event", "m1", "E0001", "key:e-new"), _merge("Person", "m2", "I0004", "I0005")],
+    "Citation": [{"op": "add_citation", "key": "c-new", "ruling": R, "source": "S0002", "page": "p. 6",
+                  "attach": [{"person": "I0004"}]},
+                 {"op": "update_citation", "key": "c-fix", "ruling": R, "citation": "key:c-new", "set": {"page": "p. 5"},
+                  "expect": "p. 6"},
+                 _merge("Citation", "m1", "C0001", "key:c-new"), _merge("Source", "m2", "S0001", "S0002")],
+    "Family": [{"op": "add_family", "key": "f-new", "ruling": R, "father": "I0005", "mother": "I0001"},
+               _merge("Family", "m1", "F0001", "key:f-new"), _merge("Person", "m2", "I0002", "I0005")],
+}
+
+
+@pytest.mark.parametrize("cls", list(OWNER_MERGED_AWAY))
+def test_rerun_of_an_add_whose_owner_the_list_merged_away_writes_nothing(cls):
+    """The add looks for its merge's note before it reads the person, family or source it names, which is gone."""
+    fake, ops = _classes_fake(), OWNER_MERGED_AWAY[cls]
+    if cls == "Family":  # Mary's family F0001 has no father yet, so the one with Eve can merge into it
+        fake.store["families"]["f1"]["father_handle"] = None
+    if cls == "Citation":  # C0001 cites S0002, the source the add names
+        fake.store["citations"]["ct1"]["source_handle"] = "src2"
+    res = run(fake, ops)
+    assert [r.status for r in res] == ["done"] * len(ops), [r.actions for r in res]
+    res = _assert_rerun_writes_nothing(fake, ops, next(op["winner"] for op in ops if op.get("loser", "").startswith("key:")))
+    assert "is already merged into" in res[0].actions[-1]
+
+
+@pytest.mark.parametrize("cls", list(LONE))
+def test_the_loser_checks_send_no_request_on_a_first_run(cls, monkeypatch):
+    """A merge whose loser is there reads the merge note only when it exists, which it learns from the note handles
+    the merge reads anyway; an op that names the loser before the merge does the same."""
+    before = {"op": "add_note", "key": "n-pre", "ruling": R, "text": "Seen twice.",
+              "attach": [{cls.lower(): LONE[cls]["loser"]}]}
+    for ops in ([LONE[cls]], [before, LONE[cls]]):
+        fake = _classes_fake()
+        assert [r.status for r in run(fake, ops)] == ["done"] * len(ops)
+        with_check = len(fake.calls)
+        with monkeypatch.context() as m:
+            m.setattr(Applier, "_loser_replaced", lambda self, cls, merge, handle: False)
+            m.setattr(Applier, "_read_merges_lost_by", lambda self, cls, ref, handle: None)
+            fake = _classes_fake()
+            assert [r.status for r in run(fake, ops)] == ["done"] * len(ops)
+        assert with_check == len(fake.calls)
 
 
 def test_merge_family_needs_the_same_parents(tmp_path):
