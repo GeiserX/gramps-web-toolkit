@@ -12,6 +12,7 @@ nothing about which person it is: a common name hits many namesakes. Each row be
 record. The first page is read unless --pages asks for up to 5; `total` says how many rows the site found.
 Standard library, plus `pdftotext` for --pdf-context when it is installed.
 """
+import datetime
 import html, re, shutil, subprocess, unicodedata, urllib.parse
 
 HOST = 'https://www.boe.es'
@@ -40,6 +41,35 @@ def _iso(d, end):
     if re.fullmatch(r'\d{4}', d):
         return d + ('-12-31' if end else '-01-01')
     return d if re.fullmatch(r'\d{4}-\d{2}-\d{2}', d) else None
+
+
+def parse_bound(value, end, name):
+    """The ISO date a --from/--to value means, or None when empty. ValueError naming the option otherwise: a
+    garbled value used to be silently dropped, so the search ran unfiltered and the user never knew."""
+    d = str(value or '').strip()
+    if not d:
+        return None
+    if re.fullmatch(r'\d{4}', d):
+        return d + ('-12-31' if end else '-01-01')
+    if re.fullmatch(r'\d{4}-\d{2}-\d{2}', d):
+        try:
+            datetime.date.fromisoformat(d)
+        except ValueError:
+            raise ValueError(f"{name} {value!r} is not a real date: give a year or yyyy-mm-dd") from None
+        return d
+    raise ValueError(f"{name} {value!r} is not a year or a yyyy-mm-dd date")
+
+
+def check_search_options(year_from, year_to, pdf_context):
+    """(from_iso, to_iso) for a BOE search. ValueError naming the option that cannot work: a garbled date, an
+    empty range (--from after --to), or a --pdf-context outside 0 to 10, which used to be silently clamped."""
+    lo = parse_bound(year_from, False, '--from')
+    hi = parse_bound(year_to, True, '--to')
+    if lo and hi and lo > hi:
+        raise ValueError(f'--from {str(year_from).strip()!r} is after --to {str(year_to).strip()!r}: the range is empty')
+    if not 0 <= pdf_context <= 10:
+        raise ValueError(f'--pdf-context {pdf_context} is outside 0 to 10')
+    return lo, hi
 
 
 def search_url(phrase, date_from=None, date_to=None):

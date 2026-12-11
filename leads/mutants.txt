@@ -107,3 +107,5 @@ gwt_leads.py |     if fs_register: |     if False: | without --fs-registro no ro
 gwt_leads.py | fs_register = load_fs_register(args.fs_registro) if args.fs_registro else None | fs_register = None | the flag actually loads the register; without it nothing would ever be marked
 gwt_leads.py | if 'fs' in r: | if False: | a marked gap marks its grouped task, so the lane skips the search
 gwt_leads.py | g['priority'] = min(g['priority'], r['priority']) | g['priority'] = g['priority'] | the grouped task takes the marked gap's lower priority, so it sorts after the searchable ones
+gwt_leads.py | raise BadInput(f'{path}: not a UTF-8 CSV ({exc})') | pass | an unreadable FS register names the file
+gwt_leads.py | if not kinds: | if False: | a --kinds with no kind is refused

@@ -36,12 +36,21 @@ def read_csv(path):
     assigned = defaultdict(list)
     with open(path, newline='', encoding='utf-8-sig') as handle:  # skipcq: PTC-W6004 - a file the user named
         reader = csv.DictReader(handle)
-        if not reader.fieldnames or not {'id', 'sosa'} <= set(reader.fieldnames):
-            raise ValueError(f'{path}: the CSV needs the columns id and sosa')
-        for row in reader:
-            gid = (row['id'] or '').strip()
+        try:
+            if not reader.fieldnames or not {'id', 'sosa'} <= set(reader.fieldnames):
+                raise ValueError(f'{path}: the CSV needs the columns id and sosa')
+            rows = list(reader)
+        except UnicodeDecodeError:
+            raise ValueError(f'{path}: not UTF-8 text, so not a Sosa CSV') from None
+        except csv.Error as exc:
+            raise ValueError(f'{path}: unreadable CSV ({exc})') from None
+        for n, row in enumerate(rows, 2):
+            gid = (row.get('id') or '').strip()
             if gid:
-                assigned[gid].extend(parse_numbers(row['sosa'] or ''))
+                try:
+                    assigned[gid].extend(parse_numbers(row.get('sosa') or ''))
+                except ValueError as exc:
+                    raise ValueError(f'{path} line {n}: {exc}') from None
     return dict(assigned)
 
 

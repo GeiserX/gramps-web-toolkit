@@ -177,3 +177,21 @@ class Scribes(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class NegativeOptions(unittest.TestCase):
+    def test_negative_min_ratio_and_limit_are_refused(self):
+        for argv, opt in ((['--rows', 'x.tsv', '--min', '-1'], '--min'),
+                          (['--rows', 'x.tsv', '--ratio', '-0.5'], '--ratio'),
+                          (['--rows', 'x.tsv', '--limit', '-2'], '--limit')):
+            with self.assertRaises(SystemExit) as ctx:
+                v.main(argv)
+            self.assertEqual(ctx.exception.code, 2, argv)
+
+    def test_scribes_window_show_and_min_dist_bounds(self):
+        for argv in (['scribes', '--rows', 'x.tsv', '--window', '0'],
+                     ['scribes', '--rows', 'x.tsv', '--show', '-1'],
+                     ['scribes', '--rows', 'x.tsv', '--min-dist', '1.5']):
+            with self.assertRaises(SystemExit) as ctx:
+                v.main(argv)
+            self.assertEqual(ctx.exception.code, 2, argv)

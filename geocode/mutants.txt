@@ -44,3 +44,5 @@ gwt_geocode.py | self.ok += 1  # a provider answered | self.ok += 0  # a provide
 gwt_geocode.py | self.ok += 1  # an earlier answer counts | self.ok += 0  # an earlier answer counts | an answer from the cache counts, so a warm re-run with one provider down is not exit 3
 gwt_geocode.py | if self.ptype(a) in ('Department', 'Province')), None)} | if self.ptype(a) in ('Department',)), None)} | the BAN is asked with the Province when the tree has no Department
 gwt_geocode.py | if d is not None and (other is None or d < other[0]): | if d is not None: | the note names the nearest answer refused for its name, not the last one
+gwt_geocode.py | raise BadInput('%s line %d: an overrides row needs a gramps_id' % (path, n)) | pass | an overrides row needs a gramps_id
+gwt_geocode.py | if gid in out: | if False: | a duplicate gramps_id in overrides is refused

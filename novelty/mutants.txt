@@ -104,3 +104,6 @@ gwt_novelty.py | rows = [r for r in rows if r['answer'] == 'new'] | rows = rows 
 gwt_grandparents.py | grandfather_origin=r[gf_col + '_origin'], grandmother_origin=r[gm_col + '_origin'])) | grandfather_origin='', grandmother_origin='')) | each appearance keeps its own literal origins
 gwt_grandparents.py | if heuristic and item['window']: | if item['window']: | the default TSV stays compatible and only the extended TSV labels the window
 gwt_novelty.py | and not proxy_birth: | and False: | a named baptism/christening year is an approximation, never a birth contradiction
+gwt_vocab.py | if a.min_count < 0: | if False: | a negative --min is refused
+gwt_vocab.py | if a.ratio < 0: | if False: | a negative --ratio is refused
+gwt_vocab.py | if a.window < 1: | if False: | scribes --window must be 1 or more

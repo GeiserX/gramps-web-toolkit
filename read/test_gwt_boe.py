@@ -446,3 +446,25 @@ class Units(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SearchOptions(unittest.TestCase):
+    def test_a_garbled_bound_names_the_option(self):
+        with self.assertRaises(ValueError) as ctx:
+            gwt_boe.check_search_options('ayer', '', 0)
+        self.assertIn('--from', str(ctx.exception))
+        with self.assertRaises(ValueError) as ctx:
+            gwt_boe.check_search_options('2020-02-30', '', 0)
+        self.assertIn('not a real date', str(ctx.exception))
+
+    def test_an_empty_range_and_a_pdf_context_out_of_range_are_refused(self):
+        with self.assertRaises(ValueError) as ctx:
+            gwt_boe.check_search_options('1900', '1850', 0)
+        self.assertIn('the range is empty', str(ctx.exception))
+        with self.assertRaises(ValueError) as ctx:
+            gwt_boe.check_search_options('', '', 11)
+        self.assertIn('--pdf-context', str(ctx.exception))
+
+    def test_valid_bounds_come_back_as_iso(self):
+        self.assertEqual(gwt_boe.check_search_options('1900', '1905', 3), ('1900-01-01', '1905-12-31'))
+        self.assertEqual(gwt_boe.check_search_options('', '', 0), (None, None))

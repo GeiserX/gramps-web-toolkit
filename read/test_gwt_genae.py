@@ -309,3 +309,9 @@ class Search(Genae):
 
 if __name__ == '__main__':
     unittest.main()
+
+class EmptyRange(Genae):
+    def test_a_year_range_with_from_after_to_is_refused_before_any_request(self):
+        code, lines, out = self.search(FakeNet([]), FakeGate(), ['--from', '1900', '--to', '1850'])
+        self.assertEqual(code, 64)  # EXIT_USAGE
+        self.assertIn('the range is empty', out)

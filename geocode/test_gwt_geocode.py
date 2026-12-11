@@ -636,3 +636,22 @@ def run_with(snapshot):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_an_overrides_row_without_id_or_a_duplicate_is_refused(tmp_path):
+
+    p = tmp_path / 'o.tsv'
+    p.write_text('P0001\t37.9\t-1.1\t\n\t37.9\t-1.1\t\n')
+    try:
+        G.load_overrides(str(p))
+    except G.BadInput as e:
+        assert 'line 2' in str(e) and 'needs a gramps_id' in str(e)
+    else:
+        raise AssertionError('an empty gramps_id is refused')
+    p.write_text('P0001\t37.9\t-1.1\t\nP0001\t38.0\t-1.2\t\n')
+    try:
+        G.load_overrides(str(p))
+    except G.BadInput as e:
+        assert 'line 2' in str(e) and 'already in the file' in str(e)
+    else:
+        raise AssertionError('a duplicate gramps_id is refused')

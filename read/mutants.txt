@@ -110,3 +110,6 @@ gwt_read.py | if url == probe: | if False: | an empty canary page is a wall: a c
 gwt_genae.py | ev = 'baptism' if block == 'bautismos' else 'death' | ev = 'birth' if block == 'bautismos' else 'death' | a baptism row's date stays a baptism, never relabeled as a birth the index does not declare
 gwt_read.py | if not c.get('locality'): | if False: | a filtered search that omits the Localidad column marks place_filter instead of leaving no trace
 gwt_genae.py | cand[key] = c.get(column) or None | cand[key] = None | preserve grouped columns and explicitly named positions without splitting or merging
+gwt_boe.py | if lo and hi and lo > hi: | if False: | a --from after --to is an empty range and is refused
+gwt_boe.py | if not 0 <= pdf_context <= 10: | if False: | a --pdf-context outside 0 to 10 is refused
+gwt_read.py | if a.year_from > a.year_to: | if False: | genae refuses an empty year range

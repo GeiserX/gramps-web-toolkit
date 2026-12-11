@@ -1169,3 +1169,25 @@ class FsRegistroTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MalformedRegister(unittest.TestCase):
+    def test_an_unreadable_register_names_the_file(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'reg.csv')
+            with open(p, 'wb') as fh:
+                fh.write(b'pueblo,tipo_libro,anos,acceso\nX,b,a,c\xff\xfe\n')
+            with self.assertRaises(L.BadInput) as ctx:
+                L.load_fs_register(p)
+            self.assertIn('not a UTF-8 CSV', str(ctx.exception))
+
+
+class KindsSelection(unittest.TestCase):
+    def test_an_empty_kinds_list_is_refused(self):
+        import argparse
+        p = argparse.ArgumentParser(prog='gwt-leads')
+        args = argparse.Namespace(kinds='', links=None, format='list', source=None, per_gap=False, skip_weak=False, keep_weak=False)
+        with self.assertRaises(SystemExit) as ctx:
+            L.resolve_kinds(p, args)
+        self.assertEqual(ctx.exception.code, 2)

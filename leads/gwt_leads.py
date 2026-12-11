@@ -755,8 +755,11 @@ def load_fs_register(path):
     """The shared FS register (the gwt-fsrestrict CSV); a file that does not exist yet is an empty register."""
     if not os.path.exists(path):
         return []
-    with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-        rows = list(csv.DictReader(f))
+    try:
+        with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+            rows = list(csv.DictReader(f))
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        raise BadInput(f'{path}: not a UTF-8 CSV ({exc})')
     fields = set(rows[0]) if rows else set()
     missing = [c for c in ('pueblo', 'tipo_libro', 'anos', 'acceso') if c not in fields]
     if missing:
@@ -1237,6 +1240,8 @@ def resolve_kinds(p, args):
         p.error(f"unknown kind: {', '.join(bad)}")
     if args.links and 'unsupported-link' not in kinds:
         kinds += ('unsupported-link',)  # --links can only mean this kind
+    if not kinds:
+        p.error('--kinds names no kind; the kinds are ' + ', '.join(KINDS))
     if 'unsupported-link' in kinds and not args.links:
         p.error('the unsupported-link kind needs --links FILE, the JSON `gwt-check links --json` writes')
     return kinds

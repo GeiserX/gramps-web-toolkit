@@ -973,6 +973,9 @@ def cmd_genae_search(a, R):
     if not (a.given or a.surname):
         err('give --given, --surname or both')
         return EXIT_USAGE
+    if a.year_from > a.year_to:
+        err(f'--from {a.year_from} is after --to {a.year_to}: the range is empty')
+        return EXIT_USAGE
     if a.locality is not None and not a.locality.strip():
         err("--locality is blank: give the site's numeric locality id or a listed name, or leave the flag out for a regional search")
         return EXIT_USAGE
@@ -1084,6 +1087,11 @@ def cmd_boe_search(a, R):
     phrase = _boe_phrase(a.name)
     if len(phrase.split()) < 2:
         err('give --name with at least a given name and a surname')
+        return EXIT_USAGE
+    try:
+        gwt_boe.check_search_options(a.year_from, a.year_to, a.pdf_context)
+    except ValueError as exc:
+        err(str(exc))
         return EXIT_USAGE
     first, cands, found, page, cached = _boe_read(a, R, phrase, max(1, min(a.pages, 5)), a.born)
     _boe_pdf_context(a, R, cands, phrase)

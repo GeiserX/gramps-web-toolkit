@@ -16,6 +16,8 @@ transcription. Extra columns are fine; a file without both is refused (exit 2).
 
 A word of a book is listed when it appears at least --min times there and at least --ratio times more
 than in every other book together (a word only that book uses always passes, once it reaches --min).
+--min 0 lists words however few times they appear and --ratio 0 lists words however shared they are;
+a negative --min or --ratio is refused (exit 2).
 Pure numbers and the common function words of Spanish, French and English never count. Words are
 compared folded (no case or accents); the first form as written is kept for display, so the scribe's own spelling is what you learn. Output, one TSV row per word: book,
 word, in the book, elsewhere, as written. Per book, most frequent first, at most --limit rows. Exit 0
@@ -216,7 +218,19 @@ def main(argv=None):
     s.add_argument('--min-dist', type=float, default=0.45, help='vocabulary distance that flags a boundary (0-1)')
     s.add_argument('--show', type=int, default=5, help='lost and gained words to list per boundary')
     a = p.parse_args(argv)
+    if a.limit < 0:
+        p.error('--limit must not be below 0: 0 lists nothing')
+    if a.min_count < 0:
+        p.error('--min must not be below 0: 0 lists words of any count')
+    if a.ratio < 0:
+        p.error('--ratio must not be below 0: 0 turns the distinctiveness check off')
     if a.cmd == 'scribes':
+        if a.window < 1:
+            p.error('scribes --window must be 1 or more')
+        if a.show < 0:
+            p.error('scribes --show must not be below 0')
+        if not 0 <= a.min_dist <= 1:
+            p.error('scribes --min-dist is a distance between 0 and 1')
         return cmd_scribes(a)
     if not a.rows:
         p.error('--rows is required (or: gwt-vocab scribes --rows ROWS)')

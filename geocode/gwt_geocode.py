@@ -141,13 +141,18 @@ def load_overrides(path):
         cells = line.split('\t')
         if not line.strip() or line.startswith('#') or cells[0] == 'gramps_id':
             continue
+        gid = cells[0].strip()
+        if not gid:
+            raise BadInput('%s line %d: an overrides row needs a gramps_id' % (path, n))
+        if gid in out:
+            raise BadInput('%s line %d: gramps_id %s is already in the file' % (path, n, gid))
         try:
             lat, lon = float(cells[1]), float(cells[2])
         except (IndexError, ValueError):
             raise BadInput('%s line %d: want gramps_id, lat, long and an optional note, tab-separated' % (path, n))
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise BadInput('%s line %d: lat/long out of range' % (path, n))
-        out[cells[0].strip()] = (lat, lon, cells[3].strip() if len(cells) > 3 else '')
+        out[gid] = (lat, lon, cells[3].strip() if len(cells) > 3 else '')
     return out
 
 

@@ -329,6 +329,8 @@ def main(argv=None):
         tree = Tree(load_dump(args.dump))
         if args.blocked == bool(args.person):
             raise ValueError('give --person or --blocked, one of them')
+        if args.blocked and args.max_gen < 1:
+            raise ValueError('--max-gen must be at least 1 with --blocked: 0 or less walks no generation')
         start = args.root if args.blocked else args.person
         if start not in tree.people:
             raise ValueError(f'{start} is not in the dump')

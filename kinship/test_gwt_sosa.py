@@ -169,3 +169,24 @@ class AssignedTest(Case, unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MalformedCsv(unittest.TestCase):
+    def test_a_file_that_is_not_utf8_names_the_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'sosa.csv')
+            with open(p, 'wb') as fh:
+                fh.write(b'id,sosa\nI1,\xff\xfe\n')
+            with self.assertRaises(ValueError) as ctx:
+                S.read_csv(p)
+            self.assertIn('not UTF-8 text', str(ctx.exception))
+            self.assertIn(p, str(ctx.exception))
+
+    def test_a_bad_number_names_file_and_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'sosa.csv')
+            with open(p, 'w') as fh:
+                fh.write('id,sosa\nI1,4\nI2,abc\n')
+            with self.assertRaises(ValueError) as ctx:
+                S.read_csv(p)
+            self.assertIn('line 3', str(ctx.exception))

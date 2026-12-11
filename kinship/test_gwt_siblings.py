@@ -180,3 +180,18 @@ class Siblings(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_blocked_with_max_gen_below_one_is_refused(tmp_path):
+    dump = tmp_path / 't.json'
+    dump.write_text(json.dumps({'objects': {
+        'people': [{'handle': 'a', 'gramps_id': 'I0001',
+                    'primary_name': {'first_name': 'Ana', 'surname_list': [{'surname': 'Quirell'}]}}],
+        'families': [], 'events': [], 'places': []}}))
+    books = tmp_path / 'b.tsv'
+    books.write_text('book\tplace\tfirst_year\tlast_year\n')
+    out, err = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        code = S.main(['--dump', str(dump), '--books', str(books), '--blocked', '--max-gen', '0'])
+    assert code == 2
+    assert '--max-gen must be at least 1' in err.getvalue()
