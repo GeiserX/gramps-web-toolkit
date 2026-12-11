@@ -140,5 +140,15 @@ class IndexFirst(unittest.TestCase):
         self.assertEqual([r['kind'] for r in json.loads(out.getvalue())['rows']], ['index', 'image'])
 
 
+    def test_a_backwards_span_in_the_books_sheet_names_its_line(self):
+        with tempfile.TemporaryDirectory() as d:
+            b = Path(d) / 'b.tsv'
+            b.write_text(HEADER + 'B1\t\t1900\t1800\t100\n')
+            with self.assertRaises(SystemExit) as ctx:
+                Q.read_books(str(b))
+            self.assertIn('line 2', str(ctx.exception))
+            self.assertIn('must not be after last_year', str(ctx.exception))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -44,6 +44,9 @@ def read_books(path):
                        total=int(row['total'] or 0))
         except ValueError:
             raise SystemExit(f'{path} line {n}: first_year, last_year and total must be whole numbers') from None
+        if row['first_year'] > row['last_year']:
+            # a backwards span never covers a year, so the book would silently match nothing
+            raise SystemExit(f'{path} line {n}: first_year must not be after last_year')
         kind = KINDS.get(fold(row['kind']))
         if kind is None:
             raise SystemExit(f'{path} line {n}: kind must be indice, transcripcion or imagen')

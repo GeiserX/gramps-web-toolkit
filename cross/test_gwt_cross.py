@@ -214,3 +214,16 @@ class CrossTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MalformedDumpTest(unittest.TestCase):
+    def test_a_dump_without_events_or_places_still_reads_with_empty_years(self):
+        dump = {"objects": {"people": DUMP["objects"]["people"], "families": []}}
+        people = C.tree_people(dump)
+        self.assertEqual(len(people), 2)
+        self.assertEqual(people[0]["years"], [])
+        self.assertEqual(people[0]["places"], set())
+
+    def test_min_score_zero_with_no_candidates_gives_no_lead_instead_of_stopping(self):
+        rows = [{"surname": "Zorvalo", "given": "Quirze", "place": "", "year": None}]
+        self.assertEqual(C.cross(rows, [], 0), [])

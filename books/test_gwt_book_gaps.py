@@ -163,3 +163,13 @@ def test_parish_mode_refuses_a_call_without_what_it_needs(capsys):
         with pytest.raises(SystemExit) as e:
             G.main(ok + bad)
         assert e.value.code == 2
+
+
+def test_a_backwards_span_names_its_line():
+    rows = [('B1', 'Beniel', '1795', '1700', '300', 'baptisms')]
+    try:
+        G.read_sheet(sheet(rows))
+    except SystemExit as exc:
+        assert 'line 2' in str(exc) and 'after last_year' in str(exc)
+    else:
+        raise AssertionError('a backwards span is refused')

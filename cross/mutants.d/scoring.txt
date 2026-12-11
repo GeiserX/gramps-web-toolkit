@@ -1,5 +1,5 @@
 gwt_cross.py | elif d <= 5: | elif d <= 4: | a five-year gap between row and tree still scores as near
-gwt_cross.py | if top >= min_score: | if top > min_score: | a row exactly at the minimum score is a lead, not a cut
+gwt_cross.py | if scored and top >= min_score: | if scored and top > min_score: | a row exactly at the minimum score is a lead, not a cut
 gwt_cross.py | return "agree" if d == 0 else "near" if d <= 5 else "conflict" | return "agree" if d == 0 else "near" if d <= 6 else "conflict" | a gap of six years or more is a conflict, five is only near
 gwt_cross.py | return "new" | return "conflict" | a year the tree has none of is new information, never a conflict
 gwt_cross.py | if len(tied) == 1 else {}  # a tie compares nothing | if len(tied) >= 1 else {}  # a tie compares nothing | a row that fits several people compares nothing, never against the first of them

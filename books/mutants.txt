@@ -86,3 +86,5 @@ gwt_book_gaps.py | return 1 if any(i['gaps'] or i.get('status') == 'unknown' for
 gwt_book_gaps.py | if a.parish is not None and (not a.parish.strip() or not a.place or not a.kind or | if a.parish is not None and (not a.place or not a.kind or | a blank parish name is refused
 gwt_book_gaps.py | a.lo is None or a.hi is None or a.lo > a.hi): | a.lo is None or a.hi is None): | a reversed range is refused in parish mode
 gwt_book_gaps.py | not a.place or not a.kind or | not a.kind or | parish mode needs the place
+gwt_book_gaps.py | if row['first_year'] > row['last_year']: | if False: | a backwards span is refused with its line
+gwt_book_queue.py | if row['first_year'] > row['last_year']: | if False: | a backwards span in the books sheet is refused with its line

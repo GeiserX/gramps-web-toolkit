@@ -93,10 +93,10 @@ def by_plural(objects):
 
 def tree_people(dump, only_parentless=False, no_death=False):
     objs = by_plural(dump.get("objects", dump))
-    events = {e["handle"]: e for e in objs["events"]}
+    events = {e["handle"]: e for e in objs.get("events", [])}  # a dump need not carry events: years and places are then empty
     places = {x["handle"]: ((x.get("name") or {}).get("value", "")) for x in objs.get("places", [])}
     out = []
-    for p in objs["people"]:
+    for p in objs.get("people", []):
         if only_parentless and p.get("parent_family_list"):
             continue
         if no_death and any((events.get(r.get("ref")) or {}).get("type") == "Death" for r in p.get("event_ref_list") or []):
@@ -233,7 +233,9 @@ def cross(rows, people, min_score, with_compare=False, common=0):
         cand = {id(p): p for tok in (phon(r["surname"]).split() or [""]) for p in bucket.get(tok[:1], [])}.values()
         scored = [(score(r, p), p) for p in cand]
         top = max((x[0][0] for x in scored), default=0)
-        if top >= min_score:
+        if scored and top >= min_score:
+            # no candidates at all: top is 0 by default, but there is nobody to tie, so no lead
+            # (a --min-score of 0 used to fall into lead_of with an empty tie and stop with an IndexError)
             tied = [(x, p) for x, p in scored if x[0] == top]  # equal scores: show every person, never pick one by order
             found.append(lead_of(r, top, tied, with_compare, counts, common))
     return sorted(found, key=lambda f: -f["score"])

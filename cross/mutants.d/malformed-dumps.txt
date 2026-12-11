@@ -1,0 +1,2 @@
+gwt_cross.py | objs.get("events", []) | objs["events"] | a dump without an events key still reads, with empty years
+gwt_cross.py | if scored and top >= min_score: | if top >= min_score: | no candidates at all gives no lead instead of an IndexError

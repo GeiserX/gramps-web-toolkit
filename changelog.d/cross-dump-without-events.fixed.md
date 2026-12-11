@@ -1,0 +1,1 @@
+- `gwt-cross` lee un volcado sin clave de eventos (años y lugares salen vacíos en vez de rechazar el archivo) y ya no se detiene con un índice fuera de rango cuando una fila no tiene ningún candidato con `--min-score 0`.

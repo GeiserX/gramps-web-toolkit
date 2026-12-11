@@ -35,6 +35,9 @@ def sheet_row(header, cells, n, path):
         row.update(first_year=int(row['first_year']), last_year=int(row['last_year']))
     except ValueError:
         raise SystemExit(f'{path} line {n}: first_year and last_year must be whole numbers') from None
+    if row['first_year'] > row['last_year']:
+        # a backwards span merges into nonsense gaps: refuse it at the line that wrote it, like a bad year
+        raise SystemExit(f"{path} line {n}: first_year {row['first_year']} is after last_year {row['last_year']}")
     return row
 
 
