@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from gwt_fetch import boe, digibib, europeana, gazeta, geo, iiif, names
+from gwt_fetch import boe, digibib, europeana, gazeta, geo, iiif, murcia, names
 from gwt_fetch.store import Store, slug
 
 
@@ -833,3 +833,38 @@ def test_touraine_old_shifted_or_unrecorded_file_refuses_without_relabelling(tmp
     assert touraine.run(_targs(tmp_path, pages="1-2"), c) == 1
     assert not _images(c)
     assert {p.name:p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
+class Args(argparse.Namespace):
+    pass
+
+
+def _ns(**kw):
+    base = dict(action='search', limit=5, text='x', title=None, date_from='', date_to='', gazette='',
+                rows=20, provider='', year_from='', year_to='', iiif_only=False, places=[], types='town',
+                province=None, page_retries=2, retry_wait=10.0, id='x', pages='1', list=False, out='x')
+    base.update(kw)
+    return Args(**base)
+
+
+def test_gazeta_limit_bounds(capsys):
+    assert gazeta.run(_ns(limit=0), None) == 2
+    assert gazeta.run(_ns(limit=-3), None) == 2
+    assert '--limit must be between 1' in capsys.readouterr().err
+
+
+def test_europeana_rows_below_one(capsys):
+    assert europeana.run(_ns(rows=0), None) == 2
+    assert '--rows must be 1 or more' in capsys.readouterr().err
+
+
+def test_geo_limit_below_one(capsys):
+    assert geo.run(_ns(limit=0), None) == 2
+    assert 'geo --limit must be 1 or more' in capsys.readouterr().err
+    assert geo.geocode(None, 'x', [], limit=0) == []
+
+
+def test_murcia_negative_retries_and_wait(capsys):
+    assert murcia.run_pages(_ns(page_retries=-1), None) == 2
+    assert murcia.run_pages(_ns(retry_wait=-1), None) == 2
+    assert '--page-retries must be 0 or more' in capsys.readouterr().err

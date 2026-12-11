@@ -1,0 +1,1 @@
+- Más validaciones de la ronda 8: `gwt-fetch gazeta` acota `--limit` a 1-2000, `europeana` exige `--rows` 1 o más, `geo` exige `--limit` 1 o más, `murcia` rechaza `--page-retries` y `--retry-wait` negativos (una espera negativa rompía el reintento), y `gwt-collapse` nombra un volcado que no es texto UTF-8 o no es JSON.

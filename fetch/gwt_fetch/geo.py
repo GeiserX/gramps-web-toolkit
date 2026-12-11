@@ -13,6 +13,8 @@ def _fold(s: str) -> str:
 
 
 def geocode(client, query: str, types: list[str], province: str | None = None, limit: int = 5) -> list[dict]:
+    if limit < 1:  # a limit of 0 used to return one row: the break below fires after the first append
+        return []
     cands = client.json(f"{API}/candidates", params={"q": query, "limit": 30})
     want = {t.lower() for t in types}
     out = []
@@ -39,6 +41,9 @@ def geocode(client, query: str, types: list[str], province: str | None = None, l
 
 
 def run(args, client) -> int:
+    if args.limit < 1:
+        print("gwt-fetch: geo --limit must be 1 or more", file=sys.stderr)
+        return 2
     print("\t".join(COLUMNS))
     n = 0
     for q in args.places:

@@ -105,6 +105,12 @@ def _fetch_round(args, client, store, book, pending, prev):
 
 
 def run_pages(args, client) -> int:
+    if getattr(args, "page_retries", 2) < 0:
+        print("gwt-fetch: --page-retries must be 0 or more", file=sys.stderr)
+        return 2
+    if getattr(args, "retry_wait", 10.0) < 0:  # time.sleep of a negative wait raises instead of waiting
+        print("gwt-fetch: --retry-wait must be 0 or more", file=sys.stderr)
+        return 2
     book = book_id(args.id)
     pages = pages_of(args.pages)
     if args.list:

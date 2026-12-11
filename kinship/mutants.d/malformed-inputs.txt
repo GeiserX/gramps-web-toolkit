@@ -1,3 +1,5 @@
 gwt_sosa.py | raise ValueError(f'{path}: not UTF-8 text, so not a Sosa CSV') from None | pass | a Sosa CSV that is not UTF-8 names the file
 gwt_sosa.py | raise ValueError(f'{path} line {n}: {exc}') from None | pass | a bad Sosa number names the file and the line
 gwt_siblings.py | if args.blocked and args.max_gen < 1: | if False: | --max-gen must be at least 1 with --blocked
+gwt_collapse.py | raise ValueError(f'{path}: not UTF-8 text, so not a gwt-check dump') from None | pass | a collapse dump that is not UTF-8 names the file
+gwt_collapse.py | raise ValueError(f'{path}: not JSON ({exc})') from None | pass | a collapse dump that is not JSON names the file

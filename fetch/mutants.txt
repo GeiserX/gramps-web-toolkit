@@ -247,3 +247,8 @@ gwt_fetch/iiif.py | except ArchiveRefused: | except ValueError: | refusal during
 gwt_fetch/net.py | if self.stop_on_refusal and r.status_code in {403, 429}: | if self.stop_on_refusal and r.status_code == 429: | strict mode stops on HTTP 403
 gwt_fetch/net.py | if self.stop_on_refusal and r.status_code in {403, 429}: | if self.stop_on_refusal and r.status_code == 403: | strict mode stops on HTTP 429
 gwt_fetch/net.py | if self.stop_on_refusal and r.status_code in {403, 429}: | if r.status_code in {403, 429}: | without explicit opt-in legacy behavior stays unchanged
+gwt_fetch/gazeta.py | if not 1 <= args.limit <= HITS[-1]:  # 0 asked for everything, a negative one cut the last row off | if False: | gazeta --limit stays between 1 and 2000
+gwt_fetch/europeana.py | if getattr(args, "rows", 20) < 1: | if False: | europeana --rows must be 1 or more
+gwt_fetch/geo.py | if limit < 1:  # a limit of 0 used to return one row: the break below fires after the first append | if False: | geo --limit must be 1 or more
+gwt_fetch/murcia.py | if getattr(args, "page_retries", 2) < 0: | if False: | --page-retries must be 0 or more
+gwt_fetch/murcia.py | if getattr(args, "retry_wait", 10.0) < 0:  # time.sleep of a negative wait raises instead of waiting | if False: | --retry-wait must be 0 or more

@@ -166,3 +166,19 @@ class ReportTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MalformedDump(unittest.TestCase):
+    def test_a_file_that_is_not_utf8_or_not_json_is_named(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 't.json')
+            with open(p, 'wb') as fh:
+                fh.write(b'\xff\xfe\x00')
+            with self.assertRaises(ValueError) as ctx:
+                C.load(p)
+            self.assertIn('not UTF-8 text', str(ctx.exception))
+            with open(p, 'w') as fh:
+                fh.write('{no es json')
+            with self.assertRaises(ValueError) as ctx:
+                C.load(p)
+            self.assertIn('not JSON', str(ctx.exception))

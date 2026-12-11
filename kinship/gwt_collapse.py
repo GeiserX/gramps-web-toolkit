@@ -36,10 +36,16 @@ def by_plural(objects):
 
 
 def load(path):
-    """The `objects` of a dump file (people, families), plain or gzip."""
+    """The `objects` of a dump file (people, families), plain or gzip. A file that is not UTF-8 text or not
+    JSON is named as such, instead of the codec or parser jargon."""
     opener = gzip.open if str(path).endswith('.gz') else open
-    with opener(path, 'rt', encoding='utf-8') as stream:  # skipcq: PTC-W6004 - a file the user named
-        data = json.load(stream)
+    try:
+        with opener(path, 'rt', encoding='utf-8') as stream:  # skipcq: PTC-W6004 - a file the user named
+            data = json.load(stream)
+    except UnicodeDecodeError:
+        raise ValueError(f'{path}: not UTF-8 text, so not a gwt-check dump') from None
+    except json.JSONDecodeError as exc:
+        raise ValueError(f'{path}: not JSON ({exc})') from None
     objects = by_plural(data.get('objects', data))
     if 'people' not in objects or 'families' not in objects:
         raise ValueError('the file has no people and families: is it a gwt-check dump?')

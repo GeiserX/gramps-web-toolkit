@@ -120,6 +120,9 @@ COLUMNS = ["ref", "date", "gazette", "number", "page", "department", "title", "p
 
 def run(args, client) -> int:
     if args.action == "search":
+        if not 1 <= args.limit <= HITS[-1]:  # 0 asked for everything, a negative one cut the last row off
+            print(f"gwt-fetch: --limit must be between 1 and {HITS[-1]}", file=sys.stderr)
+            return 2
         if not (args.text or args.title):
             raise SystemExit("gwt-fetch: gazeta search needs --text or --title")
         rows = search(client, text=args.text, title=args.title, date_from=args.date_from,
