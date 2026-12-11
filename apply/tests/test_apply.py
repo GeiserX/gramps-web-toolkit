@@ -2217,6 +2217,41 @@ def test_rerun_of_a_lone_merge_whose_loser_id_names_another_object_writes_nothin
     assert "VERIFY: 1 of 1 op(s) in the tree" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("suffix", ["\nVerified against parish book.", "\n\n"])
+def test_user_appended_line_on_merge_note_still_protects_reused_loser_id(suffix):
+    fake = MergingFake()
+    for h, gid in [("p1", "I0001"), ("p7", "I0007")]:
+        fake.add("people", {"handle": h, "gramps_id": gid, "gender": 1,
+            "primary_name": {"first_name": "Ana", "surname_list": [{"surname": "Ruiz"}]},
+            "event_ref_list": [], "family_list": [], "parent_family_list": [], "note_list": [], "tag_list": []})
+    op = {"op": "merge_person", "key": "m1", "ruling": R, "winner": "I0001", "loser": "I0007", "reason": "dup"}
+    assert [r.status for r in run(fake, [op])] == ["done"]
+    fake.store["notes"][stable_handle("m1#merge")]["text"]["string"] += suffix
+    fake.add("people", {"handle": "u7", "gramps_id": "I0007", "gender": 0,
+        "primary_name": {"first_name": "Luis", "surname_list": [{"surname": "Vega"}]},
+        "event_ref_list": [], "family_list": [], "parent_family_list": [], "note_list": [], "tag_list": []})
+    writes = len(fake.writes())
+    res = run(fake, [op])
+    assert [r.status for r in res] == ["skip"], [r.actions for r in res]
+    assert len(fake.writes()) == writes
+    assert "u7" in fake.store["people"]
+
+
+@pytest.mark.parametrize("suffix", ["\nVerified against parish book.", "\n\n"])
+def test_user_appended_line_on_merge_note_still_protects_a_key_loser_id_with_the_adds_fields(suffix):
+    """The key: loser path: the object that got the freed ID has the add's own fields, and a line the user added
+    after the loser handle must not turn the note into one of an earlier version, which would reuse and merge it."""
+    fake, ops = _classes_fake(), ADD_THEN_MERGE_ANY["Place"]
+    res = run(fake, ops)
+    assert [r.status for r in res] == ["done"] * len(ops)
+    made = res[-1].actions[-1].split()[-1]  # "delete Place P0004": the Gramps ID the place got
+    fake.store["notes"][stable_handle(ops[-1]["key"] + "#merge")]["text"]["string"] += suffix
+    unrelated = fake.add("places", {"handle": "unrelated", "gramps_id": made, "name": {"value": "Shelbyville"},
+                                    "place_type": "Town"})
+    _assert_rerun_writes_nothing(fake, ops, ops[-1]["winner"])
+    assert fake.store["places"]["unrelated"] == unrelated
+
+
 @pytest.mark.parametrize("cls", list(LONE))
 @pytest.mark.parametrize("old_notes", [False, True])
 def test_a_rerun_finishes_a_lone_merge_that_stopped_after_its_note(cls, old_notes):

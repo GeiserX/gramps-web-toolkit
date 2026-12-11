@@ -176,16 +176,18 @@ def _date_text(date: dict | None) -> str:
     return text + (" (with a modifier or quality)" if key[0] or key[1] else "")
 
 
-_LOSER_LINE = "Loser handle: "  # the last line of a merge note: the handle of the object the merge took away
+_LOSER_LINE = "Loser handle: "  # a line of a merge note: the handle of the object the merge took away
 
 
 def _recorded_loser(note: dict | None) -> str | None:
-    """The loser handle a merge note records on its last line. None for a note an earlier version wrote, which
-    names the loser only by its Gramps ID."""
+    """The loser handle a merge note records: the last line that starts with `Loser handle: `. The merge writes it as
+    the note's last line, but a person may add lines after it in Gramps Web, and those must not hide it. None for a
+    note an earlier version wrote, which names the loser only by its Gramps ID."""
     lines = ((note or {}).get("text") or {}).get("string", "").splitlines()
-    if not lines or not lines[-1].startswith(_LOSER_LINE):
+    line = next((x for x in reversed(lines) if x.startswith(_LOSER_LINE)), None)
+    if line is None:
         return None
-    return lines[-1][len(_LOSER_LINE):].strip() or None
+    return line[len(_LOSER_LINE):].strip() or None
 
 
 class Conflict(Exception):

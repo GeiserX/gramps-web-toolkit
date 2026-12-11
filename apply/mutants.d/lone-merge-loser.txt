@@ -1,7 +1,8 @@
 # A rerun of a merge whose loser's Gramps ID names another object now (issue 277): the merge note records the loser's
 # handle. And an add that the list merged away skips before it reads the owner, source or parents it names.
 gwt_apply/ops.py | f"{_LOSER_LINE}{loser}", | "", | the merge note records the loser's handle, so a rerun of a lone merge never merges an unrelated object that got the loser's Gramps ID
-gwt_apply/ops.py | if not lines or not lines[-1].startswith(_LOSER_LINE): | if not lines: | a merge note of an earlier version records no loser handle, so a rerun after a run that stopped after that note still merges the loser
+gwt_apply/ops.py | line = next((x for x in reversed(lines) if x.startswith(_LOSER_LINE)), None) | line = next(reversed(lines), None) | a merge note of an earlier version records no loser handle, so a rerun after a run that stopped after that note still merges the loser
+gwt_apply/ops.py | line = next((x for x in reversed(lines) if x.startswith(_LOSER_LINE)), None) | line = lines[-1] if lines and lines[-1].startswith(_LOSER_LINE) else None | a line a person added after the loser handle never hides it, so a rerun never merges an unrelated object that got the loser's Gramps ID
 gwt_apply/ops.py | return recorded != handle | return False | a lone merge skips when the object with its loser's Gramps ID is not the loser its note records
 gwt_apply/ops.py | return merge["key"] in self.landed | return False | with a merge note of an earlier version, a log that shows the merge landed means the object with the loser's ID is another one
 gwt_apply/ops.py | replaced = handle is not None and self._loser_replaced(cls, op, handle) | replaced = False | the merge itself compares the object with its loser's Gramps ID with the loser its note records

@@ -278,6 +278,14 @@ The same can happen to a loser's Gramps ID. A list merges `I0005` into `I0004`, 
 
 A merge note that version 1.7.0 or earlier wrote has no `Loser handle` line. For such a note the rerun cannot tell the loser from a new object with its Gramps ID. It skips the merge only when an earlier `--apply` of the same list logged the merge as done; otherwise it reads the object with that ID as the loser and merges it, as those versions did. Check the dry run before you rerun an old list whose losers' Gramps IDs may have been given out again.
 
+A merge note is an ordinary note, so a person can edit it in Gramps Web. The rerun reads the last line that starts with `Loser handle: `, wherever it is in the note, so a line added after it, or blank lines at the end, change nothing. Edits to that line itself do change what the rerun reads:
+
+- **The line is deleted, or its `Loser handle: ` label is changed.** The note reads as one that 1.7.0 or earlier wrote. The rerun skips the merge only when a log of an earlier `--apply` shows it as done. Otherwise it merges and deletes the object that has the loser's Gramps ID now, even when that object is an unrelated one.
+- **The handle is changed to another value.** The object with the loser's Gramps ID no longer matches the note, so the rerun reads it as an unrelated object and skips. If the run had stopped between the note and the merge, the real loser is not merged; merge it by hand or restore the handle.
+- **A second `Loser handle: ` line is added after the first.** The last one counts.
+
+Leave the `Loser handle` line as the merge wrote it.
+
 On a first run these checks cost no extra request when the merge writes its note. An add, an op that names a merge winner or loser, and a merge whose loser is there read the merge note only when an earlier run wrote it, and they learn that from the list of note handles, which the merge reads anyway. A merge that stops before it writes its note leaves that one read of the note list. An add that an earlier `--apply` of the same list logged as done reads its winner even when the merge note is gone, since someone may have deleted the note and left its handle on the winner.
 
 ### Private by default
