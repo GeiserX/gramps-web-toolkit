@@ -1,0 +1,6 @@
+gwt_import_excel.py | if not math.isfinite(v):  # "1e999", "inf" and "nan" parse to a float no calendar day can be | if False: | a float no calendar day can hold is no date
+gwt_import_excel.py | except zipfile.BadZipFile: | except KeyError: | a file that is not a zip is not a workbook
+gwt_import_excel.py | if sheets is None: | if False: | a workbook with no sheets element is refused
+gwt_import_excel.py | if not isinstance(spec.get('columns'), dict): | if False: | a sheet of the mapping without columns is refused
+gwt_import_excel.py | if type(hr) is not int or hr < 1: | if False: | a header row that is not a row from 1 is refused
+gwt_import_excel.py | except ValueError as exc: | except KeyError as exc: | a mapping that is not valid JSON says so

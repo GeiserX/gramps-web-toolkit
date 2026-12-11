@@ -39,6 +39,14 @@ def _xref(x: str) -> str:
     return x if x.startswith("@") else f"@{x}@"
 
 
+def _read(path: str):
+    """A GEDCOM file, or a GedcomError that names the file it came from (an OSError already does)."""
+    try:
+        return read(path)
+    except GedcomError as exc:
+        raise ImportError_(f"{path}: {exc}") from exc
+
+
 def _decisions(path: str) -> tuple[list[str], list[str]]:
     """(--same values, --different values) from a decisions file: `@I3@=I0042` or `@I3@!=why` per line."""
     same, different = [], []
@@ -104,7 +112,7 @@ def _prepare(a):
     both = set(same) & set(different)
     if both:
         raise ImportError_(f"{', '.join(sorted(both))}: --same or --different, not both")
-    ged = read(a.file)
+    ged = _read(a.file)
     snap = snapshots.load(a.tree)
     only = None
     if a.root:
@@ -142,18 +150,27 @@ def run_import(argv: list[str]) -> int:
     except (OSError, ValueError) as e:  # ImportError_ and GedcomError are ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
-    with open(a.out, "w", encoding="utf-8") as fh:
-        for op in ops:
-            fh.write(json.dumps(op, ensure_ascii=False) + "\n")
-    if a.report:
-        with open(a.report, "w", encoding="utf-8") as fh:
-            json.dump(rep, fh, ensure_ascii=False, indent=1)
+    try:
+        with open(a.out, "w", encoding="utf-8") as fh:
+            for op in ops:
+                fh.write(json.dumps(op, ensure_ascii=False) + "\n")
+        if a.report:
+            with open(a.report, "w", encoding="utf-8") as fh:
+                json.dump(rep, fh, ensure_ascii=False, indent=1)
+    except OSError as e:
+        print(f"gwt-import-gedcom: cannot write {e.filename or a.out}: {e.strerror or e}", file=sys.stderr)
+        return 2
     print(f"people {rep['people']} | families {rep['families']} | events {rep['events']} | places {rep['places']} "
           f"new, {rep['places_matched']} found in the tree | sources {rep['sources']} | citations {rep['citations']} "
           f"| notes {rep['notes']} | external ids {rep['external_ids']} -> {a.out}")
     if a.write_decisions:
-        with open(a.write_decisions, "w", encoding="utf-8") as fh:
-            fh.write(_template(rep))
+        try:
+            with open(a.write_decisions, "w", encoding="utf-8") as fh:
+                fh.write(_template(rep))
+        except OSError as e:
+            print(f"gwt-import-gedcom: cannot write {e.filename or a.write_decisions}: {e.strerror or e}",
+                  file=sys.stderr)
+            return 2
     print(f"held: {len(rep['namesakes'])} look like tree people (decide with --same or --different), "
           f"{len(rep['living_held'])} may be living, {len(rep['held'])} other | date problems "
           f"{len(rep['date_problems'])} | lines read in another encoding {rep['file']['repaired_lines']} "
@@ -177,8 +194,8 @@ def run_audit(argv: list[str]) -> int:
     ap.add_argument("--json", action="store_true", help="the whole report as JSON")
     a = ap.parse_args(argv)
     try:
-        result = audit_mod.audit(read(a.file))
-    except (GedcomError, OSError) as e:
+        result = audit_mod.audit(_read(a.file))
+    except (OSError, ValueError) as e:  # ImportError_ and GedcomError are ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=1) if a.json else audit_mod.summary(result))
@@ -195,9 +212,9 @@ def run_count(argv: list[str]) -> int:
     ap.add_argument("--json", action="store_true", help="the counts as JSON")
     a = ap.parse_args(argv)
     try:
-        first = counts_mod.count(read(a.file), a.born_after, a.this_year)
-        second = counts_mod.count(read(a.compare), a.born_after, a.this_year) if a.compare else None
-    except (GedcomError, OSError) as e:
+        first = counts_mod.count(_read(a.file), a.born_after, a.this_year)
+        second = counts_mod.count(_read(a.compare), a.born_after, a.this_year) if a.compare else None
+    except (OSError, ValueError) as e:  # ImportError_ and GedcomError are ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
     if second is None:
@@ -217,7 +234,7 @@ def run_split(argv: list[str]) -> int:
     ap.add_argument("--force", action="store_true", help="overwrite files already there")
     a = ap.parse_args(argv)
     try:
-        ged = read(a.file)
+        ged = _read(a.file)
         roots = [_xref(r) for r in a.root]
         rows = split_mod.split(ged, roots, a.out_dir, force=a.force)
     except (OSError, ValueError) as e:  # GedcomError is a ValueError

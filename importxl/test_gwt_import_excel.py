@@ -1,4 +1,4 @@
-import gzip, json, os, subprocess, sys, tempfile, unittest, zipfile
+import contextlib, gzip, io, json, os, subprocess, sys, tempfile, unittest, zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_import_excel as X
 
@@ -508,3 +508,67 @@ def raw_sheet(path, rows_xml, shared=False):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MalformedWorkbook(unittest.TestCase):
+    """Malformed workbooks and mappings name what is wrong, never a traceback nor a silent misread."""
+
+    def test_a_float_no_calendar_day_can_hold_is_no_date(self):
+        self.assertIsNone(X.serial_to_iso('inf'))
+        self.assertIsNone(X.serial_to_iso('nan'))
+        self.assertIsNone(X.serial_to_iso('9' * 400))
+        self.assertEqual(X.serial_to_iso('45000'), '2023-03-15')
+
+    def test_a_file_that_is_not_a_zip_is_not_a_workbook(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'book.xlsx')
+            with open(p, 'w') as fh:
+                fh.write('esto no es un zip')
+            with self.assertRaises(X.MappingError) as ctx:
+                X.read_workbook(p)
+            self.assertIn('not an .xlsx workbook', str(ctx.exception))
+
+    def test_a_workbook_without_its_parts_names_the_part(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'b.xlsx')
+            with zipfile.ZipFile(p, 'w') as z:
+                z.writestr('xl/other.xml', '<x/>')
+            with self.assertRaises(X.MappingError) as ctx:
+                X.read_workbook(p)
+            self.assertIn('no xl/workbook.xml part', str(ctx.exception))
+
+    def test_a_workbook_without_a_sheets_list_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'b.xlsx')
+            with zipfile.ZipFile(p, 'w') as z:
+                z.writestr('xl/workbook.xml',
+                           '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>')
+                z.writestr('xl/_rels/workbook.xml.rels',
+                           '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>')
+            with self.assertRaises(X.MappingError) as ctx:
+                X.read_workbook(p)
+            self.assertIn('lists no sheets', str(ctx.exception))
+
+    def test_check_mapping_names_what_is_wrong(self):
+        for bad, why in (([], 'JSON object'),
+                         ({'ruling': 'R'}, 'needs "ruling" and "sheets"'),
+                         ({'ruling': 'R', 'sheets': [{}]}, 'no "sheet" name'),
+                         ({'ruling': 'R', 'sheets': [{'sheet': 'H'}]}, 'maps no columns'),
+                         ({'ruling': 'R', 'sheets': [{'sheet': 'H', 'columns': {}, 'header_row': 0}]}, 'row number, from 1')):
+            with self.assertRaises(X.MappingError) as ctx:
+                X.check_mapping(bad)
+            self.assertIn(why, str(ctx.exception), bad)
+        X.check_mapping({'ruling': 'R', 'sheets': [{'sheet': 'H', 'columns': {'name': 'Nombre'}}]})
+
+    def test_a_mapping_that_is_not_valid_json_is_exit_2(self):
+        with tempfile.TemporaryDirectory() as d:
+            m = os.path.join(d, 'map.json')
+            with open(m, 'w') as fh:
+                fh.write('{no es json')
+            book = os.path.join(d, 'b.xlsx')
+            make_xlsx(book, {'H': [['Nombre'], ['Ana Quirell']]})
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = X.main([book, '--mapping', m, '--batch', 't', '--out', os.path.join(d, 'o.jsonl')])
+            self.assertEqual(code, 2)
+            self.assertIn('not valid JSON', err.getvalue())

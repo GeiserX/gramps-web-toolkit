@@ -13,6 +13,7 @@ import datetime
 import gzip
 import hashlib
 import json
+import math
 import os
 import re
 import sys
@@ -98,11 +99,17 @@ def date_style_ids(z):
     nf = root.find('m:numFmts', NS)
     if nf is not None:
         for f in nf:
-            custom[int(f.get('numFmtId'))] = classify_format(f.get('formatCode', ''))
+            try:
+                custom[int(f.get('numFmtId'))] = classify_format(f.get('formatCode', ''))
+            except (TypeError, ValueError):
+                raise MappingError('xl/styles.xml: a number format id is not a number')
     dates, times = set(), set()
     xfs = root.find('m:cellXfs', NS)
     for i, xf in enumerate(xfs if xfs is not None else []):
-        fid = int(xf.get('numFmtId', 0))
+        try:
+            fid = int(xf.get('numFmtId', 0))
+        except (TypeError, ValueError):
+            raise MappingError("xl/styles.xml: a cell style's number format id is not a number")
         kind = 'date' if fid in BUILTIN_DATE_FMT else 'time' if fid in BUILTIN_TIME_FMT else custom.get(fid)
         if kind == 'date':
             dates.add(i)
@@ -116,6 +123,8 @@ def serial_to_iso(text, date1904=False):
     try:
         v = float(text)
     except ValueError:
+        return None
+    if not math.isfinite(v):  # "1e999", "inf" and "nan" parse to a float no calendar day can be
         return None
     if v != int(v) or not (0 if date1904 else 1) <= v < 2958466:
         return None
@@ -132,6 +141,18 @@ def serial_to_iso(text, date1904=False):
         return None
 
 
+def _xml_member(z, name):
+    """One XML part of the workbook, or a MappingError naming the part (a missing part, bad XML)."""
+    try:
+        raw = read_member(z, name)
+    except KeyError:
+        raise MappingError('the workbook has no %s part' % name)
+    try:
+        return ET.fromstring(raw)
+    except ET.ParseError:
+        raise MappingError('the workbook part %s is not valid XML' % name)
+
+
 def read_workbook(path, meta=None):
     """{sheet name: {row number: {column index: text}}}, holding only the cells that have text.
 
@@ -139,25 +160,35 @@ def read_workbook(path, meta=None):
     {(sheet, row, col): set of 'formula' / 'error' / 'date' / 'time'} for those cells. A cell or row without its
     optional `r` attribute takes the next position, as Excel reads it.
     """
-    with zipfile.ZipFile(path) as z:
-        return _read_workbook(z, meta)
+    try:
+        with zipfile.ZipFile(path) as z:
+            return _read_workbook(z, meta)
+    except zipfile.BadZipFile:
+        raise MappingError('%s: not an .xlsx workbook (not a zip file)' % path)
 
 
 def _read_workbook(z, meta):
     if sum(i.file_size for i in z.infolist()) > MAX_TOTAL:
         raise MappingError('the workbook unpacks to more than %d MB' % (MAX_TOTAL // 2 ** 20))
     date_styles, time_styles = date_style_ids(z)
-    wbroot = ET.fromstring(read_member(z, 'xl/workbook.xml'))
+    wbroot = _xml_member(z, 'xl/workbook.xml')
     pr = wbroot.find('m:workbookPr', NS)
     date1904 = pr is not None and pr.get('date1904') in ('1', 'true')
     shared = []
     if 'xl/sharedStrings.xml' in z.namelist():
-        for si in ET.fromstring(read_member(z, 'xl/sharedStrings.xml')).findall('m:si', NS):
+        for si in _xml_member(z, 'xl/sharedStrings.xml').findall('m:si', NS):
             shared.append(''.join(t.text or '' for t in si.iter('{%s}t' % NS['m'])))
-    rels = {r.get('Id'): r.get('Target') for r in ET.fromstring(read_member(z, 'xl/_rels/workbook.xml.rels')).iter(RELNS + 'Relationship')}
+    rels = {r.get('Id'): r.get('Target') for r in _xml_member(z, 'xl/_rels/workbook.xml.rels').iter(RELNS + 'Relationship')}
+    sheets = wbroot.find('m:sheets', NS)
+    if sheets is None:
+        raise MappingError('the workbook lists no sheets')
     out = {}
-    for sh in wbroot.find('m:sheets', NS):
-        target = rels[sh.get('{%s}id' % NS['r'])].lstrip('/')
+    for sh in sheets:
+        rid = sh.get('{%s}id' % NS['r'])
+        target = rels.get(rid) if rid else None
+        if target is None:
+            raise MappingError('the workbook lists a sheet with no file behind it')
+        target = target.lstrip('/')
         name = target if target.startswith('xl/') else 'xl/' + target
         sheet = sh.get('name')
         rows = {}
@@ -326,8 +357,26 @@ def read_tree(path):
     return people, places
 
 
+def check_mapping(mapping):
+    """A mapping as main() and import_rows() need it, or MappingError naming what is wrong: a mapping that is
+    not an object, a sheet without a name or columns, or a header row that is not a whole row from 1."""
+    if not isinstance(mapping, dict):
+        raise MappingError('mapping must be a JSON object with "ruling" and "sheets"')
+    if not mapping.get('ruling') or not isinstance(mapping.get('sheets'), list):
+        raise MappingError('mapping needs "ruling" and "sheets"')
+    for spec in mapping['sheets']:
+        if not isinstance(spec, dict) or not spec.get('sheet'):
+            raise MappingError('a sheet of the mapping has no "sheet" name')
+        if not isinstance(spec.get('columns'), dict):
+            raise MappingError('sheet %r maps no columns ("columns" is missing)' % spec.get('sheet'))
+        hr = spec.get('header_row', 1)
+        if type(hr) is not int or hr < 1:
+            raise MappingError('sheet %r: "header_row" is a row number, from 1' % spec.get('sheet'))
+
+
 def import_rows(book, mapping, tree=None, meta=None, batch='b', this_year=None, allow_living=False):
     """(ops, report). `tree` is what read_tree returns, or None."""
+    check_mapping(mapping)
     meta = meta or {}
     people, places = tree or ({'full': {}, 'loose': {}}, {})
     this_year = this_year or datetime.date.today().year
@@ -510,10 +559,13 @@ def main(argv=None):
         for p in (a.out, a.report):
             if p and os.path.exists(p) and not a.force:
                 raise MappingError('%s exists; pass --force to overwrite it' % p)
-        with open(a.mapping, encoding='utf-8') as f:
-            mapping = json.load(f)
-        if not mapping.get('ruling') or not mapping.get('sheets'):
-            raise MappingError('mapping needs "ruling" and "sheets"')
+        try:
+            with open(a.mapping, encoding='utf-8') as f:
+                mapping = json.load(f)
+        except OSError as exc:
+            raise MappingError('%s: cannot read the mapping (%s)' % (a.mapping, exc.strerror or exc))
+        except ValueError as exc:
+            raise MappingError('%s: not valid JSON (%s)' % (a.mapping, exc))
         meta = {}
         ops, rep = import_rows(read_workbook(a.book, meta), mapping, read_tree(a.tree) if a.tree else None, meta,
                                batch=a.batch, allow_living=a.allow_living)

@@ -89,3 +89,6 @@ gwt_gedcom/counts.py | out["born_after"] += bool(by and by > born_after) | out["
 gwt_gedcom/counts.py | out["families_with_both_spouses"] += len(parents) >= 2 | out["families_with_both_spouses"] += len(parents) >= 1 | a family with one spouse is not counted as having both
 gwt_gedcom/counts.py | return any(d for k, _, _, d in rows if k in ("people", "families")) | return any(d for k, _, _, d in rows) | only a difference in people or families fails the comparison
 gwt_gedcom/counts.py | out["placeholders"] += _name(rec) in PLACEHOLDERS | out["placeholders"] += True | a person written as Living or Private is a placeholder, a surname alone is not
+gwt_gedcom/cli.py | result = audit_mod.audit(_read(a.file)) | result = audit_mod.audit(read(a.file)) | a GEDCOM the reader cannot place names its file in the error
+gwt_gedcom/cli.py | raise ImportError_(f"{path}: {exc}") from exc | pass | a GEDCOM the reader cannot place names its file
+gwt_gedcom/cli.py | print(f"gwt-import-gedcom: cannot write {e.filename or a.out}: {e.strerror or e}", file=sys.stderr) | pass | a report that cannot be written is exit 2 with its reason
