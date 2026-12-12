@@ -143,7 +143,8 @@ def family_graph(T):
                 o = {'kind': child_kind(rel) if ref else 'family', 'family': fh, 'two_sided': two(mp, mc),
                      'ref': mc['ref'], 'child': c, 'parent_slot': mp['slot']}
                 link(p, c, dict(o, role='child'), dict(o, role='parent'))
-        if not parents:
+        recorded = T['families'][fh].get('father_handle') or T['families'][fh].get('mother_handle')
+        if not parents and not recorded:  # a parent not in the tree is still a recorded parent: no shortcut
             for i, (a, ma) in enumerate(children):
                 for b, mb in children[i + 1:]:
                     o = {'kind': 'sibling', 'family': fh, 'two_sided': two(ma, mb), 'ref': None}
@@ -259,8 +260,15 @@ def family_id(T, fh, include_private):
     return fam.get('gramps_id') or fh
 
 
+def hidden_kind(o, include_private):
+    """Whether the origin's kind comes from a private child reference, so showing it would tell its relation."""
+    return not include_private and isinstance(o['ref'], dict) and bool(o['ref'].get('private')) \
+        and o['kind'] not in ('spouse', 'sibling')
+
+
 def origin_json(T, o, include_private):
-    out = {'family': family_id(T, o['family'], include_private), 'kind': o['kind'], 'two_sided': o['two_sided']}
+    out = {'family': family_id(T, o['family'], include_private),
+           'kind': 'private' if hidden_kind(o, include_private) else o['kind'], 'two_sided': o['two_sided']}
     ref = o['ref'] if isinstance(o['ref'], dict) else None
     if ref is not None and o['kind'] != 'spouse' and (include_private or not ref.get('private')):
         out['frel'], out['mrel'] = R.text_of(ref.get('frel')), R.text_of(ref.get('mrel'))
@@ -274,7 +282,9 @@ def report_json(T, rep, names=False, include_private=False):
     for h, e in sorted(rep['people'].items(), key=lambda kv: (kv[1]['distance'], kv[0])):
         people.append(dict(who(h), status=e['status'], distance=e['distance'], one_sided_steps=e['one_sided_steps'],
                            weakest=e['weakest'],
-                           path=[dict(who(s['person']), kind=s['kind'], roles=s['roles'], two_sided=s['two_sided'],
+                           path=[dict(who(s['person']), roles=s['roles'], two_sided=s['two_sided'],
+                                      kind='private' if any(hidden_kind(o, include_private) for o in s['origins'])
+                                      else s['kind'],
                                       strength=s['strength'],
                                       origins=[origin_json(T, o, include_private) for o in s['origins']])
                                  for s in e['path']]))

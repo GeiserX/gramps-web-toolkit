@@ -169,6 +169,14 @@ def test_a_family_with_one_parent_makes_no_sibling_shortcut():
     assert L.links(T, 'root')['people']['kid']['distance'] == 2
 
 
+def test_a_parent_missing_from_the_tree_still_blocks_the_sibling_shortcut():
+    T = tree({'root': {'parent_family_list': ['F']}, 'kid': {'parent_family_list': ['F']}},
+             {'F': {'father_handle': 'gone', 'child_ref_list': [{'ref': 'root'}, {'ref': 'kid'}]}})
+    rep = L.links(T, 'root')
+    assert 'kid' not in rep['people'] and ['kid'] in rep['outside']
+    assert ('family_parent_not_in_tree', None, 'F') in rep['problems']
+
+
 @pytest.mark.parametrize(('rel', 'kind'), [('Birth', 'blood'), ('', 'family'), ('Unknown', 'family'),
                                            ('Adopted', 'family'), ('Foster', 'family-nonblood'),
                                            ('Stepchild', 'family-nonblood'), ('Sponsored', 'family-nonblood'),
@@ -301,6 +309,10 @@ def test_ids_only_by_default_and_private_people_are_not_identified():
     assert sfa_path[-1]['origins'][0]['family'] is None
     sib = next(p for p in data['people'] if p['private'] and p['distance'] == 2)
     assert 'frel' not in sib['path'][-1]['origins'][0]
+    assert (sib['path'][-1]['kind'], sib['path'][-1]['origins'][0]['kind']) == ('private', 'private')
+    full = L.report_json(T, rep, include_private=True)
+    sib = next(p for p in full['people'] if p['id'] == 'I-sib')
+    assert sib['path'][-1]['kind'] != 'private' and sib['path'][-1]['origins'][0]['kind'] != 'private'
 
 
 def test_names_never_name_private_people():
