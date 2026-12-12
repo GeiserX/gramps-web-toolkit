@@ -46,7 +46,13 @@ for details. Optional dependency installation is reported separately.
 
 Static analysis cannot confirm callability. The doctor recognizes namespace
 packages and files or directories mapped by `force-include`. For example,
-`pkg.mod:main` resolves through `pkg/mod.py` or `pkg/mod/__init__.py`. A
+`pkg.mod:main` resolves through `pkg/mod/__init__.py` or `pkg/mod.py`, in the
+order Python takes them, and a module `pkg/mod.py` hides a namespace directory
+`pkg/mod/`. A name bound only in a branch, after `and` or `or`, in a
+comprehension or by a `case` pattern counts as conditional, so it is `unknown`.
+`imported_by_scripts` matches a requirement's name to the import name, so an
+extra whose package imports under another name (Pillow imports as `PIL`) lists
+no script. A
 `force-include` directory mapped to `/` puts its contents at the wheel root.
 Module files are parsed as Python reads them, so a UTF-8 BOM or a coding
 declaration is fine.

@@ -16,7 +16,7 @@ gwt_install_doctor.py | real.relative_to(root.resolve()) | real.relative_to(root
 gwt_install_doctor.py | return parts if all(p.isidentifier() for p in parts) else None | return parts | a dotted module name with a non-identifier component is invalid
 gwt_install_doctor.py | return "dynamic" if _dynamic_module(tree) else "no" | return "no" | a missing name in a module with star imports or __getattr__ is dynamic (unknown), not missing
 gwt_install_doctor.py | any(a.name == "*" for a in node.names) | any(a.name == "?" for a in node.names) | a star import marks the module as dynamic
-gwt_install_doctor.py | _scan_binding(tree, "__getattr__") == "yes" | _scan_binding(tree, "__getattr__") != "yes" | a module-level __getattr__ marks the module as dynamic
+gwt_install_doctor.py | _scan_binding(tree, "__getattr__") in ("yes", "cond") | _scan_binding(tree, "__getattr__") in ("cond",) | a module-level __getattr__ marks the module as dynamic
 gwt_install_doctor.py | if kind == "strtable" and not all(isinstance(x, str) for x in v.values()): | if False: | a string-table whose values are not all strings is a bad shape
 gwt_install_doctor.py | if i < len(path) - 1 and not isinstance(cur, dict): | if False: | a non-table intermediate key (e.g. tool = 1) is reported as a bad shape
 gwt_install_doctor.py | and ".." not in dest.split("/") | and True | a parent path cannot be a destination inside a wheel
@@ -24,10 +24,16 @@ gwt_install_doctor.py | if dest in ("/".join(parts) + ".py", | if dest in (".".j
 gwt_install_doctor.py | return src_is_dir | return True | "/" maps a directory's contents to the wheel root; a file cannot go there
 gwt_install_doctor.py | if parts == dparts and spath.is_dir():  # the directory itself is the package | if False: | a force-included directory is the package named by its destination
 gwt_install_doctor.py | found = module_file_in(pdir, parts[1:], root) if parts[1:] else _contained_file(root, pdir / "__init__.py") | found = module_file_in(pdir.parent, parts, root) | a wheel package never resolves to a sibling module the wheel does not ship
-gwt_install_doctor.py | return ast.parse(_read_limited_bytes(path), filename=str(path)), None | return ast.parse(_read_limited(path), filename=str(path)), None | a module with a UTF-8 BOM or a coding declaration parses as Python reads it
-gwt_install_doctor.py | if _walrus_binds(node, name): | if False: | an assignment expression at module level binds the entry point name
+gwt_install_doctor.py | tree = ast.parse(_read_limited_bytes(path), filename=str(path)) | tree = ast.parse(_read_limited(path), filename=str(path)) | a module with a UTF-8 BOM or a coding declaration parses as Python reads it
+gwt_install_doctor.py | if walrus == "yes" or _statement_binds(node, name): | if _statement_binds(node, name): | an assignment expression at module level binds the entry point name
 gwt_install_doctor.py | if not isinstance(e, ast.Lambda): | if True: | an assignment expression inside a lambda binds only in the lambda
 gwt_install_doctor.py | if isinstance(c, (ast.expr, ast.comprehension)) | if isinstance(c, ast.expr) | an assignment expression in a comprehension binds in the module
 gwt_install_doctor.py | bodies.extend(c.body for c in getattr(node, "cases", [])) | pass | a definition inside a match case is a conditional binding, not a missing one
 gwt_install_doctor.py | stack.extend(_child_bodies(node)) | pass | a star import inside a module-level try or if makes the module dynamic
 gwt_install_doctor.py | "errors": 0 if unknown else 1 | "errors": 1 | a missing TOML parser is counted as unknown, not as a packaging error
+gwt_install_doctor.py | _scan_binding(tree, "__getattr__") in ("yes", "cond") | _scan_binding(tree, "__getattr__") in ("yes",) | a __getattr__ defined under a module-level if may still supply the entry point name
+gwt_install_doctor.py |         if not _contained_file(root, step / "__init__.py") and _contained_file(root, step.with_name(step.name + ".py")): |         if False: | a module a.py hides the namespace directory a/, so a.b cannot import
+gwt_install_doctor.py | for cand in (leaf / "__init__.py", leaf.with_name(leaf.name + ".py")): | for cand in (leaf.with_name(leaf.name + ".py"), leaf / "__init__.py"): | a package wins over a module of the same name
+gwt_install_doctor.py |         compile(tree, str(path), "exec", dont_inherit=True) | pass | a module that parses but does not compile (return at module level) cannot be imported
+gwt_install_doctor.py |             maybe = maybe or isinstance(e, _MAYBE_EVALUATED) | pass | an assignment expression after and/or, in a conditional branch or in a comprehension may never run
+gwt_install_doctor.py |     if walrus or name in _match_captures(node): | if walrus: | a name a case pattern captures is bound conditionally, not missing

@@ -166,8 +166,13 @@ def module_file_in(base: Path, parts: list[str], root: Path | None = None) -> Pa
     if not parts or not all(isinstance(p, str) and p.isidentifier() for p in parts):
         return None
     root = root if root is not None else base
+    for i in range(1, len(parts)):
+        # Python takes a regular package, then a module, then a namespace directory: a.py hides the directory a/
+        step = base.joinpath(*parts[:i])
+        if not _contained_file(root, step / "__init__.py") and _contained_file(root, step.with_name(step.name + ".py")):
+            return None
     leaf = base.joinpath(*parts)
-    for cand in (leaf.with_name(leaf.name + ".py"), leaf / "__init__.py"):
+    for cand in (leaf / "__init__.py", leaf.with_name(leaf.name + ".py")):  # the package wins over a same-named module
         found = _contained_file(root, cand)
         if found:
             return found
@@ -233,7 +238,9 @@ def resolve_dev(root: Path, cfg: dict, module: str) -> Path | None:
 def parse_source(path: Path) -> tuple[ast.Module | None, str | None]:
     try:
         # bytes, so ast applies Python's own source rules: a UTF-8 BOM and a coding declaration
-        return ast.parse(_read_limited_bytes(path), filename=str(path)), None
+        tree = ast.parse(_read_limited_bytes(path), filename=str(path))
+        compile(tree, str(path), "exec", dont_inherit=True)  # `return` at module level parses but cannot be imported
+        return tree, None
     except (OSError, UnicodeDecodeError) as exc:
         return None, f"unreadable: {exc}"
     except (SyntaxError, ValueError) as exc:
@@ -252,25 +259,49 @@ def _target_names(t) -> set[str]:
     return set()
 
 
-def _walrus_binds(node: ast.stmt, name: str) -> bool:
-    """`(name := ...)` in the statement's own expressions; a lambda has its own scope, nested statements are
-    scanned on their own."""
-    todo = [v for _, v in ast.iter_fields(node) if isinstance(v, ast.expr)]
-    todo += [x for _, v in ast.iter_fields(node) if isinstance(v, list) for x in v if isinstance(x, ast.expr)]
+# Their parts may run once, never or later: `a and b`, `x if c else y`, a comprehension (no item, or a generator).
+_MAYBE_EVALUATED = (ast.BoolOp, ast.IfExp, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _walrus_binds(node: ast.stmt, name: str) -> str | None:
+    """`(name := ...)` in the statement's own expressions: 'yes' when it always runs, 'cond' when it may not; a
+    lambda has its own scope, nested statements are scanned on their own."""
+    todo = [(v, False) for _, v in ast.iter_fields(node) if isinstance(v, ast.expr)]
+    todo += [(x, False) for _, v in ast.iter_fields(node) if isinstance(v, list) for x in v if isinstance(x, ast.expr)]
+    found = None
     while todo:
-        e = todo.pop()
+        e, maybe = todo.pop()
         if isinstance(e, ast.NamedExpr) and isinstance(e.target, ast.Name) and e.target.id == name:
-            return True
+            if not maybe:
+                return "yes"
+            found = "cond"
         if not isinstance(e, ast.Lambda):
-            todo.extend(c for c in ast.iter_child_nodes(e) if isinstance(c, (ast.expr, ast.comprehension)))
-    return False
+            maybe = maybe or isinstance(e, _MAYBE_EVALUATED)
+            todo.extend((c, maybe) for c in ast.iter_child_nodes(e) if isinstance(c, (ast.expr, ast.comprehension)))
+    return found
 
 
-def _binds_name(node: ast.stmt, name: str) -> bool:
+def _match_captures(node: ast.stmt) -> set[str]:
+    """The names a match statement's case patterns capture (`case main:`, `case [*rest]`, `case {**rest}`)."""
+    if not isinstance(node, ast.Match):
+        return set()
+    return {n for c in node.cases for p in ast.walk(c.pattern)
+            for n in (getattr(p, "name", None), getattr(p, "rest", None)) if isinstance(n, str)}
+
+
+def _binds_name(node: ast.stmt, name: str) -> str | None:
+    """'yes' when the statement binds name whenever it runs, 'cond' when it may not, else None."""
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return node.name == name
-    if _walrus_binds(node, name):
-        return True
+        return "yes" if node.name == name else None
+    walrus = _walrus_binds(node, name)
+    if walrus == "yes" or _statement_binds(node, name):
+        return "yes"
+    if walrus or name in _match_captures(node):  # a case pattern binds only when its case is the one taken
+        return "cond"
+    return None
+
+
+def _statement_binds(node: ast.stmt, name: str) -> bool:
     if isinstance(node, ast.Assign):
         return any(name in _target_names(t) for t in node.targets)
     if isinstance(node, ast.AnnAssign):  # a bare annotation does not bind
@@ -300,8 +331,9 @@ def _scan_binding(tree: ast.Module, name: str) -> str | None:
     while stack:
         stmts, nested = stack.pop()
         for node in stmts:
-            if _binds_name(node, name):
-                if not nested:
+            bound = _binds_name(node, name)
+            if bound:
+                if bound == "yes" and not nested:
                     return "yes"
                 found = "cond"
             stack.extend((b, True) for b in _child_bodies(node)
@@ -318,7 +350,7 @@ def _dynamic_module(tree: ast.Module) -> bool:
                 return True
             if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 stack.extend(_child_bodies(node))
-    return _scan_binding(tree, "__getattr__") == "yes"
+    return _scan_binding(tree, "__getattr__") in ("yes", "cond")  # a hook under an if may still supply names
 
 
 def name_status(tree: ast.Module, name: str) -> str:
