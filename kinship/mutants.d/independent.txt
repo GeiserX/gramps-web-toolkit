@@ -1,0 +1,10 @@
+gwt_independent.py | NEED = 2 | NEED = 1 | one checked act is a hypothesis, not a corroboration
+gwt_independent.py | return not (fold(a['folio']) and fold(b['folio']) and not same_folio(a['folio'], b['folio'])) | return True | two different folios are two acts
+gwt_independent.py | return act_key(group[0]) is not None and any(fold(r['nivel']) == 'acta' for r in group) | return True | only a read act checks a group, a folio on an index card does not
+gwt_independent.py | if ka is None or ka != kb: | if ka != kb: | a clue with an unreadable date or empty field is never grouped
+gwt_independent.py | return (place, date, tipo) if place and date and tipo else None | return (place, date, tipo) | a clue with an empty place, date or tipo is never counted
+gwt_independent.py | elif match := re.fullmatch(r'([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})', value): | elif False: | 02/05/1805 is read day first
+gwt_independent.py | elif match := re.fullmatch(r'([0-9]{1,2}) (?:de )?([a-z]+)\.? (?:de )?([0-9]{4})', value): | elif False: | 2 May 1805 and 2 mayo 1805 are read
+gwt_independent.py | 'boda': 'matrimonio', | 'boda': 'boda', | boda and matrimonio are one tipo
+gwt_independent.py | re.sub(r'[^a-z0-9]+', ' ', fold(text)) | fold(text) | Saint-Arnoult and Saint Arnoult are one place
+gwt_independent.py | if match := re.fullmatch(r'([0-9]{4})- | if match := re.search(r'([0-9]{4})- | qualified dates cannot corroborate a hypothesis

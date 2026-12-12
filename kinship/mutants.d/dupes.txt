@@ -1,0 +1,9 @@
+gwt_dupes.py | if ya and yb and abs(ya - yb) > years: | if ya and yb and abs(ya - yb) >= years: | a gap equal to --years is dropped
+gwt_dupes.py | if share_family(tree, a, b): | if False: | brothers in one family are listed as a pair
+gwt_dupes.py | if key and not tree.living(person): | if key: | a living person is listed
+gwt_dupes.py | if len(found) >= (1 if ya and yb else 2): | if len(found) >= 1: | a missing year needs only one link
+gwt_dupes.py | if ha != hb and ((fa and fa == fb) or (ma and ma == mb)): | if ((fa and fa == fb) or (ma and ma == mb)): | the same family counts as two parent families
+gwt_dupes.py | if kx and kx == ky and bx and by and abs(bx - by) <= 1: | if kx and kx == ky and bx and by and abs(bx - by) <= 5: | children five years apart count as the same child
+gwt_dupes.py | return (first[0], words[0]) if first and words else None | return (first[0], '') if first else None | the surname is not compared (empty surname mutant)
+gwt_dupes.py | if args.years < 0: | if args.years < -5: | a negative --years is accepted
+gwt_dupes.py | words = [w for w in words if w not in PARTICLES] | words = list(words) | particles are compared as surnames

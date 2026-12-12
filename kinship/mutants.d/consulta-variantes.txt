@@ -1,0 +1,5 @@
+gwt_consulta.py | if fold(key) == fold(apellido): | if True: | a variants table only widens the surname it is keyed on
+gwt_consulta.py | if not isinstance(data, dict) or not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in data.values()): | if False: | a variants table that is not an object of lists of strings exits 2
+gwt_consulta.py | spellings = [apellido] | spellings = [] | the surname asked for would be dropped from the search
+gwt_consulta.py | found.update(self.by_surname(spelling)) | found.update(self.by_surname(apellido)) | the listed spellings would never be searched
+gwt_consulta.py | return sorted(found.items()) | return list(found.items()) | rows would come out grouped by spelling instead of by id

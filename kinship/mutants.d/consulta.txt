@@ -1,0 +1,8 @@
+gwt_consulta.py | if want and want in fold(surnames).split(): | if want and want in fold(surnames): | a partial surname ('garci') would match 'garcia'
+gwt_consulta.py | return name_of(person) if not tree.living(person) else '(posiblemente vivo)' | return name_of(person) | a possibly living person's name would be printed
+gwt_consulta.py | if event and str(event.get('type')) == 'Marriage': | if event: | every family event would be printed as the wedding
+gwt_consulta.py | if other and other['gramps_id'] != pid: | if other: | the person would be listed as their own spouse
+gwt_consulta.py | birth = '' if tree.living(person) else (tree.birth_year(person) or '') | birth = tree.birth_year(person) or '' | a possibly living person's birth year would be printed by surname
+gwt_consulta.py | if not consulta.are_spouses(*args.pareja): | if False: | pareja would pair two strangers
+gwt_consulta.py | if {one, two} <= spouses and one != two: | if {one, two} & spouses: | one shared spouse would make two people a couple
+gwt_consulta.py | if tree.living(person): | if False: | a possibly living person's events would be printed on the card

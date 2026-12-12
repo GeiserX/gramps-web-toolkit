@@ -1,0 +1,12 @@
+gwt_sosa.py | want = C.MALE if number % 2 == 0 else C.FEMALE | want = C.FEMALE if number % 2 == 0 else C.MALE | even numbers are men
+gwt_sosa.py | if number == 1: | if number == 2: | the root's own sex is never checked against parity
+gwt_sosa.py | if not part.isdigit() or int(part) < 1: | if not part.isdigit(): | zero is not a Sosa number
+gwt_sosa.py | if len(gids) > 1: | if len(gids) > 2: | two people with one number is a duplicate
+gwt_sosa.py | if gid not in assigned and number.bit_length() <= max_gen: | if gid not in assigned: | the missing check stops at max-gen
+gwt_sosa.py | if right and len(right) < len(wanted): | if len(right) < len(wanted): | a partial collapse needs at least one right number
+gwt_sosa.py | if gid not in computed: | if False: | a number on a non-ancestor is an error
+gwt_sosa.py | return 1 if errors else 0 | return 0 | errors make the exit code 1
+gwt_sosa.py | out.sort(key=lambda f: ({'error': 0, 'warn': 1, 'info': 2}[f['severity']], f['sosa'] or 0, f['id'])) | out.sort(key=lambda f: (f['sosa'] or 0, f['id'])) | errors come first
+gwt_sosa.py | if args.sosa and args.sosa_attribute: | if False: | two number sources at once is an error
+gwt_sosa.py | if kind == name: | if True: | only the named attribute holds numbers
+gwt_sosa.py | whole, _ = C.positions(parents, args.root, max(args.max_gen, MAX_READ)) | whole, _ = C.positions(parents, args.root, args.max_gen) | numbers deeper than max-gen are not strangers
