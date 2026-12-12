@@ -33,6 +33,8 @@ Issues = "https://github.com/GeiserX/gramps-web-toolkit/issues"
 
 [project.scripts]
 gwt-act = "gwt_apply.act:main"
+gwt-install-doctor = "gwt_install_doctor:main"
+gwt-blog = "gwt_blog:main"
 gwt = "gwt_core.cli:main"
 gwt-apply = "gwt_apply.cli:main"
 gwt-check = "gwt_check.cli:main"
@@ -63,7 +65,7 @@ source = "vcs"
 packages = ["apply/gwt_apply", "check/gwt_check", "fetch/gwt_fetch", "core/gwt_core", "gedcom/gwt_gedcom"]
 # `pip install -e .` puts these folders on sys.path instead of copying files
 dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache", "queue", "leads", "rank",
-                 "importxl", "rawstore", "myheritage", "read", "report", "geocode", "gedcom", "dna", "lint", "corpus", "run"]
+                 "importxl", "rawstore", "myheritage", "read", "report", "geocode", "gedcom", "dna", "lint", "corpus", "run", "doctor", "blog"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "ledger/gwt_ledger.py" = "gwt_ledger.py"
@@ -110,3 +112,16 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "dna/gwt_dna.py" = "gwt_dna.py"
 "lint/gwt_lint" = "gwt_lint"
 "corpus/gwt_corpus.py" = "gwt_corpus.py"
+"doctor/gwt_install_doctor.py" = "gwt_install_doctor.py"
+"blog/gwt_blog.py" = "gwt_blog.py"
+"rawstore/gwt_rawstore_kinds.py" = "gwt_rawstore_kinds.py"
+"report/gwt_report_links.py" = "gwt_report_links.py"
+"report/gwt_occupations.py" = "gwt_occupations.py"
+"report/gwt_pedigree_reports.py" = "gwt_pedigree_reports.py"
+"report/gwt_public_preflight.py" = "gwt_public_preflight.py"
+"report/gwt_daily.py" = "gwt_daily.py"
+"report/gwt_changes.py" = "gwt_changes.py"
+"report/gwt_estimated_batch.py" = "gwt_estimated_batch.py"
+"report/gwt_estimated_years.py" = "gwt_estimated_years.py"
+"report/gwt_missing_acts.py" = "gwt_missing_acts.py"
+"report/gwt_naming.py" = "gwt_naming.py"

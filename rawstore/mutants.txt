@@ -5,6 +5,8 @@ gwt_rawstore_doctor.py | ENV = dict(GIT_NO_LAZY_FETCH='1', | ENV = dict( | docto
 gwt_rawstore_doctor.py | if len(packs) > max_packs: | if False: | too many packs is a finding
 gwt_rawstore_doctor.py | if len(packs) > max_packs: | if len(packs) >= max_packs: | exactly --max-packs packs is still fine
 gwt_rawstore_doctor.py | if uncovered > MIDX_PACKS: | if False: | many packs with no multi-pack-index is a finding
+gwt_rawstore_doctor.py | if partial and not truthy(environ.get('GIT_NO_LAZY_FETCH')): | if False: | a partial clone with lazy fetch on is a finding
+gwt_rawstore_doctor.py | if partial and not truthy(environ.get('GIT_NO_LAZY_FETCH')): | if partial: | GIT_NO_LAZY_FETCH set in the environment clears the finding
 gwt_rawstore_doctor.py | if recent > PROMISOR_PER_DAY: | if False: | many promisor packs written in the last day are a finding
 gwt_rawstore_doctor.py | if recent > PROMISOR_PER_DAY: | if recent >= PROMISOR_PER_DAY: | exactly the daily limit is still fine
 gwt_rawstore_doctor.py | if recent > PROMISOR_PER_DAY: | if recent > PROMISOR_PER_DAY or partial: | a quiet partial clone run from a plain shell is no finding
@@ -13,7 +15,7 @@ gwt_rawstore_doctor.py | elif partial and not truthy(environ.get('GIT_NO_LAZY_FE
 gwt_rawstore_doctor.py | (v.lstrip('-').isdigit() and int(v) != 0) | False | a non-zero integer is true, as git reads it
 gwt_rawstore_doctor.py | if binary_total > max_binary_gb * GB: | if False: | tracked binaries over --max-binary-gb are a finding
 gwt_rawstore_doctor.py | continue   # outside a sparse checkout: never read it from the object store | size = 10 ** 6 | a binary not in the work tree is skipped, never read from git
-gwt_rawstore_doctor.py |             if size > max_tmp_gb * GB: | if False: | a scratch folder over --max-tmp-gb is a finding
+gwt_rawstore_doctor.py | if size > max_tmp_gb * GB: | if False: | a scratch folder over --max-tmp-gb is a finding
 gwt_rawstore_doctor.py | caches[os.path.join(d, '.cache')] = '.cache folder' | pass | a .cache folder inside the work tree is a finding
 gwt_rawstore_doctor.py | caches[p] = '$' + k | pass | a GWT_*_DIR cache pointed inside the work tree is a finding
 gwt_rawstore_doctor.py | if v and (k in CACHE_VARS or | if v and k.endswith('_DIR') or ( | a committed GWT_LEDGER_DIR is no cache
@@ -23,7 +25,7 @@ gwt_rawstore_doctor.py | if n > max_tmp_gb * GB: | if False: | a cache folder ov
 gwt_rawstore_doctor.py | if '[Excluded]' not in r.stdout: | if False: | a big folder Time Machine still backs up is a finding
 gwt_rawstore_doctor.py | if platform != 'darwin': | if False: | Time Machine checks run on macOS only
 gwt_rawstore_doctor.py | return 1 if rep['findings'] else 0 | return 0 | any finding exits 1
-gwt_rawstore_doctor.py |         return 2 | return 0 | a folder that is not a work tree exits 2
+gwt_rawstore_doctor.py | return 2 | return 0 | a folder that is not a work tree exits 2
 gwt_rawstore_doctor.py | errors='surrogateescape', | errors='strict', | a tracked path that is not UTF-8 does not crash the run
 gwt_rawstore_doctor.py | except Exception as e:   # a bug must not look like exit 1, "findings" | except ZeroDivisionError as e: | an unexpected error exits 2, never 1
 gwt_rawstore_doctor.py | uncovered = max(0, len(packs) - (covered or 0)) | uncovered = 0 if covered is not None else len(packs) | packs added after the multi-pack-index was written count against it
@@ -46,7 +48,7 @@ gwt_rawstore.py | f.write(('\n' if text and not text.endswith('\n') else '') + |
 gwt_rawstore.py | - set(text.splitlines())) | ) | a second migrate does not repeat an ignore pattern
 gwt_rawstore.py | *(':(literal)' + n for n in | *(n for n in | migrate untracks a scan whose name git would read as a pathspec pattern or magic
 gwt_rawstore.py | for i in range(0, len(names), GIT_BATCH): | for i in range(0, len(names), len(names)): | migrate passes names to git rm in batches, so a big folder stays under the argument limit
-gwt_rawstore.py |     if dry_run: | if False: | migrate --dry-run uploads, writes, untracks and deletes nothing
+gwt_rawstore.py | if dry_run: | if False: | migrate --dry-run uploads, writes, untracks and deletes nothing
 gwt_rawstore.py | g.add_argument('--dry-run', action='store_true', | g.add_argument('--dry-run-later', action='store_true', | gwt-rawstore migrate takes --dry-run from the command line
 gwt_rawstore.py | in_manifest = row is not None and row[:2] == (sha, size) | in_manifest = row is not None | a dry run does not count a stale manifest row as recorded
 gwt_rawstore.py | stored = got is not None and got[0] == size | stored = got is not None | a dry run says an object of the wrong size would be uploaded again, as put() does
