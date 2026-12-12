@@ -23,3 +23,5 @@ gwt_blog.py | fold(html.unescape(str(value))) | fold(str(value)) | a living name
 gwt_blog.py | visible = unfenced(text) | visible = text | an image line inside a fenced code block shows as text, so it is not the reading's crop
 gwt_blog.py |         raise ValueError(f'cannot check the crops: {exc}') |         raise | a crop name the filesystem refuses would crash both commands instead of exiting 2
 gwt_blog.py |             draft.encode('utf-8')  # before opening the file, so a bad sheet never empties an old draft |             pass | text that is not valid UTF-8 would empty an existing draft before failing
+gwt_blog.py | YEAR.findall(unicodedata.normalize('NFKC', html.unescape(str(text)))) | YEAR.findall(unicodedata.normalize('NFKC', str(text))) | a year written with a character reference (19&#50;3) shows as 1923 and must still block
+gwt_blog.py | for t in (text, LINK_TARGET.sub(']', str(text)))] | for t in (text,)] | a link target between the words of a living name must not hide it

@@ -358,6 +358,24 @@ def test_character_references_do_not_hide_a_living_name(workdir, spelling):
     assert run_revisar(workdir, '--vivos', str(living)) == 1
 
 
+@pytest.mark.parametrize('spelling', ['[Ficticia](#persona) Ejemplo', '[Ficticia][r] Ejemplo'])
+def test_a_link_target_does_not_hide_a_living_name(workdir, spelling):
+    living = workdir / 'living.txt'
+    living.write_text('Ficticia Ejemplo', encoding='utf-8')
+    assert run_borrador(workdir) == 0
+    with (workdir / 'borrador.md').open('a', encoding='utf-8') as draft:
+        draft.write(f'\n{spelling}\n')
+    assert run_revisar(workdir, '--vivos', str(living)) == 1
+
+
+@pytest.mark.parametrize('note, code', [('19&#50;3', 1), ('1923', 1), ('18&#57;0', 0)])
+def test_character_references_do_not_hide_a_late_year(workdir, note, code):
+    assert run_borrador(workdir) == 0
+    with (workdir / 'borrador.md').open('a', encoding='utf-8') as draft:
+        draft.write(f'\nNota de {note}.\n')
+    assert run_revisar(workdir) == code
+
+
 @pytest.mark.parametrize('fence', ['```', '~~~~'])
 def test_a_fenced_crop_line_is_not_a_crop(workdir, fence):
     assert run_borrador(workdir) == 0

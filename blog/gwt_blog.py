@@ -35,6 +35,7 @@ READING_KEYS = ('id', 'texto', 'tipo', 'fecha', 'signatura', 'libro', 'imagen', 
 INDEX_KEYS = ('texto', 'leyenda', 'signatura', 'libro', 'imagen', 'ark', 'recorte')
 LEVELS = ('alta', 'media', 'baja')
 FENCE = re.compile(r' {0,3}(`{3,}|~{3,})')
+LINK_TARGET = re.compile(r'\]\([^)]*\)|\]\[[^\]]*\]')
 
 
 def fold(name):
@@ -45,7 +46,8 @@ def fold(name):
 
 def years_in(text):
     """The four-digit years written in a date or free text."""
-    return {int(y) for y in YEAR.findall(unicodedata.normalize('NFKC', str(text)))}
+    # Markdown shows `19&#50;3` as 1923, so decode character references before reading years.
+    return {int(y) for y in YEAR.findall(unicodedata.normalize('NFKC', html.unescape(str(text))))}
 
 
 def unique_fields(pairs):
@@ -91,8 +93,9 @@ def mentions_living(text, living):
         # Markdown shows `&nbsp;` or `&#32;` as a space, so decode character references first.
         return ' '.join(re.findall(r'[^\W_]+', fold(html.unescape(str(value)))))
 
-    normalized = f' {words(text)} '
-    return any(f' {words(name)} ' in normalized for name in living if words(name))
+    # Markdown does not show a link's target, so `[Ficticia](#x) Ejemplo` reads as `Ficticia Ejemplo`.
+    shown = [f' {words(t)} ' for t in (text, LINK_TARGET.sub(']', str(text)))]
+    return any(f' {words(name)} ' in seen for name in living if words(name) for seen in shown)
 
 
 def field_present(value):
