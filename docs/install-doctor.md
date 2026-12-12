@@ -14,7 +14,8 @@ Exit codes: `0` ok, `1` errors (or warnings with `--strict`), `2` for unusable i
 
 - The toolkit requires Python 3.11 or newer. The doctor uses the standard
   library’s `tomllib`. When run directly without it, the doctor reports
-  `toml-parser-unavailable` and exits 2.
+  `toml-parser-unavailable` and exits 2. Its summary counts that as one
+  `unknown`, not as an error.
 - For each console script, resolves the module through the wheel `packages`,
   `force-include` map, and `dev-mode-dirs`, then parses the file with `ast`
   and looks for a binding of the target name. Nothing is imported or run.
@@ -45,7 +46,10 @@ for details. Optional dependency installation is reported separately.
 
 Static analysis cannot confirm callability. The doctor recognizes namespace
 packages and files or directories mapped by `force-include`. For example,
-`pkg.mod:main` resolves through `pkg/mod.py` or `pkg/mod/__init__.py`.
+`pkg.mod:main` resolves through `pkg/mod.py` or `pkg/mod/__init__.py`. A
+`force-include` directory mapped to `/` puts its contents at the wheel root.
+Module files are parsed as Python reads them, so a UTF-8 BOM or a coding
+declaration is fine.
 
 ## Tests
 
