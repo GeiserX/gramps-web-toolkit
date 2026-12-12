@@ -88,6 +88,10 @@ class MailCheckTest(unittest.TestCase):
         self.assertEqual(self.check(TO, 'x', self.write('bad.json', '["not an object"]'))[0], 2)
         self.assertEqual(self.check(TO, 'x', self.write('nocols.tsv', 'fecha\tnotas\n2026-01-01\tx\n'))[0], 2)
 
+    def test_header_only_sent_sheet_still_needs_a_recipient_column(self):
+        self.assertEqual(self.check(TO, 'x', self.write('bad.tsv', 'fecha\tasunto\n')), (2, ''))
+        self.assertEqual(self.check(TO, 'x', self.write('empty.tsv', 'destino\tasunto\n')), (0, ''))
+
     def test_unusable_json_cannot_clear_a_send(self):
         for data in (None, 4, '', [{'from': TO, 'subject': 'test'}]):
             self.assertEqual(self.check(TO, 'test', self.sent(data))[0], 2)
