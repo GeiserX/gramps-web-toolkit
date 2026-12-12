@@ -593,12 +593,13 @@ def _server_backup(client: Client, args, lock) -> str | None:
 READBACK_DIFFERS = "readback differs"
 
 
-def _reread(client: Client, args, lock, landed, ops: list[dict], keymap=None) -> list:
+def _reread(client: Client, args, lock, landed, ops: list[dict], keymap=None, owed=None) -> list:
     """Run `ops` in verify mode: reads only. The client is a dry run for the length of the call, so nothing here can
     write, and what it planned is dropped again."""
     reader = client.live_reader()
     return Applier(reader, retries=1, retry_wait=0, lock=lock, tag=args.tag, verify=True,
-                   private_new=args.private_new, landed=landed, keymap=keymap).run(ops)
+                   private_new=args.private_new, landed=landed, keymap=keymap,
+                   spouse_unlinks=set(owed or ())).run(ops)
 
 
 def _confirmed_prefix(results: list) -> int:
@@ -738,15 +739,16 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
         # written again in that pass; the next pass plans it on the live tree and only writes what is still missing.
         passes = args.until_done_max if args.until_done else 1
         results, in_tree, resume, keymap, tally = [], None, 0, None, {}
+        owed: set[str] = set()  # unlink_spouse keys whose reason note a pass still owes when it stops
         for pass_no in range(1, passes + 1):
             if passes > 1:
                 print(f"pass {pass_no} of at most {passes}")
             applier = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
                               verify=args.verify, private_new=args.private_new, landed=landed, keymap=keymap,
-                              tally=tally)
+                              tally=tally, spouse_unlinks=owed)
             applier.progress = _progress
             applier.continue_on_conflict = args.continue_on_conflict
-            open_before = set(client.unconfirmed)
+            open_before, diverged_before = set(client.unconfirmed), set(client.diverged)
             results = applier.run(ops, resume=resume)
             # a write the server took that no read could confirm yet: the pass may have done it, so it is no
             # proof that nothing is left to do (the ops after it may not have run at all)
@@ -759,6 +761,11 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
             landed = landed.union(r.key for r in results if r.status == "done")
             resume, keymap = (_confirmed_prefix(results) if _resumable(ops) else 0), applier.keymap
             client.log(event="until-done", **{"pass": pass_no}, done=done)
+            if client.diverged - diverged_before:
+                # a lost answer then a third value: someone else may have written it; another pass would overwrite it
+                print(f"until-done: pass {pass_no} read a write that differs from both the old and the sent object; "
+                      "no further pass, inspect it first")
+                break
             if done == 0 and not unconfirmed:
                 print(f"until-done: pass {pass_no} wrote nothing; the list is as done as it gets")
                 break
@@ -769,7 +776,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
                 print(f"until-done: {pass_no} pass(es) reached and writes still land; run the same command again "
                       "to keep going", file=sys.stderr)
         if args.until_done:
-            in_tree = sum(c.status == "skip" for c in _reread(client, args, lock, landed, ops))
+            in_tree = sum(c.status == "skip" for c in _reread(client, args, lock, landed, ops, owed=owed))
     except (LockHeld, ApiError) as exc:
         outcome["error"] = str(exc)
         print(exc, file=sys.stderr)

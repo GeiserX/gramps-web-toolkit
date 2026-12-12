@@ -2,7 +2,7 @@
 gwt_lint/rules_tree.py | if made and _person_name(made) == name: | if False: | the person a partial apply already made under this key is no namesake of itself
 gwt_lint/rules_tree.py | if made and _person_name(made) == name: | if made: | the same key on another person is still judged as a namesake
 gwt_lint/rules_tree.py | elif same and not compared(op) & set(same): | elif same and not set(_ids(op.get("namesake_of"))) & set(same): | namesake_of may name an earlier list's person by its key
-gwt_lint/rules_tree.py | if not person or stable_handle(op["key"]) in ctx.tree.handles["Event"]: | if not person: | a Birth an earlier run of the list made is not a second Birth
+gwt_lint/rules_tree.py | stored = made in ctx.tree.handles["Event"]  # an earlier run of this list made this Birth | stored = False | a Birth an earlier run of the list made is not a second Birth
 gwt_lint/rules_tree.py | continue  # the same Birth on the same date: gwt-apply reuses that event, it adds no second one | pass | a Birth gwt-apply reuses by type and date is not a second Birth
 gwt_lint/rules_tree.py | and text_of(r.get("role")) in ("Primary", "") and (owner, r.get("ref")) not in gone] | and text_of(r.get("role")) in ("Primary", "")] | a Birth an earlier op takes off the person no longer counts
 gwt_lint/rules_tree.py |                     gone.add((who, ev)) |                     pass | an unlink or move of a Birth before the add leaves one Birth
