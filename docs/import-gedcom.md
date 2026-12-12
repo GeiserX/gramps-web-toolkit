@@ -53,7 +53,7 @@ Two records of the same file that look alike (a grandfather and a grandson with 
 
 When the list would still be refused by gwt-apply's preflight (a couple that looks like a couple in the tree, after you said `--different` for both of them), the command prints why and exits 1. Saying `--same` for both parents makes that couple the tree's.
 
-People who may be living are held unless `--allow-living`, by the toolkit's [shared rule](rules.md): no death or burial, and born less than 110 years ago or with nothing dated around them. A person with no given name (`/García/` alone) is held too, and the family keeps the other parent.
+People who may be living are held unless `--allow-living`, by the toolkit's [shared rule](rules.md): no death or burial, and born at most 110 years ago or with nothing dated around them. A person with no given name (`/García/` alone) is held too, and the family keeps the other parent.
 
 ## What it writes
 
@@ -90,6 +90,25 @@ gwt import-gedcom audit cousin.ged [--json]
 
 Writes nothing. Exits 0 whatever it finds, or 2 when the file cannot be read. It reports the version and the encoding (declared, as read, and every line read in another one), bare lines kept as text, records that look like the same person by the preflight's rules, dates that cannot be read, deaths before births, deaths past 110, children born when the mother was under 14 or over 52 or the father under 14 or over 85 (gwt-check's limits, so both tools give a family the same answer; 14 to 85 when the sex is not known), or after the parent died (nine months after, for a father), people linked to nobody, pointers to records that are not in the file, and records nothing points at.
 
+## Count
+
+```sh
+gwt import-gedcom count family.ged [--born-after 1922] [--this-year 2026] [--compare after.ged] [--json]
+```
+
+Counts individuals, families, families with two distinct spouses, families with children, and
+people whose names are placeholders such as "Living" or "Private". The `born_after` count
+uses the first year of a birth or baptism and excludes the threshold year (default 1922).
+
+The `masked` estimate counts people without a recorded death, burial or cremation whose
+latest possible birth or baptism falls within the last 110 years, including the cutoff year.
+It also counts those with no upper date bound. Unlike export, this estimate does not infer
+an age from relatives or other events.
+
+With `--compare` the command prints both sets of counts and the differences. It exits 1 if
+the number of people or families changed, 2 for unreadable input and 0 otherwise. It writes
+no files.
+
 ## Split
 
 ```sh
@@ -119,7 +138,7 @@ The export is for sharing a tree without sharing the people in it who may be ali
 owner marked private, the same marks `gwt-check public` reports on, and its living rule is stricter than that
 check's:
 
-- A person who may be living (no death of their own, and born less than 110 years ago, or never dated with no
+- A person who may be living (no death of their own, and born at most 110 years ago, or never dated with no
   dated relative to bound them, or in a DNA association) is only a placeholder: the name "Living" and their
   sex, never their real name, events, notes or citations. An undated person counts as living here;
   `gwt-check public` does not report them.

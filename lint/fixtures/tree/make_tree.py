@@ -55,9 +55,9 @@ def build():
     for gid, first, sur, gender, born, died in PEOPLE:
         evs = []
         if born:
-            evs.append(ref(event("E" + gid[1:] + "b", "Birth", born), role="Primary"))
+            evs.append(ref(event("E" + gid[1:] + "1", "Birth", born), role="Primary"))  # E11, E81: Gramps-shaped ids the change lists can name
         if died:
-            evs.append(ref(event("E" + gid[1:] + "d", "Death", died), role="Primary"))
+            evs.append(ref(event("E" + gid[1:] + "2", "Death", died), role="Primary"))
         people[gid] = {"handle": "h" + gid, "gramps_id": gid, "gender": gender, "event_ref_list": evs,
                        "birth_ref_index": 0 if born else -1, "death_ref_index": 1 if died else -1,
                        "family_list": [], "parent_family_list": [], "person_ref_list": [], "note_list": [],

@@ -1,0 +1,4 @@
+{"op": "add_event", "key": "b-ana-birth-2", "ruling": "R-9", "type": "Birth", "person": "I1", "date": "1901"}
+{"op": "add_person", "key": "b-two", "ruling": "R-9", "first_name": "Rosa", "surname": "Prieto"}
+{"op": "add_event", "key": "b-two-1", "ruling": "R-9", "type": "Birth", "person": "key:b-two", "date": "1902"}
+{"op": "add_event", "key": "b-two-2", "ruling": "R-9", "type": "Birth", "person": "key:b-two", "date": "1903"}

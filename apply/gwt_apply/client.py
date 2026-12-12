@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import copy
+import hashlib
 import json
 import os
 import time
@@ -76,6 +77,42 @@ def jwt_claims(token: str) -> dict:
     return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
 
 
+# Gramps Web completes every written dict that names its _class with the empty values of that class
+# (gramps_webapi/api/util.py complete_gramps_object_dict), so an item written bare reads back whole. Each list
+# here gets those empty values on both sides of a readback comparison; a value that is set still has to match.
+REF_DEFAULTS = {
+    "placeref_list": {"date": None},
+    "reporef_list": {"private": False, "note_list": []},
+    "media_list": {"private": False, "attribute_list": [], "citation_list": [], "note_list": [], "rect": None},
+    "alternate_names": {"private": False, "date": None, "citation_list": [], "note_list": [],
+                        "call": "", "nick": "", "suffix": "", "title": "",
+                        "group_as": "", "sort_as": 0, "display_as": 0, "famnick": ""},
+    "alt_names": {"date": None},
+    "event_ref_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False},
+    "child_ref_list": {"citation_list": [], "note_list": [], "private": False},
+    "attribute_list": {"private": False, "citation_list": [], "note_list": []},  # an Attribute; a SrcAttribute has no lists
+}
+# the same for a list inside an item of one of the lists above: the Surnames of an alternate name
+NESTED_DEFAULTS = {("alternate_names", "surname_list"): {"prefix": "", "origintype": "", "connector": ""}}
+
+
+def _empty_date(value) -> bool:
+    """The Date Gramps gives a name or reference written without one: no calendar, modifier, quality, value or text."""
+    return isinstance(value, dict) and not any(value.get(k) for k in ("calendar", "modifier", "quality", "text",
+                                                                        "sortval", "newyear")) \
+        and not any(value.get("dateval") or [])
+
+
+def _canonical_ref(ref: dict) -> dict:
+    """Empty values the server writes differently from how they were sent: a missing region reads back as [] (the
+    API's emitter turns None into []), a missing date as an empty Date."""
+    if ref.get("rect") == []:
+        ref["rect"] = None
+    if _empty_date(ref.get("date")):
+        ref["date"] = None
+    return ref
+
+
 class Client:
     """One tree, one login. In dry-run every write lands in `self.pending` instead."""
 
@@ -108,6 +145,12 @@ class Client:
         self._handles: dict[str, set[str]] = {}  # class -> every handle
         self._lists: dict[tuple[str, tuple], list[dict]] = {}  # (class, keys) -> rows from the server
         self.written: dict[tuple[str, str], dict] = {}  # what this run created or changed, for the indexes
+        # updates whose outcome is unknown (the PUT may have landed, the readback could not confirm it): the body
+        # sent, which the tree may hold now though every read so far shows the object as it was
+        self.unconfirmed: dict[tuple[str, str], dict] = {}
+        # updates whose lost answer was followed by a read showing neither the old nor the sent object, or by no
+        # read at all: someone else may have written it, so no later pass may write it again
+        self.diverged: set[tuple[str, str]] = set()
         self.unsure: set[tuple[str, str]] = set()  # creates with no answer: the server may have them
         # "METHOD path" of each write with no clear answer (timeout, dropped connection, 5xx, "database is
         # locked"): the server may have done it. The applier empties it before every try of an op.
@@ -116,15 +159,22 @@ class Client:
         self.snapshot: dict[str, dict[str, dict]] | None = None
         self.offline = False  # a dry run on a snapshot: no server at all
         self.stale: set[tuple[str, str]] = set()
+        # Seconds waited before each extra read after a PUT: a GET right after the PUT can still serve
+        # the pre-write state, so one stale read is not yet a mismatch. Tests set this to zeros.
+        self.readback_waits: tuple[float, ...] = (0.4, 1.0, 2.0)
+        self.repointed: dict[str, str] = {}  # loser source or person -> winner, from this run's merges (also in a dry run)
+        self.unanswered_merges: dict[tuple[str, str], str] = {}  # (class, loser) -> winner of a merge with no answer
         self.reads: set[tuple[str, str]] = set()  # every object the run read, for the snapshot check
         self.listed: set[str] = set()  # every class the run searched as a whole
         self.deleted: set[tuple[str, str]] = set()  # objects a merge removed
+        self.merges: list[tuple[str, str, str]] = []  # (class, winner, loser) of every merge this run made or planned
         self.unsnapped: set[str] = set()  # classes a merge changed all over: read from the server from then on
         # "x": a log file is never appended to or overwritten; each run writes its own. It is opened once the
         # login went through (or an offline snapshot is loaded), with a `start` line of `run_info` and the tree;
         # lines before that wait in `_pending_log`, so a run that never logs in leaves no file.
         self._log_path = log_path
         self._log = None
+        self._log_durable = False
         self._log_ready = False
         self._pending_log: list[dict] = []
         self.run_info: dict = {}
@@ -142,6 +192,34 @@ class Client:
     def _write(self, entry: dict) -> None:
         self._log.write(json.dumps(entry, ensure_ascii=False) + "\n")
         self._log.flush()
+        # A successful read has no recovery obligation. Sync the preimage before every PUT
+        # and persist writes and their outcomes without waiting for a disk flush on every GET.
+        if entry.get("method") != "GET" and not entry.get("dry_run"):
+            os.fsync(self._log.fileno())
+        if not self._log_durable:
+            self._fsync_dir(os.path.dirname(os.path.abspath(self._log_path)))
+            self._log_durable = True
+
+    @staticmethod
+    def _fsync_dir(path: str) -> None:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def _ensure_log_parent(self) -> None:
+        # Persist every directory entry in a newly made path, not just the file contents.
+        parent = os.path.dirname(os.path.abspath(self._log_path))
+        chain = []
+        while not os.path.exists(parent):
+            chain.append(parent)
+            parent = os.path.dirname(parent)
+        for directory in reversed(chain):
+            os.makedirs(directory, mode=0o700, exist_ok=True)
+        chain.append(parent)
+        for directory in chain:  # child first, through the existing root anchor
+            self._fsync_dir(directory)
 
     def log(self, **entry):
         if not self._log_path:
@@ -157,8 +235,9 @@ class Client:
         """Once the run is in: open the log with its `start` line, then the lines held back until now."""
         if not self._log_path or self._log is not None or not self._log_ready:
             return
-        os.makedirs(os.path.dirname(os.path.abspath(self._log_path)), exist_ok=True)
-        self._log = open(self._log_path, "x", encoding="utf-8")
+        self._ensure_log_parent()
+        fd = os.open(self._log_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        self._log = os.fdopen(fd, "w", encoding="utf-8")
         self._write(self._stamp({"event": "start", **self.run_info, "tree": self.tree}))
         for entry in self._pending_log:
             self._write(entry)
@@ -282,6 +361,7 @@ class Client:
             if obj is None:
                 return None
             obj = copy.deepcopy(obj)
+            obj["_read"] = json.dumps(obj, sort_keys=True)  # full preimage, including same-second edits
             obj["_snap"] = obj.get("change")  # what `update` compares with the server
             return obj
         return self.get_live(cls, handle)
@@ -367,25 +447,49 @@ class Client:
             out += r.json()
         return out
 
+    def live_reader(self) -> Client:
+        """Share the signed-in session, but no snapshot, planned changes or cached lists with a verification."""
+        reader = Client(self.base, self.username, self._password, tree=self.tree, token=self._sync_token,
+                        dry_run=True, session=self.session)
+        reader.token, reader.tree = self.token, self.tree
+        reader.log = lambda **entry: self.log(dry_run=True, **reader.context, **entry)
+        return reader
+
+    def _read_list(self, cls: str, keys: list[str]) -> list[dict]:
+        """One class's list with only `keys`: from the snapshot when there is one, else from the server."""
+        if self.snapshot is not None and cls not in self.unsnapped:
+            return [{k: o.get(k) for k in ["handle", *keys]} for o in self.snapshot.get(cls, {}).values()]
+        r = self._request("GET", f"/{NAMESPACE[cls]}/", params={"keys": ",".join(["handle", *keys])})
+        if r.status_code != 200:
+            raise ApiError(f"GET {cls} list: HTTP {r.status_code}", r.status_code)
+        return r.json()
+
+    def _with_my_writes(self, cls: str, keys: list[str], listed: list[dict]) -> list[dict]:
+        mine = {h: obj for (c, h), obj in {**self.written, **self.pending}.items() if c == cls and (c, h) not in self.deleted}
+        rows = [row for row in listed if row["handle"] not in mine and (cls, row["handle"]) not in self.deleted]
+        return rows + [{k: obj.get(k) for k in ["handle", *keys]} for h, obj in mine.items()]
+
     def list_all(self, cls: str, keys: list[str]) -> list[dict]:
         """Every object of a class with only `keys`, read once per run, with this run's writes on top."""
         cache = (cls, tuple(keys))
         self.listed.add(cls)
         if "person_ref_list" in keys:
             self._touched(cls, None)
-        if cache not in self._lists and self.snapshot is not None:
-            self._lists[cache] = [{k: o.get(k) for k in ["handle", *keys]} for o in self.snapshot.get(cls, {}).values()]
         if cache not in self._lists:
-            r = self._request(
-                "GET", f"/{NAMESPACE[cls]}/", params={"keys": ",".join(["handle", *keys])}
-            )
-            if r.status_code != 200:
-                raise ApiError(f"GET {cls} list: HTTP {r.status_code}", r.status_code)
-            self._lists[cache] = r.json()
-        mine = {h: obj for (c, h), obj in {**self.written, **self.pending}.items() if c == cls}
-        rows = [row for row in self._lists[cache] if row["handle"] not in mine and (cls, row["handle"]) not in self.deleted]
-        rows += [{k: obj.get(k) for k in ["handle", *keys]} for h, obj in mine.items()]
+            self._lists[cache] = self._read_list(cls, keys)
+        rows = self._with_my_writes(cls, keys, self._lists[cache])
+        if cls == "Citation" and "source_handle" in keys and self.repointed:
+            rows = [{**row, "source_handle": self._merged_source(row.get("source_handle"))} for row in rows]
         return rows
+
+    def _merged_source(self, handle: str | None) -> str | None:
+        """The source a citation cites once this run's source merges are done, chained merges included. A dry run
+        merges nothing on the server, and a list read before a real merge still holds the old handles."""
+        seen = set()
+        while handle in self.repointed and handle not in seen:
+            seen.add(handle)
+            handle = self.repointed[handle]
+        return handle
 
     # -- writes -----------------------------------------------------------
 
@@ -413,38 +517,116 @@ class Client:
             members += [r.get("ref") for r in obj.get("child_ref_list") or []]
             self.stale |= {("Person", h) for h in members if h}
 
-    def update(self, obj: dict) -> None:
-        """PUT the whole object back, if it still is what the op read.
+    def _readback(self, cls: str, handle: str, body: dict, path: str) -> dict | None:
+        """The object as the server has it after the PUT, re-read until it matches the intended body
+        or the waits run out; the last state read when it never does. A first read right after the
+        PUT can still serve the pre-write state, so one stale read is not yet a mismatch."""
+        wanted = self._update_state(body)
+        after = None
+        for wait in (0.0,) + tuple(self.readback_waits):
+            if wait:
+                time.sleep(wait)
+            try:
+                after = self.get_live(cls, handle)
+            except ApiError as exc:
+                self.log(event="update-readback", path=path, state="unknown-unreadable")
+                raise ApiError("PUT succeeded but readback unavailable; inspect before retry") from exc
+            if after is not None and self._update_state(after) == wanted:
+                return after
+        return after
 
-        The ETag a GET returns is not used as If-Match. PUT compares If-Match with a
-        hash of the stored object; before Gramps Web API 3.26.0 a GET's ETag hashes
-        the response body (up to 3.23.x) or the request cache key (3.24.0 on), so
-        If-Match always answers 412. From 3.26.0 it is the object's own hash, minus a
-        ':gzip' or ':br' suffix. The guard here works on every version: right before
-        the PUT the object is read again. An object from a snapshot ('_snap') must
-        still have the snapshot's 'change', or Stale is raised; one read live
-        ('_read') must still return the same response, every field, or Retryable is
-        raised. A write that lands after that read and before the PUT is still lost.
+    @staticmethod
+    def _update_state(obj: dict) -> dict:
+        """Canonical semantic object for readback; Gramps class tags are transport metadata."""
+        def clean(value):
+            if isinstance(value, dict):  # a Date's format is None unless a display format was chosen; we never send it
+                return {k: clean(v) for k, v in value.items()
+                        if k != "_class" and not (k == "format" and v is None and "dateval" in value)}
+            if isinstance(value, list):
+                return [clean(v) for v in value]
+            return value
+        return Client._with_ref_defaults(clean({k: v for k, v in obj.items()
+                                                if k not in ("change", "_read", "_snap", "extended", "profile", "backlinks")}))
+
+    @staticmethod
+    def _with_ref_defaults(obj: dict) -> dict:
+        """Compare omitted reference fields with their empty defaults. Populated metadata,
+        privacy changes and unknown fields must still cause a mismatch."""
+        for key, defaults in REF_DEFAULTS.items():
+            if isinstance(obj.get(key), list):
+                obj[key] = [_canonical_ref({**defaults, **r}) if isinstance(r, dict) else r for r in obj[key]]
+        for (key, inner), defaults in NESTED_DEFAULTS.items():
+            for r in obj.get(key) or []:
+                if isinstance(r, dict) and isinstance(r.get(inner), list):
+                    r[inner] = [{**defaults, **x} if isinstance(x, dict) else x for x in r[inner]]
+        return obj
+
+    def update(self, obj: dict) -> None:
+        """Recheck, persist preimage, PUT, read back. This is not atomic compare-and-swap.
+
+        Before Gramps Web API 3.26.0, GET ETags do not match the stored-object hash
+        that PUT's If-Match expects. From 3.26.0 (Gramps Web 26.11.3), a GET returns
+        that hash with an optional ':gzip' or ':br' suffix that must be removed.
+        This client still sends no If-Match: a concurrent writer can race the
+        read/PUT window. Callers must choose an appropriate operational window
+        and reviewed scope. Snapshot change checks, semantic rechecks, durable
+        preimages and readback remain in place; none makes the PUT conditional.
+        Normal CLI writes always supply a private durable log; direct library
+        callers must supply log_path for persistent preimages. No credentials
+        are added to these records.
         """
         cls = obj["_class"]
         self._touched(cls, obj["handle"])
-        body = {k: v for k, v in obj.items() if k not in ("_read", "_snap", "extended", "profile")}
+        body = {k: v for k, v in obj.items() if k not in ("_read", "_snap", "extended", "profile", "backlinks")}
+        path = f"/{NAMESPACE[cls]}/{obj['handle']}"
         if self.dry_run:
             self.pending[(cls, obj["handle"])] = copy.deepcopy(body)
-            self.log(method="PUT", path=f"/{NAMESPACE[cls]}/{obj['handle']}", body=body, planned=True)
+            self.log(method="PUT", path=path, body=body, planned=True)
             return
-        if "_snap" in obj:
-            live = self.get_live(cls, obj["handle"])
-            if live is None or live.get("change") != obj["_snap"]:
-                raise Stale(f"{cls} {obj.get('gramps_id') or obj['handle']} changed since the snapshot; take a new one")
-        elif "_read" in obj:
-            fresh = self.get_live(cls, obj["handle"])
-            if fresh is None or fresh["_read"] != obj["_read"]:
-                raise Retryable(f"update {cls} {obj['handle']}: changed since read")
+        fresh = self.get_live(cls, obj["handle"])
+        if fresh is None:
+            raise Stale(f"{cls} {obj['handle']} disappeared before update")
+        if "_snap" in obj and fresh.get("change") != obj["_snap"]:
+            raise Stale(f"{cls} {obj.get('gramps_id') or obj['handle']} changed since the snapshot; take a new one")
+        if "_read" in obj and self._update_state(fresh) != self._update_state(json.loads(obj["_read"])):
+            raise Retryable(f"update {cls} {obj['handle']}: changed since read")
+        before = {k: v for k, v in fresh.items() if k != "_read"}
+        self.log(event="update-preimage", path=path, before=before, intended=body,
+                 before_sha256=hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest())
+        if cls == "Family":
+            self._wrote(cls, before)  # the server also edits the lists of members who left
         self._wrote(cls, body)
-        r = self._request("PUT", f"/{NAMESPACE[cls]}/{obj['handle']}", write=True, json=body)
+        self.unconfirmed[(cls, obj["handle"])] = copy.deepcopy(body)  # until a read shows what happened
+        try:
+            r = self._request("PUT", path, write=True, json=body)
+        except Retryable as exc:
+            # Reconcile once before the caller can retry an operation. Never resend here.
+            try:
+                now = self.get_live(cls, obj["handle"])
+            except ApiError as read_exc:
+                self.log(event="update-reconciliation", path=path, state="unknown-unreadable")
+                self.diverged.add((cls, obj["handle"]))
+                raise ApiError("update result unknown and readback unavailable; inspect before retry") from read_exc
+            if now is not None and self._update_state(now) == self._update_state(body):
+                self.log(event="update-reconciliation", path=path, state="landed", after=now)
+                # Retain the established op-level answer_lost reporting and idempotence path.
+                raise exc
+            if now is not None and self._update_state(now) == self._update_state(before):
+                self.log(event="update-reconciliation", path=path, state="unchanged", after=now)
+                self.unconfirmed.pop((cls, obj["handle"]), None)
+                raise exc
+            self.log(event="update-reconciliation", path=path, state="diverged", after=now)
+            self.diverged.add((cls, obj["handle"]))  # neither state: another writer may have changed it
+            raise ApiError("update result differs from both preimage and intended object; no automatic retry") from exc
         if r.status_code != 200:
+            self.unconfirmed.pop((cls, obj["handle"]), None)  # refused: nothing was written
             raise ApiError(f"update {cls}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
+        after = self._readback(cls, obj["handle"], body, path)
+        if after is None or self._update_state(after) != self._update_state(body):
+            self.log(event="update-readback", path=path, state="mismatch", after=after)
+            raise ApiError("PUT succeeded but readback differs from intended object; no automatic retry")
+        self.log(event="update-readback", path=path, state="verified", after=after)
+        self.unconfirmed.pop((cls, obj["handle"]), None)
         self.written[(cls, obj["handle"])] = copy.deepcopy(body)
 
     def delete(self, cls: str, handle: str, record: dict | None = None) -> None:
@@ -484,12 +666,16 @@ class Client:
         self._touched(None, None)  # a merge rewrites whatever pointed at the loser
         path = f"/{NAMESPACE[cls]}/{winner}/merge/{loser}"
         self.deleted.add((cls, loser))
+        self.merges.append((cls, winner, loser))
         if self.dry_run:
+            self._remember_merge(cls, winner, loser)
             self.log(method="POST", path=path, body=body or {}, planned=True)
             return
         # a merge rewrites people, families and notes that pointed at the loser: stop trusting the snapshot for them;
         # a place, source or citation can be pointed at from any class
         self.unsnapped |= {"Person", "Family", "Note"} if cls in ("Person", "Family", "Event") else set(NAMESPACE)
+        if cls == "Place":
+            self._lists = {k: v for k, v in self._lists.items() if k[0] not in ("Place", "Event")}
         self.stale |= {(cls, winner), (cls, loser)}
         try:
             r = self._request("POST", path, write=True, json=body or {})
@@ -497,13 +683,32 @@ class Client:
             # no answer, or a busy one: the merge may have happened; the retry asks the server
             self.deleted.discard((cls, loser))
             self.unsure.add((cls, loser))
+            self.unanswered_merges[(cls, loser)] = winner
             raise
         if r.status_code != 200:
             self.deleted.discard((cls, loser))
             raise ApiError(f"merge {cls} {loser} into {winner}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
+        self._remember_merge(cls, winner, loser)
         self.unsure.discard((cls, loser))
+        self.unanswered_merges.pop((cls, loser), None)
         if self._ids.get(cls):
             self._handles[cls].discard(loser)
+
+    def merge_landed(self, cls: str, winner: str) -> None:
+        """The retry found a merge into `winner` done whose answer was lost: record it as an answered merge is
+        recorded, so lists read before it (citations of a merged source) follow it to the winner."""
+        for (c, loser), w in list(self.unanswered_merges.items()):
+            if c == cls and w == winner and not self.exists(cls, loser):
+                del self.unanswered_merges[(c, loser)]
+                self.deleted.add((cls, loser))
+                self.unsure.discard((cls, loser))
+                self._remember_merge(cls, winner, loser)
+                if self._ids.get(cls):
+                    self._handles[cls].discard(loser)
+
+    def _remember_merge(self, cls: str, winner: str, loser: str) -> None:
+        if cls in ("Source", "Person"):
+            self.repointed[loser] = winner
 
     def upload_missing_file(self, handle: str, data: bytes, mime: str) -> str:
         """Store the file of a media object created by `create`. Returns what happened."""
@@ -518,10 +723,23 @@ class Client:
             headers={"Content-Type": mime},
         )
         if r.status_code == 200:
+            self.verify_file(handle, data)
             return "uploaded"
         if r.status_code == 409:
             return "file already on server"
         raise ApiError(f"upload {handle}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
+
+    def verify_file(self, handle: str, data: bytes) -> None:
+        """Read the stored file back and compare it with what was sent: the byte count first, then the MD5.
+        A short or different file stays a media object the web UI cannot open, so it stops the op."""
+        r = self._request("GET", f"/media/{handle}/file")
+        if r.status_code != 200:
+            raise ApiError(f"upload {handle}: the file was sent but reading it back gave HTTP {r.status_code}",
+                           r.status_code)
+        if len(r.content) != len(data):
+            raise ApiError(f"upload {handle}: the server holds {len(r.content)} bytes, the file has {len(data)}")
+        if hashlib.md5(r.content).hexdigest() != hashlib.md5(data).hexdigest():
+            raise ApiError(f"upload {handle}: the server holds a file of the same size but another MD5")
 
     def replace_file(self, handle: str, data: bytes, mime: str, expect: str) -> str:
         """Replace the file of a media object (PUT /media/<handle>/file). If-Match carries the MD5 the object must

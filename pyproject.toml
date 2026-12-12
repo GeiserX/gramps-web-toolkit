@@ -32,6 +32,7 @@ Documentation = "https://geiserx.github.io/gramps-web-toolkit/"
 Issues = "https://github.com/GeiserX/gramps-web-toolkit/issues"
 
 [project.scripts]
+gwt-act = "gwt_apply.act:main"
 gwt = "gwt_core.cli:main"
 gwt-apply = "gwt_apply.cli:main"
 gwt-check = "gwt_check.cli:main"

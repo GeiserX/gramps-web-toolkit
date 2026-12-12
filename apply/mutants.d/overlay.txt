@@ -1,0 +1,5 @@
+gwt_apply/snapshot.py | for cls, handle in deleted: | for cls, handle in []: | an object a merge removes stays in the overlay
+gwt_apply/snapshot.py | if who in people and handle not in people[who].get("family_list", []): | if False: | a new family is not put in its parents' family lists, so every new family shows a backlink finding
+gwt_apply/snapshot.py | if kid in people and handle not in people[kid].get("parent_family_list", []): | if False: | a new family is not put in its children's parent lists
+gwt_apply/snapshot.py | if cls in _PREFIX and not obj.get("gramps_id"): | if False: | new objects keep an empty Gramps ID
+gwt_apply/cli.py | if args.save_overlay and not (args.snapshot and not args.apply and not args.verify): | if False: | --save-overlay is accepted on an apply or a verify

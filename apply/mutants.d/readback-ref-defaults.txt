@@ -1,0 +1,9 @@
+gwt_apply/client.py |             if isinstance(obj.get(key), list): |             if False: | a reference the server filled with its defaults is not a readback mismatch
+gwt_apply/client.py |                 obj[key] = [_canonical_ref({**defaults, **r}) if isinstance(r, dict) else r for r in obj[key]] |                 obj[key] = [_canonical_ref({**r, **defaults}) if isinstance(r, dict) else r for r in obj[key]] | what the object itself says wins over a default (a private reference stays private)
+gwt_apply/client.py |     "child_ref_list": {"citation_list": [], "note_list": [], "private": False}, |     "child_ref_list": {}, | a child reference gets the same defaults
+gwt_apply/client.py |     "event_ref_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False}, |     "event_ref_list": {}, | an event reference gets the same defaults
+gwt_apply/client.py | "placeref_list": {"date": None}, | "unused_refs": {"date": None}, | recognize empty metadata for placeref_list during readback
+gwt_apply/client.py | "reporef_list": {"private": False, "note_list": []}, | "unused_refs": {"private": False, "note_list": []}, | recognize empty metadata for reporef_list during readback
+gwt_apply/client.py | "media_list": {"private": False, "attribute_list": [], "citation_list": [], "note_list": [], "rect": None}, | "unused_refs": {"private": False, "attribute_list": [], "citation_list": [], "note_list": [], "rect": None}, | recognize empty metadata for media_list during readback
+gwt_apply/client.py | "alternate_names": {"private": False, "date": None, "citation_list": [], "note_list": [], | "unused_refs": {"private": False, "date": None, "citation_list": [], "note_list": [], | recognize empty metadata for alternate_names during readback
+gwt_apply/client.py | "alt_names": {"date": None}, | "unused_refs": {"date": None}, | recognize empty metadata for alt_names during readback

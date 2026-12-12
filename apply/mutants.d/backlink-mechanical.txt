@@ -1,0 +1,4 @@
+gwt_apply/ops.py | mech = None if op.get("citation") else stable_handle(op["key"] + "#mechanical") | mech = None | without a citation the link carries a mechanical note
+gwt_apply/ops.py | else mech in (existing[0].get("note_list") or []))): | else True)): | a rerun skips only when its own mechanical note is on the ref
+gwt_apply/ops.py | "note_list": [mech] if mech else [], "private": False}] | "note_list": [], "private": False}] | the mechanical note is on the child_ref
+gwt_apply/ops.py | if name == "repair_child_backlink" and ("citation" in op) == ("mechanical_reason" in op): | if False: | a citation or a reason, not both and not neither

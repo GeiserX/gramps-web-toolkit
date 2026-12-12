@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .client import ApiError, Client, Retryable
 from .dates import DateError, date_key, parse_date
+from .merge_guard import same_day_review_required
 
 TARGET_KINDS = {
     "person": "Person",
@@ -44,11 +45,17 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "update_media": ({"media", "set"}, {"expect"}),
     "update_child_ref": ({"family", "child"}, {"set", "confirm_probable", "expect"}),
     "detach": ({"target", "object"}, {"expect"}),
+    "fix_ref": ({"target", "list", "handle"}, {"expect"}),
+    "link_event": ({"person", "event", "role"}, set()),
+    "set_vital_pointer": ({"person", "vital", "event"}, set()),
     "add_event": ({"type"}, {"person", "family", "role", "date", "place", "description", "gramps_id"}),
     "add_family": (set(), {"father", "mother", "children", "type", "gramps_id", "allow_new_couple", "new_couple_reason",
                            "new_couple_of"}),
+    "repair_child_backlink": ({"family", "child", "frel", "mrel"}, {"citation", "mechanical_reason"}),
+    "estimated_date": ({"person", "vital", "way", "year", "rule", "events"}, set()),
     "link_child": ({"family", "child"}, {"frel", "mrel", "probable", "probable_reason"}),
     "unlink_child": ({"family", "child", "reason"}, {"drop_link_sources", "expect"}),
+    "unlink_spouse": ({"family", "spouse", "reason"}, {"expect"}),
     "add_place": ({"name", "type"}, {"enclosed_by", "lat", "long", "gramps_id"}),
     "add_source": ({"title"}, {"author", "pubinfo", "abbrev", "gramps_id"}),
     "add_repository": ({"name", "type"}, {"gramps_id", "url", "address"}),
@@ -64,13 +71,15 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
     "add_tag": ({"target", "name"}, set()),
     "remove_tag": ({"target", "name"}, {"expect"}),
     "move_event": ({"event", "from", "to"}, {"role"}),
+    "unlink_event": ({"event", "from"}, {"expect"}),
     "dedupe_list": ({"target", "list"}, set()),
     "set_attribute": ({"target", "type", "value"}, set()),
     "merge_person": ({"winner", "loser"}, {"use_loser", "reason"}),
     "merge_family": ({"winner", "loser"}, {"reason"}),
     "merge_event": ({"winner", "loser"}, {"reason"}),
-    "add_association": ({"person", "target", "relation"}, set()),
     "merge_place": ({"winner", "loser"}, {"reason"}),
+    "delete_place": ({"place", "reason", "expect_unreferenced"}, {"expect"}),
+    "add_association": ({"person", "target", "relation"}, set()),
     "merge_source": ({"winner", "loser"}, {"reason"}),
     "merge_citation": ({"winner", "loser"}, {"reason"}),
     "delete": ({"object", "expect_unreferenced"}, {"expect"}),
@@ -82,7 +91,7 @@ SPECS: dict[str, tuple[set[str], set[str]]] = {
 MERGE_LISTS = [  # what Gramps' merge carries from the loser to the winner, list by list
     "alternate_names", "event_ref_list", "citation_list", "note_list", "media_list", "attribute_list",
     "address_list", "urls", "person_ref_list", "lds_ord_list", "tag_list", "parent_family_list", "family_list",
-    "child_ref_list",
+    "child_ref_list", "reporef_list", "srcattribute_list",
 ]
 USE_LOSER = {"birth": "birth_ref_index", "death": "death_ref_index"}
 ATTACHABLE = {"citation": ("Citation", "citation_list"), "media": ("Media", "media_list"),  # attach_existing
@@ -91,7 +100,7 @@ REF_OWN_LISTS = ("note_list", "citation_list", "attribute_list")  # what a Media
 # fields that are not one line of text; every other field in SPECS is a non-blank string. A field added to SPECS
 # gets that text check by default: list it here if it is not text, or in TEXT_CHECKED_BELOW if validate() checks it
 # by hand further down.
-NOT_TEXT = {"set", "target", "object", "attach", "children", "namesake_of", "use_loser", "address",
+NOT_TEXT = {"year", "set", "target", "object", "attach", "children", "namesake_of", "use_loser", "address",
             "allow_namesake", "new_couple_of", "allow_new_couple", "probable", "confidence", "lat", "long", "expect",
             "drop_link_sources", "from", "to", "rect", "force", "expect_unreferenced", "position", "surnames"}
 TEXT_CHECKED_BELOW = {("add_repository", "name"), ("add_repository", "type"), ("link_repository", "media_type"),
@@ -112,7 +121,7 @@ FAMILY_FIELDS = {"type", "father", "mother", PRIVATE}
 MEDIA_FIELDS = {"desc", "date", "path", "file", PRIVATE}
 # the updates whose expect is an object, {field of set: the value the object has now}; a field that differs is a conflict
 EXPECT_FIELDS = ("update_person", "update_event", "update_place", "update_family")
-EXPECT = ("present", "absent")  # what detach, remove_tag, unlink_child, attach_existing and delete find before they act
+EXPECT = ("present", "absent")  # what detach, remove_tag, unlink_child, unlink_event, attach_existing and delete find before they act
 # a scan or a photo is a document; these are not, and add_media refuses them unless `force` says it is meant
 NOT_A_DOCUMENT = ("text/", "application/json", "message/rfc822", "application/xhtml")
 DELETABLE = {**TARGET_KINDS, "note": "Note"}  # delete's object kinds
@@ -120,7 +129,7 @@ DELETABLE = {**TARGET_KINDS, "note": "Note"}  # delete's object kinds
 UNREFERENCE = {"Note": "detach it first", "Citation": "detach it first", "Media": "detach it first",
                "Repository": "unlink_repository it first", "Source": "merge_source, or update_citation the citations to "
                "another source first", "Place": "merge_place, or update_event and update_place them first",
-               "Event": "merge_event or move_event first", "Person": "unlink_child, merge_person or merge_family first",
+               "Event": "merge_event, move_event or unlink_event first", "Person": "unlink_child, merge_person or merge_family first",
                "Family": "unlink_child or merge_family first"}
 _QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')  # every string in a JSON text
 FAMILYSEARCH = "_FSFTID"  # the attribute Gramps' FamilySearch support and its GEDCOM import and export use
@@ -128,6 +137,9 @@ CHILD_REF_FIELDS = {"frel", "mrel"}
 CONFIRMED = "[confirmed]"  # what a [probable] mark becomes once a document settles the link
 GENDER = {"F": 0, "M": 1, "U": 2}
 SINGLE_VITAL = {"Birth": "birth_ref_index", "Death": "death_ref_index"}
+ESTIMATED_MARK = "FECHA ESTIMADA:"  # the note an estimated_date puts on the event it dates
+ESTIMATED_WAYS = ("about", "before", "after")
+MECHANICAL = "mecánico:"  # how a link made without a citation says so: a note on its child_ref starting with this
 PROBABLE = "[probable]"  # how a doubtful parent link is marked: a note on its child_ref starting with this
 WRONG_LINK = "[wrong link]"  # how a parent link pending removal is marked, the same way
 LINK_MARKS = (PROBABLE, CONFIRMED, WRONG_LINK)  # marks that only describe the link: unlink_child removes them with it
@@ -264,6 +276,14 @@ def _check_carrier(cls: str, lst: str, attaching: bool) -> None:
     raise ValueError(f"a {cls} cannot carry a {kind}; a {kind} goes on one of: {carriers}{hint}")
 
 
+def _fix_ref_list(name) -> tuple[str, str]:
+    """fix_ref's list: note_list, citation_list or media_list -> (the class its handles point at, the list)."""
+    for cls, lst in ATTACHABLE.values():
+        if name == lst:
+            return cls, lst
+    raise ValueError(f"list is one of {sorted(v[1] for v in ATTACHABLE.values())}, got {name!r}")
+
+
 def _parse_object(spec) -> tuple[str, str, str]:
     """attach_existing's object: {"media": "O0054"} -> ("Media", "O0054", "media_list")."""
     if not isinstance(spec, dict) or len(spec) != 1:
@@ -348,6 +368,11 @@ def _check_coords(f: dict) -> None:
         raise ValueError("lat and long are numbers") from None
     if not (-90 <= lat <= 90 and -180 <= long <= 180):
         raise ValueError("lat/long out of range")
+
+
+def _place_intent(name, op):
+    if name == "delete_place" and op.get("expect_unreferenced") is not True:
+        raise ValueError("delete_place needs expect_unreferenced: true")
 
 
 def _check_expect(op: dict) -> None:
@@ -445,7 +470,7 @@ def validate(ops: list[dict]) -> list[str]:
             errors.append(f"{where}: the same change as {payloads[payload]}; one change, one op")
         else:
             payloads[payload] = where
-        refs = [op.get(f) for f in ("person", "family", "father", "mother", "child", "source", "place", "enclosed_by",
+        refs = [op.get(f) for f in ("person", "family", "father", "mother", "child", "spouse", "source", "place", "enclosed_by", "event",
                                     "winner", "loser", "repository", "note", "citation", "media", "ref")]
         if name.startswith("update_") and isinstance(op.get("set"), dict):  # a set value that names another object
             refs += [op["set"].get(f) for f in ("father", "mother", "source") if op["set"].get(f) is not None]
@@ -460,8 +485,10 @@ def validate(ops: list[dict]) -> list[str]:
             refs += _target_refs(t)
         if name in ("detach", "delete"):
             refs += _target_refs(op.get("object"))
+        if name == "unlink_event":
+            refs += _target_refs(op.get("from"))  # "event" is in the list above
         if name == "move_event":
-            refs += [op.get("event"), *_target_refs(op.get("from")), *_target_refs(op.get("to"))]
+            refs += [*_target_refs(op.get("from")), *_target_refs(op.get("to"))]  # "event" is in the list above
         for ref in refs:
             if ref is not None and not (isinstance(ref, str) and (ref.startswith("key:") or _GRAMPS_ID.match(ref))):
                 errors.append(f"{where}: {ref!r} is neither key:<key> nor a Gramps ID (never a handle)")
@@ -504,6 +531,7 @@ def validate(ops: list[dict]) -> list[str]:
                     raise ValueError("person and target are the same")
                 if not isinstance(op.get("relation"), str) or not op["relation"].strip():
                     raise ValueError("relation is a non-empty text, e.g. DNA")
+            _place_intent(name, op)
             if name.startswith("merge_") and op.get("winner") == op.get("loser"):
                 raise ValueError("winner and loser are the same")
             if name == "merge_person" and set(op.get("use_loser") or []) - set(USE_LOSER):
@@ -540,6 +568,14 @@ def validate(ops: list[dict]) -> list[str]:
                 if s.get("place") and not (isinstance(s["place"], str) and (
                         s["place"].startswith("key:") or _GRAMPS_ID.match(s["place"]))):
                     raise ValueError(f"{s['place']!r} is neither key:<key> nor a Gramps ID (never a handle)")
+            if name == "link_event" and "role" in op:  # a missing role is already reported above
+                if not isinstance(op["role"], str) or not op["role"].strip():
+                    raise ValueError("role is a non-empty text, such as Witness")
+                if op["role"].strip().casefold() in ("primary", "family"):
+                    raise ValueError(f"{op['role']} is the role of the event's own person or family: use add_event")
+
+            if name == "add_tag" and "name" in op and not (isinstance(op["name"], str) and op["name"].strip()):
+                raise ValueError("name is the non-empty name of the tag")
             if name == "update_place":
                 s = op.get("set")
                 if not isinstance(s, dict) or not s or set(s) - PLACE_FIELDS:
@@ -644,8 +680,27 @@ def validate(ops: list[dict]) -> list[str]:
                 cls, _ = _parse_target(op.get("target"))
                 ocls, _, lst = _parse_object(op.get("object"))
                 _check_carrier(cls, lst, attaching=False)
+            if name == "fix_ref":
+                cls, _ = _parse_target(op.get("target"))
+                _fix_ref_list(op.get("list"))
+                _check_carrier(cls, op["list"], attaching=False)
+            if name == "set_vital_pointer" and op.get("vital") not in ("birth", "death"):
+                raise ValueError("vital is birth or death")
+            if name == "repair_child_backlink" and ("citation" in op) == ("mechanical_reason" in op):
+                raise ValueError("repair_child_backlink takes a citation, or a mechanical_reason when there is none, not both")
+            if name == "repair_child_backlink" and not (op.get("citation") or op.get("mechanical_reason")):
+                raise ValueError("repair_child_backlink needs a citation or a non-empty mechanical_reason")
+            if name == "estimated_date":
+                if op.get("vital") not in ("birth", "death"):
+                    raise ValueError("an estimated date is for the birth or the death")
+                if op.get("way") not in ESTIMATED_WAYS:
+                    raise ValueError("way is about, before or after")
+                if not isinstance(op.get("year"), int) or isinstance(op.get("year"), bool) or not 1000 <= op["year"] <= 1950:
+                    raise ValueError("year is a whole year from 1000 to 1950: an estimate never names a month or a day")
             if name in ("add_tag", "remove_tag"):
                 _tag_target(op.get("target"))
+            if name == "unlink_event":  # from is a person or a family
+                _event_owner(op.get("from"))
             if name == "move_event" and _event_owner(op.get("from")) == _event_owner(op.get("to")):
                 raise ValueError("from and to are the same")
             if name == "set_attribute" and _parse_target(op.get("target"))[0] in ("ChildRef", "PersonRef"):
@@ -677,8 +732,8 @@ def validate(ops: list[dict]) -> list[str]:
                                                              "add_note", "add_transcription") else []:
                 cls, _ = _parse_target(spec)
                 _check_carrier(cls, lst, attaching=True)
-            if "expect" in op and name in ("detach", "remove_tag", "unlink_child", "attach_existing", "delete",
-                                           "remove_alternate_name") and (
+            if "expect" in op and name in ("detach", "fix_ref", "remove_tag", "unlink_child", "attach_existing", "delete", "delete_place",
+                                           "remove_alternate_name", "unlink_event", "unlink_spouse") and (
                     op["expect"] not in EXPECT):
                 raise ValueError(f"expect is one of {list(EXPECT)}")
             if "rect" in op:
@@ -748,8 +803,32 @@ class Result:
     answer_lost: bool = False  # done because an earlier try's write landed, though its answer never came
     reasons: list[str] = field(default_factory=list)  # why a `done` op is not in the tree yet: missing / differs
     noop: bool = False  # a skip because the object the tree has is already as the op asks (an update, a tag)
+    resumed: bool = False  # --until-done: not read in this pass, an earlier one confirmed it
 
 
+
+
+# fields that hold words, never a reference: a note whose text reads "key:x" does not need the op with key x
+PROSE_FIELDS = frozenset({"text", "margin_reading", "reason", "ruling", "namesake_reason", "new_couple_reason",
+                          "description", "desc", "page", "title", "author", "pubinfo", "abbrev", "value", "name",
+                          "first_name", "surname", "call", "nick", "suffix", "comment", "relation", "type", "file",
+                          "path", "mime", "url", "system", "id", "key", "call_number", "media_type"})
+
+
+def _key_refs(value, field: str | None = None) -> list[str]:
+    """Every "key:NAME" an op's reference fields name, at any depth: the keys of the ops it needs."""
+    if isinstance(value, str):
+        return [value[4:]] if value.startswith("key:") and field not in PROSE_FIELDS else []
+    if isinstance(value, dict):
+        return [k for f, v in value.items() for k in _key_refs(v, f)]
+    if isinstance(value, list):
+        return [k for v in value for k in _key_refs(v, field)]
+    return []
+
+
+def _failed_needs(op: dict, failed: set[str]) -> str | None:
+    """The first failed op's key that `op` names by "key:", or None when it needs none of them."""
+    return next((k for k in _key_refs(op) if k in failed), None)
 
 
 def _joined(*parts: str) -> str:
@@ -781,8 +860,19 @@ def _amended_people(ops: list[dict]) -> dict[str, set[str]]:
 
 class Applier:
     def __init__(self, client: Client, *, retries: int = 5, retry_wait: float = 30.0, lock=None, tag: str | None = None,
-                 verify: bool = False, private_new: bool = False, landed: frozenset = frozenset()):
+                 verify: bool = False, private_new: bool = False, landed: frozenset = frozenset(),
+                 keymap: dict[str, str] | None = None, progress=None, tally: dict | None = None,
+                 spouse_unlinks: set[str] | None = None):
         self.c = client
+        # verb -> class -> writes the client carried out (planned, in a dry run); never an attempt that failed. The
+        # caller can share one dict between the passes of --until-done, so a write a later pass skips still counts
+        self.tally: dict[str, dict[str, int]] = {} if tally is None else tally
+        # progress(done_count, total, result, held): called after every op that was read, so a long run shows where it is
+        self.progress = progress
+        # --continue-on-conflict: a conflict or error no longer ends the run; only the ops that name a failed op by
+        # "key:" are held back, the rest go on (set by the caller, like progress)
+        self.continue_on_conflict = False
+        self._failed: set[str] = set()
         # op keys an earlier --apply of this same list logged as done: a removal of theirs that finds nothing has landed
         self.landed = landed
         self.verify = verify  # a Gramps ID that was merged away resolves to its winner through the merge note
@@ -795,7 +885,9 @@ class Applier:
         self._op_tags: list[str] = []
         self.retries = retries
         self.retry_wait = retry_wait
-        self.keymap: dict[str, str] = {}  # key -> handle of the object it ended up as
+        # key -> handle of the object it ended up as; --until-done hands a pass's map to the next, so an op that is
+        # not read again still tells the later ops which object it ended up as
+        self.keymap: dict[str, str] = dict(keymap or {})
         self.actions: list[str] = []
         self.wrote = False
         self._reread_found = False  # set by an op whose re-read found an earlier try's write in place
@@ -805,7 +897,12 @@ class Applier:
         self._holding: str | None = None  # set by an add_association whose write is held
         self._flushing = False
         self._unlink_notes: dict[str, list[str]] = {}  # op key -> link marks unlink_child still has to delete
+        # unlink_spouse keys that wrote and still owe the reason note; --until-done shares one set between its passes,
+        # so a pass whose family readback stayed stale leaves the note owed to the next one
+        self._spouse_unlinks: set[str] = set() if spouse_unlinks is None else spouse_unlinks
         self._lost = False
+        # (verb, class, handle) of the writes of this op whose answer was lost: counted once if a try reads them back
+        self._maybe: set[tuple[str, str, str]] = set()
         self._list_deletes: set[tuple[str, str]] = set()  # (class, ref) of every object a delete op of the list takes
         self._amended: dict[str, set[str]] = {}  # add_person key -> identity fields a later update_person of the list sets
         self._merge_of: dict[str, tuple[int, dict]] = {}  # loser -> (index, merge_* op of the list that names it)
@@ -912,7 +1009,7 @@ class Applier:
         if self._merges is None:
             self._merges = {}
             for n in self.c.list_all("Note", ["text"]):
-                m = re.match(r"Merged (Person|Family|Event|Repository|Place|Source|Citation) (\S+) ", (n.get("text") or {}).get("string") or "")
+                m = re.match(r"Merged (Person|Family|Event|Repository|Place|Source|Citation) (\S+?)(?::)? ", (n.get("text") or {}).get("string") or "")
                 if m:
                     self._merges.setdefault(m[1], []).append((m[2], n["handle"]))
         notes = {h for loser, h in self._merges.get(cls, []) if loser == ref}
@@ -1070,7 +1167,7 @@ class Applier:
         return self._tags[name]
 
     def create(self, obj: dict, extra: str = "") -> None:
-        if self.private_new:  # tags never come here: tag_handle makes them, and a Gramps tag has no private flag
+        if self.private_new and obj.get("_class") != "Tag":
             obj["private"] = True
         if self._op_tags:
             obj["tag_list"] = [self.tag_handle(t) for t in self._op_tags]
@@ -1078,8 +1175,27 @@ class Applier:
         key = (self.c.context or {}).get("key") or ""
         key = next((k for k in (key, key + "#merge") if stable_handle(k) == obj["handle"]), None)
         self.reasons.append(f"missing: {obj['_class']} " + (f"key {key}" if key else f"handle {obj['handle']}"))
-        self.c.create(obj)
+        self.tallied([("create", obj["_class"], obj["handle"])], lambda: self.c.create(obj))
         self.wrote = True
+
+    def count(self, verb: str, cls: str) -> None:
+        """One write the client carried out, for the run's TALLY line."""
+        self.tally.setdefault(verb, {})[cls] = self.tally.get(verb, {}).get(cls, 0) + 1
+
+    def tallied(self, counts: list[tuple[str, str, str]], write) -> None:
+        """Make one write and count it as (verb, class, handle). A write whose answer was lost may have landed:
+        it is counted once, by run(), only when a later try of the op reads it back in place."""
+        try:
+            write()
+        except Retryable:
+            self._maybe.update(counts)
+            raise
+        for verb, cls, _ in counts:
+            self.count(verb, cls)
+
+    def merge(self, cls: str, winner: str, loser: str, body: dict | None = None) -> None:
+        """Gramps merges into the winner and deletes the loser: one merge and one delete in the TALLY."""
+        self.tallied([("merge", cls, loser), ("delete", cls, loser)], lambda: self.c.merge(cls, winner, loser, body))
 
     def save(self, before: dict, after: dict) -> None:
         changes = []
@@ -1090,7 +1206,7 @@ class Applier:
             changes.append(f"{k}: {old} -> {new}")
             self.reasons.append(f"differs: {after['_class']} {self.label(after)} {k} {old} != {new}")
         self.actions.append(f"update {after['_class']} {self.label(after)}: " + "; ".join(changes))
-        self.c.update(after)
+        self.tallied([("update", after["_class"], after["handle"])], lambda: self.c.update(after))
         self.wrote = True
 
     def holder(self, cls: str, ref) -> tuple[dict, dict, str]:
@@ -1143,16 +1259,18 @@ class Applier:
 
     # -- the loop ---------------------------------------------------------
 
-    def run(self, ops: list[dict]) -> list[Result]:
+    def run(self, ops: list[dict], resume: int = 0) -> list[Result]:
+        """Plan and write `ops` in order. With `resume` n (--until-done), the first n ops are not read again: an
+        earlier pass confirmed them, and they report as skip. The list is still the whole list."""
         results = []
         try:
-            self._run(ops, results)
+            self._run(ops, results, resume)
         finally:  # also on an exception no op caught: what earlier ops reported as held still gets written
             self.flush(list(self._held))
             self.c.context = {}
         return results
 
-    def _run(self, ops: list[dict], results: list[Result]) -> None:
+    def _run(self, ops: list[dict], results: list[Result], resume: int = 0) -> None:
         self._list_deletes = {_delete_object(op["object"]) for op in ops if op.get("op") == "delete"}
         self._amended = _amended_people(ops)
         self._merge_of, self._winners, self._losers = {}, {}, {}
@@ -1164,10 +1282,26 @@ class Applier:
                 if _GRAMPS_ID.match(op["loser"]):
                     self._losers.setdefault((op["op"][6:].capitalize(), op["loser"]), []).append(op)
         for index, op in enumerate(ops):
+            if index < resume:
+                results.append(Result(op["key"], op["op"], op["ruling"], "skip",
+                                      ["not read again: an earlier pass confirmed it"], resumed=True))
+                continue
+            needs = _failed_needs(op, self._failed) if self.continue_on_conflict else None
+            if needs:
+                held_back = Result(op["key"], op["op"], op["ruling"], "error",
+                                   [f"not run: needs key:{needs}, which did not land"])
+                results.append(held_back)
+                self.c.context = {"key": held_back.key, "op": held_back.op, "ruling": held_back.ruling}
+                self._failed.add(held_back.key)
+                if self.progress:
+                    self.progress(index + 1, len(ops), held_back, False)
+                self.c.log(event="op", status=held_back.status, actions=held_back.actions)
+                continue
             res = Result(op["key"], op["op"], op["ruling"])
             self._op_tags = list(dict.fromkeys(t for t in [self.run_tag, *_tag_names(op.get("tag"))] if t))
             self.c.context = {"key": op["key"], "op": op["op"], "ruling": op["ruling"]}
             lost: list[str] = []  # "answer lost on try N: METHOD path", across every try of this op
+            self._maybe = set()
             for attempt in range(1, self.retries + 1):
                 if self.lock is not None:  # every try: a slow server can make one op outlast the lock
                     self.lock.refresh()
@@ -1189,6 +1323,8 @@ class Applier:
                     elif lost:
                         # an earlier try's write landed and its answer did not: this try read the change back
                         res.status, res.answer_lost = "done", True
+                        for verb, cls, _ in sorted(self._maybe):  # those writes landed: count each once
+                            self.count(verb, cls)
                         self.actions += [f"{line}; the re-read shows the change in place" for line in lost]
                     break
                 except Retryable as exc:
@@ -1203,27 +1339,35 @@ class Applier:
                     self.c.log(event="retry", attempt=attempt, error=str(exc))
                     time.sleep(self.retry_wait)
                 except Conflict as exc:
+                    lost.extend(f"answer lost on try {attempt}: {write_path}" for write_path in self.c.unknown_write)
                     res.status = "conflict"
                     self.actions += [f"{line}; the server may hold that write" for line in lost]
                     self.actions.append(f"conflict: {exc}")
                     break
                 except ApiError as exc:
+                    lost.extend(f"answer lost on try {attempt}: {write_path}" for write_path in self.c.unknown_write)
                     res.status = "error"
                     self.actions += [f"{line}; the server may hold that write" for line in lost]
                     self.actions.append(f"error: {exc}")
                     break
                 except Exception as exc:  # a bug or an input validate() let through: stop here, never a traceback
+                    lost.extend(f"answer lost on try {attempt}: {write_path}" for write_path in self.c.unknown_write)
                     res.status = "error"
                     self.actions += [f"{line}; the server may hold that write" for line in lost]
                     self.actions.append(f"error: {type(exc).__name__}: {exc}")
                     break
             res.actions, res.reasons = self.actions, self.reasons
             results.append(res)
+            if self.progress is not None:
+                self.progress(index + 1, len(ops), res, bool(self._holding))
             if self._holding:  # logged when the held write is made
                 self._held[self._holding]["results"].append(res)
                 continue
             self.c.log(event="op", status=res.status, actions=res.actions)
             if res.status in ("conflict", "error"):
+                if self.continue_on_conflict:
+                    self._failed.add(op["key"])
+                    continue
                 break
 
     # -- held association writes ------------------------------------------
@@ -1248,7 +1392,7 @@ class Applier:
                 held = self._held.pop(handle)
                 results = held["results"]
                 self.c.context = {"op": "add_association", "keys": [r.key for r in results]}
-                error = None
+                error, unanswered = None, False
                 for attempt in range(1, self.retries + 1):
                     if self.lock is not None:
                         self.lock.refresh()
@@ -1263,9 +1407,13 @@ class Applier:
                         if missing:
                             person["person_ref_list"] = [*refs, *missing]
                             self.c.update(person)
+                            self.count("update", "Person")
+                        elif unanswered:  # the try whose answer was lost wrote them
+                            self.count("update", "Person")
                         self.c.log(event="held-write", person=held["label"], held=len(held["new"]), written=len(missing))
                         break
                     except Retryable as exc:
+                        unanswered = unanswered or bool(self.c.unknown_write)
                         if attempt == self.retries:
                             error = f"{exc} (gave up after {attempt} tries)"
                             break
@@ -1334,7 +1482,7 @@ class Applier:
         if reuses is None or merge["key"] in self.landed:
             return False
         note = self.c.get("Note", stable_handle(merge["key"] + "#merge")) or {}
-        m = re.match(rf"Merged {cls} (\S+) ", (note.get("text") or {}).get("string") or "")
+        m = re.match(rf"Merged {cls} (\S+?)(?::)? ", (note.get("text") or {}).get("string") or "")
         handle = self.c.handle_for_gramps_id(cls, m[1]) if m is not None else None
         if handle is not None and _recorded_loser(note) not in (None, handle):  # another object, even if alike
             return False
@@ -1378,7 +1526,8 @@ class Applier:
 
     @staticmethod
     def _name_key(first: str, surname: str) -> tuple[str, str]:
-        return (fold(first), fold(surname))
+        # a hyphen, dot or apostrophe is no part of the name: "Quénla-Xelmo", "Quenla Xelmo" and "D'Orvex"/"D Orvex"
+        return tuple(" ".join(re.sub(r"[^\w]+", " ", fold(t)).split()) for t in (first, surname))
 
     def namesakes(self) -> dict[tuple[str, str], list[str]]:
         """(first name, surname) -> Gramps IDs (or key:<key> for people this run made)."""
@@ -1657,6 +1806,50 @@ class Applier:
             target[index_key] = len(refs)
         self.save(before, target)
 
+    def link_event(self, op):
+        """A person takes part in an event the tree already has, in a role (a witness of a marriage): the event
+        reference on the person, nothing else. The event is never edited."""
+        person = self.obj("Person", op["person"])
+        event = self.obj("Event", op["event"])
+        person.setdefault("_class", "Person")
+        refs = person.get("event_ref_list") or []
+        for r in refs:
+            if r["ref"] == event["handle"]:
+                if r.get("role") == op["role"]:
+                    self.actions.append(f"skip: Person {self.label(person)} already has {event.get('gramps_id')} as {op['role']}")
+                    return
+                raise Conflict(f"{self.label(person)} already has {event.get('gramps_id')} in the role {r.get('role')!r}; "
+                               "not changed")
+        before = copy.deepcopy(person)
+        person["event_ref_list"] = [*refs, {"_class": "EventRef", "ref": event["handle"], "role": op["role"]}]
+        self.save(before, person)
+
+    def set_vital_pointer(self, op):
+        """Point a person's birth_ref_index or death_ref_index at an event the person already lists as Primary,
+        for the person whose pointer reads -1 although the event is there. No event is added, moved or edited."""
+        person = self.obj("Person", op["person"])
+        event = self.obj("Event", op["event"])
+        person.setdefault("_class", "Person")
+        etype, key = ("Birth", "birth_ref_index") if op["vital"] == "birth" else ("Death", "death_ref_index")
+        refs = person.get("event_ref_list") or []
+        where = [n for n, r in enumerate(refs) if r.get("ref") == event["handle"]]
+        who = f"Person {self.label(person)}"
+        if str(event.get("type")) != etype:
+            raise Conflict(f"{event.get('gramps_id')} is a {event.get('type')} event, not a {etype}")
+        if not where:
+            raise Conflict(f"{who} does not list {event.get('gramps_id')}: add it first, this op adds nothing")
+        if len(where) > 1:
+            raise Conflict(f"{who} lists {event.get('gramps_id')} {len(where)} times; dedupe it first")
+        if refs[where[0]].get("role") != "Primary":
+            raise Conflict(f"{who} is not the Primary of {event.get('gramps_id')}: a pointer goes only to a Primary event")
+        if person.get(key) == where[0]:
+            self.skip_noop(f"skip: {who} already points its {key} at {event.get('gramps_id')}")
+            return
+        before = copy.deepcopy(person)
+        person[key] = where[0]
+        self.actions.append(f"{key} of {who}: {before.get(key, -1)} -> {where[0]} ({event.get('gramps_id')})")
+        self.save(before, person)
+
     def add_family(self, op):
         family = self._existing("Family", op)
         parents: dict = {}  # role -> handle, read once
@@ -1740,6 +1933,120 @@ class Applier:
         self.reasons.append(f"missing: Person {held['label']} {op['relation']} association with {op['target']}")
         self.wrote = True
         self._holding = handle
+
+    def repair_child_backlink(self, op):
+        """Repair only a missing family-side child ref with an existing citation, in one Family PUT.
+
+        This is not permission to infer parentage: the person must already list this parent family,
+        and both relationship kinds must be explicit in the reviewed operation.
+        """
+        family = self.obj("Family", op["family"])
+        person = self.obj("Person", op["child"])
+        fam, child = family["handle"], person["handle"]
+        mech = None if op.get("citation") else stable_handle(op["key"] + "#mechanical")
+        citation = None if mech else self.resolve("Citation", op["citation"])
+        if fam not in (person.get("parent_family_list") or []):
+            raise Conflict("repair_child_backlink requires the person's existing parent-family link")
+        refs = family.get("child_ref_list") or []
+        existing = [r for r in refs if r.get("ref") == child]
+        if existing:
+            if (len(existing) == 1 and existing[0].get("frel") == op["frel"]
+                    and existing[0].get("mrel") == op["mrel"]
+                    and (citation in (existing[0].get("citation_list") or []) if citation
+                         else mech in (existing[0].get("note_list") or []))):
+                self.skip_noop("skip: family-side link and its " + ("citation" if citation else "mechanical note") + " already present")
+                return
+            raise Conflict("family-side child ref already exists with different relations or citation; review it")
+        family.setdefault("_class", "Family")
+        before = copy.deepcopy(family)
+        if mech:
+            text = f"{MECHANICAL} {op['mechanical_reason'].strip()}"
+            if self.c.exists("Note", mech):  # a previous attempt may have stopped just before the Family PUT
+                saved = self.c.get("Note", mech) or {}
+                if (saved.get("text") or {}).get("string") != text:
+                    raise Conflict("mechanical note already exists with a different reason")
+            else:
+                self.create({"_class": "Note", "handle": mech, "gramps_id": "", "type": "Research", "format": 0,
+                             "text": {"_class": "StyledText", "string": text, "tags": []}})
+        family["child_ref_list"] = [*refs, {"_class": "ChildRef", "ref": child,
+            "frel": op["frel"], "mrel": op["mrel"], "citation_list": [citation] if citation else [],
+            "note_list": [mech] if mech else [], "private": False}]
+        # The API may remove the person's older reciprocal link when reverting this Family PUT.
+        # Record the side effect obligation, not a synthetic Person PUT that never happened.
+        old_context = self.c.context
+        self.c.context = {**old_context, "preserve_parent_link": {"child": child, "family": fam}}
+        try:
+            self.save(before, family)
+        finally:
+            self.c.context = old_context
+
+    def estimated_date(self, op):
+        """Give a deceased person's empty birth or death a year that a rule estimated, marked as an estimate.
+
+        The date is `about`, `before` or `after` a year, quality estimated, never a month or a day. A note on the
+        event says the rule and the events it came from, and nothing is cited: an estimate is not an act. A vital
+        event that already has any date is left alone. Without a vital event the op makes one and links it.
+        """
+        etype = "Birth" if op["vital"] == "birth" else "Death"
+        index_key = SINGLE_VITAL[etype]
+        person = self.obj("Person", op["person"])
+        person.setdefault("_class", "Person")
+        if person.get("private"):
+            raise Conflict(f"Person {self.label(person)} is private: no estimated date is written for it")
+        refs = person.get("event_ref_list") or []
+        # These reads can become the body of a PUT. Keep the full preimage for the pre-write check.
+        events = [self.c.get("Event", r["ref"]) for r in refs]
+        if any(ev is None for ev in events):
+            raise Conflict("a listed event is missing, repair the reference before estimating a date")
+        roles = {r["ref"]: r.get("role") for r in refs}
+        kinds = {str(ev.get("type")).lower() for ev in events if roles.get(ev["handle"]) == "Primary"}
+        if op["year"] > 1900 and not kinds & {"death", "burial", "cremation"}:
+            raise Conflict(f"Person {self.label(person)} has no death, burial or cremation and the year is after 1900: "
+                           "a person who may be living gets no estimate")
+        own = [ev for ev in events if str(ev.get("type")).lower() == etype.lower()
+               and roles.get(ev["handle"]) == "Primary"]
+        if any(_event_fact(ev, "date") for ev in own):
+            self.skip_noop(f"skip: Person {self.label(person)} already has a {etype} date; it is never overwritten")
+            return
+        if len(own) > 1:
+            raise Conflict(f"Person {self.label(person)} has {len(own)} Primary {etype} events with no date: review them")
+        date = parse_date(f"est {op['way']} {op['year']}")
+        text = f"{ESTIMATED_MARK} regla {op['rule'].strip()}, eventos {op['events'].strip()}"
+        note = stable_handle(op["key"] + "#estimated")
+        note_obj = {"_class": "Note", "handle": note, "gramps_id": "", "type": "Research", "format": 0,
+                    "text": {"_class": "StyledText", "string": text, "tags": []}}
+        # a try that made the note and stopped before the event: a corrected op under the same key must not
+        # reuse that note, which names the old rule and events
+        if self.c.exists("Note", note) and ((self.c.get("Note", note) or {}).get("text") or {}).get("string") != text:
+            raise Conflict("the key already names an estimate note with another rule or events; give this "
+                           "estimate its own key")
+        if own:
+            event = own[0]
+            event.setdefault("_class", "Event")
+            before = copy.deepcopy(event)
+            if not self.c.exists("Note", note):
+                self.create(note_obj)
+            event["date"] = date
+            if note not in (event.get("note_list") or []):
+                event["note_list"] = [*(event.get("note_list") or []), note]
+            self.save(before, event)
+            return
+        handle = stable_handle(op["key"])
+        if self.c.exists("Event", handle):
+            saved = self.c.get("Event", handle) or {}
+            if (saved.get("type") != etype or date_key(saved.get("date")) != date_key(date)
+                    or note not in (saved.get("note_list") or []) or not self.c.exists("Note", note)):
+                raise Conflict("the key already names a different event, review the estimate")
+        else:
+            if not self.c.exists("Note", note):
+                self.create(note_obj)
+            self.create({"_class": "Event", "handle": handle, "gramps_id": "", "type": etype, "date": date,
+                         "place": "", "description": "", "note_list": [note]})
+        before = copy.deepcopy(person)
+        person["event_ref_list"] = [*refs, {"_class": "EventRef", "ref": handle, "role": "Primary"}]
+        if person.get(index_key, -1) == -1:
+            person[index_key] = len(refs)
+        self.save(before, person)
 
     def link_child(self, op):
         family = self.resolve("Family", op["family"])
@@ -1825,6 +2132,54 @@ class Applier:
             self.actions.append(f"warning: Family {flabel} now has no father, no mother and no children; it is not "
                                 "deleted")
 
+    def unlink_spouse(self, op):
+        """Take a spouse out of a family: the father or mother handle off the family, then the family off the
+        person's own families, then the reason on the person as a Research note "[unlinked as spouse from Family F]
+        <reason>". Nobody is deleted, the family neither, and the children stay. A family that lists events
+        (a marriage describes this very couple) is a conflict: unlink_event or move_event them first. The family
+        goes first, so --revert, newest write first, restores the spouse after its family."""
+        family = self.obj("Family", op["family"])
+        family.setdefault("_class", "Family")
+        person = self.obj("Person", op["spouse"])
+        fam, who = family["handle"], person["handle"]
+        flabel, plabel = self.label(family), self.label(person)
+        role = next((r for r in ("father", "mother") if family.get(r + "_handle") == who), None)
+        listed = fam in (person.get("family_list") or [])
+        retry = op["key"] in self._spouse_unlinks  # an earlier try removed the link, and its answer was lost
+        if role is None and not listed and not retry:
+            self._absent(op, f"Person {plabel} is not a spouse of Family {flabel}")
+            return
+        events = family.get("event_ref_list") or []
+        if events:
+            names = [self.label(e) if e else r["ref"] for r in events for e in [self.c.get("Event", r["ref"])]]
+            raise Conflict(f"Family {flabel} lists {', '.join(names)}, which describe this couple; "
+                           "unlink_event or move_event them first")
+        self._spouse_unlinks.add(op["key"])  # before the first write: the reason note is owed from here on
+        if role is not None:
+            before = copy.deepcopy(family)
+            family[role + "_handle"] = None
+            self.save(before, family)
+            if not listed:
+                self.actions.append(f"the tree was inconsistent: Person {plabel} did not list Family {flabel}; "
+                                    "fixed the family's side only")
+        self.add_note({"key": op["key"] + "#unlinked", "type": "Research",
+                       "text": f"[unlinked as spouse from Family {flabel}] {op['reason'].strip()}",
+                       "attach": [{"person": op["spouse"]}]})
+        person = self.c.get("Person", who)  # again: the note went on it
+        person.setdefault("_class", "Person")
+        if fam in (person.get("family_list") or []):
+            before = copy.deepcopy(person)
+            person["family_list"] = [h for h in person["family_list"] if h != fam]
+            self.save(before, person)
+            if role is None:
+                self.actions.append(f"the tree was inconsistent: Family {flabel} did not name Person {plabel} as a "
+                                    "parent; fixed the person's side only")
+        self._spouse_unlinks.discard(op["key"])
+        if role is not None and not (family.get("father_handle") or family.get("mother_handle")
+                                     or family.get("child_ref_list")):
+            self.actions.append(f"warning: Family {flabel} now has no father, no mother and no children; it is not "
+                                "deleted")
+
     def _referrers(self, cls: str, handle: str) -> set[tuple[str, str]]:
         """(lower-case class, handle) of every object that holds this one: the server's backlinks, or on an
         offline snapshot a search of the snapshot and this run's planned writes."""
@@ -1857,7 +2212,7 @@ class Applier:
                 return
         self.actions.append(f"delete Note {self.label(note)}: {((note.get('text') or {}).get('string') or '')!r}")
         self.reasons.append(f"missing: delete Note {self.label(note)}")
-        self.c.remove("Note", handle)
+        self.tallied([("delete", "Note", handle)], lambda: self.c.remove("Note", handle))
         self.wrote = True
 
     def update_note(self, op):
@@ -1920,7 +2275,10 @@ class Applier:
         if "title" in op["set"] and now != new:
             if now != op["expect"].strip():
                 raise Conflict(f"Source {self.label(source)} no longer has the title {op['expect']!r} (it has {now!r})")
-            for row in self.c.list_all("Source", ["title", "author", "pubinfo", "gramps_id"]):
+            # a source whose own update has no confirmed outcome may carry the title it was sent, though reads
+            # (the cached list, even a fresh one) still show its old title
+            maybe = [b for (c, h), b in self.c.unconfirmed.items() if c == "Source"]
+            for row in [*self.c.list_all("Source", ["title", "author", "pubinfo", "gramps_id"]), *maybe]:
                 if (row["handle"] != source["handle"] and (row.get("title") or "").strip() == new
                         and all((row.get(f) or "").strip() == (source.get(f) or "").strip() for f in ("author", "pubinfo"))):
                     raise Conflict(f"Source {row.get('gramps_id') or row['handle']} already has the title {new!r} with "
@@ -2024,6 +2382,26 @@ class Applier:
                                "that attach_existing cannot put back; not detached")
         before = copy.deepcopy(target)
         carrier[lst] = keep
+        self.save(before, target)
+
+    def fix_ref(self, op):
+        """Take a dangling reference off a target: a handle in its note, citation or media list that no object has any
+        more (the object was deleted while the reference stayed). It is the one place a bare handle is allowed, since
+        there is no Gramps ID left to name. A handle whose object is still there is a conflict: that is a detach."""
+        ocls, lst = _fix_ref_list(op["list"])
+        handle = op["handle"].strip()
+        if self.c.exists(ocls, handle):
+            raise Conflict(f"{ocls} handle {handle} is not dangling, its object is in the tree: use detach")
+        cls, ref = _parse_target(op["target"])
+        target, carrier, label = self.holder(cls, ref)
+        items = carrier.get(lst) or []
+        keep = [i for i in items if (i if isinstance(i, str) else i.get("ref")) != handle]
+        if len(keep) == len(items):
+            self._absent(op, f"{label} does not have the handle {handle} in {lst}")
+            return
+        before = copy.deepcopy(target)
+        carrier[lst] = keep
+        self.actions.append(f"dropped the dangling {ocls.lower()} handle {handle} from {lst} of {label}")
         self.save(before, target)
 
     def add_place(self, op):
@@ -2229,7 +2607,7 @@ class Applier:
             self.save(b, src)
         self.actions.append(f"delete Repository {self.label(loser)}")
         self.reasons.append(f"missing: merge Repository {self.label(loser)} into {self.label(winner)}")
-        self.c.remove("Repository", loser["handle"])
+        self.tallied([("delete", "Repository", loser["handle"])], lambda: self.c.remove("Repository", loser["handle"]))
         self.wrote = True
 
     def add_citation(self, op):
@@ -2527,6 +2905,36 @@ class Applier:
                                 "finishes the move")
             raise
 
+    def unlink_event(self, op):
+        """Take an event reference off a person or a family and leave the event in the tree. The event keeps its
+        date, place, citations and notes, so nothing is lost: gwt-check lists it as an event nobody owns, and
+        move_event or link_event can give it to someone else. It is the way to say "this baptism is not this
+        person's" without deleting the record. The reference's own citations, notes and attributes go with it, so
+        a reference that carries any is a conflict: move them first. A person's birth_ref_index and death_ref_index
+        keep pointing at the same events; one that pointed at the event that left moves to the next Primary event
+        of that type, or becomes -1."""
+        handle = self.resolve("Event", op["event"])
+        cls, ref = _event_owner(op["from"])
+        owner = self.obj(cls, ref)
+        owner.setdefault("_class", cls)
+        what = f"Event {op['event']}"
+        mine = [r for r in owner.get("event_ref_list") or [] if r.get("ref") == handle]
+        if not mine:
+            self._absent(op, f"{cls} {self.label(owner)} does not list {what}")
+            return
+        if len(mine) >= 2:
+            raise Conflict(f"{cls} {self.label(owner)} lists {what} {len(mine)} times; dedupe it first")
+        carried = [k for k in REF_OWN_LISTS if mine[0].get(k)]
+        if carried:
+            raise Conflict(f"{cls} {self.label(owner)}: its reference to {what} carries {', '.join(carried)} that "
+                           "unlink_event would lose; move them first, or use delete")
+        before, old = copy.deepcopy(owner), list(owner.get("event_ref_list") or [])
+        owner["event_ref_list"] = [r for r in old if r.get("ref") != handle]
+        if cls == "Person":
+            self._reindex(owner, old)
+        self.save(before, owner)
+        self.actions.append(f"{what} is now on no {cls.lower()} of this run, left in the tree")
+
     def dedupe_list(self, op):
         """Keep the first of each repeated reference in one list: the same citation twice on a person."""
         cls, ref = _parse_target(op["target"])
@@ -2632,6 +3040,9 @@ class Applier:
                 )
         self.actions.append(f"delete {cls} {self.label(loser)}")
 
+    def merge_note_handle(self, op) -> str:
+        return stable_handle(op["key"] + "#merge")
+
     def _merge_done(self, cls: str, op) -> bool:
         """A rerun: the loser is gone and the winner carries this op's merge note. A winner a later merge took away,
         or whose Gramps ID names another object now, is read on the object that holds the note now."""
@@ -2650,6 +3061,7 @@ class Applier:
         winner = self._merge_winner(cls, op)
         now = f", and {ref} names another {cls.lower()} now" if replaced else ""
         if note in (winner.get("note_list") or []):
+            self.c.merge_landed(cls, winner["handle"])  # a try of this run whose answer was lost did it
             self.actions.append(f"skip: {cls} {op['loser']} is already merged into {self.label(winner)}{now}")
             return True
         if replaced:
@@ -2657,10 +3069,24 @@ class Applier:
                            f"{self.label(winner)} has no note of this merge")
         raise Conflict(f"no {cls} {op['loser']}, and {self.label(winner)} has no note of this merge")
 
+    def _before_this_merge(self, op, winner, loser):
+        """The winner as the review guard judged it on this merge's first try. A try that wrote its merge note can
+        have copied the loser's use_loser vitals onto the winner before its merge failed; those shared events are
+        this op's own work, not evidence that the two are namesakes."""
+        if self.merge_note_handle(op) not in (winner.get("note_list") or []):
+            return winner
+        refs = loser.get("event_ref_list") or []
+        copied = {refs[i]["ref"] for i in (loser.get(USE_LOSER[v], -1) for v in op.get("use_loser") or [])
+                  if 0 <= i < len(refs)}
+        return {**winner, "event_ref_list": [r for r in winner.get("event_ref_list") or [] if r.get("ref") not in copied]}
+
     def merge_person(self, op):
         if self._merge_done("Person", op):
             return
         winner, loser = self.obj("Person", op["winner"]), self.obj("Person", op["loser"])
+        if same_day_review_required(self.c, self._before_this_merge(op, winner, loser), loser, self._name_key):
+            raise Conflict(f"Person {self.label(winner)} and {self.label(loser)}: "
+                           "same-day namesake merge requires review; this does not establish distinct identities")
         for o in (winner, loser):
             o.setdefault("_class", "Person")
         if winner["handle"] == loser["handle"]:  # a key: of an earlier list can name the winner itself
@@ -2687,7 +3113,7 @@ class Applier:
         winner = self.obj("Person", op["winner"])
         winner.setdefault("_class", "Person")
         self._show_merge(winner, loser)
-        self.c.merge("Person", winner["handle"], loser["handle"], {"family_merger": True})
+        self.merge("Person", winner["handle"], loser["handle"], {"family_merger": True})
         self.wrote = True
 
     def merge_event(self, op):
@@ -2736,7 +3162,46 @@ class Applier:
         self._show_merge(winner, loser)
         delete = self.actions.pop()
         self.actions += holders + [delete]
-        self.c.merge("Event", winner["handle"], loser["handle"])
+        self.merge("Event", winner["handle"], loser["handle"])
+        self.wrote = True
+
+    def _citations_moving(self, winner, loser):
+        holders = []
+        for row in self.c.list_all("Citation", ["source_handle", "gramps_id", "page"]):
+            if row.get("source_handle") == loser["handle"]:
+                page = f" ({row['page']})" if row.get("page") else ""
+                holders.append(f"  Citation {self.label(row)}{page}: cites {self.label(winner)} instead of {self.label(loser)}")
+        return holders
+
+    def merge_place(self, op):
+        from .place_ops import merge_place
+        merge_place(self, op, Conflict, fold, self._referrers, self._merge_done, self._merge_note, self._show_merge)
+
+    def delete_place(self, op):
+        from .place_ops import delete_place
+        delete_place(self, op, Conflict, self._referrers)
+
+    def merge_source(self, op):
+        """Two sources that are one register entered twice: the loser's citations cite the winner, then the loser goes.
+
+        The winner keeps its title, author and publication info. The note records the loser's title.
+        The dry run names every citation that will move.
+        """
+        if self._merge_done("Source", op):
+            return
+        winner, loser = self.obj("Source", op["winner"]), self.obj("Source", op["loser"])
+        for o in (winner, loser):
+            o.setdefault("_class", "Source")
+        if winner["handle"] == loser["handle"]:
+            raise Conflict("winner and loser are the same source")
+        holders = self._citations_moving(winner, loser)
+        self._merge_note(op, "Source", f"Source {self.label(loser)} ({loser.get('title') or ''})", loser["handle"])
+        winner = self.obj("Source", op["winner"])
+        winner.setdefault("_class", "Source")
+        self._show_merge(winner, loser)
+        delete = self.actions.pop()
+        self.actions += holders + [delete]
+        self.merge("Source", winner["handle"], loser["handle"])
         self.wrote = True
 
     def merge_family(self, op):
@@ -2747,7 +3212,8 @@ class Applier:
             raise Conflict("winner and loser are the same family")
         body = {}
         for role in ("father", "mother"):
-            w, l_ = winner.get(f"{role}_handle"), loser.get(f"{role}_handle")
+            # a dry run leaves the families as they were: read each parent as this list's person merges leave it
+            w, l_ = (self.c._merged_source(h) for h in (winner.get(f"{role}_handle"), loser.get(f"{role}_handle")))
             if w and l_ and w != l_:
                 raise Conflict(
                     f"Family {self.label(winner)} and {self.label(loser)} have different {role}s; "
@@ -2760,7 +3226,7 @@ class Applier:
         winner.setdefault("_class", "Family")
         loser.setdefault("_class", "Family")
         self._show_merge(winner, loser)
-        self.c.merge("Family", winner["handle"], loser["handle"], body)
+        self.merge("Family", winner["handle"], loser["handle"], body)
         self.wrote = True
 
     def _merge_simple(self, cls: str, op, describe=lambda o: "", refuse=lambda w, l_: None) -> None:
@@ -2779,40 +3245,8 @@ class Applier:
         winner = self.obj(cls, op["winner"])
         winner.setdefault("_class", cls)
         self._show_merge(winner, loser)
-        self.c.merge(cls, winner["handle"], loser["handle"])
+        self.merge(cls, winner["handle"], loser["handle"])
         self.wrote = True
-
-    def _inside(self, place: str, other: str) -> bool:
-        """Whether Place `place` lies inside Place `other`, at any depth."""
-        seen, todo = set(), [r.get("ref") for r in (self.c.get("Place", place) or {}).get("placeref_list") or []]
-        while todo:
-            h = todo.pop()
-            if h == other:
-                return True
-            if h and h not in seen:
-                seen.add(h)
-                todo += [r.get("ref") for r in (self.c.get("Place", h) or {}).get("placeref_list") or []]
-        return False
-
-    def merge_place(self, op):
-        """Two places that are one: the loser's events and enclosed places move to the winner, its name becomes one
-        of the winner's other names. A different type (a parish and a town), or one place inside the other, is a
-        conflict."""
-        def refuse(w, l_):
-            types = {fold(str(o.get("place_type") or "")) for o in (w, l_)} - {"", "unknown"}
-            if len(types) > 1:
-                raise Conflict(f"Place {self.label(w)} is a {w.get('place_type')}, {self.label(l_)} a "
-                               f"{l_.get('place_type')}; correct one with update_place first if they are one place")
-            for a, b in ((w, l_), (l_, w)):
-                if self._inside(a["handle"], b["handle"]):
-                    raise Conflict(f"Place {self.label(a)} lies inside Place {self.label(b)}: merging them would make "
-                                   "a place that encloses itself")
-        self._merge_simple("Place", op, lambda o: f" ({(o.get('name') or {}).get('value', '')})", refuse)
-
-    def merge_source(self, op):
-        """Two sources that are one: the loser's citations, notes, media and repositories move to the winner. The
-        winner keeps its title, author and publication info; the loser's title is in the merge note."""
-        self._merge_simple("Source", op, lambda o: f" ({o.get('title') or ''})")
 
     def merge_citation(self, op):
         """Two citations of one page: every object that cites the loser cites the winner. A different source,
@@ -2836,7 +3270,12 @@ class Applier:
         if ref.startswith("key:"):
             handle = self.keymap.get(ref[4:]) or stable_handle(ref[4:])
             return handle if self.c.exists(cls, handle) else None
-        return self.c.handle_for_gramps_id(cls, ref)
+        handle = self.c.handle_for_gramps_id(cls, ref)
+        # A deletion must also check whether a merge freed this ID. Verification must not delete
+        # the holder in its plan when the original object is gone.
+        if handle is not None and self.resolve(cls, ref) != handle:
+            return None
+        return handle
 
     def _holders(self, cls: str, handle: str) -> set[tuple[str, str]]:
         """What points at the object now: the server's backlinks, less what a dry run of this list has already
@@ -2874,7 +3313,7 @@ class Applier:
         kept = {k: v for k, v in obj.items() if k not in ("_read", "_snap", "backlinks", "extended", "profile")}
         self.actions.append(f"delete {cls} {self.label(obj)}: {json.dumps(kept, ensure_ascii=False)}")
         self.reasons.append(f"missing: delete {cls} {self.label(obj)}")
-        self.c.remove(cls, handle, record=kept)
+        self.tallied([("delete", cls, handle)], lambda: self.c.remove(cls, handle, record=kept))
         self.wrote = True
 
     def reorder_refs(self, op):

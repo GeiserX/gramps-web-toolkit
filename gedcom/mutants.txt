@@ -22,7 +22,7 @@ gwt_gedcom/audit.py | if why and all(w.full) and not | if False and not | audit 
 gwt_gedcom/audit.py | if pd and kb and kb > pd + (0 if mother else 280): | if False: | audit flags a child born after a parent died
 gwt_gedcom/cli.py | return 1 | return 0 | the command fails when gwt-apply's preflight would still refuse the list
 gwt_gedcom/parse.py | if _not_ansel(raw): | if False: | a Windows-1252 line labelled ANSEL is read as Windows-1252 and reported, not turned into stray accents
-gwt_gedcom/parse.py |     _mend_conc(chunks, codec) |     pass | a character cut in two across a CONC line is put back together, not read as mojibake
+gwt_gedcom/parse.py | _mend_conc(chunks, codec) | pass | a character cut in two across a CONC line is put back together, not read as mojibake
 gwt_gedcom/parse.py | if text_of is not None:  # a line break | if False:  # | a bare line inside a note is kept as a new line of it, not dropped
 gwt_gedcom/parse.py | if codec == "utf-16":  # UNICODE, yet no NUL byte | if False:  # UNICODE, yet no NUL byte | a UNICODE file with no NUL bytes is read as UTF-8, not as UTF-16 gibberish
 gwt_gedcom/parse.py | if int(m.group(2)) != (year + 1) % 100: | if False: | a dual year whose second part is not the next year is kept as text, not read a century off
@@ -84,3 +84,19 @@ gwt_gedcom/export.py | p = places[h] | p = dict(places[h], private=False) | a pr
 gwt_gedcom/export.py | surs = surs.replace("/", " ") | surs = surs | a slash in a surname never ends the GEDCOM surname early
 gwt_gedcom/export.py | and len(gid) <= _XREF_MAX - 4 else | else | a well-formed Gramps ID too long for GEDCOM falls back to the short handle form
 gwt_gedcom/export.py | _esc(_BREAKS.sub(" ", str(text)).replace | _esc(str(text).replace | a lone CR in a name piece cannot start a new GEDCOM line
+gwt_gedcom/counts.py | out["masked"] += (not dead) and (not bound or year - bound <= LIVING_YEARS) | out["masked"] += (not dead) | a person with no death born long ago is not masked
+gwt_gedcom/counts.py | out["born_after"] += bool(by and by > born_after) | out["born_after"] += bool(by and by >= born_after) | the birth year limit is exclusive
+gwt_gedcom/counts.py | out["families_with_both_spouses"] += len(set(parents)) >= 2 | out["families_with_both_spouses"] += len(parents) >= 1 | a family with one spouse is not counted as having both
+gwt_gedcom/counts.py | return any(d for k, _, _, d in rows if k in ("people", "families")) | return any(d for k, _, _, d in rows) | only a difference in people or families fails the comparison
+gwt_gedcom/counts.py | out["placeholders"] += _name(rec) in PLACEHOLDERS | out["placeholders"] += True | a person written as Living or Private is a placeholder, a surname alone is not
+gwt_gedcom/cli.py | result = audit_mod.audit(_read(a.file)) | result = audit_mod.audit(read(a.file)) | a GEDCOM the reader cannot place names its file in the error
+gwt_gedcom/cli.py | raise ImportError_(f"{path}: {exc}") from exc | pass | a GEDCOM the reader cannot place names its file
+gwt_gedcom/cli.py | print(f"gwt-import-gedcom: cannot write {e.filename or dest}: {e.strerror or e}", file=sys.stderr) | pass | a report that cannot be written is exit 2 with its reason
+gwt_gedcom/counts.py | year - bound <= LIVING_YEARS | year - bound < LIVING_YEARS | a birth exactly at the cutoff still counts as possibly living
+gwt_gedcom/counts.py | bound = _birth_bound(birth) | bound = by | a range start or open-ended date cannot prove a person was born long ago
+gwt_gedcom/counts.py | len(set(parents)) >= 2 | len(parents) >= 2 | duplicate references to one spouse are not two spouses
+gwt_gedcom/cli.py | print(f"gwt-import-gedcom: cannot write {exc.filename or target}: {exc.strerror or exc}", file=sys.stderr) | pass | an export write failure names the failed path
+gwt_gedcom/cli.py |             dest = a.report | pass | a report whose buffered write fails without a filename is named, not the main output
+gwt_gedcom/cli.py |             target = a.report | pass | an export report whose close fails without a filename is named, not the GEDCOM
+gwt_gedcom/counts.py | except (DateError, ValueError): | except (DateError,): | a Julian date past 9999 is an unknown bound, not a failed count
+gwt_gedcom/counts.py | COUNT_BIRTHS = BIRTHS + ("BAPT",) | COUNT_BIRTHS = BIRTHS | a person whose only birth record is the BAPT export writes is not counted as possibly living

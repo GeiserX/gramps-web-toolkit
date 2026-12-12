@@ -33,7 +33,7 @@ CLASSES = {"people": "Person", "families": "Family", "events": "Event", "places"
 KINDS = {"person": "Person", "family": "Family", "event": "Event", "citation": "Citation", "source": "Source",
          "media": "Media", "place": "Place", "repository": "Repository", "note": "Note",
          "child_ref": "ChildRef", "association": "Association"}
-# what each add_* op makes; link_child with `probable` and unlink_child also make a note
+# what each add_* op makes; probable links and unlinking a child or spouse also make a note
 CREATES = {"add_person": "Person", "add_event": "Event", "add_family": "Family", "add_place": "Place",
            "add_source": "Source", "add_repository": "Repository", "add_citation": "Citation",
            "add_media": "Media", "add_note": "Note", "add_transcription": "Note"}
@@ -42,25 +42,26 @@ MERGED = {"merge_person": "Person", "merge_family": "Family", "merge_event": "Ev
           "merge_citation": "Citation"}
 # plain fields that name one object (a Gramps ID or key:<key>), by the kind they name. namesake_of and
 # new_couple_of are left out: they name the people and families the new object is NOT, so the op does not touch them
-FIELDS = {"person": "Person", "child": "Person", "father": "Person", "mother": "Person", "family": "Family",
+FIELDS = {"person": "Person", "spouse": "Person", "child": "Person", "father": "Person", "mother": "Person", "family": "Family",
           "event": "Event", "citation": "Citation", "note": "Note", "place": "Place", "source": "Source",
           "repository": "Repository", "enclosed_by": "Place", "children": "Person", "media": "Media"}
 # fields whose value is new free text, per op ("set.text" is the text key inside `set`)
-TEXT_FIELDS = {"add_note": ("text",), "add_transcription": ("text", "margin_reading"),
+TEXT_FIELDS = {"delete_place": ("reason",), "add_note": ("text",), "add_transcription": ("text", "margin_reading"),
                "add_event": ("description",), "update_note": ("set.text",), "update_event": ("set.description",),
-               "link_child": ("probable_reason",), "unlink_child": ("reason",), "add_person": ("namesake_reason",),
+               "link_child": ("probable_reason",), "unlink_child": ("reason",), "unlink_spouse": ("reason",), "add_person": ("namesake_reason",),
                "add_family": ("new_couple_reason",), "update_child_ref": ("confirm_probable",),
                "set_attribute": ("value",), "merge_person": ("reason",), "merge_family": ("reason",),
                "merge_event": ("reason",), "merge_repository": ("reason",), "add_citation": ("page",),
                "update_citation": ("set.page",), "add_media": ("desc",), "add_source": ("title", "author", "pubinfo"),
                "update_source": ("set.title",), "merge_place": ("reason",), "merge_source": ("reason",),
-               "merge_citation": ("reason",), "update_media": ("set.desc",)}
+               "merge_citation": ("reason",), "update_media": ("set.desc",), "repair_child_backlink": ("mechanical_reason",),
+               "estimated_date": ("rule", "events")}
 # fields of gwt-apply ops that are a name, an ID, a type or a path, not free text; a test checks that every field
 # gwt-apply takes is in TEXT_FIELDS or here, so a field it adds later cannot slip past the text rules unseen
 LABELS = {"first_name", "surname", "gender", "gramps_id", "person", "event", "place", "note", "citation", "source",
           "family", "child", "father", "mother", "repository", "winner", "loser", "enclosed_by", "date", "role", "type",
           "frel", "mrel", "name", "abbrev", "url", "call_number", "media_type", "file", "path", "mime", "list",
-          "relation", "expect_source", "media", "ref", "call", "nick", "title", "suffix", "lang", "id", "system"}
+          "spouse", "relation", "expect_source", "media", "ref", "handle", "vital", "call", "nick", "title", "suffix", "lang", "id", "system", "way"}
 PROBABLE = "[probable]"
 
 
@@ -375,7 +376,7 @@ def texts(op) -> list[str]:
 
 def creates(op) -> bool:
     """Whether the op makes an object, the only thing its own `tag` lands on. A merge makes its merge note."""
-    return op["op"] in CREATES or op["op"] in MERGED or op["op"] == "unlink_child" \
+    return op["op"] in CREATES or op["op"] in MERGED or op["op"] in ("unlink_child", "unlink_spouse") \
         or (op["op"] == "link_child" and bool(op.get("probable")))
 
 

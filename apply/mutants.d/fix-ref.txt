@@ -1,0 +1,3 @@
+gwt_apply/ops.py | if self.c.exists(ocls, handle): | if False: | a handle whose object is in the tree is never taken off here
+gwt_apply/ops.py | self._absent(op, f"{label} does not have the handle {handle} in {lst}") | pass | a handle the target lacks is a conflict, not a silent write
+gwt_apply/ops.py | _check_carrier(cls, op["list"], attaching=False) | pass | a target that cannot hold this list is refused
