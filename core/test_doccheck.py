@@ -160,6 +160,12 @@ class ExampleProblems(unittest.TestCase):
             got = self.problems(f'`gwt-leads --json {sep} gwt-acts who --bogus`')
             self.assertIn('--bogus is not an option', got['guia.md'][0])
 
+    def test_redirections_are_not_separators(self):
+        for redir in ('2>&1', '>&2', '&>log.txt'):
+            self.assertEqual(self.problems(f'`gwt-leads --json {redir}`'), {})
+            got = self.problems(f'`gwt-leads --json {redir} --bogus`')
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
     def test_quoted_separators_are_data(self):
         for value in ('a;b', 'a && b'):
             got = self.problems(f"`gwt-who --rows '{value}' --bogus`")

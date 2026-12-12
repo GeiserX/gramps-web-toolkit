@@ -91,8 +91,8 @@ def _stages(line):
         elif char == '#' and (i == start or line[i - 1].isspace()):
             yield line[start:i]
             return
-        elif char in '|;&':
-            yield line[start:i]
+        elif char in '|;' or (char == '&' and (i == 0 or line[i - 1] not in '<>') and line[i + 1:i + 2] != '>'):
+            yield line[start:i]  # `2>&1`, `>&2` and `&>log` are redirections, not command separators
             start = i + 1
     yield line[start:]
 
