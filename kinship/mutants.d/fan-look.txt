@@ -1,0 +1,9 @@
+gwt_fan.py | ALT_STEP = 0.045 | ALT_STEP = 0.0 | every other cell of a ring is a little lighter
+gwt_fan.py | light += ALT_STEP if alt else 0.0 | light += 0.0 | the alternate shade is applied
+gwt_fan.py | alt=bool(n & 1)) | alt=False) | the chart passes the alternate flag to every odd place
+gwt_fan.py | alt=bool(n & 1)) | alt=bool(n & 2)) | neighbouring places alternate, not pairs
+gwt_fan.py | fill="url(#gap-hatch)" stroke="none"/>') | fill="none" stroke="none"/>') | a gap is hatched
+gwt_fan.py | for k in range(4): | for k in range(3): | four seams are drawn between the four lines
+gwt_fan.py | max(size * 0.1, 0.4) | size * 0.1 | the outline of small type has a minimum width
+gwt_fan.py | "#111827" if ink == "#ffffff" else "#ffffff" | "#111827" | the outline is opposite to the letters
+gwt_fan.py | paint-order="stroke" | paint-order="normal" | the outline is drawn under the letters

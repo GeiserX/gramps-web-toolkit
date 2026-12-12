@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""gwt-acts: check act cards offline before anything is written to the tree.
+
+A reader of a register hands over one card per act (a TSV row). This checks the cards and, with a tree dump,
+says whether the person is already in the tree. It reads; it never writes to a tree and never fetches anything.
+
+  gwt-acts check CARDS.tsv [--dump dump.json]
+
+Header (any order): card, type, given, surname, date, date_iso, republican, father, mother, state, cote, ark,
+url, filiation, zoom, place, notes. Only the columns below are required in a card:
+
+  type        bautismo | nacimiento | entierro | defuncion | matricule
+  given surname   the person's given name and surname
+  state       verificado-zoom | dudoso | por-confirmar-acta
+  cote ark url filiation date_iso   where the act is, what it says of the parents, the day it carries
+  classe matricule_no   required when type is matricule: the conscription class and the register number;
+              date_iso is then the birth date the entry gives. unit, campaigns, decorations are free text.
+  zoom        required when state is verificado-zoom (the image or crop the identity lines were read on)
+  republican  when set, date_iso must be what `gwt-dates` computes for it
+
+A card is rejected when a required column is empty, the state is unknown, "verificado-zoom" has no zoom or a
+name with "(?)", a Republican date does not give date_iso, or an "acte delivre" is not dated "bef ...".
+A card with parents and a state other than verificado-zoom is marked read-only: its parents are not to be written.
+
+With --dump: the card is looked up in the tree (surname with spelling variants, given name, year, place) and
+gets "nouveau", "already as P..." or "possible duplicate (?) P...", plus a spelling note when the surname matched
+only by sound, and a CONFLICT line when the act's day differs from the tree's for the same person. A conflict
+is reported, never replaced.
+
+Output: one TSV line per card (card, verdict, detail). Exit 0 when nothing was rejected and no conflict was
+found, 1 otherwise, 2 when a file cannot be read.
+"""
+import argparse, csv, datetime, gzip, json, os, re, sys, zlib
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+for sibling in ('cross', 'dates'):
+    sys.path.insert(0, os.path.join(HERE, '..', sibling))
+import gwt_cross as cross
+import gwt_dates as dates
+
+STATES = ('verificado-zoom', 'dudoso', 'por-confirmar-acta')
+REQUIRED = ('cote', 'ark', 'url', 'filiation', 'date_iso')
+SAME, POSSIBLE = 10, 7
+EVENTS = {'bautismo': 'Baptism', 'nacimiento': 'Birth', 'entierro': 'Burial', 'defuncion': 'Death'}
+MILITARY = 'matricule'  # a conscription register entry: matched to a person, compared with no event
+MILITARY_REQUIRED = ('classe', 'matricule_no')
+DATE = re.compile(r'^(?:(bef|aft|abt) )?(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$')
+
+
+def split_date(text):
+    """(qualifier, YYYY[-MM[-DD]]) of a card date, or None when it is not a real date."""
+    m = DATE.match((text or '').strip())
+    if not m:
+        return None
+    q, y, mo, d = m.groups()
+    try:
+        datetime.date(int(y), int(mo or 1), int(d or 1))
+    except ValueError:
+        return None
+    return q or '', text.strip().split(' ')[-1]
+
+
+def cell(text):
+    """One output cell: one line, no tab, no leading spreadsheet-formula character."""
+    out = re.sub(r'\s+', ' ', str(text or '')).strip()
+    return "'" + out if out[:1] in ('=', '+', '-', '@') else out
+
+
+def read_cards(path):
+    """Cards from a TSV. A header name reads the same in any case and with space around it: a sheet that titles
+    a column `Type` is a card sheet."""
+    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+        reader = csv.DictReader(fh, delimiter='\t')
+        header = [h.strip().lower() for h in reader.fieldnames or []]
+        if not header or len(set(header)) != len(header):
+            raise ValueError('missing header or duplicate card columns')
+        rows = list(reader)
+        if not rows and not set(header) & set(CARD_COLUMNS):
+            raise ValueError('none of the card columns in the header')
+    for i, r in enumerate(rows, 1):
+        if None in r:
+            raise ValueError(f'row {i} has more cells than the header')
+        for k, v in list(r.items()):
+            low = k.strip().lower() if k else k
+            if low != k and low not in r:
+                r[low] = v
+        r['card'] = (r.get('card') or '').strip() or f'row{i}'
+    return rows
+
+
+CARD_COLUMNS = ('type', 'given', 'surname', 'date_iso', 'cote', 'ark', 'url', 'filiation', 'state')
+
+
+def wrong_columns(cards):
+    """The header the file has, when it shares none of the columns a card needs (a transcription sheet with its own
+    column names, say); an empty string when the header is a card header or the file has no rows."""
+    if not cards:
+        return ''
+    have = [k for k in cards[0] if k != 'card'] or ['card']
+    return ', '.join(have) if not set(have) & set(CARD_COLUMNS) else ''
+
+
+def type_problems(get):
+    out = []
+    kind = cross.norm(get('type'))
+    if get('type') and kind not in EVENTS and kind != MILITARY:
+        out.append('type must be one of ' + ', '.join(EVENTS) + ', ' + MILITARY)
+    if kind == MILITARY:
+        out += [f'missing {k} (a matricule card needs the class and the register number)' for k in MILITARY_REQUIRED if not get(k)]
+    return out
+
+
+def zoom_problems(get):
+    out = []
+    if get('state') == 'verificado-zoom':
+        if not get('zoom'):
+            out.append('verificado-zoom needs a zoom (the crop the identity lines were read on)')
+        if any('?' in get(k) for k in ('given', 'surname', 'father', 'mother')):
+            out.append('verificado-zoom with a name marked (?)')
+    return out
+
+
+def source_problems(get):
+    """Optional provenance fields cannot promote an index entry to a verified act."""
+    out = []
+    source = get('source_kind')
+    if source and source not in ('act-body', 'decennial-table', 'margin'):
+        out.append('source_kind must be act-body, decennial-table or margin')
+    if source in ('decennial-table', 'margin') and get('state') == 'verificado-zoom':
+        out.append('verificado-zoom needs the act body, not a table or margin')
+    for prefix in ('table', 'margin'):
+        value = get(prefix + '_date_iso')
+        if value and not split_date(value):
+            out.append(prefix + '_date_iso is not a date; keep ambiguous text such as idem in notes')
+    return out
+
+
+def source_conflicts(card):
+    """Compare independent readings, retaining both; never choose or edit an event."""
+    out = []
+    actual = (card.get('date_iso') or '').strip()
+    name = ' '.join((card.get(k) or '').strip() for k in ('given', 'surname')).strip()
+    for prefix in ('table', 'margin'):
+        other_date = (card.get(prefix + '_date_iso') or '').strip()
+        other_name = (card.get(prefix + '_name') or '').strip()
+        if other_date and other_date != actual:
+            out.append(f'CONFLICT {prefix} date: card says {actual}; {prefix} says {other_date}')
+        if other_name and dates.fold(other_name) != dates.fold(name):
+            out.append(f'CONFLICT {prefix} name: card says {name}; {prefix} says {other_name}')
+    return out
+
+
+def card_problems(card):
+    """Why this card is rejected: a list of short messages, empty when it is fine."""
+    def get(k):
+        return (card.get(k) or '').strip()
+
+    out = [f'missing {k}' for k in ('type', 'given', 'surname') + REQUIRED if not get(k)]
+    if get('date_iso') and not split_date(get('date_iso')):
+        out.append('date_iso is not a date: use YYYY, YYYY-MM or YYYY-MM-DD, optionally after bef, aft or abt')
+    out += type_problems(get)
+    if get('state') not in STATES:
+        out.append(f'state must be one of {", ".join(STATES)}')
+    out += zoom_problems(get)
+    out += republican_problems(get)
+    out += source_problems(get)
+    return out
+
+
+def republican_problems(get):
+    out = []
+    if get('republican'):
+        try:
+            want = dates.parse_republican(get('republican')).isoformat()
+        except ValueError as e:
+            return [str(e)]
+        core = (split_date(get('date_iso')) or ('', ''))[1]
+        if get('date_iso') and core != want:
+            out.append(f'republican date gives {want}, the card says {get("date_iso")}')
+    text = dates.fold(' '.join(get(k) for k in ('date', 'notes')))
+    if 'delivre' in text and not get('date_iso').startswith('bef '):
+        out.append('an acte delivre is a date of issue, not of the event: write date_iso as "bef YYYY-MM-DD"')
+    return out
+
+
+def event_date(e):
+    """YYYY[-MM[-DD]] of a tree event, with a leading ? when it is not an exact Gregorian date; '' without a year."""
+    d = e.get('date') or {}
+    v = d.get('dateval') or []
+    if len(v) < 3 or not v[2]:
+        return ''
+    iso = f'{v[2]:04d}' + (f'-{v[1]:02d}' if v[1] else '') + (f'-{v[0]:02d}' if v[1] and v[0] else '')
+    inexact = len(v) != 4 or v[3] or any(d.get(k) for k in ('calendar', 'modifier', 'quality', 'newyear'))
+    return '?' + iso if inexact else iso  # before/after/about, a span, another calendar or a doubtful date: not compared
+
+
+def tree_dates(dump):
+    """gramps id -> {event type: [dates as event_date gives them]} for the events that carry a year."""
+    objs = cross.by_plural(dump.get('objects', dump))
+    events = {e['handle']: e for e in objs['events']}
+    out = {}
+    for p in objs['people']:
+        for ref in p.get('event_ref_list') or []:
+            e = events.get(ref.get('ref')) or {}
+            iso = event_date(e)
+            if iso:
+                out.setdefault(p.get('gramps_id'), {}).setdefault(e.get('type'), []).append(iso)
+    return out
+
+
+def spelled_differently(why):
+    return any(k in why for k in ('apellido(fonetico)', 'apellido~', 'apellido(partes)'))
+
+
+def judge(top, tied):
+    """The verdict for the best matches, each judged on its own, and the notes. tied is [(person, why)]."""
+    ids = ','.join(p['id'] for p, _ in tied)
+    weak = [p['id'] for p, why in tied if not ('nombre completo' in why and 'ano exacto' in why)]
+    verdict = f'already as {ids}' if top >= SAME and not weak else f'possible duplicate (?) {ids}'
+    notes = []
+    if top >= SAME and weak:
+        notes.append(f'not enough to say it is the same person ({",".join(weak)}): the full given name and the exact year must both match')
+    if any(spelled_differently(why) for _, why in tied):
+        notes.append('spelling: the tree writes ' + '/'.join(sorted({x for p, _ in tied for x in p['surnames']})))
+    return verdict, notes
+
+
+def exact_years(person, by_id):
+    """The person with only the birth and death years that come from exact Gregorian dates."""
+    when = by_id.get(person['id'], {})
+    def keep(kinds):
+        return [int(d[:4]) for k in kinds for d in when.get(k, []) if not d.startswith('?')]
+
+    return {**person, 'births': keep(('Birth', 'Baptism')), 'deaths': keep(('Death', 'Burial'))}
+
+
+def lookup(card, people, by_id):
+    """(verdict, details) for one card against the tree."""
+    qual, iso = split_date(card.get('date_iso')) or ('', '')
+    year = int(iso[:4]) if iso and not qual else None  # a bound is not a year to match on
+    row = {'surname': cross.norm(card.get('surname')), 'given': cross.norm(card.get('given')),
+           'place': cross.norm(card.get('place')), 'year': year}
+    if EVENTS.get(cross.norm(card.get('type'))) in ('Death', 'Burial'):
+        row['year2'], row['year'] = year, None
+    scored = [(cross.score(row, exact_years(p, by_id)), p) for p in people if row['surname']]
+    top = max((s[0] for s, _ in scored), default=0)
+    if top < POSSIBLE:
+        return 'nouveau', []
+    tied = [(p, s[1]) for s, p in scored if s[0] == top]
+    verdict, notes = judge(top, tied)
+    notes += conflicts(card, qual, iso, [p for p, _ in tied], by_id)
+    return verdict, notes
+
+
+def conflicts(card, qual, iso, tied, by_id):
+    kind = EVENTS.get(cross.norm(card.get('type')))
+    if not kind or qual == 'aft' or qual == 'abt' or (not qual and len(iso) != 10):
+        return []
+    out = []
+    for p in tied:
+        for theirs in by_id.get(p['id'], {}).get(kind, []):
+            if theirs.startswith('?'):
+                out.append(f'not compared {p["id"]} {kind}: the tree date is not an exact Gregorian date')
+                continue
+            n = min(len(theirs), len(iso))  # a vaguer tree date that holds the day is no conflict
+            if (qual == 'bef' and theirs[:n] > iso[:n]) or (not qual and theirs[:n] != iso[:n]):
+                what = 'the act says at most' if qual else 'the act says'
+                out.append(f'CONFLICT {p["id"]} {kind}: {what} {iso}, the tree says {theirs}')
+    return out
+
+
+def check(cards, dump=None):
+    """A list of (card id, verdict, detail, failed)."""
+    people = cross.tree_people(dump) if dump is not None else []
+    by_id = tree_dates(dump) if dump is not None else {}
+    results = []
+    for card in cards:
+        problems = card_problems(card)
+        if problems:
+            results.append((card['card'], 'rejected', '; '.join(problems), True))
+            continue
+        verdict, notes = lookup(card, people, by_id) if dump is not None else ('ok', [])
+        notes += source_conflicts(card)
+        if (card.get('father') or card.get('mother')) and (card.get('state') or '').strip() != 'verificado-zoom':
+            notes.append('read-only: the parents are not to be written (not verificado-zoom)')
+        results.append((card['card'], verdict, '; '.join(notes), any(n.startswith('CONFLICT') for n in notes)))
+    return results
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['who']:
+        import gwt_who
+        return gwt_who.main(argv[1:])
+    ap = argparse.ArgumentParser(prog='gwt-acts', description=__doc__.split('\n')[0])
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    c = sub.add_parser('check', help='check act cards, and look them up in a tree dump')
+    c.add_argument('cards')
+    c.add_argument('--dump', help='a gwt-check tree dump (JSON)')
+    args = ap.parse_args(argv)
+    try:
+        cards = read_cards(args.cards)
+        if wrong_columns(cards):
+            print(f'gwt-acts: {args.cards} has none of the card columns (it has: {wrong_columns(cards)}). A card needs '
+                  + ', '.join(CARD_COLUMNS) + '; see docs/acts.md', file=sys.stderr)
+            return 2
+        dump = None
+        if args.dump:
+            with open(args.dump, 'rb') as fh:
+                raw = fh.read()
+            dump = json.loads(gzip.decompress(raw) if raw.startswith(b'\x1f\x8b') else raw)
+            if not isinstance(dump, dict):
+                raise ValueError('expected a tree dump')
+        results = check(cards, dump)
+    except (OSError, ValueError, LookupError, csv.Error, TypeError, AttributeError, EOFError, zlib.error) as e:
+        print(f'gwt-acts: cannot read the cards or the dump: {e}', file=sys.stderr)
+        return 2
+    print('card\tverdict\tdetail')
+    for card, verdict, detail, _ in results:
+        print(f'{cell(card)}\t{cell(verdict)}\t{cell(detail)}')
+    return 1 if any(r[3] for r in results) else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

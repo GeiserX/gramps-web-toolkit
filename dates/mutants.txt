@@ -1,0 +1,36 @@
+gwt_dates.py | 366 if year in SEXTILE else 365 | 365 | the sextile years 3, 7 and 11 lose their sixth complementary day
+gwt_dates.py | if out > LAST_DAY: | if False: | a day after the end of the calendar is converted instead of refused
+gwt_dates.py | if not 1 <= day <= (6 if year in SEXTILE else 5): | if not 1 <= day <= 6: | a sixth complementary day is accepted in a common year
+gwt_dates.py | while year < 14 and date >= year_start(year + 1): | while year < 13 and date >= year_start(year + 1): | the days of an XIV are given as an XIII
+gwt_dates.py | '7bre': 9, '8bre': 10, '9bre': 11, '10bre': 12, 'xbre': 12 | '7bre': 9, '8bre': 10, '9bre': 9, '10bre': 12, 'xbre': 12 | 9bre is read as September instead of November
+gwt_dates.py | words = [w for w in words if w not in ('de', 'du', 'd')] | pass | the Spanish "3 de marzo de 1805" is not read
+gwt_dates.py | return f'{shown} = {date:%d/%m/%Y}' | return f'{shown} = {date:%m/%d/%Y}' | the note writes the Gregorian day month first
+gwt_dates.py | m = REPUBLICAN.fullmatch(fold(text)) | m = REPUBLICAN.fullmatch(fold(text).replace('.', '')) | a stray dot inside the day or the year is dropped, so "an 1.3" reads as an 13
+gwt_dates.py | earliest = minus_years(event, years + 1) + datetime.timedelta(days=1) | earliest = minus_years(event, years + 1) | the earliest birth of the range is a day too early
+gwt_dates.py | latest = minus_years(event, years) | latest = minus_years(event, years - 1) | the range of births is a year late
+gwt_dates.py | return (out - datetime.timedelta(days=days or 0)).isoformat() | return (out + datetime.timedelta(days=days or 0)).isoformat() | the days of the age are added to the birth instead of taken off
+gwt_dates.py | return f'bef {read_any_date(text).isoformat()}' | return read_any_date(text).isoformat() | an issue date is given as the date of the event
+gwt_dates.py | if min(years, months or 0, days or 0) < 0: | if False: | a negative age is accepted
+gwt_dates.py | total = date.year * 12 + date.month - 1 - months | total = date.year * 12 + date.month - 1 + months | the months of the age are added instead of taken off
+gwt_dates.py | if not 1 <= year <= 9999: | if False: | a number of months that leaves the calendar is not refused
+gwt_dates.py | if not 1 <= date.year - years <= 9999: | if False: | a number of years that leaves the calendar is not refused
+gwt_dates.py | except OverflowError: | except ZeroDivisionError: | a number of days that leaves the calendar ends in a traceback
+gwt_dates.py | if latest < born_from: | if False: | a stated age that puts the birth before the baptism lag is accepted
+gwt_dates.py | if earliest > start: | if False: | a stated age that puts the birth after the baptism is accepted
+gwt_dates.py | earliest -= datetime.timedelta(days=death_lag) | pass | a burial after the death no longer widens the age range
+gwt_calendario.py | h = (19 * a + b - d - g + 15) % 30 | h = (19 * a + b - d - g + 14) % 30 | Easter shifts by a day and every known Easter fails
+gwt_calendario.py | e = (2 * a + 4 * b - d + 34) % 7 | e = (2 * a + 4 * b - d + 33) % 7 | the Julian Easter shifts by a day
+gwt_calendario.py | return day + datetime.timedelta(days=(6 - day.weekday()) % 7) | return day + datetime.timedelta(days=(6 - day.weekday()) % 6) | Advent stops falling on a Sunday
+gwt_calendario.py | out = [(offset_day(base, off, julian), key) for off, key, _ in MOVABLE] | out = [(offset_day(base, off + 1, julian), key) for off, key, _ in MOVABLE] | every movable feast moves one day late
+gwt_calendario.py | if julian is False: | if julian is True: | Advent is dropped from the Gregorian year and appears in the Julian one
+gwt_calendario.py | return year if 1 <= year <= 9999 else None | return year if 1 <= year <= 9998 else None | the year 9999 is refused
+gwt_calendario.py | if year is None or (year < 1583 and not args.juliana): | if year is None or (year < 1584 and not args.juliana): | the first Gregorian Easter, 1583, is refused
+gwt_calendario.py | if year < 1583 and not args.juliana and hit[1] in MOVABLE_KEYS: | if False: | a movable feast before 1583 without --juliana is refused in movil
+gwt_calendario.py | if day.year >= 1583 or args.juliana: | if True: | dia does not answer a movable feast before 1583 without --juliana
+gwt_dates.py | day = re.fullmatch(r'(\d{1,2})(?:er|e)?', words[0]) if words else None | day = None | the first of the month written 1er or 1e still reads
+gwt_dates.py | datetime.date.fromisoformat(first_child.strip()) | True | a malformed full date is refused
+gwt_dates.py | if years < 0: | if False: | fits refuses negative ages even when only years are given
+gwt_dates.py | except OverflowError as exc: | except ZeroDivisionError as exc: | fits refuses lags outside the calendar
+gwt_dates.py | len(words[-1]) != 4 or | False or | a page year must be four digits
+gwt_calendario.py | leap = julian and base.year % 4 == 0 | leap = False | Julian century years have a leap day
+gwt_calendario.py | day = parse_day(args.fecha, args.juliana) | day = parse_day(args.fecha) | recognise the Julian leap day in a register

@@ -1,0 +1,40 @@
+gwt_ventanas.py |             if age > MAX_AGE: |             if False: | an age over 110 is a misread number
+gwt_ventanas.py |             if any(span[0] < u[1] and u[0] < span[1] for u in used): |             if False: | one number is one mention, "edad de 37 anos" is a single age
+gwt_ventanas.py |             if flat[num_end:num_end + 1] == '?': |             if False: | a digit the act doubts ("5?") is not an age
+gwt_ventanas.py |                 keep = re.split(r'(?:^| )(?:y|et)(?: de)? ', raw)[-1]  # the age belongs to the nearest name |                 keep = re.split(r'(?:^| )(?:y|et)(?: de)? ', raw)[0]  # the age belongs to the nearest name | the age belongs to the nearest name
+gwt_ventanas.py |                 start = m.start(1) + (len(raw) - len(keep))  # the quote names no one else |                 start = m.start(0)  # the quote names no one else | the quote names no one else
+gwt_ventanas.py |                     if keep[rel[-1].end():].strip(): |                     if False: | the name after a relation word or office is a relative's, never the aged one's
+gwt_ventanas.py |                     if not keep.strip(): |                     if False: | a bare "viudo, 70 anos" is the declarant, not a nameless age
+gwt_ventanas.py |                 rel = list(REL_WORDS.finditer(keep)) |                 rel = [] | a relation word or office drops the mention
+gwt_ventanas.py | espos[ao](?:\s+de)? | espos[ao]z(?:\s+de)? | a spouse's age stays the spouse's
+gwt_ventanas.py | vecin[oa]|con | vecin[oa]|cin | a 'con' companion's age stays the companion's
+gwt_ventanas.py | mujer|marido | mujez|marido | a "mujer" label marks the wife's age, not the husband's
+gwt_ventanas.py | viud[ao](?:\s+de)? | viud[ao]z(?:\s+de)? | a widow's age stays the widow's
+gwt_ventanas.py | niet[oa](?:\s+de)?|abuel[oa]s? | niet[oa]z(?:\s+de)?|abuel[oa]s? | a grandchild mention does not age the grandparent
+gwt_ventanas.py | abuel[oa]s?|natural | abuel[oa]ss|natural | a grandparents mention does not age the parent
+gwt_ventanas.py | maire|oficial | xmaire|oficial | an office holder is not the ancestor
+gwt_ventanas.py |     return min(at) if at else None |     return None | an act without the kinship phrase has no parent age
+gwt_ventanas.py |     return [m for m in found if name_points_at(m['name'], person)] |     return found | a death mention must name the deceased
+gwt_ventanas.py |             own = named_for(found, person) or [m for m in found if not m['name']] |             own = named_for(found, person) | an unnamed "edad N" in a death act still counts
+gwt_ventanas.py |     surname = surname_of(person) |     surname = '' | the surname anchors the attribution
+gwt_ventanas.py |     if words[-len(parts):] == parts: |     if False: | the full compound surname closes the name
+gwt_ventanas.py |     elif words[-1] in parts: |     elif words[-1] == parts[0]: | any word of a compound surname can close the name
+gwt_ventanas.py |     if not given: |     if False: | a surname alone contradicts no one
+gwt_ventanas.py |     return not own or close_given(given, own) |     return True | a different given name is not the ancestor
+gwt_ventanas.py |     return dist <= 1 or (dist <= 2 and min(len(a), len(b)) >= 5) |     return dist <= 1 | a spelling variant of the given name counts
+gwt_ventanas.py |             if tree.living(other): |             if False: | a living child's act never leaks its year
+gwt_ventanas.py |                 if not (event and str(event.get('type')) in BIRTHS and year_of(event)): |                 if not (event and year_of(event)): | only a birth act ages a parent
+gwt_ventanas.py |                 if start is None: |                 if False: | a birth act without the kinship phrase is not read
+gwt_ventanas.py |                     if (m['at'] >= start and m['age'] >= MIN_PARENT and m['name'] |                     if (m['at'] >= 0 and m['age'] >= MIN_PARENT and m['name'] | only the phrase after the anchor is read
+gwt_ventanas.py |                             and name_points_at(m['name'], person)): |                             and m['name']): | a birth mention must point at the ancestor
+gwt_ventanas.py | m['age'] >= MIN_PARENT | m['age'] >= 0 | a child cannot be a parent
+gwt_ventanas.py |                 if m['age'] < MIN_PARENT and tree.spouse_families(person): |                 if False: | a parent does not die under twelve
+gwt_ventanas.py |     return anio - edad - 1, anio - edad |     return anio - edad, anio - edad | the birth is one of two years
+gwt_ventanas.py |         lo = max(strict_range(m['edad'], m['anio'])[0] for m in found) |         lo = min(strict_range(m['edad'], m['anio'])[0] for m in found) | the window is the tightest intersection
+gwt_ventanas.py |             estado = 'ambigua' if len({m['nombre'] for m in found}) > 1 else 'contradiccion' |             estado = 'contradiccion' | two different names contradicting is ambiguity, not one person's contradiction
+gwt_ventanas.py |             buscar = f'{lo - WIDEN}-{hi + WIDEN}' |             buscar = f'{lo}-{hi}' | the search range widens five years each side
+gwt_ventanas.py |         if tree.living(person): |         if False: | possibly living people are skipped
+gwt_ventanas.py |     return 0 if rows else 1 |     return 0 | no window exits 1
+gwt_ventanas.py |         if args.max_gen < 1: |         if args.max_gen < 0: | max-gen is one or more
+gwt_ventanas.py | R_EDAD = re.compile(r"\bedad\s*(?:de\s*)?(\d{1,3})") | R_EDAD = re.compile(r"\bedax\s*(?:de\s*)?(\d{1,3})") | the "edad N" phrasing counts
+gwt_ventanas.py | R_AGE = re.compile(r"\bage\s+de\s+(\d{1,3})") | R_AGE = re.compile(r"\bage\s+de\s+(\d{4})") | the "age de N" phrasing counts

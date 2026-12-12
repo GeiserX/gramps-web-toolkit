@@ -1,0 +1,20 @@
+gwt_cross.py | elif d <= 5: | elif d <= 4: | a five-year gap between row and tree still scores as near
+gwt_cross.py | if scored and top > 0 and top >= min_score: | if scored and top > 0 and top > min_score: | a row exactly at the minimum score is a lead, not a cut
+gwt_cross.py | return "agree" if d == 0 else "near" if d <= 5 else "conflict" | return "agree" if d == 0 else "near" if d <= 6 else "conflict" | a gap of six years or more is a conflict, five is only near
+gwt_cross.py | return "new" | return "conflict" | a year the tree has none of is new information, never a conflict
+gwt_cross.py | if len(tied) == 1 else {}  # a tie compares nothing | if len(tied) >= 1 else {}  # a tie compares nothing | a row that fits several people compares nothing, never against the first of them
+gwt_cross.py | "conflict" if person["places"] else "new" | "conflict" | a tree with no place gets the index place as new, not as a conflict
+gwt_cross.py | if with_compare: | if True: | without --compare a row has no compare key
+gwt_cross.py | if not common or any(w in why for w in ("lugar", "ano exacto", "ano", "ano~")): | if not common: | a row that agrees on place or year is never marked a probable namesake
+gwt_cross.py | for w in ("lugar", "ano exacto", "ano", "ano~")): | for w in ("lugar",)): | a year agreement also clears the namesake mark
+gwt_cross.py | for x in person["surnames"]), default=0) >= common | for x in person["surnames"]), default=0) > common | a surname borne by exactly N people is common
+gwt_cross.py | if not common or | if common or | with --common 0 nothing is marked
+gwt_cross.py | lead["why"] += "+homonimo?" | pass | the mark also goes into the why text of the TSV
+gwt_cross.py | return t[:-1] if len(t) >= 5 and t[-1] in "aeo" else t | return t | the same stem with another vowel ending (Sefra, Sefre) is a close spelling
+gwt_cross.py | t = phon(text).replace("ie", "e").replace("ye", "e") | t = phon(text) | Siefre reads as Sefre: ie for e is the same sound
+gwt_cross.py | if len(t) >= 5 and t[-1] in "aeo" | if len(t) >= 4 and t[-1] in "aeo" | a four-letter surname keeps its ending (Pera is not Pero)
+gwt_cross.py | objs = by_plural(dump.get("objects", dump)) | objs = dump.get("objects", dump) | gwt-cross would fail on a snapshot keyed by Gramps class
+gwt_cross.py | if raw[:2] == b"\x1f\x8b": | if False: | gwt-cross would refuse a gzip dump
+gwt_cross.py | if not sur: | if False: | empty keys cannot be exact surname matches
+gwt_cross.py | if word not in PARTICLES | if True | shared particles do not establish a phonetic match
+gwt_cross.py | line = decode(raw, encoding) | line = raw.decode("utf-8") | a UTF-8 BOM must not shift INSEE dates or act numbers

@@ -1,0 +1,5 @@
+gwt_dates.py | HEADER_SPELLINGS = {'auril': 4, 'may': 5} | HEADER_SPELLINGS = {'auril': 5, 'may': 4} | auril and may are read as April and May
+gwt_dates.py | or len(words) > 2 or | or len(words) > 3 or | a header with more than a month and a year is refused
+gwt_dates.py | not 1000 <= int(words[-1]) <= 2100 | not 1000 <= int(words[-1]) <= 9999 | a year outside 1000-2100 is refused in a header
+gwt_dates.py | names.update({**HEADER_SPELLINGS, **OLD_STYLE}) | names.update(HEADER_SPELLINGS) | 7bre in a header is read as September
+gwt_dates.py | return f'{words[-1]}-{month:02d}' | return f'{words[-1]}-{month}' | a month in a header is written with two digits

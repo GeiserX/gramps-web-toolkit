@@ -1,0 +1,9 @@
+gwt_fan.py | if args.auto: | if not args.auto: | the whole tree is read only when --auto is given
+gwt_fan.py | args.generations = MAX_GEN | args.generations = MAX_GEN - 1 | every known generation is read, up to the limit
+gwt_fan.py | if args.auto and len(sosa) > 1: | if args.auto: | a person with no known parents already shows its first empty ring
+gwt_fan.py | rings = min(rings + 1, MAX_GEN) | rings = min(rings, MAX_GEN) | one empty ring is drawn beyond the deepest ancestor
+gwt_fan.py | rings = min(rings + 1, MAX_GEN) | rings = rings + 1 | the ring limit still holds with --auto
+gwt_fan.py | if args.auto and sosa: | if sosa: | nothing is printed without --auto
+gwt_fan.py | if any(a.startswith('--gen') for a in (sys.argv[1:] if argv is None else argv)): | if True: | the warning only appears when --generations was given
+gwt_fan.py | empty = 0 if deep >= MAX_GEN else 2 * sum(1 for n in sosa if n.bit_length() - 1 == deep) | empty = 0 if deep >= MAX_GEN else 2 * sum(1 for n in sosa if n.bit_length() - 1 <= deep) | only the people of the deepest ring are counted
+gwt_fan.py | empty = 0 if deep >= MAX_GEN else 2 * | empty = 2 * | at the 20-ring limit no empty ring is added
