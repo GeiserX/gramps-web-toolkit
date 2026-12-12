@@ -598,13 +598,13 @@ class Quarantine(Rule):
         for f in ctx.tree.handles["Family"].values():
             if f.get("father_handle") and f.get("mother_handle"):
                 pairs.setdefault((f["father_handle"], f["mother_handle"]), []).append(f.get("gramps_id") or f["handle"])
-        people = ctx.tree.handles["Person"]
+        people, families = ctx.tree.handles["Person"], ctx.tree.handles["Family"]
 
-        def compared(op) -> set[str]:
-            """namesake_of as written, plus the Gramps ID of each key:<key> an earlier list made (gwt-apply's rule)."""
-            refs = set(_ids(op.get("namesake_of")))
+        def compared(op, field="namesake_of", stored=people) -> set[str]:
+            """The refs as written, plus the Gramps ID of each key:<key> an earlier list made (gwt-apply's rule)."""
+            refs = set(_ids(op.get(field)))
             for ref in [r for r in refs if r.startswith("key:")]:
-                made = people.get(stable_handle(ref[4:]))
+                made = stored.get(stable_handle(ref[4:]))
                 if made:
                     refs.add(made.get("gramps_id") or made["handle"])
             return refs
@@ -626,13 +626,15 @@ class Quarantine(Rule):
                 if name and op.get("key"):
                     known.setdefault(name, []).append(f"key:{op['key']}")
             elif op["op"] == "add_family":
+                if isinstance(op.get("key"), str) and stable_handle(op["key"]) in families:
+                    continue  # an earlier run of this list made this family: gwt-apply skips the op
                 f, m = (ctx.view.resolve(op.get(k), "Person") for k in ("father", "mother"))
                 same = pairs.get((f, m), []) if f and m else []
                 if same and not op.get("allow_new_couple"):
                     out.append(self.finding("quarantine-couple", op, f"this couple already has {', '.join(same)}",
                                             "link children to it, or add allow_new_couple, new_couple_of and "
                                             "new_couple_reason"))
-                elif same and not set(_ids(op.get("new_couple_of"))) & set(same):
+                elif same and not compared(op, "new_couple_of", families) & set(same):
                     out.append(self.finding("quarantine-couple-incomplete", op, f"new_couple_of names none of {', '.join(same)}, the families this couple already has"))
                 if f and m:
                     pairs.setdefault((f, m), []).append(f"key:{op.get('key')}")
@@ -732,16 +734,19 @@ class Birth(Rule):
                 continue
             owner = view.resolve(op.get("person"), "Person")
             person = view.people.get(owner)
-            if not person or stable_handle(op["key"]) in ctx.tree.handles["Event"]:
-                continue  # an earlier run of this list made this Birth: gwt-apply skips it
+            made = stable_handle(op["key"])
+            stored = made in ctx.tree.handles["Event"]  # an earlier run of this list made this Birth
+            if not person or stored and any(r.get("ref") == made for r in person.get("event_ref_list") or []):
+                continue  # ... and linked it: gwt-apply skips the op
             mine = f"key:{op['key']}"
             births = [r.get("ref") for r in person.get("event_ref_list") or []
                       if text_of((view.events.get(r.get("ref")) or {}).get("type")) == "Birth"
                       and text_of(r.get("role")) in ("Primary", "") and (owner, r.get("ref")) not in gone]
             when = dates.date_key((view.events.get(mine) or {}).get("date"))
-            if mine in births and any(dates.date_key((view.events.get(h) or {}).get("date")) == when
-                                      for h in births[:births.index(mine)]):
+            if not stored and mine in births and any(dates.date_key((view.events.get(h) or {}).get("date")) == when
+                                                     for h in births[:births.index(mine)]):
                 continue  # the same Birth on the same date: gwt-apply reuses that event, it adds no second one
+            # a stored but unlinked Birth is linked as it is, with no reuse and no check: it counts like a new one
             if mine in births[1:]:
                 out.append(self.finding("birth-second", op, f"{view.label(owner)} already has a Birth event "
                                         f"({view.gid(births[0])})", "cite the other reading on the existing Birth "
@@ -754,8 +759,12 @@ class Birth(Rule):
             if any(text_of(r.get("role")) in ("Primary", "")
                    and text_of((ctx.view.events.get(r.get("ref")) or {}).get("type")) == "Birth"
                    for r in ctx.view.people[h].get("event_ref_list") or []):
+                # a date no Birth of this person has, so gwt-apply's same-date reuse cannot swallow the mutant
+                have = {dates.date_key((ctx.view.events.get(r.get("ref")) or {}).get("date"))
+                        for r in ctx.view.people[h].get("event_ref_list") or []}
+                year = next(y for y in range(1001, 1100) if dates.date_key(read_date(str(y))) not in have)
                 op = {"op": "add_event", "key": "lint-prove-birth", "ruling": "prove", "type": "Birth",
-                      "person": gid, "_line": len(ctx.ops) + 1}
+                      "person": gid, "date": str(year), "_line": len(ctx.ops) + 1}
                 return Mutant(ctx.ops + [op], "birth-second")
         return None
 
