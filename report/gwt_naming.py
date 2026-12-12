@@ -24,15 +24,41 @@ def given(person):
     return words[0] if words else ''
 
 
+def birth_key(event, year):
+    """(year, month, day) of a birth or baptism, 0 for a part the date does not give; a date that is not a plain
+    date (before, after, about, a range) gives its year only."""
+    d = event.get('date') or {}
+    v = d.get('dateval') or []
+    exact = not d.get('modifier') and len(v) > 2 and all(isinstance(x, int) for x in v[:3])
+    return (year, v[1], v[0]) if exact else (year, 0, 0)
+
+
 def child_years(T, handles):
-    """[(year, handle)] oldest first, or None when one child has no dated birth or baptism of its own."""
+    """[((year, month, day), handle)] oldest first, or None when one child has no dated birth or baptism of its own."""
     out = []
     for h in handles:
-        years = E.dated(T, T['people'][h], BIRTH)
-        if not years:
+        keys = [birth_key(e, y) for e, y in E.own_events(T, T['people'][h]) if y and R.text_of(e.get('type')) in BIRTH]
+        if not keys:
             return None
-        out.append((min(years), h))
+        out.append((min(keys), h))
     return sorted(out)
+
+
+def born_before(a, b):
+    """True or False when the dates order the two births, None when they cannot (same day, or a missing part)."""
+    for x, y in zip(a, b):
+        if not x or not y:
+            return None
+        if x != y:
+            return x < y
+    return None
+
+
+def ordered_at(keys, same, k):
+    """Whether the dates put same[k] at place k among the children of its sex, whatever the unknown parts."""
+    child = same[k]
+    order = [born_before(keys[o], keys[child]) for o in same if o != child]
+    return None not in order and order.count(True) == k
 
 
 def verdict(T, child, parent_handle, key, include_private):
@@ -58,6 +84,8 @@ def slot_rows(T, family, kids, include_private):
         same = [h for _, h in kids if T['people'][h].get('gender') == sex]
         if len(same) <= ORDINAL[name]:
             continue
+        if not ordered_at({h: key for key, h in kids}, same, ORDINAL[name]):
+            continue  # two births the dates cannot order: the slot is unknown
         child = same[ORDINAL[name]]
         if not P.deceased(T, T['people'][child], include_private):
             continue
@@ -96,8 +124,9 @@ def report(T, root, max_generation=12, include_private=False):
     couples, unordered = [], 0
     for f in families_of(T, slots, include_private):
         refs = f.get('child_ref_list') or []
-        if any(c.get('ref') not in view['people'] or (c.get('private') and not include_private) for c in refs):
-            continue  # Dropping a hidden child would shift every later ordinal.
+        if any(c.get('ref') not in view['people'] or (c.get('private') and not include_private) or P.conflicted(T, c)
+               for c in refs):
+            continue  # Dropping a hidden or disputed child would shift every later ordinal.
         kids = child_years(view, [c['ref'] for c in refs])
         if kids is None:
             unordered += 1
