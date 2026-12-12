@@ -86,6 +86,17 @@ class Rules(unittest.TestCase):
         b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
         self.assertEqual((b['rule'], b['year']), ('siblings', 1846))
 
+    def test_a_sibling_in_two_parent_families_counts_once_in_the_median(self):
+        t = base(dad_families=())
+        for k, y in (('s1', 1800), ('s2', 1810), ('s3', 1820)):
+            t.ev('e' + k, 'Birth', y)
+            t.person(k, ['e' + k], parents=['fd', 'fd2'] if k == 's1' else ['fd'])
+        t.T['people']['f']['parent_family_list'] = ['fd', 'fd2']
+        t.family('fd', None, None, ['f', 's1', 's2', 's3'])
+        t.family('fd2', None, None, ['f', 's1'])
+        b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
+        self.assertEqual((b['rule'], b['year']), ('siblings', 1810))
+
     def test_a_sibling_with_a_birth_and_a_baptism_counts_once_in_the_median(self):
         t = base()
         t.ev('b1', 'Birth', 1840)

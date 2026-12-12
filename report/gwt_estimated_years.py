@@ -159,15 +159,15 @@ def parents(T, person):
 
 def siblings(T, person):
     """The children of the person's parent families who share a parent by birth with the person."""
-    out = []
+    out = {}  # by handle: a sibling in two parent families counts once
     for fh in person.get('parent_family_list') or []:
         fam = T['families'].get(fh) or {}
         own = own_child_ref(fam, person)
         for ref in fam.get('child_ref_list') or []:
             if ref.get('ref') in T['people'] and ref['ref'] != person.get('handle') and \
                     any(by_birth(own, role) and by_birth(ref, role) for role in ('father', 'mother')):
-                out.append(T['people'][ref['ref']])
-    return out
+                out[ref['ref']] = T['people'][ref['ref']]
+    return list(out.values())
 
 
 def age_in_act(T, person):

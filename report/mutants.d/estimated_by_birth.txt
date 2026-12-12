@@ -6,3 +6,4 @@ gwt_estimated_years.py | return R.text_of(ref.get('frel' if role == 'father' els
 gwt_estimated_years.py | if re.search(r'-\s*\d', value) or | if | a negative age in the act is not an age
 gwt_estimated_years.py | any(w.startswith(SHORT_AGE_UNITS) for w in re.findall(r'[a-z]+', value)) | False | an age in months, weeks or days is not an age in years
 gwt_estimated_batch.py | RULE_CONFIDENCE = {'baptism': ('high', 1, 0), | RULE_CONFIDENCE = {'baptism': ('high', 0, 1), | a birth comes before its baptism, so the range reaches back, never forward
+gwt_estimated_years.py |                 out[ref['ref']] = T['people'][ref['ref']] |                 out[len(out)] = T['people'][ref['ref']] | a sibling listed in two parent families counts once in the median
