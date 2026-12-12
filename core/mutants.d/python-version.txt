@@ -1,0 +1,2 @@
+../.github/scripts/run_tests.py | if sys.version_info < MIN_PYTHON: | if False: | an older Python is refused with one clear line
+../.github/scripts/run_tests.py | MIN_PYTHON = (3, 11) | MIN_PYTHON = (3, 9) | the floor is the 3.11 that pyproject.toml requires

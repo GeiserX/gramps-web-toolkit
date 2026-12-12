@@ -1,0 +1,2 @@
+../.github/scripts/run_tests.py | hits = target.read_text().count(text) if target.is_file() else 0 | hits = 1 | the up-front check counts how often each row's text occurs
+../.github/scripts/run_tests.py | if problems:  # a row that cannot apply fails the run now | if False:  # a row that cannot apply fails the run now | a row that cannot apply fails before any mutant runs

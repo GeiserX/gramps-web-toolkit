@@ -1,0 +1,4 @@
+../.github/scripts/run_tests.py | "PYTHONDONTWRITEBYTECODE": "1"}, MUTANT_TIMEOUT) | "PYTHONDONTWRITEBYTECODE": "1"}, 100000) | the limit is passed on, so a mutant that never ends is stopped
+../.github/scripts/run_tests.py | except subprocess.TimeoutExpired: | except ZeroDivisionError: | running out of time is caught and reported, not a crash
+../.github/scripts/run_tests.py | os.killpg(proc.pid, signal.SIGKILL) | proc.kill() | the whole process group is stopped, not only pytest
+../.github/scripts/run_tests.py | if r is None: | if False: | a stopped mutant is named as a problem, not read as a result
