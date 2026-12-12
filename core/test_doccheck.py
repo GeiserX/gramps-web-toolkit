@@ -154,6 +154,17 @@ class ExampleProblems(unittest.TestCase):
         got = self.problems('`gwt-leads --json | gwt-acts who --rows h.tsv`')
         self.assertEqual(got, {})
 
+    def test_chained_commands_are_checked_on_their_own(self):
+        for sep in ('&&', ';', '||'):
+            self.assertEqual(self.problems(f'`gwt-leads --json {sep} gwt-acts who --rows h.tsv`'), {})
+            got = self.problems(f'`gwt-leads --json {sep} gwt-acts who --bogus`')
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
+    def test_quoted_separators_are_data(self):
+        for value in ('a;b', 'a && b'):
+            got = self.problems(f"`gwt-who --rows '{value}' --bogus`")
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
     def test_a_flag_that_does_not_exist_is_named_with_line_and_command(self):
         got = self.problems('Texto.\n\n```sh\ngwt-acts who --bogus h.tsv\n```\n')
         self.assertIn('4: --bogus is not an option of `gwt-who` :: gwt-acts who --bogus h.tsv',

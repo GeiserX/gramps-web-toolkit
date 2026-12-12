@@ -74,7 +74,7 @@ def _examples(lines):
 
 
 def _stages(line):
-    """Split only at unquoted pipes and shell comments, before shlex removes quotes."""
+    """Split only at unquoted pipes, command separators (; && ||) and shell comments, before shlex removes quotes."""
     start = 0
     quote = ''
     escaped = False
@@ -91,7 +91,7 @@ def _stages(line):
         elif char == '#' and (i == start or line[i - 1].isspace()):
             yield line[start:i]
             return
-        elif char == '|':
+        elif char in '|;&':
             yield line[start:i]
             start = i + 1
     yield line[start:]

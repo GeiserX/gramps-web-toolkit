@@ -6,3 +6,4 @@ gwt_core/doccheck.py | if '=' not in tok and flag in takes_value: | if False: | 
 gwt_core/doccheck.py | match[1].startswith(fence) | True | a short closing fence cannot close a longer one
 gwt_core/doccheck.py | pending = pending[:-1] | pending = '' | check a command that continues on the next line
 gwt_core/doccheck.py | tokens[0] = os.path.basename(tokens[0]) | pass | normalize checkout paths on every pipeline stage
+gwt_core/doccheck.py | elif char in '|;&': | elif char == '|': | a chained command (&&, ;, ||) is checked against its own tool, not the one before it
