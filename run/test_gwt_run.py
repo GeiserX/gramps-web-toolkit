@@ -254,10 +254,12 @@ def test_a_rerun_of_a_failed_gate_rewrites_gate_out(tmp_path, server):
 def test_an_empty_out_never_replaces_the_last_real_one(tmp_path, server):
     lst, conf = setup(tmp_path, server, [JOHN, BIRTH, DEATH_EARLY])
     assert gwt_run_main(lst, conf) == 7
-    assert gwt_run_main(lst, conf) == 7
     run = Path(f"{lst}.run")
     kept = (run / "gate.out").read_text()
     assert "FAIL" in kept
+    # The retry saves the first report as .prev. Its own report can have different timings.
+    assert gwt_run_main(lst, conf) == 7
+    assert (run / "gate.out.prev").read_text() == kept
     (run / "gate.out").write_text("")  # a gwt-run killed right after the gate opened its .out
     known = tmp_path / "known.json"
     known.write_text((run / "gate.json").read_text())
