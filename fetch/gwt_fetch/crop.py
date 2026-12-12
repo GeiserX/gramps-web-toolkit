@@ -26,6 +26,18 @@ def parse_box(text: str) -> tuple[int, int, int, int]:
     return x, y, w, h
 
 
+def parse_frac(text: str) -> tuple[float, float, float, float]:
+    parts = [p.strip() for p in (text or "").split(",")]
+    try:
+        x, y, w, h = (float(p) for p in parts) if len(parts) == 4 else (None,) * 4
+    except ValueError:
+        x = None
+    if x is None or not (0 <= x < 1 and 0 <= y < 1 and 0 < w <= 1 and 0 < h <= 1 and x + w <= 1.0001 and y + h <= 1.0001):
+        raise SystemExit(f"gwt-fetch crop: --frac wants x,y,w,h as fractions of the image (0 to 1, the box inside it), "
+                         f"got {text!r}")
+    return x, y, w, h
+
+
 def parse_pair(text: str, what: str) -> tuple[int, int]:
     m = re.fullmatch(r"\s*(\d+)\s*[xX×]\s*(\d+)\s*", text or "")
     if not m or not int(m.group(1)) or not int(m.group(2)):
@@ -80,6 +92,16 @@ def pieces(args, size):
         raise SystemExit("gwt-fetch crop: --from-size goes with --box")
     if parse_overlap(args.overlap) and not args.grid:
         raise SystemExit("gwt-fetch crop: --overlap goes with --grid")
+    of_half, frac = getattr(args, "of_half", None), getattr(args, "frac", None)
+    if of_half and not frac:
+        raise SystemExit("gwt-fetch crop: --of-half goes with --frac")
+    if frac:
+        fx, fy, fw, fh = parse_frac(frac)
+        bx, by, bw, bh = half(size, of_half)[1] if of_half else (0, 0, W, H)
+        x0, y0 = bx + round(fx * bw), by + round(fy * bh)
+        x1, y1 = min(bx + bw, bx + round((fx + fw) * bw)), min(by + bh, by + round((fy + fh) * bh))
+        tag = "-".join(f"{round(v * 1000):03d}" for v in (fx, fy, fw, fh))
+        return [(f"{of_half + '-' if of_half else ''}frac-{tag}", (x0, y0, x1 - x0, y1 - y0))]
     if args.box:
         box = parse_box(args.box)
         if args.from_size:

@@ -402,6 +402,10 @@ class Locales(unittest.TestCase):
                     self.assertIn(seen.setdefault(f, n), (n,), f"{code}: {w!r} is month {seen[f]} and {n}")
             self.assertEqual(rules.month(self.raw(code)["months"]["5"][0].upper(), code), 5)
 
+    def test_french_reads_the_old_spellings_of_april_and_may(self):
+        self.assertEqual(rules.month("auril", "fr"), 4)
+        self.assertEqual(rules.month("May", "fr"), 5)
+
     def test_identity_numbers_live_in_the_code_not_in_a_language(self):
         for code in rules.LOCALES:
             self.assertNotIn("id_numbers", self.raw(code), code)

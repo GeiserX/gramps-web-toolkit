@@ -19,10 +19,10 @@ As a CLI:
     gwt-fscache get <url> [-H 'Name: value'] [-o FILE] [--refresh] [--offline]
     gwt-fscache stats
 
-The CLI reads the bearer token from $GWT_FSCACHE_TOKEN or the file in $GWT_FSCACHE_TOKEN_FILE and the
-cache dir from $GWT_FSCACHE_DIR (default ~/.cache/gwt-fscache). Standard library only.
+The CLI sends no credential of its own and reads no token. The cache dir comes from $GWT_FSCACHE_DIR
+(default ~/.cache/gwt-fscache). Standard library only.
 """
-import argparse, hashlib, json, os, re, sys, tempfile, time, urllib.error, urllib.request
+import argparse, hashlib, json, os, re, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 DAY = 86400
 # First match wins; None = never expires. Defaults fit FamilySearch: records, persons-in-records and
@@ -55,7 +55,7 @@ BOE_RULES = (
 )
 DEFAULT_TTL = 7 * DAY
 STORE_STATUSES = range(200, 300)
-PRIVATE_HEADERS = ('set-cookie', 'authorization', 'www-authenticate')  # never written to disk
+PRIVATE_HEADERS = ('set-cookie', 'cookie', 'authorization', 'proxy-authorization', 'www-authenticate')
 
 
 class FSCache:
@@ -95,12 +95,12 @@ class FSCache:
         except (OSError, ValueError):
             return None
         ttl = self.ttl(url)
-        if ttl is not None and self.clock() - meta['fetched'] > ttl:
+        if ttl is not None and (ttl <= 0 or self.clock() - meta['fetched'] > ttl):
             return None
         return meta['status'], meta['headers'], body
 
     def store(self, method, url, headers, data, status, resp_headers, body):
-        if status not in STORE_STATUSES:
+        if status not in STORE_STATUSES or self.ttl(url) == 0:
             return False
         d, meta_path, body_path = self._paths(self.key(method, url, headers, data))
         os.makedirs(d, mode=0o700, exist_ok=True)
@@ -108,7 +108,8 @@ class FSCache:
         kept = {k: v for k, v in (resp_headers or {}).items() if k.lower() not in PRIVATE_HEADERS}
         meta = {'method': method.upper(), 'url': url, 'status': status, 'headers': kept,
                 'fetched': now, 'date': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now)),
-                'vary': {n: v for n, v in ((k.lower(), v) for k, v in (headers or {}).items()) if n in self.vary}}
+                'vary': {n: v for n, v in ((k.lower(), v) for k, v in (headers or {}).items())
+                         if n in self.vary and n not in PRIVATE_HEADERS}}
         # Body first, then metadata: a reader that finds the metadata always finds a complete body.
         for path, payload in ((body_path, body), (meta_path, json.dumps(meta).encode())):
             fd, tmp = tempfile.mkstemp(dir=d)
@@ -155,25 +156,36 @@ class FSCache:
         return {'entries': n, 'bytes': size}
 
 
+def _http_url(url):
+    if not isinstance(url, str) or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url):
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+        _ = parts.port  # also validates the port number
+        return parts.scheme in ('http', 'https') and bool(parts.hostname) and parts.username is None
+    except ValueError:
+        return False
+
+
+class _HTTPRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _http_url(newurl):
+            return None
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def urllib_fetch(method, url, headers, data):
     """Plain stdlib fetcher. HTTP errors come back as their status, never raised."""
+    if not _http_url(url):
+        return 0, {}, b'not an http(s) URL'  # never file: or ftp:
     req = urllib.request.Request(url, data=data, headers=headers or {}, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.build_opener(_HTTPRedirect).open(req, timeout=60) as r:
             return r.status, dict(r.headers), r.read()
     except urllib.error.HTTPError as e:
         return e.code, dict(e.headers or {}), e.read()
     except (urllib.error.URLError, OSError) as e:
         return 0, {}, str(e).encode()
-
-
-def token_from_env():
-    tok = os.environ.get('GWT_FSCACHE_TOKEN')
-    path = os.environ.get('GWT_FSCACHE_TOKEN_FILE')
-    if not tok and path:
-        with open(os.path.expanduser(path)) as f:
-            tok = f.read().strip()
-    return tok
 
 
 def main(argv=None, fetcher=urllib_fetch):
@@ -188,23 +200,27 @@ def main(argv=None, fetcher=urllib_fetch):
     g.add_argument('--offline', action='store_true', help='cache only; exit 4 on a miss')
     sub.add_parser('stats', help='entries and bytes on disk')
     args = p.parse_args(argv)
+    if args.cmd == 'get' and not _http_url(args.url):
+        print('not an http(s) URL with a valid host and no embedded credentials', file=sys.stderr)
+        return 2
+    headers = {'accept': 'application/json'}
+    for header in getattr(args, 'header', []):
+        name, sep, value = header.partition(':')
+        name = name.strip().lower()
+        if not sep or not name or name in PRIVATE_HEADERS or '\n' in header or '\r' in header:
+            print('expected a public request header in Name: value form', file=sys.stderr)
+            return 2
+        headers[name] = value.strip()
     cache = FSCache(args.dir)
     if args.cmd == 'stats':
         print(json.dumps(cache.stats()))
         return 0
 
-    headers = {'accept': 'application/json'}
-    for h in args.header:
-        name, _, value = h.partition(':')
-        headers[name.strip().lower()] = value.strip()
     hit = None if args.refresh else cache.lookup('GET', args.url, headers)
     if hit is None and args.offline:
         print('MISS (offline)', file=sys.stderr)
         return 4
     if hit is None:
-        tok = token_from_env()
-        if tok and 'authorization' not in headers:
-            headers['authorization'] = 'Bearer ' + tok
         status, _, body = cache.fetch('GET', args.url, headers, None, fetcher, refresh=True)
     else:
         status, _, body = hit

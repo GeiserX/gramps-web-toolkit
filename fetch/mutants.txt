@@ -1,50 +1,193 @@
+gwt_fetch/touraine.py | if len(got) < BATCH: | if len(got) <= BATCH: | a register longer than one batch of 100 pages is cut after the first batch
+gwt_fetch/touraine.py | if len(chosen) > min(args.max, MAX_IMAGES): | if False: | more than 30 images are downloaded in one run
+gwt_fetch/touraine.py | if len(chosen) > min(args.max, MAX_IMAGES): | if len(chosen) > args.max: | --max is trusted without the absolute limit of 30
+gwt_fetch/touraine.py | return "'" + out if out[:1] in ("=", "+", "-", "@") else out | return out | a result title that starts with = is written to the TSV as a formula
+gwt_fetch/touraine.py | client.delay = max(getattr(client, "delay", 0.0), 1.0) | pass | --delay 0 makes the tool go faster than one request a second
+gwt_fetch/touraine.py | client.retries = 0 | pass | a refusal is retried
+gwt_fetch/touraine.py | return client.get(url, allow_redirects=False, **kw) | return client.get(url, **kw) | a redirect is followed outside the pacing
+gwt_fetch/touraine.py | if not ARK.fullmatch(args.ark): | if False: | an ark with a slash or a query string changes the URL that is requested
+gwt_fetch/touraine.py | if r.status_code != 200 or not ctype.startswith("image/"): | if False: | a refusal or an HTML challenge on an image is saved or skipped instead of stopping the run
+gwt_fetch/touraine.py | if message == NOT_EDEPOT: | if False: | an E-depot register is not reported as one
+gwt_fetch/touraine.py | if message == END_OF_REGISTER: | if message: | any 400 message is taken for the end of the register
+gwt_fetch/touraine.py | if r.status_code == 400: | if r.status_code >= 400: | a 403 or 500 with a string body is taken for the end of the register
+gwt_fetch/touraine.py | if store.done(stem, f"page {n}", image_url, manifest_url): | if False: | a re-run downloads the pages it already has
+gwt_fetch/cli.py | if not 1 <= n <= touraine.MAX_IMAGES: | if n < 1: | --max accepts any number above 30
+gwt_fetch/coverage.py | if not 1 <= lo <= hi <= total: | if not 1 <= lo <= total: | a backwards range of views is accepted
+gwt_fetch/coverage.py | if len(missing) >= 3 and len(read) >= 3: | if len(missing) >= 1 and len(read) >= 1: | two missing views are called a pattern
+gwt_fetch/coverage.py | if m and f.is_file() and f.suffix not in TEMPORARY and f.stat().st_size > 0: | if m and f.is_file() and f.suffix not in TEMPORARY: | an empty file counts as a view that was read
+gwt_fetch/coverage.py | if not 1 <= n <= total: | if False: | a file numbered outside the register is counted
+gwt_fetch/coverage.py | return 0 if complete else 1 | return 0 | an incomplete sweep exits 0
+gwt_fetch/coverage.py | if not 1 <= args.total <= MAX_VIEWS: | if args.total < 1: | a register of a million views is accepted
+gwt_fetch/coverage.py | elif n == prev + 1: | elif n == prev + 2: | views two apart are joined into one range
+gwt_fetch/coverage.py | (total if dash else lo) | lo | an open range such as 8- reads only its first view
+gwt_fetch/coverage.py | if m and f.is_file() and f.suffix not in TEMPORARY and f.stat().st_size > 0: | if m and f.is_file() and f.stat().st_size > 0: | a partial download counts as a view that was read
+gwt_fetch/boe.py | if not (args.text or args.title): | if False: | a search with no text and no title is sent
+gwt_fetch/boe.py | if not ISO.fullmatch(value):  # Python 3.11 also reads 19790101 and 1979-W01-1 | if False:  # Python 3.11 also reads 19790101 and 1979-W01-1 | a date written 19790101 or 1979-W01-1 is accepted
+gwt_fetch/boe.py | datetime.date(int(value[:4]), int(value[5:7]), int(value[8:])) | value | a date that does not exist is accepted
+gwt_fetch/boe.py | if args.date_from and args.date_to and args.date_from > args.date_to: | if False: | a range that ends before it starts is sent
+gwt_fetch/boe.py | if not 1 <= args.limit <= MAX_LIMIT: | if not 1 <= args.limit: | a limit above the largest page is accepted
+gwt_fetch/boe.py | if not 1 <= args.limit <= MAX_LIMIT: | if not args.limit <= MAX_LIMIT: | a limit of zero or less is accepted
+gwt_fetch/boe.py | return " ".join(value.split()) | return value.replace("\t", " ") | a line break in a title starts a new row of the TSV
+gwt_fetch/boe.py | ISO = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}") | ISO = re.compile(r"\d{4}-\d{2}-\d{2}") | a date written with Arabic-Indic digits is accepted
+gwt_fetch/boe.py | if REFUSED.search(html.unescape(html.unescape(page.text))): | if False: | the error box of the search form is read as 0 results
+gwt_fetch/boe.py | except SearchRefused as e: | except KeyError as e: | a refused search is not caught and exits with a traceback path instead of 2
+gwt_fetch/boe.py | if value is not None and not value.strip(): | if False: | a blank --text or --title starts a broad search
+gwt_fetch/names.py | if bad: | if False: | names runs with arguments that boe refuses
+gwt_fetch/names.py | print(f"gwt-fetch: {bad}", file=sys.stderr) | print(f"gwt-fetch: {bad}", file=sys.stderr); return 0 | bad arguments of names exit 0, not 2
+gwt_fetch/names.py | limit=args.limit)) | limit=1)) | the limit of names is not checked
+gwt_fetch/names.py | date_from=args.date_from, date_to=args.date_to, | date_from=None, date_to=None, | the dates of names are not checked
+gwt_fetch/names.py | boe.cell(r[c]) | r[c] | a tab or line break from a page starts a new TSV column or row
+gwt_fetch/names.py | if any(not x.strip() for x in args.spell): | if False: | an empty spelling is searched
+gwt_fetch/names.py | raise ValueError(f"person | raise SystemExit(f"person | a bad person exits 1 and not 2
+gwt_fetch/names.py | except boe.SearchRefused as e: | except KeyError as e: | a refused search of names is not caught
+gwt_fetch/boe.py | REFUSED.search(html.unescape(html.unescape(page.text))) | REFUSED.search(page.text) | the box is looked for in the escaped HTML, where b&amp;uacute;squeda never matches
+gwt_fetch/boe.py | REFUSED.search(html.unescape(html.unescape(page.text))) | REFUSED.search(html.unescape(page.text)) | the box is unescaped once, and the page escapes the entity twice
+gwt_fetch/names.py | giv = re.escape(" ".join(fold_chars(given).split())).replace(r"\ ", r"\s+") | giv = re.escape(fold_chars(given)) | a compound given name with uneven spaces is not found next to the surname
+gwt_fetch/names.py | m = min(found, key=lambda m: m.start()) | m = found[0] | the first order wins even when the second stands earlier
+gwt_fetch/touraine.py | "sort": "referencecode_asc", | "sort": "referencecode_dsc", | the registers of a place do not come in cote order
+gwt_fetch/touraine.py | "mode": "table", | "mode": "list", | the table mode is not the one asked for
+gwt_fetch/touraine.py | cote = re.sub(r"\s*\(Cote\)$", "", _cell(block, "Cote")) | cote = _cell(block, "Cote") | the cote keeps the site's "(Cote)" label
+gwt_fetch/touraine.py | return "" if text == "'-" else text | return text | the site's "-" for an empty cell is read as a formula
+gwt_fetch/touraine.py | if table and given["page"] is not None and given["page"] < 1: | if False: | page 0 or a negative page is sent to the site
+gwt_fetch/touraine.py | wrong = [f"--{k.replace('_', '-')}" for k in other if given[k] is not None] | wrong = [f"--{k.replace('_', '-')}" for k in other if given[k]] | an option of the other mode is accepted when it is given with its default value
+gwt_fetch/touraine.py | rows[: 80 if limit is None else limit] | rows[: limit or 80] | --limit 0 prints 80 rows
+gwt_fetch/notarial.py | return parse_views(f'{start}-{end}', MAX_YEAR) | return parse_views(str(start), MAX_YEAR) | inclusive coverage must include the last year and every intervening year
+gwt_fetch/notarial.py | row['certainty'] == 'exact' and lo is not None and hi is not None | lo is not None and hi is not None | uncertain catalogue dates never establish coverage
+gwt_fetch/notarial.py | first, last = max(start, lo), min(end, hi) | first, last = lo, hi | search periods and coverage cannot extend outside the requested period
+gwt_fetch/notarial.py | if _fold(row['locality']) != _fold(locality) or fold(row['locality']).strip() != fold(locality).strip(): | if False: | another locality cannot supply coverage
+gwt_fetch/notarial.py | if row['id'] in seen: | if False: | duplicate catalogue IDs must be refused rather than merged across offices
+gwt_fetch/notarial.py | type(value) is not int | not isinstance(value, int) | boolean years are not catalogue evidence
+gwt_fetch/notarial.py | if len(ids) < 2: | if len(ids) < 3: | two offices covering the same inclusive year must appear as an overlap
+gwt_fetch/notarial.py | overlaps[-1]['entries'] == ids | True | overlapping periods with different active catalogue entries must remain separate
+gwt_fetch/notarial.py | 'unknown_coverage': sorted(unknown) | 'unknown_coverage': [] | undated or uncertain rows must be reported explicitly
+gwt_fetch/notarial.py | chain.append( | chain.clear(); chain.append( | same-name notaries and different offices must not silently collapse
+gwt_fetch/cli.py | if args.cmd in ("coverage", "notarial-plan", "index-locate"): | if args.cmd == "coverage": | notarial planning must bypass all network imports and client creation
+gwt_fetch/notarial.py | or fold(row['locality']).strip() != fold(locality).strip() |  | the Spanish helper must not erase distinguishing non-ASCII letters in locality labels
+gwt_fetch/notarial.py | object_pairs_hook=_unique_object, parse_constant=_reject_constant, | object_pairs_hook=dict, parse_constant=float, | reject ambiguous duplicate keys and non-JSON constants before any plan
+gwt_fetch/surname_clusters.py | if cid in ids: | if False: | duplicate IDs and conflicting definitions must be rejected
+gwt_fetch/surname_clusters.py | if key in seen: | if False: | folded aliases within one cluster cannot be duplicated
+gwt_fetch/surname_clusters.py | _text(alias["provenance"], "provenance") | pass | blank provenance cannot pass validation
+gwt_fetch/surname_clusters.py | validate_config(doc)  # Validate before any lookup. | pass | an unmatched query must not bypass configuration validation
+gwt_fetch/surname_clusters.py | copy.deepcopy(c) | c | callers cannot mutate configuration through candidates
+gwt_fetch/surname_clusters.py | fold(a["spelling"]) == key | fold(a["spelling"]).startswith(key) | partial aliases must remain unmatched
+gwt_fetch/surname_clusters.py | key = fold(alias) | key = fold(alias.strip()) | lookup must use existing folding without trimming literal input
+gwt_fetch/surname_clusters.py | "ambiguous" if len(candidates) > 1 | "matched" if len(candidates) > 1 | shared normalized aliases must be marked ambiguous
+gwt_fetch/surname_clusters.py | if len(candidates) == 1: | if candidates: | ambiguity cannot expand the first cluster
+gwt_fetch/surname_clusters.py | "candidates": candidates | "candidates": candidates[:1] | all ambiguous candidates must remain visible regardless of order
+gwt_fetch/surname_clusters.py | "requires_human_review": True | "requires_human_review": False | suggestions always require human review
+gwt_fetch/surname_clusters.py | **a} for a in cluster["aliases"] | "spelling": fold(a["spelling"]), "provenance": a["provenance"]} for a in cluster["aliases"] | suggestions must preserve literal spelling
+gwt_fetch/surname_clusters.py | **a} for a in cluster["aliases"] | "spelling": a["spelling"]} for a in cluster["aliases"] | provenance must survive in each search suggestion
+gwt_fetch/surname_clusters.py | raise ValueError(f"duplicate JSON field: {key!r}") | pass | duplicate JSON fields must not become last wins
+gwt_fetch/surname_clusters.py | return 1 if result["status"] == "ambiguous" else 0 | return 0 | CLI must signal ambiguous input
+gwt_fetch/surname_clusters.py | if any("\ud800" <= char <= "\udfff" for char in value): | if False: | lone surrogates must be rejected before UTF-8 JSON output
+gwt_fetch/touraine_catalogue.py | if not rows: | if len(rows) < per_page: | a short populated page is discarded as terminal without retaining row provenance
+gwt_fetch/touraine_catalogue.py | if not result["complete"] or not rows: | if not rows: | partial pagination certifies uncovered years
+gwt_fetch/touraine_catalogue.py | re.fullmatch(r"([0-9]{4})(?:\s*[-–]\s*([0-9]{4}))?", date.strip()) | re.search(r"([0-9]{4})(?:\s*[-–]\s*([0-9]{4}))?", date.strip()) | uncertain dates silently become exact years
+gwt_fetch/touraine_catalogue.py | len(by_cote[row["cote"]]) > 1 or len(by_ark[row["ark"]]) > 1 | False | conflicting ARKs or metadata lose the conflict flag
+gwt_fetch/touraine_catalogue.py | if len(rows) != expected or len(rows) > per_page: | if False: | an unparsed record becomes an empty terminal table
+gwt_fetch/touraine_catalogue.py | if len(tables) != 1: | if False: | an unrecognised page is not reported incomplete
+gwt_fetch/touraine_catalogue.py | if signature in seen: | if False: | a repeated page does not stop pagination
+gwt_fetch/touraine_catalogue.py | if not rows and signals.next_page: | if False: | an empty table advertising another page loses its explicit incomplete reason
+gwt_fetch/touraine_catalogue.py | sorted(set(range(first, last + 1)) - covered) | [] | the internal uncovered year is hidden
+gwt_fetch/touraine_catalogue.py | for year in years(row["date"])} | for year in [years(row["date"]).start]} | the interior and end of each range disappear and overlaps become gaps
+gwt_fetch/touraine_catalogue.py | row["conflict"] == "yes" | False | conflicts no longer withhold coverage claims
+gwt_fetch/touraine_catalogue.py | or not row["cote"] | or False | rows missing cotes certify uncovered years
+gwt_fetch/touraine_catalogue.py | text = touraine.table_page(client, query, page, per_page) | text = touraine.table_page(client, touraine.clean_cell(query), page, per_page) | a leading equals query is modified as though it were a spreadsheet cell
+gwt_fetch/touraine_catalogue.py | range(first, last + 1) if | range(first, last) if | inclusive range endpoints are lost
+gwt_fetch/touraine_catalogue.py | touraine.clean_cell(str(row[key])) | str(row[key]) | the query is output as a spreadsheet formula
+gwt_fetch/touraine_catalogue.py | not 1 <= max_pages <= MAX_PAGES | False | a zero page ceiling is accepted rather than refused before requesting
+gwt_fetch/touraine_catalogue.py | raise ValueError("unaccounted non-header results row") | continue | an unclassed or unknown data row is silently treated as empty terminal evidence
+gwt_fetch/touraine_catalogue.py | "next" in (attrs.get("rel") or "").lower().split() | (attrs.get("rel") or "").lower() == "next" | a multi-token next relation loses its explicit incomplete reason
+gwt_fetch/touraine_catalogue.py | (attrs.get("rel") or "").lower().split() | (attrs.get("rel") or "").split() | uppercase next tokens are ignored
+gwt_fetch/touraine_catalogue.py | if any("verify you are human" in heading for heading in signals.headings): | if False: | an HTTP200 human challenge loses its refusal reason
+gwt_fetch/touraine_catalogue.py | None in places or len(places) != 1 | False | missing or mixed explicit row places certify a commune and false gaps
+gwt_fetch/touraine_catalogue.py | row.get("place_scope", False) | True | repeated or multiple raw place values collapse into a falsely verified place
+gwt_fetch/touraine_catalogue.py | if re.search(r"[,;/|]|\b(?:et|and|ou|or)\b", identity): | if False: | ambiguous place lists certify coverage
+gwt_fetch/touraine_catalogue.py | result["reason"] = (f"completeness UNKNOWN on page {page}: no captured positive " | result["complete"] = True; result["reason"] = (f"completeness UNKNOWN on page {page}: no captured positive " | empty or challenge tables falsely certify completion without a captured positive terminal contract
+gwt_fetch/variants.py | found = {surname, *configured.get(surname, [])} | found = set(configured.get(surname, [])) | a config list replaces the original spelling
+gwt_fetch/variants.py | if rules: | if True: | rules silently run without explicit opt-in
+gwt_fetch/variants.py | found.update(rule_variants(surname)) | found.update(rule_variants(surname)); found.update(v for s in list(found) for v in rule_variants(s)) | rules recurse into suggestions and configured spellings
+gwt_fetch/variants.py | return sorted(found) | return sorted(found, reverse=True) | output is not sorted in ascending order
+gwt_fetch/variants.py | re.escape(s) for s in | s for s in | surname regex metacharacters become operators
+gwt_fetch/variants.py | {fold(x) for x in spellings} | set(spellings) | regex alternatives retain accents instead of matching folded text
+gwt_fetch/variants.py | if spelling in seen: | if False: | duplicate config spellings do not warn
+gwt_fetch/variants.py | print("gwt-fetch: warning: empty variant ignored", file=sys.stderr) | pass | empty config spellings are silently discarded
+gwt_fetch/variants.py | if not isinstance(value, str) or not value.strip() or len(value) > MAX_LENGTH: | if not isinstance(value, str) or len(value) > MAX_LENGTH: | empty and whitespace surnames are accepted
+gwt_fetch/variants.py | ("ph", "f"), ("f", "ph") | ("ph", "ph"), ("f", "f") | ph and f are not suggested in either direction
+gwt_fetch/variants.py | path = os.path.realpath(os.path.abspath(os.path.expanduser(path))) | path = path | local config paths must be normalized before opening
+gwt_fetch/index_locator.py | key(reference)!=key(mapping) | False | cross-book and cross-face mappings must be refused
+gwt_fetch/index_locator.py | act_examined=False | act_examined=True | an index locator must never establish an act was examined
+gwt_fetch/leads.py | return 'low' if '(?)' in left + name or role == 'other' else 'high' | return 'low' if role == 'other' else 'high' | a name marked (?) is promoted to high confidence
+gwt_fetch/leads.py | if not excluded_parent and not _same_name(name, subject): | if True: | the subject and already declared parents leak into clues
+gwt_fetch/leads.py | return dict(ref=headers['ref'], date=headers['date'], name=name, role=role, | return dict(ref='SYN-A/001', date=headers['date'], name=name, role=role, | separate acts lose their own references
+gwt_fetch/leads.py | literal = body[start:end] | literal = name | the declared-role evidence is discarded
+gwt_fetch/leads.py | 'posible coincidencia' if surnames & variants else '' | 'es' if surnames & variants else '' | a surname clue is presented as an identification
+gwt_fetch/leads.py | surnames = {fold(' '.join(tokens[i:])) for i in range(1, len(tokens))} | surnames = {fold(t) for t in tokens} | a given name is used as a matching surname
+gwt_fetch/leads.py | 'count': count | 'count': 1 | repeated appearances are not counted
+gwt_fetch/leads.py | raise ValueError('empty transcription') | return [] | empty transcriptions are accepted
+gwt_fetch/leads.py | if not headers.get('ref') or '/' not in headers['ref']: | if False: | an act without a source reference is accepted
+gwt_fetch/leads.py | markup=False, preserve_whitespace=True | markup=False, preserve_whitespace=False | verbatim literal whitespace is lost in TSV
+gwt_fetch/leads.py | if _doubtful(clause): | if False: | a negated, doubtful or alternative clause is still affirmed as a godparent/high
+gwt_fetch/leads.py | role, confidence = 'other', 'low' | confidence = 'low' | a doubtful clause keeps its affirmative role
+gwt_fetch/leads.py | literal = clause.strip() | pass | the negation or alternative is cut out of the evidence literal
+gwt_fetch/leads.py | r"(?<!\w)n['’]|"  # elided negation: n'est, n'a | r"(?<!\w)zzz|"  # elided negation: n'est, n'a | n'est pas is not read as a negation
+gwt_fetch/leads.py | r"(?<!\w)(?:ne|pas|jamais|sans|non|ni|aucune?|"  # negation | r"(?<!\w)(?:zzz|"  # negation | ne fut pas is not read as a negation
+gwt_fetch/leads.py | r"probabl\w*|peut[- ]?[eê]tre|vraisemblabl\w*|possibl\w*|suppos\w*|semble\w*|" | r"zzz|" | probable and peut-être are not read as uncertainty
+gwt_fetch/leads.py | r"ou|soit)(?!\w)|\?", re.I)  # alternatives | r"soit)(?!\w)|\?", re.I)  # alternatives | "Paul Beta ou Luc Gamma" affirms the first name alone
+gwt_fetch/leads.py | return bool(DOUBT.search(clause.replace('(?)', ' '))) | return bool(DOUBT.search(clause)) | a (?) mark is treated as clause doubt and the role is lost
+gwt_fetch/leads.py | clause_end = end + stop.start() | clause_end = end | doubt after the name is outside the clause evidence
+gwt_fetch/leads.py | and not _doubtful(_clause(body, found.start(), end)) | and True | subject filtering silently drops negated or doubtful parent clues
+gwt_fetch/notarial.py | if not math.isfinite(number): | if False: | overflowing JSON exponents must not produce Infinity in preserved metadata
 # Mutations the fetch tests must catch. One row each: file | exact text | replacement | why
 # `python3 .github/scripts/run_tests.py --mutants --only fetch` applies each row to a scratch copy
 # of fetch/ and fails when the tests still pass. The text must occur exactly once in the file.
 gwt_fetch/iiif.py | if host in ("dam-antenati.cultura.gov.it", "iiif-antenati.cultura.gov.it"): | if False: | an Antenati manifest or image URL is sent with the portal as Referer, which its WAF requires
 gwt_fetch/iiif.py | return url, portal_referer(url) or url | return url, url | a pasted Antenati manifest URL gets the portal Referer, not its own URL
 gwt_fetch/iiif.py | return manifest, portal_referer(manifest) or url | return manifest, url | an Antenati manifest inside a viewer's ?manifest= gets the portal Referer
-gwt_fetch/iiif.py |     if got != width: |     if got is None: | an image whose pixel width is not info.json's width is refused, never saved
-gwt_fetch/iiif.py | url = f"{base}/full/{width},/0/default.jpg" | url = f"{base}/full/max/0/default.jpg" | an Image API base is fetched at info.json's width, not at full/max
+gwt_fetch/iiif.py | url = f"{base}/{region or 'full'}/{requested},/0/default.jpg" | url = f"{base}/full/{requested},/0/default.jpg" | a native run with --region fetches the whole page instead of the cut
 gwt_fetch/iiif.py | if getattr(args, "native", False) and c.service: | if False: | --native fetches each canvas at its info.json width
 gwt_fetch/iiif.py | m = _is_canadiana(u.hostname or "") and re.match(r"/view/([^/?#]+)", u.path) | m = None | a Canadiana viewer URL becomes its manifest
 gwt_fetch/iiif.py | if _is_image_info(manifest): | if False: | an info.json passed as a manifest stops with a pointer to --image-base
-gwt_fetch/iiif.py |     except Exception as e:  # a missing page or a broken info.json fails this image, not the run |     except ZeroDivisionError as e: | a page with no info.json fails that page and the rest still download
+gwt_fetch/iiif.py | except Exception as e:  # a missing page or a broken info.json fails this image, not the run | except ZeroDivisionError as e: | a page with no info.json fails that page and the rest still download
 gwt_fetch/crop.py | box = scale_box(box, parse_pair(args.from_size, "--from-size"), size) | pass | a box measured on a preview is scaled to the real image
 gwt_fetch/crop.py | x0, y0, x1, y1 = round(x * sx), round(y * sy), round((x + w) * sx), round((y + h) * sy) | x0, y0, x1, y1 = round(x * sx), round(y * sy), round(x * sx) + round(w * sx), round(y * sy) + round(h * sy) | a box that ends at the preview's edge ends at the image's edge, not one pixel past it
 gwt_fetch/crop.py | if x + w > W or y + h > H: | if False: | a box past the image's edge is refused, not padded with black
 gwt_fetch/crop.py | ox, oy = round((x1 - x0) * overlap), round((y1 - y0) * overlap) | ox, oy = 0, 0 | --overlap makes grid tiles reach into their neighbours
 gwt_fetch/crop.py | if args.max and max(piece.size) > args.max: | if False: | --max shrinks a piece to its longest side
 gwt_fetch/crop.py | label = f"crop {x},{y},{w},{h} of {src.name} sha256:{src_sha}" | label = f"crop {x},{y},{w},{h} of {src.name}" | a piece's row names its source's sha256
-gwt_fetch/crop.py |         return 2 |         return 0 | without Pillow, crop exits 2 instead of claiming success
-gwt_fetch/crop.py |         if not _ours(out): |         if False: | crop never appends its rows to a manifest.tsv another tool wrote
+gwt_fetch/crop.py | return 2 | return 0 | without Pillow, crop exits 2 instead of claiming success
+gwt_fetch/crop.py | if not _ours(out): | if False: | crop never appends its rows to a manifest.tsv another tool wrote
 gwt_fetch/crop.py | return f"{parent_url[:m.start()]}#xywh={X + x0},{Y + y0},{w},{h}" | return f"{parent_url}#xywh={x},{y},{w},{h}" | a crop of a crop gets one #xywh= fragment on the original, not a second one
 gwt_fetch/crop.py | x0, y0, w, h = scale_box(box, size, (PW, PH)) | x0, y0, w, h = box | a crop of a shrunk piece is scaled back to the original's pixels
-gwt_fetch/iiif.py |     if row and not NATIVE_URL.search(row["image_url"]): |     if False: | --native after a capped full/max run in the same folder adds the native file instead of skipping
-gwt_fetch/iiif.py |     if row: |     if None: | a --native resume skips a page saved at native width without fetching its info.json
-gwt_fetch/iiif.py |     if not want: |     if False: | a --pages range that selects nothing stops with a message instead of exiting 0 with no file
+gwt_fetch/iiif.py | if row and not NATIVE_URL.search(row["image_url"]): | if False: | --native after a capped full/max run in the same folder adds the native file instead of skipping
+gwt_fetch/iiif.py | if row: | if None: | a --native resume skips a page saved at native width without fetching its info.json
+gwt_fetch/iiif.py | if not want: | if False: | a --pages range that selects nothing stops with a message instead of exiting 0 with no file
 gwt_fetch/iiif.py | raise SystemExit("gwt-fetch: --pages needs {page} in --image-base; the URL has no {page}") | pass | --pages with an --image-base that has no {page} stops instead of fetching one image
-gwt_fetch/iiif.py | return [(n, PAGE.sub(lambda m: format(n, m.group(1) or ""), base)) for n in want] | return [(n, PAGE.sub(str(n), base)) for n in want] | {page:04} pads the page number with zeros
 gwt_fetch/iiif.py | return host == "canadiana.ca" or host.endswith(".canadiana.ca") | return host.endswith("canadiana.ca") | a lookalike host such as evilcanadiana.ca is not rewritten as Canadiana
 gwt_fetch/iiif.py | and client.delay < CANADIANA_DELAY: | and False: | a Canadiana run waits the 10 s its robots.txt asks for, without --delay
-gwt_fetch/crop.py |     if parse_overlap(args.overlap) and not args.grid: |     if False: | --overlap without --grid is refused, not silently ignored
-gwt_fetch/crop.py |     if args.from_size and not args.box: |     if False: | --from-size without --box is refused, not silently ignored
-gwt_fetch/iiif.py |     if not args.url: |     if False: | iiif with neither a URL nor --image-base stops with a message, not a traceback
-gwt_fetch/iiif.py | if not r.ok or ctype.startswith("text/"): | if not r.ok: | an HTML page served in place of an image is named as such and not saved
+gwt_fetch/crop.py | if parse_overlap(args.overlap) and not args.grid: | if False: | --overlap without --grid is refused, not silently ignored
+gwt_fetch/crop.py | if args.from_size and not args.box: | if False: | --from-size without --box is refused, not silently ignored
+gwt_fetch/iiif.py | if not args.url: | if False: | iiif with neither a URL nor --image-base stops with a message, not a traceback
+gwt_fetch/iiif.py | if r.ok and not ctype.lower().startswith(("image/", "application/octet-stream")): | if False: | an HTML page served in place of an image is named as such and not saved
 gwt_fetch/iiif.py | referer = portal_referer(base) or f"{base}/info.json" | referer = f"{base}/info.json" | an Antenati --image-base gets the portal Referer its WAF requires
 gwt_fetch/iiif.py | if not isinstance(doc, dict) or "sequences" in doc or "items" in doc: | if not isinstance(doc, dict): | a manifest whose @context names the Image API is still read as a manifest
 gwt_fetch/iiif.py | return list(dict.fromkeys(want)) | return want | a page named twice in --pages is fetched once
+gwt_fetch/iiif.py | if store.done(stem, label, url, source): | if False: | a native file on disk without a row gets its row back, with no second image request
+gwt_fetch/iiif.py | if marker == 0xFF:  # fill byte | if False: | fill bytes before a JPEG marker do not hide the image's width
+gwt_fetch/iiif.py | if data[:2] != b"\xff\xd8": | if False: | a file that is not a JPEG is never read as one
+gwt_fetch/geo_fr.py | lng, lat = xy | lat, lng = xy | GeoJSON longitude/latitude must not be swapped in output
+gwt_fetch/geo_fr.py | 'matched' if len(exact) == 1 and len(rows) == 1 else | 'matched' if rows else | ambiguous fuzzy results must not be selected
+gwt_fetch/geo_fr.py | r['department'] == department | True | exact department filter is applied even if API returns extra rows
+gwt_fetch/geo_fr.py | r['insee_code'] == code | False | exact code selection must preserve its candidate
+gwt_fetch/geo_fr.py | r['requires_human_review'] = True | r['requires_human_review'] = False | every coordinate suggestion requires human review
 gwt_fetch/crop.py | if len(parts) != 4 or not all(re.fullmatch(r"\d+", p) for p in parts): | if False: | a malformed --box stops with a message, not a traceback
-gwt_fetch/crop.py |     if not w or not h: |     if False: | a --box of zero width or height is refused
+gwt_fetch/crop.py | if not w or not h: | if False: | a --box of zero width or height is refused
 gwt_fetch/crop.py | if not m or not int(m.group(1)) or not int(m.group(2)): | if not m: | a --grid with zero columns or rows is refused, not an empty run that exits 0
 gwt_fetch/crop.py | if not m or float(m.group(1)) >= 50: | if not m: | an --overlap of 50% or more is refused
-gwt_fetch/crop.py |         if not src.is_file(): |         if False: | a missing image stops with a message, not a traceback
+gwt_fetch/crop.py | if not src.is_file(): | if False: | a missing image stops with a message, not a traceback
 gwt_fetch/crop.py | if piece.mode not in ("RGB", "L"): | if False: | a page with transparency or a palette is converted before it is saved as JPEG
-gwt_fetch/iiif.py |     if store.done(stem, label, url, source): |     if False: | a native file on disk without a row gets its row back, with no second image request
-gwt_fetch/iiif.py |         if marker == 0xFF:  # fill byte |         if False: | fill bytes before a JPEG marker do not hide the image's width
-gwt_fetch/iiif.py |     if data[:2] != b"\xff\xd8": |     if False: | a file that is not a JPEG is never read as one
-gwt_fetch/crop.py |                 if store.done(stem, label, url, row.get("manifest_url", "")): |                 if False: | a piece on disk without a row gets its row back and is not cut again
-gwt_fetch/iiif.py |         if data[i] != 0xFF: |         if False: | a byte that is not a marker ends the JPEG header read instead of being taken for one
+gwt_fetch/crop.py | if store.done(stem, label, url, row.get("manifest_url", "")): | if False: | a piece on disk without a row gets its row back and is not cut again
+gwt_fetch/iiif.py | if data[i] != 0xFF: | if False: | a byte that is not a marker ends the JPEG header read instead of being taken for one
 gwt_fetch/iiif.py | if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7: | if marker == 0xD8: | a restart marker, which has no length, is stepped over before the frame
 gwt_fetch/iiif.py | marker not in (0xC4, 0xC8, 0xCC): | True: | a Huffman table before the frame is not read as the frame, so its bytes are never taken for the width
 gwt_fetch/store.py | name = self.stored.get(stem) | name = None | a file whose rawstore.tsv row says it is in the bucket is not downloaded again
@@ -58,3 +201,62 @@ gwt_fetch/store.py | if len(r) == 4 and | if len(r) >= 1 and | a short line in r
 gwt_fetch/cli.py | to_bucket(args.out, bucket, prefix, log=print) | to_bucket(args.out, bucket, "", log=print) | --rawstore stores under the configured GWT_RAWSTORE_PREFIX, like gwt-rawstore put
 gwt_fetch/store.py | r[0] != "sha256" and "/" | "/" | the header line of rawstore.tsv is not taken for a file
 gwt_fetch/store.py | and "/" not in r[3]} | } | a rawstore.tsv row for a file in a subfolder does not count as this folder's file
+gwt_fetch/murcia.py | if r.status_code != 200 or not ctype.startswith("image/"): | if False: | a login or error page from the portal is saved as a page image
+gwt_fetch/murcia.py | if len(out) > MAX_PAGES: | if False: | one run asks for any number of pages
+gwt_fetch/iiif.py | PAGE = re.compile(r"\{page(?::0?(\d+)d?)?\}") | PAGE = re.compile(r"\{page(?::(0\d+))?\}") | a {page:4} or {page:04d} spec is refused, so agents fix the zeros in the URL again
+gwt_fetch/iiif.py |         width = int(m.group(1)) if m.group(1) else pad |         width = int(m.group(1)) if m.group(1) else 0 | --pad is ignored for a plain {page}
+gwt_fetch/iiif.py |         return f"{page:0{width}d}" if width else str(page) |         return str(page) | no spec ever zero-pads the page number
+gwt_fetch/murcia.py |     rounds = 1 + getattr(args, "page_retries", 2) |     rounds = 1 | a page failing to a random 504 never gets its retry round
+gwt_fetch/murcia.py |     return 1 if pending else 0 |     return 0 | pages that never recover are reported as done
+gwt_fetch/murcia.py |     if len(data) in (0, ERROR_IMAGE_BYTES): |     if len(data) == ERROR_IMAGE_BYTES: | an empty body is a failure too
+gwt_fetch/murcia.py |     if previous_sha is not None and hashlib.sha256(data).hexdigest() == previous_sha: |     if False: | a page byte-identical to the previous one is a gap, not a scan
+gwt_fetch/iiif.py | if not REGION.fullmatch(text.strip()): | if False: | a malformed --region such as "half" goes into the image URL and fetches a wrong or whole page
+gwt_fetch/iiif.py | if region and c.service: | if False: | a region cut reuses the whole page's stem, so a folder that already has the page reports done and the cut is never downloaded
+gwt_fetch/iiif.py | if got not in want: | if False: | a region the server rescaled is saved as if it were at full scale
+gwt_fetch/iiif.py | slot = region or "full" | slot = "full" | --region asks for a server-side cut and the whole page is downloaded instead
+gwt_fetch/iiif.py | if nums[0].startswith("pct:"): | if False: | a pct region's expected width is computed as pixels, so a correct server answer is refused or a rescaled one accepted
+gwt_fetch/viewmap.py | "flag": "suspect_blank" if ratio < threshold else "", | "flag": "suspect_blank" if ratio <= threshold else "", | a view exactly at the threshold is flagged as blank
+gwt_fetch/viewmap.py | "flag": "suspect_blank" if ratio < threshold else "", | "flag": "", | no view is ever flagged
+gwt_fetch/viewmap.py | median = sizes[len(sizes) // 2] if len(sizes) % 2 else (sizes[len(sizes) // 2 - 1] + sizes[len(sizes) // 2]) / 2 | median = sizes[len(sizes) // 2] | an even count uses the upper middle size instead of the mean of the two middle sizes
+gwt_fetch/viewmap.py | median = sizes[len(sizes) // 2] if len(sizes) % 2 else (sizes[len(sizes) // 2 - 1] + sizes[len(sizes) // 2]) / 2 | median = (sizes[len(sizes) // 2 - 1] + sizes[len(sizes) // 2]) / 2 | an odd count averages two neighbours instead of taking the middle size
+gwt_fetch/viewmap.py | ratio = n / median if median else 0.0 | ratio = n / median | a folder of empty files divides by zero
+gwt_fetch/viewmap.py | "ratio_to_median": f"{ratio:.3f}", | "ratio_to_median": f"{ratio:.2f}", | the ratio is printed with two decimals, not three
+gwt_fetch/viewmap.py | for p in sorted(files): | for p in files: | rows follow the manifest order instead of the file name order
+gwt_fetch/viewmap.py | if p.is_file() and p.suffix.lower() in IMG_EXT: | if p.is_file(): | a name in the manifest that is not an image is measured
+gwt_fetch/viewmap.py | if p.is_file() and p.suffix.lower() in IMG_EXT: | if p.is_file() and p.suffix in IMG_EXT: | an image with an upper case extension is left out
+gwt_fetch/viewmap.py | if p.is_file() and p.suffix.lower() in IMG_EXT: | if p.suffix.lower() in IMG_EXT: | a name in the manifest that is not on disk is measured and crashes
+gwt_fetch/viewmap.py | if not names: | if False: | a manifest with no names stops the fallback to the folder listing
+gwt_fetch/viewmap.py | if manifest.exists(): | if False: | the manifest is never read
+gwt_fetch/viewmap.py | if row.get("file")] | if True] | an empty name in the manifest reaches the folder as a path
+gwt_fetch/viewmap.py | if not folder.is_dir(): | if False: | a missing folder is not reported
+gwt_fetch/viewmap.py | return 2 | return 0 | a missing folder exits 0
+gwt_fetch/viewmap.py | if args.write: | if True: | viewmap.tsv is written without --write
+gwt_fetch/viewmap.py | if args.write: | if False: | --write writes nothing
+gwt_fetch/viewmap.py | flagged = sum(1 for row in data if row["flag"]) | flagged = 0 | the count of flagged views on stderr is always 0
+gwt_fetch/cli.py | if args.cmd == "viewmap": | if False: | viewmap goes through the network client path and builds a network client it never uses
+gwt_fetch/viewmap.py | for name in dict.fromkeys(names): | for name in names: | a name repeated in the manifest is measured once
+gwt_fetch/viewmap.py | "file": " ".join(p.name.split()), | "file": p.name, | a tab in a file name stays out of the row
+gwt_fetch/viewmap.py | if not median: | if False: | a median of zero leaves a non-empty file flagged with a ratio of 0
+gwt_fetch/viewmap.py | if row["bytes"] != "0": | if True: | an empty file stays flagged when the median is zero
+gwt_fetch/viewmap.py | row["flag"] = "" | row["flag"] = row["flag"] | a non-empty file is not flagged when the median is zero
+gwt_fetch/viewmap.py | row["ratio_to_median"] = "" | row["ratio_to_median"] = row["ratio_to_median"] | the ratio is blank when the median is zero
+gwt_fetch/viewmap.py | if name != Path(name).name: | if False: | a name with a folder part or an absolute path is not measured
+gwt_fetch/cli.py | if args.stop_on_refusal and args.cmd != "iiif": | if False: | reject the strict option outside IIIF, even for local commands
+gwt_fetch/iiif.py | except ArchiveRefused: | except ValueError: | refusal during native info.json must escape the per-image fallback
+gwt_fetch/gazeta.py | if not 1 <= args.limit <= HITS[-1]:  # 0 asked for everything, a negative one cut the last row off | if False: | gazeta --limit stays between 1 and 2000
+gwt_fetch/europeana.py | if getattr(args, "rows", 20) < 1: | if False: | europeana --rows must be 1 or more
+gwt_fetch/geo.py | if limit < 1:  # a limit of 0 used to return one row: the break below fires after the first append | if False: | geo --limit must be 1 or more
+gwt_fetch/murcia.py | if getattr(args, "page_retries", 2) < 0: | if False: | --page-retries must be 0 or more
+gwt_fetch/murcia.py | if not math.isfinite(wait) or wait < 0: | if False: | --retry-wait must be 0 or more
+gwt_fetch/net.py | r.status_code in {401, 403, 429} | r.status_code in {403, 429} | stop the batch on HTTP 401
+gwt_fetch/net.py | r.status_code in {401, 403, 429} | r.status_code in {401, 429} | stop the batch on HTTP 403
+gwt_fetch/net.py | r.status_code in {401, 403, 429} | r.status_code in {401, 403} | stop the batch on HTTP 429
+gwt_fetch/net.py | or (r.status_code >= 400 and "Retry-After" in r.headers) | or False | a server error with Retry-After stops the batch
+gwt_fetch/net.py | if r.headers.get("Content-Type", "").lower().startswith("text/html"): | if False: | HTML in place of JSON stops native downloads
+gwt_fetch/cli.py | Client(delay=max(1.0, args.delay)) | Client(delay=args.delay) | requests to one host stay at least one second apart
+gwt_fetch/cli.py | if not math.isfinite(args.delay) or args.delay < 0: | if False: | invalid delays fail before download
+gwt_fetch/cli.py | choices=(1,), | choices=(1, 2), | a contact sheet issues one request at a time
+gwt_fetch/iiif.py | if key in limits and (value is None or value > int(limits[key])): | if False: | native downloads respect the image service's declared limits
+gwt_fetch/iiif.py | if c.image and not (region and c.service): | if c.image: | a failed cut never falls back to a static whole image
+gwt_fetch/iiif.py | _pace_canadiana(bases[0][1], client) | pass | Canadiana image bases also respect the ten second delay
+gwt_fetch/murcia.py | previous_sha = store.rows.get(previous.name, {}).get("sha256") if previous else None | previous_sha = None | a scan matching the preceding saved page is detected after a restart

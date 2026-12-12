@@ -1,1 +1,8 @@
 gwt_fscache.py | for path in self._paths(self.key(method, url, headers, data))[1:]: | for path in self._paths(self.key(method, url, headers, data))[2:]: | forget removes both files of an answer, never leaves its metadata behind
+gwt_fscache.py | if args.cmd == 'get' and not _http_url(args.url): | if False: | a get of something that is not an http(s) URL stops with exit 2 instead of a traceback or a file: read
+gwt_fscache.py | if not _http_url(url): | if False: | the stdlib fetcher never opens a file: or ftp: URL
+gwt_fscache.py | or name in PRIVATE_HEADERS | or False | the public CLI refuses credentials in headers
+gwt_fscache.py | if not _http_url(newurl): | if False: | a redirect to a non-HTTP destination must stop
+gwt_fscache.py | if n in self.vary and n not in PRIVATE_HEADERS | if n in self.vary | private vary headers stay out of request metadata
+gwt_fscache.py | or self.ttl(url) == 0 | or False | a zero TTL prevents storage
+gwt_fscache.py | ttl <= 0 or self.clock() | self.clock() | a zero TTL also rules out a hit within the same clock tick

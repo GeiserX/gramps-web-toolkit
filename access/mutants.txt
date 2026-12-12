@@ -1,0 +1,20 @@
+# file | exact text | replacement | why
+gwt_access.py | if lo > hi: | if False: | reversed source ranges are rejected
+gwt_access.py | if row["status"] not in COVERAGE_STATUSES: | if False: | unsupported availability cannot become a status
+gwt_access.py | datetime.date.fromisoformat(row["checked"]) | pass | invalid calendar dates are rejected
+gwt_access.py | row["parish"] == parish and row["record_type"] == record_type | row["parish"].casefold() == parish.casefold() and row["record_type"] == record_type | parish queries match exact names
+gwt_access.py | and lo <= year_to and hi >= year_from | and lo < year_to and hi > year_from | inclusive single-year endpoints are retained
+gwt_access.py | if r["year_from"] <= year <= r["year_to"] | if r["year_from"] <= year < r["year_to"] | the final year is not lost
+gwt_access.py | or year_to - year_from + 1 > COVERAGE_MAX_SPAN | or False | large query spans cannot grow output without a bound
+gwt_access.py | sources.add(tuple(row[c] for c in COVERAGE_COLS)) | pass | explicit provenance is retained
+gwt_access.py | or not required.issubset(fields) | or False | reject missing corpus columns before printing or updating
+gwt_access.py | or not row["institution"].strip() | or False | an archive needs a name
+gwt_access.py | fcntl.flock(lock, fcntl.LOCK_EX) | pass | two writers never interleave a read and a replace
+gwt_access.py | added = corpus_into(a.map, hits) | added = 0 | corpus --into still adds its rows
+gwt_access.py | fd, tmp = tempfile.mkstemp(prefix=".gwt-access-", suffix=".tmp", dir=os.path.dirname(os.path.abspath(path))) | fd, tmp = os.open(path + ".tmp", os.O_WRONLY + os.O_CREAT + os.O_TRUNC), path + ".tmp" | a fixed temporary name collides with another writer's file
+gwt_access.py | if other is not None and other is not r: | if False: | an alias another row answers to is refused
+gwt_access.py | rows.columns = COLS + tuple(c for c in fields if c not in COLS) | pass | extra columns survive a write
+gwt_access.py | if None in r: | if False: | a row longer than the header is refused, not cut
+gwt_access.py | raise ValueError(f"{path} line {reader.line_num}: a second row for {r['archive']!r}") | pass | two rows for one archive are refused, not merged
+gwt_access.py | if "archive" not in fields or len(set(fields)) != len(fields): | if False: | a map without an archive column is refused
+gwt_access.py | r = find(rows, a.archive)  # by name or by alias | r = rows.get(norm(a.archive)) | set by an alias updates that row instead of adding a duplicate

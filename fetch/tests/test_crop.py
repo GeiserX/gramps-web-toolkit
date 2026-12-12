@@ -202,3 +202,34 @@ def test_a_page_with_transparency_is_saved_as_jpeg(tmp_path):
     Image.new("RGBA", (400, 300), (255, 255, 255, 0)).save(p)
     assert crop.run(args([p], half="left")) == 0
     assert size(tmp_path / "scan_left.jpg") == (200, 300)
+
+
+def test_frac_cuts_a_box_given_as_fractions_of_the_page(page):
+    assert crop.run(args([page], frac="0.25,0.5,0.5,0.25")) == 0
+    piece = page.parent / "0001_pag-1_frac-250-500-500-250.jpg"
+    assert size(piece) == (2000, 750)
+    row = {r["file"]: r for r in rows(page.parent / "manifest.tsv")}[piece.name]
+    assert row["image_url"].endswith("#xywh=1000,1500,2000,750")
+
+
+def test_frac_of_half_measures_on_that_half_and_lands_in_source_pixels(page):
+    assert crop.run(args([page], frac="0,0,0.5,0.5", of_half="right")) == 0
+    piece = page.parent / "0001_pag-1_right-frac-000-000-500-500.jpg"
+    assert size(piece) == (1000, 1500)
+    row = {r["file"]: r for r in rows(page.parent / "manifest.tsv")}[piece.name]
+    assert row["image_url"].endswith("#xywh=2000,0,1000,1500")
+
+
+@pytest.mark.parametrize("bad", ["0.5,0.5,0.6,0.1", "1,0,0.5,0.5", "a,b,c,d", "0.1,0.1,0.1", "0,0,0,0.5"])
+def test_frac_outside_the_image_or_malformed_is_refused(page, bad):
+    with pytest.raises(SystemExit):
+        crop.run(args([page], frac=bad))
+
+
+def test_of_half_without_frac_is_refused(page):
+    with pytest.raises(SystemExit):
+        crop.run(args([page], box="0,0,10,10", of_half="left"))
+
+
+def test_cli_wires_frac(page):
+    assert cli.main(["crop", str(page), "--frac", "0,0,0.5,0.5", "--of-half", "left"]) == 0

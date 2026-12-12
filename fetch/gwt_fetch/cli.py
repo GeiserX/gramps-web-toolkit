@@ -2,19 +2,30 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 
-from . import crop, digibib, europeana, gazeta, geo, iiif
-from .net import Client
 from .store import Store
+
+from . import boe, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, murcia, names, notarial, touraine, variants, viewmap
+
+
+def _max_images(text: str) -> int:
+    n = int(text)
+    if not 1 <= n <= touraine.MAX_IMAGES:
+        raise argparse.ArgumentTypeError(f"must be 1 to {touraine.MAX_IMAGES}")
+    return n
+
 
 RAWSTORE_HELP = "move each downloaded binary to the gwt-rawstore bucket once it confirms it, and delete the local copy"
 
 
 def parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="gwt-fetch", description=__doc__)
-    p.add_argument("--delay", type=float, default=1.0, help="seconds between requests to one host (default 1)")
+    p.add_argument("--delay", type=float, default=1.0, help="seconds between requests to one host (minimum and default 1)")
+    p.add_argument("--stop-on-refusal", action="store_true",
+                   help="explicitly request the default IIIF stop on HTTP 401, 403 or 429")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def pick(sp, labels=True):
@@ -28,10 +39,20 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("iiif", help="download canvases from a IIIF manifest or a known viewer URL")
     s.add_argument("url", nargs="?", help="manifest URL or viewer URL (omit with --image-base)")
     s.add_argument("--image-base", metavar="URL",
-                   help="a IIIF Image API base or its info.json, no manifest needed; {page} in it takes each --pages number")
+                   help="a IIIF Image API base or its info.json, no manifest needed; {page} in it takes each --pages number, {page:04} or {page:04d} zero-pads it")
+    s.add_argument("--pad", type=int, default=0, metavar="N",
+                   help="zero-pad every plain {page} in --image-base to N digits; an explicit {page:04} wins")
     s.add_argument("--native", action="store_true",
                    help="fetch each canvas at the width its info.json gives, refusing a rescaled file")
+    s.add_argument("--region", metavar="X,Y,W,H",
+                   help="cut a region server-side (IIIF), e.g. pct:50,0,50,100 for the right half: "
+                        "much less time and bandwidth for one column; a static image arrives whole")
     pick(s)
+
+    s = sub.add_parser("viewmap", help="map a downloaded folder: file sizes, ratio to median, suspect_blank flags (reads no network)")
+    s.add_argument("--folder", default=".", help="folder with manifest.tsv and downloaded views")
+    s.add_argument("--threshold", type=float, default=0.55, help="ratio to folder median below which a view is flagged suspect_blank (default 0.55)")
+    s.add_argument("--write", action="store_true", help="also write viewmap.tsv into the folder")
 
     s = sub.add_parser("digibib", help="download pages from a DIGIBIB viewer (BVPH, Defensa, ...)")
     s.add_argument("url", help=".../catalogo_imagenes/grupo.do?path=N")
@@ -51,6 +72,27 @@ def parser() -> argparse.ArgumentParser:
     gf.add_argument("--out", default=".")
     gf.add_argument("--rawstore", action="store_true", help=RAWSTORE_HELP)
 
+    s = sub.add_parser("boe", help="search or fetch the modern BOE (1960 onwards)")
+    b = s.add_subparsers(dest="action", required=True)
+    bs = b.add_parser("search", help="search; prints TSV")
+    bs.add_argument("--text", help="words in the full text")
+    bs.add_argument("--title", help="words in the title")
+    bs.add_argument("--from", dest="date_from", help="YYYY-MM-DD")
+    bs.add_argument("--to", dest="date_to", help="YYYY-MM-DD")
+    bs.add_argument("--limit", type=int, default=50)
+    bf = b.add_parser("fetch", help="download the PDF and text of one or more references")
+    bf.add_argument("refs", nargs="+", metavar="BOE-A-YYYY-N")
+    bf.add_argument("--out", default=".")
+
+    s = sub.add_parser("names", help="look people up by name in the Gaceta and the BOE, with the words around each hit")
+    s.add_argument("person", nargs="+", metavar="Given/Surname1 Surname2")
+    s.add_argument("--spell", action="append", default=[], help="another spelling of the first surname; repeatable")
+    s.add_argument("--source", action="append", choices=["gazeta", "boe"], help="default: both")
+    s.add_argument("--from", dest="date_from", help="YYYY-MM-DD")
+    s.add_argument("--to", dest="date_to", help="YYYY-MM-DD")
+    s.add_argument("--limit", type=int, default=50, help="hits per query and source")
+    s.add_argument("--out", default=".", help="where the PDFs and text are saved")
+
     s = sub.add_parser("europeana", help="search Europeana (needs EUROPEANA_KEY); prints TSV with manifests")
     s.add_argument("query")
     s.add_argument("--provider", default="any", help='aggregator, e.g. Hispana for Spain; default any (no filter)')
@@ -67,6 +109,10 @@ def parser() -> argparse.ArgumentParser:
     how.add_argument("--box", help="x,y,w,h in pixels")
     how.add_argument("--grid", help="columns x rows, e.g. 2x3")
     how.add_argument("--half", choices=["left", "right"])
+    how.add_argument("--frac", metavar="X,Y,W,H",
+                     help="a box as fractions of the image (0 to 1), e.g. 0.1,0.4,0.5,0.2; no pixel coordinates to work out")
+    s.add_argument("--of-half", choices=["left", "right"],
+                   help="with --frac, measure the fractions on that half of the image (a two-page spread)")
     s.add_argument("--from-size", metavar="WxH",
                    help="the --box was measured on an image of this size (a preview); scale it to the real image")
     s.add_argument("--overlap", default="0%", help="with --grid, how far each tile reaches into its neighbours, e.g. 10%%")
@@ -79,6 +125,91 @@ def parser() -> argparse.ArgumentParser:
                    help="CartoCiudad types to keep (Municipio, poblacion, toponimo, callejero); empty for all")
     s.add_argument("--province")
     s.add_argument("--limit", type=int, default=3, help="rows per place")
+
+    s = sub.add_parser("geo-fr", help="read-only French current commune candidates; never writes the tree")
+    s.add_argument("places", nargs="+")
+    s.add_argument("--department", help="exact department code, e.g. 37, 41, 49 or 2A")
+    s.add_argument("--insee-code", help="exact current five-character commune code")
+    s.add_argument("--limit", type=int, default=10, help="1..30 candidates; truncation is marked for review")
+
+    s = sub.add_parser("touraine", help="search and read civil registers on archives.touraine.fr (Indre-et-Loire)")
+    t = s.add_subparsers(dest="action", required=True)
+    ts = t.add_parser("search", help="search registers; prints TSV with ark, title, dates and cote")
+    ts.add_argument("query", help='e.g. "Commune 1793-1802"')
+    ts.add_argument("--start", type=int, default=None, help="list mode: result offset for the next page (default 0)")
+    ts.add_argument("--limit", type=int, default=None, help="list mode: most rows printed (default 80)")
+    ts.add_argument("--table", action="store_true",
+                    help="table mode sorted by cote: ark, cote, date, place, kind, media count, title")
+    ts.add_argument("--page", type=int, default=None, help="with --table: the results page, from 1 (default 1)")
+    ts.add_argument("--per-page", type=int, default=None, choices=touraine.TABLE_SIZES, help="with --table: rows per page (default 20)")
+    tc = t.add_parser("catalogue", help="catalogue a place by year and cote; completeness UNKNOWN, gaps withheld",
+                      description="Print TSV by year and cote with row provenance. Completeness is UNKNOWN: no captured "
+                      "positive terminal layout and site-owned marker contract. All gaps withheld; exit 1.")
+    tc.add_argument("query", metavar="place", help="place search value, sent unchanged (including a leading '=')")
+    tc.add_argument("--per-page", type=int, default=20, choices=touraine.TABLE_SIZES,
+                    help="rows requested per page (default 20)")
+    tc.add_argument("--max-pages", type=int, default=100,
+                    help="request ceiling, 1 to 100 including the terminal-page candidate (default 100); reaching it is incomplete")
+    tp = t.add_parser("pages", help="list the pages of one register, or download a few")
+    tp.add_argument("ark", help="the ark name from `search`")
+    tp.add_argument("--pages", help="1-based page numbers, e.g. 1-5,9,12-")
+    tp.add_argument("--max", type=_max_images, default=touraine.MAX_IMAGES,
+                    help=f"most images one run downloads, 1 to {touraine.MAX_IMAGES} (default {touraine.MAX_IMAGES})")
+    tp.add_argument("--out", default=".")
+    tp.add_argument("--list", action="store_true", help="print page numbers and uuids, download nothing")
+
+    s = sub.add_parser("murcia", help="page images of the Murcia city archive demographic registers (archivo.murcia.es)")
+    m = s.add_subparsers(dest="action", required=True)
+    mp = m.add_parser("pages", help="download page images of one book")
+    mp.add_argument("id", help="book id, e.g. 0001417464")
+    mp.add_argument("--pages", required=True, help="1-based pages, e.g. 55-60,70")
+    mp.add_argument("--out", default=".")
+    mp.add_argument("--list", action="store_true", help="print page numbers and URLs, download nothing")
+    mp.add_argument("--page-retries", type=int, default=2, metavar="N",
+                    help="extra rounds over the failed pages (default 2; the archive answers 504 at random)")
+    mp.add_argument("--retry-wait", type=float, default=10.0, metavar="S",
+                    help="seconds to wait before each extra round (default 10)")
+    ms = m.add_parser("sheet", help="contact sheet of the top of each page, to find where a letter starts")
+    ms.add_argument("id", help="book id, e.g. 0001417464")
+    ms.add_argument("--pages", required=True, help="1-based pages, e.g. 55-114")
+    ms.add_argument("--out", required=True, help="the JPEG to write")
+    ms.add_argument("--top", type=float, default=0.2, help="top fraction of each page kept (default 0.2)")
+    ms.add_argument("--width", type=int, default=300, help="tile width in pixels (default 300)")
+    ms.add_argument("--cols", type=int, default=6, help="tiles per row (default 6)")
+    ms.add_argument("--threads", type=int, default=1, choices=(1,),
+                    help="one request at a time")
+    ml = m.add_parser("letter", help="where a letter starts in a book, from your own CSV table")
+    ml.add_argument("table", help="CSV with libro_RD,id_pdf_raw,letra,pagina_inicio,paginas_indice_letra")
+    ml.add_argument("book", help="book label as in the table, e.g. RD1031")
+    ml.add_argument("letter", help="first letter of the first name")
+
+    s = sub.add_parser(
+        "variants", help="offline surname search suggestions",
+        description="Offline search suggestions only; never identity or merge evidence. "
+                    "Print unique sorted spellings, preserving the original (1-128 characters).")
+    s.add_argument("--surname", required=True, help="literal surname, including apostrophes or regex punctuation")
+    s.add_argument("--file", help="local JSON object mapping exact surnames to lists of spellings; no default file")
+    s.add_argument("--rules", action="store_true",
+                   help="single edits of the original only: s/z, c/s, ph/f, y/i, double ASCII consonants; no recursion")
+    s.add_argument("--regex", action="store_true",
+                   help="one escaped Python regex with case-insensitive (?i); fold input accents with "
+                        "gwt_fetch.names.fold (NFKD, lowercase, remove combining marks) before matching")
+
+    s = sub.add_parser("coverage", help="which views of a register a sweep read and which it missed; offline")
+    s.add_argument("total", type=int, help="number of views in the register")
+    s.add_argument("--read", action="append", help="views read, e.g. 1-5,9,12-; may be repeated")
+    s.add_argument("--dir", help="a download folder: files named NNNN_label count as that view")
+    s = sub.add_parser("notarial-plan", help="local notarial catalogue research candidates; offline",
+                       description="Plan a candidate search chain from local JSON catalogue metadata. "
+                                   "Years are inclusive; no contract or kinship is inferred. No network or file writes.")
+    s.add_argument("catalogue", help="local JSON file (gwt-notarial-catalogue/1)")
+    s.add_argument("--locality", required=True, help="whole locality name as supplied in the catalogue")
+    s.add_argument("--from", dest="year_from", required=True, type=int, help="inclusive first year (1-9999)")
+    s.add_argument("--to", dest="year_to", required=True, type=int, help="inclusive last year (1-9999)")
+    s = sub.add_parser("index-locate", help="exact local index-to-image crosswalk; offline")
+    s.add_argument("reference", help="local JSON: book, folio/face or page, source and checked date")
+    s.add_argument("--mapping", help="optional exact local JSON mapping with explicit zero/one image base")
+    leads.add_parser(sub)
     return p
 
 
@@ -103,10 +234,24 @@ def to_bucket(out, bucket, prefix="", log=print) -> int:
 
 
 def main(argv=None, bucket=None) -> int:
-    args = parser().parse_args(argv)
-    client = Client(delay=args.delay)
-    mod = {"iiif": iiif, "digibib": digibib, "gazeta": gazeta, "europeana": europeana, "geo": geo,
-           "crop": crop}[args.cmd]
+    p = parser()
+    args = p.parse_args(argv)
+    if args.stop_on_refusal and args.cmd != "iiif":
+        p.error("--stop-on-refusal is only supported for iiif")
+    if args.cmd == "leads":
+        try:
+            return leads.run(args, None)
+        except (OSError, ValueError) as exc:
+            print(f"gwt-fetch: {exc}", file=sys.stderr)
+            return 2
+    if args.cmd == "variants":
+        return variants.run(args)
+    if args.cmd == "names" and not args.source:
+        args.source = ["gazeta", "boe"]
+    mod = {"iiif": iiif, "crop": crop, "digibib": digibib, "gazeta": gazeta, "boe": boe, "names": names, "europeana": europeana, "geo": geo, "geo-fr": geo_fr, "touraine": touraine, "murcia": murcia, "coverage": coverage, "notarial-plan": notarial, "index-locate": index_locator, "viewmap": viewmap}[args.cmd]
+    if args.cmd == "touraine" and args.action == "catalogue":
+        from . import touraine_catalogue
+        mod = touraine_catalogue
     rawstore = getattr(args, "rawstore", False) and not getattr(args, "list", False)
     if rawstore and bucket is None:  # a missing config stops the run before anything is downloaded
         rs = rawstore_module()
@@ -115,6 +260,17 @@ def main(argv=None, bucket=None) -> int:
     else:
         prefix = ""
     try:
+        if args.cmd == "viewmap":
+            return mod.run(args, None)
+        if args.cmd in ("coverage", "notarial-plan", "index-locate"):
+            return mod.run(args, None)
+        if (args.cmd == "crop" or (args.cmd == "murcia" and (args.action == "letter" or getattr(args, "list", False)))
+                or (args.cmd == "iiif" and args.image_base and args.list)):
+            return mod.run(args, None)
+        if not math.isfinite(args.delay) or args.delay < 0:
+            p.error("--delay must be finite and non-negative")
+        from .net import Client
+        client = Client(delay=max(1.0, args.delay))
         rc = mod.run(args, client)
         if rawstore and to_bucket(args.out, bucket, prefix, log=print):
             rc = max(rc, 1)
