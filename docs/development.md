@@ -5,7 +5,7 @@ Each folder is one tool with its own tests. A change touches one folder, its pag
 ## Run the tests
 
 ```sh
-python3 -m pip install requests pytest
+python3 -m pip install requests pytest pillow
 python3 .github/scripts/run_tests.py              # every package
 python3 .github/scripts/run_tests.py --only apply # one package (comma-separate several)
 (cd spanish-poller && node --test)
@@ -15,7 +15,7 @@ python3 .github/scripts/run_tests.py --only apply # one package (comma-separate 
 
 CI runs the same script on every pull request ([ci.yml](https://github.com/GeiserX/gramps-web-toolkit/blob/main/.github/workflows/ci.yml)), and `node --test` for `spanish-poller` in its own job.
 
-CI also builds the package in a `wheel` job: `.github/scripts/check_wheel.sh` installs the wheel into a clean virtualenv outside the clone and runs `gwt --version`, `gwt <tool> --help` and `gwt-<tool> --help` for every tool, then `gwt check selftest`. A new Python tool goes in three places: its module in `[tool.hatch.build.targets.wheel.force-include]` and its `gwt-<tool>` line in `[project.scripts]` of the root `pyproject.toml`, and a row in `TOOLS` in `core/gwt_core/cli.py`. Miss the first and the `wheel` job fails.
+CI also builds the package in a `wheel` job: `.github/scripts/check_wheel.sh` installs the wheel into a clean virtualenv outside the clone and runs `gwt --version`, `gwt <tool> --help` and `gwt-<tool> --help` for every tool, then `gwt check selftest`. A new Python tool goes in three places: its module in `[tool.hatch.build.targets.wheel.force-include]` and its `gwt-<tool>` line in `[project.scripts]` of the root `pyproject.toml`, and a row in `TOOLS` in `core/gwt_core/cli.py`. Run `python3 .github/scripts/check_wheel_sweep.py` to find missing modules, launchers and editable install directories before building the wheel. The wheel job imports every entry point and checks each command's help, including standalone tools. The core tests also check command names in Markdown pages under `docs/` against installed scripts and checkout wrappers. The examples for `gwt-apply` and `gwt-run` are checked for unknown long options against each tool’s help.
 
 No test needs a Gramps Web server or a FamilySearch or MyHeritage account. The `apply` tests run against an in-process fake of the Gramps Web API, and the `gwt-mh` tests read invented fixture pages.
 
@@ -28,6 +28,8 @@ gwt_apply/ops.py | if name == "merge_person" and set(op.get("use_loser") or []) 
 ```
 
 The four fields are the file (relative to the package), the exact text to replace (it must occur exactly once), the replacement, and what the guard protects. `python3 .github/scripts/run_tests.py --mutants [--only PKG]` copies the package to a scratch folder once per row, applies the replacement, and runs the package's tests there. The run fails when a mutant survives (the tests still pass), or when a row's text is not found.
+
+Check the listings without running tests with `python3 .github/scripts/run_tests.py --rows`. Add `--only apply` to check one package. A mutation run checks all selected rows before it starts. Each mutation gets 120 seconds to run its tests. A timeout fails the run and names the row.
 
 Rows can also go in `<pkg>/mutants.d/*.txt`, same format, read after `mutants.txt` in name order; a new gwt-read source puts its rows in `read/mutants.d/<id>.txt`, so changes made at the same time never edit one file. When you add a guard, add its row and a test that fails with the row applied. CI runs the mutants of every package a pull request touches, and all of them on a push to `main` or when a pull request changes `.github/`.
 

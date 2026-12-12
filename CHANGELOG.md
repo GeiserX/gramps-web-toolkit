@@ -13,6 +13,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
+- Thanks to Marco Tevar for the checks that catch missing tools in the wheel, unknown command names in the documentation and broken mutation rows. Run `python3 .github/scripts/run_tests.py --rows` to check the rows without running the tests.
 - Thanks to Marco Tevar for the tree maintenance, evidence checks and reports in this release.
 - `gwt-apply` can repair links, update vital event pointers, record estimated years, maintain places and run reviewed recipes. Progress and tally reports show which operations still need attention.
 - `gwt-check` can compare readings offline, find gaps in citations and propose repository links. The generated proposals need a ruling before they can be applied.
