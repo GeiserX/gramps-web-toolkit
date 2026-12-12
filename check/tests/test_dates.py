@@ -340,6 +340,28 @@ def test_months_or_days_after_aged_are_under_a_year_not_years():
     assert b.found("death-age-mismatch") == {("death-age-mismatch", "I2")}
 
 
+def test_an_infant_age_in_any_language_is_read_not_dropped():
+    # a stated age under a year against a 72-year life is a mismatch: the age must be read, not skipped
+    for text in ("âgé de 6 mois", "aged 6 months", "aged 3 weeks", "edad 10 días", "aged 10 days", "1 mes"):
+        b = Build()
+        b.person("I3", 1, birth=D(1800), death=D(1872))
+        b.d["events"][-1]["description"] = text
+        assert b.found("death-age-mismatch") == {("death-age-mismatch", "I3")}, text
+    b = Build()  # the same life with a fitting age: no finding
+    b.person("I4", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "aged 72 years"
+    assert b.found("death-age-mismatch") == set()
+
+
+def test_a_structured_attribute_type_names_the_age():
+    b = Build()
+    b.person("I5", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["attribute_list"] = [{"type": {"string": "Age"}, "value": "30"}]
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I5")}
+    b.d["events"][-1]["attribute_list"] = [{"type": {"string": "Concession"}, "value": "30"}]
+    assert b.found("death-age-mismatch") == set()
+
+
 def test_marriage_age_with_one_spouse_missing_is_not_checked():
     b = Build()
     b.person("I2", 0, birth=D(1852, 6, 1))

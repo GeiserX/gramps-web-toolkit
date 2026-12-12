@@ -1411,13 +1411,13 @@ _AGE_YEARS = re.compile(r"\b(\d{1,3})\s*(?:años|anos|ans|jahre)\b", re.I)
 # months, weeks and days: an age under one year, never a number of years
 _UNDER_A_YEAR = r"(?:meses|mes|mois|monate|monat|months?|semanas|semaines|wochen|weeks?|días|dias|jours|tage|days?)"
 _AGE_AGED = re.compile(r"\b(?:aged?|âgé|âgée|agee|agé|edad)\D{0,8}(\d{1,3})\b(?!\s*" + _UNDER_A_YEAR + r"\b)", re.I)
-_AGE_BABY = re.compile(r"\b\d{1,2}\s*(?:meses|mois|monate|días|dias|jours|tage)\b", re.I)
+_AGE_BABY = re.compile(r"\b\d{1,2}\s*" + _UNDER_A_YEAR + r"\b", re.I)
 AGE_TOLERANCE = 1  # years; acts often give the age loosely or count the running year of life
 
 
 def _age_attribute(a: dict) -> bool:
     """An attribute whose type names the age (such as «Edad»); a «Concession: 30 ans» is not an age."""
-    return any(w in norm(str(a.get("type") or "")).split() for w in ("edad", "age", "alter"))
+    return any(w in norm(type_label(a.get("type"))).split() for w in ("edad", "age", "alter"))
 
 
 def _age_texts(T: dict, e: dict) -> str:
