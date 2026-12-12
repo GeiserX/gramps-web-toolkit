@@ -42,12 +42,13 @@ def priority(missing, has_parents):
     return 'other-act'
 
 
-def person_row(T, slots, n, handle):
+def person_row(T, slots, n, handle, past=frozenset()):
     person = T['people'][handle]
     missing = [k for k, types in (('birth', BIRTH), ('death', DEATH)) if not cited(T, person, types)]
     if not missing:
         return None
     has_parents = 2 * n in slots or 2 * n + 1 in slots
+    has_parents = has_parents or n in past  # parents recorded past --max-generation, where the walk stopped
     return dict(slot=n, generation=n.bit_length() - 1, person=person.get('gramps_id', handle), missing=missing,
                 priority=priority(missing, has_parents), parents_in_tree=has_parents, hint=hint(T, person))
 
@@ -88,8 +89,21 @@ def couple_rows(T, slots, allowed):
     return rows
 
 
+def parents_past_limit(T, slots, max_generation, include_private):
+    """Slots at the generation limit whose person has a parent the walk would have taken (one parent for the role,
+    not excluded as adopted, private or conflicting), had the limit allowed it."""
+    past = set()
+    for n, h in slots.items():
+        if n.bit_length() - 1 >= max_generation:
+            options, blocked = P.parent_options(T, n, h, include_private, [])
+            if any(role not in blocked and len(found) == 1 for role, found in options.items()):
+                past.add(n)
+    return past
+
+
 def report(T, root, max_generation=12, include_private=False):
     slots, _ = P.ancestry(T, root, max_generation, include_private)
+    past = parents_past_limit(T, slots, max_generation, include_private)
     root_id = R.gramps_id(T, root)
     T = E.report_view(T, include_private)
     listed, seen = {}, set()
@@ -98,7 +112,7 @@ def report(T, root, max_generation=12, include_private=False):
                 and (include_private or not T['people'][h].get('private')):
             listed[n] = h
             seen.add(h)
-    rows = [r for r in (person_row(T, slots, n, h) for n, h in sorted(listed.items())) if r]
+    rows = [r for r in (person_row(T, slots, n, h, past) for n, h in sorted(listed.items())) if r]
     rows.sort(key=lambda r: (PRIORITY[r['priority']], r['generation'], r['slot']))
     counts = {k: sum(1 for r in rows if r['priority'] == k) for k in PRIORITY}
     couples = couple_rows(T, slots, set(listed.values()))
