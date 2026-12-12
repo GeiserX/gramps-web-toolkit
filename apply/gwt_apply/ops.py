@@ -861,8 +861,11 @@ def _amended_people(ops: list[dict]) -> dict[str, set[str]]:
 class Applier:
     def __init__(self, client: Client, *, retries: int = 5, retry_wait: float = 30.0, lock=None, tag: str | None = None,
                  verify: bool = False, private_new: bool = False, landed: frozenset = frozenset(),
-                 keymap: dict[str, str] | None = None, progress=None):
+                 keymap: dict[str, str] | None = None, progress=None, tally: dict | None = None):
         self.c = client
+        # verb -> class -> writes the client carried out (planned, in a dry run); never an attempt that failed. The
+        # caller can share one dict between the passes of --until-done, so a write a later pass skips still counts
+        self.tally: dict[str, dict[str, int]] = {} if tally is None else tally
         # progress(done_count, total, result, held): called after every op that was read, so a long run shows where it is
         self.progress = progress
         # --continue-on-conflict: a conflict or error no longer ends the run; only the ops that name a failed op by
@@ -1168,7 +1171,17 @@ class Applier:
         key = next((k for k in (key, key + "#merge") if stable_handle(k) == obj["handle"]), None)
         self.reasons.append(f"missing: {obj['_class']} " + (f"key {key}" if key else f"handle {obj['handle']}"))
         self.c.create(obj)
+        self.count("create", obj["_class"])
         self.wrote = True
+
+    def count(self, verb: str, cls: str) -> None:
+        """One write the client carried out, for the run's TALLY line."""
+        self.tally.setdefault(verb, {})[cls] = self.tally.get(verb, {}).get(cls, 0) + 1
+
+    def merged(self, cls: str) -> None:
+        """A merge the server took: Gramps merges into the winner and deletes the loser."""
+        self.count("merge", cls)
+        self.count("delete", cls)
 
     def save(self, before: dict, after: dict) -> None:
         changes = []
@@ -1180,6 +1193,7 @@ class Applier:
             self.reasons.append(f"differs: {after['_class']} {self.label(after)} {k} {old} != {new}")
         self.actions.append(f"update {after['_class']} {self.label(after)}: " + "; ".join(changes))
         self.c.update(after)
+        self.count("update", after["_class"])
         self.wrote = True
 
     def holder(self, cls: str, ref) -> tuple[dict, dict, str]:
@@ -1377,6 +1391,7 @@ class Applier:
                         if missing:
                             person["person_ref_list"] = [*refs, *missing]
                             self.c.update(person)
+                            self.count("update", "Person")
                         self.c.log(event="held-write", person=held["label"], held=len(held["new"]), written=len(missing))
                         break
                     except Retryable as exc:
@@ -2179,6 +2194,7 @@ class Applier:
         self.actions.append(f"delete Note {self.label(note)}: {((note.get('text') or {}).get('string') or '')!r}")
         self.reasons.append(f"missing: delete Note {self.label(note)}")
         self.c.remove("Note", handle)
+        self.count("delete", "Note")
         self.wrote = True
 
     def update_note(self, op):
@@ -2574,6 +2590,7 @@ class Applier:
         self.actions.append(f"delete Repository {self.label(loser)}")
         self.reasons.append(f"missing: merge Repository {self.label(loser)} into {self.label(winner)}")
         self.c.remove("Repository", loser["handle"])
+        self.count("delete", "Repository")
         self.wrote = True
 
     def add_citation(self, op):
@@ -3080,6 +3097,7 @@ class Applier:
         winner.setdefault("_class", "Person")
         self._show_merge(winner, loser)
         self.c.merge("Person", winner["handle"], loser["handle"], {"family_merger": True})
+        self.merged("Person")
         self.wrote = True
 
     def merge_event(self, op):
@@ -3129,6 +3147,7 @@ class Applier:
         delete = self.actions.pop()
         self.actions += holders + [delete]
         self.c.merge("Event", winner["handle"], loser["handle"])
+        self.merged("Event")
         self.wrote = True
 
     def _citations_moving(self, winner, loser):
@@ -3168,6 +3187,7 @@ class Applier:
         delete = self.actions.pop()
         self.actions += holders + [delete]
         self.c.merge("Source", winner["handle"], loser["handle"])
+        self.merged("Source")
         self.wrote = True
 
     def merge_family(self, op):
@@ -3193,6 +3213,7 @@ class Applier:
         loser.setdefault("_class", "Family")
         self._show_merge(winner, loser)
         self.c.merge("Family", winner["handle"], loser["handle"], body)
+        self.merged("Family")
         self.wrote = True
 
     def _merge_simple(self, cls: str, op, describe=lambda o: "", refuse=lambda w, l_: None) -> None:
@@ -3212,6 +3233,7 @@ class Applier:
         winner.setdefault("_class", cls)
         self._show_merge(winner, loser)
         self.c.merge(cls, winner["handle"], loser["handle"])
+        self.merged(cls)
         self.wrote = True
 
     def merge_citation(self, op):
@@ -3280,6 +3302,7 @@ class Applier:
         self.actions.append(f"delete {cls} {self.label(obj)}: {json.dumps(kept, ensure_ascii=False)}")
         self.reasons.append(f"missing: delete {cls} {self.label(obj)}")
         self.c.remove(cls, handle, record=kept)
+        self.count("delete", cls)
         self.wrote = True
 
     def reorder_refs(self, op):

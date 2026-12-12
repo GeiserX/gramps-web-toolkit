@@ -238,3 +238,45 @@ def test_ops_not_read_again_stay_out_of_the_noop_count(fake, tmp_path, capsys):
     assert "[skip] u-bert (update_person" in out
     noop = [line for line in out.splitlines() if line.startswith("NOOP:")]
     assert noop and noop[0].startswith("NOOP: 0 of 0 skip(s)"), noop  # the last pass read nothing: both ops were confirmed before
+
+
+def test_an_unconfirmed_first_write_does_not_end_the_passes_before_the_rest_of_the_list(fake, tmp_path, capsys):
+    # anna's PUT lands, but all four readbacks still show her old name: the op is an error and the pass stops before
+    # bert. The pass wrote nothing it could confirm, yet it is no quiet pass: the next one finds anna done, writes bert
+    _bert(fake)
+    first = {"op": "update_person", "key": "u-anna", "ruling": "ruling-0001", "person": "I0001", "set": {"first_name": "Anna Maria"}}
+    second = {"op": "update_person", "key": "u-bert", "ruling": "ruling-0001", "person": "I0002", "set": {"first_name": "Bert Jan"}}
+    p = tmp_path / "anna-first.jsonl"
+    p.write_text(json.dumps(first) + "\n" + json.dumps(second) + "\n")
+    state = stale_after_put(fake, 4)
+    code = main([str(p), "--apply", "--retry-wait", "0", "--until-done"])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "until-done: pass 1 could not confirm 1 write(s); the next pass reads them again" in out
+    assert fake.store["people"]["bert"]["primary_name"]["first_name"] == "Bert Jan"
+    assert out.strip().splitlines()[-1] == "VERIFY: 2 of 2 op(s) in the tree"
+    assert state["puts"] == 1
+
+
+def test_the_tally_counts_every_pass_and_never_a_refused_write(fake, tmp_path, capsys):
+    stale_after_put(fake, 1)  # both updates confirm in pass 1; pass 2 only resumes them as skips
+    _bert(fake)
+    p = tmp_path / "bert.jsonl"
+    p.write_text(json.dumps({"op": "update_person", "key": "u-bert", "ruling": "ruling-0001", "person": "I0002",
+                             "set": {"first_name": "Bert Jan"}}) + "\n" + json.dumps(OP) + "\n")
+    assert main([str(p), "--apply", "--retry-wait", "0", "--until-done"]) == 0
+    out = capsys.readouterr().out
+    assert "pass 2 of at most 30" in out
+    assert "TALLY: update 2 Person" in out  # what pass 1 wrote still counts once pass 2 reports it as resumed
+    real = fake.request
+
+    def refuse(method, url, **kw):
+        if method == "PUT" and url.endswith("/api/people/anna"):
+            from fake_api import Resp
+            return Resp(500, {"message": "server error"})
+        return real(method, url, **kw)
+    fake.request = refuse
+    again = tmp_path / "again.jsonl"
+    again.write_text(json.dumps(dict(OP, key="u-anna-2", set={"first_name": "Annie"})) + "\n")
+    assert main([str(again), "--apply", "--retry-wait", "0"]) == 1
+    assert "TALLY: nothing" in capsys.readouterr().out  # the refused PUT changed nothing

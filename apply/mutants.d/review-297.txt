@@ -18,3 +18,6 @@ gwt_apply/ops.py | if self.merge_note_handle(op) not in (winner.get("note_list")
 gwt_apply/ops.py | self.c.merge_landed(cls, winner["handle"])  # a try of this run whose answer was lost did it | pass | a merge found done after a lost answer redirects the cached lists like an answered one
 gwt_apply/ops.py | maybe = [b for (c, h), b in self.c.unconfirmed.items() if c == "Source"] | maybe = [] | a rename cannot take a title another source may hold after its unconfirmed update
 gwt_apply/client.py | self.unconfirmed[(cls, obj["handle"])] = copy.deepcopy(body)  # until a read shows what happened | pass | an update whose readback never confirmed it stays a possible state of the object
+gwt_apply/cli.py | results, in_tree, resume, keymap, tally = [], None, 0, None, {} | results, in_tree, resume, keymap, tally = [], None, 0, None, None | the TALLY counts the writes of every --until-done pass, not only the last
+gwt_apply/ops.py | self.count("update", after["_class"]) | pass | a confirmed update is counted in the TALLY
+gwt_apply/cli.py | if done == 0 and not unconfirmed: | if done == 0: | a pass whose only write is unconfirmed does not end --until-done before the rest of the list

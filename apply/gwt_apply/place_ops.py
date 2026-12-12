@@ -87,6 +87,7 @@ def merge_place(applier, op, conflict, fold, referrers, merge_done, merge_note, 
     if applier.c.dry_run:
         _simulate(applier, winner, loser, holders)
     applier.c.merge('Place', winner['handle'], loser['handle'])
+    applier.merged('Place')
     applier.wrote = True
 
 
@@ -110,4 +111,5 @@ def delete_place(applier, op, conflict, referrers):
     applier.reasons.append(f'missing: delete Place {ref}')
     kept = {k: v for k, v in obj.items() if k not in ('_read', '_snap', 'backlinks', 'extended', 'profile')}
     applier.c.remove('Place', handle, record=kept)
+    applier.count('delete', 'Place')
     applier.wrote = True
