@@ -6037,3 +6037,43 @@ def test_unlink_spouse_whose_family_write_lost_its_answer_still_writes_the_reaso
     assert notes == ["[unlinked as spouse from Family F0001] the marriage entry names another husband"], res[0].actions
 
 
+
+
+def test_a_source_merge_with_a_lost_answer_still_moves_cached_citations_for_the_next_merge():
+    fake = _source_fixture()
+    fake.add("sources", {"handle": "s3", "title": "Parish register, book 3 (copy)", "author": "", "pubinfo": "",
+                         "abbrev": ""})  # S0003
+    fake.drop_after = ("POST", "/api/sources/s1/merge/s2")  # S0002 into S0001 lands, its answer is lost
+    first = dict(SRC_OP)
+    second = {"op": "merge_source", "key": "ms2", "ruling": R, "winner": "S0003", "loser": "S0001",
+              "reason": "the copy is the same register"}
+    res = run(fake, [first, second])
+    assert [r.status for r in res] == ["done", "done"], [r.actions for r in res]
+    text = "\n".join(res[1].actions)
+    for cit in ("C0001", "C0002", "C0003"):  # C0002 and C0003 cited S0002 when the list was read
+        assert f"Citation {cit}" in text and "cites S0003 instead of S0001" in text, text
+    assert {c["source_handle"] for c in fake.store["citations"].values()} == {"s3"}
+
+
+def test_a_rename_after_an_unconfirmed_rename_to_the_same_title_is_a_conflict(fake):
+    fake.add("sources", {"handle": "s1", "title": "Parish books, baptisms", "author": "Parish of Example"})
+    fake.add("sources", {"handle": "s2", "title": "Parish books, marriages", "author": "Parish of Example"})
+    first = {"op": "update_source", "key": "u1", "ruling": R, "source": "S0002", "set": {"title": "Parish books"},
+             "expect": "Parish books, baptisms"}
+    second = dict(first, key="u2", source="S0003", expect="Parish books, marriages")
+    client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", dry_run=False, session=fake)
+    client.login()
+    real, stale = client.get_live, {}
+
+    def get_live(cls, handle, **kw):  # every read of s1 after its PUT still serves the old title
+        got = real(cls, handle, **kw)
+        if cls == "Source" and handle == "s1" and got and got["title"] == "Parish books":
+            return {**got, "title": "Parish books, baptisms"}
+        return got
+    client.get_live = get_live
+    applier = Applier(client, retries=1, retry_wait=0)
+    applier.continue_on_conflict = True
+    res = applier.run([first, second])
+    assert res[0].status == "error" and "readback differs" in res[0].actions[-1], res[0].actions
+    assert res[1].status == "conflict" and "S0002 already has the title" in res[1].actions[-1], res[1].actions
+    assert fake.store["sources"]["s2"]["title"] == "Parish books, marriages"

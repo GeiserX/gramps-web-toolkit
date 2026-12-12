@@ -145,6 +145,9 @@ class Client:
         self._handles: dict[str, set[str]] = {}  # class -> every handle
         self._lists: dict[tuple[str, tuple], list[dict]] = {}  # (class, keys) -> rows from the server
         self.written: dict[tuple[str, str], dict] = {}  # what this run created or changed, for the indexes
+        # updates whose outcome is unknown (the PUT may have landed, the readback could not confirm it): the body
+        # sent, which the tree may hold now though every read so far shows the object as it was
+        self.unconfirmed: dict[tuple[str, str], dict] = {}
         self.unsure: set[tuple[str, str]] = set()  # creates with no answer: the server may have them
         # "METHOD path" of each write with no clear answer (timeout, dropped connection, 5xx, "database is
         # locked"): the server may have done it. The applier empties it before every try of an op.
@@ -157,6 +160,7 @@ class Client:
         # the pre-write state, so one stale read is not yet a mismatch. Tests set this to zeros.
         self.readback_waits: tuple[float, ...] = (0.4, 1.0, 2.0)
         self.repointed: dict[str, str] = {}  # loser source or person -> winner, from this run's merges (also in a dry run)
+        self.unanswered_merges: dict[tuple[str, str], str] = {}  # (class, loser) -> winner of a merge with no answer
         self.reads: set[tuple[str, str]] = set()  # every object the run read, for the snapshot check
         self.listed: set[str] = set()  # every class the run searched as a whole
         self.deleted: set[tuple[str, str]] = set()  # objects a merge removed
@@ -588,6 +592,7 @@ class Client:
         if cls == "Family":
             self._wrote(cls, before)  # the server also edits the lists of members who left
         self._wrote(cls, body)
+        self.unconfirmed[(cls, obj["handle"])] = copy.deepcopy(body)  # until a read shows what happened
         try:
             r = self._request("PUT", path, write=True, json=body)
         except Retryable as exc:
@@ -603,16 +608,19 @@ class Client:
                 raise exc
             if now is not None and self._update_state(now) == self._update_state(before):
                 self.log(event="update-reconciliation", path=path, state="unchanged", after=now)
+                self.unconfirmed.pop((cls, obj["handle"]), None)
                 raise exc
             self.log(event="update-reconciliation", path=path, state="diverged", after=now)
             raise ApiError("update result differs from both preimage and intended object; no automatic retry") from exc
         if r.status_code != 200:
+            self.unconfirmed.pop((cls, obj["handle"]), None)  # refused: nothing was written
             raise ApiError(f"update {cls}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
         after = self._readback(cls, obj["handle"], body, path)
         if after is None or self._update_state(after) != self._update_state(body):
             self.log(event="update-readback", path=path, state="mismatch", after=after)
             raise ApiError("PUT succeeded but readback differs from intended object; no automatic retry")
         self.log(event="update-readback", path=path, state="verified", after=after)
+        self.unconfirmed.pop((cls, obj["handle"]), None)
         self.written[(cls, obj["handle"])] = copy.deepcopy(body)
 
     def delete(self, cls: str, handle: str, record: dict | None = None) -> None:
@@ -668,14 +676,28 @@ class Client:
             # no answer, or a busy one: the merge may have happened; the retry asks the server
             self.deleted.discard((cls, loser))
             self.unsure.add((cls, loser))
+            self.unanswered_merges[(cls, loser)] = winner
             raise
         if r.status_code != 200:
             self.deleted.discard((cls, loser))
             raise ApiError(f"merge {cls} {loser} into {winner}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
         self._remember_merge(cls, winner, loser)
         self.unsure.discard((cls, loser))
+        self.unanswered_merges.pop((cls, loser), None)
         if self._ids.get(cls):
             self._handles[cls].discard(loser)
+
+    def merge_landed(self, cls: str, winner: str) -> None:
+        """The retry found a merge into `winner` done whose answer was lost: record it as an answered merge is
+        recorded, so lists read before it (citations of a merged source) follow it to the winner."""
+        for (c, loser), w in list(self.unanswered_merges.items()):
+            if c == cls and w == winner and not self.exists(cls, loser):
+                del self.unanswered_merges[(c, loser)]
+                self.deleted.add((cls, loser))
+                self.unsure.discard((cls, loser))
+                self._remember_merge(cls, winner, loser)
+                if self._ids.get(cls):
+                    self._handles[cls].discard(loser)
 
     def _remember_merge(self, cls: str, winner: str, loser: str) -> None:
         if cls in ("Source", "Person"):

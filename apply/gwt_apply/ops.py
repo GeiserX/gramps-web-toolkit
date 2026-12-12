@@ -2241,7 +2241,10 @@ class Applier:
         if "title" in op["set"] and now != new:
             if now != op["expect"].strip():
                 raise Conflict(f"Source {self.label(source)} no longer has the title {op['expect']!r} (it has {now!r})")
-            for row in self.c.list_all("Source", ["title", "author", "pubinfo", "gramps_id"]):
+            # a source whose own update has no confirmed outcome may carry the title it was sent, though reads
+            # (the cached list, even a fresh one) still show its old title
+            maybe = [b for (c, h), b in self.c.unconfirmed.items() if c == "Source"]
+            for row in [*self.c.list_all("Source", ["title", "author", "pubinfo", "gramps_id"]), *maybe]:
                 if (row["handle"] != source["handle"] and (row.get("title") or "").strip() == new
                         and all((row.get(f) or "").strip() == (source.get(f) or "").strip() for f in ("author", "pubinfo"))):
                     raise Conflict(f"Source {row.get('gramps_id') or row['handle']} already has the title {new!r} with "
@@ -3024,6 +3027,7 @@ class Applier:
         winner = self._merge_winner(cls, op)
         now = f", and {ref} names another {cls.lower()} now" if replaced else ""
         if note in (winner.get("note_list") or []):
+            self.c.merge_landed(cls, winner["handle"])  # a try of this run whose answer was lost did it
             self.actions.append(f"skip: {cls} {op['loser']} is already merged into {self.label(winner)}{now}")
             return True
         if replaced:
@@ -3031,11 +3035,22 @@ class Applier:
                            f"{self.label(winner)} has no note of this merge")
         raise Conflict(f"no {cls} {op['loser']}, and {self.label(winner)} has no note of this merge")
 
+    def _before_this_merge(self, op, winner, loser):
+        """The winner as the review guard judged it on this merge's first try. A try that wrote its merge note can
+        have copied the loser's use_loser vitals onto the winner before its merge failed; those shared events are
+        this op's own work, not evidence that the two are namesakes."""
+        if self.merge_note_handle(op) not in (winner.get("note_list") or []):
+            return winner
+        refs = loser.get("event_ref_list") or []
+        copied = {refs[i]["ref"] for i in (loser.get(USE_LOSER[v], -1) for v in op.get("use_loser") or [])
+                  if 0 <= i < len(refs)}
+        return {**winner, "event_ref_list": [r for r in winner.get("event_ref_list") or [] if r.get("ref") not in copied]}
+
     def merge_person(self, op):
         if self._merge_done("Person", op):
             return
         winner, loser = self.obj("Person", op["winner"]), self.obj("Person", op["loser"])
-        if same_day_review_required(self.c, winner, loser, self._name_key):
+        if same_day_review_required(self.c, self._before_this_merge(op, winner, loser), loser, self._name_key):
             raise Conflict(f"Person {self.label(winner)} and {self.label(loser)}: "
                            "same-day namesake merge requires review; this does not establish distinct identities")
         for o in (winner, loser):

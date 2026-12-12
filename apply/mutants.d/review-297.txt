@@ -13,3 +13,8 @@ gwt_apply/ops.py | if value.startswith("key:") and field not in PROSE_FIELDS els
 gwt_apply/ops.py | if self.c.exists("Note", note) and ((self.c.get("Note", note) or {}).get("text") or {}).get("string") != text: | if False: | a corrected estimate never reuses the note an earlier try wrote for another rule
 gwt_apply/ops.py | if role is None and not listed and not retry: | if role is None and not listed: | a spouse unlink whose family write landed unanswered still writes its reason note
 gwt_apply/place_ops.py |         if current is None or loser['handle'] not in ( |         if current is None or False and ( | a dry-run merge never moves an event an earlier op took off the loser
+gwt_apply/ops.py | return {**winner, "event_ref_list": [r for r in winner.get("event_ref_list") or [] if r.get("ref") not in copied]} | return winner | a merge retry is not held by the Birth its own first try copied from the loser
+gwt_apply/ops.py | if self.merge_note_handle(op) not in (winner.get("note_list") or []): | if False: | only a try that wrote this merge's note may set aside the Birth the two share
+gwt_apply/ops.py | self.c.merge_landed(cls, winner["handle"])  # a try of this run whose answer was lost did it | pass | a merge found done after a lost answer redirects the cached lists like an answered one
+gwt_apply/ops.py | maybe = [b for (c, h), b in self.c.unconfirmed.items() if c == "Source"] | maybe = [] | a rename cannot take a title another source may hold after its unconfirmed update
+gwt_apply/client.py | self.unconfirmed[(cls, obj["handle"])] = copy.deepcopy(body)  # until a read shows what happened | pass | an update whose readback never confirmed it stays a possible state of the object
