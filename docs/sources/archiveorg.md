@@ -20,6 +20,18 @@ A row is a book or an item, never a person. Its candidate has the item's title a
 
 Each row prints an `item` line: the id, the IIIF manifest, and the OCR link (empty for an item that is not a text). The manifest is what `gwt fetch iiif` reads to save the pages; the OCR link is the whole text of the book.
 
+## The whole text of a book
+
+Save the OCR text link from the item row to search the entire book, including an index near the end.
+
+```sh
+gwt-fscache get 'https://archive.org/download/<id>/<id>_djvu.txt' -o book.txt
+gwt-corpus update FOLDER_WITH_book.txt
+gwt-corpus search 'Surname' --near 6
+```
+
+A fresh cache entry lets you repeat the download from disk. Check each OCR match against the scan before citing it.
+
 ## Privacy
 
 The full-text answer repeats the caller's IP address and User-Agent in a `session_context` block. The envelope keeps only the answer's `response` part, so they never reach the evidence files. The raw answer in your local [gwt-fscache](../fscache.md) still has them.

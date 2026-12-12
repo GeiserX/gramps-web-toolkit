@@ -38,13 +38,21 @@ Format: what happened, why, and the rule.
 
 **What happened.** FamilySearch's login (behind Incapsula) answered 403 and then "session expired" to headless Chromium, and to any browser launched with `--enable-automation` or a user-agent override. Cloudflare's managed challenge never cleared in Playwright's bundled Chromium. The same kind of block hits Geneanet, Gallica, Geni, MyHeritage and the Spanish national library.
 
-**Rule.** Use a real, headed Google Chrome with its own profile, started with `--remote-debugging-port`, and attach with `connectOverCDP`. For FamilySearch, log in there, then take the session cookie and call the API with it as a Bearer token. Run these Chromes on remote boxes. Headed windows on the owner's laptop steal keyboard focus.
+**Rule.** Leave sign-in to the account owner. Stop on a refusal or challenge. Use the site's supported controls and keep session data out of scripts. [gwt-read](read.md) can process saved record files offline.
 
 ### 6. The shared browser profile is not yours
 
 **What happened.** A lane read cookies from `contexts()[0]` on a remote Chrome. That context is the persistent profile other tools and sessions use.
 
 **Rule.** Every lane opens `browser.newContext()` and works only there. To keep a login between runs, save `context.storageState()` to the lane's own file.
+
+### 62. An empty answer can hide a failed search
+
+**What happened.** A full-text search returned no matches even for a record that had just appeared.
+
+**Why.** An incomplete response can look like a successful empty search.
+
+**Rule.** Record the failure and stop. Leave the affected images open for review. Check the source's own access guidance before resuming.
 
 ## Git and disk
 
@@ -230,6 +238,22 @@ missing=$(git ls-tree -r origin/main -- <paths> | awk '{print $3}' |
 - Search each spelling you would accept as the person, and log each as its own ledger row.
 - Anything you could not settle is `blocked`, not `none` (lesson 3). A captcha, challenge or throttling notice is a `gwt-gate hit`, and an account or IP block is `gwt-gate block` ([gate.md](gate.md)).
 
+### 63. The transcript's margin note invented a surname, and the lane reported a phantom discrepancy
+
+**What happened.** A burial act's body named the dead woman with her two surnames, but the lane, reading the viewer's transcript panel, saw the margin note under a different first surname and reported a "margin versus body" discrepancy. A letter-by-letter zoom of the margin itself showed the margin agreed with the body: the OCR had invented the difference, and the transcript panel's text of the margin note was as machine-made as its text of the body.
+
+**Why.** The transcript panel renders margin notes and body as if both were equally readable text. Margin notes are hasty summaries in a smaller, tighter hand, and their machine reading degrades twice: once for the hand, once for the agent who trusts the panel over the image.
+
+**Rule.** A surname from a transcript is a lead, and a surname from a transcript of a margin note is a weak one. Never report a margin-versus-body discrepancy from the transcript alone: zoom the margin letter by letter against the body's word before claiming it. When margin and body truly disagree on the image, the body wins, and the disagreement is logged with both readings.
+
+### 64. A detached tilde and a descending z made one surname into another
+
+**What happened.** A hurried parish hand wrote a surname with the tilde detached from the n, which the lane read as "ii" and then as a different surname altogether; the final z, descending below the line, looked like a stray mark. The same hand wrote other names on the page whose letterforms gave the answer: the capital M matched a known word elsewhere on the page, and the "ii" was the tilde's two strokes.
+
+**Why.** The lane read the impossible surname letter by letter but never compared its letterforms against the same writer's known words on the same page.
+
+**Rule.** When a reading produces a surname that does not exist, stop and compare letterforms: find the same letters in words you can read on that page (place names, "bauticé", the priest's signature). Detached diacritics (tilde read as "ii", accent read as a separate letter) and letters that descend below the line (z, g, j) are the usual culprits. Report the reading with the letterform evidence, not just the best guess.
+
 ## Spanish civil registry (DICIREG) and e-notifications
 
 ### 27. One request per applicant, person and certificate type, every 7 days, across all offices
@@ -411,10 +435,61 @@ missing=$(git ls-tree -r origin/main -- <paths> | awk '{print $3}' |
 
 **Rule.** Every request of a long read retries network errors with a growing wait, the same as a 5xx; `gwt-check` tries each request 6 times. On a loaded server, read with small pages and one request at a time (`--pagesize 100 --workers 1`), save the dump, and run the checks on the file.
 
-### 53. A restricted record looked like a block, and a skeleton page looked like "no results"
+### 58. A restricted record looked like a block, and a skeleton page looked like "no results"
 
 **What happened.** Some FamilySearch records and film images answer 403 to every account that is not at an affiliate library. Lanes read each such 403 as a block, and every lane on the account paused for 20 minutes, several times in one day. Elsewhere, a newspaper site under a soft block answered HTTP 200 with its empty results skeleton, and a reader logged each search as zero results with exit 0: a batch of negatives that proved nothing.
 
 **Why.** A 403 alone does not say whether the account or the record is refused. A page alone does not say whether the site looked and found nothing, or never looked.
 
 **Rule.** Before a 403 reaches the gate, read what the refusal says, and read a record the account is known to see: if that one answers, the 403 is about the first record, and it is logged as `restricted` (a gate denial, no pause), not as a block. If the control read fails for any reason, the 403 stays a block ([gwt-read](read.md#a-403-for-one-record-restricted-or-blocked) does this for indexed records; it reads no images). Every reader names the marks of a page with rows and the site's own words for "nothing found"; any other page is a STOP. Run each source's canary searches before and after a batch, and treat the batch as void when one comes back short ([canary controls](read.md#canary-controls)).
+
+### 59. Separate research passes posted the same person more than once
+
+**What happened.** Repeated creates left distinct people with the same individual
+act, sometimes under a one-letter surname variant; another repeated create left
+two burial objects on one person. A triple person entry was not fixed by finding
+only the first pair.
+
+**Why.** A later pass checked a name but not the exact event/citation already
+stored, or retried a POST without reading whether it had landed.
+
+**Rule.** Before creating or retrying, compare current people, events and cited
+acts. Run `same-act-person` across the tree for exact individual-act review pairs
+and the existing same-person reports for repeated objects on one owner. Do not
+merge a couple because both are named in a marriage or a child's act. Keep
+same-name people with different records separate. Review originals and take a
+verified restorable backup plus checkpoint before a separately approved merge.
+
+### 60. A blocked image or an empty index became a whole-branch negative
+
+**What happened.** Parallel searches produced similar-looking empty results from
+very different causes: an index did not cover the requested years, an image could
+not be opened, a filtered query silently behaved like a global query, and a
+surname match belonged to someone else. A book title also looked like proof that
+a whole period had been searched.
+
+**Why.** Access, coverage, query behaviour and identity were collapsed into one
+word: "negative". An OCR result also hid whether the original page was read.
+
+**Rule.** Use `gwt-ledger assess` before logging: preserve the collection, period,
+section, variants, inspected image ranges and evidence reference. Blocked access
+is unresolved; partial coverage cannot answer the full scope; OCR/index negatives
+need a known positive control and checked filters. Even a hit does not prove
+identity or kinship. The assessment is advisory and offline, not authentication
+of its caller's evidence. Existing ledger callers remain unchanged.
+
+### 61. The requested viewer image was not the image on screen
+
+**What happened.** Image-number navigation appeared to change a URL or control,
+while the displayed record stayed elsewhere; an OCR date filter also hid pages
+whose year text had not been recognized. A dynamic table's loading shell looked
+like an empty search.
+
+**Why.** Navigation state, search text and rendered source content were treated
+as equivalent evidence.
+
+**Rule.** Verify the displayed image and reference after navigation. Use
+handwritten index references as clues, not acts, and test documented spelling
+variants and filter behaviour. Wait for an explicit result state. Keep the exact
+query and inspected images in the ledger. Stop on challenges or throttling;
+no fixed delay is a guarantee of permitted access.

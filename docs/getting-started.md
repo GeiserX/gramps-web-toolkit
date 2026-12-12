@@ -1,6 +1,6 @@
 # Getting started
 
-The toolkit is a set of command-line tools, one per folder in the repository, installed together as one Python package. Every tool runs as `gwt <tool>`.
+The toolkit is a set of command-line tools, one per folder in the repository, installed together as one Python package. Run `gwt` to list the commands available through the dispatcher. Other research tools run as standalone `gwt-<tool>` commands.
 
 ## What you need
 
@@ -18,9 +18,9 @@ gwt                                        # lists the tools
 gwt --version
 ```
 
-PyPI gets the package with the first release. Until then, install it from GitHub: `pipx install git+https://github.com/GeiserX/gramps-web-toolkit`. Plain `pip install` into a virtualenv works too.
+To install the latest development version from GitHub, run `pipx install git+https://github.com/GeiserX/gramps-web-toolkit`. Plain `pip install` into a virtualenv works too.
 
-The package installs one command, `gwt`. `gwt <tool> ...` runs that tool and loads nothing else, and `gwt <tool> --help` prints its options. Each tool also keeps its own `gwt-<tool>` command (`gwt-apply`, `gwt-check`, ...), so scripts written for those names keep working. The PyPI package named `gwt` is an unrelated project: install `gramps-web-toolkit`, never `gwt`.
+The package includes the `gwt` dispatcher. `gwt <tool> ...` runs that tool and loads nothing else, and `gwt <tool> --help` prints its options. Each tool also keeps its own `gwt-<tool>` command (`gwt-apply`, `gwt-check`, ...), so scripts written for those names keep working. The PyPI package named `gwt` is an unrelated project: install `gramps-web-toolkit`, never `gwt`.
 
 To work on the code, install the clone in editable mode: `python3 -m pip install -e .` at its root. The tools still run from their folders too (`ledger/gwt-ledger`, `check/gwt-check`, ...).
 

@@ -2,18 +2,28 @@
 
 A research agent that opens a browser to save a register page is slow and leaves no trace of where the file came from. `gwt-fetch` downloads the file straight from the portal and writes one `manifest.tsv` row per file, so every image in your tree can be traced back to its source URL and checksum.
 
-Python 3.11 or newer with `requests`. Run it as [`fetch/gwt-fetch`](https://github.com/GeiserX/gramps-web-toolkit/blob/main/fetch/gwt-fetch), symlinked onto your `PATH` if you like, or install the package (`pipx install gramps-web-toolkit`, see [Getting started](getting-started.md)) for `gwt fetch` and `gwt-fetch`. The code is in [`fetch/gwt_fetch/`](https://github.com/GeiserX/gramps-web-toolkit/tree/main/fetch/gwt_fetch). Tests: `cd fetch && python3 -m pytest`.
+Python 3.11 or newer with `requests` for downloads. The offline `coverage`, `viewmap` and `notarial-plan` commands use only the standard library. Run it as [`fetch/gwt-fetch`](https://github.com/GeiserX/gramps-web-toolkit/blob/main/fetch/gwt-fetch), symlinked onto your `PATH` if you like, or install the package (`pipx install gramps-web-toolkit`, see [Getting started](getting-started.md)) for `gwt fetch` and `gwt-fetch`. The code is in [`fetch/gwt_fetch/`](https://github.com/GeiserX/gramps-web-toolkit/tree/main/fetch/gwt_fetch). Tests: `cd fetch && python3 -m pytest`.
 
-`iiif` works with any IIIF archive in any country. `digibib`, `gazeta` and `geo` cover Spanish sources only. `europeana` searches every provider in any country; `--provider Hispana` narrows it to Spain.
+`iiif` works with any IIIF archive in any country. `digibib`, `gazeta`, `boe` and `geo` cover Spanish sources only. `europeana` searches every provider in any country; `--provider Hispana` narrows it to Spain.
 
 ```
-gwt-fetch iiif URL [--pages 1-5,9] [--labels REGEX] [--native] [--out DIR] [--list]
+gwt-fetch iiif URL [--pages 1-5,9] [--labels REGEX] [--native] [--region X,Y,W,H] [--out DIR] [--list]
 gwt-fetch iiif --image-base URL/info.json [--pages 1-20] [--out DIR] [--list]
-gwt-fetch crop IMG [...] (--box x,y,w,h [--from-size WxH] | --grid 2x3 [--overlap 10%] | --half left|right) [--max 1600] [--out DIR]
+gwt-fetch crop IMG [...] (--box x,y,w,h [--from-size WxH] | --grid 2x3 [--overlap 10%] | --half left|right | --frac X,Y,W,H [--of-half left|right]) [--max 1600] [--out DIR]
 gwt-fetch digibib URL [--pages ...] [--out DIR] [--list]
+gwt-fetch touraine search QUERY [--start N] [--limit N]
+gwt-fetch touraine catalogue "<place>" [--per-page 20|40|80] [--max-pages N]
+gwt-fetch touraine pages ARK [--pages 1-5,9] [--max N] [--out DIR] [--list]
+gwt-fetch murcia pages ID --pages 55-60 [--out DIR] [--list]
+gwt-fetch murcia sheet ID --pages 55-114 --out SHEET.jpg [--top 0.2] [--width 300] [--cols 6] [--threads 1]
+gwt-fetch murcia letter TABLE.csv BOOK LETTER
 gwt-fetch gazeta search (--text WORDS | --title WORDS) [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit N]
 gwt-fetch gazeta fetch BOE-A-YYYY-N [...] [--out DIR]
+gwt-fetch boe search (--text WORDS | --title WORDS) [--from YYYY-MM-DD] [--to YYYY-MM-DD] [--limit N]
+gwt-fetch boe fetch BOE-A-YYYY-N [...] [--out DIR]
+gwt-fetch names Given/Surname1\ Surname2 [...] [--spell OTHER] [--source gazeta|boe] [--from Y-M-D] [--to Y-M-D] [--out DIR]
 gwt-fetch europeana QUERY [--provider any|NAME] [--data-provider NAME] [--country NAME] [--year-from Y] [--year-to Y] [--iiif-only] [--rows N]
+gwt-fetch notarial-plan CATALOGUE.json --locality PLACE --from YEAR --to YEAR
 gwt-fetch geo PLACE [...] [--types Municipio,poblacion] [--province NAME] [--limit N]
 gwt-fetch --delay 2 ...   # seconds between requests to one host, default 1
 gwt-fetch iiif URL --out DIR --rawstore   # also digibib and gazeta fetch: images go to the bucket
@@ -25,7 +35,7 @@ gwt-fetch iiif URL --out DIR --rawstore   # also digibib and gazeta fetch: image
 - **It never overwrites.** Files are written as `*.part` and renamed when complete, so a finished file on disk is always whole.
 - **Re-running is resuming.** The same command skips finished files. A finished file without a row (the run died between rename and append) gets its row on the next run. A file listed in the folder's `rawstore.tsv` counts as finished even when it is no longer on disk, so images moved to the bucket are not downloaded again.
 - **`--rawstore` keeps images out of the working tree.** After the run, every binary file `gwt-fetch` wrote in `--out` (images, PDF) is uploaded with [gwt-rawstore](rawstore.md) and deleted locally once a `HEAD` confirms the object, its size and its sha256. Text files stay. A file the bucket does not confirm stays on disk, has no `rawstore.tsv` row, and the run exits 1; the next `--rawstore` run tries it again. The bucket settings are gwt-rawstore's, and a missing one stops the run before anything is downloaded.
-- **Polite by default.** One request per second per host, retries on 429 and 5xx with backoff, honours `Retry-After`. The user agent is `Mozilla/5.0 (compatible; gwt-fetch/0.1; +https://github.com/GeiserX/gramps-web-toolkit)`; Antenati refuses agents that don't start with `Mozilla/5.0`.
+- **Public access and pacing.** Leave at least one second between requests to a host. A longer `--delay` is kept. HTTP 401, 403, 429 or an error with `Retry-After` stops the batch without a retry. Wait for the archive to permit access before resuming. The shared client backs off on transient server failures unless a source disables retries.
 - **Exit status.** 0 when everything selected was fetched, 1 when some item failed (each failure is printed with the URLs tried and the HTTP status), 2 on a network or parse error.
 
 Keep downloads out of the repo. Point `--out` at your research folder or `/tmp`.
@@ -38,7 +48,17 @@ Give it a IIIF Presentation manifest URL (v2 or v3), or a viewer URL from a port
 
 `full/max` is not always the native size: Antenati caps it at 10 megapixels. `--native` reads each canvas's `info.json` and asks for `full/<width>,/0/default.jpg` at the width it gives. The run checks the width of the image that comes back, and when the server sent another width (rescaled up or down) it saves nothing for that canvas, prints both widths and exits 1. Read names and dates at native width: a preview is for finding the act, not for reading it. A canvas already saved from `full/max` in the same `--out` folder is kept, and the native file goes beside it as `NNNN_<label>_native.jpg`; a canvas already saved at native width is skipped without a request. With `--list`, `--native` prints each canvas's `info.json` URL.
 
-The cap is the server's own `maxArea` in `info.json`, and `--native` asks above it, on servers that already take seconds per image. Use it for the pages you will read, not for whole registers.
+A native request that exceeds `maxWidth`, `maxHeight` or `maxArea` in `info.json` fails before the image request. Use the size the archive offers by default.
+
+### `--region`: read one column, not the whole page
+
+`--region X,Y,W,H` cuts the image server-side (a plain IIIF Image API parameter), in pixels (`1850,500,1850,280`) or percent (`pct:50,0,50,100` for the right half). To read a margin column across a register this is several times less time and bandwidth than whole pages. A canvas served only as a static image has no server to cut it, so it arrives whole. The cut goes beside the whole page as `NNNN_<label>_<region>.jpg`, never over it, and `--list` prints the cut URLs. With `--native` the width check is against the cut's width (a pct cut allows the server's own rounding; a pixel cut is clipped at the page's right edge), so a rescaled cut is still refused. `--region` works with `--image-base` too:
+
+```
+gwt-fetch iiif URL --pages 81-150 --region pct:0,0,12,100 --out DIR   # the margin column of every page
+```
+
+Use integer pixel coordinates or percentages within 0–100. Width and height must be positive. Invalid rectangles stop the run before a request. When a service cannot supply the requested region, the tool skips the static fallback for that canvas.
 
 ### `--image-base`: an Image API with no manifest
 
@@ -48,13 +68,17 @@ Some viewers serve a IIIF Image API (`.../info.json`) and no Presentation manife
 gwt-fetch iiif --image-base 'https://archives.example.fr/iiif/ark:/00000/abc/f{page}/info.json' --pages 10-12 --out /tmp/reg
 ```
 
-Where the archive pads its page numbers (`f_0007`), write `{page:04}`. `--pages` without `{page}` in the URL, a range that selects nothing, and `--labels` stop with a message.
+Where the archive pads its page numbers (`f_0007`), write `{page:04}` (or `{page:04d}`), or give `--pad 4` with a plain `{page}`; an explicit width in the URL wins over `--pad`. Do not fix the zeros in the URL (`f00{page}`): that only works up to page 99. `--pages` without `{page}` in the URL, a range that selects nothing, and `--labels` stop with a message. A padded recipe checked in the field (Archives départementales de Loir-et-Cher):
 
-Each file is `NNNN_<last path part>.jpg` (`0010_f10.jpg`), and its row has the `info.json` URL as `manifest_url`. A page whose `info.json` fails is reported and the rest still download. Passing an `info.json` as the plain URL stops with a message that points here.
+```
+gwt-fetch --delay 4 --stop-on-refusal iiif --image-base 'https://www.archives41.fr/iiif/FRAD041_REGPAROI/MONTOIRE_SUR_LE_LOIR/FRAD041_4_E_149_012//FRAD041_4_E_149_012_{page:04}.jpg/info.json' --pages 81 --out DIR
+```
+
+Each file is `NNNN_<last path part>.jpg` (`0010_f10.jpg`), and its row has the `info.json` URL as `manifest_url`. A missing `info.json` fails that page. An access refusal stops the whole run. Passing an `info.json` as the plain URL stops with a message that points here.
 
 | Portal | Works | Viewer URL to manifest |
 |---|---|---|
-| Portale Antenati (Italy) | Yes, tested | Paste the manifest URL, `https://dam-antenati.cultura.gov.it/antenati/containers/5vj8KVP/manifest` (the viewer's IIIF link). The unit page `https://antenati.cultura.gov.it/ark:/12657/an_ua4076426/` also works where the portal answers, but its firewall refuses many addresses outside Italy. The manifest and image servers answer 403 unless the Referer is `https://antenati.cultura.gov.it/`; `gwt-fetch` sends that for every `dam-antenati` and `iiif-antenati` URL. `full/full` returns 403 and `full/max` is capped at 10 megapixels (`maxArea` in `info.json`), so a 4929×3781 scan arrives at 3610×2769; add `--native` for the 4929 px original. |
+| Portale Antenati (Italy) | IIIF | Use a public manifest provided by the viewer. Respect the size limits published by the archive. |
 | Canadiana (Canada, LAC microfilm) | Yes, tested | `https://heritage.canadiana.ca/view/{id}/{page}` becomes `https://heritage.canadiana.ca/iiif/{id}/manifest` (Presentation 3). A reel's manifest is several megabytes. The site's robots.txt asks for 10 seconds between requests, so `gwt-fetch` waits at least that long on a Canadiana run; a longer `--delay` is kept. |
 | Memòria Digital de Catalunya (and any CONTENTdm site) | Yes, tested | `https://mdc.csuc.cat/digital/collection/{alias}/id/{id}` becomes `https://mdc.csuc.cat/iiif/2/{alias}:{id}/manifest.json`. Images arrive at native size. |
 | Europeana | Yes, tested | `https://www.europeana.eu/{lang}/item/{collection}/{id}` becomes `https://iiif.europeana.eu/presentation/{collection}/{id}/manifest`. When the provider has no Image API, Europeana's manifest points at its own thumbnail proxy (`api.europeana.eu/thumbnail/v2/url.json?uri=...`); `gwt-fetch` takes the original file from `uri` instead. The original can be a PDF. |
@@ -63,7 +87,7 @@ Each file is `NNNN_<last path part>.jpg` (`0010_f10.jpg`), and its row has the `
 | Biblioteca Virtual de Defensa | No IIIF; use `digibib` | DIGIBIB viewer, no IIIF endpoint. |
 | Galiciana, Biblioteca Dixital de Galicia | Needs a browser | `biblioteca.galiciana.gal` answers record pages, viewer pages and image URLs with a JavaScript challenge page, also via Europeana's original-file links. `gwt-fetch` stops with a clear message; it does not solve the challenge. |
 | Galiciana, Arquivo Dixital de Galicia | Yes, through `digibib` or Europeana | `arquivo.galiciana.gal/arpadweb` has no challenge; its single-file objects come back as PDF. |
-| Biblioteca Digital Hispánica (BNE) | Needs a browser | `bdh-rd.bne.es` returns a 403 block page to scripted clients for viewer pages and for `pdf.raw` image URLs, from a datacenter address and from a home connection alike. No IIIF endpoint was found. |
+| Biblioteca Digital Hispánica (BNE) | Needs a browser | Stop if the archive refuses scripted requests. |
 
 These archives serve plain manifests that `gwt-fetch iiif` reads as they are; build the URL from the item's id. Each template answered with a manifest in November 2026:
 
@@ -74,13 +98,122 @@ These archives serve plain manifests that `gwt-fetch iiif` reads as they are; bu
 | Bayerische Staatsbibliothek (digitale-sammlungen) | `https://api.digitale-sammlungen.de/iiif/presentation/v2/{bsb_id}/manifest` |
 | National Diet Library (Japan) | `https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json` |
 | Internet Archive | `https://iiif.archive.org/iiif/{identifier}/manifest.json` |
+| Archives départementales de Loir-et-Cher (AD41, France) | `https://www.archives41.fr/ark:/57457/{ark}/manifest` |
 
-Antenati traps from real downloads (two Italian birth registers of the 1850s and 1860s):
+For public AD41 manifests, `--list` gives the canvas table and `--region` selects a column. The optional `--stop-on-refusal` flag before `iiif` preserves the default behavior. A refusal or an HTML response in place of an image stops the batch. Files already verified and their manifest rows remain.
 
-- The image server is slow: 10 to 60 seconds per image, about 20 on average. Five pages take close to two minutes, so run big selections in the background and let the resume logic carry a run that gets cut off.
-- A plain `curl` gets 403 from both `antenati.cultura.gov.it` (search and unit pages) and the image server. The user agent has to start with `Mozilla/5.0`, and image requests need the portal as `Referer`.
-- The web viewer shows about 1600 px and `full/full` returns a Cloudflare 403, which led one researcher to settle for 1600 px. `full/max` returns the largest size allowed: 3530×2716 for one page, 2122×1684 for another, depending on the scan. `--native` asks for `full/<width>,` and gets the scan's own width.
+### Selecting pages in an Italian register
+
 - A canvas label is only `pag. N`. To find an act, list the canvases (`--list`), fetch a few pages around the estimate into `/tmp`, read the «Num. d'ordine» on each, then fetch just the right page into your research folder.
+
+## `touraine`: civil registers of Indre-et-Loire (AD37)
+
+`archives.touraine.fr` serves its digitised civil registers (cotes `6NUM...`) without a browser. `search` lists registers and `pages` lists or downloads their images. It is read only and keeps to one request a second whatever `--delay` says.
+
+```
+gwt-fetch touraine search "Commune 1793-1802"      # ark, title, dates, cote (80 results a page, --start for the next)
+gwt-fetch touraine search --table "Commune naissances" --page 1   # table mode sorted by cote: ark, cote, date, place, kind, medias, title
+gwt-fetch touraine catalogue "Exampleville"        # year and cote, with source provenance; mocked fixtures only so far
+gwt-fetch touraine pages ARK --list                # page number, page URL, page uuid
+gwt-fetch touraine pages ARK --pages 40-44 --out /tmp/reg
+```
+
+- `pages` uses 1-based image ordinals: image 1 is API index 0. The API uses inclusive zero-based ranges and may return a list for the first range or an object keyed by index for later ranges. These ordinals are not manuscript folio labels or proof of historical `vNNN` citations. Compare the exact image UUID before citing. Older downloads made before this correction omitted the first image and had shifted `pNNNN` filenames; do not reuse those filenames as view evidence or silently relabel old manifests.
+- `search --table` asks for the site's table mode sorted by cote (`mode=table`, `sort=referencecode_asc`), 20, 40 or 80 rows a page (`--per-page`, `--page` from 1; the stderr line names the next page). The ark and the cote stand in the same row, so the registers of one place are listed in cote order without opening each record. The site's own `-` for an empty cell becomes an empty cell; any other cell starting with `=`, `+`, `-` or `@` gets a leading quote. `--start` and `--limit` belong to the list mode and are refused with `--table`, as are `--page` and `--per-page` without it, whatever their value, even the default one (exit 2, before any request). A result count above 10 000 is shown as such by the site, so narrow the query.
+- `catalogue "<place>"` follows the same table search from page 1, with 20 rows requested per page by default. It sends the place as a query value unchanged, including a leading `=`. Output is TSV sorted by numeric year, cote and ARK: `year`, `cote`, `ark`, `date`, `place`, `kind`, `medias`, `title`, `conflict`, `query`, `record_url`, `source_url`, `source_page`, `source_row`. Each register has a row for each year of its inclusive range; unknown dates have one `year=unknown` row. Source page and row are 1-based; the source URL includes the query and pagination parameters. No records are deduplicated by cote: different ARKs with the same cote keep both records and flag both as conflicts. Different metadata for one ARK also flags a conflict. All TSV cells have whitespace flattened and leading spreadsheet formula characters quoted.
+- Catalogue completeness is currently **UNKNOWN**: this repository has no captured positive terminal-page contract for Touraine. Certification would require the expected complete site layout/structure together with a site-owned terminal/no-results marker established by captured source fixtures. Neither an empty (or header-only) `results-table`, nor absence of a `next` relation or known challenge wording proves completion. No live-site marker has been guessed. The parser stops at an empty table, retains earlier rows and provenance, and gives the missing contract as its incomplete reason. **All catalogue gap claims are withheld**, with exit 1, `pagination=incomplete`, `completeness=UNKNOWN`, `coverage=incomplete`, and no `uncovered=` output.
+- Every table row must be a parsed record, its recognised following context row, or a header containing only header cells. Unrecognised or partly parsed tables, next links on empty tables, repeated pages, transport errors and refusals stop collection with a reason and retain previous rows. A short populated page requests the following page. `--max-pages` is a request ceiling from 1 to 100 (default 100), including the terminal-page candidate; reaching it leaves pagination incomplete. `--per-page` accepts 20, 40 or 80. Blank places and invalid options exit 2 before any request. Requests use the shared host pacing, follow no redirects and retry no refusals.
+- Coverage also requires a nonempty result set whose dates are all exact four-digit ASCII years or ascending inclusive ranges (`1700-1702`, also with an en dash), present cotes, no conflicts, and explicit row `Lieu` metadata establishing one place throughout. Place identity uses Unicode NFC, case folding and collapsed whitespace only; accents, punctuation and spelling differences remain significant. Missing or mixed places, list separators or conjunctions, repeated place labels, line breaks or multiple place links withhold gaps. Query text and titles never establish place scope. Unknown or approximate dates withhold gaps. These checks remain necessary even if a terminal-page contract is established later; they do not prove survival, digitisation, every record type's coverage, or anything outside the returned dated span.
+- Validation is **offline parser proof, not actual archive compatibility**. Existing Touraine table snippets are invented and do not capture a legitimate complete terminal page. Earlier positive tests incorrectly certified synthetic empty tables; that oracle was unsafe because denial and challenge pages can contain the same table. Independent denial-title, non-English human-challenge, reCAPTCHA-widget and unmarked-empty-table cases now all withhold gaps while preserving rows/provenance. No terminal positive control was added without source evidence. Date-union and explicit-place guard unit tests use an assumed completeness input solely to exercise those guards; they do not establish parser completion. No archive was fetched.
+
+## `murcia`: demographic registers of Murcia city archive
+
+`archivo.murcia.es` serves the page images of the Registros demográficos de Murcia (1841 to about 1880) without a session, at `https://archivo.murcia.es/fondos/pdf.raw?query=id:"00<id>"&page=<n>&jpeg=true`. Each book has an index of first names, and the letter you want sits in a different place in each book. Opening every page to find it is slow; a contact sheet is not.
+
+- `murcia pages ID --pages 55-60` downloads up to 200 pages per run. Each finished page gets a manifest row and is skipped on resume. A redirect, a refusal or an unexpected non-image response stops the run. Missing pages (404 or 504), empty images, the archive’s 31,251-byte error notice and scans identical to the preceding saved page get `--page-retries` extra rounds (default 2) with `--retry-wait` seconds between rounds (default 10). Pages still missing are listed and the run exits 1.
+- `murcia sheet ID --pages 55-114 --out sheet.jpg` writes one JPEG: the top fifth of every page, scaled to 300 pixels wide, six tiles a row, the page number in red. The letter headers and the point where the index turns into acts are readable on it. Open only the pages of your letter afterwards, two side by side. It needs Pillow. Downloads run one at a time. The only accepted value for `--threads` is 1.
+- `murcia letter TABLE.csv RD1031 S` prints where a letter starts from a table you keep, with the columns `libro_RD,id_pdf_raw,letra,pagina_inicio,paginas_indice_letra`. A book or letter that is not in the table exits 1 and tells you to sweep it with `sheet` and add a row. The table is yours: the tool never writes it.
+
+Exit status follows the rest of `gwt-fetch`: 0 when everything asked was done, 1 when a page failed.
+
+## `viewmap`: which downloaded views are probably blank
+
+A sweep of a register costs one image read per view, and reading is the slow step. Blank endpapers and printed placeholder cards are much smaller files than pages with writing. `viewmap` is offline: it measures the files in a folder and never opens the network or an image.
+
+```
+gwt-fetch viewmap --folder /tmp/reg                 # table on stdout, count on stderr
+gwt-fetch viewmap --folder /tmp/reg --threshold 0.4 --write   # also saves viewmap.tsv in the folder
+```
+
+- Columns: `file`, `bytes`, `ratio_to_median` (size divided by the median size of the folder, three decimals) and `flag`, which is `suspect_blank` when the ratio is below `--threshold` (default 0.55; a ratio equal to the threshold is not flagged).
+- The files are the names in `manifest.tsv` when it lists any, otherwise every image file in the folder (`.jpg`, `.jpeg`, `.jp2`, `.png`, `.tif`, `.gif`, `.webp`, `.pdf`, any letter case). Names that are missing, are not images, repeat an earlier name, or carry a folder part (`../x.jpg`, `sub/x.jpg`, an absolute path) are skipped, so only files directly inside the folder are measured. Tabs and line breaks in a file name become spaces in the table.
+- When the median size is 0 (more than half of the files are empty) there is no ratio to compare with: an empty file is flagged `suspect_blank` and every non-empty file gets a blank ratio and no flag.
+- Exit 0, or 2 when the folder does not exist. `--write` is the only case where it writes a file.
+- The flag is a hint, not a verdict: a lightly written page can be small and a blank page with show-through can stay near the median. Confirm a view before reporting a range as read, and record what was read with `coverage`.
+
+## `coverage`: which views of a register a sweep read
+
+Some portals show every view as a double page, and the views are consecutive. A sweep that opens only the odd views, or the first of each pair, reads half of the register and raises no error. `coverage` is offline: it reads numbers, never a page.
+
+```
+gwt-fetch coverage 240 --read 1-100,150,200-       # views read by hand
+gwt-fetch coverage 240 --dir /tmp/reg              # files named NNNN_label.jpg count as that view
+```
+
+- It prints how many views were read, which ranges are missing, and a warning when every missing view is even (or odd) and every other one was read.
+- Exit 0 when every view was read, 1 when some are missing, 2 for a bad number, a view outside `1-total`, a backwards range or no `--read`/`--dir`.
+- `--dir` counts only non-empty files whose name starts with four or more digits and an underscore, leaving out the downloader's `.part` files. It does not check that a file is a complete image.
+
+## `notarial-plan`: local catalogue research chain
+
+Plan which supplied catalogue entries to consult for a locality and an inclusive year period. This command reads one local JSON file and prints one JSON object to stdout. It never constructs a network client, follows an archive reference, fetches an image, writes a file, or touches a tree. It works for any country; the input must be user-supplied public catalogue metadata, without family, customer or secret data.
+
+From a checkout, the invented fixture can be used directly:
+
+```bash
+fetch/gwt-fetch notarial-plan fetch/tests/data/notarial_catalogue.json \
+  --locality Villaejemplo --from 1800 --to 1806
+```
+
+The file has this shape (all names and references here are invented):
+
+```json
+{
+  "format": "gwt-notarial-catalogue/1",
+  "entries": [
+    {
+      "id": "CAT-A",
+      "locality": "Villaejemplo",
+      "notary": "NotarioEjemplo",
+      "office": "OfficeAlfa",
+      "archive_ref": "ArchivoEjemplo/REF-A",
+      "cote": "COTE-A",
+      "start": 1798,
+      "end": 1802,
+      "certainty": "exact"
+    }
+  ]
+}
+```
+
+Every entry requires a unique nonblank `id`, nonblank `locality`, `notary`, `office`, `archive_ref` and `cote`, both date keys, and `certainty` (`exact` or `uncertain`). Years are integers from 1 to 9999, inclusive; an unknown endpoint is `null`. Optional `date_text` preserves a literal catalogue date such as `about 1803-1805`. Mark approximate, estimated or disputed dates `uncertain`; text is never parsed into exact coverage. Reversed ranges, duplicate IDs, missing references and malformed values exit 2 without a partial plan. An empty entries list is valid.
+
+Only whole locality names match, ignoring case, accents and outer whitespace through the existing place helper, with the shared Unicode-preserving normalizer guarding letters the Spanish helper drops. There is no fuzzy, nearby-place or jurisdiction inference. For places sharing a name, supply distinct qualified locality labels and query the intended one. Office identity comes only from the supplied `office` value: no succession, transfer, continuity or same-name identity is inferred. Each row stays separate with its original metadata; two entries naming the same notary in OfficeAlfa and OfficeBeta remain two candidates.
+
+The complete fixture supplies these entries:
+
+| ID | Office | Inclusive dates | Certainty | Archive reference | Cote |
+|---|---|---|---|---|---|
+| CAT-A | OfficeAlfa | 1798–1802 | exact | ArchivoEjemplo/REF-A | COTE-A |
+| CAT-B | OfficeBeta | 1802–1803 | exact | ArchivoEjemplo/REF-B | COTE-B |
+| CAT-C | OfficeAlfa | 1805–1810 | exact | ArchivoEjemplo/REF-C | COTE-C |
+| CAT-U | OfficeBeta | about 1803–1805 | uncertain | ArchivoEjemplo/REF-U | COTE-U |
+
+For 1800–1806, `chain` orders CAT-A (1800–1802), CAT-B (1802–1803), CAT-C (1805–1806), then CAT-U (unknown search period). Exact rows entirely outside the requested period are omitted. Uncertain or partly undated rows for the locality remain candidates requiring date verification, even when their tentative bounds are outside the period; those bounds cannot safely exclude them.
+
+`catalogue_coverage` is `1800-1803,1805-1806`; `catalogue_gaps` is `1804`. Both reuse the existing inclusive-range helpers. `overlaps` identifies 1802 with CAT-A and CAT-B; adjacent overlap segments combine only when their catalogue IDs agree. `unknown_coverage` lists CAT-U, whose tentative dates never fill 1804. Gaps are years without exact coverage in the supplied metadata, not evidence that records were lost or never existed. With no matching entries, the entire period is a catalogue gap.
+
+Every chain entry has `status: "candidate"`, its clipped `search_period` (or `null`), the original `metadata`, supplied references and a `next_step`. Ordering is chronological, then office and ID, with unknown dates last; it is a search itinerary, not a claim that one office succeeded another. Consult the supplied references and record literal evidence yourself. Catalogue coverage never establishes that a contract was found, or supports marriage or parentage. There is no person matching, inferred relationship or queue/tree write. Exit 0 means a valid plan, including gaps or no candidates; input errors exit 2.
 
 ## `crop`: cut a saved page into pieces
 
@@ -89,6 +222,7 @@ A register page is often too big to read in one look, and a double page holds tw
 - `--box x,y,w,h` cuts one box, in the image's pixels. With `--from-size WxH` the box was measured on a preview of that size and is scaled to the real image. A box that reaches past the edge is refused.
 - `--grid 2x3` cuts 2 columns by 3 rows. `--overlap 10%` makes each tile reach 10% of its size into its neighbours, so a line on a tile edge is whole in one of them.
 - `--half left|right` cuts the left or right half of a double page.
+- `--frac X,Y,W,H` cuts a box given as fractions of the image (0 to 1), so a reader who sees a doubtful word a third of the way down needs no pixel arithmetic: `--frac 0.1,0.33,0.5,0.1`. With `--of-half left|right` the fractions are measured on that half of a double page, and the manifest row still names the box in the source image's pixels.
 - `--max 1600` shrinks each piece so its longest side is at most 1600 px. Leave it out to keep native pixels.
 
 `--from-size` without `--box`, and `--overlap` without `--grid`, are refused rather than ignored.
@@ -109,7 +243,7 @@ DIGIBÍS's DIGIBIB runs BVPH, the Biblioteca Virtual de Defensa, Galiciana and m
 
 Tested: Biblioteca Virtual de Defensa (`grupo.do?path=359360`, 17 pages, 3764×2443 JPEGs), BVPH (`grupo.do?path=1000178404`, 72 pages), Galiciana Arquivo Dixital (`grupo.do?path=264703`, one PDF).
 
-`prensahistorica.mcu.es` and the other `*.mcu.es` sites return HTTP 429 to some egress addresses (seen from a corporate VPN exit) on every request, while the same request from a home connection works. If every request gets 429, change network rather than raising `--delay`.
+A 429 from a Spanish digital library stops the run. Respect the site’s waiting period and access rules.
 
 ## `gazeta`: the historical Gaceta de Madrid
 
@@ -148,6 +282,106 @@ BOE-A-1890-676	1890-02-02	Gaceta de Madrid	33	325	Ministerio de la Gobernación	
 $ gwt-fetch gazeta fetch BOE-A-1890-676 --out research/raw/fuentes/gaceta
 ```
 
+## `boe`: the modern BOE, 1960 onwards
+
+`gazeta` stops at 1959. From 1960 the BOE has its own search form, `GET https://www.boe.es/buscar/boe.php`, with a different result layout. `boe search` drives it and prints one TSV row per hit: `ref`, `date`, `number`, `department`, `title`, `doc_url`. `--text` takes words, or a phrase in double quotes; `--from` and `--to` take `YYYY-MM-DD`; `--limit` is rounded up to 50, 200, 500, 1000 or 2000 hits per request.
+
+- The form rejects a request that leaves out fields ("los valores de búsqueda enviados son incorrectos"). `boe search` sends all of them, empty ones included, and the origin boxes `dato[0][1..5]` and `dato[0][T]`. A URL built by hand with only the text field fails.
+- The full-text field is `campo[3]=DOC`, the title is `campo[1]=TITULOS`, the date range is `campo[6]=FPU` with `dato[6][0]` and `dato[6][1]` in `YYYY-MM-DD`. A `DD/MM/YYYY` range returns nothing, so `boe search` refuses any other form (and a date that does not exist, a range that ends before it starts, a `--limit` outside 1-2000, a blank `--text` or `--title`, digits that are not ASCII) with exit 2 before it asks the site. When the form answers 200 with its error box ("Los valores de búsqueda enviados son incorrectos"), `boe search` exits 2 with a message; it never reports that as 0 results.
+- The search ignores accents: `Garcia` and `García` return the same hits.
+- Some items (section B notices) come back with an empty `department` and `title`. The reference and date are still right.
+- `boe fetch REF` is `gazeta fetch REF`. A modern document page marks its PDF `puntoPDF2`, and `gazeta fetch` now reads both markings. Many items say «Texto no disponible» and carry only the PDF; the text then comes from `pdftotext`.
+
+```
+$ gwt-fetch boe search --text '"Surname1 Surname2, Name"' --from 1975-01-01
+$ gwt-fetch boe fetch BOE-A-1978-478 --out research/raw/fuentes/boe
+```
+
+## `names`: one person, every spelling, both collections
+
+`names` is the search a person-first researcher repeats by hand: one person, the spellings of the surname, the Gaceta and the modern BOE. Write each person as `Given/Surname1 Surname2`; add `--spell` for another spelling of the first surname (the search already ignores accents, so `Garcia` and `García` are one query).
+
+For every spelling it searches the two orders the gazettes print names in, `"Given Sur1 Sur2"` and `"Sur1 Sur2, Given"`, in `gazeta` and `boe`, merges the hits by reference, downloads each item (PDF and text, as `gazeta fetch` does) and prints the words around the match. Columns: `person`, `ref`, `date`, `source`, `query`, `context`.
+
+- A hit says that the words occur in the item. `context` is the text around the first place the whole given name stands next to the full surname, in either order (`Given Sur1 Sur2` or `Sur1 Sur2, Given`), matching whole words only: `Juanita` is not `Juan` and `Ejemplote` is not `Ejemplo`. `(given name not adjacent)` means the full surname appears but not next to that given name; `(surname not in the OCR text: open the PDF)` means the OCR missed it, so read the page. None of this proves kinship; the command says so on every run.
+- A common name returns many items. Narrow with `--from` and `--to` rather than reading all of them.
+- Search a person only when the tree already treats them as dead. The command does not check.
+- Bad arguments (a person without `/`, a date that is not `YYYY-MM-DD` or does not exist, `--from` after `--to`, `--limit` outside 1-2000, an empty `--spell`) exit 2 before any request. A failed download exits 1. Every TSV cell is one line.
+
+```
+$ gwt-fetch names 'Given/Surname1 Surname2' --spell Surnameone --from 1940-01-01 --to 1946-12-31 --out research/raw/fuentes/boe
+```
+
+## `variants`: offline surname search suggestions
+
+`gwt-fetch variants --surname Alfa` prints one literal spelling per line, unique and
+sorted by Unicode code point, always preserving the original exactly. Without
+`--file` or `--rules`, even an unknown surname returns only the original. No default
+file is read. This command makes no requests and creates no HTTP client.
+
+Pass `--file variants.json` to read a local UTF-8 JSON object. Keys match exactly,
+including accents and case; values are lists of literal spellings. This invented
+example is also in `fetch/variants.example.json` in the source checkout:
+
+```json
+{
+  "Alfa": ["Alfa", "Alpha", "Alfha"],
+  "Beta": ["Beta", "Bheta"]
+}
+```
+
+```text
+gwt-fetch variants --surname Alfa --file variants.json
+Alfa
+Alfha
+Alpha
+```
+
+Duplicate spellings, blank spellings and empty lists warn on stderr; duplicates and
+blank spellings are ignored. Missing/unreadable files, invalid JSON, duplicate JSON
+keys, invalid entry types and invalid surnames exit 2 with no stdout. Files are
+limited to 1 MiB. Input surnames, config keys and nonblank config spellings must be
+1–128 characters, without control characters or line separators. Empty or
+whitespace-only `--surname` exits 2. No spelling is evaluated as code or shell text.
+An apostrophe such as in `D'Alfa` is literal; pass it as a quoted shell argument,
+for example `--surname "D'Alfa"`.
+
+`--rules` explicitly enables these heuristic ASCII substitutions in both directions:
+
+- `s` ↔ `z`, `c` ↔ `s`, `ph` ↔ `f`, `y` ↔ `i`.
+- Double a single ASCII consonant (`bcdfghjklmnpqrstvwxyz`), or shorten an adjacent
+  doubled consonant. A consonant already next to the same letter is not doubled.
+
+Each suggestion makes **one edit at one position in the original**. Rules never
+process their own output or configured spellings. There are at most `1 + 6*n`
+rule spellings for an input of `n` characters (at most 769 including the original);
+configured spellings are added separately. Rule output may be one character longer
+than the input limit. Uppercase and initial capitals are retained; accented letters
+and punctuation are not substituted. For example, `Besa --rules` includes `Besa`,
+`Beza` and `Bessa`, but does not combine edits to produce `Bbeza` or `Bezza`.
+
+`--regex` replaces the list with one Python regex: `(?i)(?:alfa|alfha|alpha)` for
+the config example. Every alternative is escaped with `re.escape`, so `.`, `*`,
+`[`, `|`, backslashes and all other regex metacharacters in a surname remain literal.
+`(?i)` supplies case-insensitive matching. **Regex alone does not fold accents**:
+apply the existing `gwt_fetch.names.fold` helper to the text first (NFKD
+normalization, lowercase, remove combining marks). That also handles decomposed
+accents. For example, within Python:
+
+```python
+import re
+from gwt_fetch.names import fold
+
+pattern = re.compile(r"(?i)(?:alfa|alfha|alpha)")  # literal CLI output
+assert pattern.fullmatch(fold("ÁLFA"))
+```
+
+Use `fullmatch` for a whole surname or `search` for occurrences within text; the
+pattern adds no word boundaries. Do not pass regex output through shell `eval`.
+Plain output retains the original accents and case. Every successful run reminds
+the caller on stderr: these are **search suggestions only, never identity or merge
+evidence**. There is no catalogue or ledger integration.
+
 ## `europeana`: Spanish records with a manifest
 
 The Europeana Search API needs a free key: get one at https://pro.europeana.eu/pages/get-api and `export EUROPEANA_KEY=...`. Without a key, the command prints a message and exits 0, so pipelines carry on.
@@ -178,3 +412,206 @@ From the awesome-spain list (https://github.com/GeiserX/awesome-spain):
 - **spanish-names-surnames** (INE name and surname frequencies): not a fetch source. It may help a name-normalising step later.
 - **boe-mcp, MCP-BOE, rOpenSpain/BOE, Datania BOE**: they wrap the modern BOE open data API, which does not cover the Gazeta collection. `gazeta` is the part that does.
 - **API-CNIG, mapSpain, es-atlas**: map display and boundaries, outside what fetch does.
+
+
+## `index-locate`: an index clue is not an image number
+
+`gwt-fetch index-locate reference.json [--mapping mapping.json]` reads local JSON
+and prints a manual navigation target. It never opens an archive, downloads an
+image, changes a ledger or establishes that an act was examined.
+
+A reference explicitly names `book_id`, `reference_kind` (`folio` or `page`),
+`number`, `side`, `source_url` and `checked_on`. Folios require `recto` or `verso`;
+pages require `side: null`. Source URLs must be HTTP(S), without credentials or
+whitespace, and consultation dates must be real `YYYY-MM-DD` dates. Identifiers
+are caller-resolved labels, not inferred archive identities.
+
+Synthetic reference, not a real book or record:
+
+```json
+{"book_id":"BookA","reference_kind":"folio","number":12,"side":"recto","source_url":"https://example.invalid/index","checked_on":"2026-01-01"}
+```
+
+Without a mapping the result is `mapping_needed`. A mapping has those exact
+reference fields plus `image_number` and `index_base` (`zero` or `one`), and its
+own source URL and consultation date. Book, kind, number and face must all match.
+There is no guessed arithmetic offset and no equivalence between page 12,
+folio 12 recto and viewer image 12. The declared base is returned unchanged.
+
+A target remains a clue: `act_examined` and `identity_verified` are always false.
+The caller must verify the original full image, citation and identity context.
+This module validates structure, not actual URL contents, access or source truth.
+Duplicate JSON fields and malformed metadata are refused before output (exit 2).
+Synthetic CLI result, rendered as a Spanish review card (not a browser or archive screenshot):
+
+![Synthetic index-locator review card](assets/index-locator-terminal-es.png)
+
+## `leads`: collateral people in local transcriptions
+
+This offline command extracts clues for a human to check. It never creates a person,
+relationship or change list, reads a tree, or contacts an archive. It uses fixed French
+patterns, not a general language parser. `gwt-fetch leads` is separate from `gwt-leads`,
+which ranks gaps in a tree.
+
+```text
+gwt-fetch leads extract --in transcription.txt --format tsv
+gwt-fetch leads extract --in transcription.txt --subject "Jean Alfa" --format json
+gwt-fetch leads extract --in transcription.txt --group-by name --format json
+gwt-fetch leads match --leads leads.tsv --catalogue-names names.txt
+```
+
+`gwt fetch leads ...` is the equivalent unified command. In a source checkout,
+`python fetch/gwt-fetch leads ...` also works. `gwt_fetch` is the Python package;
+the installed executable uses a hyphen: `gwt-fetch`.
+
+Input is local UTF-8 text. Each act starts with exactly one `ref: <cote>/<image>`
+and one `date: YYYY-MM-DD` header (either order); separate acts with a line `---`.
+Dates must be valid calendar dates. All examples below are invented, including the
+references; they do not describe archive images.
+
+```text
+ref: SYN-A/001
+date: 1719-05-09
+mariage de Jean Alfa fils de feu Jean Alfa; presence de Paul Beta et Luc Gamma amis de l'epoux
+---
+ref: SYN-B/002
+date: 1720-06-10
+parrain Paul Beta, marraine Anne Delta
+frere de l'epouse Marc Epsilon
+```
+
+The default TSV has `ref`, `date`, `name`, `role`, `declared_relation`, `confidence`,
+and `literal` columns. JSON is an array of objects with the same fields.
+`declared_relation` retains the matched French wording, including a recognised
+trailing `amis de l'epoux` or `amis de l'epouse`. `literal` is an exact contiguous
+fragment of the transcription containing the name and its recognised evidence.
+Shared evidence may include another named witness. TSV uses CSV quoting for embedded
+tabs and newlines; read it with a TSV/CSV reader. Every cell starting with `=`, `+`,
+`-` or `@` gets an apostrophe to prevent spreadsheet formulas; JSON preserves the raw
+text. TSV matching preserves that protective apostrophe.
+
+| Wording before a name | Role |
+| --- | --- |
+| `parrain`, `marraine` | `godparent` |
+| `temoin(s)`, `present(s)`, `presence de`, `amis` | `witness` |
+| `frere`, optionally `de l'epouse` or `de l'epoux` | `sibling` |
+| `fils de`, `fille de` | `parent` |
+| `grand-pere`, `grand-mere` | `grandparent` |
+| `veuf de`, `veuve de` | `spouse` (the named spouse) |
+| `fils de feu`, `fille de feue` | `deceased_parent` |
+| `oncle`, `cousin`, isolated `feu`/`feue`, other named mentions | `other`, `low` |
+
+Accented forms such as `témoin`, `présents`, `frère` and `grand-mère` work too.
+The `(s)` in this table means an optional plural letter, not literal parentheses.
+An isolated `feu X` says X is deceased, not whose parent X is, so it stays `other`.
+Recognised patterns receive `high` unless the mention contains `(?)`; unknown roles
+and uncertain mentions receive `low`. Confidence describes pattern recognition,
+never the truth of the transcription or a genealogical identification.
+
+Conservative limit: if the clause (text between `.`/`;` marks) holding a name
+contains negation (`ne`, `n'`, `pas`, `sans`, `non`, `jamais`, `ni`, `aucun`),
+uncertainty (`probable`, `peut-être`, `possible`, `semble`, `douteux`, `?`) or an
+alternative (`ou`, `soit`), every name in it becomes `other`/`low` and `literal` is
+the whole clause. For example `ne fut pas parrain Paul Beta`, `parrain probable Paul
+Beta` and `parrain Paul Beta ou Luc Gamma` never yield `godparent`/`high`. This is a
+fixed word list, not a parser: it over-withdraws (any `ou`, `pas`…) and can miss
+other phrasings, so check every literal.
+
+Names must contain at least two capitalised words, with optional particles,
+hyphens, apostrophes and `(?)`. Lists joined by `et` or commas share the preceding
+role within their clause. Event subjects introduced by `mariage de`, `baptême de`
+or `inhumation de` are skipped. `--subject` also excludes exact names after
+case/accent folding, and explicitly declared parents in that subject's immediate
+clause, including `et de` continuations. It does not remove an unrelated parent in
+another clause/act or a separate witness with the same name as a declared parent.
+Negated, doubtful or alternative parent mentions stay as `other`/`low` clues with
+their whole clause as evidence, even when `--subject` is supplied.
+No ancestry is inferred from a surname, an uncle, or a repeated appearance.
+Unusual order, lowercase names, one-word names and complex narrative syntax may
+be missed or assigned `other`; human validation against every literal is required.
+
+Separate acts retain separate rows even for the same witness. `--group-by name`
+replaces evidence rows with `name`, `count`, counting exact transcribed spellings
+across all acts (mentions, not distinct people or distinct acts). Keep the original
+ungrouped output to inspect evidence; grouped output is not accepted by `match`.
+
+`match` reads the ungrouped TSV and adds a `match` column. The optional UTF-8 catalogue
+contains one surname per line; explicit variants share a line separated by `|`, for
+example `Beta|Betta`. Case and accents are folded using the existing name helper.
+A complete surname suffix after the first given name must agree; no fuzzy or
+substring matching is used. Compound given names and surnames remain ambiguous.
+The only nonempty mark is **`posible coincidencia`**, never an identity claim.
+With no catalogue, or an empty catalogue, all marks are empty.
+
+Exit status is 0 for valid input, including zero people (JSON `[]`, TSV header only).
+Empty input, a missing/duplicate header, an invalid date, an unreadable file or malformed
+TSV exits 2 with no partial result. All input blocks are validated before output.
+Notarial catalogue JSON rejects duplicate keys at every nesting level and NaN/Infinity constants before output (exit2).
+
+## Pure bounded search plans
+
+`gwt_fetch.search_plan.build(given, original, selected, sources)` returns a plan
+without searching, opening files, downloading pages or writing to a tree. It
+reuses `variants.suggest(..., rules=False)` and `names.queries`; existing APIs and
+CLI behavior are unchanged. This is a Python helper, with no executor or new CLI.
+
+```python
+from gwt_fetch.search_plan import build
+
+plan = build(
+    "Nuvio",
+    {"spelling": "Zunexa de Molquix Talvex", "provenance": "synthetic original reading"},
+    [{"spelling": "Zúnexa de Molquix Talvex", "provenance": "synthetic selected alternative"}],
+    ["gazeta", "boe"],
+)
+assert plan["status"] == "planned" and plan["executed"] is False
+```
+
+Each spelling is a **complete surname string**, including compound and second
+surnames. The helper does not guess surname boundaries. Select alternatives
+explicitly, including any proposed OCR glyph confusions, with their provenance.
+Resolve ambiguous cluster suggestions before selecting: the helper accepts no
+cluster documents, configuration maps or automatic observation-to-alias rules.
+There is no reverse or transitive expansion and no identity or filiation claim.
+Provenance records the supplied assertion; the helper does not verify it.
+
+Both existing query orders are planned. Entries are grouped by source and
+`names.fold(query)`. The original supplies the representative literal when it
+collides; other selections sort by literal spelling and provenance. Source order
+is `gazeta`, then `boe`. Every contribution retains `spelling`, `provenance` and
+its exact `query`, including accent/case alternatives that folding groups. Only
+identical spelling/provenance pairs are deduplicated. This is local grouping, not
+a guarantee of a remote service's matching semantics. An executor would send
+`entry["query"]`, not silently send every contributing alternative as well.
+
+Inputs require nonblank single-line text, at most 128 characters per query term
+and 512 per provenance. Query terms require canonical single spaces, no outer
+spaces, no double quotes and nonempty folded text. Controls, Unicode surrogates
+and unknown selection fields are rejected. `selected` and `sources` must be
+lists: at most eight alternatives plus the original, one or two distinct sources
+from `gazeta`/`boe`, at most 36 logical source/query entries. Excess is rejected,
+never truncated. Input order does not change the plan; inputs are not mutated.
+
+Each entry has `status: planned` and `coverage_status: unknown`. No timestamps,
+hits, tried status, negative result or image-viewed status are generated. A plan
+does not establish access permission. The logical entry bound is not an HTTP
+request budget; execution, pagination, retries and permission gates are separate
+future work. For a later authorized manual review, propose only **6–8 explicitly
+selected pages per batch**, preserving their supplied numbering and provenance.
+This helper neither selects pages nor emits download or lease commands.
+
+Keep coverage observations separate by source, record type and year, with an
+observation date and evidence reference. Existing [access coverage](access-coverage.md)
+retains supplied access assertions and conflicts; access status does not establish
+search completeness or an absence. This planner does not ingest or reinterpret
+those assertions. Public index hits, OCR references and persistent locators are
+leads: they prove neither viewed images nor confirmed people. A confirmed claim
+requires an actual act citation supporting that claim; an unverified hypothesis
+link without an act must remain explicitly marked **hypothesis — no act**.
+Restricted resources remain restricted; retain the custodian's requirements.
+
+## `geo-fr`: current French commune candidates, read-only
+
+`gwt-fetch geo-fr "Vouvray" --department 37` queries the [official commune API](https://geo.api.gouv.fr/decoupage-administratif/communes). `--insee-code` selects an exact current administrative code; `--limit` accepts 1 to 30. No token, Gramps credentials, apply option or tree write. This command only prints a dry-run candidate table, as `geo` does for Spain.
+
+The API centre is a current commune centre in WGS84, not an act's address or proof that a historical place was this commune. Coordinates are read as longitude/latitude and printed latitude/longitude. Homonyms and fuzzy results stay ambiguous; population is never used to choose a winner. Department filters are exact. Truncation is explicit, never a complete-result claim. Every candidate requires human review. Old/merged communes such as Chemillé may need historical administrative evidence and a current code, not the first fuzzy hit. Compare department, spelling and source act before a separate writer proposes a small backed-up place edit.

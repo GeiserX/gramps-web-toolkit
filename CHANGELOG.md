@@ -13,12 +13,16 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Added
 
-- Thanks to Marco Tevar for the checks that catch missing tools in the wheel, unknown command names in the documentation and broken mutation rows. Run `python3 .github/scripts/run_tests.py --rows` to check the rows without running the tests.
-- Thanks to Marco Tevar for the tree maintenance, evidence checks and reports in this release.
+- Thanks to Marco Tevar for contributing the research tools, tree maintenance, reports and development checks that form this release.
+- The wheel check now finds missing tools. Documentation tests check command names and selected examples against the installed options. Run `python3 .github/scripts/run_tests.py --rows` to check mutation targets before running the tests.
 - `gwt-apply` can repair links, update vital event pointers, record estimated years, maintain places and run reviewed recipes. Progress and tally reports show which operations still need attention.
 - `gwt-check` can compare readings offline, find gaps in citations and propose repository links. The generated proposals need a ruling before they can be applied.
 - `gwt-report links` distinguishes reciprocal family links, one-sided references and people outside the root's group. Other reports cover occupations, missing records, estimated years and publication checks.
 - Draft checks, an installation diagnostic and an isolated restore rehearsal.
+- `gwt-ledger` records search coverage, archive correspondence and image readings. A crop stays separate from whole-page coverage, even when two people review it. Queue, batch and access tools coordinate searches and record when a service asks the reader to stop.
+- `gwt-read saved` works from local JSON. Other tools index downloaded books, compare transcriptions, track which images still need review and distinguish a new finding from a possible namesake.
+- `gwt-kinship` labels relatives in a local graph or export. The research commands also cover pedigree gaps, ancestor charts, census households, parish records, variant spellings, place suggestions, French Republican dates and feast days.
+- A French archive worksheet groups research gaps by surname and checks the shared ledger. Contributors can collect release notes in `changelog.d/`.
 
 ### Changed
 
@@ -27,6 +31,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 ### Fixed
 
 - Importers report malformed rows without long tracebacks. Publication checks and estimates withhold private details. A lost acknowledgement during a restore no longer authorizes a second apply.
+- Search planning excludes private evidence. An uncertain year or a shared first name alone cannot establish that an act is already in the tree. Census rows from different districts stay separate.
 
 ## [1.7.1] - 2026-12-11
 

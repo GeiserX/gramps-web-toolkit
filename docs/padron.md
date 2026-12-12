@@ -1,0 +1,55 @@
+# gwt-padron: turn a census page into search leads
+
+A census page (padron) gives each household member a name, a role and an age. Read by hand it answers "who lived here"; read with the year it answers "when was each one born, and which baptism and marriage acts should exist". `gwt-padron` does that arithmetic and crosses the leads with the acts already transcribed, so you can focus on missing acts. Reports contain names. Keep them as private as the census itself.
+
+```bash
+gwt-padron PADRON.tsv --anio 1750 [--cards CARDS.tsv] [--hojas HOJAS.tsv] [--json]
+```
+
+The padron TSV has a header and the columns `hogar`, `nombre`, `rol`, `edad`; an empty or negative `edad` lists the member with no window. Rows with the same household key are grouped even when interleaved. Roles ignore case and accents. `cabeza`/`marido`/`jefe` is the head, `esposa`/`mujer` the spouse, `hijo`/`hija` a child, anything else stays `otro`.
+
+A birth window is `anio - edad` plus one year each side, edges included (ages on a census are often off by one). For an explicitly identified head with a spouse and children, the marriage window runs from six years before the eldest child's earliest birth year to one year before it. That window is a guess to aim a search, never a fact: a couple can marry earlier or later.
+
+`--cards` crosses a gwt-acts cards file (columns `card`, `type`, `given`, `surname`, `date_iso`, `father`, `mother`): a member whose first given name matches a `bautismo` or `nacimiento` card inside the birth window is printed with that card, its date and its parents, so the filiation can be checked. No match prints `buscar`: that act is still to be found. `--hojas` crosses a gwt-sheet file (`imagen`, `acta`, `fecha`, `novio`, `padres_novio`, `novia`, `padres_novia`) against each couple's marriage window the same way. Names match without case or accents, on the first given name only, so a candidate is a lead to verify, not a match.
+
+```
+hogar 1
+  Tibo Arnal (cabeza, 45) -> nac. 1704-1706 | candidato: card 13 1704-11-20 padres Guillem Arnal y Agnes Vinol
+  Rosa Miral (esposa, 40) -> nac. 1709-1711 | buscar
+  Pere Arnal (hijo, 12) -> nac. 1737-1739 | candidato: card 7 1739-03-02 padres Tibo Arnal y Rosa Miral
+  matrimonio de Tibo Arnal: ventana 1731-1736 | candidato: acta 4 1733-05-10 con Rosa Miral (padres Guillem Arnal y Agnes / Pere Miral y Joana)
+```
+
+`--json` prints the same report as JSON (windows as `[first, last]` pairs). Exit 0 on success, 2 on input it cannot use (a missing file, a missing column, a header without rows). Offline: it reads the three files and nothing else, and writes nothing.
+
+To locate a Murcia census register before transcribing it, see [the Carmesí catalogue recipe](spain-research-method.md#carmesi-find-a-murcia-household-register). `gwt-padron` reads a local transcription; it does not search the catalogue.
+
+## The Murcia census layout and `seguir`
+
+A Murcia census transcription in the 1901 layout has its own columns: `distrito`, `seccion_pedania`, `paraje`, `num_familia`, `num_almas`, `rol`, `nombre`, `apellido1`, `apellido2`, `fecha_dia`, `fecha_mes`, `fecha_anio`, `edad`, plus origin, civil state and trade. `gwt-padron` reads it directly: the household is `distrito` / `seccion_pedania` / `paraje` + `num_familia` (the number restarts per hamlet, and the same hamlet name and number can repeat in another district or section, so all four make the key; empty parts are left out of the label), the name is `nombre` + both surnames, and the birth year comes from `edad` or, when the age is empty, from `fecha_anio`. Lines starting with `#` are skipped, so an annotated export reads as-is.
+
+`seguir` follows one person into another census to confirm or discard that they are the same one counted before:
+
+```bash
+gwt-padron seguir PADRON.tsv --anio 1910 --nombre Pere [--apellido Arnal] --nacido-esperado 1894
+```
+
+It prints every member whose first given name matches `--nombre` (and, when `--apellido` is given, whose surname fields contain the requested whole words, ignoring case and accents. For simple files the words after the first given name are searched), with a birth window holding `--nacido-esperado`, one year each side, edges included. Exit 0 with candidates, 1 when nobody fits, 2 on unusable input. The expected year usually comes from an earlier census (`anio - edad` there); a candidate is a lead to verify against an act, never a match.
+
+## Place columns (residencia, parcela, jurisdiccion)
+
+A census row may carry three optional columns, in the simple layout and in the Murcia layout:
+
+| column | meaning |
+| --- | --- |
+| `residencia` | street and number, or the house, as the census states it |
+| `parcela` | the plot or estate |
+| `jurisdiccion` | the parish, district or municipality that counted the household |
+
+Rules:
+
+- The columns are optional. A file without them reads and prints exactly as before.
+- A household shows the first non-empty value among its members. Empty cells are skipped.
+- The text report adds ` | residencia: ... | parcela: ... | jurisdiccion: ...` to the `hogar` line, only for the fields the household has.
+- `--json` adds the same keys to each household, only when present.
+- Values are copied as read (trimmed). The tool does not guess a place, does not normalise it and does not write it anywhere. The windows and the crossings with `--cards` and `--hojas` do not change.

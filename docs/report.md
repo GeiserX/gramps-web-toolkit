@@ -225,7 +225,7 @@ gwt report daily [--date YYYY-MM-DD] [--ledger L.tsv] [--coverage C.tsv] [--clue
 ```
 
 Every agent already writes what it does: searches to the [ledger](ledger.md), images read
-to the coverage log, clues to the clue register, work to the
+to the [coverage log](coverage.md), clues to the [clue register](clues.md), work to the
 [queue](queue.md). `daily` reads the four logs and prints one compact report for a day, so
 the evening summary is one message instead of one per agent. Standard library only; it
 never touches the tree or the network. At least one log is required.

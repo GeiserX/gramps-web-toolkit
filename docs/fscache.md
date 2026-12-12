@@ -6,7 +6,7 @@ Standard library only, Python 3.8 or newer.
 
 ## What it stores
 
-- **Key:** SHA-256 of method + URL + the request headers named in `vary` (default `accept`), plus a hash of the body for a POST. `authorization` is never part of the key, so a rotated token still hits.
+- **Key:** SHA-256 of method + URL + the request headers named in `vary` (default `accept`), plus a hash of the body for a POST. The default key ignores authorization. Use separate cache directories for different accounts.
 - **Entry:** `<dir>/<2 hex>/<key>.body` (the raw bytes) and `<key>.json` (method, URL, status, response headers, fetch time). The body is written first, then the metadata, each by atomic rename, so a reader never sees half an entry. Directories are created mode `0700`.
 - **Only 2xx answers.** A 403, 429, 5xx or a failed connection (status 0) is returned to the caller and never stored. A block is never replayed as if it were the answer.
 - **No secrets on disk.** Request auth headers are not stored; `set-cookie`, `authorization` and `www-authenticate` are dropped from the stored response headers. The bodies are still the user's own authenticated data: keep the cache directory private.
@@ -54,7 +54,6 @@ post_cache = FSCache('~/.cache/gwt-fscache', methods=('GET', 'POST'))   # opt in
 
 ```sh
 export GWT_FSCACHE_DIR=~/.cache/gwt-fscache
-export GWT_FSCACHE_TOKEN_FILE=~/.config/my-session-token     # or GWT_FSCACHE_TOKEN=...
 
 fscache/gwt-fscache get 'https://api.example.org/ark:/61903/1:1:ABCD-123' > record.json
 fscache/gwt-fscache get -H 'Accept: image/jpeg' -o page.jpg 'https://api.example.org/ark:/61903/3:1:XYZ9-77'
@@ -65,7 +64,7 @@ fscache/gwt-fscache stats
 
 The cache directory is `--dir`, else `$GWT_FSCACHE_DIR`, else `~/.cache/gwt-fscache`. `-H`/`--header` adds a request header and `-o`/`--output` writes the body to a file instead of stdout.
 
-stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 1 otherwise. The token is only read on a miss.
+stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 1 otherwise. Anything that is not an `http:` or `https:` URL (a typo, `file:`, `ftp:`) is refused with exit 2 and one line on stderr, before the cache or the network is touched. The CLI accepts public requests only. It ignores token environment variables and files and rejects embedded URL credentials, cookie headers and authorization headers.
 
 ## Traps
 
@@ -81,4 +80,4 @@ stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 
 python3 -m unittest discover -s fscache
 ```
 
-The tests use a counting fake fetcher. They prove that 50 repeats of a cached URL make exactly one call. They also patch `urllib.request.urlopen` to fail on any use and check that a hit never reaches it. They check that no error status is ever stored, that records and images survive ten years of clock while searches expire after seven days, that a token rotation still hits, and that no token or cookie reaches disk.
+The tests use a counting fake fetcher. They prove that 50 repeats of a cached URL make exactly one call. They also patch the network fetcher to fail on any use and check that a hit never reaches it. They check that no error status is ever stored, that records and images survive ten years of clock while searches expire after seven days, that a token rotation still hits, and that no token or cookie reaches disk.

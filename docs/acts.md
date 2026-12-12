@@ -1,0 +1,80 @@
+# gwt-acts
+
+A reader of a register hands over what an act says. Before any of it goes into the tree, `gwt-acts` checks the card and, with a tree dump, says whether the person is already there. It reads a TSV and a [`gwt-check` dump](check.md) and writes nothing, to a tree or anywhere else. It never fetches.
+
+Run it as `acts/gwt-acts` or `python3 acts/gwt_acts.py`, or install the package for `gwt-acts`. It uses [gwt-cross](cross.md) to match names and [gwt-dates](dates.md) to convert Republican dates, both in this repository.
+
+```sh
+gwt-acts check cards.tsv                 # is every card complete and consistent?
+gwt-acts check cards.tsv --dump dump.json   # and is the person already in the tree?
+```
+
+## The card
+
+One row per act, with a header. Columns, in any order: `card`, `type`, `given`, `surname`, `date`, `date_iso`, `republican`, `father`, `mother`, `state`, `cote`, `ark`, `url`, `filiation`, `zoom`, `place`, `notes`.
+
+Use one of `bautismo`, `nacimiento`, `entierro`, `defuncion` or `matricule` for `type`. A `matricule` entry also needs the conscription class (`classe`) and register number (`matricule_no`). Enter the birth date the register gives in `date_iso`.
+
+A card is **rejected** when:
+
+- `type`, `given`, `surname`, `cote`, `ark`, `url`, `filiation` or `date_iso` is empty;
+- `state` is not `verificado-zoom`, `dudoso` or `por-confirmar-acta`;
+- `state` is `verificado-zoom` and `zoom` is empty (the crop the identity lines were read on), or a name carries a `(?)`;
+- `republican` is set and `gwt-dates` does not give `date_iso` for it;
+- the date or the notes say "acte délivré" and `date_iso` does not start with `bef `: an issue date is not the date of the event.
+
+A card with `father` or `mother` and any state other than `verificado-zoom` is marked **read-only**: its parents are not to be written.
+
+## Looking the person up
+
+The dump can be plain or gzipped JSON. The checker accepts both plural keys (`people`, `events`) and class names (`Person`, `Event`). Death and burial cards score against death and burial years. Other cards score against birth and baptism years. The checker compares full dates for conflicts within the same event type.
+
+With `--dump`, each card that was not rejected gets one verdict from the tree:
+
+- `nouveau`: nobody in the tree fits;
+- `already as P000123`: the surname, the full given name and the exact year agree (the place only adds weight); a tree date with a modifier, another calendar, a quality or a span is never used for the year;
+- `possible duplicate (?) P000123`: they agree in part. Several ids mean equal scores, never a pick.
+
+The score is the one `gwt-cross` uses, so spelling variants count (a surname that matches only by sound gets a `spelling:` note naming the tree's spelling). When the person is found and the act's full day differs from the tree's for the same kind of event (baptism or birth, burial or death), the line says `CONFLICT P000123 Birth: the act says ..., the tree says ...`. A tree date that is vaguer but contains the act's day (a month, a year) is not a conflict. Nothing is replaced: the conflict is for a person to decide.
+
+## Output
+
+A TSV on standard output: `card`, `verdict`, `detail`. Cells have no tab or newline and a leading `=`, `+`, `-` or `@` is neutralised. Exit 0 when no card was rejected and no conflict was found, 1 otherwise, 2 when a file cannot be read, or when its header has none of the card columns (a transcription sheet with its own column names): that is one line on stderr naming the columns it has, not a rejection per row. A missing header, duplicate column names or extra cells beyond the header also cause exit 2. A UTF-8 byte order mark is allowed. Header names read the same in any letter case and with space around them (`Type` is the `type` column).
+
+This is a lead for the reader, not an identification: a match is two sets of words that look alike.
+
+## Independent table and margin readings
+
+Optional fields `source_kind` (`act-body`, `decennial-table`, `margin`),
+`table_date_iso`, `table_name`, `margin_date_iso`, and `margin_name` retain independent
+readings. A table or margin crop cannot establish `verificado-zoom`; that state
+requires reading the act body. Missing `source_kind` keeps older cards compatible,
+but is not proof that their source is an act body.
+
+A secondary date must use the card's ISO date syntax. Keep an ambiguous `idem` in
+notes until the referent is read. Different dates or names produce `CONFLICT`, also
+without a dump, with exit 1. Both readings remain unchanged. A partial date versus
+an exact date is flagged conservatively for review, not automatically corrected.
+Name comparison ignores case and accents, not spelling differences. This checker
+reports conflicts; it does not authenticate a document or apply a correction.
+
+## Checking a whole marriage sheet: gwt-sheet
+
+`gwt-sheet check SHEET [--json]` reads a marriage transcription sheet (CSV or TSV) with columns `imagen`, `acta`, `fecha`, `novio`, `padres_novio`, `novia`, `padres_novia`, `difunto`, `dispensa`, `notas`, `confianza`. It needs `imagen`, `novio`, `novia` and `fecha` in every row and reports, by row number (the header is row 1): `missing`, `year` (no year from 1500 to 2099), `confianza` (not alta, media or baja), `repeat-act` (same image and act number), `repeat-pair` (same groom, bride and year) and `act-order` (an act number lower than the one before it on a later image). A repeated pair can be a real homonym couple: it says "look", not "duplicate". Exit 0 clean, 1 findings, 2 unreadable file. It never touches a tree or the network; use `gwt-acts check --dump` to look the people up in a tree dump.
+
+## One question to the tree: gwt-who
+
+`gwt-acts who --dump DUMP --given "Isabel" --surname Zamora --year 1850 [--place P] [--father "Hugo Zamora"] [--mother "Ines Gadro"] [--grandparents "Mateo Zamora; Clara Nieto"] [--json]` (also installed as `gwt-who`) asks the question a search agent has after reading an act: is this person already in the tree, is it a namesake, and do the parents and grandparents fit? It reads a `gwt-check dump` file (JSON, gzipped or not), writes nothing and never uses the network.
+
+The lookup uses exact Gregorian birth and baptism years for scoring. It checks declared parents together within each family, so changing the order of the families cannot create a contradiction. The first lines give the date of the dump and the verdict of the best-scored candidate. When another candidate is `YA CONSTA`, the header says so (`HOMONIMO (hay otro candidato YA CONSTA: I16)`), so a reader of the header alone never concludes that the person is new. In `--json` the `verdict` field stays one clean word and `also_ya_consta` lists those IDs. A declared parent matches when the first word of the name is any of the given names in the tree (Maria or Jose left out, or in another order) and a surname agrees. If the dump is more than 24 hours old it warns you to ask for a new one, because people added since do not appear.
+
+| Verdict | Meaning |
+| --- | --- |
+| `YA CONSTA` | full given name and exact year agree and no declared parent contradicts the tree |
+| `POSIBLE DUPLICADO` | the name agrees but the full name, the exact year or the parents are missing |
+| `HOMONIMO` | the same name, but a declared parent differs from the tree's, or the years are more than 3 apart |
+| `NUEVO` | nobody agrees on the name (exit 1) |
+
+Each candidate is followed by its parents, partner, children and grandparents with their years. Each declared grandparent is marked as matching or not matching a grandparent of the candidate. Each declared parent is looked up in the tree with his or her own parents, and every family of the tree with those parents is listed with its children, so the same child under another year shows up.
+
+A surname also matches by sound and by common spelling variants (Corbelan, Corvelan and Corbela; Jorvel and Xorvel; Velmex and Belmex). A match that rests only on a variant scores one point less and says `variante`. The check is loose on purpose: it says "look", not "same person". Possibly living people are never described, only `ID (posiblemente vivo)`. The living check is the one of `gwt-consulta` and `gwt-siblings` (events, privacy flag, birth year); it is not verified against any record, so a candidate shown only as an ID can still carry the verdict `YA CONSTA`. A dump with no readable `dumped_at` (or `taken`) prints `sello ilegible` and a warning instead of a date, and a dump without events is refused with exit 2. Exit 0 when a candidate is found, 1 for `NUEVO`, 2 when the dump cannot be read.
