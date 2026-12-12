@@ -458,3 +458,27 @@ def test_locators_defensive_bad_person_id_is_like_missing(tmp_path, capsys):
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.strip() == "no person I9001"
+
+
+def test_dates_keep_range_quality_and_calendar_and_plain_dates_are_unchanged():
+    from gwt_check.person import date_of
+
+    def d(dateval, **kw):
+        return date_of({"date": {"dateval": dateval, "text": "", **kw}})
+    assert d([4, 3, 1805, False]) == "1805-03-04" and d([0, 0, 1805, False], modifier=3) == "about 1805"
+    assert d([0, 0, 1805, False, 0, 0, 1820, False], modifier=4) == "between 1805 and 1820"
+    assert d([0, 0, 1805, False, 0, 0, 1820, False], modifier=5) == "from 1805 to 1820"
+    assert d([0, 0, 1805, False], quality=1) == "est. 1805" and d([0, 0, 1805, False], quality=2) == "calc. 1805"
+    assert d([14, 7, 13, False], calendar=3) == "0013-07-14 (French Republican)"
+
+
+def test_a_structured_primary_role_counts_and_prints_as_text():
+    from gwt_check.tree import Tree
+    data = _cited_tree_data()
+    data["events"][0]["date"] = {"dateval": [20, 4, 1699, False], "text": ""}
+    data["people"][0]["event_ref_list"] = [{"ref": "e1", "role": {"string": "Primary"}}]
+    tree = Tree(data)
+    assert find(tree, "I9001")[0]["birth"] == "1699-04-20"
+    assert show(tree, "I9001")["events"][0]["role"] == "Primary"
+    data["people"][0]["event_ref_list"] = [{"ref": "e1", "role": {"string": "Witness"}}]
+    assert find(Tree(data), "I9001")[0]["birth"] == ""

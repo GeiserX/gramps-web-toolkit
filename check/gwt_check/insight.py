@@ -33,7 +33,7 @@ _URL = re.compile(r"https?://[^\s|)\]]+")
 _CITE_ID = re.compile(r"\bC\d{4,6}\b")
 _DISCREPANCY = re.compile(r"discrepan|diverg|difiere|differ|(?<!no lo )(?<!no )(?<!not )contradic|conflict|(?<![\w.-])vs\.?(?![\w.-])|≠|no coincide|disagree", re.I)
 
-_WITNESS = re.compile(r"(?:t[ée]moins?|testigos?|witnesses|parrains?|padrinos?|godparents?)\s*:?\s*", re.I)
+_WITNESS = re.compile(r"(?:t[ée]moins?|testigos?|witness(?:es)?|parrains?|padrinos?|godparents?)\s*:?\s*", re.I)
 _PERSON = re.compile(r"([A-ZÁÉÍÓÚÑÀ-Ý][\wÀ-ÿ'’-]+(?:\s+[A-ZÁÉÍÓÚÑÀ-Ý][\wÀ-ÿ'’-]+){1,3})\s*\((\d{1,3})\s*(?:a[ñn]os?|ans?|years?|,|\))")
 _ACT_YEAR = re.compile(r"\bn[°ºo]?\s*(\d+)\s*/\s*(1[4-9]\d\d)\b", re.I)
 _KIND_WORDS = {"birth": re.compile(r"naissance|nacimiento|birth|naci[óo]", re.I), "death": re.compile(r"d[ée]c[èe]s|defunci|death", re.I),
