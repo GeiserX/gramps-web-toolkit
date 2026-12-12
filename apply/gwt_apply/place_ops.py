@@ -51,9 +51,15 @@ def _simulate(applier, winner, loser, holders):
     if loser.get('name') and loser['name'] not in winner['alt_names']:
         winner['alt_names'].append(loser['name'])
     applier.c.pending[('Place', winner['handle'])] = copy.deepcopy(winner)
+    # The holders are the server's backlinks, which do not see this dry run's planned writes: rewrite only what
+    # still names the loser in the planned state (an event an earlier op moved elsewhere stays where it went)
     for kind, handle in holders:
         cls = 'Event' if kind.lower() == 'event' else 'Place'
-        obj = copy.deepcopy(applier.c.get(cls, handle))
+        current = None if (cls, handle) in applier.c.deleted else applier.c.get(cls, handle)
+        if current is None or loser['handle'] not in (
+                [current.get('place')] if cls == 'Event' else [r.get('ref') for r in current.get('placeref_list') or []]):
+            continue
+        obj = copy.deepcopy(current)
         if cls == 'Event':
             obj['place'] = winner['handle']
         else:

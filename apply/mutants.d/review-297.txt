@@ -7,3 +7,9 @@ gwt_apply/client.py | ("alternate_names", "surname_list"): {"prefix": "", "origi
 gwt_apply/client.py |     if ref.get("rect") == []: |     if False: | a media reference with no region reads back as [] from the API
 gwt_apply/client.py |     if _empty_date(ref.get("date")): |     if False: | a name with no date reads back with an empty Date
 gwt_apply/client.py | if k != "_class" and not (k == "format" and v is None and "dateval" in value)} | if k != "_class"} | a written date reads back with the format None that Gramps keeps
+gwt_apply/explain.py |     if op.get("name"):  # a place's other name is one text |     if False: | a place's other name is shown in add and remove explanations
+gwt_apply/explain.py | labels.get(r[4:], r[4:]) if r.startswith("key:") else r for r in refs | labels.get(r[4:], r[4:]) if r.startswith("key:") else labels.get(r, r) for r in refs | a raw Gramps ID parent is never labelled with a list key of the same text
+gwt_apply/ops.py | if value.startswith("key:") and field not in PROSE_FIELDS else [] | if value.startswith("key:") else [] | a note whose text reads key:x is not held back by a failed op x
+gwt_apply/ops.py | if self.c.exists("Note", note) and ((self.c.get("Note", note) or {}).get("text") or {}).get("string") != text: | if False: | a corrected estimate never reuses the note an earlier try wrote for another rule
+gwt_apply/ops.py | if role is None and not listed and not retry: | if role is None and not listed: | a spouse unlink whose family write landed unanswered still writes its reason note
+gwt_apply/place_ops.py |         if current is None or loser['handle'] not in ( |         if current is None or False and ( | a dry-run merge never moves an event an earlier op took off the loser

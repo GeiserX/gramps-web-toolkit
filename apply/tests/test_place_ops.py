@@ -221,3 +221,13 @@ def test_delete_place_only_skips_an_unlogged_absence_when_explicit():
     assert run(f, [dict(op, expect='absent')])[0].status == 'skip'
     assert run(f, [dict(op, expect='present')])[0].status == 'conflict'
     assert not f.writes()
+
+
+def test_merge_dry_run_keeps_an_event_an_earlier_op_moved_off_the_loser():
+    f = tree()
+    f.add('places', dict(handle='placeother789', name={'value': 'Synthetic village'}, place_type='Village'))
+    away = dict(op='update_event', key='away', ruling=R, event='E0001', set={'place': 'P0003'})
+    again = dict(op='update_event', key='again', ruling=R, event='E0001', set={'place': 'P0003'})
+    results = run(f, [away, merge(), again], dry_run=True)
+    assert [r.status for r in results] == ['done', 'done', 'skip'], [r.actions for r in results]
+    assert f.store['events']['eventrecord789']['place'] == 'placeloser456' and not f.writes()

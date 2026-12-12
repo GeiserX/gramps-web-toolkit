@@ -6023,3 +6023,17 @@ def test_link_event_cannot_silently_change_a_role(fake):
     result = run(fake, [op])[0]
     assert result.status == 'conflict' and 'Primary' in result.actions[-1]
     assert not fake.writes()
+
+
+def test_unlink_spouse_whose_family_write_lost_its_answer_still_writes_the_reason(fake):
+    _spouses(fake)
+    fake.store["people"]["rick"]["family_list"] = []  # one-sided: only the family names him
+    fake.drop_after = ("PUT", "/api/families/", 0)  # the family write lands, its answer is lost
+    res = run(fake, [_spouse_op()])
+    assert res[0].status == "done", res[0].actions
+    assert any(a.startswith("answer lost on try 1: PUT /families/fam") for a in res[0].actions), res[0].actions
+    assert not fake.store["families"]["fam"].get("father_handle")
+    notes = [fake.store["notes"][h]["text"]["string"] for h in fake.store["people"]["rick"].get("note_list") or []]
+    assert notes == ["[unlinked as spouse from Family F0001] the marriage entry names another husband"], res[0].actions
+
+

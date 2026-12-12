@@ -808,14 +808,21 @@ class Result:
 
 
 
-def _key_refs(value) -> list[str]:
-    """Every "key:NAME" an op's fields name, at any depth: the keys of the ops it needs."""
+# fields that hold words, never a reference: a note whose text reads "key:x" does not need the op with key x
+PROSE_FIELDS = frozenset({"text", "margin_reading", "reason", "ruling", "namesake_reason", "new_couple_reason",
+                          "description", "desc", "page", "title", "author", "pubinfo", "abbrev", "value", "name",
+                          "first_name", "surname", "call", "nick", "suffix", "comment", "relation", "type", "file",
+                          "path", "mime", "url", "system", "id", "key", "call_number", "media_type"})
+
+
+def _key_refs(value, field: str | None = None) -> list[str]:
+    """Every "key:NAME" an op's reference fields name, at any depth: the keys of the ops it needs."""
     if isinstance(value, str):
-        return [value[4:]] if value.startswith("key:") else []
+        return [value[4:]] if value.startswith("key:") and field not in PROSE_FIELDS else []
     if isinstance(value, dict):
-        return [k for v in value.values() for k in _key_refs(v)]
+        return [k for f, v in value.items() for k in _key_refs(v, f)]
     if isinstance(value, list):
-        return [k for v in value for k in _key_refs(v)]
+        return [k for v in value for k in _key_refs(v, field)]
     return []
 
 
@@ -886,6 +893,7 @@ class Applier:
         self._holding: str | None = None  # set by an add_association whose write is held
         self._flushing = False
         self._unlink_notes: dict[str, list[str]] = {}  # op key -> link marks unlink_child still has to delete
+        self._spouse_unlinks: set[str] = set()  # unlink_spouse keys that wrote and still owe the reason note
         self._lost = False
         self._list_deletes: set[tuple[str, str]] = set()  # (class, ref) of every object a delete op of the list takes
         self._amended: dict[str, set[str]] = {}  # add_person key -> identity fields a later update_person of the list sets
@@ -1973,6 +1981,11 @@ class Applier:
         note = stable_handle(op["key"] + "#estimated")
         note_obj = {"_class": "Note", "handle": note, "gramps_id": "", "type": "Research", "format": 0,
                     "text": {"_class": "StyledText", "string": text, "tags": []}}
+        # a try that made the note and stopped before the event: a corrected op under the same key must not
+        # reuse that note, which names the old rule and events
+        if self.c.exists("Note", note) and ((self.c.get("Note", note) or {}).get("text") or {}).get("string") != text:
+            raise Conflict("the key already names an estimate note with another rule or events; give this "
+                           "estimate its own key")
         if own:
             event = own[0]
             event.setdefault("_class", "Event")
@@ -2098,7 +2111,8 @@ class Applier:
         flabel, plabel = self.label(family), self.label(person)
         role = next((r for r in ("father", "mother") if family.get(r + "_handle") == who), None)
         listed = fam in (person.get("family_list") or [])
-        if role is None and not listed:
+        retry = op["key"] in self._spouse_unlinks  # an earlier try removed the link, and its answer was lost
+        if role is None and not listed and not retry:
             self._absent(op, f"Person {plabel} is not a spouse of Family {flabel}")
             return
         events = family.get("event_ref_list") or []
@@ -2106,6 +2120,7 @@ class Applier:
             names = [self.label(e) if e else r["ref"] for r in events for e in [self.c.get("Event", r["ref"])]]
             raise Conflict(f"Family {flabel} lists {', '.join(names)}, which describe this couple; "
                            "unlink_event or move_event them first")
+        self._spouse_unlinks.add(op["key"])  # before the first write: the reason note is owed from here on
         if role is not None:
             before = copy.deepcopy(family)
             family[role + "_handle"] = None
@@ -2125,6 +2140,7 @@ class Applier:
             if role is None:
                 self.actions.append(f"the tree was inconsistent: Family {flabel} did not name Person {plabel} as a "
                                     "parent; fixed the person's side only")
+        self._spouse_unlinks.discard(op["key"])
         if role is not None and not (family.get("father_handle") or family.get("mother_handle")
                                      or family.get("child_ref_list")):
             self.actions.append(f"warning: Family {flabel} now has no father, no mother and no children; it is not "
