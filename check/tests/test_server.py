@@ -184,3 +184,18 @@ def test_search_with_a_zero_limit_asks_the_server_nothing():
         def get(self, path, params):
             raise AssertionError("no request for an empty page")
     assert server.search(Never(), "q", limit=0) == []
+
+
+def test_a_zero_limit_search_needs_no_login(monkeypatch, capsys):
+    import json
+
+    from gwt_check import cli
+    from gwt_check.tree import BadInput
+
+    def no_settings(args):
+        raise BadInput("missing settings: GWT_URL")
+
+    monkeypatch.setattr(cli, "_client", no_settings)
+    assert cli.main(["server", "search", "q", "--limit", "0"]) == 0
+    assert json.loads(capsys.readouterr().out) == []
+    assert cli.main(["server", "search", "q", "--limit", "1"]) == 2  # a real search still needs the login

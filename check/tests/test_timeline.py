@@ -41,3 +41,18 @@ def test_a_zero_limit_asks_the_server_nothing():
         def get(self, path, params):
             raise AssertionError("no request for an empty page")
     assert timeline.timeline(Never(), ["h"], limit=0) == []
+
+
+def test_a_zero_limit_timeline_needs_no_login(monkeypatch, capsys):
+    import json
+
+    from gwt_check import cli
+    from gwt_check.tree import BadInput
+
+    def no_settings(args):
+        raise BadInput("missing settings: GWT_URL")
+
+    monkeypatch.setattr(cli, "_client", no_settings)
+    assert cli.main(["timeline", "a", "--limit", "0"]) == 0
+    assert json.loads(capsys.readouterr().out) == []
+    assert cli.main(["timeline", "a", "--limit", "1"]) == 2  # a real timeline still needs the login
