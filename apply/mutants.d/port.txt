@@ -1,0 +1,16 @@
+gwt_apply/cli.py | undo = ("restore", "recreate", "delete", "preserve-parent-link") | undo = ("restore", "recreate", "delete") | a CLI revert must carry out compensation for the older child link
+gwt_apply/cli.py | if args.explain and (args.revert or args.save_snapshot): | if False: | explain must never run a revert or save a snapshot
+gwt_apply/explain.py | "repair_", "dedupe_", "estimated_" | "repair_", "dedupe_" | estimated dates are included in the change count
+gwt_apply/dates.py | "republican": CAL_FRENCH | "republican": CAL_GREGORIAN | the long alias retains the French calendar
+gwt_apply/ops.py | if handle is not None and self.resolve(cls, ref) != handle: | if False: | neither deletion operation may remove the new owner of a freed merge ID
+gwt_apply/ops.py | if self.c.exists("Note", mech): | if False: | reuse the existing mechanical note after an interrupted repair
+gwt_apply/ops.py | if (saved.get("type") != etype or date_key(saved.get("date")) != date_key(date) | if (False | an estimate cannot reuse another event even when the note matches
+gwt_apply/cli.py | pending, keymap=keymap)} | pending)} | a partial reread must resolve keys from earlier operations that reused existing objects
+gwt_apply/act.py | "confidence": f.get("confidence", 4) | "confidence": int(f.get("confidence", 4)) | a malformed confidence must not be rounded down or converted from a boolean
+gwt_apply/act.py | if not isinstance(d, dict) or not {"page", "attach"} <= d.keys(): | if False: | a malformed declaration reports a command error
+gwt_apply/cli.py | for e in lines if not e.get("dry_run") | for e in lines if True | a verify pass inside a write log cannot prove a merge landed
+gwt_apply/cli.py | if tree and lines[0].get("tree") != tree: | if False: | a run on a different tree cannot prove a merge landed
+gwt_apply/cli.py | client.log(event="op", key=r.key, op=r.op, ruling=r.ruling, status="done", actions=r.actions) | pass | a confirmed removal must skip on the next run
+gwt_apply/place_ops.py | applier._absent(op, f'the tree has no Place {ref}') | raise conflict('missing') | a completed removal is recognized on verification and retry
+gwt_apply/ops.py | "attach_existing", "delete", "delete_place", | "attach_existing", "delete", | validate the expectation before deleting a place
+gwt_apply/ops.py | if r.get("role") == op["role"]: | if True: | a different role on an existing event link is a conflict

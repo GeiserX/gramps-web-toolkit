@@ -85,6 +85,25 @@ class TreeLock:
             "text": {"_class": "StyledText", "string": json.dumps(info), "tags": []},
         }
 
+    def wait_free(self, wait: float, *, poll: float = 10.0, say=None) -> bool:
+        """Wait up to `wait` seconds for another apply's live lock to go. True when the tree is free (or the lock is
+        ours, or has expired); False when the time is up with a live lock still there. Takes nothing and writes nothing:
+        acquire() makes the real test-and-set afterwards, so two waiters never both think the tree is free."""
+        end = _now() + wait
+        while True:
+            held = self._busy(lambda: read_lock(self.c))
+            if held is None or held.get("run") == self.run_id:
+                return True
+            left = float(held.get("expires_ts") or 0) - _now()
+            if left <= 0:
+                return True
+            if _now() >= end:
+                return False  # time is up
+            if say is not None:
+                say(f"waiting for run {held.get('run')} on {held.get('host')} (pid {held.get('pid')}); about "
+                    f"{math.ceil(left)} seconds left on its lease, waiting at most {math.ceil(end - _now())} more")
+            time.sleep(max(0.0, min(poll, end - _now(), left)))
+
     def acquire(self, *, break_lock: bool = False) -> str | None:
         """Take the lock. Returns a line about a lock taken over, or None. Raises LockHeld."""
         return self._busy(lambda: self._acquire(break_lock))

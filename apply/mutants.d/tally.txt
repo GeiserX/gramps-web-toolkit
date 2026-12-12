@@ -1,0 +1,2 @@
+gwt_apply/cli.py | m.group(2) == "Tag" | m.group(2) == "Never" | a Tag created for the batch is not a change to the tree
+gwt_apply/cli.py | head = "TALLY (dry run, simulated, nothing written): would " if simulated else "TALLY: " | head = "TALLY: " | a dry run says it is simulated

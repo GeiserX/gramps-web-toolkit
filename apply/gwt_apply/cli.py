@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -172,8 +173,22 @@ def _landed(args, tree: str | None) -> frozenset:
             continue
         if not lines or lines[0].get("event") != "start" or lines[0].get("list_sha256") != sha or lines[0].get("dry_run"):
             continue
-        keys |= {e["key"] for e in lines if e.get("event") == "op" and e.get("status") == "done" and e.get("key")}
+        # A live apply can also log simulated operations from --reloop or --until-done.
+        if tree and lines[0].get("tree") != tree:
+            continue
+        keys |= {e["key"] for e in lines if not e.get("dry_run")
+                 and e.get("event") == "op" and e.get("status") == "done" and e.get("key")}
     return frozenset(keys)
+
+
+def _progress(n: int, total: int, res, held: bool) -> None:
+    """One flushed line per op as it finishes, on stderr: the full list on stdout comes only at the end, and a long
+    run must not look hung. A held association write is not final yet: it says so instead of a status. A closed
+    stderr never stops a run that may already have written to the tree."""
+    try:
+        print(f"progress {n}/{total} {res.key} {'held' if held else res.status}", file=sys.stderr, flush=True)
+    except (OSError, ValueError):  # a dead pipe or a closed terminal: the ops go on, the log still records them
+        pass
 
 
 def _sha256(path: str) -> str:
@@ -184,6 +199,13 @@ def _first_line(run_id: str, log: str | None) -> None:
     """Printed before the login, so a run that stops there still names its run id."""
     print(f"run {run_id}, log " + (f"{log} (created once logged in)" if log else "none (add --log PATH to keep one)"),
           flush=True)
+
+
+def _wait_for_lock(lock, args) -> None:
+    """--wait-lock: wait for another apply's live lock to go before taking it; a wait that runs out falls through, and
+    the lock's own test-and-set then stops the run as it always did."""
+    if args.wait_lock:
+        lock.wait_free(args.wait_lock, say=lambda m: print(m, file=sys.stderr, flush=True))
 
 
 def _retried(what: str, fn, client: Client, args, lock=None):
@@ -266,7 +288,8 @@ def _revert_run(args, argv, client: Client, run_id: str, entries, snap, pre, out
                             lambda cls, h: (client.get_live(cls, h, backlinks=True) or {}).get("backlinks"))
         for s in steps:
             print(f"[{s['action']}] {s['cls']} {s['handle']}: {s['why']}")
-        todo = [s for s in steps if s["action"] in ("restore", "recreate", "delete")]
+        undo = ("restore", "recreate", "delete", "preserve-parent-link")
+        todo = [s for s in steps if s["action"] in undo]
         manual = [s for s in steps if s["action"] == "manual"]
         print(f"{len(todo)} to undo, {sum(s['action'] == 'skip' for s in steps)} skipped "
               f"({sum(bool(s.get('changed')) for s in steps)} changed since the run), {len(manual)} for the backup")
@@ -275,11 +298,14 @@ def _revert_run(args, argv, client: Client, run_id: str, entries, snap, pre, out
             return 0
         problems = revert.execute(client, todo, pre, lock=lock, retries=args.retries, retry_wait=args.retry_wait)
         for s in todo:
+            if s["action"] == "manual":
+                manual.append(s)
+                print(f"[manual] {s['cls']} {s['handle']}: {s['why']}")
             if s["action"] == "skip":
                 print(f"[skip] {s['cls']} {s['handle']}: {s['why']}")
         for p in problems:
             print(f"PROBLEM: {p}", file=sys.stderr)
-        done = sum(s["action"] in ("restore", "recreate", "delete") for s in todo)
+        done = sum(s["action"] in undo for s in todo)
         changed = sum(bool(s.get("changed")) for s in steps)
         outcome["counts"] = {"undone": done, "changed": changed, "manual": len(manual), "problems": len(problems)}
         print(f"{done} undone and read back, {changed} changed since the run and left alone, "
@@ -306,7 +332,7 @@ def _at_least_one(text: str) -> int:
     return n
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard per flag combo of the argument parser
     ap = argparse.ArgumentParser(
         prog="gwt-apply",
         description="Apply a change list to a Gramps Web tree. Dry-run unless --apply.",
@@ -322,6 +348,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--snapshot", metavar="FILE",
                     help="a tree snapshot or gwt-check dump: a dry run reads only it, with no server; --apply checks it "
                     "is current, then reads it")
+    ap.add_argument("--save-overlay", metavar="FILE",
+                    help="with --snapshot, a dry run: also write the tree as the plan would leave it (new gzip snapshot "
+                         "FILE), so `gwt-check check FILE --baseline SNAPSHOT` shows what the list would break")
     ap.add_argument("--save-snapshot", metavar="FILE", help="read the whole tree into a new FILE (gzip JSON) and stop")
     ap.add_argument("--since", metavar="OLD",
                     help="with --save-snapshot: start from OLD, an older snapshot or gwt-check dump, and read only what "
@@ -336,14 +365,50 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--retries", type=_at_least_one, default=5,
                     help="tries per op, and for the login and reads before the first op (at least 1)")
     ap.add_argument("--retry-wait", type=float, default=30.0, help="seconds after a busy server")
+    ap.add_argument("--until-done", action="store_true",
+                    help="with --apply: repeat the whole pass until one writes nothing (\"0 done\"), then verify the "
+                         "whole list; at most --until-done-max passes")
+    ap.add_argument("--until-done-max", type=_at_least_one, metavar="N", default=30,
+                    help="the most passes --until-done runs before it stops and reports what is still not in the tree "
+                         "(default: 30)")
+    ap.add_argument("--reloop", type=_at_least_one, metavar="N", default=0,
+                    help="with --apply: an op that failed only on \"readback differs\" is read again up to N times "
+                         "(never written again), then the whole list is verified; ends with one VERIFY line")
+    ap.add_argument("--reloop-wait", type=float, default=2.0, help="seconds between the reads of --reloop")
+    ap.add_argument("--continue-on-conflict", action="store_true",
+                    help="with --apply: a conflict or an error no longer ends the run; only the ops that name a failed "
+                         "op by key: are held back (reported as errors, not run), every other op goes on")
     ap.add_argument("--server-backup", action="store_true",
                     help="with --apply: ask the server to store a backup of the tree before the first write, and write "
                     "nothing if it refuses (never restores one)")
+    ap.add_argument("--explain", action="store_true",
+                    help="read only the change list and print, in plain words, what applying it would do "
+                         "(counts by kind of change, one line per op, a warning for deletes and merges); "
+                         "no server, no snapshot, nothing is written")
+    ap.add_argument("--lang", default="es", help="language of --explain: es (default) or en")
+    ap.add_argument("--wait-lock", type=float, default=0.0, metavar="SECONDS",
+                    help="with --apply: when another apply holds the tree, wait up to SECONDS for it to "
+                         "finish (a line on stderr every 10 seconds) instead of stopping at once; if it is still there "
+                         "when the time is up, stop as usual and write nothing")
     ap.add_argument("--break-lock", action="store_true",
                     help="take the tree's lock even if another apply's lock has not expired (only once you have checked on "
                     "its host that it stopped; a PID alone proves nothing)")
     argv = list(sys.argv[1:] if argv is None else argv)
     args = ap.parse_args(argv)
+    if args.explain and (args.revert or args.save_snapshot):
+        ap.error("--explain needs a change list and cannot run a revert or save a snapshot")
+    if args.revert and (args.save_overlay or args.reloop or args.continue_on_conflict or args.until_done):
+        ap.error("--revert cannot run change list options")
+    if not math.isfinite(args.reloop_wait) or args.reloop_wait < 0:
+        ap.error("--reloop-wait needs a finite, non-negative number")
+    if not math.isfinite(args.wait_lock) or args.wait_lock < 0:
+        ap.error("--wait-lock takes a number of seconds, 0 or more")
+    if args.wait_lock and not args.apply:
+        ap.error("--wait-lock goes with --apply: only an apply takes the lock")
+    if args.wait_lock and args.revert:
+        ap.error("--wait-lock is for a list apply; a --revert takes the lock at once")
+    if args.wait_lock and args.break_lock:
+        ap.error("--wait-lock and --break-lock do not mix: one waits for the holder, the other takes the lock at once")
     if args.revert:
         if args.change_list or args.save_snapshot or args.snapshot:
             ap.error("--revert stands alone: no change list, --snapshot or --save-snapshot")
@@ -358,10 +423,24 @@ def main(argv: list[str] | None = None) -> int:
         ap.error("--server-backup goes with --apply: a dry run writes nothing, so it needs no backup")
     if args.verify and (args.apply or args.save_snapshot):
         ap.error("--verify is a dry run: no --apply or --save-snapshot")
+    if args.reloop and not args.apply:
+        ap.error("--reloop goes with --apply: it reads again what an apply could not confirm")
+    if args.continue_on_conflict and not args.apply:
+        ap.error("--continue-on-conflict goes with --apply: a dry run already plans every op")
+    if args.continue_on_conflict and args.until_done:
+        ap.error("--continue-on-conflict and --until-done do not mix: a pass resumes from a confirmed prefix")
+    if args.until_done and not args.apply:
+        ap.error("--until-done goes with --apply: a dry run writes nothing, so the one pass is already done")
+    if args.until_done and args.snapshot:
+        ap.error("--until-done plans every pass on the live tree: no --snapshot")
+    if args.until_done_max != 30 and not args.until_done:
+        ap.error("--until-done-max counts the passes of --until-done")
     if args.json and not args.change_list:
         ap.error("--json goes with a change list")
     if not args.change_list and not args.save_snapshot:
         ap.error("give a change list, or --save-snapshot FILE, or --revert LOG --pre FILE")
+    if args.save_overlay and not (args.snapshot and not args.apply and not args.verify):
+        ap.error("--save-overlay needs --snapshot and a plain dry run: no --apply or --verify")
     if args.since and not args.save_snapshot:
         ap.error("--since goes with --save-snapshot")
 
@@ -377,6 +456,13 @@ def main(argv: list[str] | None = None) -> int:
         print("\n".join(errors), file=sys.stderr)
         print(f"{len(errors)} problem(s); nothing was read or written", file=sys.stderr)
         return 2
+    if args.explain:
+        if args.apply or args.verify or args.snapshot or args.save_overlay:
+            ap.error("--explain reads only the change list: no --apply, --verify, --snapshot or --save-overlay")
+        if args.lang not in ("es", "en"):
+            ap.error("--lang: es or en")
+        from . import explain
+        return explain.run(ops, args.lang)
     snap = old = None
     try:
         snap = snapshot.load(args.snapshot) if args.snapshot else None
@@ -504,6 +590,73 @@ def _server_backup(client: Client, args, lock) -> str | None:
     return None
 
 
+READBACK_DIFFERS = "readback differs"
+
+
+def _reread(client: Client, args, lock, landed, ops: list[dict], keymap=None) -> list:
+    """Run `ops` in verify mode: reads only. The client is a dry run for the length of the call, so nothing here can
+    write, and what it planned is dropped again."""
+    reader = client.live_reader()
+    return Applier(reader, retries=1, retry_wait=0, lock=lock, tag=args.tag, verify=True,
+                   private_new=args.private_new, landed=landed, keymap=keymap).run(ops)
+
+
+def _confirmed_prefix(results: list) -> int:
+    """How many ops from the start of the list the pass left confirmed (done or skip), up to the first op that is not:
+    a later --until-done pass does not read them again, the final verification still does."""
+    n = 0
+    for r in results:
+        if r.status not in ("done", "skip") or (r.status == "skip" and r.reasons):
+            break  # a skip that carries a reason is not a confirmation: it is read again
+        n += 1
+    return n
+
+
+def _resumable(ops: list[dict]) -> bool:
+    """A list with a merge keeps whole passes: an op before a merge that has landed skips on state the add built while
+    it was read, and a pass that does not read that add would not have it."""
+    return not any("loser" in op for op in ops)
+
+
+def _reloop(args, client: Client, ops: list[dict], results: list, lock, landed, keymap,
+            verify: bool = True) -> int | None:
+    """After --apply: an op that failed only on "readback differs" (the PUT went through, the first reads still showed
+    the old object) is read again up to --reloop times. It is never written again: a read that now matches makes it
+    done, one that never does makes it a conflict. Then the whole list is verified, unless verify is False (--until-done
+    verifies once, after its last pass). Returns the ops in the tree."""
+    by_key = {op["key"]: op for op in ops}
+
+    def stuck():
+        return [r for r in results if r.status == "error" and any(READBACK_DIFFERS in a for a in r.actions)]
+    for attempt in range(1, args.reloop + 1):
+        todo = stuck()
+        if not todo:
+            break
+        if args.reloop_wait:
+            time.sleep(args.reloop_wait)
+        # A partial reread omits the add that resolved a key to an existing object.
+        pending = [by_key[t.key] for t in todo]
+        seen = {r.key: r for r in _reread(client, args, lock, landed, pending, keymap=keymap)}
+        for r in todo:
+            again = seen.get(r.key)
+            ok = again is not None and again.status == "skip"
+            diff = "" if ok else ("; ".join(again.reasons)[:200] if again is not None and again.reasons else "still differs")
+            client.log(event="reloop", key=r.key, attempt=attempt, of=args.reloop, state="landed" if ok else "differs",
+                       diff=diff)
+            print(f"reloop {attempt} of {args.reloop}: {r.key} " + ("is in the tree" if ok else f"still differs ({diff})"))
+            if ok:
+                r.status = "done"
+                r.actions.append(f"reloop {attempt}: read again, the tree has the change; nothing was written again")
+                client.log(event="op", key=r.key, op=r.op, ruling=r.ruling, status="done", actions=r.actions)
+    for r in stuck():
+        r.status = "conflict"
+        r.actions.append(f"reloop: still differs after {args.reloop} read(s); not written again, check it by hand")
+    if not verify:
+        return None
+    checked = _reread(client, args, lock, landed, ops)
+    return sum(c.status == "skip" for c in checked)
+
+
 def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool, outcome: dict,
          landed: frozenset = frozenset(), backup_conf: dict | None = None) -> int:
     client.run_info = {"run": run_id, "version": version(), "argv": argv, "list": args.change_list,
@@ -541,6 +694,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     try:
         if args.apply:
             lock = TreeLock(client, run_id, retries=args.retries, retry_wait=args.retry_wait)
+            _wait_for_lock(lock, args)
             took = lock.acquire(break_lock=args.break_lock)
             if took:
                 print(took)
@@ -580,8 +734,34 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
                 print(f"{refused}; nothing was written", file=sys.stderr)
                 _write_json(args.json, ops, [], "not run: the server backup was refused")
                 return 1
-        results = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
-                          verify=args.verify, private_new=args.private_new, landed=landed).run(ops)
+        # --until-done: the whole pass repeats until one writes nothing. An op a pass could not confirm is not
+        # written again in that pass; the next pass plans it on the live tree and only writes what is still missing.
+        passes = args.until_done_max if args.until_done else 1
+        results, in_tree, resume, keymap = [], None, 0, None
+        for pass_no in range(1, passes + 1):
+            if passes > 1:
+                print(f"pass {pass_no} of at most {passes}")
+            applier = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
+                              verify=args.verify, private_new=args.private_new, landed=landed, keymap=keymap)
+            applier.progress = _progress
+            applier.continue_on_conflict = args.continue_on_conflict
+            results = applier.run(ops, resume=resume)
+            if args.reloop:
+                in_tree = _reloop(args, client, ops, results, lock, landed, applier.keymap, verify=not args.until_done)
+            done = sum(r.status == "done" for r in results)
+            if not args.until_done:
+                break
+            landed = landed.union(r.key for r in results if r.status == "done")
+            resume, keymap = (_confirmed_prefix(results) if _resumable(ops) else 0), applier.keymap
+            client.log(event="until-done", **{"pass": pass_no}, done=done)
+            if done == 0:
+                print(f"until-done: pass {pass_no} wrote nothing; the list is as done as it gets")
+                break
+            if pass_no == args.until_done_max:
+                print(f"until-done: {pass_no} pass(es) reached and writes still land; run the same command again "
+                      "to keep going", file=sys.stderr)
+        if args.until_done:
+            in_tree = sum(c.status == "skip" for c in _reread(client, args, lock, landed, ops))
     except (LockHeld, ApiError) as exc:
         outcome["error"] = str(exc)
         print(exc, file=sys.stderr)
@@ -592,6 +772,14 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
             lock.release()
         for sig, handler in handlers.items():
             signal.signal(sig, handler)
+    if args.save_overlay:
+        try:
+            made = snapshot.save_overlay(args.save_overlay, snap, client.pending, client.deleted)
+        except (OSError, ValueError) as exc:
+            print(f"overlay: {exc}", file=sys.stderr)
+            return 2
+        print(f"overlay: the tree as this plan leaves it is in {args.save_overlay} "
+              f"({sum(made.values())} objects; new ones carry stand-in IDs ending in 9nnnnn)")
     for r in results:
         print(f"[{r.status}] {r.key} ({r.op}, ruling {r.ruling})")
         for a in r.actions:
@@ -605,19 +793,42 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     lost = sum(r.answer_lost for r in results)
     words = [f"{v} {k}" + (f" (answer lost: {lost})" if k == "done" and lost else "") for k, v in counts.items()]
     print(", ".join(words) + (f", {not_run} not run" if not_run else ""))
-    noop = [r for r in results if r.noop]
+    print(_tally(results, simulated=not args.apply))
+    read = [r for r in results if r.status == "skip" and not r.resumed]  # an op not read again says nothing about the tree
+    noop = [r for r in read if r.noop]
     if counts["skip"]:
         # a first dry run of a list should skip nothing; a no-op skip is the exception a chain can accept: the tree
         # already had that value or tag. The line above keeps its form, so a check that reads it still works
-        print(f"NOOP: {len(noop)} of {counts['skip']} skip(s) found the tree already as the op asks"
+        print(f"NOOP: {len(noop)} of {len(read)} skip(s) found the tree already as the op asks"
               + (" (" + ", ".join(f"{r.key} {r.op}" for r in noop) + ")" if noop else ""))
     _write_json(args.json, ops, results, "not run: an earlier op stopped the list")
+    if in_tree is not None:
+        print(f"VERIFY: {in_tree} of {len(ops)} op(s) in the tree" + ("" if in_tree == len(ops) else
+              f"; {len(ops) - in_tree} not (see the lines above)"))
+        return 0 if in_tree == len(ops) and not (counts["conflict"] or counts["error"]) else 1
     if args.verify:
         landed = counts["skip"]
         print(f"VERIFY: {landed} of {len(ops)} op(s) in the tree" + ("" if landed == len(ops) else
               f"; {len(ops) - landed} not (see the missing, differs, conflict and error lines above)"))
         return 0 if landed == len(ops) else 1
     return 0 if not (counts["conflict"] or counts["error"]) else 1
+
+
+def _tally(results: list, simulated: bool) -> str:
+    """One line on what the run did, by verb and class. A dry run writes nothing, so its `done` only means
+    "would write": the line says so instead of leaving it to the reader."""
+    seen: dict[str, dict[str, int]] = {}
+    for r in results:
+        for a in r.actions:
+            m = re.match(r"(create|update|merge|delete) (\w+)", a)
+            if not m or m.group(2) == "Tag":
+                continue
+            seen.setdefault(m.group(1), {}).setdefault(m.group(2), 0)
+            seen[m.group(1)][m.group(2)] += 1
+    parts = [f"{verb} " + ", ".join(f"{n} {cls}" for cls, n in sorted(seen[verb].items()))
+             for verb in ("create", "update", "merge", "delete") if verb in seen]
+    head = "TALLY (dry run, simulated, nothing written): would " if simulated else "TALLY: "
+    return head + ("; ".join(parts) or "nothing")
 
 
 def _reason(r) -> str:

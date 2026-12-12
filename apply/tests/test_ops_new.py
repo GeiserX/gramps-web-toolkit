@@ -544,3 +544,17 @@ def test_a_place_merge_stops_trusting_the_snapshot_for_events(fake):
            {"op": "update_event", "key": "e", "ruling": R, "event": "E0001", "set": {"description": "at home"}}]
     assert [r.status for r in Applier(c, retries=3, retry_wait=0).run(ops)] == ["done", "done"]
     assert fake.store["events"]["ev"]["place"] == "plc1"
+
+
+def test_merge_citation_refuses_the_same_object_before_any_write(fake):
+    """A citation merge must refuse the same object even when validation was bypassed."""
+    fake.add("citations", {"handle": "same-citation", "source_handle": "src1", "page": "folio 3"})
+    op = {"op": "merge_citation", "key": "same-citation-merge", "ruling": R,
+          "winner": "C0001", "loser": "C0001"}
+    before = copy.deepcopy(fake.store)
+    for dry_run in (True, False):
+        result = run(fake, [op], dry_run=dry_run)[0]
+        assert result.status == "conflict", result.actions
+        assert "winner and loser are the same citation" in result.actions[-1]
+        assert fake.writes() == []
+        assert fake.store == before

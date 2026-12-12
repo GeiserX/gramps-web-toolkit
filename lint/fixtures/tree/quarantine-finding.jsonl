@@ -1,0 +1,4 @@
+{"op": "add_person", "key": "q-ana", "ruling": "R-9", "first_name": "Ana", "surname": "Prieto Gil"}
+{"op": "add_person", "key": "q-luis", "ruling": "R-9", "first_name": "Luís", "surname": "Prieto Gil", "allow_namesake": true, "namesake_reason": "Another man.", "namesake_of": ["I5"]}
+{"op": "add_family", "key": "q-f1", "ruling": "R-9", "father": "I2", "mother": "I3"}
+{"op": "add_family", "key": "q-f2", "ruling": "R-9", "father": "I2", "mother": "I3", "allow_new_couple": true, "new_couple_of": "F2", "new_couple_reason": "A second marriage."}

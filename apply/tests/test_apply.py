@@ -6,7 +6,7 @@ import requests
 
 from fake_api import FakeGrampsWeb, Resp
 from gwt_apply.client import ApiError, Client
-from gwt_apply.dates import DateError, parse_date
+from gwt_apply.dates import DateError, date_key, parse_date
 from gwt_apply.ops import Applier, stable_handle, validate
 from gwt_apply.cli import main
 
@@ -196,6 +196,22 @@ def test_dates():
     for bad in ("March 1890", "1890-13", "abt", "1890-00-05"):
         with pytest.raises(DateError):
             parse_date(bad)
+
+
+def test_republican_dates_keep_their_own_calendar_and_serial_day():
+    d = parse_date("fr 0005-03-26")  # 26 frimaire an V
+    assert (d["calendar"], d["dateval"]) == (3, [26, 3, 5, False])
+    assert d["sortval"] == parse_date("1796-12-16")["sortval"]
+    assert parse_date("fr 0013-07-14")["sortval"] == parse_date("1805-04-04")["sortval"]
+    d = parse_date("fr bef 0011-04")
+    assert (d["calendar"], d["modifier"], d["dateval"]) == (3, 1, [0, 4, 11, False])
+    assert date_key(parse_date("fr 0005-03-26")) != date_key(parse_date("1796-12-16"))
+    assert parse_date("1796-12-16")["calendar"] == 0
+    assert parse_date("republican 0015-01-01") == parse_date("french 0015-01-01")
+    for bad in ("fr 0005-13-06", "fr 0005-14-01", "fr 0005-01-31", "fr 0000-01-01"):
+        with pytest.raises(DateError):
+            parse_date(bad)
+    assert parse_date("fr 0003-13-06")["dateval"] == [6, 13, 3, False]
 
 
 def test_cli_validation_stops_before_any_network(tmp_path, capsys):
@@ -605,6 +621,16 @@ def test_verify_sees_a_move_undone_after_the_apply(fake, tmp_path, env, capsys):
     assert main([str(p), "--verify"]) == 1
 
 
+def test_update_place_sees_a_loop_through_a_second_parent_of_the_new_parent(fake):
+    a = fake.add("places", {"handle": "pa", "name": {"value": "Aville"}, "place_type": "Town", "placeref_list": []})
+    fake.add("places", {"handle": "pc", "name": {"value": "Cshire"}, "place_type": "County", "placeref_list": []})
+    b = fake.add("places", {"handle": "pb", "name": {"value": "Bshire"}, "place_type": "County",
+                            "placeref_list": [{"ref": "pc"}, {"ref": "pa"}]})   # B sits under C and under A
+    loop = [{"op": "update_place", "key": "lp", "ruling": R, "place": a["gramps_id"], "set": {"enclosed_by": b["gramps_id"]}}]
+    assert run(fake, loop)[0].status == "conflict"
+    assert fake.store["places"]["pa"]["placeref_list"] == []
+
+
 def test_update_place_renames_a_place_and_keeps_the_rest(fake):
     _places_under(fake)
     fake.store["places"]["parish"]["name"] = {"value": "St Mary", "lang": "en", "date": {"dateval": [0, 0, 1850, False]}}
@@ -865,6 +891,84 @@ def test_move_event_conflicts_when_the_tree_is_not_what_the_op_expects(fake):
                 dict(op, **{"from": {"person": "0123456789abcdef0123456789ab"}})):
         assert validate([bad]), bad
     assert validate([op]) == []
+
+
+def _unlink_ev(event, owner, key="ul", **extra):
+    return [{"op": "unlink_event", "key": key, "ruling": R, "event": event, "from": owner, **extra}]
+
+
+def test_unlink_event_takes_the_ref_off_and_leaves_the_event_in_the_tree(fake):
+    _two_people_and_events(fake)
+    ops = _unlink_ev("E0003", {"person": "I0002"})  # Bob's death
+    assert run(fake, ops, dry_run=True)[0].status == "done" and fake.writes() == []
+    res = run(fake, ops)[0]
+    assert res.status == "done", res.actions
+    bob = fake.store["people"]["bob"]
+    assert [r["ref"] for r in bob["event_ref_list"]] == ["ev-res", "ev-b2"]
+    assert (bob["birth_ref_index"], bob["death_ref_index"]) == (1, -1)  # the death left: -1
+    assert fake.store["events"]["ev-d2"]["gramps_id"] == "E0003"  # the event itself stays
+    assert [c for c in fake.writes() if c[0] in ("DELETE", "POST")] == []
+    assert [c for c in fake.writes() if c[0] == "PUT"] == [("PUT", "/api/people/bob")]
+
+
+def test_unlink_event_moves_the_birth_index_to_the_other_birth_the_person_still_lists(fake):
+    _two_people_and_events(fake)
+    fake.add("events", {"handle": "ev-b2b", "gramps_id": "E0006", "type": "Birth"})
+    bob = fake.store["people"]["bob"]
+    bob["event_ref_list"].append({"ref": "ev-b2b", "role": "Primary", "citation_list": [], "note_list": [],
+                                  "private": False})  # a second Primary birth, at index 3
+    assert run(fake, _unlink_ev("E0002", {"person": "I0002"}))[0].status == "done"  # the indexed birth leaves
+    bob = fake.store["people"]["bob"]
+    assert [r["ref"] for r in bob["event_ref_list"]] == ["ev-res", "ev-d2", "ev-b2b"]
+    assert (bob["birth_ref_index"], bob["death_ref_index"]) == (2, 1)  # the other birth takes over; the death follows
+
+
+def test_unlink_event_keeps_the_later_indexes_on_their_events(fake):
+    _two_people_and_events(fake)
+    assert run(fake, _unlink_ev("E0001", {"person": "I0002"}))[0].status == "done"  # the residence, index 0
+    bob = fake.store["people"]["bob"]
+    assert [r["ref"] for r in bob["event_ref_list"]] == ["ev-b2", "ev-d2"]
+    assert (bob["birth_ref_index"], bob["death_ref_index"]) == (0, 1)
+
+
+def test_unlink_event_works_on_a_family(fake):
+    _two_people_and_events(fake)
+    fake.add("events", {"handle": "ev-m", "gramps_id": "E0005", "type": "Marriage"})
+    fake.store["families"]["fam1"]["event_ref_list"] = [{"ref": "ev-m", "role": "Family"}]
+    assert run(fake, _unlink_ev("E0005", {"family": "F0001"}))[0].status == "done"
+    assert fake.store["families"]["fam1"]["event_ref_list"] == []
+    assert "ev-m" in fake.store["events"]
+
+
+def test_unlink_event_that_is_not_listed_is_a_conflict_unless_expect_absent(fake):
+    _two_people_and_events(fake)
+    res = run(fake, _unlink_ev("E0004", {"person": "I0002"}))[0]  # Carl's birth, never Bob's
+    assert res.status == "conflict" and "does not list Event E0004" in res.actions[-1], res.actions
+    assert fake.writes() == []
+    res = run(fake, _unlink_ev("E0004", {"person": "I0002"}, expect="absent"))[0]
+    assert res.status == "skip" and "expect: absent" in res.actions[-1], res.actions
+    assert fake.writes() == []
+
+
+def test_unlink_event_refuses_a_ref_that_carries_citations_and_a_double_listing(fake):
+    bob, _ = _two_people_and_events(fake)
+    bob["event_ref_list"][2]["citation_list"] = ["cit-x"]
+    res = run(fake, _unlink_ev("E0003", {"person": "I0002"}))[0]
+    assert res.status == "conflict" and "citation_list" in res.actions[-1], res.actions
+    assert fake.writes() == []
+    bob["event_ref_list"][2]["citation_list"] = []
+    bob["event_ref_list"].append({"ref": "ev-d2", "role": "Witness"})
+    res = run(fake, _unlink_ev("E0003", {"person": "I0002"}))[0]
+    assert res.status == "conflict" and "2 times" in res.actions[-1], res.actions
+    assert fake.writes() == []
+
+
+def test_unlink_event_is_checked_before_any_write(fake):
+    op = _unlink_ev("E0003", {"person": "I0002"})[0]
+    assert validate([op]) == []
+    for bad in (dict(op, **{"from": {"event": "E0002"}}), dict(op, expect="maybe"), dict(op, event="ev-d2"), dict(op, **{"from": {"person": "0123456789abcdef0123456789ab"}}),
+                {k: v for k, v in op.items() if k != "from"}, dict(op, to={"person": "I0003"})):
+        assert validate([bad]), bad
 
 
 def test_move_event_stopped_between_its_writes_is_finished_by_a_rerun(fake, monkeypatch):
@@ -1178,7 +1282,7 @@ def test_apply_on_a_current_snapshot_reads_almost_nothing(fake, scan, tmp_path, 
     # single reads: the stamp check before each PUT, and objects this run wrote, which the snapshot does not have
     # (Anna changed when her new family was written, so the update of her name reads her and checks her again)
     assert [c for c in gets if c[1] in ("/api/places/plc1", "/api/sources/src1")] == []
-    assert gets.count(("GET", "/api/people/anna")) == 2
+    assert gets.count(("GET", "/api/people/anna")) == 3  # includes post-PUT verification
     john = fake.store["people"][stable_handle("p-john")]
     assert john["birth_ref_index"] == 0 and len(john["citation_list"]) == 1
 
@@ -1373,24 +1477,34 @@ class MergingFake(FakeGrampsWeb):
             win, lose = store[w], store.pop(l_)
             for lst in ("event_ref_list", "citation_list", "note_list", "child_ref_list", "family_list", "parent_family_list"):
                 win[lst] = win.get(lst, []) + [x for x in lose.get(lst, []) if x not in win.get(lst, [])]
-            if ns == "events":
-                self._merge_event_refs(win, lose, w, l_)
-            elif ns == "people":
-                win["attribute_list"].append({"_class": "Attribute", "type": "Merged Gramps ID", "value": lose["gramps_id"]})
-                for fam in self.store["families"].values():
-                    for role in ("father_handle", "mother_handle"):
-                        if fam.get(role) == l_:
-                            fam[role] = w
-                    for ref in fam.get("child_ref_list", []):
-                        if ref["ref"] == l_:
-                            ref["ref"] = w
-            else:
-                for p in self.store["people"].values():
-                    for lst in ("family_list", "parent_family_list"):
-                        p[lst] = [w if x == l_ else x for x in p.get(lst, [])]
+            self._merge_by_kind(ns, win, lose, w, l_)
             win["change"] = self.tick()
             return Resp(200, {})
         return super()._route(method, path, headers, params, body, data)
+
+    def _merge_by_kind(self, ns, win, lose, w, l_):
+        if ns == "events":
+            self._merge_event_refs(win, lose, w, l_)
+        elif ns == "people":
+            self._merge_person_refs(win, lose, w, l_)
+        elif ns == "sources":
+            for c in self.store["citations"].values():
+                if c.get("source_handle") == l_:
+                    c["source_handle"] = w
+        else:
+            for p in self.store["people"].values():
+                for lst in ("family_list", "parent_family_list"):
+                    p[lst] = [w if x == l_ else x for x in p.get(lst, [])]
+
+    def _merge_person_refs(self, win, lose, w, l_):
+        win["attribute_list"].append({"_class": "Attribute", "type": "Merged Gramps ID", "value": lose["gramps_id"]})
+        for fam in self.store["families"].values():
+            for role in ("father_handle", "mother_handle"):
+                if fam.get(role) == l_:
+                    fam[role] = w
+            for ref in fam.get("child_ref_list", []):
+                if ref["ref"] == l_:
+                    ref["ref"] = w
 
     def _merge_event_refs(self, win, lose, w, l_):
         """Gramps' MergeEventQuery: lists move to the winner; a holder's ref to the loser becomes a ref to the
@@ -3146,6 +3260,21 @@ def test_revert_undoes_a_run_and_leaves_what_changed_since(fake, tmp_path):
     assert all(s["action"] in ("skip", "manual") for s in again)
 
 
+def test_revert_puts_an_unlinked_event_back_on_its_person(fake, tmp_path):
+    _two_people_and_events(fake)
+    pre = str(tmp_path / "pre.json.gz")
+    _pre_copy(fake, pre)
+    log = str(tmp_path / "run.jsonl")
+    client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", dry_run=False, log_path=log, session=fake)
+    client.login()
+    assert [r.status for r in Applier(client, retries=1, retry_wait=0).run(_unlink_ev("E0003", {"person": "I0002"}))] == ["done"]
+    assert [r["ref"] for r in fake.store["people"]["bob"]["event_ref_list"]] == ["ev-res", "ev-b2"]
+    _, problems = _revert(fake, tmp_path, log, pre, apply=True)
+    assert problems == []
+    bob = fake.store["people"]["bob"]
+    assert [r["ref"] for r in bob["event_ref_list"]] == ["ev-res", "ev-b2", "ev-d2"] and bob["death_ref_index"] == 2
+
+
 def test_revert_sends_people_merges_and_deletes_to_the_backup(fake, tmp_path):
     from gwt_apply import revert
     entries = [
@@ -3766,7 +3895,7 @@ def test_an_op_that_gives_up_says_the_server_may_hold_each_lost_write(fake):
 
 
 @pytest.mark.parametrize("second, status, last", [
-    (None, "conflict", "conflict: Note N0001 no longer reads as expected"),
+    (None, "error", "error: update result differs from both preimage and intended object; no automatic retry"),
     (("GET", "/api/notes/", _crash), "error", "error: RuntimeError: the client broke"),
     (("PUT", "/api/notes/", lambda f: Resp(400, "bad request")), "error", "error: "),
 ])
@@ -5338,3 +5467,559 @@ def test_person_key_collision_compares_an_explicit_gramps_id(fake):
     res = run(fake, [dict(original, gramps_id="I0901")])[0]
     assert res.status == "conflict"
     assert "gramps_id 'I0900' in the tree, 'I0901' in this op" in res.actions[-1]
+
+
+@pytest.mark.parametrize("op", [
+    {"op": "move_event", "event": "abc123handle0000000000", "from": {"person": "I1"}, "to": {"family": "F1"}},
+    {"op": "link_event", "person": "I1", "event": "abc123handle0000000000", "role": "Witness"},
+    {"op": "update_event", "event": "abc123handle0000000000", "set": {"description": "d"}},
+])
+def test_an_event_given_as_a_handle_is_refused(op):
+    errors = validate([{**op, "key": "k", "ruling": R}])
+    assert any("neither key:<key> nor a Gramps ID" in e for e in errors)
+
+
+def _source_fixture():
+    fake = MergingFake()
+    fake.add("sources", {"handle": "s1", "title": "Parish register, book 3", "author": "", "pubinfo": "", "abbrev": ""})  # S0001
+    fake.add("sources", {"handle": "s2", "title": "Parish register, book 3", "author": "", "pubinfo": "", "abbrev": "",
+                         "note_list": ["n2"]})  # S0002
+    fake.add("citations", {"handle": "c1", "source_handle": "s1", "page": "f. 1"})  # C0001
+    fake.add("citations", {"handle": "c2", "source_handle": "s2", "page": "f. 2"})  # C0002
+    fake.add("citations", {"handle": "c3", "source_handle": "s2", "page": ""})  # C0003
+    return fake
+
+
+SRC_OP = {"op": "merge_source", "key": "ms", "ruling": R, "winner": "S0001", "loser": "S0002", "reason": "one register twice"}
+
+
+def test_merge_source_is_gramps_own_merge_and_names_every_citation_first():
+    fake = _source_fixture()
+    plan = run(fake, [SRC_OP], dry_run=True)
+    text = "\n".join(plan[0].actions)
+    assert plan[0].status == "done" and fake.writes() == []
+    assert 'merge Source S0002 into S0001: note_list +["n2"]' in text
+    assert "Citation C0002 (f. 2): cites S0001 instead of S0002" in text
+    assert "Citation C0003: cites S0001 instead of S0002" in text and "C0001" not in text.split("delete")[0].split("merge Source")[1]
+    assert plan[0].actions[-1] == "delete Source S0002"
+    res = run(fake, [SRC_OP])
+    assert res[0].status == "done", res[0].actions
+    assert sum(1 for m, p in fake.calls if m == "POST" and p.endswith("/sources/s1/merge/s2")) == 1
+    assert [m for m, p in fake.calls if m == "DELETE"] == []  # the server deletes the loser
+    assert "s2" not in fake.store["sources"]
+    assert {c["source_handle"] for c in fake.store["citations"].values()} == {"s1"}
+    note = fake.store["notes"][stable_handle("ms#merge")]
+    assert "Merged Source S0002" in note["text"]["string"] and note["handle"] in fake.store["sources"]["s1"]["note_list"]
+    assert run(fake, [SRC_OP])[0].status == "skip"  # a rerun finds it done
+
+
+def test_merge_source_takes_a_loser_without_text_and_refuses_the_same_source():
+    fake = _source_fixture()
+    fake.store["sources"]["s2"]["title"] = ""
+    assert run(fake, [SRC_OP])[0].status == "done"
+    assert "winner and loser are the same" in "\n".join(validate([dict(SRC_OP, loser="S0001")]))
+    assert "reason" not in "\n".join(validate([SRC_OP]))
+
+
+@pytest.mark.parametrize("cls, ns, citations_stale", [("Source", "sources", True), ("Event", "events", False)])
+def test_a_source_merge_makes_the_snapshot_untrusted_for_citations(cls, ns, citations_stale):
+    """A source merge repoints citations all over, so a snapshot may not answer for them any more."""
+    fake = MergingFake()
+    fake.add(ns, {"handle": "w", "title": "x", "type": "Death"})
+    fake.add(ns, {"handle": "l", "title": "x", "type": "Death"})
+    client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", dry_run=False, session=fake)
+    client.login()
+    client.snapshot = {}
+    client.merge(cls, "w", "l")
+    assert ("Citation" in client.unsnapped) is citations_stale
+
+
+def _three_sources():
+    fake = _source_fixture()
+    fake.add("sources", {"handle": "s3", "title": "Parish register, book 3", "author": "", "pubinfo": "", "abbrev": ""})  # S0003
+    return fake
+
+
+CHAIN = [dict(SRC_OP, key="m1"), dict(SRC_OP, key="m2", winner="S0003", loser="S0001")]
+
+
+def _run_with_snapshot(fake, ops, dry_run):
+    from gwt_apply.client import NAMESPACE
+    client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", dry_run=dry_run, session=fake)
+    client.login()
+    client.snapshot = {cls: {h: dict(o) for h, o in fake.store.get(ns, {}).items()} for cls, ns in NAMESPACE.items()}
+    return Applier(client, retries=3, retry_wait=0).run(ops)
+
+
+@pytest.mark.parametrize("snapshot", [False, True])
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_chained_source_merges_name_the_citations_the_first_merge_moved(snapshot, dry_run):
+    """S2 into S1, then S1 into S3: the second merge touches the citations of all three, whatever the cache held."""
+    fake = _three_sources()
+    res = _run_with_snapshot(fake, CHAIN, dry_run) if snapshot else run(fake, CHAIN, dry_run=dry_run)
+    assert [r.status for r in res] == ["done", "done"], [r.actions for r in res]
+    first, second = "\n".join(res[0].actions), "\n".join(res[1].actions)
+    assert "Citation C0002 (f. 2): cites S0001 instead of S0002" in first and "C0001" not in first
+    for cit in ("C0001 (f. 1)", "C0002 (f. 2)", "C0003"):
+        assert f"Citation {cit}: cites S0003 instead of S0001" in second, second
+    if not dry_run:
+        assert {c["source_handle"] for c in fake.store["citations"].values()} == {"s3"}
+
+
+CHAIN3 = [dict(SRC_OP, key="m1", winner="S0002", loser="S0003"),
+          dict(SRC_OP, key="m2", winner="S0001", loser="S0002"),
+          dict(SRC_OP, key="m3", winner="S0004", loser="S0001")]
+
+
+@pytest.mark.parametrize("snapshot", [False, True])
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_three_chained_source_merges_follow_the_citation_of_the_first_loser_to_the_last_winner(snapshot, dry_run):
+    """S3 into S2, S2 into S1, S1 into S4: a citation of S3 is three hops from its final source, and the lookup follows all."""
+    fake = _three_sources()
+    fake.add("sources", {"handle": "s4", "title": "Parish register, book 3", "author": "", "pubinfo": "", "abbrev": ""})  # S0004
+    fake.add("citations", {"handle": "c4", "source_handle": "s3", "page": "f. 4"})  # C0004
+    res = _run_with_snapshot(fake, CHAIN3, dry_run) if snapshot else run(fake, CHAIN3, dry_run=dry_run)
+    assert [r.status for r in res] == ["done"] * 3, [r.actions for r in res]
+    third = "\n".join(res[2].actions)
+    assert "Citation C0004 (f. 4): cites S0004 instead of S0001" in third, third
+    if not dry_run:
+        assert {c["source_handle"] for c in fake.store["citations"].values()} == {"s4"}
+
+
+def _twin_couples(fake):
+    for h, n in (("dad", "John"), ("dad2", "Johan"), ("mum", "Mary"), ("mum2", "Maria")):
+        fake.add("people", {"handle": h, "primary_name": {"first_name": n, "surname_list": [{"surname": "Example"}]}})
+    fake.add("families", {"handle": "f1", "father_handle": "dad", "mother_handle": "mum"})
+    fake.add("families", {"handle": "f2", "father_handle": "dad2", "mother_handle": "mum2"})
+
+
+TWIN_OPS = [
+    {"op": "merge_person", "key": "m-dad", "ruling": R, "winner": "I0001", "loser": "I0002"},
+    {"op": "merge_person", "key": "m-mum", "ruling": R, "winner": "I0003", "loser": "I0004"},
+    {"op": "merge_family", "key": "m-fam", "ruling": R, "winner": "F0001", "loser": "F0002"},
+]
+
+
+def test_a_dry_run_merges_the_family_after_the_person_merges_that_make_its_parents_equal():
+    fake = MergingFake()
+    _twin_couples(fake)
+    res = run(fake, TWIN_OPS, dry_run=True)
+    assert [r.status for r in res] == ["done", "done", "done"], [r.actions for r in res]
+    assert not fake.writes()
+
+
+def test_a_real_run_merges_the_family_after_the_person_merges_too():
+    fake = MergingFake()
+    _twin_couples(fake)
+    res = run(fake, TWIN_OPS)
+    assert [r.status for r in res] == ["done", "done", "done"], [r.actions for r in res]
+    assert "f2" not in fake.store["families"]
+
+
+class AutoFamilyMergeFake(MergingFake):
+    """Gramps' family_merger: when a person merge leaves two families with the same pair, they become one."""
+
+    def _merge_person_refs(self, win, lose, w, l_):
+        super()._merge_person_refs(win, lose, w, l_)
+        fams = list(self.store["families"].items())
+        for i, (ha, fa) in enumerate(fams):
+            for hb, fb in fams[i + 1:]:
+                if fa.get("father_handle") and (fa.get("father_handle"), fa.get("mother_handle")) == (
+                        fb.get("father_handle"), fb.get("mother_handle")):
+                    self.store["families"].pop(hb, None)
+
+
+def test_a_missing_family_without_a_merge_note_stops_even_after_a_person_merge():
+    fake = AutoFamilyMergeFake()
+    _twin_couples(fake)
+    res = run(fake, TWIN_OPS)
+    assert [r.status for r in res] == ["done", "done", "conflict"], [r.actions for r in res]
+    assert "has no note of this merge" in res[2].actions[-1]
+
+
+def test_a_missing_loser_family_with_no_person_merge_in_the_run_still_conflicts():
+    fake = MergingFake()
+    _twin_couples(fake)
+    fake.store["families"].pop("f2")
+    res = run(fake, TWIN_OPS[2:])
+    assert res[0].status == "conflict" and "has no note of this merge" in res[0].actions[-1]
+
+
+@pytest.mark.parametrize("first, surname", [("ANNA", "Example"), ("Ánna", "Example"), ("anna", "  Example ")])
+def test_namesake_ignores_case_accents_and_spacing(fake, first, surname):
+    res = run(fake, [{"op": "add_person", "key": "p", "ruling": R, "first_name": first, "surname": surname}])
+    assert res[0].status == "conflict" and "already exists as I0001" in res[0].actions[-1]
+
+
+def test_namesake_ignores_hyphens_dots_and_apostrophes():
+    fake = FakeGrampsWeb()
+    fake.add("people", {"handle": "h", "gender": 0, "primary_name": {
+        "first_name": "Ana María", "surname_list": [{"surname": "Quénla-Xelmo", "primary": True}]}})  # I0001
+    for first, surname in (("Ana-Maria", "Quenla Xelmo"), ("ana.maria", "QUENLA XELMO")):
+        res = run(fake, [{"op": "add_person", "key": "p", "ruling": R, "first_name": first, "surname": surname}])
+        assert res[0].status == "conflict" and "already exists as I0001" in res[0].actions[-1], (first, surname)
+    res = run(fake, [{"op": "add_person", "key": "q", "ruling": R, "first_name": "Ana María", "surname": "Quénla Quarnel"}])
+    assert res[0].status == "done"
+
+
+def test_the_final_tally_counts_what_the_run_did_and_says_a_dry_run_is_simulated(fake, tmp_path, env, capsys):
+    ops = [{"op": "add_person", "key": "p", "ruling": R, "first_name": "Carl", "surname": "Sample", "gender": "M",
+            "tag": "Batch"},
+           {"op": "update_person", "key": "u", "ruling": R, "person": "I0001", "set": {"first_name": "Anna Maria"}}]
+    p = _changes(tmp_path, ops)
+    assert main([str(p)]) == 0
+    dry = capsys.readouterr().out
+    lines = dry.splitlines()
+    summary = next(i for i, ln in enumerate(lines) if "done," in ln and "conflict," in ln)
+    assert lines[summary + 1].startswith("TALLY")  # right after the summary line, before NOOP and VERIFY
+    assert "TALLY (dry run, simulated, nothing written): would create 1 Person; update 1 Person" in dry
+    assert main([str(p), "--apply"]) == 0
+    real = capsys.readouterr().out
+    real_line = next(ln for ln in real.splitlines() if ln.startswith("TALLY"))
+    assert "TALLY: create 1 Person; update 1 Person" in real
+    assert "simulated" not in real_line
+    assert main([str(p), "--apply"]) == 0
+    assert "TALLY: nothing" in capsys.readouterr().out  # a rerun writes nothing
+    assert "Tag" not in real_line  # the batch tag is made, but it is not a change of the tree
+    bad = _changes(tmp_path, [{"op": "update_person", "key": "x", "ruling": R, "person": "I0001",
+                               "set": {"first_name": "Zed"}, "expect": {"first_name": "Nobody"}}], "bad.jsonl")
+    assert main([str(bad), "--apply"]) == 1
+    assert "TALLY: nothing" in capsys.readouterr().out  # a conflict wrote nothing, so it is not counted
+
+
+# -- unlink_spouse: take a spouse out of a family linked by mistake -------------
+
+
+def _spouses(fake):
+    """Anna (I0001) and Rick (I0002) as the parents of Family F0001; both sides of the link in place."""
+    fake.add("people", {"handle": "rick", "gender": 1, "primary_name": {"first_name": "Rick", "surname_list": [{"surname": "Example", "primary": True}]}})
+    fake.add("families", {"handle": "fam", "father_handle": "rick", "mother_handle": "anna", "type": "Married"})
+    assert fake.store["people"]["rick"]["family_list"] == ["fam"] and "fam" in fake.store["people"]["anna"]["family_list"]
+
+
+def _spouse_op(**extra):
+    return {"op": "unlink_spouse", "key": "u-rick", "ruling": R, "family": "F0001", "spouse": "I0002",
+            "reason": "the marriage entry names another husband", **extra}
+
+
+def test_unlink_spouse_takes_both_sides_and_keeps_people_and_family(fake):
+    _spouses(fake)
+    assert run(fake, [_spouse_op()], dry_run=True)[0].status == "done" and fake.writes() == []
+    res = run(fake, [_spouse_op()])
+    assert res[0].status == "done", res[0].actions
+    fam = fake.store["families"]["fam"]
+    assert not fam.get("father_handle") and fam["mother_handle"] == "anna"
+    rick = fake.store["people"]["rick"]
+    assert rick["family_list"] == [] and len(fake.store["people"]) == 2
+    (note,) = [fake.store["notes"][h] for h in rick["note_list"]]
+    assert note["text"]["string"] == "[unlinked as spouse from Family F0001] the marriage entry names another husband"
+    assert not any(a.startswith("warning") for a in res[0].actions)  # the family still has its mother
+    writes = len(fake.writes())
+    again = run(fake, [dict(_spouse_op(), expect="absent")])
+    assert again[0].status == "skip" and "not a spouse of Family F0001" in again[0].actions[-1]
+    assert len(fake.writes()) == writes
+    assert run(fake, [_spouse_op(key="u-again")])[0].status == "conflict"  # without expect, a missing spouse is a mistake
+
+
+def test_unlink_spouse_refuses_a_family_that_lists_events_and_writes_nothing(fake):
+    _spouses(fake)
+    fake.add("events", {"handle": "ev-m", "gramps_id": "E0001", "type": "Marriage"})
+    fake.store["families"]["fam"]["event_ref_list"] = [{"ref": "ev-m", "role": "Family"}]
+    res = run(fake, [_spouse_op()])
+    assert res[0].status == "conflict" and "E0001" in res[0].actions[-1] and "unlink_event or move_event" in res[0].actions[-1]
+    assert fake.store["families"]["fam"]["father_handle"] == "rick" and fake.writes() == []
+
+
+def test_unlink_spouse_repairs_a_one_sided_link_and_warns_on_an_empty_family(fake):
+    _spouses(fake)
+    fake.store["people"]["rick"]["family_list"] = []  # only the family has him
+    res = run(fake, [_spouse_op()])
+    assert res[0].status == "done" and any("fixed the family's side only" in a for a in res[0].actions), res[0].actions
+    assert not fake.store["families"]["fam"].get("father_handle")
+    fake.add("families", {"handle": "fam2", "type": "Unknown"})  # F0002: only the person has it
+    fake.store["people"]["rick"]["family_list"] = ["fam2"]
+    res = run(fake, [_spouse_op(key="u2", family="F0002")])
+    assert res[0].status == "done" and any("fixed the person's side only" in a for a in res[0].actions), res[0].actions
+    assert fake.store["people"]["rick"]["family_list"] == [] and "fam2" in fake.store["families"]
+    fake.store["families"]["fam"]["mother_handle"] = "anna"
+    fake.store["families"]["fam"]["father_handle"] = None
+    res = run(fake, [_spouse_op(key="u3", spouse="I0001")])  # the last parent leaves: the family stays, with a warning
+    assert "warning: Family F0001 now has no father, no mother and no children; it is not deleted" in res[0].actions
+    assert "fam" in fake.store["families"]
+
+
+def test_unlink_spouse_needs_a_reason_and_names_its_people():
+    assert validate([{"op": "unlink_spouse", "key": "k", "ruling": R, "family": "F0001", "spouse": "I0002"}])
+    assert validate([_spouse_op(spouse="handle-1234")])  # a handle is never a reference
+    assert validate([_spouse_op()]) == []
+
+
+def test_progress_goes_to_stderr_one_flushed_line_per_op_and_stdout_is_unchanged(fake, scan, tmp_path, env,
+                                                                                monkeypatch, capsys):
+    import io
+    import sys
+    changes = tmp_path / "changes.jsonl"
+    ops = full_list(scan)
+    changes.write_text("\n".join(json.dumps(op) for op in ops))
+
+    class Spy(io.StringIO):
+        flushes = 0
+
+        def flush(self):
+            Spy.flushes += 1
+            super().flush()
+
+    spy = Spy()
+    monkeypatch.setattr(sys, "stderr", spy)
+    assert main([str(changes)]) == 0
+    lines = [l for l in spy.getvalue().splitlines() if l.startswith("progress ")]
+    assert [l.split()[1] for l in lines] == [f"{i}/{len(ops)}" for i in range(1, len(ops) + 1)]
+    assert [l.split()[2] for l in lines] == [op["key"] for op in ops]
+    assert Spy.flushes >= len(ops), "every progress line is flushed when written"
+    assert "progress " not in capsys.readouterr().out
+
+
+def test_a_closed_stderr_never_stops_a_run_that_is_writing(fake, scan, tmp_path, env, monkeypatch, capsys):
+    import sys
+    changes = tmp_path / "changes.jsonl"
+    ops = full_list(scan)
+    changes.write_text("\n".join(json.dumps(op) for op in ops))
+
+    class Dead:
+        def write(self, text):
+            raise BrokenPipeError("stderr is gone")
+
+        def flush(self):
+            raise BrokenPipeError("stderr is gone")
+
+    monkeypatch.setattr(sys, "stderr", Dead())
+    assert main([str(changes), "--apply"]) == 0
+    assert f"{len(ops)} done" in capsys.readouterr().out
+    assert fake.store["people"][stable_handle("p-john")]["primary_name"]["first_name"] == "John"
+
+
+def _conflict_list():
+    return [
+        {"op": "add_person", "key": "p-ok", "ruling": R, "first_name": "Rosa", "surname": "Example", "gender": "F"},
+        {"op": "add_family", "key": "f-bad", "ruling": R, "mother": "I9999", "children": []},
+        {"op": "add_citation", "key": "c-needs-bad", "ruling": R, "source": "S0001", "page": "folio 1", "confidence": 3,
+         "attach": [{"family": "key:f-bad"}]},
+        {"op": "add_note", "key": "n-needs-held", "ruling": R, "type": "Research", "text": "On the held citation.",
+         "attach": [{"citation": "key:c-needs-bad"}]},
+        {"op": "add_note", "key": "n-free", "ruling": R, "type": "Research", "text": "On Rosa.",
+         "attach": [{"person": "key:p-ok"}]},
+    ]
+
+
+def test_without_the_flag_the_first_conflict_still_ends_the_run(fake, tmp_path, env, capsys):
+    changes = tmp_path / "changes.jsonl"
+    changes.write_text("\n".join(json.dumps(op) for op in _conflict_list()))
+    main([str(changes), "--apply"])
+    cap = capsys.readouterr()
+    out = cap.out + cap.err
+    assert "[conflict] f-bad" in out and "3 not run" in out and "n-free" not in out
+
+
+def test_continue_on_conflict_holds_back_only_the_ops_that_name_a_failed_key(fake, tmp_path, env, capsys):
+    changes = tmp_path / "changes.jsonl"
+    changes.write_text("\n".join(json.dumps(op) for op in _conflict_list()))
+    assert main([str(changes), "--apply", "--continue-on-conflict", "--log", str(tmp_path / "apply.jsonl")]) == 1, "held-back ops never read as success"
+    out = capsys.readouterr().out
+    assert "[conflict] f-bad" in out
+    assert "[error] c-needs-bad" in out and "not run: needs key:f-bad, which did not land" in out
+    assert "[error] n-needs-held" in out and "not run: needs key:c-needs-bad, which did not land" in out, \
+        "a held-back op is a failed op for the ops that name it"
+    assert "[done] n-free" in out and "[done] p-ok" in out
+    logged = [json.loads(l) for f in sorted(tmp_path.glob("*.jsonl")) if f.name != "changes.jsonl"
+              for l in f.read_text().splitlines() if l.strip()]
+    held = [e for e in logged if e.get("event") == "op" and any("not run: needs key:" in a for a in e.get("actions", []))]
+    assert [e.get("key") for e in held] == ["c-needs-bad", "n-needs-held"], "a held-back op logs under its own key"
+
+    assert "not run" in out and " 0 not run" not in out
+    assert len(fake.store["notes"]) == 1, "only the independent note was written"
+
+
+def test_continue_on_conflict_needs_apply_and_does_not_mix_with_until_done(tmp_path, env, capsys):
+    changes = tmp_path / "changes.jsonl"
+    changes.write_text("\n".join(json.dumps(op) for op in _conflict_list()))
+    for flags in (["--continue-on-conflict"], ["--apply", "--continue-on-conflict", "--until-done"]):
+        with pytest.raises(SystemExit) as exc:
+            main([str(changes)] + flags)
+        assert exc.value.code == 2
+
+
+def _lock_clock(monkeypatch, on_sleep=None):
+    """A fake clock for the lock: sleeping moves it, and on_sleep(clock, slept) may act while the waiter sleeps."""
+    from gwt_apply import lock as lockmod
+    clock, slept = [lockmod._now()], []
+    monkeypatch.setattr(lockmod, "_now", lambda: clock[0])
+
+    def sleep(seconds):
+        slept.append(seconds)
+        assert len(slept) < 100, "a wait that never ends"
+        clock[0] += seconds
+        if on_sleep:
+            on_sleep(clock, slept)
+
+    monkeypatch.setattr(lockmod.time, "sleep", sleep)
+    return clock, slept
+
+
+def test_wait_free_returns_when_the_holder_lets_go_and_reports_each_wait(fake, monkeypatch):
+    from gwt_apply.lock import TreeLock, read_lock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    holder, mine = TreeLock(c, "run-holder"), TreeLock(c, "run-mine")
+    holder.acquire()
+    clock, slept = _lock_clock(monkeypatch, lambda clock, slept: holder.release() if len(slept) == 3 else None)
+    said = []
+    assert mine.wait_free(120, poll=10, say=said.append) is True
+    assert slept == [10, 10, 10] and len(said) == 3
+    assert "waiting for run run-holder" in said[0] and "seconds left on its lease" in said[0]
+    assert read_lock(c) is None, "waiting takes nothing: acquire() is the real test-and-set"
+    mine.acquire()
+    assert read_lock(c)["run"] == "run-mine"
+
+
+def test_wait_free_gives_up_at_the_deadline_and_never_sleeps_past_it(fake, monkeypatch):
+    from gwt_apply.lock import LockHeld, TreeLock, read_lock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    TreeLock(c, "run-holder").acquire()
+    clock, slept = _lock_clock(monkeypatch)
+    mine = TreeLock(c, "run-mine")
+    assert mine.wait_free(25, poll=10) is False
+    assert slept == [10, 10, 5], "the last sleep is cut to the time left"
+    with pytest.raises(LockHeld, match="run-holder"):
+        mine.acquire()
+    assert read_lock(c)["run"] == "run-holder"
+
+
+def test_wait_free_does_not_wait_for_an_expired_lock_or_an_empty_tree(fake, monkeypatch):
+    from gwt_apply.lock import TreeLock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    mine = TreeLock(c, "run-mine")
+    clock, slept = _lock_clock(monkeypatch)
+    assert mine.wait_free(60) is True and slept == []
+    TreeLock(c, "run-dead", ttl=5).acquire()
+    clock[0] += 6
+    assert mine.wait_free(60) is True and slept == []
+    assert mine.wait_free(0) is True
+
+
+def test_wait_free_does_not_wait_for_a_lock_that_is_already_its_own(fake, monkeypatch):
+    from gwt_apply.lock import TreeLock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    mine = TreeLock(c, "run-mine")
+    mine.acquire()
+    clock, slept = _lock_clock(monkeypatch)
+    assert mine.wait_free(30) is True and slept == [], "an earlier try that made the lock is not a holder to wait for"
+
+
+def test_wait_free_stops_waiting_when_the_lease_ends_even_if_time_is_left(fake, monkeypatch):
+    from gwt_apply.lock import TreeLock
+    c = Client("https://gw.example", "u", "pw", dry_run=False, session=fake)
+    TreeLock(c, "run-holder", ttl=15).acquire()
+    clock, slept = _lock_clock(monkeypatch)
+    assert TreeLock(c, "run-mine").wait_free(600, poll=10) is True
+    assert slept[0] == 10 and len(slept) == 2 and slept[1] == pytest.approx(5, abs=0.5), "never sleeps past the lease"
+
+
+def test_cli_wait_lock_waits_for_the_holder_then_applies(fake, tmp_path, env, monkeypatch, capsys):
+    from gwt_apply.lock import LOCK_HANDLE, TreeLock
+    holder = TreeLock(Client("https://gw.example", "u", "pw", dry_run=False, session=fake), "run-busy")
+    holder.acquire()
+    _lock_clock(monkeypatch, lambda clock, slept: holder.release() if len(slept) == 2 else None)
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": R, "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    assert main([str(p), "--apply", "--wait-lock", "300"]) == 0
+    err = capsys.readouterr().err
+    assert err.count("waiting for run run-busy") == 2
+    assert LOCK_HANDLE not in fake.store["notes"]
+    assert len(fake.store["notes"]) == 1
+
+
+def test_cli_wait_lock_that_runs_out_stops_as_before_and_writes_nothing(fake, tmp_path, env, monkeypatch, capsys):
+    from gwt_apply.lock import TreeLock
+    TreeLock(Client("https://gw.example", "u", "pw", dry_run=False, session=fake), "run-busy").acquire()
+    _lock_clock(monkeypatch)
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": R, "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    before = len(fake.writes())
+    assert main([str(p), "--apply", "--wait-lock", "20"]) == 1
+    assert "another apply holds this tree: run run-busy" in capsys.readouterr().err
+    assert fake.writes()[before:] == []
+
+
+def test_wait_lock_is_refused_without_apply_with_break_lock_and_when_negative(tmp_path, env, capsys):
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": R, "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    for flags, why in ((["--wait-lock", "5"], "goes with --apply"),
+                       (["--apply", "--wait-lock", "5", "--break-lock"], "do not mix"),
+                       (["--apply", "--wait-lock", "-1"], "0 or more")):
+        with pytest.raises(SystemExit) as exc:
+            main([str(p)] + flags)
+        assert exc.value.code == 2 and why in capsys.readouterr().err
+    # a --revert in its own valid form (a log and --pre, no change list): only the --wait-lock guard stops it
+    with pytest.raises(SystemExit) as exc:
+        main(["--revert", "run.jsonl", "--pre", "pre.json", "--apply", "--wait-lock", "5"])
+    assert exc.value.code == 2 and "a --revert takes the lock at once" in capsys.readouterr().err
+
+
+def _scan_op(scan):
+    return [{"op": "add_media", "key": "m-acta", "ruling": R, "file": str(scan), "path": "actas/baptism-1890.jpg",
+             "attach": [{"person": "I0001"}]}]
+
+
+def test_an_uploaded_file_is_read_back_and_a_match_is_done(fake, scan):
+    res = run(fake, _scan_op(scan))
+    assert res[0].status == "done", res[0].actions
+    handle = stable_handle("m-acta")
+    assert fake.calls.count(("GET", f"/api/media/{handle}/file")) == 1
+    assert "file: uploaded" in res[0].actions
+
+
+def test_a_short_file_on_the_server_is_an_error_naming_both_sizes(fake, scan):
+    fake.file_read_as = lambda b: b[:-3]
+    res = run(fake, _scan_op(scan))
+    assert res[0].status == "error"
+    n = len(scan.read_bytes())
+    assert f"the server holds {n - 3} bytes, the file has {n}" in "\n".join(res[0].actions)
+
+
+def test_a_file_of_the_same_size_but_other_bytes_is_an_error(fake, scan):
+    fake.file_read_as = lambda b: b[:-1] + bytes([b[-1] ^ 1])
+    res = run(fake, _scan_op(scan))
+    assert res[0].status == "error"
+    assert "same size but another MD5" in "\n".join(res[0].actions)
+
+
+def test_a_failed_read_back_is_an_error_not_a_pass(fake, scan):
+    fake.file_read_status = 404
+    res = run(fake, _scan_op(scan))
+    assert res[0].status == "error"
+    assert "reading it back gave HTTP 404" in "\n".join(res[0].actions)
+
+
+def test_a_dry_run_reads_no_file_back(fake, scan):
+    res = run(fake, _scan_op(scan), dry_run=True)
+    assert res[0].status == "done" and "file: would upload" in res[0].actions
+    assert not [c for c in fake.calls if c[0] == "GET" and c[1].endswith("/file")]
+
+
+def test_a_file_already_on_the_server_is_not_read_back(fake, scan):
+    import hashlib
+    handle = stable_handle("m-acta")
+    data = scan.read_bytes()
+    fake.add("media", {"handle": handle, "path": "actas/baptism-1890.jpg", "checksum": hashlib.md5(data).hexdigest()})
+    fake.files[handle] = data
+    res = run(fake, _scan_op(scan))
+    assert "file: file already on server" in res[0].actions
+    assert not [c for c in fake.calls if c[0] == "GET" and c[1].endswith("/file")]
+
+
+def test_link_event_cannot_silently_change_a_role(fake):
+    fake.add('events', dict(handle='other-event', type='Marriage'))
+    fake.store['people']['anna']['event_ref_list'] = [{'ref': 'other-event', 'role': 'Primary'}]
+    op = dict(op='link_event', key='witness', ruling=R, person='I0001', event='E0001', role='Witness')
+    result = run(fake, [op])[0]
+    assert result.status == 'conflict' and 'Primary' in result.actions[-1]
+    assert not fake.writes()

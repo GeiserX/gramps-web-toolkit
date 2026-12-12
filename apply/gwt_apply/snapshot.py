@@ -87,6 +87,49 @@ def _write(path: str, tree: str | None, taken: datetime, objects: dict[str, list
         json.dump(data, fh, ensure_ascii=False)
 
 
+_PREFIX = {"Person": "I", "Family": "F", "Event": "E", "Place": "P", "Citation": "C", "Source": "S",
+           "Repository": "R", "Media": "O", "Note": "N"}
+
+
+def overlay(snap: dict, pending: dict, deleted: set) -> dict[str, list[dict]]:
+    """The snapshot's objects as a dry run would leave them: every planned write in place, every object a merge
+    removed gone. An object the plan creates has no Gramps ID yet (the server gives it one), so it gets a
+    stand-in, a letter and 9 and six digits, that no real tree reaches, so the checks can name it."""
+    out: dict[str, dict[str, dict]] = {cls: {o["handle"]: o for o in rows} for cls, rows in snap["objects"].items()}
+    for (cls, handle), obj in pending.items():
+        out.setdefault(cls, {})[handle] = obj
+    for cls, handle in deleted:
+        out.get(cls, {}).pop(handle, None)
+    # a family written by the plan: the server also puts it in its members' lists, so the overlay does the same
+    people = out.get("Person", {})
+    for (cls, handle) in pending:
+        fam = out.get("Family", {}).get(handle) if cls == "Family" else None
+        if fam is None:
+            continue
+        for who in (fam.get("father_handle"), fam.get("mother_handle")):
+            if who in people and handle not in people[who].get("family_list", []):
+                people[who] = {**people[who], "family_list": [*people[who].get("family_list", []), handle]}
+        for ref in fam.get("child_ref_list", []):
+            kid = ref.get("ref")
+            if kid in people and handle not in people[kid].get("parent_family_list", []):
+                people[kid] = {**people[kid], "parent_family_list": [*people[kid].get("parent_family_list", []), handle]}
+    n = 0
+    for cls, rows in out.items():
+        for obj in rows.values():
+            if cls in _PREFIX and not obj.get("gramps_id"):
+                n += 1
+                obj = rows[obj["handle"]] = {**obj, "gramps_id": f"{_PREFIX[cls]}9{n:06d}"}
+    return {cls: list(rows.values()) for cls, rows in out.items()}
+
+
+def save_overlay(path: str, snap: dict, pending: dict, deleted: set) -> dict[str, int]:
+    """Write `overlay` as a snapshot file (never over another). Returns counts per class."""
+    objects = overlay(snap, pending, deleted)
+    now = datetime.now(timezone.utc)
+    _write(path, snap.get("tree"), now, objects, now)
+    return {cls: len(rows) for cls, rows in objects.items()}
+
+
 def load(path: str) -> dict:
     """A snapshot, or a `gwt-check` dump (`gwt-check dump`, `check --save-dump`), gzip or plain JSON.
 
