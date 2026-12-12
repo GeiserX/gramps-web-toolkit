@@ -194,19 +194,20 @@ def classify_repositories(tree: Tree) -> dict:
         name = _fold(o.get("name"))
         hosts = {_host(u.get("path") or "") for u in o.get("urls") or []} - {""}
         if name:
-            known.append((o.get("gramps_id"), name, hosts))
+            known.append((h, o.get("gramps_id") or "", name, hosts))
     existing, other, nothing = [], {}, []
     for s in sources.values():
         if s.get("reporef_list"):
             continue
         fields = {k: _fold(s.get(k)) for k in ("title", "author", "pubinfo")}
         named_hosts = {k: _hosts_in(s.get(k)) for k in fields}
-        hit = [(rid, f) for rid, name, hosts in known
+        hit = [(h, rid, f) for h, rid, name, hosts in known
                for f in fields if _first_whole(fields[f], name) >= 0 or (hosts & named_hosts[f])]
         if hit:
-            ids = sorted({r for r, _ in hit})
+            # a repository with no Gramps ID is listed as "": two of them are still two repositories
+            ids = sorted({r for _, r, _ in hit})
             existing.append({"source": s.get("gramps_id"), "title": s.get("title", ""), "repositories": ids,
-                             "fields": sorted({f for _, f in hit}), "certain": len(ids) == 1})
+                             "fields": sorted({f for _, _, f in hit}), "certain": len({h for h, _, _ in hit}) == 1})
             continue
         label = next((x for x in (_institution(s.get(k) or "") for k in ("title", "author", "pubinfo")) if x), "")
         if label:
@@ -298,13 +299,17 @@ def plan_repositories(tree: Tree, *, min_sources: int = 2) -> dict:
     institution at least `min_sources` sources name, then `link_repository` for each of them through its key.
     Held, with the reason, and never in the ops: a letter, e-mail or request (it names an archive without being
     kept there), a source naming several repositories, an institution with too few sources, and a source or
-    repository with no Gramps ID or a Gramps ID two sources share."""
+    repository with no Gramps ID or a Gramps ID two sources, or two repositories, share."""
     rep = classify_repositories(tree)
     sources = tree.objs["sources"]
     counts: dict[str, int] = {}
     for s in sources.values():
         if s.get("gramps_id"):
             counts[s["gramps_id"]] = counts.get(s["gramps_id"], 0) + 1
+    repo_counts: dict[str, int] = {}
+    for o in tree.objs["repositories"].values():
+        if o.get("gramps_id"):
+            repo_counts[o["gramps_id"]] = repo_counts.get(o["gramps_id"], 0) + 1
     letters = {s["gramps_id"] for s in sources.values() if s.get("gramps_id") and _correspondence(s)}
     ops, held = [], []
 
@@ -333,6 +338,8 @@ def plan_repositories(tree: Tree, *, min_sources: int = 2) -> dict:
             hold(x["source"], "names_several", repositories=x["repositories"])
         elif not x["repositories"][0]:
             hold(x["source"], "no_id")
+        elif repo_counts.get(x["repositories"][0], 0) > 1:  # the link could not say which repository it means
+            hold(x["source"], "repeated_id", repositories=x["repositories"])
         else:
             ops.append(link(x["source"], x["repositories"][0]))
     for g in rep["names_other"]:
