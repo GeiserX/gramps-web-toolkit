@@ -10,3 +10,7 @@ gwt_naming.py | if not gp or gp not in T['people']: | if False: | a grandparent 
 gwt_naming.py | return (year, v[1], v[0]) if exact else (year, 0, 0) | return (year, 0, 0) | two births in one year are ordered by month and day, never by handle
 gwt_naming.py | return None not in order and order.count(True) == k | return True | a slot whose child the dates cannot order is unknown
 gwt_naming.py | (c.get('private') and not include_private) or P.conflicted(T, c) | (c.get('private') and not include_private) | a disputed child link would shift the ordinals of the children after it
+gwt_naming.py |     if d.get('modifier') or d.get('calendar'): | if d.get('calendar'): | a birth dated before, after or about a year is not an exact ordering bound
+gwt_naming.py |     if d.get('modifier') or d.get('calendar'): | if d.get('modifier'): | a Julian or other non-Gregorian date is not ordered against a Gregorian one
+gwt_naming.py | min([k for k in keys if k[0]] or keys) | min(keys) | an exact baptism still orders a child whose birth date is modified
+gwt_naming.py |         if any(born_before(keys[child], keys[h]) is not True for h in unknown_sex): |         if False: | a child of unknown sex born earlier may hold the slot

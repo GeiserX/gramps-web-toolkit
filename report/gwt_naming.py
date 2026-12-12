@@ -25,11 +25,13 @@ def given(person):
 
 
 def birth_key(event, year):
-    """(year, month, day) of a birth or baptism, 0 for a part the date does not give; a date that is not a plain
-    date (before, after, about, a range) gives its year only."""
+    """(year, month, day) of a birth or baptism, 0 for a part the date does not give. A date that is not a plain
+    date (before, after, about, a range) or is not Gregorian orders no one: (0, 0, 0)."""
     d = event.get('date') or {}
     v = d.get('dateval') or []
-    exact = not d.get('modifier') and len(v) > 2 and all(isinstance(x, int) for x in v[:3])
+    if d.get('modifier') or d.get('calendar'):
+        return (0, 0, 0)  # "before 1850" may be 1830; a Julian day is not a Gregorian one
+    exact = len(v) > 2 and all(isinstance(x, int) for x in v[:3])
     return (year, v[1], v[0]) if exact else (year, 0, 0)
 
 
@@ -40,7 +42,7 @@ def child_years(T, handles):
         keys = [birth_key(e, y) for e, y in E.own_events(T, T['people'][h]) if y and R.text_of(e.get('type')) in BIRTH]
         if not keys:
             return None
-        out.append((min(keys), h))
+        out.append((min([k for k in keys if k[0]] or keys), h))
     return sorted(out)
 
 
@@ -80,13 +82,17 @@ def verdict(T, child, parent_handle, key, include_private):
 
 def slot_rows(T, family, kids, include_private):
     rows = []
+    keys = {h: k for k, h in kids}
+    unknown_sex = [h for _, h in kids if T['people'][h].get('gender') not in (0, 1)]
     for name, sex, side, key in SLOTS:
         same = [h for _, h in kids if T['people'][h].get('gender') == sex]
         if len(same) <= ORDINAL[name]:
             continue
-        if not ordered_at({h: key for key, h in kids}, same, ORDINAL[name]):
+        if not ordered_at(keys, same, ORDINAL[name]):
             continue  # two births the dates cannot order: the slot is unknown
         child = same[ORDINAL[name]]
+        if any(born_before(keys[child], keys[h]) is not True for h in unknown_sex):
+            continue  # a child of unknown sex born earlier, or not known to be later, may hold the slot
         if not P.deceased(T, T['people'][child], include_private):
             continue
         parent = family.get(side + '_handle')

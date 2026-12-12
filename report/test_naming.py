@@ -101,6 +101,40 @@ class Naming(unittest.TestCase):
         self.assertNotIn('mother-father', got)
         self.assertIn('father-mother', got)
 
+    def test_a_birth_before_a_year_does_not_order_the_children(self):
+        t = tree([('a', 1, 1850, True), ('b', 1, 1840, True)])
+        t.T['events']['ba']['date']['modifier'] = 1  # before 1850: maybe 1830
+        got = slots(run(t))
+        self.assertNotIn('father-father', got)
+        self.assertNotIn('mother-father', got)
+
+    def test_an_exact_baptism_orders_a_child_whose_birth_is_modified(self):
+        t = tree([('a', 1, 1850, True), ('b', 1, 1840, True)])
+        t.T['events']['ba']['date']['modifier'] = 3  # about 1850
+        t.ev('pa', 'Baptism', 1851, True)
+        t.T['people']['a']['event_ref_list'].append({'ref': 'pa', 'role': 'Primary'})
+        got = slots(run(t))
+        self.assertEqual((got['father-father']['child'], got['mother-father']['child']), ('B', 'A'))
+
+    def test_a_julian_date_is_not_ordered_against_a_gregorian_one(self):
+        t = tree([('a', 1, 1752, True), ('b', 1, 1752, True)])
+        t.T['events']['ba']['date'].update(calendar=1, dateval=[2, 9, 1752, False])  # Gregorian 13 September
+        t.T['events']['bb']['date']['dateval'] = [10, 9, 1752, False]
+        got = slots(run(t))
+        self.assertNotIn('father-father', got)
+        self.assertNotIn('mother-father', got)
+
+    def test_an_older_child_of_unknown_sex_blocks_the_slots_it_could_hold(self):
+        t = tree([('u', 2, 1840, True), ('s1', 1, 1850, True), ('s2', 1, 1860, True), ('d1', 0, 1870, True)])
+        got = slots(run(t))
+        self.assertNotIn('father-father', got)
+        self.assertNotIn('mother-father', got)
+        self.assertNotIn('father-mother', got)
+        t = tree([('s1', 1, 1850, True), ('u', 2, 1855, True), ('s2', 1, 1860, True)])
+        got = slots(run(t))
+        self.assertEqual(got['father-father']['child'], 'S1')
+        self.assertNotIn('mother-father', got)
+
     def test_a_disputed_child_link_skips_the_couple(self):
         t = tree(kids4())
         t.T['tags']['tc'] = {'handle': 'tc', 'name': 'Conflicto'}
