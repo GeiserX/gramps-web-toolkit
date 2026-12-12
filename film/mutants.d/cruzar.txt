@@ -1,0 +1,14 @@
+# Guards of `gwt-fulltext cruzar`.
+gwt_fulltext.py | tokens = WORD.findall(plain(row.get(field))) | tokens = WORD.findall(plain(row.get(field)))[:1] | the second word of the surname field is read too
+gwt_fulltext.py | and all(t in sp for t, sp in zip(window, spellings)): | and all(any(x in t for x in sp) for t, sp in zip(window, spellings)): | a word matches a spelling whole, not a part of a word
+gwt_fulltext.py | key = pair if all(pair) else ('familia', row.get('familia_id') or '') | key = pair | families without parent IDs are not merged
+gwt_fulltext.py | if entry[0] != 'exacto' and via == 'exacto': | if entry[0] != 'exacto' and via == 'exacto' and False: | the exact name wins over a spelling in a group
+gwt_fulltext.py | full = any(r.get('padre_id') and r.get('madre_id') for r in rows_) | full = any(r.get('padre_id') or r.get('madre_id') for r in rows_) | con IDs needs both the father and the mother ID
+gwt_fulltext.py | return 'con evento' if any(r.get('boda_evento_id') for r in rows) else 'sin evento' | return 'con evento' if all(r.get('boda_evento_id') for r in rows) else 'sin evento' | a group has an event when any of its families has one
+gwt_fulltext.py | out.sort(key=lambda g: (CRUZAR_STATES.index(g[0]), g[2][0].get('familia_id') or '')) | out.sort(key=lambda g: g[2][0].get('familia_id') or '') | the groups with both parent IDs come first
+gwt_fulltext.py | with open(args.index, encoding='utf-8-sig', newline='') as fh: | with open(args.index, encoding='utf-8', newline='') as fh: | a file saved with a byte order mark is read
+gwt_fulltext.py | if missing: | if False: | a file without the index columns is refused
+gwt_fulltext.py | if not groups: | if False: | no match prints no consta and exits 1
+gwt_fulltext.py | if len(changed) <= 1 and all(t in sp for t, sp in zip(window, spellings)): | if all(t in sp for t, sp in zip(window, spellings)): | a name of several words allows one spelling, not two
+gwt_fulltext.py | for k in range(len(tokens) - len(words) + 1): | for k in range(len(tokens) - len(words)): | a name of several words can be the last words of the field
+gwt_fulltext.py | via = via or ('variante ' + ' '.join(window) if changed else 'exacto') | via = via or 'exacto' | a spelling says which words it was

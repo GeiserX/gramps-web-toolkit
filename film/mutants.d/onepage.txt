@@ -1,0 +1,4 @@
+gwt_film.py | if len(offsets) != 1: | if len(offsets) < 0: | one image per folio is answered only when every anchor gives the same offset
+gwt_film.py | if image < 1: | if image < -999: | an offset that puts the folio before image 1 is refused
+gwt_film.py | image = number + offsets[0] | image = number - offsets[0] | the image is folio plus offset
+gwt_film.py | if args.side is None: | if False: | locate without --side and without --one-per-folio is refused

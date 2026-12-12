@@ -1,0 +1,7 @@
+gwt_atlas.py | rows = [r for r in rows if plain(r.get('acceso')) == plain(args.acceso)] | rows = [r for r in rows if plain(r.get('acceso')) != plain(args.acceso)] | only the asked access is listed
+gwt_atlas.py | if args.acceso and 'acceso' not in extra: | if False: | a filter without the column exits 2
+gwt_atlas.py | extra = tuple(c for c in EXTRA if c in rows[0]) | extra = EXTRA | only the columns the file has are printed
+gwt_atlas.py | return '\t'.join([base] + [(row.get(c) or '') for c in extra]) | return base | the extra columns are printed
+gwt_atlas.py | [(row.get(c) or '') for c in extra] | [(row.get(c) or 'None') for c in extra] | an empty cell prints empty
+gwt_atlas.py | if args.acceso and not args.parroquia: | if False: | --acceso goes with --parroquia
+gwt_atlas.py | ACCESO = ('legible', 'restringida', 'bloqueada') | ACCESO = ('legible', 'restringida', 'bloqueada', 'abierta') | only the three access words are accepted

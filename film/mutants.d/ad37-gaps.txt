@@ -1,0 +1,12 @@
+gwt_ad37.py | if delta > days: | if delta >= days: | a gap of exactly the limit is not flagged
+gwt_ad37.py | elif -delta > days: | elif -delta >= days: | a jump back of exactly the limit is not flagged
+gwt_ad37.py | delta = (d2 - d1).days | delta = (d1 - d2).days | the gap runs from the earlier image to the later one
+gwt_ad37.py | between = max(0, i2 - i1 - 1) | between = max(0, i2 - i1) | the images between two acts do not count the two acts
+gwt_ad37.py | between = max(0, i2 - i1 - 1) | between = i2 - i1 - 1 | two acts on one image have no images between
+gwt_ad37.py | ordered = sorted(acts, key=lambda a: (a[0], a[2])) | ordered = sorted(acts, key=lambda a: (a[0], a[1])) | acts on one image keep the order they were listed in, not date order
+gwt_ad37.py | if not re.fullmatch(r'[0-9]+', image): | if not image.isdigit(): | an image number takes ASCII digits only
+gwt_ad37.py | ISO = re.compile(r'([0-9]{4})-([0-9]{2})-([0-9]{2})') | ISO = re.compile(r'(\d{4})-(\d{2})-(\d{2})') | a date takes ASCII digits only
+gwt_ad37.py | elif day is None: | elif False: | a day that does not exist is reported
+gwt_ad37.py | if args.days < 1: | if args.days < 0: | a limit of zero days is refused
+gwt_ad37.py | if not {'image', 'date'} <= set(reader.fieldnames or []): | if False: | a file without the image and date header is refused
+gwt_ad37.py | return 1 if bad else 0 | return 0 | a log with rows not understood exits 1

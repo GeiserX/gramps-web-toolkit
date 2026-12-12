@@ -1,0 +1,191 @@
+import io, json, os, tempfile, unittest
+from contextlib import redirect_stderr, redirect_stdout
+from gwt_atlas import main
+
+ATLAS = """film\titem\timagen_desde\timagen_hasta\tanio_desde\tanio_hasta\tnota
+4E999/1\tguardas\t1\t2\t1696\t1696\tguardas del volumen
+4E999/1\tlivret 1696\t3\t18\t1696\t1696\tportada 0003
+4E999/1\tlivret 1697\t19\t26\t1697\t1697\tportada 0019
+4E999/2\tBMS anuales\t1\t87\t1747\t1757\tregistros anuales; tope por confirmar
+"""
+
+def run(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+class Atlas(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, 'atlas.tsv')
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write(ATLAS)
+
+    def test_film_lists_its_stretches_in_image_order(self):
+        code, out, _ = run([self.path, '--film', '4E999/1'])
+        self.assertEqual(code, 0)
+        self.assertLess(out.index('livret 1696'), out.index('livret 1697'))
+        self.assertNotIn('4E999/2', out)
+        self.assertNotIn('BMS anuales', out)
+
+    def test_year_locates_the_stretch(self):
+        code, out, _ = run([self.path, '--film', '4E999/1', '--anio', '1697'])
+        self.assertEqual((code, out.strip()), (0, '19-26\tlivret 1697\t1697-1697\tportada 0019'))
+
+    def test_year_at_the_range_edge_counts(self):
+        code, out, _ = run([self.path, '--film', '4E999/2', '--anio', '1757'])
+        self.assertEqual(code, 0)
+        self.assertIn('por confirmar', out)  # an unverified bound stays visible
+
+    def test_year_outside_every_stretch(self):
+        code, out, _ = run([self.path, '--film', '4E999/1', '--anio', '1800'])
+        self.assertEqual((code, out), (1, ''))
+
+    def test_unknown_film(self):
+        code, out, _ = run([self.path, '--film', 'ZZZZ'])
+        self.assertEqual((code, out), (1, ''))
+
+    def test_json(self):
+        code, out, _ = run([self.path, '--film', '4E999/1', '--anio', '1696', '--json'])
+        rows = json.loads(out)
+        self.assertEqual(len(rows), 2)  # guardas and livret 1696 both cover 1696
+        self.assertEqual(rows[0]['item'], 'guardas')
+
+    def test_missing_file_and_column(self):
+        code, _, err = run([os.path.join(self.dir, 'no.tsv'), '--film', 'x'])
+        self.assertEqual((code, 'no such file' in err), (2, True))
+        bad = os.path.join(self.dir, 'bad.tsv')
+        with open(bad, 'w', encoding='utf-8') as fh:
+            fh.write('film\titem\na\tb\n')
+        code, _, err = run([bad, '--film', 'x'])
+        self.assertEqual(code, 2)
+        self.assertIn('imagen_desde', err)
+
+REGISTROS = """parroquia\ttipo\tanios_desde\tanios_hasta\tcote\tark\tvistas
+Saint-Étienne-Test\tBMS\t1650\t1700\tXX/1/01\tarkaaaaaaaaa\t300
+Saint-Étienne-Test\tBMS\t1701\t1750\tXX/1/02\tarkbbbbbbbbb\t250
+Saint-Étienne-Test\tétat civil\t1793\t1802\tXX/2/01\tarkccccccccc\t120
+Notre-Dame-Test\tBMS\t1650\t1750\tXX/3/01\tarkddddddddd\t90
+"""
+
+
+class Parroquia(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, 'registros.tsv')
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write(REGISTROS)
+
+    def test_lists_the_registers_of_one_parish_in_year_order(self):
+        code, out, _ = run([self.path, '--parroquia', 'saint etienne test'])  # accents and hyphens ignored
+        self.assertEqual(code, 0)
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 3)
+        self.assertLess(out.index('XX/1/01'), out.index('XX/1/02'))
+        self.assertNotIn('XX/3/01', out)
+        self.assertEqual(lines[0], 'BMS\t1650-1700\tXX/1/01\tarkaaaaaaaaa\t300')
+
+    def test_tipo_narrows_it(self):
+        code, out, _ = run([self.path, '--parroquia', 'Saint-Étienne-Test', '--tipo', 'etat civil'])
+        self.assertEqual(code, 0)
+        self.assertEqual(out.count('\n'), 1)
+        self.assertIn('XX/2/01', out)
+
+    def test_anio_keeps_the_registers_that_hold_the_year_edges_included(self):
+        for year, cotes in ((1700, ['XX/1/01']), (1701, ['XX/1/02']), (1750, ['XX/1/02']), (1751, [])):
+            code, out, _ = run([self.path, '--parroquia', 'Saint-Étienne-Test', '--anio', str(year)])
+            self.assertEqual([c for c in ('XX/1/01', 'XX/1/02') if c in out], cotes, year)
+            self.assertEqual(code, 0 if cotes else 1)
+
+    def test_unknown_parish_exits_1(self):
+        self.assertEqual(run([self.path, '--parroquia', 'Nowhere'])[:2], (1, ''))
+
+    def test_a_missing_column_exits_2_and_names_it(self):
+        bad = os.path.join(self.dir, 'bad.tsv')
+        with open(bad, 'w', encoding='utf-8') as fh:
+            fh.write('parroquia\ttipo\na\tb\n')
+        code, _, err = run([bad, '--parroquia', 'a'])
+        self.assertEqual(code, 2)
+        self.assertIn('cote', err)
+
+    def test_json(self):
+        code, out, _ = run([self.path, '--parroquia', 'Notre-Dame-Test', '--json'])
+        self.assertEqual(json.loads(out)[0]['cote'], 'XX/3/01')
+
+    def test_film_and_parroquia_are_exclusive_and_one_is_needed(self):
+        with self.assertRaises(SystemExit):
+            run([self.path])
+        with self.assertRaises(SystemExit):
+            run([self.path, '--film', 'x', '--parroquia', 'y'])
+        with self.assertRaises(SystemExit):
+            run([self.path, '--film', 'x', '--tipo', 'BMS'])
+
+
+ACCESO_TSV = """parroquia\ttipo\tanios_desde\tanios_hasta\tcote\tark\tvistas\tacceso\tdgs\tfecha
+Saint-Test\tBMS\t1650\t1700\tXX/1\tarka\t300\tlegible\t000000042\t2026-01-05
+Saint-Test\tBMS\t1701\t1750\tXX/2\tarkb\t250\trestringida\t000000043\t2026-01-06
+Saint-Test\tBMS\t1751\t1790\tXX/3\tarkc\t200\tbloqueada\t\t
+Other-Test\tBMS\t1650\t1750\tXX/4\tarkd\t90\tlegible\t000000044\t2026-01-07
+"""
+
+
+class Acceso(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.path = os.path.join(self.dir, 'registros.tsv')
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write(ACCESO_TSV)
+
+    def test_columns_present_are_printed_after_the_usual_ones(self):
+        _, out, _ = run([self.path, '--parroquia', 'Saint-Test'])
+        first = out.splitlines()[0].split('\t')
+        self.assertEqual(first[5:], ['legible', '000000042', '2026-01-05'])
+
+    def test_an_empty_cell_prints_empty(self):
+        _, out, _ = run([self.path, '--parroquia', 'Saint-Test'])
+        self.assertEqual(out.splitlines()[2].split('\t')[5:], ['bloqueada', '', ''])
+
+    def test_acceso_keeps_only_that_access(self):
+        code, out, _ = run([self.path, '--parroquia', 'Saint-Test', '--acceso', 'restringida'])
+        self.assertEqual(code, 0)
+        self.assertEqual(len(out.splitlines()), 1)
+        self.assertIn('XX/2', out)
+
+    def test_acceso_with_no_match_exits_1(self):
+        self.assertEqual(run([self.path, '--parroquia', 'Other-Test', '--acceso', 'bloqueada'])[:2], (1, ''))
+
+    def test_acceso_goes_with_the_other_filters(self):
+        _, out, _ = run([self.path, '--parroquia', 'Saint-Test', '--acceso', 'legible', '--anio', '1720'])
+        self.assertEqual(out, '')
+
+    def test_acceso_filter_without_the_column_exits_2(self):
+        old = os.path.join(self.dir, 'old.tsv')
+        with open(old, 'w', encoding='utf-8') as fh:
+            fh.write(REGISTROS)
+        code, _, err = run([old, '--parroquia', 'Saint-Étienne-Test', '--acceso', 'legible'])
+        self.assertEqual(code, 2)
+        self.assertIn('acceso', err)
+
+    def test_a_file_without_the_new_columns_prints_as_before(self):
+        old = os.path.join(self.dir, 'old.tsv')
+        with open(old, 'w', encoding='utf-8') as fh:
+            fh.write(REGISTROS)
+        _, out, _ = run([old, '--parroquia', 'Notre-Dame-Test'])
+        self.assertEqual(len(out.strip().split('\t')), 5)
+
+    def test_an_unknown_access_word_is_refused(self):
+        with self.assertRaises(SystemExit):
+            run([self.path, '--parroquia', 'Saint-Test', '--acceso', 'abierta'])
+
+    def test_acceso_goes_with_parroquia(self):
+        with self.assertRaises(SystemExit):
+            run([self.path, '--film', 'x', '--acceso', 'legible'])
+
+    def test_json_carries_the_extra_columns(self):
+        _, out, _ = run([self.path, '--parroquia', 'Saint-Test', '--acceso', 'legible', '--json'])
+        self.assertEqual(json.loads(out)[0]['dgs'], '000000042')
+
+
+if __name__ == '__main__':
+    unittest.main()

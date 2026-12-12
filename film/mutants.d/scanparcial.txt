@@ -1,0 +1,1 @@
+gwt_fulltext.py | ' events skipped: no name, no events or no four-digit year' | ' events skipped: no name or no four-digit year' | the skipped count names a candidate with no events

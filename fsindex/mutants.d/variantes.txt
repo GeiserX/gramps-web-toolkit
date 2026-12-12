@@ -1,0 +1,10 @@
+gwt_fsindex.py | if rg != qg: | if False: | the given name must still match
+gwt_fsindex.py | if rs == qs: | if True: | a different surname does not match without the table
+gwt_fsindex.py | return rs in {norm(v).strip() for k, vs in (variants or {}).items() if norm(k).strip() == qs for v in vs} | return False | a listed variant matches
+gwt_fsindex.py | return rs in {norm(v).strip() for k, vs in (variants or {}).items() if norm(k).strip() == qs for v in vs} | return rs in {norm(v).strip() for k, vs in (variants or {}).items() for v in vs} | only the entry for the surname is used
+gwt_fsindex.py | if norm(k).strip() == qs for v in vs} | if k.strip() == qs for v in vs} | the table key ignores case and accents
+gwt_fsindex.py | if same_person(row.get('father'), padre, variants) and same_person(row.get('mother'), madre, variants): | if same_person(row.get('father'), padre, variants): | the mother must match too
+gwt_fsindex.py | if not isinstance(data, dict) or not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in data.values()): | if not isinstance(data, dict): | spellings must be lists of strings
+gwt_fsindex.py | except (OSError, ValueError) as exc: | except OSError as exc: | a file that is not JSON exits 2
+gwt_fsindex.py | children = children_of(rows, args.padre, args.madre, variants) | children = children_of(rows, args.padre, args.madre) | the table is used
+gwt_fsindex.py | if variants is None: | if False: | an unusable table exits 2

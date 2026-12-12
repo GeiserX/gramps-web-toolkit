@@ -1,0 +1,7 @@
+# Guards of the accent handling in `gwt-fulltext variants`.
+gwt_fulltext.py | base = without_accents(written) | base = written | the changes are made on the form without accents
+gwt_fulltext.py | out = [written] + ([base] if base != written else []) | out = [written] | the form without accents is listed too
+gwt_fulltext.py | out = [written] + ([base] if base != written else []) | out = [written, base] | a name without accents is listed once
+gwt_fulltext.py | unicodedata.normalize('NFKD', text) | unicodedata.normalize('NFC', text) | the text is taken apart so a combining accent can be seen
+gwt_fulltext.py | ch == TILDE and out and out[-1] == 'n' | ch == TILDE | only the tilde after an n stays
+gwt_fulltext.py | written = unicodedata.normalize('NFC', name.strip().lower()) | written = name.strip().lower() | a name typed with a combining accent is put in composed form
