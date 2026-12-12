@@ -150,15 +150,17 @@ def run_import(argv: list[str]) -> int:
     except (OSError, ValueError) as e:  # ImportError_ and GedcomError are ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
+    dest = a.out  # the file being written: a failed buffered write or close has no filename of its own
     try:
         with open(a.out, "w", encoding="utf-8") as fh:
             for op in ops:
                 fh.write(json.dumps(op, ensure_ascii=False) + "\n")
         if a.report:
+            dest = a.report
             with open(a.report, "w", encoding="utf-8") as fh:
                 json.dump(rep, fh, ensure_ascii=False, indent=1)
     except OSError as e:
-        print(f"gwt-import-gedcom: cannot write {e.filename or a.out}: {e.strerror or e}", file=sys.stderr)
+        print(f"gwt-import-gedcom: cannot write {e.filename or dest}: {e.strerror or e}", file=sys.stderr)
         return 2
     print(f"people {rep['people']} | families {rep['families']} | events {rep['events']} | places {rep['places']} "
           f"new, {rep['places_matched']} found in the tree | sources {rep['sources']} | citations {rep['citations']} "
@@ -272,14 +274,16 @@ def run_export(argv: list[str]) -> int:
     except (OSError, ValueError) as e:  # ExportError is a ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)
         return 2
+    target = a.out  # the file being written: a failed buffered write or close has no filename of its own
     try:
         with open(a.out, "w", encoding="utf-8", newline="\n") as fh:
             fh.write("\n".join(lines) + "\n")
         if a.report:
+            target = a.report
             with open(a.report, "w", encoding="utf-8") as fh:
                 json.dump(rep, fh, ensure_ascii=False, indent=1)
     except OSError as exc:
-        print(f"gwt-import-gedcom: cannot write {exc.filename or a.out}: {exc.strerror or exc}", file=sys.stderr)
+        print(f"gwt-import-gedcom: cannot write {exc.filename or target}: {exc.strerror or exc}", file=sys.stderr)
         return 2
     print(f"people {rep['people']} ({len(rep['living'])} anonymized as living) | families {rep['families']} "
           f"({rep['dropped_empty_families']} empty dropped) | sources {rep['sources']} | notes {rep['notes']} "

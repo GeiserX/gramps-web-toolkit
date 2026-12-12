@@ -20,6 +20,7 @@ import re
 from collections import deque
 
 from gwt_apply import dates
+from gwt_apply.ops import stable_handle
 from gwt_core.rules import LIVING_YEARS, LOCALES, DateError, find_ids, fold, load_locale, possibly_living, read_date
 
 from .framework import (MERGED, PROBABLE, Mutant, NothingToCheck, Rule, attach_targets, creates, refs, tags_of,
@@ -597,16 +598,30 @@ class Quarantine(Rule):
         for f in ctx.tree.handles["Family"].values():
             if f.get("father_handle") and f.get("mother_handle"):
                 pairs.setdefault((f["father_handle"], f["mother_handle"]), []).append(f.get("gramps_id") or f["handle"])
+        people = ctx.tree.handles["Person"]
+
+        def compared(op) -> set[str]:
+            """namesake_of as written, plus the Gramps ID of each key:<key> an earlier list made (gwt-apply's rule)."""
+            refs = set(_ids(op.get("namesake_of")))
+            for ref in [r for r in refs if r.startswith("key:")]:
+                made = people.get(stable_handle(ref[4:]))
+                if made:
+                    refs.add(made.get("gramps_id") or made["handle"])
+            return refs
+
         out = []
         for op in ctx.ops:
             if op["op"] == "add_person":
                 name = fold(f"{op.get('first_name') or ''} {op.get('surname') or ''}")
+                made = people.get(stable_handle(op["key"])) if isinstance(op.get("key"), str) else None
+                if made and _person_name(made) == name:
+                    continue  # an earlier run of this list made this person: gwt-apply skips it, no namesake
                 same = list(known.get(name, [])) if name else []
                 if same and not op.get("allow_namesake"):
                     out.append(self.finding("quarantine-namesake", op, f"{name!r} is already in the tree as "
                                             f"{', '.join(same)}", "if it is another person, add allow_namesake, "
                                             "namesake_of and namesake_reason; if it is the same, link instead"))
-                elif same and not set(_ids(op.get("namesake_of"))) & set(same):
+                elif same and not compared(op) & set(same):
                     out.append(self.finding("quarantine-namesake-incomplete", op, f"namesake_of names none of {', '.join(same)}, the people who share this name"))
                 if name and op.get("key"):
                     known.setdefault(name, []).append(f"key:{op['key']}")
@@ -699,17 +714,35 @@ class Birth(Rule):
 
     def check(self, ctx):
         view, out = ctx.view, []
+        # (person, event) links an earlier op of the list takes off: the view keeps them (it lays no removals, which
+        # protect needs), but by the time this op runs that Birth is no longer the person's
+        gone: set[tuple[str, str]] = set()
         for op in ctx.ops:
+            if op["op"] in ("unlink_event", "move_event"):
+                src = op.get("from") if isinstance(op.get("from"), dict) else {}
+                who, ev = view.resolve(src.get("person"), "Person"), view.resolve(op.get("event"), "Event")
+                if who and ev:
+                    gone.add((who, ev))
+                continue
+            if op["op"] == "delete" and isinstance(op.get("object"), dict) and op["object"].get("event"):
+                ev = view.resolve(op["object"]["event"], "Event")
+                gone |= {(p, ev) for p in view.event_owners(ev)[0]} if ev else set()
+                continue
             if op["op"] != "add_event" or text_of(op.get("type")) != "Birth" or not op.get("key"):
                 continue
             owner = view.resolve(op.get("person"), "Person")
             person = view.people.get(owner)
-            if not person:
-                continue
+            if not person or stable_handle(op["key"]) in ctx.tree.handles["Event"]:
+                continue  # an earlier run of this list made this Birth: gwt-apply skips it
+            mine = f"key:{op['key']}"
             births = [r.get("ref") for r in person.get("event_ref_list") or []
                       if text_of((view.events.get(r.get("ref")) or {}).get("type")) == "Birth"
-                      and text_of(r.get("role")) in ("Primary", "")]
-            if f"key:{op['key']}" in births[1:]:
+                      and text_of(r.get("role")) in ("Primary", "") and (owner, r.get("ref")) not in gone]
+            when = dates.date_key((view.events.get(mine) or {}).get("date"))
+            if mine in births and any(dates.date_key((view.events.get(h) or {}).get("date")) == when
+                                      for h in births[:births.index(mine)]):
+                continue  # the same Birth on the same date: gwt-apply reuses that event, it adds no second one
+            if mine in births[1:]:
                 out.append(self.finding("birth-second", op, f"{view.label(owner)} already has a Birth event "
                                         f"({view.gid(births[0])})", "cite the other reading on the existing Birth "
                                         "and add a discrepancy note"))

@@ -737,15 +737,20 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
         # --until-done: the whole pass repeats until one writes nothing. An op a pass could not confirm is not
         # written again in that pass; the next pass plans it on the live tree and only writes what is still missing.
         passes = args.until_done_max if args.until_done else 1
-        results, in_tree, resume, keymap = [], None, 0, None
+        results, in_tree, resume, keymap, tally = [], None, 0, None, {}
         for pass_no in range(1, passes + 1):
             if passes > 1:
                 print(f"pass {pass_no} of at most {passes}")
             applier = Applier(client, retries=args.retries, retry_wait=args.retry_wait, lock=lock, tag=args.tag,
-                              verify=args.verify, private_new=args.private_new, landed=landed, keymap=keymap)
+                              verify=args.verify, private_new=args.private_new, landed=landed, keymap=keymap,
+                              tally=tally)
             applier.progress = _progress
             applier.continue_on_conflict = args.continue_on_conflict
+            open_before = set(client.unconfirmed)
             results = applier.run(ops, resume=resume)
+            # a write the server took that no read could confirm yet: the pass may have done it, so it is no
+            # proof that nothing is left to do (the ops after it may not have run at all)
+            unconfirmed = set(client.unconfirmed) - open_before
             if args.reloop:
                 in_tree = _reloop(args, client, ops, results, lock, landed, applier.keymap, verify=not args.until_done)
             done = sum(r.status == "done" for r in results)
@@ -754,9 +759,12 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
             landed = landed.union(r.key for r in results if r.status == "done")
             resume, keymap = (_confirmed_prefix(results) if _resumable(ops) else 0), applier.keymap
             client.log(event="until-done", **{"pass": pass_no}, done=done)
-            if done == 0:
+            if done == 0 and not unconfirmed:
                 print(f"until-done: pass {pass_no} wrote nothing; the list is as done as it gets")
                 break
+            if done == 0:
+                print(f"until-done: pass {pass_no} could not confirm {len(unconfirmed)} write(s); the next pass reads "
+                      "them again")
             if pass_no == args.until_done_max:
                 print(f"until-done: {pass_no} pass(es) reached and writes still land; run the same command again "
                       "to keep going", file=sys.stderr)
@@ -774,7 +782,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
             signal.signal(sig, handler)
     if args.save_overlay:
         try:
-            made = snapshot.save_overlay(args.save_overlay, snap, client.pending, client.deleted)
+            made = snapshot.save_overlay(args.save_overlay, snap, client.pending, client.deleted, client.merges)
         except (OSError, ValueError) as exc:
             print(f"overlay: {exc}", file=sys.stderr)
             return 2
@@ -793,7 +801,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     lost = sum(r.answer_lost for r in results)
     words = [f"{v} {k}" + (f" (answer lost: {lost})" if k == "done" and lost else "") for k, v in counts.items()]
     print(", ".join(words) + (f", {not_run} not run" if not_run else ""))
-    print(_tally(results, simulated=not args.apply))
+    print(_tally(tally, simulated=not args.apply))
     read = [r for r in results if r.status == "skip" and not r.resumed]  # an op not read again says nothing about the tree
     noop = [r for r in read if r.noop]
     if counts["skip"]:
@@ -814,17 +822,11 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     return 0 if not (counts["conflict"] or counts["error"]) else 1
 
 
-def _tally(results: list, simulated: bool) -> str:
-    """One line on what the run did, by verb and class. A dry run writes nothing, so its `done` only means
-    "would write": the line says so instead of leaving it to the reader."""
-    seen: dict[str, dict[str, int]] = {}
-    for r in results:
-        for a in r.actions:
-            m = re.match(r"(create|update|merge|delete) (\w+)", a)
-            if not m or m.group(2) == "Tag":
-                continue
-            seen.setdefault(m.group(1), {}).setdefault(m.group(2), 0)
-            seen[m.group(1)][m.group(2)] += 1
+def _tally(tally: dict, simulated: bool) -> str:
+    """One line on what the run did, by verb and class: the writes the client carried out over every pass (an
+    attempt the server refused is not one). A dry run writes nothing, so its counts only mean "would write": the
+    line says so instead of leaving it to the reader."""
+    seen = {verb: by_cls for verb, by_cls in tally.items() if by_cls}  # a batch Tag is made outside the count
     parts = [f"{verb} " + ", ".join(f"{n} {cls}" for cls, n in sorted(seen[verb].items()))
              for verb in ("create", "update", "merge", "delete") if verb in seen]
     head = "TALLY (dry run, simulated, nothing written): would " if simulated else "TALLY: "

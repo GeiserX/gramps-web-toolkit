@@ -77,16 +77,40 @@ def jwt_claims(token: str) -> dict:
     return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
 
 
+# Gramps Web completes every written dict that names its _class with the empty values of that class
+# (gramps_webapi/api/util.py complete_gramps_object_dict), so an item written bare reads back whole. Each list
+# here gets those empty values on both sides of a readback comparison; a value that is set still has to match.
 REF_DEFAULTS = {
     "placeref_list": {"date": None},
     "reporef_list": {"private": False, "note_list": []},
     "media_list": {"private": False, "attribute_list": [], "citation_list": [], "note_list": [], "rect": None},
     "alternate_names": {"private": False, "date": None, "citation_list": [], "note_list": [],
-                        "call": "", "nick": "", "suffix": "", "title": ""},
+                        "call": "", "nick": "", "suffix": "", "title": "",
+                        "group_as": "", "sort_as": 0, "display_as": 0, "famnick": ""},
     "alt_names": {"date": None},
     "event_ref_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False},
     "child_ref_list": {"citation_list": [], "note_list": [], "private": False},
+    "attribute_list": {"private": False, "citation_list": [], "note_list": []},  # an Attribute; a SrcAttribute has no lists
 }
+# the same for a list inside an item of one of the lists above: the Surnames of an alternate name
+NESTED_DEFAULTS = {("alternate_names", "surname_list"): {"prefix": "", "origintype": "", "connector": ""}}
+
+
+def _empty_date(value) -> bool:
+    """The Date Gramps gives a name or reference written without one: no calendar, modifier, quality, value or text."""
+    return isinstance(value, dict) and not any(value.get(k) for k in ("calendar", "modifier", "quality", "text",
+                                                                        "sortval", "newyear")) \
+        and not any(value.get("dateval") or [])
+
+
+def _canonical_ref(ref: dict) -> dict:
+    """Empty values the server writes differently from how they were sent: a missing region reads back as [] (the
+    API's emitter turns None into []), a missing date as an empty Date."""
+    if ref.get("rect") == []:
+        ref["rect"] = None
+    if _empty_date(ref.get("date")):
+        ref["date"] = None
+    return ref
 
 
 class Client:
@@ -121,6 +145,9 @@ class Client:
         self._handles: dict[str, set[str]] = {}  # class -> every handle
         self._lists: dict[tuple[str, tuple], list[dict]] = {}  # (class, keys) -> rows from the server
         self.written: dict[tuple[str, str], dict] = {}  # what this run created or changed, for the indexes
+        # updates whose outcome is unknown (the PUT may have landed, the readback could not confirm it): the body
+        # sent, which the tree may hold now though every read so far shows the object as it was
+        self.unconfirmed: dict[tuple[str, str], dict] = {}
         self.unsure: set[tuple[str, str]] = set()  # creates with no answer: the server may have them
         # "METHOD path" of each write with no clear answer (timeout, dropped connection, 5xx, "database is
         # locked"): the server may have done it. The applier empties it before every try of an op.
@@ -133,9 +160,11 @@ class Client:
         # the pre-write state, so one stale read is not yet a mismatch. Tests set this to zeros.
         self.readback_waits: tuple[float, ...] = (0.4, 1.0, 2.0)
         self.repointed: dict[str, str] = {}  # loser source or person -> winner, from this run's merges (also in a dry run)
+        self.unanswered_merges: dict[tuple[str, str], str] = {}  # (class, loser) -> winner of a merge with no answer
         self.reads: set[tuple[str, str]] = set()  # every object the run read, for the snapshot check
         self.listed: set[str] = set()  # every class the run searched as a whole
         self.deleted: set[tuple[str, str]] = set()  # objects a merge removed
+        self.merges: list[tuple[str, str, str]] = []  # (class, winner, loser) of every merge this run made or planned
         self.unsnapped: set[str] = set()  # classes a merge changed all over: read from the server from then on
         # "x": a log file is never appended to or overwritten; each run writes its own. It is opened once the
         # login went through (or an offline snapshot is loaded), with a `start` line of `run_info` and the tree;
@@ -507,8 +536,9 @@ class Client:
     def _update_state(obj: dict) -> dict:
         """Canonical semantic object for readback; Gramps class tags are transport metadata."""
         def clean(value):
-            if isinstance(value, dict):
-                return {k: clean(v) for k, v in value.items() if k != "_class"}
+            if isinstance(value, dict):  # a Date's format is None unless a display format was chosen; we never send it
+                return {k: clean(v) for k, v in value.items()
+                        if k != "_class" and not (k == "format" and v is None and "dateval" in value)}
             if isinstance(value, list):
                 return [clean(v) for v in value]
             return value
@@ -521,7 +551,11 @@ class Client:
         privacy changes and unknown fields must still cause a mismatch."""
         for key, defaults in REF_DEFAULTS.items():
             if isinstance(obj.get(key), list):
-                obj[key] = [{**defaults, **r} if isinstance(r, dict) else r for r in obj[key]]
+                obj[key] = [_canonical_ref({**defaults, **r}) if isinstance(r, dict) else r for r in obj[key]]
+        for (key, inner), defaults in NESTED_DEFAULTS.items():
+            for r in obj.get(key) or []:
+                if isinstance(r, dict) and isinstance(r.get(inner), list):
+                    r[inner] = [{**defaults, **x} if isinstance(x, dict) else x for x in r[inner]]
         return obj
 
     def update(self, obj: dict) -> None:
@@ -559,6 +593,7 @@ class Client:
         if cls == "Family":
             self._wrote(cls, before)  # the server also edits the lists of members who left
         self._wrote(cls, body)
+        self.unconfirmed[(cls, obj["handle"])] = copy.deepcopy(body)  # until a read shows what happened
         try:
             r = self._request("PUT", path, write=True, json=body)
         except Retryable as exc:
@@ -574,16 +609,19 @@ class Client:
                 raise exc
             if now is not None and self._update_state(now) == self._update_state(before):
                 self.log(event="update-reconciliation", path=path, state="unchanged", after=now)
+                self.unconfirmed.pop((cls, obj["handle"]), None)
                 raise exc
             self.log(event="update-reconciliation", path=path, state="diverged", after=now)
             raise ApiError("update result differs from both preimage and intended object; no automatic retry") from exc
         if r.status_code != 200:
+            self.unconfirmed.pop((cls, obj["handle"]), None)  # refused: nothing was written
             raise ApiError(f"update {cls}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
         after = self._readback(cls, obj["handle"], body, path)
         if after is None or self._update_state(after) != self._update_state(body):
             self.log(event="update-readback", path=path, state="mismatch", after=after)
             raise ApiError("PUT succeeded but readback differs from intended object; no automatic retry")
         self.log(event="update-readback", path=path, state="verified", after=after)
+        self.unconfirmed.pop((cls, obj["handle"]), None)
         self.written[(cls, obj["handle"])] = copy.deepcopy(body)
 
     def delete(self, cls: str, handle: str, record: dict | None = None) -> None:
@@ -623,6 +661,7 @@ class Client:
         self._touched(None, None)  # a merge rewrites whatever pointed at the loser
         path = f"/{NAMESPACE[cls]}/{winner}/merge/{loser}"
         self.deleted.add((cls, loser))
+        self.merges.append((cls, winner, loser))
         if self.dry_run:
             self._remember_merge(cls, winner, loser)
             self.log(method="POST", path=path, body=body or {}, planned=True)
@@ -639,14 +678,28 @@ class Client:
             # no answer, or a busy one: the merge may have happened; the retry asks the server
             self.deleted.discard((cls, loser))
             self.unsure.add((cls, loser))
+            self.unanswered_merges[(cls, loser)] = winner
             raise
         if r.status_code != 200:
             self.deleted.discard((cls, loser))
             raise ApiError(f"merge {cls} {loser} into {winner}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
         self._remember_merge(cls, winner, loser)
         self.unsure.discard((cls, loser))
+        self.unanswered_merges.pop((cls, loser), None)
         if self._ids.get(cls):
             self._handles[cls].discard(loser)
+
+    def merge_landed(self, cls: str, winner: str) -> None:
+        """The retry found a merge into `winner` done whose answer was lost: record it as an answered merge is
+        recorded, so lists read before it (citations of a merged source) follow it to the winner."""
+        for (c, loser), w in list(self.unanswered_merges.items()):
+            if c == cls and w == winner and not self.exists(cls, loser):
+                del self.unanswered_merges[(c, loser)]
+                self.deleted.add((cls, loser))
+                self.unsure.discard((cls, loser))
+                self._remember_merge(cls, winner, loser)
+                if self._ids.get(cls):
+                    self._handles[cls].discard(loser)
 
     def _remember_merge(self, cls: str, winner: str, loser: str) -> None:
         if cls in ("Source", "Person"):

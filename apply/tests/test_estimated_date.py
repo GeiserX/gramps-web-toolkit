@@ -132,3 +132,22 @@ def test_an_estimate_never_links_an_unrelated_event_with_the_same_key(fake):
     fake.add("events", {"handle": stable_handle(op()["key"]), "type": "Residence", "note_list": [note]})
     assert run(fake, [op()])[0].status == "conflict"
     assert not fake.writes()
+
+
+@pytest.mark.parametrize("has_empty_birth", [False, True])
+def test_a_note_left_by_an_earlier_try_with_another_rule_is_not_reused(fake, has_empty_birth):
+    from gwt_apply.ops import stable_handle
+    if has_empty_birth:
+        fake.add("events", {"handle": "evb", "type": "Birth"})
+        person(fake)["event_ref_list"] = [{"ref": "evb", "role": "Primary"}]
+        person(fake)["birth_ref_index"] = 0
+    note = stable_handle("est-1#estimated")
+    old = f"{ESTIMATED_MARK} regla child-30, eventos E0007"
+    fake.add("notes", {"handle": note, "type": "Research", "text": {"string": old, "tags": []}})
+    before = state(fake)
+    assert run(fake, [op()])[0].status == "conflict"
+    assert state(fake) == before
+    fake.store["notes"][note]["text"]["string"] = f"{ESTIMATED_MARK} regla child-25, eventos E0007, E0009"
+    assert run(fake, [op()])[0].status == "done"  # the same estimate retried reuses its note
+    ev = fake.store["events"]["evb"] if has_empty_birth else event_of(fake, -1)
+    assert ev["note_list"] == [note] and ev["date"]["quality"] == 1
