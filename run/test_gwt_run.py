@@ -210,7 +210,10 @@ def test_a_verify_past_its_deadline_stops_and_a_rerun_resumes_at_verify(tmp_path
 
 def test_a_read_that_hangs_is_ended_and_named(tmp_path, server, capsys):
     lst, conf = setup(tmp_path, server, [JOHN])
-    server.delay = lambda method, path: 30 if path == "/api/people/" else 0
+    # Only the first read hangs, so with the watchdog broken this test fails in seconds instead of
+    # waiting out every read (the mutant run stops a test file that goes past 120 s).
+    hang = iter([10])
+    server.delay = lambda method, path: next(hang, 0) if path == "/api/people/" else 0
     t0 = time.monotonic()
     assert gwt_run_main(lst, conf, "--stall", "2") == 5
     assert time.monotonic() - t0 < 25
