@@ -212,6 +212,15 @@ def test_parallel_records_take_the_least_claim_and_weakest_strength_in_any_order
     assert (a['weakest'], a['path'][0]['kind']) == ('weak', 'family-nonblood')
 
 
+@pytest.mark.parametrize('order', [('Birth', 'Foster'), ('Foster', 'Birth')])
+def test_a_child_listed_twice_in_one_family_keeps_both_records(order):
+    T = tree({'root': {'family_list': ['F']}, 'kid': {'parent_family_list': ['F']}},
+             {'F': couple('root', None, [{'ref': 'kid', 'frel': rel, 'mrel': ''} for rel in order])})
+    step = L.links(T, 'root')['people']['kid']['path'][0]
+    assert step['kind'] == 'family-nonblood'
+    assert sorted(R.text_of(o['ref']['frel']) for o in step['origins']) == ['Birth', 'Foster']
+
+
 def test_strength_classes():
     T = tree({'root': {'family_list': ['F', 'G']}, 'kid': {'parent_family_list': ['F']},
               'kid2': {'parent_family_list': ['G']}, 'sp': {'family_list': ['G']}},
