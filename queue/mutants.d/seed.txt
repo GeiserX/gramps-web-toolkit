@@ -1,0 +1,7 @@
+gwt_queue.py | if par.get('private') or par['handle'] in seen: | if par['handle'] in seen: | private ancestors stay out of the queue
+gwt_queue.py | if not f.get('private'): | if True: | a private family link is never followed
+gwt_queue.py | if not e or r.get('private') or e.get('private'): | if not e: | private event data cannot establish eligibility
+gwt_queue.py | if pl and not pl.get('private') else None | if pl else None | private places stay out of search queries
+gwt_queue.py | this_year - born[2] > 100 | this_year - born[0] > 100 | a range beginning over 100 years ago can end too recently
+gwt_queue.py | latest = year + 10 | latest = year | estimated years need a margin
+gwt_queue.py | if has_parent(p) or (p.get('primary_name') or {}).get('private'): | if has_parent(p): | private names cannot reach the queue

@@ -1,0 +1,6 @@
+gwt_ruta.py |         return 3 |         return 0 | a prohibited destination exits 3
+gwt_ruta.py |     if accion == "acumular": |     if False: | an accumulating route prints no draft
+gwt_ruta.py |     if not ruta: |     if False: | an unknown place exits 2
+gwt_ruta.py |                 rutas[key] = row |                 rutas[row["lugar"]] = row | a place key matches without case or accents
+gwt_ruta.py | if not key or key in rutas: | if not key: | a duplicate place cannot override a prohibited route
+gwt_ruta.py | if accion != "enviar": | if False: | a typo never enables drafting

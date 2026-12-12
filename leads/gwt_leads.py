@@ -6,7 +6,7 @@ touches the tree. Exit 2 on a file that is not a dump, never a silent empty list
 100 minus a point per generation (never below 40), everyone else 10.
 
   gwt-leads [--root I0001] [--kinds branch-end,missing-vital,uncited] [--links FILE] [--archives FILE]
-            [--limit N] [--format tsv|json|queue] DUMP
+            [--parent-hints] [--online-first] [--limit N] [--format tsv|json|queue] DUMP
 
 Gaps:
   branch-end     a person with no birth parents recorded: where a line stops
@@ -20,6 +20,10 @@ Only the person's own events count: refs with role Primary, the birth and death 
 People who may be living (no death, burial or cremation, and no date of theirs or of a descendant that proves a
 birth in --living-after or earlier) and people or events marked private are held back from every format; their Gramps ids go to stderr.
 
+`--fs-registro FILE` (the shared FS register, the gwt-fsrestrict CSV) marks the birth tasks whose estimated year
+has no open book to search in: "antes-del-libro-libre" (before every open range) or "restringido" (no open book).
+They lose priority, so the lane skips the search and the gap goes to the restricted map.
+
 `--format queue` prints one JSON line per task for `gwt-queue add --jsonl - --dedupe`. `--archives FILE` (a TSV
 of place -> archive rows) adds where each gap's record is kept and whether that year is online; it never fetches
 anything. `--archives builtin:es,fr` (or `builtin:all`) reads the catalogue shipped in leads/archives/ instead, one
@@ -29,6 +33,8 @@ only.
 import argparse, collections, csv, datetime, gzip, json, os, re, string, sys, time, unicodedata, urllib.parse
 import http.client, urllib.error, urllib.request, urllib.robotparser
 
+ONLINE_BONUS = 3  # --online-first: priority added to a gap whose record year is online
+PARENT_HINTS = 3  # --parent-hints: families named on a branch end
 KINDS = ('branch-end', 'missing-vital', 'uncited', 'unsupported-link')
 DEFAULT_KINDS = ('branch-end', 'missing-vital', 'uncited')  # unsupported-link needs --links, so it is asked for
 LINK_GAPS = {'cited, names neither': 'a cited record names neither parent',
@@ -78,38 +84,68 @@ SNAPSHOT_KEYS = {'Person': 'people', 'Family': 'families', 'Event': 'events', 'P
 ACCEPTED = 'a gwt-check dump or a gwt-apply snapshot'
 
 
-def load(path):
-    """The people, families, events and places of a `gwt-check dump` file ({tree, dumped_at, objects: {people:
-    [...]}}) or of a `gwt-apply` snapshot ({format: gwt-apply-snapshot/1, objects: {Person: [...]}}), gzipped or
-    not. A bare {people: [...]} map is read too. Anything else is an error, never an empty result."""
+def checked_path(path):
+    """A file named on the command line, made absolute with every symlink and `..` resolved, so the file that is
+    opened is the one that is reported. Resolving is not a security check and confines nothing: any local path,
+    inside the repository or not, is intended. What is refused, as BadInput, is a path with a NUL byte and an
+    existing path that is not a regular file (a directory, a device, a pipe). A missing file is left to open()."""
+    raw = os.fspath(path)
+    if '\0' in os.fsdecode(raw):
+        raise BadInput(f'{os.fsdecode(raw)!r}: the path contains a NUL byte')
+    real = os.path.realpath(raw)
+    if os.path.exists(real) and not os.path.isfile(real):
+        raise BadInput(f'{os.fsdecode(raw)}: not a regular file')
+    return real
+
+
+def os_text(exc, real, path):
+    """An error's text with the resolved path shown as the user typed it."""
+    return str(exc).replace(real, path)
+
+
+def read_json_file(path):
+    """The parsed JSON of a file, gzipped or not (BadInput when it cannot be read as JSON)."""
+    real = checked_path(path)
     try:
-        with open(path, 'rb') as f:
+        with open(real, 'rb') as f:
             gz = f.read(2) == b'\x1f\x8b'
-        with (gzip.open if gz else open)(path, 'rt', encoding='utf-8') as f:
-            data = json.load(f)
+        with (gzip.open if gz else open)(real, 'rt', encoding='utf-8') as f:
+            return json.load(f)
     except (OSError, ValueError, EOFError) as exc:
-        raise BadInput('%s: not JSON, so not %s (%s)' % (path, ACCEPTED, exc))
+        raise BadInput(f'{path}: not JSON, so not {ACCEPTED} ({os_text(exc, real, path)})')
+
+
+def snapshot_objects(path, data):
+    """The type -> list map of a parsed dump or snapshot (BadInput when it is neither)."""
     snapshot = isinstance(data, dict) and data.get('format') == SNAPSHOT_FORMAT
     if isinstance(data, dict):
         data = data.get('objects', data)
     if not isinstance(data, dict):
-        raise BadInput('%s: not %s: expected a JSON object with one list per type' % (path, ACCEPTED))
+        raise BadInput(f'{path}: not {ACCEPTED}: expected a JSON object with one list per type')
     if snapshot:
         data = {SNAPSHOT_KEYS[k]: v for k, v in data.items() if k in SNAPSHOT_KEYS}
     bad = [t for t in ('people', 'families', 'events') if not isinstance(data.get(t), list)]
     if bad:
-        raise BadInput('%s: no %s list: is this %s?' % (path, ', '.join(bad), ACCEPTED))
+        raise BadInput(f"{path}: no {', '.join(bad)} list: is this {ACCEPTED}?")
     if not data['people']:
-        raise BadInput('%s: the dump holds no people' % path)
+        raise BadInput(f'{path}: the dump holds no people')
+    return data
+
+
+def load(path):
+    """The people, families, events and places of a `gwt-check dump` file ({tree, dumped_at, objects: {people:
+    [...]}}) or of a `gwt-apply` snapshot ({format: gwt-apply-snapshot/1, objects: {Person: [...]}}), gzipped or
+    not. A bare {people: [...]} map is read too. Anything else is an error, never an empty result."""
+    data = snapshot_objects(path, read_json_file(path))
     out = {}
     for t in ('people', 'families', 'events'):
         bad = [o for o in data[t] if not isinstance(o, dict) or 'handle' not in o]
         if bad:
-            raise BadInput('%s: %d %s records are not objects with a handle: is this %s?' % (path, len(bad), t, ACCEPTED))
+            raise BadInput(f'{path}: {len(bad)} {t} records are not objects with a handle: is this {ACCEPTED}?')
         out[t] = {o['handle']: o for o in data[t]}
     places = data.get('places', [])
     if not isinstance(places, list) or any(not isinstance(o, dict) or 'handle' not in o for o in places):
-        raise BadInput('%s: places must be a list of objects with a handle' % path)
+        raise BadInput(f'{path}: places must be a list of objects with a handle')
     out['places'] = {o['handle']: o for o in places}
     return out
 
@@ -161,7 +197,7 @@ def year_text(ev):
     mark = MODIFIER_MARK.get(d.get('modifier') or 0, '')
     if not mark and (d.get('quality') or 0):
         mark = '~'
-    return '%s%d' % (mark, y)
+    return f'{mark}{y:d}'
 
 
 def date_gap(ev):
@@ -169,7 +205,7 @@ def date_gap(ev):
     if year(ev):
         return ''
     text = ((ev.get('date') or {}).get('text') or '').strip()
-    return 'has date text without an interpretable year (%s)' % text if text else 'has no date'
+    return f'has date text without an interpretable year ({text})' if text else 'has no date'
 
 
 def place_chain(T, handle):
@@ -179,6 +215,8 @@ def place_chain(T, handle):
     while handle and handle not in seen:
         seen.add(handle)
         pl = T.get('places', {}).get(handle) or {}
+        if pl.get('private'):
+            break
         n = pl.get('name')
         name = ((n.get('value') if isinstance(n, dict) else n) or pl.get('title') or '').strip()
         if name:
@@ -207,7 +245,7 @@ def parse_years(text):
     for part in (x.strip() for x in text.split(',')) if text.strip() else ():
         m = re.fullmatch(r'(\d{1,4})(?:\s*-\s*(\d{1,4}))?', part)
         if not m or int(m.group(2) or m.group(1)) < int(m.group(1)):
-            raise BadInput('years %r: write ranges like 1793-1902, comma-separated' % text)
+            raise BadInput(f'years {text!r}: write ranges like 1793-1902, comma-separated')
         out.append((int(m.group(1)), int(m.group(2) or m.group(1))))
     return out
 
@@ -218,51 +256,81 @@ def load_archives(path):
     the queue: a quote is a character, never a field delimiter. A missing, unknown or repeated column, a bad years
     cell, an access value outside ACCESS or a url placeholder other than {place} and {year} is BadInput, never a row
     skipped in silence."""
+    header, rows = read_archive_rows(path)
+    check_archive_header(path, header)
+    index = {}
+    for n, row in enumerate(rows, 2):
+        where = f'{path} line {n}'
+        row = clean_archive_row(row, where)
+        check_archive_url(row['url'], where)
+        years = archive_years(row['years'], where)
+        index.setdefault(fold(row['match']), {'archive': row['archive'], 'series': row['series'], 'years': years,
+                                              'url': row['url'], 'access': row['access']})  # the first row of a name wins
+    return index
+
+
+def read_archive_rows(path):
+    """(header, rows) of an --archives file: stripped column names and one dict per line (BadInput when unreadable)."""
+    real = checked_path(path)
     try:
-        with open(path, encoding='utf-8-sig', newline='') as fh:
+        with open(real, encoding='utf-8-sig', newline='') as fh:
             reader = csv.DictReader(fh, delimiter='\t', quoting=csv.QUOTE_NONE)
             header = [h.strip() for h in reader.fieldnames or []]
             reader.fieldnames = header
             rows = list(reader)
     except UnicodeDecodeError:
-        raise BadInput('%s: the file is not UTF-8; save it as UTF-8 text, tab-separated' % path)
+        raise BadInput(f'{path}: the file is not UTF-8; save it as UTF-8 text, tab-separated')
     except (OSError, csv.Error) as exc:
-        raise BadInput('%s: %s' % (path, exc))
+        raise BadInput(f'{path}: {os_text(exc, real, path)}')
+    return header, rows
+
+
+def check_archive_header(path, header):
+    """BadInput for a missing, unknown or repeated column of an --archives header."""
     missing = [c for c in ARCHIVE_COLUMNS if c not in header]
     unknown = [c or '(empty)' for c in header if c not in ARCHIVE_COLUMNS + ARCHIVE_OPTIONAL]
     if missing or unknown:
-        raise BadInput('%s: %s; the columns are %s, plus %s if you want it' % (
-            path, '; '.join(x for x in ('missing column %s' % ', '.join(missing) if missing else '',
-                                         'unknown column %s' % ', '.join(unknown) if unknown else '') if x),
-            ', '.join(ARCHIVE_COLUMNS), ', '.join(ARCHIVE_OPTIONAL)))
+        problems = '; '.join(x for x in (f"missing column {', '.join(missing)}" if missing else '',
+                                         f"unknown column {', '.join(unknown)}" if unknown else '') if x)
+        raise BadInput(f"{path}: {problems}; the columns are {', '.join(ARCHIVE_COLUMNS)}, "
+                       f"plus {', '.join(ARCHIVE_OPTIONAL)} if you want it")
     repeated = sorted({c for c in header if header.count(c) > 1})
     if repeated:
-        raise BadInput('%s: column %s appears more than once' % (path, ', '.join(repeated)))
-    index = {}
-    for n, row in enumerate(rows, 2):
-        where = '%s line %d' % (path, n)
-        if None in row:
-            raise BadInput('%s: the row has more cells than the header' % where)
-        row = {k: (v or '').strip() for k, v in row.items()}  # trailing empty cells may be left out
-        if not fold(row['match']) or not row['archive']:
-            raise BadInput('%s: match and archive must not be empty' % where)
-        access = row.get('access') or 'unknown'
-        if access not in ACCESS:
-            raise BadInput('%s: access %r is not one of %s' % (where, access, ', '.join(ACCESS)))
-        try:
-            fields = [(f, spec, conv) for _, f, spec, conv in string.Formatter().parse(row['url']) if f is not None]
-        except ValueError as exc:
-            raise BadInput('%s: url: %s' % (where, exc))
-        bad = [f for f, spec, conv in fields if f not in URL_FIELDS or spec or conv]
-        if bad:
-            raise BadInput('%s: url placeholder {%s} unknown; only {place} and {year}' % (where, bad[0]))
-        try:
-            years = parse_years(row['years'])
-        except BadInput as exc:
-            raise BadInput('%s: %s' % (where, exc))
-        index.setdefault(fold(row['match']), {'archive': row['archive'], 'series': row['series'], 'years': years,
-                                              'url': row['url'], 'access': access})  # the first row of a name wins
-    return index
+        raise BadInput(f"{path}: column {', '.join(repeated)} appears more than once")
+
+
+def clean_archive_row(row, where):
+    """An --archives row with stripped cells and its access resolved (empty reads as unknown); BadInput for a row
+    with extra cells, an empty match or archive, or an access outside ACCESS."""
+    if None in row:
+        raise BadInput(f'{where}: the row has more cells than the header')
+    row = {k: (v or '').strip() for k, v in row.items()}  # trailing empty cells may be left out
+    if not fold(row['match']) or not row['archive']:
+        raise BadInput(f'{where}: match and archive must not be empty')
+    access = row.get('access') or 'unknown'
+    if access not in ACCESS:
+        raise BadInput(f"{where}: access {access!r} is not one of {', '.join(ACCESS)}")
+    row['access'] = access
+    return row
+
+
+def check_archive_url(url, where):
+    """BadInput for a url template with a placeholder other than {place} and {year}, or one that does not parse."""
+    try:
+        fields = [(f, spec, conv) for _, f, spec, conv in string.Formatter().parse(url) if f is not None]
+    except ValueError as exc:
+        raise BadInput(f'{where}: url: {exc}')
+    bad = [f for f, spec, conv in fields if f not in URL_FIELDS or spec or conv]
+    if bad:
+        raise BadInput(f'{where}: url placeholder {{{bad[0]}}} unknown; only {{place}} and {{year}}')
+
+
+def archive_years(text, where):
+    """parse_years with the row's position in the message."""
+    try:
+        return parse_years(text)
+    except BadInput as exc:
+        raise BadInput(f'{where}: {exc}')
 
 
 def exact_year(ev):
@@ -495,11 +563,20 @@ def generations(T, root):
     return gen
 
 
+def _private_person(p):
+    return p.get('private') or (p.get('primary_name') or {}).get('private')
+
+
+def _visible_child(T, ref):
+    child = T['people'].get(ref.get('ref'))
+    return child is not None and not ref.get('private') and not _private_person(child)
+
+
 def own_events(T, p):
     """The person's own events, in ref order: refs with role Primary (a missing role reads as Primary).
     A godparent's or witness's ref to someone else's baptism is not their own."""
     return [T['events'][r['ref']] for r in p.get('event_ref_list', [])
-            if r.get('ref') in T['events'] and text_of(r.get('role')) in ('', 'Primary')]
+            if not r.get('private') and r.get('ref') in T['events'] and text_of(r.get('role')) in ('', 'Primary')]
 
 
 def vital(T, p, types, index_field):
@@ -511,7 +588,7 @@ def vital(T, p, types, index_field):
     if isinstance(i, int) and 0 <= i < len(refs):
         r = refs[i]
         e = T['events'].get(r.get('ref'))
-        if e and text_of(r.get('role')) in ('', 'Primary') and etype(e) in types:
+        if e and not r.get('private') and text_of(r.get('role')) in ('', 'Primary') and etype(e) in types:
             return e
     evs = own_events(T, p)
     for t in types:
@@ -542,21 +619,47 @@ def not_living(T, living_after):
     their death, or the marriage of a family they head ends by then, or so does that of anyone descending from
     them. A descendant born in 1900 means every ancestor was born before 1900, so the direct line above any
     dated person is never held back."""
-    def by_cutoff(e):
-        y = latest_year(e)
-        return y is not None and y <= living_after
-    seeds = {h for h, p in T['people'].items()
-             if any(by_cutoff(e) for e in own_events(T, p) if etype(e) in BIRTH_LIKE) or by_cutoff(birth(T, p))
-             or by_cutoff(death(T, p))}
+    seeds = dated_person_seeds(T, living_after)
     for f in T['families'].values():
-        if any(by_cutoff(T['events'].get(r.get('ref'))) and etype(T['events'][r['ref']]) in MARRIAGE_LIKE
-               for r in f.get('event_ref_list', []) if r.get('ref') in T['events']):
+        if not f.get('private') and marriage_by_cutoff(T, f, living_after):
             seeds.update(h for h in (f.get('father_handle'), f.get('mother_handle')) if h in T['people'])
+    return with_ancestors(T, seeds)
+
+
+def by_cutoff(e, living_after):
+    """True when the event's latest possible year (see latest_year) is living_after or earlier."""
+    if not e or e.get('private'):
+        return False
+    y = latest_year(e)
+    return y is not None and y <= living_after
+
+
+def dated_person_seeds(T, living_after):
+    """Handles of the people whose own birth or baptism, birth or death event ends by living_after."""
+    return {h for h, p in T['people'].items()
+            if any(by_cutoff(e, living_after) for e in own_events(T, p) if etype(e) in BIRTH_LIKE)
+            or by_cutoff(birth(T, p), living_after) or by_cutoff(death(T, p), living_after)}
+
+
+def marriage_by_cutoff(T, f, living_after):
+    """True when a Marriage event of the family f ends by living_after."""
+    return any(by_cutoff(T['events'].get(r.get('ref')), living_after)
+               and etype(T['events'][r['ref']]) in MARRIAGE_LIKE
+               for r in f.get('event_ref_list', []) if not r.get('private') and r.get('ref') in T['events'])
+
+
+def with_ancestors(T, seeds):
+    """The seeds and every person above them through any parent family, breadth first."""
     old, queue = set(seeds), collections.deque(seeds)
     while queue:
         p = T['people'][queue.popleft()]
+        if _private_person(p):  # no dating through hidden descendants
+            continue
         for fh in p.get('parent_family_list', []):
             f = T['families'].get(fh) or {}
+            if f.get('private') or any(c.get('private') and c.get('ref') == p['handle']
+                                       for c in f.get('child_ref_list', [])):
+                continue
             for h in (f.get('father_handle'), f.get('mother_handle')):
                 if h in T['people'] and h not in old:
                     old.add(h)
@@ -567,9 +670,9 @@ def not_living(T, living_after):
 def held_back(T, p, living_after, old=None):
     """Why a person stays out of every output, or '': marked private, or may be living: no death, burial or
     cremation, and nothing in `old` (see not_living) proves a birth in living_after or earlier."""
-    if p.get('private') is True:
+    if _private_person(p):
         return 'private'
-    if death(T, p):
+    if any(etype(e) in DEATH_LIKE and not e.get('private') for e in own_events(T, p)):
         return ''
     if old is None:
         old = not_living(T, living_after)
@@ -602,112 +705,322 @@ def gap_event(T, p, gap):
     return None
 
 
-def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, links=None, archives=None,
-          catalogue=None):
-    """(rows, held): one row per gap, highest priority first, and {gramps_id: why} for the people held back
-    (none when hold is False). With archives (load_archives), a gap whose place matches a row gets 'where'. With
-    catalogue (load_catalogue), the first fitting row is 'where', the others 'also', and the rows that match the place
-    but not the year or the places are 'outside' (catalogue_hints)."""
-    living_after = default_living_after() if living_after is None else living_after
-    gen = {}
-    if root_gid:
-        root = next((h for h, p in T['people'].items() if p.get('gramps_id') == root_gid), None)
-        if root is None:
-            raise BadInput('no person %s in the dump' % root_gid)
-        gen = generations(T, root)
-    out, held = [], {}
-    old = not_living(T, living_after)
+FS_RANGE = re.compile(r"(\d{4})\s*-\s*(\d{4})")  # the shared register writes years as "1781-1863 (con lagunas)"
+FS_SKIP = 30  # a task whose book is not open from home sorts after the searchable ones
+FS_BIRTH_BOOK = 'Bautismos'
 
-    def add(p, kind, gap, what):
-        g = gen.get(p['handle'])
-        prio = max(40, 100 - g) if g is not None else 10
-        out.append({'person': p.get('gramps_id', p['handle']), 'label': label(p), 'kind': kind, 'gap': gap,
-                    'what': what, 'priority': prio, 'generation': g, 'weak': weak_name(p), 'facts': facts(T, p)})
-        where = where_of(T, gap_event(T, p, gap), archives) if archives else None
-        if where:
-            out[-1]['where'] = where
-        if catalogue:
-            hints, outside = catalogue_hints(T, gap_event(T, p, gap), p, catalogue)
-            if hints:
-                out[-1]['where'] = hints[0]
-            if hints[1:]:
-                out[-1]['also'] = hints[1:]
-            if outside:
-                out[-1]['outside'] = outside
 
-    for p in T['people'].values():
-        why = held_back(T, p, living_after, old) if hold else ''
-        if why:
-            held[p.get('gramps_id', p['handle'])] = why
+def fs_ranges(row):
+    """Every (first, last) year range of a register row, as gwt-fsrestrict reads them."""
+    return [(int(a), int(b)) for a, b in FS_RANGE.findall(row.get('anos') or '') if int(a) <= int(b)]
+
+
+def fs_status(row):
+    """open, restricted or unknown, from the acceso cell of a register row (the shared CSV format)."""
+    acceso = fold(row.get('acceso'))
+    if acceso.startswith('restringido'):
+        return 'restricted'
+    if acceso.startswith('abierto'):
+        return 'open'
+    return 'unknown'
+
+
+def fs_mark(books, year):
+    """'' to search as usual, 'antes-del-libro-libre' when the year is before every open range, 'restringido' when
+    no book is open: the lane skips the search and the gap goes to the restricted map."""
+    opened = [r for r in books if fs_status(r) == 'open']
+    if opened:
+        starts = [a for r in opened for a, b in fs_ranges(r)]
+        if starts and year < min(starts):
+            return 'antes-del-libro-libre'
+        return ''  # after an open range, or in a gap of one: the book may still appear
+    if any(fs_status(r) == 'restricted' for r in books):
+        return 'restringido'
+    return ''
+
+
+def fs_place_rows(register, names):
+    """The register rows of the deepest place name the register holds; [] when it holds none."""
+    for n in names:
+        rows = [r for r in register if fold(r.get('pueblo')) == fold(n)]
+        if rows:
+            return rows
+    return []
+
+
+def mark_fs(T, rows, register):
+    """Rows whose estimated birth year has no open baptism book to search in: marked fs and dropped FS_SKIP in
+    priority, so the lane skips the search and the gap goes to the restricted map. Only birth events count, and
+    only a plain or "about" year (exact_year)."""
+    by_gid = {}
+    for h, p in T['people'].items():
+        by_gid[p.get('gramps_id', h)] = p
+    for r in rows:
+        p = by_gid.get(r['person'])
+        ev = gap_event(T, p, r['gap']) if p else None
+        year = exact_year(ev) if ev and not ev.get('private') else None
+        if not year or etype(ev) not in BIRTH_LIKE:
             continue
+        books = [x for x in fs_place_rows(register, place_chain(T, ev.get('place')))
+                 if fold(x.get('tipo_libro')).startswith(fold(FS_BIRTH_BOOK))]
+        mark = fs_mark(books, year) if books else ''
+        if mark:
+            r['fs'] = mark
+            r['priority'] = max(1, r['priority'] - FS_SKIP)
+
+
+def load_fs_register(path):
+    """The shared FS register (the gwt-fsrestrict CSV); a file that does not exist yet is an empty register."""
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, encoding='utf-8-sig', newline='') as f:
+            reader = csv.DictReader(f)
+            fields = set(reader.fieldnames or [])
+            rows = list(reader)
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        raise BadInput(f'{path}: not a UTF-8 CSV ({exc})')
+    missing = [c for c in ('pueblo', 'tipo_libro', 'anos', 'acceso') if c not in fields]
+    if missing:
+        raise BadInput(f'{path}: missing columns: {", ".join(missing)}')
+    return rows
+
+
+def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, links=None, archives=None, catalogue=None,
+          parent_hints=False, online_first=False, fs_register=None):
+    """(rows, held): one row per gap, highest priority first, and {gramps_id: why} for the people held back
+    (none when hold is False). With archives (load_archives), a gap whose place matches a row gets 'where'."""
+    living_after = default_living_after() if living_after is None else living_after
+    gen = root_generations(T, root_gid)
+    collector = GapCollector(T, gen, archives, living_after, hold, not_living(T, living_after))
+    collector.catalogue = catalogue
+    collector.fathers = father_index(T) if parent_hints and 'branch-end' in kinds else None
+    for p in T['people'].values():
+        why = collector.hold_reason(p)
+        if why:
+            collector.held[p.get('gramps_id', p['handle'])] = why
+            continue
+        collector.person_gaps(p, kinds)
+    if 'missing-vital' in kinds:
+        collector.marriage_gaps()
+    if 'unsupported-link' in kinds:
+        collector.link_gaps(links)
+    out = collector.rows
+    if online_first:
+        for r in out:
+            if (r.get('where') or {}).get('online') is True:
+                r['priority'] = min(100, r['priority'] + ONLINE_BONUS)
+    if fs_register:
+        mark_fs(T, out, fs_register)
+    out.sort(key=lambda r: (-r['priority'], id_order(r['person']), r['kind'], r['gap']))
+    return out, collector.held
+
+
+def first_surname(p):
+    """The folded first surname of a person, '' when none."""
+    for s in (p.get('primary_name') or {}).get('surname_list', []):
+        if s.get('surname', '').strip():
+            return fold(s['surname'].strip())
+    return ''
+
+
+def father_index(T):
+    """folded first surname of the father -> [(family, father)] for every family with a father in the dump."""
+    index = {}
+    for f in T['families'].values():
+        father = T['people'].get(f.get('father_handle'))
+        if father and first_surname(father):
+            index.setdefault(first_surname(father), []).append((f, father))
+    return index
+
+
+def candidate_of(T, p, by, f, father, hold_reason):
+    """One candidate family for p, or None: not p's own, not a family that lists p, father not held back, and a
+    fitting age when both years are known."""
+    if f.get('private') or p['handle'] in (father['handle'], f.get('mother_handle')):
+        return None
+    if any(c.get('ref') == p['handle'] for c in f.get('child_ref_list') or []):
+        return None
+    if hold_reason(father):
+        return None
+    fe = birth_dated(T, father)
+    fy = year(fe) if fe and fe.get('private') is not True else None
+    if by and fy and not 15 <= by - fy <= 65:
+        return None
+    return {'family': f.get('gramps_id', f['handle']), 'father': label(father), 'father_year': fy,
+            'weak': not (by and fy), 'gap': abs(by - fy - 30) if by and fy else 999}
+
+
+def parent_candidates(T, p, by, fathers, hold_reason, limit=PARENT_HINTS):
+    """Families whose father has p's first surname and an age that fits (15 to 65 years older than p when both
+    years are known), that do not already list p as a child, and whose father is not held back. Both years known
+    first, then the age nearest 30. Words only: a surname match proves nothing."""
+    sn = first_surname(p)
+    found = [candidate_of(T, p, by, f, father, hold_reason) for f, father in (fathers.get(sn, []) if sn else [])]
+    out = [c for c in found if c]
+    out.sort(key=lambda c: (c['gap'], id_order(c['family'])))
+    return [{k: v for k, v in c.items() if k != 'gap'} for c in out[:limit]]
+
+
+def root_generations(T, root_gid):
+    """handle -> generation for the root person with Gramps id root_gid and its ancestors; {} without a root."""
+    if not root_gid:
+        return {}
+    root = next((h for h, p in T['people'].items() if p.get('gramps_id') == root_gid), None)
+    if root is None:
+        raise BadInput(f'no person {root_gid} in the dump')
+    return generations(T, root)
+
+
+def check_link_row(row):
+    """BadInput for a row of a links report that is malformed or from a level this version does not know."""
+    if not (isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ('family', 'child', 'level'))):
+        raise BadInput('not a gwt-check links report: every row needs a family, a child and a level')
+    if row['level'] not in LINK_GAPS and row['level'] not in LINK_NOT_GAPS:
+        raise BadInput(f"links report: unknown level {row['level']!r} (is it from a newer gwt-check?)")
+
+
+def link_gap_text(T, row, f, ref):
+    """The gap a report row names for a family f and child ref, or None when the row is no gap here."""
+    gap = LINK_GAPS.get(row['level'])
+    if gap is None or not (is_birth_relation(ref.get('frel')) and is_birth_relation(ref.get('mrel'))):
+        return None  # supported, listed by another kind, or not a birth link a birth record could prove
+    if row['level'] == 'a record names one' and \
+            sum(f.get(k) in T['people'] for k in ('father_handle', 'mother_handle')) < 2:
+        return None  # the one parent the family has is named
+    return gap
+
+
+def link_what(row, gap):
+    """The task text of an unsupported link, with the report row's flags to read first."""
+    flags = [x for x in row.get('flags') or [] if isinstance(x, str)]
+    read_first = f" [read first: {'; '.join(flags)}]" if flags else ''
+    return (f"family {row['family']}: {gap}; transcribe the parents from the cited record into its citation, or "
+            f'find a record that names both (words only: the link is not shown wrong){read_first}')
+
+
+class GapCollector:
+    """The rows of leads(): what the tree, the living cutoff and the archives say, and who is held back."""
+
+    def __init__(self, T, gen, archives, living_after, hold, old):
+        self.T, self.gen, self.archives = T, gen, archives
+        self.living_after, self.hold, self.old = living_after, hold, old
+        self.rows, self.held = [], {}
+        self.fathers = None  # surname -> [(family, father)], set by leads() for --parent-hints
+
+    def add(self, p, kind, gap, what):
+        g = self.gen.get(p['handle'])
+        prio = max(40, 100 - g) if g is not None else 10
+        self.rows.append({'person': p.get('gramps_id', p['handle']), 'label': label(p), 'kind': kind, 'gap': gap,
+                          'what': what, 'priority': prio, 'generation': g, 'weak': weak_name(p),
+                          'facts': facts(self.T, p)})
+        where = where_of(self.T, gap_event(self.T, p, gap), self.archives) if self.archives else None
+        if where:
+            self.rows[-1]['where'] = where
+        if self.catalogue:
+            hints, outside = catalogue_hints(self.T, gap_event(self.T, p, gap), p, self.catalogue)
+            if hints:
+                self.rows[-1]['where'] = hints[0]
+                self.rows[-1]['also'] = hints[1:]
+            if outside:
+                self.rows[-1]['outside'] = outside
+
+    def hold_reason(self, p):
+        """Why p is held back ('' when it is not, or when holding back is off)."""
+        return held_back(self.T, p, self.living_after, self.old) if self.hold else ''
+
+    def person_gaps(self, p, kinds):
+        """Every gap of the kinds asked for in one person's own record."""
+        T = self.T
         b, d, by = birth(T, p), death(T, p), birth_dated(T, p)
         if 'branch-end' in kinds and not parents(T, p):
-            add(p, 'branch-end', 'branch-end', 'no parents recorded')
+            self.add(p, 'branch-end', 'branch-end', 'no parents recorded')
+            if self.fathers is not None:
+                self.hint_parents(p, by)
         if 'missing-vital' in kinds:
-            if not b:
-                add(p, 'missing-vital', 'birth-missing', 'no birth or baptism event')
-            if not d and p['handle'] in old:
-                shown = by and year(by) and by.get('private') is not True
-                add(p, 'missing-vital', 'death-missing', 'no death or burial event' +
-                    (' (%s %d)' % (etype(by).lower(), year(by)) if shown else ''))
-            for code, e in (('birth', b), ('death', d)):
-                if not e:
-                    continue
-                if date_gap(e):
-                    gap = date_gap(e)
-                    if e.get('private') is True and gap != 'has no date':
-                        gap = 'has date text without an interpretable year'  # the text of a private date stays out
-                    add(p, 'missing-vital', code + '-date', '%s %s' % (etype(e).lower(), gap))
-                if not e.get('place'):
-                    add(p, 'missing-vital', code + '-place', '%s has no place' % etype(e).lower())
+            self.vital_gaps(p, b, d, by)
         if 'uncited' in kinds:
             for code, e in (('birth', b), ('death', d)):
                 if e and not e.get('citation_list'):
-                    add(p, 'uncited', code + '-uncited', '%s has no citation' % etype(e).lower())
-    if 'missing-vital' in kinds:
+                    self.add(p, 'uncited', code + '-uncited', f'{etype(e).lower()} has no citation')
+
+    def hint_parents(self, p, by):
+        """Put the families that could be p's on the branch-end row (key 'candidates') and in its text."""
+        found = parent_candidates(self.T, p, year(by) if by and not by.get('private') else None, self.fathers, self.hold_reason)
+        if found:
+            row = self.rows[-1]
+            row['candidates'] = found
+            row['what'] += '; could be a child of ' + ', '.join(
+                f"{c['family']} ({c['father']}{' b.' + str(c['father_year']) if c['father_year'] else ''}"
+                f"{', age not checked' if c['weak'] else ''})" for c in found)
+
+    def vital_gaps(self, p, b, d, by):
+        """Missing birth, death, date and place gaps of p (birth b, death d, dated birth or baptism by)."""
+        if not b:
+            self.add(p, 'missing-vital', 'birth-missing', 'no birth or baptism event')
+        if not d and p['handle'] in self.old:
+            shown = by and year(by) and by.get('private') is not True
+            self.add(p, 'missing-vital', 'death-missing', 'no death or burial event' +
+                     (f' ({etype(by).lower()} {year(by):d})' if shown else ''))
+        for code, e in (('birth', b), ('death', d)):
+            if e:
+                self.event_gaps(p, code, e)
+
+    def event_gaps(self, p, code, e):
+        """The no-date and no-place gaps of one birth or death event."""
+        if date_gap(e):
+            gap = date_gap(e)
+            if e.get('private') is True and gap != 'has no date':
+                gap = 'has date text without an interpretable year'  # the text of a private date stays out
+            self.add(p, 'missing-vital', code + '-date', f'{etype(e).lower()} {gap}')
+        if not e.get('place'):
+            self.add(p, 'missing-vital', code + '-place', f'{etype(e).lower()} has no place')
+
+    def marriage_gaps(self):
+        """One gap per family with children and no marriage event, on its first spouse not held back."""
+        T = self.T
         for f in T['families'].values():
+            if self.hold and (f.get('private') or not any(_visible_child(T, c) for c in f.get('child_ref_list', []))):
+                continue
             if f.get('child_ref_list') and not any(
                     etype(T['events'].get(r.get('ref'), {})) in MARRIAGE_LIKE for r in f.get('event_ref_list', [])):
-                for h in (f.get('father_handle'), f.get('mother_handle')):
-                    p = T['people'].get(h)
-                    if p and not (hold and held_back(T, p, living_after, old)):
-                        add(p, 'missing-vital', 'marriage-missing-%s' % f.get('gramps_id', f['handle']),
-                            'family %s has children but no marriage event' % f.get('gramps_id', ''))
-                        break
-    if 'unsupported-link' in kinds:
+                self.marriage_gap(f)
+
+    def marriage_gap(self, f):
+        for h in (f.get('father_handle'), f.get('mother_handle')):
+            p = self.T['people'].get(h)
+            if p and not self.hold_reason(p):
+                gid = f.get('gramps_id', f['handle'])
+                self.add(p, 'missing-vital', f'marriage-missing-{gid}',
+                         f"family {f.get('gramps_id', '')} has children but no marriage event")
+                break
+
+    def link_gaps(self, links):
+        """One gap per row of a gwt-check links report that no record supports (see link_gap_text)."""
+        T = self.T
         by_gid = {p.get('gramps_id'): p for p in T['people'].values()}
         fam_by_gid = {f.get('gramps_id'): f for f in T['families'].values()}
         stale = 0
         for row in (links or {}).get('rows', []):
-            if not (isinstance(row, dict) and all(isinstance(row.get(k), str) for k in ('family', 'child', 'level'))):
-                raise BadInput('not a gwt-check links report: every row needs a family, a child and a level')
-            if row['level'] not in LINK_GAPS and row['level'] not in LINK_NOT_GAPS:
-                raise BadInput('links report: unknown level %r (is it from a newer gwt-check?)' % row['level'])
+            check_link_row(row)
             p, f = by_gid.get(row['child']), fam_by_gid.get(row['family'])
             ref = next((c for c in (f or {}).get('child_ref_list', []) if p and c.get('ref') == p['handle']), None)
             if ref is None:
                 stale += 1
                 continue
-            gap = LINK_GAPS.get(row['level'])
-            if gap is None or not (is_birth_relation(ref.get('frel')) and is_birth_relation(ref.get('mrel'))):
-                continue  # supported, listed by another kind, or not a birth link a birth record could prove
-            if row['level'] == 'a record names one' and \
-                    sum(f.get(k) in T['people'] for k in ('father_handle', 'mother_handle')) < 2:
-                continue  # the one parent the family has is named
-            why = held_back(T, p, living_after, old) if hold else ''
-            if why:
-                held[p.get('gramps_id', p['handle'])] = why
+            if self.hold and (f.get('private') or ref.get('private')):
                 continue
-            flags = [x for x in row.get('flags') or [] if isinstance(x, str)]
-            add(p, 'unsupported-link', 'link-%s' % row['family'],
-                'family %s: %s; transcribe the parents from the cited record into its citation, or find a record '
-                'that names both (words only: the link is not shown wrong)%s'
-                % (row['family'], gap, ' [read first: %s]' % '; '.join(flags) if flags else ''))
+            gap = link_gap_text(T, row, f, ref)
+            if gap is None:
+                continue
+            why = self.hold_reason(p)
+            if why:
+                self.held[p.get('gramps_id', p['handle'])] = why
+                continue
+            self.add(p, 'unsupported-link', f"link-{row['family']}", link_what(row, gap))
         if stale:
-            raise BadInput('%d rows of the links report name a child who is not in that family in this dump: the '
-                           'report is from another tree or an older dump, so run gwt-check links on this one' % stale)
-    out.sort(key=lambda r: (-r['priority'], id_order(r['person']), r['kind'], r['gap']))
-    return out, held
+            raise BadInput(f'{stale} rows of the links report name a child who is not in that family in this dump: the '
+                           'report is from another tree or an older dump, so run gwt-check links on this one')
 
 
 def id_order(gid):
@@ -731,8 +1044,8 @@ def query_of(row):
 def fact_note(f):
     """facts as 'by=~1860 bp=San_Juan,Villa': spaces as _, and %, |, ;, = and _ escaped so the note stays parseable."""
     def esc(v):
-        return re.sub(r'[%|;=_\s]', lambda m: '_' if m.group().isspace() else '%%%02X' % ord(m.group()), str(v))
-    return ' '.join('%s=%s' % (k, esc(v)) for k, v in sorted(f.items()))
+        return re.sub(r'[%|;=_\s]', lambda m: '_' if m.group().isspace() else f'%{ord(m.group()):02X}', str(v))
+    return ' '.join(f'{k}={esc(v)}' for k, v in sorted(f.items()))
 
 
 def where_note(w):
@@ -741,14 +1054,20 @@ def where_note(w):
     return fact_note({k: v for k, v in shown.items() if v not in (None, '')})
 
 
+
+
 def group_by_person(rows):
     """One task per person and task kind: the gaps of one person are one search, not one search per gap.
-    Priority is per person, so every row of a group carries the same one."""
+    Priority is per person, so every row of a group carries the same one; an fs-marked gap marks the group and
+    pulls its priority down to its own."""
     groups = {}
     for r in rows:
         g = groups.setdefault((r['person'], task_of(r)), dict(r, task=task_of(r), gaps=[]))
+        if 'fs' in r:
+            g['fs'] = r['fs']  # a marked gap marks the grouped task, so the lane skips the search
+            g['priority'] = min(g['priority'], r['priority'])
         g['gaps'].append(r)
-    return list(groups.values())
+    return sorted(groups.values(), key=lambda group: -group['priority'])
 
 
 def queue_task(r, source=''):
@@ -756,21 +1075,24 @@ def queue_task(r, source=''):
     code with --per-gap), never the name, so a corrected name refreshes the open task instead of adding one."""
     gaps = r.get('gaps') or [r]
     task = task_of(r)
-    note = '; '.join('%s: %s' % (g['gap'], g['what']) for g in gaps)
+    note = '; '.join(f"{g['gap']}: {g['what']}" for g in gaps)
     wheres = []
     for g in gaps:
         if g.get('where') and g['where'] not in wheres:
             wheres.append(g['where'])
-        for w in g.get('also', [])[:NOTE_HINTS - 1]:  # the catalogue's next best rows, after its first
+        for w in g.get('also', [])[:NOTE_HINTS - 1]:
             if w not in wheres:
                 wheres.append(w)
     if wheres:
-        note = 'where: %s | %s' % ('; '.join(where_note(w) for w in wheres), note)
+        note = f"where: {'; '.join(where_note(w) for w in wheres)} | {note}"
     if r.get('facts'):
-        note = 'facts: %s | %s' % (fact_note(r['facts']), note)
+        note = f"facts: {fact_note(r['facts'])} | {note}"
     dedupe_key = ':'.join([r['person'].lower(), task, source.lower()] + ([] if 'gaps' in r else [r['gap']]))
-    return {'person': r['person'], 'label': r['label'], 'kind': task, 'source': source, 'query': query_of(r),
-            'priority': r['priority'], 'note': note, 'dedupe_key': dedupe_key}
+    out = {'person': r['person'], 'label': r['label'], 'kind': task, 'source': source, 'query': query_of(r),
+           'priority': r['priority'], 'note': note, 'dedupe_key': dedupe_key}
+    if r.get('fs'):
+        out['fs'] = r['fs']
+    return out
 
 
 def tsv_cell(value):
@@ -883,10 +1205,8 @@ def probe_main(argv):
     return 1 if failed else 0
 
 
-def main(argv=None):
-    argv = sys.argv[1:] if argv is None else list(argv)
-    if argv[:2] == ['archives', 'probe']:
-        return probe_main(argv[2:])
+
+def build_parser():
     p = argparse.ArgumentParser(prog='gwt-leads', description=__doc__.split('\n')[0])
     p.add_argument('dump')
     p.add_argument('--root', help='Gramps id of the person whose ancestors rank first')
@@ -898,66 +1218,109 @@ def main(argv=None):
                         'matches a row gets where its record is kept and whether its year is online. '
                         'builtin:es,fr (country codes) or builtin:all reads the catalogue shipped with gwt-leads')
     p.add_argument('--limit', type=int, default=0, help='keep the N highest-priority rows (tasks, in queue format)')
+    p.add_argument('--fs-registro', metavar='FILE',
+                   help='the shared FS register (gwt-fsrestrict CSV): birth tasks whose estimated year has no open '
+                        'book are marked fs and dropped in priority, so the lane skips the search')
     p.add_argument('--format', choices=('queue', 'tsv', 'json'), default='tsv')
     p.add_argument('--living-after', type=int, default=default_living_after(), metavar='YEAR',
                    help='with no death, burial or cremation, someone whose dates (or a descendant\'s) do not prove a '
                         'birth in YEAR or earlier may be living and is held back from every format '
                         '(default: this year minus 100, %(default)s)')
+    p.add_argument('--parent-hints', action='store_true',
+                   help=f'branch-end rows also name up to {PARENT_HINTS} families whose father has the same first surname and a '
+                        'fitting age (words only: a surname match proves nothing)')
+    p.add_argument('--online-first', action='store_true',
+                   help=f'with --archives, a gap whose record year is online gets {ONLINE_BONUS} more priority '
+                        '(never above 100): what can be read today comes before what needs a trip or a letter')
+    p.add_argument('--held-out', metavar='PATH',
+                   help='write the Gramps id and reason of every person held back to PATH, one per line; stderr then '
+                        'names at most %d of them' % HELD_SHOWN)
     p.add_argument('--include-living', action='store_true',
                    help='do not hold back the possibly living and the private: only for a local, private review')
     p.add_argument('--source', default='', help='queue format: the source of every task, part of its dedupe key')
     p.add_argument('--per-gap', action='store_true', help='queue format: one task per gap instead of one per person')
     p.add_argument('--skip-weak', action='store_true',
                    help='queue format: leave out people with no given name or no surname, unless they are '
-                        'the root or one of its ancestors; their ids go to stderr')
-    args = p.parse_args(argv)
+                        'the root or one of its ancestors; their ids go to stderr (default since 2026-10: kept for compatibility)')
+    p.add_argument('--keep-weak', action='store_true',
+                   help='queue format: also queue people whose name is too thin to search (a one-word name '
+                        'matches thousands of people); by default they are skipped and counted on stderr')
+    return p
+
+
+def check_queue_flags(p, args):
+    """Refuse (argparse error, exit 2) a queue-only flag given with another format."""
     if args.format != 'queue':
-        for flag, on in (('--source', args.source), ('--per-gap', args.per_gap), ('--skip-weak', args.skip_weak)):
+        for flag, on in (('--source', args.source), ('--per-gap', args.per_gap), ('--skip-weak', args.skip_weak), ('--keep-weak', args.keep_weak)):
             if on:
-                p.error('%s only applies to --format queue' % flag)
+                p.error(f'{flag} only applies to --format queue')
+
+
+def resolve_kinds(p, args):
+    """The kinds asked for, as a tuple; --links adds unsupported-link, and that kind without --links is an error."""
+    check_queue_flags(p, args)
     kinds = tuple(k for k in args.kinds.split(',') if k)
     bad = [k for k in kinds if k not in KINDS]
     if bad:
-        p.error('unknown kind: %s' % ', '.join(bad))
+        p.error(f"unknown kind: {', '.join(bad)}")
     if args.links and 'unsupported-link' not in kinds:
         kinds += ('unsupported-link',)  # --links can only mean this kind
+    if not kinds:
+        p.error('--kinds names no kind; the kinds are ' + ', '.join(KINDS))
     if 'unsupported-link' in kinds and not args.links:
         p.error('the unsupported-link kind needs --links FILE, the JSON `gwt-check links --json` writes')
-    links = None
-    if args.links:
-        try:
-            with open(args.links, encoding='utf-8') as fh:
-                links = json.load(fh)
-            if not isinstance(links, dict) or not isinstance(links.get('rows'), list):
-                raise ValueError('not a gwt-check links report')
-        except (OSError, ValueError) as exc:
-            print('gwt-leads: %s: %s' % (args.links, exc), file=sys.stderr)
-            return 2
+    return kinds
+
+
+def load_links(path):
+    """The parsed `gwt-check links --json` report in a file (BadInput when unreadable or not such a report)."""
+    real = checked_path(path)
     try:
-        builtin = (args.archives or '').startswith(BUILTIN)
-        archives = load_archives(args.archives) if args.archives and not builtin else None
-        catalogue = load_catalogue(args.archives) if builtin else None
-        rows, held = leads(load(args.dump), args.root, kinds, args.living_after, hold=not args.include_living,
-                           links=links, archives=archives, catalogue=catalogue)
-    except BadInput as exc:
-        print('gwt-leads: %s' % exc, file=sys.stderr)
-        return 2
+        with open(real, encoding='utf-8') as fh:
+            links = json.load(fh)
+        if not isinstance(links, dict) or not isinstance(links.get('rows'), list):
+            raise ValueError('not a gwt-check links report')
+    except (OSError, ValueError) as exc:
+        raise BadInput(f'{path}: {os_text(exc, real, path)}')
+    return links
+
+
+HELD_SHOWN = 20  # ids named on stderr; the rest go to --held-out
+
+
+def report_held(held, living_after, out_path=None):
+    """The one stderr line naming (ids only) the people held back, when there are any: all of them up to HELD_SHOWN,
+    then the count and where to find the rest. --held-out PATH writes every id and why, one per line."""
+    ordered = sorted(held, key=id_order)
+    if out_path:
+        with open(out_path, 'w', encoding='utf-8') as fh:
+            fh.writelines(f'{gid}\t{held[gid]}\n' for gid in ordered)
     if held:
         n_private = sum(1 for why in held.values() if why == 'private')
-        print('gwt-leads: held back %d people (%d marked private, %d who may be living: born after %d or in an unknown '
-              'year, no death): %s' % (len(held), n_private, len(held) - n_private, args.living_after,
-                                       ' '.join(sorted(held, key=id_order))), file=sys.stderr)
-    if args.format == 'queue':
-        if args.skip_weak:
-            weak = sorted({r['person'] for r in rows if r['weak'] and r['generation'] is None}, key=id_order)
-            rows = [r for r in rows if not (r['weak'] and r['generation'] is None)]
-            if weak:
-                print('gwt-leads: skipped %d people with no given name or no surname: %s' % (len(weak), ' '.join(weak)),
-                      file=sys.stderr)
-        if not args.per_gap:
-            rows = group_by_person(rows)
-    if args.limit:
-        rows = rows[:args.limit]
+        shown = ' '.join(ordered[:HELD_SHOWN])
+        rest = len(ordered) - HELD_SHOWN
+        if rest > 0:
+            shown += f' ... and {rest} more' + (f' (all in {out_path})' if out_path else ' (all of them with --held-out PATH)')
+        elif out_path:
+            shown += f' (also in {out_path})'
+        print(f'gwt-leads: held back {len(held)} people ({n_private} marked private, {len(held) - n_private} who may '
+              f'be living: born after {living_after} or in an unknown year, no death): {shown}', file=sys.stderr)
+
+
+def queue_rows(rows, args):
+    """The rows of --format queue: thin names left out unless --keep-weak (ids to stderr), grouped per person
+    unless --per-gap."""
+    if not args.keep_weak:
+        weak = sorted({r['person'] for r in rows if r['weak'] and r['generation'] is None}, key=id_order)
+        rows = [r for r in rows if not (r['weak'] and r['generation'] is None)]
+        if weak:
+            print(f"gwt-leads: skipped {len(weak)} people whose name is too thin to search "
+                  f"(research them by hand, or --keep-weak): {' '.join(weak)}", file=sys.stderr)
+    return rows if args.per_gap else group_by_person(rows)
+
+
+def print_rows(rows, args):
+    """One line per row in the format asked for."""
     for r in rows:
         if args.format == 'queue':
             print(json.dumps(queue_task(r, args.source), ensure_ascii=False))
@@ -965,6 +1328,37 @@ def main(argv=None):
             print(json.dumps(r, ensure_ascii=False))
         else:
             print('\t'.join(tsv_cell(r[c]) for c in ('priority', 'person', 'label', 'kind', 'what')))
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:2] == ['archives', 'probe']:
+        return probe_main(argv[2:])
+    p = build_parser()
+    args = p.parse_args(argv)
+    kinds = resolve_kinds(p, args)
+    try:
+        links = load_links(args.links) if args.links else None
+        builtin = (args.archives or '').startswith(BUILTIN)
+        archives = load_archives(args.archives) if args.archives and not builtin else None
+        catalogue = load_catalogue(args.archives) if builtin else None
+        fs_register = load_fs_register(args.fs_registro) if args.fs_registro else None
+        rows, held = leads(load(args.dump), args.root, kinds, args.living_after, hold=not args.include_living,
+                           links=links, archives=archives, catalogue=catalogue, parent_hints=args.parent_hints,
+                           online_first=args.online_first, fs_register=fs_register)
+    except BadInput as exc:
+        print(f'gwt-leads: {exc}', file=sys.stderr)
+        return 2
+    try:
+        report_held(held, args.living_after, args.held_out)
+    except OSError as exc:
+        print(f'gwt-leads: cannot write held ids: {exc}', file=sys.stderr)
+        return 2
+    if args.format == 'queue':
+        rows = queue_rows(rows, args)
+    if args.limit:
+        rows = rows[:args.limit]
+    print_rows(rows, args)
     return 0
 
 

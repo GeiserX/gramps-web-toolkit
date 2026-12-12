@@ -15,6 +15,8 @@ Agents run `check` before a search and `add` after it, so two lanes never pay fo
                                                              exact search: check, due, stats and coverage ignore them
                                                              from now on (--label: default, the first row's label)
   gwt-ledger list --person KEY [--source SRC]                 every row, voided ones too, then its id and `voided`
+  gwt-ledger variantes --name NAME                            searches and hits per query variant of the name
+                                                             (read-only: which spellings ever answered)
   gwt-ledger due [--on YYYY-MM-DD] [--ics]                   rows whose next_date has arrived; --ics: a calendar
   gwt-ledger stats [--by source]
   gwt-ledger sources [--country XX]                          the source registry: ids, aliases, kinds, years
@@ -24,6 +26,16 @@ Agents run `check` before a search and `add` after it, so two lanes never pay fo
                                                              book read (rows `<book> img N M`); check prints the gaps
   gwt-ledger request add|update|list|due ...                 letters and forms sent to archives
   gwt-ledger costs [--by payer|archive|person]               what the requests cost, per currency
+  gwt-ledger finding add --person ID --source SRC --finding "..." [--source-type acta|indice|arbol|texto]
+                                                             a lead to verify, born an indicio with a stable id
+  gwt-ledger finding set-estado --id ID --estado indicio|confirmado|descartado [--motivo "..."] [--evidence F]
+                                                             append a state row; confirmado needs --evidence,
+                                                             descartado needs --motivo
+  gwt-ledger finding list [--person ID] [--estado S] [--sin-evidencia] [--no-acta]
+                                                             last state per finding with its evidence ref;
+                                                             indicio + --sin-evidencia is the verification
+                                                             queue, confirmado + --no-acta the audit of
+                                                             confirmations without a primary acta
 
 Sources are canonical ids from ledger/sources.tsv (extend it with --registry or $GWT_LEDGER_SOURCES): `fs` is
 logged and matched as `familysearch`. A source the registry does not know is kept as its slug, unless it is close to
@@ -37,11 +49,15 @@ import-tsv stop (exit 2) when that file does not exist yet, so a logger run from
 stray file. An existing ./buscado.tsv is still written; with --ledger-dir they write the lane file as before.
 Standard library only (`coverage` also uses the toolkit's gwt_core).
 """
-import argparse, collections, datetime, decimal, difflib, fcntl, glob, gzip, hashlib, json, os, re, sys, unicodedata
+import argparse, collections, datetime, decimal, difflib, fcntl, glob, gzip, hashlib, json, os, re, stat, sys, tempfile, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS = ('person_key', 'person_label', 'source', 'query', 'date', 'result', 'evidence', 'agent', 'next_date',
            'control')
+READING_COLUMNS = ('ark', 'image_from', 'image_to', 'reader', 'ref')
+READING_RESULTS = ('negative', 'found', 'partial')
+SCOPE_COLUMNS = ('scope',)  # empty means full; crop and targeted:<name> never close an image
+LEGACY_COLUMNS = COLUMNS[:-1]
 RESULTS = ('hit', 'none', 'partial', 'blocked', 'denied', 'restricted', 'paid', 'in-person', 'out-of-coverage',
            'unproven')
 # results of a search that ran; the rest did not answer it (blocked, denied, restricted, paid, in-person) or did
@@ -73,12 +89,19 @@ REQUEST_COLUMNS = ('id', 'person_key', 'person_label', 'archive', 'channel', 'th
 STATUSES = ('planned', 'sent', 'answered', 'paid', 'closed', 'refused')
 CLOSED = ('closed', 'refused')
 
+FINDING_COLUMNS = ('id', 'person_key', 'source', 'finding', 'source_type', 'created', 'agent')
+FINDING_STATE_COLUMNS = ('id', 'state', 'date', 'agent', 'reason', 'evidence')
+FINDING_STATES = ('indicio', 'confirmado', 'descartado')  # every finding is born an indicio
+FINDING_SOURCE_TYPES = ('acta', 'indice', 'arbol', 'texto')
+FINDING_LIST_COLUMNS = ('id', 'person_key', 'source', 'source_type', 'state', 'state_date', 'finding',
+                        'evidence')
+
 
 WORD = re.compile(r'[^\W_]+')
 
 
 def normalize(text):
-    """Casefold, strip accents and punctuation, collapse spaces: «Peiró, José» -> «peiro jose». Letters and
+    """Casefold, strip accents and punctuation, collapse spaces: «Velándé, José» -> «velande jose». Letters and
     digits of every script stay (Иван -> иван, Ørsted -> ørsted); the underscore separates words."""
     text = (text or '').casefold()
     if not text.isascii():  # ASCII has nothing to decompose: skip NFKD, the cost of every row
@@ -108,7 +131,7 @@ def one_edit(a, b):
 
 def words_covered(new, logged):
     """Every word of `new` matches its own word of `logged`: exactly, or (words of five letters or more,
-    no digits) with one typo, Villanueba for Villanueva. One logged word never covers two new words."""
+    no digits) with one typo, Brentba for Brenta. One logged word never covers two new words."""
     free = set(logged)
     rest = []
     for w in new:
@@ -264,27 +287,38 @@ def load_registry(user=''):
 # ---------------------------------------------------------------- the ledger file
 
 
-def read_rows(path, columns=COLUMNS):
+def _raw_rows(path, columns=COLUMNS):
     if not os.path.exists(path):
         return []
     rows = []
+    names = columns
     with open(path, encoding='utf-8') as f:
         for n, line in enumerate(f):
             parts = line.rstrip('\n').split('\t')
             if n == 0 and parts[0] == columns[0]:
-                continue  # header; a ledger from before next_date or control has fewer columns and reads the same
-            if len(parts) < len(columns):
-                parts += [''] * (len(columns) - len(parts))
-            row = dict(zip(columns, parts))
-            if columns == COLUMNS:  # a none from before 1.1.0 has no control: it reads as unproven, as add stores it
-                row['line'] = '\t'.join(parts[:len(columns)])  # the id hashes the line as written, never the mapped word
-                row['at'] = '%s:%d' % (path, n + 1)
-                result = row['result']
-                if result not in RESULTS:  # a hand-written word reads as import-tsv would store it; void stays void
-                    word = key(result)
-                    result = word if word in RESULTS else SYNONYMS.get(word, result)
-                row['result'] = proven(result, row['control'])
+                names = tuple(parts)
+                continue
+            # Historical eight-column ledgers sometimes appended a ninth next_date cell.
+            fields = (COLUMNS if len(parts) <= len(COLUMNS) else COLUMNS + READING_COLUMNS) if columns == COLUMNS and names in (LEGACY_COLUMNS[:-1], LEGACY_COLUMNS, COLUMNS) else names
+            row = dict.fromkeys(COLUMNS + READING_COLUMNS if columns == COLUMNS else columns, '')
+            row.update(zip(fields, parts))
+            row['at'] = '%s:%d' % (path, n + 1)
             rows.append(row)
+    return rows
+
+
+def read_rows(path, columns=COLUMNS):
+    rows = _raw_rows(path, columns)
+    if columns != COLUMNS:
+        return rows
+    for row in rows:
+        row['line'] = '\t'.join(row.get(c, '') for c in COLUMNS)
+        if not row.get('ark'):
+            result = row['result']
+            if result not in RESULTS:
+                word = key(result)
+                result = word if word in RESULTS else SYNONYMS.get(word, result)
+            row['result'] = proven(result, row['control'])
     return rows
 
 
@@ -340,42 +374,217 @@ def live(rows):
     if lost:  # an id is a hash of its line: an edited or copied line brings the row it voided back
         sys.stderr.write('gwt-ledger: %d void id(s) name no row (%s): a voided line was edited, copied or deleted, '
                          'so the row counts again\n' % (len(lost), ' '.join(sorted(lost))))
-    return [r for r in rows if r['result'] != VOID and r['id'] not in gone]
+    return [r for r in rows if not r.get('ark') and r['result'] != VOID and r['id'] not in gone]
 
 
 def ledger_paths(ledger, ledger_dir=''):
-    """The main ledger first, then every per-lane file of ledger_dir."""
-    return [ledger] + (sorted(glob.glob(os.path.join(ledger_dir, '*.tsv'))) if ledger_dir else [])
-
+    """The main ledger first, then each distinct resolved lane path once."""
+    paths = [ledger] + (sorted(glob.glob(os.path.join(ledger_dir, '*.tsv'))) if ledger_dir else [])
+    seen, unique = set(), []
+    for path in paths:
+        resolved = os.path.realpath(path)
+        if resolved not in seen:
+            seen.add(resolved)
+            unique.append(path)
+    return unique
 
 def same_search(r, reg):
     """What makes two rows the same logged search: person, source, query, day and result."""
     return (key(r['person_key']), reg.canon(r['source']), normalize(r['query']), r['date'], r['result'])
 
 
-def add_rows(path, rows, columns=COLUMNS, unless=None):
-    """Append rows under an exclusive lock, writing the header if the file is new or empty. With unless, call it
-    under the lock first and write nothing when it returns something true, which is then returned."""
-    lines = ''.join('\t'.join(clean(row.get(c)) for c in columns) + '\n' for row in rows)
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, 'a', encoding='utf-8') as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+def writable_ledger(path):
+    """Reject inode aliases that replacement cannot coordinate safely."""
+    try:
+        info = os.lstat(path)
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+        raise OSError('ledger must be a regular file with one link; symlinks and hardlinks are refused')
+    if info.st_uid != os.geteuid():
+        raise OSError("shared ledger writers must use the same UID as the ledger owner")
+    return info
+
+# These two Finder attributes contain display and last-use metadata. Keep unknown
+# attributes and ACLs out of the replacement path until we can verify them too.
+FINDER_ATTRIBUTES = {b'com.apple.lastuseddate#PS', b'com.apple.FinderInfo'}
+
+
+def _finder_attributes(path, libc):
+    import ctypes
+    names = ctypes.create_string_buffer(4096)
+    raw = os.fsencode(path)
+    libc.listxattr.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int]
+    libc.listxattr.restype = ctypes.c_ssize_t
+    count = libc.listxattr(raw, names, len(names), 1)  # XATTR_NOFOLLOW
+    if not isinstance(count, int) or count <= 0:
+        raise OSError('cannot inspect macOS ledger extended attributes')
+    keys = names.raw[:count].rstrip(b'\0').split(b'\0')
+    if not set(keys) <= FINDER_ATTRIBUTES:
+        raise OSError('cannot preserve unknown macOS ledger extended attributes')
+    libc.getxattr.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t,
+                              ctypes.c_uint32, ctypes.c_int]
+    libc.getxattr.restype = ctypes.c_ssize_t
+    values = {}
+    for key in keys:
+        buf = ctypes.create_string_buffer(64)
+        size = libc.getxattr(raw, key, buf, len(buf), 0, 1)
+        if size < 0:
+            raise OSError('cannot read Finder metadata')
+        values[key] = buf.raw[:size]
+    return values
+
+
+def _write_finder_attributes(fd, attributes):
+    import ctypes
+    put = ctypes.CDLL(None, use_errno=True).fsetxattr
+    put.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t, ctypes.c_uint32, ctypes.c_int]
+    put.restype = ctypes.c_int
+    for key, value in attributes.items():
+        if put(fd, key, value, len(value), 0, 0) != 0:
+            raise OSError('cannot preserve Finder metadata')
+
+
+def _darwin_attributes(path):
+    """Inspect metadata with copyfile(3). Darwin ACLs are separate from extended attributes."""
+    import ctypes
+    flags = (1 << 16) | 1 | 4  # COPYFILE_CHECK | COPYFILE_ACL | COPYFILE_XATTR
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        check = libc.copyfile
+    except AttributeError as exc:
+        raise OSError('cannot inspect ledger metadata') from exc
+    check.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_void_p, ctypes.c_uint32]
+    check.restype = ctypes.c_int
+    result = check(os.fsencode(path), None, None, flags)
+    if result < 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
+    if result == 4:
+        return _finder_attributes(path, libc)
+    if result:
+        raise OSError('cannot preserve macOS ledger ACLs or extended attributes')
+    return {}
+
+
+def extended_attributes(path):
+    """Include ACLs exposed as xattrs; inability to inspect them is a write refusal."""
+    if sys.platform == 'darwin':
+        return _darwin_attributes(path)
+    if not all(hasattr(os, name) for name in ('listxattr', 'getxattr', 'setxattr', 'removexattr')):
+        raise OSError('cannot preserve ledger ACLs/extended attributes on this platform')
+    return {name: os.getxattr(path, name) for name in os.listxattr(path)}
+
+def preserve_metadata(fd, original, attributes, tmp=None):
+    current = os.fstat(fd)
+    if (current.st_uid, current.st_gid) != (original.st_uid, original.st_gid):
+        os.fchown(fd, original.st_uid, original.st_gid)
+    os.fchmod(fd, stat.S_IMODE(original.st_mode))
+    # The temporary file may inherit a directory ACL or security attributes.
+    darwin = sys.platform == 'darwin' and tmp is not None
+    if darwin:
+        if attributes:
+            _write_finder_attributes(fd, attributes)
+    else:
+        for name in set(os.listxattr(fd)) - attributes.keys():
+            os.removexattr(fd, name)
+        for name, value in attributes.items():
+            os.setxattr(fd, name, value)
+    current = os.fstat(fd)
+    if ((current.st_uid, current.st_gid, stat.S_IMODE(current.st_mode)) !=
+            (original.st_uid, original.st_gid, stat.S_IMODE(original.st_mode)) or
+            extended_attributes(tmp if darwin else fd) != attributes):
+        raise OSError('cannot preserve ledger ownership, permissions or ACLs')
+
+def file_version(info):
+    # Reading can update atime without changing the ledger; exclude it.
+    return None if info is None else (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+                                     info.st_uid, info.st_gid, info.st_size,
+                                     info.st_mtime_ns, info.st_ctime_ns)
+
+def open_sidecar(path):
+    """Stable same-UID lock only; never delete or replace an existing lock inode."""
+    fd = os.open(path + '.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    info = os.fstat(fd)
+    if info.st_uid != os.geteuid() or not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        os.close(fd)
+        raise OSError("ledger sidecar must be a regular single-link file owned by the writer UID")
+    return os.fdopen(fd, 'a', encoding='utf-8')
+
+def validate_write_schema(path, columns=COLUMNS):
+    if not os.path.exists(path):
+        return
+    with open(path, encoding='utf-8') as f:
+        names = columns
+        allowed = (LEGACY_COLUMNS[:-1], LEGACY_COLUMNS, LEGACY_COLUMNS + READING_COLUMNS,
+                   COLUMNS, COLUMNS + READING_COLUMNS, COLUMNS + READING_COLUMNS + SCOPE_COLUMNS) if columns == COLUMNS else (columns,)
+        for n, line in enumerate(f):
+            parts = line.rstrip('\n').split('\t')
+            if n == 0 and parts[0] == columns[0]:
+                names = tuple(parts)
+                if names not in allowed:
+                    raise OSError('unsupported ledger header; refusing to discard columns')
+                continue
+            widths = (8, 9) if columns == COLUMNS and names in (LEGACY_COLUMNS[:-1], LEGACY_COLUMNS) else (9, 10) if columns == COLUMNS and names == COLUMNS else (len(names) - 1, len(names)) if columns == COLUMNS and names == COLUMNS + READING_COLUMNS else (len(names),)
+            if len(parts) not in widths:
+                raise OSError('unsupported ledger row width; refusing to discard cells')
+
+
+def with_scope(columns, rows):
+    """The header with the scope column added once any row carries a scope."""
+    if columns in (COLUMNS, COLUMNS + READING_COLUMNS) and any(r.get('scope') for r in rows):
+        return COLUMNS + READING_COLUMNS + SCOPE_COLUMNS
+    return columns
+
+
+def add_rows(path, incoming, columns=COLUMNS, unless=None):
+    """Add under a stable sidecar lock; atomic replacement also upgrades old headers.
+
+    Every writer locks the sidecar, never the inode replaced by rename. Readers see
+    the complete old or new file. All writers must use this version when sharing it.
+    """
+    path = os.fspath(path)
+    writable_ledger(path)  # refuse file symlinks/hardlinks before creating even a lock
+    path = os.path.realpath(path)  # directory aliases must use one read/write/lock path
+    validate_write_schema(path, columns)  # early refusal makes no files, including a sidecar
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    with open_sidecar(path) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        tmp = None
         try:
+            original = writable_ledger(path)
+            attributes = extended_attributes(path) if original else None
+            validate_write_schema(path, columns)
             found = unless() if unless else None
             if found:
                 return found
-            f.seek(0, os.SEEK_END)
-            if f.tell() == 0:
+            rows = _raw_rows(path, columns)
+            rows.extend(incoming)
+            columns = COLUMNS + READING_COLUMNS if columns == COLUMNS and any(r.get(c) for r in rows for c in READING_COLUMNS) else columns
+            columns = with_scope(columns, rows)
+            fd, tmp = tempfile.mkstemp(prefix='.gwt-ledger-', suffix='.tmp', dir=directory)
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 f.write('\t'.join(columns) + '\n')
-            f.write(lines)
-            f.flush()
-            os.fsync(f.fileno())
+                for entry in rows:
+                    f.write('\t'.join(clean(entry.get(c)) for c in columns) + '\n')
+                f.flush()
+                if original:
+                    preserve_metadata(f.fileno(), original, attributes, tmp)
+                elif sys.platform == 'darwin' and _darwin_attributes(tmp):
+                    raise OSError('unexpected metadata on new ledger')
+                os.fsync(f.fileno())
+            current = writable_ledger(path)
+            if (file_version(original) != file_version(current) or
+                    (original and extended_attributes(path) != attributes)):
+                raise OSError('ledger changed outside the sidecar lock; refusing replacement')
+            os.replace(tmp, path)
         finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
-
+            if tmp and os.path.exists(tmp):
+                os.unlink(tmp)
+            fcntl.flock(lock, fcntl.LOCK_UN)
 
 def add_row(path, row, unless=None):
-    """Append one row under an exclusive lock, writing the header if the file is new or empty."""
     return add_rows(path, [row], unless=unless)
 
 
@@ -405,6 +614,8 @@ def find(rows, person=None, source=None, query=None, threshold=DEFAULT_THRESHOLD
     pk, sk, q = key(person) if person else None, canon(source) if source else None, normalize(query or '')
     out = []
     for i, r in enumerate(rows):
+        if r.get('ark'):
+            continue
         if pk and key(r['person_key']) != pk:
             continue
         if sk and canon(r['source']) != sk:
@@ -561,6 +772,118 @@ def add_request(path, row):
         finally:
             fcntl.flock(f, fcntl.LOCK_UN)
     return row['id']
+
+
+# ---------------------------------------------------------------- findings
+
+
+def finding_id(person, source, text):
+    """A finding keeps the id it was born with: the first digits of the sha1 of who, where and what was seen."""
+    return hashlib.sha1('\t'.join((person, source, text)).encode('utf-8')).hexdigest()[:16]
+
+
+def append_finding(path, columns, row):
+    """Append one row under the lock, writing the header first when the file is new."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, 'a+', encoding='utf-8') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        try:
+            f.seek(0, os.SEEK_END)
+            if not f.tell():
+                f.write('\t'.join(columns) + '\n')
+            f.write('\t'.join(clean(row.get(c)) for c in columns) + '\n')
+            f.flush()
+            os.fsync(f.fileno())
+        finally:
+            fcntl.flock(f, fcntl.LOCK_UN)
+
+
+def resolve_finding(rows, prefix):
+    """The one finding whose id starts with the prefix; anything else is an error."""
+    if len(prefix) < 4:
+        raise ValueError('the id needs at least 4 characters')
+    found = [r['id'] for r in rows if r['id'].startswith(prefix)]
+    if not found:
+        raise ValueError('no finding ' + prefix)
+    if len(found) > 1:
+        raise ValueError('%s names %d findings; give more of the id' % (prefix, len(found)))
+    return found[0]
+
+
+def finding_state_row(fid, estado, motivo, evidence, date, agent):
+    """The state row to append: a descartado carries its reason and a confirmado its evidence on the same row."""
+    motivo, evidence = clean(motivo), clean(evidence)
+    if estado == 'descartado' and not motivo:
+        raise ValueError('descartado needs --motivo')
+    if estado == 'confirmado' and not evidence:
+        raise ValueError('confirmado needs --evidence')
+    return dict(id=fid, state=estado, date=date, agent=agent, reason=motivo, evidence=evidence)
+
+
+def last_states(rows):
+    """The last state row of each finding: states are append-only and the newest one speaks."""
+    last = {}
+    for r in rows:
+        last[r['id']] = r
+    return last
+
+
+def finding_command(args, err, path):
+    """finding add|set-estado|list: leads with a stable id and append-only states; the tree is never written."""
+    root, _ = os.path.splitext(path)
+    states_path = root + '-states.tsv'
+    try:
+        findings = read_rows(path, FINDING_COLUMNS)
+        states = read_rows(states_path, FINDING_STATE_COLUMNS)
+    except (OSError, UnicodeDecodeError) as exc:
+        return err('cannot read the findings: %s' % exc)
+    try:
+        if args.fcmd == 'add':
+            fid = finding_id(key(args.person), key(args.source), clean(args.finding))
+            if any(r['id'] == fid for r in findings):
+                return err('already recorded as ' + fid)
+            append_finding(path, FINDING_COLUMNS,
+                           dict(id=fid, person_key=key(args.person), source=key(args.source),
+                                finding=clean(args.finding), source_type=args.source_type,
+                                created=args.date, agent=args.agent))
+            append_finding(states_path, FINDING_STATE_COLUMNS,
+                           finding_state_row(fid, 'indicio', '', args.evidence, args.date, args.agent))
+            print(fid)
+            return 0
+        current = last_states(states)
+        if args.fcmd == 'set-estado':
+            fid = resolve_finding(findings, args.id)
+            row = next(r for r in findings if r['id'] == fid)
+            if args.estado == 'confirmado' and row['source_type'] != 'acta':
+                return err('confirmado needs a primary acta; source_type ' + (row['source_type'] or '(none)') +
+                           ' stays an indicio')
+            append_finding(states_path, FINDING_STATE_COLUMNS,
+                           finding_state_row(fid, args.estado, args.motivo, args.evidence, args.date, args.agent))
+            print(fid)
+            return 0
+        out = []
+        for r in findings:
+            cur = current.get(r['id'], {'state': 'indicio'})
+            if args.estado and cur.get('state') != args.estado:
+                continue
+            if args.sin_evidencia and any(s['evidence'] for s in states if s['id'] == r['id']):
+                continue
+            if args.no_acta and r['source_type'] == 'acta':
+                continue
+            if args.person and key(r['person_key']) != key(args.person):
+                continue
+            row = dict.fromkeys(FINDING_LIST_COLUMNS, '')
+            row.update(r, state=cur.get('state', ''), state_date=cur.get('date', ''),
+                       evidence=cur.get('evidence', ''))
+            out.append(row)
+    except ValueError as exc:
+        return err(str(exc))
+    except OSError as exc:
+        return err('cannot write the findings: %s' % exc)
+    sys.stdout.write('\t'.join(FINDING_LIST_COLUMNS) + '\n')
+    for row in out:
+        sys.stdout.write('\t'.join(row[c] for c in FINDING_LIST_COLUMNS) + '\n')
+    return 0
 
 
 # ---------------------------------------------------------------- calendar export
@@ -935,6 +1258,157 @@ def scan_command(args, reg, err, stray, lane_path, source, paths):
 # ---------------------------------------------------------------- command line
 
 
+def positive_image(value):
+    n = int(value)
+    if n < 1:
+        raise ValueError('image numbers and totals must be positive')
+    return n
+
+def reading_events(rows, ark):
+    """Validated marks of one source, plus reader-count changes at each interval endpoint."""
+    marks = []
+    events = collections.defaultdict(collections.Counter)
+    for row in rows:
+        if row.get('ark') != ark:
+            continue
+        start, end = positive_image(row['image_from']), positive_image(row['image_to'])
+        if start > end or row['result'] not in READING_RESULTS or not clean(row['reader']):
+            raise ValueError('invalid stored reading row')
+        mark = {c: row[c] for c in ('ark', 'image_from', 'image_to', 'reader', 'date', 'result', 'ref')}
+        mark.update(image_from=start, image_to=end, scope=row.get('scope') or 'full')
+        marks.append(mark)
+        if mark['scope'] != 'full':
+            continue  # targeted readings and crops cannot establish full-image coverage
+        events[start][row['reader']] += 1
+        events[end + 1][row['reader']] -= 1
+    return marks, events
+
+def append_range(ranges, lo, hi):
+    if ranges and ranges[-1][1] + 1 == lo:
+        ranges[-1][1] = hi
+    else:
+        ranges.append([lo, hi])
+
+def sweep_ranges(events):
+    """Covered, unread and distinct-reader double-read ranges between sorted endpoints."""
+    covered, unread, double = [], [], []
+    active = collections.Counter()
+    points = sorted(events)
+    for i, lo in enumerate(points[:-1]):
+        active.update(events[lo])
+        hi = points[i + 1] - 1
+        readers = sum(count > 0 for count in active.values())
+        append_range(covered if readers else unread, lo, hi)
+        if readers >= 2:
+            append_range(double, lo, hi)
+    return covered, unread, double
+
+def reading_coverage(rows, ark, total=None, name=''):
+    """Sweep interval endpoints, retaining independent readers without expanding images."""
+    marks, events = reading_events(rows, ark)
+    upper = max((r['image_to'] for r in marks), default=0)
+    if total is not None and total < upper:
+        raise ValueError('--total is below a logged image')
+    bound = total if total is not None else upper
+    # Start at image 1, including any known leading gap, and end after the bound.
+    events.setdefault(1, collections.Counter())
+    events.setdefault(bound + 1, collections.Counter())
+    covered, unread, double = sweep_ranges(events)
+    targeted = [m for m in marks if m['scope'].startswith('targeted:') and (not name or m['scope'] == 'targeted:' + name)]
+    crops = [m for m in marks if m['scope'] == 'crop']
+    return dict(ark=ark, rows=marks, targeted=targeted, crops=crops, covered=covered, unread=unread, double_read=double,
+                total=total, unknown_tail=total is None)
+
+def lane_path(p, args, lane, message):
+    """The main ledger, or this lane's file inside --ledger-dir."""
+    if not args.ledger_dir:
+        return args.ledger
+    if not key(lane):
+        p.error(message)
+    return os.path.join(args.ledger_dir, key(lane) + '.tsv')
+
+def scope_value(text):
+    """The stored scope: empty for a full reading, crop for part of an image, or targeted:<name>."""
+    if text == 'full':
+        return ''
+    if text == 'crop':
+        return 'crop'
+    name = key(text[len('targeted:'):]) if text.startswith('targeted:') else ''
+    if not name:
+        raise ValueError('--scope is full, crop or targeted:NAME')
+    return 'targeted:' + name
+
+
+def run_reading(p, args):
+    """mark and query: offline reading index commands."""
+    for name in (('ark', 'reader', 'ref', 'date') if args.cmd == 'mark' else ('ark',)):
+        value = getattr(args, name)
+        if not value.strip() or clean(value) != value:
+            p.error(f'--{name} must be non-empty with no tabs, newlines or edge spaces')
+    if args.cmd == 'mark' and args.image_from > args.image_to:
+        p.error('--image-from must not exceed --image-to')
+    if args.cmd == 'query' and args.name and not key(args.name):
+        p.error('--name %r: nothing left to match after folding' % args.name)
+    try:
+        if args.cmd == 'mark':
+            path = lane_path(p, args, args.reader, '--reader needs a lane name after normalising')
+            row = {c: getattr(args, c) for c in ('ark', 'image_from', 'image_to', 'reader', 'date', 'result', 'ref')}
+            row['scope'] = scope_value(args.scope)
+            add_row(path, row)
+        else:
+            rows = [r for path in ledger_paths(args.ledger, args.ledger_dir) for r in read_rows(path)]
+            print(json.dumps(reading_coverage(rows, args.ark, args.total, key(args.name)), ensure_ascii=False))
+    except (OSError, UnicodeDecodeError) as exc:  # before ValueError: UnicodeDecodeError is a ValueError
+        sys.stderr.write(f'gwt-ledger: cannot read/write the ledger: {exc}\n')
+        return 2
+    except ValueError as exc:
+        p.error(str(exc))
+    return 0
+
+def assess_search(method, outcome, access, coverage, scope, ref,
+                  control_verified=False, filters_verified=False):
+    """Offline advice, not a search or proof of identity. Never expands the supplied scope."""
+    if not scope.strip() or not ref.strip():
+        raise ValueError('scope and ref must be non-empty')
+    reasons = []
+    result = outcome
+    if access != 'open':
+        result = 'blocked'
+        reasons.append('access not confirmed open: ' + access)
+    elif coverage != 'full':
+        result = 'partial'
+        reasons.append('coverage of the stated scope is ' + coverage)
+    elif method in ('ocr', 'index') and not (control_verified and filters_verified):
+        result = 'partial'
+        reasons.append('index/OCR positive control and applied filters need verification')
+    claims = {
+        'ocr': 'OCR query returned no matching result within the stated scope',
+        'index': 'index query returned no matching result within the stated scope',
+        'images': 'no matching entry located in the images actually reviewed',
+        'catalog': 'no matching description located in the inspected catalogue scope',
+    }
+    if result == 'blocked':
+        claim = 'search unresolved; access failure is not evidence of absence'
+    elif result == 'partial':
+        claim = 'incomplete search; no absence claim for the full stated scope'
+    elif outcome == 'hit':
+        claim = 'candidate located within the stated scope; identity and kinship remain unproved'
+    else:
+        claim = claims[method]
+    return dict(result=result, method=method, scope=scope, ref=ref, access=access,
+                coverage=coverage, reasons=reasons, claim=claim, kinship_proven=False)
+
+
+def run_assess(p, args):
+    try:
+        report = assess_search(args.method, args.outcome, args.access, args.coverage,
+                               args.scope, args.ref, args.control_verified, args.filters_verified)
+    except ValueError as exc:
+        p.error(str(exc))
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
     try:
         load_registry()  # before parsing, so even --help fails when the shipped registry is missing
@@ -949,7 +1423,19 @@ def main(argv=None):
                    help='your own sources file, same columns as ledger/sources.tsv; it extends the shipped one')
     p.add_argument('--requests', default=os.environ.get('GWT_REQUESTS', ''),
                    help='the requests file (default: requests.tsv beside the ledger)')
+    p.add_argument('--findings', default=os.environ.get('GWT_FINDINGS', ''),
+                   help='the findings file (default: findings.tsv beside the ledger; states in <name>-states.tsv)')
     sub = p.add_subparsers(dest='cmd', required=True)
+    a = sub.add_parser('assess', help='offline advice for a scoped search result; no reads or writes')
+    a.add_argument('--method', required=True, choices=('ocr', 'index', 'images', 'catalog'))
+    a.add_argument('--outcome', required=True, choices=('hit', 'none'))
+    a.add_argument('--access', required=True,
+                   choices=('open', 'restricted', 'captcha', 'load-error', 'maintenance', 'unknown'))
+    a.add_argument('--coverage', required=True, choices=('full', 'partial', 'outside', 'unknown'))
+    a.add_argument('--scope', required=True, help='collection, place, period, query variants and reviewed images')
+    a.add_argument('--ref', required=True, help='recoverable evidence reference; not opened or authenticated')
+    a.add_argument('--control-verified', action='store_true', help='known positive query returned its expected record')
+    a.add_argument('--filters-verified', action='store_true', help='current response was checked for all requested filters')
 
     def agent_and_date(sp):
         sp.add_argument('--agent', default=os.environ.get('GWT_AGENT', ''))
@@ -1012,7 +1498,9 @@ def main(argv=None):
     d.add_argument('--ics', action='store_true', help='print a calendar (.ics) of every pending next_date, ledger rows '
                                                       'and open requests; with --on, only those up to that day')
     l = sub.add_parser('list', help='rows for one person')
+    vs = sub.add_parser('variantes', help='searches and hits per query variant of one name (read-only)')
     l.add_argument('--person', required=True); l.add_argument('--source')
+    vs.add_argument('--name', required=True, help='the name whose rows are grouped by query variant')
     st = sub.add_parser('stats', help='counts by result, source and agent')
     st.add_argument('--by', choices=('source',), help='hit, partial and blocked rates per canonical source')
     so = sub.add_parser('sources', help='the source registry')
@@ -1051,7 +1539,48 @@ def main(argv=None):
     r = rsub.add_parser('due'); r.add_argument('--on', default='', type=iso_date)
     co = sub.add_parser('costs', help='request costs totalled per payer (or archive, person) and currency')
     co.add_argument('--by', choices=('payer', 'archive', 'person'), default='payer')
+    f = sub.add_parser('finding', help='leads to verify: a stable id per finding and append-only states; '
+                                       'nothing here writes to the tree')
+    fsub = f.add_subparsers(dest='fcmd', required=True)
+    fa = fsub.add_parser('add', help='record a finding; it is born an indicio with a stable id')
+    fa.add_argument('--person', required=True, help='person id, folded like a slug; an id, never a name to unify')
+    fa.add_argument('--source', required=True, help='where it was seen, folded like a slug')
+    fa.add_argument('--finding', required=True, help='what was seen, one line')
+    fa.add_argument('--source-type', default='', choices=FINDING_SOURCE_TYPES)
+    fa.add_argument('--evidence', default='', help='local reference, stored without opening it')
+    agent_and_date(fa)
+    fs = fsub.add_parser('set-estado', help='append a state: confirmado needs --evidence, descartado --motivo')
+    fs.add_argument('--id', required=True, help='the finding id or an unambiguous prefix of 4+ characters')
+    fs.add_argument('--estado', required=True, choices=FINDING_STATES)
+    fs.add_argument('--motivo', default='')
+    fs.add_argument('--evidence', default='')
+    agent_and_date(fs)
+    fl = fsub.add_parser('list', help='findings with their last state')
+    fl.add_argument('--person')
+    fl.add_argument('--estado', choices=FINDING_STATES)
+    fl.add_argument('--sin-evidencia', action='store_true',
+                    help='only findings no state row gives evidence for: the verification queue')
+    fl.add_argument('--no-acta', action='store_true',
+                    help='only findings whose source is not a primary acta: with --estado confirmado,'
+                         ' the audit of confirmations that should not stand')
+    m = sub.add_parser('mark', help='record an inclusive image reading range offline; preserve every reading')
+    m.add_argument('--ark', required=True, help='exact source identifier; never fetched or normalized')
+    m.add_argument('--image-from', required=True, type=positive_image)
+    m.add_argument('--image-to', required=True, type=positive_image)
+    m.add_argument('--reader', required=True, help='reader identity; also selects the lane file')
+    m.add_argument('--date', default=datetime.date.today().isoformat(), type=iso_date)
+    m.add_argument('--result', required=True, choices=READING_RESULTS)
+    m.add_argument('--ref', required=True, help='local evidence reference, stored without opening it')
+    m.add_argument('--scope', default='full', help='full (default), crop (part of an image) or targeted:NAME')
+    q = sub.add_parser('query', help='offline JSON: covered, unread, distinct-reader double_read ranges and rows')
+    q.add_argument('--ark', required=True, help='exact source identifier')
+    q.add_argument('--name', default='',
+                   help='list only the targeted readings of this name; the rows and the coverage are not touched')
+    q.add_argument('--total', type=positive_image,
+                   help='known final image; without it the tail after known coverage stays unknown')
     args = p.parse_args(argv)
+    if args.cmd == 'assess':
+        return run_assess(p, args)
 
     def err(msg):
         sys.stderr.write('gwt-ledger: %s\n' % msg)
@@ -1067,6 +1596,11 @@ def main(argv=None):
         if unnamed and path == args.ledger and not os.path.exists(path):
             return err('no ledger named and %s does not exist: pass --ledger or set $GWT_LEDGER (and --ledger-dir '
                        'or $GWT_LEDGER_DIR for lane files); nothing written' % os.path.abspath(path))
+
+    if args.cmd in ('mark', 'query'):
+        if args.cmd == 'mark' and not args.ledger_dir and stray(args.ledger):
+            return 2
+        return run_reading(p, args)
 
     # A query or person that normalizes to nothing (only punctuation, say) would match every row.
     for name in ('query', 'person', 'reason'):
@@ -1089,6 +1623,7 @@ def main(argv=None):
         return sid
 
     requests_path = args.requests or os.path.join(os.path.dirname(os.path.abspath(args.ledger)), 'requests.tsv')
+    findings_path = args.findings or os.path.join(os.path.dirname(os.path.abspath(args.ledger)), 'findings.tsv')
     today = datetime.date.today().isoformat()
 
     if args.cmd == 'sources':
@@ -1176,6 +1711,8 @@ def main(argv=None):
                          key=lambda r: r['next_date'])
         print_rows([(1.0, r) for r in sel], columns=REQUEST_COLUMNS)
         return 0
+    if args.cmd == 'finding':
+        return finding_command(args, err, findings_path)
     batch = None
     if args.cmd == 'check' and args.jsonl:
         if args.person is not None or args.source is not None or args.query is not None:
@@ -1279,6 +1816,21 @@ def main(argv=None):
         gone = retracted(everything)  # two more cells: the row's id, and `voided` on a row a void names
         for _, r in find(everything, args.person, args.source, registry=reg):
             sys.stdout.write('\t'.join([r[c] for c in COLUMNS] + [r['id'], 'voided' if r['id'] in gone else '']) + '\n')
+        return 0
+    if args.cmd == 'variantes':
+        if not key(args.name):
+            return err('variantes --name: nothing left to match after normalising')
+        wanted = key(args.name)
+        counts = {}
+        for r in rows:  # rows is live(): reading marks and voided rows are already out
+            if key(r['person_key']) != wanted:
+                continue  # only this name's searches count
+            cell = counts.setdefault(r['query'], [0, 0])
+            cell[0] += 1
+            cell[1] += r['result'] == 'hit'
+        print('variant\thits\tsearches')
+        for query, (searches, hits) in sorted(counts.items(), key=lambda kv: (-kv[1][1], -kv[1][0], kv[0])):
+            print('%s\t%d\t%d' % (query, hits, searches))
         return 0
     if args.cmd == 'coverage':
         return coverage(args, reg, rows, err)

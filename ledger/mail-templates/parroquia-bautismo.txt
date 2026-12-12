@@ -1,0 +1,11 @@
+Asunto: Solicitud de partida de bautismo de {persona} ({anio})
+
+Estimados señores de {archivo}:
+
+Les escribo para solicitar, si obra en sus libros, la partida de bautismo de {persona}, bautizado/a hacia {anio} en {lugar}. Los datos que tengo son: {datos}.
+
+Si es posible, les agradecería una copia o transcripción literal del asiento, con la referencia del libro y del folio. Si hay alguna tasa o donativo, díganmelo antes de realizarla.
+
+Muchas gracias por su ayuda.
+
+{firma}

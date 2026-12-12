@@ -1,5 +1,4 @@
-import io, json, os, subprocess, sys, tempfile, unittest
-from contextlib import redirect_stderr, redirect_stdout
+import json, os, subprocess, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_leads as L
@@ -161,7 +160,8 @@ class LeadsTest(unittest.TestCase):
 
     # --- who is held back ---
 
-    def living_tree(self):
+    @staticmethod
+    def living_tree():
         T = {'people': {}, 'events': {}, 'families': {}, 'places': {}}
 
         def add(gid, *evs, private=False):
@@ -194,13 +194,39 @@ class LeadsTest(unittest.TestCase):
             code, out, err = self.cli(path, '--format', fmt, '--living-after', '1925')
             self.assertEqual(code, 0, err)
             for gid in ('I2', 'I5', 'I6', 'I7', 'I8'):
-                self.assertNotIn('"%s"' % gid if fmt != 'tsv' else '\t%s\t' % gid, out, fmt)
+                self.assertNotIn(f'"{gid}"' if fmt != 'tsv' else f'\t{gid}\t', out, fmt)
             self.assertIn('held back 5 people (1 marked private, 4 who may be living', err)
             self.assertIn('I2 I5 I6 I7 I8', err)
             self.assertNotIn('Ana', err)  # ids only, never names
         code, out, err = self.cli(path, '--include-living', '--living-after', '1925')
+        self.assertEqual(code, 0, err)
         self.assertIn('\tI2\t', out)
         self.assertNotIn('held back', err)
+
+    def test_held_out_writes_every_id_and_stderr_names_at_most_twenty(self):
+        import io, contextlib, tempfile, os
+        held = {f'I{n}': ('private' if n % 2 else 'living') for n in range(1, 31)}
+        out = os.path.join(tempfile.mkdtemp(), 'held.tsv')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            L.report_held(held, 1925, out)
+        lines = open(out, encoding='utf-8').read().splitlines()
+        self.assertEqual(len(lines), 30)
+        self.assertEqual(lines[0], 'I1\tprivate')
+        self.assertEqual(lines[-1], 'I30\tliving')
+        text = err.getvalue()
+        self.assertIn('held back 30 people', text)
+        self.assertIn('I20', text)
+        self.assertNotIn('I21 ', text)
+        self.assertIn(f'and 10 more (all in {out})', text)
+
+    def test_few_held_stay_inline_and_no_file_is_written_without_the_option(self):
+        import io, contextlib
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            L.report_held({'I2': 'living', 'I3': 'private'}, 1925)
+        self.assertIn('I2 I3', err.getvalue())
+        self.assertNotIn('more', err.getvalue())
 
     def test_a_dated_descendant_keeps_the_undated_direct_line(self):
         T = tree()
@@ -295,7 +321,8 @@ class LeadsTest(unittest.TestCase):
 
     # --- facts ---
 
-    def facts_tree(self):
+    @staticmethod
+    def facts_tree():
         T = tree()
         T['places'] = {'par': {'handle': 'par', 'name': {'value': 'San Juan'}, 'placeref_list': [{'ref': 'town'}]},
                        'town': {'handle': 'town', 'name': {'value': 'Villa | Norte'}, 'placeref_list': [{'ref': 'prov'}]},
@@ -325,12 +352,14 @@ class LeadsTest(unittest.TestCase):
         T['events']['ed2'] = event('ed2', 'Death', 1933, place='prov')
         T['people']['fa']['event_ref_list'].append({'ref': 'ed2', 'role': 'Primary'})
         tasks = [L.queue_task(t) for t in L.group_by_person(rows_of(T, 'I1')) if t['person'] == 'I2']
-        search = next(t for t in tasks if t['kind'] == 'search')
+        search = next((t for t in tasks if t['kind'] == 'search'), None)
+        self.assertIsNotNone(search)
         self.assertEqual(search['note'], 'facts: bp=San_Juan,_Villa_%7C_Norte by=<1860 dp=Provincia dy=1933 | '
                                          'branch-end: no parents recorded; '
                                          'marriage-missing-F1: family F1 has children but no marriage event')
         self.assertEqual(search['query'], 'Father Test 1860 San Juan')
-        verify = next(t for t in tasks if t['kind'] == 'verify')
+        verify = next((t for t in tasks if t['kind'] == 'verify'), None)
+        self.assertIsNotNone(verify)
         self.assertTrue(verify['note'].endswith('| birth-uncited: birth has no citation'))
         self.assertEqual(L.fact_note({'bp': 'a=b;c_d%'}), 'bp=a%3Db%3Bc%5Fd%25')
 
@@ -343,7 +372,8 @@ class LeadsTest(unittest.TestCase):
         father = [(t['kind'], t['dedupe_key']) for t in tasks if t['person'] == 'I2']
         self.assertEqual(father, [('search', 'i2:search:'), ('verify', 'i2:verify:')])
         self.assertEqual([t['priority'] for t in tasks], sorted((t['priority'] for t in tasks), reverse=True))
-        code, out, _ = self.cli(self.dump(tree()), '--root', 'I1', '--format', 'queue', '--per-gap', '--source', 'FS')
+        code, out, err = self.cli(self.dump(tree()), '--root', 'I1', '--format', 'queue', '--per-gap', '--source', 'FS')
+        self.assertEqual(code, 0, err)
         per_gap = [json.loads(l) for l in out.splitlines() if '"I2"' in l]
         self.assertEqual(sorted(t['dedupe_key'] for t in per_gap),
                          ['i2:search:fs:branch-end', 'i2:search:fs:death-missing', 'i2:search:fs:marriage-missing-F1',
@@ -352,11 +382,14 @@ class LeadsTest(unittest.TestCase):
 
     def test_limit_keeps_the_highest_priority_tasks(self):
         path = self.dump(tree())
-        code, out, _ = self.cli(path, '--root', 'I1', '--format', 'queue', '--limit', '1')
+        code, out, err = self.cli(path, '--root', 'I1', '--format', 'queue', '--limit', '1')
+        self.assertEqual(code, 0, err)
         self.assertEqual([(t['person'], t['kind']) for t in map(json.loads, out.splitlines())], [('I2', 'search')])
-        code, out, _ = self.cli(path, '--root', 'I1', '--limit', '2')
+        code, out, err = self.cli(path, '--root', 'I1', '--limit', '2')
+        self.assertEqual(code, 0, err)
         self.assertEqual([l.split('\t')[:2] for l in out.splitlines()], [['99', 'I2'], ['99', 'I2']])
-        code, out, _ = self.cli(path, '--root', 'I1')
+        code, out, err = self.cli(path, '--root', 'I1')
+        self.assertEqual(code, 0, err)
         prios = [int(l.split('\t')[0]) for l in out.splitlines()]
         self.assertEqual(prios, sorted(prios, reverse=True))
         self.assertLess(prios[-1], prios[0])
@@ -371,11 +404,13 @@ class LeadsTest(unittest.TestCase):
     def test_reseeding_never_duplicates_and_refreshes_the_open_task(self):
         q = os.path.join(self.td.name, 'cola.tsv')
         T = tree()
-        code, seeds, _ = self.cli(self.dump(T), '--root', 'I1', '--format', 'queue')
+        code, seeds, err = self.cli(self.dump(T), '--root', 'I1', '--format', 'queue')
+        self.assertEqual(code, 0, err)
         self.queue(q, 'add', '--jsonl', '-', '--dedupe', stdin=seeds)
         first = self.queue(q, 'list').splitlines()
         T['people']['fa']['primary_name']['first_name'] = 'Fathers'  # a name correction between rounds
-        code, seeds, _ = self.cli(self.dump(T), '--root', 'I1', '--format', 'queue')
+        code, seeds, err = self.cli(self.dump(T), '--root', 'I1', '--format', 'queue')
+        self.assertEqual(code, 0, err)
         self.queue(q, 'add', '--jsonl', '-', '--dedupe', stdin=seeds)
         rows = [l.split('\t') for l in self.queue(q, 'list').splitlines()]
         self.assertEqual(len(rows), len(first))
@@ -393,20 +428,25 @@ class LeadsTest(unittest.TestCase):
         self.assertTrue(L.weak_name(T['people']['lo']))
         self.assertFalse(L.weak_name(T['people']['r']))
         path = self.dump(T)
-        code, out, err = self.cli(path, '--root', 'I1', '--format', 'queue', '--skip-weak')
-        people = {json.loads(l)['person'] for l in out.splitlines()}
-        self.assertIn('I2', people)       # weak, but the root's father
-        self.assertNotIn('I9', people)    # weak and not an ancestor
-        self.assertIn('skipped 1 people with no given name or no surname: I9', err)
-        code, out, err = self.cli(path, '--root', 'I1', '--format', 'queue')
-        self.assertIn('I9', {json.loads(l)['person'] for l in out.splitlines()})  # opt-in only
-        code, out, _ = self.cli(path, '--format', 'json')
+        for flags in (['--skip-weak'], []):  # default since 2026-10; --skip-weak kept for compatibility
+            code, out, err = self.cli(path, '--root', 'I1', '--format', 'queue', *flags)
+            self.assertEqual(code, 0, err)
+            people = {json.loads(l)['person'] for l in out.splitlines()}
+            self.assertIn('I2', people)       # weak, but the root's father
+            self.assertNotIn('I9', people)    # weak and not an ancestor
+            self.assertIn('skipped 1 people whose name is too thin to search (research them by hand, or --keep-weak): I9', err)
+        code, out, err = self.cli(path, '--root', 'I1', '--format', 'queue', '--keep-weak')
+        self.assertEqual(code, 0, err)
+        self.assertIn('I9', {json.loads(l)['person'] for l in out.splitlines()})  # opt-out of the default skip
+        code, out, err = self.cli(path, '--format', 'json')
+        self.assertEqual(code, 0, err)
         self.assertTrue(all(json.loads(l)['weak'] for l in out.splitlines() if '"I9"' in l))
 
     def test_tsv_cells_never_split_a_row(self):
         T = tree()
         T['people']['lo']['primary_name']['first_name'] = 'Lo\tner\nX'
-        code, out, _ = self.cli(self.dump(T), '--kinds', 'branch-end')
+        code, out, err = self.cli(self.dump(T), '--kinds', 'branch-end')
+        self.assertEqual(code, 0, err)
         self.assertTrue(all(len(l.split('\t')) == 5 for l in out.splitlines()))
         self.assertIn('\tLo ner X Other\t', out)
 
@@ -492,6 +532,18 @@ class LeadsTest(unittest.TestCase):
                 self.assertIn('gwt-check dump', err)
                 self.assertIn('gwt-apply snapshot', err)
 
+    def test_a_nul_path_or_a_non_file_is_bad_input_but_any_local_file_is_allowed(self):
+        with self.assertRaises(L.BadInput):
+            L.checked_path('dump\0.json')
+        with self.assertRaises(L.BadInput):
+            L.load(self.td.name)  # a directory is not a file
+        code, out, err = self.cli(self.td.name)
+        self.assertEqual((code, out), (2, ''), err)
+        self.assertIn('not a regular file', err)
+        self.assertNotIn('Traceback', err)
+        # a file outside the repository is intended: the path is resolved, never confined
+        self.assertEqual(len(L.load(self.dump(tree()))['people']), 5)
+
     # --- the real `gwt-check dump` shape, and honest dates ---
 
     def real_dump(self, mutate=None):
@@ -515,7 +567,8 @@ class LeadsTest(unittest.TestCase):
 
     def test_date_text_without_a_year_is_not_called_no_date(self):
         def mutate(objects):
-            e = next(e for e in objects['events'] if e['type'] == 'Birth')
+            e = next((e for e in objects['events'] if e['type'] == 'Birth'), None)
+            self.assertIsNotNone(e)
             e['date'] = dict(e['date'], dateval=[0, 0, 0, False], year=0, text='before the war')
         T = L.load(self.real_dump(mutate))
         what = [r['what'] for r in L.leads(T, None, ('missing-vital',), hold=False)[0]]
@@ -593,8 +646,10 @@ class LeadsTest(unittest.TestCase):
 
     def test_a_gwt_check_links_report_with_a_cited_link_makes_no_task_and_does_not_stop(self):
         def mutate(objects):
-            fam = next(f for f in objects['families'] if f['child_ref_list'])
-            cit = next(c for c in objects['citations'] if not c.get('private'))
+            fam = next((f for f in objects['families'] if f['child_ref_list']), None)
+            cit = next((c for c in objects['citations'] if not c.get('private')), None)
+            self.assertIsNotNone(fam)
+            self.assertIsNotNone(cit)
             fam['child_ref_list'][0]['citation_list'] = [cit['handle']]
         if not os.path.isdir(os.path.join(HERE, '..', 'check', 'gwt_check')):
             self.skipTest('gwt-check is not beside this package')
@@ -641,7 +696,8 @@ class LeadsTest(unittest.TestCase):
 
     # --- --archives: where each gap's record is kept ---
 
-    def archives_tree(self):
+    @staticmethod
+    def archives_tree():
         """I2's birth is in a parish four levels deep in an invented French chain; I3 died in the department;
         I9 was born in another country."""
         T = tree()
@@ -658,16 +714,42 @@ class LeadsTest(unittest.TestCase):
         return T
 
     def archives(self, *rows, header='match\tarchive\tseries\tyears\turl'):
-        path = os.path.join(self.td.name, 'archives-%d.tsv' % len(os.listdir(self.td.name)))
+        path = os.path.join(self.td.name, f'archives-{len(os.listdir(self.td.name))}.tsv')
         with open(path, 'w', encoding='utf-8') as f:
             f.write('\n'.join((header,) + rows) + '\n')
         return path
 
-    def wheres(self, T, path, root=None):
+    @staticmethod
+    def wheres(T, path, root=None):
         rows = L.leads(T, root, L.DEFAULT_KINDS, 1925, archives=L.load_archives(path))[0]
         return {(r['person'], r['gap']): r.get('where') for r in rows}
 
     URL = 'https://archives.example.org/search?commune={place}&year={year}'
+
+    def prios(self, **kw):
+        T = self.archives_tree()  # no root: every gap starts at priority 10
+        path = self.archives('France\tAD Exemple\t3E\t1793-1902\t' + self.URL)
+        rows = L.leads(T, None, ('branch-end', 'missing-vital'), 1925, archives=L.load_archives(path), **kw)[0]
+        return {(r['person'], r['gap']): r['priority'] for r in rows}
+
+    def test_online_first_adds_priority_only_to_gaps_whose_year_is_online(self):
+        base, boosted = self.prios(), self.prios(online_first=True)
+        self.assertEqual(boosted[('I2', 'branch-end')], 13)  # 1860 is online: 10 + 3
+        self.assertEqual(base[('I2', 'branch-end')], 10)
+        self.assertEqual({k: v for k, v in boosted.items() if k != ('I2', 'branch-end')},
+                         {k: v for k, v in base.items() if k != ('I2', 'branch-end')})  # 1930 and the rest are not
+
+    def test_online_first_never_goes_above_100_and_is_off_by_default(self):
+        T = self.archives_tree()
+        T['events']['eb1']['place'] = 'par'
+        T['events']['eb1']['citation_list'] = []
+        path = self.archives('France\tAD Exemple\t3E\t1793-1902\t' + self.URL)
+        boosted = {(r['person'], r['gap']): r['priority'] for r in L.leads(
+            T, 'I1', ('uncited',), 1925, archives=L.load_archives(path), online_first=True)[0]}
+        plain = {(r['person'], r['gap']): r['priority'] for r in L.leads(
+            T, 'I1', ('uncited',), 1925, archives=L.load_archives(path))[0]}
+        self.assertEqual(boosted[('I1', 'birth-uncited')], 100)  # 100 + 3 stays 100
+        self.assertEqual(plain[('I1', 'birth-uncited')], 100)
 
     def test_archives_match_a_country_on_the_whole_place_hierarchy_not_the_two_levels_of_bp(self):
         T = self.archives_tree()
@@ -788,8 +870,9 @@ class LeadsTest(unittest.TestCase):
                          'url=https://archives.example.org/search?commune%3DSaint-%25C3%2589xemple&year%3D1860')
         self.assertEqual(len(note.split(' | ')), 3)
         # two gaps on the same record give that record's hint once
-        group = next(g for g in L.group_by_person(L.leads(T, 'I1', L.DEFAULT_KINDS, 1925, archives=L.load_archives(
-            self.archives('France\tAD Exemple\t\t\t')))[0]) if g['person'] == 'I2' and g['task'] == 'search')
+        group = next((g for g in L.group_by_person(L.leads(T, 'I1', L.DEFAULT_KINDS, 1925, archives=L.load_archives(
+            self.archives('France\tAD Exemple\t\t\t')))[0]) if g['person'] == 'I2' and g['task'] == 'search'), None)
+        self.assertIsNotNone(group)
         group['gaps'].append(dict(group['gaps'][0], gap='birth-date', what='birth has no date'))
         self.assertEqual(L.queue_task(group)['note'].split(' | ')[1], 'where: access=unknown archive=AD_Exemple online=false')
         # one task of two gaps on two records: both hints, each once, in gap order
@@ -806,6 +889,7 @@ class LeadsTest(unittest.TestCase):
         self.assertEqual(rc, 2)
         self.assertIn('column url appears more than once', err)
         rc, _, err = self.cli(d, '--archives', self.archives('France\tA\t\t\t', header=head + '\t'))
+        self.assertEqual(rc, 2)
         self.assertIn('unknown column (empty)', err)
         latin = self.archives()
         with open(latin, 'w', encoding='cp1252') as f:
@@ -880,328 +964,259 @@ class LeadsTest(unittest.TestCase):
             self.assertEqual(''.join(stripped), plain)  # the flag only adds the hint, it changes nothing else
 
 
+def hint_tree():
+    """A branch end (Ana Test, b.1890) and four families: a fitting Test father, one too young, one with another
+    surname, one that already lists her; plus a Test father who may be living."""
+    people = [
+        person('a', 'I1', 'Ana', 'Test', ['ea'], ['fx']),
+        person('p1', 'I2', 'Pedro', 'Test', ['e1']),
+        person('p2', 'I3', 'Luis', 'Test', ['e2']),
+        person('p3', 'I4', 'Juan', 'Other', ['e3']),
+        person('p4', 'I5', 'Mario', 'Test', ['e4'], [], []),
+        person('p5', 'I6', 'Raul', 'Test', ['e5', 'd5']),
+        person('x', 'I7', 'Xavier', 'Test', ['e7', 'd7']),
+    ]
+    events = [event('ea', 'Birth', 1890), event('e1', 'Birth', 1840), event('e2', 'Birth', 1880), event('e3', 'Birth', 1860),
+              event('e4', 'Birth', None), event('e5', 'Birth', 1850), event('d5', 'Death', 1910),
+              event('e7', 'Birth', 1860), event('d7', 'Death', 1930)]
+    fams = [{'handle': 'fa', 'gramps_id': 'F1', 'father_handle': 'p1', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fb', 'gramps_id': 'F2', 'father_handle': 'p2', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fc', 'gramps_id': 'F3', 'father_handle': 'p3', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fd', 'gramps_id': 'F4', 'father_handle': 'p4', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fe', 'gramps_id': 'F5', 'father_handle': 'p5', 'mother_handle': None, 'child_ref_list': [], 'event_ref_list': []},
+            {'handle': 'fx', 'gramps_id': 'F9', 'father_handle': None, 'mother_handle': None, 'child_ref_list': [{'ref': 'a'}], 'event_ref_list': []},
+            {'handle': 'fy', 'gramps_id': 'F8', 'father_handle': 'x', 'mother_handle': None, 'child_ref_list': [{'ref': 'a'}], 'event_ref_list': []}]
+    return {'people': {p['handle']: p for p in people}, 'events': {e['handle']: e for e in events},
+            'families': {f['handle']: f for f in fams}, 'places': {}}
 
-class CatalogueTest(unittest.TestCase):
-    """--archives builtin:CC: the shipped catalogue, and gwt-leads archives probe."""
+
+def hint_rows(hints=True):
+    T = hint_tree()
+    T['people']['a']['parent_family_list'] = []
+    return [r for r in L.leads(T, None, ('branch-end',), 1925, parent_hints=hints)[0] if r['person'] == 'I1']
+
+
+class ParentHintsTest(unittest.TestCase):
+
+    def test_names_fitting_fathers_with_the_same_surname_nearest_age_30_first(self):
+        r = hint_rows()[0]
+        self.assertEqual([c['family'] for c in r['candidates']], ['F5', 'F1'])
+        self.assertEqual(r['candidates'][1], {'family': 'F1', 'father': 'Pedro Test', 'father_year': 1840, 'weak': False})
+        self.assertTrue(r['what'].startswith('no parents recorded; could be a child of F5 (Raul Test b.1850), F1 (Pedro Test b.1840)'))
+
+    def test_drops_a_father_too_young_another_surname_and_a_family_that_lists_her(self):
+        T = hint_tree()
+        T['families']['fe']['child_ref_list'] = [{'ref': 'a'}]
+        T['people']['a']['parent_family_list'] = []
+        r = [x for x in L.leads(T, None, ('branch-end',), 1925, parent_hints=True)[0] if x['person'] == 'I1'][0]
+        self.assertEqual([c['family'] for c in r['candidates']], ['F1'])  # F2 too young, F3 other surname, F4 may be living, F5 lists her
+
+    def test_neither_a_private_family_nor_the_persons_own_family_is_a_parent_hint(self):
+        tree = hint_tree()
+        tree['people']['a']['parent_family_list'] = []
+        tree['families']['fa']['private'] = True
+        tree['families']['fe']['mother_handle'] = 'a'
+        rows = L.leads(tree, None, ('branch-end',), 1925, parent_hints=True)[0]
+        self.assertNotIn('candidates', next(r for r in rows if r['person'] == 'I1'))
+
+    def test_without_the_flag_a_row_is_unchanged(self):
+        r = hint_rows(False)[0]
+        self.assertNotIn('candidates', r)
+        self.assertEqual(r['what'], 'no parents recorded')
+
+    def test_a_father_who_may_be_living_is_never_named(self):
+        T = hint_tree()
+        T['people']['a']['parent_family_list'] = []
+        T['events']['e5'] = event('e5', 'Birth', 1960)
+        del T['events']['d5']
+        r = [x for x in L.leads(T, None, ('branch-end',), 1925, parent_hints=True)[0] if x['person'] == 'I1'][0]
+        self.assertEqual([c['family'] for c in r['candidates']], ['F1'])
+
+    def test_cli_flag_adds_the_text_to_the_tsv(self):
+        T = hint_tree()
+        T['people']['a']['parent_family_list'] = []
+        path = os.path.join(tempfile.mkdtemp(), 'd.json')
+        json.dump(as_dump(T), open(path, 'w'))
+        out = subprocess.run([sys.executable, CLI, '--kinds', 'branch-end', '--living-after', '1925', '--parent-hints', path],
+                             capture_output=True, text=True, check=False).stdout
+        self.assertIn('could be a child of F5 (Raul Test b.1850), F1 (Pedro Test b.1840)', out)
+
+
+    def test_a_candidate_without_both_years_is_weak_and_says_the_age_was_not_checked(self):
+        T = hint_tree()
+        T['people']['a']['parent_family_list'] = []
+        T['events']['ea'] = event('ea', 'Birth', None)
+        T['events']['da'] = event('da', 'Death', 1920)
+        T['people']['a']['event_ref_list'].append({'ref': 'da', 'role': 'Primary'})
+        r = [x for x in L.leads(T, None, ('branch-end',), 1925, parent_hints=True)[0] if x['person'] == 'I1'][0]
+        self.assertTrue(all(c['weak'] for c in r['candidates']))
+        self.assertIn('F1 (Pedro Test b.1840, age not checked)', r['what'])
+        self.assertTrue(all(not c['weak'] for c in hint_rows()[0]['candidates']))
+
+class FsRegistroTest(unittest.TestCase):
+    """--fs-registro: a birth task whose estimated year has no open book is marked fs and drops in priority."""
+
+    REG = ("pueblo,parroquia,tipo_libro,anos,pelicula,dgs,acceso\n"
+           "Quarvan,San Harlo,Bautismos,1781-1863,001,1001,abierto (indice)\n"
+           "Delmor,San Vexa,Bautismos,1700-1760,002,1002,restringido (solo centro)\n"
+           "Xerla,San Zor,Bautismos,1700-1720,003,1003,desconocido\n"
+           "Brenta,San Ner,Matrimonios,1750-1800,004,1004,abierto\n")
 
     def setUp(self):
         self.td = tempfile.TemporaryDirectory()
-        self.addCleanup(self.td.cleanup)
 
-    def tree(self):
-        """Invented people: I2 born 1880 in a town of a Spanish province, I3 died 1930 in a French commune of a
-        département, I9 born 1870 in a commune of the Seine outside Paris."""
-        T = tree()
-        T['places'] = {
-            'vil': {'handle': 'vil', 'name': {'value': 'Villaejemplo'}, 'code': '20999', 'placeref_list': [{'ref': 'gi'}]},
-            'gi': {'handle': 'gi', 'name': {'value': 'Gipuzkoa'}, 'placeref_list': [{'ref': 'es'}]},
-            'es': {'handle': 'es', 'name': {'value': 'España'}},
-            'com': {'handle': 'com', 'name': {'value': 'Exempleville'}, 'placeref_list': [{'ref': 'pa'}]},
-            'pa': {'handle': 'pa', 'name': {'value': 'Pyrénées-Atlantiques'}, 'placeref_list': [{'ref': 'fr'}]},
-            'fr': {'handle': 'fr', 'name': {'value': 'France'}},
-            'sub': {'handle': 'sub', 'name': {'value': 'Banlieue-Exemple'}, 'placeref_list': [{'ref': 'se'}]},
-            'se': {'handle': 'se', 'name': {'value': 'Seine'}, 'placeref_list': [{'ref': 'fr'}]}}
-        T['events']['eb2'] = event('eb2', 'Birth', 1880, place='vil', cites=())
-        T['events']['ed3'] = event('ed3', 'Death', 1930, place='com', cites=())
-        T['events']['eb9'] = event('eb9', 'Birth', 1870, place='sub', cites=())
-        return T
+    def tearDown(self):
+        self.td.cleanup()
 
-    def rows(self, T, spec, directory=None):
-        cat = L.load_catalogue(spec, directory)
-        return {(r['person'], r['gap']): r for r in L.leads(T, 'I1', L.DEFAULT_KINDS, 1925, catalogue=cat)[0]}
+    def register(self, text=None):
+        path = os.path.join(self.td.name, 'registro.csv')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(self.REG if text is None else text)
+        return L.load_fs_register(path)
 
-    def catalogue(self, *lines, name='ZZ'):
-        d = os.path.join(self.td.name, 'cat-%d' % len(os.listdir(self.td.name)))
-        os.makedirs(d)
-        with open(os.path.join(d, name + '.tsv'), 'w', encoding='utf-8') as f:
-            f.write('\n'.join(('\t'.join(L.CATALOGUE_COLUMNS),) + lines) + '\n')
-        return d
+    def fs_tree(self, byear=1750, place='pq', with_parents=False, death_place=None, **ekw):
+        events = [event('eb', 'Birth', byear, place=place, **ekw)]
+        if death_place is not None:
+            events.append(event('ed', 'Death', 1820, place=death_place))
+        people = [person('p1', 'I1', 'Root', 'Test', [e['handle'] for e in events],
+                         ['f1'] if with_parents else [], [])]
+        fams = []
+        if with_parents:
+            people += [person('fa', 'I2', 'Father', 'Test', [], [], ['f1']),
+                       person('mo', 'I3', 'Mother', 'Test', [], [], ['f1'])]
+            fams = [{'handle': 'f1', 'gramps_id': 'F1', 'father_handle': 'fa', 'mother_handle': 'mo',
+                     'child_ref_list': [{'ref': 'p1'}], 'event_ref_list': []}]
+        places = {h: {'handle': h, 'name': n} for h, n in
+                  (('pq', 'Quarvan'), ('pd', 'Delmor'), ('px', 'Xerla'), ('pb', 'Brenta'), ('pn', 'Nerid'))}
+        return {'people': {p['handle']: p for p in people}, 'events': {e['handle']: e for e in events},
+                'families': {f['handle']: f for f in fams}, 'places': places}
 
-    @staticmethod
-    def row(match='Exampleland', level='country', archive='A', types='birth,death', years='', url='', access='online',
-            cover=''):
-        return '\t'.join((match, level, archive, '', types, years, '', url, access, '', cover, '', ''))
+    def rows(self, T, **kw):
+        return L.leads(T, None, L.KINDS, 1925, fs_register=self.register(), **kw)[0]
 
-    def test_a_spanish_province_and_a_french_departement_get_their_archives(self):
-        got = self.rows(self.tree(), 'builtin:es,fr')
-        es = got[('I2', 'birth-uncited')]
-        self.assertEqual(es['where']['archive'], 'Euskadi Artxiboa: Registros Sacramentales')  # the province row first
-        self.assertIs(es['where']['online'], True)
-        self.assertIn('Registro Civil (Ministerio de Justicia)', [h['archive'] for h in es['also']])  # then the country
-        fr = got[('I3', 'death-uncited')]
-        self.assertEqual(fr['where']['archive'], 'Archives départementales des Pyrénées-Atlantiques')
-        self.assertIn({'archive': 'matchID: décès INSEE', 'why': 'covers 1970-, not 1930'}, fr['outside'])
-        # a commune of the Seine outside Paris: the Archives de Paris match the département but not the place
-        out = got[('I9', 'birth-uncited')]['outside']
-        self.assertIn({'archive': 'Archives de Paris', 'why': 'covers only Paris'}, out)
-        # without fr the French gaps get nothing, and the Spanish gap is unchanged
-        only_es = self.rows(self.tree(), 'builtin:ES')
-        self.assertNotIn('where', only_es[('I3', 'death-uncited')])
-        self.assertEqual(only_es[('I2', 'birth-uncited')]['where'], es['where'])
+    def branch_end(self, T, **kw):
+        return next(r for r in self.rows(T, **kw) if r['gap'] == 'branch-end')
 
-    def test_a_row_whose_years_exclude_the_event_gives_no_hint(self):
-        T = self.tree()
-        T['places']['es']['name']['value'] = 'Exampleland'
-        narrow = self.catalogue(self.row(archive='Civil register', years='1890-1950'))
-        got = self.rows(T, 'builtin:zz', narrow)[('I2', 'birth-uncited')]
-        self.assertNotIn('where', got)
-        self.assertEqual(got['outside'], [{'archive': 'Civil register', 'why': 'covers 1890-1950, not 1880'}])
-        wide = self.catalogue(self.row(archive='Civil register', years='1870-'))  # positive control: widened
-        got = self.rows(T, 'builtin:zz', wide)[('I2', 'birth-uncited')]
-        self.assertEqual(got['where']['archive'], 'Civil register')
-        self.assertNotIn('outside', got)
-        # an "about" year counts; a "before" year is no year, so it never puts a row outside
-        T['events']['eb2']['date']['modifier'] = 1
-        self.assertEqual(self.rows(T, 'builtin:zz', narrow)[('I2', 'birth-uncited')]['where']['online'], None)
+    def test_private_birth_or_place_cannot_affect_the_register_mark(self):
+        for group, handle in [('events', 'eb'), ('places', 'pq')]:
+            tree = self.fs_tree(death_place='pn')  # a public death independently releases the person
+            tree[group][handle]['private'] = True
+            row = self.branch_end(tree)
+            self.assertNotIn('fs', row)
+            self.assertNotIn('bp', row['facts'])
 
-    def test_a_world_row_outside_its_years_is_no_hint_and_never_outside(self):
-        T = self.tree()
-        T['places']['es']['name']['value'] = 'Exampleland'
-        d = self.catalogue(self.row(match='*', level='world', archive='Wartime index', years='1939-1945'),
-                           self.row(archive='Civil register', years='1890-1950'))
-        got = self.rows(T, 'builtin:zz', d)[('I2', 'birth-uncited')]
-        self.assertNotIn('where', got)
-        self.assertEqual(got['outside'], [{'archive': 'Civil register', 'why': 'covers 1890-1950, not 1880'}])
+    def test_header_only_register_and_empty_held_report(self):
+        self.assertEqual(self.register(self.REG.splitlines()[0]), [])
+        path = os.path.join(self.td.name, 'held.tsv')
+        L.report_held({'I2': 'private'}, 1925, path)
+        L.report_held({}, 1925, path)
+        self.assertEqual(os.path.getsize(path), 0)
 
-    def two_countries(self):
-        """Invented: ZZ holds a Gipuzkoa region row; YY is another country with a country row of its own."""
-        d = self.catalogue(self.row(archive='Exampleland register'),
-                           self.row(match='Gipuzkoa', level='region', archive='Gipuzkoa archive'))
-        with open(os.path.join(d, 'YY.tsv'), 'w', encoding='utf-8') as f:
-            f.write('\t'.join(L.CATALOGUE_COLUMNS) + '\n' + self.row(match='Otherland', archive='Otherland register') + '\n')
-        return d
+    def test_sort_after_grouping_takes_lowered_priority_into_account(self):
+        one = dict(person='I1', kind='branch-end', priority=10)
+        two = dict(one, person='I2', priority=9)
+        marked = dict(one, kind='missing-vital', priority=1, fs='restringido')
+        self.assertEqual([r['person'] for r in L.group_by_person([one, two, marked])], ['I2', 'I1'])
 
-    def test_a_region_row_never_fits_a_same_name_place_in_another_country(self):
-        d, T = self.two_countries(), self.tree()
-        T['places']['es']['name']['value'] = 'Otherland'  # Gipuzkoa, Otherland: a namesake abroad
-        got = self.rows(T, 'builtin:zz,yy', d)[('I2', 'birth-uncited')]
-        self.assertEqual([got['where']['archive']] + [h['archive'] for h in got.get('also', [])], ['Otherland register'])
-        self.assertNotIn('outside', got)
-        T['places']['es']['name']['value'] = 'Exampleland'  # positive control: its own country
-        self.assertEqual(self.rows(T, 'builtin:zz,yy', d)[('I2', 'birth-uncited')]['where']['archive'], 'Gipuzkoa archive')
-        T['places']['es']['name']['value'] = 'Nowhereland'  # a country no file names: the name alone still fits
-        self.assertEqual(self.rows(T, 'builtin:zz', d)[('I2', 'birth-uncited')]['where']['archive'], 'Gipuzkoa archive')
+    def test_inside_an_open_range_is_not_marked(self):
+        r = self.branch_end(self.fs_tree(byear=1800))
+        self.assertNotIn('fs', r)
+        self.assertEqual(10, r['priority'])
 
-    def test_rows_of_one_level_go_by_access(self):
-        T = self.tree()
-        T['places']['es']['name']['value'] = 'Exampleland'
-        d = self.catalogue(self.row(archive='Parish archive', access='in-person'),
-                           self.row(archive='Ministry', access='letter'), self.row(archive='Index', access='online'))
-        got = self.rows(T, 'builtin:zz', d)[('I2', 'birth-uncited')]
-        self.assertEqual([got['where']['archive']] + [h['archive'] for h in got['also']], ['Index', 'Ministry', 'Parish archive'])
+    def test_before_every_open_range_is_marked_and_drops_in_priority(self):
+        r = self.branch_end(self.fs_tree(byear=1750))
+        self.assertEqual('antes-del-libro-libre', r['fs'])
+        self.assertEqual(1, r['priority'])  # 10 - 30, floored at 1
 
-    def test_only_rows_holding_the_record_and_world_rows_last(self):
-        T = self.tree()
-        T['places']['es']['name']['value'] = 'Exampleland'
-        d = self.catalogue(self.row(match='*', level='world', archive='World'),
-                           self.row(archive='Census only', types='census'),
-                           self.row(archive='Deaths only', types='death'),
-                           self.row(match='Gipuzkoa', level='region', archive='Province', access='letter'))
-        got = self.rows(T, 'builtin:zz', d)
-        birth = got[('I2', 'birth-uncited')]
-        self.assertEqual([birth['where']['archive']] + [h['archive'] for h in birth['also']], ['Province', 'World'])
-        self.assertIs(birth['where']['online'], False)  # by letter: not online whatever the year
-        self.assertEqual(got[('I3', 'death-uncited')]['where']['archive'], 'World')  # France: only the world row
-        self.assertNotIn('where', got[('I2', 'marriage-missing-F1')])
+    def test_after_the_open_ranges_is_not_marked(self):
+        self.assertNotIn('fs', self.branch_end(self.fs_tree(byear=1900)))
 
-    def test_url_values_are_encoded_and_years_widened(self):
-        T = self.tree()
-        T['people']['fa']['primary_name'] = {'first_name': 'Ana Belén', 'surname_list': [{'surname': 'Iriarte & Hijos'}]}
-        T['places']['es']['name']['value'] = 'Exampleland'
-        url = 'https://x.example/?g={given}&s={surname}&p={place}&c={code}&y={year}&a={year_from}&b={year_to}'
-        got = self.rows(T, 'builtin:zz', self.catalogue(self.row(url=url)))[('I2', 'birth-uncited')]['where']['url']
-        self.assertEqual(got, 'https://x.example/?g=Ana%20Bel%C3%A9n&s=Iriarte%20%26%20Hijos&p=Villaejemplo&c=20999'
-                              '&y=1880&a=1875&b=1885')
+    def test_only_restricted_books_are_marked_restringido(self):
+        self.assertEqual('restringido', self.branch_end(self.fs_tree(byear=1720, place='pd'))['fs'])
 
-    def test_the_queue_note_carries_at_most_three_hints_per_record(self):
-        T = self.tree()
-        T['places']['es']['name']['value'] = 'Exampleland'
-        d = self.catalogue(*[self.row(archive='Archive %d' % i) for i in range(5)])
-        rows = L.leads(T, 'I1', L.DEFAULT_KINDS, 1925, catalogue=L.load_catalogue('builtin:zz', d))[0]
-        task = next(L.queue_task(g) for g in L.group_by_person(rows) if g['person'] == 'I2' and g['task'] == 'verify')
-        self.assertEqual(task['note'].split(' | ')[1].count('archive='), 3)
+    def test_unknown_access_is_not_marked(self):
+        self.assertNotIn('fs', self.branch_end(self.fs_tree(byear=1710, place='px')))
 
-    def test_cli_builtin_prints_hints_and_an_unknown_code_exits_2(self):
+    def test_a_place_the_register_does_not_hold_is_not_marked(self):
+        self.assertNotIn('fs', self.branch_end(self.fs_tree(place='pn')))
+
+    def test_a_non_baptism_book_does_not_count(self):
+        self.assertNotIn('fs', self.branch_end(self.fs_tree(place='pb')))
+
+    def test_a_date_without_a_year_is_not_marked(self):
+        T = self.fs_tree(byear=None, text='sin ano legible')
+        self.assertTrue(all('fs' not in r for r in self.rows(T)))
+
+    def test_a_death_gap_is_not_marked(self):
+        T = self.fs_tree(byear=1800, with_parents=True)
+        T['events']['ed'] = event('ed', 'Death', 1750, place='pq', cites=())
+        T['people']['p1']['event_ref_list'].append({'ref': 'ed', 'role': 'Primary'})
+        rows = self.rows(T)
+        self.assertTrue(any(r['gap'] == 'death-uncited' for r in rows))
+        self.assertTrue(all('fs' not in r for r in rows))
+
+    def dump(self, T):
         path = os.path.join(self.td.name, 'dump.json')
         with open(path, 'w') as f:
-            json.dump(as_dump(self.tree()), f)
-        run = lambda *a: subprocess.run([sys.executable, CLI] + list(a), capture_output=True, text=True)
-        p = run(path, '--archives', 'builtin:es,xx', '--format', 'json', '--include-living')
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn('Euskadi Artxiboa', p.stdout)
-        self.assertIn('FamilySearch', p.stdout)
-        p = run(path, '--archives', 'builtin:qq', '--format', 'json')
-        self.assertEqual((p.returncode, p.stdout), (2, ''))
-        self.assertIn('no built-in catalogue QQ', p.stderr)
+            json.dump(as_dump(T), f)
+        return path
 
-    def test_a_row_named_at_two_levels_is_one_hint_and_its_coverage_ignores_case(self):
-        T = self.tree()  # invented: a birth in Paris, Seine, France; the Paris row matches Paris and Seine
-        T['places']['vil'] = {'handle': 'vil', 'name': {'value': 'Paris'}, 'placeref_list': [{'ref': 'se'}]}
-        got = self.rows(T, 'builtin:fr')[('I2', 'birth-uncited')]
-        self.assertEqual(got['where']['archive'], 'Archives de Paris')  # coverage_places Paris fits the folded paris
-        self.assertNotIn('Archives de Paris', [h['archive'] for h in got.get('also', [])])  # listed once
-        self.assertNotIn('outside', got)
+    def cli(self, *argv):
+        p = subprocess.run([sys.executable, CLI] + list(argv), capture_output=True, text=True)
+        return p.returncode, p.stdout, p.stderr
 
-    def test_a_several_country_row_is_never_refused_as_a_namesake(self):
-        d = self.catalogue(self.row(match='Gipuzkoa', level='region', archive='Cross-border index'), name='XX')
-        with open(os.path.join(d, 'ZZ.tsv'), 'w', encoding='utf-8') as f:
-            f.write('\t'.join(L.CATALOGUE_COLUMNS) + '\n' + self.row(archive='Exampleland register') + '\n')
-        T = self.tree()
-        T['places']['es']['name']['value'] = 'Exampleland'
-        got = self.rows(T, 'builtin:zz,xx', d)[('I2', 'birth-uncited')]
-        self.assertEqual(got['where']['archive'], 'Cross-border index')
+    def test_queue_format_carries_the_mark(self):
+        reg_path = os.path.join(self.td.name, 'registro.csv')
+        with open(reg_path, 'w', encoding='utf-8') as f:
+            f.write(self.REG)
+        rc, out, err = self.cli(self.dump(self.fs_tree()), '--format', 'queue', '--fs-registro', reg_path)
+        self.assertEqual(0, rc, err)
+        task = next(json.loads(line) for line in out.splitlines() if 'branch-end' in line)
+        self.assertEqual('antes-del-libro-libre', task['fs'])
+        self.assertEqual(1, task['priority'])
 
-    def test_a_private_event_gets_no_catalogue_hint(self):
-        T = self.tree()
-        T['places']['es']['name']['value'] = 'Exampleland'
-        cat = L.load_catalogue('builtin:zz', self.catalogue(self.row()))
-        self.assertTrue(L.catalogue_hints(T, T['events']['eb2'], T['people']['fa'], cat)[0])  # positive control
-        T['events']['eb2']['private'] = True
-        self.assertEqual(L.catalogue_hints(T, T['events']['eb2'], T['people']['fa'], cat), ([], []))
+    def test_without_the_flag_nothing_is_marked(self):
+        rc, out, err = self.cli(self.dump(self.fs_tree()), '--format', 'queue')
+        self.assertEqual(0, rc, err)
+        self.assertTrue(all('fs' not in json.loads(line) for line in out.splitlines()))
 
-    def test_the_queue_note_names_a_hint_shared_by_two_gaps_once(self):
-        T = self.tree()
-        T['places']['es']['name']['value'] = 'Exampleland'
-        T['events']['ed2'] = event('ed2', 'Death', 1920, place='vil', cites=())
-        T['people']['fa']['event_ref_list'].append({'ref': 'ed2', 'role': 'Primary'})
-        d = self.catalogue(self.row(archive='Archive A'), self.row(archive='Archive B'))
-        rows = L.leads(T, 'I1', L.DEFAULT_KINDS, 1925, catalogue=L.load_catalogue('builtin:zz', d))[0]
-        task = next(L.queue_task(g) for g in L.group_by_person(rows) if g['person'] == 'I2' and g['task'] == 'verify')
-        self.assertEqual(task['note'].split(' | ')[1].count('archive='), 2, task['note'])  # A and B, each once
+    def test_a_missing_register_file_is_an_empty_register(self):
+        rc, out, err = self.cli(self.dump(self.fs_tree()), '--fs-registro',
+                                os.path.join(self.td.name, 'no-existe.csv'))
+        self.assertEqual(0, rc, err)
+        self.assertTrue(all('fs' not in r for r in L.leads(self.fs_tree(), None, L.KINDS, 1925,
+                                                           fs_register=[])[0]))
 
-    def test_the_shipped_catalogue_is_found_beside_an_installed_module(self):
-        import shutil
-        d = os.path.join(self.td.name, 'site')
-        os.makedirs(d)
-        shutil.copy(os.path.join(HERE, 'gwt_leads.py'), d)
-        shutil.copytree(os.path.join(HERE, 'archives'), os.path.join(d, 'gwt_leads_archives'))  # the wheel's name
-        path = os.path.join(self.td.name, 'dump.json')
-        with open(path, 'w') as f:
-            json.dump(as_dump(self.tree()), f)
-        p = subprocess.run([sys.executable, os.path.join(d, 'gwt_leads.py'), path, '--archives', 'builtin:es',
-                            '--format', 'json', '--include-living'], capture_output=True, text=True)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertIn('Euskadi Artxiboa', p.stdout)
-
-    # --- gwt-leads archives probe ---
-
-    def probe(self, answers, *lines, robots=(200, '')):
-        d = self.catalogue(*lines)
-        calls, slept = [], []
-
-        def fetch(method, url):
-            calls.append((method, url))
-            if url.endswith('/robots.txt'):
-                return robots
-            return answers.get((method, url), answers.get(url, (None, 'no answer')))
-        out = io.StringIO()
-        failed = L.probe(d, ['ZZ'], fetch=fetch, sleep=slept.append, delay=2, today='2026-11-02', out=out)
-        with open(os.path.join(d, 'ZZ.tsv'), encoding='utf-8') as f:
-            tested = [line.split('\t')[11] for line in f.read().splitlines()[1:]]
-        return failed, tested, calls, slept, out.getvalue()
-
-    def test_probe_dates_only_the_urls_that_answer(self):
-        ok, bad = 'https://a.example/?q={surname}', 'https://a.example/gone'
-        failed, tested, calls, slept, out = self.probe(
-            {'https://a.example/?q=Example': (302, ''), bad: (404, '')}, self.row(url=ok), self.row(url=bad),
-            self.row(url=''))
-        self.assertEqual((failed, tested), (1, ['2026-11-02', '', '']))
-        self.assertEqual(calls, [('GET', 'https://a.example/robots.txt'), ('HEAD', 'https://a.example/?q=Example'),
-                                 ('HEAD', bad)])  # robots.txt once per host; the invented surname, never a real one
-        self.assertEqual(slept, [2, 2, 2])  # a pause before every request
-        self.assertIn('FAIL\t404', out)
-
-    def test_probe_falls_back_to_get_and_honours_robots(self):
-        url = 'https://b.example/search'
-        failed, tested, calls, slept, _ = self.probe({('HEAD', url): (405, ''), ('GET', url): (200, '')},
-                                                     self.row(url=url))
-        self.assertEqual((failed, tested, calls[-1], slept), (0, ['2026-11-02'], ('GET', url), [2, 2, 2]))
-        failed, tested, calls, _, out = self.probe({url: (200, '')}, self.row(url=url),
-                                                   robots=(200, 'User-agent: *\nDisallow: /search\n'))
-        self.assertEqual((failed, tested, len(calls)), (1, [''], 1))  # no request to a path robots.txt forbids
-        self.assertIn('robots', out)
-        failed, tested, _, _, _ = self.probe({url: (200, '')}, self.row(url=url), robots=(404, ''))
-        self.assertEqual((failed, tested), (0, ['2026-11-02']))  # no robots.txt: everything allowed
-        failed, _, calls, _, out = self.probe({url: (200, '')}, self.row(url=url), robots=(503, ''))
-        self.assertEqual((failed, len(calls)), (1, 1))  # a robots.txt that errors forbids everything
-        self.assertIn('robots\trobots.txt 503\t', out)  # and says so, unlike a real Disallow
-        _, _, _, _, out = self.probe({}, self.row(url=url), robots=(None, 'timed out'))
-        self.assertIn('robots\trobots.txt timed out\t', out)
-
-    def test_probe_changes_nothing_but_the_tested_cell(self):
-        d = self.catalogue(self.row(url='https://c.example/', archive='Kept "as" is'))
-        path = os.path.join(d, 'ZZ.tsv')
-        with open(path, encoding='utf-8') as f:
-            before = f.read()
-        L.probe(d, ['ZZ'], fetch=lambda m, u: (200, ''), sleep=lambda s: None, today='2026-11-02', out=io.StringIO())
-        with open(path, encoding='utf-8') as f:
-            after = f.read()
-        self.assertEqual(after, before.replace('\t\t\n', '\t2026-11-02\t\n'))
-        with open(path, 'a', encoding='utf-8') as f:
-            f.write('broken row\n')
-        calls = []
-        with self.assertRaises(L.BadInput):
-            L.probe(d, ['ZZ'], fetch=lambda m, u: calls.append(u), sleep=lambda s: None, out=io.StringIO())
-        self.assertEqual(calls, [])  # a bad file stops before any request
-
-    def test_http_fetch_follows_a_robots_txt_redirect_and_nothing_else(self):
-        import http.server, threading
-
-        class Handler(http.server.BaseHTTPRequestHandler):
-            def do_GET(self):
-                if self.path in ('/robots.txt', '/page'):
-                    self.send_response(302)
-                    self.send_header('Location', '/moved.txt')
-                    self.end_headers()
-                    return
-                body = b'User-agent: *\nDisallow: /search\n'
-                self.send_response(200)
-                self.send_header('Content-Length', str(len(body)))
-                self.end_headers()
-                self.wfile.write(body)
-
-            def log_message(self, *a):
-                pass
-        server = http.server.HTTPServer(('127.0.0.1', 0), Handler)
-        threading.Thread(target=server.serve_forever, daemon=True).start()
-        self.addCleanup(server.server_close)
-        self.addCleanup(server.shutdown)
-        base = 'http://127.0.0.1:%d' % server.server_port
-        self.assertEqual(L.http_fetch('GET', base + '/robots.txt', timeout=5), (200, 'User-agent: *\nDisallow: /search\n'))
-        self.assertEqual(L.http_fetch('GET', base + '/page', timeout=5), (302, ''))  # the checked url: a 3xx is the answer
-
-    def test_http_fetch_survives_a_broken_status_line(self):
-        import socket, threading
-        sock = socket.socket()
-        sock.bind(('127.0.0.1', 0))
-        sock.listen(2)
-        self.addCleanup(sock.close)
-
-        def serve():
-            for _ in range(2):
-                try:
-                    conn, _ = sock.accept()
-                except OSError:
-                    return
-                conn.recv(4096)
-                conn.sendall(b'HELLO THERE\r\n\r\n')
-                conn.close()
-        threading.Thread(target=serve, daemon=True).start()
-        base = 'http://127.0.0.1:%d' % sock.getsockname()[1]
-        for method in ('HEAD', 'GET'):
-            status, reason = L.http_fetch(method, base + '/page', timeout=5)
-            self.assertEqual(status, None)
-            self.assertIn('HELLO THERE', reason)
-
-    def test_probe_command_refuses_a_short_delay_and_an_unknown_country(self):
-        d = self.catalogue(self.row())
-        err = io.StringIO()
-        with redirect_stderr(err), self.assertRaises(SystemExit):
-            L.main(['archives', 'probe', '--delay', '0.5', '--dir', d])
-        with redirect_stderr(err):
-            self.assertEqual(L.main(['archives', 'probe', '--country', 'qq', '--dir', d]), 2)
-        self.assertIn('no catalogue file QQ', err.getvalue())
+    def test_a_register_without_the_columns_is_refused(self):
+        reg_path = os.path.join(self.td.name, 'malo.csv')
+        with open(reg_path, 'w', encoding='utf-8') as f:
+            f.write('pueblo,anos\nQuarvan,1781-1863\n')
+        rc, out, err = self.cli(self.dump(self.fs_tree()), '--fs-registro', reg_path)
+        self.assertEqual(2, rc)
+        self.assertIn('missing columns', err)
 
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class MalformedRegister(unittest.TestCase):
+    def test_an_unreadable_register_names_the_file(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, 'reg.csv')
+            with open(p, 'wb') as fh:
+                fh.write(b'pueblo,tipo_libro,anos,acceso\nX,b,a,c\xff\xfe\n')
+            with self.assertRaises(L.BadInput) as ctx:
+                L.load_fs_register(p)
+            self.assertIn('not a UTF-8 CSV', str(ctx.exception))
+
+
+class KindsSelection(unittest.TestCase):
+    def test_an_empty_kinds_list_is_refused(self):
+        import argparse
+        p = argparse.ArgumentParser(prog='gwt-leads')
+        args = argparse.Namespace(kinds='', links=None, format='list', source=None, per_gap=False, skip_weak=False, keep_weak=False)
+        with self.assertRaises(SystemExit) as ctx:
+            L.resolve_kinds(p, args)
+        self.assertEqual(ctx.exception.code, 2)

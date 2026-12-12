@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Put the changelog.d fragments into the Unreleased section of CHANGELOG.md.
+
+  python3 changelog.d/assemble.py [--changelog CHANGELOG.md] [--dir changelog.d] [--write]
+
+A fragment is `<name>.<kind>.md` with kind added, changed, fixed or change-lists (one bullet, with or without
+"- "). Each goes at the end of its heading under `## [Unreleased]` (the heading is created when missing). Without
+--write the new text is printed and nothing changes; with --write the changelog is rewritten and the fragment
+files are deleted. Exit 0 on success, 2 on a bad fragment name, an empty fragment or a changelog with no
+Unreleased section. Standard library only."""
+import argparse, os, re, sys
+
+HEADINGS = {'added': 'Added', 'changed': 'Changed', 'fixed': 'Fixed', 'change-lists': 'Change lists'}
+FRAGMENT = re.compile(r'(?P<name>[^.]+(?:\.[^.]+)*)\.(?P<kind>[a-z-]+)\.md')
+
+
+def read_fragments(folder):
+    """(kind, bullet, path) for every fragment, sorted by name. SystemExit(2) on a bad name or an empty file."""
+    found = []
+    for name in sorted(os.listdir(folder)):
+        if not name.endswith('.md') or name == 'README.md':
+            continue
+        m = FRAGMENT.fullmatch(name)
+        if not m or m.group('kind') not in HEADINGS:
+            raise SystemExit(f'{name}: the name must end in .added.md, .changed.md, .fixed.md or .change-lists.md')
+        path = os.path.join(folder, name)
+        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            text = ' '.join(fh.read().split())
+        text = re.sub(r'^-\s*', '', text)
+        if not text:
+            raise SystemExit(f'{name}: empty fragment')
+        found.append((m.group('kind'), '- ' + text, path))
+    return found
+
+
+def merge(changelog, fragments):
+    """The changelog text with each bullet added at the end of its heading in the Unreleased section."""
+    lines = changelog.split('\n')
+    start = next((i for i, l in enumerate(lines) if re.match(r'## \[Unreleased\]', l)), None)
+    if start is None:
+        raise SystemExit('CHANGELOG.md has no "## [Unreleased]" section')
+    for kind, bullet, _ in fragments:
+        heading = '### ' + HEADINGS[kind]
+        end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')), len(lines))
+        at = next((i for i in range(start + 1, end) if lines[i].strip() == heading), None)
+        if at is None:
+            lines[end:end] = [heading, '', bullet, '']
+            continue
+        stop = next((i for i in range(at + 1, end) if lines[i].startswith('### ')), end)
+        while stop > at + 1 and not lines[stop - 1].strip():
+            stop -= 1
+        lines.insert(stop, bullet)
+    return '\n'.join(lines)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog='assemble.py', description=__doc__.split('\n')[0])
+    ap.add_argument('--changelog', default='CHANGELOG.md')
+    ap.add_argument('--dir', default='changelog.d')
+    ap.add_argument('--write', action='store_true')
+    args = ap.parse_args(argv)
+    fragments = read_fragments(args.dir)
+    with open(args.changelog, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        text = fh.read()
+    merged = merge(text, fragments)
+    if not args.write:
+        sys.stdout.write(merged)
+        return 0
+    with open(args.changelog, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        fh.write(merged)
+    for _, _, path in fragments:
+        os.remove(path)
+    print(f'{len(fragments)} fragment(s) added to {args.changelog}', file=sys.stderr)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

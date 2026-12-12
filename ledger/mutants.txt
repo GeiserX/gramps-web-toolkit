@@ -1,3 +1,29 @@
+gwt_ledger.py | if args.cmd == 'mark' and args.image_from > args.image_to: | if False: | reversed ranges exit 2 without a write
+gwt_ledger.py | if n < 1: | if n < 0: | zero image numbers and totals are refused
+gwt_ledger.py | choices=READING_RESULTS | choices=READING_RESULTS + ('maybe',) | unknown reading results cannot enter the ledger
+gwt_ledger.py | if row.get('ark') != ark: | if False: | coverage is scoped to the exact source identifier
+gwt_ledger.py | events[end + 1][row['reader']] -= 1 | events[end][row['reader']] -= 1 | range endpoints are inclusive
+gwt_ledger.py | readers = sum(count > 0 for count in active.values()) | readers = sum(active.values()) | repeat marks from one reader are not independent double readings
+gwt_ledger.py | rows.extend(incoming) | rows = list(incoming) | consecutive search and reading marks preserve older rows
+gwt_ledger.py | unknown_tail=total is None | unknown_tail=False | no total means the tail remains unknown
+gwt_ledger.py | if total is not None and total < upper: | if False: | a total cannot silently truncate recorded coverage
+gwt_ledger.py | fcntl.flock(lock, fcntl.LOCK_EX) | pass | both writers lock before reading and hold the lock through rename
+gwt_ledger.py | os.replace(tmp, path) | pass | a complete temporary file must replace the destination
+gwt_ledger.py | if r.get('ark'): | if False: | the existing find API never returns a reading as a person search
+gwt_ledger.py | if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1: | if False: | symlinks, hardlinks and non-regular ledgers are refused without mutation
+gwt_ledger.py | path = os.path.realpath(path) | path = os.path.abspath(path) | directory aliases share one canonical read, write and lock path
+gwt_ledger.py | os.fchmod(fd, stat.S_IMODE(original.st_mode)) | pass | replacement keeps the original permission bits
+gwt_ledger.py | os.fchown(fd, original.st_uid, original.st_gid) | pass | replacement keeps the original ownership
+gwt_ledger.py | os.removexattr(fd, name) | pass | inherited ACLs or attributes absent from the original are removed
+gwt_ledger.py | os.setxattr(fd, name, value) | pass | original ACLs and extended attributes are copied to the replacement
+gwt_ledger.py | if names not in allowed: | if False: | unknown header columns such as extra=KEEP are refused before any write
+gwt_ledger.py | if len(parts) not in widths: | if False: | rows with unexpected extra cells are refused rather than truncated
+gwt_ledger.py | if (file_version(original) != file_version(current) or | if (False or | an external edit between read and rename is refused
+gwt_ledger.py | any(r.get(c) for r in rows for c in READING_COLUMNS) | any(r.get("ark") for r in rows) | reading cells without an ark are not dropped on rewrite
+
+gwt_ledger.py | if info.st_uid != os.geteuid(): | if False: | foreign UID ledger writes must be refused
+gwt_ledger.py | if resolved not in seen: | if True: | overlapping main and lane paths must not duplicate recorded rows
+gwt_ledger.py | resolved = os.path.realpath(path) | resolved = os.path.abspath(path) | directory aliases must not duplicate the shared ledger during discovery
 # Mutations the ledger tests must catch. One row each: file | exact text | replacement | why
 # `python3 .github/scripts/run_tests.py --mutants --only ledger` applies each row to a scratch copy
 # and fails when the tests still pass. The text must occur exactly once in the file.
@@ -33,9 +59,8 @@ gwt_ledger.py | bad = [l for l in lines if l.startswith('void\t') or | bad = [l 
 gwt_ledger.py | return bool((src['to'] and int(src['to']) < lo) or (src['from'] and int(src['from']) > hi)) | return bool((src['from'] and int(src['from']) > hi)) | coverage marks n/a a source whose records end before the person was born
 gwt_ledger.py | if any(r['result'] == 'hit' for r in rows): | if False: | coverage shows an older hit over a newer none
 gwt_ledger.py | for n in range(len(parts), 0, -1)) | for n in range(1, len(parts) + 1)) | a key of a suffixed id (i0042-b-...) goes to I0042-b, never to I0042
-gwt_ledger.py | if columns == COLUMNS: | if False: | a none from before 1.1.0 (no control column) reads as unproven, so check does not count it as done
 gwt_ledger.py | rows = live(everything)  # | rows = everything  # | a voided row no longer counts for check
-gwt_ledger.py | return [r for r in rows if r['result'] != VOID and r['id'] not in gone] | return [r for r in rows if r['id'] not in gone] | a void row itself is no search: stats and due leave it out
+gwt_ledger.py | not r.get('ark') and r['result'] != VOID and r['id'] not in gone | not r.get('ark') and r['id'] not in gone | a void row itself is no search: stats and due leave it out
 gwt_ledger.py | seen[r['line']] += 1 | seen[r['line']] = 1 | a new row identical to a voided one counts again
 gwt_ledger.py | find(rows, args.person, source, args.query, exact=True, registry=reg) | find(rows, args.person, source, args.query, registry=reg) | void retracts the identical normalized query only, never a close one
 gwt_ledger.py | for _, r in find(everything, args.person | for _, r in find(rows, args.person | list still shows the void rows and what they retracted
@@ -60,7 +85,7 @@ gwt_ledger.py | if args.skip and (min(args.skip) < args.start or max(args.skip) 
 gwt_ledger.py | span for r, span in rows if r['result'] in SEARCHED and (not next_day(r) or next_day(r) > args.date) | span for r, span in rows if r['result'] in SEARCHED and True | scan check: a row due again (next_date reached) fills no gap
 gwt_ledger.py | return scan_command(args, reg, err, stray, lane_path, | return scan_command(args, reg, err, lambda path: None, lane_path, | scan add with no ledger named never creates ./buscado.tsv
 gwt_ledger.py | if args.cmd == 'void' and name == 'person' and value == '': | if name == 'person' and value == '': | only void takes an empty --person; add, check, list and scan refuse it
-gwt_ledger.py | if result not in RESULTS:  # a hand-written word | if False:  # a hand-written word | a reader takes a hand-written found as a hit, as import-tsv would store it
+gwt_ledger.py | if result not in RESULTS: | if False: | a reader takes a hand-written found as a hit, as import-tsv would store it
 gwt_ledger.py | result = word if word in RESULTS else SYNONYMS.get(word, result) | result = word if word in RESULTS else result | a reader maps a hand-written synonym (found, negative) to its result
 gwt_ledger.py | result = word if word in RESULTS else SYNONYMS.get(word, result) | result = SYNONYMS.get(word, result) | a reader takes a hand-written Hit or Out of coverage as that result
 gwt_ledger.py | if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value): | if False: | a next_date in another shape (20250101) is never due
@@ -79,3 +104,56 @@ gwt_ledger.py | if any(len(w) < 5 or any(c.isdigit() for c in w) for w in rest):
 gwt_ledger.py | pool.remove(hit) | pass | one logged word never covers two words of the new query
 gwt_ledger.py | len(w) < 5 or any(c.isdigit() for c in w) for w in rest | len(w) < 5 for w in rest | a new word with a digit needs its exact twin, never a one-edit neighbour
 gwt_ledger.py | pool = sorted(x for x in free if len(x) >= 5 and not any(c.isdigit() for c in x)) | pool = sorted(x for x in free if len(x) >= 5) | a logged word with a digit never covers a new word by one edit
+gwt_ledger.py | if access != 'open': | if False: | access errors never become negative searches
+gwt_ledger.py | elif coverage != 'full': | elif False: | incomplete coverage cannot answer the full scope
+gwt_ledger.py | elif method in ('ocr', 'index') and not (control_verified and filters_verified): | elif False: | OCR and index searches need positive control and verified filters
+gwt_ledger.py | if not scope.strip() or not ref.strip(): | if False: | assessment requires scope and evidence
+gwt_ledger.py | kinship_proven=False | kinship_proven=True | a search result never proves kinship
+gwt_tablon.py | if len(row) >= 4: | if len(row) >= 5: | a row without note is dropped from the board
+gwt_tablon.py | if args.estado not in ESTADOS: | if args.estado not in (): | any estado is accepted
+gwt_tablon.py | if not clean(args.agente) or not clean(args.rama): | if not clean(args.agente): | an empty rama is appended
+gwt_tablon.py | if args.rama and rama != args.rama: | if args.rama and rama == args.rama: | the filter skips the asked branch and prints the rest
+gwt_tablon.py | return (text or '').replace('\t', ' ').replace('\n', ' ').strip() | return (text or '').replace('\t', ' ').strip() | a newline in the note breaks a row in two
+gwt_tablon.py | return (args.tablon[0] if args.tablon else None) or os.environ.get('GWT_TABLON') or 'tablon.tsv' | return (args.tablon[0] if args.tablon else None) or 'tablon.tsv' | the GWT_TABLON environment variable is ignored
+gwt_tablon.py | rows.sort(key=lambda row: row[0]) | pass | a merged board would not be ordered by hora, and the last row of a branch could lose
+gwt_tablon.py |             if key not in seen: | if True: | identical rows from two boards would be kept twice
+gwt_tablon.py |     good = [row for row in rows if len(row) >= 4] | good = list(rows) | a short row would be kept and break the board
+gwt_tablon.py |     if len(args.tablon) < 2: | if len(args.tablon) < 1: | fusionar of a single board would be accepted
+gwt_tablon.py |         if tuple(row) not in have: | if True: | nuevas would print every row, not only the ones the base lacks
+gwt_tablon.py |         if row[3] == 'ocupado': | if True: | resumen would list the free and read branches as busy
+gwt_tablon.py |         raise OSError(f'{path}: no such file') | continue | a board that does not exist would be skipped without a word
+gwt_tablon.py |         print(f'gwt-tablon: {path}: no board yet (apuntar adds rows); nothing is busy', file=sys.stderr) |         pass | reading where no board exists warns on stderr that nothing is busy
+gwt_tablon.py |         if args.abiertos and row[3] == 'ocupado': |         if args.abiertos and row[3] != 'ocupado': | --abiertos skips the branches somebody holds
+gwt_tablon.py |     return (datetime.datetime.now(datetime.timezone.utc) - hora) > datetime.timedelta(minutes=minutos) |     return (datetime.datetime.now(datetime.timezone.utc) - hora) < datetime.timedelta(minutes=minutos) | only a busy row older than the limit is stale
+gwt_tablon.py |     if len(row) < 4 or row[3] != 'ocupado': |     if len(row) < 4 or row[3] == 'ocupado': | only a busy row can go stale
+gwt_ledger.py | if text == 'full': | if False: | scope full is stored as an empty cell, a full reading
+gwt_ledger.py |     if not name: |     if False: | a scope with no name is refused
+gwt_ledger.py | if mark['scope'] != 'full': | if False: | targeted readings and crops do not establish full-image coverage
+gwt_ledger.py | scope=row.get('scope') or 'full' | scope=row.get('scope') | an old row with no scope is a full reading
+gwt_ledger.py | if m['scope'].startswith('targeted:') and (not name or m['scope'] == 'targeted:' + name)] | if not m['scope'].startswith('targeted:') and (not name or m['scope'] == 'targeted:' + name)] | targeted lists the targeted readings only
+gwt_ledger.py | if m['scope'].startswith('targeted:') and (not name or m['scope'] == 'targeted:' + name)] | if m['scope'].startswith('targeted:')] | query --name keeps only the targeted readings of that name
+gwt_ledger.py |     if args.cmd == 'query' and args.name and not key(args.name): |     if False: | a query --name that folds to nothing is refused
+gwt_ledger.py | any(r.get('scope') for r in rows): | any(True for r in rows): | the scope column is added only when a row carries a scope
+gwt_ledger.py | COLUMNS + READING_COLUMNS, COLUMNS + READING_COLUMNS + SCOPE_COLUMNS) if columns == COLUMNS else (columns,) | COLUMNS + READING_COLUMNS) if columns == COLUMNS else (columns,) | a ledger with the scope column is a supported header
+gwt_ledger.py |     if not found: |     if False: | an unknown finding id is refused
+gwt_ledger.py |     if len(found) > 1: |     if False: | an ambiguous id prefix is refused
+gwt_ledger.py |     if estado == 'descartado' and not motivo: |     if False: | a descartado carries its reason on the row
+gwt_ledger.py |     if estado == 'confirmado' and not evidence: |     if False: | a confirmado carries its evidence on the row
+gwt_ledger.py |             if any(r['id'] == fid for r in findings): |             if False: | one finding is recorded once
+gwt_ledger.py |             if args.estado and cur.get('state') != args.estado: |             if False: | list --estado keeps only findings in that state
+gwt_ledger.py |             if args.sin_evidencia and any(s['evidence'] for s in states if s['id'] == r['id']): |             if False: | the verification queue keeps only findings with no evidence
+gwt_ledger.py |             if args.person and key(r['person_key']) != key(args.person): |             if False: | list --person keeps only that person
+gwt_ledger.py |             if not f.tell(): |             if False: | the header is written when the file is new
+gwt_ledger.py |     if len(prefix) < 4: |     if False: | an id prefix shorter than 4 characters is refused
+gwt_ledger.py |             if args.estado == 'confirmado' and row['source_type'] != 'acta': |             if False: | a confirmado stands on a primary acta, an index tree or text stays an indicio
+gwt_ledger.py |             cur = current.get(r['id'], {'state': 'indicio'}) |             cur = current.get(r['id'], {}) | a finding with no state row lists as an indicio
+gwt_ledger.py | if args.no_acta and r['source_type'] == 'acta': | if False: | --no-acta keeps only the findings whose source is not a primary acta
+gwt_ledger.py | evidence=cur.get('evidence', '')) | evidence='') | list shows the evidence ref of the last state row
+gwt_ledger.py |             if key(r['person_key']) != wanted: |             if False: | variantes counts only the asked name's searches
+gwt_ledger.py |             cell[1] += r['result'] == 'hit' |             cell[1] += 1 | variantes never counts a search without a hit as a hit
+gwt_ledger.py |         if not key(args.name): |         if False: | a variantes --name that normalizes to nothing is refused
+gwt_ledger.py | key=lambda kv: (-kv[1][1], -kv[1][0], kv[0]) | key=lambda kv: kv[0] | variantes orders by hits, then searches, then the variant
+gwt_ledger.py | motivo, evidence = clean(motivo), clean(evidence) | pass | whitespace alone cannot confirm or dismiss a finding
+gwt_ledger.py | if result < 0: | if False: | metadata inspection failures must abort
+gwt_ledger.py | if result: | if False: | metadata that cannot be preserved prevents macOS replacement
+gwt_ledger.py | if args.cmd == 'mark' and not args.ledger_dir and stray(args.ledger): | if False: | mark cannot silently create a default ledger

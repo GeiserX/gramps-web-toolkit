@@ -1,0 +1,2 @@
+gwt_ledger.py | if mark['scope'] != 'full': | if mark['scope'] not in ('full', 'crop'): | Crops do not count as full or independent reads.
+gwt_ledger.py | crops = [m for m in marks if m['scope'] == 'crop'] | crops = [] | Keep crops visible without merging them into coverage.
