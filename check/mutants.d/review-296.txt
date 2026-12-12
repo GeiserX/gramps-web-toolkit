@@ -24,3 +24,8 @@ gwt_check/timeline.py | if limit == 0:  # the server refuses a page of size 0 | 
 gwt_check/timeline.py | "page": 1, "pagesize": limit, "discard_empty": "false"} | "pagesize": limit, "discard_empty": "false"} | page 1 turns the server's paging on, so the reply is bounded
 gwt_check/timeline.py | "pagesize": limit, "discard_empty": "false"} | "pagesize": limit} | undated events stay in the timeline
 gwt_check/server.py | if limit == 0:  # the server refuses a page of size 0 | if False: | a zero search limit returns nothing without a request the server refuses
+gwt_check/checks.py | _AGE_BABY = re.compile(r"\b\d{1,2}\s*" + _UNDER_A_YEAR + r"\b", re.I) | _AGE_BABY = re.compile(r"\b\d{1,2}\s*(?:meses|mois|monate|días|dias|jours|tage)\b", re.I) | an English infant age in months, weeks or days is read as under a year, not dropped
+gwt_check/checks.py | norm(type_label(a.get("type"))).split() | norm(str(a.get("type") or "")).split() | an attribute type stored as an object still names the age
+gwt_check/repos.py | if len(hit) == 1 and repo_counts[hit[0][0]] > 1: | if False: | a suggestion whose repository ID another repository shares is held, never proposed
+gwt_check/cli.py | if args.what == "search" and args.limit == 0:  # nothing to ask, so no login | if False: | a zero-limit search answers empty without settings or a login
+gwt_check/cli.py | if args.limit == 0:  # nothing to ask, so no login | if False: | a zero-limit timeline answers empty without settings or a login

@@ -220,7 +220,7 @@ gwt-check repos dump.json.gz --json                   # repositories with their 
 
 Use `--json` for the complete report or `--ops FILE` to create a proposal file. Each ruling is empty. Read the source and supply a ruling before applying any change. The command refuses an existing file and never writes to the tree.
 
-`--suggest` goes one step further and, for each source with no repository, names the one repository whose full name appears as whole words at the start of its publication info (compared like people's names). A source that names no repository, or more than one, is left out. `--ops FILE` also writes the proposals as `link_repository` ops with an empty ruling: `gwt-apply` refuses the file until someone has read each source and written the ruling, and an existing file is never replaced. Use `--suggest` separately from `--classify`, `--name`, `--type` and `--unlinked`.
+`--suggest` goes one step further and, for each source with no repository, names the one repository whose full name appears as whole words at the start of its publication info (compared like people's names). A source that names no repository, or more than one, is left out, and so is one whose repository shares its Gramps ID with another repository: it is listed with the ambiguous sources. `--ops FILE` also writes the proposals as `link_repository` ops with an empty ruling: `gwt-apply` refuses the file until someone has read each source and written the ruling, and an existing file is never replaced. Use `--suggest` separately from `--classify`, `--name`, `--type` and `--unlinked`.
 
 `--classify` stands alone and only reports. It sorts the sources with no repository by what their own title, author and publication info say: sources that name a repository the tree has (by its name as whole words or by its web host; a letter or a request to an archive can name it without being kept there, so read each one before linking), institutions named that are not a repository of the tree (grouped, so one new repository can serve many sources; the opening words are in one table, `INSTITUTION_WORDS` in `gwt_check/repos.py`), and sources that name no institution. An institution's name runs from its opening word to the first comma, colon, semicolon, bracket or dash, and a web address never counts as one. Nothing is written; link with `link_repository` in [`gwt-apply`](apply.md).
 
@@ -273,7 +273,7 @@ Use `--json` for the complete report or `--ops FILE` to create a proposal file. 
 | `sibling-spacing` | For information only. Two children of one mother born less than 240 days apart and more than a day apart (twins). Birth events with an exact day only: a baptism can be late |
 | `note-marker-no-tag` | For information only. A note whose text says «hipótesis» or «homónimo» (any accent, whole word) but carries no tag whose name holds that word. Only where the tree has such a tag: a tree that does not use the convention is not blamed. A mention with «descartada», «refutada», «superada», «sustituida» or «desmentida» within three words after or before it is skipped, unless «no», «ni», «sin» or «nada» comes between them |
 | `lifespan` | For information only. A life of more than 105 years, from birth or baptism to death or burial |
-| `death-age-mismatch` | For information only. The age a death event states in its description, in an attribute that names the age (such as «Edad»), or in a note, does not fit the birth and death dates, with a year of tolerance for the loose way acts state ages. An age is read only beside a year word («años», «ans», «Jahre») or «aged»/«âgé», so a year or a page number never counts; a baby aged months or days reads as under a year, and «âgé de 6 mois» or «aged 6 months» is never six years. An attribute that does not name the age, such as a grave concession «pour 30 ans», is never read |
+| `death-age-mismatch` | For information only. The age a death event states in its description, in an attribute that names the age (such as «Edad»), or in a note, does not fit the birth and death dates, with a year of tolerance for the loose way acts state ages. An age is read only beside a year word («años», «ans», «Jahre») or «aged»/«âgé», so a year or a page number never counts; a baby aged months or days reads as under a year, and «âgé de 6 mois» or «aged 6 months» is never six years. An attribute type stored as an object (`{"string": "Age"}`) names the age like the plain text. An attribute that does not name the age, such as a grave concession «pour 30 ans», is never read |
 | `marriage-age-mismatch` | For information only. An age a marriage event states (same reading as `death-age-mismatch`) fits neither spouse's birth dates, with a year of tolerance. Only when the family has both spouses and each has a birth or baptism date in the tree: an unmatched age may belong to a spouse who is missing or whose dates are missing |
 | `media-non-viewable` | A media object Gramps Web shows only as a grey icon: MIME `text/*`, `message/*` (a saved mail), JSON, XHTML, or a tar, gzip or zip archive. Without a stored MIME the file name decides. For text or mail: put its text in a Transcript note (`gwt-apply add_transcription`), then detach it. For JSON or an archive: unpack or convert it to an image or PDF, or detach it |
 | `media-file-missing` | A media object whose file the server does not have (`GET /api/media/?filemissing=1`). Live tree, or a dump gwt-check saved |
@@ -450,13 +450,15 @@ For large trees, `--limit N` caps new requests per run. Use a separate `--answer
 
 `history` sorts the returned transactions newest first before applying the limit. Its descriptions and usernames may be private.
 
+`search` with `--limit 0` prints an empty list without reading the settings or logging in.
+
 ## One person's events in order (`timeline`)
 
 ```bash
 gwt-check timeline HANDLE [HANDLE ...] [--limit 200]
 ```
 
-`timeline` asks the server for the events of one or more people (`/api/timelines/people/`) and prints a row for each: the person's Gramps ID, the event's Gramps ID, type, role and date, in the order the server gives them. It never prints a description, a place or a citation, and it never writes to the tree. An event with no date comes back with an empty date.
+`timeline` asks the server for the events of one or more people (`/api/timelines/people/`) and prints a row for each: the person's Gramps ID, the event's Gramps ID, type, role and date, in the order the server gives them. It never prints a description, a place or a citation, and it never writes to the tree. An event with no date comes back with an empty date. With `--limit 0` it prints an empty list without reading the settings or logging in.
 
 ## Before/after note contradictions
 
