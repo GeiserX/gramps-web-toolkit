@@ -37,7 +37,7 @@ def namesakes(a, b, *, first_b="Teo", baptisms=None):
 
 def hints(d):
     found, _ = checks.run_checks(Tree(d, source="t"))
-    return {f["check"] for f in found if f["key"] == "I0911,I0912"}
+    return {f["check"] for f in found if f["key"] == "I0911,I0912" and f["check"].startswith("dup-")}
 
 
 def test_kin_hint_is_left_out_when_the_births_cannot_overlap():
@@ -79,6 +79,9 @@ def test_a_baptism_alone_never_sets_two_namesakes_apart():
 def test_a_shared_baptism_year_keeps_the_birth_hint_even_when_the_births_cannot_overlap():
     d = namesakes([_date(1800)], [_date(1750, modifier=BEFORE)], baptisms=[_date(1800), _date(1800)])
     assert hints(d) == {"dup-person-birth"}
+    assert "homonym-birth-gap" in {f["check"] for f in checks.run_checks(Tree(d))[0] if f["key"] == "I0911,I0912"}
+    close = namesakes([_date(1800)], [_date(1795, modifier=BEFORE)], baptisms=[_date(1800), _date(1800)])
+    assert hints(close) == {"dup-person-birth"}
 
 
 def test_fuzzy_kin_hint_is_left_out_when_the_births_cannot_overlap():

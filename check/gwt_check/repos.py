@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import unicodedata
 from urllib.parse import urlsplit
@@ -58,6 +60,45 @@ def print_repository_report(rep: dict, *, unlinked: bool, limit: int) -> None:
             print(f"  {s['id']}  {s['title']}")
         if len(bare) > limit:
             print(f"  ... {len(bare) - limit} more (--limit, or --json)")
+
+
+def suggest_links(tree: Tree) -> dict:
+    """For each source with no repository, the repository whose name its own publication info starts with, when
+    exactly one does. A source that names no repository, or two, is left out: proposals only, never a guess."""
+    repos = [(o.get("gramps_id"), o.get("name"), norm(o.get("name") or ""))
+             for o in tree.objs["repositories"].values()]
+    proposals, ambiguous = [], []
+    for s in tree.objs["sources"].values():
+        if s.get("reporef_list"):
+            continue
+        pub = norm(s.get("pubinfo") or "")
+        hit = [(rid, name) for rid, name, key in repos if key and _first_whole(pub, key) == 0]
+        if len(hit) == 1 and hit[0][0] and s.get("gramps_id"):
+            proposals.append({"source": s.get("gramps_id"), "title": s.get("title", ""), "pubinfo": s.get("pubinfo", ""),
+                              "repository": hit[0][0], "name": hit[0][1]})
+        elif len(hit) > 1:
+            ambiguous.append({"source": s.get("gramps_id"), "repositories": [r for r, _ in hit]})
+    key = lambda x: x["source"] or ""
+    return {"proposals": sorted(proposals, key=key), "ambiguous": sorted(ambiguous, key=key)}
+
+
+def print_suggestions(rep: dict, limit: int) -> None:
+    for x in rep["proposals"][:limit]:
+        print(f"  {x['source']} -> {x['repository']} {x['name']}   (publication info: {x['pubinfo']})")
+    if len(rep["proposals"]) > limit:
+        print(f"  ... {len(rep['proposals']) - limit} more (--limit, or --json)")
+    print(f"proposed links: {len(rep['proposals'])}; sources naming more than one repository: {len(rep['ambiguous'])}")
+    print("proposals only: read each source before applying one")
+
+
+def write_link_ops(rep: dict, path: str) -> int:
+    """One gwt-apply link_repository op per proposal, with an empty ruling, so gwt-apply refuses the file until
+    someone has read each source and written the ruling. Refuses to replace a file that exists."""
+    with open(path, "x", encoding="utf-8") as fh:
+        for x in rep["proposals"]:
+            fh.write(json.dumps({"op": "link_repository", "key": f"link-repo-{x['source']}", "ruling": "",
+                                 "source": x["source"], "repository": x["repository"]}, ensure_ascii=False) + "\n")
+    return len(rep["proposals"])
 
 
 # Words that open the name of an institution that keeps records, lowercase and without accents. One table, so a
@@ -195,3 +236,152 @@ def print_classification(rep: dict, limit: int) -> None:
         print(f"  ... {len(rep['names_other']) - limit} more (--limit, or --json)")
     print(f"sources that name no institution (a family photo, an e-mail, a website): {len(rep['names_nothing'])}")
     print("report only: nothing is changed; link with gwt-apply link_repository after reading each source")
+
+
+# Words in a source's title or publication info that mark a letter, an e-mail or a request, one table for every
+# language. Such a source names an archive without being kept there, so the plan never links it. Compared as whole
+# words after the same folding as the text.
+CORRESPONDENCE_WORDS = (
+    "gmail", "mail", "mails", "e-mail", "e-mails", "email", "emails", "message", "messages", "letter", "letters",
+    "request", "requests", "reply", "replies", "enquiry", "enquiries",
+    "mensaje", "mensajes", "correo", "correos", "carta", "cartas", "solicitud", "solicitudes", "respuesta",
+    "respuestas", "consulta", "consultas",
+    "courriel", "courriels", "courrier", "courriers", "lettre", "lettres", "demande", "demandes", "reponse", "reponses")
+_CORRESPONDENCE = tuple(sorted({_fold(w) for w in CORRESPONDENCE_WORDS}))
+
+# The Gramps repository type a new repository gets from the word its name opens with; any other word: Archive.
+INSTITUTION_TYPES = {"biblioteca": "Library", "bibliotheque": "Library", "hemeroteca": "Library",
+                     "museo": "Museum", "musee": "Museum", "parroquia": "Church", "paroisse": "Church"}
+
+HOLD_REASONS = ("correspondence", "names_several", "few_sources", "no_id", "repeated_id")
+
+
+def _correspondence(source: dict) -> bool:
+    text = " | ".join(_fold(source.get(k)) for k in ("title", "pubinfo"))
+    return any(_first_whole(text, w) >= 0 for w in _CORRESPONDENCE)
+
+
+def _institution_type(label: str) -> str:
+    text = _plain(label)
+    return next((t for w, t in INSTITUTION_TYPES.items() if _first_whole(text, w) == 0), "Archive")
+
+
+def _repository_key(institution: str) -> str:
+    """A key for the new repository that two institutions never share: a readable part, then a digest of the
+    folded name, so names that differ only in punctuation or script still get their own key."""
+    folded = _fold(institution)
+    slug = re.sub(r"[^a-z0-9]+", "-", folded).strip("-")[:40].strip("-")
+    digest = hashlib.sha256(folded.encode("utf-8")).hexdigest()[:10]
+    return f"add-repo-{slug}-{digest}" if slug else f"add-repo-{digest}"
+
+
+def repository_hygiene(tree: Tree) -> dict:
+    """Read-only. Repositories with no web address and no postal address, web hosts more than one repository
+    gives, and how many source-to-repository links carry no call number."""
+    repos, sources = tree.objs["repositories"], tree.objs["sources"]
+    by_host: dict[str, list[str]] = {}
+    for o in repos.values():
+        for h in sorted({_host(u.get("path") or "") for u in o.get("urls") or []} - {""}):
+            by_host.setdefault(h, []).append(o.get("gramps_id") or "")
+    return {
+        "repositories_without_url_or_address": sorted(o.get("gramps_id") or "" for o in repos.values()
+                                                      if not (o.get("urls") or o.get("address_list"))),
+        "repositories_sharing_a_host": {h: sorted(ids) for h, ids in sorted(by_host.items()) if len(ids) > 1},
+        "links_without_call_number": sum(1 for s in sources.values() for r in s.get("reporef_list") or []
+                                         if not str(r.get("call_number") or "").strip()),
+    }
+
+
+def plan_repositories(tree: Tree, *, min_sources: int = 2) -> dict:
+    """Read-only. The `classify_repositories` result as proposed `gwt-apply` ops, each with an empty ruling:
+    `link_repository` for a source that names exactly one repository the tree has; `add_repository` for an
+    institution at least `min_sources` sources name, then `link_repository` for each of them through its key.
+    Held, with the reason, and never in the ops: a letter, e-mail or request (it names an archive without being
+    kept there), a source naming several repositories, an institution with too few sources, and a source or
+    repository with no Gramps ID or a Gramps ID two sources share."""
+    rep = classify_repositories(tree)
+    sources = tree.objs["sources"]
+    counts: dict[str, int] = {}
+    for s in sources.values():
+        if s.get("gramps_id"):
+            counts[s["gramps_id"]] = counts.get(s["gramps_id"], 0) + 1
+    letters = {s["gramps_id"] for s in sources.values() if s.get("gramps_id") and _correspondence(s)}
+    ops, held = [], []
+
+    def hold(sid, reason, **extra):
+        held.append({"source": sid or "", "reason": reason, **extra})
+
+    def usable(sid):
+        if not sid:
+            hold(sid, "no_id")
+        elif counts.get(sid, 0) > 1:
+            hold(sid, "repeated_id")
+        elif sid in letters:
+            hold(sid, "correspondence")
+        else:
+            return True
+        return False
+
+    def link(sid, repository):
+        return {"op": "link_repository", "key": f"link-repo-{sid}", "ruling": "", "source": sid,
+                "repository": repository}
+
+    for x in rep["names_existing"]:
+        if not usable(x["source"]):
+            continue
+        if not x["certain"]:
+            hold(x["source"], "names_several", repositories=x["repositories"])
+        elif not x["repositories"][0]:
+            hold(x["source"], "no_id")
+        else:
+            ops.append(link(x["source"], x["repositories"][0]))
+    for g in rep["names_other"]:
+        keep = [sid for sid in g["sources"] if usable(sid)]
+        if len(keep) < max(1, min_sources):
+            for sid in keep:
+                hold(sid, "few_sources", institution=g["institution"])
+            continue
+        key = _repository_key(g["institution"])
+        ops.append({"op": "add_repository", "key": key, "ruling": "", "name": g["institution"],
+                    "type": _institution_type(g["institution"])})
+        ops += [link(sid, "key:" + key) for sid in keep]
+    keys = [op["key"] for op in ops]
+    if len(keys) != len(set(keys)):  # never reached with the keys above; a plan with a repeated key is never written
+        raise ValueError("two planned ops share a key")
+    return {"ops": ops, "held": sorted(held, key=lambda h: (h["reason"], h["source"])),
+            "hygiene": repository_hygiene(tree)}
+
+
+def print_plan(plan: dict, limit: int) -> None:
+    adds = [op for op in plan["ops"] if op["op"] == "add_repository"]
+    links = [op for op in plan["ops"] if op["op"] == "link_repository"]
+    print(f"proposed: {len(adds)} new repositories, {len(links)} links")
+    for op in plan["ops"][:limit]:
+        if op["op"] == "add_repository":
+            print(f"  add {op['name']} [{op['type']}]  ({op['key']})")
+        else:
+            print(f"  link {op['source']} -> {op['repository']}")
+    if len(plan["ops"]) > limit:
+        print(f"  ... {len(plan['ops']) - limit} more (--limit, or --json)")
+    by_reason: dict[str, int] = {}
+    for h in plan["held"]:
+        by_reason[h["reason"]] = by_reason.get(h["reason"], 0) + 1
+    held = ", ".join(f"{r} {by_reason[r]}" for r in HOLD_REASONS if r in by_reason)
+    print(f"held, never planned: {held or 'none'}")
+    hy = plan["hygiene"]
+    print(f"repositories with no URL and no address: {len(hy['repositories_without_url_or_address'])}")
+    for h, ids in hy["repositories_sharing_a_host"].items():
+        print(f"  repositories on one web host {h}: {', '.join(ids)}")
+    print(f"repository links with no call number: {hy['links_without_call_number']}")
+    print("proposals only: nothing is changed; every op has an empty ruling until someone reads its sources")
+
+
+def write_plan(plan: dict, path: str) -> int:
+    """Write the planned ops, one JSON object per line, to a new file; an existing file is never replaced. Every op
+    keeps its empty ruling, so `gwt-apply` refuses the file until each one is read and ruled."""
+    if any(op.get("ruling") for op in plan["ops"]):
+        raise ValueError("a planned op carries a ruling; only a person writes one")
+    with open(path, mode="x", encoding="utf-8") as fh:
+        for op in plan["ops"]:
+            fh.write(json.dumps(op, ensure_ascii=False) + "\n")
+    return len(plan["ops"])

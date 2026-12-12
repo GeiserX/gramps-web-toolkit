@@ -1,0 +1,3 @@
+gwt_check/checks.py | if not isinstance(c.get("page"), str): | if False: | non-text citation pages cannot be compared as text
+gwt_check/homonyms.py | return person.get("gramps_id") or person["handle"] | return person["gramps_id"] | a missing ID still permits a comparison by handle
+gwt_check/checks.py | pair = ",".join(sorted((p.get("gramps_id") or p["handle"], q.get("gramps_id") or q["handle"]))) | pair = ",".join(sorted((p["gramps_id"], q["gramps_id"]))) | the name comparison accepts people without IDs

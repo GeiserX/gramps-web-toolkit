@@ -1,0 +1,5 @@
+gwt_check/checks.py | if not gb or ga & gb: | if not gb: | the same groom under two brides is not a homonym couple
+gwt_check/checks.py | buckets[(t, gba)].append((f, ga)) | buckets[t].append((f, ga)) | the brides must share a given name
+gwt_check/checks.py | for t in sa: | for t in ("x",): | the grooms must share a surname
+gwt_check/checks.py | min(abs(x - y) for x in ya for y in yb) > 25 | min(abs(x - y) for x in ya for y in yb) > 250 | couples a century apart are left alone
+gwt_check/checks.py | if dv[2]: | if False: | without years the time guard never applies
