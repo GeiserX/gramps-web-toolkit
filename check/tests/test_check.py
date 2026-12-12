@@ -1933,6 +1933,19 @@ def test_suggest_requires_a_nonempty_complete_repository_name():
     assert len(repositories.suggest_links(Tree(data))["proposals"]) == 1
 
 
+def test_suggest_holds_a_repository_whose_id_another_shares():
+    data = selftest.clean_tree()
+    data["sources"][0].update(reporef_list=[], pubinfo="Fondo Uno, legajo 4")
+    data["repositories"][0].update(name="Fondo Uno")
+    assert [p["repository"] for p in repositories.suggest_links(Tree(data))["proposals"]] == [
+        data["repositories"][0]["gramps_id"]]
+    data["repositories"].append({**copy.deepcopy(data["repositories"][0]), "handle": "hOtroFondo", "name": "Otro Fondo"})
+    rep = repositories.suggest_links(Tree(data))
+    assert rep["proposals"] == []
+    assert rep["ambiguous"] == [{"source": data["sources"][0]["gramps_id"],
+                                 "repositories": [data["repositories"][0]["gramps_id"]]}]
+
+
 def test_repos_refuses_conflicting_report_options_before_a_live_read(monkeypatch):
     from gwt_check import cli
 

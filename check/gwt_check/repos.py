@@ -64,16 +64,22 @@ def print_repository_report(rep: dict, *, unlinked: bool, limit: int) -> None:
 
 def suggest_links(tree: Tree) -> dict:
     """For each source with no repository, the repository whose name its own publication info starts with, when
-    exactly one does. A source that names no repository, or two, is left out: proposals only, never a guess."""
+    exactly one does. A source that names no repository, or two, or one whose Gramps ID another repository shares,
+    is left out: proposals only, never a guess."""
     repos = [(o.get("gramps_id"), o.get("name"), norm(o.get("name") or ""))
              for o in tree.objs["repositories"].values()]
+    repo_counts: dict[str, int] = {}
+    for rid, _, _ in repos:
+        repo_counts[rid] = repo_counts.get(rid, 0) + 1
     proposals, ambiguous = [], []
     for s in tree.objs["sources"].values():
         if s.get("reporef_list"):
             continue
         pub = norm(s.get("pubinfo") or "")
         hit = [(rid, name) for rid, name, key in repos if key and _first_whole(pub, key) == 0]
-        if len(hit) == 1 and hit[0][0] and s.get("gramps_id"):
+        if len(hit) == 1 and repo_counts[hit[0][0]] > 1:  # the ID could not say which repository it means
+            ambiguous.append({"source": s.get("gramps_id"), "repositories": [hit[0][0]]})
+        elif len(hit) == 1 and hit[0][0] and s.get("gramps_id"):
             proposals.append({"source": s.get("gramps_id"), "title": s.get("title", ""), "pubinfo": s.get("pubinfo", ""),
                               "repository": hit[0][0], "name": hit[0][1]})
         elif len(hit) > 1:
