@@ -11,3 +11,5 @@ gwt_daily.py | if nxt and nxt > now: | if nxt and nxt < now: | a task with a fut
 gwt_daily.py | return (-priority, 0 if m else 1, int(m.group(1)) if m else 0, r.get('id', '')) | return (priority, 0 if m else 1, int(m.group(1)) if m else 0, r.get('id', '')) | a higher priority is due first
 gwt_daily.py | for f in q['due'][:5]) | for f in q['due'][:6]) | the evening message lists at most five due tasks
 gwt_daily.py | return 0 if activity or out.get('queue', {}).get('total', 0) else 1 | return 0 if activity else 1 | a queue with tasks is a report even on a quiet day
+gwt_daily.py | rows = day_rows(read_ledger(args.ledger, | rows = day_rows(read_tsv(args.ledger, | the ledger is read as gwt-ledger reads it: quotes are text, older headers take wider rows
+gwt_daily.py | names = list(LEDGER_COLUMNS) if header == list(LEDGER_COLUMNS[:len(header)]) else header | names = header | a ledger with an eight or nine column header takes rows with the later columns

@@ -24,6 +24,9 @@ POSITIVE = ('hit', 'found', 'hallazgo')
 ALERT_KINDS = ('marriage', 'boda', 'matrimonio', 'child', 'hijo')
 ALERT_PAGES = 3
 DATE_SHAPE = re.compile(r'\d{4}-\d{2}-\d{2}$')
+# the ledger's columns (ledger/gwt_ledger.py COLUMNS): an older ledger has the first eight or nine in its header
+LEDGER_COLUMNS = ('person_key', 'person_label', 'source', 'query', 'date', 'result', 'evidence', 'agent',
+                  'next_date', 'control')
 
 WORDS = {
     'es': {'title': 'Informe del {}', 'searches': 'Búsquedas', 'readings': 'Lecturas',
@@ -42,6 +45,23 @@ WORDS = {
 def plural(w, n, what):
     one, many = w[what]
     return f'{n} {one}' if n == 1 else f'{n} {many}'
+
+
+def read_ledger(path, required):
+    """The ledger read as gwt-ledger reads it: fields are literal (a quote is text, never CSV syntax), and an older
+    header of eight or nine columns takes rows with the later columns."""
+    with open(path, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+        table = [line.rstrip('\r\n').split('\t') for line in f if line.strip('\r\n')]
+    header = table[0] if table else []
+    if len(set(header)) != len(header) or not set(required) <= set(header):
+        raise ValueError('invalid log columns')
+    names = list(LEDGER_COLUMNS) if header == list(LEDGER_COLUMNS[:len(header)]) else header
+    rows = []
+    for parts in table[1:]:
+        if not len(header) <= len(parts) <= len(names):
+            raise ValueError('invalid log row')
+        rows.append(dict(zip(names, parts + [''] * (len(names) - len(parts)))))
+    return rows
 
 
 def read_tsv(path, required):
@@ -97,7 +117,7 @@ def clue_alerts(all_rows, today_rows, date):
 
 
 def collect_ledger(args, date):
-    rows = day_rows(read_tsv(args.ledger, ('date', 'result', 'person_label', 'source', 'query')), date, args.agent)
+    rows = day_rows(read_ledger(args.ledger, ('date', 'result', 'person_label', 'source', 'query')), date, args.agent)
     return {'total': len(rows), 'by_result': dict(Counter(r['result'] for r in rows)),
             'findings': [{'person': r['person_label'], 'source': r['source'], 'query': r['query']}
                          for r in rows if r['result'] in POSITIVE]}

@@ -200,3 +200,22 @@ def test_invalid_calendar_date_and_wrong_log_schema_are_bad_input(tmp_path):
     path = write(tmp_path, 'ledger.tsv', LEDGER_HEAD, LEDGER_ROWS)
     assert run(['daily', '--ledger', path, '--date', '2026-02-30'])[0] == 2
     assert run(['daily', '--clues', path, '--date', '2026-12-03'])[0] == 2
+
+
+def test_a_quote_in_a_ledger_field_is_text(tmp_path):
+    rows = [('ana-example', '"Ana" Example', 'familysearch', 'q', '2026-12-03', 'hit', '"folio 12', 'a1', '', '')]
+    path = write(tmp_path, 'ledger.tsv', LEDGER_HEAD, rows)
+    code, out, _ = run(['daily', '--ledger', path, '--date', '2026-12-03', '--json'])
+    assert code == 0
+    assert json.loads(out)['ledger']['findings'] == [{'person': '"Ana" Example', 'source': 'familysearch', 'query': 'q'}]
+
+
+def test_an_older_ledger_header_reads_rows_with_the_later_columns(tmp_path):
+    for width in (8, 9):
+        head = '\t'.join(LEDGER_HEAD.rstrip('\n').split('\t')[:width]) + '\n'
+        path = write(tmp_path, f'ledger{width}.tsv', head, LEDGER_ROWS)
+        code, out, _ = run(['daily', '--ledger', path, '--date', '2026-12-03', '--json'])
+        assert code == 0, width
+        assert json.loads(out)['ledger']['total'] == 3
+    path = write(tmp_path, 'wide.tsv', LEDGER_HEAD, [(*LEDGER_ROWS[0], 'extra')])
+    assert run(['daily', '--ledger', path, '--date', '2026-12-03'])[0] == 2
