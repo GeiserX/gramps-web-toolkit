@@ -164,6 +164,7 @@ class Client:
         self.reads: set[tuple[str, str]] = set()  # every object the run read, for the snapshot check
         self.listed: set[str] = set()  # every class the run searched as a whole
         self.deleted: set[tuple[str, str]] = set()  # objects a merge removed
+        self.merges: list[tuple[str, str, str]] = []  # (class, winner, loser) of every merge this run made or planned
         self.unsnapped: set[str] = set()  # classes a merge changed all over: read from the server from then on
         # "x": a log file is never appended to or overwritten; each run writes its own. It is opened once the
         # login went through (or an offline snapshot is loaded), with a `start` line of `run_info` and the tree;
@@ -660,6 +661,7 @@ class Client:
         self._touched(None, None)  # a merge rewrites whatever pointed at the loser
         path = f"/{NAMESPACE[cls]}/{winner}/merge/{loser}"
         self.deleted.add((cls, loser))
+        self.merges.append((cls, winner, loser))
         if self.dry_run:
             self._remember_merge(cls, winner, loser)
             self.log(method="POST", path=path, body=body or {}, planned=True)

@@ -782,7 +782,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
             signal.signal(sig, handler)
     if args.save_overlay:
         try:
-            made = snapshot.save_overlay(args.save_overlay, snap, client.pending, client.deleted)
+            made = snapshot.save_overlay(args.save_overlay, snap, client.pending, client.deleted, client.merges)
         except (OSError, ValueError) as exc:
             print(f"overlay: {exc}", file=sys.stderr)
             return 2

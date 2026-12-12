@@ -21,3 +21,7 @@ gwt_apply/client.py | self.unconfirmed[(cls, obj["handle"])] = copy.deepcopy(bod
 gwt_apply/cli.py | results, in_tree, resume, keymap, tally = [], None, 0, None, {} | results, in_tree, resume, keymap, tally = [], None, 0, None, None | the TALLY counts the writes of every --until-done pass, not only the last
 gwt_apply/ops.py | self.count("update", after["_class"]) | pass | a confirmed update is counted in the TALLY
 gwt_apply/cli.py | if done == 0 and not unconfirmed: | if done == 0: | a pass whose only write is unconfirmed does not end --until-done before the rest of the list
+gwt_apply/revert.py | expected = without_dropped(before, s["handle"], also=[s["family"]]) | expected = {**before, "parent_family_list": [h for h in before.get("parent_family_list") or [] if h != s["family"]]} | the compensation accepts every family link this revert took off the person, not only its own
+gwt_apply/revert.py |         gone = dropped.get(handle, set()) | set(also) |         gone = set(also) | a second family restore accepts the link the first one took off the person
+gwt_apply/snapshot.py |     if unsimulated: |     if False: | an overlay never drops a merge loser whose children and references the dry run did not move
+gwt_apply/cli.py | client.pending, client.deleted, client.merges) | client.pending, client.deleted) | the CLI hands the planned merges to the overlay check
