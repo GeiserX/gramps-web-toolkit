@@ -177,3 +177,10 @@ def test_negative_limit_never_starts_a_server_request(monkeypatch):
     monkeypatch.setattr(cli, "_client", lambda args: None)
     for args in (["server", "living", "missing"], ["server", "history"], ["timeline", "a"]):
         assert cli.main([*args, "--limit", "-1"]) == 2
+
+
+def test_search_with_a_zero_limit_asks_the_server_nothing():
+    class Never:
+        def get(self, path, params):
+            raise AssertionError("no request for an empty page")
+    assert server.search(Never(), "q", limit=0) == []

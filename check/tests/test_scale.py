@@ -87,3 +87,16 @@ def test_the_scale_script_runs_every_command_on_an_invented_tree_and_on_a_dump(t
     for label in ("invented", "real"):
         assert {cmd for kind, cmd in rows if kind == label} == expected
     assert str(real) not in out.stdout
+
+
+def test_synth_refuses_a_population_below_one(tmp_path, capsys):
+    import pytest
+    from gwt_check import synth
+    for n in ("0", "-3"):
+        with pytest.raises(SystemExit) as exc:
+            synth.main([n, str(tmp_path / "t.json")])
+        assert exc.value.code == 2 and "at least 1 person" in capsys.readouterr().err
+    assert not (tmp_path / "t.json").exists()
+    with pytest.raises(ValueError):
+        synth.big_tree(0)
+    assert len(synth.big_tree(1)["people"]) == 1

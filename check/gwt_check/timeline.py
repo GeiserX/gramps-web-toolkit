@@ -10,7 +10,10 @@ from .client import Client
 
 def timeline(client: Client, handles: list[str], limit: int = 200) -> list[dict]:
     """The events of `handles` (people) in the order the server gives them, newest last."""
-    params = {"handles": ",".join(handles), "pagesize": limit}
+    if limit == 0:  # the server refuses a page of size 0
+        return []
+    # page 1 turns the server's paging on, so it sends at most `limit` rows; undated events stay in, with an empty date
+    params = {"handles": ",".join(handles), "page": 1, "pagesize": limit, "discard_empty": "false"}
     _, rows = client.get("/timelines/people/", params)
     out = []
     for r in rows[:limit]:
