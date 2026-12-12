@@ -1,0 +1,18 @@
+# gwt-check repos plan: proposals only, letters held, keys that never collide
+gwt_check/repos.py | elif sid in letters: | elif False: | a letter, e-mail or request is never planned as kept in the archive it names
+gwt_check/repos.py | return any(_first_whole(text, w) >= 0 for w in _CORRESPONDENCE) | return any(w in text for w in _CORRESPONDENCE) | a correspondence word inside a longer word does not hold the source
+gwt_check/repos.py | _CORRESPONDENCE = tuple(sorted({_fold(w) for w in CORRESPONDENCE_WORDS})) | _CORRESPONDENCE = CORRESPONDENCE_WORDS | the correspondence table is folded like the text, so reply and enquiry still match
+gwt_check/repos.py | if not x["certain"]: | if False: | a source naming several repositories is held, never linked to the first
+gwt_check/repos.py | elif not x["repositories"][0]: | elif False: | a repository with no Gramps ID is never a link target
+gwt_check/repos.py | if not sid: | if False: | a source with no Gramps ID is held
+gwt_check/repos.py | elif counts.get(sid, 0) > 1: | elif False: | a Gramps ID two sources share is held, never linked
+gwt_check/repos.py | if len(keep) < max(1, min_sources): | if len(keep) < 1: | an institution with too few sources gets no new repository
+gwt_check/repos.py | digest = hashlib.sha256(folded.encode("utf-8")).hexdigest()[:10] | digest = "" | institutions that fold to one slug still get their own key
+gwt_check/repos.py | if len(keys) != len(set(keys)): | if False: | a plan with a repeated key is refused
+gwt_check/repos.py | "key": f"link-repo-{sid}", "ruling": "", | "key": f"link-repo-{sid}", "ruling": "auto", | a planned link has an empty ruling, so gwt-apply refuses it until ruled
+gwt_check/repos.py | if any(op.get("ruling") for op in plan["ops"]): | if False: | write_plan refuses an op that already carries a ruling
+gwt_check/repos.py | with open(path, mode="x", encoding="utf-8") as fh: | with open(path, mode="w", encoding="utf-8") as fh: | an existing plan file is never replaced
+gwt_check/repos.py | return next((t for w, t in INSTITUTION_TYPES.items() if _first_whole(text, w) == 0), "Archive") | return "Archive" | a library, museum or parish gets its own repository type
+gwt_check/repos.py | if not (o.get("urls") or o.get("address_list"))), | if not o.get("urls")), | a repository with a postal address is not reported as unreachable
+gwt_check/repos.py | "repositories_sharing_a_host": {h: sorted(ids) for h, ids in sorted(by_host.items()) if len(ids) > 1}, | "repositories_sharing_a_host": {h: sorted(ids) for h, ids in sorted(by_host.items()) if len(ids) > 0}, | only a host two repositories give is reported
+gwt_check/repos.py | if not str(r.get("call_number") or "").strip()), | if True), | links with a call number are not counted as missing one
