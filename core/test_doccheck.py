@@ -101,6 +101,28 @@ class ExampleProblems(unittest.TestCase):
         got = self.problems('`gwt-who file.json --bogus`')
         self.assertIn('--bogus is not an option', got['guia.md'][0])
 
+    def test_tilde_and_longer_fences(self):
+        got = self.problems('~~~sh\ngwt-who --bad\n~~~\n````sh\n```\ngwt-who --bad\n````')
+        self.assertEqual([p.split(':')[0] for p in got['guia.md']], ['2', '6'])
+
+    def test_continuation_reports_the_start_line(self):
+        got = self.problems('```sh\ngwt-who data ' + chr(92) + '\n  --bogus\n```')
+        self.assertTrue(got['guia.md'][0].startswith('2: --bogus'))
+
+    def test_normalize_every_pipeline_stage(self):
+        for cmd in ('gwt who', 'acts/gwt-who'):
+            got = self.problems(f'`cat input | {cmd} file --bogus`')
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
+    def test_quoted_comment_marker_and_pipe_are_data(self):
+        for value in ('#draft', '|', 'name#1'):
+            got = self.problems(f"`gwt-who --rows '{value}' --bogus`")
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
+    def test_tool_name_as_filename_does_not_dispatch(self):
+        self.assertEqual(self.problems('`gwt-who leads --surname Name`'), {})
+        self.assertIn('--format is not an option', self.problems('`gwt-who leads --format json`')['guia.md'][0])
+
     def test_a_clone_path_is_the_same_tool(self):
         self.assertEqual(self.problems('`leads/gwt-leads --json`'), {})
 

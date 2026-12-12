@@ -6,8 +6,8 @@ and format tags (`gwt-apply-snapshot/1`) are not commands and are skipped. Offli
 
 `example_problems` goes one step further: it checks the flags and subcommands in examples against supplied help data. A command written as its clone path (`leads/gwt-leads ...`) is the same tool and is checked the
 same way. A flag after the tool belongs to the tool; a flag after a subcommand belongs to that subcommand,
-except that a tool-level option may come before the subcommand. A word after the tool that names another
-tool is a dispatch to it (`gwt-acts who ...` runs `gwt-who`), and two words can dispatch together
+except that a tool-level option may come before the subcommand. A declared alias dispatches to another
+tool (`gwt-acts who ...` runs `gwt-who`), and two words can dispatch together
 (`gwt-leads archives probe ...` answers only as the pair). Help comes from the caller as `help_flags`:
 {(tool, *subpath): flags} and `value_flags`: {(tool, *subpath): flags that take a value}, read from the
 tools' own --help, so this module never imports a tool.
@@ -40,54 +40,80 @@ def missing_commands(docs_dir, known):
                         out.setdefault(match.group(1), []).append('%s:%d' % (os.path.relpath(path, docs_dir), number))
     return out
 
-CODE = re.compile(r'```.*?```|`[^`\n]+`', re.S)
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
+SPAN = re.compile(r"`([^`]+)`")
 FLAG = re.compile(r'--([A-Za-z0-9][A-Za-z0-9_-]*)')
 WORD = re.compile(r'^[a-z][a-z0-9-]*$')
+DISPATCH = {('gwt-acts', 'who'): 'gwt-who'}
+
+
+def _examples(lines):
+    """Yield inline spans and logical shell lines with their first physical line number."""
+    fence = pending = ''
+    for number, line in enumerate(lines, 1):
+        line = line.rstrip('\r\n')
+        match = FENCE.match(line)
+        if not fence:
+            if match:
+                fence = match[1]
+            else:
+                for span in SPAN.finditer(line):
+                    yield number, span[1]
+            continue
+        if match and match[1].startswith(fence) and not match[2].strip():
+            fence = pending = ''
+            continue
+        if not pending:
+            start = number
+        pending += line
+        if (len(pending) - len(pending.rstrip('\\'))) % 2:
+            pending = pending[:-1]
+            continue
+        yield start, pending
+        pending = ''
+
+
+def _stages(line):
+    """Split only at unquoted pipes and shell comments, before shlex removes quotes."""
+    start = 0
+    quote = ''
+    escaped = False
+    for i, char in enumerate(line):
+        if escaped:
+            escaped = False
+        elif char == '\\' and quote != "'":
+            escaped = True
+        elif quote:
+            if char == quote:
+                quote = ''
+        elif char in ("'", '"'):
+            quote = char
+        elif char == '#' and (i == start or line[i - 1].isspace()):
+            yield line[start:i]
+            return
+        elif char == '|':
+            yield line[start:i]
+            start = i + 1
+    yield line[start:]
 
 
 def example_commands(docs_dir):
-    """(page, line, tokens) of every example command in docs_dir/**/*.md: a line in a code span or fenced
-    block that starts with `gwt-`, split into pipeline stages on `|`."""
+    """Yield (relative page, starting line, command tokens) without running any example."""
     for path in sorted(glob.glob(os.path.join(docs_dir, '**', '*.md'), recursive=True)):
         with open(path, encoding='utf-8') as fh:
-            text = fh.read()
-        for match in CODE.finditer(text):
-            block = match.group(0)
-            if block.startswith('```'):
-                if '\n' not in block:
-                    continue
-                block = block.split('\n', 1)[1].rsplit('```', 1)[0]
-                base = text[:match.start()].count('\n') + 2  # the fence's own line holds no command
-            else:
-                block = block.strip('`')
-                base = text[:match.start()].count('\n') + 1
-            for offset, line in enumerate(block.splitlines()):
-                stripped = line.strip().lstrip('$').strip()
-                first = stripped.split(' ', 1)[0].split('/')[-1]  # `leads/gwt-leads` is `gwt-leads`
-                if not (first.startswith('gwt-') or first == 'gwt'):
-                    continue
-                try:
-                    tokens = shlex.split(stripped)
-                except ValueError:
-                    tokens = stripped.split()
-                if tokens:
-                    tokens[0] = tokens[0].split('/')[-1]  # a clone path is the same tool
-                if tokens and tokens[0] == 'gwt' and len(tokens) > 1 and WORD.match(tokens[1]):
-                    tokens = ['gwt-' + tokens[1]] + tokens[2:]  # `gwt apply ...` is `gwt-apply ...`
-                if not tokens or not tokens[0].startswith('gwt-'):
-                    continue
-                stage = []
-                for tok in tokens:
-                    if tok.startswith('#'):
-                        break  # a shell comment: nothing after it is part of the command
-                    if tok == '|':
-                        if stage:
-                            yield os.path.relpath(path, docs_dir), base + offset, stage
-                        stage = []
-                    else:
-                        stage.append(tok)
-                if stage:
-                    yield os.path.relpath(path, docs_dir), base + offset, stage
+            for number, line in _examples(fh):
+                for stage in _stages(line):
+                    try:
+                        tokens = shlex.split(stage.strip().removeprefix('$'))
+                    except ValueError:
+                        continue  # incomplete shell fragment
+                    if not tokens:
+                        continue
+                    tokens[0] = os.path.basename(tokens[0])
+                    if tokens[0] == 'gwt' and len(tokens) > 1 and WORD.match(tokens[1]):
+                        tokens = ['gwt-' + tokens[1]] + tokens[2:]
+                    if tokens[0].startswith('gwt-'):
+                        yield os.path.relpath(path, docs_dir), number, tokens
 
 
 def _check_stage(tokens, known, help_flags, value_flags):
@@ -136,8 +162,9 @@ def _check_stage(tokens, known, help_flags, value_flags):
                 consumed_sub = True
                 i += 2
                 continue
-            if len(path) == 1 and 'gwt-' + tok in known and ('gwt-' + tok,) in help_flags:
-                tool = 'gwt-' + tok  # a dispatch: `gwt-acts who ...` runs `gwt-who`
+            dispatch = DISPATCH.get((tool, tok))
+            if len(path) == 1 and dispatch in known and (dispatch,) in help_flags:
+                tool = dispatch
                 path = [tool]
                 allowed = set(help_flags[(tool,)])
                 takes_value = set(value_flags.get((tool,), ()))

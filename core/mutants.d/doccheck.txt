@@ -1,5 +1,8 @@
-gwt_core/doccheck.py | if tok.startswith('#'): | if False: | a shell comment ends the command: nothing after it is checked
+gwt_core/doccheck.py | elif char == '#' and (i == start or line[i - 1].isspace()): | elif False: | a shell comment ends the command: nothing after it is checked
 gwt_core/doccheck.py | if blocked_from is None and flag != 'help' and flag not in allowed: | if False: | a flag the tool's --help does not list is named with its command
 gwt_core/doccheck.py | if tuple(path + [tok]) in help_flags: | if False: | a flag after a subcommand must be the subcommand's
-gwt_core/doccheck.py | if len(path) == 1 and 'gwt-' + tok in known and ('gwt-' + tok,) in help_flags: | if False: | a word naming another tool is a dispatch to it
+gwt_core/doccheck.py | dispatch = DISPATCH.get((tool, tok)) | dispatch = 'gwt-' + tok | only a declared alias dispatches to another tool
 gwt_core/doccheck.py | if '=' not in tok and flag in takes_value: | if False: | a value flag's value is never read as a subcommand
+gwt_core/doccheck.py | match[1].startswith(fence) | True | a short closing fence cannot close a longer one
+gwt_core/doccheck.py | pending = pending[:-1] | pending = '' | check a command that continues on the next line
+gwt_core/doccheck.py | tokens[0] = os.path.basename(tokens[0]) | pass | normalize checkout paths on every pipeline stage
