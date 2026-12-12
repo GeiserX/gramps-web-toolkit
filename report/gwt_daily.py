@@ -75,6 +75,18 @@ def read_tsv(path, required):
         return rows
 
 
+def read_queue(path, required):
+    """The queue read as gwt-queue writes it: fields joined by tabs, a quote is text, never CSV syntax."""
+    with open(path, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+        table = [line.rstrip('\r\n').split('\t') for line in f if line.strip('\r\n')]
+    header = table[0] if table else []
+    if len(set(header)) != len(header) or not set(required) <= set(header):
+        raise ValueError('invalid log columns')
+    if any(len(parts) != len(header) for parts in table[1:]):
+        raise ValueError('invalid log row')
+    return [dict(zip(header, parts)) for parts in table[1:]]
+
+
 def day_rows(rows, date, agent):
     out = []
     for r in rows:
@@ -168,7 +180,7 @@ def due_tasks(rows, now):
 
 
 def collect_queue(args, now):
-    rows = read_tsv(args.queue, ('id', 'status', 'next_at'))
+    rows = read_queue(args.queue, ('id', 'status', 'next_at'))
     due = due_tasks(rows, now)
     return {'total': len(rows), 'by_status': dict(Counter(r.get('status', '') for r in rows)),
             'due': [{'id': r.get('id', ''), 'person': r.get('person_label', ''), 'kind': r.get('kind', ''),
