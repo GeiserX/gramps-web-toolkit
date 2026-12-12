@@ -1,0 +1,56 @@
+gwt_geneanet.py | if any(_only_stars(v) for v in f.values()): | if False: | values that are only stars are a masked page even without the flag
+gwt_geneanet.py | elif tag == 'input' and a.get('id') == 'acte-is-obfuscated' and (a.get('value') or '').strip(): | elif False: | the obfuscation flag marks a page masked
+gwt_geneanet.py | dead = giv.endswith('+') or sur.endswith('+') | dead = False | a trailing plus is a dead-parent flag
+gwt_geneanet.py | giv, sur = giv.rstrip('+ ').strip(), sur.rstrip('+ ').strip() | giv, sur = giv, sur | the plus is not part of the name
+gwt_geneanet.py | if cited: | if False: | a record already cited in the tree confirms
+gwt_geneanet.py | or f"gap-{p['gramps_id']}" in seen: | or False: | tasks already done are not queued again
+gwt_geneanet.py | (wplaces and place and nov.name_key(place) not in wplaces) | False | a place list closes the queue
+gwt_geneanet.py | found = None if live.tree.parents(p) else _listed_name(p, want) | found = _listed_name(p, want) | people who already have parents are not gaps
+gwt_geneanet.py | if rec['kind'] == 'M' and f.get('h_sur') and f.get('w_sur'): | if True: | only a marriage with both surnames is structured
+gwt_geneanet.py | if f.get('date') and not rec['date']: | if False: | an unreadable date is reported
+gwt_geneanet.py | rec['kind'] in _EVENTS and f.get('p_sur') | rec['kind'] in _EVENTS or f.get('p_sur') | a record type letter that is not known is not structured
+gwt_geneanet.py | if dy and abs(dy - year) > 1: | if False: | a death year that disagrees with the tree is a conflict
+gwt_geneanet.py | if year and rec['event'] in ('birth', 'baptism'): | if False: | a birth or baptism year goes into the comparison
+gwt_geneanet.py | if res['verdict'] != 'new': | if False: | only a new is relaxed, never a present or a conflict
+gwt_geneanet.py | if not any(hit): | if False: | a family where neither parent matches finds nobody
+gwt_geneanet.py | both = any(n == 2 for _, n in ok) | both = True | one matching parent is said to be one
+gwt_geneanet.py | if base[-1] in 'sx' and len(base) > 3: | if False: | a trailing s or x is dropped as a variant
+gwt_geneanet.py | out = [base] | out = [] | the surname itself is always the first spelling
+gwt_geneanet.py | names = [v for s in surnames for v in _spellings_for(live, s)] if spell else surnames | names = surnames | a spelling variant of a listed surname is matched when asked
+gwt_geneanet.py | task['search'] = _spellings_for(live, last) | pass | a task lists the spellings to search
+gwt_geneanet.py | rec['parents'] = [_listed_person(x.strip()) for x in pm.groups() if x and x.strip()] | pass | a "son of" line gives the parents
+gwt_geneanet.py | elif line and section == 'sources': | elif False: | the Sources block is read as sources, not as people
+gwt_geneanet.py | if m and re.search(r'\d', m.group(2)): | if m: | a menu line that starts with an event word but has no digit is not an event
+gwt_geneanet.py | if m.group('y4'): | if False: | a bare year is read as a year
+gwt_geneanet.py | if qual: | if False: | an approximate date says how it is approximate
+gwt_geneanet.py | if not e['date']: | if False: | an event whose date was not read is warned
+gwt_geneanet.py | if any(_is_section_line(l) for l in lines): | if False: | a block heading before the first event is warned
+gwt_geneanet.py | ev = None if section == 'sources' else _event_at(lines, i) | ev = _event_at(lines, i) | a Sources line that starts with an event word is not an event
+gwt_geneanet.py | lines = [l for l in lines if not _is_section_line(l) and not _MENU_LINE.match(l)] | lines = [l for l in lines if not _is_section_line(l)] | a menu line such as Edit individual is never the name
+gwt_geneanet.py | if tail and _unknown(tail.group(1) or ''): | if False: | a marriage line ending with an unknown spouse keeps its place clean
+gwt_geneanet.py | if spouse and _unknown(spouse): | if False: | an unknown spouse is not a spouse
+gwt_geneanet.py | if more and re.match(r'with\b', lines[more[0]].strip(), re.I): | if False: | a `with <spouse>` line under a stacked event is the spouse, not the place
+gwt_geneanet.py | if spouse is not None: | if False: | a stacked event with a spouse line gives its spouse
+gwt_geneanet.py | elif _MENU_LINE.match(line): | elif False: | a menu line inside a block is not a listed person
+gwt_geneanet.py | 'from_member_tree': True} | 'from_member_tree': False} | a citation read from a member tree is marked as copied
+gwt_geneanet.py | except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc: | except UnicodeDecodeError as exc: | a missing file is one line and exit code 2, not a traceback
+gwt_geneanet.py | rest[:ev.start()].strip(' ,') if ev else rest.strip(' ,') | rest.strip(' ,') | a collection or owner stops at the event word, a date range in it is not the event
+gwt_geneanet.py | if not sep or not url.strip().startswith('http'): | if not sep: | a tail that is no URL is not a result
+gwt_geneanet.py | if label not in rows[key]['found_by']: | if label in rows[key]['found_by']: | a file that found the same URL is added to found_by once
+gwt_geneanet.py | person = person[:rel_m.start()] | rel_m = None | the relationship leaves the name
+gwt_geneanet.py | ev = _RESULTS_EVENT_RE.search(rest) | ev = _RESULTS_EVENT_RE.match(rest) | the event word can follow the collection, it is not the collection
+gwt_geneanet.py | if not line or line.startswith('#'): | if not line: | a comment line in a batch list is skipped
+gwt_geneanet.py | url, page = parts | url, page = '', line | a `URL page` line puts the URL in the record
+gwt_geneanet.py | if not any(_quarantined(live.quarantine, surname, s) for s in surs) | if any(_quarantined(live.quarantine, surname, s) for s in surs) | a child under a quarantined surname does not make the record possible
+gwt_geneanet.py | if not ok: | if ok: | every child quarantined lowers the verdict, one unquarantined keeps it possible
+gwt_geneanet.py | return [v for v in variants(surname) if not _quarantined(live.quarantine, surname, v)] | return [v for v in variants(surname) if _quarantined(live.quarantine, surname, v)] | a quarantined spelling is not a search task
+gwt_geneanet.py | line = line.split('#', 1)[0] | line = line | a comment in the quarantine file is not a group
+gwt_geneanet.py | out = {'snapshot_age_hours': hours, 'snapshot_age_from': live.taken_from, 'stale': hours > max_hours} | out = {'snapshot_age_hours': hours, 'snapshot_age_from': live.taken_from, 'stale': hours >= max_hours} | a snapshot exactly at the limit is not stale
+gwt_geneanet.py | if isinstance(started, (int, float)) and started > 0: | if False: | a snapshot with a read time is aged from it, not from the file date
+gwt_geneanet.py | if vis['stale']: | if False: | a stale snapshot is also warned on stderr
+gwt_geneanet.py | if section and not _menu_known(line): | if False: | a menu-like line in a block that is not a known menu entry is warned
+gwt_geneanet.py | return low in _MENU_EXACT or any(low.startswith(s) for s in _MENU_STARTS) | return low in _MENU_EXACT | `Add a child` in a block is a known menu line and is skipped quietly
+gwt_geneanet.py | second = _RESULTS_EVENT_RE.search(place) | second = None | a second event on the line goes to extra, not into the place
+gwt_geneanet.py | place = place[:second.start()].strip(' ,') | place = place | the first event's place stops at the second event
+gwt_geneanet.py | return datetime.date(y, mo, d).isoformat() | return f'{y:04d}-{mo:02d}-{d:02d}' | impossible index dates keep only their raw text
+gwt_geneanet.py | if line.endswith(':') and _label(line) in _LABELS: | if not pending and line.endswith(':') and _label(line) in _LABELS: | a missing value cannot consume the next field label

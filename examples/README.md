@@ -9,6 +9,7 @@ Everything here is invented: the people, the places, the parish books and the tr
 | `changes-fixed.jsonl` | The same list with that op gone and `I0008` used instead |
 | `archives.tsv` | An invented `gwt-leads --archives` file, one row per `access` value. Against `tree.json.gz` only the Villaejemplo row ever matches: it is deeper than the Provincia Imaginaria row, and the French rows show the format for places that tree does not have |
 | `demo.sh` | Runs the README quick start and checks every exit code |
+| `demo-logs.sh` | Runs the offline helper tools (books, ledger, queue, coverage, clues, noise, sponsors, vocab, doubts) end to end with invented data and checks exit codes and key output lines |
 | `make_example.py` | Writes `tree.json.gz` again. You never need to: the file is committed |
 
 Run it with the toolkit installed (`pipx install .` at the root of the clone):
@@ -30,3 +31,5 @@ The two `gwt apply` runs pass `--log /tmp/gwt-demo.jsonl`, so their call logs go
 Then `demo.sh` checks that the README's quick-start block runs the same `gwt` commands in the same order. CI runs `demo.sh` in a fresh virtualenv on every pull request, so a README line that stops working fails the build.
 
 When a new person really is someone else with the same name, the op says so: give the `p-tomas` op in `changes.jsonl` `"allow_namesake": true`, a `namesake_reason` and `"namesake_of": ["I0008"]`, and the dry run plans it instead of refusing.
+
+[French register worksheet](fr-branches/README.md) groups gaps in France by surname and skips searches already in the ledger.

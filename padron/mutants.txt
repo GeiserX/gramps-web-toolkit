@@ -1,0 +1,20 @@
+gwt_padron.py |     return (born - 1, born + 1) |     return (born, born) | the birth window reaches one year each side of anio - edad
+gwt_padron.py |     return (eldest - 6, eldest - 1) |     return (eldest - 6, eldest) | the marriage window stops the year before the eldest child
+gwt_padron.py |     return (eldest - 6, eldest - 1) |     return (eldest - 5, eldest - 1) | the marriage window starts six years before the eldest child
+gwt_padron.py |         if norm(card.get('type')) not in BIRTH_TYPES: |         if norm(card.get('type')) in BIRTH_TYPES: | only baptism and birth cards cross a birth window
+gwt_padron.py |     return bool(window) and year is not None and window[0] <= year <= window[1] |     return bool(window) and year is not None and window[0] < year < window[1] | the window edges count
+gwt_padron.py |         if first and first_name(card.get('given')) == first: |         if first and first_name(card.get('given')) != first: | a candidate matches on the first given name
+gwt_padron.py |             window = (born - 1, born + 1) |             window = (born, born) | the explicit birth year window reaches one year each side
+gwt_padron.py |         if first_name(row.get('nombre')) != first_name(args.nombre or ''): |         if first_name(row.get('nombre')) == first_name(args.nombre or ''): | seguir keeps only members with that first given name
+gwt_padron.py |         if not in_window(m['nacimiento'], esperado): |         if in_window(m['nacimiento'], esperado): | seguir keeps only members whose birth window holds the expected year
+gwt_padron.py |     return 0 if found else 1 |     return 0 | seguir exits 1 when nobody fits
+gwt_padron.py |         value = next(((m.get(field) or '').strip() for m in members if (m.get(field) or '').strip()), '') |         value = next(((m.get(field) or '').strip() for m in members), '') | a household shows the first non-empty place value, not the first member's
+gwt_padron.py |         if value: |         if not value: | empty place fields are left out of the household
+gwt_padron.py | for f in PLACE_FIELDS if f in e) | for f in PLACE_FIELDS if f not in e) | the text report prints only the places a household has
+gwt_padron.py | if head and spouse: | if spouse: | require a head to propose a wedding
+gwt_padron.py | groups.setdefault(hogar, []).append(row) | groups[hogar] = [row] | retain all members of interleaved households
+gwt_padron.py | if age < 0: | if False: | negative ages cannot yield birth windows
+gwt_padron.py | if args.apellido and | if False and | require whole surname matches
+gwt_padron.py | c[k].strip() for k in | c[k].strip(' y') for k in | preserve final letters in parent names
+gwt_padron.py | hogar = ' / '.join(x for x in ((row.get('distrito') or '').strip(), | hogar = ' / '.join(x for x in (( '').strip(), | the Murcia household key keeps the distrito
+gwt_padron.py | (row.get('seccion_pedania') or '').strip(), casa) if x) | casa,) if x) | the Murcia household key keeps the seccion_pedania
