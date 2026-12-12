@@ -52,7 +52,7 @@ Columns are found by their header, folded (lowercase, no accents or punctuation)
 
 Fields and every header they accept: `gwt-import-dna --help` lists the fields; the header lists are `MATCH_COLUMNS` and `SEGMENT_COLUMNS` at the top of `dna/gwt_dna.py`. Sites rename columns now and then; when a file stops reading, `--column` fixes it at once, and an issue gets the new header added.
 
-Segments join their match by id when both files have one, else by name. A segment file alone (GEDmatch's segment search) makes its matches from the segments: cM is their sum. A match whose segments sum past the most two people can share is not imported and is listed under `segments_invalid_total`. When two matches share a name and the files have no id (FamilyTreeDNA), both are imported as two people, but their segments are held back and listed under `segments_ambiguous_name`: put them in by hand.
+Segments join their match by id when both files have one, else by name. A segment file alone (GEDmatch's segment search) makes its matches from the segments: cM is their sum. When a match's cM comes from its segments (a segment file alone, or a match file with no cM for that match) and they sum past the most two people can share, the match is not imported and is listed under `segments_invalid_total`. A cM the match file gives is kept as it is, and its segments are not summed against it. When two matches share a name and the files have no id (FamilyTreeDNA), both are imported as two people, but their segments are held back and listed under `segments_ambiguous_name`: put them in by hand.
 
 ## Matches are living people
 

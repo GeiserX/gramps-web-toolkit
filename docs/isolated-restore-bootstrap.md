@@ -44,9 +44,11 @@ mocks only. Nothing here runs against a live server by itself.
 
 The native CLI takes the password as a positional argument, so a literal
 secret on the command line would leak into process lists and shell history. A
-runner must instead call `auth.add_user` in-process inside
-`create_app().app_context()` with a secret supplied through an approved
-private channel, or use a verified secure prompt/file interface.
+runner must instead work in-process inside `create_app().app_context()`:
+call `user_db.create_all()` first, as the CLI does, because `create_app()`
+does not create the user tables, then `auth.add_user` with a secret supplied
+through an approved private channel. Or use a verified secure prompt/file
+interface.
 
 ## The custody core (`restore/core.py`)
 
