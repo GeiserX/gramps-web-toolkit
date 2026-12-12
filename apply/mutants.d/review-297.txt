@@ -1,0 +1,9 @@
+# Fixes from the CodeRabbit review of PR 297. file | exact text | replacement | why
+gwt_apply/ops.py | if name == "link_event" and "role" in op: | if name == "link_event": | a link_event without role is a validation error, not a KeyError
+gwt_apply/ops.py | if name == "add_tag" and "name" in op and | if name == "add_tag" and | an add_tag without name is a validation error, not a KeyError
+gwt_apply/client.py | "group_as": "", "sort_as": 0, "display_as": 0, "famnick": ""}, | }, | a bare alternate name reads back with the Name fields Gramps fills
+gwt_apply/client.py |     "attribute_list": {"private": False, "citation_list": [], "note_list": []}, |     "unused_list": {}, | a bare attribute reads back with the privacy and lists Gramps fills
+gwt_apply/client.py | ("alternate_names", "surname_list"): {"prefix": "", "origintype": "", "connector": ""} | ("alternate_names", "surname_list"): {} | a bare surname reads back with the connector Gramps fills
+gwt_apply/client.py |     if ref.get("rect") == []: |     if False: | a media reference with no region reads back as [] from the API
+gwt_apply/client.py |     if _empty_date(ref.get("date")): |     if False: | a name with no date reads back with an empty Date
+gwt_apply/client.py | if k != "_class" and not (k == "format" and v is None and "dateval" in value)} | if k != "_class"} | a written date reads back with the format None that Gramps keeps

@@ -568,13 +568,13 @@ def validate(ops: list[dict]) -> list[str]:
                 if s.get("place") and not (isinstance(s["place"], str) and (
                         s["place"].startswith("key:") or _GRAMPS_ID.match(s["place"]))):
                     raise ValueError(f"{s['place']!r} is neither key:<key> nor a Gramps ID (never a handle)")
-            if name == "link_event":
+            if name == "link_event" and "role" in op:  # a missing role is already reported above
                 if not isinstance(op["role"], str) or not op["role"].strip():
                     raise ValueError("role is a non-empty text, such as Witness")
                 if op["role"].strip().casefold() in ("primary", "family"):
                     raise ValueError(f"{op['role']} is the role of the event's own person or family: use add_event")
 
-            if name == "add_tag" and not (isinstance(op["name"], str) and op["name"].strip()):
+            if name == "add_tag" and "name" in op and not (isinstance(op["name"], str) and op["name"].strip()):
                 raise ValueError("name is the non-empty name of the tag")
             if name == "update_place":
                 s = op.get("set")

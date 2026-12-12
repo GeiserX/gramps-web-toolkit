@@ -77,16 +77,40 @@ def jwt_claims(token: str) -> dict:
     return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
 
 
+# Gramps Web completes every written dict that names its _class with the empty values of that class
+# (gramps_webapi/api/util.py complete_gramps_object_dict), so an item written bare reads back whole. Each list
+# here gets those empty values on both sides of a readback comparison; a value that is set still has to match.
 REF_DEFAULTS = {
     "placeref_list": {"date": None},
     "reporef_list": {"private": False, "note_list": []},
     "media_list": {"private": False, "attribute_list": [], "citation_list": [], "note_list": [], "rect": None},
     "alternate_names": {"private": False, "date": None, "citation_list": [], "note_list": [],
-                        "call": "", "nick": "", "suffix": "", "title": ""},
+                        "call": "", "nick": "", "suffix": "", "title": "",
+                        "group_as": "", "sort_as": 0, "display_as": 0, "famnick": ""},
     "alt_names": {"date": None},
     "event_ref_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False},
     "child_ref_list": {"citation_list": [], "note_list": [], "private": False},
+    "attribute_list": {"private": False, "citation_list": [], "note_list": []},  # an Attribute; a SrcAttribute has no lists
 }
+# the same for a list inside an item of one of the lists above: the Surnames of an alternate name
+NESTED_DEFAULTS = {("alternate_names", "surname_list"): {"prefix": "", "origintype": "", "connector": ""}}
+
+
+def _empty_date(value) -> bool:
+    """The Date Gramps gives a name or reference written without one: no calendar, modifier, quality, value or text."""
+    return isinstance(value, dict) and not any(value.get(k) for k in ("calendar", "modifier", "quality", "text",
+                                                                        "sortval", "newyear")) \
+        and not any(value.get("dateval") or [])
+
+
+def _canonical_ref(ref: dict) -> dict:
+    """Empty values the server writes differently from how they were sent: a missing region reads back as [] (the
+    API's emitter turns None into []), a missing date as an empty Date."""
+    if ref.get("rect") == []:
+        ref["rect"] = None
+    if _empty_date(ref.get("date")):
+        ref["date"] = None
+    return ref
 
 
 class Client:
@@ -507,8 +531,9 @@ class Client:
     def _update_state(obj: dict) -> dict:
         """Canonical semantic object for readback; Gramps class tags are transport metadata."""
         def clean(value):
-            if isinstance(value, dict):
-                return {k: clean(v) for k, v in value.items() if k != "_class"}
+            if isinstance(value, dict):  # a Date's format is None unless a display format was chosen; we never send it
+                return {k: clean(v) for k, v in value.items()
+                        if k != "_class" and not (k == "format" and v is None and "dateval" in value)}
             if isinstance(value, list):
                 return [clean(v) for v in value]
             return value
@@ -521,7 +546,11 @@ class Client:
         privacy changes and unknown fields must still cause a mismatch."""
         for key, defaults in REF_DEFAULTS.items():
             if isinstance(obj.get(key), list):
-                obj[key] = [{**defaults, **r} if isinstance(r, dict) else r for r in obj[key]]
+                obj[key] = [_canonical_ref({**defaults, **r}) if isinstance(r, dict) else r for r in obj[key]]
+        for (key, inner), defaults in NESTED_DEFAULTS.items():
+            for r in obj.get(key) or []:
+                if isinstance(r, dict) and isinstance(r.get(inner), list):
+                    r[inner] = [{**defaults, **x} if isinstance(x, dict) else x for x in r[inner]]
         return obj
 
     def update(self, obj: dict) -> None:

@@ -505,3 +505,13 @@ def test_unlink_spouse_names_the_person_and_creates_a_note():
     op = {"op": "unlink_spouse", "family": "F1", "spouse": "I10", "reason": "Wrong family"}
     assert set(F.refs(op)) == {("Person", "I10"), ("Family", "F1")}
     assert F.creates(op)
+
+
+def test_the_fixture_tree_is_what_its_generator_writes():
+    # tree.json is generated: a rename made only in the JSON is undone by the next `python3 make_tree.py`
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_tree", os.path.join(FIX, "make_tree.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with open(TREE, encoding="utf-8") as fh:
+        assert json.dumps(mod.build(), ensure_ascii=False, indent=1, sort_keys=True) + "\n" == fh.read()

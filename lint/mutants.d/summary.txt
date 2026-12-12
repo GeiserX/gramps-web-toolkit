@@ -2,3 +2,4 @@ gwt_lint/summary.py | i = 0 if lang == "en" else 2 | i = 0 | the Spanish summary
 gwt_lint/summary.py | if merges or removals: | if False: | the warning about merges and removals is never printed
 gwt_lint/cli.py | lines = summarize(ops, args.lang) | lines = summarize(ops, "en") | --lang is ignored
 gwt_lint/summary.py | ("unlink_", "remove_", "delete_") | ("remove_", "delete_") | a removed spouse or event link needs the removal warning
+gwt_lint/summary.py | return "link", next(iter(obj)) if isinstance(obj, dict) and len(obj) == 1 else "object" | return "link", "existing" | attach_existing names the object it attaches, not the word "existing"
