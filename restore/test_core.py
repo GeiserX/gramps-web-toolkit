@@ -108,6 +108,19 @@ class Tests(unittest.TestCase):
 
 class Privacy(unittest.TestCase):
 
+    def test_a_name_with_undecodable_bytes_holds_instead_of_crashing(self):
+        import core
+        name = 'private-\udcff'  # what os.fsdecode gives for the bytes b'private-\xff'
+        real = core._verify_file
+        core._verify_file = lambda directory, rel, row: 1  # the file matched: only the name is left to check
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                with self.assertRaises(Hold) as err:
+                    media_verify(pathlib.Path(d).resolve(), [{'relative': name, 'bytes': 1, 'sha256': 'x'}])
+        finally:
+            core._verify_file = real
+        self.assertEqual(str(err.exception), 'MEDIA_PATH')
+
     def test_missing_media_holds_without_disclosing_path(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(Hold) as err:

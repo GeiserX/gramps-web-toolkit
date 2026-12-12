@@ -11,6 +11,10 @@ mocks only. Nothing here runs against a live server by itself.
 - A brand-new isolated instance: its own empty user database, search index and
   task queue. No production auth database, tokens, sessions, OIDC or email, and
   no shared Celery/Redis.
+- A multi-tree instance: set `TREE="*"` in its configuration before step 1.
+  Gramps Web API 3.25.1 answers `POST /trees/` with HTTP 405 in a single-tree
+  setup (`gramps_webapi/api/resources/trees.py`), so the sequence would stop
+  at tree creation.
 - Never reuse the production tree's UUID. The clone tree must be a fresh UUID,
   checked to differ from the original before any restore.
 - Secrets never travel in command-line arguments, shell history or logs (see
@@ -53,7 +57,8 @@ Import-only, standard library only, no network or subprocess:
   state and timestamps only — never headers, bodies, tokens or person data.
 - **Once** refuses to repeat a phase that already has an intent, so a lost
   acknowledgement after a landed mutation never triggers an automatic resend.
-  The validator must raise or return false on failure. The caller receives a fixed UNKNOWN
+  The validator must raise or return false on failure, and a result record that cannot be
+  written counts as a failure too. The caller receives a fixed UNKNOWN
   error without the adapter’s message or chained trace.
 - **Runner** drives the bootstrap order above through an adapter it does not
   implement: a live isolation/authority attestation is required before
@@ -68,7 +73,8 @@ Import-only, standard library only, no network or subprocess:
 - **Oracles**: the graph oracle compares exact normalized
   namespace → handle → object maps (counts and SHA-256 digests only, no person
   fields); the media oracle verifies a supplied manifest against lexically confined,
-  symlink-free paths with size and hash checks, holding on any missing file.
+  symlink-free paths with size and hash checks, holding on any missing file or on a
+  name that is not valid UTF-8.
 
 The tests in `restore/test_core.py` and `restore/test_restore_gates.py` run entirely against fakes: lost-ACK
 replay protection, secret-sentinel non-disclosure, UUID mismatch rejection,
