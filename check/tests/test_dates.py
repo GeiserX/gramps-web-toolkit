@@ -319,6 +319,35 @@ def test_marriage_age_without_dated_spouses_is_not_checked():
     assert b2.found("marriage-age-mismatch") == set()
 
 
+def test_a_non_age_attribute_is_never_read_as_an_age():
+    b = Build()
+    b.person("I1", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["attribute_list"] = [{"type": "Concession", "value": "renouvelée pour 30 ans"}]
+    assert b.found("death-age-mismatch") == set()
+    b.d["events"][-1]["attribute_list"] = [{"type": "Edad", "value": "30 ans"}]
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I1")}
+
+
+def test_months_or_days_after_aged_are_under_a_year_not_years():
+    b = Build()
+    b.person("I1", 1, birth=D(1872, 1, 1), death=D(1872, 7, 1))
+    for text in ("âgé de 6 mois", "aged 6 months", "edad 10 días"):
+        b.d["events"][-1]["description"] = text
+        assert b.found("death-age-mismatch") == set(), text
+    b = Build()
+    b.person("I2", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "aged 6 years"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I2")}
+
+
+def test_marriage_age_with_one_spouse_missing_is_not_checked():
+    b = Build()
+    b.person("I2", 0, birth=D(1852, 6, 1))
+    b.family("F1", None, "I2", marriage=D(1872, 5, 4))
+    b.d["events"][-1]["description"] = "él de 60 años"  # the missing husband's age
+    assert b.found("marriage-age-mismatch") == set()
+
+
 def test_death_age_mismatch_is_information_only(tmp_path):
     b = Build()
     b.person("I1", 1, birth=D(1800), death=D(1872))
@@ -514,6 +543,16 @@ def test_spouses_with_the_same_baptism_event_or_the_same_day_and_place_are_flagg
     assert _spouses(D(1871, 2, 7), D(1871, 2, 7), "pl1", "pl2").found("shared-baptism-spouses") == set()
     assert _spouses(D(1871, 2, 7), D(1871, 2, 7), None, None).found("shared-baptism-spouses") == set()
     assert _spouses(D(1871, 2), D(1871, 2), "pl1", "pl1").found("shared-baptism-spouses") == set()
+
+
+def test_spouses_holding_one_undated_baptism_are_flagged():
+    key = {("shared-baptism-spouses", "F1 I1 I2")}
+    b = _spouses(D(), D(), None, None, same_event=True)
+    assert b.found("shared-baptism-spouses") == key
+    (line,) = b.detail("shared-baptism-spouses")
+    assert "same Baptism E1" in line
+    # control: two undated baptisms that are two events
+    assert _spouses(D(), D(), None, None).found("shared-baptism-spouses") == set()
 
 
 def test_republican_complementary_days_cannot_overflow_into_the_next_year():

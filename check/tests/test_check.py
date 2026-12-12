@@ -1837,6 +1837,13 @@ def test_dup_source_ark_ignores_other_arks_short_ids_and_one_source():
     assert _ark_findings(d) == [("S0090,S0095", "ark 12345/abcd1234efgh")]
 
 
+def test_dup_source_ark_names_every_ark_two_sources_share_in_one_finding():
+    d = selftest.clean_tree()
+    _src(d, "S0090", title="ark 12345/abcd1234efgh and ark 12345/zzzz1234efgh")
+    _src(d, "S0091", title="ark 12345/zzzz1234efgh, ark 12345/abcd1234efgh")
+    assert _ark_findings(d) == [("S0090,S0091", "ark 12345/abcd1234efgh; ark 12345/zzzz1234efgh")]
+
+
 def test_dup_source_ark_is_info_and_needs_one_side_in_scope(tmp_path, capsys):
     d = selftest.clean_tree()
     _src(d, "S0090", title="ark 12345/abcd1234efgh")

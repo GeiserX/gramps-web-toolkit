@@ -21,7 +21,8 @@ def tree(a_groom="Paulo", a_bride=("Margarita", "Ejemplo"), b_groom="Renato", b_
             import copy
             m = copy.deepcopy(ev)
             m.update(handle="hEM" + fam["gramps_id"], gramps_id="EM" + fam["gramps_id"], type="Marriage",
-                     date=selftest._date(*date), citation_list=[], tag_list=[])
+                     date=selftest._date(*date) if isinstance(date, tuple) else date, citation_list=[],
+                     tag_list=[])
             d["events"].append(m)
             fam["event_ref_list"].append(selftest._ref(m["handle"], role="Family"))
     rows, _ = checks.run_checks(Tree(d))
@@ -63,3 +64,19 @@ def _with_surname(surname):
 def test_couples_far_apart_in_time_are_left_alone():
     assert tree(a_marriage=(1700,), b_marriage=(1799,)) == []     # 99 years apart
     assert tree(a_marriage=(1700,), b_marriage=(1724,)) != []     # 24 years apart
+
+
+def _republican(year, month, day):
+    return {**selftest._date(year, month, day), "calendar": 3}
+
+
+def test_a_republican_marriage_is_compared_in_gregorian_years():
+    # 1 vendemiaire an II is 22 September 1793: the same day, not 1791 years apart
+    assert tree(a_marriage=_republican(2, 1, 1), b_marriage=(1793, 9, 22)) != []
+    # converted, an XII marriage (1803-1804) is still far from 1700
+    assert tree(a_marriage=_republican(12, 1, 1), b_marriage=(1700,)) == []
+
+
+def test_a_date_that_cannot_be_converted_does_not_set_couples_apart():
+    julian = {**selftest._date(1700), "calendar": 1}
+    assert tree(a_marriage=julian, b_marriage=(1799,)) != []

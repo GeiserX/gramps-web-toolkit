@@ -311,10 +311,14 @@ def source_ark_checks(T: dict, out: Findings, in_scope) -> None:
     for src in T["sources"].values():
         for ark in sorted(source_arks(src, T["notes"])):
             by_ark[ark].append(src)
-    for (naan, name), ss in by_ark.items():
+    # one finding per set of sources, naming every ark they share: two findings with one key would keep only the first
+    by_group: dict[str, list[str]] = defaultdict(list)
+    for (naan, name), ss in sorted(by_ark.items()):
         if len(ss) > 1 and any(in_scope("sources", x["handle"]) for x in ss):
-            out.add("dup-source-ark", ",".join(sorted((x.get("gramps_id") or x["handle"] for x in ss), key=id_order)),
-                    f"ark {naan}/{name}")
+            key = ",".join(sorted((x.get("gramps_id") or x["handle"] for x in ss), key=id_order))
+            by_group[key].append(f"ark {naan}/{name}")
+    for key, arks in by_group.items():
+        out.add("dup-source-ark", key, "; ".join(arks))
 
 
 def date_precision_checks(T: dict, out: Findings, in_scope) -> None:
@@ -645,20 +649,32 @@ def couple_checks(T: dict, out: Findings, in_scope) -> None:
     _homonym_couples(T, out, in_scope)
 
 
+def _gregorian_year(date: dict) -> int | None:
+    """The Gregorian year a date stands for, so dates in two calendars compare. A Gregorian date keeps its stored
+    year; another calendar is converted through `dates.span`, and a date it cannot convert gives None: an unknown
+    year, never the stored number read as Gregorian."""
+    dv = date.get("dateval") or [0, 0, 0]
+    if not date.get("calendar"):
+        return dv[2] or None
+    s = dates.span(date)
+    if s is None or s.lo <= -dates.FAR or s.hi >= dates.FAR:
+        return None
+    return datetime.date.fromordinal((s.lo + s.hi) // 2).year
+
+
 def _couple_years(T: dict, f: dict) -> set[int]:
-    """The years a family is dated by: its marriages and its children's births and baptisms."""
+    """The Gregorian years a family is dated by: its marriages and its children's births and baptisms."""
     E = T["events"]
     ys = set()
     for r in f.get("event_ref_list", []):
         e = E.get(r.get("ref"))
         if e and dates.kind(e.get("type")) in dates.MARRIAGE:
-            dv = (e.get("date") or {}).get("dateval") or [0, 0, 0]
-            if dv[2]:
-                ys.add(dv[2])
+            ys.add(_gregorian_year(e.get("date") or {}))
     for c in f.get("child_ref_list", []):
         ch = T["people"].get(c.get("ref") if isinstance(c, dict) else None)
         if ch:
-            ys.update(y for y, _, _ in _births(E, ch))
+            ys.update(_gregorian_year(d) for d in _birth_dates(E, ch))
+    ys.discard(None)
     return ys
 
 
@@ -703,18 +719,22 @@ def _homonym_couples(T: dict, out: Findings, in_scope) -> None:
 
 
 # people with the same name
-def _births(E: dict, p: dict) -> set[tuple[int, int, int]]:
-    got = set()
+def _birth_dates(E: dict, p: dict) -> list[dict]:
+    """The dates of a person's Primary Birth and Baptism events that name a year, plain or "about" only:
+    "before 1800" says nothing about 1800."""
+    got = []
     for r in p.get("event_ref_list", []):
         e = E.get(r.get("ref"))
         if not e or type_label(r.get("role")) != "Primary" or type_label(e.get("type")) not in ("Birth", "Baptism"):
             continue
         d = e.get("date") or {}
-        dv = d.get("dateval") or [0, 0, 0]
-        # plain and "about" dates only: "before 1800" says nothing about 1800
-        if d.get("modifier", 0) in (0, 3) and dv[2]:
-            got.add((dv[2], dv[1], dv[0]))
+        if d.get("modifier", 0) in (0, 3) and (d.get("dateval") or [0, 0, 0])[2]:
+            got.append(d)
     return got
+
+
+def _births(E: dict, p: dict) -> set[tuple[int, int, int]]:
+    return {(dv[2], dv[1], dv[0]) for dv in (d["dateval"] for d in _birth_dates(E, p))}
 
 
 def _compatible(xs, ys) -> bool:
@@ -1388,15 +1408,22 @@ def _lifespan(out: Findings, pid: str, v: dict) -> None:
 # A stated age is read only beside a year/month/day word or in an attribute that names the age,
 # so a year or a page number in the same text never counts.
 _AGE_YEARS = re.compile(r"\b(\d{1,3})\s*(?:años|anos|ans|jahre)\b", re.I)
-_AGE_AGED = re.compile(r"\b(?:aged?|âgé|âgée|agee|agé|edad)\D{0,8}(\d{1,3})\b", re.I)
+# months, weeks and days: an age under one year, never a number of years
+_UNDER_A_YEAR = r"(?:meses|mes|mois|monate|monat|months?|semanas|semaines|wochen|weeks?|días|dias|jours|tage|days?)"
+_AGE_AGED = re.compile(r"\b(?:aged?|âgé|âgée|agee|agé|edad)\D{0,8}(\d{1,3})\b(?!\s*" + _UNDER_A_YEAR + r"\b)", re.I)
 _AGE_BABY = re.compile(r"\b\d{1,2}\s*(?:meses|mois|monate|días|dias|jours|tage)\b", re.I)
 AGE_TOLERANCE = 1  # years; acts often give the age loosely or count the running year of life
 
 
+def _age_attribute(a: dict) -> bool:
+    """An attribute whose type names the age (such as «Edad»); a «Concession: 30 ans» is not an age."""
+    return any(w in norm(str(a.get("type") or "")).split() for w in ("edad", "age", "alter"))
+
+
 def _age_texts(T: dict, e: dict) -> str:
-    """Description, attribute values and notes of the event, one blob."""
+    """Description, the values of attributes that name the age, and notes of the event, one blob."""
     texts = [str(e.get("description") or "")]
-    texts += [str(a.get("value") or "") for a in e.get("attribute_list", [])]
+    texts += [str(a.get("value") or "") for a in e.get("attribute_list", []) if _age_attribute(a)]
     for h in e.get("note_list", []):
         t = (T["notes"].get(h) or {}).get("text")
         texts.append(t.get("string", "") if isinstance(t, dict) else str(t or ""))
@@ -1411,9 +1438,8 @@ def _stated_ages(T: dict, e: dict) -> list[int]:
     """
     ages = []
     for a in e.get("attribute_list", []):
-        kind_ = norm(str(a.get("type") or ""))
         value = str(a.get("value") or "").strip()
-        if re.fullmatch(r"\d{1,3}", value) and any(w in kind_.split() for w in ("edad", "age", "alter")):
+        if re.fullmatch(r"\d{1,3}", value) and _age_attribute(a):
             ages.append(int(value))
     blob = _age_texts(T, e)
     for pat in (_AGE_YEARS, _AGE_AGED):
@@ -1454,14 +1480,12 @@ def _marriage_age_event(T: dict, out: Findings, vit: dict, fid: str, f: dict, e:
     spouses = []
     for role, ph in (("father", f.get("father_handle")), ("mother", f.get("mother_handle"))):
         if ph not in T["people"]:
-            continue
+            return  # a stated age may be the spouse's who is missing or not in the dump
         born = _born(vit, ph)
         if not born:
             return  # a stated age may be the other spouse's, whose dates are not in the tree
         least, most = dates.years_between(born[1], mar)
         spouses.append((role, least, most, born[1]))
-    if not spouses:
-        return
     for age in stated:
         if any(least - AGE_TOLERANCE <= age <= most + AGE_TOLERANCE for _, least, most, _ in spouses):
             continue
@@ -1539,12 +1563,18 @@ def _baptism_checks(T: dict, out: Findings, vit: dict) -> None:
                     out.add("baptism-after-child", f"{fid} {_gid(T, 'people', ph)} {_gid(T, 'people', ch)}",
                             f"{role} {_ev('Baptism', bap)} is after child {cb[0]} ({_firm(bap[1], cb[1])})")
         if len(parents) == 2:
+            key = f"{fid} {_gid(T, 'people', parents[0][1])} {_gid(T, 'people', parents[1][1])}"
+            # one event held by both, dated or not: compared by handle before any date is read
+            fa, mo = ({e["handle"] for e in _pick_events(T["events"], T["people"][ph], dates.BAPTISM, None)
+                       if e.get("handle")} for _, ph in parents)
             a, b = (vit.get(ph, {}).get("baptism") for _, ph in parents)
             if a and b and _same_baptism(a, b):
-                out.add("shared-baptism-spouses", f"{fid} {_gid(T, 'people', parents[0][1])} "
-                                                  f"{_gid(T, 'people', parents[1][1])}",
+                out.add("shared-baptism-spouses", key,
                         f"father {_ev('Baptism', a)} and mother {_ev('Baptism', b)} are the same event "
                         f"or the same day and place")
+            elif fa & mo:
+                shared = ",".join(sorted(_gid(T, "events", h) for h in fa & mo))
+                out.add("shared-baptism-spouses", key, f"father and mother hold the same Baptism {shared}")
 
 
 def _same_baptism(a, b) -> bool:
