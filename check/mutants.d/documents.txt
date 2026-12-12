@@ -1,0 +1,18 @@
+gwt_check/documents.py | or data['dump_sha256'] != digest: | : | stale human review cannot be applied to a different dump
+gwt_check/documents.py | or (event, citation) in result: | : | conflicting duplicate review rows fail closed
+gwt_check/documents.py | if _hidden(ref): | if not isinstance(ref, dict): | malformed privacy on an event reference must not expose the identifier
+gwt_check/documents.py | 'no_verificada' if unknown else 'sin_evento' | 'sin_evento' | a hidden event is not proof of absence
+gwt_check/documents.py | state = max(levels, key=LEVELS.get) if levels else 'no_verificada' | state = 'original_cotejado' | the mere existence of a citation does not verify an original
+gwt_check/documents.py | or citation not in attached[event]: | : | evidence for an unrelated citation cannot verify an event
+gwt_check/documents.py | if ref_role != role: | if False: | a godparent reference does not supply the person's baptism
+gwt_check/documents.py | if ids[handle] and counts[ids[handle]] == 1 and not _hidden(obj)} | if counts[ids[handle]] == 1 and not _hidden(obj)} | private prose passed in as a unique ID is never returned
+gwt_check/documents.py | counts[ids[handle]] == 1 | counts[ids[handle]] >= 1 | one review cannot confirm two objects with the same ID
+gwt_check/documents.py | if _citation_source_ok(c, sources)} | if True} | a public citation to a private or unverifiable source does not qualify as reviewed evidence
+gwt_check/documents.py | max(levels, key=LEVELS.get) | min(levels, key=LEVELS.get) | the event reports the highest eligible reviewed citation, not the weakest
+gwt_check/cli.py | documents.arguments(sub.add_parser("documentos", | documents.arguments(sub.add_parser("missing-documents-command", | documentos is listed and callable from the general CLI
+gwt_check/documents.py | or handle in seen: | : | opposing privacy rows cannot overwrite one another by shared handle
+gwt_check/documents.py | if key in obj: | if False: | duplicate JSON keys are rejected rather than using the last value
+gwt_check/documents.py | if ref_role is None: | if False: | an unreadable role does not establish no event
+gwt_check/documents.py | if event_kind is None: | if False: | an unreadable event type does not establish no event
+gwt_check/documents.py | gen, family_ids = scope(people, families, root) | gen, family_ids = scope(people, {h: f for h, f in families.items() if _safe_partners(f, people)}, root) | a private partner does not hide the other biological branch
+gwt_check/documents.py | if h in family_ids and _safe_partners(f, people)], | if h in family_ids], | the mixed couple is never included in the report

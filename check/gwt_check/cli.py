@@ -596,6 +596,7 @@ def _print_check_report(args, report):
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
     ap = argparse.ArgumentParser(prog="gwt-check", description="Read-only checks of a whole Gramps Web tree.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -605,6 +606,10 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--workers", type=int, default=4, help="requests in flight at once (default 4)")
         p.add_argument("--live", action="store_true",
                        help="the old strict read: stop when the tree changes mid-read instead of reading again what moved")
+
+    from . import documents
+    documents.arguments(sub.add_parser("documentos", help="offline inventory of vital document gaps",
+                                       description=documents.__doc__))
 
     p = sub.add_parser("component-review", help="offline component and evidence review; never a deletion plan")
     p.add_argument("tree", help="full saved JSON dump, no live requests")
@@ -769,6 +774,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--config", help="KEY=VALUE file with GWT_URL, GWT_USERNAME and GWT_PASSWORD (or GWT_TOKEN), GWT_TREE")
 
     args = ap.parse_args(argv)
+    if args.cmd == "documentos":
+        return documents.run(args)
     try:
         handler = COMMAND_HANDLERS.get(args.cmd)
         if handler is not None:

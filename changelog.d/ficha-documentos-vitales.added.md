@@ -1,0 +1,1 @@
+`gwt-check documentos` propone una ficha local de documentos faltantes por persona y pareja, separando eventos, citas y evidencia revisada sin confundir bautismo con nacimiento ni entierro con defunción.
