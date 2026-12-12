@@ -1,0 +1,8 @@
+gwt_estimated_years.py | if ref.get('ref') in T['people'] and (role is None or by_birth(ref, role)): | if ref.get('ref') in T['people']: | an adopted or step child is no evidence of a parent's age
+gwt_estimated_years.py | if fam.get(key) in T['people'] and by_birth(own, role): | if fam.get(key) in T['people']: | an adoptive parent's birth year is no evidence of the child's
+gwt_estimated_years.py | any(by_birth(own, role) and by_birth(ref, role) for role in ('father', 'mother')) | True | a sibling through an adoption is no evidence of the person's age
+gwt_estimated_years.py | if dad and by_birth(own_child_ref(fam, person), 'father'): | if dad: | an adoptive father's death does not bound the birth
+gwt_estimated_years.py | return R.text_of(ref.get('frel' if role == 'father' else 'mrel')) not in NOT_BY_BIRTH | return R.text_of(ref.get('frel')) not in NOT_BY_BIRTH | each parent's link reads its own relation
+gwt_estimated_years.py | if re.search(r'-\s*\d', value) or | if | a negative age in the act is not an age
+gwt_estimated_years.py | any(w.startswith(SHORT_AGE_UNITS) for w in re.findall(r'[a-z]+', value)) | False | an age in months, weeks or days is not an age in years
+gwt_estimated_batch.py | RULE_CONFIDENCE = {'baptism': ('high', 1, 0), | RULE_CONFIDENCE = {'baptism': ('high', 0, 1), | a birth comes before its baptism, so the range reaches back, never forward

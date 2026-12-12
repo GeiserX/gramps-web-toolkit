@@ -10,7 +10,7 @@ from pathlib import Path
 import gwt_report as R
 import gwt_estimated_years as E
 
-RULE_CONFIDENCE = {'baptism': ('high', 0, 1), 'age-in-act': ('high', 1, 1), 'siblings': ('medium', 5, 5),
+RULE_CONFIDENCE = {'baptism': ('high', 1, 0), 'age-in-act': ('high', 1, 1), 'siblings': ('medium', 5, 5),
                    'marriage-25': ('medium', 7, 7), 'child-25': ('low', 20, 10), 'parents-30': ('low', 15, 15),
                    'padrino': ('low', 45, 0), 'event-25': ('low', 10, 10)}
 MIN_PARENT_GAP = 14
