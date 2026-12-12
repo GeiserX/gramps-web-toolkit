@@ -714,6 +714,7 @@ class NuevoTest(unittest.TestCase):
         self.assertEqual(lines[2], 'nuevo,sin acto parecido en ya-constan,Ana Lando,Birth,1850,,,,,')
         self.assertTrue(lines[3].startswith('revisar,'))
         self.assertIn('3 candidates: 1 ya consta, 1 revisar, 1 nuevo', err)
+        self.assertNotIn('a candidate match is a reading lead', err)
 
     def test_cli_a_file_without_the_columns_exits_2(self):
         known = index_file(ya('I1', 'Juan Sefra', 'Birth', '1850'), head=YA_HEAD)
