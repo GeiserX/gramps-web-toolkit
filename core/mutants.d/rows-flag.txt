@@ -1,0 +1,5 @@
+# Check the --rows result and package selection.
+../.github/scripts/run_tests.py | problems = row_problems(selected) | problems = [] | --rows must check the rows
+../.github/scripts/run_tests.py | if errors or problems: | if errors: | --rows must fail when a row cannot apply
+../.github/scripts/run_tests.py | problems = row_problems(selected) | problems = row_problems(tested) | --rows must honour --only
+../.github/scripts/run_tests.py | if Path(file).is_absolute() or not target.resolve().is_relative_to(ROOT.resolve()): | if False: | mutation targets stay inside the disposable copy

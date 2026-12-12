@@ -6,6 +6,14 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+### Change lists
+
+None.
+
+### Added
+
+- Thanks to Marco Tevar for the checks that catch missing tools in the wheel, unknown command names in the documentation and broken mutation rows. Run `python3 .github/scripts/run_tests.py --rows` to check the rows without running the tests.
+
 ## [1.7.1] - 2026-12-11
 
 ### Change lists
