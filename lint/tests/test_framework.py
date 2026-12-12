@@ -146,10 +146,10 @@ def test_the_snapshot_reads_both_shapes():
 
 def test_refs_name_every_kind_of_reference():
     op = {"op": "add_citation", "key": "c", "source": "S1", "page": "p",
-          "attach": [{"child_ref": {"family": "F2", "child": "I6"}}, {"event": "E1b"},
+          "attach": [{"child_ref": {"family": "F2", "child": "I6"}}, {"event": "E11"},
                      {"association": {"person": "I10", "target": "I12"}}]}
     assert set(F.refs(op)) == {("Citation", "key:c"), ("Source", "S1"), ("ChildRef", ("F2", "I6")),
-                               ("Event", "E1b"), ("Association", ("I10", "I12"))}
+                               ("Event", "E11"), ("Association", ("I10", "I12"))}
     merge = {"op": "merge_person", "key": "m", "winner": "I1", "loser": "I4"}
     assert set(F.refs(merge)) == {("Person", "I1"), ("Person", "I4")}
 

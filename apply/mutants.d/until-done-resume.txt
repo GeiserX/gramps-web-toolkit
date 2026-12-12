@@ -1,0 +1,9 @@
+# Mutations the until-done resume tests must catch (see mutants.txt for the format).
+gwt_apply/ops.py | if index < resume: | if False: | a later --until-done pass would read again every op the pass before confirmed
+gwt_apply/cli.py | if r.status not in ("done", "skip") or (r.status == "skip" and r.reasons): | if False: | the next pass would start after an op that stopped the pass, so it would never be tried again
+gwt_apply/cli.py | verify=args.verify, private_new=args.private_new, landed=landed, keymap=keymap) | verify=args.verify, private_new=args.private_new, landed=landed) | an op that is not read again would no longer tell later ops which object it ended up as
+gwt_apply/cli.py | resume, keymap = (_confirmed_prefix(results) if _resumable(ops) else 0), applier.keymap | resume, keymap = 0, applier.keymap | every pass would start at the first op again, as before
+gwt_apply/cli.py | resume, keymap = (_confirmed_prefix(results) if _resumable(ops) else 0), applier.keymap | resume, keymap = _confirmed_prefix(results), applier.keymap | a list with a merge would resume and miss the state its add built
+gwt_apply/cli.py | return not any("loser" in op for op in ops) | return True | a list with a merge would resume and miss the state its add built
+gwt_apply/cli.py | read = [r for r in results if r.status == "skip" and not r.resumed] | read = [r for r in results if r.status == "skip"] | an op not read again would count in the NOOP line
+gwt_apply/ops.py | ["not read again: an earlier pass confirmed it"], resumed=True)) | ["not read again: an earlier pass confirmed it"])) | a resumed op would not be marked as not read, so the NOOP line would count it

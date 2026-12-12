@@ -6,6 +6,27 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+### Change lists
+
+- A failed operation now holds back later operations that depend on its key. A rerun checks the existing log and the objects on the server before it resumes. Reverting a child link repair restores the previous link.
+- A place deletion refuses an ID reassigned after a merge in the list. Verification and logged reruns recognize a completed deletion. An unexplained absence still stops the list.
+
+### Added
+
+- Thanks to Marco Tevar for the tree maintenance, evidence checks and reports in this release.
+- `gwt-apply` can repair links, update vital event pointers, record estimated years, maintain places and run reviewed recipes. Progress and tally reports show which operations still need attention.
+- `gwt-check` can compare readings offline, find gaps in citations and propose repository links. The generated proposals need a ruling before they can be applied.
+- `gwt-report links` distinguishes reciprocal family links, one-sided references and people outside the root's group. Other reports cover occupations, missing records, estimated years and publication checks.
+- Draft checks, an installation diagnostic and an isolated restore rehearsal.
+
+### Changed
+
+- Estimated-year reports use schema v3 and give a count for ancestors who may be living. Check consumers of older reports before updating.
+
+### Fixed
+
+- Importers report malformed rows without long tracebacks. Publication checks and estimates withhold private details. A lost acknowledgement during a restore no longer authorizes a second apply.
+
 ## [1.7.1] - 2026-12-11
 
 ### Change lists

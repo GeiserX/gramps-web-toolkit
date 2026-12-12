@@ -41,12 +41,23 @@ exit 2: a rule had nothing to check (1 finding from 3 rules)
 
 `-v` adds each rule's notes, such as the blood path of every person in scope (`I11 (Mario Ruiz): I1 > child I6 > spouse I11`). `--json` prints one object: `exit`, and per rule its `status` (`ok`, `findings` or `nothing`), the `reason` for `nothing`, its `info` notes and its `findings`, each with `rule`, `code`, `key`, `line`, `message` and `fix`. When the run cannot start (an unreadable input, a bad setting), `--json` prints `{"list", "exit": 2, "error"}`.
 
+## Summary
+
+`gwt-lint --summary LIST [--lang es]` prints what a list does in a few plain lines and exits 0. It needs only the list, no tree. A list `gwt-apply` would refuse is refused here too (exit 2), so a summary never describes a list that cannot run.
+
+```
+Adds: 1 source, 2 people, 1 family, 1 event, 1 citation, 1 note.
+8 ops.
+```
+
+Merges and removals, including spouse and event links removed by the list, are named and followed by a reminder to check them, because they are the hardest to undo. `--json` gives the same lines under `summary`. The summary counts ops, so it does not say whether the tree already has them: a dry run of `gwt-apply` does that. It is not a lint result and says nothing about whether the list is safe.
+
 ## Settings
 
 Options on the command line win over `lint.toml`. Folders in `lint.toml` are read relative to the file. A setting that takes a list of names also takes one name as a plain string (`roots = "I0001"`); a setting of the wrong type exits 2. All names and IDs below are invented.
 
 ```toml
-rules = ["scope", "protect", "living", "overlap", "weak", "count"]  # default: all of them
+rules = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine", "keys", "birth"]  # default: all of them
 
 [scope]
 roots = ["I0001"]                    # --root
@@ -95,10 +106,10 @@ People who asked to stay out of the tree (the tree's owners, say) get no new dat
 
 | Code | When |
 |---|---|
-| `protect-event` | an event added to or moved onto a protected person or their family |
+| `protect-event` | an event added to, moved to or removed from a protected person or their family |
 | `protect-date` | the date of a protected person's event changed |
 | `protect-place` | the place of a protected person's event changed |
-| `protect-link` | a parent or child link to a protected person |
+| `protect-link` | a change to a protected person’s parent, child or spouse links, including backlink repairs |
 | `protect-attach` | a note, citation, media, attribute or association on a protected person |
 | `protect-update` | an `update_person` or `update_family` on a protected person or their family, or a merge where one side is a protected person, their family or their event |
 | `protect-text` | new text names a protected person near a life-event word |
@@ -110,7 +121,7 @@ Nothing to check: no protected IDs.
 
 ### living
 
-Who may be living comes from `possibly_living()` in the [shared rules](rules.md): no death recorded and born less than `years` ago, an end of a DNA association, or a living bound from relatives' dates. A person the list adds counts with the events the list gives them. An event is judged when the list adds it, updates it, or moves it (`move_event`) onto someone who may be living; a moved event brings the date, place and type it has in the snapshot.
+Who may be living comes from `possibly_living()` in the [shared rules](rules.md): no death recorded and born at most `years` ago, an end of a DNA association, or a living bound from relatives' dates. A person the list adds counts with the events the list gives them. An event is judged when the list adds it, updates it, or moves it (`move_event`) onto someone who may be living; a moved event brings the date, place and type it has in the snapshot.
 
 | Code | When |
 |---|---|
@@ -196,3 +207,42 @@ class NoEmptyNotes(Rule):
 ```
 
 `check` returns findings, plus plain strings for notes `-v` prints. Its mutant must fire its code on any list, and a test should show the rule's clean list, a list with each code, and the case where it has nothing to check.
+
+### quarantine
+
+A person you add who has the name of someone already in the snapshot, and a family you add for a couple that already has one, are the two ways a research list quietly duplicates the tree. `gwt-apply` already makes `allow_namesake` and `allow_new_couple` carry a reason and the objects compared. `quarantine` checks that the claim is true to the tree: the flag is there, and `namesake_of` or `new_couple_of` names someone who really shares the name, or a family the couple really has. Names are compared folded (case, accents, spacing), and people added earlier in the same list count as known. Two limits: the rule reads the snapshot, so a person a `merge_person` in the same list removes still counts as known, and a new person with that name is flagged until you add `allow_namesake` or link to the winner; and a family with only one spouse (`father` or `mother` missing) is not checked, because the rule compares couples.
+
+Example of a namesake that passes (`namesake_of` lists the Gramps ID or `key:<key>` of every person compared):
+
+```json
+{"op": "add_person", "key": "as-ana-2", "ruling": "R-9", "first_name": "Ana", "surname": "Prieto Gil", "allow_namesake": true, "namesake_reason": "Born 30 years later in another town.", "namesake_of": ["I1"]}
+```
+
+| Code | Meaning |
+|---|---|
+| `quarantine-namesake` | a new person with a known name and no `allow_namesake` |
+| `quarantine-namesake-incomplete` | `allow_namesake`, but `namesake_of` names nobody with that name |
+| `quarantine-couple` | a new family for a couple that already has one, without `allow_new_couple` |
+| `quarantine-couple-incomplete` | `allow_new_couple`, but `new_couple_of` names no family of that couple |
+
+### keys
+
+A `key` names an op across every list. Reusing one for different content in another list (open or applied) makes `gwt-apply` see a conflict at the worst moment, so `keys` checks every list, even when an earlier list has identical content. Give the folders as `[keys] open` and `applied`, and optionally a batch `prefix` every key must start with.
+
+```toml
+[keys]
+open = "open"
+applied = "applied"
+prefix = "as-"
+```
+
+| Code | Meaning |
+|---|---|
+| `keys-reused` | the key is used in another list for different content (the same op repeated is `overlap`'s business) |
+| `keys-prefix` | the key does not start with the configured prefix |
+
+Nothing to check: none of `open`, `applied` or `prefix` is set.
+
+### birth
+
+A person has one Birth event of their own. Witness roles do not count. A second reading of the date goes on the existing Birth as a citation, with a note about the discrepancy. `birth-second` fires on an `add_event` of type Birth for a person who already has one, in the snapshot or earlier in the list. It needs no setting.

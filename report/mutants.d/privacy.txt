@@ -1,0 +1,24 @@
+gwt_report.py | todo.append(target) | pass | a linked media cycle cannot release a private person's scan as unattached
+gwt_report.py | visible = new if include_private else public_tree(new) | visible = new | private linked sources and notes stay out of the digest
+gwt_report.py | head = who(T, p, g.get('include_private', False)) | head = who(T, p) | a group heading cannot disclose a private name
+gwt_pedigree_reports.py | if not include_private and (person.get('primary_name') or {}).get('private'): | if False: | a private name cannot qualify a named ancestor
+gwt_pedigree_reports.py | if conflicted(T, ref) or conflicted(T, event): | if False: | an event in conflict cannot contribute a source
+gwt_pedigree_reports.py | conflicted(T, fam) or conflicted(T, ref) or | conflicted(T, fam) or | a conflict on a child reference blocks its slot
+gwt_estimated_years.py | if P.conflicted(T, family): | if False: | conflicted families cannot supply dates
+gwt_estimated_years.py | for ref in family.get(key) or [] if not P.conflicted(T, ref)] | for ref in family.get(key) or []] | conflicted marriage and child references cannot supply dates
+gwt_estimated_years.py | for ref in person.get('event_ref_list') or [] if not P.conflicted(T, ref)] | for ref in person.get('event_ref_list') or []] | a disputed godparent role cannot supply a date
+gwt_estimated_years.py | if slot == 1 or handle in seen: | if slot == 1: | repeated ancestors get a single estimate
+gwt_estimated_years.py | and (not person.get('private') or P.deceased(T, person, True)): | : | a private person needs explicit death evidence even for local review
+gwt_estimated_years.py | if c in view['citations'] and view['citations'][c].get('source_handle') in view['sources']] | if c in view['citations']] | a missing source cannot qualify a batch
+gwt_estimated_batch.py | 'age-in-act': lambda: [gid(E.age_in_act(T, person)[0])] | 'age-in-act': lambda: event_ids(T, [person], ('Death',) + E.BURIAL_TYPES) | an age estimate cites the event that supplied the age
+gwt_estimated_batch.py | if re.fullmatch(r'lote-[0-9]{3,}\.csv', path.name) | if True | unrelated CSV files survive batch cleanup
+gwt_public_preflight.py | 'publish_allowed': False | 'publish_allowed': True | no preflight result grants permission to publish
+gwt_public_preflight.py | if row['id_gramps'].strip() in exclusions: | if False: | local exclusions apply even without a packet
+gwt_public_preflight.py | if not valid or len(readers) < 2: | if not valid: | two identical reader IDs cannot attest to independent readings
+gwt_public_preflight.py | if not death_event and not over_110: | if False: | an unsupported claim of death is blocked
+gwt_public_preflight.py | if any(day and day.year < 1700 for day in (birth_date, secondary_date)): | if birth_date and birth_date.year < 1700: | a pre-1700 secondary event also needs owner certification
+gwt_public_preflight.py | elif age_days > max_search_age_days: | elif False: | stale match searches block the profile
+gwt_public_preflight.py | evidence = json.load(evidence_stream, object_pairs_hook=unique_fields) | evidence = json.load(evidence_stream) | duplicate evidence keys cannot hide a match
+gwt_changes.py | if kind in before['_withheld_vitals'] or kind in person['_withheld_vitals']: | if False: | a visibility change must not disclose the other snapshot's year
+gwt_estimated_years.py | if 'Birth' in person.get('_withheld_vitals', ()): | if False: | a guess cannot override a hidden Birth to qualify an ancestor
+gwt_estimated_batch.py | if 'Birth' in person['_withheld_vitals']: | if False: | a hidden undated Birth must not trigger creation of a second Birth

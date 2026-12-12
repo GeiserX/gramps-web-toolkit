@@ -1,0 +1,7 @@
+gwt_apply/ops.py | if str(event.get("type")) != etype: | if False: | an event of the other type never gets the pointer
+gwt_apply/ops.py | if not where: | if False: | an event the person does not list is refused, nothing is added
+gwt_apply/ops.py | if len(where) > 1: | if False: | an event listed twice is refused
+gwt_apply/ops.py | if refs[where[0]].get("role") != "Primary": | if False: | a pointer goes only to a Primary event
+gwt_apply/ops.py | if person.get(key) == where[0]: | if False: | a pointer already there is a skip
+gwt_apply/ops.py | person[key] = where[0] | person[key] = 0 | the pointer is the position of the event
+gwt_apply/ops.py | if name == "set_vital_pointer" and op.get("vital") not in ("birth", "death"): | if False: | vital is birth or death

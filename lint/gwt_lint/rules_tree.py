@@ -7,6 +7,10 @@
              any new text
     overlap  no object another open list touches; no update repeated from an applied list
     weak     an op that makes a weak claim carries the weak tag; a tag on an op that makes nothing is inert
+    quarantine  a new person who shares a name with one already known, and a new couple already in a family,
+             must say so (allow_namesake, allow_new_couple) with the reason and the objects they repeat
+    keys     a key another list already uses for different content, and a key without the batch prefix
+    birth    one Birth event per person: a second reading goes on a citation, never a second Birth
     count    no new text that counts what the tree holds («the tree has 40 people named ...»)
 """
 from __future__ import annotations
@@ -226,10 +230,10 @@ def _changed(view, ref, s) -> list[str]:
 
 class Protect(Rule):
     name = "protect"
-    codes = {"protect-event": "adds or moves an event onto a protected person or their family",
+    codes = {"protect-event": "changes an event or event link of a protected person or their family",
              "protect-date": "changes the date of a protected person's event",
              "protect-place": "changes the place of a protected person's event",
-             "protect-link": "adds a parent or child link to a protected person",
+             "protect-link": "changes a family link of a protected person",
              "protect-attach": "attaches a note, citation, media, attribute or association to a protected person",
              "protect-update": "updates or merges a protected person, their family or their event",
              "protect-text": "new text names a protected person near a life-event word",
@@ -267,6 +271,10 @@ class Protect(Rule):
 
         for op in ctx.ops:
             kind = op["op"]
+            if kind in ("move_event", "unlink_event"):
+                for cls, ref in attach_targets({"to": op.get("from")}):
+                    for who in hit(cls, ref):
+                        out.append(self.finding("protect-event", op, f"removes an event from protected {who}"))
             if kind in ("add_event", "move_event"):
                 owners = [("Person", op.get("person")), ("Family", op.get("family"))] if kind == "add_event" \
                     else attach_targets({"to": op.get("to")})
@@ -277,8 +285,9 @@ class Protect(Rule):
                 for who in hit("Event", op.get("event")) if s else []:
                     code = "protect-date" if "date" in s else "protect-place" if "place" in s else "protect-event"
                     out.append(self.finding(code, op, f"changes event {op.get('event')} of protected {who}"))
-            elif kind in ("link_child", "unlink_child", "add_family", "update_child_ref"):
-                cands = [("Person", op.get(f)) for f in ("child", "father", "mother")] + \
+            elif kind in ("link_child", "unlink_child", "unlink_spouse", "add_family", "update_child_ref",
+                          "repair_child_backlink"):
+                cands = [("Person", op.get(f)) for f in ("child", "father", "mother", "spouse")] + \
                         [("Person", c) for c in op.get("children") or []] + [("Family", op.get("family"))]
                 for who in (w for cls, ref in cands if isinstance(ref, str) for w in hit(cls, ref)):
                     out.append(self.finding("protect-link", op, f"changes the family links of protected {who}"))
@@ -564,4 +573,158 @@ class Count(Rule):
         return Mutant(ctx.ops + [op], "count-in-text")
 
 
-RULES = [Scope, Protect, Living, Overlap, Weak, Count]
+def _person_name(p) -> str:
+    n = p.get("primary_name") or {}
+    return fold(" ".join([n.get("first_name") or ""] + [s.get("surname") or "" for s in n.get("surname_list") or []]))
+
+
+def _ids(v) -> list[str]:
+    return [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, str) and x]
+
+
+class Quarantine(Rule):
+    name = "quarantine"
+    codes = {"quarantine-namesake": "a new person with the name of one already known, without allow_namesake",
+             "quarantine-namesake-incomplete": "allow_namesake whose namesake_of names nobody with that name",
+             "quarantine-couple": "a new family for a couple that already has one, without allow_new_couple",
+             "quarantine-couple-incomplete": "allow_new_couple whose new_couple_of names no family of that couple"}
+
+    def check(self, ctx):
+        known: dict[str, list[str]] = {}
+        for p in ctx.tree.handles["Person"].values():
+            known.setdefault(_person_name(p), []).append(p.get("gramps_id") or p["handle"])
+        pairs: dict[tuple, list[str]] = {}
+        for f in ctx.tree.handles["Family"].values():
+            if f.get("father_handle") and f.get("mother_handle"):
+                pairs.setdefault((f["father_handle"], f["mother_handle"]), []).append(f.get("gramps_id") or f["handle"])
+        out = []
+        for op in ctx.ops:
+            if op["op"] == "add_person":
+                name = fold(f"{op.get('first_name') or ''} {op.get('surname') or ''}")
+                same = list(known.get(name, [])) if name else []
+                if same and not op.get("allow_namesake"):
+                    out.append(self.finding("quarantine-namesake", op, f"{name!r} is already in the tree as "
+                                            f"{', '.join(same)}", "if it is another person, add allow_namesake, "
+                                            "namesake_of and namesake_reason; if it is the same, link instead"))
+                elif same and not set(_ids(op.get("namesake_of"))) & set(same):
+                    out.append(self.finding("quarantine-namesake-incomplete", op, f"namesake_of names none of {', '.join(same)}, the people who share this name"))
+                if name and op.get("key"):
+                    known.setdefault(name, []).append(f"key:{op['key']}")
+            elif op["op"] == "add_family":
+                f, m = (ctx.view.resolve(op.get(k), "Person") for k in ("father", "mother"))
+                same = pairs.get((f, m), []) if f and m else []
+                if same and not op.get("allow_new_couple"):
+                    out.append(self.finding("quarantine-couple", op, f"this couple already has {', '.join(same)}",
+                                            "link children to it, or add allow_new_couple, new_couple_of and "
+                                            "new_couple_reason"))
+                elif same and not set(_ids(op.get("new_couple_of"))) & set(same):
+                    out.append(self.finding("quarantine-couple-incomplete", op, f"new_couple_of names none of {', '.join(same)}, the families this couple already has"))
+                if f and m:
+                    pairs.setdefault((f, m), []).append(f"key:{op.get('key')}")
+        return out
+
+    def mutate(self, ctx):
+        """Add the first person who has a name again, with no flag."""
+        for p in ctx.tree.handles["Person"].values():
+            n = p.get("primary_name") or {}
+            sur = " ".join(s.get("surname") or "" for s in n.get("surname_list") or [])
+            if fold(f"{n.get('first_name') or ''} {sur}"):
+                break
+        else:
+            return None
+        op = {"op": "add_person", "key": "lint-prove-quarantine", "ruling": "prove",
+              "first_name": n.get("first_name") or "", "surname": sur, "_line": len(ctx.ops) + 1}
+        return Mutant(ctx.ops + [op], "quarantine-namesake")
+
+
+class Keys(Rule):
+    name = "keys"
+    codes = {"keys-reused": "a key another list already uses for different content",
+             "keys-prefix": "a key without the batch prefix"}
+
+    def check(self, ctx):
+        sec = ctx.section("keys")
+        prefix = sec.get("prefix") or ""
+        if not (sec.get("open") or sec.get("applied") or prefix):
+            raise NothingToCheck("nothing to compare with: give [keys] open, applied or prefix")
+        from .framework import read_lists
+        theirs: dict[str, list[tuple[str, str]]] = {}
+        for folder, loader in ((sec.get("open"), ctx.open_lists), (sec.get("applied"),
+                                lambda d: read_lists(d, skip=ctx.path))):
+            for name, ops in (loader(folder) if folder else {}).items():
+                for o in ops:
+                    if o.get("key"):
+                        theirs.setdefault(o["key"], []).append((name, _same(o)))
+        out = []
+        for op in ctx.ops:
+            key = op.get("key")
+            if not isinstance(key, str):
+                continue
+            if prefix and not key.startswith(prefix):
+                out.append(self.finding("keys-prefix", op, f"key does not start with {prefix!r}",
+                                        f"rename it {prefix}{key}"))
+            if key in theirs:
+                mine = _same(op)
+                for name, content in theirs[key]:
+                    if content != mine:
+                        out.append(self.finding("keys-reused", op, f"key is already used in {name} for "
+                                                "different content", "give the new op its own key, with the batch prefix"))
+                        break
+        return out
+
+    def mutate(self, ctx):
+        sec = ctx.section("keys")
+        if sec.get("prefix"):
+            op = {"op": "add_tag", "key": "lint-prove-keys-" + "z", "ruling": "prove", "name": "prove",
+                  "target": {"person": "I1"}, "_line": len(ctx.ops) + 1}
+            if not op["key"].startswith(sec["prefix"]):
+                return Mutant(ctx.ops + [op], "keys-prefix")
+        from .framework import read_lists
+        for folder, loader in ((sec.get("open"), ctx.open_lists), (sec.get("applied"),
+                                lambda d: read_lists(d, skip=ctx.path))):
+            for ops in (loader(folder) if folder else {}).values():
+                for o in ops:
+                    if o.get("key"):
+                        mine = {"op": "add_tag", "key": o["key"], "ruling": "prove", "name": "prove-keys",
+                                "target": {"person": "I1"}, "_line": len(ctx.ops) + 1}
+                        if _same(mine) != _same(o):
+                            return Mutant(ctx.ops + [mine], "keys-reused")
+        return None
+
+
+class Birth(Rule):
+    name = "birth"
+    codes = {"birth-second": "a second Birth event for a person who has one; put the other reading on a citation "
+                             "of the first and a note about the discrepancy"}
+
+    def check(self, ctx):
+        view, out = ctx.view, []
+        for op in ctx.ops:
+            if op["op"] != "add_event" or text_of(op.get("type")) != "Birth" or not op.get("key"):
+                continue
+            owner = view.resolve(op.get("person"), "Person")
+            person = view.people.get(owner)
+            if not person:
+                continue
+            births = [r.get("ref") for r in person.get("event_ref_list") or []
+                      if text_of((view.events.get(r.get("ref")) or {}).get("type")) == "Birth"
+                      and text_of(r.get("role")) in ("Primary", "")]
+            if f"key:{op['key']}" in births[1:]:
+                out.append(self.finding("birth-second", op, f"{view.label(owner)} already has a Birth event "
+                                        f"({view.gid(births[0])})", "cite the other reading on the existing Birth "
+                                        "and add a discrepancy note"))
+        return out
+
+    def mutate(self, ctx):
+        """Give the first person who has a Birth another one."""
+        for gid, h in ctx.tree.gids["Person"].items():
+            if any(text_of(r.get("role")) in ("Primary", "")
+                   and text_of((ctx.view.events.get(r.get("ref")) or {}).get("type")) == "Birth"
+                   for r in ctx.view.people[h].get("event_ref_list") or []):
+                op = {"op": "add_event", "key": "lint-prove-birth", "ruling": "prove", "type": "Birth",
+                      "person": gid, "_line": len(ctx.ops) + 1}
+                return Mutant(ctx.ops + [op], "birth-second")
+        return None
+
+
+RULES = [Scope, Protect, Living, Overlap, Weak, Count, Quarantine, Keys, Birth]

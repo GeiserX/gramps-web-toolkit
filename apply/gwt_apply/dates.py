@@ -25,7 +25,7 @@ import re
 MOD_NONE, MOD_BEFORE, MOD_AFTER, MOD_ABOUT, MOD_RANGE, MOD_SPAN, MOD_TEXTONLY = 0, 1, 2, 3, 4, 5, 6
 QUAL_NONE, QUAL_ESTIMATED, QUAL_CALCULATED = 0, 1, 2
 CAL_GREGORIAN, CAL_JULIAN, CAL_FRENCH = 0, 1, 3  # Gramps' own calendar numbers
-_CALENDAR = {"gregorian": CAL_GREGORIAN, "julian": CAL_JULIAN, "french": CAL_FRENCH}
+_CALENDAR = {"gregorian": CAL_GREGORIAN, "julian": CAL_JULIAN, "french": CAL_FRENCH, "fr": CAL_FRENCH, "republican": CAL_FRENCH}
 _ROMAN = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
 _AN = re.compile(r"\ban ([ivxlc]+)(?=-|$|\s)")
 

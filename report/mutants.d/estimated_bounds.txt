@@ -1,0 +1,5 @@
+gwt_estimated_years.py | if kids: | if False: | a birth must leave room for a dated child
+gwt_estimated_years.py | if gone: | if False: | a birth after the father's death is ruled out
+gwt_estimated_years.py | if end: | if False: | a birth after the own death is ruled out
+gwt_estimated_years.py | low = min(burial) - MAX_AGE if burial else None | low = None | nobody is buried older than a lifespan
+gwt_estimated_years.py | if year > cap | if year >= cap | a posthumous birth within a year is allowed

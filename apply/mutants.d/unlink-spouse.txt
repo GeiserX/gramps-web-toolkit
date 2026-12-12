@@ -1,0 +1,6 @@
+gwt_apply/ops.py | role = next((r for r in ("father", "mother") if family.get(r + "_handle") == who), None) | role = "father" | the spouse leaves the side it is on, not always the father
+gwt_apply/ops.py | if events: | if False: | a family that lists events is a conflict, nothing is written
+gwt_apply/ops.py | family[role + "_handle"] = None | pass | the family really loses that parent
+gwt_apply/ops.py | person["family_list"] = [h for h in person["family_list"] if h != fam] | person["family_list"] = list(person["family_list"]) | the person no longer lists the family
+gwt_apply/ops.py | "text": f"[unlinked as spouse from Family {flabel}] {op['reason'].strip()}", | "text": f"[unlinked as spouse from Family {flabel}]", | the reason is kept on the person
+gwt_apply/ops.py | if role is None and not listed: | if False: | a person who is no spouse of the family is a conflict or a skip, never a write

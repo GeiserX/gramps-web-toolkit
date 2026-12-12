@@ -1,0 +1,3 @@
+{"op": "add_person", "key": "b-new", "ruling": "R-9", "first_name": "Tomás", "surname": "Prieto"}
+{"op": "add_event", "key": "b-new-birth", "ruling": "R-9", "type": "Birth", "person": "key:b-new", "date": "1900"}
+{"op": "add_event", "key": "b-ana-res", "ruling": "R-9", "type": "Residence", "person": "I1", "date": "1950"}

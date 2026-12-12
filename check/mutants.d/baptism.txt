@@ -1,0 +1,5 @@
+gwt_check/checks.py | and cb[1].hi < bap[1].lo: | and True: | a child born after the parent's baptism is not a finding
+gwt_check/checks.py | in BIOLOGICAL and cb[1].hi < bap[1].lo | in BIOLOGICAL or cb[1].hi < bap[1].lo | an adopted child does not count
+gwt_check/checks.py | if ea.get("handle") and ea.get("handle") == eb.get("handle"): | if False: | one baptism event held by both spouses is flagged
+gwt_check/checks.py | return bool(day and ea.get("place") and ea.get("place") == eb.get("place")) | return bool(day and ea.get("place")) | the same day in two places is not a shared baptism
+gwt_check/checks.py | a[1].firm and b[1].firm and a[1].lo == a[1].hi == b[1].lo == b[1].hi | a[1].lo == b[1].lo | a month alone is not an exact day

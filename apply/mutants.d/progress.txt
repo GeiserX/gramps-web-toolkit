@@ -1,0 +1,5 @@
+gwt_apply/cli.py | print(f"progress {n}/{total} {res.key} {'held' if held else res.status}", file=sys.stderr, flush=True) | print(f"progress {n}/{total} {res.key} {'held' if held else res.status}", file=sys.stderr) | every progress line is flushed when written, so a long run shows where it is
+gwt_apply/cli.py | print(f"progress {n}/{total} {res.key} {'held' if held else res.status}", file=sys.stderr, flush=True) | print(f"progress {n}/{total} {res.key} {'held' if held else res.status}", flush=True) | progress goes to stderr, never into the stdout a script parses
+gwt_apply/ops.py | self.progress(index + 1, len(ops), res, bool(self._holding)) | self.progress(index, len(ops), res, bool(self._holding)) | the count is the 1-based position of the op in the list
+gwt_apply/ops.py | if self.progress is not None: | if False: | an op prints its progress line when it finishes
+gwt_apply/cli.py | except (OSError, ValueError):  # a dead pipe or a closed terminal: the ops go on, the log still records them | except KeyError:  # a dead pipe or a closed terminal: the ops go on, the log still records them | a closed stderr must not end a run that is writing to the tree

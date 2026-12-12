@@ -102,7 +102,7 @@ def measure(data: bytes) -> dict:
 
 # a thumbnail the server will not make: 404 gone, 413 too large, 415 no thumbnailer, 422 a file it cannot read
 # (corrupt, HEIC without its plugin), 501 a PDF without poppler; counted as unread, never the end of the run
-NO_THUMB = frozenset(range(400, 500)) - {401, 429} | {501}
+NO_THUMB = frozenset([*range(400, 500), 501]) - {401, 429}
 
 
 def annotate(client, objects: dict, status: dict | None = None, *, download: bool = False,
@@ -123,7 +123,9 @@ def annotate(client, objects: dict, status: dict | None = None, *, download: boo
     old = status or {}
     status = {}
     for o in media:
-        got = status[o["handle"]] = {k: v for k, v in (old.get(o["handle"]) or {}).items() if k != "file_missing"}
+        previous = old.get(o["handle"])
+        previous = previous if isinstance(previous, dict) else {}
+        got = status[o["handle"]] = {k: v for k, v in previous.items() if k != "file_missing"}
         if missing is not None:
             got["file_missing"] = o["handle"] in missing
     if not download:
@@ -134,6 +136,10 @@ def annotate(client, objects: dict, status: dict | None = None, *, download: boo
         print("gwt-check: --download needs Pillow (pipx inject gramps-web-toolkit pillow, or pip install pillow "
               "beside gwt-check); media-tiny, media-uniform and media-dup-page skipped", file=sys.stderr)
         return status
+    return _download_thumbnails(client, media, status, workers)
+
+
+def _download_thumbnails(client, media, status, workers):
     todo = [o for o in media if is_image(o) and not status[o["handle"]].get("file_missing")]
     def one(o):
         got = status[o["handle"]]
@@ -158,7 +164,7 @@ def annotate(client, objects: dict, status: dict | None = None, *, download: boo
     return status
 
 
-def media_checks(T: dict, status: dict, out, in_scope, info: dict, label) -> None:
+def media_checks(T: dict, status: dict, out, in_scope, info: dict, label, id_order) -> None:
     """The media kinds, on the tree's media objects and what the server said about them (`status`). Single-object
     kinds report media in scope; a same-page pair needs one side in scope."""
     M = T["media"]
@@ -169,48 +175,54 @@ def media_checks(T: dict, status: dict, out, in_scope, info: dict, label) -> Non
         if "file_missing" not in got:
             unchecked += 1
         unread += bool(got.get("unread"))
-        if not in_scope("media", h):
-            continue
-        gid = o.get("gramps_id") or h
-        mime = non_viewable(o)
-        if mime:
-            fix = ("put its text in a Transcript note (gwt-apply add_transcription), then detach it"
-                   if mime.startswith(NON_VIEWABLE_PREFIXES) else
-                   "unpack or convert it to an image or PDF, or detach it")
-            out.add("media-non-viewable", gid, f"{mime}: shown as an icon; {fix}")
-        if got.get("file_missing"):
-            out.add("media-file-missing", gid, f"no file on the server for {o.get('path') or 'its path'}: "
-                                               "upload it again, or detach it")
-        if isinstance(got.get("w"), int) and isinstance(got.get("h"), int) and max(got["w"], got["h"]) < MIN_SIDE:
-            out.add("media-tiny", gid, f"{got['w']}x{got['h']} px: replace it with the full image, or detach it")
-        if isinstance(got.get("tone"), (int, float)) and got["tone"] >= UNIFORM_SHARE:
-            out.add("media-uniform", gid, f"{got['tone']:.0%} of it is one tone: a blank, grey or failed image; "
-                                          "replace it, or detach it")
+        if in_scope("media", h):
+            _single_media_checks(o, got, h, out)
     if unchecked:
         info["media files not checked"] = unchecked
     if unread:  # asked with --download, and the server would not give it or Pillow could not read it
         info["media thumbnails not read"] = unread
+    _duplicate_media_checks(T, M, S, out, in_scope, label, id_order)
+
+
+def _single_media_checks(o, got, h, out):
+    gid = o.get("gramps_id") or h
+    mime = non_viewable(o)
+    if mime:
+        fix = ("put its text in a Transcript note (gwt-apply add_transcription), then detach it"
+               if mime.startswith(NON_VIEWABLE_PREFIXES) else
+               "unpack or convert it to an image or PDF, or detach it")
+        out.add("media-non-viewable", gid, f"{mime}: shown as an icon; {fix}")
+    if got.get("file_missing"):
+        out.add("media-file-missing", gid, f"no file on the server for {o.get('path') or 'its path'}: "
+                                           "upload it again, or detach it")
+    if isinstance(got.get("w"), int) and isinstance(got.get("h"), int) and max(got["w"], got["h"]) < MIN_SIDE:
+        out.add("media-tiny", gid, f"{got['w']}x{got['h']} px: replace it with the full image, or detach it")
+    if isinstance(got.get("tone"), (int, float)) and got["tone"] >= UNIFORM_SHARE:
+        out.add("media-uniform", gid, f"{got['tone']:.0%} of it is one tone: a blank, grey or failed image; "
+                                      "replace it, or detach it")
+
+
+def _duplicate_media_checks(T, M, S, out, in_scope, label, id_order):
     # the same page twice on one citation: near thumbnails, different files (the same file is dup-media)
     for c in T["citations"].values():
         refs = [r.get("ref") for r in c.get("media_list") or [] if isinstance(r, dict)]
         hashed = [(h, _hash(S[h])) for h in dict.fromkeys(refs) if h in M and _hash(S[h]) is not None]
-        for i, (a, ha) in enumerate(hashed):
-            for b, hb in hashed[i + 1:]:
-                if M[a].get("checksum") and M[a].get("checksum") == M[b].get("checksum"):
-                    continue
-                if not (in_scope("media", a) or in_scope("media", b)):
-                    continue
-                bits = hamming(ha, hb)
-                if bits <= DUP_BITS:
-                    pair = ",".join(sorted((label("media", a), label("media", b)), key=_id_order))
-                    out.add("media-dup-page", f"{c.get('gramps_id') or c['handle']} {pair}",
-                            f"{bits} of {HASH_SIDE * HASH_SIDE} bits apart: may be the same page twice, though pages "
-                            "of one printed form can look alike; compare them before detaching one")
+        _compare_pages(c, hashed, M, out, in_scope, label, id_order)
 
 
-def _id_order(gid: str):
-    from .checks import id_order
-    return id_order(gid)
+def _compare_pages(c, hashed, M, out, in_scope, label, id_order):
+    for i, (a, ha) in enumerate(hashed):
+        for b, hb in hashed[i + 1:]:
+            if M[a].get("checksum") and M[a].get("checksum") == M[b].get("checksum"):
+                continue
+            if not (in_scope("media", a) or in_scope("media", b)):
+                continue
+            bits = hamming(ha, hb)
+            if bits <= DUP_BITS:
+                pair = ",".join(sorted((label("media", a), label("media", b)), key=id_order))
+                out.add("media-dup-page", f"{c.get('gramps_id') or c['handle']} {pair}",
+                        f"{bits} of {HASH_SIDE * HASH_SIDE} bits apart: may be the same page twice, though pages "
+                        "of one printed form can look alike; compare them before detaching one")
 
 
 def print_media_info(info: dict) -> None:
