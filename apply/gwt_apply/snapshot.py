@@ -125,10 +125,13 @@ def overlay(snap: dict, pending: dict, deleted: set, merges=()) -> dict[str, lis
             if kid in people and handle not in people[kid].get("parent_family_list", []):
                 people[kid] = {**people[kid], "parent_family_list": [*people[kid].get("parent_family_list", []), handle]}
     n = 0
+    taken = {o.get("gramps_id") for rows in out.values() for o in rows.values()}  # a stand-in never repeats a real ID
     for cls, rows in out.items():
         for obj in rows.values():
             if cls in _PREFIX and not obj.get("gramps_id"):
                 n += 1
+                while f"{_PREFIX[cls]}9{n:06d}" in taken:
+                    n += 1
                 obj = rows[obj["handle"]] = {**obj, "gramps_id": f"{_PREFIX[cls]}9{n:06d}"}
     return {cls: list(rows.values()) for cls, rows in out.items()}
 

@@ -148,6 +148,9 @@ class Client:
         # updates whose outcome is unknown (the PUT may have landed, the readback could not confirm it): the body
         # sent, which the tree may hold now though every read so far shows the object as it was
         self.unconfirmed: dict[tuple[str, str], dict] = {}
+        # updates whose lost answer was followed by a read showing neither the old nor the sent object, or by no
+        # read at all: someone else may have written it, so no later pass may write it again
+        self.diverged: set[tuple[str, str]] = set()
         self.unsure: set[tuple[str, str]] = set()  # creates with no answer: the server may have them
         # "METHOD path" of each write with no clear answer (timeout, dropped connection, 5xx, "database is
         # locked"): the server may have done it. The applier empties it before every try of an op.
@@ -602,6 +605,7 @@ class Client:
                 now = self.get_live(cls, obj["handle"])
             except ApiError as read_exc:
                 self.log(event="update-reconciliation", path=path, state="unknown-unreadable")
+                self.diverged.add((cls, obj["handle"]))
                 raise ApiError("update result unknown and readback unavailable; inspect before retry") from read_exc
             if now is not None and self._update_state(now) == self._update_state(body):
                 self.log(event="update-reconciliation", path=path, state="landed", after=now)
@@ -612,6 +616,7 @@ class Client:
                 self.unconfirmed.pop((cls, obj["handle"]), None)
                 raise exc
             self.log(event="update-reconciliation", path=path, state="diverged", after=now)
+            self.diverged.add((cls, obj["handle"]))  # neither state: another writer may have changed it
             raise ApiError("update result differs from both preimage and intended object; no automatic retry") from exc
         if r.status_code != 200:
             self.unconfirmed.pop((cls, obj["handle"]), None)  # refused: nothing was written

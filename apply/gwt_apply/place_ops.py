@@ -86,8 +86,7 @@ def merge_place(applier, op, conflict, fold, referrers, merge_done, merge_note, 
     # Simulate the server's rewritten references for every following dry-run operation.
     if applier.c.dry_run:
         _simulate(applier, winner, loser, holders)
-    applier.c.merge('Place', winner['handle'], loser['handle'])
-    applier.merged('Place')
+    applier.merge('Place', winner['handle'], loser['handle'])
     applier.wrote = True
 
 
