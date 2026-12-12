@@ -1,0 +1,3 @@
+../.github/scripts/check_wheel_sweep.py | if name not in scripts: | if False: | check launchers missing from the script table
+../.github/scripts/check_wheel_sweep.py | if rel not in included: | if False: | a packaged sibling does not cover another module
+../.github/scripts/check_wheel_sweep.py | if folder.name not in wheel.get("dev-mode-dirs", ()): | if False: | editable installs need the package directory

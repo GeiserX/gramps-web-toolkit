@@ -18,19 +18,23 @@ why`; the text must occur exactly once.
 Usage:
   python3 .github/scripts/run_tests.py [--only PKG[,PKG...]]
   python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]]
+  python3 .github/scripts/run_tests.py --rows [--only PKG[,PKG...]]
 
+--rows checks the targets without running tests. A timeout during mutation testing fails the run.
 Standard library only.
 """
 import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+MIN_PYTHON = (3, 11)  # pyproject.toml requires-python; tomllib and fromisoformat behave differently below it
 
 # folders that ship a tool but have no Python tests, and why that is acceptable
 UNTESTED = {
@@ -39,6 +43,7 @@ UNTESTED = {
 }
 
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
+MUTANT_TIMEOUT = 120  # seconds the tests may take on one mutant; a mutant that stops the tests from ending is named, not waited for
 
 
 def _skip(p):
@@ -136,9 +141,59 @@ def _control(name):
         return subprocess.run(PYTEST + ["-x"], cwd=_copy_repo(tmp) / name, capture_output=True, text=True,
                               env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
 
+
+def row_problems(pkgs):
+    """Report invalid listings, missing targets and ambiguous replacements before running pytest."""
+    problems = []
+    for name in pkgs:
+        for listing in mutant_listings(ROOT / name):
+            try:
+                rows = read_mutants(listing)
+            except ValueError as exc:
+                problems.append(str(exc))
+                continue
+            for n, file, text, _repl, _why in rows:
+                target = ROOT / name / file
+                if Path(file).is_absolute() or not target.resolve().is_relative_to(ROOT.resolve()):
+                    problems.append(f"{listing.relative_to(ROOT)}:{n}: target outside the repository: {file}")
+                    continue
+                hits = target.read_text().count(text) if target.is_file() else 0
+                if hits != 1:
+                    where = f"{listing.relative_to(ROOT)}:{n} ({file})"
+                    problems.append(f"{where}: the text occurs {hits} times in {file}, want exactly once: {text}")
+    return problems
+
+
+def _run_limited(cmd, cwd, env, limit):
+    """Run cmd and return the finished process, or None if it ran past `limit` seconds. The whole process group is
+    stopped, because a mutant that hangs the tests can leave child processes that keep the output pipes open."""
+    if os.name != "posix":
+        try:
+            return subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True, timeout=limit)
+        except subprocess.TimeoutExpired as _timeout:
+            return None
+    proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                            start_new_session=True)
+    try:
+        out, err = proc.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate()
+        return None
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
+
+
 def run_mutants(pkgs):
     total = killed = 0
-    problems = []
+    problems = row_problems(pkgs)
+    if problems:  # a row that cannot apply fails the run now, not after the 20 minutes of mutants before it
+        for p in problems:
+            print(f"FAIL {p}", flush=True)
+        print(f"{len(problems)} mutants rows cannot apply; no mutant was run")
+        return len(problems)
     for name in pkgs:
         listings = mutant_listings(ROOT / name)
         if not listings:
@@ -147,6 +202,8 @@ def run_mutants(pkgs):
             rows = [(listing, *row) for listing in listings for row in read_mutants(listing)]
         except ValueError as exc:
             problems.append(str(exc))
+            continue
+        if not rows:
             continue
         control = _control(name)
         if control.returncode != 0:
@@ -164,8 +221,11 @@ def run_mutants(pkgs):
                     problems.append(f"{where}: the text occurs {hits} times in {file}, want exactly once: {text}")
                     continue
                 target.write_text(src.replace(text, repl))
-                r = subprocess.run(PYTEST + ["-x"], cwd=copy, capture_output=True, text=True,
-                                   env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"})
+                r = _run_limited(PYTEST + ["-x"], copy, {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}, MUTANT_TIMEOUT)
+            if r is None:
+                problems.append(f"{where}: the tests ran longer than {MUTANT_TIMEOUT}s on this mutant and were stopped; "
+                                f"it probably makes them run without end: {why}")
+                continue
             total += 1
             if r.returncode == 0:
                 print(f"SURVIVED {where}: {why}", flush=True)
@@ -184,23 +244,40 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--only", action="append", default=[], metavar="PKG",
                     help="run only these packages (comma-separated or repeated)")
-    ap.add_argument("--mutants", action="store_true", help="apply each <pkg>/mutants.txt row and fail if tests still pass")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--mutants", action="store_true", help="apply each <pkg>/mutants.txt row and fail if tests still pass")
+    mode.add_argument("--rows", action="store_true",
+                    help="only check that every mutants row can apply (file exists, text occurs once); runs no test")
     args = ap.parse_args(argv)
+    if sys.version_info < MIN_PYTHON:  # below it, tests fail with errors that look like bugs in the repo
+        print("FAIL: Python %d.%d or newer is needed (this is %d.%d); on an older Python some tests fail or cannot be collected"
+              % (MIN_PYTHON + sys.version_info[:2]))
+        return 1
     tested, errors = scan()
     if not tested:
         print("FAIL: found no tested packages; the scan itself is broken")
         return 1
     only = [p for arg in args.only for p in arg.split(",") if p.strip()]
+    selected = [p for p in tested if not only or p in only]
     if args.mutants:
-        pkgs = [p for p in tested if not only or p in only]
-        return 1 if run_mutants(pkgs) else 0
+        # CI obtains this filter from all changed paths, including docs and other non-package folders.
+        return 1 if run_mutants(selected) else 0
     unknown = sorted(set(only) - set(tested))
     if unknown:
         print(f"FAIL: no tested package named {', '.join(unknown)}; packages: {', '.join(tested)}")
         return 1
     for e in errors:
         print(e)
-    failed = run_tests([p for p in tested if not only or p in only])
+    if args.rows:
+        problems = row_problems(selected)
+        for p in problems:
+            print(f"FAIL {p}")
+        if errors or problems:
+            print(f"{len(problems)} invalid mutation rows, {len(errors)} package errors")
+            return 1
+        print("all mutation rows apply")
+        return 0
+    failed = run_tests(selected)
     return 1 if failed or errors else 0
 
 
