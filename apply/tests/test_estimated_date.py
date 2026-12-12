@@ -128,9 +128,9 @@ def test_an_estimate_never_links_an_unrelated_event_with_the_same_key(fake):
     from gwt_apply.ops import stable_handle
 
     note = stable_handle(op()["key"] + "#estimated")
-    fake.add("notes", {"handle": note, "text": {"string": "Example"}})
+    fake.add("notes", {"handle": note, "text": {"string": f"{ESTIMATED_MARK} regla child-25, eventos E0007, E0009"}})
     fake.add("events", {"handle": stable_handle(op()["key"]), "type": "Residence", "note_list": [note]})
-    assert run(fake, [op()])[0].status == "conflict"
+    assert run(fake, [op()])[0].status == "conflict"  # the note matches, the event does not
     assert not fake.writes()
 
 
