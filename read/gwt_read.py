@@ -12,6 +12,9 @@
                                [--place P] [--father "G S"] [--mother "G S"] [--collection ID]
                                [--count N] --out DIR
   gwt-read familysearch record ARK --out DIR          ARK: 1:1:XXXX-XXX or its https://.../ark:/61903/ URL
+  gwt-read saved search --input SEARCH.json [--near W] [--father "G S"] [--mother "G S"] [--parents-only] --out DIR
+  gwt-read saved record ARK --input RECORD.json --out DIR
+  gwt-read saved collections --input CATALOGUE.json [--name W] [--year Y] --out DIR
   gwt-read SOURCE control                             the source's canary searches, read without the cache
   gwt-read SOURCE search ... --controls before|after|both
 
@@ -27,6 +30,9 @@ Every request is served from gwt-fscache when it can be, and otherwise waits for
 account's gwt-gate (FamilySearch one request every 30 s at best, PARES one every 15 s, see docs/read.md), so a
 search already run costs nothing.
 
+`saved` converts FamilySearch JSON the user already saved (a records search, one GEDCOM X record or the collection
+catalogue) from local files only: no request, no token, no gate, no cache.
+
 Writes <out>/<key>.json (the answer) and <out>/<key>.candidates.json (what gwt-rank reads), and prints
 `source`, `evidence`, `candidates` and `results` lines. It never writes the ledger.
 
@@ -37,9 +43,10 @@ work; also a canary that read less than its minimum: the run is void), 4 signed 
 expired (get a fresh token; never retry in a loop), 5 restricted (a FamilySearch record refused to this access
 level, not a block; the gate is not told), 6 the account's gate is paused (nothing was requested), 7 unreadable
 (pares: an empty page the source's control answered: this query's own problem, not a block; nothing saved, the
-gate only logs it), 64 usage (no token).
+gate only logs it), 8 the site is down or did not answer (a 500, 502, 503 or 504, or no connection; nothing
+saved or retried), 64 usage (no token).
 """
-import argparse, contextlib, io, json, os, re, shutil, sys, tempfile, urllib.error, urllib.parse, urllib.request
+import argparse, contextlib, hashlib, io, json, os, re, shutil, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:                     # installed: the other tools are modules beside this one
@@ -76,6 +83,7 @@ ACCEPT_RECORD = 'application/x-gedcomx-v1+json'
 # 20 s, and after a hit one every 120 s. The gate defaults (15 s, floor 8 s) are for a machine-wide pace.
 FS_PACE = {'start': 30.0, 'floor': 20.0, 'ceil': 120.0}
 SOURCE = 'familysearch'
+COLLECTIONS_COLUMNS = ('id', 'title', 'years', 'region', 'type', 'records', 'place_ids')
 EXIT_USAGE = 64
 
 
@@ -122,6 +130,19 @@ def record_url(ark, host=FS_HOST):
 
 def is_search(doc):
     return isinstance(doc, dict) and isinstance(doc.get('entries', []), list) and ('entries' in doc or 'results' in doc)
+
+
+IMAGE_ARK_ONLY = re.compile(r'3:1:[A-Z0-9]+(?:-[A-Z0-9]+)+')
+IMAGE_ARK = re.compile(r'ark:/61903/(' + IMAGE_ARK_ONLY.pattern + ')')
+
+
+def image_ark_of(doc):
+    """The record's image ark (3:1:...), from the source descriptions first, then anywhere in the document."""
+    for blob in (json.dumps(doc.get('sourceDescriptions') or []), json.dumps(doc)):
+        m = IMAGE_ARK.search(blob)
+        if m:
+            return m.group(1)
+    return ''
 
 
 def is_record(doc):
@@ -328,6 +349,306 @@ def cmd_record(a, R):
         return gwt_reader.EXIT_RESTRICTED
 
 
+# ---------------------------------------------------------------- saved files (offline)
+
+
+def _birth_death_events(events):
+    """(kind, event) for read-side output: literal first, then the established person-row substitute order."""
+    def pick(kind, substitutes):
+        for source in (kind,) + substitutes:
+            if events.get(source):
+                return source, events[source]
+        return kind, {}
+    return (pick('birth', ('christening', 'baptism')), pick('death', ('burial', 'cremation')))
+
+
+def novelty_rows(cands, near=()):
+    """One JSON Lines row per candidate, in the fields gwt-novelty reads (name, father, mother, year, ark, place,
+    death_year, note). `near` words are looked for in the places, case and accents aside, and the note says whether
+    one was found: a mark on the row, never a filter."""
+    words = [' '.join(gwt_reader.norm_words(w)) for w in near]
+    words = [w for w in words if w]
+    rows = []
+    for c in cands:
+        ev = c.get('events') or {}
+        (birth_kind, birth), (death_kind, death) = _birth_death_events(ev)
+        rel = {}
+        for r in c.get('relatives') or []:
+            if r.get('role') in ('father', 'mother') and r.get('name') and r['role'] not in rel:
+                rel[r['role']] = r['name']
+        typed = c.get('place_orig') or ''
+        if not isinstance(typed, str):          # the index typed places come as a list: one string, in the order found
+            typed = ' / '.join(str(t) for t in typed if t)
+        place = birth.get('place') or typed or death.get('place') or ''
+        note = 'role ' + (c.get('role') or 'unknown')
+        if words:
+            hay = ' ' + ' '.join(gwt_reader.norm_words(' '.join([place, typed]))) + ' '
+            hits = [w for w in words if ' ' + w + ' ' in hay]      # whole words: 'ana' is not in 'Montana'
+            note += '; near ' + (','.join(hits) if hits else 'none')
+        note += '' if c.get('name') else '; NO NAME: a gwt-novelty verdict on this row means nothing'
+        place_kind = birth_kind if birth.get('place') else ('place_orig' if typed else death_kind)
+        row = {'name': c.get('name') or '', 'father': rel.get('father', ''), 'mother': rel.get('mother', ''),
+               'year': birth.get('year'), 'year_kind': birth_kind if birth.get('year') is not None else None,
+               'ark': c.get('id') or '', 'place': place,
+               'place_kind': place_kind if place else None,
+               'death_year': death.get('year'),
+               'death_year_kind': death_kind if death.get('year') is not None else None,
+               'note': note}
+        rows.append({k: v for k, v in row.items() if v not in ('', None)})
+    return rows
+
+
+def _typed_places(c):
+    ev = c.get('events') or {}
+    typed = c.get('place_orig') or ''
+    if not isinstance(typed, str):
+        typed = ' / '.join([str(t) for t in typed if t])
+    (_, birth), (_, death) = _birth_death_events(ev)
+    return [p for p in (birth.get('place'), typed, death.get('place')) if p]
+
+
+def person_rows(cands, year_gap=2):
+    """The records grouped by person. Two records are the same person when the names agree (accents and case
+    aside), the parents do not disagree (a parent one record does not give is no disagreement) and the years are
+    within `year_gap` (a record without a year fits any). A grouping to read, never a merge: the arks of every record
+    are kept, and two people of one name and one family stay apart only when their years or parents say so. A record
+    that fits two or more groups joins none and gets its own line, because the first match would be a guess. The
+    groups depend on the order of the records."""
+    groups = []
+    for c in cands:
+        ev = c.get('events') or {}
+        year = _birth_death_events(ev)[0][1].get('year')
+        rel = {r.get('role'): ' '.join(gwt_reader.norm_words(r.get('name'))) for r in c.get('relatives') or []
+               if r.get('role') in ('father', 'mother') and r.get('name')}
+        both = [' '.join(gwt_reader.norm_words(r.get('name'))) for r in c.get('relatives') or []
+                if r.get('role') == 'parent' and r.get('name')]
+        name = ' '.join(gwt_reader.norm_words(c.get('name')))
+        fits = []
+        for g in groups:
+            ok_years = year is None or all(abs(year - y) <= year_gap for y in g['years']) or not g['years']
+            ok_parents = all(not rel.get(k) or not g['rel'].get(k) or rel[k] == g['rel'][k] for k in ('father', 'mother'))
+            ok_both = not both or not g['both'] or bool(set(both) & set(g['both']))
+            if g['key'] == name and name and ok_years and ok_parents and ok_both:
+                fits.append(g)
+        home = fits[0] if len(fits) == 1 else None
+        if home is None:
+            home = {'key': name, 'name': c.get('name') or '', 'years': [], 'rel': {}, 'both': [], 'places': [],
+                    'arks': [], 'roles': []}
+            groups.append(home)
+        if year is not None:
+            home['years'].append(year)
+        for k, v in rel.items():
+            home['rel'].setdefault(k, v)
+        home['both'] += [v for v in both if v not in home['both']]
+        for pl in _typed_places(c):
+            if pl not in home['places']:
+                home['places'].append(pl)
+        if c.get('id') and c['id'] not in home['arks']:
+            home['arks'].append(c['id'])
+        if c.get('role') and c['role'] not in home['roles']:
+            home['roles'].append(c['role'])
+    return [{'name': g['name'], 'years': ('%d-%d' % (min(g['years']), max(g['years'])) if min(g['years']) != max(g['years'])
+                                         else str(g['years'][0])) if g['years'] else '',
+             'father': g['rel'].get('father', ''), 'mother': g['rel'].get('mother', ''), 'records': len(g['arks']),
+             'places': ' / '.join(g['places']), 'roles': ' / '.join(g['roles']), 'arks': ','.join(g['arks']),
+             'parents': ' / '.join(g['both'])}
+            for g in groups]
+
+
+PERSON_COLUMNS = ('name', 'years', 'father', 'mother', 'records', 'places', 'roles', 'arks', 'parents')
+
+
+def write_persons(base, rows):
+    """<base>.persons.tsv: one line per person, tabs and line breaks inside a value turned into spaces."""
+    path = base + '.persons.tsv'
+    clean = lambda v: re.sub(r'[\t\r\n]+', ' ', str(v))
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write('\t'.join(PERSON_COLUMNS) + '\n')
+        for r in rows:
+            f.write('\t'.join(clean(r[k]) for k in PERSON_COLUMNS) + '\n')
+    return path
+
+
+def write_novelty(base, rows):
+    path = base + '.novelty.jsonl'
+    with open(path, 'w', encoding='utf-8') as f:
+        for r in rows:
+            f.write(json.dumps(r, ensure_ascii=True, sort_keys=True) + '\n')
+    return path
+
+
+def _clean(v):
+    return re.sub(r'[\t\r\n]+', ' ', str(v))
+
+
+def parents_only_kept(cands, father, mother):
+    """--parents-only: keep the records whose relatives name the father or the mother asked for, exactly after
+    normalization (case, accents and extra spaces aside). A record without that relative is kept in the files but
+    marked "parents_only": "out", never deleted, so the replay and the audit still see it. A relative whose role is
+    only "parent" (the index gives no sex) satisfies --father or --mother by name."""
+    want = [('father', father), ('mother', mother)]
+    want = [(role, ' '.join(gwt_reader.norm_words(name))) for role, name in want if name]
+    for c in cands:
+        rels = c.get('relatives') or []
+        have = {'father': [], 'mother': [], 'parent': []}
+        for r in rels:
+            role = r.get('role')
+            if role in have:
+                nm = ' '.join(gwt_reader.norm_words(r.get('name')))
+                if nm:
+                    have[role].append(nm)
+        ok = True
+        for role, nm in want:
+            if nm not in have[role] and nm not in have['parent']:
+                ok = False
+                break
+        if not ok:
+            c['parents_only'] = 'out'
+    return [c for c in cands if c.get('parents_only') != 'out']
+
+
+def is_collection_list(doc):
+    return isinstance(doc, dict) and isinstance(doc.get('collectionList'), list)
+
+
+def collection_rows(doc, name='', year=None):
+    """One row per collection of the catalogue, only the ones whose title carries the --name words (case, accents
+    and spaces aside) and whose years cover --year. Place ids are opaque and are kept as given."""
+    want = ' '.join(gwt_reader.norm_words(name))
+    rows = []
+    for c in doc.get('collectionList') or []:
+        title = c.get('title') or ''
+        hay = ' ' + ' '.join(gwt_reader.norm_words(title)) + ' '
+        if want and ' ' + want + ' ' not in hay:
+            continue
+        start, end = c.get('startYear'), c.get('endYear')
+        if year is not None and not (isinstance(start, int) and isinstance(end, int) and start <= year <= end):
+            continue
+        years = f'{start}-{end}' if isinstance(start, int) and isinstance(end, int) else ''
+        rows.append({'id': c.get('collectionId') or '', 'title': title, 'years': years,
+                     'region': c.get('region') or '', 'type': c.get('recordType') or '',
+                     'records': c.get('recordCount'), 'place_ids': c.get('placeIds') or []})
+    return rows
+
+
+def write_collections(out_dir, rows):
+    """<out>/fs-collections.tsv: one line per collection, with its catalogue id."""
+    path = os.path.join(out_dir, 'fs-collections.tsv')
+    lines = ['\t'.join(COLLECTIONS_COLUMNS)]
+    for r in rows:
+        lines.append('\t'.join(_clean(v) for v in (r['id'], r['title'], r['years'], r['region'], r['type'],
+                                                  '' if r['records'] is None else r['records'],
+                                                  ','.join(str(p) for p in r['place_ids']))))
+    gwt_reader.write_atomic(path, '\n'.join(lines) + '\n')
+    return path
+
+
+RECORD_PERSONS_COLUMNS = ('role', 'name', 'birth', 'death', 'image_ark', 'image')
+
+
+def write_record_persons(base, persons, image_ark):
+    """Report the image reference as unchecked. No image is requested."""
+    path = base + '.record-persons.tsv'
+    with open(path, 'w', encoding='utf-8') as fh:
+        fh.write('\t'.join(RECORD_PERSONS_COLUMNS) + '\n')
+        for p in persons:
+            fh.write('\t'.join(_clean(v) for v in (p['role'], p['name'], p['birth'] or '', p['death'] or '',
+                                                   image_ark, 'unchecked')) + '\n')
+    return path
+
+
+def _saved_json(path):
+    with open(path, encoding='utf-8-sig') as fh:
+        doc = json.load(fh)
+    if not isinstance(doc, dict):
+        raise ValueError('expected a JSON object')
+    # Accept a saved reader envelope as well as a raw export.
+    return gwt_reader.scrub(doc.get('json', doc))
+
+
+def _saved_candidates(doc, ark):
+    if ark:
+        if not is_record(doc) or not doc['persons']:
+            raise ValueError('expected a GEDCOM X record with people')
+        # A fallback to the principal must not attach a different record's citation.
+        identifiers = {ark_id(value) for person in doc['persons']
+                       for value in (person.get('identifiers') or {}).get('http://gedcomx.org/Persistent', [])}
+        identifiers.discard(None)
+        if identifiers and ark not in identifiers:
+            raise ValueError('the supplied ark does not match the saved record')
+        rows = record_candidates(doc, ark)
+        if not rows:
+            raise ValueError('no matching or principal person in the record')
+        return rows
+    if not isinstance(doc, dict) or not isinstance(doc.get('entries'), list):
+        raise ValueError('expected a saved search with entries')
+    total = doc.get('results')
+    if 'results' in doc and (type(total) is not int or total < len(doc['entries'])):
+        raise ValueError('invalid search result count')
+    if not doc['entries'] and total != 0:
+        raise ValueError('an empty page needs an explicit zero result count')
+    rows = []
+    for entry in doc['entries']:
+        # Validate each entry separately so two principals cannot hide a missing entry.
+        matches = search_candidates({'entries': [entry]})
+        if not matches:
+            raise ValueError('an entry has no readable GEDCOM X person')
+        rows.extend(matches)
+    return rows
+
+
+def cmd_saved(a, _reader):
+    """gwt-read saved: convert a FamilySearch export the user saved. Local files only: this source has no
+    transport, no credentials, no cache and no gate."""
+    ark = ''
+    if a.cmd == 'record':
+        ark = ark_id(a.ark)
+        if not ark:
+            err('expected a record ark (1:1:XXXX-XXX)')
+            return EXIT_USAGE
+    elif a.cmd == 'search' and a.parents_only and not (a.father.strip() or a.mother.strip()):
+        err('--parents-only needs --father or --mother')
+        return EXIT_USAGE
+    try:
+        doc = _saved_json(a.input)
+        if a.cmd == 'collections':
+            if not is_collection_list(doc):
+                raise ValueError('expected a catalogue with collectionList')
+            rows = collection_rows(doc, a.name, a.year)
+            out(f'source\t{SOURCE}')
+            out(f'collections\t{write_collections(a.out, rows)}')
+            out(f"results\t{len(rows)} of {len(doc['collectionList'])} collections")
+            return EXIT_OK if rows else EXIT_EMPTY
+        cands = _saved_candidates(doc, ark)
+        if ark:
+            persons = gwt_rank.gedcomx_persons(doc)
+        kept = cands
+        if getattr(a, 'parents_only', False):
+            kept = parents_only_kept(cands, a.father, a.mother)
+            out(f'parents-only\t{len(kept)} of {len(cands)} records kept')
+        near = getattr(a, 'near', ())
+        novelty = novelty_rows(kept, near)
+        groups = person_rows(kept)
+        digest = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()
+        source = record_url(ark) if ark else 'urn:sha256:' + digest
+        options = [source, digest, near, getattr(a, 'parents_only', False), getattr(a, 'father', ''), getattr(a, 'mother', '')]
+        key = gwt_reader.search_key(json.dumps(options), ['fs', a.cmd, ark])
+        env = gwt_reader.envelope(source, json_body=doc, offline=True, sha256_json=digest)
+        base = gwt_reader.write_search(a.out, key, env, cands)
+        gwt_reader.print_paths(SOURCE, base, out)
+        out(f'novelty\t{write_novelty(base, novelty)}')
+        out(f'persons\t{write_persons(base, groups)}')
+        out(f'people\t{len(groups)} in {len(kept)} records')
+        if ark:
+            path = write_record_persons(base, persons, image_ark_of(doc))
+            out(f'record-persons\t{path}')
+        out(f'results\t{len(cands)} read')
+        return EXIT_OK if kept else EXIT_EMPTY
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, IndexError) as exc:
+        err(f'cannot convert saved {a.cmd}: {exc}')
+        return EXIT_ERROR
+
+
 def _pares_control_probe(R, url, h):
     """The on_empty check for a pares search: the source's declared canary, read live through the gate at
     its normal pace. True only when the canary answers with at least its minimum: the site is fine, so the empty
@@ -346,7 +667,7 @@ def _pares_control_probe(R, url, h):
         try:
             _st, _rh, body, _cached = R.get(probe, h, refresh=True, page=gwt_pares.is_results)
         except gwt_reader.Stop as e:
-            if e.verdict in ('http', 'unexpected'):
+            if e.verdict in ('http', 'unexpected', 'transient'):
                 return False    # no proof the site is fine: the empty page keeps its wall
             raise
         except Paused as _paused:   # another lane paused the gate: no proof either
@@ -390,6 +711,9 @@ def cmd_genae_search(a, R):
     if not (a.given or a.surname):
         err('give --given, --surname or both')
         return EXIT_USAGE
+    if a.year_from > a.year_to:
+        err(f'--from {a.year_from} is after --to {a.year_to}: the range is empty')
+        return EXIT_USAGE
     if a.locality is not None and not a.locality.strip():
         err("--locality is blank: give the site's numeric locality id or a listed name, or leave the flag out for a regional search")
         return EXIT_USAGE
@@ -422,6 +746,10 @@ def cmd_genae_search(a, R):
             if c['id'] not in seen:   # a marriage both spouses match is in the groom and the bride blocks
                 seen.add(c['id'])
                 cands.append(c)
+    if a.locality:   # a filtered table can omit the Localidad column: mark the filter, never fill the place
+        for c in cands:
+            if not c.get('locality'):
+                c['place_filter'] = label
     key = gwt_reader.search_key(gwt_genae.block_url('bautismos', query), ['genae', a.given] + list(a.surname))
     cached = all(p['from_cache'] for p in pages.values())
     env = gwt_reader.envelope(gwt_genae.block_url('bautismos', query), None,
@@ -497,6 +825,11 @@ def cmd_boe_search(a, R):
     phrase = _boe_phrase(a.name)
     if len(phrase.split()) < 2:
         err('give --name with at least a given name and a surname')
+        return EXIT_USAGE
+    try:
+        gwt_boe.check_search_options(a.year_from, a.year_to, a.pdf_context)
+    except ValueError as exc:
+        err(str(exc))
         return EXIT_USAGE
     first, cands, found, page, cached = _boe_read(a, R, phrase, max(1, min(a.pages, 5)), a.born)
     _boe_pdf_context(a, R, cands, phrase)
@@ -651,6 +984,26 @@ def _fs_search_args(s):
 
 def _fs_record_args(r):
     r.add_argument('ark')
+
+
+def _saved_search_args(s):
+    s.add_argument('--input', required=True, help='a records search saved as JSON (or a gwt-read answer file)')
+    s.add_argument('--near', action='append', default=[], help='mark rows whose place holds this word; never a filter')
+    s.add_argument('--father', default='', help='"Given Surname", for --parents-only')
+    s.add_argument('--mother', default='', help='"Given Surname", for --parents-only')
+    s.add_argument('--parents-only', action='store_true',
+                   help='mark records whose relatives do not name --father or --mother as out')
+
+
+def _saved_record_args(r):
+    r.add_argument('ark', help='1:1:XXXX-XXX or its https://.../ark:/61903/ URL')
+    r.add_argument('--input', required=True, help='the GEDCOM X record saved as JSON')
+
+
+def _saved_collections_args(c):
+    c.add_argument('--input', required=True, help='the collection catalogue saved as JSON')
+    c.add_argument('--name', default='', help='keep collections whose title carries these words')
+    c.add_argument('--year', type=int, help='keep collections whose years cover this year')
 
 
 def _default_build(src, a, urlopen, gate):
@@ -822,12 +1175,28 @@ def parser(srcs=None):
             sub.add_parser('control', help='run the canary searches (no cache): exit 0 when each reads at least its '
                            'minimum, 3 (void) otherwise')
         src['_search_parser'] = s
+    _saved_parser(sites)
     return p
+
+
+def _saved_parser(sites):
+    """gwt-read saved: a path of its own, outside the source registry. It reads only the files it is given, so it
+    takes no cache, gate, lane, account or user-agent option, and has no canary."""
+    sp = sites.add_parser('saved', help='FamilySearch JSON you already saved, converted offline; no request, no token')
+    sub = sp.add_subparsers(dest='cmd', required=True)
+    for cmd, add, what in (('search', _saved_search_args, 'a saved records search'),
+                           ('record', _saved_record_args, 'a saved GEDCOM X record'),
+                           ('collections', _saved_collections_args, 'a saved collection catalogue')):
+        c = sub.add_parser(cmd, help=what)
+        add(c)
+        c.add_argument('--out', required=True)
 
 
 def main(argv=None, urlopen=None, gate=None, srcs=None):
     srcs = sources() if srcs is None else srcs
     a = parser(srcs).parse_args(argv)
+    if a.site == 'saved':
+        return cmd_saved(a, None)           # local files only: no gate, no cache, no fetcher
     src = srcs[a.site]
     if src.get('offline'):
         return src['search'](a, None)       # offline: no gate, no cache, no fetcher

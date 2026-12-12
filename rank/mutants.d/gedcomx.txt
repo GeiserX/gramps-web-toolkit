@@ -1,0 +1,1 @@
+gwt_rank.py | ('death', ('burial', 'cremation')) | ('death', ('burial',)) | a Cremation is accepted as a named death substitute

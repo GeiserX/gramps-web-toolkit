@@ -1,0 +1,7 @@
+gwt_read.py | if a.year_from > a.year_to: | if False: | a reversed Genae range stops before the first request
+gwt_read.py | gwt_boe.check_search_options(a.year_from, a.year_to, a.pdf_context) | pass | BOE validates search options before a request
+gwt_boe.py | if not 0 <= pdf_context <= 10: | if False: | an invalid PDF limit stops the search
+gwt_boe.py | datetime.date.fromisoformat(d) | pass | an impossible publication date stops the search
+gwt_genae.py | ev = 'baptism' if block == 'bautismos' else 'death' | ev = 'birth' if block == 'bautismos' else 'death' | a baptism stays a baptism
+gwt_genae.py | for key, column in GRANDPARENT_GROUPS + GRANDPARENT_POSITIONS: | for key, column in GRANDPARENT_POSITIONS: | grouped grandparents stay literal
+gwt_read.py | c['place_filter'] = label | c['locality'] = label | the locality filter cannot supply a missing event place

@@ -1,0 +1,2 @@
+gwt_rank.py | role = (p.get('display') or {}).get('role') or rel_of.get(ref) or ('Principal' if p.get('principal') else 'other') | role = (p.get('display') or {}).get('role') or ('Principal' if p.get('principal') else 'other') | a record without display.role takes the role from the relationship to the principal
+gwt_rank.py | elif r.get('type') == GX + 'ParentChild' and ends[1] == pref: | elif r.get('type') == GX + 'ParentChild' and ends[0] == pref: | person1 is the parent: the principal must be person2 for father/mother

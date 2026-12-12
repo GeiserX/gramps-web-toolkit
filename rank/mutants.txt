@@ -1,0 +1,4 @@
+gwt_rank.py | ('birth', ('baptism', 'christening')) | ('birth', ()) | a baptism can contribute to the score, without being output as a birth
+gwt_rank.py | elif source != kind: | elif False: | a date proxy outside the scoring window does not contradict the birth or death
+gwt_rank.py | or 'baptism' in events: | : | explicit birth and baptism must both survive legacy classification
+gwt_rank.py | return 'unclassified'  # no documentary event type | return 'birth'  # no documentary event type | an unknown Genae event is a lead, not a birth

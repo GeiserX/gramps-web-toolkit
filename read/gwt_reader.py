@@ -25,6 +25,7 @@ import datetime, hashlib, json, os, re, struct, unicodedata
 
 EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_WALL, EXIT_DEAD, EXIT_PAUSED = 0, 1, 2, 3, 4, 6
 EXIT_UNREADABLE = 7    # a query-specific unreadable answer whose live control succeeds
+EXIT_TRANSIENT = 8
 EXIT_RESTRICTED = 5      # the site refuses this one record to every account of this access level: a result, not a block
 
 # ---------------------------------------------------------------- small helpers
@@ -227,13 +228,29 @@ def _drop_beacon(low):
     return ''.join(out) + low[pos:]
 
 
+def header_of(headers, name):
+    """The value of one response header, found without regard to case; None when it is not there."""
+    for k, v in (headers or {}).items():
+        if str(k).lower() == name:
+            return v
+    return None
+
+
+def _is_transient(status, body):
+    """A 500, 502, 503 or 504, or no answer at all (status 0: a timeout, a refused connection). Status 0 with a body
+    that starts 'refused:' is the program refusing an answer (another host), not the site being down."""
+    if status == 0:
+        return not (body or b'').startswith(b'refused:')
+    return status in (500, 502, 503, 504)
+
+
 def classify_answer(status, headers, body, expect=None, page=None, parse_error=False):
     """'ok', 'blocked' (HTTP 403: the site refused the account or the IP), 'wall' (HTTP 429, a rate page or a
     captcha), 'dead' (signed out), 'empty' (an empty frame: no body or a page with no readable answer, read as
     a block), 'parse' (when `parse_error` is true, or a predicate `parse_error(html)` that holds for the page,
     and a non-empty 2xx HTML page fails `page(html)` without wall or login markers: a parser error, never a gate
-    hit; a predicate keeps any other page, such as an empty frame, a block), 'unexpected' (JSON of the wrong shape) or 'http' (any
-    other non-2xx). A JSON reader passes `expect(parsed) -> bool`; a page reader passes `page(html) -> bool`,
+    hit; a predicate keeps any other page, such as an empty frame, a block), 'unexpected' (JSON of the wrong shape),
+    'transient' (an outage) or 'http' (any other non-2xx). A JSON reader passes `expect(parsed) -> bool`; a page reader passes `page(html) -> bool`,
     true only when the page carries the record text it asked for, so any other page (an empty frame, an error
     page) is a STOP."""
     if status == 403:
@@ -242,6 +259,8 @@ def classify_answer(status, headers, body, expect=None, page=None, parse_error=F
         return 'wall'
     if status == 401:
         return 'dead'
+    if _is_transient(status, body):
+        return 'transient'
     if not 200 <= status < 300:
         return 'http'
     data = body or b''
@@ -273,6 +292,7 @@ STOP_FOR = {  # verdict: (exit code, what the lane reads, what the gate hears: b
     'dead': (EXIT_DEAD, 'signed out or the token expired; get a fresh session token, never retry in a loop', 'dead'),
     'unexpected': (EXIT_ERROR, 'the answer is JSON of an unexpected shape; nothing saved', None),
     'parse': (EXIT_ERROR, 'parser error: the page did not match the expected markup; nothing saved, no gate hit', None),
+    'transient': (EXIT_TRANSIENT, 'the site is down or did not answer; nothing saved or retried', None),
     'http': (EXIT_ERROR, 'the site answered an error; nothing saved', None),
 }
 NOT_STORED = 599     # the status the cache sees for a 2xx that is a STOP, so it is never stored
@@ -323,6 +343,7 @@ class Reader:
             st, rh, body = self.fetcher(method, u, h, data)
             verdict = classify_answer(st, rh, body, expect, page, parse_error=parse_error)
             state.update(status=st, verdict=verdict, body=body)
+            state['headers'] = rh
             self.log('%s %s -> HTTP %s %s' % (method, u, st, verdict))
             return (st if verdict == 'ok' or not 200 <= st < 300 else NOT_STORED), rh, body
 
@@ -345,7 +366,11 @@ class Reader:
                 self.gate.hit(self.lane, what)
                 self.gate.block(self.BLOCK_HOURS, what)
             elif tell == 'hit':
-                self.gate.hit(self.lane, what)
+                asked = header_of(state.get('headers'), 'retry-after') if state['status'] == 429 else None
+                if asked is None:
+                    self.gate.hit(self.lane, what)
+                else:       # the site said how long: the gate may pause longer, never shorter
+                    self.gate.hit(self.lane, what, retry_after=asked, server_date=header_of(state['headers'], 'date'))
             elif tell == 'dead':
                 self.gate.dead(self.lane, what)
             raise Stop('%s (HTTP %s at %s)' % (why, state['status'], url), code, verdict, state['status'],
@@ -453,7 +478,7 @@ def get_api(R, url, headers=None, expect=None, refresh=False, page=None, wall=No
     try:
         return R.get(url, headers, expect=expect, refresh=refresh, page=page, data=data)
     except Stop as e:
-        if e.verdict != 'http':
+        if e.verdict not in ('http', 'transient'):
             raise
         why = api_reason(e.body)
         why = ': %s' % why if why else ''

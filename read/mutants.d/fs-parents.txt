@@ -1,0 +1,6 @@
+gwt_read.py | if r.get('role') == 'parent' and r.get('name')] | if False] | a parent of unknown sex is read
+gwt_read.py | ok_both = not both or not g['both'] or bool(set(both) & set(g['both'])) | ok_both = True | two records with other parents of unknown sex stay apart
+gwt_read.py | ok_both = not both or not g['both'] or bool(set(both) & set(g['both'])) | ok_both = bool(set(both) & set(g['both'])) | a record without parents still joins
+gwt_read.py | home['both'] += [v for v in both if v not in home['both']] | home['both'] += both | a parent name is listed once
+gwt_read.py | 'parents': ' / '.join(g['both'])} | 'parents': ''} | the parents column carries them
+gwt_read.py | PERSON_COLUMNS = ('name', 'years', 'father', 'mother', 'records', 'places', 'roles', 'arks', 'parents') | PERSON_COLUMNS = ('name', 'years', 'father', 'mother', 'records', 'places', 'roles', 'arks') | the file has the parents column
