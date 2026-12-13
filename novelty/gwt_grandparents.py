@@ -115,6 +115,9 @@ def main(argv=None):
     mode.add_argument('--json', action='store_true')
     mode.add_argument('--with-origins', action='store_true', help='extended TSV with origin evidence in a JSON column')
     a = ap.parse_args(argv)
+    if a.span < 0:
+        print('gwt-grandparents: --span is 0 or more', file=sys.stderr)
+        return 2
     try:
         rows = S.read_rows(a.rows)
     except (OSError, ValueError) as e:
