@@ -99,4 +99,8 @@ gwt-lease status
 
 When the pool is full, a waiting request of higher priority than the lowest seated lane marks that seat `yield`; the lane's next `check` exits 5 and the lane should release early. Sweep work never marks anyone. A seat past its ten minutes is dropped on the next command, so a dead lane never holds the pool; a waiter not heard from for five minutes is dropped the same way. A pause is a lock, not a queue: a shorter pause never shortens a longer one, and `resume` clears it.
 
-The state is one JSON file: `--dir`, else `$GWT_LEASES`, else `./leases`. Every command rewrites it whole under a local flock. It fetches nothing and opens nothing: it only hands out turns.
+The state is one JSON file: `--dir`, else `$GWT_LEASES`, else `./leases`. Run the lanes under the same local OS user. Use a private, trusted directory whose contents and path cannot be changed by other users. Do not use a directory shared for writing. Every command rewrites the state under a local flock. It fetches nothing and opens nothing: it only hands out turns.
+
+### Reservation consistency
+
+A waiting lane reserves at most one seat to yield; a repeated check does not reserve another. A reservation clears if the waiting lane releases it, expires, or a seat becomes free. Pausing clears yield marks; resuming considers only live waiters and seats. The state is checked before and after each command under the same lock. An unreadable, invalid or ambiguous file is not replaced. The state, lock and temporary files are owner-only; errors omit paths and saved data. Existing waits without a separate arrival time keep their original place. These local reservations do not change site access rules or polling limits. Adapted from Sergio Fernández’s [GeiserX #300](https://github.com/GeiserX/gramps-web-toolkit/pull/300).
