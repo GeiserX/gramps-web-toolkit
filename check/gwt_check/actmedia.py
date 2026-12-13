@@ -42,7 +42,11 @@ NO_NOTE = "none in this dump (a gap in the dump, not proof that no transcription
 MARKERS = ("transcripcion literal", "transcription litterale", "literal transcription", "transcripcion paleografica")
 UNKNOWN = "unknown"
 _ARK = re.compile(r"ark:/?(\d{5,})/([A-Za-z0-9]{4,}(?:[-._][A-Za-z0-9]+)*)", re.I)
-_COTE = re.compile(r"\bcote\s*[:.]?\s*([A-Za-z0-9][A-Za-z0-9./_-]*[A-Za-z0-9])", re.I)
+# A cote runs to the end of its words: "cote 2E 99/3, vue 12" is "2E 99/3". A word after the first is part of it only
+# when it holds a digit and is not the next label (vue, view, image, ark, another cote).
+_COTE = re.compile(r"\bcote\s*[:.]?\s*([A-Za-z0-9][A-Za-z0-9./_-]*[A-Za-z0-9]"
+                   r"(?:[ \t]+(?!(?:vue|view|image|ark|cote|n[°o])(?![a-z]))(?=[A-Za-z0-9./_-]*\d)"
+                   r"[A-Za-z0-9](?:[A-Za-z0-9./_-]*[A-Za-z0-9])?)*)", re.I)
 _VUE = re.compile(r"\b(?:vue|view|image)\s*(?:n[°o.]?\s*)?[:.]?\s*(\d{1,6})\b", re.I)
 CAPS = {"person": 30, "event": 20, "ref": 40}
 
@@ -183,7 +187,7 @@ def candidates(found: list[tuple]) -> dict[str, list[tuple[str, dict]]]:
         at = ref(t, o)
         for field, text in _texts(o):
             src = {**at, "field": field}
-            out["cote"] += [(m[1], src) for m in _COTE.finditer(text)]
+            out["cote"] += [(" ".join(m[1].split()), src) for m in _COTE.finditer(text)]
             out["ark"] += [(f"{m[1]}-{m[2]}", src) for m in _ARK.finditer(text)]
             out["vue"] += [(m[1].lstrip("0") or "0", src) for m in _VUE.finditer(text)]
         for rr in o.get("reporef_list") or []:

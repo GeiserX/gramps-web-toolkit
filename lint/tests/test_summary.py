@@ -75,3 +75,11 @@ def test_summary_warns_about_each_removal_by_its_actual_reference():
         assert lines[0].startswith("Removes:")
         assert ref in lines[1] and op["op"] in lines[1]
         assert lines[-1].startswith("Check the removals")
+
+
+def test_attach_existing_is_named_by_the_object_it_attaches():
+    ops = [{"op": "attach_existing", "key": "a", "object": {"note": "N1"}, "target": {"person": "I1"}},
+           {"op": "attach_existing", "key": "b", "object": {"media": "O1"}, "target": {"person": "I1"}},
+           {"op": "link_event", "key": "c"}]
+    assert summarize(ops, "en")[0] == "Links: 1 note, 1 media item, 1 event."
+    assert summarize(ops, "es")[0] == "Enlaza: 1 nota, 1 imagen, 1 evento."

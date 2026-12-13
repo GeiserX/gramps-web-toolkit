@@ -87,3 +87,34 @@ def test_an_overlay_never_overwrites_a_file(tmp_path):
     out = str(tmp_path / "after.json.gz")
     assert cli.main([GOOD, "--snapshot", TREE, "--save-overlay", out]) == 0
     assert cli.main([GOOD, "--snapshot", TREE, "--save-overlay", out]) == 2
+
+
+
+def test_a_merge_the_dry_run_cannot_show_is_refused_not_written(tmp_path, capsys):
+    # one couple entered twice, the child only in the loser: an overlay without F0002 would leave Cleo pointing at it
+    from datetime import datetime, timezone
+    name = lambda first: {"first_name": first, "surname_list": [{"surname": "Example", "primary": True}]}  # noqa: E731
+    people = [{"handle": "ha", "gramps_id": "I0001", "gender": 1, "primary_name": name("Abel"), "family_list": ["f1", "f2"]},
+              {"handle": "hb", "gramps_id": "I0002", "gender": 0, "primary_name": name("Bea"), "family_list": ["f1", "f2"]},
+              {"handle": "hc", "gramps_id": "I0003", "gender": 0, "primary_name": name("Cleo"), "parent_family_list": ["f2"]}]
+    families = [{"handle": "f1", "gramps_id": "F0001", "father_handle": "ha", "mother_handle": "hb", "child_ref_list": []},
+                {"handle": "f2", "gramps_id": "F0002", "father_handle": "ha", "mother_handle": "hb",
+                 "child_ref_list": [{"ref": "hc", "frel": "Birth", "mrel": "Birth"}]}]
+    snap = str(tmp_path / "small.json.gz")
+    now = datetime.now(timezone.utc)
+    snapshot._write(snap, "t", now, {"Person": people, "Family": families}, now)
+    ops = [{"op": "merge_family", "key": "mf", "ruling": "R-9", "winner": "F0001", "loser": "F0002",
+            "reason": "one couple entered twice"}]
+    out = tmp_path / "after.json.gz"
+    code = cli.main([write_list(tmp_path, ops), "--snapshot", snap, "--save-overlay", str(out)])
+    cap = capsys.readouterr()
+    assert code == 2, cap.out + cap.err
+    assert "overlay: the plan merges Family objects" in cap.err and not out.exists()
+
+def test_overlay_refuses_unsimulated_merges_and_keeps_place_merges():
+    snap = {"tree": "t", "objects": {"Family": [{"handle": "f1"}, {"handle": "f2"}], "Place": [{"handle": "p1"},
+                                                                                              {"handle": "p2"}]}}
+    with pytest.raises(ValueError, match="merges Family"):
+        snapshot.overlay(snap, {}, {("Family", "f2")}, [("Family", "f1", "f2")])
+    out = snapshot.overlay(snap, {}, {("Place", "p2")}, [("Place", "p1", "p2")])
+    assert [p["handle"] for p in out["Place"]] == ["p1"]

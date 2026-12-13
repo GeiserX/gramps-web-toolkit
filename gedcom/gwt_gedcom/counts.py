@@ -23,6 +23,9 @@ from .parse import Gedcom, ged_date
 from .split import links
 
 PLACEHOLDERS = ("living", "private")
+# export writes a Baptism as BAPT (export.py EVENT_TAGS), so a file counted after an export round trip still
+# finds that birth; BAPM is the GEDCOM 5.5.1 tag other programs write
+COUNT_BIRTHS = BIRTHS + ("BAPT",)
 KEYS = ("people", "families", "families_with_both_spouses", "families_with_children", "masked", "placeholders",
         "born_after")
 
@@ -39,7 +42,7 @@ def _birth_bound(event):
     text, _ = ged_date(event.val("DATE"))
     try:
         return latest_year(parse_date(text)) if text else None
-    except DateError:
+    except (DateError, ValueError):  # ValueError: a date past the year 9999 has no Gregorian year to give
         return None
 
 
@@ -53,7 +56,7 @@ def count(ged: Gedcom, born_after: int = 1922, this_year: int | None = None) -> 
         out["families_with_both_spouses"] += len(set(parents)) >= 2
         out["families_with_children"] += bool(kids)
     for rec in ged.individuals:
-        birth = _first(rec, BIRTHS)
+        birth = _first(rec, COUNT_BIRTHS)
         by = _sortval(birth)[1]
         bound = _birth_bound(birth)
         dead = any(c.tag in DEATHS for c in rec.children)

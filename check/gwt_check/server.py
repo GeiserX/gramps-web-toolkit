@@ -42,6 +42,8 @@ def relation(client: Client, handle1: str, handle2: str, all_paths: bool = False
 
 def search(client: Client, query: str, limit: int = 10, types: str | None = None) -> list[dict]:
     """Full-text hits as object type, handle and score: the text itself stays on the server."""
+    if limit == 0:  # the server refuses a page of size 0
+        return []
     params = {"query": query, "pagesize": limit}
     if types:
         params["type"] = types

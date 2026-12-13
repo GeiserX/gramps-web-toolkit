@@ -1,0 +1,1 @@
+gwt_report.py | return pathlib.Path(os.fspath(raw)) | return pathlib.Path(os.path.normpath(os.fspath(raw))) | a path through a symlink and .. names the file the OS opens, not a lexical shortcut

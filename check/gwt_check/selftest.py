@@ -595,6 +595,9 @@ def p_death_age_mismatch(d):
 def p_marriage_age_mismatch(d):
     par, _, f = _parent_child(d, "F0731", "I0733", "I0734", mother=True, parent_birth=(1850,),
                               child_birth=(1880,))
+    # both spouses with dates: with one missing, the stated age could be the missing spouse's
+    husband = _new_person(d, "I0730", "Plantado", "Esposo", birth=(1848,), family="hF0731")
+    f["father_handle"] = husband["handle"]
     _event(d, par, "E0734", "Marriage", (1872,), family=f)
     _get(d, "events", "E0734")["description"] = "de 60 anos"
 
