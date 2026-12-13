@@ -1,0 +1,9 @@
+core.py | sort_keys=True | sort_keys=False | the canonical form sorts keys, or two equal payloads digest differently
+core.py | summary.get('valid') is True | True | a rejected dry run cannot authorize an apply
+core.py | need(not recovery or self.applied, 'NO_VERIFIED_APPLY') | pass | lost apply acknowledgement cannot authorize recovery
+core.py | and data == receipt | and True | reject extra journal fields
+core.py | raise Hold('MEDIA_UNREADABLE') from None | raise | missing media never discloses a private path
+core.py | need(validate(result) is not False, 'VALIDATION_FAILED') | validate(result) | a negative validator cannot write a verified receipt
+core.py | name.encode('utf-8')  # a name the OS decoded with surrogates has no canonical digest | pass | a media name with undecodable bytes holds instead of crashing the digest
+core.py | raise Unknown('RESULT_RECEIPT_UNWRITTEN_NO_RETRY') from None | raise | a request that landed but whose receipt failed is Unknown, never a raw error
+core.py | require_clone_identity(self.original, self.tree, self.a.native_owner_tree_readback()) | pass | a recovery rechecks the clone identity after its intent, even after a verified apply

@@ -1,0 +1,27 @@
+gwt_blog.py |     return ' '.join(''.join(c for c in flat if not unicodedata.combining(c)).lower().split()) |     return ' '.join(''.join(c for c in flat if not unicodedata.combining(c)).split()) | a name on the living list with different case would never match
+gwt_blog.py |         late = [y for y in years_in(text) if y > threshold] |         late = [y for y in years_in(text) if y < threshold] | a date past the threshold in a reading's date or free text would pass the filter
+gwt_blog.py |         late_p = [y for y in years_in(date) if y > threshold] |         late_p = [y for y in years_in(date) if y < threshold] | a person born past the threshold would pass the filter
+gwt_blog.py | if mentions_living(name, living): | if False: | a living person listed only in personas must block a draft
+gwt_blog.py | elif (crops / crop).is_symlink() or not (crops / crop).is_file(): | elif not (crops / crop).is_file(): | a symlink is not a local crop
+gwt_blog.py | BANNER, '', | '', '', | a new draft carries the no-publication banner
+gwt_blog.py | if link not in images: | if False: | a file name alone is not a crop in an edited draft
+gwt_blog.py |     if len(ids) != len(set(ids)): |     if len(ids) == len(set(ids)): | two readings sharing an id would pass, and clean sheets would be blocked
+gwt_blog.py |         if rid not in marks: |         if rid in marks: | a draft that lost a reading marker would pass the review
+gwt_blog.py |     if str(reading.get('nivel', '')).strip() and reading.get('nivel') not in LEVELS: |     if False: | a made-up level of reading would pass
+gwt_blog.py | if BANNER not in text.splitlines(): | if False: | an edited draft needs its banner
+gwt_blog.py |     late = [y for y in years_in(MARK.sub('', text)) if y > threshold] |     late = [y for y in years_in(MARK.sub('', text)) if y < threshold] | a date past the threshold added while editing the draft would pass the review
+gwt_blog.py |             out.extend(crop_problems('indice', indice, INDEX_KEYS, crops)) |             out.extend([]) | the index crop and its citation are never checked
+gwt_blog.py |                   f"{r['tipo']}, {r['fecha']}. Nivel de lectura: {r['nivel']}. Signatura {r['signatura']}, {r['libro']}, " |                   f"{r['tipo']}, {r['fecha']}. Signatura {r['signatura']}, {r['libro']}, " | the level of reading would not reach the draft
+gwt_blog.py | out.append('the draft mentions someone on the living list') | pass | edited prose is checked against the living list
+gwt_blog.py | Path(crop).name != crop | False | crops must be file names inside the crops directory
+gwt_blog.py | if not READING_ID.fullmatch(key) or key == 'indice': | if not READING_ID.fullmatch(key): | only the optional index uses the indice marker
+gwt_blog.py | block = visible[previous:marker.start()] | block = visible | a crop must belong to the reading it illustrates
+gwt_blog.py | if rid in marks: | if False: | each reading marker occurs once
+gwt_blog.py | sheet = json.load(fh, object_pairs_hook=unique_fields) | sheet = json.load(fh) | duplicate fields must not hide a private value
+gwt_blog.py | if mentions_living(date, living) or any(y > threshold for y in years_in(name)): | if False: | both privacy rules apply to both person fields
+gwt_blog.py | fold(html.unescape(str(value))) | fold(str(value)) | a living name written with a character reference for the space would pass the review
+gwt_blog.py | visible = unfenced(text) | visible = text | an image line inside a fenced code block shows as text, so it is not the reading's crop
+gwt_blog.py |         raise ValueError(f'cannot check the crops: {exc}') |         raise | a crop name the filesystem refuses would crash both commands instead of exiting 2
+gwt_blog.py |             draft.encode('utf-8')  # before opening the file, so a bad sheet never empties an old draft |             pass | text that is not valid UTF-8 would empty an existing draft before failing
+gwt_blog.py | YEAR.findall(unicodedata.normalize('NFKC', html.unescape(str(text)))) | YEAR.findall(unicodedata.normalize('NFKC', str(text))) | a year written with a character reference (19&#50;3) shows as 1923 and must still block
+gwt_blog.py | for t in (text, LINK_TARGET.sub(']', str(text)))] | for t in (text,)] | a link target between the words of a living name must not hide it

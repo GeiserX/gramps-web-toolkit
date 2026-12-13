@@ -1,0 +1,17 @@
+gwt_daily.py | if not stamp.startswith(date): | if stamp != date: | a datetime row belongs to its day
+gwt_daily.py | len(earlier.get(key, ())) < ALERT_PAGES <= total | len(earlier.get(key, ())) < ALERT_PAGES < total | a person reaching exactly 3 appearances today raises the alert
+gwt_daily.py | for r in rows if r['result'] in POSITIVE] | for r in rows if r['result'] not in POSITIVE] | a search with a hit is listed as a finding, a miss is not
+gwt_daily.py | if fold(r['kind']) in ALERT_KINDS: | if False: | a marriage or child clue today raises an alert
+gwt_daily.py | if agent and (r.get('agent') or r.get('agente') or '').strip().lower() != agent.lower(): | if False: | --agent keeps only that agent's rows
+gwt_daily.py | r['hallazgo_o_vacio'] == 'hallazgo' | r['hallazgo_o_vacio'] != 'hallazgo' | an image with a finding is listed, one read empty is not
+gwt_daily.py | if (r.get('date') or '')[:10] > date: | if (r.get('date') or '')[:10] >= date: | a clue of the day itself counts toward its own alert
+gwt_daily.py | return f'{n} {one}' if n == 1 else f'{n} {many}' | return f'{n} {one}' if n != 1 else f'{n} {many}' | one book reads "1 libro", not "1 libros"
+gwt_daily.py | if r.get('status') != 'open': | if r.get('status') == 'open': | only an open task can be due
+gwt_daily.py | if nxt and nxt > now: | if nxt and nxt < now: | a task with a future next_at is not due yet
+gwt_daily.py | return (-priority, 0 if m else 1, int(m.group(1)) if m else 0, r.get('id', '')) | return (priority, 0 if m else 1, int(m.group(1)) if m else 0, r.get('id', '')) | a higher priority is due first
+gwt_daily.py | for f in q['due'][:5]) | for f in q['due'][:6]) | the evening message lists at most five due tasks
+gwt_daily.py | return 0 if activity or out.get('queue', {}).get('total', 0) else 1 | return 0 if activity else 1 | a queue with tasks is a report even on a quiet day
+gwt_daily.py | rows = day_rows(read_ledger(args.ledger, | rows = day_rows(read_tsv(args.ledger, | the ledger is read as gwt-ledger reads it: quotes are text, older headers take wider rows
+gwt_daily.py | names = list(LEDGER_COLUMNS) if header == list(LEDGER_COLUMNS[:len(header)]) else header | names = header | a ledger with an eight or nine column header takes rows with the later columns
+gwt_daily.py |     rows = read_queue(args.queue, ('id', 'status', 'next_at')) |     rows = read_tsv(args.queue, ('id', 'status', 'next_at')) | the queue is read as gwt-queue writes it: a quote in a field is text
+gwt_daily.py |     if any(len(parts) != len(header) for parts in table[1:]): |     if False: | a queue row with a missing or extra field is bad input

@@ -1,0 +1,1 @@
+gwt_import_excel.py | person.update(allow_namesake=True, namesake_reason=reason, namesake_of=tree_ids + rows_same) | person.update(allow_namesake=False, namesake_reason=reason, namesake_of=tree_ids + rows_same) | a namesake row with a stated reason is marked allowed, never silently unmarked

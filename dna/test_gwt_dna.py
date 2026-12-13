@@ -516,5 +516,113 @@ class EndToEnd(unittest.TestCase):
         self.assertFalse([o for o in again if o["op"] == "add_person"])     # a rerun finds every one it made
 
 
+class Malformed(unittest.TestCase):
+    """Malformed rows and files: skipped and listed, or refused, never a traceback nor bad data written."""
+
+    def write(self, d, name, data):
+        p = os.path.join(d, name)
+        with open(p, "wb") as fh:
+            fh.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        return p
+
+    def test_numbers_keep_a_minus_and_refuse_infinity(self):
+        self.assertEqual(D.number("-5"), -5.0)
+        self.assertEqual(D.number("-227,6"), -227.6)
+        self.assertIsNone(D.number("1e999 cM"))
+        self.assertEqual(D.number("1.2e2 cM"), 120)
+        self.assertIsNone(D.number("9" * 400))  # digits that overflow to infinity read as no amount
+        self.assertIsNone(D.number(""))
+
+    def test_nul_bytes_empty_and_header_only_files_are_named(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(D.BadInput) as ctx:
+                D.read_csv(self.write(d, "n.csv", b"a,b\n\x00\n"))
+            self.assertIn("NUL bytes", str(ctx.exception))
+            with self.assertRaises(D.BadInput) as ctx:
+                D.read_csv(self.write(d, "e.csv", ""))
+            self.assertIn("is empty (no header row)", str(ctx.exception))
+            with self.assertRaises(D.BadInput) as ctx:
+                D.read_csv(self.write(d, "h.csv", "Name,Shared DNA cM\n"))
+            self.assertIn("has a header row but no data rows", str(ctx.exception))
+
+    def test_impossible_segment_rows_are_skipped_and_listed(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = self.write(d, "s.csv",
+                           "Chromosome,Start Location,End Location,Centimorgans,Match Name\n"
+                           "25,100,200,30,Ana Quirell\n"
+                           "1,500,200,30,Ana Quirell\n"
+                           "1,100,400000000,30,Ana Quirell\n"
+                           "1,100,200,-3,Ana Quirell\n"
+                           "1,100,200,9000,Ana Quirell\n"
+                           "1,100,200,30,Ana Quirell\n")
+            matches, segments, cols = D.read_files([f], {})
+            self.assertEqual(len(segments), 1)
+            skipped = cols[f]["skipped_segments"]
+            self.assertEqual([s["row"] for s in skipped], [2, 3, 4, 5, 6])
+            self.assertIn("not 1-22", skipped[0]["reason"])
+            self.assertIn("do not form a range", skipped[1]["reason"])
+            self.assertIn("past any human chromosome", skipped[2]["reason"])
+            self.assertIn("not a shared amount", skipped[3]["reason"])
+            self.assertIn("not a shared amount", skipped[4]["reason"])
+
+    def test_impossible_match_cm_is_skipped_and_out_of_range_fields_ignored(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = self.write(d, "m.csv",
+                           "Name,Shared DNA,Shared Segments,Longest Segment\n"
+                           "Ana Quirell,9000 cM,30,200\n"
+                           "Luis Zorvalo,50 cM,99999,8000\n")
+            matches, segments, cols = D.read_files([f], {})
+            self.assertEqual([m["name"] for m in matches.values()], ["Luis Zorvalo"])
+            self.assertEqual(cols[f]["skipped_invalid"][0]["row"], 2)
+            self.assertEqual([m["segments"] is None and m["longest"] is None for m in matches.values()], [True])
+            self.assertEqual(len(cols[f]["ignored_values"]), 2)
+
+    def test_overflowing_amount_is_not_a_match_but_a_blank_can_take_segments(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = self.write(d, "m.csv", "Name,Shared DNA\nAna Quirell,1e999 cM\nLuis Zorvalo,\n")
+            matches, _, cols = D.read_files([f], {})
+            self.assertEqual([m["name"] for m in matches.values()], ["Luis Zorvalo"])
+            self.assertEqual(cols[f]["skipped_invalid"][0]["row"], 2)
+
+    def test_fractional_positions_and_counts_are_not_truncated(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = self.write(d, "s.csv", "Chromosome,Start Location,End Location,Centimorgans,SNPs,Match Name\n"
+                           "1,1.5,10,2,30,Ana Quirell\n1,1,10,2,30.5,Ana Quirell\n")
+            _, segments, cols = D.read_files([f], {})
+            self.assertEqual(segments, [])
+            self.assertEqual([s["row"] for s in cols[f]["skipped_segments"]], [2, 3])
+
+    def test_skipped_rows_keep_their_place_in_the_file_after_a_blank_row(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = self.write(d, "s.csv", "Chromosome,Start Location,End Location,Centimorgans,Match Name\n"
+                           ",,,,\n1,100,200,30,Ana Quirell\n25,100,200,30,Ana Quirell\n")
+            _, segments, cols = D.read_files([f], {})
+            self.assertEqual(len(segments), 1)
+            self.assertEqual([s["row"] for s in cols[f]["skipped_segments"]], [4])
+            m = self.write(d, "m.csv", "Name,Shared DNA\n\nAna Quirell,9000 cM\n")
+            _, _, cols = D.read_files([m], {})
+            self.assertEqual(cols[m]["skipped_invalid"][0]["row"], 3)
+
+    def test_a_derived_total_past_max_cm_is_not_imported(self):
+        with tempfile.TemporaryDirectory() as d:
+            m = self.write(d, "m.csv", "DNA Match ID,Name,Shared DNA\nK1,Ana Quirell,1e999 cM\n")
+            s = self.write(d, "s.csv", "DNA Match ID,Match Name,Chromosome,Start Location,End Location,Centimorgans\n"
+                           "K1,Ana Quirell,1,100,200,4000\nK1,Ana Quirell,2,100,200,4000\n"
+                           "K2,Luis Zorvalo,3,100,200,40\n")
+            matches, segments, _ = D.read_files([m, s], {})
+            invalid = []
+            D.attach_segments(matches, segments, invalid)
+            self.assertEqual(sorted(matches), ["K2"])
+            self.assertEqual(matches["K2"]["cm"], 40)
+            self.assertEqual([(i["match"], i["cm"]) for i in invalid], [("K1", 8000)])
+
+    def test_an_id_map_that_is_not_utf8_is_refused_cleanly(self):
+        with tempfile.TemporaryDirectory() as d:
+            bad = self.write(d, "map.tsv", b"myheritage\tK1\tI0001\nbad\xff\xfe\n")
+            with self.assertRaises(D.BadInput) as ctx:
+                D.read_id_map(bad, "myheritage")
+            self.assertIn("not UTF-8 text", str(ctx.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

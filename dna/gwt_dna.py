@@ -26,6 +26,7 @@ import glob
 import gzip
 import io
 import json
+import math
 import os
 import re
 import sys
@@ -46,6 +47,9 @@ MARK = "gwt-import-dna"
 MARK_RE = re.compile(r"^%s site=(\S+) id=(\S+) cM=([0-9.]+)" % MARK)
 SEGMENT_HEADER = "Chromosome,Start Location,End Location,Centimorgans,Matching SNPs"
 RULING = "gwt-import-dna"
+MAX_CM = 7400.0  # no two people share more than the whole human genome (about 6800-7400 cM)
+MAX_POSITION = 300_000_000  # no human chromosome is longer than about 249 million bases
+CHROMOSOMES = {str(n) for n in range(1, 23)} | {"X", "Y", "MT"}
 LONG_NUMBER = re.compile(r"\d{6,}")  # a phone or an identity number inside a display name
 PLACEHOLDERS = {"private", "<private> <private>", "<private>", "anonymous", "unknown"}
 
@@ -88,10 +92,14 @@ def _hfold(text: str) -> str:
 def number(text) -> float | None:
     """A cM or a count as a site writes it: «227.6», «227,6», «1,234.5», «3.2% (227.6 cM)». None if none."""
     t = str(text or "").strip()
-    m = re.search(r"([\d.,]+)\s*cM", t, re.I) or re.search(r"[\d.,]*\d", t)
+    amount = r"-?[\d.,]*\d(?:[eE][+-]?\d+)?"
+    m = re.search(f"({amount})" + r"\s*cM", t, re.I) or re.search(amount, t)
     if not m:
         return None
     v = m.group(1) if m.lastindex else m.group(0)
+    v, exponent, power = v.lower().partition("e")
+    neg = v.startswith("-")
+    v = v.lstrip("-")
     if "," in v and "." in v:
         v = v.replace(",", "") if v.rfind(".") > v.rfind(",") else v.replace(".", "").replace(",", ".")
     elif v.count(",") == 1 and len(v.split(",")[1]) != 3:
@@ -99,12 +107,21 @@ def number(text) -> float | None:
     else:
         v = v.replace(",", "")
     try:
-        return float(v)
+        value = float(v + exponent + power)
     except ValueError:
         return None
+    if not math.isfinite(value):
+        return None  # "1e999" parses to infinity: no amount at all
+    return -value if neg else value
 
 
 def read_csv(path: str) -> list[list[str]]:
+    return [r for _, r in read_numbered_csv(path)]
+
+
+def read_numbered_csv(path: str) -> list[tuple[int, list[str]]]:
+    """The file's nonblank rows, each with its record number in the file (the header is 1 unless blank rows come
+    first), so a skipped row is reported where it is, even after a blank row."""
     with open(path, "rb") as fh:
         raw = fh.read()
     try:
@@ -112,14 +129,19 @@ def read_csv(path: str) -> list[list[str]]:
     except UnicodeDecodeError:
         text = raw.decode("cp1252", errors="replace")
     text = io.StringIO(text, newline=None).read()  # \r\n and an old Mac's lone \r become \n
+    if "\x00" in text:
+        raise BadInput(f"{path}: NUL bytes in the file; it is not a CSV export")
     first = text.split("\n", 1)[0]
     delim = max(",;\t", key=first.count)
     try:
-        rows = [r for r in csv.reader(io.StringIO(text), delimiter=delim) if any(c.strip() for c in r)]
+        rows = [(n, r) for n, r in enumerate(csv.reader(io.StringIO(text), delimiter=delim), 1)
+                if any(c.strip() for c in r)]
     except csv.Error as exc:
         raise BadInput(f"{path}: not a CSV file ({exc})")
+    if not rows:
+        raise BadInput(f"{path}: is empty (no header row)")
     if len(rows) < 2:
-        raise BadInput(f"{path}: no header and rows")
+        raise BadInput(f"{path}: has a header row but no data rows")
     return rows
 
 
@@ -129,8 +151,9 @@ def columns(header: list[str], table: dict, overrides: dict) -> tuple[dict, list
     folded = [_hfold(h) for h in header]
     found = {}
     for field, aliases in table.items():
-        if _hfold(overrides.get(field, "")) in folded:
-            found[field] = folded.index(_hfold(overrides[field]))
+        override = overrides.get(field)
+        if override is not None and _hfold(override) in folded:
+            found[field] = folded.index(_hfold(override))
             continue
         for a in aliases:
             if a in folded and folded.index(a) not in found.values():
@@ -158,10 +181,11 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
     """(matches by match id, segments as (id or None, folded name, row), report of columns)."""
     matches, segments, cols, by_name, used = {}, [], {}, {}, set()
     for path in paths:
-        rows = read_csv(path)
-        header, body = rows[0], rows[1:]
+        rows = read_numbered_csv(path)
+        header, body = rows[0][1], rows[1:]
         folded = {_hfold(h) for h in header}
-        is_seg = bool(folded & (set(SEGMENT_COLUMNS["chromosome"]) | {_hfold(overrides.get("chromosome", ""))}))
+        is_seg = bool(folded & (set(SEGMENT_COLUMNS["chromosome"]) |
+                                ({_hfold(overrides["chromosome"])} if "chromosome" in overrides else set())))
         table = SEGMENT_COLUMNS if is_seg else MATCH_COLUMNS
         found, ignored = columns(header, table, overrides)
         used |= {k for k, v in overrides.items() if _hfold(v) in folded}
@@ -173,12 +197,30 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
             if need or not ({"id", "name"} & set(found)):
                 raise BadInput(f"{path}: a segment file needs a match id or match name column and {need or 'more'}; "
                                f"name them with --column")
-            for r in body:
+            for rn, r in body:
                 start, end, cm = number(cell(r, "start")), number(cell(r, "end")), number(cell(r, "cm"))
                 chrom = cell(r, "chromosome").upper().removeprefix("CHR")
-                if not chrom or start is None or end is None or cm is None:
-                    continue
                 snps = number(cell(r, "snps"))
+                # a segment row that cannot be a segment is skipped and listed, never written
+                if not chrom or start is None or end is None or cm is None:
+                    why = "missing chromosome, start, end or cM"
+                elif chrom not in CHROMOSOMES:
+                    why = f"chromosome {chrom!r} is not 1-22, X, Y or MT"
+                elif not start.is_integer() or not end.is_integer():
+                    why = "start and end must be whole positions"
+                elif start < 0 or end < 0 or start > end:
+                    why = f"start {int(start)} and end {int(end)} do not form a range"
+                elif end > MAX_POSITION:
+                    why = f"end {int(end)} is past any human chromosome"
+                elif not 0 <= cm <= MAX_CM:
+                    why = f"{cm:g} cM is not a shared amount (0 to {MAX_CM:g})"
+                elif snps is not None and (snps < 0 or not snps.is_integer()):
+                    why = f"{snps:g} SNPs is not a count"
+                else:
+                    why = ""
+                if why:
+                    cols[path].setdefault("skipped_segments", []).append({"row": rn, "reason": why})
+                    continue
                 segments.append(("-".join(cell(r, "id").split()) or None, fold(clean_name(cell(r, "name"))),
                                  {"name": cell(r, "name"), "chromosome": chrom, "start": int(start), "end": int(end),
                                   "cm": cm, "snps": int(snps) if snps is not None else None}))
@@ -186,7 +228,7 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
         if not ({"id", "name", "last"} & set(found)) or "cm" not in found:
             raise BadInput(f"{path}: a match list needs a name or id column and a shared cM column; "
                            f"name them with --column (it has {header})")
-        for rn, r in enumerate(body, 2):
+        for rn, r in body:
             if "first" in found or "last" in found:
                 first = " ".join(x for x in (cell(r, "first"), cell(r, "middle")) if x)
                 full = clean_name(" ".join(x for x in (first, cell(r, "last")) if x) or cell(r, "name"))
@@ -201,8 +243,28 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
                 cols[path].setdefault("duplicate_ids", []).append(mid)
                 continue
             sex = cell(r, "sex")[:1].upper()
-            m = {"id": mid, "name": full, "parts": parts, "cm": number(cell(r, "cm")),
-                 "segments": number(cell(r, "segments")), "longest": number(cell(r, "longest")),
+            amount = cell(r, "cm")
+            cm = number(amount)
+            if amount and cm is None:
+                cols[path].setdefault("skipped_invalid", []).append(
+                    {"row": rn, "reason": "unreadable shared cM"})
+                continue
+            if cm is not None and not 0 <= cm <= MAX_CM:
+                # a negative or impossible cM is not a match: the row is skipped and listed, never written
+                cols[path].setdefault("skipped_invalid", []).append(
+                    {"row": rn, "reason": f"shared cM {cm:g} is not a shared amount (0 to {MAX_CM:g})"})
+                continue
+            segments_n, longest = number(cell(r, "segments")), number(cell(r, "longest"))
+            for field, value, top in (("shared segments", segments_n, 10000),
+                                      ("longest segment", longest, MAX_CM)):
+                if value is not None and not 0 <= value <= top:
+                    cols[path].setdefault("ignored_values", []).append(
+                        {"row": rn, "field": field, "value": value,
+                         "reason": f"{value:g} is not a possible {field} (0 to {top:g}); ignored"})
+            segments_n = segments_n if segments_n is not None and 0 <= segments_n <= 10000 else None
+            longest = longest if longest is not None and 0 <= longest <= MAX_CM else None
+            m = {"id": mid, "name": full, "parts": parts, "cm": cm,
+                 "segments": segments_n, "longest": longest,
                  "relationship": cell(r, "relationship"), "generations": cell(r, "generations"),
                  "surnames": " ".join(re.sub(r"\([^)]*\)", " ", cell(r, "surnames")).split()),
                  "gender": sex if sex in ("M", "F") else None, "segs": []}
@@ -219,9 +281,10 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
     return matches, segments, cols
 
 
-def attach_segments(matches: dict, segments: list) -> list[str]:
+def attach_segments(matches: dict, segments: list, invalid: list | None = None) -> list[str]:
     """Put each segment on its match, by id or else by folded name; a match only in the segment file is made from
-    its segments. Returns the names whose segments were ambiguous (two matches with that name, no id)."""
+    its segments. Returns the names whose segments were ambiguous (two matches with that name, no id). A match whose
+    cM, the sum of its segments, is past MAX_CM is not a match: it is removed and its id added to `invalid`."""
     by_name: dict[str, list[str]] = {}
     for mid, m in matches.items():
         by_name.setdefault(fold(m["name"]), []).append(mid)
@@ -243,9 +306,15 @@ def attach_segments(matches: dict, segments: list) -> list[str]:
                             "surnames": "", "gender": None, "segs": []}
             by_name.setdefault(sname, []).append(mid)
         matches[mid]["segs"].append(seg)
-    for m in matches.values():
+    for mid, m in list(matches.items()):
         if m["segs"] and m["cm"] is None:
             m["cm"] = round(sum(s["cm"] for s in m["segs"]), 2)
+            if m["cm"] > MAX_CM:
+                del matches[mid]
+                if invalid is not None:
+                    invalid.append({"match": mid, "cm": m["cm"],
+                                    "reason": f"its segments sum to {m['cm']:g} cM, past {MAX_CM:g}; not imported"})
+                continue
             m["segments"] = m["segments"] or len(m["segs"])
             m["longest"] = m["longest"] or max(s["cm"] for s in m["segs"])
     return sorted(ambiguous)
@@ -317,16 +386,19 @@ def read_id_map(path: str | None, site: str) -> dict:
     out = {}
     if not path:
         return out
-    with open(path, encoding="utf-8-sig") as fh:  # a TSV saved by Notepad or Excel starts with a BOM
-        for n, line in enumerate(fh, 1):
-            if not line.strip() or line.startswith("#"):
-                continue
-            f = [c.strip() for c in line.rstrip("\n").split("\t")]
-            if len(f) != 3 or not re.fullmatch(r"[A-Za-z]+\d+", f[2]):
-                raise BadInput(f"{path}:{n}: want site<TAB>match id or name<TAB>Gramps ID")
-            if f[0] == site:
-                out[f[1]] = f[2]
-                out.setdefault("name:" + fold(f[1]), f[2])
+    try:
+        with open(path, encoding="utf-8-sig") as fh:  # a TSV saved by Notepad or Excel starts with a BOM
+            for n, line in enumerate(fh, 1):
+                if not line.strip() or line.startswith("#"):
+                    continue
+                f = [c.strip() for c in line.rstrip("\n").split("\t")]
+                if len(f) != 3 or not re.fullmatch(r"[A-Za-z]+\d+", f[2]):
+                    raise BadInput(f"{path}:{n}: want site<TAB>match id or name<TAB>Gramps ID")
+                if f[0] == site:
+                    out[f[1]] = f[2]
+                    out.setdefault("name:" + fold(f[1]), f[2])
+    except UnicodeDecodeError as exc:
+        raise BadInput(f"{path}: not UTF-8 text ({exc}); save the id map as UTF-8")
     return out
 
 
@@ -468,11 +540,13 @@ def main(argv=None):
         if a.batch < 4:
             raise BadInput("--batch is at least 4, one match's ops")
         matches, segments, cols = read_files(a.files, overrides)
-        ambiguous = attach_segments(matches, segments)
+        invalid_totals: list = []
+        ambiguous = attach_segments(matches, segments, invalid_totals)
         groups, rep = build(matches, load_tree(a.snapshot), site=a.site, tested=a.tested, kit=a.kit or a.tested,
                             ruling=a.ruling, tag=a.tag or None, id_map=read_id_map(a.id_map, a.site))
         rep["columns"] = cols
         rep["segments_ambiguous_name"] = ambiguous
+        rep["segments_invalid_total"] = invalid_totals
         files = blocks(groups, a.batch)
         stem, ext = os.path.splitext(a.out)
         names = [a.out] if len(files) <= 1 else [f"{stem}-{i:02d}{ext}" for i in range(1, len(files) + 1)]

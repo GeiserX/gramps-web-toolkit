@@ -1,0 +1,24 @@
+gwt_report_links.py | cost = (one + (not any(o['two_sided'] for o in edges[cur][other])), n + 1) | cost = (0, n + 1) | a path of two-sided steps wins over a shorter path through a one-sided reference
+gwt_report_links.py | if not parents and not recorded: | if True: | siblings with a recorded parent connect through that parent, never by a one-step shortcut
+gwt_report_links.py | two = lambda m1, m2: m1['record'] and m1['pointer'] and m2['record'] and m2['pointer'] | two = lambda m1, m2: m1['record'] and m2['record'] | a family record the person does not mirror back is one-sided, the same as the other way round
+gwt_report_links.py | if m['record'] != m['pointer']: | if False: | every one-sided reference is listed as a consistency problem
+gwt_report_links.py | ref = child_ref if mp['record'] else None | ref = child_ref | a parent the family does not record claims no blood relation
+gwt_report_links.py | BLOOD, FAMILY = ('Birth',), ('', 'Unknown', 'Adopted') | BLOOD, FAMILY = ('Birth', 'Adopted'), ('', 'Unknown') | only a recorded Birth relation is labelled blood
+gwt_report_links.py | rel = ref.get('frel' if mp['slot'] == 'father' else 'mrel') if ref else None | rel = ref.get('mrel' if mp['slot'] == 'father' else 'frel') if ref else None | the father's step reads frel and the mother's reads mrel
+gwt_report_links.py | 'kind': min((o['kind'] for o in origins), key=KIND_ORDER.index), | 'kind': origins[0]['kind'], | when records disagree the least claiming kind is shown, whatever the file order
+gwt_report_links.py | 'strength': min((origin_strength(T, o, weak_tags) for o in origins), key=STRENGTH_ORDER.index), | 'strength': origin_strength(T, origins[0], weak_tags), | a step is as weak as its weakest record, whatever the file order
+gwt_report_links.py | if R.tagged_weak(T, fam, weak_tags): | if False: | a marriage in a weak-tagged family is a weak link
+gwt_report_links.py | problems.append(('family_child_not_in_tree', None, fh)) | pass | a family's child handle that is not in the tree is listed as a problem
+gwt_report_links.py | return sorted(groups, key=lambda g: (-len(g), g[0])) | return groups | outside groups are listed largest first
+gwt_report_links.py | 'deletion_authorized': False} | 'deletion_authorized': True} | the report never authorizes a deletion
+gwt_report_links.py | 'deletion_authorized': False, | 'deletion_authorized': True, | the printed report never authorizes a deletion
+gwt_report_links.py | if is_private(p) and not include_private: | if False: | a private person is neither identified nor named unless asked for
+gwt_report_links.py | return bool(person.get('private') or (person.get('primary_name') or {}).get('private')) | return bool(person.get('private')) | a person whose name is private is not named or identified
+gwt_report_links.py | if fam.get('private') and not include_private: | if False: | a private family is not identified unless asked for
+gwt_report_links.py | (include_private or not ref.get('private')) | True | a private child reference does not show its relation
+gwt_report_links.py | if names: | if True: | the report shows ids only unless names are asked for
+gwt_report_links.py | weak = tuple(R.fold(w) for w in args.weak_tag) if args.weak_tag else R.WEAK_TAGS | weak = R.WEAK_TAGS | --weak-tag replaces the default weak tags
+gwt_report_links.py | if not parents and not recorded: | if not parents: | a recorded parent missing from the tree still blocks the sibling shortcut
+gwt_report_links.py | 'kind': 'private' if hidden_kind(o, include_private) else o['kind'] | 'kind': o['kind'] | a private child reference does not show the relation category derived from it
+gwt_report_links.py | kind='private' if any(hidden_kind(o, include_private) for o in s['origins']) | kind=s['kind'] if any(hidden_kind(o, include_private) for o in s['origins']) | a step made by a private child reference does not show its relation category
+gwt_report_links.py | m['refs'].append(ref) | m['refs'][:] = m['refs'] or [ref] | a child listed twice in one family keeps both records, whatever their order

@@ -16,6 +16,7 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 
 ## Features
 
+- `gwt-act` turns a transcribed record into a proposed change list
 - `gwt-apply`: applies a JSON Lines change list to a tree, reads before every write, skips what is already there, and stays dry-run until you pass `--apply`
 - `gwt-check`: reads the whole tree after an apply and reports orphans, dangling links, broken birth and death pointers, likely duplicates, dates that contradict each other and what changed since the last copy, with a self-test that plants every error kind
 - `gwt-import-excel`: turns a research workbook into a gwt-apply change list for review
@@ -31,6 +32,8 @@ The toolkit works for genealogy in any country. One module, `spanish-poller`, is
 - `gwt-rawstore`: keeps source images in an S3-compatible bucket and only a small manifest in git
 - `gwt-spanish-poller` (Spain only): watches Spanish civil-registry requests and the DEHú inbox read-only, and flags cases that vanish
 - `ocr-bench`: scores OCR, HTR and LLM readings of the same pages on how many names they recover
+- `gwt-blog` checks a draft for private details before publication
+- `gwt-install-doctor` checks whether the package includes its commands
 - `gwt-report`: names how two people are related (in English, Spanish and French) with their common ancestors and implex, and lists what is new in the tree since the family was last told, with links
 - `gwt-geocode`: puts coordinates on the places a tree's events use, in any country, as a change list for `gwt-apply`, so the Gramps Web map fills in
 - `gwt-run`: takes one change list through backup, dry run, apply, verify and check in one command, ends a step that hangs, and goes on where it stopped when run again
