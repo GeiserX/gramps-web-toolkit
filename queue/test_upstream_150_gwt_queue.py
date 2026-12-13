@@ -658,7 +658,7 @@ def linear_add_rows(rows, wanted, dedupe, retry_failed):
     def match(row):
         statuses = ('open', 'claimed', 'done') if retry_failed else ('open', 'claimed', 'done', 'failed')
         for r in rows:
-            if r['status'] not in statuses:
+            if r['status'] not in statuses and r['status'] != 'parked':
                 continue
             if r['status'] == 'done' and r['result'] not in Q.SEARCHED:
                 continue
