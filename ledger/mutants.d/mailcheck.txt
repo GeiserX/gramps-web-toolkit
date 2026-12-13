@@ -3,7 +3,7 @@ gwt_mailcheck.py | if want & addresses(mail.get('to', '')): | if bool(want) or a
 gwt_mailcheck.py | (?:re|rv|fw|fwd|enc) | (?:re|rv|fw|enc) | Fwd: is a prefix the thread adds
 gwt_mailcheck.py | return 1 if blocks(found) else 0 | return 0 | check exits 1 when the same mail was sent
 gwt_mailcheck.py | .strip().casefold() | .strip() | addresses compare in lower case
-gwt_mailcheck.py | re.split(r'[;,]', str(value or '')) | re.split(r';', str(value or '')) | a To field may separate addresses with commas
+gwt_mailcheck.py | elif char in ',;' and not quoted and not angle: | elif char in ';' and not quoted and not angle: | a To field may separate addresses with commas
 gwt_mailcheck.py | if day and (every or day <= on) and not str(mail.get('reply') or '').strip(): | if day and (every or day < on) and not str(mail.get('reply') or '').strip(): | a follow-up due today is due
 gwt_mailcheck.py | and not str(mail.get('reply') or '').strip(): | : | an answered mail is not chased
 gwt_mailcheck.py | key=lambda row: row[0])] | key=lambda row: row[0], reverse=True)] | the oldest follow-up comes first
@@ -61,5 +61,5 @@ gwt_mailcheck.py | kind = 'ref' if want_ref and fold(mail.get('ref', '')) == wan
 gwt_mailcheck.py | if kind and order[kind] < order.get(rows.get(key), len(order)): | if kind: | a topic line hides a same-mail line
 gwt_mailcheck.py | return bool(found) and found[0][0] in ('same', 'ref', 'topic') | return bool(found) and found[0][0] in ('same',) | a repeated topic or reference does not block
 gwt_mailcheck.py | if args.topic or args.ref: | if False: | the row lacks the tema and referencia columns
-gwt_mailcheck.py | and address in item for item in items | for item in items | an inbox export cannot clear a send
+gwt_mailcheck.py | isinstance(item, dict) and address in item and 'subject' in item | isinstance(item, dict) and 'subject' in item | an inbox export cannot clear a send
 gwt_mailcheck.py | str(sent.get(k) or '').strip() | str(sent.get(k)).strip() | null thread ids do not identify a conversation

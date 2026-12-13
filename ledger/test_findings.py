@@ -21,7 +21,7 @@ class FindingTest(unittest.TestCase):
     def cli(self, *args):
         out = io.StringIO()
         with redirect_stdout(out):
-            code = L.main(['--ledger', str(self.ledger), *args])
+            code = L.main(['--ledger', str(self.ledger), '--findings', str(self.findings), *args])
         return code, out.getvalue()
 
     def add(self, person='xp-101', source='archivo-quarvan', text='acta de bautismo de 1881, folio 12',
@@ -204,6 +204,69 @@ class FindingTest(unittest.TestCase):
         with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.cli('finding', 'add', '--person', 'xp-109', '--source', 's', '--finding', 't',
                      '--source-type', 'prensa')
+
+    def test_an_add_cut_short_before_its_state_row_is_finished_by_the_retry(self):
+        real = L.append_finding
+
+        def fail_states(path, columns, row):
+            if columns == L.FINDING_STATE_COLUMNS:
+                raise PermissionError('invented: the states file is read-only')
+            return real(path, columns, row)
+
+        with patch.object(L, 'append_finding', side_effect=fail_states), redirect_stderr(io.StringIO()):
+            code, _ = self.cli('finding', 'add', '--person', 'xp-120', '--source', 's', '--finding', 'f',
+                               '--evidence', 'nota-1.txt', '--date', '2026-12-02')
+        self.assertEqual(code, 2)
+        fid = self.add('xp-120', 's', 'f', '--evidence', 'nota-1.txt')  # the retry writes the missing state
+        rows = self.list()
+        self.assertEqual([(r['id'], r['state'], r['evidence']) for r in rows], [(fid, 'indicio', 'nota-1.txt')])
+        self.assertEqual(len(self.findings.read_text().splitlines()), 2)  # the finding is not written twice
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(self.cli('finding', 'add', '--person', 'xp-120', '--source', 's', '--finding', 'f')[0],
+                             2)  # complete now: a third add is refused
+
+    def test_add_and_set_estado_decide_under_one_lock(self):
+        held, real_flock = [], L.fcntl.flock
+
+        def flock(f, op):
+            held.append(op)
+            return real_flock(f, op)
+
+        real_read = L.read_rows
+
+        def read(path, columns=L.COLUMNS):
+            reads.append(bool(held) and held[-1] == L.fcntl.LOCK_EX)
+            return real_read(path, columns)
+
+        for args in (('finding', 'add', '--person', 'xp-121', '--source', 's', '--finding', 'g'),
+                     ('finding', 'set-estado', '--id', L.finding_id('xp-121', 's', 'g'), '--estado', 'indicio')):
+            reads, held[:] = [], []
+            with patch.object(L.fcntl, 'flock', side_effect=flock), patch.object(L, 'read_rows', side_effect=read):
+                self.assertEqual(self.cli(*args)[0], 0)
+            self.assertEqual(reads, [False, False, True, True], args)  # both files read again under the lock
+
+    def test_findings_never_append_to_a_file_with_another_header(self):
+        self.findings.write_text('\t'.join(L.COLUMNS) + '\n')  # a search lane named findings
+        before = self.findings.read_bytes()
+        with redirect_stderr(io.StringIO()):
+            code, _ = self.cli('finding', 'add', '--person', 'xp-122', '--source', 's', '--finding', 'h')
+        self.assertEqual(code, 2)
+        self.assertEqual(self.findings.read_bytes(), before)
+        self.assertFalse(self.states.exists())
+
+    def test_lane_reads_leave_out_findings_files_but_keep_every_search_lane(self):
+        lanes = Path(self.tmp.name) / 'lanes'
+        lanes.mkdir()
+        self.findings = lanes / 'findings.tsv'
+        self.add()
+        with patch.dict(os.environ, GWT_AGENT=''):
+            code, _ = self.cli('--ledger-dir', str(lanes), 'add', '--person', 'xp-130', '--source', 'archivo-quarvan',
+                               '--query', 'q', '--result', 'hit', '--agent', 'lane-a')
+        self.assertEqual(code, 0)
+        paths = L.ledger_paths(str(self.ledger), str(lanes))
+        self.assertEqual([Path(p).name for p in paths], ['buscado.tsv', 'lane-a.tsv'])
+        with redirect_stderr(io.StringIO()):
+            self.assertIn('rows\t1\n', self.cli('--ledger-dir', str(lanes), 'stats')[1])
 
 
 if __name__ == '__main__':

@@ -46,7 +46,7 @@ gwt-ledger add --person ... --source ... --query ... --result denied --next-date
 gwt-ledger due            # rows whose next_date is today or earlier; --on YYYY-MM-DD for another day
 ```
 
-A ledger written with the older 8 or 9 columns needs no upgrade: its rows read with an empty `next_date` and `control`, and new rows are appended with all ten.
+A ledger written with the older 8 or 9 columns needs no upgrade: its rows read with an empty `next_date` and `control`. The first write rewrites the file under the ten-column header and keeps every row as it was, including the ten-cell rows an older version appended under the old header.
 
 `add` records the lane from `--agent` (default `$GWT_AGENT`) and the date from `--date` (default today, `YYYY-MM-DD`). `check` accepts `--agent`, `--label` and `--date` too, so a lane can pass both commands the same arguments; on `check`, `--date` is the day the check judges by (whether a `next_date` has arrived). `check --person P --source S` without `--query` asks whether that source was searched for that person at all. `add` skips a row the ledger already holds, in any lane file (same person, source, normalized query, date and result), with a note on stderr naming it and exit 0, so a logger run twice logs each search once, even two runs at the same moment (the check runs under the file's lock); a voided row does not count, so a search run again after a void is logged.
 
@@ -263,7 +263,13 @@ Sources go through the registry (a name close to a known one refuses the file un
 
 ## Concurrency
 
-`add` takes an exclusive `flock` on the ledger file, writes the header if the file is empty, appends one line, and calls `fsync` before it unlocks. Tabs and newlines inside values become spaces, so a row is always exactly one line. The test suite starts 16 processes that append 25 rows each at the same moment, then checks that all 400 rows are present and well formed.
+Every command that writes the ledger (`add`, `void`, `import-tsv`, `scan add`, `mark`) takes an exclusive `flock` on a lock file beside it, `<ledger>.lock`. Under that lock it reads the ledger, writes the whole new file next to it, calls `fsync`, and renames the new file over the ledger. A reader sees the whole old file or the whole new one, never half a row. Rows already in the file are written back exactly as read, so their ids, and any `void` that names them, stay the same. Tabs and newlines inside new values become spaces, so a row is always exactly one line. The test suite starts 16 processes that add 25 rows each at the same moment, then checks that all 400 rows are present and well formed.
+
+A write refuses a ledger that is a symlink or has a second hard link, one owned by another user, and one whose permissions do not let its owner write it: a `0400` ledger stays read-only. It exits 2 and leaves the file as it was.
+
+Leave `<ledger>.lock` in place. Deleting or replacing it while a writer runs gives two writers two different locks.
+
+**Upgrading writers that share a ledger.** Version 1.7.1 and earlier locked the ledger file itself and appended in place. That lock and the lock file do not see each other: an old writer can append a row after a new writer has read the file and before it renames the new file, and the rename drops that row. Stop every writer of an older version before any writer of this version writes the shared ledger, and upgrade them all at once.
 
 `flock` works between processes on one machine. Agents on several machines need the file on one host, or a separate ledger per host merged afterwards.
 
@@ -274,6 +280,47 @@ When the ledger lives in git and several lanes commit to the same repository, on
 ```sh
 export GWT_LEDGER=research/buscado.tsv GWT_LEDGER_DIR=research/ledger.d GWT_AGENT=lane-7
 ```
+
+## Reading marks: which images of a source were read
+
+`mark` logs that a reader read a run of images of one source, and `query` answers which images are covered, which nobody read, and which two different readers read.
+
+```sh
+gwt-ledger mark --ark 'ark:/fake/register-A' --image-from 1 --image-to 120 --reader lane-7 \
+  --result negative --ref notes/register-A.md [--scope full|crop|targeted:NAME]
+gwt-ledger query --ark 'ark:/fake/register-A' [--total 300] [--name NAME]
+```
+
+`--ark` is the source's exact identifier, never fetched or normalized. `--result` is `negative`, `found` or `partial`. With `--ledger-dir`, the mark goes to `<dir>/<reader>.tsv`, the reader's lane file. `--scope` says how much of each image was read: `full` (the default) reads the whole image; `crop` reads part of one; `targeted:NAME` looked for one name only. Only `full` readings cover an image or count as a second reading. `query` prints one JSON object: `rows`, `covered`, `unread` and `double_read` as image ranges, `targeted` and `crops` listed apart, and `unknown_tail` when no `--total` says where the source ends. Two spellings of one reader that fold to the same lane key (`Reader A` and `reader-a`) are one reader, so they never make a double reading. `--name` lists only the targeted readings of that name.
+
+## Findings: leads to verify
+
+A finding is something seen that still needs a primary record before it goes into the tree. Each finding has a stable id and a list of states; the tree is never written.
+
+```sh
+gwt-ledger finding add --person xp-101 --source archivo-quarvan --finding "acta de bautismo 1881, folio 12" \
+  [--source-type acta|indice|arbol|texto] [--evidence F]          # prints its id; born an indicio
+gwt-ledger finding set-estado --id 3f1c --estado confirmado --evidence actas/1881-12.jpg
+gwt-ledger finding list [--person ID] [--estado S] [--sin-evidencia] [--no-acta]
+```
+
+The findings go to `--findings` (or `$GWT_FINDINGS`), by default `findings.tsv` beside the ledger, and the states to `<name>-states.tsv` beside it. `confirmado` needs `--evidence` and a finding whose source type is `acta`; `descartado` needs `--motivo`. `list` shows each finding with its last state.
+
+`add` and `set-estado` take one lock, `<findings>.lock`, and read both files again under it, so a state is never written before the finding's first state, and two adds of the same finding write it once. An add stopped between its two writes (the states file was read-only, for instance) leaves a finding with no state; running the same add again writes the missing first state, and a third add is refused as already recorded. A findings file never takes a row when its header is not the findings header, and readers of a ledger directory leave out any file whose header starts with `id` (findings, finding states, requests), so a findings file kept inside `--ledger-dir` is never read as a search lane.
+
+## Spelling variants and search advice
+
+`gwt-ledger variantes --name NAME` groups the live searches of one person by query and prints `variant`, `hits` and `searches`: which spellings ever answered. Only searches that ran count (`hit`, `none`, `partial`, `out-of-coverage`); a `blocked`, `denied` or `unproven` attempt is no search.
+
+`gwt-ledger assess --method ... --outcome ... --access ... --coverage ... --scope ... --ref ...` prints offline advice on one search result as JSON. It reads and writes nothing.
+
+## The branch board and the mail check
+
+Two small tools live beside the ledger.
+
+`gwt-tablon` is a shared board of branches: `apuntar` appends `hora`, `agente`, `rama`, `estado` (`ocupado`, `leido`, `libre`) and `nota`, and the last row of a branch is its state. The `hora` has microseconds, so quick updates of one branch never write two identical rows. An append first ends a last row left without a newline. `fusionar` orders the rows by time, so `10:00:00.5Z` comes after `10:00:00Z`, and with `--salida` it writes a whole new file and renames it into place: naming one of the input boards as the output is safe, and a failed write leaves it as it was.
+
+`gwt-mailcheck` checks a sent-mail export before a mail goes out. A To field splits at commas and semicolons outside quotes and `<>`, so `"Archivo, Norte" <norte@example.org>` is one recipient. Every record needs a `subject` (`asunto`) field: an export without one exits 2 instead of clearing a send. `row` prints the sheet row with CSV quoting, so a subject with a quote in it stays one cell.
 
 ## Tests
 

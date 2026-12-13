@@ -168,7 +168,7 @@ class LedgerTest(unittest.TestCase):
         # 16 processes x 25 rows each, all appending at once through the CLI.
         n_proc, n_rows = 16, 25
         script = ('import sys; sys.path.insert(0, %r); import gwt_ledger as L\n'
-                  'for i in range(%d): L.main(["--ledger", %r, "add", "--person", "p%%s" %% sys.argv[1], '
+                  'for i in range(%d): L.main(["--ledger", %r, "--ledger-dir", "", "add", "--person", "p%%s" %% sys.argv[1], '
                   '"--source", "s", "--query", "q %%d " %% i + "x" * 500, "--result", "none"])'
                   % (os.path.dirname(L.__file__), n_rows, self.path))
         procs = [subprocess.Popen([sys.executable, '-c', script, str(k)]) for k in range(n_proc)]
@@ -202,19 +202,23 @@ class LedgerTest(unittest.TestCase):
         # file lock, so B waits for A, then finds A's row and adds nothing
         argv = ['--ledger', self.path, 'add', '--person', 'p', '--source', 's', '--query', 'q', '--result',
                 'partial', '--date', '2026-03-04']
-        real, other = L.read_rows, []
+        real, other, codes = L.read_rows, [], []
 
         def read_rows(*a, **k):
             rows = real(*a, **k)
             if not other:  # A has read the ledger and found nothing; now B runs
-                other.append(threading.Thread(target=lambda: run(*argv)))
+                other.append(threading.Thread(target=lambda: codes.append(L.main(list(argv)))))
                 other[0].start()
                 other[0].join(1)  # without the lock B writes here; with it, B blocks until A has written
             return rows
 
-        with mock.patch.object(L, 'read_rows', read_rows), redirect_stderr(io.StringIO()):
-            self.assertEqual(run(*argv)[0], 0)
+        # one capture of stdout for both threads, left only after B has finished
+        with mock.patch.object(L, 'read_rows', read_rows), redirect_stdout(io.StringIO()), \
+                redirect_stderr(io.StringIO()):
+            self.assertEqual(L.main(list(argv)), 0)
             other[0].join(10)
+            self.assertFalse(other[0].is_alive())
+        self.assertEqual(codes, [0])
         self.assertEqual(len(real(self.path)), 1)
 
     def test_a_logger_run_twice_logs_each_search_once(self):

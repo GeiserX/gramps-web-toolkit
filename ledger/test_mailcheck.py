@@ -342,6 +342,29 @@ class MailCheckTest(unittest.TestCase):
             self.assertTrue(filled.getvalue().startswith('Asunto: '), name)
             self.assertNotIn('{', filled.getvalue(), name)
 
+    def test_a_quoted_display_name_with_a_comma_is_one_recipient(self):
+        path = self.sent([{'id': 'm1', 'to': '"Archivo, Norte" <norte@example.org>', 'subject': 'Solicitud'}])
+        self.assertEqual(M.addresses('"Archivo, Norte" <norte@example.org>; sur@example.net, "Sur; B" <b@example.net>'),
+                         {'norte@example.org', 'sur@example.net', 'b@example.net'})
+        code, out = self.check('"Archivo, Sur" <sur@other.example>', 'Solicitud', path)
+        self.assertEqual((code, out), (0, ''))
+
+    def test_a_record_without_a_subject_is_refused(self):
+        for name, text in (('s.json', json.dumps([{'to': TO}])),
+                           ('s.csv', 'destino,asunto\n%s\n' % TO)):
+            with self.subTest(name=name):
+                code, out = self.check(TO, 'Solicitud', self.write(name, text))
+                self.assertEqual((code, out), (2, ''))
+
+    def test_a_row_with_a_quote_in_the_subject_reads_back_as_eight_cells(self):
+        code, out, _ = self.row('--subject', '"Solicitud', files=[self.sent([])])
+        self.assertEqual(code, 0)
+        sheet = self.write('sheet.tsv', 'fecha\tdestino\tasunto\tid_gmail\tcuenta\tseguimiento\trespuesta\tnota\n' + out)
+        rows = M.read_sent(sheet)
+        self.assertEqual((rows[0]['subject'], rows[0]['followup']), ('"Solicitud', '2026-12-14'))
+        code, out, _ = self.row(files=[self.sent([])])
+        self.assertEqual(out, '2026-12-04\t%s\tSolicitud\t\t\t2026-12-14\t\t\n' % TO)
+
 
 class TopicTest(unittest.TestCase):
     setUp, tearDown, write, sent = (MailCheckTest.setUp, MailCheckTest.tearDown, MailCheckTest.write,
@@ -432,7 +455,6 @@ class TopicTest(unittest.TestCase):
         self.assertEqual((code, out), (0, ''))
         code, out = self.chk('fondos@example.org', 'Otra', '--ref', 'EXP-99', '--topic', 'padrones y quintas')
         self.assertEqual((code, out.split('\t')[0]), (0, 'topic?'))
-
 
 if __name__ == '__main__':
     unittest.main()

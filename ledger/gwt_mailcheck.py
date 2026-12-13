@@ -76,9 +76,28 @@ def subject_key(text):
     return fold(SUBJECT_PREFIX.sub('', ' '.join(str(text or '').split())))
 
 
+def recipients(text):
+    """The entries of a To field split at each `,` or `;` outside quotes and <>: «"Archive, North" <a@example.org>»
+    is one entry."""
+    parts, current, quoted, angle = [], '', False, False
+    for char in text:
+        if char == '"' and not angle:
+            quoted = not quoted
+        elif char == '<' and not quoted:
+            angle = True
+        elif char == '>' and not quoted:
+            angle = False
+        elif char in ',;' and not quoted and not angle:
+            parts.append(current)
+            current = ''
+            continue
+        current += char
+    return parts + [current]
+
+
 def addresses(value):
     """The lower-case addresses of a To field, a string or a list; «Name <a@example.org>» keeps a@example.org."""
-    parts = value if isinstance(value, list) else re.split(r'[;,]', str(value or ''))
+    parts = value if isinstance(value, list) else recipients(str(value or ''))
     found = set()
     for part in parts:
         named = re.search(r'<([^<>]+)>', str(part))
@@ -110,7 +129,8 @@ def read_sent(path, address='to'):
             else table(text, address)
     if isinstance(items, dict):
         items = [items]
-    if not isinstance(items, list) or not all(isinstance(item, dict) and address in item for item in items):
+    if not isinstance(items, list) or not all(isinstance(item, dict) and address in item and 'subject' in item
+                                              for item in items):
         raise ValueError('a sent-mail file must hold objects with to, subject, id and date')
     return items
 
@@ -260,7 +280,8 @@ def run_row(args):
     values = (day.isoformat(), args.to, args.subject, args.id_gmail, args.account, followup.isoformat(), '', args.note)
     if args.topic or args.ref:  # a sheet that tracks topics gets two more columns: tema, referencia
         values += (args.topic, args.ref)
-    print('\t'.join(cell(v) for v in values))
+    # csv quoting, as the sheet reader expects: a subject that starts with a quote stays one cell
+    csv.writer(sys.stdout, delimiter='\t', lineterminator='\n').writerow([cell(v) for v in values])
     return 0
 
 

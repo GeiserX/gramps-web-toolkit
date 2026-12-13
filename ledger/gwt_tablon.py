@@ -24,7 +24,7 @@ row. The path defaults to $GWT_TABLON or ./tablon.tsv. Exit 0 on success, 2 on i
 for work. A busy row older than --caduca-minutos (default 60) is printed as `ocupado?`: the agent may have
 died without freeing the branch, so verify the status before resuming work.
 """
-import argparse, datetime, os, sys
+import argparse, datetime, os, sys, tempfile
 
 ESTADOS = ('ocupado', 'leido', 'libre')
 COLUMNS = ('hora', 'agente', 'rama', 'estado', 'nota')
@@ -83,11 +83,27 @@ def cmd_apuntar(args):
     if not clean(args.agente) or not clean(args.rama):
         print('agente y rama son obligatorios', file=sys.stderr)
         return 2
-    hora = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    # microseconds: two quick updates of one branch never write the same row, so a merge keeps both
+    hora = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
     row = '\t'.join((hora, clean(args.agente), clean(args.rama), args.estado, clean(args.nota)))
-    with open(board_path(args), 'a', encoding='utf-8') as fh:  # skipcq: PTC-W6004
-        fh.write(row + '\n')
+    with open(board_path(args), 'a+b') as fh:  # skipcq: PTC-W6004
+        end = fh.seek(0, os.SEEK_END)
+        if end:
+            fh.seek(end - 1)
+            if fh.read(1) != b'\n':  # a board whose last row has no newline: end that row first
+                fh.write(b'\n')
+        fh.write((row + '\n').encode('utf-8'))
     return 0
+
+def instant(hora):
+    """A sort key that orders horas in time: 12:00:00.5Z after 12:00:00Z. A hora that is no date sorts as written."""
+    try:
+        when = datetime.datetime.fromisoformat(hora.replace('Z', '+00:00'))
+    except ValueError:
+        return hora
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=datetime.timezone.utc)
+    return when.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%f')
 
 def valid(rows, name, skipped):
     """The rows with at least hora, agente, rama and estado; the others are counted in skipped[name]."""
@@ -107,7 +123,7 @@ def merged_rows(paths):
             if key not in seen:
                 seen.add(key)
                 rows.append(row)
-    rows.sort(key=lambda row: row[0])
+    rows.sort(key=lambda row: instant(row[0]))
     return rows, skipped
 
 def report_skipped(skipped):
@@ -126,8 +142,15 @@ def cmd_fusionar(args):
     report_skipped(skipped)
     text = ''.join('\t'.join(row) + '\n' for row in rows)
     if args.salida:
-        with open(args.salida, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
-            fh.write(text)
+        # a full new file first, then the rename: --salida may name one of the boards being merged
+        fd, tmp = tempfile.mkstemp(prefix='.gwt-tablon-', suffix='.tmp', dir=os.path.dirname(os.path.abspath(args.salida)))
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+                fh.write(text)
+            os.replace(tmp, args.salida)
+        except BaseException:
+            os.unlink(tmp)
+            raise
         print(f'{len(rows)} rows in {args.salida}', file=sys.stderr)
     else:
         sys.stdout.write(text)
