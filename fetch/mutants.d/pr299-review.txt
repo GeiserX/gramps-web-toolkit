@@ -15,3 +15,7 @@ gwt_fetch/murcia.py | pending, selected, gaps = sorted(pages), set(pages), set()
 gwt_fetch/murcia.py | previous_sha = hashlib.sha256(bodies[n - 1]).hexdigest() if n - 1 in bodies else None | previous_sha = None | a sheet marks a copy of the page before as missing instead of showing it twice
 gwt_fetch/names.py | path = path if path and path.exists() else None | pass | OCR text moved to the bucket is not read from disk; the row says to open the PDF instead of the run crashing
 gwt_fetch/touraine_catalogue.py | touraine.clean_cell(str(row[key]), markup=False) | touraine.clean_cell(str(row[key])) | catalogue cells are plain text already; a literal <...> in a title or the query is not stripped as markup a second time
+gwt_fetch/touraine.py | out.update(range(max(a, 1), min(b, total) + 1)) | out.update(range(a, b + 1)) | a page range is clipped to the register before it is expanded, so 1-1000000000 builds no huge set
+gwt_fetch/touraine.py | if not table and given["limit"] is not None and given["limit"] < 0: | if False: | a negative --limit is refused, not read as a slice from the end
+gwt_fetch/touraine.py | if not row and existing.exists() and _intent_is(store, stem, expected, manifest_url): | if False: | a retry recognises its own download cut off before the manifest row
+gwt_fetch/touraine.py | return note.is_file() and note.read_text(encoding="utf-8") == f"{image_url}\t{manifest_url}\n" | return True | an unrecorded image with no provenance note of ours is still refused
