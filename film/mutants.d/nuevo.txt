@@ -16,7 +16,7 @@ gwt_fulltext.py | person_words(row.get('persona')) == who: | person_words(row.ge
 gwt_fulltext.py | if not lines or lines[0][:3] != ['name', 'years', 'father']: | if not lines: | a file that is not a persons.tsv is refused
 gwt_fulltext.py | if not person_words(name): | if False: | a person with no name is skipped
 gwt_fulltext.py | if best is None or _STATE_RANK[got[0]] < _STATE_RANK[best[0][0]]: | if best is None: | the better state of the two ends is kept
-gwt_fulltext.py | for year in dict.fromkeys((m.group(1), m.group(2) or m.group(1))): | for year in (m.group(1),): | a years range is tried at both ends
+gwt_fulltext.py | for year in dict.fromkeys([m.group(1), m.group(2) or m.group(1)] + inner): | for year in (m.group(1),): | a years range is tried at both ends
 gwt_fulltext.py | reason = 'sin anio: nada que cruzar' if not cand['anio'] else 'anio ilegible' | reason = 'anio ilegible' | an empty year and an unreadable one are told apart
 gwt_fulltext.py | results.append((cand, 'revisar', reason, None, arks)) | results.append((cand, 'nuevo', reason, None, arks)) | a person with no usable year is never nuevo
 gwt_fulltext.py | kind = PERSON_EVENTS.get(plain(args.evento).strip()) | kind = args.evento | the event must be one of the known words
