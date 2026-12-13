@@ -1,0 +1,1 @@
+`gwt-fetch touraine catalogue` emite las filas por año sin materializar todas las combinaciones de registro y año. Conserva el orden, la evidencia y las reglas de cobertura. Adaptado de Sergio Fernández en GeiserX #299.

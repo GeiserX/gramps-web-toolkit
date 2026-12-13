@@ -1,6 +1,7 @@
 """Conservative catalogue of search evidence, not a claim that archive records exist or are lost."""
 from __future__ import annotations
 
+import heapq
 import re
 import sys
 import unicodedata
@@ -193,13 +194,24 @@ def year_coverage(result: dict) -> dict:
             "uncovered": ranges(missing)}
 
 
+def _year_run(row: dict):
+    for year in years(row['date']) or ('unknown',):
+        yield year, row
+
+
+def _row_key(item):
+    year, row = item
+    return (10000 if year == 'unknown' else year,
+            row['cote'], row['ark'], row['source_page'], row['source_row'])
+
+
 def _print_rows(rows: list[dict]) -> None:
-    expanded = [{**row, "year": year} for row in rows for year in (years(row["date"]) or ["unknown"])]
-    expanded.sort(key=lambda row: (10000 if row["year"] == "unknown" else row["year"],
-                                   row["cote"], row["ark"], row["source_page"], row["source_row"]))
+    # Each register supplies a sorted run. Keep only one candidate per run,
+    # not one copy of each register for every year in its span.
     print("\t".join(COLUMNS))
-    for row in expanded:
-        print("\t".join(touraine.clean_cell(str(row[key])) for key in COLUMNS))
+    for year, row in heapq.merge(*(_year_run(row) for row in rows), key=_row_key):
+        values = (touraine.clean_cell(str(row[key])) for key in COLUMNS[1:])
+        print("\t".join((str(year), *values)))
 
 
 def run(args, client) -> int:

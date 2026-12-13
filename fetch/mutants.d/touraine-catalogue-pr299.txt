@@ -1,0 +1,1 @@
+gwt_fetch/touraine_catalogue.py | for year, row in heapq.merge(*(_year_run(row) for row in rows), key=_row_key): | for year, row in sorted((item for row in rows for item in _year_run(row)), key=_row_key): | output does not expand every register-year before emitting the first row
