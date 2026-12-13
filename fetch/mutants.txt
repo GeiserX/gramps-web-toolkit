@@ -210,7 +210,7 @@ gwt_fetch/murcia.py |     rounds = 1 + getattr(args, "page_retries", 2) |     ro
 gwt_fetch/murcia.py |     return 1 if pending else 0 |     return 0 | pages that never recover are reported as done
 gwt_fetch/murcia.py |     if len(data) in (0, ERROR_IMAGE_BYTES): |     if len(data) == ERROR_IMAGE_BYTES: | an empty body is a failure too
 gwt_fetch/murcia.py |     if prev_md5 is not None and hashlib.md5(data, usedforsecurity=False).hexdigest() == prev_md5: |     if False: | a page byte-identical to the previous one is a gap, not a scan
-gwt_fetch/iiif.py | if not REGION.fullmatch(text.strip()): | if False: | a malformed --region such as "half" goes into the image URL and fetches a wrong or whole page
+gwt_fetch/iiif.py | if not REGION.fullmatch(value): | if False: | a malformed --region such as "half" goes into the image URL and fetches a wrong or whole page
 gwt_fetch/iiif.py | if region and c.service: | if False: | a region cut reuses the whole page's stem, so a folder that already has the page reports done and the cut is never downloaded
 gwt_fetch/iiif.py | if got not in want: | if False: | a region the server rescaled is saved as if it were at full scale
 gwt_fetch/iiif.py | slot = region or "full" | slot = "full" | --region asks for a server-side cut and the whole page is downloaded instead

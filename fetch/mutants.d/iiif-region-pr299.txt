@@ -1,0 +1,5 @@
+gwt_fetch/iiif.py | if w <= 0 or h <= 0: | if False: | empty regions must be refused before contacting the archive
+gwt_fetch/iiif.py | if percent and (x + w > 100 or y + h > 100): | if False: | percentages cannot extend beyond the image
+gwt_fetch/iiif.py | map(Fraction if percent else int, fields) | map(float if percent else int, fields) | exact fractional percentages cannot round an overflow down to 100
+gwt_fetch/iiif.py | if not percent and any('.' in field for field in fields): | if False: | pixel coordinates must be whole numbers
+gwt_fetch/iiif.py | if len(value) > MAX_REGION_CHARS: | if False: | the input budget is enforced separately and gives its own diagnostic

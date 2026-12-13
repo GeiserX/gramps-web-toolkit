@@ -9,6 +9,7 @@ import math
 import re
 import sys
 from dataclasses import dataclass
+from fractions import Fraction
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .net import ArchiveRefused
@@ -154,7 +155,8 @@ def select(cs: list[Canvas], pages: str | None, labels: str | None) -> list[Canv
     return cs
 
 
-REGION = re.compile(r"(?:pct:)?\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?){3}")
+MAX_REGION_CHARS = 1024
+REGION = re.compile(r"(?:pct:)?[0-9]+(?:\.[0-9]+)?(?:,[0-9]+(?:\.[0-9]+)?){3}")
 
 
 def check_region(text: str | None) -> str | None:
@@ -162,10 +164,23 @@ def check_region(text: str | None) -> str | None:
     sending it would fetch a wrong or whole page and cost the archive a pointless request."""
     if text is None:
         return None
-    if not REGION.fullmatch(text.strip()):
-        raise SystemExit("gwt-fetch: --region wants x,y,w,h or pct:x,y,w,h, e.g. pct:50,0,50,100 "
-                         f"for the right half, got {text!r}")
-    return text.strip()
+    value = text.strip()
+    message = 'gwt-fetch: --region wants a non-empty rectangle in whole pixels or pct:x,y,w,h'
+    if len(value) > MAX_REGION_CHARS:
+        raise SystemExit(f'gwt-fetch: --region exceeds the {MAX_REGION_CHARS}-character input limit')
+    if not REGION.fullmatch(value):
+        raise SystemExit(message)
+    percent = value.startswith('pct:')
+    fields = value.removeprefix('pct:').split(',')
+    if not percent and any('.' in field for field in fields):
+        raise SystemExit(message)
+    x, y, w, h = map(Fraction if percent else int, fields)
+    if w <= 0 or h <= 0:
+        raise SystemExit(message)
+    if percent and (x + w > 100 or y + h > 100):
+        raise SystemExit(message)
+    return value
+
 
 
 def region_widths(region: str, full: int) -> set[int]:
@@ -218,6 +233,7 @@ def run(args, client) -> int:
         return run_image_base(args, client)
     if not args.url:
         raise SystemExit("gwt-fetch: give a manifest or viewer URL, or --image-base URL")
+    region = check_region(getattr(args, "region", None))
     manifest_url, referer = resolve(args.url, client)
     if _is_canadiana(urlsplit(manifest_url).hostname or "") and client.delay < CANADIANA_DELAY:
         print(f"gwt-fetch: Canadiana asks for {CANADIANA_DELAY:.0f} s between requests; waiting that long",
@@ -227,7 +243,6 @@ def run(args, client) -> int:
     if _is_image_info(manifest):
         raise SystemExit(f"gwt-fetch: {manifest_url} is a IIIF Image API info.json, not a manifest; "
                          f"use --image-base {manifest_url}")
-    region = check_region(getattr(args, "region", None))
     cs = select(canvases(manifest), args.pages, args.labels)
     title = _label(manifest.get("label"))
     print(f"gwt-fetch: {title or manifest_url}: {len(cs)} canvas(es) selected", file=sys.stderr)

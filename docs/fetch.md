@@ -58,7 +58,7 @@ The cap is the server's own `maxArea` in `info.json`, and `--native` asks above 
 gwt-fetch iiif URL --pages 81-150 --region pct:0,0,12,100 --out DIR   # the margin column of every page
 ```
 
-Anything that is not four numbers (`--region half`) stops with a message before any request.
+A region needs four ASCII numbers, with integer pixel values or exact decimal percentages. Width and height must be positive, and a percentage rectangle must stay within the 0–100 bounds. A separate 1,024-character input limit bounds parsing cost before arithmetic (excessive input has its own diagnostic). Decimals and leading zeroes within the limit keep their original spelling in the request. Malformed rectangles are refused before any request; valid pixel rectangles can still be clipped at the page edge.
 
 ### `--image-base`: an Image API with no manifest
 
