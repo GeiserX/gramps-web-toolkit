@@ -133,14 +133,15 @@ def parse_header(text):
     words = [w for w in fold(text).replace(',', ' ').replace('.', ' ').split() if w not in ('de', 'du', 'd')]
     if not words or len(words) > 2 or len(words[-1]) != 4 or not words[-1].isdigit() or not 1000 <= int(words[-1]) <= 2100:
         raise ValueError(f'cannot read {text!r} as a page header: "<month> <year>" or "<year>"')
+    year = int(words[-1])
     if len(words) == 1:
-        return words[0]
+        return f'{year:04d}'
     names = {n: i + 1 for i, n in enumerate(GREGORIAN)}
     names.update({**HEADER_SPELLINGS, **OLD_STYLE})
     month = names.get(words[0])
     if not month:
         raise ValueError(f'unknown month {words[0]!r} in a page header')
-    return f'{words[-1]}-{month:02d}'
+    return f'{year:04d}-{month:02d}'
 
 
 def parse_lag(text):
@@ -229,28 +230,49 @@ def birth_from_age(event, years, months=None, days=None):
 def fits_age(start, end, years, months=None, days=None, baptism_lag=60, death_lag=3):
     """Does a baptism (or birth) on `start` fit an age stated in the act of `end` (a death or burial)?
     The birth fell up to `baptism_lag` days before `start`; a burial can follow the death by up to
-    `death_lag` days, which lets the birth be that much earlier. Returns (fits, text)."""
+    `death_lag` days, which lets the death be that much earlier. Returns (fits, text)."""
     if years < 0:
         raise ValueError('an age cannot be negative')
     if min(baptism_lag, death_lag) < 0:
         raise ValueError('a lag cannot be negative')
-    if months is None and days is None:
-        latest = minus_years(end, years)
-        earliest = minus_years(end, years + 1) + datetime.timedelta(days=1)
-    else:
-        latest = earliest = datetime.date.fromisoformat(birth_from_age(end, years, months, days))
     try:
-        earliest -= datetime.timedelta(days=death_lag)
+        death_from = end - datetime.timedelta(days=death_lag)
         born_from = start - datetime.timedelta(days=baptism_lag)
     except OverflowError as exc:
         raise ValueError('a lag takes the date outside the years the calendar can hold') from exc
+    if months is None and days is None:
+        latest = minus_years(end, years)
+        earliest = minus_years(death_from, years + 1) + datetime.timedelta(days=1)
+        matches_lo, matches_hi = max(earliest, born_from), min(latest, start)
+    else:
+        births, last_err = [], None
+        for lag in range(death_lag, -1, -1):
+            try:
+                births.append(datetime.date.fromisoformat(birth_from_age(end - datetime.timedelta(days=lag), years, months, days)))
+            except ValueError as exc:
+                if 'outside the years' in str(exc) or 'cannot be negative' in str(exc):
+                    raise
+                last_err = exc
+        if not births:
+            raise last_err
+        earliest, latest = births[0], births[-1]
+        in_window = [b for b in births if born_from <= b <= start]
+        if in_window:
+            matches_lo, matches_hi = in_window[0], in_window[-1]
+        elif latest >= born_from and earliest <= start:
+            return False, (
+                f'does not fit: no death within {death_lag} days of {end.isoformat()} puts the birth between '
+                f'{born_from.isoformat()} and {start.isoformat()}'
+            )
+        else:
+            matches_lo, matches_hi = max(earliest, born_from), min(latest, start)
     if latest < born_from:
         gap = (born_from - latest).days
         return False, f'does not fit: the stated age puts the birth by {latest.isoformat()}, {gap} days before the earliest birth the baptism allows ({born_from.isoformat()})'
     if earliest > start:
         gap = (earliest - start).days
         return False, f'does not fit: the stated age puts the birth from {earliest.isoformat()}, {gap} days after the baptism ({start.isoformat()})'
-    return True, f'fits: the baptism on {start.isoformat()} and the stated age agree (birth between {max(earliest, born_from).isoformat()} and {min(latest, start).isoformat()})'
+    return True, f'fits: the baptism on {start.isoformat()} and the stated age agree (birth between {matches_lo.isoformat()} and {matches_hi.isoformat()})'
 
 
 def main(argv=None):
