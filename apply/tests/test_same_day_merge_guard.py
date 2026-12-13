@@ -28,6 +28,9 @@ class Memory:
         self.calls.append("merge")
         del self.data[kind][loser]
 
+    def merge_landed(self, kind, winner):  # no merge of this memory ever loses its answer
+        pass
+
 
 class Probe(Applier):
     def _merge_note(self, op, *args):
@@ -255,3 +258,47 @@ def test_completed_merge_does_not_even_read_event_evidence():
     before = deepcopy(memory.data)
     Probe(memory).merge_person(op)
     assert memory.data == before and memory.calls == []
+
+
+def _copied_birth_then_failed_merge():
+    """The winner has no Birth; the first try writes its note, copies the loser's Birth and its merge fails."""
+    memory, a, b, op = fixture()
+    a["event_ref_list"], a["birth_ref_index"] = [], -1
+    del memory.data["Event"]["e0"]
+    op["use_loser"] = ["birth"]
+    fail = {"left": 1}
+    real = memory.merge
+
+    def merge(*args):
+        if fail["left"]:
+            fail["left"] -= 1
+            raise RuntimeError("merge request failed before the server merged")
+        return real(*args)
+    memory.merge = merge
+    with pytest.raises(RuntimeError):
+        Probe(memory).merge_person(op)
+    winner = memory.data["Person"]["1"]
+    assert [r["ref"] for r in winner["event_ref_list"]] == ["e1"] and "2" in memory.data["Person"]
+    return memory, op
+
+
+def test_a_retry_after_copying_the_losers_birth_finishes_the_merge():
+    memory, op = _copied_birth_then_failed_merge()
+    Probe(memory).merge_person(op)
+    assert "2" not in memory.data["Person"] and memory.calls[-1] == "merge"
+
+
+def test_a_retry_still_holds_for_an_independent_same_day_birth():
+    memory, op = _copied_birth_then_failed_merge()
+    event(memory, memory.data["Person"]["1"], "e9")  # another Birth on the same day, not the copied one
+    before = deepcopy(memory.data)
+    with pytest.raises(Conflict, match="requires review"):
+        Probe(memory).merge_person(op)
+    assert memory.data == before
+
+
+def test_a_first_try_still_holds_when_both_already_share_the_birth():
+    memory, a, b, op = fixture()
+    a["event_ref_list"] = [dict(ref="e1", role="Primary")]  # one Birth event listed by both, before any try
+    op["use_loser"] = ["birth"]
+    blocked(memory, op)

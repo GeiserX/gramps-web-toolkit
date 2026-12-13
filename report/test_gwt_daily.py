@@ -146,6 +146,20 @@ class Daily(unittest.TestCase):
         self.assertIn('pendientes ahora: q12 ', out)
         self.assertNotIn('q13', out)
 
+    def test_a_quote_in_a_queue_field_is_text(self):
+        rows = [tuple(QUEUE_ROWS[0][:2]) + ('"Ana Example',) + tuple(QUEUE_ROWS[0][3:]),
+                tuple(QUEUE_ROWS[1][:2]) + ('"Luis" Sample',) + tuple(QUEUE_ROWS[1][3:])]
+        queue = write(tempfile.mkdtemp(), 'q.tsv', QUEUE_HEAD, rows)
+        code, out, _ = run(['daily', '--date', '2026-12-03', '--queue', queue, '--json'])
+        self.assertEqual(code, 0)
+        due = json.loads(out)['queue']['due']
+        self.assertEqual([d['person'] for d in due], ['"Ana Example', '"Luis" Sample'])
+
+    def test_a_queue_row_with_a_missing_or_extra_field_is_bad_input(self):
+        for row in (QUEUE_ROWS[0][:-1], QUEUE_ROWS[0] + ('extra',)):
+            queue = write(tempfile.mkdtemp(), 'q.tsv', QUEUE_HEAD, [row])
+            self.assertEqual(run(['daily', '--date', '2026-12-03', '--queue', queue])[0], 2)
+
     def test_a_quiet_day_with_a_queue_still_reports(self):
         code, out, _ = run(['daily', '--date', '2026-12-04', '--queue', self.queue])
         self.assertEqual(code, 0)
@@ -200,3 +214,22 @@ def test_invalid_calendar_date_and_wrong_log_schema_are_bad_input(tmp_path):
     path = write(tmp_path, 'ledger.tsv', LEDGER_HEAD, LEDGER_ROWS)
     assert run(['daily', '--ledger', path, '--date', '2026-02-30'])[0] == 2
     assert run(['daily', '--clues', path, '--date', '2026-12-03'])[0] == 2
+
+
+def test_a_quote_in_a_ledger_field_is_text(tmp_path):
+    rows = [('ana-example', '"Ana" Example', 'familysearch', 'q', '2026-12-03', 'hit', '"folio 12', 'a1', '', '')]
+    path = write(tmp_path, 'ledger.tsv', LEDGER_HEAD, rows)
+    code, out, _ = run(['daily', '--ledger', path, '--date', '2026-12-03', '--json'])
+    assert code == 0
+    assert json.loads(out)['ledger']['findings'] == [{'person': '"Ana" Example', 'source': 'familysearch', 'query': 'q'}]
+
+
+def test_an_older_ledger_header_reads_rows_with_the_later_columns(tmp_path):
+    for width in (8, 9):
+        head = '\t'.join(LEDGER_HEAD.rstrip('\n').split('\t')[:width]) + '\n'
+        path = write(tmp_path, f'ledger{width}.tsv', head, LEDGER_ROWS)
+        code, out, _ = run(['daily', '--ledger', path, '--date', '2026-12-03', '--json'])
+        assert code == 0, width
+        assert json.loads(out)['ledger']['total'] == 3
+    path = write(tmp_path, 'wide.tsv', LEDGER_HEAD, [(*LEDGER_ROWS[0], 'extra')])
+    assert run(['daily', '--ledger', path, '--date', '2026-12-03'])[0] == 2

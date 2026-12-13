@@ -222,10 +222,106 @@ class NoParserTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(rep["fatal_code"], "toml-parser-unavailable")
         self.assertEqual(rep["status"], "unknown")
+        self.assertEqual((rep["summary"]["errors"], rep["summary"]["unknown"]), (0, 1))
         self.assertFalse(rep["ok"])
         self.assertIn("UNKNOWN", rep["fatal"])
         self.assertNotIn("No module named", rep["fatal"])
         self.assertIn("FATAL", buf.getvalue())
+
+    def write(self, rel, data):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+        return p
+
+    def test_force_include_root_marker_maps_a_directory_only(self):
+        self.write("extra/m.py", b"def main(): pass\n")
+        cfg = {"packages": [], "dev_dirs": [], "force_include": {"extra": "/"}}
+        self.assertEqual(d.resolve_wheel(self.root, cfg, "m"), (self.root / "extra/m.py").resolve())
+        self.assertEqual(d.check_packaging(self.root, cfg, {}), [])
+        cfg["force_include"] = {"b/tone.py": "/"}
+        self.assertEqual({i["code"] for i in d.check_packaging(self.root, cfg, {})}, {"force-include-destination"})
+
+    def test_force_include_directory_is_the_package_at_its_destination(self):
+        init = self.write("extra/__init__.py", b"def main(): pass\n")
+        cfg = {"packages": [], "dev_dirs": [], "force_include": {"extra": "fi"}}
+        self.assertEqual(d.resolve_wheel(self.root, cfg, "fi"), init.resolve())
+
+    def test_a_package_never_resolves_to_its_sibling_module(self):
+        self.write("src/pkg.py", b"def main(): pass\n")
+        init = self.write("src/pkg/__init__.py", b"")
+        sub = self.write("src/pkg/sub.py", b"def main(): pass\n")
+        cfg = {"packages": ["src/pkg"], "dev_dirs": [], "force_include": {}}
+        self.assertEqual(d.resolve_wheel(self.root, cfg, "pkg"), init.resolve())
+        self.assertEqual(d.resolve_wheel(self.root, cfg, "pkg.sub"), sub.resolve())
+
+    def test_source_follows_python_encoding_rules(self):
+        for data in (b"\xef\xbb\xbfdef main(): pass\n",
+                     b"# -*- coding: latin-1 -*-\nname = '\xe9'\ndef main(): pass\n"):
+            with self.subTest(data=data[:12]):
+                tree, err = d.parse_source(self.write("enc.py", data))
+                self.assertIsNone(err)
+                self.assertEqual(d.name_status(tree, "main"), "yes")
+
+    def test_module_level_assignment_expression_binds(self):
+        self.assertEqual(d.name_status(ast.parse("(main := lambda: 0)\n"), "main"), "yes")
+        self.assertEqual(d.name_status(ast.parse("print([x for x in 'ab' if (main := x)])\n"), "main"), "cond")
+        self.assertEqual(d.name_status(ast.parse("f = lambda: (main := 1)\n"), "main"), "no")
+        self.assertEqual(d.name_status(ast.parse("def f():\n    (main := 1)\n"), "main"), "no")
+
+    def test_assignment_expression_that_may_not_run_is_conditional(self):
+        for src in ("False and (main := lambda: 0)\n", "g = ((main := x) for x in [])\n",
+                    "x = (main := 1) if c else 2\n", "{k: (main := k) for k in []}\n"):
+            with self.subTest(src=src):
+                self.assertEqual(d.name_status(ast.parse(src), "main"), "cond")
+
+    def test_match_capture_pattern_binds_conditionally(self):
+        for src in ("match (lambda: 0):\n    case main:\n        pass\n",
+                    "match []:\n    case [*main]:\n        pass\n",
+                    "match {}:\n    case {**main}:\n        pass\n"):
+            with self.subTest(src=src):
+                self.assertEqual(d.name_status(ast.parse(src), "main"), "cond")
+        self.assertEqual(d.name_status(ast.parse("match 1:\n    case other:\n        pass\n"), "main"), "no")
+
+    def test_conditional_module_getattr_is_dynamic(self):
+        tree = ast.parse("if True:\n    def __getattr__(name):\n        return lambda: 0\n")
+        self.assertEqual(d.name_status(tree, "main"), "dynamic")
+
+    def test_source_that_parses_but_does_not_compile_is_unparsable(self):
+        tree, err = d.parse_source(self.write("bad.py", b"return 1\ndef main(): pass\n"))
+        self.assertIsNone(tree)
+        self.assertIn("syntax error", err)
+
+    def test_a_module_hides_the_directory_of_the_same_name(self):
+        self.write("src/pkg/__init__.py", b"")
+        self.write("src/pkg/sub.py", b"x = 1\n")
+        self.write("src/pkg/sub/cli.py", b"def main(): pass\n")
+        cfg = {"packages": ["src/pkg"], "dev_dirs": [], "force_include": {}}
+        self.assertIsNone(d.resolve_wheel(self.root, cfg, "pkg.sub.cli"))
+        (self.root / "src/pkg/sub.py").unlink()  # an unshadowed namespace directory still imports
+        self.assertEqual(d.resolve_wheel(self.root, cfg, "pkg.sub.cli"), (self.root / "src/pkg/sub/cli.py").resolve())
+
+    def test_a_namespace_package_never_resolves_to_its_sibling_module(self):
+        self.write("src/pkg.py", b"def main(): pass\n")
+        sub = self.write("src/pkg/sub.py", b"def main(): pass\n")
+        cfg = {"packages": ["src/pkg"], "dev_dirs": [], "force_include": {}}
+        self.assertIsNone(d.resolve_wheel(self.root, cfg, "pkg"))  # the wheel ships src/pkg/, never src/pkg.py
+        self.assertEqual(d.resolve_wheel(self.root, cfg, "pkg.sub"), sub.resolve())
+
+    def test_a_package_wins_over_a_module_of_the_same_name(self):
+        self.write("src/pkg/__init__.py", b"")
+        self.write("src/pkg/sub.py", b"x = 1\n")
+        init = self.write("src/pkg/sub/__init__.py", b"def main(): pass\n")
+        cfg = {"packages": ["src/pkg"], "dev_dirs": [], "force_include": {}}
+        self.assertEqual(d.resolve_wheel(self.root, cfg, "pkg.sub"), init.resolve())
+
+    def test_match_case_bodies_are_conditional_blocks(self):
+        tree = ast.parse("match 1:\n    case 1:\n        def main(): pass\n")
+        self.assertEqual(d.name_status(tree, "main"), "cond")
+
+    def test_star_import_in_a_module_level_block_is_dynamic(self):
+        tree = ast.parse("try:\n    from other import *\nexcept ImportError:\n    pass\n")
+        self.assertEqual(d.name_status(tree, "main"), "dynamic")
 
 
 def _mini(root: Path, pyproject: str, files: dict | None = None) -> None:
@@ -331,6 +427,7 @@ class RobustnessTests(unittest.TestCase):
         rep = self.run_doctor('a = ' + '[' * 100000 + ']' * 100000 + '\n')
         self.assertFalse(rep["ok"])
         self.assertEqual(rep["fatal_code"], "pyproject-unusable")
+        self.assertEqual((rep["summary"]["errors"], rep["summary"]["unknown"]), (1, 0))
 
     def test_ast_recursion_is_unusable(self):
         src = "x = " + "+".join(["1"] * 100000) + "\ndef main(): pass\n"

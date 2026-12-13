@@ -71,3 +71,30 @@ def test_unwritable_export_report_exits_cleanly(tmp_path, capsys):
                  "--report", str(tmp_path), "--force"])
     assert code == 2
     assert "cannot write" in capsys.readouterr().err
+
+
+def _fail_on_report_dump(monkeypatch):
+    """A report whose buffered write or close fails: the OSError carries no filename, as a full disk gives it."""
+    from gwt_gedcom import cli as cli_mod
+
+    def boom(*_a, **_k):
+        raise OSError(28, "No space left on device")
+    monkeypatch.setattr(cli_mod.json, "dump", boom)
+
+
+def test_a_failed_report_write_names_the_report_not_the_out(tmp_path, capsys, monkeypatch):
+    good = write(tmp_path, "bien3.ged", TEXT)
+    out, rep = tmp_path / "o.jsonl", tmp_path / "informe.json"
+    _fail_on_report_dump(monkeypatch)
+    assert main(["import", good, "--tree", tree(tmp_path), "--batch", "t", "--out", str(out),
+                 "--report", str(rep), "--force"]) == 2
+    err = capsys.readouterr().err
+    assert f"cannot write {rep}:" in err and "Traceback" not in err
+
+
+def test_a_failed_export_report_write_names_the_report_not_the_gedcom(tmp_path, capsys, monkeypatch):
+    rep = tmp_path / "privacidad.json"
+    _fail_on_report_dump(monkeypatch)
+    assert main(["export", tree(tmp_path), "--out", str(tmp_path / "share.ged"), "--report", str(rep),
+                 "--force"]) == 2
+    assert f"cannot write {rep}:" in capsys.readouterr().err

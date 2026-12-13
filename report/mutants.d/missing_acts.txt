@@ -8,3 +8,5 @@ gwt_missing_acts.py | if not parents or not set(parents) <= allowed: | if not pa
 gwt_missing_acts.py | if fam and not marriage_cited(T, fam): | if fam and marriage_cited(T, fam): | a couple without a cited marriage is listed
 gwt_missing_acts.py | if event and kind_of(event) == 'Marriage' and event.get('citation_list'): | if event and kind_of(event) == 'Marriage': | an uncited marriage does not count
 gwt_missing_acts.py | return any(kind_of(e) in types and e.get('citation_list') for e, _ in E.own_events(T, person)) | return any(kind_of(e) in types for e, _ in E.own_events(T, person)) | an uncited act does not count
+gwt_missing_acts.py | has_parents = has_parents or n in past | has_parents = has_parents | a person at the report depth with recorded parents is link-unproven, not a dead end
+gwt_missing_acts.py | if any(role not in blocked and len(found) == 1 for role, found in options.items()): | if any(len(found) == 1 for role, found in options.items()): | a private or conflicting parent link past the depth stays excluded

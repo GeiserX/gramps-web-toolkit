@@ -12,7 +12,8 @@ def _date_key(date):
     if not isinstance(date, dict):
         return None
     value = date.get('dateval')
-    if not isinstance(value, list) or len(value) != 4 or not any(value[:3]):
+    # one endpoint, or the two of a range or span; an unknown date (nothing stored) is never a key
+    if not isinstance(value, list) or len(value) not in (4, 8) or not any(value[:3]):
         return None
     return json.dumps(date, sort_keys=True, ensure_ascii=False)
 

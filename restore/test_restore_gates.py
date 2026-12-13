@@ -88,9 +88,12 @@ class Gates(unittest.TestCase):
                                 a.valid = False
                             else:
                                 a.identity = A
+                r = runner(a, d, Once(J(d)))
+                r.restore()  # a verified apply first, so only the flip can stop the recovery
+                self.assertEqual(a.calls.count('APPLY'), 1)
                 with self.assertRaises(Hold):
-                    runner(a, d, Once(J(d))).restore(recovery=True)
-                self.assertNotIn('APPLY', a.calls)
+                    r.restore(recovery=True)
+                self.assertEqual(a.calls.count('APPLY'), 1)
 
     def test_positive_each_invocation(self):
         with tempfile.TemporaryDirectory() as d:
@@ -133,6 +136,23 @@ class Verification(unittest.TestCase):
             with self.assertRaises(Hold):
                 r.restore(recovery=True)
             self.assertEqual(a.calls.count('APPLY'), 1)
+
+    def test_an_unwritten_result_receipt_is_unknown_and_never_replayed(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = Adapter()
+
+            class J(Journal):
+
+                def write(self, phase, data):
+                    if phase == 'restore-dryrun-result':
+                        raise OSError('disk full')
+                    super().write(phase, data)
+            r = runner(a, d, Once(J(d)))
+            with self.assertRaises(Unknown):
+                r.restore()
+            with self.assertRaises(Hold):
+                r.restore()
+            self.assertEqual(a.calls.count('dryrun'), 1)
 
 
 if __name__ == '__main__':

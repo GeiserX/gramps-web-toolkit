@@ -1837,6 +1837,13 @@ def test_dup_source_ark_ignores_other_arks_short_ids_and_one_source():
     assert _ark_findings(d) == [("S0090,S0095", "ark 12345/abcd1234efgh")]
 
 
+def test_dup_source_ark_names_every_ark_two_sources_share_in_one_finding():
+    d = selftest.clean_tree()
+    _src(d, "S0090", title="ark 12345/abcd1234efgh and ark 12345/zzzz1234efgh")
+    _src(d, "S0091", title="ark 12345/zzzz1234efgh, ark 12345/abcd1234efgh")
+    assert _ark_findings(d) == [("S0090,S0091", "ark 12345/abcd1234efgh; ark 12345/zzzz1234efgh")]
+
+
 def test_dup_source_ark_is_info_and_needs_one_side_in_scope(tmp_path, capsys):
     d = selftest.clean_tree()
     _src(d, "S0090", title="ark 12345/abcd1234efgh")
@@ -1924,6 +1931,21 @@ def test_suggest_requires_a_nonempty_complete_repository_name():
         assert not repositories.suggest_links(Tree(data))["proposals"]
     data["repositories"][0]["name"] = "Archive 12"
     assert len(repositories.suggest_links(Tree(data))["proposals"]) == 1
+
+
+def test_suggest_holds_a_repository_whose_id_another_shares(capsys):
+    data = selftest.clean_tree()
+    data["sources"][0].update(reporef_list=[], pubinfo="Fondo Uno, legajo 4")
+    data["repositories"][0].update(name="Fondo Uno")
+    assert [p["repository"] for p in repositories.suggest_links(Tree(data))["proposals"]] == [
+        data["repositories"][0]["gramps_id"]]
+    data["repositories"].append({**copy.deepcopy(data["repositories"][0]), "handle": "hOtroFondo", "name": "Otro Fondo"})
+    rep = repositories.suggest_links(Tree(data))
+    assert rep["proposals"] == []
+    assert rep["ambiguous"] == [{"source": data["sources"][0]["gramps_id"],
+                                 "repositories": [data["repositories"][0]["gramps_id"]]}]
+    repositories.print_suggestions(rep, 10)
+    assert "sources with ambiguous repository targets: 1" in capsys.readouterr().out
 
 
 def test_repos_refuses_conflicting_report_options_before_a_live_read(monkeypatch):

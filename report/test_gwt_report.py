@@ -557,3 +557,12 @@ def test_links_is_wired(tmp_path):
     assert json.loads(out.getvalue())['deletion_authorized'] is False
     with redirect_stderr(io.StringIO()):
         assert R.main(['links', '--root', 'I-none', path]) == 2
+
+
+def test_a_path_through_a_symlink_keeps_its_meaning(tmp_path):
+    (tmp_path / 'other' / 'child').mkdir(parents=True)
+    (tmp_path / 'other' / 'told.tsv').write_text('real', encoding='utf-8')
+    (tmp_path / 'told.tsv').write_text('lexical', encoding='utf-8')
+    (tmp_path / 'alias').symlink_to(tmp_path / 'other' / 'child')
+    assert R.local_path(str(tmp_path / 'alias' / '..' / 'told.tsv')).read_text(encoding='utf-8') == 'real'
+
