@@ -71,7 +71,7 @@ def validate_state(state):
                     raise ValueError('invalid yield reservation')
             else:
                 since = row.get('since', at)
-                if not timestamp(since) or since > at:
+                if not timestamp(since):
                     raise ValueError('invalid waiting lease')
 
 
@@ -108,6 +108,8 @@ def locked(path):
         state.setdefault('pause_until', 0)
         for waiter in state['waiters'].values():
             waiter.setdefault('since', waiter['at'])
+            if waiter['since'] > waiter['at']:
+                waiter['since'] = waiter['at']
         yield state
         validate_state(state)  # validate the result before replacing the file
         fd, tmp = tempfile.mkstemp(dir=folder, prefix='.leases-', suffix='.tmp')
@@ -182,11 +184,14 @@ def decide(state, lane, priority, task, now):
     """The request decision: 0 granted, 3 paused, 4 wait (pool full, or a waiter ahead is served first)."""
     if paused(state, now):
         if lane in state['waiters']:
-            state['waiters'][lane]['at'] = now
+            waiter = state['waiters'][lane]
+            waiter['at'] = now
+            if waiter.get('since', now) > now:
+                waiter['since'] = now
         return 3
     if lane in state['seats']:
         return 0
-    since = state['waiters'].get(lane, {}).get('since', now)
+    since = min(state['waiters'].get(lane, {}).get('since', now), now)
     if len(state['seats']) < SEATS and not outranked(state, lane, priority, since):
         grant(state, lane, priority, task, now)
         return 0

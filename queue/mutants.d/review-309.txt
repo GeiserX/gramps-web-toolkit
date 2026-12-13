@@ -1,0 +1,8 @@
+gwt_lease.py | if not timestamp(since): | if not timestamp(since) or since > at: | legacy waiting rows with since after at from a backward clock step must still load
+gwt_queue.py | if r['status'] in statuses and (r['status'] != 'done' or r['result'] in SEARCHED): | if (r['status'] in statuses or r['status'] == 'parked') and (r['status'] != 'done' or r['result'] in SEARCHED): | generic add --dedupe must not silently match a parked row
+gwt_queue.py | if len(identified) == 1: | if False: | a 1.8 row that identifies its book stays attached to that book even when book:name:sig collides
+gwt_queue.py | if rest in books and name in books: | if False: | an ambiguous legacy book key that identifies neither colliding book refuses the cut
+gwt_queue.py | completed.setdefault((book_id, dedupe), row) | completed.setdefault(dedupe, row) | legacy terminal matches are scoped to the resolved book identity
+gwt_queue.py | sanitize_arguments = _subcommand(argv) == 'seed-books' | sanitize_arguments = 'seed-books' in argv | argument redaction applies only when seed-books is the selected subcommand
+gwt_queue.py | code = with_queue(args.queue, seed_books_fn, seed_source=args.log) | scan_book_tasks(args.log, args.kind); code = with_queue(args.queue, seed_books_fn, seed_source=args.log) | seed-books must scan the log inside the queue lock
+gwt_queue.py | raise QueueSyncError('directory sync failed after queue update') from exc | raise | post-replacement directory sync failures do not return the exit-2 refusal code

@@ -492,3 +492,17 @@ def test_overly_nested_state_has_no_traceback_or_rewrite(tmp_path, capsys):
     assert not out and err == 'gwt-lease: invalid lease state\n'
     assert path.read_bytes() == original
     assert not list(tmp_path.glob('.leases-*.tmp'))
+
+
+def test_legacy_waiter_with_since_after_at_loads_and_allows_commands(tmp_path):
+    fill(tmp_path, ['sweep'] * 5)
+    path = tmp_path / 'leases.json'
+    state = state_of(mk(tmp_path, 'status'))
+    state['waiters'] = {
+        'retro': {'priority': 'direct', 'task': 'clock step', 'at': NOW + 9, 'since': NOW + 10},
+    }
+    path.write_text(json.dumps(state), encoding='utf-8')
+    assert run('release', mk(tmp_path, 'release', lane='lane0'), NOW + 12) == 0
+    saved = state_of(mk(tmp_path, 'status'))
+    assert saved['waiters']['retro']['since'] == NOW + 9
+    assert request(mk(tmp_path, 'request', lane='retro', priority='direct'), NOW + 5) == 0

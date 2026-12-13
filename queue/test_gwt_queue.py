@@ -778,7 +778,9 @@ class SeedBooksTest(unittest.TestCase):
         self.assertEqual(rows[0]['dedupe_key'], Q.book_key('libro-a', [11, 12]))
 
     def test_a_book_named_like_a_1_8_key_reads_as_itself(self):
-        self.assertEqual(Q.legacy_book('book:tomo:12', {'tomo:12', 'tomo'}), 'tomo:12')
+        self.assertEqual(Q.legacy_book({'dedupe_key': 'book:tomo:12', 'person_label': 'book tomo:12'},
+                                       {'tomo:12', 'tomo'}), 'tomo:12')
+        self.assertEqual(Q.legacy_book('book:tomo:12', {'tomo:12'}), 'tomo:12')
         self.assertEqual(Q.legacy_book('book:tomo:12', {'tomo'}), 'tomo')
         self.assertEqual(Q.legacy_book('book:tomo:nota', {'tomo'}), 'tomo:nota')
         self.assertEqual(Q.legacy_book('book:tomo:h0123456789abcdef', {'tomo'}), 'tomo')
@@ -1148,6 +1150,105 @@ class SeedBooksTest(unittest.TestCase):
         self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
         rows = Q.read_file(self.q)
         self.assertEqual(len([r for r in rows if r['status'] in ('open', 'claimed')]), 1)
+
+    def test_add_dedupe_does_not_silently_match_parked_row(self):
+        self.write_log('tiza\t1\t1820\t\t\t\n')
+        self.seed()
+        self.write_log('tiza\t1\t1820\t\t\tacta uno\n')
+        self.seed()
+        key = Q.book_key('tiza', [1])
+        self.assertEqual(Q.read_file(self.q)[0]['status'], 'parked')
+        code, out, _ = run('--queue', self.q, 'add', '--person', 'tiza', '--dedupe-key', key, '--dedupe')
+        self.assertEqual(code, 0)
+        self.assertIn('\topen\t', out)
+        self.assertEqual(run('--queue', self.q, 'claim', '--lane', 'L1')[0], 0)
+
+    def test_legacy_claim_stays_attached_to_original_book_when_colon_name_collides(self):
+        run('--queue', self.q, 'add', '--person', 'tiza', '--label', 'book tiza', '--dedupe-key', 'book:tiza:12')
+        self.claim()
+        self.write_log('tiza\t12\t1820\t\t\t\ntiza:12\t1\t1820\t\t\t\n')
+        self.seed()
+        rows = Q.read_file(self.q)
+        by_person = {r['person_key']: r for r in rows}
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(by_person['tiza']['status'], 'claimed')
+        self.assertEqual(by_person['tiza-12']['status'], 'open')
+        # Ambiguous legacy row that identifies neither book refuses the cut without changing the queue
+        Q.write_rows(self.q, [dict(rows[0], person_key='other', person_label='')])
+        with open(self.q, 'rb') as f:
+            before = f.read()
+        self.assert_seed_error('cannot access queue state')
+        with open(self.q, 'rb') as f:
+            self.assertEqual(f.read(), before)
+
+    def test_legacy_terminal_match_is_scoped_to_resolved_book(self):
+        run('--queue', self.q, 'add', '--person', 'tiza:12', '--label', 'book tiza:12', '--dedupe-key', 'book:tiza:12')
+        code, claimed, _ = run('--queue', self.q, 'claim', '--lane', 'L1')
+        self.assertEqual(code, 0)
+        tid, tok = claimed.strip().split('\t')[0], claimed.strip().split('\t')[16]
+        self.assertEqual(run('--queue', self.q, 'done', '--id', tid, '--token', tok, '--result', 'hit')[0], 0)
+        self.write_log('tiza\t12\t1820\t\t\t\ntiza:12\t1\t1820\t\t\t\n')
+        self.seed()
+        rows = Q.read_file(self.q)
+        tiza_open = [r for r in rows if r['person_key'] == 'tiza' and r['status'] == 'open']
+        self.assertEqual(len(tiza_open), 1)
+        # A genuine 1.8 completion for tiza, image 12 still blocks a duplicate
+        run('--queue', self.q, 'add', '--person', 'tiza', '--label', 'book tiza', '--dedupe-key', 'book:tiza:12')
+        rows = Q.read_file(self.q)
+        rows[-1].update(status='done', result='hit')
+        Q.write_rows(self.q, rows)
+        self.seed()
+        self.assertFalse([r for r in Q.read_file(self.q) if r['person_key'] == 'tiza' and r['status'] == 'open'])
+
+    def test_add_with_seed_books_as_value_keeps_its_own_parser_diagnostic(self):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            Q.main(['--queue', self.q, 'add', '--person', 'seed-books', '--priority', 'bad'])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn('--priority', err.getvalue())
+        self.assertNotIn('seed-books: invalid arguments', err.getvalue())
+
+    def test_seed_books_scans_log_inside_queue_lock(self):
+        from unittest.mock import patch
+        self.write_log('tiza\t1\t1820\t\t\tacta uno\n')
+        seen_locked = []
+        orig_scan = Q.scan_book_tasks
+
+        def check_lock(path, kind):
+            with open(self.q + '.lock', 'a', encoding='utf-8') as probe:
+                try:
+                    import fcntl
+                    fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(probe, fcntl.LOCK_UN)
+                    seen_locked.append(False)
+                except BlockingIOError:
+                    seen_locked.append(True)
+            return orig_scan(path, kind)
+
+        with patch.object(Q, 'scan_book_tasks', side_effect=check_lock):
+            code, _, _ = run('--queue', self.q, 'seed-books', '--log', self.log)
+        self.assertEqual(code, 1)
+        self.assertEqual(seen_locked, [True])
+
+    def test_seed_books_post_replace_sync_error_does_not_return_exit_2(self):
+        from unittest.mock import patch
+        self.write_log('tiza\t1\t1820\t\t\t\n')
+        orig_fsync = os.fsync
+        calls = [0]
+
+        def fail_dir_fsync(fd):
+            calls[0] += 1
+            if calls[0] == 2:
+                raise OSError(5, 'synthetic dir fsync failure')
+            return orig_fsync(fd)
+
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(os, 'fsync', side_effect=fail_dir_fsync), redirect_stdout(out), redirect_stderr(err):
+            code = Q.main(['--queue', self.q, 'seed-books', '--log', self.log])
+        self.assertEqual(code, 3)
+        self.assertIn('queue updated', err.getvalue())
+        self.assertTrue(os.path.exists(self.q))
+        self.assertEqual(len(Q.read_file(self.q)), 1)
 
 
 class FrontierPrivacyRegressions(unittest.TestCase):
