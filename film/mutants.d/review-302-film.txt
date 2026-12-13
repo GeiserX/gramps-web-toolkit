@@ -1,0 +1,16 @@
+# Guards for PR #302 review findings in film (atlas, film, owc, viewmap).
+gwt_atlas.py | except (OSError, UnicodeDecodeError) as exc: | except LookupError as exc: | a directory path or invalid UTF-8 exits 2 instead of crashing
+gwt_film.py | if same: | if same and not lo and not hi: | a same-folio anchor is used even when other anchors exist
+gwt_film.py | os.replace(tmp, args.map) | open(args.map, 'w', encoding='utf-8').write('') | arkmap replacement happens via atomic os.replace after write
+gwt_film.py | os.unlink(tmp) | pass | a failed arkmap write removes its temporary file
+gwt_film.py | if not deferred or not progress: | if True: | deferred duplicate refusals are rechecked after forced replacements
+gwt_owc.py | value = unquote(q['owc'][0]) | value = q['owc'][0] | twice-encoded owc inside a URL is decoded
+gwt_owc.py | q = parse_qs(query) | q = parse_qs(unquote(query).replace('?cc=', '&cc=')) | outer query is parsed before decoding nested owc delimiters
+gwt_viewmap.py | if not all(k in fieldnames for k in ('libro', 'seccion', 'vue', 'ano')): | if not rows or not all(k in fieldnames for k in ('libro', 'seccion', 'vue', 'ano')): | a header-only sheet is accepted
+gwt_viewmap.py | vue = (row['vue'] or '').strip() | vue = row['vue'].strip() | a short TSV row with missing vue exits 2 instead of raising AttributeError
+gwt_viewmap.py | if way and contradictions(anchors, way): | if False: | unresolved contradictions after filtering are rejected instead of reporting out-of-range
+gwt_viewmap.py | new = not os.path.exists(path) or os.path.getsize(path) == 0 | new = not os.path.exists(path) | an empty existing readings file receives a header
+gwt_viewmap.py | if saved is None: | if False: | alta returns 2 when the resulting sheet cannot be read
+gwt_viewmap.py | latest[(row['libro'], row['seccion'], row['vue'])] = row | latest.setdefault((row['libro'], row['seccion'], row['vue']), row) | a later doubtful reading replaces an earlier sure reading for the same view
+gwt_viewmap.py | except (OSError, UnicodeDecodeError) as exc: | except LookupError as exc: | unreadable or non-UTF-8 transcripts are reported and exit 2
+gwt_viewmap.py | if read_err: | if False: | a transcript read failure makes lee exit 2 even when other transcripts succeeded

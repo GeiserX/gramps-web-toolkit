@@ -62,6 +62,17 @@ class Atlas(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('imagen_desde', err)
 
+    def test_directory_and_invalid_utf8_exit_2(self):
+        code, _, err = run([self.dir, '--film', 'x'])
+        self.assertEqual(code, 2)
+        self.assertTrue(err.strip())
+        bad_utf8 = os.path.join(self.dir, 'bad-utf8.tsv')
+        with open(bad_utf8, 'wb') as fh:
+            fh.write(b'\xff\xfe')
+        code, _, err = run([bad_utf8, '--film', 'x'])
+        self.assertEqual(code, 2)
+        self.assertTrue(err.strip())
+
 REGISTROS = """parroquia\ttipo\tanios_desde\tanios_hasta\tcote\tark\tvistas
 Saint-Étienne-Test\tBMS\t1650\t1700\tXX/1/01\tarkaaaaaaaaa\t300
 Saint-Étienne-Test\tBMS\t1701\t1750\tXX/1/02\tarkbbbbbbbbb\t250
