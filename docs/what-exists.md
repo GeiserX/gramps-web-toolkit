@@ -48,5 +48,5 @@ Only the one writer applies. Research agents hand over a change list and never w
 
 ## What it does not do
 
-- It does not download from FamilySearch with a session or cookies in a script, and it never sends bursts. Offline helpers only.
+- It does not download images from FamilySearch, and it never sends bursts. `gwt-read` does send record requests with your own FamilySearch session token, one at a time through the gate; it fetches records, not images.
 - It does not write findings into the tree. A finding becomes a change list, goes through `gwt-lint`, and the writer applies it.

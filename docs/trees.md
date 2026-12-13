@@ -32,14 +32,14 @@ The dump holds real people: keep it, and the rows, outside the repository.
 gwt-trees verdict --plan plan.jsonl [--hits hits.jsonl] [--wikitree I1-brin.json ...]
 ```
 
-Once the searches are done, `verdict` judges what they found, one JSON line per person of the plan, in plan order: `consta` (another tree has the person), `dudoso` (only possible matches, to review by hand) or `nuevo` (no hit in the sites searched; the person is still ours alone there). The counts go to the error output.
+Once the searches are done, `verdict` judges what they found, one JSON line per person of the plan, in plan order: `consta` (another tree has the person), `dudoso` (only possible matches, to review by hand) or `nuevo` (no hit given for the person matched). The counts go to the error output.
 
 The hits come in two shapes:
 
 - `--hits`: a JSONL file with one hit per line: `person`, `site` and `name`, and optionally `birth_year`, `place` and `url`. A line without `person` or `name` exits 2. A living profile marked with `IsLiving` is dropped here too. A hit for a person that is not in the plan exits 2 (a typo, most likely). A `birth_year` given as a JSON number is kept as is, even below 1000; in text, the first four digits are the year.
 - `--wikitree`: saved `searchPerson` responses, each file named `<person>-<variant>.json` so the hit knows who was searched (a name that does not split that way exits 2, and so does a file that is not a saved response). Every match becomes a hit (`FirstName` + `LastNameAtBirth`, the year of `BirthDate`, `BirthLocation`, the profile address); a match marked `IsLiving` (`1`, `true`, `True` or `"1"`, the values the API uses; a `0`, a `"0"` or a missing key is not living) is dropped before any matching, never judged.
 
-With neither `--hits` nor `--wikitree` the command exits 2: an empty answer would say nobody searched, not that nobody has the person. `nuevo` only ever means results came in and none matched.
+With neither `--hits` nor `--wikitree` the command exits 2: an empty answer would say nobody searched, not that nobody has the person. `nuevo` is not proof that a search ran. An empty `--hits` file gives `nuevo` for every person of the plan, and a file with hits for some people gives `nuevo` for all the others. Keep your own record of which people and sites were searched, and check it before you record a negative result.
 
 For the other sites the pages saved by hand are read by a person or an agent and written into the `--hits` file; the same reader judges Geneanet pages with [gwt-geneanet compare](geneanet.md) first when the rows help.
 

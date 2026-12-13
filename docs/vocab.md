@@ -19,10 +19,9 @@ gwt-vocab --rows acts.tsv --min 5 --ratio 3 --limit 40 --json
 
 A word counts for a book when it appears at least `--min` times (default 3) and at least `--ratio` times more than in all other books together (default 3; a word only this book uses always passes). Pure numbers never count, and neither do the common function words of Spanish, French and English. Words are compared folded (no case, no accents); the first form as written is kept, so the scribe's spelling is what you see.
 
-Output is tab-separated, most frequent first per book, at most `--limit` words per book (default 30):
+Output is tab-separated, most frequent first per book, at most `--limit` words per book (default 40). No header line is printed. The columns are book, word (folded), count in the book, count elsewhere and the word as written. A row looks like this:
 
 ```
-book    word    count    elsewhere    as_written
 Libro A    alhaja    17    0    alhaja
 ```
 
@@ -38,10 +37,9 @@ A new hand brings new habits: different spellings, different formulas. `scribes`
 
 This is exploratory: a flag says "worth a look at these images", never that the scribe changed. The sheet needs an image column (`image`, `imagen`, `vue` or `vista`) besides the text; the book column is optional. A book with fewer than two windows of acts is skipped with a note.
 
-Output is tab-separated: book, first image of the new hand, distance, words the old hand used, words the new one uses (at most `--show` each, default 5).
+Output is tab-separated, with no header line: book, first image of the new hand, distance, words the old hand used, words the new one uses (at most `--show` each, default 5). A row looks like this:
 
 ```
-book    change_at    distance    lost                          gained
 Libro A    0042       0.83        bautice, hija, padrinos       sepulte, cuerpo, difunta
 ```
 

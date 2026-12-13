@@ -57,6 +57,12 @@ A name with a trailing `?` or `(note)` is read as doubtful and grouped under its
 
 The default five-column text output is unchanged. `--json` includes literal origins and a `window_heuristic` flag. `--with-origins` marks the window `heuristic` and adds a sixth column containing JSON for the group and its appearances. The first five fields in that mode escape backslash, tab, carriage return and newline; the JSON column escapes its own control characters. This keeps one physical line per group.
 
+Limits to keep in mind when reading the `gwt-grandparents` list:
+
+- It groups by the two names, so two different couples with the same names (homonyms) appear in one reading group, with their separate appearances retained. A window much wider than the spread of the grandchildren, or grandchildren from places far apart, is a sign of that.
+- The window is a hint for where to start, not a bound on the truth: a child born before the wedding (named in the act, or a known earlier birth) puts the marriage outside it.
+- A couple known from one grandchild only gives one end of the window; the other end is the default span, not knowledge.
+
 ## gwt-dispensas: find dispensations and kinship impediments
 
 A marriage act that says the couple were related ("dispensa de consanguinidad en tercer grado", "dispensa de segundo con tercero") points at a shared ancestor the tree may not have yet, and the degree says how far up to look. `gwt-dispensas` scans every text cell of a TSV (a marriage sheet, transcription notes) for those words and lists the rows that carry them, with the kind, the degree and a snippet. It reads the sheet and nothing else.
@@ -65,13 +71,7 @@ A marriage act that says the couple were related ("dispensa de consanguinidad en
 gwt-dispensas --rows acts.tsv [--json]
 ```
 
-Any column can hold the text. The columns `groom`/`novio`, `bride`/`novia`, `child`/`hijo`, `date`/`fecha`, `book`/`libro`, `image`/`imagen` and `ark`, when present, say which act it is. Kinds: `consanguinity`, `affinity` (spiritual kinship counts here), `dispensation`, `impediment`. Degrees are first to fifth, written as words or as `2o`, `2.o`, `2º`, alone or as a pair ("tercero con cuarto"); a bare number such as a year is never a degree. Limits: a degree word in a cell that also has a kinship word is read as a degree even when it means something else ("el tercero de los hijos"), so treat the degrees as a hint and read the act. A kinship word in other wording (for example "deudo") is not found.
-
-Limits to keep in mind when reading the list:
-
-- It groups by the two names, so two different couples with the same names (homonyms) appear in one reading group, with their separate appearances retained. A window much wider than the spread of the grandchildren, or grandchildren from places far apart, is a sign of that.
-- The window is a hint for where to start, not a bound on the truth: a child born before the wedding (named in the act, or a known earlier birth) puts the marriage outside it.
-- A couple known from one grandchild only gives one end of the window; the other end is the default span, not knowledge.
+Any column can hold the text. The columns `groom`/`novio`, `bride`/`novia`, `child`/`hijo`, `date`/`fecha`, `book`/`libro`, `image`/`imagen` and `ark`, when present, say which act it is. Kinds: `consanguinity`, `affinity` (spiritual kinship counts here), `dispensation`, `impediment`, `banns`. A dispensation from the banns (amonestaciones, proclamas) is `banns`, not `dispensation`, so it is not taken for a kinship impediment. Degrees are first to fifth, written as words or as `2o`, `2.o`, `2º`, alone or as a pair ("tercero con cuarto"); a bare number such as a year is never a degree. Limits: a degree word in a cell that also has a kinship word is read as a degree even when it means something else ("el tercero de los hijos"), so treat the degrees as a hint and read the act. A kinship word in other wording (for example "deudo") is not found.
 
 To locate the separate parish or diocesan file, see [Church marriage files](spain-research-method.md#church-marriage-files-search-for-the-file-as-well-as-the-act).
 
@@ -93,4 +93,4 @@ A marriage act names the parents of the groom and of the bride, and says "difunt
 gwt-deaths --rows weddings.tsv [--json]
 ```
 
-Columns: `groom` (`novio`), `bride` (`novia`), `groom_father` (`padre del novio`), `groom_mother` (`madre del novio`), `bride_father` (`padre de la novia`), `bride_mother` (`madre de la novia`), `date` (`fecha`), and optionally `book`, `image`, `ark`. A parent written with "difunto", "difunta", "finado", "finada", "feu", "feue", "defunt", "defunte", "décédé", "décédée" (with or without accents, plural too), a cross or "(+)" is marked dead; the mark is not part of the name. A parent is the same person when the name and the spouse's name match without case, accents or extra spaces, so two couples that share a husband's name stay apart. A parent named without the mark after a wedding that marks them dead is listed first as `CONFLICT`: a misreading or two people. Named without the mark and marked dead in the same year is not a conflict, since the order within the year is unknown. The output keys are `named_without_mark` and `dead_by`; they are what the acts say, not a death date. A family actually called "Feu" would be read as marked dead on every row, so a couple with that surname gives only conflicts; read the act by hand then.
+Columns: `groom` (`novio`), `bride` (`novia`), `groom_father` (`padre del novio`), `groom_mother` (`madre del novio`), `bride_father` (`padre de la novia`), `bride_mother` (`madre de la novia`), `date` (`fecha`), and optionally `book`, `image`, `ark`. A parent written with "difunto", "difunta", "finado", "finada", "feu", "feue", "defunt", "defunte", "décédé", "décédée" (with or without accents, plural too), a cross or "(+)" is marked dead; the mark is not part of the name. A parent is the same person when the name and the spouse's name match without case, accents or extra spaces, so two couples that share a husband's name stay apart. A parent named without the mark after a wedding that marks them dead is listed first as `CONFLICT`: a misreading or two people. Named without the mark and marked dead in the same year is not a conflict, since the order within the year is unknown. The output keys are `named_without_mark` and `dead_by`; they are what the acts say, not a death date. A family actually called "Feu" would be read as marked dead on every row. Then no row is unmarked, so no `CONFLICT` shows, and `dead_by` can be a false bound. Read the act by hand for that surname.
