@@ -992,6 +992,19 @@ class SeedBooksTest(unittest.TestCase):
         with open(self.q, 'rb') as f:
             self.assertEqual(f.read(), before)
 
+    def test_seed_parser_redacts_after_abbreviated_global_options(self):
+        private = os.path.join(self.dir.name, 'valor-ficticio-abreviado')
+        for argv in (['--que', self.q, 'seed-books', '--log', self.log, private],
+                     ['--max-t', '3', '--q', self.q, 'seed-books', '--log', self.log, private]):
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+                Q.main(argv)
+            self.assertEqual(cm.exception.code, 2)
+            self.assertEqual(out.getvalue(), '')
+            self.assertTrue(err.getvalue().endswith('seed-books: invalid arguments\n'))
+            self.assertNotIn(private, err.getvalue())
+            self.assertFalse(os.path.exists(self.q))
+
     def test_seed_parser_does_not_echo_extra_argument(self):
         out, err = io.StringIO(), io.StringIO()
         private = os.path.join(self.dir.name, 'valor-ficticio-seen')

@@ -10,3 +10,4 @@ gwt_lease.py | return queued['since'] | return min(queued['since'], now) | a ret
 gwt_lease.py | return now if latest is None or now > latest else math.nextafter(latest, math.inf) | return now | a new waiter on a clock that stepped back queues behind every waiter already in line
 gwt_lease.py | waiter['at'] = now | waiter['at'] = now; waiter['since'] = min(waiter['since'], now) | a poll while paused after a backward clock step keeps the waiter's place
 gwt_lease.py | waiter.setdefault('since', waiter['at']) | waiter['since'] = min(waiter.setdefault('since', waiter['at']), waiter['at']) | a saved since after the last poll is not clamped ahead of older waiters on load
+gwt_queue.py | any(option.startswith(arg) for option in GLOBAL_VALUE_OPTIONS) | arg in GLOBAL_VALUE_OPTIONS | seed-books redaction still applies after abbreviated global options such as --que and --max-t

@@ -718,12 +718,20 @@ def scan_book_tasks(path, kind):
     return tasks, empty_books
 
 
+GLOBAL_VALUE_OPTIONS = ('--queue', '--max-tries')
+
+
+def _takes_value(arg):
+    """A global option that eats the next argument; argparse also takes an unambiguous prefix (--que, --max-t)."""
+    return len(arg) > 2 and '=' not in arg and any(option.startswith(arg) for option in GLOBAL_VALUE_OPTIONS)
+
+
 def _subcommand(argv):
     """Return the selected top-level subcommand without matching flag values."""
     i = 0
     while i < len(argv):
         arg = argv[i]
-        if arg in ('--queue', '--max-tries'):
+        if _takes_value(arg):
             i += 2
             continue
         if arg.startswith('-'):
