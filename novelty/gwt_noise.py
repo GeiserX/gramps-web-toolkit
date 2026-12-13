@@ -20,17 +20,13 @@ def fold(text):
     return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split())
 
 
-def words(text):
-    return set(re.findall(r'[a-z0-9]+', fold(text)))
-
-
-def phrase_in(phrase, text_words, text_folded):
+def phrase_in(phrase, text_folded):
+    """The folded phrase stands in the folded text as whole words: `Saint-Exemple` in "de Saint-Exemple", never
+    `Anchorton` in "Anchortonville". Letters of any script count as word letters."""
     p = fold(phrase)
     if not p:
         return False
-    if ' ' in p:
-        return re.search(r'(?<![a-z0-9])' + re.escape(p) + r'(?![a-z0-9])', text_folded) is not None
-    return p in text_words
+    return re.search(r'(?<!\w)' + re.escape(p) + r'(?!\w)', text_folded) is not None
 
 
 def load_rules(path):
@@ -67,44 +63,48 @@ def doubtful(surname):
     return re.compile(''.join('.' if c == '_' else '.*' if c == '*' else re.escape(c) for c in text)), True
 
 
-def _doubtful_verdict(rules, pattern, ctx_w, ctx_f):
+def _doubtful_verdict(rules, pattern, ctx_f):
+    fallback = None
     for fam in rules['families']:
         names = [fam['name']] + list(fam.get('noise', []))
         if any(pattern.fullmatch(fold(n)) for n in names):
-            near = [a for a in fam.get('anchors', []) if phrase_in(a, ctx_w, ctx_f)]
+            near = [a for a in fam.get('anchors', []) if phrase_in(a, ctx_f)]
             if near:
                 return 'deep-read', f'a doubtful reading that fits {fam["name"]}, near {", ".join(near)}'
-            return 'doubtful', f'a doubtful reading that fits {fam["name"]}: read it again, do not drop it'
-    return None
+            fallback = fallback or ('doubtful', f'a doubtful reading that fits {fam["name"]}: read it again, do not drop it')
+    return fallback
 
 
 def classify(rules, surname, context=''):
     """(verdict, why): keep, noise, deep-read, doubtful or unknown. A reading marked doubtful (`T_var`,
-    `Zorvalo?`) is never noise: it is `deep-read` near an anchor and `doubtful` elsewhere, when it fits a family."""
+    `Zorvalo?`) is never noise: it is `deep-read` near an anchor and `doubtful` elsewhere, when it fits a family.
+    A family's own name is `keep` even when another family lists it as noise; the order of the rules never
+    changes a verdict."""
     ctx_f = fold(context)
-    ctx_w = words(context)
     pattern, unsure = doubtful(surname)
     if unsure:
-        got = _doubtful_verdict(rules, pattern, ctx_w, ctx_f)
+        got = _doubtful_verdict(rules, pattern, ctx_f)
         return got or ('unknown', 'a doubtful reading that fits no family of the rules')
     s = fold(surname)
     for fam in rules['families']:
         if s == fold(fam['name']):
             return 'keep', f'the name of the {fam["name"]} family'
+    noise = None
+    for fam in rules['families']:
         if s in [fold(n) for n in fam.get('noise', [])]:
-            found = [a for a in fam.get('anchors', []) if phrase_in(a, ctx_w, ctx_f)]
+            found = [a for a in fam.get('anchors', []) if phrase_in(a, ctx_f)]
             if found:
                 return 'deep-read', f'read as {surname}, near {", ".join(found)} ({fam["name"]})'
-            return 'noise', f'a known misreading of {fam["name"]}, no anchor in the context'
-    return 'unknown', 'in no family of the rules'
+            noise = noise or ('noise', f'a known misreading of {fam["name"]}, no anchor in the context')
+    return noise or ('unknown', 'in no family of the rules')
 
 
 def mixed(rules, text):
     """Names of one `distinct` group that stand together in the text."""
-    w, f = words(text), fold(text)
+    f = fold(text)
     out = []
     for grp in rules['distinct']:
-        hit = [n for n in grp if phrase_in(n, w, f)]
+        hit = [n for n in grp if phrase_in(n, f)]
         if len(hit) >= 2:
             out.append(hit)
     return out
@@ -144,6 +144,9 @@ def _hits(a):
         rows = list(csv.DictReader(f, delimiter='\t'))
     if not rows or 'surname' not in rows[0]:
         raise ValueError('the file needs a header with a `surname` column (and `context`)')
+    for n, r in enumerate(rows, 2):
+        if r.get('surname') is None:
+            raise ValueError(f'row {n} has no surname cell')
     return rows
 
 

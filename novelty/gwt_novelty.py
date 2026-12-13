@@ -15,7 +15,8 @@ private-flagged people it saw. It never writes anywhere and never merges anythin
 Candidate fields (all optional except name): name, father, mother, year (baptism or birth year), ark,
 place, death_year and age_at_death (to test a link to a person who died), note. When year_kind,
 place_kind or death_year_kind is present, it names the source event; a named baptism/christening year is an
-approximation, never a birth contradiction.
+approximation, never a birth contradiction, and the age at death is then checked against the stored birth
+year when the tree has one. Only a person's own birth and death count, never one they witnessed.
 """
 import argparse, gzip, json, re, sys, unicodedata, zlib
 
@@ -74,7 +75,10 @@ def _full_keys(p):
 
 
 def _tokens(s):
-    return {name_key(w) for w in re.split(r'[\s,]+', str(s or '')) if name_key(w)}
+    """The folded words of a name; the particle "la" stays joined to the next word, as in name_key, so
+    "La Fota" and "Lafota" are one word."""
+    s = re.sub(r'(?i)\bla\s+(?=\w)', 'la', str(s or ''))
+    return {name_key(w) for w in re.split(r'[\s,]+', s) if name_key(w)}
 
 
 def _parent_match(cand, p):
@@ -145,6 +149,9 @@ class Tree:
         if isinstance(d, dict) and d.get('date'):
             return _year(d.get('date'))
         for r in p.get('event_ref_list', []) or []:
+            role = r.get('role')
+            if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'):
+                continue  # a birth or death the person only witnessed is not theirs
             e = self.events.get(r.get('ref'))
             t = e.get('type') if e else None
             t = t.get('string') if isinstance(t, dict) else t
@@ -214,15 +221,18 @@ def judge(tree, c):
             notes.append(f"{p['gramps_id']} is born {by}, candidate {y}")
         elif far_from_birth:
             notes.append(f"{p['gramps_id']} is born {by}, candidate {c.get('year_kind')} {y}; approximation, not a birth contradiction")
-        ac = age_conflict(y, tree.death_year(p), c.get('age_at_death'))
+        # A named baptism year is only an approximation of the birth: the age at death is checked against the
+        # stored birth year when there is one.
+        base, base_kind = (by, 'birth') if proxy_birth and by else (y, 'baptism')
+        ac = age_conflict(base, tree.death_year(p), c.get('age_at_death'))
         if ac:
             status = 'conflict'
-            notes.append(f"{p['gramps_id']} died {tree.death_year(p)} aged {ac['stated_age']}: a {y} baptism implies {ac['expected_age']}")
+            notes.append(f"{p['gramps_id']} died {tree.death_year(p)} aged {ac['stated_age']}: a {base} {base_kind} implies {ac['expected_age']}")
         death = _year(c.get('death_year'))
-        ac = age_conflict(y, death, c.get('age_at_death'))
+        ac = age_conflict(base, death, c.get('age_at_death'))
         if ac and status != 'conflict':
             status = 'conflict'
-            notes.append(f"candidate age check: baptism {y} vs death {death} aged {ac['stated_age']}")
+            notes.append(f"candidate age check: {base_kind} {base} vs death {death} aged {ac['stated_age']}")
         results.append((status, notes))
     status, notes = min(results, key=lambda result: _RANK[result[0]])
     refs = [p['gramps_id'] for p, (verdict, _) in zip(hits, results) if verdict == status]

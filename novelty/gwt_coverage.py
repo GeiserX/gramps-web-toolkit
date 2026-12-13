@@ -6,9 +6,10 @@
   gwt-coverage seen --file F --book "Villazul" [--ark ...] [--images 60-80]   read it BEFORE opening a book
 
 Appends under a file lock, so parallel agents do not lose rows. An exact repeat (same book, ark, images, result)
-is not written twice. `seen` lists every row for the book whose image range overlaps the one asked for.
+is not written twice. `seen` lists every row for the book whose image range overlaps the one asked for, and every
+row of the book that names no image range: an unknown range may cover the images asked for.
 """
-import argparse, csv, datetime, fcntl, os, re, sys
+import argparse, csv, datetime, fcntl, io, os, re, sys
 
 # The columns of the shared coverage log: branch, book, ark or item, image or vue, years, commune, finding or empty,
 # date, agent. English names on the command line; the file carries the log's own column names.
@@ -32,36 +33,43 @@ def overlap(x, y):
     return bool(x and y and x[0] <= y[1] and y[0] <= x[1])
 
 
+def _rows(f):
+    """The log's rows as dicts: comment lines and the header left out, short rows padded."""
+    rows = [r for r in csv.reader(f, delimiter='\t') if r and not r[0].startswith('#')]
+    if rows and rows[0][:2] == HEAD[:2]:
+        rows = rows[1:]
+    return [dict(zip(COLS, (r + [''] * len(COLS))[:len(COLS)])) for r in rows]
+
+
 def read(path):
     if not os.path.exists(path):
         return []
     with open(path, encoding='utf-8', newline='') as f:
-        rd = csv.reader(f, delimiter='\t')
-        rows = [r for r in rd if r and not r[0].startswith('#')]
-    if rows and rows[0][:2] == HEAD[:2]:
-        rows = rows[1:]
-    return [dict(zip(COLS, (r + [''] * len(COLS))[:len(COLS)])) for r in rows]
+        return _rows(f)
 
 
 def add(path, row):
     res = _ALIAS.get(str(row.get('result', '')).lower(), str(row.get('result', '')).lower())
     if res not in RESULTS:
         raise ValueError(f"result must be one of {RESULTS} (or {tuple(_ALIAS)})")
-    row = {c: str(row.get(c, '')).replace('\t', ' ').replace('\n', ' ') for c in COLS}
+    row = {c: str(row.get(c, '')).replace('\t', ' ').replace('\n', ' ').replace('\r', ' ') for c in COLS}
     row['result'] = res
     row['date'] = row['date'] or datetime.date.today().isoformat()
     with open(path, 'a+', encoding='utf-8', newline='') as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
             f.seek(0)
-            rows = [dict(zip(COLS, r)) for r in csv.reader(f, delimiter='\t') if r and r[0] != HEAD[0]]
+            data = f.read()
+            rows = _rows(io.StringIO(data))
             key = lambda r: (r['book'].lower(), r['ark'], r['images'], r['result'])
             if any(key(r) == key(row) for r in rows):
                 return False
-            f.seek(0, 2)
-            if f.tell() == 0:
-                f.write('\t'.join(HEAD) + '\n')
-            f.write('\t'.join(row[c] for c in COLS) + '\n')
+            w = csv.writer(f, delimiter='\t', lineterminator='\n')
+            if not data:
+                w.writerow(HEAD)
+            elif not data.endswith(('\n', '\r')):
+                f.write('\n')
+            w.writerow([row[c] for c in COLS])
             f.flush()
             return True
         finally:

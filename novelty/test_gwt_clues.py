@@ -93,6 +93,30 @@ class Clues(unittest.TestCase):
         self.assertEqual(run(['list', '--file', self.f, '--person', 'zzz'])[1], '')
         self.assertEqual(run(['tally', '--file', self.f, '--json'])[1].count('"person"'), 1)
 
+    def test_a_comment_line_in_the_log_does_not_break_the_next_add(self):
+        self.add()
+        with open(self.f, 'a', encoding='utf-8') as fh:
+            fh.write('# review session 2\n')
+        self.assertTrue(self.add(image='70'))
+        self.assertEqual([r['image'] for r in c.read(self.f)], ['69', '70'])
+
+    def test_a_quote_in_a_field_survives_the_round_trip(self):
+        self.add(note='"el viejo" said the priest')
+        self.assertEqual(c.read(self.f)[0]['note'], '"el viejo" said the priest')
+
+    def test_a_log_without_a_final_newline_keeps_its_last_row(self):
+        self.add()
+        with open(self.f, 'rb+') as fh:
+            fh.seek(-1, 2)
+            fh.truncate()
+        self.assertTrue(self.add(image='70'))
+        self.assertEqual([r['image'] for r in c.read(self.f)], ['69', '70'])
+
+    def test_a_page_with_and_without_its_ark_is_one_appearance(self):
+        self.add(ark='')
+        self.add()
+        self.assertEqual(c.tally(c.read(self.f))[0]['appearances'], 1)
+
 
 if __name__ == '__main__':
     unittest.main()

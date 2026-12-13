@@ -19,7 +19,9 @@ each corrected word in place of its marked form with the original reading kept i
 (`alhaja (antes: alh_ja)`). Only a word with an explicit correction loses its mark; every other
 doubt stays marked. A correction that matches no marked word of its image, or that matches a
 word nobody doubted, is an error (exit 2) and nothing is written. Every occurrence of the same
-marked token in the same image takes the correction.
+marked token in the same image takes the correction. Each correction is matched against the act as
+it was read, never against another correction, and a second correction of the same word in the same
+image is an error too.
 
 The fixes file is a TSV with a header: the image column (same names as the sheet) and the
 word as written (word, palabra, forma) and the correction (correction, correccion, lectura).
@@ -54,7 +56,9 @@ FIX_COLUMNS = {
     'word': ('word', 'palabra', 'forma'),
     'correction': ('correction', 'correccion', 'lectura'),
 }
-NOTE = re.compile(r'\s*\(antes: [^)]*\)')
+# The note resolve writes. The original reading has no spaces but may hold a ")" of its own: a ")" followed by more
+# non-space text is still inside the note.
+NOTE = re.compile(r'\s*\(antes: [^)]*(?:\)[^\s)]+)*\)')
 
 TOKEN_EDGE = re.compile(r'^([^\w?]*)(.*?)([^\w?]*)$')
 WORD = re.compile(r'\S+')
@@ -155,58 +159,67 @@ def read_fixes(path):
         raise ValueError(str(e))
 
 
-def correct_token(token, word, correction):
-    """The token with its doubtful core replaced by the correction, the original kept in a note,
-    edge punctuation left where it was; None when the token is not that marked word."""
+def correct_token(token, fixes):
+    """(marked word, new token) with the doubtful core replaced by its correction from `fixes` ({word: correction}),
+    the original kept in a note, edge punctuation left where it was; None when the token is no marked word of `fixes`."""
     m = TOKEN_EDGE.match(token)
     pre, core, suf = m.group(1), m.group(2), m.group(3)
     _, doubtful = split_doubt(core)
-    if not doubtful or core != word:
+    if not doubtful or core not in fixes:
         return None
-    return f'{pre}{correction}{suf} (antes: {core})'
+    return core, f'{pre}{fixes[core]}{suf} (antes: {core})'
 
 
-def fix_run(seg, word, correction):
-    """One stretch of act text with its marked tokens corrected. The whitespace is part of the
-    split, so the act keeps its original spacing."""
+def fix_run(seg, fixes, hits):
+    """One stretch of act text with its marked tokens corrected, each counted in `hits`. The whitespace is
+    part of the split, so the act keeps its original spacing."""
     parts = re.split(r'(\s+)', seg)
-    hits = 0
     for i, part in enumerate(parts):
         if not part or part.isspace():
             continue
-        new = correct_token(part, word, correction)
+        new = correct_token(part, fixes)
         if new is not None:
-            parts[i] = new
-            hits += 1
-    return ''.join(parts), hits
+            parts[i] = new[1]
+            hits[new[0]] = hits.get(new[0], 0) + 1
+    return ''.join(parts)
+
+
+def fix_all(text, fixes, hits):
+    """The act text with every marked word of `fixes` corrected in one pass over the original tokens, so a
+    correction is never read again as a marked word. "(antes: ...)" notes are opaque, so a second run over an
+    already resolved sheet finds nothing to correct in them."""
+    out, pos = [], 0
+    for m in NOTE.finditer(text):
+        out += [fix_run(text[pos:m.start()], fixes, hits), m.group(0)]
+        pos = m.end()
+    out.append(fix_run(text[pos:], fixes, hits))
+    return ''.join(out)
 
 
 def fix_text(text, word, correction):
-    """The act text with every occurrence of the marked word corrected. "(antes: ...)" notes are
-    opaque, so a second run over an already resolved sheet finds nothing to correct in them.
-    Returns (new text, replacements)."""
-    out, hits, pos = [], 0, 0
-    for m in NOTE.finditer(text):
-        seg, n = fix_run(text[pos:m.start()], word, correction)
-        out += [seg, m.group(0)]
-        pos, hits = m.end(), hits + n
-    seg, n = fix_run(text[pos:], word, correction)
-    out.append(seg)
-    return ''.join(out), hits + n
+    """The act text with every occurrence of one marked word corrected: (new text, replacements)."""
+    hits = {}
+    return fix_all(text, {word: correction}, hits), hits.get(word, 0)
 
 
 def apply_fixes(rows, cols, fixes):
-    """The rows with the corrections applied, and the corrections that matched no marked word."""
-    applied, unmatched = [], []
+    """The rows with the corrections applied, and the corrections that matched no marked word. Every
+    correction of an image is matched against the act as it was read, never against another correction;
+    a second correction of the same word in the same image matches nothing."""
+    per_image = {}
     for image, word, correction in fixes:
-        hits = 0
-        for row in rows:
-            if (row.get(cols['image']) or '').strip() != image:
-                continue
-            row[cols['text']], n = fix_text(row[cols['text']], word, correction)
-            hits += n
-        if hits:
-            applied.append((image, word, correction, hits))
+        per_image.setdefault(image, {}).setdefault(word, correction)
+    hits = {image: {} for image in per_image}
+    for row in rows:
+        image = (row.get(cols['image']) or '').strip()
+        if image in per_image:
+            row[cols['text']] = fix_all(row[cols['text']], per_image[image], hits[image])
+    applied, unmatched, done = [], [], set()
+    for image, word, correction in fixes:
+        n = 0 if (image, word) in done else hits[image].get(word, 0)
+        done.add((image, word))
+        if n:
+            applied.append((image, word, correction, n))
         else:
             unmatched.append(f'{image}: {word}')
     return applied, unmatched

@@ -136,6 +136,12 @@ class Grandparents(unittest.TestCase):
         got = by_names(write([('A', 'B', 'C', '1800', 'Gil Mar', 'Ana Sol')], header))
         self.assertIn(('Gil Mar', 'Ana Sol'), got)
 
+    def test_a_negative_span_is_refused_and_zero_is_allowed(self):
+        code, out, err = run('--rows', write(ROWS), '--span', '-1')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('--span', err)
+        self.assertEqual(run('--rows', write(ROWS), '--span', '0')[0], 1)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -73,6 +73,35 @@ class Noise(unittest.TestCase):
             f.write('name\nx\n')
         self.assertEqual(run(['classify', '--rules', self.rules, '--in', tsv])[0], 2)
 
+    def test_an_anchor_or_a_name_with_punctuation_or_other_letters_matches(self):
+        rules = {'families': [{'name': 'Sample', 'noise': ['Samble'], 'anchors': ['Saint-Exemple', 'Łódzia']}],
+                 'distinct': [['Saint-Exemple', 'Saint-Example']]}
+        self.assertEqual(n.classify(rules, 'Samble', 'godmother of Saint-Exemple')[0], 'deep-read')
+        self.assertEqual(n.classify(rules, 'Samble', 'vecina de Łódzia')[0], 'deep-read')
+        self.assertEqual(n.classify(rules, 'Samble', 'vecina de Łódziaville')[0], 'noise')
+        self.assertEqual(n.classify(rules, 'Samble', 'vecina de Łódziała')[0], 'noise')
+        self.assertEqual(n.mixed(rules, 'Saint-Exemple and Saint-Example'), [['Saint-Exemple', 'Saint-Example']])
+
+    def test_the_order_of_the_families_never_changes_a_verdict(self):
+        one = {'name': 'Simple', 'noise': ['Sample', 'Samble'], 'anchors': ['Farhill']}
+        two = {'name': 'Sample', 'noise': ['Samble'], 'anchors': ['Anchorton']}
+        for fams in ([one, two], [two, one]):
+            rules = {'families': fams, 'distinct': []}
+            self.assertEqual(n.classify(rules, 'Sample', 'nothing')[0], 'keep')
+            self.assertEqual(n.classify(rules, 'S_mple', 'near Anchorton')[0], 'deep-read')
+            self.assertEqual(n.classify(rules, 'S_mple', 'near Farhill')[0], 'deep-read')
+            self.assertEqual(n.classify(rules, 'S_mple', 'far away')[0], 'doubtful')
+            self.assertEqual(n.classify(rules, 'Samble', 'near Anchorton')[0], 'deep-read')
+            self.assertEqual(n.classify(rules, 'Samble', 'far away')[0], 'noise')
+
+    def test_a_row_without_its_surname_cell_is_refused_before_any_output(self):
+        tsv = os.path.join(self.d, 'h.tsv')
+        with open(tsv, 'w', encoding='utf-8') as f:
+            f.write('context\tsurname\nnothing\tSampel\nx\n')
+        code, out, err = run(['classify', '--rules', self.rules, '--in', tsv])
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('row 3', err)
+
 
 if __name__ == '__main__':
     unittest.main()
