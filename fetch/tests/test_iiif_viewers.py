@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from gwt_fetch import iiif
-from test_fetch import FakeClient, Resp, ns, rows
+from test_fetch import V2, FakeClient, Resp, ns, rows
 
 FIX = Path(__file__).parent / "fixtures" / "iiif"
 ANTENATI = "https://antenati.cultura.gov.it/"
@@ -199,6 +199,12 @@ def test_image_base_pages_are_checked():
         iiif.image_bases(AD + "/f{page}", "a-b")
     assert iiif.image_bases(AD + "/f_{page:04}/info.json", "7,9-10") == [
         (7, AD + "/f_0007"), (9, AD + "/f_0009"), (10, AD + "/f_0010")]
+    # the trailing d of a format-like spec is accepted too
+    assert iiif.image_bases(AD + "/f_{page:04d}", "81") == [(81, AD + "/f_0081")]
+    assert iiif.image_bases(AD + "/f_{page:4}", "81") == [(81, AD + "/f_0081")]
+    # --pad zero-pads a plain {page}; an explicit width in the URL wins over --pad
+    assert iiif.image_bases(AD + "/f_{page}", "81", pad=4) == [(81, AD + "/f_0081")]
+    assert iiif.image_bases(AD + "/f_{page:03}", "81", pad=5) == [(81, AD + "/f_081")]
     # a manifest's open-ended range still runs to the last canvas
     assert iiif.parse_pages("2,4-", 5) == [2, 4, 5]
 
@@ -249,17 +255,6 @@ def test_pixel_width_reads_jpeg_and_png_headers():
         assert iiif.pixel_width(buf.getvalue()) == 777
 
 
-def test_pixel_width_skips_segments_that_are_not_a_frame():
-    sof = jpeg(3904)[2 + 18:]
-    # a Huffman table (0xC4) before the frame is not read as one, though its code sits in the SOF range
-    dht = b"\xff\xc4\x00\x0b" + b"\x00\x01\x01\x01\x01\x00\x00\x00\x00"
-    assert iiif.pixel_width(b"\xff\xd8" + dht + sof) == 3904
-    # a restart marker has no length to skip
-    assert iiif.pixel_width(b"\xff\xd8\xff\xd0" + sof) == 3904
-    # a byte that is not a marker ends the read, even when a frame-like marker code follows
-    assert iiif.pixel_width(b"\xff\xd8\x00" + sof[1:]) is None
-
-
 def test_iiif_without_a_url_or_image_base_stops_with_a_message():
     with pytest.raises(SystemExit, match="give a manifest or viewer URL"):
         iiif.run(ns(url=None), FakeClient({}))
@@ -289,3 +284,186 @@ def test_a_manifest_with_an_image_context_is_not_taken_for_info_json():
 
 def test_pages_named_twice_are_fetched_once():
     assert iiif.parse_pages("3,1-3", 5) == [3, 1, 2]
+
+
+# ---------------------------------------------------------------- --region: cut server-side
+
+REGION = "pct:50,0,50,100"
+REGION_URL = "pct:50,0,50,100/max/0/default.jpg"
+
+
+def test_check_region_accepts_pixel_and_pct_and_strips_space():
+    assert iiif.check_region(None) is None
+    assert iiif.check_region("100,200,800,600") == "100,200,800,600"
+    assert iiif.check_region(" pct:50,0,50,100 ") == "pct:50,0,50,100"
+    assert iiif.check_region("pct:12.5,0,37.5,100") == "pct:12.5,0,37.5,100"
+
+
+def test_check_region_refuses_a_typo_before_any_request():
+    for bad in ("50,0,50", "pct:50", "half", "50,0,50,100,3", "pct:50,0,50,", "pct:50,0,50,100 " + "x"):
+        with pytest.raises(SystemExit, match="--region wants"):
+            iiif.check_region(bad)
+
+
+def test_region_widths_pct_rounding_and_pixel_clipping():
+    assert iiif.region_widths("pct:0,0,50,100", 3904) == {1952}
+    assert iiif.region_widths("pct:0,0,33.3,100", 3904) == {1300, 1301}  # the server's rounding decides
+    assert iiif.region_widths("3700,0,800,100", 3904) == {204}          # clipped at the right edge
+
+
+def test_candidates_with_a_region_cut_it_server_side():
+    cs = iiif.canvases(V2)
+    assert iiif.candidates(cs[0], REGION) == [f"https://img/iiif/2/A/{REGION_URL}",
+                                              "https://img/iiif/2/A/pct:50,0,50,100/full/0/default.jpg"]
+    assert iiif.candidates(cs[2], REGION) == ["https://img/static/C.jpg"]  # a static image arrives whole
+
+
+def test_region_run_fetches_the_cut_and_resumes(tmp_path):
+    routes = {
+        "https://m/manifest": Resp(json.dumps(V2), "application/json"),
+        f"https://img/iiif/2/A/{REGION_URL}": Resp(jpeg(1952), "image/jpeg"),
+        f"https://img/iiif/2/B/{REGION_URL}": Resp(jpeg(1952), "image/jpeg"),
+        "https://img/static/C.jpg": Resp(jpeg(3904), "image/jpeg"),
+    }
+    c = FakeClient(routes)
+    rc = iiif.run(ns(url="https://m/manifest", region=REGION, out=str(tmp_path)), c)
+    assert rc == 0
+    got = rows(tmp_path / "manifest.tsv")
+    assert [(r["file"], r["image_url"]) for r in got] == [
+        ("0001_pag-1_pct-50-0-50-100.jpg", f"https://img/iiif/2/A/{REGION_URL}"),
+        ("0002_pag-2_pct-50-0-50-100.jpg", f"https://img/iiif/2/B/{REGION_URL}"),
+        ("0003_copertina.jpg", "https://img/static/C.jpg")]
+    n = len(c.calls)
+    assert iiif.run(ns(url="https://m/manifest", region=REGION, out=str(tmp_path)), c) == 0
+    assert len(c.calls) == n + 1  # only the manifest again; the cuts are already there
+
+
+def test_a_region_cut_goes_beside_the_whole_page_not_over_it(tmp_path):
+    c = FakeClient({
+        "https://m/manifest": Resp(json.dumps(V2), "application/json"),
+        "https://img/iiif/2/A/full/max/0/default.jpg": Resp(jpeg(3904), "image/jpeg"),
+        f"https://img/iiif/2/A/{REGION_URL}": Resp(jpeg(1952), "image/jpeg"),
+    })
+    assert iiif.run(ns(url="https://m/manifest", pages="1", out=str(tmp_path)), c) == 0
+    assert iiif.run(ns(url="https://m/manifest", pages="1", region=REGION, out=str(tmp_path)), c) == 0
+    assert sorted(p.name for p in tmp_path.glob("*.jpg")) == [
+        "0001_pag-1.jpg", "0001_pag-1_pct-50-0-50-100.jpg"]
+    assert [r["file"] for r in rows(tmp_path / "manifest.tsv")] == [
+        "0001_pag-1.jpg", "0001_pag-1_pct-50-0-50-100.jpg"]
+
+
+def test_region_list_prints_the_cut_urls(capsys):
+    c = FakeClient({"https://m/manifest": Resp(json.dumps(V2), "application/json")})
+    assert iiif.run(ns(url="https://m/manifest", pages="1", region=REGION, list=True), c) == 0
+    assert f"https://img/iiif/2/A/{REGION_URL}" in capsys.readouterr().out
+
+
+def _region_native_routes(served_width):
+    return {
+        f"{AD}/f12/info.json": Resp(json.dumps({"protocol": "http://iiif.io/api/image",
+                                                "width": 3904, "height": 2900}), "application/json"),
+        f"{AD}/f12/pct:50,0,50,100/1952,/0/default.jpg": Resp(jpeg(served_width), "image/jpeg"),
+    }
+
+
+def test_region_native_fetches_the_cut_at_full_scale(tmp_path):
+    c = FakeClient(_region_native_routes(1952))
+    rc = iiif.run(ns(url=None, image_base=f"{AD}/f12", region=REGION, out=str(tmp_path)), c)
+    assert rc == 0
+    got = rows(tmp_path / "manifest.tsv")
+    assert [(r["file"], r["image_url"]) for r in got] == [
+        ("0001_f12_pct-50-0-50-100.jpg", f"{AD}/f12/pct:50,0,50,100/1952,/0/default.jpg")]
+    assert iiif.pixel_width((tmp_path / got[0]["file"]).read_bytes()) == 1952
+
+
+def test_region_native_refuses_a_rescaled_cut(tmp_path, capsys):
+    c = FakeClient(_region_native_routes(976))  # half of the half: the server rescaled the cut
+    rc = iiif.run(ns(url=None, image_base=f"{AD}/f12", region=REGION, out=str(tmp_path)), c)
+    assert rc == 1
+    assert "the pct:50,0,50,100 cut of 3904 px is 1952 px" in capsys.readouterr().err
+    assert not list(tmp_path.glob("*.jpg")) and not (tmp_path / "manifest.tsv").exists()
+
+
+def test_region_native_accepts_the_servers_own_rounding(tmp_path):
+    c = FakeClient({
+        f"{AD}/f12/info.json": Resp(json.dumps({"protocol": "http://iiif.io/api/image",
+                                                "width": 3904, "height": 2900}), "application/json"),
+        # the smaller of the two widths: a server whose cut is 1300 px would have to enlarge it to give 1301
+        f"{AD}/f12/pct:0,0,33.3,100/1300,/0/default.jpg": Resp(jpeg(1300), "image/jpeg"),
+    })
+    rc = iiif.run(ns(url=None, image_base=f"{AD}/f12", region="pct:0,0,33.3,100", out=str(tmp_path)), c)
+    assert rc == 0 and iiif.pixel_width((tmp_path / "0001_f12_pct-0-0-33p3-100.jpg").read_bytes()) == 1300
+
+
+def test_two_regions_that_differ_only_in_the_decimal_point_get_their_own_files(tmp_path):
+    routes = {f"{AD}/f12/info.json": Resp(json.dumps({"width": 3904, "height": 2900}), "application/json")}
+    for region, width in (("pct:1.2,3,4,5", 156), ("pct:1,2.3,4,5", 156)):
+        routes[f"{AD}/f12/{region}/{width},/0/default.jpg"] = Resp(jpeg(width), "image/jpeg")
+    c = FakeClient(routes)
+    for region in ("pct:1.2,3,4,5", "pct:1,2.3,4,5"):
+        assert iiif.run(ns(url=None, image_base=f"{AD}/f12", region=region, out=str(tmp_path)), c) == 0
+    assert [r["file"] for r in rows(tmp_path / "manifest.tsv")] == [
+        "0001_f12_pct-1p2-3-4-5.jpg", "0001_f12_pct-1-2p3-4-5.jpg"]
+    assert iiif.region_tag("pct:50,0,50,100") == "pct-50-0-50-100"  # whole numbers keep their old names
+
+
+def test_native_applies_maxwidth_to_the_height_when_maxheight_is_absent(tmp_path):
+    url = f"{AD}/f12/info.json"
+    c = FakeClient({url: Resp(json.dumps({"width": 2000, "height": 4000, "maxWidth": 2000}), "application/json")})
+    assert iiif.run(ns(url=None, image_base=url, region="0,0,1000,2500", out=tmp_path), c) == 1
+    assert [call[0] for call in c.calls] == [url]  # refused before any pixel request
+    assert not list(tmp_path.glob("*.jpg"))
+
+
+def test_pixel_width_skips_segments_that_are_not_a_frame():
+    sof = jpeg(3904)[2 + 18:]
+    # a Huffman table (0xC4) before the frame is not read as one, though its code sits in the SOF range
+    dht = b"\xff\xc4\x00\x0b" + b"\x00\x01\x01\x01\x01\x00\x00\x00\x00"
+    assert iiif.pixel_width(b"\xff\xd8" + dht + sof) == 3904
+    # a restart marker has no length to skip
+    assert iiif.pixel_width(b"\xff\xd8\xff\xd0" + sof) == 3904
+    # a byte that is not a marker ends the read, even when a frame-like marker code follows
+    assert iiif.pixel_width(b"\xff\xd8\x00" + sof[1:]) is None
+
+
+@pytest.mark.parametrize("limit", [{"maxWidth": 3903}, {"maxHeight": 2899}, {"maxArea": 10_000_000},
+                                   {"profile": ["level1", {"maxArea": 10_000_000}]}])
+def test_native_respects_service_limits_before_requesting_pixels(tmp_path, limit):
+    url = f"{AD}/f12/info.json"
+    info = {"width": 3904, "height": 2900, **limit}
+    c = FakeClient({url: Resp(json.dumps(info), "application/json")})
+    assert iiif.run(ns(url=None, image_base=url, out=tmp_path), c) == 1
+    assert [call[0] for call in c.calls] == [url]
+    assert not list(tmp_path.iterdir())
+
+
+def test_native_region_resumes_without_info_request_and_respects_cut_size(tmp_path):
+    routes = _region_native_routes(1952)
+    info = {"width": 3904, "height": 2900, "maxArea": 1952 * 2900}
+    routes[f"{AD}/f12/info.json"] = Resp(json.dumps(info), "application/json")
+    client = FakeClient(routes)
+    args = ns(url=None, image_base=f"{AD}/f12", region=REGION, out=tmp_path)
+    assert iiif.run(args, client) == 0
+    assert len(client.calls) == 2
+    assert iiif.run(args, client) == 0
+    assert len(client.calls) == 2
+
+
+@pytest.mark.parametrize("bad", ["0,0,0,10", "0,0,10,0", "0.5,1,2,3", "pct:50,0,51,100", "０,0,1,1"])
+def test_region_is_checked_before_manifest_request(bad):
+    client = FakeClient({})
+    with pytest.raises(SystemExit, match="--region"):
+        iiif.run(ns(url="https://m/manifest", region=bad), client)
+    assert not client.calls
+
+
+def test_failed_cut_does_not_download_static_full_image():
+    canvas = iiif.Canvas(1, "A", "https://example.org/service", True, "https://example.org/static")
+    assert iiif.candidates(canvas, REGION) == [f"https://example.org/service/{REGION_URL}"]
+
+
+def test_canadiana_image_base_uses_the_same_delay(tmp_path):
+    c = FakeClient({})
+    c.delay = 1
+    assert iiif.run(ns(url=None, image_base="https://heritage.canadiana.ca/iiif/a", out=tmp_path), c) == 1
+    assert c.delay == 10

@@ -54,7 +54,6 @@ post_cache = FSCache('~/.cache/gwt-fscache', methods=('GET', 'POST'))   # opt in
 
 ```sh
 export GWT_FSCACHE_DIR=~/.cache/gwt-fscache
-export GWT_FSCACHE_TOKEN_FILE=~/.config/my-session-token     # or GWT_FSCACHE_TOKEN=...
 
 fscache/gwt-fscache get 'https://api.example.org/ark:/61903/1:1:ABCD-123' > record.json
 fscache/gwt-fscache get -H 'Accept: image/jpeg' -o page.jpg 'https://api.example.org/ark:/61903/3:1:XYZ9-77'
@@ -63,9 +62,11 @@ fscache/gwt-fscache get --refresh <url>     # ignore the cache, fetch, store aga
 fscache/gwt-fscache stats
 ```
 
-The cache directory is `--dir`, else `$GWT_FSCACHE_DIR`, else `~/.cache/gwt-fscache`. `-H`/`--header` adds a request header and `-o`/`--output` writes the body to a file instead of stdout.
+The cache directory is `--dir`, else `$GWT_FSCACHE_DIR`, else `~/.cache/gwt-fscache`. `-H`/`--header` adds a request header and `-o`/`--output` writes the body to a file instead of stdout. A header must be `Name: value` with an HTTP token for a name and a value in Latin-1 without control characters (a tab is fine); anything else exits 2 before the cache is touched.
 
-stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 1 otherwise. The token is only read on a miss.
+The CLI sends no credentials. It reads no token from the environment, and it refuses `Cookie`, `Authorization`, `Proxy-Authorization`, `Set-Cookie` and `WWW-Authenticate` headers with exit 2, so it only fetches what anyone can fetch. For a site that needs a login, use the module with your own fetcher: the fetcher adds the session token on a miss, and the token never reaches the key or the disk.
+
+stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 1 otherwise.
 
 ## Traps
 

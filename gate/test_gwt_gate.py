@@ -55,6 +55,62 @@ class GateTest(unittest.TestCase):
             g.hit('a', 'again')
         self.assertEqual(g.status()['gap_s'], 60)  # never above the ceiling
 
+    def paused_for(self, g):
+        return g.status()['paused_for_s']
+
+    def test_a_retry_after_longer_than_the_pause_lengthens_it(self):
+        g = self.gate(start=10, pause=1200)
+        g.hit('a', 'HTTP 429', retry_after='7200')
+        self.assertEqual(self.paused_for(g), 7200)
+        self.assertIn('HIT a HTTP 429 -> pause 120 min (Retry-After), gap=30s', self.calls())
+
+    def test_a_retry_after_shorter_or_unreadable_never_shortens_the_pause(self):
+        for value in ('30', '0', 'soon', '-5', '', None, 60):
+            g = self.gate(start=10, pause=1200)
+            g.hit('a', 'HTTP 429', retry_after=value)
+            self.assertEqual(self.paused_for(g), 1200, repr(value))
+            self.clock.t += 5000
+
+    def test_a_retry_after_is_capped_at_a_day(self):
+        g = self.gate(start=10, pause=1200)
+        g.hit('a', 'HTTP 429', retry_after='99999999')
+        self.assertEqual(self.paused_for(g), 24 * 3600)
+
+    def test_a_retry_after_date_is_measured_against_the_servers_own_clock(self):
+        g = self.gate(start=10, pause=1200)
+        # the site's clock says 10:00:00 and asks for 12:00:00: two hours, whatever this machine thinks
+        g.hit('a', 'HTTP 429', retry_after='Wed, 09 Dec 2026 12:00:00 GMT', server_date='Wed, 09 Dec 2026 10:00:00 GMT')
+        self.assertEqual(self.paused_for(g), 7200)
+
+    def test_a_retry_after_the_parser_rejects_is_ignored_whatever_delay_it_carries(self):
+        g = self.gate(start=10, pause=1200)
+        stub = G.gwt_retry_after.ParsedRetryAfter(ok=False, delay_seconds=5000.0)
+        with mock.patch.object(G.gwt_retry_after, 'parse_retry_after', return_value=stub):
+            g.hit('a', 'HTTP 429', retry_after='whatever')
+        self.assertEqual(self.paused_for(g), 1200)
+
+    def test_a_later_hit_never_shortens_the_pause_already_running(self):
+        g = self.gate(start=10, pause=1200)
+        g.hit('a', 'HTTP 429', retry_after='7200')
+        self.clock.t += 60
+        g.hit('a', 'HTTP 429')
+        self.assertEqual(self.paused_for(g), 7200 - 60)
+
+    def test_a_hit_never_shortens_a_block(self):
+        g = self.gate(start=10, pause=1200)
+        g.block(24, 'HTTP 403')
+        g.hit('a', 'HTTP 429')
+        self.assertEqual(self.paused_for(g), 24 * 3600)
+        with self.assertRaises(G.Paused) as cm:
+            g.wait('b')
+        self.assertEqual(cm.exception.why, 'HTTP 403')
+        self.assertIn('pause 1440 min', self.calls()[-1])
+
+    def test_a_hit_with_a_retry_after_still_triples_the_gap(self):
+        g = self.gate(start=10, pause=1200)
+        g.hit('a', 'HTTP 429', retry_after='7200')
+        self.assertEqual(g.status()['gap_s'], 30)
+
     def test_the_gap_shrinks_after_a_quiet_spell_down_to_the_floor(self):
         g = self.gate(start=10.0, floor=8.0, step_after=3600)
         g.wait('a')
@@ -214,8 +270,8 @@ class CliTest(unittest.TestCase):
         self.assertEqual(json.loads(out.splitlines()[0])['paused_for_s'], 600)
         self.assertEqual(json.loads(out.splitlines()[0])['gap_s'], 6.0)
         self.assertEqual(self.cli('wait', 'a')[0], 3)
-        self.cli('--pause', '300', 'hit', 'a', 'y', env={'GWT_GATE_PAUSE': '600'})  # a flag beats the environment
-        self.assertEqual(json.loads(self.cli('status')[1].splitlines()[0])['paused_for_s'], 300)
+        self.cli('--pause', '900', 'hit', 'a', 'y', env={'GWT_GATE_PAUSE': '600'})  # a flag beats the environment
+        self.assertEqual(json.loads(self.cli('status')[1].splitlines()[0])['paused_for_s'], 900)
 
     def test_status_denied_and_clear(self):
         self.cli('hit', 'a', 'HTTP 429 /search')
@@ -403,6 +459,67 @@ class HumanAuthProfileTest(unittest.TestCase):
                 self.gate().wait('b', account='acct-1')
         finally:
             os.chdir(here)
+
+    def test_invalid_auth_ceiling_cannot_disable_the_timeout(self):
+        before = set(os.listdir(self.tmp.name))
+        for value in ('nan', 'inf', '-1'):
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(G.main(['--dir', self.tmp.name, '--auth-ceiling', value, 'wait', 'a']), 2)
+        self.assertEqual(set(os.listdir(self.tmp.name)), before)
+
+    def test_legacy_parking_starts_the_ceiling_on_first_wait(self):
+        g = self.gate(auth_ceiling=10)
+        g.auth_expired('a', 'account', os.path.join(self.tmp.name, 'missing'), 'expired')
+        g._locked(lambda state: state['auth']['account'].pop('at'))
+        with self.assertRaises(G.Paused):
+            g.wait('a', account='account')
+        self.clock.t += 11
+        with self.assertRaises(G.AuthDead):
+            g.wait('a', account='account')
+
+    def test_a_second_report_of_the_same_dead_session_keeps_the_first_time(self):
+        session = os.path.join(self.tmp.name, 'session.txt')
+        with open(session, 'w') as f:
+            f.write('old')
+        g = self.gate(auth_ceiling=10)
+        g.auth_expired('a', 'acct-1', session, 'HTTP 401')
+        self.clock.t += 9
+        g.auth_expired('b', 'acct-1', session, 'HTTP 401')  # another lane meets the same dead session
+        self.clock.t += 2
+        with self.assertRaises(G.AuthDead):  # 11 s dead, not 2
+            g.wait('a', account='acct-1')
+        os.utime(session, ns=(0, os.stat(session).st_mtime_ns + 10 ** 9))  # renewed, then dead again
+        g.auth_expired('a', 'acct-1', session, 'HTTP 401')
+        with self.assertRaises(G.Paused):  # a new session starts a new period
+            g.wait('a', account='acct-1')
+
+    def test_auth_parking_expires_at_the_ceiling(self):
+        session = os.path.join(self.tmp.name, 'session.txt')
+        with open(session, 'w') as f:
+            f.write('old')
+        g = self.gate(start=10)
+        g.auth_expired('a', 'acct-1', session, 'HTTP 401')
+        self.clock.t += 7201  # past the default auth ceiling (2 h) without a new sign-in
+        with self.assertRaises(G.AuthDead) as cm:
+            g.wait('a', account='acct-1')
+        self.assertIn('acct-1', str(cm.exception))
+        self.assertIn('still dead', str(cm.exception))
+        self.assertIn('auth_expired', g.status(), 'the parking stays: every run exits 4 until the file changes')
+        with self.assertRaises(G.AuthDead):
+            g.wait('a', account='acct-1')
+        os.utime(session, ns=(0, os.stat(session).st_mtime_ns + 10 ** 9))  # a late sign-in still resumes
+        g.wait('a', account='acct-1')
+        self.assertNotIn('auth_expired', g.status())
+
+    def test_auth_parking_before_the_ceiling_stays_parked(self):  # the negative control
+        session = os.path.join(self.tmp.name, 'session.txt')
+        with open(session, 'w') as f:
+            f.write('old')
+        g = self.gate(start=10)
+        g.auth_expired('a', 'acct-1', session, 'HTTP 401')
+        self.clock.t += 7199
+        with self.assertRaises(G.Paused):
+            g.wait('a', account='acct-1')
 
     def test_clear_releases_an_expired_account(self):
         session = os.path.join(self.tmp.name, 'never-rewritten.txt')

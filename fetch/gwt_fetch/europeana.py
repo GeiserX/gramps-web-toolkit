@@ -50,6 +50,9 @@ def row(item: dict) -> dict:
 
 
 def run(args, client) -> int:
+    if getattr(args, "rows", 20) < 1:
+        print("gwt-fetch: europeana --rows must be 1 or more", file=sys.stderr)
+        return 2
     key = os.environ.get("EUROPEANA_KEY", "").strip()
     if not key:
         print("gwt-fetch: EUROPEANA_KEY is not set; skipping Europeana. Get a free key at "

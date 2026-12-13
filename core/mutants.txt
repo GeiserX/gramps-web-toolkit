@@ -31,3 +31,4 @@ gwt_core/rules.py | if after and max(after) >= cutoff: | if after and max(after)
 gwt_core/rules.py | return first + max(dv[6] - dv[2], 0) | return first + dv[6] - dv[2] | a range written backwards is read by its larger year
 gwt_core/rules.py | return [h for h in out if h in self.people] | return [h for h in out if h] | a family reference to a person not in the snapshot is skipped, not a crash
 gwt_core/rules.py | _EDGE, _END = r"(?<![A-Za-z0-9])", r"(?![A-Za-z0-9])" | _EDGE, _END = "", "" | digits inside a longer number or word are not an identity number
+gwt_core/locales/fr.toml | "5" = ["mai", "may"] | "5" = ["mai"] | the old French spelling "may" reads as May

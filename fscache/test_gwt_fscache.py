@@ -52,7 +52,7 @@ class FSCacheTest(unittest.TestCase):
         get = self.cache.wrap(Fake())
         get('GET', RECORD)
         boom = mock.Mock(side_effect=AssertionError('network touched'))
-        with mock.patch.object(C.urllib.request, 'urlopen', boom):
+        with mock.patch.object(C.urllib.request, 'build_opener', boom):
             self.assertEqual(self.cache.fetch('GET', RECORD, None, None, boom)[0], 200)
         boom.assert_not_called()
 
@@ -153,9 +153,9 @@ class FSCacheTest(unittest.TestCase):
         self.assertEqual(get('GET', IMAGE)[2], png)
         self.assertEqual(len(fake.calls), 1)
 
-    def test_cli_get_hit_offline_and_token(self):
+    def test_cli_get_hit_offline_and_sends_no_credential(self):
         fake = Fake({RECORD: (200, b'body-1')})
-        env = {'GWT_FSCACHE_TOKEN': 'tok-123'}
+        env = {'GWT_FSCACHE_TOKEN': 'tok-123', 'GWT_FSCACHE_TOKEN_FILE': '/nonexistent/tok'}
 
         def cli(*argv):
             out, err = io.BytesIO(), io.StringIO()
@@ -168,20 +168,82 @@ class FSCacheTest(unittest.TestCase):
         self.assertEqual(cli('get', '--offline', RECORD)[0], 4)
         self.assertEqual(len(fake.calls), 0)
         self.assertEqual(cli('get', RECORD), (0, b'body-1', 'HTTP 200 MISS\n'))
-        self.assertEqual(fake.calls[0][2]['authorization'], 'Bearer tok-123')
+        self.assertNotIn('authorization', fake.calls[0][2])
         self.assertEqual(cli('get', RECORD), (0, b'body-1', 'HTTP 200 HIT\n'))
         self.assertEqual(cli('get', '--offline', RECORD)[0], 0)
         self.assertEqual(len(fake.calls), 1)
-        code, out, _ = cli('stats')
+        _code, out, _ = cli('stats')
         self.assertEqual(json.loads(out)['entries'], 1)
 
-    def test_cli_token_file(self):
-        path = os.path.join(self.dir.name, 'tok')
-        with open(path, 'w') as f:
-            f.write('from-file\n')
-        with mock.patch.dict(os.environ, {'GWT_FSCACHE_TOKEN_FILE': path}, clear=False):
-            os.environ.pop('GWT_FSCACHE_TOKEN', None)
-            self.assertEqual(C.token_from_env(), 'from-file')
+    def test_cli_get_of_something_that_is_not_an_http_url_is_exit_2_and_never_fetches(self):
+        fake = Fake({})
+        root = os.path.join(self.dir.name, 'absent')
+        for bad in ('notaurl', 'file:///example', 'ftp://invented.example/x', '', 'https://',
+                    'http:missing', 'http://[', 'https://example.org:bad', 'https://example.org/\n',
+                    'https://user@example.org/'):
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = C.main(['--dir', root, 'get', bad], fetcher=fake)
+            self.assertFalse(os.path.exists(root))
+            self.assertEqual(code, 2, bad)
+            self.assertIn('not an http(s) URL', err.getvalue())
+        self.assertEqual(fake.calls, [])
+
+    def test_public_cli_refuses_private_or_malformed_headers_before_lookup(self):
+        root = os.path.join(self.dir.name, 'missing')
+        fake = Fake()
+        for h in ('Cookie: sample', 'AUTHORIZATION: sample', 'proxy-authorization: sample',
+                  'no-colon', 'Accept: x\nCookie: sample'):
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(C.main(['--dir', root, 'get', '-H', h, RECORD], fake), 2)
+            self.assertFalse(os.path.exists(root))
+        self.assertEqual(fake.calls, [])
+
+    def test_public_cli_refuses_unsendable_headers_and_keeps_valid_ones(self):
+        root = os.path.join(self.dir.name, 'missing')
+        fake = Fake()
+        for h in ('Accept: snowman-\u2603', 'Bad Name: x', 'Accept: a\x01b', 'Acc\u00e9pt: x'):
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(C.main(['--dir', root, 'get', '-H', h, RECORD], fake), 2, h)
+            self.assertFalse(os.path.exists(root))
+        self.assertEqual(fake.calls, [])
+        out = os.path.join(self.dir.name, 'body')
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(C.main(['--dir', root, 'get', '-o', out, '-H', 'Accept: application/json',
+                                     '-H', 'X-Note: caf\u00e9\tok', RECORD], fake), 0)
+        self.assertEqual(len(fake.calls), 1)
+
+
+    def test_private_vary_values_are_omitted_from_metadata(self):
+        cache = C.FSCache(self.dir.name, vary=('accept', 'cookie', 'authorization'))
+        headers = {'accept': 'text/plain', 'Cookie': 'sample', 'Authorization': 'sample'}
+        cache.store('GET', RECORD, headers, None, 200, headers, b'body')
+        _, meta_path, _ = cache._paths(cache.key('GET', RECORD, headers))
+        with open(meta_path) as f:
+            meta = json.load(f)
+        self.assertEqual(meta['vary'], {'accept': 'text/plain'})
+        self.assertEqual(meta['headers'], {'accept': 'text/plain'})
+
+    def test_zero_ttl_never_stores_or_serves_even_in_one_clock_tick(self):
+        cache = C.FSCache(self.dir.name, rules=C.PARES_RULES, clock=self.clock)
+        url = 'https://example.org/catalogo/search'
+        fake = Fake()
+        cache.fetch('GET', url, {}, None, fake)
+        self.assertEqual(cache.stats()['entries'], 0)
+        self.cache.store('GET', url, {}, None, 200, {}, b'old')
+        self.assertIsNone(cache.lookup('GET', url))
+
+    def test_redirect_is_http_only(self):
+        req = C.urllib.request.Request('https://example.org/a')
+        redirect = C._HTTPRedirect().redirect_request
+        self.assertIsNone(redirect(req, None, 302, '', {}, 'ftp://example.org/b'))
+        self.assertEqual(redirect(req, None, 302, '', {}, 'https://example.org/b').full_url,
+                         'https://example.org/b')
+
+    @mock.patch('urllib.request.build_opener', side_effect=AssertionError('unexpected network'))
+    def test_the_stdlib_fetcher_refuses_a_non_http_scheme_without_raising(self, opener):
+        self.assertEqual(C.urllib_fetch('GET', 'file:///example', {}, None)[0], 0)
+        self.assertEqual(C.urllib_fetch('GET', 'notaurl', {}, None)[0], 0)
 
 
 if __name__ == '__main__':

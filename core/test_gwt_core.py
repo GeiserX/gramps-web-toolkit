@@ -3,13 +3,16 @@ import contextlib
 import io
 import os
 import sys
+import tomllib
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-for sub in ("apply", "check", "fetch", "ledger", "gate", "fscache", "queue", "leads", "rank", "importxl",
-            "rawstore", "myheritage", "read", "report", "geocode", "gedcom", "dna", "lint", "corpus", "run", "doctor"):
+
+with open(os.path.join(ROOT, "pyproject.toml"), "rb") as config:
+    folders = tomllib.load(config)["tool"]["hatch"]["build"]["targets"]["wheel"]["dev-mode-dirs"]
+for sub in folders:
     sys.path.insert(0, os.path.join(ROOT, sub))
 
 from gwt_core import cli, version  # noqa: E402
@@ -17,11 +20,19 @@ from gwt_core import cli, version  # noqa: E402
 
 def run(argv):
     out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        try:
-            code = cli.main(argv)
-        except SystemExit as e:
-            code = e.code
+    # Python 3.14 names an argparse program "python3 -m pytest" when __main__ was started with -m; the dispatcher
+    # sets sys.argv[0] to "gwt-<tool>", which is what these tests read back, so hide that spec for the call
+    main_module = sys.modules.get("__main__")
+    spec = getattr(main_module, "__spec__", None)
+    main_module.__spec__ = None
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = cli.main(argv)
+            except SystemExit as e:
+                code = e.code
+    finally:
+        main_module.__spec__ = spec
     return code, out.getvalue(), err.getvalue()
 
 
@@ -32,7 +43,6 @@ class Dispatcher(unittest.TestCase):
         for name in cli.TOOLS:
             self.assertIn("  " + name + " ", out)
 
-    # a mutant run (run_tests.py --mutants) copies the tree without .git, and nothing is installed there
     @unittest.skipUnless(os.path.exists(os.path.join(ROOT, ".git")), "needs a git checkout")
     def test_version(self):
         code, out, _ = run(["--version"])
@@ -91,3 +101,13 @@ class Dispatcher(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_surname_clusters_unified_command_is_registered_and_invocable(capsys):
+    from gwt_core.cli import TOOLS, main
+    assert TOOLS['surname-clusters'][0] == 'gwt_fetch.surname_clusters'
+    import pytest
+    with pytest.raises(SystemExit) as exc:
+        main(['surname-clusters', '--help'])
+    assert exc.value.code == 0
+    assert 'gwt-surname-clusters' in capsys.readouterr().out
