@@ -7,12 +7,19 @@ on any refusal: a redirect, a 4xx or 5xx status, a page that is not an image or 
 """
 from __future__ import annotations
 
+import contextlib
+import csv
+import fcntl
 import html
 import json
+import os
 import re
+import stat
 import sys
+import tempfile
+from pathlib import Path
 
-from .store import Store
+from .store import COLUMNS, EXT, Store, now, sha256_file
 
 BASE = "https://archives.touraine.fr"
 NAAN = "37621"
@@ -295,29 +302,180 @@ def _run_pages(args, client) -> int:
     return _download(args, client, pages, chosen)
 
 
+def _receipt(folder, stem):
+    return folder / f'.{stem}.receipt.json'
+
+
+def _receipt_fields(file, image_url, manifest_url, digest, info):
+    return {'file': file, 'image_url': image_url, 'manifest_url': manifest_url,
+            'sha256': digest, 'device': info.st_dev, 'inode': info.st_ino}
+
+
+def _verified_receipt(note, image, image_url, manifest_url):
+    try:
+        fd = os.open(note, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, 'r', encoding='utf-8') as f:
+            mode = os.fstat(f.fileno()).st_mode
+            if not stat.S_ISREG(mode) or stat.S_IMODE(mode) != 0o600:
+                return False
+            stored = json.loads(f.read(2049))
+        info = image.lstat()
+        return (stat.S_ISREG(info.st_mode)
+                and stored == _receipt_fields(image.name, image_url, manifest_url, sha256_file(image), info))
+    except (OSError, ValueError, RecursionError):
+        return False
+
+
+def _persist_receipt(note, fields):
+    fd, scratch = tempfile.mkstemp(dir=note.parent, prefix='.touraine-receipt-', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as f:
+            os.fchmod(f.fileno(), 0o600)
+            json.dump(fields, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(scratch, note)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(scratch)
+
+
+def _record_page(store, image, label, image_url, manifest_url, dir_fd):
+    # The receipt must survive a failed manifest write. Replace the complete table,
+    # so an interrupted write cannot leave a partial row that looks authoritative.
+    if image.name in store.rows:
+        raise Blocked('local manifest already has a row for the image')
+    row = {'file': image.name, 'label': label, 'image_url': image_url,
+           'manifest_url': manifest_url, 'sha256': sha256_file(image), 'fetched_at': now()}
+    fd, scratch = tempfile.mkstemp(dir=store.out, prefix='.touraine-manifest-', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as f:
+            os.fchmod(f.fileno(), 0o600)
+            writer = csv.DictWriter(f, COLUMNS, delimiter='\t', lineterminator='\n')
+            writer.writeheader()
+            writer.writerows(store.rows.values())
+            writer.writerow(row)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(scratch, store.manifest)
+        os.fsync(dir_fd)
+        store.rows[image.name] = row
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(scratch)
+
+
+def _save_page(store, stem, response, ctype, label, image_url, manifest_url, dir_fd):
+    ext = EXT.get(ctype.split(';')[0].strip().lower(), '.bin')
+    final = store.out / (stem + ext)
+    fd, scratch = tempfile.mkstemp(dir=store.out, prefix='.touraine-image-', suffix='.part')
+    note = _receipt(store.out, stem)
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            for chunk in response.iter_content(1 << 16):
+                f.write(chunk)
+            f.flush()
+            os.fsync(f.fileno())
+        _persist_receipt(note, _receipt_fields(final.name, image_url, manifest_url, sha256_file(scratch), os.stat(scratch)))
+        os.fsync(dir_fd)
+        os.link(scratch, final)  # exclusive publication; never replace an existing image
+        os.fsync(dir_fd)
+        _record_page(store, final, label, image_url, manifest_url, dir_fd)
+        note.unlink()
+        return final
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(scratch)
+
+
 def _download(args, client, pages, chosen) -> int:
+    try:
+        folder = Path(args.out)
+        folder.mkdir(parents=True, mode=0o700, exist_ok=True)
+        fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            info = os.fstat(fd)
+            if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077:
+                raise Blocked('output folder must be private and owned by the current user')
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            return _download_locked(args, client, pages, chosen, fd)
+        finally:
+            os.close(fd)
+    except (OSError, UnicodeError, csv.Error):
+        raise Blocked('cannot read or save local download evidence; no further pages requested') from None
+
+
+def _download_locked(args, client, pages, chosen, dir_fd) -> int:
+    manifest = Path(args.out) / 'manifest.tsv'
+    with contextlib.suppress(FileNotFoundError):
+        info = manifest.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600:
+            raise Blocked('local manifest must be an owner-only regular file with mode 0600')
+        with manifest.open(encoding='utf-8', newline='') as f:
+            reader = csv.DictReader(f, delimiter='\t', strict=True)
+            if reader.fieldnames != COLUMNS:
+                raise Blocked('local manifest has an invalid header')
+            names = set()
+            for row in reader:
+                name = row.get('file')
+                if (not name or name in names or None in row or None in row.values()
+                        or not re.fullmatch(r'[0-9a-f]{64}', row['sha256'])):
+                    raise Blocked('local manifest has an invalid row')
+                names.add(name)
     store = Store(args.out)
     manifest_url = f"{BASE}/ark:/{NAAN}/{args.ark}"
-    # Old releases labelled API index 1 as page 1. Never silently reuse or relabel those files.
-    # Check the whole selection before the first image request or manifest append.
+    recoverable, committed = {}, {}
+    known_by_stem = {}
+    for name in store.rows:
+        known_by_stem.setdefault(Path(name).stem, []).append(name)
+    # Validate the entire selection before requesting an image or updating the manifest.
     for n in chosen:
         stem = f"{args.ark}_p{n:04d}"
         existing = store.find(stem)
-        if existing:
-            row = store.rows.get(existing.name)
-            expected = f"{BASE}/images/{uuid_of(pages[n])}.jpg"
-            if not row or row.get("image_url") != expected or row.get("manifest_url") != manifest_url:
-                raise Blocked(f"page {n}: existing file has missing or different image provenance; "
-                              "keep the old folder unchanged and use a new output folder")
+        known = known_by_stem.get(stem, ())
+        if known and (existing is None or list(known) != [existing.name]):
+            raise Blocked(f'page {n}: existing manifest row does not match a saved image')
+        if existing is None:
+            continue
+        row = store.rows.get(existing.name)
+        expected = f"{BASE}/images/{uuid_of(pages[n])}.jpg"
+        note = _receipt(store.out, stem)
+        if row is None and _verified_receipt(note, existing, expected, manifest_url):
+            recoverable[n] = existing
+        elif not row or row.get('image_url') != expected or row.get('manifest_url') != manifest_url:
+            raise Blocked(f"page {n}: existing file has missing or different image provenance; "
+                          "keep the old folder unchanged and use a new output folder")
+        else:
+            # A receipt left after the manifest replacement means its durable commit
+            # is still in doubt. Reverify before clearing the receipt.
+            if os.path.lexists(note):
+                if (not _verified_receipt(note, existing, expected, manifest_url)
+                        or row['sha256'] != sha256_file(existing)):
+                    raise Blocked(f'page {n}: saved download no longer matches its receipt and manifest')
+                committed[n] = note
     for n in chosen:
         image_url = f"{BASE}/images/{uuid_of(pages[n])}.jpg"
         stem = f"{args.ark}_p{n:04d}"
-        if store.done(stem, f"page {n}", image_url, manifest_url):
+        label = f"page {n}"
+        if n in recoverable:
+            image = recoverable[n]
+            note = _receipt(store.out, stem)
+            if not _verified_receipt(note, image, image_url, manifest_url):
+                raise Blocked(f'page {n}: saved download no longer matches its receipt')
+            _record_page(store, image, label, image_url, manifest_url, dir_fd)
+            note.unlink()
+            continue
+        if store.done(stem, label, image_url, manifest_url):
+            if n in committed:
+                os.fsync(dir_fd)
+                committed[n].unlink()
             continue
         r = _get(client, image_url, stream=True)
-        ctype = r.headers.get("Content-Type", "")
-        if r.status_code != 200 or not ctype.startswith("image/"):
+        try:
+            ctype = r.headers.get("Content-Type", "")
+            if r.status_code != 200 or not ctype.startswith("image/"):
+                raise Blocked(f"page {n}: HTTP {r.status_code} {ctype or 'no content type'} from {image_url}")
+            print(_save_page(store, stem, r, ctype, label, image_url, manifest_url, dir_fd), file=sys.stderr)
+        finally:
             r.close()
-            raise Blocked(f"page {n}: HTTP {r.status_code} {ctype or 'no content type'} from {image_url}")
-        print(store.write(stem, r.iter_content(1 << 16), ctype, f"page {n}", image_url, manifest_url), file=sys.stderr)
     return 0

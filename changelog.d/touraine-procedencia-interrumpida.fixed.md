@@ -1,0 +1,1 @@
+`gwt-fetch touraine` solo recupera una fila pendiente del manifiesto cuando el recibo privado confirma los bytes y la identidad del archivo descargado. No vuelve a etiquetar una imagen anterior. Adaptado de Sergio Fernández en GeiserX #299.

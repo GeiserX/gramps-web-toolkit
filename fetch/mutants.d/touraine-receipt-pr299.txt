@@ -1,0 +1,6 @@
+gwt_fetch/touraine.py | stored == _receipt_fields(image.name, image_url, manifest_url, sha256_file(image), info) | True | a receipt must match file identity, digest and both URLs
+gwt_fetch/touraine.py | folder.mkdir(parents=True, mode=0o700, exist_ok=True) | folder.mkdir(parents=True, exist_ok=True) | a new output folder is private from creation
+gwt_fetch/touraine.py | if info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) & 0o077: | if info.st_uid != os.geteuid(): | existing shared download folders are not used
+gwt_fetch/touraine.py | if known and (existing is None or list(known) != [existing.name]): | if False: | a missing saved image must not produce a duplicate manifest row
+gwt_fetch/touraine.py | if os.path.lexists(note): | if False: | a visible manifest row cannot silently bypass a pending receipt
+gwt_fetch/touraine.py | or stat.S_IMODE(info.st_mode) != 0o600: | : | a repeat does not leave a legacy manifest readable to others

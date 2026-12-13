@@ -10,7 +10,7 @@ gwt_fetch/touraine.py | if r.status_code != 200 or not ctype.startswith("image/"
 gwt_fetch/touraine.py | if message == NOT_EDEPOT: | if False: | an E-depot register is not reported as one
 gwt_fetch/touraine.py | if message == END_OF_REGISTER: | if message: | any 400 message is taken for the end of the register
 gwt_fetch/touraine.py | if r.status_code == 400: | if r.status_code >= 400: | a 403 or 500 with a string body is taken for the end of the register
-gwt_fetch/touraine.py | if store.done(stem, f"page {n}", image_url, manifest_url): | if False: | a re-run downloads the pages it already has
+gwt_fetch/touraine.py | if store.done(stem, label, image_url, manifest_url): | if False: | a re-run downloads the pages it already has
 gwt_fetch/cli.py | if not 1 <= n <= touraine.MAX_IMAGES: | if n < 1: | --max accepts any number above 30
 gwt_fetch/coverage.py | if not 1 <= lo <= hi <= total: | if not 1 <= lo <= total: | a backwards range of views is accepted
 gwt_fetch/coverage.py | if len(missing) >= 3 and len(read) >= 3: | if len(missing) >= 1 and len(read) >= 1: | two missing views are called a pattern
