@@ -35,7 +35,9 @@ MAX_STALE_DAYS = 36500.0
 MAX_FIELD_CHARS = 200
 MAX_PREREQS = 1000
 _TOK = r'[A-Za-z0-9_.\-]+(?![A-Za-z0-9_.\-:])'  # an id that is not itself a `word:` keyword
-PREREQ_RE = re.compile(rf'\b(?:needs|after|prereq):\s*({_TOK}(?:\s*,\s*{_TOK})*)', re.I)
+PREREQ_KEY_RE = re.compile(r'\b(?:needs|after|prereq):\s*', re.I)
+_TOK_RE = re.compile(_TOK)
+_COMMA_RE = re.compile(r'\s*,\s*')
 MAX_LISTED_LINES = 5
 PRIVATE_RE = re.compile(r'\bprivate\b', re.I)
 ID_RE = re.compile(r'q\d+')
@@ -321,11 +323,27 @@ def prereqs(row):
     """Distinct prerequisite ids in first-seen order. Repeats are dropped before the cap is applied and
     reading stops at MAX_PREREQS distinct ids, so memory stays bounded however long the note is."""
     seen = {}
-    for m in PREREQ_RE.finditer(row['note']):
-        for tok in re.finditer(r'[^,\s]+', m.group(1)):
-            seen.setdefault(tok.group(), None)
+    note = row['note']
+    pos = 0
+    while True:
+        km = PREREQ_KEY_RE.search(note, pos)
+        if not km:
+            break
+        cur = km.end()
+        tm = _TOK_RE.match(note, cur)
+        if not tm:
+            pos = cur
+            continue
+        while tm:
+            seen.setdefault(tm.group(), None)
             if len(seen) >= MAX_PREREQS:
                 return list(seen)
+            cur = tm.end()
+            cm = _COMMA_RE.match(note, cur)
+            if not cm:
+                break
+            tm = _TOK_RE.match(note, cm.end())
+        pos = cur
     return list(seen)
 
 

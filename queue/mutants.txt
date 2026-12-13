@@ -45,7 +45,7 @@ gwt_lease.py | state['pause_until'] = max(state['pause_until'], now + args.minut
 gwt_lease.py | if len(state['seats']) < SEATS and not | if len(state['seats']) <= SEATS and not | a full pool grants a seat
 gwt_lease.py | 'until': now + MAX_MINUTES * 60 | 'until': now | a granted seat has its ten minutes
 gwt_lease.py | lowest[1]['yield'] = True | lowest[1]['yield'] = False | a waiting higher priority marks the seat to yield
-gwt_lease.py | and not outranked(state, priority, since) | and True | a free seat goes to a request while a better waiter is queued
+gwt_lease.py | and not outranked(state, lane, priority, since) | and True | a free seat goes to a request while a better waiter is queued
 gwt_lease.py | mine = (RANK[priority], since) | mine = (RANK[priority], 0) | the older waiter of the same rank is not served first
 gwt_lease.py | since = state['waiters'].get(lane, {}).get('since', now) | since = now | a retrying waiter loses its place in line
 gwt_lease.py | open_seats = [item for item in seats.items() if not item[1]['yield']] | open_seats = list(seats.items()) | two waiters mark the same seat to yield

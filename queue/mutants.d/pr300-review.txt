@@ -5,8 +5,14 @@ gwt_lease.py | if seat.get('yield') and (not owner or owner not in waiters | if 
 gwt_lease.py | int(now - w.get('since', w['at'])) | int(now - w['at']) | waiting duration is measured from since across retries
 gwt_lease.py | if getattr(args, 'priority', None) is not None and args.priority not in RANK: | if getattr(args, 'priority', None) and args.priority not in RANK: | empty priority is rejected by the parser
 gwt_lease.py | return commands[args.cmd](args) | return commands[args.cmd](args, time.time()) | decision time is sampled after acquiring the lock
-gwt_queue_audit.py | (?:\s*,\s*{_TOK})* | (?:[,\s]+{_TOK})* | whitespace ends a prerequisite id list before a trailing private marker
+gwt_queue_audit.py | _COMMA_RE = re.compile(r'\s*,\s*') | _COMMA_RE = re.compile(r'[,\s]+') | whitespace ends a prerequisite id list before a trailing private marker
 gwt_queue_audit.py | if Q.as_int(row['tries']) < 1 and row['result'] not in ('blocked', 'denied'): | if Q.as_int(row['tries']) < 1: | batch blocked/denied closures with zero tries are valid
 gwt_queue_audit.py | if col == 'source' and row['kind'] == 'sweep': | if False: | sweep tasks may have an empty source
 gwt_queue.py | if (role or '') not in ('', 'Primary'): | if False: | witness vital events are excluded from death evidence
 gwt_queue.py | if raw_year and cal: | if False: | non-Gregorian birth years are converted via sortval before living cutoff
+gwt_queue_audit.py | if len(seen) >= MAX_PREREQS: | if False: | prerequisite scanning stops at MAX_PREREQS distinct ids
+gwt_lease.py | for other, w in state['waiters'].items() if other != lane) | for other, w in state['waiters'].items()) | requesting lane is excluded from waiter comparison
+gwt_queue.py | if type(idx) is int and 0 <= idx < len(refs): | if False: | frontier honors birth_ref_index so a later selected birth is not overridden by an earlier one
+gwt_queue.py | born = b_ev if (b_ev and b_ev[0] is not None) else ( | born = b_ev if b_ev else ( | undated birth falls back to dated baptism for frontier age bound
+gwt_queue.py | 'dedupe_key': f'book:{book}:{_pending_sig(pending)}' | 'dedupe_key': f'book:{book}' | seed-books distinguishes newly outstanding images from completed book tasks
+gwt_queue.py | if live is not None: | if False: | seed-books preserves exclusive ownership of live book tasks
