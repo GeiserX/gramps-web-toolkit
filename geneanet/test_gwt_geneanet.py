@@ -770,11 +770,17 @@ class TreePage(unittest.TestCase):
         bad = os.path.join(tempfile.mkdtemp(), 'bad.json')
         with open(bad, 'w', encoding='utf-8') as f:
             f.write('{not json')
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            code = g.main(['export', '--records', bad, '--verdicts', bad])
-        self.assertEqual(code, 2)
-        self.assertEqual(len(err.getvalue().splitlines()), 1)
+        records = os.path.join(os.path.dirname(bad), 'r.jsonl')
+        with open(records, 'w', encoding='utf-8') as f:
+            f.write('')
+        for argv in (['match', '--dump', bad, '--records', records], ['gaps', '--dump', bad, '--surnames', 'Zorvalo'],
+                     ['export', '--records', records, '--verdicts', bad]):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = g.main(argv)
+            self.assertEqual(code, 2, argv)
+            self.assertTrue(err.getvalue().startswith('gwt-geneanet: '), argv)
+            self.assertEqual(len(err.getvalue().splitlines()), 1, argv)
 
     def test_the_tree_command_prints_one_line_per_page(self):
         d = tempfile.mkdtemp()
@@ -787,10 +793,6 @@ class TreePage(unittest.TestCase):
         self.assertEqual(code, 0)
         rec = json.loads(out.getvalue())
         self.assertEqual((rec['file'], rec['menu_dropped']), ('p1.txt', len(MENU)))
-
-
-if __name__ == '__main__':
-    unittest.main()
 
 
 class CompareResults(unittest.TestCase):
@@ -1009,3 +1011,203 @@ class TwoEvents(unittest.TestCase):
         r = g.parse_results_line(CompareResults.L2, 'solano')
         self.assertEqual(r['place'], 'Diocese of V')
         self.assertNotIn('extra', r)
+
+
+def _live_of(people, fams=(), quarantine=None, **objects):
+    d = tempfile.mkdtemp()
+    path = os.path.join(d, 'd.json')
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump({'objects': dict(people=people, families=list(fams), **objects)}, f)
+    q = None
+    if quarantine:
+        q = os.path.join(d, 'q.txt')
+        with open(q, 'w', encoding='utf-8') as f:
+            f.write(quarantine)
+    return g.Live(path, q)
+
+
+class MaskedAndUnmapped(unittest.TestCase):
+    def test_stars_in_a_repeated_field_mask_the_page(self):
+        page = rd('marriage_en.html').replace('</tbody>', "<tr><th>Husband's last name&nbsp;:</th><td>****</td></tr></tbody>")
+        r = g.parse_record(page)
+        self.assertTrue(r['masked'])
+        self.assertNotIn('husband', r)
+        self.assertFalse(r['structured'])
+
+    def test_a_readable_repeated_field_keeps_the_first_value(self):
+        page = rd('marriage_en.html').replace('</tbody>', "<tr><th>Husband's last name&nbsp;:</th><td>ORMELLE</td></tr></tbody>")
+        r = g.parse_record(page)
+        self.assertEqual((r['masked'], r['husband']['surname']), (False, 'Rouvel'))
+        self.assertEqual(r['extra'], {"husband's last name": 'ORMELLE'})
+
+    def test_an_unmapped_type_keeps_the_mapped_values_as_extra(self):
+        r = g.parse_record(rd('birth_fr.html').replace('\nN\n', '\nZ\n'))
+        self.assertFalse(r['structured'])
+        self.assertIn('no field map', r['warnings'][0])
+        self.assertEqual((r['extra']['nom'], r['extra']['prénom'], r['extra']['prénom mère']), ('ROUVEL', 'Basile Ormond', 'Odile'))
+        self.assertNotIn('type acte', r['extra'])
+        self.assertNotIn('extra', g.parse_record(rd('birth_fr.html')))
+
+
+class QuarantineKeepsSpellings(unittest.TestCase):
+    """`Barela, Varela` fold to one matching key; the quarantine list still keeps them apart."""
+    PEOPLE = [{'gramps_id': 'I1', 'handle': 'h1', 'name_given': 'Basile Ormond', 'name_surname': 'Varela'},
+              {'gramps_id': 'I2', 'handle': 'h2', 'name_given': 'Armand', 'name_surname': 'Varela'},
+              {'gramps_id': 'I3', 'handle': 'h3', 'name_given': 'Odile', 'name_surname': 'Tessier'},
+              {'gramps_id': 'I9', 'handle': 'h9', 'name_given': 'Juan', 'name_surname': 'Varela', 'birth': {'date': '1820-01-01'}}]
+    FAMS = [{'gramps_id': 'F1', 'handle': 'f1', 'father_handle': 'h2', 'mother_handle': 'h3', 'child_ref_list': [{'ref': 'h1'}]}]
+    BIRTH = rd('birth_fr.html').replace('\nROUVEL\n', '\nBARELA\n')
+
+    def live(self, q='Barela, Varela\n'):
+        return _live_of(self.PEOPLE, self.FAMS, q)
+
+    def test_the_list_keeps_two_spellings_that_fold_together(self):
+        live = self.live()
+        self.assertEqual(live.quarantine, [{'barela', 'varela'}])
+        self.assertTrue(g._quarantined(live.quarantine, 'Barela', 'VARELA'))
+        self.assertFalse(g._quarantined(live.quarantine, 'Barela', 'Barelá'))
+
+    def test_a_gap_search_skips_the_kept_apart_spelling(self):
+        self.assertEqual([t['gramps_id'] for t in g.gaps(self.live(None), ['Barela'], spell=True)], ['I9'])
+        self.assertEqual(g.gaps(self.live(), ['Barela'], spell=True), [])
+        self.assertEqual(g.gaps(self.live(), ['Barela']), [])
+        self.assertEqual([t['gramps_id'] for t in g.gaps(self.live(), ['Barela', 'Varela'], spell=True)], ['I9'])
+
+    def test_a_record_under_the_other_spelling_is_not_confirmed(self):
+        self.assertEqual(g.judge_record(self.live(None), g.parse_record(self.BIRTH))['verdict'], 'confirms')
+        v = g.judge_record(self.live(), g.parse_record(self.BIRTH))
+        self.assertEqual((v['verdict'], v['refs']), ('different_surname', ['I1']))
+
+    def test_a_namesake_under_the_quarantined_spelling_does_not_hide_a_new_person(self):
+        live = _live_of(self.PEOPLE[:1] + [{'gramps_id': 'I5', 'handle': 'h5', 'name_given': 'X', 'name_surname': 'Y'}],
+                        quarantine='Barela, Varela\n')
+        v = g.judge_record(live, g.parse_record(self.BIRTH))
+        self.assertEqual((v['verdict'], v['refs']), ('different_surname', ['I1']))
+        self.assertIn('quarantine', v['why'])
+
+
+class EventKinds(unittest.TestCase):
+    def test_a_late_baptism_is_not_a_birth_contradiction(self):
+        live = dump(os.path.join(tempfile.mkdtemp(), 'd.json'))
+        rec = g.parse_record(rd('birth_fr.html').replace('\nN\n', '\nB\n').replace('1880', '1885'))
+        self.assertEqual(g.judge_record(live, rec)['verdict'], 'confirms')
+        rec = g.parse_record(rd('birth_fr.html').replace('1880', '1885'))
+        self.assertEqual(g.judge_record(live, rec)['verdict'], 'conflict')
+
+    @staticmethod
+    def _twins(*deaths):
+        people = [dict(p) for p in PEOPLE]
+        fams = [dict(f) for f in FAMS]
+        people[0] = dict(people[0], death={'date': deaths[0]} if deaths[0] else None)
+        people.append(dict(people[0], gramps_id='I11', handle='h11', death={'date': deaths[1]} if deaths[1] else None))
+        for p in people:
+            if p.get('death') is None:
+                p.pop('death', None)
+        fams[0]['child_ref_list'] = [{'ref': 'h1'}, {'ref': 'h11'}]
+        return _live_of(people, fams)
+
+    def test_one_namesake_who_died_another_year_does_not_veto_the_one_who_agrees(self):
+        v = g.judge_record(self._twins('1930-01-01', '1945-06-12'), g.parse_record(rd('death_fr.html')))
+        self.assertEqual((v['verdict'], v['refs']), ('confirms', ['I11']))
+        self.assertIn('I1 died 1930', v['why'])
+
+    def test_a_namesake_with_no_death_year_is_kept_apart_from_one_who_contradicts(self):
+        v = g.judge_record(self._twins('1930-01-01', None), g.parse_record(rd('death_fr.html')))
+        self.assertEqual((v['verdict'], v['refs']), ('confirms', ['I11']))
+        v = g.judge_record(self._twins('1930-01-01', '1920-01-01'), g.parse_record(rd('death_fr.html')))
+        self.assertEqual((v['verdict'], v['refs']), ('conflict', ['I1', 'I11']))
+
+
+class MarriageFamily(unittest.TestCase):
+    """The husband with the recorded parents (I1) is not the namesake (I8) who is in a family with the wife."""
+
+    def live(self, father):
+        people = [dict(p) for p in PEOPLE] + [{'gramps_id': 'I8', 'handle': 'h8', 'name_given': 'Basile Ormond', 'name_surname': 'Rouvel'}]
+        fams = FAMS + [{'gramps_id': 'F3', 'handle': 'f3', 'father_handle': father, 'mother_handle': 'h4', 'child_ref_list': []}]
+        return _live_of(people, fams)
+
+    def test_a_family_of_another_namesake_is_not_confirmed(self):
+        v = g.judge_record(self.live('h8'), g.parse_record(rd('marriage_en.html')))
+        self.assertEqual((v['verdict'], v['refs']), ('possible', ['I4', 'I8']))
+        self.assertIn('F3', v['why'])
+        self.assertIn('I1', v['why'])
+
+    def test_the_family_of_the_matched_spouse_confirms_with_its_own_members(self):
+        v = g.judge_record(self.live('h1'), g.parse_record(rd('marriage_en.html')))
+        self.assertEqual((v['verdict'], v['refs'], v['people']['husband']), ('confirms', ['I1', 'I4'], 'present'))
+        self.assertIn('F3', v['why'])
+
+
+class TreeParentsAfterAStackedEvent(unittest.TestCase):
+    def test_a_parent_line_is_not_the_place(self):
+        r = g.parse_tree('Birth\n1800\nSon of Ana Ormelle\n')
+        self.assertEqual((r['events'][0]['date'], r['events'][0]['place']), ('1800', ''))
+        self.assertEqual([p['name'] for p in r['parents']], ['Ana Ormelle'])
+        self.assertEqual(g.parse_tree('Birth\n1800\nVillefictive\n')['events'][0]['place'], 'Villefictive')
+
+
+class GapBirthEventPlace(unittest.TestCase):
+    def run_gaps(self, place):
+        path = os.path.join(tempfile.mkdtemp(), 'd.json')
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(_real_tree(), f)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(g.main(['gaps', '--dump', path, '--surnames', 'Duperray', '--places', place]), 0)
+        return out.getvalue()
+
+    def test_the_birth_event_place_closes_the_list_when_there_is_no_summary(self):
+        self.assertEqual(self.run_gaps('Elsewhere'), '')
+        self.assertEqual(json.loads(self.run_gaps('Villeneuve'))['place'], 'Villeneuve')
+
+
+class ExportWithoutIds(unittest.TestCase):
+    @staticmethod
+    def rec(file=None):
+        r = dict(g.parse_record(rd('death_fr.html')), record_id='', url='')
+        if file:
+            r['file'] = file
+        return r
+
+    def test_each_record_keeps_its_own_verdict(self):
+        recs = [self.rec('a.html'), self.rec('b.html')]
+        live = dump(os.path.join(tempfile.mkdtemp(), 'd.json'))
+        self.assertEqual(g.judge_record(live, recs[0])['file'], 'a.html')
+        verdicts = [{'record_id': '', 'file': 'a.html', 'verdict': 'new', 'why': ''},
+                    {'record_id': '', 'file': 'b.html', 'verdict': 'confirms', 'why': ''}]
+        self.assertEqual([r['veredicto'] for r in g.export_rows(recs, verdicts)], ['new', 'confirms'])
+
+    def test_a_verdict_that_cannot_be_tied_to_one_record_is_left_out(self):
+        verdicts = [{'record_id': '', 'verdict': 'new', 'why': ''}, {'record_id': '', 'verdict': 'confirms', 'why': ''}]
+        self.assertEqual([r['veredicto'] for r in g.export_rows([self.rec(), self.rec()], verdicts)], ['', ''])
+        same = [{'record_id': '', 'file': 'a.html', 'verdict': 'new', 'why': ''}]
+        self.assertEqual([r['veredicto'] for r in g.export_rows([self.rec('a.html'), self.rec('a.html')], same)], ['', ''])
+
+
+class CompareKeepsTheReadableCopy(unittest.TestCase):
+    def test_a_structured_copy_replaces_an_unstructured_row_in_place(self):
+        url = CompareResults.L2.rpartition(' | ')[2]
+        d = tempfile.mkdtemp()
+        p1, p2 = os.path.join(d, 'solano.txt'), os.path.join(d, 'solana.txt')
+        with open(p1, 'w', encoding='utf-8') as f:
+            f.write('SOLANO VEGA Marta truncated | ' + url + '\n' + CompareResults.L4 + '\n')
+        with open(p2, 'w', encoding='utf-8') as f:
+            f.write(CompareResults.L2 + '\n')
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(g.main(['compare', p1, p2]), 0)
+        rows = [json.loads(l) for l in out.getvalue().splitlines()]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual((rows[0]['url'], rows[0]['structured'], rows[0]['collection']), (url, True, 'Invented Marriages, 1565-1950'))
+        self.assertEqual(rows[0]['found_by'], ['solano', 'solana'])
+
+
+class SnapshotAgeUnrounded(unittest.TestCase):
+    def test_a_minute_past_the_limit_is_stale(self):
+        live = SnapshotAge._live(started=1000.0)
+        out = g.snapshot_age(live, 24, now=1000.0 + 24 * 3600 + 60)
+        self.assertEqual((out['snapshot_age_hours'], out['stale']), (24.0, True))
+
+
+if __name__ == '__main__':
+    unittest.main()

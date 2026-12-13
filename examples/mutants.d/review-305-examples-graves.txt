@@ -1,0 +1,11 @@
+# Review #305 guards for examples/ (examples-graves scope).
+demo-logs.sh | unset GWT_LEDGER_DIR | : # keep GWT_LEDGER_DIR | configured GWT_LEDGER_DIR and GWT_AGENT cannot redirect demo-logs writes
+fr-branches/gwt_fr_branches.py | if not ev or ev.get('private'): | if not ev: | a private event does not leak its year into the worksheet
+fr-branches/gwt_fr_branches.py | return y, d.get('modifier') or 0 | return y, 0 | date modifiers are preserved when selecting register guidance
+fr-branches/gwt_fr_branches.py | if modifier == 1:  # before | if False:  # before | before-1793 dates stay in parish registers instead of état civil
+fr-branches/gwt_fr_branches.py | if modifier == 8:  # to | if False:  # to | to-year dates before 1793 stay in parish registers
+fr-branches/gwt_fr_branches.py | if modifier not in (0, 3):  # after, from, range, span: cannot pinpoint one register period | if False:  # after, from, range, span: cannot pinpoint one register period | open or range dates use unknown-year guidance
+fr-branches/gwt_fr_branches.py | return bool(p.get('private') or name.get('private') or any(s.get('private') for s in name.get('surname_list') or [])) | return bool(p.get('private')) | a person with a private primary name or surname is held back
+fr-branches/gwt_fr_branches.py | if not r.get('private') and leads.text_of(r.get('role')) in ('', 'Primary') and e.get('place') and not e.get('private'): | if leads.text_of(r.get('role')) in ('', 'Primary') and e.get('place') and not e.get('private'): | a private event reference cannot supply a fallback place
+fr-branches/gwt_fr_branches.py | if path and not os.path.isfile(path): | if False: | a missing explicitly supplied ledger file is rejected
+fr-branches/gwt_fr_branches.py | if not isinstance(row, dict): | if False: | non-object JSONL lines are rejected with BadInput

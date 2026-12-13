@@ -111,3 +111,11 @@ def test_surname_clusters_unified_command_is_registered_and_invocable(capsys):
         main(['surname-clusters', '--help'])
     assert exc.value.code == 0
     assert 'gwt-surname-clusters' in capsys.readouterr().out
+
+
+def test_graves_trees_geneanet_are_registered_and_answer_help():
+    for name, module in (('graves', 'gwt_graves'), ('trees', 'gwt_trees'), ('geneanet', 'gwt_geneanet')):
+        assert cli.TOOLS[name][0] == module
+        code, out, _ = run([name, '--help'])
+        assert code == 0, name
+        assert 'usage: gwt-' + name in out.replace('\n', ' '), name

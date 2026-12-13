@@ -76,13 +76,13 @@ def test_wikitree_url_shape(capsys, tmp_path):
     url = rows[0]['url']
     assert url.startswith('https://api.wikitree.com/api.php?')
     assert 'action=searchPerson' in url and 'FirstName=Tomas' in url and 'LastName=brin' in url
-    assert 'DateOfBirth=1859' in url and 'IsLiving' in url
+    assert 'BirthDate=1859' in url and 'DateOfBirth' not in url and 'IsLiving' in url
 
 
 def test_wikitree_url_without_year(capsys, tmp_path):
     d = dump(person('I9', 'Tomas', 'Brin', death=1901))
     _, rows, _ = plan(capsys, tmp_path, ['--persons', 'I9', '--sites', 'wikitree'], d=d)
-    assert 'DateOfBirth' not in rows[0]['url']
+    assert 'BirthDate=' not in rows[0]['url'] and 'DateOfBirth' not in rows[0]['url']
     assert rows[0]['birth_year'] is None
 
 
@@ -527,3 +527,47 @@ def test_open_ended_display_birth_is_undated(capsys, tmp_path):
     p = person('I1', 'Ana', 'Brin', birth='after 1800')
     code, rows, err = plan(capsys, tmp_path, ['--persons', 'I1'], d=dump(p))
     assert code == 0 and not rows and 'possibly living' in err
+
+
+def test_open_ended_death_is_a_recorded_death(capsys, tmp_path):
+    p = person('I1', 'Ana', 'Brin', death='after 1900')
+    code, rows, err = plan(capsys, tmp_path, ['--persons', 'I1', '--sites', 'wikitree'], d=dump(p))
+    assert code == 0 and rows and all(r['death_known'] is True for r in rows) and err == ''
+    for date in ('', 'not a date'):
+        p = person('I2', 'Ana', 'Brin')
+        p['death'] = {'date': date}
+        code, rows, err = plan(capsys, tmp_path, ['--persons', 'I2'], d=dump(p))
+        assert code == 0 and not rows and 'possibly living' in err, date
+
+
+def test_private_surname_entry_is_never_planned(capsys, tmp_path):
+    p = person('I1', 'Ana', None, death=1900, surnames=['Brin', 'Gadro'])
+    p['primary_name']['surname_list'][1]['private'] = True
+    code, rows, err = plan(capsys, tmp_path, ['--persons', 'I1', '--include-possibly-living'], d=dump(p))
+    assert code == 0 and rows == [] and 'private' in err
+    p['primary_name']['surname_list'][1]['private'] = False
+    code, rows, err = plan(capsys, tmp_path, ['--persons', 'I1'], d=dump(p))
+    assert code == 0 and rows
+
+
+def test_three_digit_wikitree_year_survives_both_parses(capsys, tmp_path):
+    doc = [{'matches': [{'Name': 'Brin-7', 'FirstName': 'Tomas', 'LastNameAtBirth': 'Brin',
+                         'BirthDate': '0999-01-01', 'IsLiving': 0}]}]
+    path = os.path.join(tmp_path, 'I1-brin.json')
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(doc, f)
+    assert T.read_wikitree(path)[0]['birth_year'] == 999
+    code, rows, _ = verdict(capsys, tmp_path, [prow('I1', 'Tomas Brin', 999)], wikitree=[path])
+    assert code == 0 and rows[0]['verdict'] == 'consta'
+    assert T._year_of(True) is None and T._year_of(0) is None
+
+
+def test_one_word_never_stands_for_both_given_name_and_surname(capsys, tmp_path):
+    person_row = prow('I1', 'Rosa Rosa', 1850, given='Rosa', surnames=['Rosa'])
+    for hit_name, want in (('Rosa Soler', 'dudoso'), ('Rosa Rosa', 'consta')):
+        hit = {'person': 'I1', 'site': 'geneanet', 'name': hit_name, 'birth_year': 1850, 'url': 'g'}
+        code, rows, _ = verdict(capsys, tmp_path, [person_row], hits=[hit])
+        assert rows[0]['verdict'] == want, hit_name
+    hit = {'person': 'I2', 'site': 'geneanet', 'name': 'Brin Tomas', 'birth_year': 1859, 'url': 'g'}
+    code, rows, _ = verdict(capsys, tmp_path, [prow('I2', 'Tomas Brin', 1859)], hits=[hit])
+    assert rows[0]['verdict'] == 'consta'

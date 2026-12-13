@@ -39,30 +39,57 @@ def france_names():
     return frozenset(n for r in rows if r['match_level'] == 'country' for n in r['names'])
 
 
-def register(y):
-    """Which French register holds a record of year y."""
+def register(y, modifier=0):
+    """Which French register holds a record of year y (and Gramps date modifier)."""
     if not y:
+        return 'year unknown: start with the tables décennales of the commune'
+    if modifier == 1:  # before
+        if y <= CIVIL_START:
+            return f'parish register (baptêmes, mariages, sépultures), before {y}'
+        return 'year unknown: start with the tables décennales of the commune'
+    if modifier == 8:  # to
+        if y < CIVIL_START:
+            return f'parish register (baptêmes, mariages, sépultures), to {y}'
+        return 'year unknown: start with the tables décennales of the commune'
+    if modifier not in (0, 3):  # after, from, range, span: cannot pinpoint one register period
         return 'year unknown: start with the tables décennales of the commune'
     if y < CIVIL_START:
         return f'parish register (baptêmes, mariages, sépultures), about {y}'
     return f'état civil act, about {y}; tables décennales {y - (y - CIVIL_START) % 10}-{y - (y - CIVIL_START) % 10 + 9}'
 
 
+def _is_private(p):
+    name = p.get('primary_name') or {}
+    return bool(p.get('private') or name.get('private') or any(s.get('private') for s in name.get('surname_list') or []))
+
+
+def _event_year(ev):
+    if not ev or ev.get('private'):
+        return None, 0
+    y = leads.year(ev)
+    if not y:
+        return None, 0
+    d = ev.get('date') or {}
+    return y, d.get('modifier') or 0
+
+
 def record_place(T, p, gap):
-    """(place chain, year) of the record a gap asks for; with no place on it, the first own event with a place."""
+    """(place chain, (year, modifier)) of the record a gap asks for; with no place on it, the first own event with a place."""
     ev = leads.gap_event(T, p, gap)
-    y = leads.year(ev) if ev else None
+    ym = _event_year(ev)
     if ev and ev.get('place') and not ev.get('private'):
-        return leads.place_chain(T, ev['place']), y
+        return leads.place_chain(T, ev['place']), ym
     for r in p.get('event_ref_list') or []:
         e = T['events'].get(r.get('ref')) or {}
-        if r.get('role') in (None, '', 'Primary') and e.get('place') and not e.get('private'):
-            return leads.place_chain(T, e['place']), y
-    return [], y
+        if not r.get('private') and leads.text_of(r.get('role')) in ('', 'Primary') and e.get('place') and not e.get('private'):
+            return leads.place_chain(T, e['place']), ym
+    return [], ym
 
 
 def searched(path):
     """person key -> live ledger rows (void rows and the rows they retract do not count)."""
+    if path and not os.path.isfile(path):
+        raise leads.BadInput(f'{path}: ledger file not found')
     out = collections.defaultdict(list)
     for r in ledger.live(ledger.read_rows(path)) if path else []:
         out[ledger.key(r['person_key'])].append(r)
@@ -83,10 +110,10 @@ def worksheet(dump, lead_rows, ledger_path=None, this_year=None):
         if not p:
             other += 1
             continue
-        if p.get('private') or rules.possibly_living(p, ix, this_year=this_year)[0]:
+        if _is_private(p) or rules.possibly_living(p, ix, this_year=this_year)[0]:
             held.add(row['person'])
             continue
-        chain, y = record_place(T, p, row.get('gap') or row.get('kind') or '')
+        chain, (y, modifier) = record_place(T, p, row.get('gap') or row.get('kind') or '')
         if not any(leads.fold(level) in fr for level in chain):
             other += 1
             continue
@@ -97,7 +124,7 @@ def worksheet(dump, lead_rows, ledger_path=None, this_year=None):
         surname = leads.given_surname(p)[1] or '(no surname)'
         branches[rules.fold(surname)].append(dict(
             priority=row.get('priority', 0), person=row['person'], label=row.get('label', ''), surname=surname,
-            what=row.get('what', ''), place=', '.join(chain[:2]), record=register(y),
+            what=row.get('what', ''), place=', '.join(chain[:2]), record=register(y, modifier),
             archive=' '.join(x for x in (where.get('archive', ''), where.get('url', '')) if x)
             or 'no archive row: run gwt-leads with --archives builtin:fr or your own file'))
     for rows in branches.values():
@@ -118,8 +145,16 @@ def worksheet(dump, lead_rows, ledger_path=None, this_year=None):
 
 
 def read_leads(path):
+    rows = []
     with open(path, encoding='utf-8') as f:
-        return [json.loads(line) for line in f if line.strip()]
+        for lineno, line in enumerate(f, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                raise leads.BadInput(f'{path}:{lineno}: expected a JSON object')
+            rows.append(row)
+    return rows
 
 
 def main(argv=None):

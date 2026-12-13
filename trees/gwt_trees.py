@@ -9,9 +9,11 @@ that person on that site. Nothing is fetched: a person, or an agent a person dir
 each address, and the pages it saves come back to the toolkit (`gwt-geneanet compare`, `gwt-mh`, ...). The
 surname variants are the ones of `gwt-geneanet variants`: the surname itself first, then one letter swap at a
 time. A person marked private in the tree is never planned, and neither is one whose dump row has no `private`
-key at all: in doubt, the row counts as private. A person with no death in the tree and no birth year, or a birth
-at most LIVING_YEARS ago (the shared rule of `gwt_core.rules`), may be alive and is skipped by default, counted
-on the error output; `--include-possibly-living` plans them anyway, with `death_known`: false in every row.
+key at all (in doubt, the row counts as private), nor one with a private name, surname or vital event. A person
+with no death in the tree and no birth year, or a birth at most LIVING_YEARS ago (the shared rule of
+`gwt_core.rules`), may be alive and is skipped by default, counted on the error output; a dated death counts
+even when open-ended («after 1900»). `--include-possibly-living` plans them anyway, with `death_known`: false in
+every row.
 """
 import argparse, datetime, json, os, re, sys, urllib.parse
 
@@ -61,6 +63,24 @@ def _summary_year(summary):
         return None
 
 
+def _summary_dated(summary):
+    """True when a display summary carries a readable date with a year, open-ended ones («after 1900») included:
+    a dated death of the person's own is recorded, whatever its upper bound."""
+    if not isinstance(summary, dict):
+        return False
+    try:
+        dateval = read_date(summary.get('date')).get('dateval') or []
+    except DateError:
+        return False
+    return len(dateval) > 2 and bool(dateval[2])
+
+
+def _private_surname(p):
+    """A private surname entry hides the name, even when the name itself is public."""
+    surnames = (p.get('primary_name') or {}).get('surname_list') or []
+    return any(isinstance(s, dict) and s.get('private') for s in surnames)
+
+
 def _private_vitals(tree, p):
     # A private event can also appear in the display summary, without its privacy flag.
     for summary in (p.get('birth'), p.get('death')):
@@ -85,7 +105,7 @@ def _vitals(tree, p):
         year = max(y for _, y, _ in births) if all(y for _, y, _ in births) else None
     else:
         year = _summary_year(p.get('birth'))
-    return year, bool(deaths or _summary_year(p.get('death')))
+    return year, bool(deaths or _summary_dated(p.get('death')))
 
 
 def person_name(p):
@@ -136,7 +156,7 @@ def wikitree_url(given, variant, year):
         q.append(('FirstName', given))
     q.append(('LastName', variant))
     if year:
-        q.append(('DateOfBirth', str(year)))
+        q.append(('BirthDate', str(year)))
     return 'https://api.wikitree.com/api.php?' + urllib.parse.urlencode(q)
 
 
@@ -180,29 +200,39 @@ def _fold(s):
 
 
 def _year_of(v):
+    if type(v) is int:  # a year read_wikitree or a plan already parsed, 999 included; never a bool
+        return v if v > 0 else None
     m = YEAR.search(str(v or ''))
     return int(m.group(1)) if m else None
 
 
+def _word_list(s):
+    """The folded words of a name worth comparing, in order and with repeats: no particle and no one-letter
+    word, so a shared 'de la' never makes two different people match."""
+    return [w for w in _fold(s).split() if len(w) >= 2 and w not in PARTICLES]
+
+
 def _name_words(s):
-    """The folded words of a name worth comparing: no particle and no one-letter word, so a shared
-    'de la' never makes two different people match."""
-    return set(w for w in _fold(s).split() if len(w) >= 2 and w not in PARTICLES)
+    return set(_word_list(s))
 
 
 def name_verdict(person, hit_name):
     """'strong', 'weak' or 'different': how the hit's name stands against the person's. Strong needs at
     least two comparable words in the hit, the given name (its first word) and one of the real surnames
-    the plan row carries from the tree; a particle, a one-letter word or a second given name never
-    counts as a surname. A hit that shares some word but falls short of that is weak: it never rises
-    to same, whatever the year says."""
+    the plan row carries from the tree, each matched by its own word of the hit in either order: one
+    «Rosa» never stands for both the given name and the surname. A particle, a one-letter word or a
+    second given name never counts as a surname. A hit that shares some word but falls short of that
+    is weak: it never rises to same, whatever the year says."""
     pw, hw = _name_words(person.get('name')), _name_words(hit_name)
     if not pw or not hw or pw.isdisjoint(hw):
         return 'different'
     gparts = _fold(person.get('given')).split()
     given = gparts[0] if gparts else ''
     surnames = _name_words(' '.join(str(w) for w in person.get('surnames') or []))
-    if len(hw) >= 2 and given in hw and surnames & hw:
+    words = _word_list(hit_name)
+    at_given = [i for i, w in enumerate(words) if w == given]
+    at_surname = [i for i, w in enumerate(words) if w in surnames]
+    if any(i != j for i in at_given for j in at_surname):
         return 'strong'
     return 'weak'
 
@@ -349,7 +379,8 @@ def cmd_plan(a):
         if p is None:
             print('gwt-trees: ' + pid + ' is not in the dump', file=sys.stderr)
             return 2
-        if p.get('private') is not False or (p.get('primary_name') or {}).get('private') or _private_vitals(tree, p):
+        if (p.get('private') is not False or (p.get('primary_name') or {}).get('private') or _private_surname(p)
+                or _private_vitals(tree, p)):
             private += 1
             continue
         if not a.include_possibly_living and possibly_living(tree, p):

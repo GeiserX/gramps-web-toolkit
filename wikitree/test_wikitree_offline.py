@@ -72,7 +72,7 @@ def test_search_builds_expected_params(monkeypatch):
     assert params["FirstName"] == "Ana"
     assert params["LastName"] == "Zorvalo"
     assert params["BirthLocation"] == "Murcia"
-    assert params["DateOfBirth"] == "1810"
+    assert params["BirthDate"] == "1810" and "DateOfBirth" not in params
     assert params["limit"] == "20"
     assert params["fields"] == w.FIELDS
     assert sent["ua"] == w.UA
@@ -169,3 +169,33 @@ def test_unreadable_search_is_not_a_zero(monkeypatch, payload):
     make_net(monkeypatch, FakeClock(), [payload])
     with pytest.raises(w.WikiTreeError):
         w.search_person(last="Zorvalo")
+
+
+def test_get_person_always_asks_for_is_living(monkeypatch):
+    sent = []
+
+    def capture(req, timeout=None):
+        sent.append(dict(urllib.parse.parse_qsl(req.data.decode()))["fields"])
+        return make_response([{"person": {"Name": "Z-1", "IsLiving": 0}}])
+
+    monkeypatch.setattr(w.urllib.request, "urlopen", capture)
+    monkeypatch.setattr(w, "time", FakeClock())
+    assert w.get_person("Z-1", fields="Name,BirthDate") == {"Name": "Z-1", "IsLiving": 0}
+    w.get_person("Z-1")
+    assert sent == ["Name,BirthDate,IsLiving", w.FIELDS]
+
+
+def test_get_person_drops_living_and_unknown_relatives(monkeypatch):
+    person = {"Name": "Z-1", "IsLiving": 0, "Father": 5,
+              "Children": {"7": {"Name": "Z-7", "IsLiving": 1}, "8": {"Name": "Z-8", "IsLiving": "0"},
+                           "9": {"Name": "Z-9"}},
+              "Parents": {"5": {"Name": "Z-5", "IsLiving": False}},
+              "Spouses": [{"Name": "Z-3", "IsLiving": "1"}],
+              "Siblings": []}
+    make_net(monkeypatch, FakeClock(), [[{"person": person}], [{"person": dict(person, Siblings="Z-2")}]])
+    got = w.get_person("Z-1", fields=w.FIELDS + ",Children,Parents,Spouses,Siblings")
+    assert got["Children"] == {"8": {"Name": "Z-8", "IsLiving": "0"}}
+    assert got["Parents"] == {"5": {"Name": "Z-5", "IsLiving": False}}
+    assert got["Spouses"] == [] and got["Siblings"] == [] and got["Father"] == 5
+    with pytest.raises(w.WikiTreeError):
+        w.get_person("Z-1", fields="*")

@@ -1,5 +1,5 @@
-fr-branches/gwt_fr_branches.py | if p.get('private') or rules.possibly_living(p, ix, this_year=this_year)[0]: | if p.get('private'): | a possibly living person is held even when gwt-leads ran with --include-living
-fr-branches/gwt_fr_branches.py | if p.get('private') or rules.possibly_living(p, ix, this_year=this_year)[0]: | if rules.possibly_living(p, ix, this_year=this_year)[0]: | a private person is held
+fr-branches/gwt_fr_branches.py | if _is_private(p) or rules.possibly_living(p, ix, this_year=this_year)[0]: | if _is_private(p): | a possibly living person is held even when gwt-leads ran with --include-living
+fr-branches/gwt_fr_branches.py | if _is_private(p) or rules.possibly_living(p, ix, this_year=this_year)[0]: | if rules.possibly_living(p, ix, this_year=this_year)[0]: | a private person is held
 fr-branches/gwt_fr_branches.py | if not any(leads.fold(level) in fr for level in chain): | if False: | only gaps whose record sits in France are kept
 fr-branches/gwt_fr_branches.py | return frozenset(n for r in rows if r['match_level'] == 'country' for n in r['names']) | return frozenset({'france'}) | France's names come from the catalogue, not from this file
 fr-branches/gwt_fr_branches.py | if done.get(ledger.key(row['person'])): | if False: | a person with a live ledger search is left out

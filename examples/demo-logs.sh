@@ -5,6 +5,7 @@
 # its output, so a tool whose CLI or output shape changes breaks this script before it breaks
 # an agent's night. Every name, place and ark below is invented.
 set -euo pipefail
+unset GWT_LEDGER_DIR
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 out=$(mktemp)

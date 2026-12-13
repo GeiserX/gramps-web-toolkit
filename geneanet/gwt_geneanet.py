@@ -6,17 +6,21 @@ Commands:
 
   parse    pages -> JSON Lines, one record per page: kind, date, place, source, record id, spouses, parents
   tree     saved tree-person pages -> JSON Lines: events, parents, children, siblings, sources
-  match    records + a live tree dump -> a verdict per record: new, confirms, conflict or possible
-  gaps     tree dump -> a closed queue of search tasks, by surname and place, for people with no parents (--genae-urls adds the Genae search address, text only)
+  match    records + a live tree dump -> a verdict per record: new, confirms, conflict, possible or different_surname
+  gaps     tree dump -> a closed queue of search tasks, by surname and place (the birth summary, else the birth event's place), for people with no parents (--genae-urls adds the Genae search address, text only)
   variants surname -> the spellings worth searching
-  compare  saved search-results pages -> one row per result, `found_by` the files (spellings) that found it
-  export   match output -> CSV rows ready to paste into the control workbook
+  compare  saved search-results pages -> one row per result, `found_by` the files (spellings) that found it; a readable copy of a result replaces an unreadable one
+  export   match output -> CSV rows ready to paste into the control workbook; a record with no Cercles id is tied to its verdict by its page file, never by another record's
+
+A quarantine list (--quarantine) compares spellings without the matching key's folding: `Barela, Varela` stay two
+surnames even though matching reads them as one, so a person stored only under the other spelling is never a match.
 
 A page whose index is masked (the "obfuscated" flag, or values that are only stars) is reported as masked and
-yields no fields. A page type it has no field map for is kept as `extra` with structured=false, never guessed.
+yields no fields; stars in any copy of a repeated field mask it too. A page type it has no field map for keeps
+its values as `extra` with structured=false, never guessed.
 Marriage records (type M) are read in English and French; births, baptisms, deaths and burials (types N, B, D, S) in French labels, as the pages sampled show them.
 """
-import argparse, csv, datetime, html, json, os, re, sys, time, urllib.parse
+import argparse, copy, csv, datetime, html, json, os, re, sys, time, urllib.parse
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -50,6 +54,7 @@ _LABELS = {
     'nom père époux': 'hf_sur', 'prénom père époux': 'hf_giv', 'nom mère époux': 'hm_sur', 'prénom mère époux': 'hm_giv',
     'nom père épouse': 'wf_sur', 'prénom père épouse': 'wf_giv', 'nom mère épouse': 'wm_sur', 'prénom mère épouse': 'wm_giv',
 }
+_TOP_FIELDS = ('type', 'date', 'place', 'place_code', 'source')  # read into the record itself on every page
 _EVENTS = {'N': 'birth', 'B': 'baptism', 'D': 'death', 'S': 'burial'}
 _ID = re.compile(r'(col[a-z0-9]+)\s*(?:#|/)\s*(\d+)')
 _URL = re.compile(r'https?://[a-z.]*geneanet\.org/cercles/view/([a-z0-9]+)/(\d+)')
@@ -156,11 +161,15 @@ def parse_record(text, url=''):
     if m:
         rec['record_id'] = f'{m.group(1)}/{m.group(2)}'
         rec['url'] = rec['url'] or f'https://en.geneanet.org/cercles/view/{m.group(1)}/{m.group(2)}'
-    f, extra = {}, {}
+    f, extra, label_of = {}, {}, {}
     for lab, val in pairs:
         key = _LABELS.get(lab)
-        (f.__setitem__(key, val) if key and key not in f else extra.__setitem__(lab, val))
-    if any(_only_stars(v) for v in f.values()):
+        if key and key not in f:
+            f[key], label_of[key] = val, lab
+        else:
+            extra[lab] = val
+    # every value of a known label counts, a repeated one too: stars in a later copy still mask the page
+    if any(_only_stars(v) for lab, v in pairs if lab in _LABELS):
         rec['masked'] = True
     if rec['masked']:
         rec['warnings'].append('index is masked: no fields trusted')
@@ -205,6 +214,9 @@ def parse_record(text, url=''):
         rec['warnings'].append('no record type found: not an index page?')
     else:
         rec['warnings'].append(f"record type {rec['kind']!r}  has no field map: kept as extra, not structured")
+        kept = {label_of[k]: v for k, v in f.items() if k not in _TOP_FIELDS}
+        if kept:
+            rec['extra'] = {**kept, **extra}
     return rec
 
 
@@ -249,23 +261,63 @@ class Live:
         self.quarantine = load_quarantine(quarantine) if quarantine else []
 
 
+def quarantine_key(s):
+    """A surname as the quarantine list compares it: case and accents folded, letters only, but no spelling swap
+    (`Barela` and `Varela` stay two keys, where `nov.name_key` makes them one)."""
+    return re.sub(r'[^a-z]', '', nov.strip_accents(str(s or '')).lower())
+
+
 def load_quarantine(path):
     """Surname groups a near spelling must not join: one group per line, surnames split by commas or spaces,
-    `#` starts a comment, case and accents folded. Two surnames in one group are not one family by themselves."""
+    `#` starts a comment, case and accents folded (`quarantine_key`). Two surnames in one group are not one
+    family by themselves."""
     groups = []
     with open(path, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a file the user named
         for line in f:
             line = line.split('#', 1)[0]
-            group = {nov.name_key(w) for w in re.split(r'[,\s]+', line) if nov.name_key(w)}
+            group = {quarantine_key(w) for w in re.split(r'[,\s]+', line) if quarantine_key(w)}
             if len(group) > 1:
                 groups.append(group)
     return groups
 
 
 def _quarantined(groups, a, b):
-    """Two surnames are quarantined when they fold to different keys and share a group."""
-    ka, kb = nov.name_key(a), nov.name_key(b)
+    """Two surnames are quarantined when they are different spellings and share a group."""
+    ka, kb = quarantine_key(a), quarantine_key(b)
     return bool(ka and kb and ka != kb and any(ka in g and kb in g for g in groups))
+
+
+def _surname_words(sur):
+    """The forms of a stored surname a search matches: the whole field and its last word."""
+    return [w for w in dict.fromkeys((sur, sur.split()[-1] if sur else '')) if w]
+
+
+def _kept_apart(live, surname, p):
+    """True when `p` matches `surname` only through spellings the quarantine list keeps apart from it: every
+    stored surname of `p` that folds to `surname` is quarantined against it."""
+    if not live.quarantine:
+        return False
+    key = nov.name_key(surname)
+    near = [w for _, sur in person_names(p) for w in _surname_words(sur) if nov.name_key(w) == key]
+    return bool(near) and all(_quarantined(live.quarantine, surname, w) for w in near)
+
+
+def _judge(live, cand, surname):
+    """gwt-novelty's verdict for one person of a record, then the relax. A namesake whose surname is only a
+    spelling the quarantine list keeps apart from the record's is no match: when nobody else matches, the verdict
+    is `different_surname`, never `new` and never a confirmation."""
+    apart = [p for p in live.tree.people if _kept_apart(live, surname, p)]
+    tree = live.tree
+    if apart:
+        tree = copy.copy(live.tree)
+        tree.people = [p for p in live.tree.people if p not in apart]
+    res = _relax(live, cand, nov.judge(tree, cand), surname)
+    keys = nov._cand_keys(cand['name'])  # skipcq: PYL-W0212 - gwt-novelty's own name keys
+    named = [p['gramps_id'] for p in apart if keys & nov._full_keys(p)]  # skipcq: PYL-W0212
+    if res['verdict'] == 'new' and named:
+        return dict(res, verdict='different_surname', refs=named,
+                    why=f"{', '.join(named)} carries the name only under a spelling the quarantine list keeps apart from {surname}")
+    return res
 
 
 def _children_by_first_name(live, f, fk, hit):
@@ -319,13 +371,45 @@ def _relax(live, cand, res, surname=''):
                 why=f"{', '.join(ids)} is a child of {'the same parents' if both else 'one of the same parents'} under another spelling of the name")
 
 
-def _couple(live, hh, wh):
-    hs = {p['handle'] for p in hh}
-    ws = {p['handle'] for p in wh}
-    for f in live.families:
-        if f.get('father_handle') in hs and f.get('mother_handle') in ws:
-            return f.get('gramps_id', '')
-    return ''
+def _couples(live, hh, wh):
+    """The families whose father is one of `hh` and mother one of `wh`: (family id, husband, wife)."""
+    hs = {p['handle']: p for p in hh}
+    ws = {p['handle']: p for p in wh}
+    return [(f.get('gramps_id', ''), hs[f['father_handle']], ws[f['mother_handle']]) for f in live.families
+            if f.get('father_handle') in hs and f.get('mother_handle') in ws]
+
+
+def _member_verdict(live, cand, p):
+    """gwt-novelty's verdict for one stored person alone: present, possible or conflict."""
+    one = copy.copy(live.tree)
+    one.people = [p]
+    return nov.judge(one, cand)['verdict']
+
+
+def _family_verdict(live, cands, people, fams):
+    """The couple verdict when the spouses' names are a family in the tree, judged on that family's own members, so
+    the family named and the spouses it rests on are the same people. A family with a member who disagrees is a
+    conflict; a family whose member is not the namesake with the recorded parents is only possible. (verdict,
+    why, per-spouse verdicts, refs) for the best family, or None when there is none."""
+    best = None
+    for fam, h, w in fams:
+        vs = {'husband': _member_verdict(live, cands['husband'], h), 'wife': _member_verdict(live, cands['wife'], w)}
+        ids = sorted({h['gramps_id'], w['gramps_id']})
+        elsewhere = [r for r, q in (('husband', h), ('wife', w))
+                     if vs[r] != 'present' and people[r]['verdict'] == 'present' and q['gramps_id'] not in people[r]['refs']]
+        if 'conflict' in vs.values():
+            out = (2, 'conflict', f'the couple is family {fam} but a spouse has other parents or dates')
+        elif elsewhere:
+            out = (1, 'possible', f"the names are family {fam}, but the {' and '.join(elsewhere)} with the recorded parents "
+                                  f"is {', '.join(people[r]['refs'][0] for r in elsewhere)}, not the one in {fam}")
+        else:
+            out = (0, 'confirms', f'the couple is already a family in the tree ({fam}); the record can be attached as a citation')
+        if best is None or out[0] < best[0][0]:
+            best = (out, vs, ids)
+    if best is None:
+        return None
+    (_, verdict, why), vs, ids = best
+    return verdict, why, vs, ids
 
 
 def _judge_person(live, rec):
@@ -337,21 +421,41 @@ def _judge_person(live, rec):
             cand[k] = per[k]
     if year and rec['event'] in ('birth', 'baptism'):
         cand['year'] = year
-    v = _relax(live, cand, nov.judge(live.tree, cand), per.get('surname', ''))
-    verdict, why = {'present': 'confirms'}.get(v['verdict'], v['verdict']), v['why']
+        if rec['event'] == 'baptism':
+            cand['year_kind'] = 'baptism'  # a baptism is not the birth: gwt-novelty reads it as an approximation
+    v = _judge(live, cand, per.get('surname', ''))
+    verdict, why, refs = {'present': 'confirms'}.get(v['verdict'], v['verdict']), v['why'], v.get('refs', [])
     if year and rec['event'] in ('death', 'burial') and verdict in ('confirms', 'possible'):
-        for ref in v.get('refs', []):
-            p = next((q for q in live.tree.people if q['gramps_id'] == ref), None)
-            dy = live.tree.death_year(p) if p else None
-            if dy and abs(dy - year) > 1:
-                verdict, why = 'conflict', f'{ref} died {dy} in the tree, the record says {year}'
-    return {'verdict': verdict, 'why': why, 'refs': v.get('refs', []), 'people': {rec['event']: v['verdict']}}
+        verdict, why, refs = _death_check(live, year, verdict, why, refs)
+    return {'verdict': verdict, 'why': why, 'refs': refs, 'people': {rec['event']: v['verdict']}}
+
+
+def _death_check(live, year, verdict, why, refs):
+    """A death or burial record against each matched person's own death year, one person at a time: a person who
+    agrees (within a year) is kept; failing that, a person with no known death year; only when every one of them
+    died another year is it a conflict. (verdict, why, refs)."""
+    agree, unknown, other = [], [], []
+    for ref in refs:
+        p = next((q for q in live.tree.people if q['gramps_id'] == ref), None)
+        dy = live.tree.death_year(p) if p else None
+        if dy is None:
+            unknown.append(ref)
+        elif abs(dy - year) > 1:
+            other.append(f'{ref} died {dy}')
+        else:
+            agree.append(ref)
+    keep = agree or unknown
+    if not keep:
+        return 'conflict', f"{'; '.join(other)} in the tree, the record says {year}", refs
+    if other:
+        why += f"; {', '.join(other)} in the tree, not {year}: left out"
+    return verdict, why, keep
 
 
 def _judge_marriage(live, rec):
     """A marriage record: each spouse judged by gwt-novelty plus the relax, then the couple verdict,
     (verdict, why, per-spouse verdicts, refs)."""
-    people, hits = {}, {}
+    people, hits, cands = {}, {}, {}
     for role in ('husband', 'wife'):
         s = rec[role]
         cand = {'name': s['name']}
@@ -359,16 +463,16 @@ def _judge_marriage(live, rec):
             cand['father'] = s['father']
         if s.get('mother'):
             cand['mother'] = s['mother']
-        people[role] = _relax(live, dict(cand), nov.judge(live.tree, cand), s.get('surname', ''))
-        keys = nov._cand_keys(s['name'])
-        hits[role] = [p for p in live.tree.people if keys & nov._full_keys(p)]
+        cands[role] = cand
+        people[role] = _judge(live, dict(cand), s.get('surname', ''))
+        keys = nov._cand_keys(s['name'])  # skipcq: PYL-W0212 - gwt-novelty's own name keys
+        hits[role] = [p for p in live.tree.people
+                      if keys & nov._full_keys(p) and not _kept_apart(live, s.get('surname', ''), p)]  # skipcq: PYL-W0212
+    family = _family_verdict(live, cands, people, _couples(live, hits['husband'], hits['wife']))
+    if family:
+        return family
     vs = {r: people[r]['verdict'] for r in people}
-    fam = _couple(live, hits['husband'], hits['wife'])
-    if fam:
-        verdict, why = 'confirms', f'the couple is already a family in the tree ({fam}); the record can be attached as a citation'
-        if 'conflict' in vs.values():
-            verdict, why = 'conflict', f'the couple is family {fam} but a spouse has other parents or dates'
-    elif 'conflict' in vs.values():
+    if 'conflict' in vs.values():
         verdict, why = 'conflict', 'a spouse is in the tree and something disagrees'
     elif 'different_surname' in vs.values():
         verdict, why = 'different_surname', 'a spouse is in the tree only under a surname the quarantine list keeps apart'
@@ -385,6 +489,8 @@ def _judge_marriage(live, rec):
 def judge_record(live, rec):
     """confirms / conflict / possible / new, per record; the per-person verdicts come from gwt-novelty."""
     out = {'record_id': rec.get('record_id', ''), 'url': rec.get('url', '')}
+    if rec.get('file'):
+        out['file'] = rec['file']  # ties the verdict to its record in `export` when there is no Cercles id
     if rec.get('masked'):
         return dict(out, verdict='masked', why='index is masked, nothing to compare', people={})
     if not rec.get('structured'):
@@ -496,7 +602,7 @@ def _event_at(lines, i):
 
 def _stops_a_place(line):
     line = line.strip()
-    return _is_section_line(line) or bool(_EVENT_LINE.match(line) or _BARE_EVENT.match(line))
+    return _is_section_line(line) or bool(_EVENT_LINE.match(line) or _BARE_EVENT.match(line) or _PARENTS.match(line))
 
 
 def _stacked_event(lines, i, name):
@@ -692,17 +798,42 @@ def _public_names(p):
     return person_names(public)
 
 
-def _listed_name(p, want):
-    """The (given, surname) of the first shown name of `p` whose surname, or last surname word, is in `want`."""
+def _listed_name(p, want, groups=()):
+    """The (given, surname) of the first shown name of `p` whose surname, or last surname word, folds to a key of
+    `want` (folded key -> the listed surnames), unless the quarantine `groups` keep it apart from every listed
+    surname with that key."""
     for giv, sur in _public_names(p):
-        if nov.name_key(sur.split()[-1] if sur else '') in want or nov.name_key(sur) in want:
-            return giv, sur
+        for w in _surname_words(sur):
+            listed = want.get(nov.name_key(w), ())
+            if any(not _quarantined(groups, s, w) for s in listed):
+                return giv, sur
     return None
 
 
-def _birth_place(p):
+def _place_name(place):
+    """The name of a stored place in either dump shape: a string, {'value': ...}, or the title."""
+    if not isinstance(place, dict):
+        return ''
+    name = place.get('name')
+    name = name.get('value') if isinstance(name, dict) else name
+    return str(name or place.get('title') or '')
+
+
+def _birth_place(live, p):
+    """The person's birth place: the dump's birth summary, else the place of their own birth event. `_held` has
+    already withheld anyone whose events or places are private."""
     birth = p.get('birth')
-    return (birth.get('place') or '') if isinstance(birth, dict) else ''
+    if isinstance(birth, dict) and birth.get('place'):
+        return birth['place']
+    for r in p.get('event_ref_list') or []:
+        role = r.get('role')
+        if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'):
+            continue  # a birth the person only witnessed is not theirs
+        e = live.tree.events.get(r.get('ref')) or {}
+        kind = e.get('type')
+        if (kind.get('string') if isinstance(kind, dict) else kind) == 'Birth' and e.get('place'):
+            return _place_name(live.places.get(e['place']))
+    return ''
 
 
 def _spellings_for(live, surname):
@@ -833,16 +964,18 @@ def gaps(live, surnames, places=(), seen=(), spell=False, genae=None):
     family or relationship reference (`_relies_on_private`).
     A person with no birth year and no fallback range gets no address
     and a `genae_note` saying why."""
-    names = [v for s in surnames for v in _spellings_for(live, s)] if spell else surnames
-    want = {nov.name_key(s) for s in names}
+    want = {}  # folded key -> the listed surnames it stands for, so the quarantine is checked against what was asked
+    for s in surnames:
+        for v in (_spellings_for(live, s) if spell else [s]):
+            want.setdefault(nov.name_key(v), []).append(s)
     wplaces = {nov.name_key(p) for p in places}
     seen = set(seen)
     tasks = []
     for p in live.tree.people:
         if _held(p, live):
             continue
-        found = None if live.tree.parents(p) else _listed_name(p, want)
-        place = _birth_place(p)
+        found = None if live.tree.parents(p) else _listed_name(p, want, live.quarantine)
+        place = _birth_place(live, p)
         if not found or (wplaces and place and nov.name_key(place) not in wplaces) or f"gap-{p['gramps_id']}" in seen:
             continue
         giv, sur = found
@@ -876,13 +1009,27 @@ def _parents(spouse):
     return ' x '.join(x for x in (spouse.get('father'), spouse.get('mother')) if x)
 
 
+def _record_key(x):
+    """What ties a verdict to its record: the Cercles id, else the page file it was parsed from, else nothing."""
+    if x.get('record_id'):
+        return 'id', x['record_id']
+    return ('file', x['file']) if x.get('file') else None
+
+
 def export_rows(records, verdicts):
-    byid = {v['record_id']: v for v in verdicts}
+    """One CSV row per structured record, with its own verdict. A record with no Cercles id is tied to its verdict
+    by the page file; when that is missing or shared by two records, the row stays without a verdict rather
+    than take another record's."""
+    byid = {_record_key(v): v for v in verdicts}
+    shared = [k for k in byid if k and k[0] == 'file' and
+              (sum(_record_key(v) == k for v in verdicts) > 1 or sum(_record_key(r) == k for r in records) > 1)]
+    for k in shared + [None]:
+        byid.pop(k, None)
     rows = []
     for r in records:
         if not r.get('structured'):
             continue
-        v = byid.get(r['record_id'], {})
+        v = byid.get(_record_key(r), {})
         if r.get('person'):
             p = r['person']
             rows.append({'record_id': r['record_id'], 'url': r['url'], 'tipo': r['kind'], 'fecha': r['date'] or r['date_raw'],
@@ -976,6 +1123,8 @@ def _print_compare(paths):
             if key in rows:
                 if label not in rows[key]['found_by']:
                     rows[key]['found_by'].append(label)
+                if r['structured'] and not rows[key]['structured']:
+                    rows[key] = dict(r, found_by=rows[key]['found_by'])  # the readable copy wins, in the same place
                 continue
             rows[key] = r
             order.append(key)
@@ -1026,8 +1175,9 @@ def _print_tree_list(list_path):
 def snapshot_age(live, max_hours, now=None):
     """How old the Gramps snapshot is: {hours, from, stale, warning}. `new` against an old snapshot may only mean
     the tree changed since."""
-    hours = round(((now or time.time()) - live.taken_at) / 3600, 1)
-    out = {'snapshot_age_hours': hours, 'snapshot_age_from': live.taken_from, 'stale': hours > max_hours}
+    age = ((now or time.time()) - live.taken_at) / 3600
+    hours = round(age, 1)
+    out = {'snapshot_age_hours': hours, 'snapshot_age_from': live.taken_from, 'stale': age > max_hours}
     if out['stale']:
         out['snapshot_warning'] = (f'the tree snapshot is {hours} hours old (by {live.taken_from}), more than the {max_hours} '
                                    'allowed: read the tree again before trusting "new"')

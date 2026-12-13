@@ -39,6 +39,9 @@ TOOLS = {  # name: (module with main(argv), one line)
     "lint": ("gwt_lint.cli", "check a change list against the tree before it is applied, with self-proving rules"),
     "import-gedcom": ("gwt_gedcom.cli", "turn a GEDCOM file into a gwt-apply change list; audit, split and export one"),
     "corpus": ("gwt_corpus", "search everything already downloaded before going back to a site"),
+    "graves": ("gwt_graves", "read saved gravestone pages (Find a Grave, BillionGraves) as a table, offline"),
+    "trees": ("gwt_trees", "plan per-person searches on the big shared trees, and judge the results, offline"),
+    "geneanet": ("gwt_geneanet", "read Geneanet archival-index pages (Cercles) as structured records, offline"),
 }
 
 

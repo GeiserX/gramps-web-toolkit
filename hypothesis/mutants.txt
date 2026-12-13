@@ -9,5 +9,5 @@ gwt_hipotesis.py | return text.get('string') if isinstance(text, dict) else text
 gwt_hipotesis.py | if not isinstance(objs.get('people'), list): | if False: | reject a non-dump instead of reporting an empty search
 gwt_hipotesis.py | if not row['evidencia'] or not row['acta_que_confirma']: | if False: | incomplete evidence must not emit changes
 gwt_hipotesis.py | if None in row or any(row[c] is None for c in needed): | if any(row[c] is None for c in needed): | reject extra fields
-gwt_hipotesis.py | if not args.etiqueta.strip(): | if False: | require a tag name
+gwt_hipotesis.py | if not args.etiqueta: | if False: | require a tag name
 gwt_hipotesis.py | if not all(v and v.strip() for v in | if not all(v for v in | require a nonblank act to promote a hypothesis
