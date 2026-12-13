@@ -102,7 +102,7 @@ gwt_leads.py |         if rows: |         if False: | the register rows of a pla
 gwt_leads.py | if not year or etype(ev) not in BIRTH_LIKE: | if not year: | only birth-like events are pre-checked; a death gap is never marked
 gwt_leads.py |         if mark: |         if False: | only a marked row carries fs and loses priority
 gwt_leads.py | r['priority'] = max(1, r['priority'] - FS_SKIP) | r['priority'] = r['priority'] - FS_SKIP | priority never drops below 1, so a marked task stays a positive number
-gwt_leads.py | if not os.path.exists(real): | if False: | a register file that does not exist yet is an empty register, never an error
+gwt_leads.py | except FileNotFoundError:  # fs register missing | except ZeroDivisionError:  # fs register missing | a register file that does not exist yet is an empty register, never an error
 gwt_leads.py |     if fs_register: |     if False: | without --fs-registro no row is marked and no priority changes
 gwt_leads.py | fs_register = load_fs_register(args.fs_registro) if args.fs_registro else None | fs_register = None | the flag actually loads the register; without it nothing would ever be marked
 gwt_leads.py | g['fs'] = next(gap['fs'] for gap in g['gaps'] if 'fs' in gap) | g.pop('fs', None) | a fully marked grouped task carries its fs mark

@@ -102,11 +102,11 @@ def grant(state, lane, priority, task, now):
     reconcile_yields(state)
 
 
-def outranked(state, priority, since):
+def outranked(state, lane, priority, since):
     """Is another live waiter ahead of this one: a strictly better rank, or the same rank and waiting longer?"""
     mine = (RANK[priority], since)
     return any((RANK[w['priority']], w.get('since', w['at'])) < mine
-               for w in state['waiters'].values())
+               for other, w in state['waiters'].items() if other != lane)
 
 
 def decide(state, lane, priority, task, now):
@@ -118,7 +118,7 @@ def decide(state, lane, priority, task, now):
     if lane in state['seats']:
         return 0
     since = state['waiters'].get(lane, {}).get('since', now)
-    if len(state['seats']) < SEATS and not outranked(state, priority, since):
+    if len(state['seats']) < SEATS and not outranked(state, lane, priority, since):
         grant(state, lane, priority, task, now)
         return 0
     state['waiters'][lane] = {'priority': priority, 'task': task or '', 'at': now, 'since': since}

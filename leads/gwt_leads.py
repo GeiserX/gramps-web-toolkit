@@ -30,7 +30,7 @@ anything. `--archives builtin:es,fr` (or `builtin:all`) reads the catalogue ship
 TSV per country; `gwt-leads archives probe [--country CC]` checks its addresses (maintainers only). Standard library
 only.
 """
-import argparse, collections, csv, datetime, gzip, json, os, re, string, sys, time, unicodedata, urllib.parse
+import argparse, collections, csv, datetime, gzip, json, os, re, secrets, string, sys, time, unicodedata, urllib.parse
 import http.client, urllib.error, urllib.request, urllib.robotparser
 
 ONLINE_BONUS = 3  # --online-first: priority added to a gap whose record year is online
@@ -345,6 +345,14 @@ def exact_year(ev):
     a range or span, text only, or no year."""
     d = ev.get('date') or {}
     return year(ev) if (d.get('modifier') or 0) in (0, 3) else None
+
+
+def plain_year(ev):
+    """A single unqualified year (modifier 0, quality 0) from a non-private event; None for about, estimated or open dates."""
+    if not ev or ev.get('private'):
+        return None
+    d = ev.get('date') or {}
+    return year(ev) if (d.get('modifier') or 0) == 0 and not (d.get('quality') or 0) else None
 
 
 def where_of(T, ev, archives):
@@ -779,13 +787,13 @@ def mark_fs(T, rows, register):
 def load_fs_register(path):
     """The shared FS register (the gwt-fsrestrict CSV); a file that does not exist yet is an empty register."""
     real = checked_path(path)  # fs register
-    if not os.path.exists(real):
-        return []
     try:
         with open(real, newline='', encoding='utf-8-sig') as f:
             reader = csv.DictReader(f, strict=True)
             fields = set(reader.fieldnames or [])
             rows = list(reader)
+    except FileNotFoundError:  # fs register missing
+        return []
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
         raise BadInput(f'{path}: not a UTF-8 CSV ({os_text(exc, real, path)})')
     missing = [c for c in ('pueblo', 'tipo_libro', 'anos', 'acceso') if c not in fields]
@@ -862,10 +870,11 @@ def candidate_of(T, p, by, f, father, hold_reason):
     if hold_reason(father):
         return None
     fe = birth_dated(T, father)
-    fy = exact_year(fe) if fe and fe.get('private') is not True else None
+    fy = plain_year(fe)
+    shown_fy = exact_year(fe) if fe and fe.get('private') is not True else None
     if by and fy and not 15 <= by - fy <= 65:
         return None
-    return {'family': f.get('gramps_id', f['handle']), 'father': label(father), 'father_year': fy,
+    return {'family': f.get('gramps_id', f['handle']), 'father': label(father), 'father_year': shown_fy,
             'weak': not (by and fy), 'gap': abs(by - fy - 30) if by and fy else 999}
 
 
@@ -896,6 +905,22 @@ def check_link_row(row):
         raise BadInput('not a gwt-check links report: every row needs a family, a child and a level')
     if row['level'] not in LINK_GAPS and row['level'] not in LINK_NOT_GAPS:
         raise BadInput(f"links report: unknown level {row['level']!r} (is it from a newer gwt-check?)")
+
+
+def _birth_link_evidence_is_private(T, p):
+    """True when p's own birth/baptism evidence exists only through a private ref or private event."""
+    public_any, public_cited, private_any = False, False, False
+    for r in p.get('event_ref_list', []):
+        e = T['events'].get(r.get('ref'))
+        if not e or text_of(r.get('role')) not in ('', 'Primary') or etype(e) not in BIRTH_LIKE:
+            continue
+        if r.get('private') or e.get('private'):
+            private_any = True
+        else:
+            public_any = True
+            if e.get('citation_list'):
+                public_cited = True
+    return private_any and (not public_any or not public_cited)
 
 
 def link_gap_text(T, row, f, ref):
@@ -964,7 +989,7 @@ class GapCollector:
 
     def hint_parents(self, p, by):
         """Put the families that could be p's on the branch-end row (key 'candidates') and in its text."""
-        found = parent_candidates(self.T, p, exact_year(by) if by and not by.get('private') else None, self.fathers, self.hold_reason)
+        found = parent_candidates(self.T, p, plain_year(by), self.fathers, self.hold_reason)
         if found:
             row = self.rows[-1]
             row['candidates'] = found
@@ -1030,6 +1055,12 @@ class GapCollector:
                 continue
             gap = link_gap_text(T, row, f, ref)
             if gap is None:
+                continue
+            if self.hold and (
+                row['level'] == 'cited, names neither'
+                or (row['level'] == 'a record names one' and row.get('named')
+                    and all(v == 'birth record' for v in row['named'].values()))
+            ) and _birth_link_evidence_is_private(T, p):
                 continue
             why = self.hold_reason(p)
             if why:
@@ -1098,7 +1129,10 @@ def queue_task(r, source=''):
     code with --per-gap), never the name, so a corrected name refreshes the open task instead of adding one."""
     gaps = r.get('gaps') or [r]
     task = task_of(r)
-    note = '; '.join(f"{g['gap']}: {g['what']}" for g in gaps)
+    note = '; '.join(
+        f"{g['gap']}: {g['what']}" + (f" [fs: {g['fs']}]" if not r.get('fs') and g.get('fs') else '')
+        for g in gaps
+    )
     wheres = []
     for g in gaps:
         if g.get('where') and g['where'] not in wheres:
@@ -1313,13 +1347,43 @@ def load_links(path):
 HELD_SHOWN = 20  # ids named on stderr; the rest go to --held-out
 
 
+def _write_atomic(out_path, lines):
+    """Write lines to a temp file beside out_path and publish with a directory-anchored atomic replace."""
+    abs_out = os.path.abspath(out_path)
+    parent = os.path.dirname(abs_out) or '.'
+    base = os.path.basename(abs_out)
+    dir_fd = os.open(parent, os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0))
+    tmp_name = None
+    try:
+        for _ in range(16):
+            cand = f'.gwt-leads-{os.getpid()}-{secrets.token_hex(6)}.tmp'
+            try:
+                fd = os.open(cand, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=dir_fd)
+                tmp_name = cand
+                break
+            except FileExistsError:
+                continue
+        if tmp_name is None:
+            raise OSError('could not create temporary file')
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+            fh.writelines(lines)
+        os.replace(tmp_name, base, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        tmp_name = None
+    finally:
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name, dir_fd=dir_fd)
+            except OSError:
+                pass
+        os.close(dir_fd)
+
+
 def report_held(held, living_after, out_path=None):
     """The one stderr line naming (ids only) the people held back, when there are any: all of them up to HELD_SHOWN,
     then the count and where to find the rest. --held-out PATH writes every id and why, one per line."""
     ordered = sorted(held, key=id_order)
     if out_path:
-        with open(out_path, 'w', encoding='utf-8') as fh:
-            fh.writelines(f'{gid}\t{held[gid]}\n' for gid in ordered)
+        _write_atomic(out_path, (f'{gid}\t{held[gid]}\n' for gid in ordered))
     if held:
         n_private = sum(1 for why in held.values() if why == 'private')
         shown = ' '.join(ordered[:HELD_SHOWN])
@@ -1385,6 +1449,9 @@ def main(argv=None):
         inputs = [args.dump, args.links, args.fs_registro]
         if args.archives and not builtin:
             inputs.append(args.archives)
+        elif builtin:
+            cdir = catalogue_dir()
+            inputs.extend(os.path.join(cdir, code + '.tsv') for code in catalogue_codes(cdir))
         if any(src and _same_file(args.held_out, src) for src in inputs):
             print(f'gwt-leads: --held-out ({args.held_out}) must not alias an input file', file=sys.stderr)
             return 2

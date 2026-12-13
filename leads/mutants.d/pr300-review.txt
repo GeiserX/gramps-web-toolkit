@@ -5,7 +5,13 @@ gwt_leads.py | real = checked_path(path)  # fs register | real = path  # fs regi
 gwt_leads.py | reader = csv.DictReader(f, strict=True) | reader = csv.DictReader(f) | unfinished quoted CSV cell in fs register raises BadInput
 gwt_leads.py | return hint.get('access') not in ('letter', 'in-person') | return True | letter-only archives do not get the online-first bonus
 gwt_leads.py | return _hint_is_online(row.get('where')) or any(_hint_is_online(w) for w in row.get('also') or ()) | return _hint_is_online(row.get('where')) | online country archive in also counts for online-first bonus
-gwt_leads.py | exact_year(by) if by and not by.get('private') else None | year(by) if by and not by.get('private') else None | open-ended child birth date does not count as a checked parent age
+gwt_leads.py | found = parent_candidates(self.T, p, plain_year(by), self.fathers, self.hold_reason) | found = parent_candidates(self.T, p, year(by) if by and not by.get('private') else None, self.fathers, self.hold_reason) | open-ended child birth date does not count as a checked parent age
 gwt_leads.py | if unmarked: | if False: | mixed marked and unmarked gaps keep the unmarked priority and no task-level fs mark
 gwt_leads.py | note = f"fs: {r['fs']} | {note}" | pass | fs restriction mark is written into note so it survives queue import
 gwt_leads.py | if any(src and _same_file(args.held_out, src) for src in inputs): | if False: | --held-out aliasing an input file is rejected before truncation
+gwt_leads.py | except FileNotFoundError:  # fs register missing | except OSError:  # fs register missing | inaccessible fs register raises BadInput instead of returning empty register
+gwt_leads.py | return year(ev) if (d.get('modifier') or 0) == 0 and not (d.get('quality') or 0) else None | return year(ev) if (d.get('modifier') or 0) in (0, 3) else None | approximate or estimated parent-hint birth year is marked unchecked
+gwt_leads.py | return private_any and (not public_any or not public_cited) | return False | private birth reference does not generate unsupported-link verification task
+gwt_leads.py | + (f" [fs: {g['fs']}]" if not r.get('fs') and g.get('fs') else '') | + '' | mixed task keeps per-gap fs restriction in queue note
+gwt_leads.py | _write_atomic(out_path, (f'{gid}\t{held[gid]}\n' for gid in ordered)) | open(out_path, 'w', encoding='utf-8').writelines(f'{gid}\t{held[gid]}\n' for gid in ordered) | --held-out writes atomically without truncating a symlink target
+gwt_leads.py | elif builtin: | elif False: | --held-out protects built-in catalogue TSVs in builtin mode

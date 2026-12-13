@@ -316,3 +316,11 @@ def test_yield_reservation_cleared_when_waiter_releases_or_expires():
     assert check(mk(folder, 'check', lane='lane1'), NOW + 3) == 5
     # d2 expires after STALE_WAITER; lane1 no longer yields
     assert check(mk(folder, 'check', lane='lane1'), NOW + 305) == 0
+
+
+def test_waiting_lane_re_requesting_lower_priority_does_not_outrank_itself():
+    folder = tempfile.mkdtemp()
+    fill(folder, ['direct'] * 5)
+    assert request(mk(folder, 'request', lane='w', priority='direct'), NOW) == 4
+    run('release', mk(folder, 'release', lane='lane0'), NOW + 5)
+    assert request(mk(folder, 'request', lane='w', priority='sweep'), NOW + 10) == 0

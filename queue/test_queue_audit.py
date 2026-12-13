@@ -538,6 +538,13 @@ class ReviewRegressionTest(unittest.TestCase):
         rep = self.audit(row(kind='search', source=''))
         self.assertEqual(self.codes(rep), ['provenance'])
 
+    def test_large_repeated_prereq_list_streams_within_cap(self):
+        note = 'needs: ' + ','.join(['m'] * 50000) + ' private'
+        self.assertEqual(A.prereqs({'note': note}), ['m'])
+        self.assertEqual(A.prereqs({'note': 'needs: q1, q2, needs: q3'}), ['q1', 'q2', 'q3'])
+        many = 'needs: ' + ','.join(f'q{i}' for i in range(A.MAX_PREREQS + 50))
+        self.assertEqual(len(A.prereqs({'note': many})), A.MAX_PREREQS)
+
 
 if __name__ == '__main__':
     unittest.main()

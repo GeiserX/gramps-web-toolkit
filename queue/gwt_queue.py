@@ -386,55 +386,67 @@ def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):  # ski
                 return True
         return False
 
+    def event_fact(r):
+        e = events.get(r.get('ref'))
+        if not e or r.get('private') or e.get('private'):
+            return None
+        role = r.get('role')
+        if isinstance(role, dict):
+            role = role.get('string')
+        if (role or '') not in ('', 'Primary'):
+            return None
+        kind = e.get('type')
+        if isinstance(kind, dict):
+            kind = kind.get('string')
+        if kind not in ('Birth', 'Death', 'Baptism', 'Marriage'):
+            return None
+        date = e.get('date') or {}
+        val = date.get('dateval') or []
+        raw_year = date.get('year') or (val[2] if len(val) > 2 else None)
+        if type(raw_year) is not int or not raw_year or date.get('modifier') == 6:
+            raw_year = None
+        cal = date.get('calendar')
+        if isinstance(cal, dict):
+            cal = cal.get('value')
+        if raw_year and cal:
+            sv = date.get('sortval')
+            if type(sv) is int and 1721425 < sv <= 1721425 + datetime.date.max.toordinal():
+                year = datetime.date.fromordinal(sv - 1721425).year
+            else:
+                year = None
+        else:
+            year = raw_year
+        # As in gwt-leads, the latest possible year governs the living cutoff.
+        latest = year
+        if date.get('modifier') in (2, 7):
+            latest = None
+        elif date.get('modifier') in (4, 5):
+            if year and raw_year and len(val) > 6 and type(val[6]) is int and val[6] >= raw_year:
+                latest = year + (val[6] - raw_year)
+            else:
+                latest = None
+        elif year and (date.get('modifier') == 3 or date.get('quality')):
+            latest = year + 10
+        pl = places.get(e.get('place'))
+        name = pl.get('name') if pl and not pl.get('private') else None
+        if isinstance(name, dict):
+            name = '' if name.get('private') else name.get('value')
+        name = name or ''
+        return kind, (year, name, latest)
+
     def facts(p):
         out = {}
-        for r in p.get('event_ref_list') or []:
-            e = events.get(r.get('ref'))
-            if not e or r.get('private') or e.get('private'):
-                continue
-            role = r.get('role')
-            if isinstance(role, dict):
-                role = role.get('string')
-            if (role or '') not in ('', 'Primary'):
-                continue
-            kind = e.get('type')
-            if isinstance(kind, dict):
-                kind = kind.get('string')
-            if kind not in ('Birth', 'Death', 'Baptism', 'Marriage'):
-                continue
-            date = e.get('date') or {}
-            val = date.get('dateval') or []
-            raw_year = date.get('year') or (val[2] if len(val) > 2 else None)
-            if type(raw_year) is not int or not raw_year or date.get('modifier') == 6:
-                raw_year = None
-            cal = date.get('calendar')
-            if isinstance(cal, dict):
-                cal = cal.get('value')
-            if raw_year and cal:
-                sv = date.get('sortval')
-                if type(sv) is int and 1721425 < sv <= 1721425 + datetime.date.max.toordinal():
-                    year = datetime.date.fromordinal(sv - 1721425).year
-                else:
-                    year = None
-            else:
-                year = raw_year
-            # As in gwt-leads, the latest possible year governs the living cutoff.
-            latest = year
-            if date.get('modifier') in (2, 7):
-                latest = None
-            elif date.get('modifier') in (4, 5):
-                if year and raw_year and len(val) > 6 and type(val[6]) is int and val[6] >= raw_year:
-                    latest = year + (val[6] - raw_year)
-                else:
-                    latest = None
-            elif year and (date.get('modifier') == 3 or date.get('quality')):
-                latest = year + 10
-            pl = places.get(e.get('place'))
-            name = pl.get('name') if pl and not pl.get('private') else None
-            if isinstance(name, dict):
-                name = '' if name.get('private') else name.get('value')
-            name = name or ''
-            out.setdefault(kind, (year, name, latest))
+        refs = p.get('event_ref_list') or []
+        for idx_field, allowed_kinds in (('birth_ref_index', ('Birth', 'Baptism')), ('death_ref_index', ('Death',))):
+            idx = p.get(idx_field)
+            if type(idx) is int and 0 <= idx < len(refs):
+                got = event_fact(refs[idx])
+                if got and got[0] in allowed_kinds:
+                    out[got[0]] = got[1]
+        for r in refs:
+            got = event_fact(r)
+            if got:
+                out.setdefault(got[0], got[1])
         return out
 
     seen, level, tasks = {start[0]['handle']}, start, []
@@ -450,12 +462,15 @@ def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):  # ski
             if has_parent(p) or (p.get('primary_name') or {}).get('private'):
                 continue
             f = facts(p)
-            born = f.get('Birth') or f.get('Baptism') or (None, '', None)
+            b_ev, bap_ev = f.get('Birth'), f.get('Baptism')
+            born = b_ev if (b_ev and b_ev[0] is not None) else (
+                bap_ev if (bap_ev and bap_ev[0] is not None) else (b_ev or bap_ev or (None, '', None))
+            )
             dead = 'Death' in f or (born[2] is not None and this_year - born[2] > 100) \
                 or (dead_from_gen is not None and gen >= dead_from_gen)
             if not dead:
                 continue
-            place = born[1] or (f.get('Death') or (None, ''))[1]
+            place = born[1] or (b_ev[1] if b_ev else '') or (f.get('Death') or (None, ''))[1]
             year = born[0] or (f.get('Death') or (None, ''))[0]
             gaps = [w for w, ev in (('nacimiento', 'Birth'), ('matrimonio', 'Marriage'), ('defuncion', 'Death')) if ev not in f]
             what = 'acta de matrimonio y de nacimiento' if 'Birth' not in f and 'Baptism' not in f else 'acta de matrimonio de los padres'
@@ -468,6 +483,58 @@ def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):  # ski
         if not level:
             break
     return tasks
+
+
+def _pending_sig(pending):
+    """Compact identifier for a sorted list of pending image numbers (bounded length)."""
+    parts = []
+    start = prev = pending[0]
+    for img in pending[1:]:
+        if img == prev + 1:
+            prev = img
+        else:
+            parts.append(f'{start}-{prev}' if prev > start else str(start))
+            start = prev = img
+    parts.append(f'{start}-{prev}' if prev > start else str(start))
+    sig = ','.join(parts)
+    if len(sig) > 80:
+        import hashlib
+        return 'h' + hashlib.sha256(sig.encode('utf-8')).hexdigest()[:16]
+    return sig
+
+
+def _book_prefix(dedupe_key):
+    """The 'book:<book>' prefix of a book task's dedupe_key, or '' if not a book key."""
+    if not dedupe_key.startswith('book:'):
+        return ''
+    parts = dedupe_key.split(':', 2)
+    return f'book:{parts[1]}' if len(parts) >= 2 and parts[1] else ''
+
+
+def _seed_book_rows(rows, wanted):
+    """Seed book tasks: preserve exclusive ownership of live book tasks (open or claimed),
+    deduplicate unchanged pending sets against completed tasks, and queue newly outstanding images."""
+    live_by_book = {}
+    for r in rows:
+        if r['status'] in ('open', 'claimed'):
+            pref = _book_prefix(r['dedupe_key'])
+            if pref:
+                live_by_book.setdefault(pref, r)
+    shown, to_add = [], []
+    for row in wanted:
+        pref = _book_prefix(row['dedupe_key'])
+        live = live_by_book.get(pref) if pref else None
+        if live is not None:
+            if live['status'] == 'open':
+                for col in ('person_label', 'query', 'priority', 'note', 'dedupe_key'):
+                    if row[col]:
+                        live[col] = row[col]
+            shown.append(live)
+        else:
+            to_add.append(row)
+    if to_add:
+        shown.extend(add_rows(rows, to_add, True, False))
+    return shown
 
 
 def book_tasks(path, kind='sweep'):
@@ -500,10 +567,11 @@ def book_tasks(path, kind='sweep'):
         if done >= len(views):
             continue
         span = sorted(views)
+        pending = [img for img in span if not views[img]]
         tasks.append({'person': book, 'label': f'book {book}', 'kind': kind,
                       'priority': max(1, round(100 * (len(views) - done) / len(views))),
                       'note': f'{done}/{len(views)} views with acts; images {span[0]}..{span[-1]}',
-                      'dedupe_key': f'book:{book}'})
+                      'dedupe_key': f'book:{book}:{_pending_sig(pending)}'})
     return tasks
 
 
@@ -636,7 +704,7 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
             return 1
 
         def seed_books_fn(rows):
-            for row in add_rows(rows, read_jsonl(batch, rows), True, False):
+            for row in _seed_book_rows(rows, read_jsonl(batch, rows)):
                 print_row(row)
             return rows, 0
         return with_queue(args.queue, seed_books_fn)

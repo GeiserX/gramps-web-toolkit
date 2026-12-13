@@ -1376,7 +1376,9 @@ class PR300ReviewRegressions(unittest.TestCase):
                        input=out2, text=True, capture_output=True, check=True)
         claimed2 = subprocess.run([sys.executable, QCLI, '--queue', q_path, 'claim', '--lane', 'L2'],
                                   capture_output=True, text=True, check=True).stdout
+        self.assertEqual(claimed2.split('\t')[0], tid)
         self.assertNotIn('fs:', claimed2)
+        self.assertEqual(len(open(q_path).read().strip().splitlines()), 2)
 
     def test_held_out_aliasing_input_file_is_rejected_without_truncating(self):
         import io
@@ -1396,6 +1398,91 @@ class PR300ReviewRegressions(unittest.TestCase):
             self.assertEqual(rc, 2)
             self.assertIn('alias', err.getvalue())
             self.assertEqual(open(dump_path).read(), before)
+
+    def test_inaccessible_fs_register_raises_bad_input_instead_of_empty(self):
+        from unittest import mock
+        missing = os.path.join(self.td.name, 'no-such-reg.csv')
+        self.assertEqual(L.load_fs_register(missing), [])
+        inaccessible = os.path.join(self.td.name, 'locked.csv')
+        with open(inaccessible, 'w', encoding='utf-8') as f:
+            f.write(FsRegistroTest.REG)
+        with mock.patch('builtins.open', side_effect=PermissionError(13, 'Permission denied', inaccessible)):
+            with self.assertRaises(L.BadInput):
+                L.load_fs_register(inaccessible)
+
+    def test_approximate_and_estimated_parent_age_marked_unchecked(self):
+        for label_case, date_obj in (
+            ('about', {'dateval': [0, 0, 1880, False], 'modifier': 3}),
+            ('estimated', {'dateval': [0, 0, 1880, False], 'modifier': 0, 'quality': 1}),
+        ):
+            with self.subTest(case=label_case):
+                T = hint_tree()
+                T['people']['a']['parent_family_list'] = []
+                T['events']['ea'] = {'handle': 'ea', 'type': 'Birth', 'date': date_obj, 'place': None, 'citation_list': []}
+                T['events']['da'] = event('da', 'Death', 1920)
+                T['people']['a']['event_ref_list'].append({'ref': 'da', 'role': 'Primary'})
+                r = [x for x in L.leads(T, None, ('branch-end',), 1925, parent_hints=True)[0] if x['person'] == 'I1'][0]
+                self.assertTrue(all(c['weak'] for c in r['candidates']))
+                self.assertIn('age not checked', r['what'])
+
+    def test_private_birth_ref_does_not_queue_link_verification(self):
+        T = tree()
+        T['events']['e_priv_b'] = {'handle': 'e_priv_b', 'type': 'Birth', 'date': {'dateval': [0, 0, 1860, False]},
+                                   'place': None, 'citation_list': ['c1']}
+        T['events']['e_rd'] = event('e_rd', 'Death', 1910)
+        T['people']['r']['event_ref_list'] = [
+            {'ref': 'e_priv_b', 'role': 'Primary', 'private': True},
+            {'ref': 'e_rd', 'role': 'Primary'},
+        ]
+        links = {'rows': [{'family': 'F1', 'child': 'I1', 'level': 'cited, names neither', 'flags': []}]}
+        rows_held, _ = L.leads(T, None, ('unsupported-link',), 1925, hold=True, links=links)
+        self.assertEqual(rows_held, [])
+        rows_all, _ = L.leads(T, None, ('unsupported-link',), 1925, hold=False, links=links)
+        self.assertEqual({(r['person'], r['gap']) for r in rows_all}, {('I1', 'link-F1')})
+
+    def test_mixed_fs_restriction_stays_on_affected_gap_in_queue_note(self):
+        T = FsRegistroTest().fs_tree(byear=1750)
+        reg = L.load_fs_register_rows if hasattr(L, 'load_fs_register_rows') else None
+        reg_path = os.path.join(self.td.name, 'reg.csv')
+        with open(reg_path, 'w', encoding='utf-8') as f:
+            f.write(FsRegistroTest.REG)
+        rows, _ = L.leads(T, None, ('branch-end', 'missing-vital'), 1925, fs_register=L.load_fs_register(reg_path))
+        grouped = L.group_by_person(rows)
+        task = L.queue_task(grouped[0])
+        self.assertNotIn('fs', task)
+        self.assertFalse(task['note'].startswith('fs:'))
+        self.assertIn('[fs: antes-del-libro-libre]', task['note'])
+
+    def test_held_out_writes_atomically_without_opening_symlink_target(self):
+        victim = os.path.join(self.td.name, 'victim.txt')
+        with open(victim, 'w', encoding='utf-8') as f:
+            f.write('keep-me')
+        dest = os.path.join(self.td.name, 'held.tsv')
+        os.symlink(victim, dest)
+        L.report_held({'I9': 'private'}, 1925, dest)
+        self.assertEqual(open(victim, encoding='utf-8').read(), 'keep-me')
+        self.assertFalse(os.path.islink(dest))
+        self.assertEqual(open(dest, encoding='utf-8').read(), 'I9\tprivate\n')
+
+    def test_held_out_aliasing_builtin_catalogue_is_rejected(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        dump_path = os.path.join(self.td.name, 'dump.json')
+        with open(dump_path, 'w') as f:
+            json.dump(as_dump(tree()), f)
+        cdir = L.catalogue_dir()
+        other_code = next(c for c in L.catalogue_codes(cdir) if c != 'ES')
+        other_tsv = os.path.join(cdir, other_code + '.tsv')
+        sym = os.path.join(self.td.name, 'cat-link.tsv')
+        os.symlink(other_tsv, sym)
+        before = open(other_tsv, encoding='utf-8').read()
+        for target in (other_tsv, sym):
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                rc = L.main(['--living-after', '1925', '--archives', 'builtin:es', '--held-out', target, dump_path])
+            self.assertEqual(rc, 2)
+            self.assertIn('alias', err.getvalue())
+            self.assertEqual(open(other_tsv, encoding='utf-8').read(), before)
 
 
 if __name__ == '__main__':
