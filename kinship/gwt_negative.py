@@ -47,6 +47,8 @@ def image_count(rango):
     spans = []
     text = fold(rango)
     for m in re.finditer(r'\b' + PREFIX + r'\s*(\d+)(?:\s*(?:-|a|to)\s*(\d+))?', text):
+        if re.match(r'\s*(?:-|\b(?:a|to)\b)', text[m.end():]):
+            return None
         first, last = int(m.group(1)), int(m.group(2) or m.group(1))
         if last < first:
             return None
@@ -111,7 +113,11 @@ def main(argv=None):
     except (OSError, ValueError, csv.Error) as exc:
         print(f'gwt-negative: {exc}', file=sys.stderr)
         return 2
-    out = [dict(registro=r['registro'], verdict=judge(r)[0], missing=judge(r)[1]) for r in rows]
+    try:
+        out = [dict(registro=r['registro'], verdict=v, missing=m) for r in rows for v, m in (judge(r),)]
+    except ValueError as exc:
+        print(f'gwt-negative: {exc}', file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(out, indent=2, sort_keys=True))
         return 0

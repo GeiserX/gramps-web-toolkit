@@ -84,6 +84,22 @@ class CycleAndDuplicateTest(unittest.TestCase):
         code, rows, _ = run(data)
         self.assertEqual((code, sorted(r[1] for r in rows if r[1] == 'cycle')), (1, ['cycle']))
 
+    def test_every_member_of_a_cycle_is_reported(self):
+        data = dump([man('A', 1800), man('B', 1800), man('C', 1800), man('X', 1830)],
+                    [('B', None, ['A']), ('C', None, ['B']), ('A', None, ['C']), ('A', None, ['X'])])
+        code, rows, _ = run(data)
+        cycle_ids = sorted(r[2] for r in rows if r[1] == 'cycle')
+        self.assertEqual((code, cycle_ids), (1, ['A', 'B', 'C']))
+
+    def test_diamond_inside_cycle_reports_every_member(self):
+        parents = {'A': ('B', 'C'), 'B': ('D', None), 'C': ('D', None), 'D': ('A', None)}
+        self.assertEqual(W.cycles(parents), ['A', 'B', 'C', 'D'])
+
+    def test_deep_ancestry_chain_does_not_hit_recursion_limit(self):
+        n = 1500
+        parents = {f'P{i}': (f'P{i + 1}' if i + 1 < n else None, None) for i in range(n)}
+        self.assertEqual(W.cycles(parents), [])
+
     def test_the_same_name_and_close_birth_years_are_a_probable_duplicate(self):
         code, rows, _ = run(twins('Luis A', 1800, 'LUÍS  a', 1802))
         self.assertEqual((code, codes(rows)), (0, [('probable-duplicate', 'A')]))

@@ -115,3 +115,43 @@ def test_connections_cycle_and_implex_counted_once():
                   dict(gramps_id='F2', father_handle='a', mother_handle=None, child_ref_list=[dict(ref='b', citation_list=[1])])])
     r = c.check(d, 'P1')   # a -> b -> a is a cycle: must terminate
     assert r['people'] == 3
+
+
+def test_descendant_with_cousin_beats_collateral_label_and_keeps_directo_in_cycle():
+    people = {**P, "K": {"name": "Hijo", "birth": 1875, "parents": "F4"}}
+    fams = {
+        **F,
+        "F3": {**F["F3"], "verified": True},
+        "F4": {"father": "M", "mother": "Pr", "children": ["K"], "verified": True},
+    }
+    lab = k.label_all(people, fams, "M")
+    assert lab["K"]["label"] == "descendiente"
+    rows = [{"id": "K", "field": "birth", "value": 1875, "state": "verificado"},
+            {"id": "T", "field": "birth", "value": 1818, "state": "verificado"}]
+    _, cols = k.root_lists(lab, rows)
+    assert [i["id"] for i in cols] == ["T"]
+    # Cyclic input: direct ancestor keeps 'directo', never overwritten by 'descendiente'.
+    cp = {"A": {"name": "A", "birth": 1760, "parents": "FA"}, "B": {"name": "B", "birth": 1790, "parents": "FB"}}
+    cf = {"FA": {"father": "B", "mother": None, "children": ["A"], "verified": True},
+          "FB": {"father": "A", "mother": None, "children": ["B"], "verified": True}}
+    clab = k.label_all(cp, cf, "A")
+    assert clab["A"]["label"] == "root" and clab["B"]["label"] == "directo"
+
+
+def test_merge_reordered_parent_families_does_not_warn():
+    people = {
+        "a": {"name": "A", "parents": ["F1", "F2"]},
+        "b": {"name": "B", "parents": ["F2", "F1"]},
+        "c": {"name": "C", "parents": ["F1"]},
+        "f1": {"name": "F1", "parents": None},
+        "m1": {"name": "M1", "parents": None},
+        "f2": {"name": "F2", "parents": None},
+        "m2": {"name": "M2", "parents": None},
+    }
+    fams = {
+        "F1": {"father": "f1", "mother": "m1", "children": ["a", "b", "c"]},
+        "F2": {"father": "f2", "mother": "m2", "children": ["a", "b"]},
+    }
+    assert k.crosscheck(people, fams, [{"kind": "merge", "a": "a", "b": "b"}]) == []
+    diff = k.crosscheck(people, fams, [{"kind": "merge", "a": "a", "b": "c"}])
+    assert any(r["rule"] == "fusion_padres_distintos" for r in diff)
