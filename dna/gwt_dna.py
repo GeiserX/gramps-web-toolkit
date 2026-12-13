@@ -116,6 +116,12 @@ def number(text) -> float | None:
 
 
 def read_csv(path: str) -> list[list[str]]:
+    return [r for _, r in read_numbered_csv(path)]
+
+
+def read_numbered_csv(path: str) -> list[tuple[int, list[str]]]:
+    """The file's nonblank rows, each with its record number in the file (the header is 1 unless blank rows come
+    first), so a skipped row is reported where it is, even after a blank row."""
     with open(path, "rb") as fh:
         raw = fh.read()
     try:
@@ -128,7 +134,8 @@ def read_csv(path: str) -> list[list[str]]:
     first = text.split("\n", 1)[0]
     delim = max(",;\t", key=first.count)
     try:
-        rows = [r for r in csv.reader(io.StringIO(text), delimiter=delim) if any(c.strip() for c in r)]
+        rows = [(n, r) for n, r in enumerate(csv.reader(io.StringIO(text), delimiter=delim), 1)
+                if any(c.strip() for c in r)]
     except csv.Error as exc:
         raise BadInput(f"{path}: not a CSV file ({exc})")
     if not rows:
@@ -174,8 +181,8 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
     """(matches by match id, segments as (id or None, folded name, row), report of columns)."""
     matches, segments, cols, by_name, used = {}, [], {}, {}, set()
     for path in paths:
-        rows = read_csv(path)
-        header, body = rows[0], rows[1:]
+        rows = read_numbered_csv(path)
+        header, body = rows[0][1], rows[1:]
         folded = {_hfold(h) for h in header}
         is_seg = bool(folded & (set(SEGMENT_COLUMNS["chromosome"]) |
                                 ({_hfold(overrides["chromosome"])} if "chromosome" in overrides else set())))
@@ -190,7 +197,7 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
             if need or not ({"id", "name"} & set(found)):
                 raise BadInput(f"{path}: a segment file needs a match id or match name column and {need or 'more'}; "
                                f"name them with --column")
-            for rn, r in enumerate(body, 2):
+            for rn, r in body:
                 start, end, cm = number(cell(r, "start")), number(cell(r, "end")), number(cell(r, "cm"))
                 chrom = cell(r, "chromosome").upper().removeprefix("CHR")
                 snps = number(cell(r, "snps"))
@@ -221,7 +228,7 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
         if not ({"id", "name", "last"} & set(found)) or "cm" not in found:
             raise BadInput(f"{path}: a match list needs a name or id column and a shared cM column; "
                            f"name them with --column (it has {header})")
-        for rn, r in enumerate(body, 2):
+        for rn, r in body:
             if "first" in found or "last" in found:
                 first = " ".join(x for x in (cell(r, "first"), cell(r, "middle")) if x)
                 full = clean_name(" ".join(x for x in (first, cell(r, "last")) if x) or cell(r, "name"))
@@ -274,9 +281,10 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
     return matches, segments, cols
 
 
-def attach_segments(matches: dict, segments: list) -> list[str]:
+def attach_segments(matches: dict, segments: list, invalid: list | None = None) -> list[str]:
     """Put each segment on its match, by id or else by folded name; a match only in the segment file is made from
-    its segments. Returns the names whose segments were ambiguous (two matches with that name, no id)."""
+    its segments. Returns the names whose segments were ambiguous (two matches with that name, no id). A match whose
+    cM, the sum of its segments, is past MAX_CM is not a match: it is removed and its id added to `invalid`."""
     by_name: dict[str, list[str]] = {}
     for mid, m in matches.items():
         by_name.setdefault(fold(m["name"]), []).append(mid)
@@ -298,9 +306,15 @@ def attach_segments(matches: dict, segments: list) -> list[str]:
                             "surnames": "", "gender": None, "segs": []}
             by_name.setdefault(sname, []).append(mid)
         matches[mid]["segs"].append(seg)
-    for m in matches.values():
+    for mid, m in list(matches.items()):
         if m["segs"] and m["cm"] is None:
             m["cm"] = round(sum(s["cm"] for s in m["segs"]), 2)
+            if m["cm"] > MAX_CM:
+                del matches[mid]
+                if invalid is not None:
+                    invalid.append({"match": mid, "cm": m["cm"],
+                                    "reason": f"its segments sum to {m['cm']:g} cM, past {MAX_CM:g}; not imported"})
+                continue
             m["segments"] = m["segments"] or len(m["segs"])
             m["longest"] = m["longest"] or max(s["cm"] for s in m["segs"])
     return sorted(ambiguous)
@@ -526,11 +540,13 @@ def main(argv=None):
         if a.batch < 4:
             raise BadInput("--batch is at least 4, one match's ops")
         matches, segments, cols = read_files(a.files, overrides)
-        ambiguous = attach_segments(matches, segments)
+        invalid_totals: list = []
+        ambiguous = attach_segments(matches, segments, invalid_totals)
         groups, rep = build(matches, load_tree(a.snapshot), site=a.site, tested=a.tested, kit=a.kit or a.tested,
                             ruling=a.ruling, tag=a.tag or None, id_map=read_id_map(a.id_map, a.site))
         rep["columns"] = cols
         rep["segments_ambiguous_name"] = ambiguous
+        rep["segments_invalid_total"] = invalid_totals
         files = blocks(groups, a.batch)
         stem, ext = os.path.splitext(a.out)
         names = [a.out] if len(files) <= 1 else [f"{stem}-{i:02d}{ext}" for i in range(1, len(files) + 1)]

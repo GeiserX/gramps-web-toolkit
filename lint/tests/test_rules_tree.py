@@ -505,3 +505,100 @@ def test_unlink_spouse_names_the_person_and_creates_a_note():
     op = {"op": "unlink_spouse", "family": "F1", "spouse": "I10", "reason": "Wrong family"}
     assert set(F.refs(op)) == {("Person", "I10"), ("Family", "F1")}
     assert F.creates(op)
+
+
+def test_the_fixture_tree_is_what_its_generator_writes():
+    # tree.json is generated: a rename made only in the JSON is undone by the next `python3 make_tree.py`
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("make_tree", os.path.join(FIX, "make_tree.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    with open(TREE, encoding="utf-8") as fh:
+        assert json.dumps(mod.build(), ensure_ascii=False, indent=1, sort_keys=True) + "\n" == fh.read()
+
+
+def _tree_with(tmp_path, *people):
+    """The fixture tree plus people an earlier run made: each gets the handle gwt-apply gives its key."""
+    from gwt_apply.ops import stable_handle
+    with open(TREE, encoding="utf-8") as fh:
+        data = json.load(fh)
+    for i, (key, first, surname) in enumerate(people):
+        data["objects"]["people"].append({
+            "handle": stable_handle(key), "gramps_id": f"I{20 + i}", "gender": 0, "event_ref_list": [],
+            "family_list": [], "parent_family_list": [], "person_ref_list": [], "tag_list": [], "note_list": [],
+            "primary_name": {"first_name": first, "surname_list": [{"surname": surname, "primary": True}]}})
+    path = tmp_path / "tree.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return str(path)
+
+
+def _lint_tree(list_path, tree, rule):
+    import io
+    from contextlib import redirect_stdout
+    out = io.StringIO()
+    with redirect_stdout(out):
+        code = cli.main([list_path, "--snapshot", tree, "--rules", rule, "--json", "--config", CONFIG])
+    res = json.loads(out.getvalue())["rules"][0]
+    codes = {}
+    for f in res["findings"]:
+        codes.setdefault(f["code"], []).append(f.get("key", ""))
+    return code, codes
+
+
+def test_quarantine_does_not_flag_the_person_a_partial_apply_already_made(tmp_path):
+    finding = os.path.join(FIX, "quarantine-finding.jsonl")
+    _, codes = _lint_tree(finding, _tree_with(tmp_path, ("q-ana", "Ana", "Prieto Gil")), "quarantine")
+    assert "q-ana" not in codes.get("quarantine-namesake", []), codes
+    assert codes.get("quarantine-couple") == ["q-f1"]  # the rest of the list is still judged
+    # the same key on someone else is not that retry: it is still a namesake
+    _, codes = _lint_tree(finding, _tree_with(tmp_path, ("q-ana", "Otra", "Persona")), "quarantine")
+    assert "q-ana" in codes.get("quarantine-namesake", []), codes
+
+
+def test_quarantine_reads_namesake_of_by_a_key_an_earlier_list_made(tmp_path):
+    f = tmp_path / "later.jsonl"
+    f.write_text(json.dumps({"op": "add_person", "key": "q-luis-3", "ruling": "R-9", "first_name": "Bruno",
+                             "surname": "Quarvo", "allow_namesake": True, "namesake_reason": "Another man.",
+                             "namesake_of": ["key:old-person"]}) + "\n", encoding="utf-8")
+    code, codes = _lint_tree(str(f), _tree_with(tmp_path, ("old-person", "Bruno", "Quarvo")), "quarantine")
+    assert code == 0 and codes == {}, codes
+
+
+def _birth_codes(tmp_path, ops):
+    f = tmp_path / "births.jsonl"
+    f.write_text("\n".join(json.dumps({"ruling": "R-9", **o}) for o in ops) + "\n", encoding="utf-8")
+    return lint(str(f), "birth")[1]
+
+
+def test_birth_is_not_second_when_gwt_apply_reuses_the_existing_one(tmp_path):
+    # E11 is I1's Birth, 1900-05-01 at P1: the same type and date is reused, not added
+    same = {"op": "add_event", "key": "b-again", "type": "Birth", "person": "I1", "date": "1900-05-01", "place": "P1"}
+    assert _birth_codes(tmp_path, [same]) == {}
+    assert _birth_codes(tmp_path, [dict(same, date="1901-05-01")]) == {"birth-second": ["b-again"]}
+
+
+def test_birth_made_by_an_earlier_run_of_the_list_is_not_second(tmp_path):
+    from gwt_apply.ops import stable_handle
+    with open(TREE, encoding="utf-8") as fh:
+        data = json.load(fh)
+    h = stable_handle("b-made")
+    # made by the key, then its date corrected by hand: gwt-apply still finds it by the key and skips the op
+    data["objects"]["events"].append({"handle": h, "gramps_id": "E900", "type": "Birth", "date": T.read_date("1902"),
+                                      "place": "hP1"})
+    next(p for p in data["objects"]["people"] if p["gramps_id"] == "I1")["event_ref_list"].append(
+        {"ref": h, "role": "Primary"})
+    tree = tmp_path / "tree.json"
+    tree.write_text(json.dumps(data), encoding="utf-8")
+    f = tmp_path / "rerun.jsonl"
+    f.write_text(json.dumps({"op": "add_event", "key": "b-made", "ruling": "R-9", "type": "Birth", "person": "I1",
+                             "date": "1901"}) + "\n", encoding="utf-8")
+    assert _lint_tree(str(f), str(tree), "birth") == (0, {})
+
+
+def test_birth_after_the_list_unlinks_the_old_one_is_the_only_birth(tmp_path):
+    new = {"op": "add_event", "key": "b-right", "type": "Birth", "person": "I1", "date": "1899-02-03"}
+    for removal in ({"op": "unlink_event", "key": "u-e11", "event": "E11", "from": {"person": "I1"}},
+                    {"op": "move_event", "key": "m-e11", "event": "E11", "from": {"person": "I1"}, "to": {"person": "I4"}},
+                    {"op": "delete", "key": "d-e11", "object": {"event": "E11"}, "expect_unreferenced": True}):
+        assert _birth_codes(tmp_path, [removal, new]) == {}, removal["op"]
+        assert _birth_codes(tmp_path, [new, removal]) == {"birth-second": ["b-right"]}, removal["op"]

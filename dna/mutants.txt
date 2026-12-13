@@ -50,3 +50,5 @@ gwt_dna.py | raise BadInput(f"{path}: not UTF-8 text ({exc}); save the id map as
 gwt_dna.py | if amount and cm is None: | if False: | a malformed shared amount cannot create a new match
 gwt_dna.py | elif not start.is_integer() or not end.is_integer(): | elif False: | fractional coordinates cannot be truncated into a different segment
 gwt_dna.py | (snps < 0 or not snps.is_integer()) | snps < 0 | a fractional SNP count cannot be rounded down
+gwt_dna.py | if m["cm"] > MAX_CM: | if False: | a match made from segments whose sum is past any shared amount is not imported
+gwt_dna.py | rows = [(n, r) for n, r in enumerate(csv.reader(io.StringIO(text), delimiter=delim), 1) | rows = [(n, r) for n, r in enumerate((r for r in csv.reader(io.StringIO(text), delimiter=delim) if any(c.strip() for c in r)), 1) | a skipped row is reported at its place in the file, blank rows counted

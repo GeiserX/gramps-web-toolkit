@@ -186,6 +186,8 @@ def command(args) -> int:
                 holds = json.load(fh)
         except (OSError, ValueError) as exc:
             raise BadInput(f'cannot read hold manifest: {exc}') from exc
+        if not isinstance(holds, dict):  # `null` is a file that says nothing, not an omitted --holds
+            raise BadInput('hold manifest format must be gwt-component-holds/1')
     result = review(load(args.tree), args.root, holds)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
