@@ -1933,7 +1933,7 @@ def test_suggest_requires_a_nonempty_complete_repository_name():
     assert len(repositories.suggest_links(Tree(data))["proposals"]) == 1
 
 
-def test_suggest_holds_a_repository_whose_id_another_shares():
+def test_suggest_holds_a_repository_whose_id_another_shares(capsys):
     data = selftest.clean_tree()
     data["sources"][0].update(reporef_list=[], pubinfo="Fondo Uno, legajo 4")
     data["repositories"][0].update(name="Fondo Uno")
@@ -1944,6 +1944,8 @@ def test_suggest_holds_a_repository_whose_id_another_shares():
     assert rep["proposals"] == []
     assert rep["ambiguous"] == [{"source": data["sources"][0]["gramps_id"],
                                  "repositories": [data["repositories"][0]["gramps_id"]]}]
+    repositories.print_suggestions(rep, 10)
+    assert "sources with ambiguous repository targets: 1" in capsys.readouterr().out
 
 
 def test_repos_refuses_conflicting_report_options_before_a_live_read(monkeypatch):

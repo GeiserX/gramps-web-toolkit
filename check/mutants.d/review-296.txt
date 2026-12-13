@@ -29,3 +29,5 @@ gwt_check/checks.py | norm(type_label(a.get("type"))).split() | norm(str(a.get("
 gwt_check/repos.py | if len(hit) == 1 and repo_counts[hit[0][0]] > 1: | if False: | a suggestion whose repository ID another repository shares is held, never proposed
 gwt_check/cli.py | if args.what == "search" and args.limit == 0:  # nothing to ask, so no login | if False: | a zero-limit search answers empty without settings or a login
 gwt_check/cli.py | if args.limit == 0:  # nothing to ask, so no login | if False: | a zero-limit timeline answers empty without settings or a login
+gwt_check/checks.py | (?:años|anos|ans|jahre|years?)\b", re.I) | (?:años|anos|ans|jahre)\b", re.I) | "5 years 3 months" keeps its five years, never under one
+gwt_check/repos.py | sources with ambiguous repository targets: | sources naming more than one repository: | a shared-ID source is counted as an ambiguous target, not as naming two repositories

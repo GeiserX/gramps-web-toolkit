@@ -93,7 +93,7 @@ def print_suggestions(rep: dict, limit: int) -> None:
         print(f"  {x['source']} -> {x['repository']} {x['name']}   (publication info: {x['pubinfo']})")
     if len(rep["proposals"]) > limit:
         print(f"  ... {len(rep['proposals']) - limit} more (--limit, or --json)")
-    print(f"proposed links: {len(rep['proposals'])}; sources naming more than one repository: {len(rep['ambiguous'])}")
+    print(f"proposed links: {len(rep['proposals'])}; sources with ambiguous repository targets: {len(rep['ambiguous'])}")
     print("proposals only: read each source before applying one")
 
 

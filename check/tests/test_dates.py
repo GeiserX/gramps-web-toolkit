@@ -353,6 +353,18 @@ def test_an_infant_age_in_any_language_is_read_not_dropped():
     assert b.found("death-age-mismatch") == set()
 
 
+def test_a_mixed_age_keeps_its_years():
+    # «5 years 3 months» is about five years, never under one
+    b = Build()
+    b.person("I6", 1, birth=D(1867), death=D(1872))
+    b.d["events"][-1]["description"] = "5 years 3 months"
+    assert b.found("death-age-mismatch") == set()
+    b = Build()  # control: the same text against a 72-year life is a mismatch
+    b.person("I7", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "5 years 3 months"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I7")}
+
+
 def test_a_structured_attribute_type_names_the_age():
     b = Build()
     b.person("I5", 1, birth=D(1800), death=D(1872))

@@ -1407,7 +1407,7 @@ def _lifespan(out: Findings, pid: str, v: dict) -> None:
 
 # A stated age is read only beside a year/month/day word or in an attribute that names the age,
 # so a year or a page number in the same text never counts.
-_AGE_YEARS = re.compile(r"\b(\d{1,3})\s*(?:años|anos|ans|jahre)\b", re.I)
+_AGE_YEARS = re.compile(r"\b(\d{1,3})\s*(?:años|anos|ans|jahre|years?)\b", re.I)
 # months, weeks and days: an age under one year, never a number of years
 _UNDER_A_YEAR = r"(?:meses|mes|mois|monate|monat|months?|semanas|semaines|wochen|weeks?|días|dias|jours|tage|days?)"
 _AGE_AGED = re.compile(r"\b(?:aged?|âgé|âgée|agee|agé|edad)\D{0,8}(\d{1,3})\b(?!\s*" + _UNDER_A_YEAR + r"\b)", re.I)
