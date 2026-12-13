@@ -193,8 +193,9 @@ class Consulta:
         want = fold(apellido)
         out = []
         for pid, person in sorted(self.tree.people.items()):
-            surnames = ' '.join((s.get('surname') or '') for s in (person.get('primary_name') or {}).get('surname_list', []))
-            if want and want in fold(surnames).split():
+            # a whole entry first ('de la Inventada'), then each word of the entries; never part of a word
+            entries = [fold(s.get('surname')) for s in (person.get('primary_name') or {}).get('surname_list', [])]
+            if want and (want in entries or want in ' '.join(entries).split()):
                 out.append((pid, person))
         return out
 

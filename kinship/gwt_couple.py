@@ -14,22 +14,28 @@ import gwt_collapse as C
 
 
 def ranks(parents):
-    """{id: generations above the person's oldest line}, founders 0. ValueError on a cycle."""
+    """{id: generations above the person's oldest line}, founders 0. ValueError on a cycle.
+    An explicit stack, not recursion, so a line thousands of generations long still works."""
     out, state = {}, {}
-
-    def visit(gid):
-        if gid in out:
-            return out[gid]
-        if state.get(gid) == 'open':
-            raise ValueError(f'{gid} is their own ancestor: fix the cycle first')
-        state[gid] = 'open'
-        mine = [visit(p) for p in parents.get(gid, (None, None)) if p in parents]
-        out[gid] = 1 + max(mine) if mine else 0
-        state[gid] = 'done'
-        return out[gid]
-
-    for gid in parents:
-        visit(gid)
+    for start in parents:
+        stack = [start]
+        while stack:
+            gid = stack[-1]
+            if gid in out:
+                stack.pop()
+                continue
+            mine = [p for p in parents[gid] if p in parents]
+            if state.get(gid) != 'open':
+                # first visit: put the parents still to rank above the person, then come back to it
+                state[gid] = 'open'
+                for parent in mine:
+                    if state.get(parent) == 'open' and parent not in out:
+                        raise ValueError(f'{parent} is their own ancestor: fix the cycle first')
+                    if parent not in out:
+                        stack.append(parent)
+                continue
+            out[gid] = 1 + max(out[p] for p in mine) if mine else 0
+            stack.pop()
     return out
 
 
@@ -57,25 +63,50 @@ def lowest_common(parents, a_depths, b_depths):
 
 
 def kinship(parents, rank):
-    """A function phi(x, y): the probability that one gene of each is the same one, as an exact fraction."""
+    """A function phi(x, y): the probability that one gene of each is the same one, as an exact fraction.
+    Evaluated with an explicit stack and a memo, so a deep ancestry does not hit Python's recursion limit."""
     memo = {}
 
-    def phi(x, y):
+    def pair(x, y):
+        """The memo key of x, y, or None when one of them is unknown (kinship 0)."""
         if x is None or y is None or x not in parents or y not in parents:
-            return Fraction(0)
-        key = (x, y) if x <= y else (y, x)
-        if key in memo:
-            return memo[key]
+            return None
+        return (x, y) if x <= y else (y, x)
+
+    def needs(key):
+        """(the pairs key's value is made of, the self term): phi(x, x) is (1 + phi(father, mother)) / 2 and
+        phi(x, y) is (phi(father of x, y) + phi(mother of x, y)) / 2, x the one of higher rank."""
+        x, y = key
         if x == y:
             father, mother = parents[x]
-            value = (1 + phi(father, mother)) / 2
-        else:
-            if rank[x] < rank[y]:
-                x, y = y, x
-            father, mother = parents[x]
-            value = (phi(father, y) + phi(mother, y)) / 2
-        memo[key] = value
-        return value
+            return [pair(father, mother)], True
+        if rank[x] < rank[y]:
+            x, y = y, x
+        father, mother = parents[x]
+        return [pair(father, y), pair(mother, y)], False
+
+    def value(key):
+        return memo[key] if key is not None else Fraction(0)
+
+    def phi(x, y):
+        top = pair(x, y)
+        stack = [top] if top is not None else []
+        while stack:
+            key = stack[-1]
+            if key in memo:
+                stack.pop()
+                continue
+            parts, self_term = needs(key)
+            missing = [k for k in parts if k is not None and k not in memo]
+            if missing:
+                stack.extend(missing)
+                continue
+            if self_term:
+                memo[key] = (1 + value(parts[0])) / 2
+            else:
+                memo[key] = (value(parts[0]) + value(parts[1])) / 2
+            stack.pop()
+        return value(top)
 
     return phi
 
@@ -118,7 +149,9 @@ def couple_facts(parents, phi, a, b):
     if lowest:
         best = min(lowest, key=lambda g: (a_depths[g] + b_depths[g], g))
         level = (a_depths[best], b_depths[best])
-        same_level = [g for g in lowest if (a_depths[g], b_depths[g]) == level]
+        # half or full is read from every shared ancestor at that level, before pruning: a parent who is also a
+        # grandparent through the other parent is still one of the pair's two shared parents
+        same_level = [g for g in set(a_depths) & set(b_depths) if (a_depths[g], b_depths[g]) == level]
         facts['kind'] = relation(*level, half=len(same_level) == 1)
     return facts
 

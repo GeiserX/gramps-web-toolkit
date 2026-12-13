@@ -5,7 +5,8 @@ The computed numbering is the rule: the person is 1, the father of n is 2n, the 
 generation is floor(log2 n), even numbers are men and odd numbers are women. `check` finds positions
 whose person has the wrong sex or none, and, when numbers assigned elsewhere are given (a CSV or a
 person attribute), every deviation of those numbers from the rule. A person with several numbers is a
-pedigree collapse, never an error. Nothing is written to Gramps.
+pedigree collapse, never an error. An ancestor down to --max-gen generations with no number, or with an empty
+cell, is a missing number. Nothing is written to Gramps.
 """
 import argparse
 import csv
@@ -115,7 +116,8 @@ def check_assigned(found, people, assigned, max_gen):
             continue
         out.extend(check_person(gid, sorted(set(numbers)), sorted(computed[gid]), people))
     for number, gid in found:
-        if gid not in assigned and number.bit_length() <= max_gen:
+        # an empty cell or attribute is no number; the boundary is the same --max-gen generations as the walk
+        if not assigned.get(gid) and C.generation(number) <= max_gen:
             out.append(find('error', 'missing-number', number, gid, people, 'an ancestor with no number'))
     return out
 
