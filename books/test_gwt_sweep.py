@@ -15,10 +15,34 @@ def out(capsys):
 
 
 def test_parse_images():
-    assert sw.parse_images('1-3,7') == [1, 2, 3, 7]
+    assert sw.parse_images('1-3,7,2-4', 1, 10) == [1, 2, 3, 4, 7]
     for bad in ('', 'a', '3-1', '0', '1-'):
         with pytest.raises(SystemExit):
-            sw.parse_images(bad)
+            sw.parse_images(bad, 1, 10)
+
+
+def test_a_huge_range_is_refused_before_it_is_expanded(monkeypatch):
+    def no_range(*_):
+        raise AssertionError('the range was expanded')
+    monkeypatch.setattr(sw, 'range', no_range, raising=False)
+    for bad in ('1-1000000000', '2-5', '3-5'):
+        with pytest.raises(SystemExit, match='outside the book'):
+            sw.parse_images(bad, 4, 100)
+
+
+def test_a_command_waits_for_the_one_already_holding_the_state(tmp_path, capsys):
+    import threading
+    run(tmp_path, 'start', '--book', 'B', '--total', '5')
+    with open(str(tmp_path / 's.json') + '.lock', 'a', encoding='utf-8') as held:
+        sw.lock(held)
+        worker = threading.Thread(target=run, args=(tmp_path, 'pause', '--hours', '2', '--reason', 'aviso'))
+        worker.start()
+        worker.join(0.3)
+        assert worker.is_alive()  # the pause waits for the lock instead of reading a state about to change
+    worker.join(5)
+    assert not worker.is_alive()
+    run(tmp_path, 'status')
+    assert 'PAUSED until' in out(capsys)
 
 
 def test_batches_resume_after_done(tmp_path, capsys):

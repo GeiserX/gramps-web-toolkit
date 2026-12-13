@@ -26,11 +26,13 @@ SECCIONES = ('bautismos', 'matrimonios', 'entierros')
 def read_rows(path):
     try:
         with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
-            rows = list(csv.DictReader(fh, delimiter='\t'))
-    except OSError:
+            reader = csv.DictReader(fh, delimiter='\t')
+            fieldnames = reader.fieldnames or []
+            rows = list(reader)
+    except (OSError, UnicodeDecodeError):
         print('no puedo leer ' + path, file=sys.stderr)
         return None
-    if not rows or not all(k in rows[0] for k in ('libro', 'seccion', 'vue', 'ano')):
+    if not all(k in fieldnames for k in ('libro', 'seccion', 'vue', 'ano')):
         print('columnas: libro, seccion, vue, ano', file=sys.stderr)
         return None
     out = []
@@ -39,17 +41,21 @@ def read_rows(path):
         dudosa = ano.endswith('?')
         ano = ano.rstrip('?').strip()
         year = ano[:4] if ano[:4].isdigit() else ''
-        if row['seccion'] not in SECCIONES or not row['vue'].isdigit() or not year:
+        vue = (row['vue'] or '').strip()
+        if row['seccion'] not in SECCIONES or not vue.isdigit() or not year:
             print(f'fila {n}: seccion desconocida, vue o ano ilegibles', file=sys.stderr)
             return None
-        out.append({'libro': row['libro'], 'seccion': row['seccion'], 'vue': int(row['vue']),
+        out.append({'libro': row['libro'] or '', 'seccion': row['seccion'], 'vue': int(vue),
                     'ano': int(year), 'dudosa': dudosa})
     return out
 
 def sections(rows):
     """One key per (libro, seccion), with its sure anchors sorted by vue."""
-    out = {}
+    latest = {}
     for row in rows:
+        latest[(row['libro'], row['seccion'], row['vue'])] = row
+    out = {}
+    for row in latest.values():
         if not row['dudosa']:
             out.setdefault((row['libro'], row['seccion']), []).append((row['vue'], row['ano']))
     return {key: sorted(anchors) for key, anchors in out.items()}
@@ -117,6 +123,9 @@ def cmd_siguiente(args):
     for vue, ano in bad:
         print(f'aviso: la lectura vue {vue} ano {ano} se contradice y no se usa como ancla', file=sys.stderr)
     way = direction(anchors)
+    if way and contradictions(anchors, way):
+        print('las anclas siguen contradiciendose; revisa las lecturas', file=sys.stderr)
+        return 1
     if not anchors:
         print('sin anclas para ese libro y seccion', file=sys.stderr)
         return 1
@@ -137,6 +146,19 @@ def cmd_siguiente(args):
     print((low[0] + high[0]) // 2)
     return 0
 
+def append_row(path, line):
+    new = not os.path.exists(path) or os.path.getsize(path) == 0
+    with open(path, 'a+', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        if new:
+            fh.write('libro\tseccion\tvue\tano\n')
+        else:
+            fh.seek(0, os.SEEK_END)
+            if fh.tell():
+                fh.seek(fh.tell() - 1)
+                if fh.read(1) != '\n':
+                    fh.write('\n')
+        fh.write(line)
+
 def cmd_alta(args):
     if args.seccion not in SECCIONES:
         print('seccion: bautismos, matrimonios o entierros', file=sys.stderr)
@@ -145,13 +167,11 @@ def cmd_alta(args):
         print(f'vue desde 1 y ano entre {MIN_YEAR} y {MAX_YEAR}', file=sys.stderr)
         return 2
     mark = '?' if args.dudosa else ''
-    new = not os.path.exists(args.lecturas)
-    with open(args.lecturas, 'a', encoding='utf-8') as fh:  # skipcq: PTC-W6004
-        if new:
-            fh.write('libro\tseccion\tvue\tano\n')
-        fh.write(f'{args.libro}\t{args.seccion}\t{args.vue}\t{args.ano}{mark}\n')
-    rows = read_rows(args.lecturas)
-    anchors = (sections(rows) if rows else {}).get((args.libro, args.seccion), [])
+    append_row(args.lecturas, f'{args.libro}\t{args.seccion}\t{args.vue}\t{args.ano}{mark}\n')
+    saved = read_rows(args.lecturas)
+    if saved is None:
+        return 2
+    anchors = sections(saved).get((args.libro, args.seccion), [])
     if not args.dudosa and (args.vue, args.ano) in contradictions(anchors, direction(anchors)):
         print(f'aviso: vue {args.vue} ano {args.ano} contradice la direccion de la seccion; '
               'repite la lectura o marcala --dudosa', file=sys.stderr)
@@ -225,6 +245,7 @@ def cmd_lee(args):
         known = {(r['libro'], r['seccion'], r['vue']) for r in rows}
     surnames = [fold(a) for a in args.apellido]
     added = unread = 0
+    read_err = False
     for name in names:
         stem = name[:-4]
         if not stem.isdigit() or int(stem) < 1:
@@ -232,8 +253,15 @@ def cmd_lee(args):
             unread += 1
             continue
         vue = int(stem)
-        with open(os.path.join(args.transcripts, name), encoding='utf-8') as fh:  # skipcq: PTC-W6004
-            text = fh.read()
+        path = os.path.join(args.transcripts, name)
+        try:
+            with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+                text = fh.read()
+        except (OSError, UnicodeDecodeError) as exc:
+            print(f'no puedo leer {path}: {exc}', file=sys.stderr)
+            unread += 1
+            read_err = True
+            continue
         for sn in surnames:
             at = fold(text).find(sn)
             if at >= 0:
@@ -246,20 +274,12 @@ def cmd_lee(args):
         if (args.libro, args.seccion, vue) in known:
             continue
         mark = '' if got[1] else '?'
-        new = not os.path.exists(args.lecturas)
-        with open(args.lecturas, 'a+', encoding='utf-8') as fh:  # skipcq: PTC-W6004
-            if new:
-                fh.write('libro\tseccion\tvue\tano\n')
-            else:
-                fh.seek(0, os.SEEK_END)
-                if fh.tell():
-                    fh.seek(fh.tell() - 1)
-                    if fh.read(1) != '\n':
-                        fh.write('\n')
-            fh.write(f'{args.libro}\t{args.seccion}\t{vue}\t{got[0]}{mark}\n')
+        append_row(args.lecturas, f'{args.libro}\t{args.seccion}\t{vue}\t{got[0]}{mark}\n')
         known.add((args.libro, args.seccion, vue))
         added += 1
     print(f'{added} lecturas anadidas, {unread} sin leer')
+    if read_err:
+        return 2
     return 0 if added or not unread else 1
 
 def main(argv=None):

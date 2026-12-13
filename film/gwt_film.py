@@ -132,17 +132,18 @@ def candidates(marks, number, side):
             hi = (n, s, image)
     same = [(s, image) for n, s, image in marks if n == number]
     anchored = {image for _, _, image in marks}
-    if lo and hi:
+    if same:
+        d_pred, radius = same[-1][1] - number, 1
+        why = f'the other side of f.{number} is anchored at image {same[-1][1]}; offset {int(d_pred):+d}, radius 1'
+        low = same[-1][1] if side == 'v' else (lo[2] if lo else None)
+        high = (hi[2] if hi else None) if side == 'v' else same[-1][1]
+    elif lo and hi:
         d_lo, d_hi = lo[2] - lo[0], hi[2] - hi[0]
         d_pred = d_lo + (d_hi - d_lo) * (number - lo[0]) / (hi[0] - lo[0])
         radius = max(1, abs(d_hi - d_lo))
         why = (f'offset {d_pred:+.1f} interpolated between {fmt(lo[0], lo[1])} (image {lo[2]}, offset {d_lo:+d}) '
                f'and {fmt(hi[0], hi[1])} (image {hi[2]}, offset {d_hi:+d}); drift {abs(d_hi - d_lo)}')
         low, high = lo[2], hi[2]
-    elif same and not lo and not hi:
-        d_pred, radius = same[-1][1] - number, 1
-        why = f'the other side of f.{number} is anchored at image {same[-1][1]}; offset {int(d_pred):+d}, radius 1'
-        low, high = (same[-1][1], None) if side == 'v' else (None, same[-1][1])
     elif lo:
         d_pred, radius = lo[2] - lo[0], 1
         why = f'offset {int(d_pred):+d} from the nearest anchor, {fmt(lo[0], lo[1])} at image {lo[2]}; unverified drift, radius 1'
@@ -394,10 +395,17 @@ def cmd_arks_save(args):
         raise ValueError('a reference occurs on more than one image in the merged map')
     new = [n for n in refs if n not in have]
     if new:
-        with open(args.map, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
-            fh.write('image\tref\n')
-            for n in sorted(merged):
-                fh.write(f'{n}\t{merged[n]}\n')
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(args.map)), prefix='.arkmap-')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+                fh.write('image\tref\n')
+                for n in sorted(merged):
+                    fh.write(f'{n}\t{merged[n]}\n')
+            os.replace(tmp, args.map)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
     print(f'{len(refs)} image reference(s) in the result, {len(new)} new in {args.map}')
     return 0
 
@@ -430,34 +438,45 @@ def cmd_images_save(args):
         originals[path] = (num, sha)
         seen.setdefault(sha, num)
         start.add(num)
-    written, refused = 0, []
+    written, pending = 0, []
     for num in sorted(decoded):
-        name, data_bytes = decoded[num]
-        sha = hashlib.sha256(data_bytes).hexdigest()
-        if seen.get(sha, num) != num:       # the archive answered with a page that is already here
-            where = 'already in the folder' if seen[sha] in start else 'earlier in this run'
-            print(f'duplicate: image {num} is the same file as image {seen[sha]} ({where}); not written. '
-                  f'Image {seen[sha]} was kept as it is: open both to see which one is the real page', file=sys.stderr)
-            refused.append((num, sha, seen[sha]))
-            continue
-        name = os.path.join(args.out, name)
-        if os.path.exists(name) and not args.force:
-            print('exists, kept', name)
-            continue
-        with open(name, 'wb') as fh:  # skipcq: PTC-W6004
-            fh.write(data_bytes)
-        if name in originals:
-            # A forced replacement frees the old bytes unless another saved page still has them.
-            _, old = originals.pop(name)
-            if old != sha and seen.get(old) == num:
-                del seen[old]
-                for other, digest in originals.values():
-                    if digest == old:
-                        seen[old] = other
-                        break
-        seen[sha] = num
-        print('wrote', name)
-        written += 1
+        pending.append(num)
+    while True:
+        deferred, progress = [], False
+        for num in pending:
+            name, data_bytes = decoded[num]
+            sha = hashlib.sha256(data_bytes).hexdigest()
+            if seen.get(sha, num) != num:       # the archive answered with a page that is already here
+                deferred.append((num, sha))
+                continue
+            name = os.path.join(args.out, name)
+            if os.path.exists(name) and not args.force:
+                print('exists, kept', name)
+                continue
+            with open(name, 'wb') as fh:  # skipcq: PTC-W6004
+                fh.write(data_bytes)
+            if name in originals:
+                # A forced replacement frees the old bytes unless another saved page still has them.
+                _, old = originals.pop(name)
+                if old != sha and seen.get(old) == num:
+                    del seen[old]
+                    for other, digest in originals.values():
+                        if digest == old:
+                            seen[old] = other
+                            break
+            seen[sha] = num
+            print('wrote', name)
+            written += 1
+            progress = True
+        if not deferred or not progress:
+            break
+        pending = [num for num, _ in deferred]
+    refused = []
+    for num, sha in deferred:
+        where = 'already in the folder' if seen[sha] in start else 'earlier in this run'
+        print(f'duplicate: image {num} is the same file as image {seen[sha]} ({where}); not written. '
+              f'Image {seen[sha]} was kept as it is: open both to see which one is the real page', file=sys.stderr)
+        refused.append((num, sha, seen[sha]))
     write_hashes(args.out, film, refused)
     if refused:
         print(f'{len(refused)} image(s) came back as a copy of another page: they are not marked as read, read them again later',

@@ -2,7 +2,7 @@ gwt_books.py | guess = min(max(guess, lo[0] + 1), hi[0] - 1) | pass | the next i
 gwt_books.py | if hi[0] - lo[0] <= 1: | if False: | two images next to each other end the search, no image between them is suggested
 gwt_books.py | if lo and hi and lo[1] == target: | if False: | a landmark dated exactly the target is reported as found
 gwt_books.py | seen[int(r['image'])] = (parse_date(r['date']), r['note']) | seen.setdefault(int(r['image']), (parse_date(r['date']), r['note'])) | a re-read image keeps its latest date
-gwt_books.py | if any(c in text for c in '\t\r\n'): | if False: | a tab or line break in a book label or note is refused, so the log stays one row per line
+gwt_books.py | if any(c in text for c in BREAKS): | if False: | a tab or line break in a book label or note is refused, so the log stays one row per line
 gwt_books.py | if n < 1: | if n < -999: | an image or total below 1 is refused
 gwt_books.py | m = DATE.fullmatch(text or '') | m = DATE.match(text or '') | a date with anything after it is refused
 gwt_books.py | if total and marks and total < marks[-1][0]: | if False: | a total below a marked image is refused
@@ -26,7 +26,7 @@ gwt_sweep.py | if p and datetime.datetime.fromisoformat(p['until']) > at: | if F
 gwt_sweep.py | return [n for n in range(book['first'], book['total'] + 1) if n not in done] | return [n for n in range(book['first'], book['total']) if n not in done] | the last image of the book is part of the sweep
 gwt_sweep.py | return [n for n in range(book['first'], book['total'] + 1) if n not in done] | return [n for n in range(book['first'], book['total'] + 1)] | images already done are not given again
 gwt_sweep.py | book['done'] = sorted(set(book['done']).union(nums)) | book['done'] = sorted(set(nums)) | marking a batch keeps what was done before
-gwt_sweep.py | if outside: | if False: | images outside the book are refused
+gwt_sweep.py | if int(lo) < first or int(hi) > last: | if False: | images outside the book are refused
 gwt_sweep.py | done = [n for n in old['done'] if args.first <= n <= args.total] if old else [] | done = [] | starting a book again keeps the images already done
 gwt_sweep.py | until = at + datetime.timedelta(hours=args.hours) | until = at - datetime.timedelta(hours=args.hours) | the pause ends after the hours, not before
 gwt_sweep.py | return f'{args.book}: next batch {",".join(map(str, todo[:args.size]))} ({len(todo)} left)' | return f'{args.book}: next batch {",".join(map(str, todo))} ({len(todo)} left)' | a batch has the size asked for, not the whole book
@@ -44,8 +44,8 @@ gwt_fsrestrict.py | a <= year <= b | a < year < b | a year on the edge of a rang
 gwt_fsrestrict.py | if pueblo and fold(row.get('pueblo')) != fold(pueblo): | if pueblo and fold(row.get('pueblo')) == fold(pueblo): | the town filter keeps its own town
 gwt_fsrestrict.py | if any(status_of(r) == 'restricted' for r in found): | if False: | exit 1 when a restricted row matches
 gwt_fsrestrict.py | STATUS_ORDER[status_of(r)] | STATUS_ORDER['open'] | restricted rows come first
-gwt_fsrestrict.py | if year and ranges and not any(a <= year <= b for a, b in ranges): | if year and not any(a <= year <= b for a, b in ranges): | a row with unreadable years is dropped by --year
-gwt_fsrestrict.py | mark = ('YEARS-UNREADABLE',) if year and not years_of(row) else () | mark = () | an unreadable-years row is not marked
+gwt_fsrestrict.py | if year and not holds(row, year) and not years_unreadable(row): | if year and not holds(row, year): | a row with unreadable years is dropped by --year
+gwt_fsrestrict.py | mark = ('YEARS-UNREADABLE',) if year and not holds(row, year) else () | mark = () | an unreadable-years row is not marked
 gwt_fsrestrict.py | if unknown: | if False: | only unknown rows exit 0 without a note
 gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span < year <= book['last_year'] + span | a year exactly five before the first year is covered
 gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span <= year < book['last_year'] + span | a year exactly five after the last year is covered
@@ -71,10 +71,10 @@ gwt_book_queue.py | KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2} | 
 gwt_book_queue.py | if kind is None: | if False: | an unknown kind is accepted
 gwt_book_queue.py | KINDS = {'': 'image', | KINDS = {'': 'index', | a book with no kind is taken for an index
 gwt_book_queue.py |     pos = {name: header.index(name) for name in COLUMNS if name in header} |     pos = {name: header.index(name) for name in COLUMNS if name in header and name != 'kind'} | a kind column named in the header is read
-gwt_book_gaps.py |     return i if values and not any(v in Q.KINDS for v in values) else -1 |     return i | an old sheet's kind column is a register kind only when no value is the queue's
+gwt_book_gaps.py |     return i if values and not any(v in Q.KINDS for v in values if v) else -1 |     return i | an old sheet's kind column is a register kind only when no value is the queue's
 gwt_book_gaps.py |     if 'tipo' in header: |     if False and 'tipo' in header: | the tipo column is read
 gwt_book_gaps.py |     for n, line in enumerate(lines[1:], 2): |     for n, line in enumerate(lines[1:], 1): | the book-gaps error names the real line
-gwt_fsrestrict.py |     new = not os.path.exists(path) or os.path.getsize(path) == 0 | new = not os.path.exists(path) | an existing empty register gets a header
+gwt_fsrestrict.py |     new = os.fstat(f.fileno()).st_size == 0 | new = not os.path.exists(path) | an existing empty register gets a header
 gwt_fsrestrict.py | 'comprobado_fecha': args.comprobado_fecha.strip() or datetime.date.today().isoformat() | 'comprobado_fecha': args.comprobado_fecha.strip() | the check date defaults to today
 gwt_fsrestrict.py |     except FileNotFoundError: |     except OSError: | a register that does not exist yet is an empty one, not bad input
 gwt_fsrestrict.py |     subcommon.add_argument('--registro', default=argparse.SUPPRESS, |     subcommon.add_argument('--registro', | a --registro before the subcommand is kept, not overwritten by the subparser default

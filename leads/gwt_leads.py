@@ -715,6 +715,13 @@ def fs_ranges(row):
     return [(int(a), int(b)) for a, b in FS_RANGE.findall(row.get('anos') or '') if int(a) <= int(b)]
 
 
+def fs_unreadable(row):
+    """True when part of the anos cell is not a range ("1781-1863 y 1700 a 1750", a backwards range), as
+    gwt-fsrestrict reads it: such an open book may hold any year."""
+    text = row.get('anos') or ''
+    return any(int(a) > int(b) for a, b in FS_RANGE.findall(text)) or bool(re.search(r'\d', FS_RANGE.sub('', text)))
+
+
 def fs_status(row):
     """open, restricted or unknown, from the acceso cell of a register row (the shared CSV format)."""
     acceso = fold(row.get('acceso'))
@@ -726,12 +733,12 @@ def fs_status(row):
 
 
 def fs_mark(books, year):
-    """'' to search as usual, 'antes-del-libro-libre' when the year is before every open range, 'restringido' when
-    no book is open: the lane skips the search and the gap goes to the restricted map."""
+    """'' to search as usual, 'antes-del-libro-libre' when the year is before every open range (and every open book's
+    years are readable), 'restringido' when no book is open: the lane skips the search and the gap goes to the restricted map."""
     opened = [r for r in books if fs_status(r) == 'open']
     if opened:
         starts = [a for r in opened for a, b in fs_ranges(r)]
-        if starts and year < min(starts):
+        if starts and year < min(starts) and not any(fs_unreadable(r) for r in opened):
             return 'antes-del-libro-libre'
         return ''  # after an open range, or in a gap of one: the book may still appear
     if any(fs_status(r) == 'restricted' for r in books):

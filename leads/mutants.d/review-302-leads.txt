@@ -1,0 +1,3 @@
+gwt_leads.py | if starts and year < min(starts) and not any(fs_unreadable(r) for r in opened): | if starts and year < min(starts): | an open book with partly unreadable years may hold the year, so it is not marked antes-del-libro-libre
+gwt_leads.py | return any(int(a) > int(b) for a, b in FS_RANGE.findall(text)) or bool(re.search(r'\d', FS_RANGE.sub('', text))) | return bool(re.search(r'\d', FS_RANGE.sub('', text))) | a backwards range makes the years unreadable
+gwt_leads.py | return any(int(a) > int(b) for a, b in FS_RANGE.findall(text)) or bool(re.search(r'\d', FS_RANGE.sub('', text))) | return any(int(a) > int(b) for a, b in FS_RANGE.findall(text)) | a year left over outside every range makes the years unreadable

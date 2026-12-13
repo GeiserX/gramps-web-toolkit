@@ -164,6 +164,75 @@ class Viewmap(unittest.TestCase):
         self.assertIsNone(direction([(1, 1650), (2, 1650)]))
         self.assertEqual(contradictions([(1, 1600), (10, 1500)], 'directo'), [(10, 1500)])
 
+    def test_header_only_sheet_accepted_and_missing_columns_rejected(self):
+        with open(self.tmp.name, 'w', encoding='utf-8') as fh:
+            fh.write('libro\tseccion\tvue\tano\n')
+        code, out = run(['mapa', '--lecturas', self.tmp.name])
+        self.assertEqual((code, out), (0, ''))
+        with open(self.tmp.name, 'w', encoding='utf-8') as fh:
+            fh.write('libro\tseccion\n')
+        code, _ = run(['mapa', '--lecturas', self.tmp.name])
+        self.assertEqual(code, 2)
+
+    def test_short_row_with_missing_vue_exits_2(self):
+        with open(self.tmp.name, 'w', encoding='utf-8') as fh:
+            fh.write('libro\tseccion\tvue\tano\nL\tbautismos\n')
+        code, _, err = run_err(['mapa', '--lecturas', self.tmp.name])
+        self.assertEqual(code, 2)
+        self.assertIn('fila 2', err)
+
+    def test_unresolved_contradictions_after_filtering_do_not_report_out_of_range(self):
+        with open(self.tmp.name, 'w', encoding='utf-8') as fh:
+            fh.write('libro\tseccion\tvue\tano\n'
+                     'L\tbautismos\t10\t1700\nL\tbautismos\t20\t1600\nL\tbautismos\t30\t1650\n'
+                     'L\tbautismos\t40\t1660\nL\tbautismos\t50\t1670\nL\tbautismos\t60\t1640\n')
+        code, out, err = run_err(['siguiente', '--lecturas', self.tmp.name, '--libro', 'L',
+                                  '--seccion', 'bautismos', '--ano', '1655'])
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn('contradiciendose', err)
+        self.assertNotIn('fuera de lo leido', err)
+
+    def test_alta_writes_header_on_empty_file_and_fails_on_unreadable_sheet(self):
+        empty = self.tmp.name + '.empty'
+        try:
+            open(empty, 'w', encoding='utf-8').close()
+            code, _ = run(['alta', '--lecturas', empty, '--libro', 'L', '--seccion', 'bautismos',
+                           '--vue', '10', '--ano', '1650'])
+            self.assertEqual(code, 0)
+            code, out = run(['mapa', '--lecturas', empty])
+            self.assertEqual(code, 0)
+            self.assertIn('v10=1650', out)
+            with open(empty, 'w', encoding='utf-8') as fh:
+                fh.write('malo\totro\n')
+            code, _ = run(['alta', '--lecturas', empty, '--libro', 'L', '--seccion', 'bautismos',
+                           '--vue', '20', '--ano', '1660'])
+            self.assertEqual(code, 2)
+        finally:
+            if os.path.exists(empty):
+                os.unlink(empty)
+
+    def test_alta_separates_unterminated_final_row(self):
+        with open(self.tmp.name, 'w', encoding='utf-8') as fh:
+            fh.write('libro\tseccion\tvue\tano\nL\tbautismos\t5\t1790')
+        code, _ = run(['alta', '--lecturas', self.tmp.name, '--libro', 'L', '--seccion', 'bautismos',
+                       '--vue', '10', '--ano', '1795'])
+        self.assertEqual(code, 0)
+        with open(self.tmp.name, encoding='utf-8') as fh:
+            lines = fh.read().splitlines()
+        self.assertEqual(lines[1:], ['L\tbautismos\t5\t1790', 'L\tbautismos\t10\t1795'])
+
+    def test_alta_dudosa_replaces_earlier_sure_reading(self):
+        code, _, err = run_err(['alta', '--lecturas', self.tmp.name, '--libro', 'LIBRO-INVENTADO',
+                                '--seccion', 'bautismos', '--vue', '300', '--ano', '1640'])
+        self.assertEqual(code, 0)
+        self.assertIn('contradice la direccion', err)
+        code, _ = run(['alta', '--lecturas', self.tmp.name, '--libro', 'LIBRO-INVENTADO',
+                       '--seccion', 'bautismos', '--vue', '300', '--ano', '1640', '--dudosa'])
+        self.assertEqual(code, 0)
+        _, out = run(['mapa', '--lecturas', self.tmp.name])
+        self.assertNotIn('v300=1640', out)
+        self.assertNotIn('CONTRADICCION', out)
+
 
 
 
@@ -265,6 +334,26 @@ class Lee(unittest.TestCase):
         code, out, err = run_err(['lee', '--lecturas', self.sheet, '--libro', 'L', '--seccion', 'bautismos',
                                   '--transcripts', os.path.join(self.dir, 'nada')])
         self.assertEqual(code, 2)
+
+    def test_lee_imports_into_header_only_sheet(self):
+        with open(self.sheet, 'w', encoding='utf-8') as fh:
+            fh.write('libro\tseccion\tvue\tano\n')
+        self.put('10.txt', 'mil setecientos noventa y cinco')
+        code, out, _ = run_err(self.args())
+        self.assertEqual(code, 0)
+        self.assertIn('1 lecturas anadidas', out)
+
+    def test_lee_handles_directory_and_invalid_utf8_transcripts(self):
+        self.put('10.txt', 'mil setecientos noventa y cinco')
+        os.mkdir(os.path.join(self.tr, '20.txt'))
+        with open(os.path.join(self.tr, '30.txt'), 'wb') as fh:
+            fh.write(b'\xff\xfe')
+        code, out, err = run_err(self.args())
+        self.assertEqual(code, 2)
+        self.assertIn('1 lecturas anadidas, 2 sin leer', out)
+        self.assertIn('no puedo leer', err)
+        with open(self.sheet, encoding='utf-8') as fh:
+            self.assertIn('\t10\t1795\n', fh.read())
 
 
 if __name__ == '__main__':

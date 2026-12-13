@@ -180,3 +180,19 @@ def test_reversed_range_is_refused_without_a_parish():
     with pytest.raises(SystemExit) as error:
         G.main(['--books', sheet(), '--from', '1901', '--to', '1900'])
     assert error.value.code == 2
+
+
+def test_a_blank_cell_in_an_old_kind_column_keeps_the_register_kinds(capsys):
+    rows = [('B1', 'Beniel', '1700', '1750', '300', 'baptisms'), ('B2', 'Beniel', '1760', '1800', '250', ''),
+            ('B3', 'Beniel', '1780', '1790', '250', 'baptisms')]
+    p = sheet(rows, header='book\tplace\tfirst_year\tlast_year\ttotal\tkind\n')
+    assert [b['kind'] for b in G.read_sheet(p)] == ['baptisms', '', 'baptisms']
+    code, out = run(capsys, '--books', p, '--kind', 'baptisms', '--from', '1700', '--to', '1790')
+    assert code == 1 and 'gaps 1751-1779' in out.out
+
+
+def test_a_range_that_comes_out_backwards_from_one_bound_is_refused(capsys):
+    code, out = run(capsys, '--books', sheet(), '--place', 'Orihuela', '--from', '1900')
+    assert code == 2 and out.out == '' and 'backwards' in out.err
+    code, out = run(capsys, '--books', sheet(), '--place', 'Orihuela', '--to', '1700')
+    assert code == 2 and 'backwards' in out.err
