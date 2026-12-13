@@ -18,11 +18,11 @@ Output (tab separated): `score`, Gramps ID, what agreed, the index reference, th
 | `--compare` | for a row that fits one person, say what it adds field by field (see below) |
 | `--common N` | a surname borne by N people of the tree or more is common (Dorgas, Vargas): a row whose only agreement is names, with no place and no year, is marked as a probable namesake (see below). Default 0: off |
 | `--no-death` | only people with no death event in the tree: who in the index is their death? |
-| `--encoding E` | force the encoding; by default UTF-8 (with or without BOM), UTF-16 or Windows-1252, whichever decodes |
+| `--encoding E` | force the encoding; by default UTF-16 when the file starts with a UTF-16 BOM, else UTF-8 (with or without BOM), else Windows-1252. A UTF-16 file without a BOM is not detected: pass `--encoding utf-16` |
 
 The index needs a header. Column names are matched in Spanish, French and English: surname (`apellido`, `nom`), given (`nombre`, `prenom`), year (`ano`, `annee`, a full date is fine), place (`lugar`, `lieu`, `commune`), reference (`ref`, `cote`, `url`). The delimiter (tab, semicolon, comma or bar) is detected.
 
-Scoring: surname equal +4 (particles such as "de la" or a double surname +3, same sound after a rough key, so Vinol and Binol or Gero and Jero, +3, close spelling +2, and the same stem with another vowel ending or `ie` for `e`, so Siefre, Sefre and Sefra agree, +2); the first given name equal +3 (another shared name +1) and the full given name equal +1 more; same place +2; year equal to a birth or baptism +3, within 5 +2, within 15 +1. For INSEE records the death year is also compared with death years in the tree. The closest gap scores once. A row with no surname agreement is dropped even at `--min-score 0`. A shared particle such as `de` alone gives no phonetic points. A row that fits several people equally lists all their IDs, comma separated: a common name or a duplicate in the tree, never a pick. Rows are compared with people who share a surname sound letter. A dump without events still supports name matching.
+Scoring: surname equal +4 (particles such as "de la" or a double surname +3, same sound after a rough key, so Vinol and Binol or Gero and Jero, +3, close spelling +2, and the same stem with another vowel ending or `ie` for `e`, so Siefre, Sefre and Sefra agree, +2); the first given name equal +3 (another shared name +1) and the full given name equal +1 more; same place +2 (a row place longer than four characters also counts when it is part of a tree place); year equal to a birth or baptism +3, within 5 +2, within 15 +1. For INSEE records the death year is also compared with death years in the tree. The closest gap scores once. A row with no surname agreement is dropped even at `--min-score 0`. A shared particle such as `de` alone gives no phonetic points. A row that fits several people equally lists all their IDs, comma separated: a common name or a duplicate in the tree, never a pick. Rows are compared with people who share a surname sound letter. A dump without events still supports name matching.
 
 Exit 0 when a row reached the score, 1 when none did, 2 when the index or the dump cannot be read.
 
@@ -35,7 +35,7 @@ A score says a row looks like a person. `--compare` says what the row would chan
 | Field | Verdicts |
 | --- | --- |
 | `birth` (the row's year against the tree's birth and baptism years), `death` (the row's second year, INSEE rows, against death years) | `agree` equal, `near` within 5 years, `conflict` further apart, `new` the tree has no such year |
-| `place` | `agree` the place is one the tree has for the person, `conflict` the tree has places and none match, `new` the tree has no place |
+| `place` | `agree` the place is one the tree has for the person, or a row place longer than four characters is part of one (`Arnoult` agrees with `Saint-Arnoult`), `conflict` the tree has places and none match, `new` the tree has no place |
 
 Example: `birth=near place=agree`. A field the row does not have is left out. A row that fits several people compares nothing (empty `compare`). Read `conflict` as a question for a person, never as a fix: nothing in the tree is changed. Without the flag the output is exactly what it was.
 
@@ -45,4 +45,4 @@ In a tree with many Dorgas or Vargas, a row that agrees only on surname and give
 
 ## The INSEE file of deceased people
 
-`gwt-cross` also reads the INSEE "fichier des personnes décédées" (data.gouv.fr, one file per year from 1970, fixed columns) without conversion, and several files at once: `gwt-cross deces-1974.txt deces-1975.txt --dump tree.json --no-death --min-score 11`. The reader streams the file and retains rows that share a surname sound key with the tree. It accepts UTF-8 with or without a byte order mark. The reference shows the file, the act number and the death date and commune. The file only lists people who died, so a hit with the first name and the exact birth year (score 11 or more) is a strong lead for the act, never an identification.
+`gwt-cross` also reads the INSEE "fichier des personnes décédées" (data.gouv.fr, one file per year from 1970, fixed columns) without conversion, and several files at once: `gwt-cross deces-1974.txt deces-1975.txt --dump tree.json --no-death --min-score 10`. The reader streams the file and retains rows that share a surname sound key with the tree. It accepts UTF-8 with or without a byte order mark. The reference shows the file, the act number and the death date and commune. The file only lists people who died, so a hit with the surname, the first name and the exact birth year (score 10; 11 or more with the full given name or the place) is a strong lead for the act, never an identification.

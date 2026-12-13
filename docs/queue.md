@@ -87,7 +87,7 @@ gwt-queue seed-books --log libros.tsv            # one sweep task per unfinished
 gwt-queue seed-books --log libros.tsv --kind search
 ```
 
-The priority is the share of views still without acts, in percent: 100 for a book with nothing recorded, down to 1 for a book one view short, so `claim` hands out the most unfinished book first. The note carries the counts and the image span (`1/3 views with acts; images 10..12`), and the `dedupe_key` is `book:<name>`, so re-running `seed-books` never queues a book twice. A fully recorded book gets no task; when every book is fully recorded the command says so and exits 1. A log line without a book or with an image that is not a number is refused, exit 2.
+The priority is the share of views still without acts, in percent: 100 for a book with nothing recorded, down to 1 for a book one view short, so `claim` hands out the most unfinished book first. The note carries the counts and the image span (`1/3 views with acts; images 10..12`), and the `dedupe_key` is `book:<name>:<pending images>`. A book has at most one live (open or claimed) task: re-running `seed-books` updates an open task in place and leaves a claimed one alone. A done task with the same pending images is not queued again, but when the outstanding images change, the book gets a new task. A fully recorded book gets no task; when every book is fully recorded the command says so and exits 1. A log line without a book or with an image that is not a number is refused, exit 2.
 
 ## gwt-lease: one browser, many lanes
 

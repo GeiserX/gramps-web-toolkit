@@ -22,15 +22,21 @@ Each row prints an `item` line: the id, the IIIF manifest, and the OCR link (emp
 
 ## The whole text of a book
 
-Save the OCR text link from the item row to search the entire book, including an index near the end.
+Save the OCR text link from the item row to search the entire book, including an index near the end. `gwt-fscache` never asks the gate itself, so ask it before a download that is not a cache hit. Use the same gate as the reader:
 
 ```sh
-gwt-fscache get 'https://archive.org/download/<id>/<id>_djvu.txt' -o book.txt
-gwt-corpus update FOLDER_WITH_book.txt
+export GWT_GATE_DIR=~/.cache/gwt-gate-archiveorg GWT_GATE_START=3 GWT_GATE_FLOOR=2 GWT_GATE_CEIL=120
+url='https://archive.org/download/<id>/<id>_djvu.txt'
+if ! gwt-fscache get --offline "$url" -o book.tmp; then   # a cache hit needs no gate
+  gwt-gate wait "$GWT_AGENT" || exit 3                   # exit 3: the site is paused, stop
+  gwt-fscache get "$url" -o book.tmp || exit 1           # failed: never publish book.tmp
+fi
+mv book.tmp FOLDER/book.txt
+gwt-corpus update FOLDER
 gwt-corpus search 'Surname' --near 6
 ```
 
-A fresh cache entry lets you repeat the download from disk. Check each OCR match against the scan before citing it.
+`gwt-fscache` writes the body of an error answer too, so the text goes to a temporary file and becomes `book.txt` only when the download succeeded. When it fails, read the `HTTP <status>` line it prints on stderr. A 429, a 5xx or a block page is a block: report it with `gwt-gate hit "$GWT_AGENT" '<status> <url>'`, so every lane pauses. A fresh cache entry lets you repeat the download from disk. Check each OCR match against the scan before citing it.
 
 ## Privacy
 

@@ -9,7 +9,8 @@ python3 queue/gwt_queue_audit.py --queue cola.tsv [--stale-days 14] [--format js
 ```
 
 The queue path defaults to `$GWT_QUEUE`, then `./cola.tsv`, as in `gwt-queue`. Exit status: `0` no findings,
-`1` findings, `2` the queue could not be read. The report files must not be the queue file.
+`1` findings, `2` the queue could not be read, a report destination was refused (a bad argument), or a
+report could not be written. The report files must not be the queue file.
 
 ## Read-only guarantee
 
@@ -45,7 +46,9 @@ The queue has no prerequisite column. By convention a row lists them in `note` a
 
 `source` is echoed as found. A row is `private` when its note contains the word `private` or its source
 starts with `private`; the flag is echoed in every finding. Messages never quote query, evidence or note
-text, so a private row leaks nothing beyond id, line, status and source.
+text, so a private row leaks nothing beyond id, line, status and source. One exception: a `prereq-cycle`
+message names the ids of every task in the cycle, so it shows which other tasks a private row waits on and
+which wait on it. Check those findings before you share a report.
 
 ## Output
 

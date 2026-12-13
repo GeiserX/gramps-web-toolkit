@@ -41,10 +41,12 @@ For an AI agent, `npx skills add GeiserX/gramps-web-toolkit --skill gramps-web-t
 Writing to the tree, always through a reviewed change list:
 
 - `gwt-act` turns a transcribed record into a proposed change list
-- `gwt-apply`: applies a JSON Lines change list to a tree, reads before every write, skips what is already there, and stays dry-run until you pass `--apply`
+- `gwt-apply`: applies a JSON Lines change list to a tree, reads before every write and skips what is already there
 - `gwt-lint`: checks a change list against the tree before it is applied, with rules that each prove they can still fail
 - `gwt-run`: takes one change list through backup, dry run, apply, verify and check in one command, and goes on where it stopped
-- `gwt-import-excel`, `gwt-import-gedcom`, `gwt-import-dna`: turn a research workbook, a GEDCOM file or a DNA match list into a change list for review
+- `gwt-import-excel`: turns a research workbook into a change list for review
+- `gwt-import-gedcom`: turns a GEDCOM file into a change list for review
+- `gwt-import-dna`: turns a DNA match list into a change list for review
 - `gwt-check`: reads the whole tree after an apply and reports orphans, dangling links, duplicates and dates that contradict each other
 - `gwt-blog` checks a draft for private details before publication
 - `gwt-install-doctor` checks whether the package includes its commands
@@ -99,7 +101,6 @@ Ways round a record you cannot read (all offline):
 - `gwt-sponsors`: godparent pairs who sponsor act after act, and sibling groups, with the year gaps
 - `gwt-dispensas`: dispensations and kinship impediments, with degrees, in a sheet of acts
 - `gwt-fulltext`: offline search planning by film and phrase, with spelling variants and checks for saved transcripts
-- [Rodeos](docs/rodeos.md): the table of routes that worked, and what each never gives
 
 Kinship and tree maths on a dump (all offline):
 
@@ -118,7 +119,7 @@ Kinship and tree maths on a dump (all offline):
 Dates (all offline, by calculation):
 
 - `gwt-dates`: French Republican dates and old-style months ("7bre"), converted both ways
-- `gwt-calendario`: the liturgical feasts an act can be dated by, from a computed Easter (Gregorian, and Julian with `--juliana`), in Spanish and French names
+- `gwt-calendario`: the liturgical feasts an act can be dated by, from a computed Easter, in Spanish and French names
 
 Coordination, so parallel agents share one tree and one network politely:
 
@@ -161,6 +162,7 @@ The full documentation is at https://geiserx.github.io/gramps-web-toolkit/
 - [Getting started](https://geiserx.github.io/gramps-web-toolkit/getting-started/): what each tool needs, install, connecting to a tree, a first dry run
 - [The research pipeline](https://geiserx.github.io/gramps-web-toolkit/pipeline/): how agents, verifiers, a judge and a writer share one tree
 - [The autonomous research loop](https://geiserx.github.io/gramps-web-toolkit/agent-loop/): the queue, leads, ledger, gate and cache wired into one loop an agent runs on its own
+- [Rodeos](https://geiserx.github.io/gramps-web-toolkit/rodeos/): the table of research routes that worked, and what each never gives
 - [Hard-won lessons](https://geiserx.github.io/gramps-web-toolkit/hard-won/): each failure that cost us time, data or an account, and the rule that followed
 - One page per tool: [gwt-apply](https://geiserx.github.io/gramps-web-toolkit/apply/), [gwt-check](https://geiserx.github.io/gramps-web-toolkit/check/), [gwt-import-excel](https://geiserx.github.io/gramps-web-toolkit/import-excel/), [gwt-leads](https://geiserx.github.io/gramps-web-toolkit/leads/), [gwt-queue](https://geiserx.github.io/gramps-web-toolkit/queue/), [gwt-ledger](https://geiserx.github.io/gramps-web-toolkit/ledger/), [gwt-rank](https://geiserx.github.io/gramps-web-toolkit/rank/), [gwt-fetch](https://geiserx.github.io/gramps-web-toolkit/fetch/), [gwt-mh](https://geiserx.github.io/gramps-web-toolkit/myheritage/), [gwt-rawstore](https://geiserx.github.io/gramps-web-toolkit/rawstore/), [ocr-bench](https://geiserx.github.io/gramps-web-toolkit/ocr-bench/), [gwt-spanish-poller](https://geiserx.github.io/gramps-web-toolkit/spanish-poller/), [gwt-gate](https://geiserx.github.io/gramps-web-toolkit/gate/), [gwt-fscache](https://geiserx.github.io/gramps-web-toolkit/fscache/)
 - [Development](https://geiserx.github.io/gramps-web-toolkit/development/): running the tests, building the site, the rules for a change

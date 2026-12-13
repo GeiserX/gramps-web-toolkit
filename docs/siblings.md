@@ -26,7 +26,7 @@ For each sibling it lists what is still to look for and in which open books, wed
 | death, when the sibling has no death or burial | from the wedding (or the birth) to 90 years after the birth |
 | baptism of a child | one year either side of the child's birth |
 
-Restricted books that would cover a window are printed apart (`# cannot be read: ...`), and unchecked ones as `# not proven open: ...`, so you can see what the restriction hides. The tool leaves out siblings and children who may be alive. It counts only their own events, ignoring roles such as witness or godparent. A recorded death or burial settles the question. Otherwise a birth, baptism or christening must place the person before 1900. A range uses its latest year and an open-ended “after” date cannot establish that bound.
+Restricted books that would cover a window are printed apart (`# cannot be read: ...`), and unchecked ones as `# not proven open: ...`, so you can see what the restriction hides. The tool leaves out siblings and children who may be alive. It counts only their own events, ignoring roles such as witness or godparent. A recorded death or burial settles the question. Otherwise a birth, baptism or christening must place the person before 1900. With no usable birth year, a non-private person also qualifies when another of their own events falls before 1900 (see [Limits](#limits)). A range uses its latest year and an open-ended “after” date cannot establish that bound.
 
 Exit 0 when at least one open book is listed, 1 when no open book can be read for any need, 2 on bad input.
 
@@ -46,7 +46,7 @@ gwt-siblings --dump dump.json.gz --blocked --root I0001 [--max-gen 30] --books b
 
 `person  gen  sibling  need  subject  years  book  kind  access`
 
-An ancestor met on two lines keeps the nearest generation. A possibly living ancestor is skipped, as in `--person`. An ancestor with no open book to read, or with no sibling in the tree, gets one comment line (`# I0020 (gen 2): 0 sibling(s), no open book to read`): that is where `--candidates` work or a new book is needed. Each book of an ancestor that is restricted or not proven open also gets a comment line (`# I0020 (gen 2) cannot be read: ...` or `not proven open`). `--blocked` and `--person` cannot be given together, and one of them is required. Exit 0 when at least one open book is listed, 1 when none, 2 on bad input. Without `--json`, the count of blocked ancestors goes to stderr. Every row is a place to look, not a finding.
+An ancestor met on two lines keeps the nearest generation. A possibly living ancestor is skipped, as in `--person`. An ancestor with no open book to read, or with no sibling in the tree, gets one comment line (`# I0020 (gen 2): 0 sibling(s), no open book to read`): that is where `--candidates` work or a new book is needed. `--blocked` does not read `--candidates`: rerun that ancestor with `--person <id> --candidates cand.tsv`. Each book of an ancestor that is restricted or not proven open also gets a comment line (`# I0020 (gen 2) cannot be read: ...` or `not proven open`). `--blocked` and `--person` cannot be given together, and one of them is required. Exit 0 when at least one open book is listed, 1 when none, 2 on bad input. Without `--json`, the count of blocked ancestors goes to stderr. Every row is a place to look, not a finding.
 
 ## Which row first: `--rank`
 
@@ -59,7 +59,7 @@ gwt-siblings --dump dump.json.gz --blocked --root I0001 --books books.tsv --rank
 
 | Part | Points |
 |---|---|
-| kind of source | `transcripcion` 30, `imagen` 20, `indice` 10, anything else 0 |
+| kind of source | `transcripcion` 30, `imagen` 20, `indice` 10, any other word 0; a blank or missing `kind` counts as `imagen`, 20 |
 | need | wedding 30 (it names both parents), baptism of a child 20, death 10 |
 | window of years | 30 minus one point every 3 years of window, never below 0 |
 | surname of the sibling | 20 when two people or fewer in the dump carry it, 10 up to ten, else 0; no surname, 0 |
