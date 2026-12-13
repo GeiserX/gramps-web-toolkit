@@ -23,7 +23,9 @@ They are copied as read: the tool never guesses a place and never writes one int
 
 seguir follows one person into another census: it prints every member whose first given name matches
 --nombre (and a whole surname --apellido, when given) and whose birth year is --nacido-esperado, one each side,
-edges included. Roles: cabeza/marido is the head, esposa/mujer the spouse, hijo/hija a child, anything else is kept
+edges included. --apellido reads the surnames the file states: the Murcia apellido1 and apellido2, or an
+apellidos column in the simple layout; a simple file without it cannot tell a second given name from a surname,
+so seguir refuses --apellido there (exit 2). Roles: cabeza/marido is the head, esposa/mujer the spouse, hijo/hija a child, anything else is kept
 as "otro". A birth year is anio - edad with a window of one year each side, edges included. For a head with a
 spouse and children, the marriage window runs from six years before the eldest child's earliest birth year to
 one year before it: a guess to aim the search, never a fact.
@@ -32,12 +34,14 @@ one year before it: a guess to aim the search, never a fact.
 member whose first given name matches a bautismo or nacimiento card in the birth window is listed with that
 card, its date and its parents, so the filiation can be checked; no match prints "buscar". --hojas crosses a
 gwt-sheet file (columns imagen, acta, fecha, novio, padres_novio, novia, padres_novia) for the marriage
-window of each couple the same way. Names match without case or accents, on the first given name.
+window of each couple the same way. Names match without case or accents, on the first given name; a Murcia row
+with an empty nombre has no given name and matches nothing. A card date bounded by bef, aft or abt is not put
+in a window; a sheet fecha gives its year wherever it stands (10/05/1733 or 1733-05-10).
 
 Offline: it reads the three files and nothing else. Exit 0 on success, 2 on input it cannot use. The report includes names.
 Keep the output as private as the input records.
 """
-import argparse, csv, json, os, sys, unicodedata
+import argparse, csv, json, os, re, sys, unicodedata
 
 COLUMNS = ('hogar', 'nombre', 'rol', 'edad')
 HEADS = ('cabeza', 'marido', 'jefe')
@@ -45,6 +49,8 @@ SPOUSES = ('esposa', 'mujer')
 CHILDREN = ('hijo', 'hija')
 BIRTH_TYPES = ('bautismo', 'nacimiento')
 PLACE_FIELDS = ('residencia', 'parcela', 'jurisdiccion')  # optional columns; an old file without them reads the same
+CARD_DATE = re.compile(r'^(\d{4})(?:-\d{2}(?:-\d{2})?)?$')  # gwt-acts date_iso; bef/aft/abt bounds are not years
+SHEET_YEAR = re.compile(r'(?<!\d)(1[5-9]\d\d|20\d\d)(?!\d)')  # gwt-sheet reads fecha the same way
 
 def norm(text):
     text = unicodedata.normalize('NFKD', text or '')
@@ -72,7 +78,8 @@ def from_murcia(row):
                                    (row.get('seccion_pedania') or '').strip(), casa) if x)
     nombre = ' '.join(x for x in ((row.get('nombre') or '').strip(), (row.get('apellido1') or '').strip(),
                                   (row.get('apellido2') or '').strip()) if x)
-    out = {'hogar': hogar, 'nombre': nombre, 'rol': row.get('rol'), 'edad': row.get('edad'),
+    out = {'hogar': hogar, 'nombre': nombre, 'pila': (row.get('nombre') or '').strip(),
+           'rol': row.get('rol'), 'edad': row.get('edad'),
            'apellidos': ' '.join((row.get(k) or '').strip() for k in ('apellido1', 'apellido2'))}
     if not (out['edad'] or '').strip() and (row.get('fecha_anio') or '').strip():
         out['nacido'] = row['fecha_anio'].strip()
@@ -102,11 +109,21 @@ def read_tsv(path, needed):
         return None
     return rows
 
-def year_of(date_iso):
-    try:
-        return int((date_iso or '').strip()[:4])
-    except ValueError:
-        return None
+def given_of(row):
+    """The given name to match on: the Murcia nombre column alone (never a surname standing in for an empty one),
+    or the whole simple-layout nombre, whose first word is the given name."""
+    return row['pila'] if 'pila' in row else (row.get('nombre') or '')
+
+def card_year(date_iso):
+    """The year of a gwt-acts date_iso (YYYY, YYYY-MM or YYYY-MM-DD). A bef, aft or abt bound is not a year to
+    put in a window, as gwt-acts itself does not match on one: None."""
+    m = CARD_DATE.match((date_iso or '').strip())
+    return int(m.group(1)) if m else None
+
+def sheet_year(fecha):
+    """The year of a gwt-sheet fecha, found anywhere in it as gwt-sheet finds it (10/05/1733, 1733-05-10)."""
+    m = SHEET_YEAR.search(fecha or '')
+    return int(m.group(1)) if m else None
 
 def birth_window(anio, edad):
     try:
@@ -161,7 +178,7 @@ def card_candidates(cards, name, window):
     for card in cards:
         if norm(card.get('type')) not in BIRTH_TYPES:
             continue
-        if not in_window(window, year_of(card.get('date_iso'))):
+        if not in_window(window, card_year(card.get('date_iso'))):
             continue
         if first and first_name(card.get('given')) == first:
             out.append(card)
@@ -171,7 +188,7 @@ def sheet_candidates(hojas, name, window):
     first = first_name(name)
     out = []
     for hoja in hojas:
-        if not in_window(window, year_of(hoja.get('fecha'))):
+        if not in_window(window, sheet_year(hoja.get('fecha'))):
             continue
         if first and first_name(hoja.get('novio')) == first:
             out.append(hoja)
@@ -181,20 +198,20 @@ def report(rows, anio, cards, hojas):
     out = []
     for hogar, members in households(rows):
         rep = [member_report(r, anio) for r in members]
-        head = next((m for m in rep if m['rol'] == 'cabeza'), None)
+        head = next((i for i, m in enumerate(rep) if m['rol'] == 'cabeza'), None)
         spouse = next((m for m in rep if m['rol'] == 'esposa'), None)
         children = [m for m in rep if m['rol'] == 'hijo']
         entry = {'hogar': hogar, **household_places(members), 'miembros': []}
-        for m in rep:
-            found = card_candidates(cards, m['nombre'], m['nacimiento']) if cards else []
+        for row, m in zip(members, rep):
+            found = card_candidates(cards, given_of(row), m['nacimiento']) if cards else []
             entry['miembros'].append({**m, 'candidatos': [
                 {'card': c.get('card', ''), 'fecha': c.get('date_iso', ''),
                  'padres': ' y '.join(c[k].strip() for k in ('father', 'mother') if c.get(k) and c[k].strip())}
                 for c in found]})
-        if head and spouse:
+        if head is not None and spouse:
             window = marriage_window(children)
-            found = sheet_candidates(hojas, head['nombre'], window) if hojas else []
-            entry['matrimonio'] = {'novio': head['nombre'], 'ventana': window, 'candidatos': [
+            found = sheet_candidates(hojas, given_of(members[head]), window) if hojas else []
+            entry['matrimonio'] = {'novio': rep[head]['nombre'], 'ventana': window, 'candidatos': [
                 {'acta': h.get('acta', ''), 'fecha': h.get('fecha', ''), 'novia': h.get('novia', ''),
                  'padres_novio': h.get('padres_novio', ''), 'padres_novia': h.get('padres_novia', '')}
                 for h in found]}
@@ -237,11 +254,14 @@ def cmd_seguir(args):
     except (TypeError, ValueError):
         print('gwt-padron: seguir needs --nacido-esperado YYYY', file=sys.stderr)
         return 2
+    if args.apellido and 'apellidos' not in rows[0]:
+        print('gwt-padron: --apellido needs surname data: the Murcia layout or an apellidos column', file=sys.stderr)
+        return 2
     found = []
     for row in rows:
-        if first_name(row.get('nombre')) != first_name(args.nombre or ''):
+        if first_name(given_of(row)) != first_name(args.nombre or ''):
             continue
-        surnames = row.get('apellidos', ' '.join(norm(row.get('nombre')).split()[1:]))
+        surnames = row.get('apellidos') or ''
         if args.apellido and f' {norm(args.apellido)} ' not in f' {norm(surnames)} ':
             continue
         m = member_report(row, args.anio)

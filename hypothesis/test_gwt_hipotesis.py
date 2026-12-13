@@ -66,7 +66,9 @@ class Hipotesis(unittest.TestCase):
         self.assertEqual(ops[0]['tag'], 'Hipotesis')
         self.assertEqual(ops[0]['first_name'], 'Tibo')
         self.assertIn('Acta que confirmaría: bautismo Villaverde 1704', ops[1]['text'])
-        self.assertEqual(ops[1]['attach'], [{'person': 'key:hipotesis-1-tibo-arnal'}])
+        self.assertRegex(ops[0]['key'], r'^hipotesis-1-tibo-arnal-[0-9a-f]{10}$')
+        self.assertEqual(ops[1]['attach'], [{'person': 'key:' + ops[0]['key']}])
+        self.assertEqual(ops[1]['key'], ops[0]['key'] + '-nota')
         self.assertTrue(all(o['ruling'] == 'r99' for o in ops))
 
     def test_cargar_missing_column_is_bad_input(self):
@@ -139,6 +141,35 @@ class Hipotesis(unittest.TestCase):
         data = json.loads(out)
         self.assertEqual(len(data['hipotesis']), 2)
         self.assertEqual(data['hipotesis'][0]['acta_que_confirma'], 'bautismo Villaverde 1704')
+
+    def test_cargar_keys_differ_across_files_and_repeat_on_retry(self):
+        head = TSV.splitlines()[0] + '\n'
+        a = self._write('a.tsv', head + 'Tibo\tArnal\tM\tpadrón 1750\tbautismo 1704\n')
+        b = self._write('b.tsv', head + 'Tibo\tArnal\tM\tpadrón 1760\tbautismo 1705\n')
+        keys = lambda path: [json.loads(l)['key'] for l in run(['cargar', path, '--ruling', 'r1'])[1].splitlines()]
+        self.assertTrue(set(keys(a)).isdisjoint(keys(b)))
+        self.assertEqual(keys(a), keys(a))
+
+    def test_listar_years_skip_events_of_other_people(self):
+        import copy
+        dump = copy.deepcopy(DUMP)
+        objs = dump['objects']
+        objs['events'] += [{'handle': 'e2', 'type': 'Baptism', 'date': {'dateval': [0, 0, 1740, False]}},
+                           {'handle': 'e3', 'type': 'Death', 'date': {'dateval': [0, 0, 1770, False]}}]
+        objs['people'][0]['event_ref_list'] += [{'ref': 'e2', 'role': 'Witness'},
+                                                {'ref': 'e3', 'role': {'string': 'Godparent'}}]
+        objs['people'][1]['event_ref_list'] = [{'ref': 'e3', 'role': {'string': 'Primary'}}]
+        path = self._write('roles.json', json.dumps(dump))
+        code, out, _ = run(['listar', '--dump', path])
+        self.assertIn('I9001\tTibo Arnal (1704)\n', out)
+        self.assertIn('I9002\tRosa Miral (1770)', out)
+
+    def test_etiqueta_is_stripped_for_load_and_promotion(self):
+        out = run(['cargar', self.tsv, '--ruling', 'r1', '--etiqueta', ' Hipotesis '])[1]
+        self.assertEqual(json.loads(out.splitlines()[0])['tag'], 'Hipotesis')
+        out = run(['promover', '--persona', 'I1', '--acta', 'a', '--motivo', 'm', '--ruling', 'r1',
+                   '--etiqueta', ' Hipotesis '])[1]
+        self.assertEqual(json.loads(out.splitlines()[0])['name'], 'Hipotesis')
 
     def test_unknown_command(self):
         code, _, _ = run(['borrar'])

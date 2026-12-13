@@ -1,0 +1,7 @@
+wikitree.py |     if birth_year: p["BirthDate"] = str(birth_year) |     if birth_year: p["DateOfBirth"] = str(birth_year) | searchPerson filters on the documented BirthDate
+wikitree.py | "fields": _with_living(fields)}) | "fields": fields}) | a caller's field selection still asks for IsLiving
+wikitree.py |     return ",".join(names if "IsLiving" in names else names + ["IsLiving"]) |     return ",".join(names) | IsLiving is added when the caller left it out
+wikitree.py |     return _deceased_relatives(person) if | return person if | nested relatives are filtered, not only the root profile
+wikitree.py |             out[key] = {k: v for k, v in group.items() if _deceased(v)} |             out[key] = group | a living relative nested in a dict is withheld
+wikitree.py |             out[key] = [v for v in group if _deceased(v)] |             out[key] = group | a living relative nested in a list is withheld
+wikitree.py |         elif group is not None: |         elif False: | an unexpected relatives value fails closed

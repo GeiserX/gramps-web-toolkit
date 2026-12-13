@@ -94,6 +94,33 @@ class Padron(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('missing column', err)
 
+    def test_sheet_dates_in_day_month_year_cross_the_marriage(self):
+        path = self._write('h.tsv', HOJAS.replace('1733-05-10', '10/05/1733'))
+        code, out, _ = run([self.padron, '--anio', '1750', '--hojas', path])
+        self.assertIn('candidato: acta 4 10/05/1733 con Rosa Miral', out)
+
+    def test_bounded_card_dates_are_not_exact_years(self):
+        for qual in ('bef', 'aft', 'abt'):
+            path = self._write('c.tsv', CARDS.replace('1739-03-02', qual + ' 1739-03-02'))
+            out = run([self.padron, '--anio', '1750', '--cards', path])[1]
+            self.assertNotIn('card 7', out, qual)
+            self.assertIn('Pere Arnal (hijo, 12) -> nac. 1737-1739 | buscar', out, qual)
+        path = self._write('c.tsv', CARDS.replace('1739-03-02', '1739'))
+        self.assertIn('candidato: card 7 1739', run([self.padron, '--anio', '1750', '--cards', path])[1])
+
+    def test_seguir_apellido_needs_surname_data_in_the_simple_layout(self):
+        path = self._write('p.tsv', "hogar\tnombre\trol\tedad\n1\tJose Luis Arnal\tcabeza\t40\n")
+        code, out, err = run(['seguir', path, '--anio', '1750', '--nombre', 'Jose', '--apellido', 'Luis',
+                              '--nacido-esperado', '1710'])
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('apellidos column', err)
+        path = self._write('q.tsv', "hogar\tnombre\trol\tedad\tapellidos\n1\tJose Luis Arnal\tcabeza\t40\tArnal\n")
+        for word, want in (('Luis', 1), ('Arnal', 0)):
+            code, out, _ = run(['seguir', path, '--anio', '1750', '--nombre', 'Jose', '--apellido', word,
+                                '--nacido-esperado', '1710'])
+            self.assertEqual(code, want, word)
+        self.assertEqual(run(['seguir', path, '--anio', '1750', '--nombre', 'Jose', '--nacido-esperado', '1710'])[0], 0)
+
     def test_header_without_rows_is_bad_input(self):
         path = self._write('empty.tsv', "hogar\tnombre\trol\tedad\n")
         code, _, err = run([path, '--anio', '1750'])
@@ -166,6 +193,38 @@ class Murcia(unittest.TestCase):
             code, out, _ = run(['seguir', self.path, '--anio', '1901', '--nombre', 'Pere',
                                 '--apellido', word, '--nacido-esperado', '1894'])
             self.assertEqual((code, out), (1, ''))
+
+    def test_empty_given_name_never_takes_a_surname(self):
+        head = 'distrito\tseccion_pedania\tparaje\tnum_familia\trol\tnombre\tapellido1\tapellido2\tedad\n'
+        rows = ('D1\tS\tCaserio Alto\t1\tcabeza\tTibo\tArnal\tVinol\t45\n'
+                'D1\tS\tCaserio Alto\t1\tesposa\tRosa\tMiral\t\t40\n'
+                'D1\tS\tCaserio Alto\t1\thijo\t\tArnal\tMiral\t12\n')
+        path = os.path.join(self.dir, 'blank.tsv')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(head + rows)
+        cards = os.path.join(self.dir, 'cards.tsv')
+        with open(cards, 'w', encoding='utf-8') as fh:
+            fh.write(CARDS + '15\tbautismo\tArnal\tX\t1738-01-01\t\t\n')
+        code, out, _ = run([path, '--anio', '1750', '--cards', cards])
+        self.assertIn('Arnal Miral (hijo, 12) -> nac. 1737-1739 | buscar', out)  # the name still shows the surnames
+        self.assertNotIn('card 15', out)
+        self.assertIn('Tibo Arnal Vinol (cabeza, 45) -> nac. 1704-1706 | candidato: card 13', out)
+        code, out, _ = run(['seguir', path, '--anio', '1750', '--nombre', 'Arnal', '--nacido-esperado', '1738'])
+        self.assertEqual((code, out), (1, ''))
+
+    def test_murcia_head_marries_on_the_given_name(self):
+        head = 'distrito\tseccion_pedania\tparaje\tnum_familia\trol\tnombre\tapellido1\tapellido2\tedad\n'
+        rows = ('D1\tS\tCaserio Alto\t1\tcabeza\t\tTibo\tArnal\t45\n'
+                'D1\tS\tCaserio Alto\t1\tesposa\tRosa\tMiral\t\t40\n'
+                'D1\tS\tCaserio Alto\t1\thijo\tPere\tArnal\t\t12\n')
+        path = os.path.join(self.dir, 'nohead.tsv')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(head + rows)
+        hojas = os.path.join(self.dir, 'hojas.tsv')
+        with open(hojas, 'w', encoding='utf-8') as fh:
+            fh.write(HOJAS)
+        out = run([path, '--anio', '1750', '--hojas', hojas])[1]
+        self.assertIn('matrimonio de Tibo Arnal: ventana 1731-1736 | buscar', out)
 
     def test_seguir_exit_1_when_nobody_fits(self):
         code, out, _ = run(['seguir', self.path, '--anio', '1901', '--nombre', 'Pere', '--nacido-esperado', '1880'])
