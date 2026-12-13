@@ -139,7 +139,7 @@ class _QueryFirst:
             return self.R.get(*args, **kw)
         except gwt_reader.Stop as e:
             why = gwt_reader.api_reason(e.body)
-            if e.verdict == 'http' and 'bad request' in why.lower():
+            if e.verdict in ('http', 'transient') and 'bad request' in why.lower():
                 raise gwt_reader.Stop('the library could not read the query (%s); check its Solr syntax: quotes, '
                                       'brackets, AND/OR' % why, gwt_reader.EXIT_ERROR, 'query', e.status, e.body) from None
             raise

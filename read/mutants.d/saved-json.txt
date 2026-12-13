@@ -1,0 +1,7 @@
+gwt_read.py | if not rows: | if False: | a record without a matched person is unreadable
+gwt_read.py | if not matches: | if False: | a second principal cannot hide an unreadable entry
+gwt_read.py | type(total) is not int or total < len(doc['entries']) | total < len(doc['entries']) | false is not an explicit zero count
+gwt_read.py | type(total) is not int or total < len(doc['entries']) | type(total) is not int | a page cannot have more entries than the total
+gwt_read.py | if identifiers and ark not in identifiers: | if False: | converting a mismatched record cannot silently relabel the principal
+gwt_read.py | write_record_persons(base, persons, image_ark_of(doc)) | write_record_persons(base, persons, '') | the unchecked image reference is retained
+gwt_read.py | return m.group(1) if m and path.endswith(m.group(1)) else None | return ark_id(value) | persistent identifier validation matches only the URL path suffix, consistent with persona selection

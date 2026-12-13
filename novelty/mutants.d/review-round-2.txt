@@ -1,0 +1,24 @@
+gwt_clues.py | _rows(io.StringIO(data, newline='')) | _rows(io.StringIO(data)) | an append reads a log with carriage-return records as read() does
+gwt_coverage.py | _rows(io.StringIO(data, newline='')) | _rows(io.StringIO(data)) | an append reads a log with carriage-return records as read() does
+gwt_coverage.py | if os.path.exists(a2.to_file) and os.path.samefile(a2.from_file, a2.to_file): | if os.path.exists(a2.to_file) and a2.from_file == a2.to_file: | convert refuses a link to the source, not only the same path
+gwt_coverage.py | if os.path.exists(a2.to_file) and os.path.samefile(a2.from_file, a2.to_file): | if False: | convert never appends to its own source
+gwt_dispensas.py | ORD + NOT_DAY + LINK) | ORD + LINK + r'(?!\s+(?:dia|jour|mes|mois)\b)') | a day after a pair of ordinals cannot fall back to the first ordinal
+gwt_dispensas.py | ORD + NOT_DAY + LINK) | ORD + LINK) | an ordinal followed by a day is no degree
+gwt_grandparents.py | grandfather_doubtful=gf_doubt, grandmother_doubtful=gm_doubt)) | grandfather_doubtful=False, grandmother_doubtful=gm_doubt)) | a doubtful grandfather reading keeps its doubt
+gwt_grandparents.py | grandfather_doubtful=gf_doubt, grandmother_doubtful=gm_doubt)) | grandfather_doubtful=gf_doubt, grandmother_doubtful=False)) | a doubtful grandmother reading keeps its doubt
+gwt_grandparents.py | if a.min_parent_age < 0: | if a.min_parent_age < -1: | a negative --min-parent-age is refused
+gwt_grandparents.py | if a.min_parent_age < 0: | if a.min_parent_age <= 0: | a --min-parent-age of 0 stays valid
+gwt_noise.py | if j < len(p) and p[j] != '*' and (p[j] == '_' or p[j] == s[i]): | if j < len(p) and p[j] != '*' and (p[j] == '_' or True): | a letter of the reading must match the letter of the name
+gwt_noise.py | if j < len(p) and p[j] != '*' and (p[j] == '_' or p[j] == s[i]): | if j < len(p) and p[j] != '*' and p[j] == s[i]: | an unreadable letter _ matches any one letter
+gwt_noise.py | return all(c == '*' for c in p[j:]) | return True | the reading must be used up, not just a prefix of the name
+gwt_noise.py | star, mark, j = j, i, j + 1 | star, mark, j = j, i + 1, j + 1 | a star may stand for no letter at all
+gwt_noise.py | elif star >= 0: | elif False: | a star absorbs letters after a later mismatch
+gwt_novelty.py | ' '.join(w for w in (s.get('prefix', ''), s.get('surname', '')) if w) | s.get('surname', '') | a stored surname prefix is part of the name
+gwt_novelty.py | return _year(d.get('date')) if _exact(d.get('date')) else None | return _year(d.get('date')) | a summary date written as a range or an estimate is no exact year
+gwt_novelty.py | return not date.get('modifier') and not date.get('quality') | return not date.get('modifier') | an estimated or calculated stored date is no exact year
+gwt_novelty.py | return not date.get('modifier') and not date.get('quality') | return not date.get('quality') | a range or "about" stored date is no exact year
+gwt_novelty.py | if not _exact(dt): | if False: | a stored event date range never conflicts as its first year
+gwt_novelty.py | (y, c.get('year_kind') or 'baptism') | (y, 'baptism') | the age check names the candidate's own event kind
+gwt_novelty.py | (y, c.get('year_kind') or 'baptism') | (y, c.get('year_kind')) | with no event kind the age check keeps calling the year a baptism
+gwt_novelty.py | kind = kinds[0] if kinds and all(k in ('baptism', 'christening') for k in kinds) else '' | kind = '' | a saved baptism year in persons.tsv is not a birth conflict
+gwt_novelty.py | kind = kinds[0] if kinds and all(k in ('baptism', 'christening') for k in kinds) else '' | kind = kinds[0] if kinds else '' | a saved birth among the event kinds keeps birth contradictions

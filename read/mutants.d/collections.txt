@@ -1,0 +1,3 @@
+gwt_read.py | isinstance(doc.get('collectionList'), list) | doc.get('collectionList') is not None | a document whose collectionList is not a list is not the catalogue
+gwt_read.py | start <= year <= end | start < year < end | the first and the last year of a collection are covered too
+gwt_read.py | if want and ' ' + want + ' ' not in hay: | if want and want not in hay: | the name filter matches whole words: 'ana' is not a title of Alabama or Montana

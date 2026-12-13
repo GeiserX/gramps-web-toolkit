@@ -1,0 +1,6 @@
+gwt_read.py | if nm not in have[role] and nm not in have['parent']: | if nm not in have[role]: | a sexless parent satisfies --father or --mother by name
+gwt_read.py | c['parents_only'] = 'out' | c['parents_only'] = 'x' | the mark names the filter that put the record out
+gwt_read.py | return [c for c in cands if c.get('parents_only') != 'out'] | return list(cands) | persons and novelty list only the kept records
+gwt_read.py | return EXIT_OK if kept else EXIT_EMPTY | return EXIT_OK if cands else EXIT_EMPTY | a filter with no match is empty
+gwt_read.py | if not doc['entries'] and total != 0: | if False: | a missing total is not proof of zero
+gwt_read.py | kept = parents_only_kept(cands, a.father, a.mother) | kept = cands | the review files respect the parents filter

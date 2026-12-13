@@ -1,0 +1,147 @@
+gwt_novelty.py | if aid and aid in tree.arks: | if False: | a record id already cited in the tree is present, whatever the name says
+gwt_novelty.py | if not hits: | if False: | a name nobody in the tree has is new, never a possible match
+gwt_novelty.py | if want and same == len(want): | if want and same >= 0: | present needs every named parent to match, not just some
+gwt_novelty.py | return gap > slack and { | return gap > 99 and { | a baptism that does not fit the age in the death act is a conflict
+gwt_novelty.py | abs(by - y) > 2 | abs(by - y) > 200 | a birth year far from the candidate's is a conflict
+gwt_novelty.py | ('v', 'b') | ('v', 'v') | Valmora and Balmora are the same name
+gwt_novelty.py | return bool(ct) and any(ct <= _tokens(g + ' ' + s) | return bool(ct) and any(ct == _tokens(g + ' ' + s) | a parent named with fewer words (no second given name) still matches
+gwt_novelty.py | if not isinstance(objs, dict) or not objs.get('people'): | if not isinstance(objs, dict): | a dump with no people is refused, never read as everything new
+gwt_novelty.py | if raw[:2] == b'\x1f\x8b': | if False: | a gzipped dump is read whatever its file name
+gwt_coverage.py | return bool(x and y and x[0] <= y[1] and y[0] <= x[1]) | return bool(x and y and x[0] < y[1] and y[0] <= x[1]) | ranges that share one image overlap
+gwt_coverage.py | if any(key(r) == key(row) for r in rows): | if False: | an exact repeat is not written twice
+gwt_coverage.py | .replace('\t', ' ').replace('\n', ' ') | .replace('\t', '\t').replace('\n', ' ') | a tab inside a field cannot split a row
+gwt_coverage.py | if res not in RESULTS: | if False: | a result the log does not know is refused
+gwt_clues.py | if any(_key(r) == _key(row) for r in _rows(io.StringIO(data, newline=''))): | if False: | the same clue read twice is written twice
+gwt_clues.py | p['pages'].add((fold(r['book']), r['image'])) | p['pages'].add((fold(r['book']), r['image'], r['state'], r['kind'])) | a page read twice under two kinds counts twice toward the threshold
+gwt_clues.py | if len(p['pages']) >= threshold: | if len(p['pages']) > threshold: | the alert comes one appearance late
+gwt_clues.py | if p['kinds'] & set(MARRIAGE): | if False: | a marriage of the couple raises no alert
+gwt_clues.py | people = {} | people = {}; rows = [dict(r, person=r['person'] + r['image']) for r in rows] | the same person under two spellings is split into two lines
+gwt_noise.py | if found: | if True: | a noise hit with no anchor is sent to a deep re-read
+gwt_noise.py | if s == fold(fam['name']): | if False: | the family's own name is treated as noise or unknown
+gwt_noise.py | if len(hit) >= 2: | if len(hit) >= 1: | one name of a distinct group alone is reported as mixed
+gwt_noise.py | return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split()) | return ' '.join(s.lower().split()) | accents make the same name two names
+gwt_noise.py | if near: | if False: | a doubtful reading beside an anchor is not sent to a deep re-read
+gwt_noise.py | return fallback | return 'noise', 'x' | a doubtful reading far from an anchor is dropped as noise
+gwt_sponsors.py | if len(g['acts']) >= a.min_count] | if len(g['acts']) > a.min_count] | a sponsor pair seen exactly --min times is reported
+gwt_sponsors.py | key = (fold(gf), fold(gm)) | key = (fold(gm), fold(gf)) | a pair is godfather and godmother in their own columns, never swapped
+gwt_sponsors.py | if not gf and not gm: | if not gf: | an act with only a godmother still counts her
+gwt_sponsors.py | if not r['child']: | if False: | an act with no child never counts as a sibling
+gwt_sponsors.py | if b['year'] - a['year'] >= gap: | if b['year'] - a['year'] > gap: | a gap of exactly --gap years is flagged
+gwt_sponsors.py | r'\b(1[5-9]\d\d|20\d\d)\b' | r'\b(\d\d\d\d)\b' | a four-digit number that is no plausible year is not read as one
+gwt_sponsors.py | if fc in aliases: | if col in aliases: | a header in another case or with an accent still matches
+gwt_sponsors.py | a['year'] is None | a['year'] is not None | children without a readable date sort last
+gwt_sponsors.py |     doubtful = False |     doubtful = True | only a marked name is listed as doubtful
+gwt_sponsors.py | if '_' in n: | if False: | an unreadable letter marks the name doubtful
+gwt_sponsors.py | if doubtful and original and original not in g['doubt']: | if doubtful and original: | the same marked name in two acts is listed once
+gwt_vocab.py | if 'book' not in cols or 'text' not in cols: | if False: | a file with no text column has no vocabulary to find
+gwt_vocab.py | and w not in STOP: | : | glue words are not a scribe's vocabulary
+gwt_vocab.py | if n >= min_count and n >= ratio * elsewhere: | if False: | words below the minimum are not vocabulary
+gwt_vocab.py | hits.sort(key=lambda h: (-h[1], h[0])) | hits.sort(key=lambda h: (h[1], h[0])) | most frequent words first
+gwt_doubts.py | if 'image' not in cols or 'text' not in cols: | if False: | a sheet with no image or text column has no doubts to list
+gwt_doubts.py | if doubtful: | if False: | only a marked word is listed as a doubt
+gwt_doubts.py | lo, hi = max(0, i - context), i + context + 1 | lo, hi = i - context, i + context | the context stops at the act's first word, never wraps to its end
+gwt_doubts.py | if not marks: | if False: | a view with no doubt gets no sheet
+gwt_doubts.py | name = re.sub(r'[^\w.-]+', '_', image) or 'sin_vista' | name = re.sub(r'\w', '_', image) or 'sin_vista' | an image name becomes a safe file name, not underscores
+gwt_doubts.py | while free.casefold() in used: | while False: | two views whose names clean to the same file name both keep their sheet
+gwt_doubts.py | if not doubtful or core not in fixes: | if False: | resolve only corrects the exact word someone marked, never another
+gwt_doubts.py | if aliases(args.out, args.rows) or aliases(args.out, args.fixes): | if aliases(args.out, args.fixes): | resolve never overwrites the sheet it reads
+gwt_doubts.py | if unmatched: | if False: | a correction that matches no doubt is an error, never silently dropped
+gwt_doubts.py | words = WORD.findall(NOTE.sub(' ', text or '')) | words = WORD.findall(text or '') | a resolve note "(antes: ...)" is not scanned for doubts again
+gwt_doubts.py | for m in NOTE.finditer(text): | for m in (): | a "(antes: ...)" note is never corrected again on a second resolve
+gwt_doubts.py | if new is not None: | if False: | only the exact marked token is replaced, the rest of the act is untouched
+gwt_vocab.py | if dist >= min_dist: | if False: | only a vocabulary shift over the threshold flags a boundary
+gwt_vocab.py | Counter({w: n for w, n in counts.items() if n >= MIN_IN_WINDOW}) | Counter({w: n for w, n in counts.items() if n > MIN_IN_WINDOW}) | a word is a habit from two occurrences, not three
+gwt_vocab.py | if cand[2] > peaks[-1][2]: | if False: | a run of boundaries reports its peak, not its first rise
+gwt_vocab.py | if not both: | if False: | a boundary with no habits on either side is skipped, not flagged
+gwt_grandparents.py | last = min(years) - min_parent_age | last = max(years) - min_parent_age | the window ends before the earliest grandchild, not the latest
+gwt_grandparents.py | return last - span, last | return last, last + span | the window runs back from the latest year to search
+gwt_grandparents.py | return (not both, -len(group['grandchildren']), fold(group['grandfather'] + group['grandmother'])) | return (-len(group['grandchildren']), fold(group['grandfather'] + group['grandmother'])) | a couple with both names comes before one with a single name
+gwt_grandparents.py | return (not both, -len(group['grandchildren']), fold(group['grandfather'] + group['grandmother'])) | return (not both, len(group['grandchildren']), fold(group['grandfather'] + group['grandmother'])) | the couple named by the most grandchildren comes first
+gwt_grandparents.py | if not gf and not gm: | if not gf or not gm: | a couple with one name is kept as a partial entry
+gwt_grandparents.py | SIDES = (('paternal', 'pgf', 'pgm', 'father'), ('maternal', 'mgf', 'mgm', 'mother')) | SIDES = (('paternal', 'pgf', 'pgm', 'father'), ('maternal', 'mgf', 'mgm', 'father')) | the maternal grandparents come through the mother
+gwt_grandparents.py | return 1 if got else 0 | return 0 | exit 1 when a couple is listed
+gwt_grandparents.py | g = groups.setdefault((fold(gf), fold(gm)), dict(grandfather=gf, grandmother=gm, grandchildren=[])) | g = groups.setdefault((gf, gm), dict(grandfather=gf, grandmother=gm, grandchildren=[])) | spelling in case or spaces does not split a couple
+gwt_dispensas.py | |\bbanns?\b|\bbans\b|publications?') | |\bbanns?\b|\bbans\b|publications?'.replace('proclama', 'zzz')) | a dispensation from the banns by proclamas is banns, not kinship
+gwt_dispensas.py | found = [k for k in found if k != 'dispensation'] + ['banns'] | found = found + ['banns'] | a dispensation from banns is not also a dispensation of kinship
+gwt_dispensas.py | if BANNS.search(folded): | if False: | amonestaciones mark the banns kind
+gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (AFTER,): | a degree written right after a kinship word and no grado is read
+gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (LEAD,): | a degree followed by grado is read
+gwt_dispensas.py | \s+(?:dia|jour|mes|mois)\b)' | \s+(?:zzz)\b)' | an ordinal that is a day after a kinship word is not a degree
+gwt_dispensas.py | return int(key[0]) if key[:1].isdigit() else ORDINALS.get(key) | return ORDINALS.get(key) | 2o and 3o are read as degrees 2 and 3
+gwt_dispensas.py | return sorted(set(out), key=lambda d: (d[0], d[1] or 0)) | return out | a degree found by two patterns is listed once
+gwt_dispensas.py | first = number(m.group(1)) | first = None | the first degree of a pair is read
+gwt_dispensas.py | out.append((first, number(m.group(2)) if m.group(2) else None)) | out.append((first, None)) | a pair of degrees keeps both numbers
+gwt_dispensas.py | for n, row in enumerate(rows, 2): | for n, row in enumerate(rows, 1): | the line number counts the header
+gwt_dispensas.py | start = max(0, (where[m.start()] if m else 0) - 20) | start = 0 | the snippet starts near the kinship word
+gwt_dispensas.py | return 1 if got else 0 | return 0 | exit 1 when a row is listed
+gwt_dispensas.py | if fold(col) in names and row.get(col): | if fold(col) in names: | an empty cell does not identify the act
+gwt_dispensas.py | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco(?! espiritual)|\bparente\b')), | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco|\bparente\b')), | spiritual kinship is affinity, not consanguinity
+gwt_deaths.py | return (max(alive) if alive else None, min(dead) if dead else None) | return (min(alive) if alive else None, min(dead) if dead else None) | alive at the latest wedding where the parent is not marked dead
+gwt_deaths.py | return (max(alive) if alive else None, min(dead) if dead else None) | return (max(alive) if alive else None, max(dead) if dead else None) | dead by the earliest wedding where the parent is marked dead
+gwt_deaths.py | conflict=bool(named_without_mark and dead_by and named_without_mark > dead_by) | conflict=bool(named_without_mark and dead_by and named_without_mark >= dead_by) | a parent alive and dead in the same year is not a conflict
+gwt_deaths.py | conflict=bool(named_without_mark and dead_by and named_without_mark > dead_by) | conflict=False | a parent seen alive after a death mark is a conflict
+gwt_deaths.py | out.sort(key=lambda i: (not i['conflict'], i['dead_by'] is None, i['dead_by'] or 0, fold(i['name']))) | out.sort(key=lambda i: (i['dead_by'] is None, i['dead_by'] or 0, fold(i['name']))) | conflicts come first
+gwt_deaths.py | key = tuple(fold(n) for n, _ in people) | key = tuple(n for n, _ in people) | spelling and marks do not split a person
+gwt_deaths.py | if not name or not year: | if not name: | a wedding with no year adds nothing
+gwt_deaths.py | SIDES = (('groom', 'groom_father', 'groom_mother'), ('bride', 'bride_father', 'bride_mother')) | SIDES = (('groom', 'groom_father', 'groom_mother'),) | the bride's parents are read too
+gwt_deaths.py | ROLES = (('father', 0), ('mother', 1)) | ROLES = (('father', 0),) | the mother is read as well as the father
+gwt_deaths.py | return 1 if got else 0 | return 0 | exit 1 when a parent is listed
+gwt_deaths.py | feu[e]?s?|d[e\u00e9]funt[e]?s?|d[e\u00e9]c[e\u00e9]d[e\u00e9][e]?s? | difunt | the French marks feu, feue, defunt and decede are read as a death mark
+gwt_contradict.py | kind = 'one word' if words is not None and len(words) == 1 else 'several words' | kind = 'one word' | a pair that differs in several words would be called a one-word misreading
+gwt_contradict.py | if len(a) != len(b): | if False: | names with another number of words would be compared word by word
+gwt_contradict.py | got['doubtful'] = got['doubtful'] and doubtful | got['doubtful'] = doubtful | a reading read sure in one act would be listed doubtful because of the last act
+gwt_contradict.py | if key not in seen: | if True: | an image carrying two readings would be listed twice
+gwt_contradict.py | out.sort(key=lambda d: (d['kind'] != 'one word', d['side'], d['parent'], d['field'])) | out.sort(key=lambda d: (d['side'], d['parent'], d['field'])) | the likely misreadings would not come first
+gwt_contradict.py | if not parent: | if False: | acts with no named parent would be compared as one parent
+gwt_novelty.py | if not name_key(row.get('name', '')): | if False: | a person without a name is doubtful, never new
+gwt_novelty.py | if aid and (aid in tree.arks): | if False: | a cited record id makes the person known
+gwt_novelty.py | {ys[0], ys[-1]} | {ys[-1]} | both ends of a year range are tried
+gwt_novelty.py | _RANK.get(r['verdict'], 3) < _RANK.get(best['verdict'], 3) | _RANK.get(r['verdict'], 3) > _RANK.get(best['verdict'], 3) | the better verdict of the two ends is kept
+gwt_novelty.py | clean = lambda v: re.sub(r'[\t\r\n]+', ' ', str(v)) | clean = lambda v: str(v) | a tab or line break in a value cannot split a line
+gwt_novelty.py | or rows[0][:3] != ['name', 'years', 'father'] | or False | a file that is not a persons.tsv is refused
+gwt_novelty.py | rows = [r for r in rows if r['answer'] == 'new'] | rows = rows | --only-new keeps only the new persons
+gwt_grandparents.py | grandfather_origin=r[gf_col + '_origin'], grandmother_origin=r[gm_col + '_origin'], | grandfather_origin='', grandmother_origin='', | each appearance keeps its own literal origins
+gwt_grandparents.py | if heuristic and item['window']: | if item['window']: | the default TSV stays compatible and only the extended TSV labels the window
+gwt_novelty.py | and not proxy_birth: | and False: | a named baptism/christening year is an approximation, never a birth contradiction
+gwt_vocab.py | if a.min_count < 0: | if False: | a negative --min is refused
+gwt_vocab.py | if a.ratio < 0: | if False: | a negative --ratio is refused
+gwt_vocab.py | if a.window < 1: | if False: | scribes --window must be 1 or more
+gwt_doubts.py | [^\w?]*)(.*?)([^\w?]* | \W*)(.*?)(\W* | a trailing question mark is part of the marked word
+gwt_doubts.py | or aliases(args.out, args.fixes) | or False | corrections cannot overwrite the fixes file
+gwt_doubts.py | if target.is_symlink() or aliases(target, args.rows): | if False: | review sheets cannot overwrite the original input
+gwt_novelty.py | if not name_key(c.get('name')): | if False: | a JSON candidate with no usable name is not new
+gwt_novelty.py | if same == sum(role in parents for role, _ in want): | if True: | one matching parent does not cancel a conflicting one
+gwt_novelty.py | for pair in list(tree.parent_pairs(p)) or [[]]: | for pair in [tree.parents(p)]: | parents in different families do not prove a match
+gwt_novelty.py | min(results, key=lambda result: _RANK[result[0]]) | results[0] | an earlier namesake cannot hide a better match
+gwt_novelty.py | in zip(hits, results) if verdict == status | in zip(hits, results) | conflicting namesakes are not cited as confirmed matches
+gwt_novelty.py | if status == 'possible': | if False: | a possible verdict keeps the contradiction of another namesake
+gwt_novelty.py | refs.append(p['gramps_id']) | pass | a possible verdict lists the conflicting namesake in refs
+gwt_novelty.py | notes = notes + more | notes = notes | a possible verdict keeps the notes of the conflicting namesake
+gwt_clues.py | rows = [r for r in csv.reader(f, delimiter='\t') if r and not r[0].startswith('#')] | rows = [r for r in csv.reader(f, delimiter='\t') if r] | a comment line in the log is not a clue and never blocks the next add
+gwt_clues.py | w.writerow([row[c] for c in COLS]) | f.write('\t'.join(row[c] for c in COLS) + '\n') | the appender quotes a field the way the reader reads it back
+gwt_clues.py | elif not data.endswith(('\n', '\r')): | elif False: | a log without a final newline keeps its last row when a clue is added
+gwt_clues.py | p['pages'].add((fold(r['book']), r['image'])) | p['pages'].add((fold(r['book']), r['ark'], r['image'])) | a page logged with and without its ark is one appearance
+gwt_coverage.py | rows = [r for r in csv.reader(f, delimiter='\t') if r and not r[0].startswith('#')] | rows = [r for r in csv.reader(f, delimiter='\t') if r] | a comment line in the log is not a coverage row
+gwt_coverage.py | w.writerow([row[c] for c in COLS]) | f.write('\t'.join(row[c] for c in COLS) + '\n') | the appender quotes a field the way the reader reads it back
+gwt_coverage.py | elif not data.endswith(('\n', '\r')): | elif False: | a log without a final newline keeps its last row when a row is added
+gwt_coverage.py | .replace('\r', ' ') for c in COLS} | .replace('\r', '\r') for c in COLS} | a carriage return inside a field cannot reach the log
+gwt_coverage.py | if want and not overlap(span(r['images']), want) and span(r['images']): | if want and not overlap(span(r['images']), want): | a row with no image range is listed for any range asked
+gwt_dispensas.py | r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)') | r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))') | an ordinal is read only as a whole word, never "tercer" inside "tercero dia"
+gwt_dispensas.py | + [rx.pattern for _, rx in KINDS] + [BANNS.pattern])) | )) | the snippet shows impediments, affinity and banns, not only the first words listed
+gwt_dispensas.py | where += [i] * len(part) | where += [len(where)] * len(part) | the snippet window follows the kinship word through decomposed accents
+gwt_doubts.py | [^)]*(?:\)[^\s)]+)*\)') | [^)]*\)') | a ")" inside the original reading stays inside its note
+gwt_doubts.py | row[cols['text']] = fix_all(row[cols['text']], per_image[image], hits[image]) | row[cols['text']] = [fix_all(row[cols['text']], {w: x}, hits[image]) for w, x in per_image[image].items()][-1] | a correction is never matched again as a marked word by a later correction
+gwt_doubts.py | n = 0 if (image, word) in done else hits[image].get(word, 0) | n = hits[image].get(word, 0) | a second correction of the same word in the same image is an error
+gwt_grandparents.py | if a.span < 0: | if False: | a negative --span is refused, never printed as a reversed window
+gwt_noise.py | return re.search(r'(?<!\w)' + re.escape(p) + r'(?!\w)', text_folded) is not None | return re.search(r'(?<![a-z0-9])' + re.escape(p) + r'(?![a-z0-9])', text_folded) is not None | a name with letters outside a-z matches as a whole word only
+gwt_noise.py | return re.search(r'(?<!\w)' + re.escape(p) + r'(?!\w)', text_folded) is not None | return p in text_folded | an anchor inside a longer word counts as an anchor
+gwt_noise.py | fallback = fallback or ('doubtful' | return ('doubtful' | a doubtful reading checks every family that fits for an anchor before it says doubtful
+gwt_noise.py | noise = noise or ('noise', | return ('noise', | a noise reading checks every family that lists it for an anchor
+gwt_noise.py | if r.get('surname') is None: | if False: | a row with no surname cell is refused, never a traceback
+gwt_novelty.py | s = re.sub(r'(?i)\bla\s+(?=\w)', 'la', str(s or '')) | s = str(s or '') | a parent written "La Fota" matches a stored "Lafota"
+gwt_novelty.py | if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'): | if False: | a birth or death the person only witnessed is not theirs
+gwt_novelty.py | if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'): | if role not in (None, '', 'Primary'): | a role written as an object is read by its string
+gwt_novelty.py | base, base_kind = (by, 'birth') if proxy_birth and by else (y, c.get('year_kind') or 'baptism') | base, base_kind = (y, 'baptism') | a named baptism year checks the age at death against the stored birth
+gwt_vocab.py | re.findall(r'\w+', unicodedata.normalize('NFC', text)) | re.findall(r'\w+', text) | a decomposed accent does not split a word
+gwt_vocab.py | if len(r) <= last: | if False: | a row that stops before a needed column is refused, never dropped silently
+gwt_vocab.py | if not any(c.strip() for c in r): | if not r: | a blank line is skipped, not refused

@@ -1,3 +1,4 @@
+from pathlib import Path
 import io, json, os, subprocess, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_rank as R
@@ -59,6 +60,15 @@ class GedcomX(unittest.TestCase):
         r = R.rank(rows(doc), 'Maria del Carmen', ['Perez'], R.parse_facts('by=1901 dy=1970'))[0]
         self.assertEqual((r['tier'], 'given (other part)' in r['why']), ('strong', True))
 
+    def test_an_exact_year_scores_more_than_a_near_year(self):
+        base = {"name": "Ana Zorvalo", "surnames": ["Zorvalo"], "principal": True,
+                "events": {"birth": {"year": 1892, "year_to": 1892, "place": ""}}}
+        near = {"name": "Ana Zorvalo", "surnames": ["Zorvalo"], "principal": True,
+                "events": {"birth": {"year": 1893, "year_to": 1894, "place": ""}}}
+        e = R.score(base, "Ana", ["Zorvalo"], {"by": "1892"})
+        n = R.score(near, "Ana", ["Zorvalo"], {"by": "1892"})
+        self.assertEqual(e[1] - n[1], 1)  # exact +3, near +2
+
     def test_name_plus_one_year_is_not_strong(self):
         doc = search(entry('A1', [person('p1', 'Jose', 'Garcia', True, facts=[('Birth', '1879', 'Spain')])]))
         r = R.rank(rows(doc), 'Jose', ['Garcia'], R.parse_facts('by=1882 bp=Villazul,_Murcia,_Spain'))[0]
@@ -98,14 +108,102 @@ class GedcomX(unittest.TestCase):
         res = R.rank(rows(doc), 'Ana', ['Perez'], R.parse_facts('by=1901 bp=Villazul'))
         self.assertEqual([(r['id'], r['tier']) for r in res], [('C3', 'strong'), ('B2', 'weak'), ('A1', 'conflict')])
 
-    def test_baptism_and_burial_stand_in_and_ranges_count(self):
+    def test_baptism_and_burial_stand_in_as_named_proxies(self):
         doc = search(entry('A1', [person('p1', 'Ana', 'Perez', True,
                                          facts=[('Christening', '1901-06-01', 'Villazul'), ('Burial', '1970/+1972', '')])]))
         r = R.rank(rows(doc), 'Ana', ['Perez'], R.parse_facts('by=1901 dy=1971'))[0]
-        self.assertEqual((r['by'], r['dy'], r['tier']), (1901, 1970, 'strong'))
+        self.assertEqual((r['by'], r['dy'], r['tier']), (None, None, 'strong'))
+        self.assertEqual(r['scoring_proxy']['birth'],
+                         {'year': 1901, 'year_to': 1901, 'place': 'Villazul', 'kind': 'christening'})
+        self.assertEqual(r['scoring_proxy']['death'],
+                         {'year': 1970, 'year_to': 1972, 'place': '', 'kind': 'burial'})
+
+    def test_a_normalized_baptism_stands_in_for_a_birth(self):
+        doc = {'candidates': [{'source': 'genae', 'id': 'b1', 'name': 'Ana Perez', 'role': 'B', 'principal': True,
+                               'events': {'baptism': {'year': 1851, 'year_to': 1851, 'place': 'Villazul'}},
+                               'relatives': []}]}
+        res = R.rank(R.normalized_rows(doc), 'Ana', ['Perez'], R.parse_facts('by=1851 bp=Villazul'))[0]
+        self.assertEqual((res['by'], res['bp'], res['tier']), (None, '', 'strong'))
+        self.assertEqual(res['scoring_proxy']['birth'], {'year': 1851, 'year_to': 1851, 'place': 'Villazul', 'kind': 'baptism'})
+        self.assertTrue(any('baptism proxy' in reason for reason in res['why']))
+        old = doc['candidates'][0]
+        old['id'] = 'bautismos-9000001'
+        old['events']['birth'] = old['events'].pop('baptism')
+        old_result = R.rank(R.normalized_rows(doc), 'Ana', ['Perez'], R.parse_facts('by=1851 bp=Villazul'))[0]
+        self.assertEqual(old_result['scoring_proxy'], res['scoring_proxy'])
+        self.assertIsNone(old_result['by'])
+
+    def test_baptism_a_decade_later_does_not_contradict_birth(self):
+        doc = {'candidates': [{'source': 'genae', 'id': 'bautismos-9000001', 'name': 'Ana Perez',
+                               'principal': True, 'events': {'baptism': {'year': 1810, 'place': 'Villazul'}}}]}
+        res = R.rank(R.normalized_rows(doc), 'Ana', ['Perez'], R.parse_facts('by=1800'))[0]
+        self.assertEqual((res['tier'], res['by']), ('weak', None))
+        self.assertIn('by (baptism proxy) 1810 outside search window; review', res['why'])
+        self.assertNotIn('contradicts', ' '.join(res['why']))
+
+    def test_an_old_b_row_uses_the_search_block_not_the_letter(self):
+        fixture = Path(__file__).with_name('fixtures') / 'genae-legacy-b.json'
+        c = json.loads(fixture.read_text(encoding='utf-8'))['candidates'][0]
+        url = c.pop('url')
+        def get():
+            return R.rank(R.normalized_rows({'candidates': [c]}), 'Ana', ['Perez'], R.parse_facts('by=1851'))[0]
+        out = get()
+        self.assertEqual((out['tier'], out['by']), ('weak', None))
+        self.assertTrue(any('unclassified' in reason for reason in out['why']))
+        c['url'] = url
+        self.assertEqual(get()['scoring_proxy']['birth']['kind'], 'baptism')
+        self.assertIsNone(get()['by'])
+
+    def test_a_normalized_cremation_stands_in_for_a_death(self):
+        doc = {'candidates': [{'source': 'familysearch', 'id': 'c1', 'name': 'Ana Perez', 'principal': True,
+                               'events': {'cremation': {'year': 1970, 'year_to': 1970, 'place': 'Villazul'}},
+                               'relatives': []}]}
+        res = R.rank(R.normalized_rows(doc), 'Ana', ['Perez'], R.parse_facts('dy=1970 dp=Villazul'))[0]
+        self.assertEqual((res['dy'], res['dp'], res['tier']), (None, '', 'strong'))
+        self.assertEqual(res['scoring_proxy']['death'],
+                         {'year': 1970, 'year_to': 1970, 'place': 'Villazul', 'kind': 'cremation'})
+
+    def test_a_declared_birth_wins_over_the_baptism_stand_in(self):
+        doc = {'candidates': [{'source': 'genae', 'id': 'bautismos-9000002', 'name': 'Ana Perez', 'role': 'bautismos', 'principal': True,
+                               'events': {'birth': {'year': 1850, 'year_to': 1850, 'place': 'Velio'},
+                                          'baptism': {'year': 1851, 'year_to': 1851, 'place': 'Villazul'}},
+                               'relatives': []}]}
+        c = R.normalized_rows(doc)[0]
+        self.assertEqual(c['events']['birth'], {'year': 1850, 'year_to': 1850, 'place': 'Velio'})
+        self.assertEqual(c['events']['baptism']['year'], 1851)
+
+    def test_christening_precedes_baptism_as_birth_proxy(self):
+        doc = {'candidates': [{'source': 'familysearch', 'id': 'A1', 'name': 'Ana Perez', 'role': 'Principal', 'principal': True,
+                               'events': {'christening': {'year': 1851, 'year_to': 1851, 'place': 'Villazul'},
+                                          'baptism': {'year': 1861, 'year_to': 1861, 'place': 'Otra'}},
+                               'relatives': []}]}
+        res = R.rank(R.normalized_rows(doc), 'Ana', ['Perez'], R.parse_facts('by=1851 bp=Villazul'))[0]
+        self.assertEqual(res['tier'], 'strong')
+        self.assertEqual(res['scoring_proxy']['birth'],
+                         {'year': 1851, 'year_to': 1851, 'place': 'Villazul', 'kind': 'christening'})
+
+    def test_scoring_selects_year_and_place_independently_across_proxies(self):
+        doc = search(entry('A1', [person('p1', 'Ana', 'Zorvalo', True,
+                                         facts=[('Christening', '', 'Villazul'), ('Baptism', '1851', '')])]))
+        res = R.rank(rows(doc), 'Ana', ['Zorvalo'], R.parse_facts('by=1851 bp=Villazul'))[0]
+        self.assertEqual((res['tier'], res['by'], res['bp']), ('strong', None, ''))
+        self.assertIn('by (baptism proxy) 1851=1851', res['why'])
+        self.assertIn('bp (christening proxy) Villazul', res['why'])
+        self.assertEqual(res['scoring_proxy']['birth'],
+                         {'year': 1851, 'year_to': 1851, 'place': 'Villazul',
+                          'kind': 'baptism', 'year_kind': 'baptism', 'place_kind': 'christening'})
+
+    def test_gedcomx_rows_matches_persistent_url_with_query_string(self):
+        a = person('p1', 'Ana', 'Zorvalo', True, facts=[('Birth', '1851', 'Villazul')], ark='QZZ1-AAA')
+        b = person('p2', 'Luis', 'Zorvalo', False, role='Father', facts=[('Birth', '1820', 'Velio')])
+        b['identifiers'] = {GX + 'Persistent': ['https://www.familysearch.org/ark:/61903/1:1:QZZ2-BBB?lang=es']}
+        got = rows(search(entry('QZZ2-BBB', [a, b])))
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0]['id'], got[0]['name'], got[0]['principal']), ('QZZ2-BBB', 'Luis Zorvalo', False))
 
     def test_converts_to_the_normalized_record(self):
-        kid = person('p1', 'Ana', 'Perez Lopez', True, facts=[('Birth', '1901', 'Villazul'), ('Burial', '1970', '')], ark='A1')
+        kid = person('p1', 'Ana', 'Perez Lopez', True,
+                     facts=[('Birth', '1901', 'Villazul'), ('Baptism', '1902', 'Velio'), ('Burial', '1970', ''), ('Cremation', '1971', 'Velio')], ark='A1')
         dad = person('f1', 'Luis', 'Perez', role='Father')
         dad['gender'] = {'type': GX + 'Male'}
         pc = {'type': GX + 'ParentChild', 'person1': {'resource': '#f1'}, 'person2': {'resource': '#p1'}}
@@ -114,7 +212,9 @@ class GedcomX(unittest.TestCase):
             'source': 'familysearch', 'id': 'A1', 'name': 'Ana Perez Lopez', 'role': 'Principal', 'principal': True,
             'given': 'Ana', 'surnames': ['Perez Lopez'],
             'events': {'birth': {'year': 1901, 'year_to': 1901, 'place': 'Villazul'},
-                       'death': {'year': 1970, 'year_to': 1970, 'place': ''}},
+                       'baptism': {'year': 1902, 'year_to': 1902, 'place': 'Velio'},
+                       'burial': {'year': 1970, 'year_to': 1970, 'place': ''},
+                       'cremation': {'year': 1971, 'year_to': 1971, 'place': 'Velio'}},
             'relatives': [{'role': 'father', 'name': 'Luis Perez'}, {'role': 'spouse', 'name': 'Juan Ruiz'}]}])
 
     def test_a_generic_word_in_the_tree_place_is_not_required(self):
@@ -152,20 +252,74 @@ Matrimonio  1925
 """
 
 
+class RecordPersons(unittest.TestCase):
+    """gedcomx_persons: every person of a single record's GEDCOM X, with its role and years."""
+
+    def record(self, persons, rels):
+        return {'persons': persons, 'relationships': rels}
+
+    def test_roles_come_from_the_relationship_to_the_principal(self):
+        doc = self.record([person('p1', 'Ana', 'Perez Lopez', True, role='',
+                                  facts=[('Christening', '1851', 'Villazul')]),
+                           person('p2', 'Luis', 'Perez', role=''),
+                           person('p3', 'Rosa', 'Lopez', role='')],
+                          [{'type': GX + 'ParentChild', 'person1': {'resource': '#p2'},
+                            'person2': {'resource': '#p1'}},
+                           {'type': GX + 'ParentChild', 'person1': {'resource': '#p3'},
+                            'person2': {'resource': '#p1'}}])
+        got = R.gedcomx_persons(doc)
+        self.assertEqual([(r['role'], r['name']) for r in got],
+                         [('Principal', 'Ana Perez Lopez'), ('parent', 'Luis Perez'), ('parent', 'Rosa Lopez')])
+
+    def test_a_parent_with_a_gender_is_father_or_mother(self):
+        pa, ma = person('p2', 'Luis', 'Perez', role=''), person('p3', 'Rosa', 'Lopez', role='')
+        pa['gender'], ma['gender'] = {'type': GX + 'Male'}, {'type': GX + 'Female'}
+        doc = self.record([person('p1', 'Ana', 'Perez Lopez', True, role=''), pa, ma],
+                          [{'type': GX + 'ParentChild', 'person1': {'resource': '#p2'},
+                            'person2': {'resource': '#p1'}},
+                           {'type': GX + 'ParentChild', 'person1': {'resource': '#p3'},
+                            'person2': {'resource': '#p1'}}])
+        got = R.gedcomx_persons(doc)
+        self.assertEqual([r['role'] for r in got], ['Principal', 'father', 'mother'])
+
+    def test_the_records_own_role_wins_and_years_come_from_the_facts(self):
+        doc = self.record([person('p1', 'Ana', 'Perez Lopez', True, role='Principal',
+                                  facts=[('Christening', '1851', ''), ('Death', '1901', '')]),
+                           person('p2', 'Rosa', 'Lopez', role='Mother')], [])
+        got = R.gedcomx_persons(doc)
+        self.assertEqual([(r['role'], r['birth'], r['death'], r['principal']) for r in got],
+                         [('Principal', 1851, 1901, True), ('Mother', None, None, False)])
+
+    def test_a_person_unrelated_to_the_principal_is_other(self):
+        doc = self.record([person('p1', 'Ana', 'Perez', True, role=''), person('p9', 'Ema', 'Soler', role='')], [])
+        got = R.gedcomx_persons(doc)
+        self.assertEqual([r['role'] for r in got], ['Principal', 'other'])
+
+
 class PageText(unittest.TestCase):
     def test_spanish_page(self):
         rs = R.text_rows(TEXT_ES)
         self.assertEqual([r['name'] for r in rs], ['Ana Perez Lopez', 'Ana Perez', 'Ana Maria Perez'])
         self.assertEqual(rs[0]['events'], {'birth': {'year': 1901, 'year_to': 1901, 'place': 'Villazul, Murcia, España'}})
         self.assertEqual(rs[0]['relatives'], [{'role': 'spouse', 'name': 'Juan Ruiz'}])
-        self.assertEqual(rs[1]['events'], {'birth': {'year': 1903, 'year_to': 1903, 'place': ''}})   # the title's 1850 is not an event; Residencia is no place
+        self.assertEqual(rs[1]['events'], {'baptism': {'year': 1903, 'year_to': 1903, 'place': ''}})   # the title's 1850 is not an event; Residencia is no place
         self.assertEqual([r['principal'] for r in rs], [True, True, False])
         res = R.rank(rs, 'Ana', ['Perez', 'Lopez'], R.parse_facts('by=1901 bp=Villazul'), spouse='Juan Ruiz')
         self.assertEqual([r['tier'] for r in res], ['strong', 'possible', 'weak'])
 
+    def test_page_text_keeps_the_named_event_kinds(self):
+        page = "Ana Perez\n\nPrincipal\nSpain, Christenings\nChristening 1861\nVillebleu\nBurial 1930\n"
+        rs = R.text_rows(page)
+        self.assertEqual(rs[0]['events'], {'christening': {'year': 1861, 'year_to': 1861, 'place': 'Villebleu'},
+                                           'burial': {'year': 1930, 'year_to': 1930, 'place': ''}})
+        r = R.rank(rs, 'Ana', ['Perez'], R.parse_facts('by=1861 dy=1930'))[0]
+        self.assertEqual((r['by'], r['dy'], r['tier']), (None, None, 'strong'))
+        self.assertEqual((r['scoring_proxy']['birth']['kind'], r['scoring_proxy']['death']['kind']),
+                         ('christening', 'burial'))
+
     def test_english_page_and_surname_split(self):
-        page = "Antoine Le Chat\n\nPrincipal\nFrance, Births\nBirth  1861\nVillebleu\nSpouses Rose Bellanger, Marie Roux\n"
-        r = R.rank(R.text_rows(page), 'Antonin', ['Lechat'], R.parse_facts('by=1860 bp=Villebleu'), spouse='Rose Roux')[0]
+        page = "Antoine Le Noir\n\nPrincipal\nFrance, Births\nBirth  1861\nVillebleu\nSpouses Rose Bellanger, Marie Roux\n"
+        r = R.rank(R.text_rows(page), 'Antonin', ['Lenoir'], R.parse_facts('by=1860 bp=Villebleu'), spouse='Rose Roux')[0]
         self.assertEqual(r['tier'], 'possible')       # a given-name variant is never strong
         self.assertIn('given variant', r['why'])
         self.assertFalse(any(w.startswith('spouse ') for w in r['why']))
