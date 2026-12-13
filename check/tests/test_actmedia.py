@@ -220,6 +220,16 @@ def test_a_call_number_of_the_source_repository_is_a_cote():
     assert "cote-2e-99-3" in _only(d)["filename"]["stem"]
 
 
+def test_a_spaced_cote_is_read_whole_and_agrees_with_the_same_call_number():
+    d = _d()
+    _get(d, "citations", "C0001")["page"] = "cote 2E 99/3, vue 12"
+    f = _only(d)["filename"]
+    assert f["sources"]["cote"]["value"] == "2E 99/3" and "_cote-2e-99-3_vue12" in f["stem"]
+    _get(d, "sources", "S0001")["reporef_list"][0]["call_number"] = "2E 99/3"
+    f = _only(d)["filename"]
+    assert f["sources"]["cote"]["status"] == "found" and "_cote-2e-99-3_vue12" in f["stem"]
+
+
 def test_an_ark_is_used_only_when_there_is_no_cote_and_cote_wins_otherwise():
     d = _d()
     _get(d, "citations", "C0001")["page"] = "ark:/12345/abcd1234 vue 7"

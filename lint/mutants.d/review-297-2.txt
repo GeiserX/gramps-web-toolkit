@@ -1,0 +1,6 @@
+# Fixes from the second CodeRabbit review of PR 297. file | exact text | replacement | why
+gwt_lint/rules_tree.py | continue  # an earlier run of this list made this family: gwt-apply skips the op | pass | a family an earlier run of the list made is not a duplicate of itself
+gwt_lint/rules_tree.py | elif same and not compared(op, "new_couple_of", families) & set(same): | elif same and not set(_ids(op.get("new_couple_of"))) & set(same): | new_couple_of may name a family an earlier list made by its key
+gwt_lint/rules_tree.py | if not person or stored and any(r.get("ref") == made for r in person.get("event_ref_list") or []): | if not person or stored: | a stored Birth the person does not link yet is linked as a second Birth
+gwt_lint/rules_tree.py | if not stored and mine in births and any( | if mine in births and any( | a stored unlinked Birth on the same date is linked as it is, never reused
+gwt_lint/rules_tree.py | "person": gid, "date": str(year), "_line": len(ctx.ops) + 1} | "person": gid, "_line": len(ctx.ops) + 1} | the Birth mutant fires when the first Birth has no date

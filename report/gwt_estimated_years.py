@@ -33,6 +33,9 @@ RULE_TEXT = {
     'padrino-alive': 'the latest baptism as godparent (died after)',
 }
 AGE_ATTRIBUTE = 'Edad en acta'
+# an age in months, weeks, days or hours is not an age in years (Spanish, English, French)
+SHORT_AGE_UNITS = ('mes', 'month', 'mois', 'seman', 'week', 'dia', 'day', 'jour', 'hora', 'hour', 'heure')
+NOT_BY_BIRTH = ('Adopted', 'Stepchild', 'Foster', 'Sponsored')  # child links that say nothing about an age gap
 
 
 def _type(event):
@@ -119,32 +122,52 @@ def family_events(T, person, kind):
     return years
 
 
+def by_birth(ref, role):
+    """Whether a child link is a birth link for the father or the mother: an adopted, step, foster or sponsored
+    child is family, but no evidence of anyone's age."""
+    return R.text_of(ref.get('frel' if role == 'father' else 'mrel')) not in NOT_BY_BIRTH
+
+
+def own_child_ref(family, person):
+    return next((ref for ref in family.get('child_ref_list') or [] if ref.get('ref') == person.get('handle')), {})
+
+
 def children(T, person):
+    """The person's children by birth."""
     out = []
     for fh in person.get('family_list') or []:
-        for ref in (T['families'].get(fh) or {}).get('child_ref_list') or []:
-            if ref.get('ref') in T['people']:
+        fam = T['families'].get(fh) or {}
+        role = ('father' if fam.get('father_handle') == person.get('handle') else
+                'mother' if fam.get('mother_handle') == person.get('handle') else None)
+        for ref in fam.get('child_ref_list') or []:
+            if ref.get('ref') in T['people'] and (role is None or by_birth(ref, role)):
                 out.append(T['people'][ref['ref']])
     return out
 
 
 def parents(T, person):
+    """The person's parents by birth."""
     out = []
     for fh in person.get('parent_family_list') or []:
         fam = T['families'].get(fh) or {}
-        for key in ('father_handle', 'mother_handle'):
-            if fam.get(key) in T['people']:
+        own = own_child_ref(fam, person)
+        for key, role in (('father_handle', 'father'), ('mother_handle', 'mother')):
+            if fam.get(key) in T['people'] and by_birth(own, role):
                 out.append(T['people'][fam[key]])
     return out
 
 
 def siblings(T, person):
-    out = []
+    """The children of the person's parent families who share a parent by birth with the person."""
+    out = {}  # by handle: a sibling in two parent families counts once
     for fh in person.get('parent_family_list') or []:
-        for ref in (T['families'].get(fh) or {}).get('child_ref_list') or []:
-            if ref.get('ref') in T['people'] and ref['ref'] != person.get('handle'):
-                out.append(T['people'][ref['ref']])
-    return out
+        fam = T['families'].get(fh) or {}
+        own = own_child_ref(fam, person)
+        for ref in fam.get('child_ref_list') or []:
+            if ref.get('ref') in T['people'] and ref['ref'] != person.get('handle') and \
+                    any(by_birth(own, role) and by_birth(ref, role) for role in ('father', 'mother')):
+                out[ref['ref']] = T['people'][ref['ref']]
+    return list(out.values())
 
 
 def age_in_act(T, person):
@@ -154,7 +177,10 @@ def age_in_act(T, person):
             continue
         for attr in event.get('attribute_list') or []:
             if R.text_of(attr.get('type')) == AGE_ATTRIBUTE:
-                nums = re.findall(r'\d+', R.text_of(attr.get('value')))
+                value = R.fold(R.text_of(attr.get('value')))
+                nums = re.findall(r'\d+', value)
+                if re.search(r'-\s*\d', value) or any(w.startswith(SHORT_AGE_UNITS) for w in re.findall(r'[a-z]+', value)):
+                    continue  # a negative age, or one not in years
                 if len(nums) == 1 and 0 < int(nums[0]) < 110:
                     return event, int(nums[0])
     return None
@@ -226,10 +252,11 @@ def death_candidates(T, person):
 
 
 def father(T, person):
-    """The father of the person's parent family, or None."""
+    """The father by birth of the person's parent family, or None."""
     for fh in person.get('parent_family_list') or []:
-        dad = T['people'].get((T['families'].get(fh) or {}).get('father_handle'))
-        if dad:
+        fam = T['families'].get(fh) or {}
+        dad = T['people'].get(fam.get('father_handle'))
+        if dad and by_birth(own_child_ref(fam, person), 'father'):
             return dad
     return None
 

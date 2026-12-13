@@ -40,7 +40,10 @@ def _kind(op):
         return "update", name[7:]
     if name.startswith("merge_"):
         return "merge", name[6:]
-    if name in ("link_event", "link_child", "link_repository", "attach_existing"):
+    if name == "attach_existing":  # the noun is what it attaches: {"note": "N1"} links a note
+        obj = op.get("object")
+        return "link", next(iter(obj)) if isinstance(obj, dict) and len(obj) == 1 else "object"
+    if name in ("link_event", "link_child", "link_repository"):
         return "link", name.split("_", 1)[1] if "_" in name else name
     if name.startswith(("unlink_", "remove_", "delete_")) or name in ("delete", "detach"):
         return "remove", name.split("_", 1)[1] if "_" in name else "object"

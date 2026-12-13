@@ -143,3 +143,13 @@ def test_structured_types_and_roles_match_plain_strings_without_mutating_the_dum
     assert data == before
     person['event_ref_list'][0]['role'] = {'string': 'Witness'}
     assert not findings(data)
+
+
+def test_two_events_with_one_stored_range_are_reported():
+    data, event, twin, _ = fixture()
+    for e in (event, twin):
+        e['date'].update(modifier=4, dateval=[0, 0, 1900, False, 0, 0, 1901, False])
+    [row] = findings(data)
+    assert row['key'] == 'I0001 E0001,E0900'
+    twin['date']['dateval'] = [0, 0, 1900, False, 0, 0, 1902, False]  # another range
+    assert findings(data) == []

@@ -51,9 +51,15 @@ def _simulate(applier, winner, loser, holders):
     if loser.get('name') and loser['name'] not in winner['alt_names']:
         winner['alt_names'].append(loser['name'])
     applier.c.pending[('Place', winner['handle'])] = copy.deepcopy(winner)
+    # The holders are the server's backlinks, which do not see this dry run's planned writes: rewrite only what
+    # still names the loser in the planned state (an event an earlier op moved elsewhere stays where it went)
     for kind, handle in holders:
         cls = 'Event' if kind.lower() == 'event' else 'Place'
-        obj = copy.deepcopy(applier.c.get(cls, handle))
+        current = None if (cls, handle) in applier.c.deleted else applier.c.get(cls, handle)
+        if current is None or loser['handle'] not in (
+                [current.get('place')] if cls == 'Event' else [r.get('ref') for r in current.get('placeref_list') or []]):
+            continue
+        obj = copy.deepcopy(current)
         if cls == 'Event':
             obj['place'] = winner['handle']
         else:
@@ -80,7 +86,7 @@ def merge_place(applier, op, conflict, fold, referrers, merge_done, merge_note, 
     # Simulate the server's rewritten references for every following dry-run operation.
     if applier.c.dry_run:
         _simulate(applier, winner, loser, holders)
-    applier.c.merge('Place', winner['handle'], loser['handle'])
+    applier.merge('Place', winner['handle'], loser['handle'])
     applier.wrote = True
 
 
@@ -104,4 +110,5 @@ def delete_place(applier, op, conflict, referrers):
     applier.reasons.append(f'missing: delete Place {ref}')
     kept = {k: v for k, v in obj.items() if k not in ('_read', '_snap', 'backlinks', 'extended', 'profile')}
     applier.c.remove('Place', handle, record=kept)
+    applier.count('delete', 'Place')
     applier.wrote = True

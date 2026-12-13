@@ -242,3 +242,12 @@ def test_family_shared_source_does_not_become_a_case_evidence_bridge():
     r = review(Tree(d), 'I1')
     assert r['shared_evidence'] == []
     assert r['counts']['root_connected'] == 2
+
+
+def test_cli_null_manifest_is_refused_not_read_as_no_holds(tmp_path, capsys):
+    path = tmp_path / 'tree.json'
+    path.write_text(json.dumps(data()))
+    holds = tmp_path / 'holds.json'
+    holds.write_text('null')
+    assert main(['component-review', str(path), '--root', 'I1', '--holds', str(holds)]) == 2
+    assert 'gwt-component-holds/1' in capsys.readouterr().err

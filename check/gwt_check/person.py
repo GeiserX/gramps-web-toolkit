@@ -23,15 +23,31 @@ def name_of(p: dict) -> str:
     return " ".join(x for x in ((n.get("first_name") or "").strip(), sur) if x)
 
 
+# Gramps calendar numbers; any other date is shown in Gregorian numbers only when its calendar is 0
+CALENDARS = {1: "Julian", 2: "Hebrew", 3: "French Republican", 4: "Persian", 5: "Islamic", 6: "Swedish"}
+
+
+def _ymd(day, month, year) -> str:
+    return "-".join([f"{year:04d}"] + ([f"{month:02d}"] + ([f"{day:02d}"] if day else []) if month else []))
+
+
 def date_of(e: dict) -> str:
+    """The stored date as written, or its parts: quality, modifier, both ends of a range and a calendar other
+    than Gregorian are kept, so an estimate, a range or a Republican year never reads as a plain Gregorian date."""
     d = e.get("date") or {}
     if d.get("text"):
         return d["text"]
     val = d.get("dateval") or []
     if len(val) >= 3 and val[2]:
-        day, month, year = val[0], val[1], val[2]
-        mod = {1: "before ", 2: "after ", 3: "about "}.get(d.get("modifier"), "")
-        return mod + "-".join([f"{year:04d}"] + ([f"{month:02d}"] + ([f"{day:02d}"] if day else []) if month else []))
+        out = {1: "est. ", 2: "calc. "}.get(d.get("quality"), "")
+        out += {1: "before ", 2: "after ", 3: "about ", 4: "between ", 5: "from ", 7: "from ", 8: "to "}.get(
+            d.get("modifier"), "")
+        out += _ymd(val[0], val[1], val[2])
+        if d.get("modifier") in (4, 5) and len(val) >= 7:
+            out += (" and " if d.get("modifier") == 4 else " to ") + (_ymd(val[4], val[5], val[6]) if val[6] else "?")
+        if d.get("calendar"):
+            out += f" ({CALENDARS.get(d['calendar'], 'calendar ' + str(d['calendar']))})"
+        return out
     return ""
 
 
@@ -45,7 +61,7 @@ def _place(tree: Tree, e: dict) -> str:
 def _vital(tree: Tree, p: dict, kind: str) -> str:
     for r in p.get("event_ref_list") or []:
         e = tree.objs["events"].get(r.get("ref"))
-        if e and _text(e.get("type")) == kind and (r.get("role") or "Primary") in ("Primary", ""):
+        if e and _text(e.get("type")) == kind and (_text(r.get("role")) or "Primary") == "Primary":
             return date_of(e)
     return ""
 
@@ -194,7 +210,7 @@ def show(tree: Tree, gid: str, include_cites: bool = False) -> dict | None:
         if e:
             row = {"id": e.get("gramps_id"), "type": _text(e.get("type")), "date": date_of(e),
                    "place": _place(tree, e), "citations": len(e.get("citation_list") or []),
-                   "role": r.get("role") or "Primary"}
+                   "role": _text(r.get("role")) or "Primary"}
             if include_cites:
                 row["citation_rows"] = _cite_rows(tree, e.get("citation_list"))
             events.append(row)

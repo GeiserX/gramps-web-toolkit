@@ -66,10 +66,14 @@ def _strlist(v) -> list[str]:
     return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
 
 
-def _read_limited(path: Path) -> str:
+def _read_limited_bytes(path: Path) -> bytes:
     if path.stat().st_size > MAX_BYTES:
         raise OSError(f"file larger than {MAX_BYTES} bytes")
-    return path.read_text(encoding="utf-8")
+    return path.read_bytes()
+
+
+def _read_limited(path: Path) -> str:
+    return _read_limited_bytes(path).decode("utf-8")
 
 
 # ---------------------------------------------------------------- loading
@@ -162,26 +166,36 @@ def module_file_in(base: Path, parts: list[str], root: Path | None = None) -> Pa
     if not parts or not all(isinstance(p, str) and p.isidentifier() for p in parts):
         return None
     root = root if root is not None else base
+    for i in range(1, len(parts)):
+        # Python takes a regular package, then a module, then a namespace directory: a.py hides the directory a/
+        step = base.joinpath(*parts[:i])
+        if not _contained_file(root, step / "__init__.py") and _contained_file(root, step.with_name(step.name + ".py")):
+            return None
     leaf = base.joinpath(*parts)
-    for cand in (leaf.with_name(leaf.name + ".py"), leaf / "__init__.py"):
+    for cand in (leaf / "__init__.py", leaf.with_name(leaf.name + ".py")):  # the package wins over a same-named module
         found = _contained_file(root, cand)
         if found:
             return found
     return None
 
 
-def _wheel_destination(dest: str) -> bool:
+def _wheel_destination(dest: str, src_is_dir: bool = False) -> bool:
+    """A relative path inside the wheel; "/" (the wheel root) only for a directory's contents."""
+    if dest == "/":
+        return src_is_dir
     return bool(dest) and not dest.startswith("/") and ".." not in dest.split("/")
 
 
 def _force_include_hit(root: Path, src: str, dest: str, parts: list[str]) -> Path | None:
     spath = inside(root, src)
-    if spath is None or not _wheel_destination(dest):
+    if spath is None or not _wheel_destination(dest, spath.is_dir()):
         return None
     dest = "/".join(p for p in dest.split("/") if p not in ("", "."))
     if dest in ("/".join(parts) + ".py", "/".join(parts) + "/__init__.py"):
         return _contained_file(root, spath)
     dparts = dest.split("/") if dest else []
+    if parts == dparts and spath.is_dir():  # the directory itself is the package
+        return _contained_file(root, spath / "__init__.py")
     if len(parts) > len(dparts) and parts[:len(dparts)] == dparts and spath.is_dir():
         return module_file_in(spath, parts[len(dparts):], root)
     return None
@@ -195,7 +209,8 @@ def resolve_wheel(root: Path, cfg: dict, module: str) -> Path | None:
     for pkg in cfg["packages"]:
         pdir = inside(root, pkg)
         if pdir is not None and pdir.name == parts[0] and pdir.is_dir():
-            found = module_file_in(pdir.parent, parts, root)
+            # only the package directory ships, never a sibling module of the same name
+            found = module_file_in(pdir, parts[1:], root) if parts[1:] else _contained_file(root, pdir / "__init__.py")
             if found:
                 return found
     for src, dest in cfg["force_include"].items():
@@ -222,7 +237,10 @@ def resolve_dev(root: Path, cfg: dict, module: str) -> Path | None:
 # ------------------------------------------------------------ AST analysis
 def parse_source(path: Path) -> tuple[ast.Module | None, str | None]:
     try:
-        return ast.parse(_read_limited(path), filename=str(path)), None
+        # bytes, so ast applies Python's own source rules: a UTF-8 BOM and a coding declaration
+        tree = ast.parse(_read_limited_bytes(path), filename=str(path))
+        compile(tree, str(path), "exec", dont_inherit=True)  # `return` at module level parses but cannot be imported
+        return tree, None
     except (OSError, UnicodeDecodeError) as exc:
         return None, f"unreadable: {exc}"
     except (SyntaxError, ValueError) as exc:
@@ -241,9 +259,49 @@ def _target_names(t) -> set[str]:
     return set()
 
 
-def _binds_name(node: ast.stmt, name: str) -> bool:
+# Their parts may run once, never or later: `a and b`, `x if c else y`, a comprehension (no item, or a generator).
+_MAYBE_EVALUATED = (ast.BoolOp, ast.IfExp, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _walrus_binds(node: ast.stmt, name: str) -> str | None:
+    """`(name := ...)` in the statement's own expressions: 'yes' when it always runs, 'cond' when it may not; a
+    lambda has its own scope, nested statements are scanned on their own."""
+    todo = [(v, False) for _, v in ast.iter_fields(node) if isinstance(v, ast.expr)]
+    todo += [(x, False) for _, v in ast.iter_fields(node) if isinstance(v, list) for x in v if isinstance(x, ast.expr)]
+    found = None
+    while todo:
+        e, maybe = todo.pop()
+        if isinstance(e, ast.NamedExpr) and isinstance(e.target, ast.Name) and e.target.id == name:
+            if not maybe:
+                return "yes"
+            found = "cond"
+        if not isinstance(e, ast.Lambda):
+            maybe = maybe or isinstance(e, _MAYBE_EVALUATED)
+            todo.extend((c, maybe) for c in ast.iter_child_nodes(e) if isinstance(c, (ast.expr, ast.comprehension)))
+    return found
+
+
+def _match_captures(node: ast.stmt) -> set[str]:
+    """The names a match statement's case patterns capture (`case main:`, `case [*rest]`, `case {**rest}`)."""
+    if not isinstance(node, ast.Match):
+        return set()
+    return {n for c in node.cases for p in ast.walk(c.pattern)
+            for n in (getattr(p, "name", None), getattr(p, "rest", None)) if isinstance(n, str)}
+
+
+def _binds_name(node: ast.stmt, name: str) -> str | None:
+    """'yes' when the statement binds name whenever it runs, 'cond' when it may not, else None."""
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-        return node.name == name
+        return "yes" if node.name == name else None
+    walrus = _walrus_binds(node, name)
+    if walrus == "yes" or _statement_binds(node, name):
+        return "yes"
+    if walrus or name in _match_captures(node):  # a case pattern binds only when its case is the one taken
+        return "cond"
+    return None
+
+
+def _statement_binds(node: ast.stmt, name: str) -> bool:
     if isinstance(node, ast.Assign):
         return any(name in _target_names(t) for t in node.targets)
     if isinstance(node, ast.AnnAssign):  # a bare annotation does not bind
@@ -262,6 +320,7 @@ def _child_bodies(node: ast.stmt) -> list[list[ast.stmt]]:
     bodies = [getattr(node, a) for a in ("body", "orelse", "finalbody")
               if isinstance(getattr(node, a, None), list)]
     bodies.extend(h.body for h in getattr(node, "handlers", []))
+    bodies.extend(c.body for c in getattr(node, "cases", []))  # match: each case is a conditional block
     return bodies
 
 
@@ -272,8 +331,9 @@ def _scan_binding(tree: ast.Module, name: str) -> str | None:
     while stack:
         stmts, nested = stack.pop()
         for node in stmts:
-            if _binds_name(node, name):
-                if not nested:
+            bound = _binds_name(node, name)
+            if bound:
+                if bound == "yes" and not nested:
                     return "yes"
                 found = "cond"
             stack.extend((b, True) for b in _child_bodies(node)
@@ -283,10 +343,14 @@ def _scan_binding(tree: ast.Module, name: str) -> str | None:
 
 def _dynamic_module(tree: ast.Module) -> bool:
     """Star imports or a module __getattr__ can supply names we cannot see."""
-    for node in tree.body:
-        if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
-            return True
-    return _scan_binding(tree, "__getattr__") == "yes"
+    stack = [tree.body]
+    while stack:  # module scope only: a star import inside a try or an if counts, one in a def or class cannot exist
+        for node in stack.pop():
+            if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
+                return True
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                stack.extend(_child_bodies(node))
+    return _scan_binding(tree, "__getattr__") in ("yes", "cond")  # a hook under an if may still supply names
 
 
 def name_status(tree: ast.Module, name: str) -> str:
@@ -444,7 +508,8 @@ def check_packaging(root: Path, cfg: dict, data: dict) -> list[dict]:
             out.append(finding("error", "package-missing",
                                f"wheel package {pkg} is not a directory inside the root", path=pkg))
     for src, dest in cfg["force_include"].items():
-        if not _wheel_destination(dest):
+        source = inside(root, src)
+        if not _wheel_destination(dest, source is not None and source.is_dir()):
             out.append(finding("error", "force-include-destination",
                                f"{dest} must be a relative path inside the wheel", path=dest))
         p = inside(root, src)
@@ -552,7 +617,8 @@ def _fatal_report(root: Path, err: str | None) -> dict:
             "fatal_code": PARSER_UNAVAILABLE if unknown else "pyproject-unusable",
             "status": "unknown" if unknown else "error",
             "extras": [], "tools": {},
-            "summary": {"scripts": 0, "errors": 1, "warnings": 0, "unknown": 0, "unknown_extras": 0}}
+            "summary": {"scripts": 0, "errors": 0 if unknown else 1, "warnings": 0, "unknown": 1 if unknown else 0,
+                        "unknown_extras": 0}}
 
 
 def diagnose(root: Path) -> dict:

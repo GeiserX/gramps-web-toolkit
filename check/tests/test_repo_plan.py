@@ -210,3 +210,20 @@ def test_print_plan_counts_and_cuts(capsys):
     assert "proposed: 1 new repositories, 2 links" in out and "... 2 more (--limit, or --json)" in out
     assert "held, never planned: correspondence 1, few_sources 1" in out
     assert "proposals only" in out
+
+
+def test_a_source_naming_a_repository_with_an_id_and_one_without_is_held():
+    plan = repos.plan_repositories(_tree([("S0801", "title", "Fondo Uno y Fondo Dos, legajo 1")], repositories=[
+        {"gramps_id": "R0801", "name": "Fondo Uno", "urls": []}, {"gramps_id": None, "name": "Fondo Dos", "urls": []}]))
+    assert not plan["ops"]
+    assert [(h["source"], h["reason"], h["repositories"]) for h in plan["held"]] == [
+        ("S0801", "names_several", ["", "R0801"])]
+
+
+def test_a_link_to_a_repository_id_two_repositories_share_is_held():
+    tree = _tree([("S0802", "title", "Fondo Uno, legajo 2"), ("S0803", "title", "Fondo Tres, legajo 3")], repositories=[
+        {"gramps_id": "R0802", "name": "Fondo Uno", "urls": []}, {"gramps_id": "R0802", "name": "Otro Fondo", "urls": []},
+        {"gramps_id": "R0803", "name": "Fondo Tres", "urls": []}])
+    plan = repos.plan_repositories(tree)
+    assert [(op["source"], op["repository"]) for op in plan["ops"]] == [("S0803", "R0803")]
+    assert _held(plan) == {"S0802": "repeated_id"}
