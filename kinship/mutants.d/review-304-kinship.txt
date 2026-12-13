@@ -1,0 +1,30 @@
+gwt_fan.py | items += status | items += status[-2:] | a quarter image keeps the New, Gap and Repeat keys
+gwt_fan.py | items = [(colour(branch - 4, 3, False, theme), 'Linea de ' + label_of(tree, sosa, branch))] | items = [(colour(branch - 4, 3, False, theme), 'Linea de ' + label_of(tree, sosa, branch))] + items | a quarter image names only its own line
+gwt_georef.py | return re.sub(r'[\t\r\n]', ' ', str(value)) | return str(value) | a tab or a line break never splits a TSV row
+gwt_georef.py | [\t\r\n] | [\t] | a line break never splits a TSV row
+gwt_georef.py | [\t\r\n] | [\r\n] | a tab never adds a TSV column
+gwt_lugar.py | if event and _s(event.get('type')) in BIRTHS and place_name(places, event): | if event and str(event.get('type')) in BIRTHS and place_name(places, event): | a wrapped event type is read as its text
+gwt_lugar.py | for source, other in dict.fromkeys(relatives(tree, pid)): | for source, other in relatives(tree, pid): | a spouse of two families counts once
+gwt_lugar_fuentes.py | if f' {words_of(name)} ' in folded | if f' {fold(name)} ' in folded | a known place with hyphens is found in a text
+gwt_lugar_fuentes.py | note_handles += citation.get('note_list', []) | note_handles += [] | the notes of a citation are read
+gwt_lugar_fuentes.py | for h in dict.fromkeys(note_handles)] | for h in note_handles] | a note attached twice is read once
+gwt_lugar_fuentes.py | out += [(name, via, phrase_kind(text, name)) for name in written_places(text, known)] | out += [(name, via, phrase_kind(event_texts(event, citations, notes)[0][1], name)) for name in written_places(text, known)] | each row keeps the kind of its own text
+gwt_lugar_fuentes.py | if event and _s(event.get('type')) in BIRTHS: | if event and str(event.get('type')) in BIRTHS: | a wrapped birth type is read as its text
+gwt_lugar_fuentes.py | if event and _s(event.get('type')) in MARRIAGES: | if event and str(event.get('type')) in MARRIAGES: | a wrapped marriage type is read as its text
+gwt_targets.py | if person.get('handle') not in (family.get('father_handle'), family.get('mother_handle')): | if False: | a family that does not name the person is inconsistente, with no spouse
+gwt_targets.py | if event and _s(event.get('type')) == 'Marriage': | if event and str(event.get('type')) == 'Marriage': | a wrapped marriage type makes a family complete
+gwt_ventanas.py | before = None if named else BEFORE.search(flat, 0, m.start(0)) | before = None | an explicit age keeps the name before it
+gwt_ventanas.py | if not named and all(w in SKIP_WORDS for w in name.split()): | if False: | "fallecio age de 66" names no one
+gwt_ventanas.py | cuts = [0] + [m.start() for m in CLAUSE_END.finditer(flat)] + [len(flat)] | cuts = [0, len(flat)] | a parent clause ends at a ';' or a declarant
+gwt_ventanas.py | r";|\b(?:declaro|declarante | r";|\b(?:declarante | a declarant without a ';' ends the parent clause
+gwt_ventanas.py | part = flat[a:b].lstrip('; ') | part = flat[a:b] | a clause right after a ';' is read from its anchor
+gwt_ventanas.py | begin = b - len(part) + at | begin = a + at | a clause starts at its anchor
+gwt_ventanas.py | out.append(text[pos[begin]:pos[b] if b < len(flat) else len(text)]) | out.append(text[pos[begin]:]) | a clause stops at its end
+gwt_ventanas.py | if exact is not None: | if False: | a Birth year is compared as a point
+gwt_ventanas.py | return 'fuera' if born < lo else ('ok' if born <= hi else 'sin fecha') | return 'ok' if lo <= born <= hi else 'fuera' | a baptism year only bounds the birth from above
+gwt_ventanas.py | exact = min((y for _, y in tree.event_years(person, ('Birth',)) if y), default=None) | exact = born | a baptism year is not an exact birth year
+gwt_ventanas.py | for m in found if m['nombre']}) > 1 | for m in found}) > 1 | a missing name is not a second name
+gwt_ventanas.py | if event and _s(event.get('type')) in DEATHS and year_of(event): | if event and str(event.get('type')) in DEATHS and year_of(event): | a wrapped death type is read as its text
+gwt_ventanas.py | if not (event and _s(event.get('type')) in BIRTHS and year_of(event)): | if not (event and str(event.get('type')) in BIRTHS and year_of(event)): | a wrapped birth type is read as its text
+gwt_ventanas.py | acto=_s(event.get('type')))) | acto=str(event.get('type')))) | the act label is the type text
+gwt_ventanas.py | acto=_s(event.get('type')) + ' de un hijo' | acto=str(event.get('type')) + ' de un hijo' | the act label of a child's birth is the type text

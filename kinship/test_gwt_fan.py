@@ -414,5 +414,17 @@ class LookTests(unittest.TestCase):
         self.assertNotEqual(fill[8], fill[9])
 
 
+class QuarterLegend(unittest.TestCase):
+    def test_a_quarter_image_keeps_every_status_key(self):
+        data = build(PEOPLE, [('f0', 'I2', 'I3'), ('f1', 'I4', 'I5'), ('f2', 'I4', 'I6'), ('f3', 'I8', None)])
+        tree = sib.Tree(data['objects'])
+        sosa = F.ancestors(tree, 'I1', 12)
+        text, _ = F.legend(tree, sosa, set(), 'I1', 3, 'dark', '', 1080, True, 4)
+        self.assertEqual(text.count('Linea de '), 1)
+        self.assertIn('Nuevo (0)', text)
+        self.assertIn('Hueco: no consta', text)
+        self.assertIn('Repetido (borde discontinuo)', text)
+
+
 if __name__ == '__main__':
     unittest.main()

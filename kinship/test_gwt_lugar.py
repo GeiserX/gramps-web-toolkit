@@ -92,6 +92,25 @@ class Lugar(unittest.TestCase):
         self.assertEqual([r for r in rows if r[0] == 'I21'], [['I21', '2', 'Quarvan', '2', 'hijo:2', 'indicio'],
                                                               ['I21', '2', 'Delmor', '1', 'hijo:1', 'indicio']])
 
+    def test_a_wrapped_event_type_is_read_as_its_text(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'bI15':
+                e['type'] = {'string': 'Birth'}
+        json.dump(data, open(self.path, 'w'))
+        _, rows = self.rows()
+        self.assertIn(['I10', '1', 'Brenta', '1', 'conyuge:1', 'indicio'], rows)
+
+    def test_a_spouse_of_two_families_is_counted_once(self):
+        data = dump()
+        data['objects']['families'].append(fam('fm2', 'I10', 'I15', []))
+        for p in data['objects']['people']:
+            if p['gramps_id'] in ('I10', 'I15'):
+                p['family_list'].append('fm2')
+        json.dump(data, open(self.path, 'w'))
+        _, rows = self.rows()
+        self.assertIn(['I10', '1', 'Brenta', '1', 'conyuge:1', 'indicio'], rows)
+
     def test_header_and_every_row_are_marked_indicio(self):
         _, out, _ = self.cli()
         self.assertEqual(out.splitlines()[0], 'person\tgen\tlugar\tapoyos\tfuentes\tindicio')

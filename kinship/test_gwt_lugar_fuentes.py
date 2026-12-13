@@ -239,6 +239,66 @@ class Fuentes(unittest.TestCase):
         rows = [r for r in self.rows()[1] if r[4] == 'Zorvel']
         self.assertEqual(rows, [['I10', '1', 'I12', 'hermano', 'Zorvel', 'cita', 'no', 'indicio', 'natural']])
 
+    def test_a_known_place_with_hyphens_is_found_in_a_text(self):
+        def f(o):
+            o['places'].append({'handle': 'pl-vq', 'name': {'value': 'Val-de-Quarvan'}})
+            for n in o['notes']:
+                if n['handle'] == 'n16':
+                    n['text'] = {'string': 'consta Val-de-Quarvan en el margen'}
+                if n['handle'] == 'n14':
+                    n['text'] = {'string': 'consta Delmor, en el margen'}
+        self.edit(f)
+        rows = self.rows()[1]
+        self.assertIn(['I10', '1', 'I16', 'hermano', 'Val-de-Quarvan', 'nota', 'si', 'indicio', 'mencion'], rows)
+        self.assertIn(['I10', '1', 'I14', 'hermano', 'Delmor', 'nota', 'si', 'indicio', 'mencion'], rows)
+
+    def test_a_note_of_a_citation_is_read(self):
+        def f(o):
+            o['notes'].append({'handle': 'n16c', 'text': {'string': 'natural de Zorvel'}})
+            o['citations'].append({'handle': 'c16', 'page': 'folio 4', 'note_list': ['n16c']})
+            for e in o['events']:
+                if e['handle'] == 'bI16':
+                    e['citation_list'] = ['c16']
+                    e['note_list'] = []
+        self.edit(f)
+        self.assertEqual([r for r in self.rows()[1] if r[2] == 'I16'],
+                         [['I10', '1', 'I16', 'hermano', 'Zorvel', 'nota', 'no', 'indicio', 'natural']])
+
+    def test_a_note_of_a_citation_and_of_the_event_is_read_once(self):
+        def f(o):
+            o['notes'].append({'handle': 'n16c', 'text': {'string': 'natural de Zorvel'}})
+            o['citations'].append({'handle': 'c16', 'page': 'folio 4', 'note_list': ['n16c']})
+            for e in o['events']:
+                if e['handle'] == 'bI16':
+                    e['citation_list'] = ['c16']
+                    e['note_list'] = ['n16c']
+        self.edit(f)
+        self.assertEqual([r for r in self.rows()[1] if r[2] == 'I16'],
+                         [['I10', '1', 'I16', 'hermano', 'Zorvel', 'nota', 'no', 'indicio', 'natural']])
+
+    def test_each_row_keeps_the_kind_of_its_own_text(self):
+        def f(o):
+            o['citations'] += [{'handle': 'c16v', 'page': 'vecino de Zorvel'}, {'handle': 'c16n', 'page': 'natural de Zorvel'}]
+            for e in o['events']:
+                if e['handle'] == 'bI16':
+                    e['citation_list'] = ['c16v', 'c16n']
+        self.edit(f)
+        self.assertEqual([r[8] for r in self.rows()[1] if r[2] == 'I16'], ['vecino', 'natural'])
+
+    def test_a_wrapped_event_type_is_read_as_its_text(self):
+        def f(o):
+            for e in o['events']:
+                if e['handle'] == 'bI12':
+                    e['type'] = {'string': 'Birth'}
+            self.marriage(o, 'I19', 'c19w', 'casamiento: natural de Harlo')
+            for e in o['events']:
+                if e['handle'] == 'mc19w':
+                    e['type'] = {'string': 'Marriage'}
+        self.edit(f)
+        rows = self.rows()[1]
+        self.assertIn(['I10', '1', 'I12', 'hermano', 'Zorvel', 'cita', 'no', 'indicio', 'natural'], rows)
+        self.assertIn(['I10', '1', 'I19', 'hijo', 'Harlo', 'cita', 'no', 'indicio', 'boda'], rows)
+
     def edit(self, fn):
         data = dump()
         fn(data['objects'])
