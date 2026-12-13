@@ -290,11 +290,12 @@ MAX_REGION_TAG = 64
 
 
 def region_tag(region: str) -> str:
-    """The region for a file name: pct:1.2,3,4,5 is pct-1p2-3-4-5, so two different regions never share a name."""
+    """The region for a file name: pct:1.2,3,4,5 is pct-1p2-3-4-5, so two different regions never share a name.
+    A longer one keeps a prefix and a digest behind `-h`; a readable tag never holds an `h`, so the two never meet."""
     tag = region.replace("pct:", "pct-").replace(",", "-").replace(".", "p")
     if len(tag) > MAX_REGION_TAG:
         digest = hashlib.sha256(region.encode("ascii")).hexdigest()[:16]
-        return f"{tag[:MAX_REGION_TAG - 17]}-{digest}"
+        return f"{tag[:MAX_REGION_TAG - 18]}-h{digest}"
     return tag
 
 

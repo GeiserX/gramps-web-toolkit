@@ -570,3 +570,14 @@ def test_long_valid_region_saves_with_bounded_tag_and_preserves_request_url(tmp_
     ]
     assert len({r['file'] for r in got}) == 2
     assert all(len(r['file']) <= 120 and (tmp_path / r['file']).is_file() for r in got)
+
+
+def test_hashed_region_tag_never_equals_a_readable_tag():
+    # a long region whose digest is all digits once hashed to the same name as this short region
+    hashed = '0,0,' + '0' * 42 + '10,' + '0' * 300 + '1071'
+    readable = '0,0,' + '0' * 42 + '1,0632496173622444'
+    assert iiif.check_region(hashed) == hashed and iiif.check_region(readable) == readable
+    assert iiif.region_tag(readable) == readable.replace(',', '-')  # a short region keeps its readable name
+    tag = iiif.region_tag(hashed)
+    assert tag != iiif.region_tag(readable)
+    assert len(tag) == iiif.MAX_REGION_TAG and tag[-18:-16] == '-h'
