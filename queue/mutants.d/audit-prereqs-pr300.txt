@@ -1,0 +1,3 @@
+gwt_queue_audit.py | PREREQ_COMMA_RE = re.compile(r'\s*,\s*') | PREREQ_COMMA_RE = re.compile(r'[,\s]+') | whitespace alone must end the list
+gwt_queue_audit.py | if token.end() < len(note) and note[token.end()] == ':': | if False: | a following directive is not a prerequisite ID
+gwt_queue_audit.py | if len(seen) >= MAX_PREREQS: | if False: | stop at the distinct prerequisite cap

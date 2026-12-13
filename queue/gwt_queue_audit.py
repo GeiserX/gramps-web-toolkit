@@ -13,7 +13,7 @@ reordering, no completing. Every finding carries a review-only suggestion for a 
 Source and private flags are echoed as found. Finding messages never quote query, evidence or note text.
 
 Prerequisites are not a column of the queue; by convention a row lists them in its note as
-`needs:q1,q2` (also `after:` or `prereq:`). A row is private when its note has the word `private`
+`needs:q1,q2` (also `after:` or `prereq:`). Commas separate IDs; a bare space ends the list. A row is private when its note has the word `private`
 or its source starts with `private`.
 
   python3 gwt_queue_audit.py --queue cola.tsv [--json-out F] [--tsv-out F] [--stale-days N] [--format json|tsv]
@@ -34,8 +34,9 @@ MAX_QUEUE_BYTES = 64 * 1024 * 1024
 MAX_STALE_DAYS = 36500.0
 MAX_FIELD_CHARS = 200
 MAX_PREREQS = 1000
-_TOK = r'[A-Za-z0-9_.\-]+(?![A-Za-z0-9_.\-:])'  # an id that is not itself a `word:` keyword
-PREREQ_RE = re.compile(rf'\b(?:needs|after|prereq):\s*({_TOK}(?:[,\s]+{_TOK})*)', re.I)
+PREREQ_KEY_RE = re.compile(r'\b(?:needs|after|prereq):\s*', re.I)
+PREREQ_TOKEN_RE = re.compile(r'[A-Za-z0-9_.-]+')
+PREREQ_COMMA_RE = re.compile(r'\s*,\s*')
 MAX_LISTED_LINES = 5
 PRIVATE_RE = re.compile(r'\bprivate\b', re.I)
 ID_RE = re.compile(r'q\d+')
@@ -318,12 +319,21 @@ def check_provenance(row):
 def prereqs(row):
     """Distinct prerequisite ids in first-seen order. Repeats are dropped before the cap is applied and
     reading stops at MAX_PREREQS distinct ids, so memory stays bounded however long the note is."""
-    seen = {}
-    for m in PREREQ_RE.finditer(row['note']):
-        for tok in re.finditer(r'[^,\s]+', m.group(1)):
-            seen.setdefault(tok.group(), None)
+    seen, pos, note = {}, 0, row['note']
+    while keyword := PREREQ_KEY_RE.search(note, pos):
+        pos = keyword.end()
+        while token := PREREQ_TOKEN_RE.match(note, pos):
+            # A keyword encountered in place of an ID belongs to the outer scanner.
+            if token.end() < len(note) and note[token.end()] == ':':
+                break
+            seen.setdefault(token.group(), None)
             if len(seen) >= MAX_PREREQS:
                 return list(seen)
+            pos = token.end()
+            comma = PREREQ_COMMA_RE.match(note, pos)
+            if not comma:
+                break
+            pos = comma.end()
     return list(seen)
 
 
