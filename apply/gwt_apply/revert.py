@@ -367,10 +367,25 @@ def execute(client: Client, steps: list[dict], pre: dict, *, lock=None, retries:
         if lock is not None:
             lock.refresh()
 
+    # person -> families of a preserve-parent-link step already restored in this run: the server took each of them
+    # off the person's parent families, and only the compensation below puts them back
+    dropped: dict[str, set[str]] = {}
+
+    def without_dropped(person: dict, handle: str, also=()) -> dict:
+        gone = dropped.get(handle, set()) | set(also)
+        return {**person, "parent_family_list": [h for h in person.get("parent_family_list") or [] if h not in gone]}
+
+    def note_dropped(s):
+        if s["cls"] == "Family":
+            for c in steps:
+                if c.get("action") == "preserve-parent-link" and c["family"] == s["handle"]:
+                    dropped.setdefault(c["handle"], set()).add(s["handle"])
+
     def restore(s):
         key = (s["cls"], s["handle"])
         now = client.get_live(*key)
         if now is not None and _same(now, pre[key]):
+            note_dropped(s)
             return  # done, by this step's own earlier try or by someone else
         if now is None:
             s["action"], s["why"] = "skip", "gone from the tree since the plan"
@@ -382,12 +397,15 @@ def execute(client: Client, steps: list[dict], pre: dict, *, lock=None, retries:
             if (s["cls"] == "Family" and child_step.get("action") == "preserve-parent-link"
                     and child_step["family"] == s["handle"]):
                 child_now = client.get_live("Person", child_step["handle"])
-                if child_now is None or not _same(child_now, pre[("Person", child_step["handle"])]):
+                # an earlier family of this person restored in this run took its own link off: that is expected
+                if child_now is None or not _same(child_now, without_dropped(pre[("Person", child_step["handle"])],
+                                                                             child_step["handle"])):
                     s.update(action="manual", why="Person changed before family reversal; not overwritten")
                     return
         body = dict(s["body"])
         body["_read"] = now.get("_read")
         client.update(body)
+        note_dropped(s)
 
     def recreate(s):
         if client.get_live(s["cls"], s["handle"]) is None:  # else made by this step's own earlier try
@@ -412,8 +430,7 @@ def execute(client: Client, steps: list[dict], pre: dict, *, lock=None, retries:
         now = client.get_live(*key)
         if now is not None and _same(now, before):
             continue
-        expected = dict(before)
-        expected["parent_family_list"] = [h for h in before.get("parent_family_list") or [] if h != s["family"]]
+        expected = without_dropped(before, s["handle"], also=[s["family"]])
         if now is None or not _same(now, expected):
             s.update(action="manual", why="Person changed while reversing family; older link not restored automatically")
             continue

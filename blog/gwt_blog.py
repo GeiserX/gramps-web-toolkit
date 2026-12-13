@@ -18,6 +18,7 @@ the living list. Nothing is ever published: the tool writes a local draft
 marked BORRADOR and stops. Offline, standard library only.
 """
 import argparse
+import html
 import json
 import os
 import re
@@ -33,6 +34,8 @@ MARK = re.compile(r'<!--\s*lectura:([^\s>]+)\s*-->')
 READING_KEYS = ('id', 'texto', 'tipo', 'fecha', 'signatura', 'libro', 'imagen', 'ark', 'recorte', 'leyenda', 'nivel')
 INDEX_KEYS = ('texto', 'leyenda', 'signatura', 'libro', 'imagen', 'ark', 'recorte')
 LEVELS = ('alta', 'media', 'baja')
+FENCE = re.compile(r' {0,3}(`{3,}|~{3,})')
+LINK_TARGET = re.compile(r'\]\([^)]*\)|\]\[[^\]]*\]')
 
 
 def fold(name):
@@ -43,7 +46,8 @@ def fold(name):
 
 def years_in(text):
     """The four-digit years written in a date or free text."""
-    return {int(y) for y in YEAR.findall(unicodedata.normalize('NFKC', str(text)))}
+    # Markdown shows `19&#50;3` as 1923, so decode character references before reading years.
+    return {int(y) for y in YEAR.findall(unicodedata.normalize('NFKC', html.unescape(str(text))))}
 
 
 def unique_fields(pairs):
@@ -86,10 +90,12 @@ def load_living(path):
 def mentions_living(text, living):
     """Check whole names even when Markdown or punctuation separates the words."""
     def words(value):
-        return ' '.join(re.findall(r'[^\W_]+', fold(value)))
+        # Markdown shows `&nbsp;` or `&#32;` as a space, so decode character references first.
+        return ' '.join(re.findall(r'[^\W_]+', fold(html.unescape(str(value)))))
 
-    normalized = f' {words(text)} '
-    return any(f' {words(name)} ' in normalized for name in living if words(name))
+    # Markdown does not show a link's target, so `[Ficticia](#x) Ejemplo` reads as `Ficticia Ejemplo`.
+    shown = [f' {words(t)} ' for t in (text, LINK_TARGET.sub(']', str(text)))]
+    return any(f' {words(name)} ' in seen for name in living if words(name) for seen in shown)
 
 
 def field_present(value):
@@ -211,6 +217,27 @@ def render(sheet, directory='recortes'):
     return '\n'.join(lines)
 
 
+def unfenced(text):
+    """The text with every line inside a fenced code block blanked, so positions still match.
+    Markdown shows a fenced image line as literal text, never as the image."""
+    out, fence = [], None
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip('\r\n')
+        opened = FENCE.match(body)
+        if fence is None and opened and not (opened.group(1)[0] == '`' and '`' in body[opened.end():]):
+            fence = opened.group(1)
+        elif fence is not None:
+            closing = FENCE.match(body)
+            if closing and closing.group(1)[0] == fence[0] and len(closing.group(1)) >= len(fence) \
+                    and not body[closing.end():].strip():
+                fence = None
+        else:
+            out.append(line)
+            continue
+        out.append(' ' * len(body) + line[len(body):])
+    return ''.join(out)
+
+
 def draft_problems(text, sheet, threshold, living=(), directory='recortes'):
     """The problems of an edited draft: a reading lost its marker or its crop, a marker is unknown,
     or a date past the threshold slipped into the free text."""
@@ -226,9 +253,10 @@ def draft_problems(text, sheet, threshold, living=(), directory='recortes'):
     # swapping two crops while leaving every file name and marker in the draft.
     marks = set()
     previous = 0
+    visible = unfenced(text)
     for marker in MARK.finditer(text):
         rid = marker.group(1)
-        block = text[previous:marker.start()]
+        block = visible[previous:marker.start()]
         previous = marker.end()
         if rid not in known:
             out.append('the draft cites an unknown reading')
@@ -250,8 +278,12 @@ def draft_problems(text, sheet, threshold, living=(), directory='recortes'):
 
 
 def checked(args):
-    """The loaded (sheet, living); ValueError with the reason on bad input."""
-    return load_sheet(args.ficha), load_living(args.vivos)
+    """The loaded (sheet, living, problems); ValueError with the reason on bad input."""
+    sheet, living = load_sheet(args.ficha), load_living(args.vivos)
+    try:
+        return sheet, living, problems(sheet, Path(args.recortes), living, args.umbral)
+    except OSError as exc:  # a crop name the filesystem refuses, such as one too long
+        raise ValueError(f'cannot check the crops: {exc}')
 
 
 def report(bad):
@@ -263,11 +295,10 @@ def report(bad):
 
 def cmd_borrador(args):
     try:
-        sheet, living = checked(args)
+        sheet, living, bad = checked(args)
     except ValueError as exc:
         print(f'gwt-blog: {exc}', file=sys.stderr)
         return 2
-    bad = problems(sheet, Path(args.recortes), living, args.umbral)
     if bad:
         return report(bad)
     try:
@@ -277,6 +308,11 @@ def cmd_borrador(args):
         bad = draft_problems(draft, sheet, args.umbral, living, directory)
         if bad:
             return report(bad)
+        try:
+            draft.encode('utf-8')  # before opening the file, so a bad sheet never empties an old draft
+        except UnicodeEncodeError:
+            print('gwt-blog: the find sheet holds text that is not valid UTF-8', file=sys.stderr)
+            return 2
         target.write_text(draft, encoding='utf-8')
     except OSError as exc:
         print(f'gwt-blog: cannot write the draft: {exc}', file=sys.stderr)
@@ -287,11 +323,10 @@ def cmd_borrador(args):
 
 def cmd_revisar(args):
     try:
-        sheet, living = checked(args)
+        sheet, living, bad = checked(args)
     except ValueError as exc:
         print(f'gwt-blog: {exc}', file=sys.stderr)
         return 2
-    bad = problems(sheet, Path(args.recortes), living, args.umbral)
     if bad:
         return report(bad)
     try:

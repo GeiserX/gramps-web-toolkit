@@ -110,7 +110,7 @@ class Batch(unittest.TestCase):
 
     def test_a_baptism_beats_the_child_and_is_high(self):
         r = row_of(tree(with_baptism=1802))
-        self.assertEqual((r['rule'], r['birth_year'], r['confidence'], r['range']), ('baptism', 1802, 'high', [1802, 1803]))
+        self.assertEqual((r['rule'], r['birth_year'], r['confidence'], r['range']), ('baptism', 1802, 'high', [1801, 1802]))
 
     def test_a_dated_birth_is_never_replaced(self):
         t = tree()
@@ -207,9 +207,6 @@ class Batch(unittest.TestCase):
             self.assertIn('X,Birth,1805,child-25,kb', (Path(d) / 'lote-001.csv').read_text())
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 class NewConflicts(unittest.TestCase):
     def test_a_birth_after_the_fathers_death_is_a_conflict(self):
@@ -231,3 +228,7 @@ class NewConflicts(unittest.TestCase):
         t.T['events']['d']['type'] = 'Burial'
         r = row_of(t)
         self.assertEqual((r['confidence'], r['conflict']), ('conflict', 'too-old-at-burial'))
+
+
+if __name__ == '__main__':
+    unittest.main()

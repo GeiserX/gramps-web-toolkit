@@ -592,6 +592,30 @@ class Malformed(unittest.TestCase):
             self.assertEqual(segments, [])
             self.assertEqual([s["row"] for s in cols[f]["skipped_segments"]], [2, 3])
 
+    def test_skipped_rows_keep_their_place_in_the_file_after_a_blank_row(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = self.write(d, "s.csv", "Chromosome,Start Location,End Location,Centimorgans,Match Name\n"
+                           ",,,,\n1,100,200,30,Ana Quirell\n25,100,200,30,Ana Quirell\n")
+            _, segments, cols = D.read_files([f], {})
+            self.assertEqual(len(segments), 1)
+            self.assertEqual([s["row"] for s in cols[f]["skipped_segments"]], [4])
+            m = self.write(d, "m.csv", "Name,Shared DNA\n\nAna Quirell,9000 cM\n")
+            _, _, cols = D.read_files([m], {})
+            self.assertEqual(cols[m]["skipped_invalid"][0]["row"], 3)
+
+    def test_a_derived_total_past_max_cm_is_not_imported(self):
+        with tempfile.TemporaryDirectory() as d:
+            m = self.write(d, "m.csv", "DNA Match ID,Name,Shared DNA\nK1,Ana Quirell,1e999 cM\n")
+            s = self.write(d, "s.csv", "DNA Match ID,Match Name,Chromosome,Start Location,End Location,Centimorgans\n"
+                           "K1,Ana Quirell,1,100,200,4000\nK1,Ana Quirell,2,100,200,4000\n"
+                           "K2,Luis Zorvalo,3,100,200,40\n")
+            matches, segments, _ = D.read_files([m, s], {})
+            invalid = []
+            D.attach_segments(matches, segments, invalid)
+            self.assertEqual(sorted(matches), ["K2"])
+            self.assertEqual(matches["K2"]["cm"], 40)
+            self.assertEqual([(i["match"], i["cm"]) for i in invalid], [("K1", 8000)])
+
     def test_an_id_map_that_is_not_utf8_is_refused_cleanly(self):
         with tempfile.TemporaryDirectory() as d:
             bad = self.write(d, "map.tsv", b"myheritage\tK1\tI0001\nbad\xff\xfe\n")

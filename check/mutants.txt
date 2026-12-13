@@ -242,10 +242,9 @@ gwt_check/component_evidence.py | if isinstance(r, dict) and r.get("ref") in T["
 gwt_check/component_evidence.py | if isinstance(r, dict) and r.get("ref") in T["media"]: | if isinstance(r, dict): | a dangling media ref bridges nothing
 gwt_check/checks.py | if least - AGE_TOLERANCE <= stated <= most + AGE_TOLERANCE: | if False: | an age that fits the dates is never flagged
 gwt_check/checks.py | if not ages and _AGE_BABY.search(blob): | if not ages and not _AGE_BABY.search(blob): | a baby whose age is given in months or days counts as under a year
-gwt_check/checks.py | if re.fullmatch(r"\d{1,3}", value) and any(w in kind_.split() for w in ("edad", "age", "alter")): | if False: | an attribute that names the age, such as Edad, gives the stated age
+gwt_check/checks.py | if re.fullmatch(r"\d{1,3}", value) and _age_attribute(a): | if False: | an attribute that names the age, such as Edad, gives the stated age
 gwt_check/checks.py | if any(least - AGE_TOLERANCE <= age <= most + AGE_TOLERANCE for _, least, most, _ in spouses): | if False: | every age a marriage act states must fit at least one spouse
 gwt_check/checks.py | ages += [int(m.group(1)) for m in pat.finditer(blob)] | ages += [] | every age the text states is read, not only that none is
-gwt_check/checks.py | if not spouses: | if False: | a marriage with no dated spouse birth is not checked
 gwt_check/checks.py | if not born: | if False: | with a spouse whose dates are not in the tree a stated age is left alone
 gwt_check/server.py | if limit is not None: | if False: | a batch limit keeps the rest of the tree unasked
 gwt_check/server.py | todo = [p for p in people if p["gramps_id"] not in cache] | todo = list(people) | a cached answer is not asked again
