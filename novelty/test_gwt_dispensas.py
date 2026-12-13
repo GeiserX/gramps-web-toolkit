@@ -149,3 +149,27 @@ def test_the_sheet_rows_with_banns_and_cousins_are_classified():
     assert got[9]['kinds'] == ['banns'] and got[9]['degrees'] == []
     assert 10 not in got
     assert got[11]['degrees'] == [(3, None)]
+
+
+def test_an_ordinal_is_read_only_as_a_whole_word():
+    assert degrees_of('dispensa del tercero dia') == []
+    assert degrees_of('dispense de premiere avec deuxieme degre') == [(1, 2)]
+
+
+def test_the_snippet_shows_every_kind_of_kinship_word():
+    for word in ('impedimento', 'empechement', 'affinite', 'amonestaciones'):
+        snip = d.snippet('notas ' * 30 + word + ' en tercer grado')
+        assert word in snip, (word, snip)
+
+
+def test_the_snippet_follows_the_word_through_decomposed_accents():
+    import unicodedata
+    text = unicodedata.normalize('NFD', 'sí ' * 60 + 'dispensa en tercer grado')
+    assert 'dispensa' in d.snippet(text)
+
+
+def test_a_day_after_a_pair_drops_the_whole_pair():
+    assert degrees_of('dispensa del segundo y tercer dia') == []
+    assert degrees_of('dispense du second et troisieme jour') == []
+    assert degrees_of('dispensa de segundo con tercero') == [(2, 3)]
+    assert degrees_of('dispensa de segundo con tercero, el quinto dia') == [(2, 3)]

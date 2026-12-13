@@ -13,7 +13,7 @@ reordering, no completing. Every finding carries a review-only suggestion for a 
 Source and private flags are echoed as found. Finding messages never quote query, evidence or note text.
 
 Prerequisites are not a column of the queue; by convention a row lists them in its note as
-`needs:q1,q2` (also `after:` or `prereq:`). A row is private when its note has the word `private`
+`needs:q1,q2` (also `after:` or `prereq:`), comma-separated (whitespace ends the list). A row is private when its note has the word `private`
 or its source starts with `private`.
 
   python3 gwt_queue_audit.py --queue cola.tsv [--json-out F] [--tsv-out F] [--stale-days N] [--format json|tsv]
@@ -35,7 +35,9 @@ MAX_STALE_DAYS = 36500.0
 MAX_FIELD_CHARS = 200
 MAX_PREREQS = 1000
 _TOK = r'[A-Za-z0-9_.\-]+(?![A-Za-z0-9_.\-:])'  # an id that is not itself a `word:` keyword
-PREREQ_RE = re.compile(rf'\b(?:needs|after|prereq):\s*({_TOK}(?:[,\s]+{_TOK})*)', re.I)
+PREREQ_KEY_RE = re.compile(r'\b(?:needs|after|prereq):\s*', re.I)
+_TOK_RE = re.compile(_TOK)
+_COMMA_RE = re.compile(r'\s*,\s*')
 MAX_LISTED_LINES = 5
 PRIVATE_RE = re.compile(r'\bprivate\b', re.I)
 ID_RE = re.compile(r'q\d+')
@@ -279,7 +281,7 @@ def done_time_problems(row, now):
         bad.append('done_at is in the future')
     if done and claimed and done < claimed:
         bad.append('done_at is before claimed_at')
-    if Q.as_int(row['tries']) < 1:
+    if Q.as_int(row['tries']) < 1 and row['result'] not in ('blocked', 'denied'):
         bad.append('done with no recorded attempt')
     return bad
 
@@ -308,6 +310,8 @@ def check_state(row, now):
 def check_provenance(row):
     out = []
     for col in ('source', 'person_key'):
+        if col == 'source' and row['kind'] == 'sweep':
+            continue
         if not row[col].strip():
             out.append(finding('provenance', 'warning', row, f'{col} is empty'))
     if row['status'] == 'done' and row['result'] == 'hit' and not row['evidence'].strip():
@@ -319,11 +323,27 @@ def prereqs(row):
     """Distinct prerequisite ids in first-seen order. Repeats are dropped before the cap is applied and
     reading stops at MAX_PREREQS distinct ids, so memory stays bounded however long the note is."""
     seen = {}
-    for m in PREREQ_RE.finditer(row['note']):
-        for tok in re.finditer(r'[^,\s]+', m.group(1)):
-            seen.setdefault(tok.group(), None)
+    note = row['note']
+    pos = 0
+    while True:
+        km = PREREQ_KEY_RE.search(note, pos)
+        if not km:
+            break
+        cur = km.end()
+        tm = _TOK_RE.match(note, cur)
+        if not tm:
+            pos = cur
+            continue
+        while tm:
+            seen.setdefault(tm.group(), None)
             if len(seen) >= MAX_PREREQS:
                 return list(seen)
+            cur = tm.end()
+            cm = _COMMA_RE.match(note, cur)
+            if not cm:
+                break
+            tm = _TOK_RE.match(note, cm.end())
+        pos = cur
     return list(seen)
 
 

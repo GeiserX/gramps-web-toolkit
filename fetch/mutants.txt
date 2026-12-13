@@ -94,7 +94,7 @@ gwt_fetch/touraine_catalogue.py | row["conflict"] == "yes" | False | conflicts n
 gwt_fetch/touraine_catalogue.py | or not row["cote"] | or False | rows missing cotes certify uncovered years
 gwt_fetch/touraine_catalogue.py | text = touraine.table_page(client, query, page, per_page) | text = touraine.table_page(client, touraine.clean_cell(query), page, per_page) | a leading equals query is modified as though it were a spreadsheet cell
 gwt_fetch/touraine_catalogue.py | range(first, last + 1) if | range(first, last) if | inclusive range endpoints are lost
-gwt_fetch/touraine_catalogue.py | touraine.clean_cell(str(row[key])) | str(row[key]) | the query is output as a spreadsheet formula
+gwt_fetch/touraine_catalogue.py | touraine.clean_cell(str(row[key]), markup=False) | str(row[key]) | the query is output as a spreadsheet formula
 gwt_fetch/touraine_catalogue.py | not 1 <= max_pages <= MAX_PAGES | False | a zero page ceiling is accepted rather than refused before requesting
 gwt_fetch/touraine_catalogue.py | raise ValueError("unaccounted non-header results row") | continue | an unclassed or unknown data row is silently treated as empty terminal evidence
 gwt_fetch/touraine_catalogue.py | "next" in (attrs.get("rel") or "").lower().split() | (attrs.get("rel") or "").lower() == "next" | a multi-token next relation loses its explicit incomplete reason
@@ -235,7 +235,6 @@ gwt_fetch/viewmap.py | if args.write: | if False: | --write writes nothing
 gwt_fetch/viewmap.py | flagged = sum(1 for row in data if row["flag"]) | flagged = 0 | the count of flagged views on stderr is always 0
 gwt_fetch/cli.py | if args.cmd == "viewmap": | if False: | viewmap goes through the network client path and builds a network client it never uses
 gwt_fetch/viewmap.py | for name in dict.fromkeys(names): | for name in names: | a name repeated in the manifest is measured once
-gwt_fetch/viewmap.py | "file": " ".join(p.name.split()), | "file": p.name, | a tab in a file name stays out of the row
 gwt_fetch/viewmap.py | if not median: | if False: | a median of zero leaves a non-empty file flagged with a ratio of 0
 gwt_fetch/viewmap.py | if row["bytes"] != "0": | if True: | an empty file stays flagged when the median is zero
 gwt_fetch/viewmap.py | row["flag"] = "" | row["flag"] = row["flag"] | a non-empty file is not flagged when the median is zero

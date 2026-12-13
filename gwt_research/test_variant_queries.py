@@ -389,3 +389,27 @@ def test_total_order_stable_under_permutation():
 def test_expansion_flags_require_bool(flag, bad):
     with pytest.raises(ValueError, match=flag):
         vq.build_queries(suggest(), person(), "invented-source", **{flag: bad})
+
+
+def test_long_provenance_from_suggest_is_carried_whole_but_query_text_stays_bounded():
+    doc = suggest()
+    long = "invented register A, " + "x" * vq.MAX_TEXT
+    doc["candidates"][0]["aliases"][0]["provenance"] = long
+    doc["suggestions"][0]["provenance"] = long
+    rows = vq.build_queries(doc, person(), "invented-source")["query_groups"][0]["queries"]
+    assert any(r["provenance"] == long for r in rows)
+    doc = suggest()
+    doc["candidates"][0]["aliases"][1]["spelling"] = doc["suggestions"][1]["spelling"] = "A" * (vq.MAX_TEXT + 1)
+    with pytest.raises(ValueError, match="over"):
+        vq.build_queries(doc, person(), "invented-source")
+
+
+def test_letter_variants_keep_positions_when_lowering_changes_length():
+    assert vq._letter_variants("İza") == ["İsa"]  # İ lowers to two characters
+    assert vq._letter_variants("Iza") == ["Isa", "yza"]
+
+
+def test_person_help_names_all_four_fields(capsys):
+    with pytest.raises(SystemExit):
+        vq.main(["--help"])
+    assert "surname_target" in capsys.readouterr().out

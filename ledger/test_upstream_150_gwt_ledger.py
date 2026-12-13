@@ -15,6 +15,16 @@ def run(*argv):
     return code, out.getvalue()
 
 
+def isolate(case, **env):
+    """Set env for one test and give the whole environment back after it, with no lane directory in between: an
+    exported $GWT_LEDGER_DIR would send every write, direct or through the launcher, to its lane file instead of
+    the test's own ledger. A test that wants lanes passes --ledger-dir itself."""
+    patcher = mock.patch.dict(os.environ, **env)
+    patcher.start()
+    case.addCleanup(patcher.stop)
+    os.environ.pop('GWT_LEDGER_DIR', None)
+
+
 class LedgerTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
@@ -23,14 +33,9 @@ class LedgerTest(unittest.TestCase):
         reg = os.path.join(self.dir.name, 'my-sources.tsv')
         with open(reg, 'w', encoding='utf-8') as f:
             f.write(''.join('%s\t\tXX\tindex\t\t\n' % s for s in ('s', 'archive', 'kirkebog', 'metryki')))
-        self.env = os.environ.get('GWT_LEDGER_SOURCES')
-        os.environ['GWT_LEDGER_SOURCES'] = reg
+        isolate(self, GWT_LEDGER_SOURCES=reg)
 
     def tearDown(self):
-        if self.env is None:
-            os.environ.pop('GWT_LEDGER_SOURCES', None)
-        else:
-            os.environ['GWT_LEDGER_SOURCES'] = self.env
         self.dir.cleanup()
 
     def add(self, person='Ana Velande Almarzo', source='FamilySearch', query='Ana Velande bautismo 1850-1860',
@@ -168,7 +173,7 @@ class LedgerTest(unittest.TestCase):
         # 16 processes x 25 rows each, all appending at once through the CLI.
         n_proc, n_rows = 16, 25
         script = ('import sys; sys.path.insert(0, %r); import gwt_ledger as L\n'
-                  'for i in range(%d): L.main(["--ledger", %r, "add", "--person", "p%%s" %% sys.argv[1], '
+                  'for i in range(%d): L.main(["--ledger", %r, "--ledger-dir", "", "add", "--person", "p%%s" %% sys.argv[1], '
                   '"--source", "s", "--query", "q %%d " %% i + "x" * 500, "--result", "none"])'
                   % (os.path.dirname(L.__file__), n_rows, self.path))
         procs = [subprocess.Popen([sys.executable, '-c', script, str(k)]) for k in range(n_proc)]
@@ -202,19 +207,23 @@ class LedgerTest(unittest.TestCase):
         # file lock, so B waits for A, then finds A's row and adds nothing
         argv = ['--ledger', self.path, 'add', '--person', 'p', '--source', 's', '--query', 'q', '--result',
                 'partial', '--date', '2026-03-04']
-        real, other = L.read_rows, []
+        real, other, codes = L.read_rows, [], []
 
         def read_rows(*a, **k):
             rows = real(*a, **k)
             if not other:  # A has read the ledger and found nothing; now B runs
-                other.append(threading.Thread(target=lambda: run(*argv)))
+                other.append(threading.Thread(target=lambda: codes.append(L.main(list(argv)))))
                 other[0].start()
                 other[0].join(1)  # without the lock B writes here; with it, B blocks until A has written
             return rows
 
-        with mock.patch.object(L, 'read_rows', read_rows), redirect_stderr(io.StringIO()):
-            self.assertEqual(run(*argv)[0], 0)
+        # one capture of stdout for both threads, left only after B has finished
+        with mock.patch.object(L, 'read_rows', read_rows), redirect_stdout(io.StringIO()), \
+                redirect_stderr(io.StringIO()):
+            self.assertEqual(L.main(list(argv)), 0)
             other[0].join(10)
+            self.assertFalse(other[0].is_alive())
+        self.assertEqual(codes, [0])
         self.assertEqual(len(real(self.path)), 1)
 
     def test_a_logger_run_twice_logs_each_search_once(self):
@@ -433,11 +442,10 @@ class RegistryTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.dir.name, 'buscado.tsv')
-        self.env = os.environ.pop('GWT_LEDGER_SOURCES', None)
+        isolate(self)
+        os.environ.pop('GWT_LEDGER_SOURCES', None)
 
     def tearDown(self):
-        if self.env is not None:
-            os.environ['GWT_LEDGER_SOURCES'] = self.env
         self.dir.cleanup()
 
     def legacy(self, *rows):
@@ -983,6 +991,7 @@ def event(handle, kind, year):
 
 class CoverageTest(unittest.TestCase):
     def setUp(self):
+        isolate(self)
         self.dir = tempfile.TemporaryDirectory()
         d = self.dir.name
         self.namesake = False
@@ -1090,6 +1099,33 @@ class CoverageTest(unittest.TestCase):
         with open(self.path, 'a', encoding='utf-8') as f:
             f.write('i4\tLuis\tfs\tq\t2026-01-01\thit\t\t\t1901 to 1905 still to read\t\n')
         self.assertEqual({r[0]: r[2:] for r in self.matrix()[1:]}['I4'], ['hit', '-', '-'])
+
+
+class FixtureTest(unittest.TestCase):
+    def test_the_fixture_ignores_an_exported_lane_directory_and_restores_it(self):
+        with tempfile.TemporaryDirectory() as lanes, mock.patch.dict(os.environ, GWT_LEDGER_DIR=lanes):
+            case = LedgerTest('test_normalize_strips_accents_and_punctuation')
+            case.setUp()
+            try:
+                self.assertEqual(case.add()[0], 0)
+                self.assertEqual(os.listdir(lanes), [])
+                self.assertEqual(len(L.read_rows(case.path)), 1)
+            finally:
+                case.tearDown()
+                case.doCleanups()
+            self.assertEqual(os.environ['GWT_LEDGER_DIR'], lanes)
+
+    def test_every_fixture_of_the_file_clears_the_lane_directory(self):
+        for fixture in (LedgerTest, RegistryTest, VoidTest, HandWrittenRowsTest, CoverageTest):
+            with tempfile.TemporaryDirectory() as lanes, mock.patch.dict(os.environ, GWT_LEDGER_DIR=lanes):
+                case = fixture('run')
+                case.setUp()
+                try:
+                    self.assertNotIn('GWT_LEDGER_DIR', os.environ, fixture.__name__)
+                finally:
+                    case.tearDown()
+                    case.doCleanups()
+                self.assertEqual(os.environ.get('GWT_LEDGER_DIR'), lanes, fixture.__name__)
 
 
 if __name__ == '__main__':

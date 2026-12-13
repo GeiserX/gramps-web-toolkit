@@ -76,9 +76,28 @@ def subject_key(text):
     return fold(SUBJECT_PREFIX.sub('', ' '.join(str(text or '').split())))
 
 
+def recipients(text):
+    """The entries of a To field split at each `,` or `;` outside quotes and <>: «"Archive, North" <a@example.org>»
+    is one entry."""
+    parts, current, quoted, angle = [], '', False, False
+    for char in text:
+        if char == '"' and not angle:
+            quoted = not quoted
+        elif char == '<' and not quoted:
+            angle = True
+        elif char == '>' and not quoted:
+            angle = False
+        elif char in ',;' and not quoted and not angle:
+            parts.append(current)
+            current = ''
+            continue
+        current += char
+    return parts + [current]
+
+
 def addresses(value):
     """The lower-case addresses of a To field, a string or a list; «Name <a@example.org>» keeps a@example.org."""
-    parts = value if isinstance(value, list) else re.split(r'[;,]', str(value or ''))
+    parts = value if isinstance(value, list) else recipients(str(value or ''))
     found = set()
     for part in parts:
         named = re.search(r'<([^<>]+)>', str(part))
@@ -110,7 +129,8 @@ def read_sent(path, address='to'):
             else table(text, address)
     if isinstance(items, dict):
         items = [items]
-    if not isinstance(items, list) or not all(isinstance(item, dict) and address in item for item in items):
+    if not isinstance(items, list) or not all(isinstance(item, dict) and address in item and 'subject' in item
+                                              for item in items):
         raise ValueError('a sent-mail file must hold objects with to, subject, id and date')
     return items
 
@@ -260,7 +280,8 @@ def run_row(args):
     values = (day.isoformat(), args.to, args.subject, args.id_gmail, args.account, followup.isoformat(), '', args.note)
     if args.topic or args.ref:  # a sheet that tracks topics gets two more columns: tema, referencia
         values += (args.topic, args.ref)
-    print('\t'.join(cell(v) for v in values))
+    # csv quoting, as the sheet reader expects: a subject that starts with a quote stays one cell
+    csv.writer(sys.stdout, delimiter='\t', lineterminator='\n').writerow([cell(v) for v in values])
     return 0
 
 
@@ -387,13 +408,17 @@ def ics_fold(line):
 
 def ics_event(mail, stamp):
     day = parse_day(mail.get('followup'))
-    key = str(mail.get('id', '')).strip() or hashlib.sha256(
-        f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}".encode('utf-8')).hexdigest()[:16]
+    mail_id = str(mail.get('id') or '').strip()  # a null id is no id
+    # Without an id, the UID comes from what the sent mail was (to, subject, day sent), never from the follow-up
+    # date: a rescheduled follow-up stays the same calendar event.
+    sent = parse_day(mail.get('date')) or str(mail.get('date') or '').strip()  # 01/12/2026 and 2026-12-01 are one day
+    key = mail_id or hashlib.sha256(
+        f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}".encode('utf-8')).hexdigest()[:16]
     summary = cell(f"Seguimiento: {mail.get('to', '')} - {mail.get('subject', '')}")
-    lines = ['BEGIN:VEVENT', f'UID:{key}-followup@gwt-mailcheck', f'DTSTAMP:{stamp:%Y%m%d}T000000Z',
+    lines = ['BEGIN:VEVENT', f'UID:{key}-followup@gwt-mailcheck', f'DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}',
              f'DTSTART;VALUE=DATE:{day:%Y%m%d}', f'DTEND;VALUE=DATE:{day + datetime.timedelta(days=1):%Y%m%d}',
              f'SUMMARY:{ics_text(summary)}']
-    if str(mail.get('id', '')).strip():
+    if mail_id:
         lines.append(f"DESCRIPTION:{ics_text('Gmail id ' + cell(mail['id']))}")
     lines.append('END:VEVENT')
     return lines
@@ -408,6 +433,11 @@ def print_ics(mails, stamp):
     sys.stdout.write(''.join(ics_fold(line) + '\r\n' for line in lines))
 
 
+def utc_now():
+    """When the calendar file is made: its DTSTAMP, whatever day --on selects."""
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
 def run_due(args):
     on = parse_day(args.on) if args.on else datetime.date.today()
     if on is None:
@@ -416,7 +446,7 @@ def run_due(args):
         raise ValueError('use --group or --ics, not both')
     mails = due(load(args.sent), on, args.all)
     if args.ics:
-        print_ics(mails, on)
+        print_ics(mails, utc_now())
     elif args.group:
         print_grouped(mails)
     else:
@@ -463,7 +493,7 @@ def main(argv=None):
     runners = {'check': run_check, 'due': run_due, 'row': run_row, 'replies': run_replies, 'render': run_render}
     try:
         return runners[args.cmd](args)
-    except (OSError, ValueError, OverflowError) as exc:  # an unreadable file is never "nothing sent"
+    except (OSError, ValueError, OverflowError, csv.Error) as exc:  # an unreadable file is never "nothing sent"
         sys.stderr.write(f'gwt-mailcheck: {exc}\n')
         return 2
 

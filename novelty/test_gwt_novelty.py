@@ -129,6 +129,38 @@ class Verdicts(unittest.TestCase):
         ok = g.judge(tree(), {'name': 'Rosa Tolle', 'year': 1859, 'age_at_death': 40})
         self.assertNotEqual(ok['verdict'], 'conflict')
 
+    def test_a_parent_written_la_fota_matches_a_stored_lafota(self):
+        people = [person('I1', 'Ana', 'Fota', 'h1'), person('I2', 'Luis', 'Lafota', 'h2'),
+                  person('I3', 'Joan Pere', 'La Fota', 'h3'), person('I4', 'Nina', 'Fota', 'h4')]
+        fams = [{'handle': 'f1', 'father_handle': 'h2', 'child_ref_list': [{'ref': 'h1'}]},
+                {'handle': 'f2', 'father_handle': 'h3', 'child_ref_list': [{'ref': 'h4'}]}]
+        t = g.Tree(people, fams)
+        self.assertEqual(g.judge(t, {'name': 'Ana Fota', 'father': 'Luis La Fota'})['verdict'], 'present')
+        self.assertEqual(g.judge(t, {'name': 'Nina Fota', 'father': 'Pere Lafota'})['verdict'], 'present')
+
+    def test_a_birth_the_person_only_witnessed_is_not_their_birth(self):
+        events = [{'handle': 'ew', 'type': 'Birth', 'date': {'year': 1850}},
+                  {'handle': 'eb', 'type': 'Birth', 'date': {'year': 1820}},
+                  {'handle': 'dw', 'type': {'string': 'Death'}, 'date': {'year': 1851}},
+                  {'handle': 'dd', 'type': 'Death', 'date': {'year': 1880}}]
+        for witness in ('Witness', {'string': 'Witness'}):
+            p = dict(person('I1', 'Ana', 'Fota', 'h1'),
+                     event_ref_list=[{'ref': 'ew', 'role': witness},
+                                     {'ref': 'eb', 'role': 'Primary' if witness == 'Witness' else {'string': 'Primary'}},
+                                     {'ref': 'dw', 'role': witness}, {'ref': 'dd'}])
+            t = g.Tree([p], [], [], events)
+            self.assertEqual((t.birth_year(p), t.death_year(p)), (1820, 1880))
+            self.assertEqual(g.judge(t, {'name': 'Ana Fota', 'year': 1850})['verdict'], 'conflict')
+
+    def test_a_named_baptism_year_checks_the_age_against_the_stored_birth(self):
+        people = [person('I1', 'Ana', 'Fota', 'h1', birth='1850-03-02', death='1899-01-01')]
+        c = {'name': 'Ana Fota', 'year': 1853, 'year_kind': 'baptism', 'age_at_death': 49}
+        self.assertNotEqual(g.judge(g.Tree(people), c)['verdict'], 'conflict')
+        self.assertNotEqual(g.judge(g.Tree(people), dict(c, death_year=1899))['verdict'], 'conflict')
+        r = g.judge(g.Tree(people), dict(c, age_at_death=40))
+        self.assertEqual(r['verdict'], 'conflict')
+        self.assertIn('a 1850 birth implies 49', r['why'])
+
     def test_age_conflict_cannot_be_tested_without_data(self):
         self.assertIsNone(g.age_conflict(None, 1899, 40))
         self.assertIsNone(g.age_conflict(1850, 1899, 'cuarenta'))
@@ -138,6 +170,39 @@ class Verdicts(unittest.TestCase):
         rep = g.run(tree(), [{'name': 'Clara Ortiz'}])
         self.assertIn('warning', rep['visibility'])
         self.assertEqual(rep['visibility']['people_seen'], 5)
+
+    def test_a_stored_surname_prefix_is_part_of_the_name(self):
+        p = {'gramps_id': 'I1', 'handle': 'h1',
+             'primary_name': {'first_name': 'Luis', 'surname_list': [{'surname': 'Fota'}]},
+             'alternate_names': [{'first_name': 'Luis', 'surname_list': [{'prefix': 'La', 'surname': 'Fota'}]}]}
+        self.assertEqual(g.judge(g.Tree([p]), {'name': 'Luis La Fota'})['verdict'], 'possible')
+        q = {'gramps_id': 'I2', 'handle': 'h2',
+             'primary_name': {'first_name': 'Eva', 'surname_list': [{'prefix': 'de', 'surname': 'Soler'}]}}
+        self.assertEqual(g.judge(g.Tree([q]), {'name': 'Eva de Soler'})['verdict'], 'possible')
+
+    def test_a_stored_date_range_or_estimate_is_no_exact_birth_year(self):
+        for date in ({'modifier': 4, 'dateval': [0, 0, 1850, False, 0, 0, 1860, False]},
+                     {'modifier': 3, 'dateval': [0, 0, 1850, False]}, {'quality': 1, 'dateval': [0, 0, 1850, False]}):
+            p = dict(person('I1', 'Ana', 'Fota', 'h1'), event_ref_list=[{'ref': 'eb'}])
+            t = g.Tree([p], [], [], [{'handle': 'eb', 'type': 'Birth', 'date': date}])
+            self.assertIsNone(t.birth_year(p))
+            self.assertNotEqual(g.judge(t, {'name': 'Ana Fota', 'year': 1858})['verdict'], 'conflict')
+        p = dict(person('I1', 'Ana', 'Fota', 'h1'), event_ref_list=[{'ref': 'eb'}])
+        t = g.Tree([p], [], [], [{'handle': 'eb', 'type': 'Birth', 'date': {'modifier': 0, 'dateval': [0, 0, 1850, False]}}])
+        self.assertEqual(t.birth_year(p), 1850)
+        self.assertEqual(g.judge(t, {'name': 'Ana Fota', 'year': 1858})['verdict'], 'conflict')
+        for text in ('between 1850 and 1860', 'abt 1850', 'est 1850', '1850-1860'):
+            q = person('I1', 'Ana', 'Fota', 'h1', birth=text)
+            self.assertIsNone(g.Tree([q]).birth_year(q), text)
+        self.assertEqual(g.Tree([PEOPLE[0]]).birth_year(PEOPLE[0]), 1850)
+
+    def test_the_age_check_names_the_candidate_event_kind(self):
+        people = [person('I1', 'Ana', 'Fota', 'h1', death='1899-01-01')]
+        r = g.judge(g.Tree(people), {'name': 'Ana Fota', 'year': 1850, 'year_kind': 'birth', 'age_at_death': 40})
+        self.assertIn('a 1850 birth implies 49', r['why'])
+        r = g.judge(g.Tree(people), {'name': 'Ana Fota', 'year': 1850, 'age_at_death': 40})
+        self.assertIn('a 1850 baptism implies 49', r['why'])
+
 
 class Dump(unittest.TestCase):
     def test_gwt_check_dump_plain_and_gzip(self):
@@ -204,6 +269,18 @@ class Persons(unittest.TestCase):
         self.assertEqual(r['answer'], 'known')
         r = g.judge_person(tree(), self.row('Ana Fota', '1856-1860', 'Luis Fota', 'Rosa Tolle'))
         self.assertEqual(r['verdict'], 'conflict')
+
+    def test_a_saved_baptism_year_is_not_a_birth_conflict(self):
+        people = [person('I1', 'Ana', 'Fota', 'h1', birth='1800-01-01'), person('I2', 'Luis', 'Fota', 'h2'),
+                  person('I3', 'Rosa', 'Tolle', 'h3')]
+        t = g.Tree(people, [{'handle': 'f1', 'father_handle': 'h2', 'mother_handle': 'h3',
+                             'child_ref_list': [{'ref': 'h1'}]}])
+        row = dict(self.row('Ana Fota', '1810', 'Luis Fota', 'Rosa Tolle'), year_kinds='baptism')
+        r = g.judge_person(t, row)
+        self.assertEqual((r['answer'], r['verdict']), ('known', 'present'))
+        self.assertIn('approximation, not a birth contradiction', r['why'])
+        for kinds in ('', 'birth', 'birth / baptism', 'baptism / birth'):
+            self.assertEqual(g.judge_person(t, dict(row, year_kinds=kinds))['verdict'], 'conflict', kinds)
 
     def test_tsv_in_and_out(self):
         import io, os, tempfile

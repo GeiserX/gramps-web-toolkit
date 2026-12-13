@@ -118,6 +118,7 @@ def run(args, client) -> int:
         for ref, (name, r, q) in sorted(found.items(), key=lambda kv: kv[1][1]["date"]):
             failed += gazeta.fetch(client, ref, store) != 0
             path = store.find(ref + "_text")
+            path = path if path and path.exists() else None  # OCR moved to the bucket has no text to read here
             full = [" ".join([first, *surnames.split()[1:]]) for first in [surnames.split()[0], *args.spell]]
             ctx = context(path.read_text(errors="ignore"), full, given) if path else ""
             rows.append({"person": spec, "ref": ref, "date": r["date"], "source": name, "query": q,

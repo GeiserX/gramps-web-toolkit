@@ -117,6 +117,34 @@ class AuditTests(unittest.TestCase):
         m["pages"][0]["ids"] = ["a", "a"]
         self.assertIn("REPEATED_ID", codes(m))
 
+    def test_mark_only_id_is_rejected_while_combining_mark_on_base_is_kept(self):
+        m = {"expected_page_size": 1, "declared_total": 1,
+             "pages": [page("p1", 1, ["\ufe0f"], terminal=True)]}
+        r = A.audit(m)
+        self.assertEqual(r["verdict"], "STOP")
+        self.assertIn("BAD_IDS", {s["code"] for s in r["stops"]})
+        ok = {"expected_page_size": 1, "declared_total": 1,
+              "pages": [page("p1", 1, ["e\u0301"], terminal=True)]}
+        self.assertEqual(A.audit(ok)["verdict"], "complete")
+
+    def test_dedupe_validates_page_id_once_per_page(self):
+        calls = 0
+        orig = A._safe_pid
+
+        def counting(p):
+            nonlocal calls
+            calls += 1
+            return orig(p)
+
+        A._safe_pid = counting
+        try:
+            unique, repeats = A._dedupe([page("p1", 1, ["a", "b", "c", "a"], terminal=True)])
+        finally:
+            A._safe_pid = orig
+        self.assertEqual(calls, 1)
+        self.assertEqual(unique, ["a", "b", "c"])
+        self.assertEqual(repeats, {"a": ["p1", "p1"]})
+
     def test_bool_as_int_rejected(self):
         for key in ("expected_page_size", "declared_total"):
             m = good()
@@ -396,11 +424,24 @@ class FinalReviewTests(unittest.TestCase):
             A.audit = orig
 
     def test_dup_keys_linear_and_reported(self):
-        import time
-        pairs = [(str(i), i) for i in range(200000)]
-        t = time.time()
-        self.assertEqual(len(A._no_dup_keys(pairs)), 200000)
-        self.assertLess(time.time() - t, 2)
+        ops = [0]
+
+        class Key:
+            def __init__(self, v):
+                self.v = v
+
+            def __hash__(self):
+                ops[0] += 1
+                return hash(self.v)
+
+            def __eq__(self, other):
+                ops[0] += 1
+                return isinstance(other, Key) and self.v == other.v
+
+        n = 5000
+        pairs = [(Key(i), i) for i in range(n)]
+        self.assertEqual(len(A._no_dup_keys(pairs)), n)
+        self.assertLessEqual(ops[0], n * 5)
         with self.assertRaises(ValueError):
             A._no_dup_keys([("a", 1), ("b", 2), ("a", 3)])
 
@@ -479,6 +520,43 @@ class MutantFocusTests(unittest.TestCase):
         self.assertNotIn("SHORT_PAGE", codes(m))
         m["pages"][1]["ids"] = ["c", "d", "e"]
         self.assertIn("OVERSIZE", codes(m))
+
+    def test_invisible_hangul_filler_id_is_rejected(self):
+        for filler in ("\u115f", "\u1160", "\u3164", "\uffa0"):
+            m = {"expected_page_size": 1, "declared_total": 1,
+                 "pages": [page("p1", 1, [filler], True)]}
+            r = A.audit(m)
+            self.assertEqual(r["verdict"], "STOP", repr(filler))
+            self.assertIn("BAD_IDS", codes(m), repr(filler))
+
+    def test_wall_and_truncation_reported_when_ids_unavailable(self):
+        for flag, code in (("wall", "WALL"), ("truncated", "TRUNCATED")):
+            m = good()
+            m["pages"][0][flag] = True
+            m["pages"][0]["ids"] = None
+            r = A.audit(m)
+            self.assertEqual(r["verdict"], "STOP")
+            self.assertIn(code, {s["code"] for s in r["stops"]})
+            self.assertIn(code, r["pages"][0]["stops"])
+            self.assertIn("BAD_IDS", r["pages"][0]["stops"])
+
+    def test_oversized_index_gap_returns_stop_report(self):
+        big = 10 ** 4300 - 1
+        m = {"expected_page_size": 1, "declared_total": 2,
+             "pages": [page("p1", -big, ["a"], False, "p2"),
+                       page("p2", big, ["b"], True)]}
+        r = A.audit(m)
+        self.assertEqual(r["verdict"], "STOP")
+        self.assertIn("MISSING_PAGE", {s["code"] for s in r["stops"]})
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "big.json")
+            with open(p, "w", encoding="utf-8") as fh:
+                json.dump(m, fh)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = A.main([p])
+            self.assertEqual(rc, A.EXIT_STOP)
+            self.assertEqual(json.loads(buf.getvalue())["verdict"], "STOP")
 
 
 if __name__ == "__main__":

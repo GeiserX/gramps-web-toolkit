@@ -139,7 +139,7 @@ def load(path):
     if not os.path.exists(path):
         return rows
     with open(path, encoding="utf-8", newline="") as fh:
-        reader = csv.DictReader(fh, delimiter="\t")
+        reader = csv.DictReader(fh, delimiter="\t", strict=True)  # an unterminated quote must not swallow rows
         fields = reader.fieldnames or []
         if "archive" not in fields or len(set(fields)) != len(fields):
             raise ValueError(f"{path}: the header needs one `archive` column and no repeated column")
