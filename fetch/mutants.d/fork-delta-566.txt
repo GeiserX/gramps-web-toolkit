@@ -21,9 +21,6 @@ gwt_fetch/iiif.py | if percent and (x + w > 100 or y + h > 100): | if False: | p
 gwt_fetch/iiif.py | map(Fraction if percent else int, fields) | map(float if percent else int, fields) | exact fractional percentages cannot round an overflow down to 100
 gwt_fetch/iiif.py | if not percent and any('.' in field for field in fields): | if False: | pixel coordinates must be whole numbers
 gwt_fetch/iiif.py | if len(value) > MAX_REGION_CHARS: | if False: | the input budget is enforced separately and gives its own diagnostic
-gwt_fetch/names.py | except FileNotFoundError: | except FileExistsError: | names aborts when the OCR is no longer local
-gwt_fetch/names.py | except FileNotFoundError: | except OSError: | names hides read errors other than missing OCR
-gwt_fetch/names.py | path, text = None, "" | path, text = path, "" | missing OCR is reported as local text with no surname
 gwt_fetch/murcia.py | if len(out) > MAX_PAGES: | if len(out) >= MAX_PAGES: | exactly 200 distinct pages are rejected
 gwt_fetch/murcia.py | if b - a + 1 > MAX_PAGES: | if False: | a huge span is entered instead of refused before enumeration
 gwt_fetch/iiif.py | if c.image and not (region and c.service): | if c.image and not region: | a static-only canvas is lost on an explicitly cropped run
