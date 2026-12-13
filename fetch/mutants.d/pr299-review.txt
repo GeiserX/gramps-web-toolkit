@@ -19,3 +19,5 @@ gwt_fetch/touraine.py | out.update(range(max(a, 1), min(b, total) + 1)) | out.up
 gwt_fetch/touraine.py | if not table and given["limit"] is not None and given["limit"] < 0: | if False: | a negative --limit is refused, not read as a slice from the end
 gwt_fetch/touraine.py | if not row and existing.exists() and _intent_is(store, stem, expected, manifest_url): | if False: | a retry recognises its own download cut off before the manifest row
 gwt_fetch/touraine.py | return note.is_file() and note.read_text(encoding="utf-8") == f"{image_url}\t{manifest_url}\n" | return True | an unrecorded image with no provenance note of ours is still refused
+gwt_fetch/viewmap.py | "file": p.name,  # as on disk | "file": " ".join(p.name.split()),  # as on disk | a file name keeps its own spacing, so two names that differ only in spaces stay two rows
+gwt_fetch/viewmap.py | writer.writerows([row[c] for c in COLUMNS] for row in data) | buf.write("".join("\t".join(row[c] for c in COLUMNS) + "\n" for row in data)) | a tab or newline in a file name is quoted in the table, so the row reads back whole
