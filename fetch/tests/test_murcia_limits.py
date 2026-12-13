@@ -58,3 +58,22 @@ def test_fractional_retry_wait_reaches_only_the_second_round(monkeypatch, tmp_pa
         'murcia', 'pages', '9999001', '--pages', '1', '--retry-wait=0.25', '--out', str(tmp_path)])
     assert murcia.run_pages(args, NoRequests()) == 0
     assert calls == [('round', [1]), ('sleep', 0.25), ('round', [1])]
+
+
+@pytest.mark.parametrize('invalid', ['٩٩٩٩٠٠١', '９９９９００１', '999٩001'])
+def test_murcia_book_rejects_non_ascii_digits_before_any_output(invalid, tmp_path, capsys):
+    for task in (murcia.run_pages, murcia.run_sheet):
+        dest = tmp_path / task.__name__
+        args = argparse.Namespace(id=invalid, pages='1', out=str(dest), list=True, threads=1)
+        with pytest.raises(SystemExit, match='not a book id'):
+            task(args, NoRequests())
+        assert not dest.exists()
+    assert not capsys.readouterr().out
+
+
+@pytest.mark.parametrize(('raw', 'padded'), [(' 9876 ', '0000009876'), ('9876543210', '9876543210')])
+def test_murcia_book_preserves_ascii_bounds_and_list_url(raw, padded, tmp_path, capsys):
+    args = argparse.Namespace(id=raw, pages='1', out=str(tmp_path / 'unused'), list=True)
+    assert murcia.run_pages(args, NoRequests()) == 0
+    assert capsys.readouterr().out == f'1\t{murcia.BASE}?query=id:%22{padded}%22&page=1&jpeg=true\n'
+    assert not (tmp_path / 'unused').exists()

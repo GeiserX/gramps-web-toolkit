@@ -8,7 +8,7 @@ first names with the page where every letter starts. Three commands:
   murcia sheet ID --pages 55-114 --out S.jpg   one contact sheet of the top of each page, page number in red
   murcia letter TABLE.csv BOOK LETTER          where a letter starts in a book, from a table you keep
 
-`ID` is the seven to ten digit number of the book (`1417464` or `0001417464`).
+`ID` is the four to ten ASCII digit number of the book (`1417464` or `0001417464`).
 """
 from __future__ import annotations
 
@@ -30,10 +30,10 @@ MAX_PAGES = 200
 
 
 def book_id(text: str) -> str:
-    """The id the portal wants: digits only, left-padded with zeros to ten."""
+    """The id the portal wants: ASCII digits only, left-padded with zeros to ten."""
     digits = text.strip()
-    if not re.fullmatch(r"\d{4,10}", digits):
-        raise SystemExit(f"gwt-fetch: {text!r} is not a book id (4 to 10 digits, e.g. 0001417464)")
+    if not re.fullmatch(r"[0-9]{4,10}", digits):
+        raise SystemExit(f"gwt-fetch: {text!r} is not a book id (4 to 10 ASCII digits, e.g. 0001417464)")
     return digits.zfill(10)
 
 

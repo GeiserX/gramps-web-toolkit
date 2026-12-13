@@ -1,0 +1,2 @@
+gwt_fetch/murcia.py | if not re.fullmatch(r"[0-9]{4,10}", digits): | if not re.fullmatch(r"\d{4,10}", digits): | accepts Unicode digit spellings as Murcia book identifiers
+gwt_fetch/murcia.py | if not re.fullmatch(r"[0-9]{4,10}", digits): | if not re.fullmatch(r"[0-9]{7,10}", digits): | valid four digit Murcia book identifiers are rejected
