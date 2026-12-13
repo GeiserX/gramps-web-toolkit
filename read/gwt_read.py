@@ -597,12 +597,24 @@ def _saved_json(path):
     return gwt_reader.scrub(doc.get('json', doc))
 
 
+def _persistent_ark(value):
+    """ARK id at the end of a persistent identifier's URL path, matching gedcomx_rows persona selection."""
+    if not isinstance(value, str):
+        return None
+    try:
+        path = urllib.parse.urlsplit(value.strip()).path.rstrip('/')
+    except ValueError:
+        return None
+    m = ARK.search(path)
+    return m.group(1) if m and path.endswith(m.group(1)) else None
+
+
 def _saved_candidates(doc, ark):
     if ark:
         if not is_record(doc) or not doc['persons']:
             raise ValueError('expected a GEDCOM X record with people')
         # A fallback to the principal must not attach a different record's citation.
-        identifiers = {ark_id(value) for person in doc['persons']
+        identifiers = {_persistent_ark(value) for person in doc['persons']
                        for value in (person.get('identifiers') or {}).get('http://gedcomx.org/Persistent', [])}
         identifiers.discard(None)
         if identifiers and ark not in identifiers:

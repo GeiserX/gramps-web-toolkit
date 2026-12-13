@@ -15,3 +15,4 @@ gwt_genae_act_link.py | fields[k] = a or b | fields[k] = b or a | evidence never
 gwt_genae_act_link.py | _check_entry(entry, key) | pass | an invalid evidence entry is refused even when the candidate list omits it
 gwt_genae_act_link.py | if any(w.endswith('.') or len(w.strip("'-")) < 2 for w in v.split()): | if any(len(w.strip("'-")) < 2 for w in v.split()): | an initial token inside a multiword name is rejected
 gwt_genae_act_link.py | crops = {_crop_key(r['crop']) for r in good} | crops = {_norm(r['crop']) for r in good} | relative path aliases such as a.png and ./a.png count as one crop
+gwt_genae_act_link.py | return urllib.parse.urlunsplit((p.scheme, netloc, path, p.query, p.fragment)) | return urllib.parse.urlunsplit((p.scheme, p.netloc, path, p.query, p.fragment)) | https default-port aliases such as :443 count as one crop

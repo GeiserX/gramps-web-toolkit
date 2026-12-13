@@ -231,8 +231,11 @@ def _crop_key(crop):
     c = _norm(crop)
     if '://' in c:
         p = urllib.parse.urlsplit(c)
+        port = None if p.port == {'https': 443, 'http': 80}.get(p.scheme) else p.port
+        host = f'[{p.hostname}]' if p.hostname and ':' in p.hostname else (p.hostname or '')
+        netloc = f'{host}:{port}' if port is not None else host
         path = posixpath.normpath(p.path) if p.path else ''
-        return urllib.parse.urlunsplit((p.scheme, p.netloc, path, p.query, p.fragment))
+        return urllib.parse.urlunsplit((p.scheme, netloc, path, p.query, p.fragment))
     return posixpath.normpath(c)
 
 

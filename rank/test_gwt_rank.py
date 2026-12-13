@@ -182,6 +182,25 @@ class GedcomX(unittest.TestCase):
         self.assertEqual(res['scoring_proxy']['birth'],
                          {'year': 1851, 'year_to': 1851, 'place': 'Villazul', 'kind': 'christening'})
 
+    def test_scoring_selects_year_and_place_independently_across_proxies(self):
+        doc = search(entry('A1', [person('p1', 'Ana', 'Zorvalo', True,
+                                         facts=[('Christening', '', 'Villazul'), ('Baptism', '1851', '')])]))
+        res = R.rank(rows(doc), 'Ana', ['Zorvalo'], R.parse_facts('by=1851 bp=Villazul'))[0]
+        self.assertEqual((res['tier'], res['by'], res['bp']), ('strong', None, ''))
+        self.assertIn('by (baptism proxy) 1851=1851', res['why'])
+        self.assertIn('bp (christening proxy) Villazul', res['why'])
+        self.assertEqual(res['scoring_proxy']['birth'],
+                         {'year': 1851, 'year_to': 1851, 'place': 'Villazul',
+                          'kind': 'baptism', 'year_kind': 'baptism', 'place_kind': 'christening'})
+
+    def test_gedcomx_rows_matches_persistent_url_with_query_string(self):
+        a = person('p1', 'Ana', 'Zorvalo', True, facts=[('Birth', '1851', 'Villazul')], ark='QZZ1-AAA')
+        b = person('p2', 'Luis', 'Zorvalo', False, role='Father', facts=[('Birth', '1820', 'Velio')])
+        b['identifiers'] = {GX + 'Persistent': ['https://www.familysearch.org/ark:/61903/1:1:QZZ2-BBB?lang=es']}
+        got = rows(search(entry('QZZ2-BBB', [a, b])))
+        self.assertEqual(len(got), 1)
+        self.assertEqual((got[0]['id'], got[0]['name'], got[0]['principal']), ('QZZ2-BBB', 'Luis Zorvalo', False))
+
     def test_converts_to_the_normalized_record(self):
         kid = person('p1', 'Ana', 'Perez Lopez', True,
                      facts=[('Birth', '1901', 'Villazul'), ('Baptism', '1902', 'Velio'), ('Burial', '1970', ''), ('Cremation', '1971', 'Velio')], ark='A1')

@@ -127,6 +127,16 @@ def _event(facts, types):
     return yr, place or ''
 
 
+def _persistent_matches(identifier, eid):
+    if not isinstance(identifier, str) or not eid:
+        return False
+    try:
+        path = urllib.parse.urlsplit(identifier.strip()).path.rstrip('/')
+    except ValueError:
+        return False
+    return path == eid or path.endswith((':' + eid, '/' + eid))
+
+
 def gedcomx_rows(doc):
     """One record per entry: the persona the search matched, with only its own facts."""
     rows = []
@@ -135,7 +145,7 @@ def gedcomx_rows(doc):
         persons = g.get('persons') or []
         by_ref = {'#' + p.get('id', ''): p for p in persons}
         eid = e.get('id', '')
-        hit = [p for p in persons if eid and any(i.rstrip('/').endswith((':' + eid, '/' + eid))
+        hit = [p for p in persons if eid and any(_persistent_matches(i, eid)
                                                  for i in (p.get('identifiers') or {}).get(GX + 'Persistent', []))]
         for p in hit or [p for p in persons if p.get('principal')]:
             full, given, sur = _name(p)
@@ -370,10 +380,18 @@ def _spouse_match(want, spouses):
     return False
 
 
+def _scoring_field(events, kinds, check):
+    return next(((kind, events[kind]) for kind in kinds if check(events.get(kind) or {})), (kinds[0], {}))
+
+
 def scoring_events(events):
     """A named substitute can help rank a lead, without becoming a birth or death in the result."""
-    return {k: next(((kind, events[kind]) for kind in (k,) + alternatives if events.get(kind)), (k, {}))
-            for k, alternatives in (('birth', ('christening', 'baptism')), ('death', ('burial', 'cremation')))}
+    out = {}
+    for k, alternatives in (('birth', ('christening', 'baptism')), ('death', ('burial', 'cremation'))):
+        kinds = (k,) + alternatives
+        out[k] = {'year': _scoring_field(events, kinds, _year_range),
+                  'place': _scoring_field(events, kinds, lambda e: bool(e.get('place')))}
+    return out
 
 
 def score(c, given, surnames, facts, spouse='', window=3):
@@ -421,7 +439,7 @@ def score(c, given, surnames, facts, spouse='', window=3):
         why.append('given differs' if g else 'no given name to check')
 
     for key, kind in (('by', 'birth'), ('dy', 'death')):
-        source, event = ev[kind]
+        source, event = ev[kind]['year']
         key_label = key if source == kind else '%s (%s proxy)' % (key, source)
         want, have = years(facts.get(key, '')), _year_range(event)
         if not want or not have:
@@ -435,7 +453,7 @@ def score(c, given, surnames, facts, spouse='', window=3):
         else:
             conflict = True; why.append('%s %s contradicts %s' % (key_label, have[0], w))
     for key, kind in (('bp', 'birth'), ('dp', 'death')):   # each place against its own event, never across
-        source, event = ev[kind]
+        source, event = ev[kind]['place']
         key_label = key if source == kind else '%s (%s proxy)' % (key, source)
         have = event.get('place')
         if facts.get(key) and have and _place_match(facts[key], have):
@@ -485,8 +503,19 @@ def rank(rows, given, surnames, facts, spouse=''):
         out.append({'tier': tier, 'score': pts, 'source': c['source'], 'name': c['name'], 'role': c['role'], 'id': c['id'],
                     'by': b.get('year'), 'bp': b.get('place', ''), 'dy': d.get('year'), 'dp': d.get('place', ''),
                     'relatives': c['relatives'], 'why': why, 'n': i + 1})
-        proxy = {k: dict(event, kind=source) for k, (source, event) in scoring_events(c['events']).items()
-                 if source != k}
+        proxy = {}
+        for k, chosen in scoring_events(c['events']).items():
+            yr_src, yr_ev = chosen['year']
+            pl_src, pl_ev = chosen['place']
+            if yr_src == k and pl_src == k:
+                continue
+            entry = {'year': yr_ev.get('year') if yr_src != k else None,
+                     'year_to': yr_ev.get('year_to') if yr_src != k else None,
+                     'place': pl_ev.get('place', '') if pl_src != k else '',
+                     'kind': yr_src if yr_src != k else pl_src}
+            if yr_src != k and pl_src != k and yr_src != pl_src:
+                entry['year_kind'], entry['place_kind'] = yr_src, pl_src
+            proxy[k] = entry
         if proxy:
             out[-1]['scoring_proxy'] = proxy
     out.sort(key=lambda r: (TIERS.index(r['tier']), -r['score'], r['n']))

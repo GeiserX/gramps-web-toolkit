@@ -367,6 +367,29 @@ class Output(unittest.TestCase):
                 L._write_all([(a, 'new-a'), (b, 'new-b')])
             self.assertIn('ROLLBACK FAILED', str(cm.exception))
 
+    def test_https_default_port_alias_counts_as_one_crop(self):
+        same = [
+            {'reader': 'ana', 'crop': 'https://archive.example/crop.png',
+             'given': 'Maria', 'surname': 'Perez', 'date_iso': '1851-04-02'},
+            {'reader': 'luis', 'crop': 'https://archive.example:443/crop.png',
+             'given': 'Maria', 'surname': 'Perez', 'date_iso': '1851-04-02'},
+        ]
+        r = L.link(CAND, dict(GOOD, readings=same))
+        self.assertEqual(r['stage'], 'image-located')
+        self.assertEqual(r['state'], 'por-confirmar-acta')
+        self.assertTrue(any('two different crops' in p for p in r['problems']))
+        distinct = [
+            same[0],
+            {'reader': 'luis', 'crop': 'https://archive.example:443/crop2.png',
+             'given': 'Maria', 'surname': 'Perez', 'date_iso': '1851-04-02'},
+        ]
+        ok = L.link(CAND, dict(GOOD, readings=distinct))
+        self.assertEqual(ok['stage'], 'readings-agree')
+        self.assertEqual(ok['state'], 'por-confirmar-acta')
+        self.assertEqual(ok['zoom'], 'https://archive.example/crop.png | https://archive.example:443/crop2.png')
+        self.assertEqual([x['crop'] for x in ok['readings']],
+                         ['https://archive.example/crop.png', 'https://archive.example:443/crop2.png'])
+
     def test_cli_writes_files(self):
         with tempfile.TemporaryDirectory() as d:
             c, t, j = (os.path.join(d, n) for n in ('c.json', 'o.tsv', 'o.json'))

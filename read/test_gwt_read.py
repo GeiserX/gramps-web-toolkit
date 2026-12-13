@@ -786,6 +786,23 @@ class RecordPersons(Saved):
         self.assertEqual(code, 1)
         self.assertEqual(self.out_files(), [])
 
+    def test_nonprincipal_ark_with_query_string_selects_that_persona(self):
+        for url in ('https://www.familysearch.org/ark:/61903/1:1:QZZ2-BBB?lang=es',
+                    'https://www.familysearch.org/ark:/61903/1:1:QZZ2-BBB'):
+            doc = json.loads(json.dumps(RECORD))
+            doc['persons'][1]['identifiers'] = {'http://gedcomx.org/Persistent': [url]}
+            cands = gwt_read._saved_candidates(doc, '1:1:QZZ2-BBB')
+            self.assertEqual(len(cands), 1)
+            self.assertEqual((cands[0]['id'], cands[0]['name'], cands[0]['principal']),
+                             ('QZZ2-BBB', 'Luis Zorvalo', False))
+
+    def test_ark_in_query_string_only_is_rejected_as_mismatch(self):
+        doc = json.loads(json.dumps(RECORD))
+        doc['persons'][1]['identifiers'] = {
+            'http://gedcomx.org/Persistent': ['https://example.org/?ref=1:1:QZZ2-BBB']}
+        with self.assertRaises(ValueError):
+            gwt_read._saved_candidates(doc, '1:1:QZZ2-BBB')
+
     def test_image_reference_is_reported_without_fetching(self):
         doc = dict(RECORD, sourceDescriptions=[{'about': 'https://example.org/ark:/61903/3:1:TEST-AAA'}])
         code, paths, _ = self.convert(doc, 'record', '1:1:QZZ1-AAA')

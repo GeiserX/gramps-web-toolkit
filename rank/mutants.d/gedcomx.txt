@@ -1,2 +1,4 @@
 gwt_rank.py | ('death', ('burial', 'cremation')) | ('death', ('burial',)) | a Cremation is accepted as a named death substitute
 gwt_rank.py | ('birth', ('christening', 'baptism')) | ('birth', ('baptism', 'christening')) | christening precedes baptism as the birth scoring proxy
+gwt_rank.py | 'year': _scoring_field(events, kinds, _year_range), | 'year': _scoring_field(events, kinds, bool), | a truthy proxy event without a year must not block another proxy's year
+gwt_rank.py | path = urllib.parse.urlsplit(identifier.strip()).path.rstrip('/') | path = identifier.strip().rstrip('/') | persistent identifier matching strips URL query and fragment before matching the ARK suffix
