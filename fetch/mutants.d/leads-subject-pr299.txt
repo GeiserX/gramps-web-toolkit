@@ -1,0 +1,1 @@
+gwt_fetch/leads.py | fold(name).split() == fold(subject).split() | fold(name) == fold(subject) | separators do not cause the subject's declared parents to leak into collateral clues

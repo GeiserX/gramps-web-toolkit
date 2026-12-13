@@ -83,7 +83,7 @@ def _marker_kind(marker):
 
 
 def _same_name(name, subject):
-    return bool(subject) and fold(name) == fold(subject)
+    return bool(subject) and fold(name).split() == fold(subject).split()
 
 
 def _is_principal(left, name, subject):

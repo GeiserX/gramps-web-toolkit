@@ -526,7 +526,7 @@ role within their clause. Event subjects introduced by `mariage de`, `baptême d
 or `inhumation de` are skipped. `--subject` also excludes exact names after
 case/accent folding, and explicitly declared parents in that subject's immediate
 clause, including `et de` continuations. It does not remove an unrelated parent in
-another clause/act or a separate witness with the same name as a declared parent.
+another clause/act or a separate witness with the same name as a declared parent. Subject matching treats tabs and repeated spaces between the same words alike, without changing any evidence literal.
 Negated, doubtful or alternative parent mentions stay as `other`/`low` clues with
 their whole clause as evidence, even when `--subject` is supplied.
 No ancestry is inferred from a surname, an uncle, or a repeated appearance.

@@ -1,0 +1,1 @@
+`gwt-fetch leads` identifica al sujeto indicado aunque su nombre tenga tabuladores o varios espacios entre las mismas palabras. No altera el literal ni deduce parentescos nuevos. Adaptado de Sergio Fernández en GeiserX #299.

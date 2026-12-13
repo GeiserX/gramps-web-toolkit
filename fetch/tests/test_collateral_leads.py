@@ -324,3 +324,13 @@ def test_friend_declaration_separates_unicode_spacing_from_relation(leads, separ
     rows = leads.extract(block(phrase))
     assert [(r['name'], r['declared_relation'], r['literal']) for r in rows] == [
         (name, relation, phrase) for name in ('Malo Zorvalo', 'Lino Quirell')]
+
+
+@pytest.mark.parametrize('gap', ['\t', '   '])
+def test_subject_spacing_does_not_leak_subject_or_declared_parent(leads, gap):
+    body = f'mariage de Malo{gap}Zorvalo fils de Lino Quirell; temoin Timo Almarzo'
+    got = leads.extract(block(body), subject='Malo Zorvalo')
+    assert [(r['name'], r['role'], r['literal']) for r in got] == [
+        ('Timo Almarzo', 'witness', 'temoin Timo Almarzo')]
+    other = leads.extract(block(body), subject='Malo Zorval')
+    assert ('Lino Quirell', 'parent') in [(r['name'], r['role']) for r in other]
