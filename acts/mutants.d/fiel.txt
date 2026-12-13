@@ -1,0 +1,3 @@
+gwt_fiel.py |     all(p in tokens for p in palabras) | all(p in ventana for p in palabras) | a short name inside another word is no literal support
+gwt_fiel.py |     if len(p) > 2] | if len(p) >= 2] | a two-letter word is no support
+gwt_fiel.py |     return 1 if fallos else 0 |     return 0 | an unsupported field exits 1
