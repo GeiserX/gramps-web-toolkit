@@ -6,10 +6,11 @@ import hashlib
 import json
 from pathlib import Path
 import sys
+import zlib
 
 from .checks import possibly_living
 from .person import _clean_id, _hidden
-from .tree import APPLY_CLASSES, APPLY_SNAPSHOT, BadInput, Tree
+from .tree import APPLY_CLASSES, APPLY_SNAPSHOT, TYPES, BadInput, Tree
 
 KINDS = {'birth': 'nacimiento', 'baptism': 'bautismo', 'christening': 'bautismo',
          'marriage': 'matrimonio', 'death': 'defuncion', 'burial': 'entierro'}
@@ -57,8 +58,10 @@ def _document_tree(payload):
         raise ValueError('invalid objects')
     if data.get('format') == APPLY_SNAPSHOT:
         rows = {plural: rows.get(cls) for cls, plural in APPLY_CLASSES.items()}
-    for label in ('people', 'families', 'events', 'citations', 'sources'):
+    for label in TYPES:
         records = rows.get(label)
+        if label == 'tags' and records is None:
+            continue
         if not isinstance(records, list):
             raise ValueError('invalid record list')
         seen = set()
@@ -159,8 +162,10 @@ def _group(events, attached, o, keys, role, reviewed):
             if row not in groups[key]:
                 groups[key].append(row)
     for key, entries in groups.items():
-        if not entries:
-            entries.append({'estado': 'no_verificada' if unknown else 'sin_evento'})
+        if unknown:
+            entries.append({'estado': 'no_verificada'})
+        elif not entries:
+            entries.append({'estado': 'sin_evento'})
     return groups
 
 
@@ -205,7 +210,9 @@ def report(tree, root, reviewed, this_year=None):
     year = this_year or datetime.date.today().year
     living = {h for h in gen if _maybe_living(people[h], events, year)}
     couples = [f for h, f in families.items() if h in family_ids and _safe_partners(f, people)]
-    shown = [f for f in couples if not {f.get('father_handle'), f.get('mother_handle')} & living]
+    partner_handles = {p for f in couples for p in (f.get('father_handle'), f.get('mother_handle')) if p}
+    living_partners = living | {h for h in partner_handles - set(gen) if _maybe_living(people[h], events, year)}
+    shown = [f for f in couples if not {f.get('father_handle'), f.get('mother_handle')} & living_partners]
     return {
         'personas': [dict(persona=people[h]['gramps_id'], generacion=gen[h],
                      documentos=_group(events, attached, people[h], PERSON, 'primary', reviewed))
@@ -228,7 +235,7 @@ def run(args):
         digest = hashlib.sha256(raw).hexdigest()
         payload = gzip.decompress(raw) if raw.startswith(b'\x1f\x8b') else raw
         out = report(_document_tree(payload), args.directos, evidence(args.evidencia, digest))
-    except (OSError, ValueError, EOFError, BadInput, KeyError, TypeError):
+    except (OSError, ValueError, EOFError, zlib.error, BadInput, KeyError, TypeError):
         print('gwt-check documentos: volcado o evidencia no válidos', file=sys.stderr)
         return 2
     print(json.dumps(out, ensure_ascii=False))

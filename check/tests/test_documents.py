@@ -307,3 +307,44 @@ def test_undated_person_counts_as_possibly_living(tmp_path, capsys):
     code, out, _ = run(tmp_path, capsys, d)
     assert code == 0 and 'I0008' not in json.dumps(out)
     assert out['omitidas_posiblemente_vivas']['personas'] == 1
+
+
+@pytest.mark.parametrize('bucket', ['places', 'media', 'notes', 'repositories', 'tags'])
+def test_duplicate_handles_in_auxiliary_classes_fail_whole_report(tmp_path, capsys, bucket):
+    d = selftest.clean_tree()
+    if not d.get(bucket):
+        d[bucket] = [{'handle': f'h{bucket}1', 'name': 'x'}]
+    d[bucket].append(dict(d[bucket][0]))
+    code, out, err = run(tmp_path, capsys, d)
+    assert (code, out) == (2, None) and 'no válidos' in err
+
+
+def test_unreadable_reference_keeps_no_verificada_alongside_readable_event(tmp_path, capsys):
+    d = selftest.clean_tree()
+    d['families'][0]['event_ref_list'].append({'ref': 'hE0201', 'role': []})
+    code, out, err = run(tmp_path, capsys, d)
+    assert code == 0 and not err
+    assert row(out, 'pareja', 'F0001', 'matrimonio') == [
+        {'evento': 'E0201', 'estado': 'sin_cita'},
+        {'estado': 'no_verificada'},
+    ]
+
+
+def test_scoped_couple_with_non_birth_possibly_living_partner_is_withheld(tmp_path, capsys):
+    d = selftest.clean_tree()
+    # I0001 has biological father I0002 (old) and stepmother I0003 (undated -> possibly living).
+    d['families'][0]['child_ref_list'][0]['mrel'] = 'Stepchild'
+    ev(d, 'E0003')['date'] = selftest._date()
+    code, out, err = run(tmp_path, capsys, d, None, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert 'F0001' not in {f['pareja'] for f in out['parejas']}
+    assert 'I0003' not in json.dumps(out)
+    assert out['omitidas_posiblemente_vivas'] == {'personas': 0, 'parejas': 1}
+
+
+def test_corrupt_deflate_in_gzip_dump_exits_2_without_traceback(tmp_path, capsys):
+    path = tmp_path / 'bad.json.gz'
+    path.write_bytes(bytes.fromhex('1f8b08000000000002030743bfa6a302000000'))
+    code = main(['documentos', str(path)])
+    out, err = capsys.readouterr()
+    assert code == 2 and not out and 'no válidos' in err

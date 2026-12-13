@@ -1,7 +1,7 @@
 gwt_check/documents.py | or data['dump_sha256'] != digest: | : | stale human review cannot be applied to a different dump
 gwt_check/documents.py | or (event, citation) in result: | : | conflicting duplicate review rows fail closed
 gwt_check/documents.py | if _hidden(ref): | if not isinstance(ref, dict): | malformed privacy on an event reference must not expose the identifier
-gwt_check/documents.py | 'no_verificada' if unknown else 'sin_evento' | 'sin_evento' | a hidden event is not proof of absence
+gwt_check/documents.py | entries.append({'estado': 'no_verificada'}) | entries.append({'estado': 'sin_evento'}) | a hidden event is not proof of absence
 gwt_check/documents.py | state = max(levels, key=LEVELS.get) if levels else 'no_verificada' | state = 'original_cotejado' | the mere existence of a citation does not verify an original
 gwt_check/documents.py | or citation not in attached[event]: | : | evidence for an unrelated citation cannot verify an event
 gwt_check/documents.py | if ref_role != role: | if False: | a godparent reference does not supply the person's baptism
@@ -17,6 +17,6 @@ gwt_check/documents.py | if event_kind is None: | if False: | an unreadable even
 gwt_check/documents.py | gen, family_ids = scope(people, families, root) | gen, family_ids = scope(people, {h: f for h, f in families.items() if _safe_partners(f, people)}, root) | a private partner does not hide the other biological branch
 gwt_check/documents.py | if h in family_ids and _safe_partners(f, people)] | if h in family_ids] | the mixed couple is never included in the report
 gwt_check/documents.py | for h in gen if h not in living], | for h in gen], | a possibly living person's row is withheld
-gwt_check/documents.py | shown = [f for f in couples if not {f.get('father_handle'), f.get('mother_handle')} & living] | shown = couples | a couple with a possibly living partner is withheld
+gwt_check/documents.py | shown = [f for f in couples if not {f.get('father_handle'), f.get('mother_handle')} & living_partners] | shown = couples | a couple with a possibly living partner is withheld
 gwt_check/documents.py | if not _hidden(r) and isinstance(r.get('ref'), str)]) | if isinstance(r.get('ref'), str)]) | a private death link cannot show a recently born person
 gwt_check/documents.py | 'parejas': len(couples) - len(shown)}, | 'parejas': 0}, | the withheld couples are counted, never dropped silently
