@@ -1,0 +1,2 @@
+gwt_fscache.py | if ttl == 0: | if False: | TTL zero still reads and can reuse a previously cached response
+gwt_fscache.py | if status not in STORE_STATUSES or self.ttl(url) == 0: | if status not in STORE_STATUSES: | TTL zero writes successful responses to disk
