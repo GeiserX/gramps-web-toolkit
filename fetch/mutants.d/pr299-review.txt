@@ -13,3 +13,4 @@ gwt_fetch/murcia.py | if n - 1 in selected and n - 1 not in gaps and store.find(
 gwt_fetch/murcia.py | if n - 1 in selected and n - 1 not in gaps and | if n - 1 in selected and | a page after a known gap is fetched, not held back forever
 gwt_fetch/murcia.py | pending, selected, gaps = sorted(pages), set(pages), set() | pending, selected, gaps = sorted(pages), set(), set() | the wait applies to the pages of this run
 gwt_fetch/murcia.py | previous_sha = hashlib.sha256(bodies[n - 1]).hexdigest() if n - 1 in bodies else None | previous_sha = None | a sheet marks a copy of the page before as missing instead of showing it twice
+gwt_fetch/names.py | path = path if path and path.exists() else None | pass | OCR text moved to the bucket is not read from disk; the row says to open the PDF instead of the run crashing

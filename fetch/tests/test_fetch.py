@@ -405,6 +405,17 @@ def test_names_tsv_cell_stays_on_one_line(monkeypatch, tmp_path, capsys):
     assert len(lines) == 2 and len(lines[1].split("\t")) == 6
 
 
+def test_names_ocr_moved_to_the_bucket_falls_back_to_open_the_pdf(monkeypatch, tmp_path, capsys):
+    from gwt_fetch import cli
+    monkeypatch.setattr(names, "hits", lambda *a: iter([("boe", {"ref": "BOE-A-1-1", "date": "1970-01-01"})]))
+    monkeypatch.setattr(names.gazeta, "fetch", lambda *a: 0)
+    (tmp_path / "rawstore.tsv").write_text("sha256\tsize\tkey\tpath\nab\t1\tk\tBOE-A-1-1_text.txt\n")
+    args = cli.parser().parse_args(["names", "Juan/Ejemplo Uno", "--out", str(tmp_path)])
+    assert names.run(args, None) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert len(out) == 2 and out[1].endswith("(no text: open the PDF)")
+
+
 def test_names_context_wants_the_given_name_next_to_the_full_surname():
     text = "Ana Ejemplo Dos, de Luis. Más abajo, Juan Éjemplo Uno, de Luis y Ana."
     assert "Juan Éjemplo Uno" in names.context(text, ["Ejemplo Uno"], "Juan")
