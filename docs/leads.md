@@ -30,10 +30,14 @@ A date counts as present when it has a structured year. A date with only text ("
 
 ## Who is held back
 
+The ids of the people held back go to stderr in one line: all of them up to 20, then the count. `--held-out PATH` writes every id and its reason (`private` or `living`), one per line and tab-separated, so a long list never floods the terminal. A run with no held ids clears the report. Names are never written.
+
 Every output format leaves out:
 
-- anyone marked private in Gramps, and
+- anyone marked private in Gramps or whose primary name is private, and
 - anyone who may be living: no Death, Burial or Cremation event (with or without a date), and no date that proves a birth in `--living-after` or earlier. The default is this year minus 100.
+
+Private events and private event references cannot establish age or death. The age check also ignores evidence from private families, private children and private child links.
 
 A birth is proven old by any of these, each one ending in `--living-after` or earlier:
 
@@ -44,7 +48,7 @@ A birth is proven old by any of these, each one ending in `--living-after` or ea
 
 For this test a date counts by its latest possible year: the end of a range or span, the year plus 10 for an "about" or estimated date, and no year at all for "after" or "from", which have no upper bound. A date with only text proves nothing.
 
-Their Gramps ids, never their names, go to stderr in one line, after how many are marked private and how many may be living. `--include-living` turns the hold off; use it only for a private review on your own machine, never for a list that feeds searches on outside sites. Private events never feed the facts, and their year and date text stay out of the gap text too.
+Their Gramps ids, never their names, go to stderr in one line, after how many are marked private and how many may be living. `--include-living` turns the hold off; use it only for a private review on your own machine, never for a list that feeds searches on outside sites. Private events never feed the facts, and their year and date text stay out of the gap text too. Place lookup stops at a private place. Private events cannot supply a register year or an age for parent hints.
 
 A death is asked (`no death or burial event`) of everyone proven old who has none.
 
@@ -74,9 +78,33 @@ Write the seeds to a file and chain with `&&`: piped into another command, a bad
 - The **query** is what a lane types into a search: the name, the birth year and the birth place, `Ana Peiró 1850 Villa`.
 - The **note** lists the gaps by code, and starts with what the tree already knows: `facts: bp=San_Juan,_Villa by=<1860 dy=1933 | branch-end: no parents recorded`. Keys are `b`, `bap`, `d` or `bur` (birth, baptism, death, burial) plus `y` or `p`. A year is plain only for a regular, exact date. An "about", range or estimated year reads `~1860`, a "before" year `<1860`, an "after" year `>1860`. A place is the place and the one it sits in. Spaces become `_`, and `%`, `|`, `;`, `=` and `_` are percent-encoded, so the note can be split on ` | ` and `=` safely. When `--fs-registro` marks every gap of a task, the note also starts with `fs: <mark> | ` so the mark survives `gwt-queue add --jsonl` into `claim` and clears on re-seed; when a task also holds unmarked searchable gaps, the mark stays on the affected gap and the task keeps its searchable priority.
 - The **dedupe key** is the person, the task kind and `--source`, plus the gap code with `--per-gap`. The name is not part of it, so a corrected name does not make a second task. With `--dedupe`, `gwt-queue` skips a task that is already queued, running or done, and on an open one it takes the new label, query, note and priority, so a re-seed carries the latest gaps. Keep the same mode and `--source` across rounds: grouped and per-gap keys differ, and so do keys with different sources.
-- `--skip-weak` leaves out people with no given name or no surname (or none at all), unless they are the root or one of its ancestors. Their ids go to stderr. A thin name makes a poor outside search, but an ancestor stays on the list.
+- Weak names (no given name or no surname, or a one-word name) are skipped by default in queue output, unless they are the root or one of its ancestors; their ids and the count go to stderr. A thin name makes a poor outside search (a one-word name matches thousands of people), but an ancestor stays on the list. `--keep-weak` queues them anyway; `--skip-weak` is kept as a compatibility alias of the default.
 
-`--source`, `--per-gap` and `--skip-weak` only apply to `--format queue`; with another format they are an error.
+`--source`, `--per-gap`, `--skip-weak` and `--keep-weak` only apply to `--format queue`; with another format they are an error.
+
+## Who could the parents be: `--parent-hints`
+
+A branch end says only "no parents recorded". With `--parent-hints` the row also names up to three families already in the tree whose father has the same first surname as the person, so the person doing the research knows where to look first. A family qualifies when it is public, the person is neither a parent nor an existing child in that family, its father is not held back as possibly living, and, when both birth years are known, the father is 15 to 65 years older. Families where both years are known come first, then the father whose age is nearest 30 years older, then Gramps id order. A father with no dates of his own is still held back as possibly living unless dated descendant evidence establishes that he is old; when a dated descendant proves him old, he can qualify as a weak candidate with the age comparison unchecked.
+
+Output: `--format json` rows get `"candidates": [{"family", "father", "father_year", "weak"}]` (`father_year` is `null` when unknown), and `what` ends with `; could be a child of F12 (Pedro Test b.1855)`, so the TSV and queue notes carry it too. `weak` is `true` when the age filter could not run (the person or the father has no birth year); the text then says `age not checked`, e.g. `F12 (Pedro Test b.1855, age not checked)`. This is words only: a shared surname proves nothing, and nothing in the tree is changed or linked. Without the flag every format prints what it printed before.
+
+## Readable today first: `--online-first`
+
+With `--archives` (or `builtin:`), a gap whose record year the archive has online gets 3 more priority, never above 100, so what can be read today comes before what needs a trip or a letter. A gap with an unknown year, a year that is not online or no archive row gets nothing. Because rows sort by priority, the bonus can change generation order: an online later-generation gap (such as generation 3 at priority 100) ranks ahead of an offline earlier-generation gap (such as generation 1 at priority 99). Without the flag priorities are unchanged. Nothing is fetched.
+
+## Skip what no open book holds: `--fs-registro`
+
+`--fs-registro FILE` reads the shared register of open digitized books (the CSV `gwt-fsrestrict` keeps) and marks
+every birth task whose estimated year no open baptism book of its place can hold:
+
+- `antes-del-libro-libre`: the year is before every open baptism range recorded in the manually maintained register (this reflects only the recorded open books, not full-text search coverage across other collections).
+- `restringido`: the place has baptism books in the register but none is open from home.
+
+A marked row carries `fs` in the json and queue formats and drops 30 in priority (never below 1), so the lane
+spends its searches on what can be found and the gap goes to the restricted map instead. Only birth events with a
+plain or "about" year count: a death gap, a date in words, a place the register does not hold, a book of another
+kind and a year inside or after an open range are left untouched. A file that does not exist yet reads as an
+empty register; one without the register columns is an error. The mark changes no dedupe key and fetches nothing.
 
 ## Archive hints
 

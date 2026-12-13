@@ -896,7 +896,7 @@ def finding_command(args, err, path):
                 findings = read_rows(path, FINDING_COLUMNS)
                 states = read_rows(states_path, FINDING_STATE_COLUMNS)
                 if args.fcmd == 'add':
-                    if not key(args.source) or not clean(args.finding):
+                    if not key(args.source) or not normalize(args.finding):
                         return err('a finding needs a --source and a --finding with letters or digits')
                     fid = finding_id(key(args.person), key(args.source), clean(args.finding))
                     initial = finding_state_row(fid, 'indicio', '', args.evidence, args.date, args.agent)

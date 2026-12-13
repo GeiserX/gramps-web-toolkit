@@ -6,7 +6,7 @@ Standard library only, Python 3.8 or newer.
 
 ## What it stores
 
-- **Key:** SHA-256 of method + URL + the request headers named in `vary` (default `accept`), plus a hash of the body for a POST. `authorization` is never part of the key, so a rotated token still hits.
+- **Key:** SHA-256 of method + URL + the request headers named in `vary` (default `accept`), plus a hash of the body for a POST. The default key ignores authorization. Use separate cache directories for different accounts.
 - **Entry:** `<dir>/<2 hex>/<key>.body` (the raw bytes) and `<key>.json` (method, URL, status, response headers, fetch time). The body is written first, then the metadata, each by atomic rename, so a reader never sees half an entry. Directories are created mode `0700`.
 - **Only 2xx answers.** A 403, 429, 5xx or a failed connection (status 0) is returned to the caller and never stored. A block is never replayed as if it were the answer.
 - **No secrets on disk.** Request auth headers are not stored; `set-cookie`, `authorization` and `www-authenticate` are dropped from the stored response headers. The bodies are still the user's own authenticated data: keep the cache directory private.
@@ -64,9 +64,9 @@ fscache/gwt-fscache stats
 
 The cache directory is `--dir`, else `$GWT_FSCACHE_DIR`, else `~/.cache/gwt-fscache`. `-H`/`--header` adds a request header and `-o`/`--output` writes the body to a file instead of stdout. A header must be `Name: value` with an HTTP token for a name and a value in Latin-1 without control characters (a tab is fine); anything else exits 2 before the cache is touched.
 
-The CLI sends no credentials. It reads no token from the environment, and it refuses `Cookie`, `Authorization`, `Proxy-Authorization`, `Set-Cookie` and `WWW-Authenticate` headers with exit 2, so it only fetches what anyone can fetch. For a site that needs a login, use the module with your own fetcher: the fetcher adds the session token on a miss, and the token never reaches the key or the disk.
+The CLI sends no credentials. It reads no token from the environment, and it refuses `Cookie`, `Authorization`, `Proxy-Authorization`, `Set-Cookie` and `WWW-Authenticate` headers with exit 2, so it only fetches what anyone can fetch. A URL with a user name or password in it is refused the same way. For a site that needs a login, use the module with your own fetcher: the fetcher adds the session token on a miss, and the token never reaches the key or the disk.
 
-stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 1 otherwise.
+stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 1 otherwise. Anything that is not an `http:` or `https:` URL (a typo, `file:`, `ftp:`) is refused with exit 2 and one line on stderr, before the cache or the network is touched.
 
 ## Traps
 
@@ -82,4 +82,4 @@ stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 
 python3 -m unittest discover -s fscache
 ```
 
-The tests use a counting fake fetcher. They prove that 50 repeats of a cached URL make exactly one call. They also patch `urllib.request.urlopen` to fail on any use and check that a hit never reaches it. They check that no error status is ever stored, that records and images survive ten years of clock while searches expire after seven days, that a token rotation still hits, and that no token or cookie reaches disk.
+The tests use a counting fake fetcher. They prove that 50 repeats of a cached URL make exactly one call. They also patch the network fetcher to fail on any use and check that a hit never reaches it. They check that no error status is ever stored, that records and images survive ten years of clock while searches expire after seven days, that a token rotation still hits, and that no token or cookie reaches disk.

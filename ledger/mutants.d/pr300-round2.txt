@@ -2,8 +2,8 @@
 gwt_ledger.py | sync_directory(directory)  # the rename survives a crash | pass | an acknowledged ledger replacement can vanish in a crash
 gwt_ledger.py |             os.fsync(fd) |             pass | the folder is never synced after the rename
 gwt_ledger.py | elif os.pread(f.fileno(), 1, size - 1) != b'\n': | elif False: | a finding row is joined to a last line with no newline
-gwt_ledger.py | if not key(args.source) or not clean(args.finding): | if not clean(args.finding): | a finding whose source folds to nothing is saved
-gwt_ledger.py | if not key(args.source) or not clean(args.finding): | if not key(args.source): | a blank finding is saved
+gwt_ledger.py | if not key(args.source) or not normalize(args.finding): | if not normalize(args.finding): | a finding whose source folds to nothing is saved
+gwt_ledger.py | if not key(args.source) or not normalize(args.finding): | if not key(args.source): | a blank finding is saved
 gwt_ledger.py | if not any(s['id'] == fid for s in states): | if False: | set-estado writes a later state before the first one
 gwt_ledger.py | or not key(row['reader']): | or not clean(row['reader']): | stored marks with no reader key count as one reader
 gwt_ledger.py | if args.cmd == 'mark' and not key(args.reader): | if False: | the shared ledger takes a reader with no key

@@ -39,6 +39,8 @@ The version comes from git tags (hatch-vcs): a `v0.2.0` tag builds 0.2.0, and a 
 
 Every pull request that changes how an existing change list behaves (an op newly refused, a newly required field, a different skip or duplicate rule, a different default, in `gwt-apply` or in what `gwt-import-excel` writes) adds a line under `### Change lists` in the Unreleased section of `CHANGELOG.md`. Other user-facing changes go under Added, Changed or Fixed.
 
+You can prepare individual bullets in `changelog.d/`. Use a file such as `changelog.d/example.fixed.md` with one bullet per file. Run `python3 changelog.d/assemble.py` to preview the combined changelog. The `--write` option updates the changelog and removes the fragments it used.
+
 ## Build this site
 
 ```sh

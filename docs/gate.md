@@ -18,12 +18,20 @@ Standard library only, Python 3.8 or newer, on macOS or Linux only: it locks a f
 
 | The site answers | Verb | Pause | Gap | Exit |
 |---|---|---|---|---|
-| 429, a block or security page | `hit` | `pause` seconds | triples, up to `ceil` | 0 |
+| 429, a block or security page | `hit` | `pause` seconds (CLI), or the site's `Retry-After` if longer via Python `Gate.hit` (see below) | triples, up to `ceil` | 0 |
 | a captcha only a person can solve | `human` | until cleared, every lane | triples, up to `ceil` | 0 |
 | 403 on one record (no permission to see it) | `denied` | none | unchanged | 0 |
 | 401 (the session is dead) | `dead` | `pause` seconds | unchanged | 4 |
 | 401 for one account, when lanes name their account | `auth-expired` | until the session file changes, that account only | unchanged | 4 |
 | a notice that the account or IP is blocked | `block <hours>` | that many hours | unchanged | 0 |
+
+The Python method `gate.hit(lane, what, retry_after=..., server_date=...)` uses the
+[Retry-After parser](retry-after.md) to read seconds or an HTTP date. It caps the server hint
+at 24 hours and keeps the latest of the existing deadline, the configured pause and that hint.
+A missing or malformed header leaves the configured pause in force. The CLI `hit` passes only
+the reason to `Gate.hit` and does not accept `Retry-After`: with the default settings it pauses
+for `pause` seconds (1200 s) even when the server hint is longer, and exits 0. A subsequent
+`wait` exits 3 when the remaining pause exceeds `--max-wait`.
 
 A 403 that refuses one record and a 401 that ends the session say nothing about the request rate, so they do not slow the pace. `denied` only writes a `DENIED` line, so you can count refusals later. `dead` still pauses every lane, because no lane can work until someone logs in again, but it leaves the gap where it was and never shortens a longer pause or block already running, nor replaces its reason: a 401 during a 6-hour block logs `pause kept` and the block keeps its own text. If a 403 comes back as a block page rather than a refusal of one record, it is a `hit`.
 
@@ -64,7 +72,9 @@ gate/gwt-gate wait my-lane --account acct-1   # exit 3 until the token file chan
 gate/gwt-gate wait other-lane                 # lanes that name no account, or another one, go on
 ```
 
-`auth-expired` exits 4, like `dead`. It leaves the gap and the pause alone, since an expired session says nothing about the request rate. The account resumes on its own the next time one of its lanes calls `wait` after the session file's modification time changed, and a line `AUTH <account> session renewed` goes to the log. A lane that does not pass `--account` is never parked by it. A session that stays dead longer than `--auth-ceiling` seconds (default 7200, two hours) after it expired makes `wait` exit 4 instead of waiting on. The time counts from the first report: another lane reporting the same session file, with the same modification time, does not restart it; a session that was renewed and then expired again starts a new period. The session path is stored in full, so a relative `--session` names the same file for lanes started in other directories. If a sign-in never rewrites that file (a browser cookie jar, a token written somewhere else), `clear <reason>` releases every expired account and names them in its `CLEAR` line.
+`auth-expired` exits 4, like `dead`. It leaves the gap and the pause alone, since an expired session says nothing about the request rate. The account resumes on its own the next time one of its lanes calls `wait` after the session file's modification time changed, and a line `AUTH <account> session renewed` goes to the log. A lane that does not pass `--account` is never parked by it. The session path is stored in full, so a relative `--session` names the same file for lanes started in other directories.
+
+The parking has a ceiling. A session that stays dead longer than `--auth-ceiling` seconds (default 7200, two hours) after it expired makes `wait` exit 4 with a "still dead" message instead of waiting on. The parking stays, so every later `wait` exits 4 until the file changes, and a late sign-in still resumes the account. The time counts from the first report: another lane reporting the same session file, with the same modification time, does not restart it; a session that was renewed and then expired again starts a new period. If a sign-in never rewrites that file (a browser cookie jar, a token written somewhere else), `clear <reason>` releases every expired account and names them in its `CLEAR` line.
 
 ## Limits a site publishes
 

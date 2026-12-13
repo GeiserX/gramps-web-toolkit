@@ -10,7 +10,7 @@ One row per search, tab-separated, with a header line:
 
 | column | meaning |
 |---|---|
-| `person_key` | slug of the person searched, e.g. `ana-peiro-toledo` (or a tree id) |
+| `person_key` | slug of the person searched, e.g. `ana-velande-toledo` (or a tree id) |
 | `person_label` | readable name |
 | `source` | canonical id of where, from the [source registry](#sources): `familysearch`, `gazeta`, `bvph`. Names ending in `-verify`, `-sweep` or `-followup` are reserved for the [research loop](agent-loop.md), which logs those task kinds apart from plain searches (`fs-verify` is stored as `familysearch-verify`); `any` stands for a task with no source |
 | `query` | the search, normalized: casefolded, no accents, no punctuation. Letters and digits of every script stay, so `Иван Петров, 1880` is stored as `иван петров 1880` and `Ørsted` as `ørsted` |
@@ -30,23 +30,27 @@ export GWT_LEDGER=research/buscado.tsv GWT_AGENT=lane-7
 
 # Before a search. Prints the matching rows (best score first, newest first among equals). Exit 0 if one of them
 # is a search that ran (hit, none, partial, out-of-coverage) and is not due again; exit 1 if not; exit 2 on a usage error.
-gwt-ledger check --person "Ana Peiro Toledo" --source familysearch \
-  --query "Villanueva del Campo baptisms 1801-1850 Ana Peiro"
+gwt-ledger check --person "Ana Velande Toledo" --source familysearch \
+  --query "Villaejemplo baptisms 1801-1850 Ana Velande"
 
 # After it, whatever came of it. A none names the control run that proved the site could answer.
-gwt-ledger add --person "Ana Peiro Toledo" --label "Ana Peiro Toledo" --source familysearch \
-  --query "Villanueva del Campo baptisms 1801-1850 Ana Peiro" --result none \
+gwt-ledger add --person "Ana Velande Toledo" --label "Ana Velande Toledo" --source familysearch \
+  --query "Villaejemplo baptisms 1801-1850 Ana Velande" --result none \
   --control-ok runs/fs-control.txt --evidence research/lane-7/negatives.md
 
-gwt-ledger list --person ana-peiro-toledo [--source familysearch]
+gwt-ledger list --person ana-velande-toledo [--source familysearch]
 gwt-ledger stats [--by source]
+
+# Which spellings of a name ever answered: one line per query variant, hits and total searches
+# (read-only; a variant never searched is absent, a search without a hit counts under searches).
+gwt-ledger variantes --name elena-quarvan-delmor
 
 # Refused with an appeal window: log it with the date to look again, then list what is due.
 gwt-ledger add --person ... --source ... --query ... --result denied --next-date 2026-11-10
 gwt-ledger due            # rows whose next_date is today or earlier; --on YYYY-MM-DD for another day
 ```
 
-A ledger written with the older 8 or 9 columns needs no upgrade: its rows read with an empty `next_date` and `control`. The first write rewrites the file under the ten-column header and keeps every row as it was, including the ten-cell rows an older version appended under the old header.
+A ledger written with the older 8 or 9 columns needs no upgrade: its rows read with an empty `next_date` and `control`. The first write rewrites the file under the ten-column header and keeps every row as it was, including the ten-cell rows an older version appended under the old header. A ledger that also holds reading marks keeps their columns.
 
 `add` records the lane from `--agent` (default `$GWT_AGENT`) and the date from `--date` (default today, `YYYY-MM-DD`). `check` accepts `--agent`, `--label` and `--date` too, so a lane can pass both commands the same arguments; on `check`, `--date` is the day the check judges by (whether a `next_date` has arrived). `check --person P --source S` without `--query` asks whether that source was searched for that person at all. `add` skips a row the ledger already holds, in any lane file (same person, source, normalized query, date and result), with a note on stderr naming it and exit 0, so a logger run twice logs each search once, even two runs at the same moment (the check runs under the file's lock); a voided row does not count, so a search run again after a void is logged.
 
@@ -54,7 +58,7 @@ In a script: `gwt-ledger check ... >/dev/null && echo "already done, skip"`. Exi
 
 ## Sources
 
-One source has one id. Without that, the same site gets logged as `fs`, `familysearch` and `familysearch-index`, and a check under one name misses the searches logged under the others. [`ledger/sources.tsv`](https://github.com/GeiserX/gramps-web-toolkit/blob/main/ledger/sources.tsv) is the shipped registry: one row per source, tab-separated.
+One source has one id. Without that, the same site gets logged as `fs`, `familysearch` and `familysearch-index`, and a check under one name misses the searches logged under the others. [`ledger/sources.tsv`](https://github.com/GeiserX/gramps-web-toolkit/blob/main/ledger/sources.tsv) is the shipped registry: one row per source, tab-separated. [Ledger source sheets](source-sheets.md) records the exact public reference behind the ids this project has adopted, and what a search there can prove.
 
 | column | meaning |
 |---|---|
@@ -113,7 +117,7 @@ gwt-ledger add --person "Luis Gil" --source boe --query "edicto 1902 Luis Gil" -
 
 ## Matching
 
-Person keys compare as slugs and sources as registry ids, so `Ana Peiró Toledo` and `ana-peiro-toledo` are the same. `--person` and `--source` are optional on `check`; leave them out to look across the whole ledger.
+Person keys compare as slugs and sources as registry ids, so `Ana Velándé Toledo` and `ana-velande-toledo` are the same. `--person` and `--source` are optional on `check`; leave them out to look across the whole ledger.
 
 Queries match fuzzily. The score is the best of three measures:
 
@@ -121,7 +125,7 @@ Queries match fuzzily. The score is the best of three measures:
 - character similarity (`difflib`);
 - for a new query of three words or more, the share of its words already in a logged query. A short query inside a longer logged one counts as done.
 
-Before any of that, every word of the new query must already be in the logged one. Particles (`de`, `la`, `y`, `the`…) don't count, and a word of five letters or more may differ by one inserted, dropped or changed letter. Words with digits (years, film and catalogue numbers) must match exactly, and one logged word never covers two words of the new query. Without this gate, two searches of one catalogue that share a long prefix and differ in one surname (`Real Chancilleria de Granada: Toledo` after `Real Chancilleria de Granada: Peiro Villanueva`) scored over 0.8, and the second search was skipped as already done.
+Before any of that, every word of the new query must already be in the logged one. Particles (`de`, `la`, `y`, `the`…) don't count, and a word of five letters or more may differ by one inserted, dropped or changed letter. Words with digits (years, film and catalogue numbers) must match exactly, and one logged word never covers two words of the new query. Without this gate, two searches of one catalogue that share a long prefix and differ in one surname (`Real Chancilleria de Granada: Toledo` after `Real Chancilleria de Granada: Velande Villanueva`) scored over 0.8, and the second search was skipped as already done.
 
 The default threshold is 0.75 (`--threshold` to change it). Reworded, reordered or re-accented queries still match. A different collection, place, name or date range does not.
 
@@ -136,7 +140,7 @@ A `--query` or `--person` that has nothing left after normalising (only punctuat
 A row logged by mistake (the wrong person, a hit that turned out to be someone else, a none from a broken search) would otherwise count as done for ever. `void` retracts it:
 
 ```sh
-gwt-ledger void --person ana-peiro-toledo --source familysearch --query "Ana Peiro bautismo 1850-1860" \
+gwt-ledger void --person ana-velande-toledo --source familysearch --query "Ana Velande bautismo 1850-1860" \
     --reason "the 1852 record is another Ana, daughter of Luis" --agent lane-2
 ```
 
@@ -155,7 +159,7 @@ Rows with the same score come out newest first: by `date`, then the row logged l
 `check --exact` matches only rows of the given source whose normalized query is identical to the new one. It ignores `--threshold`, and it refuses to run without a non-empty `--source` (exit 2).
 
 ```sh
-gwt-ledger check --exact --source familysearch --query "Villanueva del Campo baptisms 1801-1850 Ana Peiro"
+gwt-ledger check --exact --source familysearch --query "Villaejemplo baptisms 1801-1850 Ana Velande"
 ```
 
 The default fuzzy check is for a person deciding whether to search. Before a script reuses a logged result in place of searching, use `--exact`, for two reasons:
@@ -198,6 +202,20 @@ familysearch	3	1	1	0	1	0.33	0.33	0.33
 boe	1	0	0	1	0	0.00	0.00	0.00
 ```
 
+## Variant hits
+
+`variantes --name NAME` groups the name's live rows by exact query and prints, most hits first, each variant with
+its hits and its total searches: the spellings that pay off, and the ones tried again and again with nothing. It
+never writes; the ordering it could one day give to a search plan stays a proposal until real counts justify it.
+Only searches that ran count (`hit`, `none`, `partial`, `out-of-coverage`); a `blocked`, `denied` or `unproven`
+attempt is no search.
+
+```text
+variant	hits	searches
+quarvan	1	2
+quarban	0	1
+```
+
 ## Coverage
 
 `coverage` prints a person by source matrix for a tree: what was searched where, and what is still open.
@@ -233,6 +251,40 @@ gwt-ledger costs --by payer                    # or archive, person; one line pe
 
 Statuses: `planned`, `sent` (the default), `answered`, `paid`, `closed`, `refused`. A `closed` or `refused` request is never due. `update` on an id that does not exist exits 2. The file is plain TSV you may edit by hand: a cost that is not a number (`12,50`) is left out of `costs`, and a date that is not `YYYY-MM-DD` is left out of `due --ics`, each with a note on stderr.
 
+## Before sending: gwt-mailcheck
+
+`gwt-mailcheck` answers two questions about email to archives, offline. It never opens a mailbox or a sheet: export them and pass the files. A sent-mail file is a JSON list, one JSON object per line, or a sheet exported as CSV (commas) or TSV (tabs; a semicolon-separated file is refused, exit 2), with columns `destino`/`to`, `asunto`/`subject`, `id_gmail`/`id`, `fecha`/`date`, `seguimiento`/`followup` and `respuesta`/`reply`, and optionally `tema`/`topic` and `referencia`/`ref` (others are ignored).
+
+```sh
+gwt-mailcheck check --to archivo@example.org --subject "Solicitud de partida" --sent sent.json --sent envios.csv
+# same        m7    2026-12-04   Solicitud de partida   (exit 1: do not send, reply in that thread)
+# recipient   m3    2026-11-20   Otra consulta          (same address, other subject: read it first; exit 0)
+gwt-mailcheck check --to fondos@example.org --subject "Otra consulta" --topic "testamentos 1795-1860" --sent envios.csv
+gwt-mailcheck due --sent envios.csv [--on 2026-12-14]  # follow-ups that have come and have no reply
+gwt-mailcheck due --sent envios.csv --group           # the same, under each recipient
+gwt-mailcheck due --sent envios.csv --all --ics > seguimientos.ics  # every follow-up with no reply, as a calendar file to import
+```
+
+`row` is the whole step before sending: it runs `check` and, when the same mail was not sent, prints the line to add to the sent-mail sheet afterwards (date, recipient, subject, id, account, follow-up date 10 days later, empty reply, note; `--days N` changes the 10). When the same mail was already sent it prints nothing and exits 1.
+
+```sh
+gwt-mailcheck row --to archivo@example.org --subject "Solicitud de partida" --sent envios.csv --account yo@example.org
+# 2026-12-04   archivo@example.org   Solicitud de partida      yo@example.org   2026-12-14
+```
+
+`replies --sent SHEET --inbox INBOX` crosses the sent-mail sheet with an export of received mail (`de`/`from`, `asunto`/`subject`, `fecha`/`date`, `id`, `hilo`/`thread`) and prints, for each sent row with no `respuesta` yet, the sent id, recipient, subject, and the date and id of the answer. A match needs a shared thread, the sent id as thread, or the same recipient and subject. When both dates are readable, the incoming mail must be dated on or after the sending day, even within the same thread. Fill `respuesta` from it and the row leaves `due`. A match is a lead to read, not proof that the archive answered the request. A sent-mail file must have a `destino`/`to` column and an inbox file a `de`/`from` column: the wrong kind of file is refused (exit 2), never read as "nothing sent". Two mails with no subject never match by subject, only by thread.
+
+`render TEMPLATE --set name=value ...` fills a letter template from `ledger/mail-templates/` (one for a parish baptism request, one for a civil-registry certificate; copy and adapt them per archive). A template is a first line `Asunto: ...`, a blank line, then the body with `{fields}`; `--fields` lists them. A field left unfilled or empty, or a `--set` the template has no place for, exits 2 and prints nothing, so a half-written letter never goes out. The shipped templates are generic: no name, archive or case is real, and a request names only people who have died.
+
+```sh
+gwt-mailcheck render ledger/mail-templates/parroquia-bautismo.txt --set persona="Ana Zorvalo" --set anio=1850 \
+  --set archivo="Parish of San Pedro" --set lugar="San Pedro" --set datos="parents Luis and Eva" --set firma="Nerid Vexa"
+```
+
+`check` compares the address (`Name <a@example.org>` and a list in To count) and the subject with `Re:`, `Fwd:`, case and accents ignored. A file it cannot read, or an empty `--to`, exits 2, never "nothing sent". `due` takes the date as `YYYY-MM-DD` or `DD/MM/YYYY` and lists rows whose `seguimiento` date has come and whose `respuesta` is empty, oldest first; a follow-up date it cannot read is named on stderr and left out. Run `check` before every send and record the send in your sent-mail sheet with its follow-up date. For letters, costs and `request due`, see Requests to archives above.
+
+A To field splits at commas and semicolons outside quotes and `<>`, so `"Archivo, Norte" <norte@example.org>` is one recipient. Every record needs a `subject` (`asunto`) field: an export without one exits 2 instead of clearing a send. `row` quotes its cells the way CSV does, so a subject with a quote in it stays one cell. An export the CSV reader cannot parse (a field over its size limit) exits 2. `due --ics` gives each follow-up a UID from its message id, or, with no id (a null id is no id), from its recipient, subject and day sent, so moving the follow-up date updates the same calendar event. Its `DTSTAMP` is the time the file is made, in UTC, not the `--on` day.
+
 ### Calendar
 
 `due --ics` prints an iCalendar file with one all-day event per pending date: every ledger row with a `next_date`, and every open request with one. Import it into any calendar, or subscribe to a file you regenerate. `--on` limits it to dates up to that day. A request's event keeps the request id as its UID, so importing a newer file updates the event instead of adding a second one.
@@ -240,6 +292,8 @@ Statuses: `planned`, `sent` (the default), `answered`, `paid`, `closed`, `refuse
 ```sh
 gwt-ledger due --ics > research/due.ics
 ```
+
+**Not twice on the same topic.** With `--topic` (and `--ref`), `check` and `row` also stop a mail to the same archive about the same topic or reference even when the subject or the address changed. The same address blocks: the line starts with `topic` or `ref` and the exit is 1. Another address of the same organisation domain is weaker, because one domain may group several archives (carm.es, madrid.org, gob.es): the same topic only warns (kind `topic?`, exit 0, a note on stderr) while the same reference still blocks. A subdomain is another domain: archivo@office.example.org and fondos@archive.office.example.org never coincide. A free mail domain such as gmail.com never counts as one archive. Only metadata is compared (address, subject, topic, reference), never the text of a mail, and the topic is a short label you choose, so use the same label each time. `row --topic T --ref R` adds the two columns to the end of the sheet line.
 
 ## Import another log
 
@@ -254,7 +308,7 @@ Sources go through the registry (a name close to a known one refuses the file un
 
 ## Traps
 
-- **Log the search, not the result.** The query is what you typed into the source: collection or site, film or years, name ("St Mary baptisms film 004400001 Ana Peiro"). Two long write-ups of the same search do not match each other. On a real ledger, the round-30 write-up and the round-25 write-up of the same film and the same images scored under 0.5 against each other. The same search as a short query scored 1.00 against both.
+- **Log the search, not the result.** The query is what you typed into the source: collection or site, film or years, name ("St Mary baptisms film 004400001 Ana Velande"). Two long write-ups of the same search do not match each other. On a real ledger, the round-30 write-up and the round-25 write-up of the same film and the same images scored under 0.5 against each other. The same search as a short query scored 1.00 against both.
 - **Seeding from prose guesses the person.** A seeder that pulls names out of free text also catches place names: a town called "Villa Nueva" became a person key. Many negatives cover a whole collection and name nobody, so they have no person key. Run `check` without `--person` for collection-level searches, or you miss those rows. A negative that names two people must be filed under each of them: our first seeder used only the first name it matched, so a check for the second person found nothing.
 - **A negative from a blocked period is not a negative.** Log it as `blocked`, not `none`, so the next agent repeats it: `check` lists a `blocked` row but does not count it as done. A `none` with no control run is stored as `unproven` for the same reason.
 - **One site, many names.** Lanes logged the same site as `fs`, `familysearch` and a typo of it, and each `check` saw only its own spelling. The registry folds the aliases, and a name close to a known one now stops with exit 2 instead of starting a new spelling.
@@ -263,13 +317,19 @@ Sources go through the registry (a name close to a known one refuses the file un
 
 ## Concurrency
 
-Every command that writes the ledger (`add`, `void`, `import-tsv`, `scan add`, `mark`) takes an exclusive `flock` on a lock file beside it, `<ledger>.lock`. Under that lock it reads the ledger, writes the whole new file next to it, calls `fsync`, renames the new file over the ledger, then calls `fsync` on the folder so the rename survives a crash. If that last `fsync` fails, the command exits 2 and says the new rows may already show but may not survive a crash. A reader sees the whole old file or the whole new one, never half a row. Rows already in the file are written back exactly as read, so their ids, and any `void` that names them, stay the same. Tabs and newlines inside new values become spaces, so a row is always exactly one line. The test suite starts 16 processes that add 25 rows each at the same moment, then checks that all 400 rows are present and well formed.
+Every command that writes the ledger (`add`, `void`, `import-tsv`, `scan add`, `mark`) takes an exclusive `flock` on a lock file beside it, `<ledger>.lock`. A ledger reached through a directory alias (a symlinked folder) resolves to one real path first, so every writer reads, locks and replaces the same file. Under the lock the writer reads the ledger, writes the whole new file to a temporary file in the same folder, calls `fsync`, renames the new file over the ledger, then calls `fsync` on the folder so the rename survives a crash. If that last `fsync` fails, the command exits 2 and says the new rows may already show but may not survive a crash. A reader sees the whole old file or the whole new one, never half a row. Rows already in the file are written back exactly as read, so their ids, and any `void` that names them, stay the same. Tabs and newlines inside new values become spaces, so a row is always exactly one line. Each write rewrites the whole file, so its cost grows with the ledger.
 
-A write refuses a ledger that is a symlink or has a second hard link, one owned by another user, and one whose permissions do not let its owner write it: a `0400` ledger stays read-only. It exits 2 and leaves the file as it was.
+A writer checks the header before it creates the lock file, and again under the lock. It accepts the older eight- and nine-column search layouts, the ten-column layout, and those layouts with the reading columns. An unknown header, an extra column (even an empty one), a duplicate column or a row of the wrong width exits 2 and leaves the file as it was, so no cell is ever dropped. Reading a header does not mean a write accepts it.
 
-Leave `<ledger>.lock` in place. Deleting or replacing it while a writer runs gives two writers two different locks.
+A write refuses a ledger that is a symlink (a dangling one too), has a second hard link or is not a regular file, one owned by another user, and one whose permissions do not let its owner write it: a `0400` ledger stays read-only. It exits 2 and leaves the file as it was. Only processes that run as the ledger's owner can share it: write access through a group or an ACL is not enough, and a lock file owned by another user is refused too.
+
+The new file keeps the ledger's owner, group, exact permission bits and extended attributes (on Linux these include POSIX ACLs). The writer checks them before the rename. If it cannot read, copy or check them, it refuses the write and the original file stays as it was; permissions are never widened. On macOS it keeps the Finder information and the last-used date, and any other extended attribute or an ACL on the ledger stops the write. A platform that cannot inspect extended attributes cannot rewrite an existing ledger. A new ledger gets mode `0600`. On any error the temporary file is removed. If the metadata cannot be kept, use a separate ledger in a private folder.
+
+Leave `<ledger>.lock` in place. Deleting or replacing it while a writer runs gives two writers two different locks. Do not change links or folders on the ledger's path while writes run.
 
 **Upgrading writers that share a ledger.** Version 1.7.1 and earlier locked the ledger file itself and appended in place. That lock and the lock file do not see each other: an old writer can append a row after a new writer has read the file and before it renames the new file, and the rename drops that row. Stop every writer of an older version before any writer of this version writes the shared ledger, and upgrade them all at once.
+
+The test suite starts 16 processes that add 25 rows each at the same moment, then checks that all 400 rows are present and well formed. Other tests write search rows and reading marks at the same moment, and write through a directory alias.
 
 `flock` works between processes on one machine. Agents on several machines need the file on one host, or a separate ledger per host merged afterwards.
 
@@ -283,19 +343,43 @@ export GWT_LEDGER=research/buscado.tsv GWT_LEDGER_DIR=research/ledger.d GWT_AGEN
 
 ## Reading marks: which images of a source were read
 
-`mark` logs that a reader read a run of images of one source, and `query` answers which images are covered, which nobody read, and which two different readers read.
+`mark` logs that a reader read a run of images of one source, and `query` answers which images are covered, which nobody read, and which two different readers read. Both work offline: the ark is never fetched, and a reference is stored without opening it. They also run as `gwt ledger mark` and `gwt ledger query`.
 
 ```sh
 gwt-ledger mark --ark 'ark:/fake/register-A' --image-from 1 --image-to 120 --reader lane-7 \
-  --result negative --ref notes/register-A.md [--scope full|crop|targeted:NAME]
+  --result negative --ref notes/register-A.md [--date YYYY-MM-DD] [--scope full|crop|targeted:NAME]
 gwt-ledger query --ark 'ark:/fake/register-A' [--total 300] [--name NAME]
 ```
 
-`--ark` is the source's exact identifier, never fetched or normalized. `--result` is `negative`, `found` or `partial`. With `--ledger-dir`, the mark goes to `<dir>/<reader>.tsv`, the reader's lane file. `--scope` says how much of each image was read: `full` (the default) reads the whole image; `crop` reads part of one; `targeted:NAME` looked for one name only. Only `full` readings cover an image or count as a second reading. `query` prints one JSON object: `rows`, `covered`, `unread` and `double_read` as image ranges, `targeted` and `crops` listed apart, and `unknown_tail` when no `--total` says where the source ends. Two spellings of one reader that fold to the same lane key (`Reader A` and `reader-a`) are one reader, so they never make a double reading. A `--reader` with no lane key (`---`, `...`) exits 2 in the shared ledger as in a lane, and a stored mark whose reader has no lane key makes `query` exit 2 (`invalid stored reading row`) instead of counting as a reader. `--name` lists only the targeted readings of that name.
+`--ark` is the source's exact identifier, never fetched or normalized. Image numbers are positive and the range is inclusive. `--result` is `negative`, `found` or `partial`; all three record images read, and none says the search of the source is complete. `--date` defaults to today. A reversed range, an image below 1, an invalid result or date, or a blank required value exits 2 before any file changes.
+
+The first mark adds the columns `ark`, `image_from`, `image_to`, `reader` and `ref` to the TSV header, and reuses `date` and `result`. Search rows have empty reading cells and reading rows have empty search cells. Search `check`, `list`, `due`, `stats` and the `find` API leave reading marks out; `query` leaves search rows out.
+
+`--scope` says how much of each image was read: `full` (the default) reads the whole image; `crop` reads part of one, such as a screenshot or part of the page in the viewer; `targeted:NAME` looked for one name only. The TSV gets a last column, `scope`, the first time a non-full mark is written; its cell is empty for a full reading. An invalid scope exits 2 before any file changes. Only `full` readings cover an image or count as a second reading. A later full reading covers the image and keeps the earlier crop. Put the part read in the `--ref` note.
+
+`query` prints one JSON object: the exact `ark`, every reading in `rows` (each with its `scope`), `covered`, `unread` and `double_read` as merged image ranges, `targeted` and `crops` listed apart, `total`, and `unknown_tail`. All identifiers in this example are invented:
+
+```sh
+gwt-ledger --ledger research/shared.tsv mark --ark ark:/fake/register-A \
+  --image-from 1 --image-to 15 --reader ReaderA --date 2026-11-01 \
+  --result negative --ref invented-notes.txt
+gwt-ledger --ledger research/shared.tsv mark --ark ark:/fake/register-A \
+  --image-from 17 --image-to 19 --reader ReaderB --date 2026-11-01 \
+  --result found --ref invented-notes.txt
+gwt-ledger --ledger research/shared.tsv query --ark ark:/fake/register-A --total 30
+```
+
+The example gives `covered: [[1,15],[17,19]]` and `unread: [[16,16],[20,30]]`. ReaderA on 5–10 and ReaderB on 8–12 stay separate rows, with `double_read: [[8,10]]`. Two spellings of one reader that fold to the same lane key (`Reader A` and `reader-a`) are one reader, so they never make a double reading; repeated marks by one reader stay recorded but count once. A `--reader` with no lane key (`---`, `...`) exits 2 in the shared ledger as in a lane, and a stored mark whose reader has no lane key makes `query` exit 2 (`invalid stored reading row`) instead of counting as a reader.
+
+A targeted name is folded like a person key: `targeted:Quarvan Delmor` is stored as `targeted:quarvan-delmor`. `query --name NAME` lists under `targeted` only the readings of that name, folded the same way; a name nobody read gives an empty list, and a name with nothing left after folding exits 2. Crops stay under `crops`, with or without `--name`. `--name` does not touch `rows`, `covered`, `unread` or `double_read`.
+
+With no `--total`, `total` is null and `unknown_tail` is true: only the gaps from image 1 up to the highest logged image are listed. The example would then report image 16 unread and the tail after 19 unknown. An empty index has no known gaps and an unknown tail; `--total 30` reports 1–30 unread. A total below a logged image exits 2, so it cannot hide coverage. A query exits 0 even when gaps remain.
+
+With `--ledger-dir`, the mark goes to `<dir>/<reader key>.tsv`, the reader's lane file, and `query` reads the shared ledger plus every lane file. Each file is read once, even when the shared ledger sits inside the lane folder or is reached through a directory alias. Identical rows in separate files stay separate records. Each file is written atomically, but a query over several lane files is not one transaction. Keep scan references and query output private.
 
 ## Findings: leads to verify
 
-A finding is something seen that still needs a primary record before it goes into the tree. Each finding has a stable id and a list of states; the tree is never written.
+A finding is something seen that is worth a lookup later: an acta that might name a relative, an index entry, a tree owned by somebody else, a line in a text. It still needs a primary record before it goes into the tree. Each finding has a stable id and a list of states; the tree is never written, and the real evidence stays outside the repo, named by a local reference.
 
 ```sh
 gwt-ledger finding add --person xp-101 --source archivo-quarvan --finding "acta de bautismo 1881, folio 12" \
@@ -304,23 +388,92 @@ gwt-ledger finding set-estado --id 3f1c --estado confirmado --evidence actas/188
 gwt-ledger finding list [--person ID] [--estado S] [--sin-evidencia] [--no-acta]
 ```
 
-The findings go to `--findings` (or `$GWT_FINDINGS`), by default `findings.tsv` beside the ledger, and the states to `<name>-states.tsv` beside it. `confirmado` needs `--evidence` and a finding whose source type is `acta`; `descartado` needs `--motivo`. `add` refuses a `--source` or `--finding` with nothing left after folding (`---`, a blank). `list` shows each finding with its last state.
+The id is the first 16 hex digits of the sha1 of the person key, the source and the text, fixed when the finding is added. `--person` is an id folded like a slug (`XP 101` and `xp-101` are the same), never a name to unify with another person, so namesakes stay separate findings. A finding text is a reference (an acta, a folio, a local file), never data about a living person.
+
+The findings go to `--findings` (or `$GWT_FINDINGS`), by default `findings.tsv` beside the ledger, and the states to `<name>-states.tsv` beside it. A state row is `(id, state, date, agent, reason, evidence)`; rows are only appended, and `list` shows each finding with its last state. `confirmado` needs `--evidence` and a finding whose source type is `acta`: a primary record is what confirms anything, so an `indice`, an `arbol`, a `texto` or an untyped finding stays an `indicio`. `descartado` needs `--motivo`. `--id` takes an unambiguous prefix of at least 4 characters; an empty or shorter one exits 2, so a script with an empty `$id` changes nothing. `add` refuses a `--source` or `--finding` with nothing left after folding (`---`, a blank).
+
+`list` prints `id`, `person_key`, `source`, `source_type`, `state`, `state_date`, `finding` and `evidence` (the evidence of the last state row, so a confirmed finding can be audited without opening the TSV). `list --estado indicio --sin-evidencia` is the verification queue: the indicios no state row gives evidence for yet. `--no-acta` keeps the findings whose source type is not `acta`, so `list --estado confirmado --no-acta` lists confirmations that should not stand, such as rows confirmed before the acta rule existed.
 
 `add` and `set-estado` take one lock, `<findings>.lock`, and read both files again under it, so a state is never written before the finding's first state, and two adds of the same finding write it once. An add stopped between its two writes (the states file was read-only, for instance) leaves a finding with no state; running the same add again writes the missing first state, and a third add is refused as already recorded. Until then `set-estado` on that finding exits 2 and asks for the same add again, so a later state never takes the place of the first one. A row added to a findings or states file whose last line has no newline goes on a line of its own. A findings file never takes a row when its header is not the findings header, and readers of a ledger directory leave out any file whose header starts with `id` (findings, finding states, requests), so a findings file kept inside `--ledger-dir` is never read as a search lane.
 
-## Spelling variants and search advice
+## Assess a result before logging it
 
-`gwt-ledger variantes --name NAME` groups the live searches of one person by query and prints `variant`, `hits` and `searches`: which spellings ever answered. Only searches that ran count (`hit`, `none`, `partial`, `out-of-coverage`); a `blocked`, `denied` or `unproven` attempt is no search.
+`assess` is an offline advisory step. It prints JSON and exits 0 when valid input
+was assessed, even if its recommended ledger `result` is `blocked` or `partial`.
+It does not read or write the ledger, fetch a reference, authenticate evidence,
+or prove that the supplied scope or flags are true. Existing `add` and `check`
+behaviour and the TSV schema are unchanged; this is not a gate on old callers.
 
-`gwt-ledger assess --method ... --outcome ... --access ... --coverage ... --scope ... --ref ...` prints offline advice on one search result as JSON. It reads and writes nothing.
+All identifiers here are invented:
 
-## The branch board and the mail check
+```sh
+gwt-ledger assess --method ocr --outcome none --access open --coverage full \
+  --scope 'Invented collection; births 1800-1801; parish A; query Ana Alfa / Alpha' \
+  --ref invented-query-evidence.txt --control-verified --filters-verified
+```
 
-Two small tools live beside the ledger.
+Methods are `ocr`, `index`, `images` and `catalog`. Outcomes are `hit` or `none`.
+Access must be explicitly `open`; `restricted`, `captcha`, `load-error`,
+`maintenance` and `unknown` recommend `blocked`, including for a claimed hit.
+Coverage describes the **entire stated scope**, not a site's headline percentage:
+`partial`, `outside` and `unknown` recommend `partial` when access is open. Only
+`full` can retain the requested outcome. For `ocr` and `index`, both
+`--control-verified` and `--filters-verified` are also needed; otherwise the result
+is `partial`. These flags are assertions from an actual check, not switches to
+make a negative pass. A known positive query checks that the route works; inspect
+the response to verify that the requested place, dates and film filters applied.
+An unchanged global count is a warning, not proof that a particular film is absent
+or untranscribed.
 
-`gwt-tablon` is a shared board of branches: `apuntar` appends `hora`, `agente`, `rama`, `estado` (`ocupado`, `leido`, `libre`) and `nota`, and the last row of a branch is its state. The `hora` has microseconds, so quick updates of one branch never write two identical rows. An append first ends a last row left without a newline. `fusionar` orders the rows by time, so `10:00:00.5Z` comes after `10:00:00Z`, and with `--salida` it writes a whole new file and renames it into place: naming one of the input boards as the output is safe, and a failed write leaves it as it was. The new file keeps the group and mode of the board it replaces (a shared `0664` board stays `0664`); if it cannot, the board is not replaced and the command exits 2. `apuntar` and `fusionar --salida` take one lock, `<board>.lock` beside the board, from before they read it until their write is done, so a row appended during a merge into the same board is never lost.
+`scope` and `ref` must be non-blank and are preserved verbatim in the JSON. Put
+collection, parish/municipality, event type, years, spelling variants and reviewed
+image ranges in the scope. The report distinguishes an OCR/index query returning
+no match, no entry found in inspected images, and no description found in an
+inspected catalogue. None of these says the person or act does not exist.
+A `hit` remains a candidate: `kinship_proven` is always false. Check the actual
+record and identity separately before proposing any relationship.
 
-`gwt-mailcheck` checks a sent-mail export before a mail goes out. A To field splits at commas and semicolons outside quotes and `<>`, so `"Archivo, Norte" <norte@example.org>` is one recipient. Every record needs a `subject` (`asunto`) field: an export without one exits 2 instead of clearing a send. `row` prints the sheet row with CSV quoting, so a subject with a quote in it stays one cell. An export the CSV reader cannot parse (a field over its size limit) exits 2. `due --ics` gives each follow-up a UID from its message id, or, with no id (a null id is no id), from its recipient, subject and day sent, so moving the follow-up date updates the same calendar event. Its `DTSTAMP` is the time the file is made, in UTC, not the `--on` day.
+After reviewing the assessment, record its result with `add` and the same
+recoverable evidence reference. For images, also `mark` the precise range read;
+a title date range or a few sampled pages does not mean every image was read.
+Do not log an image that failed to load as a negative reading.
+
+## Source and identity checklist
+
+- **Index versus original:** retain place, record type, date type, book, folio,
+  identifier and source URL. An index without parents is a lead, not missing
+  parentage to fill by inference. A folio is not a viewer image number. Verify
+  the book's actual contents, not just its title range.
+- **Population registers:** first locate the right volume, district and section;
+  build image/folio/place landmarks before a long sweep. A household's presence,
+  address and ages alone do not prove parentage. A relationship column can supply
+  evidence, but read its header and the complete household context.
+- **Namesakes and spellings:** search documented variants, retaining the literal
+  reading and source. Shared names, nearby dates or a named child in a parent's
+  death act do not identify that child with a same-name person elsewhere.
+  Keep candidates separate until a record or documented chain establishes the
+  identity. Before creating a person, check both spouses, children and dates.
+- **Event dates:** baptism is not birth; burial is not death. Record each explicit
+  date separately. An age-derived birth year is estimated, not exact. A marginal
+  annotation may belong to a later event, not the main act's year.
+- **Press and prison records:** search extracts can truncate before the surname.
+  Read the full page, record and final disposition. A cover date is not necessarily
+  the record date; imprisonment alone does not establish a political conviction.
+  Same-name coverage without identifying details remains an unassigned candidate.
+- **Blocked routes:** distinguish contract restrictions, access requirements,
+  loading errors and maintenance from absent images. Stop at a captcha,
+  throttling or access warning; do not use alternate image hosts to evade it.
+  Metadata access does not grant image access. A signed-out empty response is
+  unresolved, not an empty collection. See [FamilySearch viewer notes](familysearch-viewer.md).
+- **Requests and costs:** check existing requests and replies before contacting
+  the custodian. A municipal cemetery request is not a request for a parish
+  marriage book. Verify custody, ask for availability and price before paid work,
+  and do not assume a centre or subscription unlocks a restricted image. See
+  [Archive requests](archive-requests.md).
+- **Writes and interrupted runs:** inspect current objects and sources before
+  writing. After an uncertain write, read the resulting state before retrying.
+  Keep unsupported relationship hypotheses as research notes, not family links.
+  Do not publish images or private records without the required rights and consent.
 
 ## Tests
 
@@ -349,3 +502,23 @@ gwt-ledger scan add --source familysearch --book 'book-42' --start 1 --end 120 -
 Number the images as the source's viewer does (image, vue, canvas), and give one book the same id every time: the film, catalogue or item id, not its title. A row of any other shape is simply no scan row, so a row typed by hand can never make `scan check` fail. A row you wrote yourself in the same shape counts: an older log that already says `<book> img <first> <last>` needs no conversion.
 
 The rows are ordinary rows, so `check`, `stats` and `void` see them, and `list --person P` shows the rows logged for P. To retract a wrong read, `void` its query, for instance `void --person '' --source familysearch --query 'book 42 img 1 16' --reason "..."`; `--person ''` takes only the rows with no person.
+
+## gwt-tablon: the shared branch board
+
+The board is an append-only TSV. Each row contains `hora (UTC) | agente | rama | estado | nota`, separated by tabs. The last row for each branch gives its state. Keep private and living people's details off the board.
+
+```
+gwt-tablon leer [TABLON] [--rama X] [--abiertos] [--caduca-minutos 60]
+gwt-tablon apuntar [TABLON] --agente A --rama R --estado ocupado [--nota "leyendo bautismos 1780-90"]
+gwt-tablon resumen [TABLON]
+gwt-tablon fusionar A.tsv B.tsv ... [--salida X.tsv]
+gwt-tablon nuevas TABLON --base OTRO.tsv
+```
+
+`gwt tablon` runs the same tool once the package is installed.
+
+Use one shared file or merge separate boards. `fusionar` joins any number of boards into one: identical rows once, ordered by hora (rows with the same hora keep the order of the files), nothing dropped, so the last row of a branch still wins. A row with fewer than four columns is left out and counted on stderr. `nuevas TABLON --base OTRO.tsv` prints only the rows `OTRO.tsv` lacks: use it for incremental merges. `resumen` counts the branches by state (`ocupado`, `leido`, `libre`) and lists the busy ones with the agent that holds them and since when. Merging is safe to repeat: merging a merged board with its own sources changes nothing.
+
+Each `hora` has microseconds, so quick updates of one branch never write two identical rows. An append first ends a last row left without a newline. `fusionar` orders the rows by time, so `10:00:00.5Z` comes after `10:00:00Z`. With `--salida` it writes a whole new file and renames it into place: naming one of the input boards as the output is safe, and a failed write leaves it as it was. The new file keeps the group and mode of the board it replaces (a shared `0664` board stays `0664`); if it cannot, the board is not replaced and the command exits 2. `apuntar` and `fusionar --salida` take one lock, `<board>.lock` beside the board, from before they read it until their write is done, so a row appended during a merge into the same board is never lost.
+
+Run `gwt-tablon leer` before starting. Append `ocupado` to mark a branch busy, `leido` to mark it read or `libre` to release it. The path defaults to `$GWT_TABLON` or `./tablon.tsv`. A missing board reads as empty. Use `leer --abiertos` to list branches marked `leido` or `libre`. A busy row older than `--caduca-minutos` (default 60) appears as `ocupado?`. Verify its status before resuming work. The board records activity and does not lock a branch.

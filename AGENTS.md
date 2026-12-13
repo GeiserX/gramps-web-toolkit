@@ -17,12 +17,16 @@ page goes into the `zensical.toml` nav and `docs/index.md`, and `python -m zensi
 | `fetch/` | `gwt-fetch`, archive downloads | Python 3.11+, `requests` |
 | `ledger/` | `gwt-ledger`, shared search ledger | Python standard library |
 | `fscache/` | `gwt-fscache`, HTTP cache | Python standard library |
+| `film/` (`gwt_fulltext.py`, `gwt_ad37.py`) | `gwt-film`, `gwt-ad37` and `gwt-fulltext`, image numbers from verified anchors, Indre-et-Loire archive addresses, FamilySearch full-text addresses and transcript checks | Python standard library |
 | `gate/` | `gwt-gate`, shared request pace | Python standard library |
 | `rank/` | `gwt-rank`, orders search results | Python standard library |
 | `myheritage/` | `gwt-mh`, MyHeritage through a signed-in browser | Python 3.11+, `playwright` (tests: standard library) |
 | `rawstore/` | `gwt-rawstore`, images in S3, manifest in git | Python standard library |
 | `importxl/` | `gwt-import-excel`, workbook to change list | Python standard library (its end-to-end test needs `requests`) |
 | `queue/` | `gwt-queue`, search tasks handed out to lanes | Python standard library |
+| `novelty/` | `gwt-novelty`, `gwt-coverage`, `gwt-clues`, `gwt-noise`, `gwt-sponsors`, `gwt-vocab`, `gwt-doubts` | Python standard library |
+| `geneanet/` | `gwt-geneanet`, saved Geneanet index pages to records and verdicts | Python standard library |
+| `kinship/` (`gwt_collapse.py`) | `gwt-collapse`, `gwt-sosa`, `gwt-couple` and `gwt-warn`, repeated ancestors, Sosa numbers, kinship and incoherences from a dump | Python standard library |
 | `leads/` | `gwt-leads`, tree gaps ranked as queue tasks | Python standard library |
 | `spanish-poller/` | `gwt-spanish-poller`, Spain-only sede and DEHú watcher | Node 18+, Playwright |
 | `ocr-bench/` | OCR, HTR and LLM reading benchmark | Python, one venv per engine |
@@ -39,6 +43,8 @@ page goes into the `zensical.toml` nav and `docs/index.md`, and `python -m zensi
   tree, no real case or expediente numbers, no real tree ids, hostnames, IPs, accounts or emails.
   Public records (a Gaceta page, a published parish entry) are fine with their source.
 - Never commit a secret, a certificate or a config file with credentials.
+- Email to archives, parishes and registries follows the sending routine in `docs/archive-requests.md`: check with
+  `gwt-mailcheck row` before sending, record the row after, chase with `due`, close with `replies`.
 - `README.md` is a short overview: one plain line per tool, with no options, plan or tier differences, limits or deep links
   into the docs. Every detail lives on the tool's page in `docs/` (the site).
 
@@ -57,6 +63,8 @@ cd rawstore && python3 -m unittest test_gwt_rawstore
 cd importxl && python3 -m unittest test_gwt_import_excel test_end_to_end
 cd queue && python3 -m unittest test_gwt_queue
 cd leads && python3 -m pytest -q
+cd geneanet && python3 -m unittest test_gwt_geneanet
+cd novelty && python3 -m unittest test_gwt_novelty test_gwt_coverage test_gwt_clues test_gwt_noise test_gwt_sponsors test_gwt_vocab test_gwt_doubts
 cd run && python3 -m pytest -q
 cd dna && python3 -m pytest -q
 cd corpus && python3 -m pytest -q
