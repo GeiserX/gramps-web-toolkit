@@ -128,3 +128,12 @@ def test_implex_unequal_depth_counts_at_shortest_generation():
     r = check(d, "P1")
     assert r["ancestor_gaps_by_generation"] == {2: 4}
     assert sorted(r["nearest_gaps"]) == [(2, "P4"), (2, "P5"), (2, "P6"), (2, "P7")]
+
+
+def test_homonyms_keep_non_latin_names_and_fold_accents():
+    # Two Cyrillic namesakes, one unlinked, are a group; an accented and a plain spelling are one name.
+    d = dict(ppl=[person("a", "P1"), person("b", "P2", "Лумова", "Квелин"), person("c", "P3", "Лумова", "Квелин"),
+                  person("d", "P4", "Ángel", "X"), person("e", "P5", "Angel", "X")],
+             fam=[fam("F1", fa="a", children=["b"])])
+    r = check(d, "P1")
+    assert r["homonym_sample"] == [("лумова квелин", ["P2", "P3"]), ("angel x", ["P4", "P5"])]

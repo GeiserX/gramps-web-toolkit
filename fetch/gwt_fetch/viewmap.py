@@ -15,6 +15,7 @@ you skip before reporting a range as read. The command reads local files only.
 from __future__ import annotations
 
 import csv
+import io
 import sys
 from pathlib import Path
 
@@ -51,7 +52,7 @@ def rows(folder: Path, threshold: float) -> list[dict]:
         n = p.stat().st_size
         ratio = n / median if median else 0.0
         out.append({
-            "file": " ".join(p.name.split()),
+            "file": p.name,  # as on disk: two names that differ only in spacing stay two rows
             "bytes": str(n),
             "ratio_to_median": f"{ratio:.3f}",
             "flag": "suspect_blank" if ratio < threshold else "",
@@ -70,8 +71,11 @@ def run(args, _client) -> int:
         print(f"gwt-fetch viewmap: no such folder: {folder}", file=sys.stderr)
         return 2
     data = rows(folder, args.threshold)
-    lines = ["\t".join(COLUMNS)] + ["\t".join(row[c] for c in COLUMNS) for row in data]
-    text = "\n".join(lines) + "\n"
+    buf = io.StringIO()
+    writer = csv.writer(buf, delimiter="\t", lineterminator="\n")  # a tab or newline in a name is quoted, not lost
+    writer.writerow(COLUMNS)
+    writer.writerows([row[c] for c in COLUMNS] for row in data)
+    text = buf.getvalue()
     if args.write:
         (folder / "viewmap.tsv").write_text(text, encoding="utf-8")
     sys.stdout.write(text)

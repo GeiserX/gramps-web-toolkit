@@ -10,3 +10,10 @@ gwt_pagination_audit.py | if idx in seen_idx: | if False: | two pages with the s
 gwt_pagination_audit.py | if lo not in (0, 1): | if lo not in (0, 1, 2): | a manifest whose first page index is 2 is missing earlier pages
 gwt_pagination_audit.py | if len(ids) > size: | if len(ids) >= size: | a page with exactly the expected number of ids is not OVERSIZE
 gwt_pagination_audit.py | elif len(ids) < size and page.get("terminal") is not True: | elif len(ids) < size: | a short terminal page is the normal last page, not SHORT_PAGE
+gwt_pagination_audit.py | return any(unicodedata.category(c)[0] not in "CZM" and c not in _INVISIBLE_FILLERS for c in n) | return True | an id containing only invisible or combining marks is rejected
+gwt_pagination_audit.py | and c not in _INVISIBLE_FILLERS | and True | an id containing only default-ignorable Hangul filler is rejected
+gwt_pagination_audit.py | return out + [_stop("BAD_IDS", "ids is not a list", pid)] | return [s for s in out if s["code"] not in ("WALL", "TRUNCATED")] + [_stop("BAD_IDS", "ids is not a list", pid)] | wall and truncation flags are still reported when ids is not a list
+gwt_pagination_audit.py | except ValueError: | except TypeError: | oversized page index gap counts fall back to a bounded MISSING_PAGE summary instead of raising ValueError
+gwt_pagination_audit.py | return [_stop("NO_DECLARED_TOTAL", "declared total unknown")] | return [] | an empty result without a declared total must STOP with NO_DECLARED_TOTAL
+gwt_pagination_audit.py | first[i] = pid | first[i] = _safe_pid(p) | page_id is validated once per page in _dedupe, not once per id
+demo_pagination_audit.py | Usage: python3 read/demo_pagination_audit.py [-v] | Usage: python3 -I read/demo_pagination_audit.py [-v] | the documented demo command works from a checkout without -I

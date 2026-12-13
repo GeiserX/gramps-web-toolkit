@@ -38,8 +38,11 @@ def test_a_name_repeated_in_the_manifest_is_measured_once(tmp_path):
     assert rows[1]["ratio_to_median"] == "0.182"
 
 
-def test_a_tab_in_a_file_name_does_not_break_the_row(tmp_path):
-    (tmp_path / "0000_a\tb.jpg").write_bytes(b"\0" * 1000)
-    rows = viewmap.rows(tmp_path, 0.55)
-    assert rows[0]["file"] == "0000_a b.jpg"
-    assert all("\t" not in v for v in rows[0].values())
+def test_a_tab_in_a_file_name_does_not_break_the_row(tmp_path, capsys):
+    import argparse, csv, io
+    for name in ("0000_a\tb.jpg", "0001_c  d.jpg", "0002_c d.jpg"):
+        (tmp_path / name).write_bytes(b"\0" * 1000)
+    assert [r["file"] for r in viewmap.rows(tmp_path, 0.55)] == ["0000_a\tb.jpg", "0001_c  d.jpg", "0002_c d.jpg"]
+    assert viewmap.run(argparse.Namespace(folder=str(tmp_path), threshold=0.55, write=False), None) == 0
+    got = list(csv.DictReader(io.StringIO(capsys.readouterr().out), delimiter="\t"))
+    assert [r["file"] for r in got] == ["0000_a\tb.jpg", "0001_c  d.jpg", "0002_c d.jpg"]  # read back unchanged

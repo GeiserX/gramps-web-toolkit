@@ -14,7 +14,7 @@ not kinship). Degrees: first to fifth, written as words, as
 "2o", "2.o" or "2\u00ba", alone or as a pair ("tercero con cuarto"). Standard library only. Exit 1 when it lists a
 row, 0 when none, 2 on bad input.
 """
-import argparse, csv, json, re, sys
+import argparse, csv, json, re, sys, unicodedata
 
 from gwt_clues import fold
 
@@ -26,13 +26,16 @@ BANNS = re.compile(r'amonestacion|proclama|\bbanns?\b|\bbans\b|publications?')
 ORDINALS = {'primer': 1, 'primero': 1, 'segundo': 2, 'tercer': 3, 'tercero': 3, 'cuarto': 4, 'quinto': 5,
             'premier': 1, 'premiere': 1, 'second': 2, 'seconde': 2, 'deuxieme': 2, 'troisieme': 3, 'quatrieme': 4,
             'cinquieme': 5}
-ORD = (r'(primer[o]?|segundo|tercer[o]?|cuarto|quinto|premier|premiere|seconde?|deuxieme|troisieme|quatrieme|cinquieme'
-       r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))')
+ORD = (r'\b(primer[o]?|segundo|tercer[o]?|cuarto|quinto|premier|premiere|seconde?|deuxieme|troisieme|quatrieme|cinquieme'
+       r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)')
 LINK = r'(?:\s+(?:con|y|et|avec)\s+' + ORD + r')?'
+# A day or a month after the ordinal, or after the ordinal it is paired with, is no degree. The check sits right
+# after the first ordinal so that a rejected pair cannot fall back to its first ordinal alone.
+NOT_DAY = r'(?!(?:\s+(?:con|y|et|avec)\s+' + ORD.replace('(', '(?:', 1) + r')?\s+(?:dia|jour|mes|mois)\b)'
 AFTER = re.compile(ORD + LINK + r'\s+(?:grados?|degres?)\b')
 LEAD = re.compile(r'(?:dispensa|dispense|consanguinidad|consanguinite|afinidad|affinite|parentesco|parente|impedimento|empechement)'
-                  r'\s+(?:(?:de|en|del|au|du|de la)\s+)*' + ORD + LINK + r'(?!\s+(?:dia|jour|mes|mois)\b)')
-CONTEXT = re.compile(r'grado|degre|dispensa|dispense|consanguinidad|afinidad|parentesco')
+                  r'\s+(?:(?:de|en|del|au|du|de la)\s+)*' + ORD + NOT_DAY + LINK)
+CONTEXT = re.compile('|'.join([r'grado|degre'] + [rx.pattern for _, rx in KINDS] + [BANNS.pattern]))
 ID_COLUMNS = ('groom', 'bride', 'child', 'date', 'book', 'image', 'ark')
 ALIASES = {'groom': ('groom', 'novio'), 'bride': ('bride', 'novia'), 'child': ('child', 'hijo', 'hija', 'nombre'),
            'date': ('date', 'fecha'), 'book': ('book', 'libro'), 'image': ('image', 'imagen', 'vue'), 'ark': ('ark',)}
@@ -64,10 +67,18 @@ def degrees_in(folded):
 
 
 def snippet(text, width=80):
-    folded = fold(text)
-    m = CONTEXT.search(folded)
-    start = max(0, (m.start() if m else 0) - 20)
-    return ' '.join(text.split())[start:start + width]
+    """About `width` characters of the text as written, from a little before the first kinship word. The search
+    runs on the folded text, and each folded character keeps the position it came from, so a decomposed accent
+    or a ligature cannot shift the window."""
+    shown = ' '.join(text.split())
+    folded, where = [], []
+    for i, ch in enumerate(shown):
+        part = ''.join(c for c in unicodedata.normalize('NFKD', ch) if not unicodedata.combining(c)).lower()
+        folded.append(part)
+        where += [i] * len(part)
+    m = CONTEXT.search(''.join(folded))
+    start = max(0, (where[m.start()] if m else 0) - 20)
+    return shown[start:start + width]
 
 
 def read_rows(path):

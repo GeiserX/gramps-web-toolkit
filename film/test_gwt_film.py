@@ -493,3 +493,52 @@ def test_force_only_releases_a_hash_when_its_last_copy_was_replaced(tmp_path, an
         assert hashes(tmp_path)[1][1][2] == '3'
     else:
         assert code == 0 and (tmp_path / 'F-0002.jpg').read_bytes() == b'old'
+
+
+def test_same_folio_anchor_takes_precedence_over_distant_anchors():
+    m = anchors((10, 10, 'r'), (200, 100, 'r'))
+    images = [img for img, _ in gf.candidates(m, 100, 'v')]
+    assert images == [201]
+    m_both = anchors((10, 10, 'r'), (200, 100, 'r'), (400, 200, 'r'))
+    assert [img for img, _ in gf.candidates(m_both, 100, 'v')] == [201]
+    m_verso = anchors((10, 10, 'r'), (200, 100, 'v'))
+    assert [img for img, _ in gf.candidates(m_verso, 100, 'r')] == [199]
+
+
+def test_arks_save_keeps_existing_map_and_removes_temp_on_write_failure(tmp_path, monkeypatch):
+    mp = tmp_path / 'map.tsv'
+    original = 'image\tref\n100\tOLD100\n'
+    mp.write_text(original, encoding='utf-8')
+    res = result_json(tmp_path, children(['NEW1', 'NEW2']))
+
+    def fail_replace(_src, _dst):
+        raise OSError('disk full')
+
+    monkeypatch.setattr(os, 'replace', fail_replace)
+    assert gf.main(['arks-save', res, '--map', str(mp)]) == 2
+    assert mp.read_text(encoding='utf-8') == original
+    assert not list(tmp_path.glob('.arkmap-*'))
+
+
+def test_force_replacement_rechecks_earlier_duplicate_refusals(tmp_path, capsys):
+    out = tmp_path / 'out'
+    out.mkdir()
+    (out / 'F-0004.jpg').write_bytes(b'A')
+    res = result_file(tmp_path, {'2': data_url('jpeg', b'A'), '4': data_url('jpeg', b'B')})
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out), '--force']) == 0
+    assert (out / 'F-0002.jpg').read_bytes() == b'A'
+    assert (out / 'F-0004.jpg').read_bytes() == b'B'
+    assert [(r[0], r[2], r[3]) for r in hashes(out)[1]] == [('2', '', 'on disk'), ('4', '', 'on disk')]
+
+    out2 = tmp_path / 'out2'
+    out2.mkdir()
+    (out2 / 'F-0004.jpg').write_bytes(b'A')
+    (out2 / 'F-0005.jpg').write_bytes(b'A')
+    capsys.readouterr()
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out2), '--force']) == 3
+    assert not (out2 / 'F-0002.jpg').exists()
+    assert (out2 / 'F-0004.jpg').read_bytes() == b'B'
+    assert 'image 2 is the same file as image 5' in capsys.readouterr().err
+    assert [(r[0], r[2], r[3]) for r in hashes(out2)[1]] == [
+        ('2', '5', 'not written'), ('4', '', 'on disk'), ('5', '', 'on disk'),
+    ]

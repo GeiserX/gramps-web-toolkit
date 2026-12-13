@@ -477,6 +477,22 @@ class HumanAuthProfileTest(unittest.TestCase):
         with self.assertRaises(G.AuthDead):
             g.wait('a', account='account')
 
+    def test_a_second_report_of_the_same_dead_session_keeps_the_first_time(self):
+        session = os.path.join(self.tmp.name, 'session.txt')
+        with open(session, 'w') as f:
+            f.write('old')
+        g = self.gate(auth_ceiling=10)
+        g.auth_expired('a', 'acct-1', session, 'HTTP 401')
+        self.clock.t += 9
+        g.auth_expired('b', 'acct-1', session, 'HTTP 401')  # another lane meets the same dead session
+        self.clock.t += 2
+        with self.assertRaises(G.AuthDead):  # 11 s dead, not 2
+            g.wait('a', account='acct-1')
+        os.utime(session, ns=(0, os.stat(session).st_mtime_ns + 10 ** 9))  # renewed, then dead again
+        g.auth_expired('a', 'acct-1', session, 'HTTP 401')
+        with self.assertRaises(G.Paused):  # a new session starts a new period
+            g.wait('a', account='acct-1')
+
     def test_auth_parking_expires_at_the_ceiling(self):
         session = os.path.join(self.tmp.name, 'session.txt')
         with open(session, 'w') as f:

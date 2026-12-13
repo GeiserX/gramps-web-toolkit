@@ -250,3 +250,39 @@ def test_empty_file_gets_header_and_a_bad_file_stays_untouched(tmp_path):
         assert append_example(path)[0] == 2
         assert path.read_text() == bad
     assert append_example(tmp_path)[0] == 2
+
+
+def test_a_partly_readable_year_field_keeps_the_row_and_marks_it():
+    rows = ['Villaverde,San Julian,koha:9,Bautismos,1781-1863 y 1900 a 1910,119,229,FS Library B1,restringido,solo microfilm,2026-12-05',
+            'Villaverde,San Julian,koha:9,Bautismos,1683-1700 y 1750-1760,120,230,FS Library B1,restringido,solo microfilm,2026-12-05',
+            'Villaverde,San Julian,koha:9,Bautismos,1790-1780,121,231,FS Library B1,restringido,solo microfilm,2026-12-05',
+            'Villaverde,San Julian,koha:9,Bautismos,1683-1700 y 1910-1900,122,232,FS Library B1,restringido,solo microfilm,2026-12-05']
+    code, out, _ = run('--registro', write(rows), '--year', '1905')
+    assert code == 1 and len(out.splitlines()) == 3
+    assert all(l.endswith('YEARS-UNREADABLE') for l in out.splitlines())
+    assert '119' in out and '121' in out and '122' in out and '120' not in out
+    code, out, _ = run('--registro', write(rows), '--year', '1800')
+    marks = {l.split('\t')[4]: l.endswith('YEARS-UNREADABLE') for l in out.splitlines()}
+    assert marks == {'119': False, '121': True, '122': True}  # 1800 is in 119's readable range: no mark there
+    _, out, _ = run('--registro', write(rows), '--year', '1905', '--json')
+    assert [e['years_unreadable'] for e in json.loads(out)] == [True, True, True]
+
+
+def test_an_apuntar_waits_for_the_writer_holding_the_register(tmp_path):
+    import threading
+    import gwt_books
+    reg = str(tmp_path / 'fs.csv')
+    args = ['apuntar', '--registro', reg, '--pueblo', 'Villaverde', '--parroquia', 'San Julian',
+            '--tipo', 'Bautismos', '--anos', '1781-1863', '--dgs', '1', '--acceso', 'abierto', '--pelicula', '7']
+    worker = threading.Thread(target=F.main, args=(args,))
+    with open(reg, 'a', encoding='utf-8', newline='') as held:
+        gwt_books.lock(held)
+        worker.start()
+        worker.join(0.3)
+        assert worker.is_alive() and os.path.getsize(reg) == 0  # it waits: no stale "new" decision, no header yet
+        held.write(HEADER + ROWS[0] + '\n')
+    with contextlib.redirect_stdout(io.StringIO()):
+        worker.join(5)
+    with open(reg, encoding='utf-8') as fh:
+        text = fh.read()
+    assert text.count('pueblo,parroquia') == 1 and len(text.splitlines()) == 3

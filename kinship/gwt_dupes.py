@@ -15,8 +15,8 @@ Two people are a candidate pair when all of these hold:
       parents     the same father id or the same mother id in two different parent families
 A pair is a place to look, not a finding: a father and a son can share a name, so can two cousins. Nothing here is a fact
 until the acts are read, and homonyms are never unified by this tool. Merging is for whoever owns the tree.
-A person with no events, a private person without a death or a person born in 1900 or later with no death is taken as
-living and never listed.
+A person with no events, a private person without a death and without a birth before 1900, or a person born in 1900
+or later with no death is taken as living and never listed.
 
 Output: a TSV header and one row per pair (id_a, id_b, year_a, year_b, links), or JSON with --json.
 Exit 0 when at least one pair is listed, 1 when there is none, 2 on bad input."""
@@ -98,8 +98,19 @@ def share_family(tree, a, b):
     return bool({h for h, _, _ in parent_ids(tree, a)} & {h for h, _, _ in parent_ids(tree, b)})
 
 
+def validate_tree(tree):
+    """Reject malformed nested event dates before candidate processing."""
+    for handle, event in tree.events.items():
+        date = event.get('date')
+        if date is not None and not isinstance(date, dict):
+            raise ValueError(f'event {handle}: invalid date')
+        if isinstance(date, dict) and date.get('dateval') is not None and not isinstance(date['dateval'], list):
+            raise ValueError(f'event {handle}: invalid dateval')
+
+
 def pairs(tree, years=3):
     """[(id_a, id_b, year_a, year_b, [links])] sorted by id, for the candidate pairs of the tree."""
+    validate_tree(tree)
     blocks = {}
     for pid, person in tree.people.items():
         key = name_key(person)
@@ -132,10 +143,10 @@ def main(argv=None):
         return 2
     try:
         tree = sib.Tree(sib.load_dump(args.dump))
+        found = pairs(tree, args.years)
     except (OSError, ValueError, KeyError) as exc:
         print(f'gwt-dupes: {exc}', file=sys.stderr)
         return 2
-    found = pairs(tree, args.years)
     if args.json:
         print(json.dumps([dict(zip(COLUMNS, (a, b, ya, yb, ','.join(l)))) for a, b, ya, yb, l in found], indent=2))
     else:

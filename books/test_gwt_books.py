@@ -275,3 +275,29 @@ def test_books_reads_a_log_from_before_acts_and_priest(tmp_path, capsys):
     log.write_text('book\timage\tdate\tnote\tseen\nB\t5\t1900-02\told note\t2024-01-01\n')
     assert gb.main(['--log', str(log), 'books']) == 0
     assert 'B\t1\t5..5\t1900-02-01..1900-02-01\t0\t0' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('sep', ['\x0b', '\x0c', '\x1c', '\x1d', '\x1e', '\x85', '\u2028', '\u2029'])
+def test_every_line_separator_the_reader_splits_on_is_refused(sep, tmp_path):
+    log = str(tmp_path / 'b.tsv')
+    gb.main(['--log', log, 'add', '--book', 'B', '--image', '1', '--date', '1900', '--note', 'ok'])
+    with pytest.raises(SystemExit, match='line break'):
+        gb.main(['--log', log, 'add', '--book', 'B', '--image', '2', '--date', '1901', '--note', f'x{sep}y'])
+    assert [r['note'] for r in gb.read_log(log)] == ['ok']
+
+
+def test_an_add_waits_for_the_writer_holding_the_log(tmp_path):
+    import threading
+    log = str(tmp_path / 'b.tsv')
+    worker = threading.Thread(target=gb.main, args=(['--log', log, 'add', '--book', 'B', '--image', '2',
+                                                       '--date', '1901'],))
+    with open(log, 'a', encoding='utf-8') as held:
+        gb.lock(held)
+        worker.start()
+        worker.join(0.3)
+        assert worker.is_alive() and os.path.getsize(log) == 0  # it waits, and has not written a header
+        held.write('\t'.join(gb.COLUMNS) + '\nB\t1\t1900\t\t\t\t\n')
+    worker.join(5)
+    with open(log, encoding='utf-8') as fh:
+        assert fh.read().count('book\timage') == 1
+    assert [r['image'] for r in gb.read_log(log)] == ['1', '2']

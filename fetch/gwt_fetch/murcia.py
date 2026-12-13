@@ -86,13 +86,22 @@ def _suspect(data: bytes, previous_sha: str | None) -> str | None:
     return None
 
 
-def _fetch_round(client, store, book, pending):
-    """One pass over the pending pages; the ones that still fail."""
+def _fetch_round(client, store, book, pending, selected=(), gaps=None):
+    """One pass over the pending pages; the ones that still fail.
+
+    A page is checked against the page before it. When that page is in this run and has not arrived yet
+    (it failed, and is not a known gap), the page waits for a later round: saved now, it could be the
+    archive's copy of a predecessor that arrives later."""
+    gaps = set() if gaps is None else gaps
     failed = []
     for n in pending:
         url = page_url(book, n)
         stem = f"{book}_{n:04d}"
         if store.done(stem, f"{book} p. {n}", url, url):
+            continue
+        if n - 1 in selected and n - 1 not in gaps and store.find(f"{book}_{n - 1:04d}") is None:
+            failed.append(n)
+            print(f"gwt-fetch: page {n}: waits for page {n - 1}, which it must be compared with", file=sys.stderr)
             continue
         try:
             data, ctype = _image(client, url)
@@ -105,6 +114,8 @@ def _fetch_round(client, store, book, pending):
         why = _suspect(data, previous_sha)
         if why:
             failed.append(n)
+            if _suspect(data, None) is None:
+                gaps.add(n)  # a copy of the page before: a known gap, so the page after it need not wait for it
             print(f"gwt-fetch: page {n}: {why}", file=sys.stderr)
             continue
         print(store.write(stem, [data], ctype, f"{book} p. {n}", url, url), file=sys.stderr)
@@ -128,7 +139,7 @@ def run_pages(args, client) -> int:
     store = Store(args.out)
     client.retries = 0  # stop on a transient failure and resume from the saved pages later
     rounds = 1 + getattr(args, "page_retries", 2)
-    pending = list(pages)
+    pending, selected, gaps = sorted(pages), set(pages), set()
     for round_no in range(rounds):
         if round_no and pending:
             # the archive answers 504 at random; wait the burst out and try the failed pages again
@@ -136,7 +147,7 @@ def run_pages(args, client) -> int:
                   file=sys.stderr)
             time.sleep(wait)
         try:
-            pending = _fetch_round(client, store, book, pending)
+            pending = _fetch_round(client, store, book, pending, selected, gaps)
         except ValueError as exc:
             print(f"gwt-fetch: stopped: {exc}", file=sys.stderr)
             return 1
@@ -186,11 +197,14 @@ def run_sheet(args, client) -> int:
         return 2
     from PIL import Image  # check the optional dependency before requesting pages
     client.retries = 0
-    images = {}
-    for n in pages:
+    images, bodies = {}, {}
+    for n in sorted(pages):
         try:
             data, _ = _image(client, page_url(book, n))
-            images[n] = None if _suspect(data, None) else data
+            bodies[n] = data
+            # only the page just before counts: a selection of 3,7 has no neighbours to compare
+            previous_sha = hashlib.sha256(bodies[n - 1]).hexdigest() if n - 1 in bodies else None
+            images[n] = None if _suspect(data, previous_sha) else data
         except MissingPage as exc:
             print(f"gwt-fetch: {exc}", file=sys.stderr)
             images[n] = None

@@ -4,7 +4,7 @@ Implements the fixtures from contributions/reviews/pagination-fixture-spec.md
 and calls the real ``audit()`` on each. Asserts verdict and ordered stop codes.
 Stdlib only; no files written, no network. Default output is a brief summary.
 
-Usage: python3 -I read/demo_pagination_audit.py [-v]
+Usage: python3 read/demo_pagination_audit.py [-v]
 Exit: 0 all expectations held, 1 otherwise.
 """
 import copy

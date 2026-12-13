@@ -27,7 +27,8 @@ Exit 0 when at least one open book is listed, 1 when there is nothing to read in
 
 --blocked walks every direct ancestor of the root whose parents the tree does not name and
 prints one table of the places to look for all of them, nearest generation first. It reads the same files and
-skips the same people as --person; an ancestor with no sibling in the tree is reported on a comment line."""
+skips the same people as --person; an ancestor with no sibling in the tree is reported on a comment line, and so
+is each book of an ancestor that cannot be read (restricted, or not proven open), with the ancestor and generation."""
 import argparse, collections, csv, gzip, json, os, sys, unicodedata, zlib
 
 try:
@@ -144,7 +145,7 @@ class Tree:
         for family in self.spouse_families(person):
             for ref in family.get('event_ref_list', []):
                 event = self.events.get(ref.get('ref'))
-                if event and str(event.get('type')) == 'Marriage':
+                if event and _s(event.get('type')) == 'Marriage':
                     out.append(year_of(event))
         return out
 
@@ -349,6 +350,9 @@ def run_blocked(args, tree, books):
         for pid, n, rows, blocked, siblings in found:
             for row in rows:
                 print(f'{pid}\t{n}\t{line(row)}')
+            for row in blocked:
+                tag = 'cannot be read' if row['acceso'] == 'restricted' else 'not proven open'
+                print(f'# {pid} (gen {n}) {tag}: {line(row)}')
             if not rows:
                 print(f'# {pid} (gen {n}): {len(siblings)} sibling(s), no open book to read')
         print(f'# {len(found)} direct ancestor(s) with no known parent', file=sys.stderr)

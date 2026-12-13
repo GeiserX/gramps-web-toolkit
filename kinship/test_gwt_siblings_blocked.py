@@ -79,6 +79,20 @@ class Blocked(unittest.TestCase):
         self.assertFalse([l for l in lines if l.startswith('# I21')])
         self.assertIn('3 direct ancestor(s) with no known parent', err)
 
+    def test_restricted_books_are_printed_as_comments_with_the_ancestor_and_generation(self):
+        self.books = self.write('books.tsv', BOOKS + 'MR\t1700\t1850\tmatrimonios\t\timagen\trestringido\n'
+                                'MU\t1700\t1850\tmatrimonios\t\timagen\t\n')
+        code, out, _ = self.run_cli('--blocked')
+        self.assertEqual(code, 0)
+        self.assertIn('# I21 (gen 2) cannot be read: I22\tmatrimonios\tI22\t1754-1783\tMR\timagen\trestricted', out)
+        self.assertIn('# I21 (gen 2) not proven open: I22\tmatrimonios\tI22\t1754-1783\tMU\timagen\tunknown', out)
+        # with only a restricted book the ancestor still has nothing open to read: exit 1
+        self.books = self.write('books.tsv', 'book\tfirst_year\tlast_year\ttipo\tplace\tkind\tacceso\n'
+                                'MR\t1700\t1850\tmatrimonios\t\timagen\trestringido\n')
+        code, out, _ = self.run_cli('--blocked')
+        self.assertEqual(code, 1)
+        self.assertIn('# I21 (gen 2) cannot be read: I22\tmatrimonios\tI22\t1754-1783\tMR\timagen\trestricted', out)
+
     def test_the_sibling_of_a_parentless_family_is_found(self):
         _, out, _ = self.run_cli('--blocked')
         self.assertIn('I21\t2\tI22\tmatrimonios\tI22', out)

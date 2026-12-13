@@ -388,10 +388,31 @@ def test_region_native_accepts_the_servers_own_rounding(tmp_path):
     c = FakeClient({
         f"{AD}/f12/info.json": Resp(json.dumps({"protocol": "http://iiif.io/api/image",
                                                 "width": 3904, "height": 2900}), "application/json"),
-        f"{AD}/f12/pct:0,0,33.3,100/1301,/0/default.jpg": Resp(jpeg(1301), "image/jpeg"),
+        # the smaller of the two widths: a server whose cut is 1300 px would have to enlarge it to give 1301
+        f"{AD}/f12/pct:0,0,33.3,100/1300,/0/default.jpg": Resp(jpeg(1300), "image/jpeg"),
     })
     rc = iiif.run(ns(url=None, image_base=f"{AD}/f12", region="pct:0,0,33.3,100", out=str(tmp_path)), c)
-    assert rc == 0 and iiif.pixel_width((tmp_path / "0001_f12_pct-0-0-33-3-100.jpg").read_bytes()) == 1301
+    assert rc == 0 and iiif.pixel_width((tmp_path / "0001_f12_pct-0-0-33p3-100.jpg").read_bytes()) == 1300
+
+
+def test_two_regions_that_differ_only_in_the_decimal_point_get_their_own_files(tmp_path):
+    routes = {f"{AD}/f12/info.json": Resp(json.dumps({"width": 3904, "height": 2900}), "application/json")}
+    for region, width in (("pct:1.2,3,4,5", 156), ("pct:1,2.3,4,5", 156)):
+        routes[f"{AD}/f12/{region}/{width},/0/default.jpg"] = Resp(jpeg(width), "image/jpeg")
+    c = FakeClient(routes)
+    for region in ("pct:1.2,3,4,5", "pct:1,2.3,4,5"):
+        assert iiif.run(ns(url=None, image_base=f"{AD}/f12", region=region, out=str(tmp_path)), c) == 0
+    assert [r["file"] for r in rows(tmp_path / "manifest.tsv")] == [
+        "0001_f12_pct-1p2-3-4-5.jpg", "0001_f12_pct-1-2p3-4-5.jpg"]
+    assert iiif.region_tag("pct:50,0,50,100") == "pct-50-0-50-100"  # whole numbers keep their old names
+
+
+def test_native_applies_maxwidth_to_the_height_when_maxheight_is_absent(tmp_path):
+    url = f"{AD}/f12/info.json"
+    c = FakeClient({url: Resp(json.dumps({"width": 2000, "height": 4000, "maxWidth": 2000}), "application/json")})
+    assert iiif.run(ns(url=None, image_base=url, region="0,0,1000,2500", out=tmp_path), c) == 1
+    assert [call[0] for call in c.calls] == [url]  # refused before any pixel request
+    assert not list(tmp_path.glob("*.jpg"))
 
 
 def test_pixel_width_skips_segments_that_are_not_a_frame():

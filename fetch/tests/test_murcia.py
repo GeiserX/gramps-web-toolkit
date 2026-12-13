@@ -210,3 +210,37 @@ def test_sheet_disallows_parallel_requests():
     with pytest.raises(SystemExit):
         cli.parser().parse_args(["murcia", "sheet", "1417464", "--pages", "1-2", "--out", "s.jpg",
                                  "--threads", "2"])
+
+
+def test_a_page_waits_while_the_page_before_it_has_not_arrived(tmp_path):
+    # page 1 fails once; page 2 is the archive's copy of page 1 (a gap). Saved before page 1 arrived,
+    # page 2 would pass as a scan; it must wait for page 1 and then be refused.
+    one, two = murcia.page_url("1417464", 1), murcia.page_url("1417464", 2)
+    client = Flaky({one: Resp(body=jpeg()), two: Resp(body=jpeg())}, fail_times=0)
+    original_get = client.get
+    def get(url, **kw):
+        if url == one and client.calls.get(url, 0) == 0:
+            client.calls[url] = 1
+            return Resp(504, "text/html")
+        return original_get(url, **kw)
+    client.get = get
+    a = argparse.Namespace(id="1417464", pages="2,1", out=str(tmp_path), list=False, page_retries=2, retry_wait=0)
+    assert murcia.run_pages(a, client) == 1
+    assert [r["image_url"] for r in rows(tmp_path / "manifest.tsv")] == [one]
+
+
+def test_a_page_after_a_known_gap_is_not_held_back(tmp_path):
+    urls = [murcia.page_url("1417464", n) for n in (1, 2, 3)]
+    client = Client({urls[0]: Resp(body=jpeg()), urls[1]: Resp(body=jpeg()), urls[2]: Resp(body=jpeg(colour="black"))})
+    a = argparse.Namespace(id="1417464", pages="1-3", out=str(tmp_path), list=False, page_retries=0, retry_wait=0)
+    assert murcia.run_pages(a, client) == 1                       # page 2 is a gap
+    assert [r["image_url"] for r in rows(tmp_path / "manifest.tsv")] == [urls[0], urls[2]]
+
+
+def test_sheet_marks_a_copy_of_the_page_before_as_missing(tmp_path, capsys):
+    urls = [murcia.page_url("1417464", n) for n in (1, 2, 4)]
+    client = Client({url: Resp(body=jpeg()) for url in urls})     # 2 copies 1; 4 is not 2's neighbour
+    out = tmp_path / "s.jpg"
+    a = argparse.Namespace(id="1417464", pages="1,2,4", out=str(out), top=0.2, width=300, cols=6, threads=1)
+    assert murcia.run_sheet(a, client) == 1
+    assert "2/3 pages" in capsys.readouterr().err

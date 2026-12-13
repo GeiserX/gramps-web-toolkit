@@ -218,6 +218,14 @@ def test_query_is_value_and_all_tsv_cells_are_formula_safe(capsys):
     assert all(cell[:1] not in "=+-@" for r in records for cell in r.values() if cell)
 
 
+def test_literal_angle_brackets_survive_into_the_tsv(capsys):
+    c = client_for(Resp(table(row(title="Registre &lt;lacunes&gt;"))), Resp(table()))
+    parsed = parser().parse_args(["touraine", "catalogue", "Exampleville <nord>"])
+    assert touraine_catalogue.run(parsed, c) == 1
+    records = list(csv.DictReader(io.StringIO(capsys.readouterr().out), delimiter="\t"))
+    assert {(r["title"], r["query"]) for r in records} == {("Registre <lacunes>", "Exampleville <nord>")}
+
+
 def test_output_orders_year_then_cote_and_prints_summary(capsys):
     c = client_for(Resp(table(row(cote="6NUM/B", date="1700-1702"),
                               row("invent002", "6NUM/A", "1702-1704"))), Resp(table()))

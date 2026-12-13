@@ -18,3 +18,4 @@ gwt_access.py | if None in r: | if False: | a row longer than the header is refu
 gwt_access.py | raise ValueError(f"{path} line {reader.line_num}: a second row for {r['archive']!r}") | pass | two rows for one archive are refused, not merged
 gwt_access.py | if "archive" not in fields or len(set(fields)) != len(fields): | if False: | a map without an archive column is refused
 gwt_access.py | r = find(rows, a.archive)  # by name or by alias | r = rows.get(norm(a.archive)) | set by an alias updates that row instead of adding a duplicate
+gwt_access.py | reader = csv.DictReader(fh, delimiter="\t", strict=True)  # an unterminated quote must not swallow rows | reader = csv.DictReader(fh, delimiter="\t")  # an unterminated quote must not swallow rows | a map with an unterminated quote is refused, not merged into one row

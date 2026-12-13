@@ -89,6 +89,16 @@ class Siblings(unittest.TestCase):
         kids = [r for r in d['queue'] if r['need'] == 'bautismos']
         self.assertEqual([(r['subject'], r['window']) for r in kids], [('I6', [1814, 1816])])
 
+    def test_a_marriage_whose_type_is_an_object_is_still_a_wedding(self):
+        data = tree()
+        data['objects']['events'][-2]['type'] = {'string': 'Marriage'}   # ew3, the wedding of I3 in 1810
+        data['objects']['people'][2]['event_ref_list'] = [{'ref': 'e3'}]  # I3 now has no death
+        self.dump = self.write('dump.json', json.dumps(data))
+        _, d = self.data()
+        rows = [r for r in d['queue'] if r['sibling'] == 'I3']
+        self.assertFalse([r for r in rows if r['need'] == 'matrimonios'])
+        self.assertEqual({tuple(r['window']) for r in rows if r['need'] == 'defunciones'}, {(1810, 1875)})
+
     def test_a_dead_sibling_needs_no_death_act(self):
         _, d = self.data()
         self.assertFalse([r for r in d['queue'] if r['sibling'] == 'I3' and r['need'] == 'defunciones'])

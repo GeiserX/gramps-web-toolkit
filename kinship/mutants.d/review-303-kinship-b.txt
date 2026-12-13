@@ -1,0 +1,15 @@
+# Review #303 (kinship-b) regression guards.
+gwt_dupes.py | if date is not None and not isinstance(date, dict): | if False: | malformed event date is rejected with exit 2
+gwt_dupes.py | if isinstance(date, dict) and date.get('dateval') is not None and not isinstance(date['dateval'], list): | if False: | malformed event dateval is rejected with exit 2
+gwt_independent.py | and all(same_act(rows[u], rows[v]) for u in members[ri] for v in members[rj]): | : | conflicting explicit folios are not merged through a bridging row
+gwt_kinship.py | if did not in res or res[did]["label"] == "colateral": | if did not in res: | a descendant reachable via a cousin replaces the collateral label
+gwt_kinship.py | if did not in res or res[did]["label"] == "colateral": | if True: | cyclic input keeps direct-ancestor labels over descendiente
+gwt_kinship.py | return {(f.get("father"), f.get("mother")) for f in _fams(families, ref)} | return [(f.get("father"), f.get("mother")) for f in _fams(families, ref)] | reordered identical parent families do not trigger fusion_padres_distintos
+gwt_negative.py | if re.match(r'\s*(?:-|\b(?:a|to)\b)', text[m.end():]): | if False: | a dangling range operator such as ims 1- is rejected
+gwt_negative.py | except ValueError as exc: | except KeyError as exc: | integer conversion failures during judgment return exit 2
+gwt_warn_death.py | if calendar == GREGORIAN: | if True: | non-Gregorian calendars are converted to Gregorian bounds
+gwt_warn_death.py | if not year or calendar not in (JULIAN, FRENCH): | if not year: | unsupported calendars return unknown bounds
+gwt_warn_death.py | qual_fuzzy = date.get('quality', 0) in (ESTIMATED, CALCULATED) | qual_fuzzy = False | estimated and calculated date quality makes findings warnings
+gwt_warn_death.py | qual_fuzzy = date.get('quality', 0) in (ESTIMATED, CALCULATED) | qual_fuzzy = date.get('quality', 0) == ESTIMATED | calculated date quality also makes findings warnings
+gwt_warn.py | if len(comp) > 1: | if False: | multi-node cycles report every member of the cycle
+gwt_warn.py | elif parent in on_stack: | elif False: | back-edges on the active stack close strongly connected components
