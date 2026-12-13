@@ -1,6 +1,6 @@
 # gwt-consulta
 
-Before a search, ask the tree: is this person already there? `gwt-consulta` answers from a [`gwt-check` dump](check.md), offline and read-only. It never reads the server and never fetches an image. Standard library only. Run it as `gwt consulta` once installed, or as `kinship/gwt-consulta` from a clone.
+Before a search, ask the tree: is this person already there? `gwt-consulta` answers from a [`gwt-check` dump](check.md), offline and read-only. It never reads the server and never fetches an image. Standard library only. Run it as `gwt-consulta` once installed, or as `kinship/gwt-consulta` from a clone.
 
 ```
 gwt-consulta --dump dump.json.gz --persona I0001
