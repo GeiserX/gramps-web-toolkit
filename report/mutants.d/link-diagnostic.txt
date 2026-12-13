@@ -1,0 +1,5 @@
+gwt_link_diagnostic.py | if h in result: | if False: | duplicate handles must never silently replace a row
+gwt_link_diagnostic.py | reciprocal = recorded & pointed | reciprocal = recorded | a family assertion alone cannot make a link reciprocal
+gwt_link_diagnostic.py | any_path, strict_path = reach(any_edges), reach(strict_edges) | any_path, strict_path = reach(any_edges), reach(any_edges) | a path using a one-sided edge cannot count as reciprocal
+gwt_link_diagnostic.py | connect(strict_edges, (member for member in members if member in reciprocal)) | connect(strict_edges, (member for member in members if member in reciprocal) if not (recorded - pointed) else []) | another incomplete membership cannot break an existing reciprocal connection
+gwt_link_diagnostic.py | if key in obj: | if False: | duplicate JSON keys are rejected both raw and compressed

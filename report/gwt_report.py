@@ -61,7 +61,7 @@ def local_path(raw):
     return pathlib.Path(os.path.normpath(os.fspath(raw)))
 
 
-def read_json(source):
+def read_json(source, *, object_pairs_hook=None):
     """The JSON in a local file, gzipped or not, read through one handle so the sniffed bytes are the bytes parsed."""
     with contextlib.ExitStack() as stack:
         raw = stack.enter_context(source.open('rb'))
@@ -69,7 +69,7 @@ def read_json(source):
         raw.seek(0)
         stream = stack.enter_context(gzip.GzipFile(fileobj=raw)) if gz else raw
         text = stack.enter_context(io.TextIOWrapper(stream, encoding='utf-8'))
-        return json.load(text)
+        return json.load(text, object_pairs_hook=object_pairs_hook)
 
 
 def classes_of(path, data):
@@ -1036,6 +1036,8 @@ def build_parser():
     v.add_argument('--exclude-id', action='append', default=[], help='local private exclusions; repeat as needed')
     v.add_argument('--max-search-age-days', type=int, default=7)
     v.set_defaults(weak_tag=None)
+    from gwt_link_diagnostic import arguments as link_arguments
+    link_arguments(sub.add_parser('link-diagnostic', help='offline aggregate diagnostic of reciprocal family connections'))
     return p
 
 
@@ -1075,6 +1077,10 @@ def run_digest(parser, args, weak):
 
 
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == 'link-diagnostic':
+        from gwt_link_diagnostic import main as link_main
+        return link_main(argv[1:])
     p = build_parser()
     args = p.parse_args(argv)
     weak = tuple(fold(w) for w in args.weak_tag) if args.weak_tag else WEAK_TAGS
