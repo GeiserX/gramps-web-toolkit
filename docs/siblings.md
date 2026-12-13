@@ -42,11 +42,11 @@ A row is a place to look, not a finding: a wedding found there names parents onl
 gwt-siblings --dump dump.json.gz --blocked --root I0001 [--max-gen 30] --books books.tsv [--place P] [--json]
 ```
 
-`--blocked` walks the direct ancestors of the root specified by `--root` up to `--max-gen` generations. For each one whose parents the tree does not name (a parent family with no father and no mother counts as not named) it builds the same queue as `--person`, and prints one table, nearest generation first:
+`--blocked` walks the direct ancestors of the root specified by `--root` up to `--max-gen` generations (default 30; below 1 exits 2, and so does `--blocked` without `--root`). For each one whose parents the tree does not name (no parent family names a father or a mother who is in the dump) it builds the same queue as `--person`, and prints one table, nearest generation first:
 
 `person  gen  sibling  need  subject  years  book  kind  access`
 
-An ancestor met on two lines keeps the nearest generation. A possibly living ancestor is skipped, as in `--person`. An ancestor with no open book to read, or with no sibling in the tree, gets one comment line (`# I0020 (gen 2): 0 sibling(s), no open book to read`): that is where `--candidates` work or a new book is needed. `--blocked` and `--person` cannot be given together, and one of them is required. Exit 0 when at least one open book is listed, 1 when none, 2 on bad input. The count of blocked ancestors goes to stderr. Every row is a place to look, not a finding.
+An ancestor met on two lines keeps the nearest generation. A possibly living ancestor is skipped, as in `--person`. An ancestor with no open book to read, or with no sibling in the tree, gets one comment line (`# I0020 (gen 2): 0 sibling(s), no open book to read`): that is where `--candidates` work or a new book is needed. Each book of an ancestor that is restricted or not proven open also gets a comment line (`# I0020 (gen 2) cannot be read: ...` or `not proven open`). `--blocked` and `--person` cannot be given together, and one of them is required. Exit 0 when at least one open book is listed, 1 when none, 2 on bad input. Without `--json`, the count of blocked ancestors goes to stderr. Every row is a place to look, not a finding.
 
 ## Which row first: `--rank`
 

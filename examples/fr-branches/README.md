@@ -11,7 +11,7 @@ gwt-leads tree.json --archives builtin:fr --format json > leads.jsonl
 python3 gwt_fr_branches.py tree.json leads.jsonl --ledger ledger.tsv > fr-branches.md
 ```
 
-The order, the priority and the archive come from `gwt-leads`. This script adds no score of its own.
+The order, the priority and the archive come from `gwt-leads`. This script adds no score of its own. A leads line that is not a JSON object exits 2 and names its line number.
 
 - **France:** a place is in France when one of its levels has one of the names that the shipped catalogue gives France (`leads/archives/FR.tsv`).
 - **Ledger:** with `--ledger`, a person with a live search in that `gwt-ledger` file is left out (a missing ledger path exits 2). A voided search does not count.

@@ -4,13 +4,15 @@ A hypothesis is a person who MIGHT be a relative: a reviewed change list tags it
 
 ```bash
 gwt-hipotesis listar --dump DUMP [--etiqueta Hipotesis] [--json]
-gwt-hipotesis cargar CANDIDATOS.tsv --ruling R > hipotesis.jsonl
-gwt-hipotesis promover --persona I0042 --acta REF --motivo "..." --ruling R > promocion.jsonl
+gwt-hipotesis cargar CANDIDATOS.tsv --ruling R [--etiqueta Hipotesis] > hipotesis.jsonl
+gwt-hipotesis promover --persona I0042 --acta REF --motivo "..." --ruling R [--etiqueta Hipotesis] > promocion.jsonl
 ```
 
-`listar` reads a plain or gzipped (`.gz`) gwt-check dump (or a gwt-apply snapshot, whose singular capitalized keys it also takes) and prints every tagged person: Gramps ID, name, event years, evidence notes and the act that would settle it, read from the note's `Acta que confirmaría:` line (the convention `cargar` writes). Two flags: `SIN-NOTA` (no evidence note: an ungrounded hypothesis) and `ENLAZADA-COMO-PADRE` (tagged but in a parent role, against the convention). Exit 0 when it lists one, 1 when none, 2 on bad input.
+All three commands take `--etiqueta`. Its spaces at the ends are trimmed, as gwt-apply trims them, so the three always name the same tag. A blank tag exits 2.
 
-`cargar` reads a TSV with header and columns `first_name`, `surname`, `gender`, `evidencia`, `acta_que_confirma`, and writes the gwt-apply change list loading each row as a hypothesis: `add_person` with the tag, then a `Research` note on it with the evidence and the act that would settle it.
+`listar` reads a plain or gzipped (`.gz`) gwt-check dump (or a gwt-apply snapshot, whose singular capitalized keys it also takes) and prints every tagged person: Gramps ID, name, the years of their own birth, baptism and death, evidence notes and the act that would settle it, read from the note's `Acta que confirmaría:` line (the convention `cargar` writes). A Witness or Godparent reference is someone else's event, so its year is not shown. Two flags: `SIN-NOTA` (no evidence note: an ungrounded hypothesis) and `ENLAZADA-COMO-PADRE` (tagged but in a parent role, against the convention). Exit 0 when it lists one, 1 when none, 2 on bad input.
+
+`cargar` reads a TSV with header and columns `first_name`, `surname`, `gender`, `evidencia`, `acta_que_confirma`, and writes the gwt-apply change list loading each row as a hypothesis: `add_person` with the tag, then a `Research` note on it with the evidence and the act that would settle it. Each key ends with a short hash of the row. Two candidate files with the same name never share a key, and the same file run again gives the same keys.
 
 Supply at least one name part and both evidence fields for each candidate. Gender takes `M`, `F`, `U` or a blank for unknown. An invalid row rejects the whole input with exit 2 and no change list.
 

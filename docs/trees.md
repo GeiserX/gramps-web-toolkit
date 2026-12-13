@@ -13,13 +13,13 @@ gwt-trees plan --dump tree.json --persons I1,I2 [--sites geneanet,wikitree,myher
 
 Who the planner skips by default
 
-- A person with a private record, primary name, birth, death, burial or cremation is always skipped, even with the living override. A dump row with no `private` key at all also counts as private: in doubt, the row is skipped.
-- A possibly living person: no death, burial or cremation of their own, and no birth year or a birth at most 110 years ago. The planner uses the shared `LIVING_YEARS` cutoff and primary event roles. It uses the latest year of a birth range and treats open-ended or unreadable dates as undated. They are skipped and counted on the error output; `--include-possibly-living` plans them anyway, and every row still says `death_known`: false.
+- A person with a private record, primary name, surname entry, birth, death, burial or cremation is always skipped, even with the living override. A dump row with no `private` key at all also counts as private: in doubt, the row is skipped.
+- A possibly living person: no death, burial or cremation of their own, and no birth year or a birth at most 110 years ago. A dated death counts as recorded even when open-ended (`after 1900`). The planner uses the shared `LIVING_YEARS` cutoff and primary event roles. It uses the latest year of a birth range and treats open-ended or unreadable dates as undated. They are skipped and counted on the error output; `--include-possibly-living` plans them anyway, and every row still says `death_known`: false.
 - A person with no surname (there is nothing to search), counted on the error output.
 
 What a row carries for the search depends on the site:
 
-- **wikitree**: `url`, the public `searchPerson` API call (`FirstName`, `LastName` the variant, `DateOfBirth` only when the tree knows a birth year), the same call `wikitree/wikitree.py` makes. No account.
+- **wikitree**: `url`, the public `searchPerson` API call (`FirstName`, `LastName` the variant, `BirthDate` only when the tree knows a birth year), the same call `wikitree/wikitree.py` makes. No account. That module returns only profiles WikiTree marks as not living. `get_person` always asks for `IsLiving`, and it removes every relative under `Parents`, `Children`, `Spouses` and `Siblings` that is not marked as not living. A relatives value that is neither a list nor an object raises an error.
 - **myheritage**: `url`, the site's own search form filled in, in the shape observed on the site in 2026 (see [gwt-mh](myheritage.md)). Open it in the person's signed-in session.
 - **geneanet**: `query` (given name, the variant, the place when the tree has one) and a `note`, no address: open the individuals search in a signed-in Geneanet session with those fields and save each results page under the variant name, so [gwt-geneanet compare](geneanet.md) can read the pages.
 - **familysearch** supplies a query for a manual search. For records you have already saved, [gwt-read](read.md) groups candidates with `gwt-read saved search --input SEARCH.json --out results/`.
@@ -36,7 +36,7 @@ Once the searches are done, `verdict` judges what they found, one JSON line per 
 
 The hits come in two shapes:
 
-- `--hits`: a JSONL file with one hit per line: `person`, `site` and `name`, and optionally `birth_year`, `place` and `url`. A line without `person` or `name` exits 2. A living profile marked with `IsLiving` is dropped here too. A hit for a person that is not in the plan exits 2 (a typo, most likely).
+- `--hits`: a JSONL file with one hit per line: `person`, `site` and `name`, and optionally `birth_year`, `place` and `url`. A line without `person` or `name` exits 2. A living profile marked with `IsLiving` is dropped here too. A hit for a person that is not in the plan exits 2 (a typo, most likely). A `birth_year` given as a JSON number is kept as is, even below 1000; in text, the first four digits are the year.
 - `--wikitree`: saved `searchPerson` responses, each file named `<person>-<variant>.json` so the hit knows who was searched (a name that does not split that way exits 2, and so does a file that is not a saved response). Every match becomes a hit (`FirstName` + `LastNameAtBirth`, the year of `BirthDate`, `BirthLocation`, the profile address); a match marked `IsLiving` (`1`, `true`, `True` or `"1"`, the values the API uses; a `0`, a `"0"` or a missing key is not living) is dropped before any matching, never judged.
 
 With neither `--hits` nor `--wikitree` the command exits 2: an empty answer would say nobody searched, not that nobody has the person. `nuevo` only ever means results came in and none matched.
@@ -45,7 +45,7 @@ For the other sites the pages saved by hand are read by a person or an agent and
 
 How a hit is judged against the plan row of its person (the plan must be one of this version: a plan without the `given` / `surnames` fields exits 2, because the real surnames of the tree cannot be derived from the name string; print it again):
 
-- **same**: the name is strong: the hit has at least two comparable words and carries the given name (its first word) and one of the real surnames the plan row carries from the tree, accents and case aside. A particle (`de`, `la`, `y`, ...) and a one-letter word count for nothing on either side, and a second given name never counts as a surname. The birth years differ by at most 2, and the places do not contradict (when both have one, one holds the other).
+- **same**: the name is strong: the hit has at least two comparable words and carries the given name (its first word) and one of the real surnames the plan row carries from the tree, accents and case aside. Each is matched by its own word of the hit: one word never counts as both the given name and the surname. A particle (`de`, `la`, `y`, ...) and a one-letter word count for nothing on either side, and a second given name never counts as a surname. The birth years differ by at most 2, and the places do not contradict (when both have one, one holds the other).
 - **doubtful**: the name is strong but the year is missing or off by more, or the places contradict; or the name is weak: it shares some comparable word with the person but falls short of strong (a surname alone, a given name alone, a given name with a surname that is not the person's). A weak name never rises to same, whatever the year says.
 - anything else, a name with no comparable word in common, is a different person and counts for nothing: a shared `de la` is no match.
 

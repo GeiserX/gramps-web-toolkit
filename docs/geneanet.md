@@ -22,7 +22,7 @@ A marriage record (type `M`) becomes a record with `kind`, `date` (ISO; the page
 
 A birth, baptism, death or burial record (type `N`, `B`, `D`, `S`) becomes a record with `event` and a single `person` (`name`, `surname`, `father`, `mother`, and `spouse` on a death), plus the page's `note` when it has one. These labels are read in French, as the pages sampled show them; a page whose labels are not in the map is kept as `extra`, not structured.
 
-A masked index (the page's obfuscation flag, or values that are only stars) is reported as `masked` and gives no fields. Any other record type is kept under `extra` with `structured` false and a warning: no field map is guessed.
+A masked index (the page's obfuscation flag, or values that are only stars) is reported as `masked` and gives no fields. A field the page repeats is masked when any one of its copies is only stars. Any other record type is kept under `extra` with `structured` false and a warning: no field map is guessed.
 
 ## Verdicts
 
@@ -30,20 +30,26 @@ A masked index (the page's obfuscation flag, or values that are only stars) is r
 |---|---|
 | `confirms` | the record is already cited, or the couple is already a family, or the person (or a spouse) is there with the same parents |
 | `possible` | a spouse has the same name in the tree but nothing proves it is the same person; a person decides |
-| `conflict` | the person is in the tree and the parents or dates disagree; for a death or burial, the year differs from the tree's death year by more than one |
+| `conflict` | the person is in the tree and the parents or dates disagree; for a death or burial, every namesake found died more than one year away from the record's year |
 | `new` | nobody with that name is in the tree |
 | `different_surname` | the tree holds the person only under a surname the `--quarantine` list keeps apart; a person decides |
 | `masked`, `unread` | nothing was compared |
 
+A baptism year is compared as a baptism, an approximation of the birth, never as the birth year itself. For a death or burial, each namesake is checked on their own. Those who died within a year of the record are kept in `refs`; failing that, those with no known death year. A namesake who died another year is left out. A marriage whose spouses are a family in the tree is judged on that family's own members: a member who disagrees makes it `conflict`, and a family whose member is not the namesake with the recorded parents is only `possible`.
+
 A person stored under another spelling of the surname is not reported as `new`: when a child of the same parents (one of them is enough, and the page says so) carries the first given name, the verdict is `possible` with that person's id. `DUMP` may also be a `gwt-apply --save-snapshot` file.
 
-Some near spellings are not one family, and a list can say so: `--quarantine FILE` gives surname groups, one group per line, surnames split by commas or spaces, `#` for comments, case and accents folded. When every child found through the parents is under a surname quarantined against the record's, the verdict is `different_surname` instead of `possible`; a spelling that folds to the same key as the record's is untouched. The list is empty by default and nothing changes without it.
+Some near spellings are not one family, and a list can say so: `--quarantine FILE` gives surname groups, one group per line, surnames split by commas or spaces, `#` for comments, case and accents folded. The list compares spellings without the letter swaps matching uses: `Barela, Varela` stay two surnames. When every child found through the parents is under a surname quarantined against the record's, the verdict is `different_surname` instead of `possible`; a spelling that folds to the same key as the record's is untouched. The list is empty by default and nothing changes without it.
+
+Each verdict carries the page `file` it was read from, so `export` ties a record with no Cercles id to its own verdict. When two records share a file, their rows stay without a verdict.
+
+The output also says how old the tree snapshot is: the `read_started` time of a gwt-apply snapshot, else the file date. Past `--max-age-hours` (default 24) it warns on stderr: read the tree again before trusting `new`. The check uses the exact age, not the rounded hours it prints.
 
 The per-spouse verdicts are `gwt-novelty`'s. The report says that a dump holds only what the downloading account can see; a `new` is a statement about the dump.
 
 ## The gap queue
 
-`gaps` lists people with no parents in the dump whose surname is on the list you give. A place list also has to match the person's birth place when the dump has one. With `--spellings`, a surname on the list also matches its spelling variants in the tree, and each task carries them in `search`, so one Geneanet query can cover every spelling instead of one query per spelling. A `--quarantine` list removes the spellings it keeps apart from both the matching and the `search` list: those are another family, not a search task. Without the flag `gaps` is unchanged.
+`gaps` lists people with no parents in the dump whose surname is on the list you give. A place list also has to match the person's birth place when the dump has one: the birth summary's place, else the place of their own birth event (a birth they only witnessed does not count). With `--spellings`, a surname on the list also matches its spelling variants in the tree, and each task carries them in `search`, so one Geneanet query can cover every spelling instead of one query per spelling. A `--quarantine` list removes the spellings it keeps apart from both the matching and the `search` list: those are another family, not a search task. Without the flag `gaps` is unchanged.
 
 The list is closed on purpose: nothing outside it is queued. Ids already in the `--seen` file are left out. Private and possibly living people are omitted before names or search addresses are built. So is anyone whose name, place, dates, living status or missing parents could rest on private data or on something the dump does not hold: a private primary name, a private or missing own event or its place, a private association, or a private or missing family the person is a spouse or child in (with its events, child references and members, down to the grandchildren). A private alternative name is never matched or shown. When in doubt, the person is withheld. Keep the remaining tasks private with the dump.
 

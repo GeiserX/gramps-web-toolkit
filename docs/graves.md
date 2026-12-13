@@ -12,10 +12,10 @@ gwt-graves export tumbas.csv --evento Death > candidatos.csv
 
 ## `parse`: one row per saved page
 
-`parse` tells the site by the page itself and reads:
+`parse` tells the site by the page itself. A page is Find a Grave when it has the `id="bio-name"` heading or a canonical link to `findagrave.com`. It reads:
 
 - **Find a Grave**: the name of the memorial (badges such as the veteran mark are not part of it), the birth and death dates, the cemetery and its place (city, county, state, country), and the memorial number of the canonical address.
-- **BillionGraves**: the JSON-LD block of the page (the name, `birthDate` and `deathDate` such as `1920-8-4`, the cemetery of `deathPlace`, the place after `buried at ... in` in the image caption, the grave number of the address). A page without the block falls back to the visible text (`Born:` / `Died:` and the cemetery heading).
+- **BillionGraves**: the JSON-LD block of the page (the name, `birthDate` and `deathDate` such as `1920-8-4`, the cemetery of `deathPlace`, the place after `buried at ... in` in the image caption, the grave number of the address). A page without the block falls back to the visible text (`Born:` / `Died:` and the cemetery heading). Each date is read on its own, so a page with only `Died:` still gives the death date.
 
 A date is an ISO day (`1851-01-18`) when the stone gives day, month and year, else the four-digit year, else empty. Month names parse in English and Spanish (`18 Jan 1815`, `18 ene 1815`). A note such as `(aged 53)` is dropped. For an invalid day such as `31 Feb 1815` or `1815-02-31`, the tool keeps only the year. The table columns are `nombre, nac, def, cementerio, lugar, fuente, ref`.
 
@@ -35,4 +35,4 @@ Rows missing the birth date (`sin_nacimiento`) or the death date (`sin_fallecimi
 
 ## `export`: candidates for `nuevo`
 
-`export --evento Death` (or `Birth`) writes a candidates CSV (`persona, evento, anio, fecha, lugar, evento_id`) that [gwt-fulltext nuevo](fulltext.md) crosses with the ya-constan file, so a gravestone sweep answers "does the tree already hold this person?" in one step. `fecha` is set only when the stone gives the full day. A grave with no name or no year for the chosen event is skipped and counted; when none is usable, the command exits 2. The event must be `Birth` or `Death`; a stone says nothing about a marriage.
+`export --evento Death` (or `Birth`) writes a candidates CSV (`persona, evento, anio, fecha, lugar, evento_id`) that [gwt-fulltext nuevo](fulltext.md) crosses with the ya-constan file, so a gravestone sweep answers "does the tree already hold this person?" in one step. `fecha` is set only when the stone gives the full day. `lugar` stays empty for both events: the table's `lugar` is the town of the cemetery, not the place of birth or death, so it stays in the graves table only. A grave with no name or no year for the chosen event is skipped and counted; when none is usable, the command exits 2. The event must be `Birth` or `Death`; a stone says nothing about a marriage.
