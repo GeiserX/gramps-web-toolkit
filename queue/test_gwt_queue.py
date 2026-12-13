@@ -716,5 +716,54 @@ class SeedBooksTest(unittest.TestCase):
         self.assertEqual(cm.exception.code, 2)
 
 
+class FrontierPrivacyRegressions(unittest.TestCase):
+    def _dump(self, parent_events, parent_refs):
+        return {
+            'objects': {
+                'people': [
+                    {'handle': 'p-root', 'gramps_id': 'I0001',
+                     'primary_name': {'first_name': 'Alex', 'surname_list': [{'surname': 'Vega'}]},
+                     'parent_family_list': ['f1'], 'event_ref_list': []},
+                    {'handle': 'p-anc', 'gramps_id': 'I0002',
+                     'primary_name': {'first_name': 'Nora', 'surname_list': [{'surname': 'Vega'}]},
+                     'parent_family_list': [], 'event_ref_list': parent_refs},
+                ],
+                'families': [
+                    {'handle': 'f1', 'father_handle': 'p-anc', 'mother_handle': None},
+                ],
+                'events': parent_events,
+                'places': [],
+            }
+        }
+
+    def test_witness_death_event_does_not_mark_living_ancestor_dead(self):
+        events = [
+            {'handle': 'e-birth', 'type': 'Birth', 'date': {'dateval': [1, 1, 1960, False]}},
+            {'handle': 'e-death', 'type': 'Death', 'date': {'dateval': [1, 1, 1990, False]}},
+        ]
+        refs = [
+            {'ref': 'e-birth', 'role': {'string': 'Primary'}},
+            {'ref': 'e-death', 'role': {'string': 'Witness'}},
+        ]
+        self.assertEqual(Q.frontier(self._dump(events, refs), 'I0001', this_year=2026), [])
+        # Primary death still marks the ancestor dead
+        refs[1] = {'ref': 'e-death', 'role': {'string': 'Primary'}}
+        self.assertEqual(len(Q.frontier(self._dump(events, refs), 'I0001', this_year=2026)), 1)
+
+    def test_non_gregorian_birth_uses_sortval_or_stays_unknown(self):
+        # Islamic year 1400 with sortval for 1979-11-21 (sdn 2444199) -> living in 2026
+        islamic_living = {'handle': 'e-b1', 'type': 'Birth',
+                          'date': {'calendar': 4, 'dateval': [1, 1, 1400, False], 'sortval': 2444199}}
+        self.assertEqual(Q.frontier(self._dump([islamic_living], [{'ref': 'e-b1'}]), 'I0001', this_year=2026), [])
+        # Non-Gregorian without sortval -> unknown bound, not treated as dead
+        no_sortval = {'handle': 'e-b2', 'type': 'Birth',
+                      'date': {'calendar': 4, 'dateval': [1, 1, 1400, False]}}
+        self.assertEqual(Q.frontier(self._dump([no_sortval], [{'ref': 'e-b2'}]), 'I0001', this_year=2026), [])
+        # Hebrew 5600 with sortval for 1839-09-09 (sdn 2392992) -> over 100 years ago, queued
+        hebrew_old = {'handle': 'e-b3', 'type': 'Birth',
+                      'date': {'calendar': 2, 'dateval': [1, 1, 5600, False], 'sortval': 2392992}}
+        self.assertEqual(len(Q.frontier(self._dump([hebrew_old], [{'ref': 'e-b3'}]), 'I0001', this_year=2026)), 1)
+
+
 if __name__ == '__main__':
     unittest.main()

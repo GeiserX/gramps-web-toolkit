@@ -334,9 +334,13 @@ def read_jsonl(stream, rows):
             obj = json.loads(line)
             if not isinstance(obj, dict) or not str(obj.get('person') or '').strip():
                 raise ValueError('needs an object with a "person"')
+            note = obj.get('note', '')
+            if obj.get('fs') and not re.search(r'(?:^|\|\s*)fs:', str(note)):
+                fs_tag = f"fs: {clean(obj['fs'])}"
+                note = f'{fs_tag} | {note}' if note else fs_tag
             out.append(new_row(rows, obj['person'], obj.get('label', ''), obj.get('kind', 'search'),
                                obj.get('source', ''), obj.get('query', ''), obj.get('priority'),
-                               obj.get('note', ''), obj.get('next_at', ''), obj.get('dedupe_key', ''),
+                               note, obj.get('next_at', ''), obj.get('dedupe_key', ''),
                                task_id))
             task_id = out[-1]['id']  # every row of a batch gets the same placeholder id
         except (ValueError, TypeError, argparse.ArgumentTypeError) as e:
@@ -388,6 +392,11 @@ def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):  # ski
             e = events.get(r.get('ref'))
             if not e or r.get('private') or e.get('private'):
                 continue
+            role = r.get('role')
+            if isinstance(role, dict):
+                role = role.get('string')
+            if (role or '') not in ('', 'Primary'):
+                continue
             kind = e.get('type')
             if isinstance(kind, dict):
                 kind = kind.get('string')
@@ -395,15 +404,29 @@ def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):  # ski
                 continue
             date = e.get('date') or {}
             val = date.get('dateval') or []
-            year = date.get('year') or (val[2] if len(val) > 2 else None)
-            if type(year) is not int or not year or date.get('modifier') == 6:
-                year = None
+            raw_year = date.get('year') or (val[2] if len(val) > 2 else None)
+            if type(raw_year) is not int or not raw_year or date.get('modifier') == 6:
+                raw_year = None
+            cal = date.get('calendar')
+            if isinstance(cal, dict):
+                cal = cal.get('value')
+            if raw_year and cal:
+                sv = date.get('sortval')
+                if type(sv) is int and 1721425 < sv <= 1721425 + datetime.date.max.toordinal():
+                    year = datetime.date.fromordinal(sv - 1721425).year
+                else:
+                    year = None
+            else:
+                year = raw_year
             # As in gwt-leads, the latest possible year governs the living cutoff.
             latest = year
             if date.get('modifier') in (2, 7):
                 latest = None
             elif date.get('modifier') in (4, 5):
-                latest = val[6] if year and len(val) > 6 and type(val[6]) is int and val[6] >= year else None
+                if year and raw_year and len(val) > 6 and type(val[6]) is int and val[6] >= raw_year:
+                    latest = year + (val[6] - raw_year)
+                else:
+                    latest = None
             elif year and (date.get('modifier') == 3 or date.get('quality')):
                 latest = year + 10
             pl = places.get(e.get('place'))

@@ -316,13 +316,15 @@ class ReviewRegressionTest(unittest.TestCase):
         self.assertEqual(self.run_cli('--queue', self.path, '--stale-days', '36500')[0], 0)
 
     def test_tsv_neutralises_formulas_and_control_chars(self):
-        rep = self.audit(row(id='=HYPERLINK("http://x","y")', source='+cmd'), row(id='q2', source='a\x1b[31mb\x07'))
+        rep = self.audit(row(id='=HYPERLINK("http://x","y")', source='+cmd'),
+                         row(id='q2', person_key='', source='a\x1b[31mb\x07'))
         out = A.render_tsv(rep)
         for line in out.splitlines()[1:]:
             for cell in line.split('\t'):
                 self.assertNotIn(cell[:1], ('=', '+', '@', '-'))
         self.assertNotIn('\x1b', out)
         self.assertNotIn('\x07', out)
+        self.assertIn('a [31mb', out)
         self.assertIn("'=HYPERLINK", out)
         self.assertIn("'+cmd", out)
 
@@ -516,6 +518,25 @@ class ReviewRegressionTest(unittest.TestCase):
 
     def test_keyword_needs_word_boundary(self):
         self.assertEqual(A.prereqs({'note': 'unneeds:q1 needs:q2'}), ['q2'])
+
+    def test_trailing_private_marker_is_not_a_prereq(self):
+        rep = self.audit(row(id='q1'), row(id='q2', note='needs:q1 private'))
+        self.assertEqual(A.prereqs({'note': 'needs:q1 private'}), ['q1'])
+        self.assertEqual(rep['findings'], [])
+        self.assertTrue(A.is_private({'note': 'needs:q1 private'}))
+
+    def test_batch_denied_or_blocked_done_with_zero_tries_is_allowed(self):
+        for res in ('denied', 'blocked'):
+            rep = self.audit(row(status='done', result=res, tries='0', done_at='2026-11-01T00:00:00Z'))
+            self.assertEqual(rep['findings'], [], res)
+        rep = self.audit(row(status='done', result='none', tries='0', done_at='2026-11-01T00:00:00Z'))
+        self.assertEqual(self.codes(rep), ['done-state'])
+
+    def test_sweep_task_allows_empty_source(self):
+        rep = self.audit(row(kind='sweep', source=''))
+        self.assertEqual(rep['findings'], [])
+        rep = self.audit(row(kind='search', source=''))
+        self.assertEqual(self.codes(rep), ['provenance'])
 
 
 if __name__ == '__main__':
