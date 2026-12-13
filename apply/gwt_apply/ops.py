@@ -568,13 +568,13 @@ def validate(ops: list[dict]) -> list[str]:
                 if s.get("place") and not (isinstance(s["place"], str) and (
                         s["place"].startswith("key:") or _GRAMPS_ID.match(s["place"]))):
                     raise ValueError(f"{s['place']!r} is neither key:<key> nor a Gramps ID (never a handle)")
-            if name == "link_event":
+            if name == "link_event" and "role" in op:  # a missing role is already reported above
                 if not isinstance(op["role"], str) or not op["role"].strip():
                     raise ValueError("role is a non-empty text, such as Witness")
                 if op["role"].strip().casefold() in ("primary", "family"):
                     raise ValueError(f"{op['role']} is the role of the event's own person or family: use add_event")
 
-            if name == "add_tag" and not (isinstance(op["name"], str) and op["name"].strip()):
+            if name == "add_tag" and "name" in op and not (isinstance(op["name"], str) and op["name"].strip()):
                 raise ValueError("name is the non-empty name of the tag")
             if name == "update_place":
                 s = op.get("set")
@@ -808,14 +808,21 @@ class Result:
 
 
 
-def _key_refs(value) -> list[str]:
-    """Every "key:NAME" an op's fields name, at any depth: the keys of the ops it needs."""
+# fields that hold words, never a reference: a note whose text reads "key:x" does not need the op with key x
+PROSE_FIELDS = frozenset({"text", "margin_reading", "reason", "ruling", "namesake_reason", "new_couple_reason",
+                          "description", "desc", "page", "title", "author", "pubinfo", "abbrev", "value", "name",
+                          "first_name", "surname", "call", "nick", "suffix", "comment", "relation", "type", "file",
+                          "path", "mime", "url", "system", "id", "key", "call_number", "media_type"})
+
+
+def _key_refs(value, field: str | None = None) -> list[str]:
+    """Every "key:NAME" an op's reference fields name, at any depth: the keys of the ops it needs."""
     if isinstance(value, str):
-        return [value[4:]] if value.startswith("key:") else []
+        return [value[4:]] if value.startswith("key:") and field not in PROSE_FIELDS else []
     if isinstance(value, dict):
-        return [k for v in value.values() for k in _key_refs(v)]
+        return [k for f, v in value.items() for k in _key_refs(v, f)]
     if isinstance(value, list):
-        return [k for v in value for k in _key_refs(v)]
+        return [k for v in value for k in _key_refs(v, field)]
     return []
 
 
@@ -854,8 +861,12 @@ def _amended_people(ops: list[dict]) -> dict[str, set[str]]:
 class Applier:
     def __init__(self, client: Client, *, retries: int = 5, retry_wait: float = 30.0, lock=None, tag: str | None = None,
                  verify: bool = False, private_new: bool = False, landed: frozenset = frozenset(),
-                 keymap: dict[str, str] | None = None, progress=None):
+                 keymap: dict[str, str] | None = None, progress=None, tally: dict | None = None,
+                 spouse_unlinks: set[str] | None = None):
         self.c = client
+        # verb -> class -> writes the client carried out (planned, in a dry run); never an attempt that failed. The
+        # caller can share one dict between the passes of --until-done, so a write a later pass skips still counts
+        self.tally: dict[str, dict[str, int]] = {} if tally is None else tally
         # progress(done_count, total, result, held): called after every op that was read, so a long run shows where it is
         self.progress = progress
         # --continue-on-conflict: a conflict or error no longer ends the run; only the ops that name a failed op by
@@ -886,7 +897,12 @@ class Applier:
         self._holding: str | None = None  # set by an add_association whose write is held
         self._flushing = False
         self._unlink_notes: dict[str, list[str]] = {}  # op key -> link marks unlink_child still has to delete
+        # unlink_spouse keys that wrote and still owe the reason note; --until-done shares one set between its passes,
+        # so a pass whose family readback stayed stale leaves the note owed to the next one
+        self._spouse_unlinks: set[str] = set() if spouse_unlinks is None else spouse_unlinks
         self._lost = False
+        # (verb, class, handle) of the writes of this op whose answer was lost: counted once if a try reads them back
+        self._maybe: set[tuple[str, str, str]] = set()
         self._list_deletes: set[tuple[str, str]] = set()  # (class, ref) of every object a delete op of the list takes
         self._amended: dict[str, set[str]] = {}  # add_person key -> identity fields a later update_person of the list sets
         self._merge_of: dict[str, tuple[int, dict]] = {}  # loser -> (index, merge_* op of the list that names it)
@@ -1159,8 +1175,27 @@ class Applier:
         key = (self.c.context or {}).get("key") or ""
         key = next((k for k in (key, key + "#merge") if stable_handle(k) == obj["handle"]), None)
         self.reasons.append(f"missing: {obj['_class']} " + (f"key {key}" if key else f"handle {obj['handle']}"))
-        self.c.create(obj)
+        self.tallied([("create", obj["_class"], obj["handle"])], lambda: self.c.create(obj))
         self.wrote = True
+
+    def count(self, verb: str, cls: str) -> None:
+        """One write the client carried out, for the run's TALLY line."""
+        self.tally.setdefault(verb, {})[cls] = self.tally.get(verb, {}).get(cls, 0) + 1
+
+    def tallied(self, counts: list[tuple[str, str, str]], write) -> None:
+        """Make one write and count it as (verb, class, handle). A write whose answer was lost may have landed:
+        it is counted once, by run(), only when a later try of the op reads it back in place."""
+        try:
+            write()
+        except Retryable:
+            self._maybe.update(counts)
+            raise
+        for verb, cls, _ in counts:
+            self.count(verb, cls)
+
+    def merge(self, cls: str, winner: str, loser: str, body: dict | None = None) -> None:
+        """Gramps merges into the winner and deletes the loser: one merge and one delete in the TALLY."""
+        self.tallied([("merge", cls, loser), ("delete", cls, loser)], lambda: self.c.merge(cls, winner, loser, body))
 
     def save(self, before: dict, after: dict) -> None:
         changes = []
@@ -1171,7 +1206,7 @@ class Applier:
             changes.append(f"{k}: {old} -> {new}")
             self.reasons.append(f"differs: {after['_class']} {self.label(after)} {k} {old} != {new}")
         self.actions.append(f"update {after['_class']} {self.label(after)}: " + "; ".join(changes))
-        self.c.update(after)
+        self.tallied([("update", after["_class"], after["handle"])], lambda: self.c.update(after))
         self.wrote = True
 
     def holder(self, cls: str, ref) -> tuple[dict, dict, str]:
@@ -1266,6 +1301,7 @@ class Applier:
             self._op_tags = list(dict.fromkeys(t for t in [self.run_tag, *_tag_names(op.get("tag"))] if t))
             self.c.context = {"key": op["key"], "op": op["op"], "ruling": op["ruling"]}
             lost: list[str] = []  # "answer lost on try N: METHOD path", across every try of this op
+            self._maybe = set()
             for attempt in range(1, self.retries + 1):
                 if self.lock is not None:  # every try: a slow server can make one op outlast the lock
                     self.lock.refresh()
@@ -1287,6 +1323,8 @@ class Applier:
                     elif lost:
                         # an earlier try's write landed and its answer did not: this try read the change back
                         res.status, res.answer_lost = "done", True
+                        for verb, cls, _ in sorted(self._maybe):  # those writes landed: count each once
+                            self.count(verb, cls)
                         self.actions += [f"{line}; the re-read shows the change in place" for line in lost]
                     break
                 except Retryable as exc:
@@ -1354,7 +1392,7 @@ class Applier:
                 held = self._held.pop(handle)
                 results = held["results"]
                 self.c.context = {"op": "add_association", "keys": [r.key for r in results]}
-                error = None
+                error, unanswered = None, False
                 for attempt in range(1, self.retries + 1):
                     if self.lock is not None:
                         self.lock.refresh()
@@ -1369,9 +1407,13 @@ class Applier:
                         if missing:
                             person["person_ref_list"] = [*refs, *missing]
                             self.c.update(person)
+                            self.count("update", "Person")
+                        elif unanswered:  # the try whose answer was lost wrote them
+                            self.count("update", "Person")
                         self.c.log(event="held-write", person=held["label"], held=len(held["new"]), written=len(missing))
                         break
                     except Retryable as exc:
+                        unanswered = unanswered or bool(self.c.unknown_write)
                         if attempt == self.retries:
                             error = f"{exc} (gave up after {attempt} tries)"
                             break
@@ -1973,6 +2015,11 @@ class Applier:
         note = stable_handle(op["key"] + "#estimated")
         note_obj = {"_class": "Note", "handle": note, "gramps_id": "", "type": "Research", "format": 0,
                     "text": {"_class": "StyledText", "string": text, "tags": []}}
+        # a try that made the note and stopped before the event: a corrected op under the same key must not
+        # reuse that note, which names the old rule and events
+        if self.c.exists("Note", note) and ((self.c.get("Note", note) or {}).get("text") or {}).get("string") != text:
+            raise Conflict("the key already names an estimate note with another rule or events; give this "
+                           "estimate its own key")
         if own:
             event = own[0]
             event.setdefault("_class", "Event")
@@ -2098,7 +2145,8 @@ class Applier:
         flabel, plabel = self.label(family), self.label(person)
         role = next((r for r in ("father", "mother") if family.get(r + "_handle") == who), None)
         listed = fam in (person.get("family_list") or [])
-        if role is None and not listed:
+        retry = op["key"] in self._spouse_unlinks  # an earlier try removed the link, and its answer was lost
+        if role is None and not listed and not retry:
             self._absent(op, f"Person {plabel} is not a spouse of Family {flabel}")
             return
         events = family.get("event_ref_list") or []
@@ -2106,6 +2154,7 @@ class Applier:
             names = [self.label(e) if e else r["ref"] for r in events for e in [self.c.get("Event", r["ref"])]]
             raise Conflict(f"Family {flabel} lists {', '.join(names)}, which describe this couple; "
                            "unlink_event or move_event them first")
+        self._spouse_unlinks.add(op["key"])  # before the first write: the reason note is owed from here on
         if role is not None:
             before = copy.deepcopy(family)
             family[role + "_handle"] = None
@@ -2125,6 +2174,7 @@ class Applier:
             if role is None:
                 self.actions.append(f"the tree was inconsistent: Family {flabel} did not name Person {plabel} as a "
                                     "parent; fixed the person's side only")
+        self._spouse_unlinks.discard(op["key"])
         if role is not None and not (family.get("father_handle") or family.get("mother_handle")
                                      or family.get("child_ref_list")):
             self.actions.append(f"warning: Family {flabel} now has no father, no mother and no children; it is not "
@@ -2162,7 +2212,7 @@ class Applier:
                 return
         self.actions.append(f"delete Note {self.label(note)}: {((note.get('text') or {}).get('string') or '')!r}")
         self.reasons.append(f"missing: delete Note {self.label(note)}")
-        self.c.remove("Note", handle)
+        self.tallied([("delete", "Note", handle)], lambda: self.c.remove("Note", handle))
         self.wrote = True
 
     def update_note(self, op):
@@ -2225,7 +2275,10 @@ class Applier:
         if "title" in op["set"] and now != new:
             if now != op["expect"].strip():
                 raise Conflict(f"Source {self.label(source)} no longer has the title {op['expect']!r} (it has {now!r})")
-            for row in self.c.list_all("Source", ["title", "author", "pubinfo", "gramps_id"]):
+            # a source whose own update has no confirmed outcome may carry the title it was sent, though reads
+            # (the cached list, even a fresh one) still show its old title
+            maybe = [b for (c, h), b in self.c.unconfirmed.items() if c == "Source"]
+            for row in [*self.c.list_all("Source", ["title", "author", "pubinfo", "gramps_id"]), *maybe]:
                 if (row["handle"] != source["handle"] and (row.get("title") or "").strip() == new
                         and all((row.get(f) or "").strip() == (source.get(f) or "").strip() for f in ("author", "pubinfo"))):
                     raise Conflict(f"Source {row.get('gramps_id') or row['handle']} already has the title {new!r} with "
@@ -2554,7 +2607,7 @@ class Applier:
             self.save(b, src)
         self.actions.append(f"delete Repository {self.label(loser)}")
         self.reasons.append(f"missing: merge Repository {self.label(loser)} into {self.label(winner)}")
-        self.c.remove("Repository", loser["handle"])
+        self.tallied([("delete", "Repository", loser["handle"])], lambda: self.c.remove("Repository", loser["handle"]))
         self.wrote = True
 
     def add_citation(self, op):
@@ -3008,6 +3061,7 @@ class Applier:
         winner = self._merge_winner(cls, op)
         now = f", and {ref} names another {cls.lower()} now" if replaced else ""
         if note in (winner.get("note_list") or []):
+            self.c.merge_landed(cls, winner["handle"])  # a try of this run whose answer was lost did it
             self.actions.append(f"skip: {cls} {op['loser']} is already merged into {self.label(winner)}{now}")
             return True
         if replaced:
@@ -3015,11 +3069,22 @@ class Applier:
                            f"{self.label(winner)} has no note of this merge")
         raise Conflict(f"no {cls} {op['loser']}, and {self.label(winner)} has no note of this merge")
 
+    def _before_this_merge(self, op, winner, loser):
+        """The winner as the review guard judged it on this merge's first try. A try that wrote its merge note can
+        have copied the loser's use_loser vitals onto the winner before its merge failed; those shared events are
+        this op's own work, not evidence that the two are namesakes."""
+        if self.merge_note_handle(op) not in (winner.get("note_list") or []):
+            return winner
+        refs = loser.get("event_ref_list") or []
+        copied = {refs[i]["ref"] for i in (loser.get(USE_LOSER[v], -1) for v in op.get("use_loser") or [])
+                  if 0 <= i < len(refs)}
+        return {**winner, "event_ref_list": [r for r in winner.get("event_ref_list") or [] if r.get("ref") not in copied]}
+
     def merge_person(self, op):
         if self._merge_done("Person", op):
             return
         winner, loser = self.obj("Person", op["winner"]), self.obj("Person", op["loser"])
-        if same_day_review_required(self.c, winner, loser, self._name_key):
+        if same_day_review_required(self.c, self._before_this_merge(op, winner, loser), loser, self._name_key):
             raise Conflict(f"Person {self.label(winner)} and {self.label(loser)}: "
                            "same-day namesake merge requires review; this does not establish distinct identities")
         for o in (winner, loser):
@@ -3048,7 +3113,7 @@ class Applier:
         winner = self.obj("Person", op["winner"])
         winner.setdefault("_class", "Person")
         self._show_merge(winner, loser)
-        self.c.merge("Person", winner["handle"], loser["handle"], {"family_merger": True})
+        self.merge("Person", winner["handle"], loser["handle"], {"family_merger": True})
         self.wrote = True
 
     def merge_event(self, op):
@@ -3097,7 +3162,7 @@ class Applier:
         self._show_merge(winner, loser)
         delete = self.actions.pop()
         self.actions += holders + [delete]
-        self.c.merge("Event", winner["handle"], loser["handle"])
+        self.merge("Event", winner["handle"], loser["handle"])
         self.wrote = True
 
     def _citations_moving(self, winner, loser):
@@ -3136,7 +3201,7 @@ class Applier:
         self._show_merge(winner, loser)
         delete = self.actions.pop()
         self.actions += holders + [delete]
-        self.c.merge("Source", winner["handle"], loser["handle"])
+        self.merge("Source", winner["handle"], loser["handle"])
         self.wrote = True
 
     def merge_family(self, op):
@@ -3161,7 +3226,7 @@ class Applier:
         winner.setdefault("_class", "Family")
         loser.setdefault("_class", "Family")
         self._show_merge(winner, loser)
-        self.c.merge("Family", winner["handle"], loser["handle"], body)
+        self.merge("Family", winner["handle"], loser["handle"], body)
         self.wrote = True
 
     def _merge_simple(self, cls: str, op, describe=lambda o: "", refuse=lambda w, l_: None) -> None:
@@ -3180,7 +3245,7 @@ class Applier:
         winner = self.obj(cls, op["winner"])
         winner.setdefault("_class", cls)
         self._show_merge(winner, loser)
-        self.c.merge(cls, winner["handle"], loser["handle"])
+        self.merge(cls, winner["handle"], loser["handle"])
         self.wrote = True
 
     def merge_citation(self, op):
@@ -3248,7 +3313,7 @@ class Applier:
         kept = {k: v for k, v in obj.items() if k not in ("_read", "_snap", "backlinks", "extended", "profile")}
         self.actions.append(f"delete {cls} {self.label(obj)}: {json.dumps(kept, ensure_ascii=False)}")
         self.reasons.append(f"missing: delete {cls} {self.label(obj)}")
-        self.c.remove(cls, handle, record=kept)
+        self.tallied([("delete", cls, handle)], lambda: self.c.remove(cls, handle, record=kept))
         self.wrote = True
 
     def reorder_refs(self, op):

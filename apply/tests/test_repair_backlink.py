@@ -131,3 +131,50 @@ def test_cli_revert_keeps_the_older_person_side(sample, tmp_path, monkeypatch):
     assert run(f, [op], log=log)[0].status == "done"
     assert main(["--revert", log, "--pre", snap, "--apply"]) == 0
     assert state(f) == before
+
+
+def test_revert_of_two_repaired_families_of_one_person_restores_both(tmp_path):
+    from gwt_apply.client import NAMESPACE
+    f = FaithfulFamilyFake(); f.add('sources', {'handle': 'src', 'title': 'Example register'})
+    f.add('citations', {'handle': 'cit', 'source_handle': 'src', 'page': 'folio 8'})
+    f.add('people', {'handle': 'kid', 'parent_family_list': ['fam1', 'fam2'], 'primary_name': {'first_name': 'Example'}})
+    f.add('families', {'handle': 'fam1', 'child_ref_list': []}); f.add('families', {'handle': 'fam2', 'child_ref_list': []})
+    ops = [{'op': 'repair_child_backlink', 'key': f'repair-{h}', 'ruling': 'reviewed-original-1',
+            'family': f.store['families'][h]['gramps_id'], 'child': f.store['people']['kid']['gramps_id'],
+            'citation': f.store['citations']['cit']['gramps_id'], 'frel': 'Birth', 'mrel': 'Birth'} for h in ('fam1', 'fam2')]
+    before = state(f)
+    pre = {(cls, h): copy.deepcopy(o) for cls, ns in NAMESPACE.items() for h, o in f.store[ns].items()}
+    log = str(tmp_path / 'log.jsonl')
+    assert [r.status for r in run(f, ops, log=log)] == ['done', 'done']
+    c = _client(f)
+    steps = revert.plan(revert.read_log(log), pre, c.get_live)
+    assert not any(s['action'] == 'manual' for s in steps), steps
+    assert revert.execute(c, steps, pre, retry_wait=0) == []
+    assert not any(s['action'] == 'manual' for s in steps), [s for s in steps if s['action'] == 'manual']
+    assert state(f) == before
+
+
+def test_revert_still_stops_on_an_unrelated_person_change_between_two_families(tmp_path):
+    from gwt_apply.client import NAMESPACE
+    f = FaithfulFamilyFake(); f.add('sources', {'handle': 'src', 'title': 'Example register'})
+    f.add('citations', {'handle': 'cit', 'source_handle': 'src', 'page': 'folio 8'})
+    f.add('people', {'handle': 'kid', 'parent_family_list': ['fam1', 'fam2'], 'primary_name': {'first_name': 'Example'}})
+    f.add('families', {'handle': 'fam1', 'child_ref_list': []}); f.add('families', {'handle': 'fam2', 'child_ref_list': []})
+    ops = [{'op': 'repair_child_backlink', 'key': f'repair-{h}', 'ruling': 'reviewed-original-1',
+            'family': f.store['families'][h]['gramps_id'], 'child': f.store['people']['kid']['gramps_id'],
+            'citation': f.store['citations']['cit']['gramps_id'], 'frel': 'Birth', 'mrel': 'Birth'} for h in ('fam1', 'fam2')]
+    pre = {(cls, h): copy.deepcopy(o) for cls, ns in NAMESPACE.items() for h, o in f.store[ns].items()}
+    log = str(tmp_path / 'log.jsonl')
+    run(f, ops, log=log)
+    c = _client(f)
+    steps = revert.plan(revert.read_log(log), pre, c.get_live)
+    real = c.update
+
+    def update(body):  # someone edits the person right after the first family is restored
+        out = real(body)
+        if body.get('_class') == 'Family':
+            f.store['people']['kid']['private'] = True
+        return out
+    c.update = update
+    revert.execute(c, steps, pre, retry_wait=0)
+    assert any(s['action'] == 'manual' for s in steps)

@@ -17,6 +17,8 @@ LAST = ["Aldea", "Brezo", "Cantera", "Duero", "Encina", "Fresno", "Garza", "Hied
 
 
 def big_tree(n_people: int, seed: int = 1) -> dict:
+    if n_people < 1:
+        raise ValueError(f"a tree needs at least 1 person, not {n_people}")
     rnd = random.Random(seed)
     d: dict[str, list] = {t: [] for t in ("people", "families", "events", "places", "citations", "sources",
                                           "media", "notes", "repositories", "tags")}
@@ -107,9 +109,17 @@ def big_tree(n_people: int, seed: int = 1) -> dict:
     return d
 
 
+def positive(text: str) -> int:
+    """A count of at least one person: a tree of 0 or fewer is refused, never written with one person in it."""
+    n = int(text)
+    if n < 1:
+        raise argparse.ArgumentTypeError(f"needs at least 1 person, not {n}")
+    return n
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("people", type=int)
+    ap.add_argument("people", type=positive)
     ap.add_argument("out")
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args(argv)

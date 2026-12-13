@@ -14,14 +14,20 @@ import sys
 import tempfile
 import time
 
+from .synth import positive
+
+CRASHED = 70  # a child that raised: neither a clean run (0) nor findings (1)
 COMMANDS = (["check", "--limit", "0"], ["repos"], ["fill-places"], ["links"], ["cites"], ["republican"])
 
 
 def run(cmd: list[str], tree: str) -> tuple[str, float, int, int]:
     """One command in a child process: its own peak memory comes from a wrapper, not from the family."""
-    code = ("import resource,runpy,sys;sys.argv=['gwt_check']+sys.argv[1:];"
-            "import atexit;atexit.register(lambda: sys.stderr.write('PEAK_KB=%d\\n'%resource.getrusage(resource.RUSAGE_SELF).ru_maxrss));"
-            "runpy.run_module('gwt_check',run_name='__main__')")
+    # An uncaught exception would exit 1, the code for findings: it exits CRASHED instead, and its traceback, which
+    # can quote the tree, is never printed.
+    code = ("import resource,runpy,sys;sys.argv=['gwt_check']+sys.argv[1:]\n"
+            "import atexit;atexit.register(lambda: sys.stderr.write('PEAK_KB=%d\\n'%resource.getrusage(resource.RUSAGE_SELF).ru_maxrss))\n"
+            "try:\n    runpy.run_module('gwt_check',run_name='__main__')\n"
+            f"except Exception:\n    sys.exit({CRASHED})\n")
     start = time.monotonic()
     r = subprocess.run([sys.executable, "-c", code, cmd[0], tree, *cmd[1:]], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     secs = time.monotonic() - start
@@ -34,7 +40,7 @@ def run(cmd: list[str], tree: str) -> tuple[str, float, int, int]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--people", type=int, default=20000)
+    ap.add_argument("--people", type=positive, default=20000)
     ap.add_argument("--real", help="a real dump, read only; same commands, results beside the invented tree")
     a = ap.parse_args(argv)
     with tempfile.TemporaryDirectory() as tmp:

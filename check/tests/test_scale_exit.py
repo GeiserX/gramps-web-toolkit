@@ -66,3 +66,13 @@ def test_scale_never_prints_child_diagnostics_or_tree_contents(monkeypatch, caps
     assert scale.main(["--people", "2", "--real", "private.dump"]) == 1
     captured = capsys.readouterr()
     assert "private" not in captured.out + captured.err
+
+
+def test_a_child_that_raises_is_a_failure_not_findings(tmp_path, monkeypatch, capsys):
+    bad = tmp_path / 'bad.json'
+    bad.write_text('{"people": [{}]}')  # a person with no handle: loading it raises
+    name, _, _, rc = scale.run(['check', '--limit', '0'], str(bad))
+    assert rc == scale.CRASHED and rc not in (0, 1)
+    monkeypatch.setattr(scale, 'COMMANDS', (['check', '--limit', '0'],))
+    assert scale.main(['--people', '2', '--real', str(bad)]) == 1
+    assert 'Traceback' not in capsys.readouterr().out

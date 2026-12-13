@@ -307,6 +307,9 @@ def _command_server(args):
     from . import server
     if getattr(args, "limit", None) is not None and args.limit < 0:
         raise BadInput("--limit must be nonnegative")
+    if args.what == "search" and args.limit == 0:  # nothing to ask, so no login
+        print(json.dumps([], ensure_ascii=False, indent=1))
+        return 0
     client = _client(args)
     try:
         res = _ask_server(server, client, args)
@@ -320,6 +323,9 @@ def _command_timeline(args):
     from .timeline import timeline
     if args.limit < 0:
         raise BadInput("--limit must be nonnegative")
+    if args.limit == 0:  # nothing to ask, so no login
+        print(json.dumps([], ensure_ascii=False, indent=1))
+        return 0
     try:
         rows = timeline(_client(args), args.handles, args.limit)
     except ApiError as exc:

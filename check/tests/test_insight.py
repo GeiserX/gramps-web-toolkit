@@ -86,6 +86,14 @@ def test_witnesses_report_recurring_names_without_calling_them_relatives():
     assert "witness is not a relative" in r["note"]
 
 
+def test_the_singular_english_witness_label_is_read():
+    d = base()
+    d["notes"] = [note("n1", "N1", "Witness: Marlow Pierre (56 years)"), note("n2", "N2", "Witness: Marlow Pierre (60 years)")]
+    d["citations"] = [cit("c1", "C1", "p", notes=["n1"]), cit("c2", "C2", "p", notes=["n2"])]
+    r = witnesses_report(Tree(d))
+    assert [x["name"] for x in r["names_in_two_or_more_citations"]] == ["marlow pierre"]
+
+
 def test_the_command_reads_a_dump_and_writes_nothing(tmp_path, capsys):
     d = base()
     d["citations"] = [cit("c1", "C1", "Acte n°7/1850")]
