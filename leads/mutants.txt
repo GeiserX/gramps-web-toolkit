@@ -96,7 +96,7 @@ gwt_leads.py | if online_first: | if True: | without --online-first priorities a
 gwt_leads.py | if acceso.startswith('restringido'): | if False: | a restricted book counts as restricted, so a year with only those books is marked restringido
 gwt_leads.py | if acceso.startswith('abierto'): | if False: | only an open book makes a year searchable from home; without it every register row reads as unknown
 gwt_leads.py |     if opened: |     if not opened: | with open books the mark can only be antes-del-libro-libre; without them it can only be restringido
-gwt_leads.py | if starts and year < min(starts): | if starts and year > min(starts): | only a year before every open range is marked antes-del-libro-libre; one after an open range may still appear
+gwt_leads.py | if starts and year < min(starts) and not any(fs_unreadable(r) for r in opened): | if starts and year > min(starts) and not any(fs_unreadable(r) for r in opened): | only a year before every open range is marked antes-del-libro-libre; one after an open range may still appear
 gwt_leads.py | if any(fs_status(r) == 'restricted' for r in books): | if False: | a year with no open book and some restricted one is marked restringido; unknown alone marks nothing
 gwt_leads.py |         if rows: |         if False: | the register rows of a place the register holds decide the mark, never the ones of a parent place
 gwt_leads.py | if not year or etype(ev) not in BIRTH_LIKE: | if not year: | only birth-like events are pre-checked; a death gap is never marked

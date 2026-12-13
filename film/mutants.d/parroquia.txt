@@ -1,0 +1,7 @@
+gwt_atlas.py | if plain(r.get('parroquia')) == plain(args.parroquia)] | if plain(r.get('parroquia')) != plain(args.parroquia)] | the registers of another parish are listed
+gwt_atlas.py | text = unicodedata.normalize('NFD', (text or '').lower().replace('-', ' ')) | text = unicodedata.normalize('NFD', (text or '').lower()) | a hyphen in a parish name stops it matching its unhyphenated spelling
+gwt_atlas.py | and year(r['anios_desde']) <= args.anio <= year(r['anios_hasta'])] | and year(r['anios_desde']) < args.anio <= year(r['anios_hasta'])] | the first year of a register is left out
+gwt_atlas.py | and year(r['anios_desde']) <= args.anio <= year(r['anios_hasta'])] | and year(r['anios_desde']) <= args.anio < year(r['anios_hasta'])] | the last year of a register is left out
+gwt_atlas.py | rows = [r for r in rows if plain(r.get('tipo')) == plain(args.tipo)] | rows = rows | --tipo does not narrow the list
+gwt_atlas.py | if bool(args.film) == bool(args.parroquia): | if False: | --film and --parroquia together, or neither, is accepted
+gwt_atlas.py | return 1 if not rows else 0 | return 0 | an unknown parish exits 0

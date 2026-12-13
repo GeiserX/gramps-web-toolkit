@@ -1,0 +1,544 @@
+import base64, json, os, sys
+sys.path.insert(0, os.path.dirname(__file__))
+import pytest
+import gwt_film as gf
+
+
+def anchors(*triples):
+    """(image, folio, side) as anchor tuples, the way gf.anchors returns them."""
+    return sorted((n, s, img) for img, n, s in triples)
+
+
+def test_folio_order_runs_recto_then_verso_so_a_spread_stays_consecutive():
+    assert gf.folio_index(160, 'r') < gf.folio_index(160, 'v') < gf.folio_index(161, 'r') < gf.folio_index(161, 'v')
+
+
+def test_exact_anchor_hit_returns_its_image_and_nothing_else():
+    m = anchors((57, 59, 'r'), (160, 160, 'v'), (160, 161, 'r'))
+    found = gf.candidates(m, 160, 'v')
+    assert found == [(160, 'anchor: image 160 is recorded showing f.160 v')]
+
+
+def test_stable_offset_predicts_the_middle_and_widens_by_one():
+    m = anchors((55, 57, 'r'), (158, 160, 'r'))  # offset -2 at both ends
+    found = gf.candidates(m, 100, 'r')
+    images = [img for img, _ in found]
+    assert images[0] == 98
+    assert sorted(images) == [97, 98, 99]
+
+
+def test_drift_between_anchors_widens_the_window():
+    # Offset -2 at f.57 r but 0 at f.160 r: the film gained two images in between.
+    m = anchors((55, 57, 'r'), (160, 160, 'r'))
+    found = gf.candidates(m, 100, 'r')
+    images = [img for img, _ in found]
+    assert len(images) == 5 and images[0] not in (55, 160)
+    assert min(images) >= 55 and max(images) <= 160
+
+
+def test_an_anchored_image_is_never_suggested_for_another_folio():
+    m = anchors((57, 59, 'r'), (60, 62, 'r'))
+    found = gf.candidates(m, 60, 'v')
+    assert all(img not in (57, 60) for img, _ in found)
+
+
+def test_the_other_side_of_the_same_folio_anchors_the_search():
+    m = anchors((159, 160, 'r'))
+    images = [img for img, _ in gf.candidates(m, 160, 'v')]
+    assert images[0] == 159 or images[0] == 160
+    assert 159 not in images  # anchored to f.160 r, known not to be f.160 v alone
+    assert all(img >= 159 for img in images)  # verso never comes before its recto
+
+
+def test_one_sided_anchor_uses_its_offset_with_radius_one():
+    m = anchors((57, 59, 'r'))
+    images = [img for img, _ in gf.candidates(m, 62, 'r')]
+    assert images == [60, 59, 61]
+
+
+def test_no_anchors_suggests_nothing():
+    assert gf.candidates([], 60, 'r') == []
+
+
+def test_bad_folio_side_and_image_are_refused():
+    with pytest.raises(SystemExit):
+        gf.parse_folio('160v')
+    with pytest.raises(SystemExit):
+        gf.parse_folio('0')
+    with pytest.raises(SystemExit):
+        gf.parse_side('left')
+    with pytest.raises(SystemExit):
+        gf.parse_image('-3')
+
+
+def test_tab_or_linebreak_in_labels_is_refused():
+    with pytest.raises(SystemExit):
+        gf.clean('a\tb', '--film')
+    with pytest.raises(SystemExit):
+        gf.clean('a\nb', '--note')
+
+
+def test_log_roundtrip_and_correcting_a_folio_keeps_the_latest_image(tmp_path):
+    log = str(tmp_path / 'f.tsv')
+    assert gf.main(['--log', log, 'add', '--film', 'B1', '--image', '57', '--folio', '59', '--side', 'r']) == 0
+    assert gf.main(['--log', log, 'add', '--film', 'B1', '--image', '58', '--folio', '59', '--side', 'r']) == 0
+    assert gf.main(['--log', log, 'add', '--film', 'B2', '--image', '9', '--folio', '9', '--side', 'r']) == 0
+    marks = gf.anchors(gf.read_log(log), 'B1')
+    assert marks == [(59, 'r', 58)]
+    assert len(gf.anchors(gf.read_log(log), 'B2')) == 1
+
+
+def test_spread_image_keeps_two_anchors(tmp_path):
+    log = str(tmp_path / 'f.tsv')
+    gf.main(['--log', log, 'add', '--film', 'B1', '--image', '160', '--folio', '160', '--side', 'v'])
+    gf.main(['--log', log, 'add', '--film', 'B1', '--image', '160', '--folio', '161', '--side', 'r'])
+    marks = gf.anchors(gf.read_log(log), 'B1')
+    assert [img for _, _, img in marks] == [160, 160]
+
+
+def test_locate_prints_candidates_and_map_references(tmp_path, capsys):
+    log = str(tmp_path / 'f.tsv')
+    mapfile = tmp_path / 'map.tsv'
+    mapfile.write_text('image\tref\n58\tark:/1/AAA\n59\tark:/1/BBB\n', encoding='utf-8')
+    gf.main(['--log', log, 'add', '--film', 'B1', '--image', '57', '--folio', '56', '--side', 'v'])
+    gf.main(['--log', log, 'add', '--film', 'B1', '--image', '60', '--folio', '59', '--side', 'v'])
+    capsys.readouterr()
+    assert gf.main(['--log', log, 'locate', '--film', 'B1', '--folio', '58', '--side', 'r',
+                    '--map', str(mapfile)]) == 0
+    out = capsys.readouterr().out
+    assert 'f.58 r' in out and 'open image 58\tark:/1/AAA' in out
+
+
+def test_locate_without_anchors_exits_1(tmp_path, capsys):
+    log = str(tmp_path / 'f.tsv')
+    assert gf.main(['--log', log, 'locate', '--film', 'B1', '--folio', '1', '--side', 'r']) == 1
+    assert 'no anchors' in capsys.readouterr().err
+
+
+def test_show_marks_the_drift(tmp_path, capsys):
+    log = str(tmp_path / 'f.tsv')
+    gf.main(['--log', log, 'add', '--film', 'B1', '--image', '55', '--folio', '57', '--side', 'r'])
+    gf.main(['--log', log, 'add', '--film', 'B1', '--image', '160', '--folio', '160', '--side', 'r'])
+    capsys.readouterr()
+    assert gf.main(['--log', log, 'show', '--film', 'B1']) == 0
+    out = capsys.readouterr().out
+    assert 'offset moved +2' in out and 'the film drifts here' in out
+
+
+def test_arks_reports_missing_images(tmp_path, capsys):
+    mapfile = tmp_path / 'map.tsv'
+    mapfile.write_text('image\tref\n58\tark:/1/AAA\n', encoding='utf-8')
+    assert gf.main(['arks', '--film', 'B1', '--map', str(mapfile), '--image', '58']) == 0
+    assert gf.main(['arks', '--film', 'B1', '--map', str(mapfile), '--image', '58', '99']) == 1
+    assert 'not in' in capsys.readouterr().err
+
+
+def test_images_below_one_are_never_suggested():
+    m = anchors((3, 5, 'r'))  # offset -2: folio 2 would sit at image 0
+    found = gf.candidates(m, 2, 'r')
+    assert found and all(img >= 1 for img, _ in found)
+
+
+def test_one_per_folio_jumps_straight_to_the_image():
+    m = anchors((1106, 1, 'r'), (1205, 100, 'r'))  # offset +1105 at both ends
+    assert gf.one_per_folio(m, 57)[0] == 1162
+
+
+def test_one_per_folio_refuses_when_anchors_disagree_on_the_offset():
+    m = anchors((1106, 1, 'r'), (1210, 100, 'r'))
+    image, why = gf.one_per_folio(m, 57)
+    assert image is None and 'disagree' in why
+
+
+def test_one_per_folio_refuses_without_anchors():
+    assert gf.one_per_folio([], 5)[0] is None
+
+
+def test_one_per_folio_refuses_an_image_before_the_first():
+    assert gf.one_per_folio(anchors((3, 10, 'r')), 2)[0] is None  # offset -7: f.2 -> image -5
+
+
+def test_locate_one_per_folio_prints_one_image_with_its_ref(tmp_path, capsys):
+    log, amap = tmp_path / 'films.tsv', tmp_path / 'map.tsv'
+    amap.write_text('image\tref\n1162\tARK-X\n')
+    for image, folio in (('1106', '1'), ('1205', '100')):
+        gf.main(['--log', str(log), 'add', '--film', 'B', '--image', image, '--folio', folio, '--side', 'r'])
+    capsys.readouterr()
+    code = gf.main(['--log', str(log), 'locate', '--film', 'B', '--folio', '57', '--one-per-folio', '--map', str(amap)])
+    out = capsys.readouterr().out
+    assert code == 0 and out.splitlines()[-1] == 'open image 1162\tARK-X'
+
+
+def test_locate_without_side_and_without_the_flag_is_refused(tmp_path):
+    assert gf.main(['--log', str(tmp_path / 'f.tsv'), 'locate', '--film', 'B', '--folio', '5']) == 2
+
+
+def test_as_ranges_collapses_runs():
+    assert gf.as_ranges([711, 709, 710, 720, 709]) == ['709-711', '720']
+    assert gf.as_ranges([]) == []
+
+
+@pytest.mark.parametrize('bad', ['5', '9-3', '0-4', 'a-b', '', '3-'])
+def test_parse_range_refuses_what_is_not_an_ascending_range(bad):
+    with pytest.raises(SystemExit):
+        gf.parse_range(bad)
+
+
+def test_arks_range_prints_each_known_image_and_names_the_gaps(tmp_path, capsys):
+    amap = tmp_path / 'map.tsv'
+    amap.write_text('image\tref\n1\tA1\n2\tA2\n5\tA5\n')
+    code = gf.main(['arks', '--film', 'B', '--map', str(amap), '--range', '1-6'])
+    cap = capsys.readouterr()
+    assert code == 1
+    assert cap.out.splitlines() == ['image 1\tA1', 'image 2\tA2', 'image 5\tA5']
+    assert '3-4, 6' in cap.err
+
+
+def test_arks_range_with_no_gap_exits_0(tmp_path, capsys):
+    amap = tmp_path / 'map.tsv'
+    amap.write_text('image\tref\n1\tA1\n2\tA2\n')
+    assert gf.main(['arks', '--film', 'B', '--map', str(amap), '--range', '1-2']) == 0
+
+
+def test_arks_needs_an_image_or_a_range(tmp_path):
+    amap = tmp_path / 'map.tsv'
+    amap.write_text('image\tref\n1\tA1\n')
+    assert gf.main(['arks', '--film', 'B', '--map', str(amap)]) == 2
+
+
+def result_file(tmp_path, images, stopped=None):
+    path = tmp_path / 'res.json'
+    path.write_text(json.dumps({'images': images, 'stopped': stopped, 'done': stopped is None}), encoding='utf-8')
+    return str(path)
+
+
+def data_url(kind, payload=b'abc'):
+    return f'data:image/{kind};base64,' + base64.b64encode(payload).decode()
+
+
+def test_images_save_writes_files_named_by_film_and_image(tmp_path, capsys):
+    res = result_file(tmp_path, {'12': data_url('jpeg', b'JPEGDATA'), '7': data_url('png', b'PNGDATA')})
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', res, '--film', 'AB 1/2', '--out', str(out)]) == 0
+    assert (out / 'AB_1_2-0012.jpg').read_bytes() == b'JPEGDATA'
+    assert (out / 'AB_1_2-0007.png').read_bytes() == b'PNGDATA'
+
+
+def test_images_save_keeps_existing_files_unless_forced(tmp_path, capsys):
+    res = result_file(tmp_path, {'1': data_url('jpeg', b'NEW')})
+    out = tmp_path / 'out'
+    out.mkdir()
+    (out / 'F-0001.jpg').write_bytes(b'OLD')
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 1
+    assert (out / 'F-0001.jpg').read_bytes() == b'OLD'
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out), '--force']) == 0
+    assert (out / 'F-0001.jpg').read_bytes() == b'NEW'
+
+
+def test_images_save_says_why_a_read_stopped(tmp_path, capsys):
+    res = result_file(tmp_path, {'1': data_url('jpeg')}, stopped='http 403 on image 2')
+    gf.main(['images-save', res, '--film', 'F', '--out', str(tmp_path / 'o')])
+    assert 'http 403 on image 2' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('images', [{'x': 'data:image/jpeg;base64,AAAA'}, {'1': 'data:text/html;base64,AAAA'},
+                                    {'1': 'not a data url'}, {'1': 5}, ['a']])
+def test_images_save_refuses_bad_input_and_writes_nothing(tmp_path, images):
+    res = result_file(tmp_path, images)
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 2
+    assert not out.exists()
+
+
+def test_images_save_a_file_that_is_not_json_exits_2(tmp_path):
+    bad = tmp_path / 'bad.json'
+    bad.write_text('nope')
+    assert gf.main(['images-save', str(bad), '--film', 'F', '--out', str(tmp_path / 'o')]) == 2
+
+
+# ---- arks-save: a saved image list into the arkmap, invented references ----
+
+
+def children(*groups):
+    return [{'parentId': f'PX-{i}', 'childIds': list(kids)} for i, kids in enumerate(groups)]
+
+
+def result_json(tmp_path, data):
+    path = tmp_path / 'res.json'
+    path.write_text(json.dumps(data), encoding='utf-8')
+    return str(path)
+
+
+def test_arks_save_numbers_images_in_group_order(tmp_path, capsys):
+    res = result_json(tmp_path, children(['TH-1-1', 'TH-1-2'], ['TH-2-1']))
+    mp = str(tmp_path / 'map.tsv')
+    assert gf.main(['arks-save', res, '--map', mp]) == 0
+    assert open(mp).read() == 'image\tref\n1\tTH-1-1\n2\tTH-1-2\n3\tTH-2-1\n'
+    assert '3 new' in capsys.readouterr().out
+
+
+def test_arks_save_takes_a_paginated_list_with_mixed_page_bodies(tmp_path):
+    res = result_json(tmp_path, {'pages': [{'offset': 0, 'body': children(['TH-1-1'])},
+                                           {'offset': 1, 'body': ['TH-2-1', 'TH-2-2']}], 'stopped': None, 'done': True})
+    mp = str(tmp_path / 'map.tsv')
+    assert gf.main(['arks-save', res, '--map', mp]) == 0
+    assert open(mp).read() == 'image\tref\n1\tTH-1-1\n2\tTH-2-1\n3\tTH-2-2\n'
+
+
+def test_arks_save_rerun_adds_nothing_and_keeps_the_map_byte_for_byte(tmp_path, capsys):
+    res = result_json(tmp_path, children(['TH-1-1', 'TH-1-2']))
+    mp = str(tmp_path / 'map.tsv')
+    gf.main(['arks-save', res, '--map', mp])
+    before = open(mp).read()
+    assert gf.main(['arks-save', res, '--map', mp]) == 0
+    assert open(mp).read() == before
+    assert '0 new' in capsys.readouterr().out
+
+
+def test_arks_save_merges_new_images_after_the_existing_rows(tmp_path):
+    mp = tmp_path / 'map.tsv'
+    mp.write_text('image\tref\n1\tTH-1-1\n2\tTH-1-2\n', encoding='utf-8')
+    res = result_json(tmp_path, children(['TH-1-1', 'TH-1-2', 'TH-1-3', 'TH-1-4']))
+    assert gf.main(['arks-save', res, '--map', str(mp)]) == 0
+    assert open(mp).read() == 'image\tref\n1\tTH-1-1\n2\tTH-1-2\n3\tTH-1-3\n4\tTH-1-4\n'
+
+
+def test_arks_save_refuses_a_conflict_and_writes_nothing(tmp_path, capsys):
+    mp = tmp_path / 'map.tsv'
+    mp.write_text('image\tref\n1\tTH-1-1\n2\tTH-OLD\n', encoding='utf-8')
+    res = result_json(tmp_path, children(['TH-1-1', 'TH-NEW']))
+    assert gf.main(['arks-save', res, '--map', str(mp)]) == 2
+    assert open(mp).read() == 'image\tref\n1\tTH-1-1\n2\tTH-OLD\n'
+    assert 'never renumbered' in capsys.readouterr().err
+
+
+def test_arks_save_refuses_a_repeated_reference(tmp_path, capsys):
+    res = result_json(tmp_path, children(['TH-1-1'], ['TH-1-1']))
+    assert gf.main(['arks-save', res, '--map', str(tmp_path / 'm.tsv')]) == 2
+    assert 'the result repeats a reference' in capsys.readouterr().err
+    assert not (tmp_path / 'm.tsv').exists()
+
+
+@pytest.mark.parametrize('data', [[{'parentId': 'G'}], [{'childIds': 'nope'}], [{'childIds': [5]}],
+                                  [42], 'x', 5, {'pages': [{'offset': 0}]}])
+def test_arks_save_refuses_bad_shapes_and_writes_nothing(tmp_path, data):
+    res = result_json(tmp_path, data)
+    mp = tmp_path / 'm.tsv'
+    assert gf.main(['arks-save', res, '--map', str(mp)]) == 2
+    assert not mp.exists()
+
+
+@pytest.mark.parametrize('data', [[], {'pages': []}, children()])
+def test_arks_save_refuses_an_empty_result(tmp_path, data):
+    res = result_json(tmp_path, data)
+    assert gf.main(['arks-save', res, '--map', str(tmp_path / 'm.tsv')]) == 2
+
+
+def test_arks_save_refuses_a_reference_with_odd_characters(tmp_path):
+    res = result_json(tmp_path, children(['a b']))
+    assert gf.main(['arks-save', res, '--map', str(tmp_path / 'm.tsv')]) == 2
+
+
+def test_arks_save_a_file_that_is_not_json_exits_2(tmp_path):
+    bad = tmp_path / 'bad.json'
+    bad.write_text('nope')
+    assert gf.main(['arks-save', str(bad), '--map', str(tmp_path / 'm.tsv')]) == 2
+
+
+# ---- a page the archive answers with another page's file ----
+
+def hashes(out, film='F'):
+    rows = [l.split('\t') for l in (out / (film + '.hashes.tsv')).read_text().splitlines()]
+    return rows[0], rows[1:]
+
+
+def test_images_save_does_not_write_a_page_that_is_a_copy_of_the_one_before(tmp_path, capsys):
+    res = result_file(tmp_path, {'710': data_url('jpeg', b'PAGE710'), '711': data_url('jpeg', b'PAGE710'),
+                                 '712': data_url('jpeg', b'PAGE712')})
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 3
+    assert sorted(p.name for p in out.glob('*.jpg')) == ['F-0710.jpg', 'F-0712.jpg']
+    err = capsys.readouterr().err
+    assert 'image 711 is the same file as image 710 (earlier in this run)' in err and 'not marked as read' in err
+    head, rows = hashes(out)
+    assert head == ['image', 'sha256', 'duplicate_of', 'state']
+    assert [(r[0], r[2], r[3]) for r in rows] == [('710', '', 'on disk'), ('711', '710', 'not written'), ('712', '', 'on disk')]
+
+
+def test_a_page_that_repeats_one_saved_by_an_earlier_run_is_refused_too(tmp_path, capsys):
+    out = tmp_path / 'out'
+    gf.main(['images-save', result_file(tmp_path, {'1': data_url('jpeg', b'A'), '2': data_url('jpeg', b'B')}),
+             '--film', 'F', '--out', str(out)])
+    res = result_file(tmp_path, {'3': data_url('jpeg', b'A')})
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 3
+    assert not (out / 'F-0003.jpg').exists()
+    assert 'image 3 is the same file as image 1 (already in the folder)' in capsys.readouterr().err
+
+
+def test_a_lower_page_that_repeats_a_saved_higher_one_says_the_saved_one_was_kept(tmp_path, capsys):
+    out = tmp_path / 'out'
+    gf.main(['images-save', result_file(tmp_path, {'4': data_url('jpeg', b'A')}), '--film', 'F', '--out', str(out)])
+    capsys.readouterr()
+    res = result_file(tmp_path, {'2': data_url('jpeg', b'A')})
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 3
+    err = capsys.readouterr().err
+    assert 'image 2 is the same file as image 4 (already in the folder)' in err
+    assert 'Image 4 was kept as it is' in err
+    assert not (out / 'F-0002.jpg').exists() and (out / 'F-0004.jpg').read_bytes() == b'A'
+
+
+def test_a_clean_run_writes_the_hash_file_and_exits_0(tmp_path):
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', result_file(tmp_path, {'1': data_url('jpeg', b'A'), '2': data_url('jpeg', b'B')}),
+                    '--film', 'F', '--out', str(out)]) == 0
+    _, rows = hashes(out)
+    assert [r[2] for r in rows] == ['', ''] and len({r[1] for r in rows}) == 2
+
+
+def test_the_same_page_saved_again_is_kept_not_called_a_duplicate(tmp_path):
+    out = tmp_path / 'out'
+    res = result_file(tmp_path, {'1': data_url('jpeg', b'A')})
+    gf.main(['images-save', res, '--film', 'F', '--out', str(out)])
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 1
+    assert hashes(out)[1][0][2] == ''
+
+
+def test_images_check_names_copies_already_on_disk(tmp_path, capsys):
+    out = tmp_path / 'out'
+    out.mkdir()
+    for n, body in ((1, b'A'), (2, b'B'), (3, b'B'), (4, b'A')):
+        (out / f'F-{n:04d}.jpg').write_bytes(body)
+    (out / 'G-0001.jpg').write_bytes(b'A')          # another film in the same folder is not compared
+    assert gf.main(['images-check', '--film', 'F', '--out', str(out)]) == 3
+    cap = capsys.readouterr()
+    rows = [l.split('\t') for l in cap.out.splitlines()[1:]]
+    assert [(r[0], r[2]) for r in rows] == [('1', ''), ('2', ''), ('3', '2'), ('4', '1')]
+    assert 'image 3 is the same file as image 2' in cap.err and 'image 4 is the same file as image 1' in cap.err
+    assert not (out / 'F.hashes.tsv').exists()      # a check writes nothing
+
+
+def test_images_check_on_distinct_pages_exits_0_and_a_missing_folder_exits_2(tmp_path):
+    out = tmp_path / 'out'
+    out.mkdir()
+    (out / 'F-0001.jpg').write_bytes(b'A')
+    (out / 'F-0002.png').write_bytes(b'B')
+    assert gf.main(['images-check', '--film', 'F', '--out', str(out)]) == 0
+    assert gf.main(['images-check', '--film', 'F', '--out', str(tmp_path / 'none')]) == 2
+
+
+def test_the_lower_image_number_is_the_original_whatever_the_order_in_the_file(tmp_path):
+    out = tmp_path / 'out'
+    res = result_file(tmp_path, {'711': data_url('jpeg', b'P'), '710': data_url('jpeg', b'P')})
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 3
+    assert [p.name for p in out.glob('*.jpg')] == ['F-0710.jpg']
+
+
+@pytest.mark.parametrize('offset', [2, 0, True, '1'])
+def test_arks_save_rejects_gaps_and_overlaps(tmp_path, offset):
+    res = result_json(tmp_path, {'pages': [{'body': ['A']}, {'offset': offset, 'body': ['B']}]})
+    path = tmp_path / 'map.tsv'
+    assert gf.main(['arks-save', res, '--map', str(path)]) == 2
+    assert not path.exists()
+
+
+@pytest.mark.parametrize('existing', ['2\tA\n', '2\t A\n', '2\tB\n2\tC\n', 'bad row\n'])
+def test_arks_save_never_loses_or_reassigns_existing_entries(tmp_path, existing):
+    path = tmp_path / 'map.tsv'
+    original = 'image\tref\n' + existing
+    path.write_text(original)
+    assert gf.main(['arks-save', result_json(tmp_path, ['A']), '--map', str(path)]) == 2
+    assert path.read_text() == original
+
+
+@pytest.mark.parametrize('entry', [{'2': 'data:image/jpeg;base64,YQ==='},
+                                   {'0': data_url('png')}, {'01': data_url('png')}])
+def test_images_save_validates_the_entire_batch_first(tmp_path, entry):
+    res = result_file(tmp_path, {'1': data_url('jpeg'), **entry})
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out)]) == 2
+    assert not out.exists()
+
+
+def test_images_save_sorts_numerically_and_checks_five_digit_pages(tmp_path, capsys):
+    res = result_file(tmp_path, {'10000': data_url('png'), '9999': data_url('png')})
+    args = ['--film', 'F', '--out', str(tmp_path)]
+    assert gf.main(['images-save', res, *args]) == 3
+    assert (tmp_path / 'F-9999.png').read_bytes() == b'abc'
+    (tmp_path / 'F-10000.png').write_bytes(b'abc')
+    assert gf.main(['images-check', *args]) == 3
+
+
+def test_imports_reject_repeated_json_keys_before_writing(tmp_path):
+    source = tmp_path / 'input.json'
+    target = tmp_path / 'map.tsv'
+    source.write_text('{"pages":[{"body":["A"],"body":["B"]}]}')
+    assert gf.main(['arks-save', str(source), '--map', str(target)]) == 2
+    assert not target.exists()
+    source.write_text('{"images":{"1":"data:image/png;base64,YQ==","1":"data:image/png;base64,Yg=="}}')
+    out = tmp_path / 'out'
+    assert gf.main(['images-save', str(source), '--film', 'F', '--out', str(out)]) == 2
+    assert not out.exists()
+
+
+@pytest.mark.parametrize('another_copy', [False, True])
+def test_force_only_releases_a_hash_when_its_last_copy_was_replaced(tmp_path, another_copy):
+    (tmp_path / 'F-0001.jpg').write_bytes(b'old')
+    if another_copy:
+        (tmp_path / 'F-0003.jpg').write_bytes(b'old')
+    res = result_file(tmp_path, {'1': data_url('jpeg', b'new'), '2': data_url('jpeg', b'old')})
+    code = gf.main(['images-save', res, '--film', 'F', '--out', str(tmp_path), '--force'])
+    assert (tmp_path / 'F-0001.jpg').read_bytes() == b'new'
+    if another_copy:
+        assert code == 3 and not (tmp_path / 'F-0002.jpg').exists()
+        assert hashes(tmp_path)[1][1][2] == '3'
+    else:
+        assert code == 0 and (tmp_path / 'F-0002.jpg').read_bytes() == b'old'
+
+
+def test_same_folio_anchor_takes_precedence_over_distant_anchors():
+    m = anchors((10, 10, 'r'), (200, 100, 'r'))
+    images = [img for img, _ in gf.candidates(m, 100, 'v')]
+    assert images == [201]
+    m_both = anchors((10, 10, 'r'), (200, 100, 'r'), (400, 200, 'r'))
+    assert [img for img, _ in gf.candidates(m_both, 100, 'v')] == [201]
+    m_verso = anchors((10, 10, 'r'), (200, 100, 'v'))
+    assert [img for img, _ in gf.candidates(m_verso, 100, 'r')] == [199]
+
+
+def test_arks_save_keeps_existing_map_and_removes_temp_on_write_failure(tmp_path, monkeypatch):
+    mp = tmp_path / 'map.tsv'
+    original = 'image\tref\n100\tOLD100\n'
+    mp.write_text(original, encoding='utf-8')
+    res = result_json(tmp_path, children(['NEW1', 'NEW2']))
+
+    def fail_replace(_src, _dst):
+        raise OSError('disk full')
+
+    monkeypatch.setattr(os, 'replace', fail_replace)
+    assert gf.main(['arks-save', res, '--map', str(mp)]) == 2
+    assert mp.read_text(encoding='utf-8') == original
+    assert not list(tmp_path.glob('.arkmap-*'))
+
+
+def test_force_replacement_rechecks_earlier_duplicate_refusals(tmp_path, capsys):
+    out = tmp_path / 'out'
+    out.mkdir()
+    (out / 'F-0004.jpg').write_bytes(b'A')
+    res = result_file(tmp_path, {'2': data_url('jpeg', b'A'), '4': data_url('jpeg', b'B')})
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out), '--force']) == 0
+    assert (out / 'F-0002.jpg').read_bytes() == b'A'
+    assert (out / 'F-0004.jpg').read_bytes() == b'B'
+    assert [(r[0], r[2], r[3]) for r in hashes(out)[1]] == [('2', '', 'on disk'), ('4', '', 'on disk')]
+
+    out2 = tmp_path / 'out2'
+    out2.mkdir()
+    (out2 / 'F-0004.jpg').write_bytes(b'A')
+    (out2 / 'F-0005.jpg').write_bytes(b'A')
+    capsys.readouterr()
+    assert gf.main(['images-save', res, '--film', 'F', '--out', str(out2), '--force']) == 3
+    assert not (out2 / 'F-0002.jpg').exists()
+    assert (out2 / 'F-0004.jpg').read_bytes() == b'B'
+    assert 'image 2 is the same file as image 5' in capsys.readouterr().err
+    assert [(r[0], r[2], r[3]) for r in hashes(out2)[1]] == [
+        ('2', '5', 'not written'), ('4', '', 'on disk'), ('5', '', 'on disk'),
+    ]

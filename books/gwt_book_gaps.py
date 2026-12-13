@@ -1,0 +1,184 @@
+"""gwt-book-gaps: which years of a parish no book covers, from the books sheet, offline.
+
+The sheet is the one `gwt-book-queue` reads (book, place, first_year, last_year, total, tab-separated, with a header),
+with an optional `tipo` column (baptisms, marriages, burials; named so it never collides with the queue's
+`kind` column of indice, transcripcion, imagen). For each place and kind it merges the years the books
+cover and lists the gaps between them, inside --from and --to when given; --map draws the coverage by decade
+(# a year covered, . a year not, one character per year). Nothing is fetched and no tree is read.
+
+    gwt-book-gaps --books books.tsv [--kind baptisms] [--place Exampleville] [--from 1700] [--to 1900] [--map] [--json]
+
+Standard library only. Exit 1 when it lists a gap, 0 when there is none, 2 on bad input.
+"""
+import argparse, json, sys
+
+import gwt_book_queue as Q
+
+
+def tipo_column(header, lines):
+    """The column of the register kind: `tipo`, or an old sheet's `kind` when its values are register kinds
+    (baptisms, marriages, burials), not the queue's indice, transcripcion or imagen. -1 when there is none."""
+    if 'tipo' in header:
+        return header.index('tipo')
+    if 'kind' not in header:
+        return -1
+    i = header.index('kind')
+    values = [Q.fold(line.split('\t')[i]) for line in lines[1:] if line.strip() and i < len(line.split('\t'))]
+    # a blank cell says nothing about the column: it is a register kind not yet written, not the queue's image
+    return i if values and not any(v in Q.KINDS for v in values if v) else -1
+
+
+def sheet_row(header, cells, n, path):
+    """One row of the sheet (book, place, first_year, last_year); a bad year names its line."""
+    row = {name: cells[header.index(name)] if name in header and header.index(name) < len(cells) else ''
+           for name in ('book', 'place', 'first_year', 'last_year', 'parish')}
+    try:
+        row.update(first_year=int(row['first_year']), last_year=int(row['last_year']))
+    except ValueError:
+        raise SystemExit(f'{path} line {n}: first_year and last_year must be whole numbers') from None
+    if row['first_year'] > row['last_year']:
+        # a backwards span merges into nonsense gaps: refuse it at the line that wrote it, like a bad year
+        raise SystemExit(f"{path} line {n}: first_year {row['first_year']} is after last_year {row['last_year']}")
+    return row
+
+
+def read_sheet(path):
+    """The sheet's rows (book, place, first_year, last_year, kind) by the header's column names."""
+    with open(path, encoding='utf-8-sig') as fh:  # skipcq: PTC-W6004
+        lines = fh.read().splitlines()
+    header = [Q.fold(h).replace(' ', '_') for h in (lines[0].split('\t') if lines else [])]
+    tipo = tipo_column(header, lines)
+    out = []
+    for n, line in enumerate(lines[1:], 2):
+        if not line.strip():
+            continue
+        cells = line.split('\t')
+        row = sheet_row(header, cells, n, path)
+        row['kind'] = cells[tipo].strip() if 0 <= tipo < len(cells) else ''
+        out.append(row)
+    return out
+
+
+def merge(spans):
+    """Overlapping or touching (first, last) year spans merged, in order."""
+    out = []
+    for first, last in sorted(spans):
+        if out and first <= out[-1][1] + 1:
+            out[-1][1] = max(out[-1][1], last)
+        else:
+            out.append([first, last])
+    return [tuple(s) for s in out]
+
+
+def gaps_between(covered, lo, hi):
+    """The (first, last) year runs inside lo..hi that no covered span reaches."""
+    out, year = [], lo
+    for first, last in covered:
+        if first > hi:
+            break
+        if first > year:
+            out.append((year, first - 1))
+        year = max(year, last + 1)
+    if year <= hi:
+        out.append((year, hi))
+    return out
+
+
+def groups(books, place=None, kind=None):
+    """{(place, kind): [books]} for the books that match the filters, case and accents ignored."""
+    out = {}
+    for b in books:
+        if place and Q.fold(b['place']) != Q.fold(place):
+            continue
+        if kind and Q.fold(b['kind']) != Q.fold(kind):
+            continue
+        out.setdefault((Q.fold(b['place']), Q.fold(b['kind'])), []).append(b)
+    return out
+
+
+def report(books, place=None, kind=None, lo=None, hi=None):
+    out = []
+    for _, group in sorted(groups(books, place, kind).items()):
+        pl, kd = group[0]['place'], group[0]['kind']
+        covered = merge([(b['first_year'], b['last_year']) for b in group])
+        a = lo if lo is not None else covered[0][0]
+        z = hi if hi is not None else covered[-1][1]
+        if a > z:  # one bound given, the other taken from the books: the range can still come out backwards
+            raise ValueError(f'{pl or "-"} {kd or "-"}: the range {a}-{z} is backwards (--from after the last book, '
+                             f'or --to before the first)')
+        out.append(dict(place=pl, kind=kd, books=[b['book'] for b in group], covered=[list(c) for c in covered],
+                        gaps=[list(g) for g in gaps_between(covered, a, z)], range=[a, z]))
+    return out
+
+
+def parish_report(books, place, kind, parish, lo, hi):
+    """Return coverage for one named parish; unlabelled rows cannot fill its gaps."""
+    selected = [b for b in books if Q.fold(b['parish']) == Q.fold(parish)]
+    items = report(selected, place, kind, lo, hi)
+    if not items:
+        return dict(place=place, parish=parish, kind=kind, status='unknown', books=[],
+                    covered=[], gaps=[], range=[lo, hi])
+    item = items[0]
+    item.update(parish=parish, status='gap' if item['gaps'] else 'covered')
+    return item
+
+
+def draw(item):
+    """One line per decade: a character per year, # covered, . not."""
+    lo, hi = item['range']
+    covered = {y for a, b in item['covered'] for y in range(a, b + 1)}
+    lines = []
+    for decade in range(lo - lo % 10, hi + 1, 10):
+        cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10) if lo <= y <= hi)
+        lines.append(f'{decade}s {cells:<10}')
+    return lines
+
+
+def text(item):
+    head = f"{item['place'] or '-'}\t{item['kind'] or '-'}\t{item['range'][0]}-{item['range'][1]}"
+    gaps = ', '.join(f'{a}-{b}' if a != b else str(a) for a, b in item['gaps']) or 'none'
+    return f"{head}\tcovered {', '.join(f'{a}-{b}' for a, b in item['covered'])}\tgaps {gaps}"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog='gwt-book-gaps', description=__doc__.split('\n\n')[0])
+    ap.add_argument('--books', required=True)
+    ap.add_argument('--kind')
+    ap.add_argument('--place')
+    ap.add_argument('--parish', help='coverage for one named parish; needs --place, --kind, --from and --to')
+    ap.add_argument('--from', dest='lo', type=int)
+    ap.add_argument('--to', dest='hi', type=int)
+    ap.add_argument('--map', action='store_true')
+    ap.add_argument('--json', action='store_true')
+    a = ap.parse_args(argv)
+    if a.parish is not None and (not a.parish.strip() or not a.place or not a.kind or
+                                 a.lo is None or a.hi is None):
+        ap.error('--parish needs a named parish, --place, --kind and an ordered --from/--to range')
+    if a.lo is not None and a.hi is not None and a.lo > a.hi:
+        ap.error('--from must not be after --to')
+    try:
+        books = read_sheet(a.books)
+    except (OSError, UnicodeError, SystemExit) as e:
+        print(f'gwt-book-gaps: {e}', file=sys.stderr)
+        return 2
+    try:
+        got = ([parish_report(books, a.place, a.kind, a.parish, a.lo, a.hi)] if a.parish is not None
+               else report(books, a.place, a.kind, a.lo, a.hi))
+    except ValueError as e:
+        print(f'gwt-book-gaps: {e}', file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(got, ensure_ascii=False, indent=1))
+    for item in ([] if a.json else got):
+        if item.get('status') == 'unknown':
+            print(f"{item['place']}\t{item['parish']}\t{item['kind']}\t{a.lo}-{a.hi}\tcoverage unknown (no named parish books)")
+            continue
+        prefix = f"{item['parish']}\t" if 'parish' in item else ''
+        print(prefix + text(item))
+        if a.map:
+            print('\n'.join('  ' + x for x in draw(item)))
+    return 1 if any(i['gaps'] or i.get('status') == 'unknown' for i in got) else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

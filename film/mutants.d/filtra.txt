@@ -1,0 +1,8 @@
+gwt_fulltext.py | if args.lugar and args.lugar.lower() not in row['place'].lower(): | if False: | the place filter keeps only matching places
+gwt_fulltext.py | if args.tipo and args.tipo.lower() not in row['type'].lower(): | if False: | the act type filter keeps only matching types
+gwt_fulltext.py | if args.ark_prefix and not row['id'].startswith(args.ark_prefix): | if False: | the ARK prefix filter keeps only matching images
+gwt_fulltext.py | if args.hasta and low > args.hasta: | if False: | a range that starts after the last year is dropped
+gwt_fulltext.py | if args.desde and high < args.desde: | if False: | a range that ends before the first year is dropped
+gwt_fulltext.py | if low is None: | if False: | an entry with no year is dropped when a year window is set
+gwt_fulltext.py | return 0 if kept else 1 | return 0 | no entry kept exits 1
+gwt_fulltext.py | if not isinstance(entries, list): | if False: | a file with no entries list is refused

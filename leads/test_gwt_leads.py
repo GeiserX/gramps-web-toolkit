@@ -1140,6 +1140,14 @@ class FsRegistroTest(unittest.TestCase):
         self.assertEqual('antes-del-libro-libre', r['fs'])
         self.assertEqual(1, r['priority'])  # 10 - 30, floored at 1
 
+    def test_an_open_book_with_partly_unreadable_years_is_not_marked(self):
+        for anos in ('Bautismos,"1781-1863 y 1700 a 1750",', 'Bautismos,1863-1781 1790-1850,'):
+            reg = self.REG.replace('Bautismos,1781-1863,', anos)
+            row = next(r for r in L.leads(self.fs_tree(byear=1740), None, L.KINDS, 1925,
+                                          fs_register=self.register(reg))[0] if r['gap'] == 'branch-end')
+            self.assertNotIn('fs', row, anos)
+            self.assertEqual(10, row['priority'])
+
     def test_after_the_open_ranges_is_not_marked(self):
         self.assertNotIn('fs', self.branch_end(self.fs_tree(byear=1900)))
 

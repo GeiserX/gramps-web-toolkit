@@ -1,0 +1,96 @@
+gwt_books.py | guess = min(max(guess, lo[0] + 1), hi[0] - 1) | pass | the next image is never a landmark and never outside the window around the target
+gwt_books.py | if hi[0] - lo[0] <= 1: | if False: | two images next to each other end the search, no image between them is suggested
+gwt_books.py | if lo and hi and lo[1] == target: | if False: | a landmark dated exactly the target is reported as found
+gwt_books.py | seen[int(r['image'])] = (parse_date(r['date']), r['note']) | seen.setdefault(int(r['image']), (parse_date(r['date']), r['note'])) | a re-read image keeps its latest date
+gwt_books.py | if any(c in text for c in BREAKS): | if False: | a tab or line break in a book label or note is refused, so the log stays one row per line
+gwt_books.py | if n < 1: | if n < -999: | an image or total below 1 is refused
+gwt_books.py | m = DATE.fullmatch(text or '') | m = DATE.match(text or '') | a date with anything after it is refused
+gwt_books.py | if total and marks and total < marks[-1][0]: | if False: | a total below a marked image is refused
+gwt_books.py | name = clean(text, '--book').strip() | name = clean(text, '--book') | the book label drops its edge spaces in every command
+gwt_books.py | return 1 if image is None else 0 | return 0 | next exits 1 when it has no image to suggest
+gwt_books.py | return (1, hi[0] - 1, hi[0] - 1) | return (1, hi[0], hi[0]) | the zone before the first landmark ends one image earlier
+gwt_books.py | writer.writerow(('book', 'image', 'date', 'note', 'acts', 'priest')) | pass | the CSV starts with its header
+gwt_books.py | if args.out and same_file(args.out, log): | if False: | export never writes over the log file, whatever name reaches it
+gwt_books.py | return True | return False | a path that resolves to the log is the log
+gwt_books.py | return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b) | return False | a symlink or hard link to the log is the log
+gwt_books.py | if count == 0: | if False: | an empty zone is said plainly
+gwt_books.py | fd, tmp = tempfile.mkstemp(prefix='.gwt-books-', suffix='.tmp', dir=directory) | tmp = f'{args.out}.tmp{os.getpid()}'; fd = os.open(tmp, os.O_WRONLY + os.O_CREAT + os.O_TRUNC) | a predictable temporary name can be a link to the log
+gwt_books.py | note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note', 'acts', 'priest')) | note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note',)) | acts and priest refuse a tab or line break like any other cell
+gwt_books.py | writer.writerow((book, r['image'], parse_date(r['date']).isoformat(), r['note'], r['acts'], r['priest'])) | writer.writerow((book, r['image'], parse_date(r['date']).isoformat(), r['note'])) | the export carries the acts and priest columns
+gwt_books.py | if not books: | if False: | an empty log says how to start and exits 1, it is not a table
+gwt_books.py | for name in sorted(books): | for name in books: | the books come out by name, not by the order they were first noted
+gwt_books.py | books.setdefault(r['book'], {})[int(r['image'])] = r | books.setdefault(r['book'], {}).setdefault(int(r['image']), r) | a re-read image keeps its latest reading
+gwt_books.py | acts = sum(1 for r in vs if r['acts']) | acts = sum(1 for r in vs) | only a view with its acts recorded counts
+gwt_sweep.py | if p and datetime.datetime.fromisoformat(p['until']) > at: | if p and datetime.datetime.fromisoformat(p['until']) >= at: | a pause that ends exactly now is over, one second before it is still on
+gwt_sweep.py | if p and datetime.datetime.fromisoformat(p['until']) > at: | if False: | a batch is refused while the pause is on
+gwt_sweep.py | return [n for n in range(book['first'], book['total'] + 1) if n not in done] | return [n for n in range(book['first'], book['total']) if n not in done] | the last image of the book is part of the sweep
+gwt_sweep.py | return [n for n in range(book['first'], book['total'] + 1) if n not in done] | return [n for n in range(book['first'], book['total'] + 1)] | images already done are not given again
+gwt_sweep.py | book['done'] = sorted(set(book['done']).union(nums)) | book['done'] = sorted(set(nums)) | marking a batch keeps what was done before
+gwt_sweep.py | if int(lo) < first or int(hi) > last: | if False: | images outside the book are refused
+gwt_sweep.py | done = [n for n in old['done'] if args.first <= n <= args.total] if old else [] | done = [] | starting a book again keeps the images already done
+gwt_sweep.py | until = at + datetime.timedelta(hours=args.hours) | until = at - datetime.timedelta(hours=args.hours) | the pause ends after the hours, not before
+gwt_sweep.py | return f'{args.book}: next batch {",".join(map(str, todo[:args.size]))} ({len(todo)} left)' | return f'{args.book}: next batch {",".join(map(str, todo))} ({len(todo)} left)' | a batch has the size asked for, not the whole book
+gwt_sweep.py | state['pause'] = None | pass | resume lifts the lock
+gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) >= until: | if False: | a shorter pause never shortens a longer one
+gwt_sweep.py | if current and datetime.datetime.fromisoformat(current['until']) >= until: | if current and datetime.datetime.fromisoformat(current['until']) > until: | an equal pause is kept as it is
+gwt_sweep.py | if not isinstance(state, dict) or not isinstance(state.get('books'), dict): | if not isinstance(state, dict): | a JSON state without a books map is refused
+gwt_sweep.py | done = [n for n in old['done'] if args.first <= n <= args.total] if old else [] | done = old['done'] if old else [] | lowering the total drops done images outside the book
+gwt_fsrestrict.py | if acceso.startswith('restringido'): | if acceso.startswith('abierto'): | a row marked restringido is the restricted one
+gwt_fsrestrict.py | if acceso.startswith('abierto'): | if acceso.startswith('restringido'): | a row marked abierto is the open one
+gwt_fsrestrict.py | return 'unknown' | return 'open' | an unchecked row is unknown, never open
+gwt_fsrestrict.py | if int(a) <= int(b) | if int(a) < int(b) | a one-year range still counts
+gwt_fsrestrict.py | if tipo and not fold(row.get('tipo_libro')).startswith(fold(tipo)): | if tipo and fold(row.get('tipo_libro')).startswith(fold(tipo)): | the kind matches its start
+gwt_fsrestrict.py | a <= year <= b | a < year < b | a year on the edge of a range is inside it
+gwt_fsrestrict.py | if pueblo and fold(row.get('pueblo')) != fold(pueblo): | if pueblo and fold(row.get('pueblo')) == fold(pueblo): | the town filter keeps its own town
+gwt_fsrestrict.py | if any(status_of(r) == 'restricted' for r in found): | if False: | exit 1 when a restricted row matches
+gwt_fsrestrict.py | STATUS_ORDER[status_of(r)] | STATUS_ORDER['open'] | restricted rows come first
+gwt_fsrestrict.py | if year and not holds(row, year) and not years_unreadable(row): | if year and not holds(row, year): | a row with unreadable years is dropped by --year
+gwt_fsrestrict.py | mark = ('YEARS-UNREADABLE',) if year and not holds(row, year) else () | mark = () | an unreadable-years row is not marked
+gwt_fsrestrict.py | if unknown: | if False: | only unknown rows exit 0 without a note
+gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span < year <= book['last_year'] + span | a year exactly five before the first year is covered
+gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span <= year < book['last_year'] + span | a year exactly five after the last year is covered
+gwt_book_queue.py | return not book['place'] or not place or fold(book['place']) == fold(place) | return fold(book['place']) == fold(place) | an empty place on either side matches every book
+gwt_book_queue.py | return not book['place'] or not place or fold(book['place']) == fold(place) | return not book['place'] or not place or book['place'] == place | places match without case or accents
+gwt_book_queue.py | if not year: | if year: | people with no year hint are returned apart
+gwt_book_queue.py | target = datetime.date(year, 1, 1) | target = datetime.date(year, 12, 31) | the target is the first day of the hinted year
+gwt_book_queue.py | rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book'])) | rows.sort(key=lambda r: (r['generation'], r['person'], KIND_ORDER[r['kind']], r['book'])) | unproven links come first
+gwt_book_queue.py | ORDER = {'link-unproven': 0, 'dead-end': 1, 'other-act': 2} | ORDER = {'link-unproven': 2, 'dead-end': 1, 'other-act': 0} | the order is unproven links, dead ends, other acts
+gwt_book_queue.py |     for n, line in enumerate(lines[1:], 2): |     for n, line in enumerate(lines[1:], 1): | the error names the real line
+gwt_book_queue.py | if person['person'] in seen: | if False: | a person listed for two pedigree slots gets one row per book, not two
+gwt_book_gaps.py | if out and first <= out[-1][1] + 1: | if out and first <= out[-1][1]: | spans that touch (1795 then 1796) are one run, no gap between them
+gwt_book_gaps.py | out[-1][1] = max(out[-1][1], last) | out[-1][1] = last | a span inside a longer one does not shorten it
+gwt_book_gaps.py | if first > hi: | if False: | spans after the end are ignored
+gwt_book_gaps.py | year = max(year, last + 1) | year = last + 1 | a span that ends before the cursor does not move it back
+gwt_book_gaps.py | if year <= hi: | if year < hi: | a gap of one final year is listed
+gwt_book_gaps.py | if first > year: | if first >= year: | no empty gap is listed when a span starts right at the cursor
+gwt_book_gaps.py | out.setdefault((Q.fold(b['place']), Q.fold(b['kind'])), []).append(b) | out.setdefault((b['place'], b['kind']), []).append(b) | case and accents do not split a place or kind
+gwt_book_gaps.py | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10) if lo <= y <= hi) | cells = ''.join('#' if y in covered else '.' for y in range(decade, decade + 10)) | the map stays inside the range
+gwt_book_gaps.py | return 1 if any(i['gaps'] or i.get('status') == 'unknown' for i in got) else 0 | return 0 | exit 1 when a gap is listed
+gwt_book_queue.py | if book['kind'] == 'image': | if True: | an index gets an image to open
+gwt_book_queue.py | KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2} | KIND_ORDER = {'index': 2, 'transcription': 1, 'image': 0} | the images come before the name index
+gwt_book_queue.py | if kind is None: | if False: | an unknown kind is accepted
+gwt_book_queue.py | KINDS = {'': 'image', | KINDS = {'': 'index', | a book with no kind is taken for an index
+gwt_book_queue.py |     pos = {name: header.index(name) for name in COLUMNS if name in header} |     pos = {name: header.index(name) for name in COLUMNS if name in header and name != 'kind'} | a kind column named in the header is read
+gwt_book_gaps.py |     return i if values and not any(v in Q.KINDS for v in values if v) else -1 |     return i | an old sheet's kind column is a register kind only when no value is the queue's
+gwt_book_gaps.py |     if 'tipo' in header: |     if False and 'tipo' in header: | the tipo column is read
+gwt_book_gaps.py |     for n, line in enumerate(lines[1:], 2): |     for n, line in enumerate(lines[1:], 1): | the book-gaps error names the real line
+gwt_fsrestrict.py |     new = os.fstat(f.fileno()).st_size == 0 | new = not os.path.exists(path) | an existing empty register gets a header
+gwt_fsrestrict.py | 'comprobado_fecha': args.comprobado_fecha.strip() or datetime.date.today().isoformat() | 'comprobado_fecha': args.comprobado_fecha.strip() | the check date defaults to today
+gwt_fsrestrict.py |     except FileNotFoundError: |     except OSError: | a register that does not exist yet is an empty one, not bad input
+gwt_fsrestrict.py |     subcommon.add_argument('--registro', default=argparse.SUPPRESS, |     subcommon.add_argument('--registro', | a --registro before the subcommand is kept, not overwritten by the subparser default
+gwt_fsrestrict.py |            'pelicula': args.pelicula.strip() or args.catalogo_fs.strip(), 'dgs': args.dgs.strip(), |            'pelicula': args.pelicula.strip(), 'dgs': args.dgs.strip(), | the film defaults to the FS catalog number when --pelicula is omitted
+gwt_book_gaps.py | selected = [b for b in books if Q.fold(b['parish']) == Q.fold(parish)] | selected = list(books) | another parish or an unlabelled row never fills the gaps of the parish asked for
+gwt_book_gaps.py | if not items: | if False: | no books for the parish is unknown coverage, not an empty list
+gwt_book_gaps.py | item.update(parish=parish, status='gap' if item['gaps'] else 'covered') | item.update(parish=parish, status='covered') | a parish with a hole in its years reads gap
+gwt_book_gaps.py | return 1 if any(i['gaps'] or i.get('status') == 'unknown' for i in got) else 0 | return 1 if any(i['gaps'] for i in got) else 0 | unknown coverage exits 1 like a gap
+gwt_book_gaps.py | if a.parish is not None and (not a.parish.strip() or not a.place or not a.kind or | if a.parish is not None and (not a.place or not a.kind or | a blank parish name is refused
+gwt_book_gaps.py | if a.lo is not None and a.hi is not None and a.lo > a.hi: | if False: | a reversed year range is refused
+gwt_book_gaps.py | not a.place or not a.kind or | not a.kind or | parish mode needs the place
+gwt_book_gaps.py | if row['first_year'] > row['last_year']: | if False: | a backwards span is refused with its line
+gwt_book_queue.py | if row['first_year'] > row['last_year']: | if False: | a backwards span in the books sheet is refused with its line
+gwt_fsrestrict.py | if len(set(fields)) != len(fields): | if False: | duplicate header names prevent a safe append
+gwt_fsrestrict.py | if any(None in row or None in row.values() for row in rows): | if False: | do not append to an incomplete register
+gwt_fsrestrict.py | f.write(separator) | pass | preserve the last record when the newline is missing
+gwt_fsrestrict.py | w = csv.DictWriter(f, fieldnames=fields) | w = csv.DictWriter(f, fieldnames=COLUMNS) | append in the current register's column order
+gwt_book_queue.py | if row['total'] < 0: | if False: | do not estimate a page from a negative total
+gwt_book_queue.py | B.check_total(marks, book['total']) | pass | do not queue a page beyond the book's end

@@ -1,0 +1,16 @@
+gwt_ad37.py | 1000 <= value[0] <= value[1] <= 2100 | 1000 <= value[0] and value[1] <= 2100 | a year range with first after last is refused
+gwt_ad37.py | 1000 <= value[0] <= value[1] <= 2100 | 1000 <= value[0] <= value[1] <= 2101 | a year range ends at 2100
+gwt_ad37.py | k in row and not (isinstance(row[k], str) and row[k].strip()) | k in row and not (isinstance(row[k], str) and row[k]) | a blank text is refused
+gwt_ad37.py | ARK.fullmatch(row['ark']) | ARK.match(row['ark']) | an ark with trailing characters is refused in a segment
+gwt_ad37.py | if row['ark'] in arks: | if row['ark'] in {}: | the same ark twice is flagged
+gwt_ad37.py | if key in keys: | if key in {}: | the same cota and segmento twice is flagged
+gwt_ad37.py | for k in sorted(set(row) - set(REQUIRED) - set(OPTIONAL)): | for k in []: | an unknown field is reported
+gwt_ad37.py | isinstance(row['vistas'], int) and not isinstance(row['vistas'], bool) and row['vistas'] >= 1 | isinstance(row['vistas'], int) and row['vistas'] >= 1 | true is not an image count
+gwt_ad37.py | row['vistas'] >= 1 | row['vistas'] >= 0 | an image count of zero is refused
+gwt_ad37.py | <= int(m.group(1)) <= _span(row['serie_rango'])[1] | <= int(m.group(1)) < _span(row['serie_rango'])[1] | the last year of the series range is inside it
+gwt_ad37.py | not _span(row['serie_rango'])[0] <= int(m.group(1)) | not _span(row['serie_rango'])[0] < int(m.group(1)) | the first year of the series range is inside it
+gwt_ad37.py | if 'ficha_hija' in row and not isinstance(row['ficha_hija'], bool): | if False: | ficha_hija must be true or false
+gwt_ad37.py | return 1 if problems else 0 | return 0 | a registry with problems exits 1
+gwt_ad37.py | datetime.date(int(m.group(1)), int(m.group(2) or 1), int(m.group(3) or 1)) | datetime.date(int(m.group(1)), int(m.group(2) or 1), 1) | a day past the end of its month is refused
+gwt_ad37.py | int(m.group(2) or 1), int(m.group(3) or 1)) | 1, int(m.group(3) or 1)) | the month of the date counts when the day is checked
+gwt_ad37.py | DATE = re.compile(r'([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?') | DATE = re.compile(r'(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?') | digits of other scripts are not digits of a date

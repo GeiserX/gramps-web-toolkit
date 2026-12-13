@@ -1,0 +1,2 @@
+gwt_ad37.py | with open(args.file, encoding='utf-8-sig') as fh: | with open(args.file, encoding='utf-8') as fh: | a segments file saved with a byte order mark is read
+gwt_ad37.py | with open(args.file, encoding='utf-8-sig', newline='') as fh: | with open(args.file, encoding='utf-8', newline='') as fh: | a gaps file saved with a byte order mark is read

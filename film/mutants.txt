@@ -1,0 +1,39 @@
+gwt_film.py | if n == number and s == side: | if False: | an anchor recorded showing the exact folio and side is returned as the answer, never interpolated past
+gwt_film.py | if image < 1 or image in anchored: | if image < -999 or image in anchored: | an image already anchored to another folio is never suggested: its folio is known
+gwt_film.py | radius = max(1, abs(d_hi - d_lo)) | radius = abs(d_hi - d_lo) | a stable offset still opens the window by one, because drift between anchors is unverified
+gwt_film.py | latest[(number, r['side'])] = image | latest.setdefault((number, r['side']), image) | correcting a folio's anchor keeps the latest image
+gwt_film.py | if any(c in text for c in '\t\r\n'): | if False: | a tab or line break in a film label or note is refused, so the log stays one row per line
+gwt_film.py | if not text.isdigit() or int(text) < 1: | if not text.isdigit() or int(text) < -999: | a folio or image below 1 is refused
+gwt_film.py | if side not in SIDES: | if False: | only r and v are taken as a side, so a typo cannot anchor the wrong page order
+gwt_film.py | return 1 if missing else 0 | return 0 | arks exits 1 when an image has no reference in the map
+gwt_film.py | if n < 1: | if n < -999: | an image below 1 is refused
+gwt_viewmap.py | return 'directo' if ups >= downs else 'inverso' | return 'inverso' if ups >= downs else 'directo' | every section's direction is read backwards
+gwt_viewmap.py | ahead = (ano >= year) if way == 'directo' else (ano <= year) | ahead = (ano >= year) if way == 'directo' else (ano >= year) | the bracket of an inverse section is searched as a direct one
+gwt_viewmap.py | print((low[0] + high[0]) // 2) | print((low[0] + high[0]) // 3) | the next view is not the middle of the gap
+gwt_viewmap.py | if high[0] - low[0] <= 1: | if high[0] - low[0] <= 0: | a year between two adjacent views is offered another view
+gwt_viewmap.py | if not row['dudosa']: | if row['dudosa']: | a doubtful reading becomes an anchor and the sure ones are dropped
+gwt_viewmap.py | year = ano[:4] if ano[:4].isdigit() else '' | year = ano if ano.isdigit() else '' | a date like 1655-03-01 is refused instead of giving its year
+gwt_viewmap.py | mark = '?' if args.dudosa else '' | mark = '' | a doubtful reading is stored as sure
+gwt_viewmap.py | if (way == 'directo' and a2 < a1) or (way == 'inverso' and a2 > a1): | if (way == 'directo' and a2 < a1) or (way == 'inverso' and a2 < a1): | a breaking pair in an inverse section is never flagged
+gwt_viewmap.py | anchors, bad = usable(anchors, way) | bad = [] | a contradictory reading would stay an anchor of siguiente
+gwt_viewmap.py | if args.vue < 1 or not MIN_YEAR <= args.ano <= MAX_YEAR: | if False: | alta would write a vue 0 or an impossible year
+gwt_viewmap.py | MIN_YEAR, MAX_YEAR = 1400, 1950 | MIN_YEAR, MAX_YEAR = 1700, 1950 | alta would reject real 15th and 16th century years
+gwt_viewmap.py | if not args.dudosa and (args.vue, args.ano) in contradictions(anchors, direction(anchors)): | if False: | alta would not warn about a contradicting reading
+gwt_viewmap.py | return out_of_range(anchors, args.ano, low[0]) | return print(low[0]) or 0 | a year after the last reading would give an already-read vue
+gwt_viewmap.py | return out_of_range(anchors, args.ano, high[0]) | return print(high[0]) or 0 | a year before the first reading would give an already-read vue
+gwt_viewmap.py |         return out_of_range(anchors, args.ano, anchors[0][0]) | return print(anchors[0][0]) or 0 | one anchor of another year would give the read vue
+gwt_atlas.py |     return lo is not None and hi is not None and lo <= anio <= hi |     return lo is not None and hi is not None and lo < anio < hi | the year range edges count
+gwt_atlas.py |     rows = [r for r in rows if (r.get('film') or '').strip() == args.film.strip()] |     rows = [r for r in rows if (r.get('film') or '').strip() != args.film.strip()] | only the asked film prints
+gwt_atlas.py |     return 0 if rows else 1 |     return 0 | exit 1 when nothing matches
+gwt_film.py |     refs = dict(enumerate(refs, 1))  # the viewer numbers images from 1, in list order |     refs = dict(enumerate(refs))  # the viewer numbers images from 1, in list order | the viewer numbers images from 1, like its image counter
+gwt_film.py |     if len(set(refs)) != len(refs): |     if False: | a repeated reference means a bad capture: the numbering would drift
+gwt_film.py |     if clash: |     if False: | an existing row is never renumbered
+gwt_film.py |     if not refs:  # an empty capture must not create a map |     if False: | an empty result writes no map
+gwt_film.py |                 if not isinstance(kids, list) or not all(isinstance(k, str) for k in kids): |                 if False: | a childIds that is not a list of strings is refused
+gwt_film.py |     if new: |     if False: | a map is only written when there is something new
+gwt_film.py | if type(offset) is not int or offset != len(refs): | if type(offset) is not int: | a missing page would shift all following image numbers
+gwt_film.py | if len(set(merged.values())) != len(merged): | if False: | one reference cannot name different images in separate imports
+gwt_film.py | if n in have: | if False: | an existing map with duplicate numbers stays untouched
+gwt_film.py | if not SAFE_REF.fullmatch(ref): | if False: | malformed references are refused
+gwt_film.py | if len(fields) != len(pairs): | if False: | repeated JSON keys would silently replace an earlier page
+gwt_film.py | or cells[1] != cells[1].strip(): | : | padded references cannot alias another image in a saved map

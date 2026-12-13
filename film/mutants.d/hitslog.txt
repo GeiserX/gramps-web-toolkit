@@ -1,0 +1,16 @@
+gwt_fulltext.py | return (group.strip(), image.strip(), name.strip().lower()) | return (group.strip(), image.strip(), name.strip()) | the name ignores case
+gwt_fulltext.py | return (group.strip(), image.strip(), name.strip().lower()) | return (group.strip(), '', name.strip().lower()) | the image is part of the key
+gwt_fulltext.py | return (group.strip(), image.strip(), name.strip().lower()) | return ('', image.strip(), name.strip().lower()) | the film is part of the key
+gwt_fulltext.py | seen.add(key) | pass | a repeat inside one batch is skipped
+gwt_fulltext.py | if not old: | if True: | the header is written once
+gwt_fulltext.py | if not old: | if False: | a new file gets a header
+gwt_fulltext.py | if tuple(reader.fieldnames or ()) != LOG_COLUMNS: | if False: | a file that is not a hits file is refused
+gwt_fulltext.py | return 0 if fresh else 1 | return 0 | nothing new exits 1
+gwt_fulltext.py | if len(cells) < 2 or not cells[0].strip().isdigit() or not cells[1].strip(): | if len(cells) < 2: | a batch line needs a numeric image and a name
+gwt_fulltext.py | if not args.image.isdigit(): | if False: | the image is a number
+gwt_fulltext.py | if not args.image or not args.name: | if False: | one hit needs an image and a name
+gwt_fulltext.py | if not line.strip(): | if False: | blank batch lines are skipped
+gwt_fulltext.py | if old[-1:] not in (b'\r', b'\n'): | if False: | keep the last record separate from appended rows
+gwt_fulltext.py | if any(None in row or None in row.values() for row in rows): | if False: | a broken hits CSV stays unchanged
+gwt_fulltext.py | reader = csv.DictReader(fh, strict=True) | reader = csv.DictReader(fh) | reject an unfinished quoted field
+gwt_fulltext.py | if any(r.get(k) is not None and not isinstance(r[k], str) for k in ('recordType', 'recordPlace', 'fragment')): | if False: | saved hit metadata must be text or null

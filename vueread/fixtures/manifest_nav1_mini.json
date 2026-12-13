@@ -1,0 +1,41 @@
+{
+  "sequences": [
+    {
+      "canvases": [
+        {
+          "label": "Image 1 sur 3",
+          "@id": "https://example.org/canvas/1",
+          "images": [
+            {
+              "resource": {
+                "@id": "https://example.org/images/1.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "label": "Image 2 sur 3",
+          "@id": "https://example.org/canvas/2",
+          "images": [
+            {
+              "resource": {
+                "@id": "https://example.org/images/2.jpg"
+              }
+            }
+          ]
+        },
+        {
+          "label": "Image 3 sur 3",
+          "@id": "https://example.org/canvas/3",
+          "images": [
+            {
+              "resource": {
+                "@id": "https://example.org/images/3.jpg"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

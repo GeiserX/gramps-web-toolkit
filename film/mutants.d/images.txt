@@ -1,0 +1,8 @@
+gwt_film.py | if os.path.exists(name) and not args.force: | if os.path.exists(name): | --force overwrites
+gwt_film.py | if os.path.exists(name) and not args.force: | if False: | an existing file is kept
+gwt_film.py | if not re.fullmatch(r'[0-9]+', key) or int(key) < 1 or not m: | if not m: | an image that is not base64 data is refused
+gwt_film.py | return 3 if refused else (0 if written else 1) | return 3 if refused else 0 | nothing written exits 1
+gwt_film.py | if not isinstance(images, dict): | if False: | a file that is not an images result exits 2
+gwt_film.py | base64.b64decode(m.group(2), validate=True) | base64.b64decode(m.group(2)) | bad padding stops the whole import before writing
+gwt_film.py | if num in decoded: | if False: | zero padded aliases cannot overwrite another entry
+gwt_film.py | or int(key) < 1 or not m: | or not m: | no page zero
