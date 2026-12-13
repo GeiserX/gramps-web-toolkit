@@ -1,0 +1,5 @@
+gwt_kinship_cli.py | if args.gramps: | if False: | a raw export must be converted before labelling
+gwt_kinship_cli.py | if args.root not in people: | if False: | an unknown root must not become an invented person
+gwt_kinship_cli.py | if args.rows: | if False: | requested fact groups appear even when empty
+gwt_kinship_cli.py | if args.checks: | if False: | requested checks report impossible ages
+gwt_kinship_cli.py | if not isinstance(data, list) or not all | if not all | companion files must be arrays

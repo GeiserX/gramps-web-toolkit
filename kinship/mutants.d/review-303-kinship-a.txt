@@ -1,0 +1,12 @@
+gwt_collapse.py | if not mother and ref.get('mrel') == 'Birth': | if not father and ref.get('mrel') == 'Birth': | a birth mother in a later family than the birth father still counts
+gwt_collapse.py | if not father and ref.get('frel') == 'Birth': | if not mother and ref.get('frel') == 'Birth': | a birth father in a later family than the birth mother still counts
+gwt_collapse.py | if len(found) >= MAX_POSITIONS: | if False: | a pedigree past the position budget stops with an error, not by filling memory
+gwt_collapse.py | if len(found) >= MAX_POSITIONS: | if len(found) > MAX_POSITIONS: | the budget is MAX_POSITIONS positions, not one more
+gwt_collapse.py | sys.stderr.write(f'gwt-collapse: CYCLE: {label(people, gid)} is its own ancestor at sosa {number}\n') | pass | a cycle is still named when the report is CSV
+gwt_couple.py | same_level = [g for g in set(a_depths) & set(b_depths) if (a_depths[g], b_depths[g]) == level] | same_level = [g for g in lowest if (a_depths[g], b_depths[g]) == level] | half or full is judged before pruning ancestors of other common ancestors
+gwt_connections.py | if not unicodedata.combining(c)).lower() | if c.isascii()).lower() | a non-Latin name keeps its letters and forms a homonym group
+gwt_consulta.py | if want and (want in entries or want in ' '.join(entries).split()): | if want and want in ' '.join(entries).split(): | a compound surname matches as a whole
+gwt_siblings.py | if event and _s(event.get('type')) == 'Marriage': | if event and str(event.get('type')) == 'Marriage': | a marriage whose type is an object is a wedding
+gwt_siblings.py | print(f'# {pid} (gen {n}) {tag}: {line(row)}') | pass | blocked text output keeps the books that cannot be read
+gwt_sosa.py | if not assigned.get(gid) and C.generation(number) <= max_gen: | if gid not in assigned and C.generation(number) <= max_gen: | an empty assignment is a missing number
+gwt_sosa.py | if not assigned.get(gid) and C.generation(number) <= max_gen: | if not assigned.get(gid) and C.generation(number) < max_gen: | the last generation read is checked for missing numbers

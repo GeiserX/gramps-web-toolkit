@@ -1,0 +1,8 @@
+gwt_warn.py | if len(key.split()) >= 2 and person['birth']: | if person['birth']: | a one-word name is never compared
+gwt_warn.py | if len(key.split()) >= 2 and person['birth']: | if len(key.split()) >= 2: | a person with no birth year is never compared
+gwt_warn.py | if abs(people[a]['birth'] - people[b]['birth']) <= years and not related_directly(parents, a, b): | if abs(people[a]['birth'] - people[b]['birth']) < years and not related_directly(parents, a, b): | the years limit is inclusive
+gwt_warn.py | if abs(people[a]['birth'] - people[b]['birth']) <= years and not related_directly(parents, a, b): | if abs(people[a]['birth'] - people[b]['birth']) <= years: | a parent and child with one name are not duplicates
+gwt_warn.py | return a in parents.get(b, ()) or b in parents.get(a, ()) | return a in parents.get(b, ()) | a parent is a parent from either side
+gwt_warn.py | if parent == gid: | if False: | a person who is their own parent is a cycle
+gwt_warn.py | return 1 if errors else 0 | return 0 | errors make the exit code 1
+gwt_warn.py | plain = ''.join(ch for ch in plain if not unicodedata.combining(ch)).lower() | plain = plain.lower() | accents do not make a different name

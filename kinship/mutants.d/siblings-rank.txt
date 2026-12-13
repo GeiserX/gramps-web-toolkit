@@ -1,0 +1,20 @@
+gwt_siblings.py | 'transcripcion': 30 | 'transcripcion': 20 | a transcript scores above an image
+gwt_siblings.py | 'imagen': 20 | 'imagen': 10 | an image scores above an index
+gwt_siblings.py | 'indice': 10 | 'indice': 0 | an index still scores something
+gwt_siblings.py | 'matrimonios': 30 | 'matrimonios': 20 | a wedding scores most
+gwt_siblings.py | 'bautismos': 20 | 'bautismos': 30 | a baptism scores below a wedding
+gwt_siblings.py | 'defunciones': 10 | 'defunciones': 0 | a death scores less than a baptism
+gwt_siblings.py | max(0, 30 - row['width'] // 3) | (30 - row['width'] // 3) | the narrow-window bonus never goes below zero
+gwt_siblings.py | 30 - row['width'] // 3 | 30 - row['width'] // 2 | the bonus drops one point every three years of window
+gwt_siblings.py | counts[name] <= 2 | counts[name] < 2 | a surname carried by two people is still rare
+gwt_siblings.py | counts[name] <= 10 | counts[name] < 10 | a surname carried by ten people is still uncommon
+gwt_siblings.py | if name: | if True: | a person with no surname gets no rarity points
+gwt_siblings.py | (-r['score'],) + row_key(r) | (r['score'],) + row_key(r) | the best score comes first
+gwt_siblings.py | (-r['score'],) + row_key(r) | (-r['score'],) | equal scores keep the usual order
+gwt_siblings.py | dict(row, score=row_score(row, tree, counts)) | dict(row, score=0) | every row carries its own score
+gwt_siblings.py | if 'score' in row else '' | if True else '' | without --rank no score column is printed
+gwt_siblings.py | rows = ranked(tree, rows) | rows = rows | --person with --rank orders the rows by score
+gwt_siblings.py | ranked(tree, rows), blk, sib | rows, blk, sib | --blocked with --rank orders each ancestor's rows by score
+gwt_siblings.py | print('person\tgen\tsibling\tneed\tsubject\tyears\tbook\tkind\taccess' + ('\tscore' if args.rank else '')) | print('person\tgen\tsibling\tneed\tsubject\tyears\tbook\tkind\taccess') | the --blocked table has a score column with --rank
+gwt_siblings.py | print('sibling\tneed\tsubject\tyears\tbook\tkind\taccess' + ('\tscore' if args.rank else '')) | print('sibling\tneed\tsubject\tyears\tbook\tkind\taccess') | the --person table has a score column with --rank
+gwt_siblings.py | return fold(' '.join(str(x.get('surname') or '') for x in parts)) | return fold(str(parts[0].get('surname') or '')) if parts else '' | every surname of a person counts

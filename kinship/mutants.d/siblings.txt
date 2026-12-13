@@ -1,0 +1,27 @@
+gwt_siblings.py | return birth >= LIVING_FROM | return False | a recent birth stays private
+gwt_siblings.py | if other and other != pid and other not in out: | if other and other not in out: | the person is listed as their own sibling
+gwt_siblings.py | out.append(('matrimonios', birth + 16 if birth else span[0], birth + 45 if birth else span[1], pid)) | out.append(('matrimonios', birth + 10 if birth else span[0], birth + 45 if birth else span[1], pid)) | a wedding window opens at 10 years
+gwt_siblings.py | if not weddings: | if True: | a married sibling is looked up for a wedding again
+gwt_siblings.py | if not tree.has(person, 'Death') and not tree.has(person, 'Burial'): | if True: | a sibling with a death is looked up for a death again
+gwt_siblings.py | out.append(('defunciones', first if first else span[0], birth + 90 if birth else span[1], pid)) | out.append(('defunciones', first if first else span[0], birth + 120 if birth else span[1], pid)) | a death window is wider than 90 years
+gwt_siblings.py | if kid and not tree.living(kid) and not tree.has(kid, 'Baptism'): | if kid and not tree.has(kid, 'Baptism'): | a living child is looked up
+gwt_siblings.py | if kid and not tree.living(kid) and not tree.has(kid, 'Baptism'): | if kid and not tree.living(kid): | a child with a baptism is looked up
+gwt_siblings.py | if book['tipo'] != need or book['last_year'] < first or book['first_year'] > last: | if book['tipo'] != need or book['first_year'] > last: | a book that ends before the window is listed
+gwt_siblings.py | if book['tipo'] != need or book['last_year'] < first or book['first_year'] > last: | if book['last_year'] < first or book['first_year'] > last: | a book of another kind is listed
+gwt_siblings.py | (rows if book['acceso'] == 'open' else blocked).append(row) | rows.append(row) | a restricted book is queued as readable
+gwt_siblings.py |     return (NEEDS.index(row['need']), row['width'], row['sibling'], row['book']) |     return (row['width'], row['sibling'], row['book']) | weddings are not listed first
+gwt_siblings.py | .get(status, 'unknown') | .get(status, 'open') | an unchecked book is taken as open
+gwt_siblings.py | wanted = [b for b in books if not place or not b.get('place') or fold(b['place']) == fold(place)] | wanted = list(books) | the place filter is ignored
+gwt_siblings.py | return 0 if rows else 1 | return 0 | exit 1 when nothing can be read
+gwt_siblings.py | return not any(0 < upper_year(event) < LIVING_FROM for event in self.own_events(person)) | return False | unresolved or recent events do not establish an old birth
+gwt_siblings.py | if person.get('private'): | if False: | an old non-vital event cannot disclose a private person
+gwt_siblings.py |             tag = '# cannot be read: ' if row['acceso'] == 'restricted' else '# not proven open: ' |             tag = '# not proven open: ' if row['acceso'] == 'restricted' else '# cannot be read: ' | restricted and unchecked books swap labels
+gwt_siblings.py | objs = by_plural(objs) if isinstance(objs, dict) else objs | objs = objs | gwt-siblings would refuse a snapshot keyed by Gramps class
+gwt_siblings.py | if _s(ref.get('role')) in ('', 'Primary') | if True | a witness is not the subject of a death
+gwt_siblings.py | return int(latest_year(date) or 0) | return year_of(event) or 0 | use the latest possible birth date for privacy
+gwt_siblings.py | if not date.get('dateval') and date.get('year'): | if False: | accept dumps with just the year
+gwt_siblings.py | except (ValueError, AttributeError, EOFError, zlib.error) as exc: | except (ValueError, AttributeError, zlib.error) as exc: | a truncated gzip is a bad dump
+gwt_siblings.py | raise ValueError(f'{path}: invalid {key} in dump') | pass | reject unusable object rows before indexing
+gwt_siblings.py | if row['first_year'] > row['last_year']: | if False: | inverted book ranges are bad input
+gwt_siblings.py | status = fold(row.get('acceso')).partition(' ')[0] | status = fold(row.get('acceso')).partition(' ')[0].rstrip('?') | a question mark does not establish access
+gwt_siblings.py | status = fold(row.get('acceso')).partition(' ')[0] | status = fold(row.get('acceso')) | accept annotated access labels from the book register
