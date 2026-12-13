@@ -58,8 +58,12 @@ def _norm_id(value):
     return " ".join(s.casefold().split())
 
 
+def _has_surrogate(value):
+    return isinstance(value, str) and any(0xD800 <= ord(c) <= 0xDFFF for c in value)
+
+
 def _check_text(value, idx, label, limit):
-    if isinstance(value, str) and any(0xD800 <= ord(c) <= 0xDFFF for c in value):
+    if _has_surrogate(value):
         raise ReviewError('text contains an invalid Unicode surrogate')
     if not isinstance(value, str):
         raise ReviewError(f"transcription {idx}: {label} must be a string")
@@ -101,6 +105,8 @@ def validate(doc):
     crop = doc.get("crop")
     if crop is not None and (not isinstance(crop, str) or len(crop) > MAX_META_CHARS):
         raise ReviewError("crop must be a short string")
+    if _has_surrogate(crop):  # it could not be written as UTF-8 JSON
+        raise ReviewError('crop contains an invalid Unicode surrogate')
     ts = doc.get("transcriptions")
     if not isinstance(ts, list) or len(ts) != 2:
         raise ReviewError("exactly two transcriptions are required")
@@ -241,7 +247,10 @@ def main(argv=None):
         out = render_text(packet) if args.text else json.dumps(packet, indent=2, ensure_ascii=False)
         data = (out + "\n").encode("utf-8")  # encode fully before touching any file
         if args.out:
-            _write_out(args.out, data, args.overwrite)
+            left = _write_out(args.out, data, args.overwrite)
+            if left:
+                print(f"warning: packet written to {args.out}, but its temp file could not be "
+                      f"removed: {left}", file=sys.stderr)
         else:
             out.encode(sys.stdout.encoding or "utf-8")  # fail before printing anything
     except (OSError, ValueError, LookupError, RecursionError) as exc:  # incl. encoding errors
@@ -260,7 +269,11 @@ def _same_file(a, b):
 
 def _write_out(path, data, overwrite):
     """Stage bytes in a temp file beside the target, then atomically publish.
-    Without overwrite, os.link fails if the target exists, so nothing is clobbered."""
+    Without overwrite, os.link fails if the target exists, so nothing is clobbered.
+
+    Returns None, or the temp file (with the reason) that could not be removed after the
+    packet was published. If publication fails, its own error is raised."""
+    left = None
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)),
                                prefix=".review-", suffix=".tmp")
     try:
@@ -273,13 +286,19 @@ def _write_out(path, data, overwrite):
         else:
             os.link(tmp, path)
     finally:
-        if os.path.lexists(tmp):
-            os.unlink(tmp)
+        try:
+            if os.path.lexists(tmp):
+                os.unlink(tmp)
+        except OSError as exc:
+            left = f"{tmp} ({exc})"
+    return left
 
 
 def _no_dup_pairs(pairs):
-    keys = [k for k, _ in pairs]
-    dup = sorted({k for k in keys if keys.count(k) > 1})
+    seen, dups = set(), set()
+    for k, _ in pairs:
+        (dups if k in seen else seen).add(k)
+    dup = sorted(dups)
     if dup:
         raise ReviewError(f"duplicate JSON keys: {dup}")
     return dict(pairs)

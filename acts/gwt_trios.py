@@ -5,7 +5,8 @@ A saved full-text search contains hits whose OCR window still has to be read by
 hand before gwt-acts check or gwt-fsindex can use it. gwt-trios drafts that step: it reads OCR windows of
 Spanish parish burial registers and prints one TSV row per trio it can see, in the index format of
 gwt-fsindex (given, surname, father, mother, date_iso, type, place, ref) plus spouse, patron (the pattern
-that fired) and en_gramps when a GEDCOM is given to cross against.
+that fired) and en_gramps when a GEDCOM is given to cross against. date_iso is YYYY-MM-DD when the window
+holds one day-month-year date, else its year; a parent named by one word gives the child no surname.
 
   gwt-trios --json-in hits.json [--gedcom tree.ged] [--lugar Villaejemplo]
   gwt-trios --win window1.txt [window2.txt ...] [--ark ARK] [--lugar Villaejemplo]
@@ -21,6 +22,7 @@ Every row is a lead, never evidence: the image rules over the OCR, and a row say
 reads the act. Offline: it reads the given files and nothing else, and writes nothing.
 """
 import argparse
+import datetime
 import json
 from pathlib import Path
 import re
@@ -36,7 +38,9 @@ ETIQUETAS_INDICE = {"ADTA", "AVTO", "NUMERO", "D", "DA", "DNA", "DN",
                     *(word.upper() for word in MESES if len(word) > 4)}
 
 NOMBRE = r"[A-Za-záéíóúñÁÉÍÓÚÑü]+"
-PALABRAS_1_3 = NOMBRE + r"(?:\s+" + NOMBRE + r"){0,2}"
+# A name never starts with a connector: in "X y Maria Sample consorte de ..." the name is Maria Sample.
+PALABRAS_1_3 = r"(?!(?:y|e|de|del)\b)" + NOMBRE + r"(?:\s+" + NOMBRE + r"){0,2}"
+ANIO = r"(1[5-9]\d\d|20\d\d)"
 
 
 def norm(s):
@@ -73,24 +77,39 @@ def trios_de_ventana(win, ark, rango_fecha, lugar):
                          "cadaver-hijo-de"))
     for m in re.finditer(r"(?i)p[aá]rvul[oa]\s+(" + NOMBRE + r")\s+de\s+(" + NOMBRE + r"(?:\s+" + NOMBRE + r")?)\s+y\s+(" + NOMBRE + r"(?:\s+" + NOMBRE + r")?)", w):
         given, padre, madre = m.group(1), m.group(2), m.group(3)
-        fila = _fila(f"{given} {padre.split()[-1]} {madre.split()[-1]}", padre, madre, "",
-                     "indice-parvulo")
+        # a one-word parent is a given name with no surname: the child's surnames stay unknown
+        apellidos = [p.split()[-1] for p in (padre, madre) if len(p.split()) > 1] if len(padre.split()) > 1 else []
+        fila = _fila(" ".join([given] + apellidos), padre, madre, "", "indice-parvulo")
         if not any(norm(fila["persona"]) == norm(o["persona"]) for o in out):
             out.append(fila)
     for m in re.finditer(r"(?i)(" + PALABRAS_1_3 + r")\s+consorte\s+de\s+(" + NOMBRE + r"(?:\s+" + NOMBRE + r")?)", w):
         out.append(_fila(m.group(1), "", "", m.group(2), "consorte"))
     for m in re.finditer(r"(?i)(" + PALABRAS_1_3 + r")\s+viud[oa]\s+de\s+(" + NOMBRE + r"(?:\s+" + NOMBRE + r")?)", w):
         out.append(_fila(m.group(1), "", "", m.group(2) + " (difunto)", "viudedad"))
-    fecha = ""
-    ma = re.search(r"\b(1[5-9]\d\d|20\d\d)\b", w)
-    mm = re.search(r"(?i)de\s+(" + "|".join(MESES) + r")\s+de", w)
-    if ma:
-        fecha = ma.group(1)
-    if ma and mm:
-        fecha = f"{ma.group(1)}-{MESES[mm.group(1).lower()]}"
+    fecha = fecha_de(w)
     for f in out:
         f.update({"ark": ark, "fecha": fecha or rango_fecha, "lugar": lugar})
     return out
+
+
+def fecha_de(w):
+    """YYYY-MM-DD or YYYY, the precisions gwt-fsindex reads; a month without a day gives only its year.
+
+    Day, month and year come from one date expression ("2 de marzo de 1720"). When the window holds
+    dates of different years, it gives "" rather than mix them; with no date expression, the first year."""
+    fechas = set()
+    for d, mes, anio in re.findall(r"(?i)(?:\b(\d{1,2})\s+)?de\s+(" + "|".join(MESES) + r")\s+de\s+" + ANIO + r"\b", w):
+        try:
+            fechas.add(datetime.date(int(anio), int(MESES[mes.lower()]), int(d)).isoformat() if d else anio)
+        except ValueError:  # 30 de febrero: keep only the year
+            fechas.add(anio)
+    if len(fechas) == 1:
+        return fechas.pop()
+    if fechas:
+        anios = {f[:4] for f in fechas}
+        return anios.pop() if len(anios) == 1 else ""
+    ma = re.search(r"\b" + ANIO + r"\b", w)
+    return ma.group(1) if ma else ""
 
 
 def gedcom_nombres(path):
