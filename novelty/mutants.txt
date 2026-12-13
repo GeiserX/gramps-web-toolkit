@@ -11,7 +11,7 @@ gwt_coverage.py | return bool(x and y and x[0] <= y[1] and y[0] <= x[1]) | retur
 gwt_coverage.py | if any(key(r) == key(row) for r in rows): | if False: | an exact repeat is not written twice
 gwt_coverage.py | .replace('\t', ' ').replace('\n', ' ') | .replace('\t', '\t').replace('\n', ' ') | a tab inside a field cannot split a row
 gwt_coverage.py | if res not in RESULTS: | if False: | a result the log does not know is refused
-gwt_clues.py | if any(_key(r) == _key(row) for r in _rows(io.StringIO(data))): | if False: | the same clue read twice is written twice
+gwt_clues.py | if any(_key(r) == _key(row) for r in _rows(io.StringIO(data, newline=''))): | if False: | the same clue read twice is written twice
 gwt_clues.py | p['pages'].add((fold(r['book']), r['image'])) | p['pages'].add((fold(r['book']), r['image'], r['state'], r['kind'])) | a page read twice under two kinds counts twice toward the threshold
 gwt_clues.py | if len(p['pages']) >= threshold: | if len(p['pages']) > threshold: | the alert comes one appearance late
 gwt_clues.py | if p['kinds'] & set(MARRIAGE): | if False: | a marriage of the couple raises no alert
@@ -66,7 +66,7 @@ gwt_dispensas.py | found = [k for k in found if k != 'dispensation'] + ['banns']
 gwt_dispensas.py | if BANNS.search(folded): | if False: | amonestaciones mark the banns kind
 gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (AFTER,): | a degree written right after a kinship word and no grado is read
 gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (LEAD,): | a degree followed by grado is read
-gwt_dispensas.py | (?!\s+(?:dia|jour|mes|mois)\b) | (?!\s+(?:zzz)\b) | an ordinal that is a day after a kinship word is not a degree
+gwt_dispensas.py | \s+(?:dia|jour|mes|mois)\b)' | \s+(?:zzz)\b)' | an ordinal that is a day after a kinship word is not a degree
 gwt_dispensas.py | return int(key[0]) if key[:1].isdigit() else ORDINALS.get(key) | return ORDINALS.get(key) | 2o and 3o are read as degrees 2 and 3
 gwt_dispensas.py | return sorted(set(out), key=lambda d: (d[0], d[1] or 0)) | return out | a degree found by two patterns is listed once
 gwt_dispensas.py | first = number(m.group(1)) | first = None | the first degree of a pair is read
@@ -100,7 +100,7 @@ gwt_novelty.py | _RANK.get(r['verdict'], 3) < _RANK.get(best['verdict'], 3) | _R
 gwt_novelty.py | clean = lambda v: re.sub(r'[\t\r\n]+', ' ', str(v)) | clean = lambda v: str(v) | a tab or line break in a value cannot split a line
 gwt_novelty.py | or rows[0][:3] != ['name', 'years', 'father'] | or False | a file that is not a persons.tsv is refused
 gwt_novelty.py | rows = [r for r in rows if r['answer'] == 'new'] | rows = rows | --only-new keeps only the new persons
-gwt_grandparents.py | grandfather_origin=r[gf_col + '_origin'], grandmother_origin=r[gm_col + '_origin'])) | grandfather_origin='', grandmother_origin='')) | each appearance keeps its own literal origins
+gwt_grandparents.py | grandfather_origin=r[gf_col + '_origin'], grandmother_origin=r[gm_col + '_origin'], | grandfather_origin='', grandmother_origin='', | each appearance keeps its own literal origins
 gwt_grandparents.py | if heuristic and item['window']: | if item['window']: | the default TSV stays compatible and only the extended TSV labels the window
 gwt_novelty.py | and not proxy_birth: | and False: | a named baptism/christening year is an approximation, never a birth contradiction
 gwt_vocab.py | if a.min_count < 0: | if False: | a negative --min is refused
@@ -141,7 +141,7 @@ gwt_noise.py | if r.get('surname') is None: | if False: | a row with no surname 
 gwt_novelty.py | s = re.sub(r'(?i)\bla\s+(?=\w)', 'la', str(s or '')) | s = str(s or '') | a parent written "La Fota" matches a stored "Lafota"
 gwt_novelty.py | if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'): | if False: | a birth or death the person only witnessed is not theirs
 gwt_novelty.py | if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'): | if role not in (None, '', 'Primary'): | a role written as an object is read by its string
-gwt_novelty.py | base, base_kind = (by, 'birth') if proxy_birth and by else (y, 'baptism') | base, base_kind = (y, 'baptism') | a named baptism year checks the age at death against the stored birth
+gwt_novelty.py | base, base_kind = (by, 'birth') if proxy_birth and by else (y, c.get('year_kind') or 'baptism') | base, base_kind = (y, 'baptism') | a named baptism year checks the age at death against the stored birth
 gwt_vocab.py | re.findall(r'\w+', unicodedata.normalize('NFC', text)) | re.findall(r'\w+', text) | a decomposed accent does not split a word
 gwt_vocab.py | if len(r) <= last: | if False: | a row that stops before a needed column is refused, never dropped silently
 gwt_vocab.py | if not any(c.strip() for c in r): | if not r: | a blank line is skipped, not refused

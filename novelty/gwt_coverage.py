@@ -60,7 +60,7 @@ def add(path, row):
         try:
             f.seek(0)
             data = f.read()
-            rows = _rows(io.StringIO(data))
+            rows = _rows(io.StringIO(data, newline=''))
             key = lambda r: (r['book'].lower(), r['ark'], r['images'], r['result'])
             if any(key(r) == key(row) for r in rows):
                 return False
@@ -110,6 +110,9 @@ def main(argv=None):
         old = ['date', 'agent', 'branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'note']
         n = 0
         try:
+            if os.path.exists(a2.to_file) and os.path.samefile(a2.from_file, a2.to_file):
+                print('gwt-coverage: --from-file and --to-file are the same file; write to a new file', file=sys.stderr)
+                return 2
             with open(a2.from_file, encoding='utf-8', newline='') as f:
                 for r in csv.DictReader(f, delimiter='\t'):
                     if all(k in r for k in old[:9]):

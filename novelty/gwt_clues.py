@@ -65,7 +65,7 @@ def add(path, row):
         try:
             f.seek(0)
             data = f.read()
-            if any(_key(r) == _key(row) for r in _rows(io.StringIO(data))):
+            if any(_key(r) == _key(row) for r in _rows(io.StringIO(data, newline=''))):
                 return False
             w = csv.writer(f, delimiter='\t', lineterminator='\n')
             if not data:

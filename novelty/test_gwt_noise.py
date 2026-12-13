@@ -103,5 +103,21 @@ class Noise(unittest.TestCase):
         self.assertIn('row 3', err)
 
 
+    def test_a_reading_with_many_stars_is_matched_fast_and_right(self):
+        import time
+        pat, unsure = n.doubtful('*' * 12 + 'z')
+        self.assertTrue(unsure)
+        t = time.monotonic()
+        self.assertFalse(pat.fullmatch('a' * 24))
+        self.assertLess(time.monotonic() - t, 0.5)
+        self.assertTrue(pat.fullmatch('a' * 24 + 'z'))
+        pat, _ = n.doubtful('S_m*le')
+        self.assertTrue(pat.fullmatch('sample'))
+        self.assertTrue(pat.fullmatch('samle'))
+        self.assertFalse(pat.fullmatch('smle'))
+        self.assertFalse(pat.fullmatch('samplex'))
+        self.assertTrue(n.doubtful('S*a*e')[0].fullmatch('sample'))
+        self.assertFalse(n.doubtful('S*a*x')[0].fullmatch('sample'))
+
 if __name__ == '__main__':
     unittest.main()
