@@ -142,7 +142,7 @@ class TableTest(unittest.TestCase):
     def test_the_name_stays_first_and_is_never_merged_with_a_variant(self):
         got = F.variants('Siefre')
         self.assertEqual(got[0], 'siefre')
-        self.assertEqual(got.count('siefre'), 1 + got[1:].count('siefre'))
+        self.assertEqual(got.count('siefre'), 1)
         self.assertNotIn('siiefre', got)  # e becomes ie only where there is no i before it
 
     def test_e_becomes_ie_at_the_end_and_inside_but_not_after_an_i(self):
@@ -886,7 +886,7 @@ class ArkmapCheckTest(unittest.TestCase):
 
     def test_cli_a_file_with_a_byte_order_mark_is_read(self):
         fh = tempfile.NamedTemporaryFile('w', suffix='.tsv', delete=False, encoding='utf-8-sig')
-        fh.write('1\tA\n2\tB\n')
+        fh.write('image\tref\n1\tA\n2\tB\n')
         fh.close()
         self.assertEqual(run('arkmap-check', fh.name)[:2], (0, 'ok 2 images\n'))
 
@@ -1010,8 +1010,10 @@ class NuevoPersonsTest(unittest.TestCase):
         self.assertEqual(run('nuevo', '--persons', pp, '--evento', 'Nacimiento', kp)[0], 2)
         self.assertEqual(run('nuevo', '--persons', pp, kp)[0], 2)
         self.assertEqual(run('nuevo', '--persons', pp, '--evento', 'bAPTISM', kp)[0], 0)
-        code, rows, _ = self.rows([self.person('Ana Zorvalo', '1851')], ya('I1', 'Ana Zorvalo', 'Death', '1851'), evento='Marriage')
-        self.assertEqual(rows[1][0], 'nuevo')
+        for evento in ('Marriage', 'Death'):  # the years of a persons.tsv are birth years
+            code, out, err = run('nuevo', '--persons', pp, '--evento', evento, kp)
+            self.assertEqual((code, out), (2, ''), evento)
+            self.assertIn('birth years', err)
 
     def test_the_arguments_must_fit_the_mode(self):
         pp, kp = self.files([self.person('Ana Zorvalo', '1851')])
@@ -1495,6 +1497,214 @@ class TranscriptTest(unittest.TestCase):
         code, out, _ = run('scan', txt, '--name', 'Dobar')
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith('2\t'))
+
+
+class Review302Test(unittest.TestCase):
+    """Regression tests for the review of PR 302 on gwt-fulltext."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.csv = os.path.join(self.dir, 'hits.csv')
+
+    def write(self, name, text, encoding='utf-8'):
+        path = os.path.join(self.dir, name)
+        with open(path, 'w', encoding=encoding) as fh:
+            fh.write(text)
+        return path
+
+    # scan: an accent stored as a separate mark
+    def test_scan_matches_a_decomposed_accent_and_shows_the_line_as_written(self):
+        decomposed, composed = 'Závola', 'Z\xe1vola'
+        line = 'hijo de ' + decomposed + ' y Ana'
+        path = self.write('t.txt', line + '\n')
+        code, out, _ = run('scan', path, '--name', composed, '--cutoff', '1')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.split('\t')[:4], ['1', 'exact', composed, composed])
+        self.assertEqual(out.rstrip('\n').split('\t')[4], line, 'the line is shown as written')
+        self.assertEqual(F.scan([composed], [decomposed], 1), [(1, 'exact', composed, composed)])
+
+    # log and ingest: the whole read, check and write is serialized
+    def test_log_holds_the_csv_lock_from_the_read_through_the_write(self):
+        import fcntl
+        seen = []
+        real_rows, real_write = F.log_rows, F.log_write
+
+        def probe():
+            with open(self.csv + '.lock', 'a', encoding='utf-8') as other:
+                try:
+                    fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return True
+                fcntl.flock(other, fcntl.LOCK_UN)
+                return False
+
+        def rows(path):
+            seen.append(('read', probe()))
+            return real_rows(path)
+
+        def write(path, fresh):
+            seen.append(('write', probe()))
+            return real_write(path, fresh)
+
+        F.log_rows, F.log_write = rows, write
+        try:
+            self.assertEqual(run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar')[0], 0)
+        finally:
+            F.log_rows, F.log_write = real_rows, real_write
+        self.assertEqual(seen, [('read', True), ('write', True)])
+        self.assertFalse(probe(), 'the lock is released when the command ends')
+
+    def test_a_write_that_fails_halfway_leaves_the_old_csv_intact_and_the_hit_can_be_retried(self):
+        original = 'group,image,name,phrase,note\r\n' + GROUP + ',11,Dobar,,first\r\n'
+        self.write('hits.csv', original)
+        real = F.csv.DictWriter
+
+        class Broken(real):
+            def writerows(self, rowdicts):
+                self.writerow(rowdicts[0])
+                raise OSError('disk full')
+
+        F.csv.DictWriter = Broken
+        try:
+            code, _, err = run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar')
+        finally:
+            F.csv.DictWriter = real
+        self.assertEqual(code, 2)
+        self.assertIn('disk full', err)
+        with open(self.csv, encoding='utf-8', newline='') as fh:
+            self.assertEqual(fh.read(), original)
+        self.assertEqual(sorted(os.listdir(self.dir)), ['hits.csv', 'hits.csv.lock'], 'no temporary file is left')
+        self.assertEqual(run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar')[0], 0)
+        self.assertEqual([r['image'] for r in F.log_rows(self.csv)], ['11', '12'])
+
+    def test_the_replaced_csv_keeps_its_bytes_and_its_mode(self):
+        original = '﻿group,image,name,phrase,note\n' + GROUP + ',11,Dobar,,first'
+        self.write('hits.csv', original)
+        os.chmod(self.csv, 0o640)
+        self.assertEqual(run('log', self.csv, '--group', GROUP, '--image', '12', '--name', 'Dobar')[0], 0)
+        with open(self.csv, encoding='utf-8', newline='') as fh:
+            self.assertEqual(fh.read(), original + '\r\n' + GROUP + ',12,Dobar,,\r\n')
+        self.assertEqual(os.stat(self.csv).st_mode & 0o777, 0o640)
+        self.assertEqual(sorted(os.listdir(self.dir)), ['hits.csv', 'hits.csv.lock'], 'the temporary file is moved, not copied')
+
+    def test_a_field_the_reader_could_not_read_back_is_refused_before_any_write(self):
+        import csv as _csv
+        limit = _csv.field_size_limit()
+        src = self.write('seen.tsv', '12\tDobar\t\t' + 'x' * limit + '\n13\tDobar\t\t' + 'y' * (limit + 1) + '\n')
+        code, out, err = run('log', self.csv, '--group', GROUP, '--from', src)
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('note of image 13', err)
+        self.assertFalse(os.path.exists(self.csv), 'nothing is written, not even the row at the limit')
+        src = self.write('seen.tsv', '12\tDobar\t\t' + 'x' * limit + '\n')
+        self.assertEqual(run('log', self.csv, '--group', GROUP, '--from', src)[0], 0)
+        self.assertEqual(len(F.log_rows(self.csv)[0]['note']), limit)
+        for col in ('name', 'phrase'):
+            row = {'group': GROUP, 'image': '20', 'name': 'Dobar', 'phrase': '', 'note': ''}
+            row[col] = 'z' * (limit + 1)
+            with self.assertRaises(ValueError):
+                F.log_add(self.csv, [row])
+
+    def test_ingest_refuses_a_query_the_reader_could_not_read_back(self):
+        import csv as _csv
+        res = self.write('res.json', json.dumps({'results': [{'id': '3:1:A', 'query': 'q' * (_csv.field_size_limit() + 1)}]}))
+        code, _, err = run('ingest', res, self.csv, '--group', GROUP)
+        self.assertEqual(code, 2)
+        self.assertIn('name of image 3:1:A', err)
+        self.assertFalse(os.path.exists(self.csv))
+
+    # arkmap-check agrees with gwt-film, which reads the first line as the header
+    def test_arkmap_check_flags_a_tsv_without_a_header(self):
+        path = self.write('m.tsv', '1\tA\n2\tB\n')
+        code, out, _ = run('arkmap-check', path)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines(), ['line 1: no header line (image, reference): gwt-film skips the first line, so add a header'])
+        for text in ('image\tref\n1\tA\n2\tB\n', '\n1\tA\n2\tB\n', '{"1": "A", "2": "B"}'):
+            path = self.write('m.tsv', text)
+            self.assertEqual(run('arkmap-check', path)[:2], (0, 'ok 2 images\n'), repr(text))
+        path = self.write('m.tsv', '')
+        self.assertEqual(run('arkmap-check', path)[:2], (1, 'the map has no rows\n'))
+
+    # url: something to search
+    def test_url_without_a_search_text_is_refused(self):
+        for argv in ((), ('--text', '  '), ('--variants', '')):
+            code, out, err = run('url', '--group', '7', *argv)
+            self.assertEqual((code, out), (2, ''), argv)
+            self.assertIn('nothing to search', err)
+        code, out, _ = run('url', '--group', GROUP, '--text', ' ', '--text', 'Ana')
+        self.assertEqual((code, len(out.splitlines())), (0, 2))
+
+    # transcript: null and wrong nested lists
+    def test_transcript_takes_null_lines_and_tokens_as_empty_and_refuses_other_types(self):
+        for regions in ([{'lines': None}], [{'lines': [{'tokens': None}]}], [{'lines': []}]):
+            path = self.write('a.json', json.dumps({'stuff': {'regions': regions}}))
+            code, _, err = run('transcript', path)
+            self.assertEqual(code, 1, regions)
+            self.assertIn('no transcription', err)
+        path = self.write('a.json', json.dumps({'stuff': {'regions': [{'lines': [{'tokens': None}, {'tokens': [tok('Ana')]}]}]}}))
+        self.assertEqual(run('transcript', path)[:2], (0, 'Ana\n'))
+        for regions in ([{'lines': 'Ana'}], [{'lines': [{'tokens': {'text': 'Ana'}}]}]):
+            path = self.write('a.json', json.dumps({'stuff': {'regions': regions}}))
+            code, _, err = run('transcript', path)
+            self.assertEqual(code, 2, regions)
+            self.assertIn('must be a list', err)
+
+    # filtra: the content of an entry
+    def test_filtra_refuses_a_content_that_is_not_an_object_and_names_the_entry(self):
+        for content in ([1], [], 'x', 0):
+            path = self.write('r.json', json.dumps({'entries': [{'id': '3:1:A', 'content': content}]}))
+            code, out, err = run('filtra', path)
+            self.assertEqual((code, out), (2, ''), content)
+            self.assertIn("entry '3:1:A'", err)
+        for entry in ({'id': '3:1:A'}, {'id': '3:1:A', 'content': None}):
+            path = self.write('r.json', json.dumps({'entries': [entry]}))
+            self.assertEqual(run('filtra', path)[:2], (0, '3:1:A\t\t\t\n'))
+
+    # cruzar: an exact word beats a spelling within one family
+    def test_cruzar_prefers_the_exact_surname_within_the_same_row(self):
+        rows = CruzarTest.rows(None, fam('F1', 'I1', 'Zefra', 'I2', 'Sefra'))
+        self.assertEqual([g[1] for g in F.cruzar(rows, 'Sefra')], ['exacto'])
+        rows = CruzarTest.rows(None, fam('F1', 'I1', 'Zefra', 'I2', 'Cefra'))
+        self.assertEqual([g[1] for g in F.cruzar(rows, 'Sefra')], ['variante zefra'])
+        rows = CruzarTest.rows(None, fam('F1', 'I1', 'Sefra', 'I2', 'Zefra'))
+        self.assertEqual([g[1] for g in F.cruzar(rows, 'Sefra')], ['exacto'])
+
+    # nuevo: the year is checked before the event ID decides
+    def test_nuevo_checks_the_year_even_when_the_event_id_is_known(self):
+        known = known_rows(ya('I1', 'Juan Sefra', 'Birth', '1850', '', '', 'E1'))
+        with self.assertRaises(ValueError):
+            F.nuevo_state(cand('Juan Sefra', 'Birth', '18x0', eid='E1'), known)
+        got = F.nuevo_state(cand('Otro Nombre', 'Death', '1901', eid='E1'), known)
+        self.assertEqual(got[:2], ('ya consta', 'mismo evento_id'))
+
+    # nuevo: two blank kinds are no corroboration
+    def test_nuevo_never_says_ya_consta_by_name_for_a_blank_event_kind(self):
+        known = known_rows(ya('I1', 'Juan Sefra', '', '1850', '1850-03-14'))
+        got = F.nuevo_state(cand('Juan Sefra', '', '1850', '1850-03-14'), known)
+        self.assertEqual(got, ('revisar', 'tipo de acto vacio; revisar el indice', None))
+        got = F.nuevo_state(cand('Juan Sefra', ' ', '1850', '1850-03-14', eid='E1'),
+                            known_rows(ya('I1', 'Juan Sefra', '', '1850', '', '', 'E1')))
+        self.assertEqual(got[:2], ('ya consta', 'mismo evento_id'))
+
+    # nuevo with a JSON candidate: a date that is not text
+    def test_a_numeric_candidate_date_keeps_the_year_only_lead(self):
+        rows, skipped = F.normalized_rows({'candidates': [gcand('Juan Sefra', {'birth': {'year': 1850}}, date=18500314)]})
+        self.assertEqual((skipped, rows[0]['anio'], rows[0]['fecha']), (0, '1850', ''))
+        self.assertEqual(F.iso_date(14031850, 1850), '')
+        self.assertEqual(F.iso_date('14/03/1850', 1850), '1850-03-14')
+
+    # nuevo --persons: a year inside the range
+    def test_a_persons_range_is_also_checked_at_the_years_inside_it(self):
+        t = NuevoPersonsTest('test_nobody_in_the_tree_is_nuevo')
+        t.setUp()
+        self.addCleanup(t.tmp.cleanup)
+        code, rows, _ = t.rows([t.person('Ana Zorvalo', '1850-1852')], ya('I1', 'Ana Zorvalo Quella', 'Birth', '1851'))
+        self.assertEqual((code, rows[1][0], rows[1][1], rows[1][4]), (0, 'revisar', 'nombre parcial, mismo acto y anio', '1851'))
+        code, rows, _ = t.rows([t.person('Ana Zorvalo', '1850-1853')], ya('I1', 'Ana Zorvalo Quella', 'Birth', '1851'),
+                               ya('I2', 'Ana Zorvalo Brin', 'Birth', '1853'))
+        self.assertEqual((rows[1][0], rows[1][4], rows[1][8]), ('revisar', '1853', 'I2'), 'an end wins a tie')
+        code, rows, _ = t.rows([t.person('Ana Zorvalo', '1850-1852')], ya('I1', 'Ana Zorvalo Quella', 'Birth', '1849'))
+        self.assertEqual(rows[1][0], 'nuevo')
 
 
 if __name__ == '__main__':

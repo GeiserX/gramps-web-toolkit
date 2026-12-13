@@ -12,7 +12,8 @@ one uses. Exit 0 when a boundary is flagged, 1 when none is, 2 on a bad file.
 
 The rows file is a TSV with a header. Columns are matched folded (no case, accents or extra spaces):
 book, libro, parroquia, parish or registro for the book; text, texto, acta or transcription for the
-transcription. Extra columns are fine; a file without both is refused (exit 2).
+transcription. Extra columns are fine; a file without both is refused (exit 2), and so is a row that
+stops before one of them. Blank lines are skipped.
 
 A word of a book is listed when it appears at least --min times there and at least --ratio times more
 than in every other book together (a word only that book uses always passes, once it reaches --min).
@@ -29,6 +30,7 @@ import csv
 import json
 import re
 import sys
+import unicodedata
 from collections import Counter
 
 from gwt_clues import fold
@@ -60,7 +62,7 @@ def find_columns(header):
 def tokens(text):
     """(folded, as written) word pairs of a text; pure numbers are left out."""
     out = []
-    for surface in re.findall(r'\w+', text):
+    for surface in re.findall(r'\w+', unicodedata.normalize('NFC', text)):
         w = fold(surface)
         if w and not w.isdigit() and w not in STOP:
             out.append((w, surface))
@@ -80,7 +82,19 @@ def read_rows(path):
     if 'book' not in cols or 'text' not in cols:
         raise ValueError('the rows file needs a book column and a text column')
     last = max(cols.values())
-    return [(r[cols['book']].strip() or '?', r[cols['text']]) for r in rows[1:] if len(r) > last]
+    return [(r[cols['book']].strip() or '?', r[cols['text']]) for r in records(rows, last)]
+
+
+def records(rows, last):
+    """The data rows after the header; a blank line is skipped, a row that stops before column `last` is refused."""
+    out = []
+    for n, r in enumerate(rows[1:], 2):
+        if not any(c.strip() for c in r):
+            continue
+        if len(r) <= last:
+            raise ValueError(f'row {n} has {len(r)} column(s), the header needs {last + 1}')
+        out.append(r)
+    return out
 
 
 def vocabulary(rows, min_count=3, ratio=3.0):
@@ -129,10 +143,9 @@ def read_acts(path):
         raise ValueError('the rows file needs an image column and a text column')
     last = max(list(cols.values()) + [img])
     out = []
-    for r in rows[1:]:
-        if len(r) > last:
-            book = r[cols['book']].strip() if 'book' in cols else '?'
-            out.append((book or '?', r[img].strip(), r[cols['text']]))
+    for r in records(rows, last):
+        book = r[cols['book']].strip() if 'book' in cols else '?'
+        out.append((book or '?', r[img].strip(), r[cols['text']]))
     return out
 
 

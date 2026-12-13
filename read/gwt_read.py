@@ -352,14 +352,24 @@ def cmd_record(a, R):
 # ---------------------------------------------------------------- saved files (offline)
 
 
+_BIRTH_KINDS = ('birth', 'christening', 'baptism')
+_DEATH_KINDS = ('death', 'burial', 'cremation')
+
+
+def _event_field(events, kinds, field):
+    """(kind, value) from the first event in `kinds` that supplies `field`, else (kinds[0], None)."""
+    for source in kinds:
+        ev = events.get(source) or {}
+        val = ev.get(field)
+        if val not in (None, ''):
+            return source, val
+    return kinds[0], None
+
+
 def _birth_death_events(events):
-    """(kind, event) for read-side output: literal first, then the established person-row substitute order."""
-    def pick(kind, substitutes):
-        for source in (kind,) + substitutes:
-            if events.get(source):
-                return source, events[source]
-        return kind, {}
-    return (pick('birth', ('christening', 'baptism')), pick('death', ('burial', 'cremation')))
+    """((year_kind, year), (place_kind, place)) for birth and death: literal first, per field."""
+    return ((_event_field(events, _BIRTH_KINDS, 'year'), _event_field(events, _BIRTH_KINDS, 'place')),
+            (_event_field(events, _DEATH_KINDS, 'year'), _event_field(events, _DEATH_KINDS, 'place')))
 
 
 def novelty_rows(cands, near=()):
@@ -371,7 +381,8 @@ def novelty_rows(cands, near=()):
     rows = []
     for c in cands:
         ev = c.get('events') or {}
-        (birth_kind, birth), (death_kind, death) = _birth_death_events(ev)
+        ((birth_year_kind, birth_year), (birth_place_kind, birth_place)), (
+            (death_year_kind, death_year), (death_place_kind, death_place)) = _birth_death_events(ev)
         rel = {}
         for r in c.get('relatives') or []:
             if r.get('role') in ('father', 'mother') and r.get('name') and r['role'] not in rel:
@@ -379,20 +390,20 @@ def novelty_rows(cands, near=()):
         typed = c.get('place_orig') or ''
         if not isinstance(typed, str):          # the index typed places come as a list: one string, in the order found
             typed = ' / '.join(str(t) for t in typed if t)
-        place = birth.get('place') or typed or death.get('place') or ''
+        place = birth_place or typed or death_place or ''
         note = 'role ' + (c.get('role') or 'unknown')
         if words:
             hay = ' ' + ' '.join(gwt_reader.norm_words(' '.join([place, typed]))) + ' '
             hits = [w for w in words if ' ' + w + ' ' in hay]      # whole words: 'ana' is not in 'Montana'
             note += '; near ' + (','.join(hits) if hits else 'none')
         note += '' if c.get('name') else '; NO NAME: a gwt-novelty verdict on this row means nothing'
-        place_kind = birth_kind if birth.get('place') else ('place_orig' if typed else death_kind)
+        place_kind = birth_place_kind if birth_place else ('place_orig' if typed else death_place_kind)
         row = {'name': c.get('name') or '', 'father': rel.get('father', ''), 'mother': rel.get('mother', ''),
-               'year': birth.get('year'), 'year_kind': birth_kind if birth.get('year') is not None else None,
+               'year': birth_year, 'year_kind': birth_year_kind if birth_year is not None else None,
                'ark': c.get('id') or '', 'place': place,
                'place_kind': place_kind if place else None,
-               'death_year': death.get('year'),
-               'death_year_kind': death_kind if death.get('year') is not None else None,
+               'death_year': death_year,
+               'death_year_kind': death_year_kind if death_year is not None else None,
                'note': note}
         rows.append({k: v for k, v in row.items() if v not in ('', None)})
     return rows
@@ -403,8 +414,25 @@ def _typed_places(c):
     typed = c.get('place_orig') or ''
     if not isinstance(typed, str):
         typed = ' / '.join([str(t) for t in typed if t])
-    (_, birth), (_, death) = _birth_death_events(ev)
-    return [p for p in (birth.get('place'), typed, death.get('place')) if p]
+    (_, (_, birth_place)), (_, (_, death_place)) = _birth_death_events(ev)
+    return [p for p in (birth_place, typed, death_place) if p]
+
+
+def _unsexed_parents_ok(rel, both, g_rel, g_both):
+    """True when unsexed parent lists are compatible with each other and with role-specific parents."""
+    if not both and not g_both:
+        return True
+    father = rel.get('father') or g_rel.get('father')
+    mother = rel.get('mother') or g_rel.get('mother')
+    filled = bool(father) + bool(mother)
+    extra = {p for p in both + g_both if p not in (father, mother)}
+    if filled + len(extra) > 2:
+        return False
+    if both and g_both:
+        all1 = set(rel.values()) | set(both)
+        all2 = set(g_rel.values()) | set(g_both)
+        return all1 <= all2 or all2 <= all1
+    return True
 
 
 def person_rows(cands, year_gap=2):
@@ -417,7 +445,7 @@ def person_rows(cands, year_gap=2):
     groups = []
     for c in cands:
         ev = c.get('events') or {}
-        year = _birth_death_events(ev)[0][1].get('year')
+        year_kind, year = _birth_death_events(ev)[0][0]
         rel = {r.get('role'): ' '.join(gwt_reader.norm_words(r.get('name'))) for r in c.get('relatives') or []
                if r.get('role') in ('father', 'mother') and r.get('name')}
         both = [' '.join(gwt_reader.norm_words(r.get('name'))) for r in c.get('relatives') or []
@@ -427,16 +455,18 @@ def person_rows(cands, year_gap=2):
         for g in groups:
             ok_years = year is None or all(abs(year - y) <= year_gap for y in g['years']) or not g['years']
             ok_parents = all(not rel.get(k) or not g['rel'].get(k) or rel[k] == g['rel'][k] for k in ('father', 'mother'))
-            ok_both = not both or not g['both'] or bool(set(both) & set(g['both']))
+            ok_both = _unsexed_parents_ok(rel, both, g['rel'], g['both'])
             if g['key'] == name and name and ok_years and ok_parents and ok_both:
                 fits.append(g)
         home = fits[0] if len(fits) == 1 else None
         if home is None:
-            home = {'key': name, 'name': c.get('name') or '', 'years': [], 'rel': {}, 'both': [], 'places': [],
-                    'arks': [], 'roles': []}
+            home = {'key': name, 'name': c.get('name') or '', 'years': [], 'year_kinds': [], 'rel': {}, 'both': [],
+                    'places': [], 'arks': [], 'roles': []}
             groups.append(home)
         if year is not None:
             home['years'].append(year)
+            if year_kind and year_kind not in home['year_kinds']:
+                home['year_kinds'].append(year_kind)
         for k, v in rel.items():
             home['rel'].setdefault(k, v)
         home['both'] += [v for v in both if v not in home['both']]
@@ -451,11 +481,12 @@ def person_rows(cands, year_gap=2):
                                          else str(g['years'][0])) if g['years'] else '',
              'father': g['rel'].get('father', ''), 'mother': g['rel'].get('mother', ''), 'records': len(g['arks']),
              'places': ' / '.join(g['places']), 'roles': ' / '.join(g['roles']), 'arks': ','.join(g['arks']),
-             'parents': ' / '.join(g['both'])}
+             'parents': ' / '.join(g['both']),
+             'year_kinds': ' / '.join(g['year_kinds'])}
             for g in groups]
 
 
-PERSON_COLUMNS = ('name', 'years', 'father', 'mother', 'records', 'places', 'roles', 'arks', 'parents')
+PERSON_COLUMNS = ('name', 'years', 'father', 'mother', 'records', 'places', 'roles', 'arks', 'parents', 'year_kinds')
 
 
 def write_persons(base, rows):
@@ -566,12 +597,24 @@ def _saved_json(path):
     return gwt_reader.scrub(doc.get('json', doc))
 
 
+def _persistent_ark(value):
+    """ARK id at the end of a persistent identifier's URL path, matching gedcomx_rows persona selection."""
+    if not isinstance(value, str):
+        return None
+    try:
+        path = urllib.parse.urlsplit(value.strip()).path.rstrip('/')
+    except ValueError:
+        return None
+    m = ARK.search(path)
+    return m.group(1) if m and path.endswith(m.group(1)) else None
+
+
 def _saved_candidates(doc, ark):
     if ark:
         if not is_record(doc) or not doc['persons']:
             raise ValueError('expected a GEDCOM X record with people')
         # A fallback to the principal must not attach a different record's citation.
-        identifiers = {ark_id(value) for person in doc['persons']
+        identifiers = {_persistent_ark(value) for person in doc['persons']
                        for value in (person.get('identifiers') or {}).get('http://gedcomx.org/Persistent', [])}
         identifiers.discard(None)
         if identifiers and ark not in identifiers:

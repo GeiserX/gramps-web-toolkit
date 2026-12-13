@@ -1,0 +1,17 @@
+gwt_book_gaps.py | return i if values and not any(v in Q.KINDS for v in values if v) else -1 | return i if values and not any(v in Q.KINDS for v in values) else -1 | a blank cell in an old kind column does not hide its register kinds
+gwt_book_gaps.py | if a > z: | if False: | a range that comes out backwards from one given bound is refused, never reported as no gaps
+gwt_book_queue.py | if 'birth' not in person['missing']: | if False: | a death act is never queued on the birth estimate
+gwt_book_queue.py | deaths = sorted({p['person'] for p in missing.get('people', []) if 'death' in p['missing']}) | deaths = [] | the death acts left out of the queue are named
+gwt_book_queue.py | couples = ['+'.join(c['couple']) for c in missing.get('couples', [])] | couples = [] | the marriage acts left out of the queue are named
+gwt_book_queue.py | if deaths: | if False: | the text output names the deaths not queued on stderr
+gwt_book_queue.py | if couples: | if False: | the text output names the marriages not queued on stderr
+gwt_books.py | BREAKS = '\t\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029' | BREAKS = '\t\n\r' | every separator splitlines() ends a line at is refused in a cell
+gwt_books.py | fcntl.flock(fh.fileno(), fcntl.LOCK_EX) | pass | a second writer waits for the one holding the file
+gwt_books.py | lock(fh)  # held | pass  # held | add holds the log from the empty-file check to the write
+gwt_books.py | if os.fstat(fh.fileno()).st_size == 0: | if True: | the header is written only into an empty log
+gwt_fsrestrict.py | lock(f)  # held | pass  # held | apuntar holds the register from the empty-file check to the append
+gwt_fsrestrict.py | return not years_of(row) or backwards or bool(re.search(r'\d', RANGE.sub('', text))) | return not years_of(row) or backwards | a year left outside every range makes the field partly unreadable
+gwt_fsrestrict.py | return not years_of(row) or backwards or bool(re.search(r'\d', RANGE.sub('', text))) | return not years_of(row) or bool(re.search(r'\d', RANGE.sub('', text))) | a backwards range beside a good one makes the field partly unreadable
+gwt_fsrestrict.py | mark = ('YEARS-UNREADABLE',) if year and not holds(row, year) else () | mark = ('YEARS-UNREADABLE',) if year and not years_of(row) else () | a partly readable row kept for the year is marked
+gwt_fsrestrict.py | years_unreadable=bool(year and not holds(row, year)) | years_unreadable=bool(year and not years_of(row)) | the JSON marks a partly readable row kept for the year
+gwt_sweep.py | lock(held) | pass | a command holds the state from load to save, so a stale snapshot never undoes a pause

@@ -194,6 +194,55 @@ CLEAN_ACT = ('En la Iglesia Parroquial de Nuestra Señora de la Villa Inventada,
              'anterior, hija leg\u00edtima de Juan P\u00e9rez Cano y Ana Ruiz Cudo; abuelos paternos Pedro y Rosa; maternos Luis y '
              'Eva, todos de esta; púsele por nombre María, Rosa, y fue su madrina Eva Sanz.')
 
+class Names(unittest.TestCase):
+    def setUp(self):
+        self.path = os.path.join(tempfile.mkdtemp(), 'index.tsv')
+
+    def found(self, father, padre, mother='Ana Ruiz', madre='Ana Ruiz'):
+        with open(self.path, 'w', encoding='utf-8') as fh:
+            fh.write(f'given\tfather\tmother\tdate_iso\nRosa\t{father}\t{mother}\t1730-01-01\n')
+        return run([self.path, '--padre', padre, '--madre', madre])[0] == 0
+
+    def test_a_compound_given_name_still_finds_the_first_surname(self):
+        self.assertTrue(self.found('Juan Pedro P\u00e9rez Cano', 'Juan P\u00e9rez'))
+        self.assertFalse(self.found('Juan Pedro Garc\u00eda', 'Juan P\u00e9rez'))
+
+    def test_a_marked_name_matches_on_its_first_surname_only(self):
+        self.assertTrue(self.found('P\u00e9rez Cano, Juan Pedro', 'Juan P\u00e9rez'))
+        self.assertFalse(self.found('P\u00e9rez Cano, Juan Pedro', 'Juan Cano'))
+        self.assertTrue(self.found('Juan Pedro /P\u00e9rez Cano/', 'Juan P\u00e9rez'))
+        self.assertFalse(self.found('Juan Pedro /P\u00e9rez Cano/', 'Juan Pedro'))
+        self.assertTrue(self.found('Juan Pedro P\u00e9rez', 'P\u00e9rez, Juan Pedro'))
+
+    def test_a_parent_without_a_surname_matches_only_a_query_without_one(self):
+        self.assertFalse(self.found('Juan', 'Juan P\u00e9rez'))
+        self.assertFalse(self.found('Juan P\u00e9rez', 'Juan', madre='Ana Ruiz'))
+
+
+class SiblingGaps(unittest.TestCase):
+    def avisos(self, body, header='given\tfather\tmother\tdate_iso\ttype\n'):
+        path = os.path.join(tempfile.mkdtemp(), 'index.tsv')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write(header + body)
+        code, out, _ = run([path, '--padre', 'Tibo Arnal', '--madre', 'Rosa Miral', '--json'])
+        data = json.loads(out)
+        return len(data['hijos']), [(a['tipo'], a['meses']) for a in data['avisos']]
+
+    def test_a_death_between_two_baptisms_does_not_hide_the_gap(self):
+        body = ('A\tTibo Arnal\tRosa Miral\t1730-01-01\tbautismo\n'
+                'B\tTibo Arnal\tRosa Miral\t1732-01-01\tdefuncion\n'
+                'C\tTibo Arnal\tRosa Miral\t1734-01-01\tBaptism\n')
+        self.assertEqual(self.avisos(body), (3, [('hueco', 48)]))
+
+    def test_an_empty_type_and_an_index_without_types_count_as_baptisms(self):
+        body = ('A\tTibo Arnal\tRosa Miral\t1730-01-01\t\n'
+                'B\tTibo Arnal\tRosa Miral\t1734-01-01\t\n')
+        self.assertEqual(self.avisos(body), (2, [('hueco', 48)]))
+        body = ('A\tTibo Arnal\tRosa Miral\t1730-01-01\n'
+                'B\tTibo Arnal\tRosa Miral\t1734-01-01\n')
+        self.assertEqual(self.avisos(body, 'given\tfather\tmother\tdate_iso\n'), (2, [('hueco', 48)]))
+
+
 
 def transcribe_text(text, extra=()):
     path = os.path.join(tempfile.mkdtemp(), 'ocr.txt')
@@ -277,6 +326,18 @@ class Transcribir(unittest.TestCase):
         text = '--- trozo 7 ---\nbauticé a una niña, hija de Juan Pérez y Ana Ruiz; púsele por nombre Rosa.'
         code, rows, _ = transcribe_text(text, ['--ark', 'ark:/9999/inventado'])
         self.assertEqual((code, len(rows), rows[0]['ref']), (0, 1, 'ark:/9999/inventado?i=6'))
+
+    def test_a_headerless_marriage_window_is_one_act(self):
+        code, rows, _ = transcribe_text('--- trozo 3 ---\nJuan y Ana contrajeron matrimonio el dicho día.')
+        self.assertEqual((code, len(rows), rows[0]['type']), (0, 1, 'matrimonio'))
+        self.assertEqual(transcribe_text('--- trozo 3 ---\nnada que ver aquí')[0], 1)
+
+    def test_the_child_takes_each_parent_first_surname_only_when_it_is_sure(self):
+        self.assertEqual(transcribe_text(CLEAN_ACT)[1][0]['surname'], '')  # "Juan Pérez Cano": boundary unknown
+        two = CLEAN_ACT.replace('Juan P\u00e9rez Cano y Ana Ruiz Cudo', 'Juan P\u00e9rez y Ana Ruiz')
+        self.assertEqual(transcribe_text(two)[1][0]['surname'], 'P\u00e9rez Ruiz')
+        one = CLEAN_ACT.replace('Juan P\u00e9rez Cano y Ana Ruiz Cudo', 'Juan P\u00e9rez y Ana Ruiz Cudo')
+        self.assertEqual(transcribe_text(one)[1][0]['surname'], '')
 
 
 if __name__ == '__main__':

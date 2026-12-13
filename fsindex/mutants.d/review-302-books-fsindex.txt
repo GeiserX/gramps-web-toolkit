@@ -1,0 +1,11 @@
+gwt_fsindex.py | if ',' in text: | if False: | "surnames, given names" marks where the surnames are
+gwt_fsindex.py | m = re.fullmatch(r'([^/]*)/([^/]*)/?\s*', text) | m = None | "given /surnames/" marks where the surnames are
+gwt_fsindex.py | return words[:1], words[1:], len(words) == 2 | return words[:1], words[1:], False | a two-word parent gives the child its surname
+gwt_fsindex.py | return words[:1], words[1:], len(words) == 2 | return words[:1], words[1:], True | a longer unmarked name is not sure of its first surname
+gwt_fsindex.py | return (given[0] if given else ''), (surnames[:1] if sure else surnames) | return (given[0] if given else ''), surnames[:1] | a second given name does not hide the first surname
+gwt_fsindex.py | return not qs | return True | a parent with no surname matches only a query with none
+gwt_fsindex.py | if not spaces_siblings(row): | if False: | a death between two baptisms does not hide the sibling gap
+gwt_fsindex.py | return not kind or bool(re.match(r'bauti|bapt|christ|crism|nacim|birth', kind)) | return bool(re.match(r'bauti|bapt|christ|crism|nacim|birth', kind)) | an empty type counts as a baptism
+gwt_fsindex.py | return not kind or bool(re.match(r'bauti|bapt|christ|crism|nacim|birth', kind)) | return not kind | a typed baptism spaces the siblings
+gwt_fsindex.py | if f_sure and m_sure and f and mo: | if f and mo: | the child's surname stays empty when a parent's name boundary is unknown
+gwt_fsindex.py | re.search('|'.join((BAPTISM, MARRIAGE, DEATH)), chunk, re.I) | re.search('|'.join((BAPTISM, DEATH)), chunk, re.I) | a headerless marriage window is an act

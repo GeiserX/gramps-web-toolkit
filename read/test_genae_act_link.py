@@ -104,10 +104,24 @@ class Verification(unittest.TestCase):
         self.assertTrue(any('not a valid' in b for b in r['blockers']))
 
     def test_incomplete_names_rejected(self):
-        for bad in ('A.', 'A', 'Ana?', 'Zor...', '[Zor]', 'Zorv…', '', 'J. M.'):
+        for bad in ('A.', 'A', 'Ana?', 'Zor...', '[Zor]', 'Zorv…', '', 'J. M.', 'J. Ana'):
             r = L.link(CAND, self.ev([reading('r1', 'a', surname=bad), reading('r2', 'b', surname=bad)]))
             self.assertEqual(r['stage'], 'image-located', bad)
             self.assertEqual(r['zoom'], '', bad)
+        r = L.link(CAND, self.ev([reading('r1', 'a', given='J. Ana'), reading('r2', 'b', given='J. Ana')]))
+        self.assertEqual(r['stage'], 'image-located')
+        r = L.link(CAND, self.ev([reading('r1', 'a', given='Ana Maria'), reading('r2', 'b', given='Ana Maria')]))
+        self.assertEqual(r['stage'], 'readings-agree')
+
+    def test_equivalent_crop_paths_count_as_one_crop(self):
+        r = L.link(CAND, self.ev([reading('r1', 'a.png'), reading('r2', './a.png')]))
+        self.assertEqual(r['stage'], 'image-located')
+        self.assertEqual(r['zoom'], '')
+        r = L.link(CAND, self.ev([reading('r1', 'dir/a.png'), reading('r2', 'dir/./a.png')]))
+        self.assertEqual(r['stage'], 'image-located')
+        r = L.link(CAND, self.ev([reading('r1', 'a.png'), reading('r2', 'b.png')]))
+        self.assertEqual(r['stage'], 'readings-agree')
+        self.assertEqual(r['zoom'], 'a.png | b.png')
 
     def test_empty_readers_rejected(self):
         for bad in ('', '   ', None, 5):
@@ -352,6 +366,29 @@ class Output(unittest.TestCase):
                   self.assertRaises(OSError) as cm):
                 L._write_all([(a, 'new-a'), (b, 'new-b')])
             self.assertIn('ROLLBACK FAILED', str(cm.exception))
+
+    def test_https_default_port_alias_counts_as_one_crop(self):
+        same = [
+            {'reader': 'ana', 'crop': 'https://archive.example/crop.png',
+             'given': 'Maria', 'surname': 'Perez', 'date_iso': '1851-04-02'},
+            {'reader': 'luis', 'crop': 'https://archive.example:443/crop.png',
+             'given': 'Maria', 'surname': 'Perez', 'date_iso': '1851-04-02'},
+        ]
+        r = L.link(CAND, dict(GOOD, readings=same))
+        self.assertEqual(r['stage'], 'image-located')
+        self.assertEqual(r['state'], 'por-confirmar-acta')
+        self.assertTrue(any('two different crops' in p for p in r['problems']))
+        distinct = [
+            same[0],
+            {'reader': 'luis', 'crop': 'https://archive.example:443/crop2.png',
+             'given': 'Maria', 'surname': 'Perez', 'date_iso': '1851-04-02'},
+        ]
+        ok = L.link(CAND, dict(GOOD, readings=distinct))
+        self.assertEqual(ok['stage'], 'readings-agree')
+        self.assertEqual(ok['state'], 'por-confirmar-acta')
+        self.assertEqual(ok['zoom'], 'https://archive.example/crop.png | https://archive.example:443/crop2.png')
+        self.assertEqual([x['crop'] for x in ok['readings']],
+                         ['https://archive.example/crop.png', 'https://archive.example:443/crop2.png'])
 
     def test_cli_writes_files(self):
         with tempfile.TemporaryDirectory() as d:

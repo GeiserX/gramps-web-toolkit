@@ -26,8 +26,12 @@ def read_atlas(path, columns=None):
     if not os.path.exists(path):
         print(f'gwt-atlas: {path}: no such file', file=sys.stderr)
         return None
-    with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
-        rows = list(csv.DictReader(fh, delimiter='\t'))
+    try:
+        with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
+            rows = list(csv.DictReader(fh, delimiter='\t'))
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f'gwt-atlas: {path}: {exc}', file=sys.stderr)
+        return None
     if not rows:
         print(f'gwt-atlas: {path}: a header with no rows', file=sys.stderr)
         return None

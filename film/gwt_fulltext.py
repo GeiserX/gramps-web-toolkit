@@ -17,6 +17,9 @@ This tool works offline. `url` prints an address for manual use. `scan` reads a 
 a name found in a different spelling is listed as "check on the image", never as a finding. `phrase` finds a
 multi-word phrase in the whole transcript and marks each hit whose words are joined by a line break or a wide
 gap as doubtful: the OCR can join the last word of one column with the first of the next into a false phrase.
+`log` and `ingest` hold HITS.csv.lock while they add to a hits CSV and replace the CSV only with a complete copy.
+`arkmap-check` wants a header line on a TSV map, because gwt-film skips the first line. `nuevo --persons` crosses
+people as Birth, Baptism or Christening only: the years of a persons.tsv are birth years.
 """
 import argparse
 import csv
@@ -25,9 +28,16 @@ import difflib
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unicodedata
 import urllib.parse
+
+try:
+    import fcntl
+except ImportError:  # Windows: no advisory lock, one command at a time
+    fcntl = None
 
 try:
     from gwt_rank import normalized_event_kind
@@ -153,9 +163,12 @@ def query_url(group, text):
 
 
 def scan(lines, names, cutoff):
+    """(line number, kind, word, name) per word of a line that is a name or near one. The line and the names are
+    compared in composed form (NFC), so an accent stored as a separate mark does not split a word."""
     hits = []
+    names = [unicodedata.normalize('NFC', n) for n in names]
     for number, line in enumerate(lines, 1):
-        for word in WORD.findall(line):
+        for word in WORD.findall(unicodedata.normalize('NFC', line)):
             hits.extend(match_word(number, word, names, cutoff))
     return hits
 
@@ -207,31 +220,63 @@ def log_rows(path):
         return rows
 
 
+def log_lock(path):
+    """An open lock file beside the hits CSV (HITS.csv.lock), held exclusively until it is closed. Two commands
+    that add to one CSV then read, check and write it one after the other, so neither loses or repeats a hit."""
+    fh = open(path + '.lock', 'a', encoding='utf-8')  # pylint: disable=consider-using-with
+    if fcntl is not None:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+    return fh
+
+
 def log_add(path, new):
-    """Append the rows whose (group, image, name) is not in the file yet; return (added, skipped)."""
-    rows = log_rows(path)
-    seen = {log_key(r['group'], r['image'], r['name']) for r in rows}
-    fresh, skipped = [], []
-    for row in new:
-        key = log_key(row['group'], row['image'], row['name'])
-        (skipped if key in seen else fresh).append(row)
-        seen.add(key)
-    if fresh:
-        fresh_file = not rows and not os.path.exists(path)
-        fresh_file = fresh_file or (os.path.exists(path) and os.path.getsize(path) == 0)
-        needs_newline = False
-        if not fresh_file:
-            with open(path, 'rb') as existing:
-                existing.seek(-1, os.SEEK_END)
-                needs_newline = existing.read(1) not in (b'\r', b'\n')
-        with open(path, 'a', encoding='utf-8', newline='') as fh:
-            if needs_newline:
-                fh.write('\r\n')
+    """Add the rows whose (group, image, name) is not in the file yet; return (added, skipped). The whole read,
+    check and write runs under the CSV's lock. The new file is written beside the old one and replaces it only
+    when complete, so a failed write leaves the old CSV as it was; a field the reader could not read back is
+    refused before anything is written."""
+    with log_lock(path):
+        rows = log_rows(path)
+        seen = {log_key(r['group'], r['image'], r['name']) for r in rows}
+        fresh, skipped = [], []
+        for row in new:
+            key = log_key(row['group'], row['image'], row['name'])
+            (skipped if key in seen else fresh).append(row)
+            seen.add(key)
+        if fresh:
+            limit = csv.field_size_limit()
+            for row in fresh:
+                for col in LOG_COLUMNS:
+                    if len(row[col] or '') > limit:
+                        raise ValueError(f'the {col} of image {row["image"]} is longer than {limit} characters: '
+                                         'the hits file could not be read back')
+            log_write(path, fresh)
+    return fresh, skipped
+
+
+def log_write(path, fresh):
+    """The CSV with the fresh rows added, written to a temporary file in the same folder and then moved over it."""
+    old = b''
+    if os.path.exists(path):
+        with open(path, 'rb') as existing:
+            old = existing.read()
+    folder = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', suffix='.tmp', dir=folder)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as fh:
+            if old:
+                fh.buffer.write(old)  # the old bytes as they were, before any text is buffered
+                if old[-1:] not in (b'\r', b'\n'):
+                    fh.write('\r\n')
             writer = csv.DictWriter(fh, fieldnames=LOG_COLUMNS)
-            if fresh_file:
+            if not old:
                 writer.writeheader()
             writer.writerows(fresh)
-    return fresh, skipped
+        if os.path.exists(path):
+            shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 def cmd_log(args):
@@ -326,6 +371,19 @@ def arkmap_entries(path):
     return rows
 
 
+def arkmap_header_problem(path):
+    """A sentence when an arkmap TSV has no header line, else ''. gwt-film reads the first line of a TSV as its
+    header, so a first row of images would be lost there even when this check counts it."""
+    with open(path, encoding='utf-8-sig') as fh:  # skipcq: PTC-W6004
+        text = fh.read()
+    if re.match(r'\s*[{[]', text):
+        return ''  # a JSON map has no header line
+    first = text.splitlines()[0] if text else ''
+    if not first.strip() or first.split('\t')[0].strip().lower() in ARKMAP_HEADERS:
+        return ''
+    return 'line 1: no header line (image, reference): gwt-film skips the first line, so add a header'
+
+
 def arkmap_gaps(seen, top):
     """The image numbers from 1 to top that are not in seen, as ranges: '3', '7-9'."""
     gaps, prev = [], 0
@@ -374,7 +432,8 @@ def cmd_arkmap_check(args):
     if args.total is not None and args.total < 1:
         raise ValueError('--total is at least 1')
     rows = arkmap_entries(args.arkmap)
-    problems = arkmap_problems(rows, args.total)
+    header = arkmap_header_problem(args.arkmap)
+    problems = ([header] if header else []) + arkmap_problems(rows, args.total)
     for line in problems:
         print(line)
     if not problems:
@@ -388,6 +447,8 @@ def cmd_url(args):
         texts.extend(variants(args.variants, args.variants_basic))
         if args.table:
             texts.extend(table_variants(args.table, args.variants))
+    if not any(t.strip() for t in texts):
+        raise ValueError('give a nonblank --text or --variants: there is nothing to search')
     if args.variants and args.variants_basic:
         warn_basic_pass('url')
     for text in dict.fromkeys(texts):
@@ -450,6 +511,16 @@ def sls_header(stuff):
     return out
 
 
+def sls_list(item, key):
+    """The list under key of an answer object: [] when the item is not an object or the key is missing or null."""
+    value = item.get(key) if isinstance(item, dict) else None
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise ValueError('not an image-records answer: ' + key + ' must be a list')
+    return value
+
+
 def sls_lines(stuff):
     """[(line text, [token, ...])] in the answer's own reading order: regions, then lines, then tokens.
 
@@ -457,8 +528,8 @@ def sls_lines(stuff):
     """
     out = []
     for region in stuff['regions']:
-        for line in region.get('lines', []) if isinstance(region, dict) else []:
-            tokens = [t for t in (line.get('tokens', []) if isinstance(line, dict) else [])
+        for line in sls_list(region, 'lines'):
+            tokens = [t for t in sls_list(line, 'tokens')
                       if isinstance(t, dict) and isinstance(t.get('text'), str) and t['text'].strip()]
             text = ''
             for tok in tokens:
@@ -504,7 +575,11 @@ def parse_years(text):
 
 def entry_row(entry):
     """One results entry as a flat row: image ARK, date range, act type, place and the collapsed transcript."""
-    content = entry.get('content') or {}
+    content = entry.get('content')
+    if content is None:
+        content = {}
+    if not isinstance(content, dict):
+        raise ValueError('the content of entry ' + repr(entry.get('id')) + ' is not an object')
     return {
         'id': str(entry.get('id') or ''),
         'date': str(content.get('recordDate') or ''),
@@ -573,7 +648,10 @@ def cruzar(rows, name, table=None):
                 window = tokens[k:k + len(words)]
                 changed = [t for t, w in zip(window, words) if t != w]
                 if len(changed) <= 1 and all(t in sp for t, sp in zip(window, spellings)):
-                    via = via or ('variante ' + ' '.join(window) if changed else 'exacto')
+                    if not changed:
+                        via = 'exacto'  # an exact word beats a spelling met earlier in the same row
+                    elif not via:
+                        via = 'variante ' + ' '.join(window)
         if not via:
             continue
         pair = (row.get('padre_id') or '', row.get('madre_id') or '')
@@ -651,6 +729,9 @@ def nuevo_state(cand, known):
     and the kind of act match but that is not enough (a one-word name, a year or a partial date only) or
     something differs (another year, a date or a place that disagrees, an empty year), or when the name is the
     same plus more words in the same year. Else 'nuevo'. A namesake born the same year is never hidden."""
+    year = (cand['anio'] or '').strip()
+    if not re.fullmatch(r'\d{4}', year):
+        raise ValueError('the year must be four digits: ' + year + ' (' + cand['persona'].strip() + ')')
     cid = (cand.get('evento_id') or '').strip()
     if cid:
         for row in known:
@@ -658,11 +739,10 @@ def nuevo_state(cand, known):
                 return 'ya consta', 'mismo evento_id', row
     who = person_words(cand['persona'])
     kind = plain(cand['evento']).strip()
-    year = (cand['anio'] or '').strip()
-    if not re.fullmatch(r'\d{4}', year):
-        raise ValueError('the year must be four digits: ' + year + ' (' + cand['persona'].strip() + ')')
     if kind == 'unclassified':
         return 'revisar', 'tipo de acto sin clasificar; revisar el indice', None
+    if not kind:
+        return 'revisar', 'tipo de acto vacio; revisar el indice', None
     review = None
     for row in known:
         rkind = plain(row.get('evento')).strip()
@@ -703,7 +783,7 @@ def nuevo_state(cand, known):
 
 def iso_date(text, year):
     """A day-month-year date as year-month-day, or '' when it is not a real day or its year is not the event year."""
-    m = re.fullmatch(r'\s*([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})\s*', text or '')
+    m = re.fullmatch(r'\s*([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})\s*', text if isinstance(text, str) else '')
     if not m or int(m.group(3)) != year:
         return ''
     try:
@@ -751,8 +831,9 @@ def candidate_rows(path):
     return read_table(path, CANDIDATE_COLUMNS, 'a candidates file'), 0, False
 
 
-PERSON_EVENTS = {'birth': 'Birth', 'baptism': 'Baptism', 'christening': 'Christening', 'marriage': 'Marriage',
-                 'death': 'Death'}
+# The years of a persons.tsv are birth years (gwt-read takes the birth, christening or baptism year), so a person
+# is crossed only as one of those acts; deaths and marriages come from a candidates file with their own years.
+PERSON_EVENTS = {'birth': 'Birth', 'baptism': 'Baptism', 'christening': 'Christening'}
 _STATE_RANK = {'ya consta': 0, 'revisar': 1, 'nuevo': 2}
 
 
@@ -775,7 +856,7 @@ def _parent_hit(row, known):
 def person_results(path, evento, known):
     """One answer per person of a persons.tsv that gwt-read writes, crossed with ya-constan as the event `evento`.
     Returns (results, skipped): results are (row, state, reason, known row, arks). A years range is tried at both
-    ends and the better state kept; a person with no year or an unreadable one is `revisar`, never `nuevo`; a person
+    ends, then at each year inside it, and the best state kept (the ends first on a tie); a person with no year or an unreadable one is `revisar`, never `nuevo`; a person
     with no name is skipped and counted. The places are not compared: a person holds the places of every record."""
     with open(path, encoding='utf-8-sig') as fh:  # skipcq: PTC-W6004
         lines = [l.rstrip('\n').split('\t') for l in fh if l.strip()]
@@ -798,7 +879,9 @@ def person_results(path, evento, known):
             results.append((cand, 'revisar', reason, None, arks))
             continue
         best = None
-        for year in dict.fromkeys((m.group(1), m.group(2) or m.group(1))):
+        low, high = int(m.group(1)), int(m.group(2) or m.group(1))
+        inner = [str(y) for y in range(low + 1, high)]  # a year inside the range may be one the group holds
+        for year in dict.fromkeys([m.group(1), m.group(2) or m.group(1)] + inner):
             got = nuevo_state(dict(cand, anio=year), known)
             if best is None or _STATE_RANK[got[0]] < _STATE_RANK[best[0][0]]:
                 best = (got, year)
@@ -816,10 +899,11 @@ def person_results(path, evento, known):
 
 def cmd_nuevo_persons(args):
     if len(args.files) != 1 or not args.evento:
-        raise ValueError('with --persons give one file, the ya-constan CSV, and --evento (Birth, Baptism, Christening, Marriage or Death)')
+        raise ValueError('with --persons give one file, the ya-constan CSV, and --evento (Birth, Baptism or Christening)')
     kind = PERSON_EVENTS.get(plain(args.evento).strip())
     if not kind:
-        raise ValueError('--evento must be Birth, Baptism, Christening, Marriage or Death: ' + args.evento)
+        raise ValueError('--evento must be Birth, Baptism or Christening (the years of a persons.tsv are birth years; '
+                         'cross deaths and marriages from a candidates file): ' + args.evento)
     known = read_table(args.files[0], YA_COLUMNS, 'a ya-constan file')
     results, nameless = person_results(args.persons, kind, known)
     tally = {'ya consta': 0, 'revisar': 0, 'nuevo': 0}
@@ -925,7 +1009,7 @@ def main(argv=None):
                    'normalized candidates JSON file, then the ya-constan CSV (persona_id, persona, evento, anio, fecha, lugar, '
                    'evento_id); with --persons only the ya-constan CSV')
     n.add_argument('--persons', help='a persons.tsv of gwt-read in place of the candidates file: one answer per person')
-    n.add_argument('--evento', help='with --persons, the event every person is crossed as: Birth, Baptism, Christening, Marriage or Death')
+    n.add_argument('--evento', help='with --persons, the event every person is crossed as: Birth, Baptism or Christening')
     n.set_defaults(fn=cmd_nuevo)
     m = sub.add_parser('arkmap-check', help='check an arkmap before a scan: gaps, repeated numbers or references, numbers out of range')
     m.add_argument('arkmap', help='the arkmap TSV (image number, reference) or a JSON object of image number to reference')

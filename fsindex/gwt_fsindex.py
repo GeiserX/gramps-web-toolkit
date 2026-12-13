@@ -10,13 +10,19 @@ tend to arrive every one to three years.
 
 INDEX.tsv has a header and the columns given, surname, father, mother, date_iso (YYYY or YYYY-MM-DD), type,
 place, ref; only given, father, mother and date_iso are required. Names match without case or accents, on the
-first given name and the first surname, so a hit is a lead to verify against the act, never a match.
+first given name and the first surname, so a hit is a lead to verify against the act, never a match. A name can say
+where its surnames start: "Pérez Cano, Juan Pedro" (surnames, a comma, given names) or "Juan Pedro /Pérez Cano/".
+A name of two words is a given name and a surname. A longer name without a mark is ambiguous ("Juan Pedro Pérez" or
+"Juan Pérez Cano"), so any of its words after the first can be the first surname: "Juan Pedro Pérez Cano" is found
+by --padre "Juan Pérez", and so is a second surname. --padre and --madre take "given surname" or the marked forms.
 
 With --variantes (a JSON object of surname: [spellings], the format of gwt-fulltext --table and gwt-fetch
 variants --file) a parent also matches when the index spells the surname as one of its listed variants; the
 given name still has to match. The table stays outside the repository.
 
-The children found print ordered by date. Two siblings more than --hueco-meses apart (default 36) leave a gap
+The children found print ordered by date, every act of the couple. Only baptisms (and births) space the siblings:
+a burial or a marriage in the index is listed but never closes a gap. A row whose type is empty, or an index
+without a type column, counts as a baptism. Two baptisms more than --hueco-meses apart (default 36) leave a gap
 worth a search ("hueco: posible hijo no indexado"), and two less than nine months apart merit a check
 ("revisar fechas"). Exit 0 with children found, 1 when the couple has none in the index, 2 on input it cannot
 use. Offline: it reads the file and nothing else, and writes nothing.
@@ -27,13 +33,32 @@ COLUMNS = ('given', 'surname', 'father', 'mother', 'date_iso', 'type', 'place', 
 REQUIRED = ('given', 'father', 'mother', 'date_iso')
 GAP_MONTHS = 36
 MIN_MONTHS = 9
+BAPTISM = r'bauti[cz]|crism'
+MARRIAGE = r'amonestacion|desposa|contraj|matrimonio'
+DEATH = r'sepult|enterr|falleci'
 
 def norm(text):
     return ''.join(c for c in unicodedata.normalize('NFD', text or '') if unicodedata.category(c) != 'Mn').casefold()
 
+def name_parts(text):
+    """(given names, surnames, sure) as word lists. A comma ("Pérez Cano, Juan Pedro") or slashes
+    ("Juan Pedro /Pérez Cano/") mark where the surnames are; two words are a given name and a surname. Any other
+    name is (its first word, the rest) with sure False: the boundary is not known."""
+    text = (text or '').strip()
+    if ',' in text:
+        surnames, given = text.split(',', 1)
+        return given.split(), surnames.split(), True
+    m = re.fullmatch(r'([^/]*)/([^/]*)/?\s*', text)
+    if m:
+        return m.group(1).split(), m.group(2).split(), True
+    words = text.split()
+    return words[:1], words[1:], len(words) == 2
+
 def key_name(text):
-    parts = norm(text).split()
-    return (parts[0], parts[1] if len(parts) > 1 else '') if parts else ('', '')
+    """(first given name, the words that can be the first surname), folded: the first surname when the name says
+    where it is, else every word after the first given name."""
+    given, surnames, sure = name_parts(norm(text))
+    return (given[0] if given else ''), (surnames[:1] if sure else surnames)
 
 def year_of(date_iso):
     try:
@@ -88,12 +113,14 @@ def read_variants(path):
 def same_person(row_name, query, variants):
     """The first given name is equal and the first surname is the query's or one of its listed variants."""
     rg, rs = key_name(row_name)
-    qg, qs = key_name(query)
+    qg, qc = key_name(query)
     if rg != qg:
         return False
-    if rs == qs:
-        return True
-    return rs in {norm(v).strip() for k, vs in (variants or {}).items() if norm(k).strip() == qs for v in vs}
+    qs = qc[0] if qc else ''
+    if not rs:
+        return not qs
+    spellings = {norm(v).strip() for k, vs in (variants or {}).items() if norm(k).strip() == qs for v in vs}
+    return any(s == qs or s in spellings for s in rs)
 
 def children_of(rows, padre, madre, variants=None):
     out = []
@@ -103,10 +130,18 @@ def children_of(rows, padre, madre, variants=None):
     out.sort(key=lambda r: (months_of(r.get('date_iso')) or 0, r.get('date_iso') or '', r.get('given') or ''))
     return out
 
+def spaces_siblings(row):
+    """A baptism or a birth dates a sibling; a burial or a marriage does not. An empty type, or an index with no type
+    column, is taken for a baptism: the tool is meant for a baptism index."""
+    kind = norm(row.get('type')).strip()
+    return not kind or bool(re.match(r'bauti|bapt|christ|crism|nacim|birth', kind))
+
 def gaps(children, hueco_meses):
     notes = []
     prev = None
     for row in children:
+        if not spaces_siblings(row):
+            continue  # listed with the children, but a death or a marriage says nothing about the next birth
         m = months_of(row.get('date_iso'))
         if prev is not None and m is not None:
             diff = m - prev[0]
@@ -193,11 +228,11 @@ def parse_act(text, ark='', n=None, place=''):
     """One act's text as an output row (dict). Only what the text says; an empty field stays empty."""
     flat = ' '.join(text.split())
     kind = ''
-    if re.search(r'bauti[cz]|crism', flat, re.I):
+    if re.search(BAPTISM, flat, re.I):
         kind = 'bautismo'
-    elif re.search(r'amonestacion|desposa|contraj|matrimonio', flat, re.I):
+    elif re.search(MARRIAGE, flat, re.I):
         kind = 'matrimonio'
-    elif re.search(r'sepult|enterr|falleci', flat, re.I):
+    elif re.search(DEATH, flat, re.I):
         kind = 'defuncion'
     iso, full = parse_date(flat)
     row = {c: '' for c in TSV_OUT}
@@ -217,10 +252,10 @@ def parse_act(text, ark='', n=None, place=''):
         if gm:
             row['pat_grandparents'] = gm.group(1).strip(' ,;:')
             row['mat_grandparents'] = gm.group(2).strip(' ,;:')
-        f = row['father'].split()
-        mo = row['mother'].split()
-        if len(f) > 1 and len(mo) > 1:
-            row['surname'] = f[-1] + ' ' + mo[-1]
+        _, f, f_sure = name_parts(row['father'])
+        _, mo, m_sure = name_parts(row['mother'])
+        if f_sure and m_sure and f and mo:  # the first surname of each parent, only when the name shows where it is
+            row['surname'] = f[0] + ' ' + mo[0]
         need = (row['given'], row['father'], row['mother'], full)
     else:
         need = (False,)
@@ -241,7 +276,7 @@ def split_acts(text):
         starts = [m.start() for m in re.finditer(r'(?<![A-Za-z])En\s+la\s+Iglesia\b', chunk)]
         for i, st in enumerate(starts):
             parts.append((num, chunk[st:(starts[i + 1] if i + 1 < len(starts) else len(chunk))]))
-        if not starts and re.search(r'bauti[cz]|crism|sepult|enterr|falleci|amonestacion|desposa', chunk, re.I):
+        if not starts and re.search('|'.join((BAPTISM, MARRIAGE, DEATH)), chunk, re.I):
             parts.append((num, chunk.strip()))  # a window cut by gwt-fulltext has no header: one act per window
     return parts
 

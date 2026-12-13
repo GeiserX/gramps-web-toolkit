@@ -70,6 +70,7 @@ def _blocks(text):
 
 
 PARENT_ROLES = ('parent', 'deceased_parent')
+CLAUSE_END = re.compile(r'&#?\w+;|[.;]')
 GAP_BETWEEN_NAMES = re.compile(r'\s*(?:,\s*)?(?:et\s+(?:de\s+)?)?')
 
 
@@ -83,7 +84,8 @@ def _marker_kind(marker):
 
 
 def _same_name(name, subject):
-    return bool(subject) and fold(name) == fold(subject)
+    # NAME accepts a tab or a run of spaces between words; compare the words, not the white space
+    return bool(subject) and fold(name).split() == fold(subject).split()
 
 
 def _is_principal(left, name, subject):
@@ -92,7 +94,10 @@ def _is_principal(left, name, subject):
 
 def _advance_role(left, previous_end, active, chain):
     """Return (active role, subject-parent chain) after the text between two names."""
-    markers = list(MARKER.finditer(left))
+    # only the current clause counts: a marker before a . or ; belongs to a clause already closed
+    # (the ; that ends an entity such as &amp; closes nothing)
+    clause = max((m.end() for m in CLAUSE_END.finditer(left) if len(m.group()) == 1), default=0)
+    markers = list(MARKER.finditer(left, clause))
     if markers:
         marker = markers[-1]
         return (ROLES[_marker_kind(marker)], marker.group(), previous_end + marker.start()), chain
@@ -105,11 +110,17 @@ def _shared_relation(body, role, relation, end):
     # A collective trailing declaration belongs to each listed witness.
     if role != 'witness':
         return relation, end
-    tail = re.split(r'[.;]', body[end:], maxsplit=1)[0]
-    friends = FRIENDS.search(tail)
-    if friends:
-        return friends.group().strip(), end + friends.end()
-    return relation, end
+    # Walk the rest of this list only (names joined by a comma or «et»): another role marker or any
+    # other text ends it, so a later declaration belongs to the later names.
+    pos = end
+    while True:
+        friends = FRIENDS.match(body, pos)
+        if friends:
+            return friends.group().strip(), friends.end()
+        following = NAME.match(body, GAP_BETWEEN_NAMES.match(body, pos).end())
+        if not following:
+            return relation, end
+        pos = following.end()
 
 
 def _confidence(left, name, role):

@@ -208,7 +208,7 @@ def parse_range(spec: str | None, total: int) -> list[int]:
             a = b = int(m.group(3))
         else:
             a, b = int(m.group(1) or 1), int(m.group(2) or total)
-        out.update(range(a, b + 1))
+        out.update(range(max(a, 1), min(b, total) + 1))  # clipped first: 1-1000000000 builds no billion-page set
     return sorted(n for n in out if 1 <= n <= total)
 
 
@@ -228,6 +228,8 @@ def problem(args) -> str:
             "; --table pages with --page" if table else " (add --table)")
     if table and given["page"] is not None and given["page"] < 1:
         return "--page counts from 1"
+    if not table and given["limit"] is not None and given["limit"] < 0:
+        return "--limit counts from 0"
     return ""
 
 
@@ -304,18 +306,36 @@ def _download(args, client, pages, chosen) -> int:
         if existing:
             row = store.rows.get(existing.name)
             expected = f"{BASE}/images/{uuid_of(pages[n])}.jpg"
+            if not row and existing.exists() and _intent_is(store, stem, expected, manifest_url):
+                continue  # this command's own download, cut off before its row: the loop below records it
             if not row or row.get("image_url") != expected or row.get("manifest_url") != manifest_url:
                 raise Blocked(f"page {n}: existing file has missing or different image provenance; "
                               "keep the old folder unchanged and use a new output folder")
     for n in chosen:
         image_url = f"{BASE}/images/{uuid_of(pages[n])}.jpg"
         stem = f"{args.ark}_p{n:04d}"
+        intent = _intent(store, stem)
         if store.done(stem, f"page {n}", image_url, manifest_url):
+            intent.unlink(missing_ok=True)
             continue
         r = _get(client, image_url, stream=True)
         ctype = r.headers.get("Content-Type", "")
         if r.status_code != 200 or not ctype.startswith("image/"):
             r.close()
             raise Blocked(f"page {n}: HTTP {r.status_code} {ctype or 'no content type'} from {image_url}")
+        # Say where the image comes from before it is published: a run cut off between the rename and the
+        # manifest row leaves this note, and the retry knows the file is its own, not an unrecorded stranger.
+        intent.write_text(f"{image_url}\t{manifest_url}\n", encoding="utf-8")
         print(store.write(stem, r.iter_content(1 << 16), ctype, f"page {n}", image_url, manifest_url), file=sys.stderr)
+        intent.unlink()
     return 0
+
+
+def _intent(store, stem: str):
+    """The provenance note of a download in progress. Hidden, so Store.find never takes it for the image."""
+    return store.out / f".{stem}.provenance"
+
+
+def _intent_is(store, stem: str, image_url: str, manifest_url: str) -> bool:
+    note = _intent(store, stem)
+    return note.is_file() and note.read_text(encoding="utf-8") == f"{image_url}\t{manifest_url}\n"

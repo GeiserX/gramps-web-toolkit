@@ -204,9 +204,9 @@ class LeadsTest(unittest.TestCase):
         self.assertNotIn('held back', err)
 
     def test_held_out_writes_every_id_and_stderr_names_at_most_twenty(self):
-        import io, contextlib, tempfile, os
+        import io, contextlib, os
         held = {f'I{n}': ('private' if n % 2 else 'living') for n in range(1, 31)}
-        out = os.path.join(tempfile.mkdtemp(), 'held.tsv')
+        out = os.path.join(self.td.name, 'held.tsv')
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             L.report_held(held, 1925, out)
@@ -1035,10 +1035,12 @@ class ParentHintsTest(unittest.TestCase):
     def test_cli_flag_adds_the_text_to_the_tsv(self):
         T = hint_tree()
         T['people']['a']['parent_family_list'] = []
-        path = os.path.join(tempfile.mkdtemp(), 'd.json')
-        json.dump(as_dump(T), open(path, 'w'))
-        out = subprocess.run([sys.executable, CLI, '--kinds', 'branch-end', '--living-after', '1925', '--parent-hints', path],
-                             capture_output=True, text=True, check=False).stdout
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, 'd.json')
+            with open(path, 'w') as fh:
+                json.dump(as_dump(T), fh)
+            out = subprocess.run([sys.executable, CLI, '--kinds', 'branch-end', '--living-after', '1925', '--parent-hints', path],
+                                 capture_output=True, text=True, check=False).stdout
         self.assertIn('could be a child of F5 (Raul Test b.1850), F1 (Pedro Test b.1840)', out)
 
 
@@ -1113,10 +1115,20 @@ class FsRegistroTest(unittest.TestCase):
         self.assertEqual(os.path.getsize(path), 0)
 
     def test_sort_after_grouping_takes_lowered_priority_into_account(self):
-        one = dict(person='I1', kind='branch-end', priority=10)
-        two = dict(one, person='I2', priority=9)
-        marked = dict(one, kind='missing-vital', priority=1, fs='restringido')
-        self.assertEqual([r['person'] for r in L.group_by_person([one, two, marked])], ['I2', 'I1'])
+        one_marked = dict(person='I1', kind='branch-end', priority=5, fs='restringido')
+        one_more = dict(one_marked, kind='missing-vital', priority=1, fs='restringido')
+        two = dict(person='I2', kind='branch-end', priority=9)
+        grouped = L.group_by_person([one_marked, one_more, two])
+        self.assertEqual([r['person'] for r in grouped], ['I2', 'I1'])
+        self.assertEqual(grouped[1]['fs'], 'restringido')
+        self.assertEqual(grouped[1]['priority'], 1)
+        # Mixed marked + unmarked gaps keep the unmarked gap's priority and no task-level fs mark
+        unmarked = dict(person='I1', kind='branch-end', priority=10)
+        mixed = L.group_by_person([unmarked, two, one_more])
+        self.assertEqual([r['person'] for r in mixed], ['I1', 'I2'])
+        self.assertNotIn('fs', mixed[0])
+        self.assertEqual(mixed[0]['priority'], 10)
+        self.assertEqual(mixed[0]['gaps'][1]['fs'], 'restringido')
 
     def test_inside_an_open_range_is_not_marked(self):
         r = self.branch_end(self.fs_tree(byear=1800))
@@ -1127,6 +1139,14 @@ class FsRegistroTest(unittest.TestCase):
         r = self.branch_end(self.fs_tree(byear=1750))
         self.assertEqual('antes-del-libro-libre', r['fs'])
         self.assertEqual(1, r['priority'])  # 10 - 30, floored at 1
+
+    def test_an_open_book_with_partly_unreadable_years_is_not_marked(self):
+        for anos in ('Bautismos,"1781-1863 y 1700 a 1750",', 'Bautismos,1863-1781 1790-1850,'):
+            reg = self.REG.replace('Bautismos,1781-1863,', anos)
+            row = next(r for r in L.leads(self.fs_tree(byear=1740), None, L.KINDS, 1925,
+                                          fs_register=self.register(reg))[0] if r['gap'] == 'branch-end')
+            self.assertNotIn('fs', row, anos)
+            self.assertEqual(10, row['priority'])
 
     def test_after_the_open_ranges_is_not_marked(self):
         self.assertNotIn('fs', self.branch_end(self.fs_tree(byear=1900)))
@@ -1169,7 +1189,7 @@ class FsRegistroTest(unittest.TestCase):
         reg_path = os.path.join(self.td.name, 'registro.csv')
         with open(reg_path, 'w', encoding='utf-8') as f:
             f.write(self.REG)
-        rc, out, err = self.cli(self.dump(self.fs_tree()), '--format', 'queue', '--fs-registro', reg_path)
+        rc, out, err = self.cli(self.dump(self.fs_tree()), '--format', 'queue', '--kinds', 'branch-end', '--fs-registro', reg_path)
         self.assertEqual(0, rc, err)
         task = next(json.loads(line) for line in out.splitlines() if 'branch-end' in line)
         self.assertEqual('antes-del-libro-libre', task['fs'])
@@ -1196,10 +1216,6 @@ class FsRegistroTest(unittest.TestCase):
         self.assertIn('missing columns', err)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
-
 class MalformedRegister(unittest.TestCase):
     def test_an_unreadable_register_names_the_file(self):
         import tempfile
@@ -1220,3 +1236,262 @@ class KindsSelection(unittest.TestCase):
         with self.assertRaises(SystemExit) as ctx:
             L.resolve_kinds(p, args)
         self.assertEqual(ctx.exception.code, 2)
+
+
+class PR300ReviewRegressions(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        self.addCleanup(self.td.cleanup)
+
+    def test_missing_path_object_or_bytes_raises_bad_input(self):
+        from pathlib import Path
+        missing = Path(self.td.name) / 'nope.json'
+        for arg in (missing, os.fsencode(missing)):
+            with self.assertRaises(L.BadInput):
+                L.load(arg)
+            with self.assertRaises(L.BadInput):
+                L.load_archives(arg)
+
+    def test_private_enclosing_country_withholds_foreign_regional_hint(self):
+        T = tree()
+        T['places'] = {
+            'gi': {'handle': 'gi', 'name': {'value': 'Gipuzkoa'}, 'placeref_list': [{'ref': 'ot'}]},
+            'ot': {'handle': 'ot', 'name': {'value': 'Otherland'}, 'private': True},
+        }
+        T['events']['eb2'] = event('eb2', 'Birth', 1880, place='gi', cites=())
+        d = os.path.join(self.td.name, 'cat')
+        os.makedirs(d)
+        with open(os.path.join(d, 'ES.tsv'), 'w', encoding='utf-8') as f:
+            f.write('\t'.join(L.CATALOGUE_COLUMNS) + '\n')
+            f.write('Gipuzkoa\tregion\tGipuzkoa archive\tbirths\tbirth\t1800-1900\t\thttps://es.example/?q={surname}\tonline\t\t\t\t\n')
+        with open(os.path.join(d, 'XX.tsv'), 'w', encoding='utf-8') as f:
+            f.write('\t'.join(L.CATALOGUE_COLUMNS) + '\n')
+            f.write('Otherland\tcountry\tOtherland archive\tbirths\tbirth\t1800-1900\t\thttps://xx.example/?q={surname}\tonline\t\t\t\t\n')
+        cat = L.load_catalogue('builtin:ES,XX', d)
+        rows = [r for r in L.leads(T, 'I1', ('branch-end',), 1925, catalogue=cat)[0] if r['person'] == 'I2']
+        self.assertEqual(rows[0].get('where'), None)
+
+    def test_public_burial_dates_ancestor_even_when_death_is_private(self):
+        T = tree()
+        T['people']['fa']['event_ref_list'] = []
+        T['people']['r']['event_ref_list'] = [
+            {'ref': 'ed_priv', 'role': 'Primary'},
+            {'ref': 'ebur_pub', 'role': 'Primary'},
+        ]
+        T['events']['ed_priv'] = dict(event('ed_priv', 'Death', 1900), private=True)
+        T['events']['ebur_pub'] = event('ebur_pub', 'Burial', 1910)
+        rows, held = L.leads(T, living_after=1925)
+        self.assertNotIn('I2', held)
+        self.assertTrue(any(r['person'] == 'I2' for r in rows))
+        # Private death alone still does not release the undated parent
+        T['people']['r']['event_ref_list'] = [{'ref': 'ed_priv', 'role': 'Primary'}]
+        _, held2 = L.leads(T, living_after=1925)
+        self.assertEqual(held2.get('I2'), 'living')
+
+    def test_fs_register_rejects_non_regular_file_and_unfinished_quote(self):
+        # Directory (non-regular file) is rejected by checked_path before open()
+        with self.assertRaises(L.BadInput) as ctx:
+            L.load_fs_register(self.td.name)
+        self.assertIn('not a regular file', str(ctx.exception))
+        # Missing file still returns empty register
+        self.assertEqual(L.load_fs_register(os.path.join(self.td.name, 'missing.csv')), [])
+        # Unfinished quoted cell raises BadInput via strict CSV parsing
+        bad_csv = os.path.join(self.td.name, 'bad.csv')
+        with open(bad_csv, 'w', encoding='utf-8') as f:
+            f.write('pueblo,tipo_libro,anos,acceso\nVilla,bautismos,1700-1800,"restringido\n')
+        with self.assertRaises(L.BadInput):
+            L.load_fs_register(bad_csv)
+        # Valid unquoted control still works
+        good_csv = os.path.join(self.td.name, 'good.csv')
+        with open(good_csv, 'w', encoding='utf-8') as f:
+            f.write('pueblo,tipo_libro,anos,acceso\nVilla,bautismos,1700-1800,restringido\n')
+        self.assertEqual(len(L.load_fs_register(good_csv)), 1)
+
+    def test_online_first_skips_letter_only_and_counts_online_also(self):
+        T = tree()
+        T['places'] = {
+            'p_let': {'handle': 'p_let', 'name': {'value': 'LetterTown'}, 'placeref_list': []},
+            'p_loc': {'handle': 'p_loc', 'name': {'value': 'LocalTown'}, 'placeref_list': [{'ref': 'p_ctry'}]},
+            'p_ctry': {'handle': 'p_ctry', 'name': {'value': 'OnlineLand'}, 'placeref_list': []},
+        }
+        T['events']['eb2'] = event('eb2', 'Birth', 1880, place='p_let', cites=())
+        T['events']['eb9'] = event('eb9', 'Birth', 1870, place='p_loc', cites=())
+        arch_path = os.path.join(self.td.name, 'arch.tsv')
+        with open(arch_path, 'w', encoding='utf-8') as f:
+            f.write('match\tarchive\tseries\tyears\turl\taccess\n')
+            f.write('LetterTown\tArch Letter\tbirths\t1800-1900\thttps://l.example/\tletter\n')
+        arch = L.load_archives(arch_path)
+        base = {r['person']: r for r in L.leads(T, None, ('branch-end',), 1925, archives=arch)[0]}
+        boosted = {r['person']: r for r in L.leads(T, None, ('branch-end',), 1925, archives=arch, online_first=True)[0]}
+        # Legacy where.online stays True, but access=letter gets no bonus
+        self.assertIs(boosted['I2']['where']['online'], True)
+        self.assertEqual(boosted['I2']['priority'], base['I2']['priority'])
+        # Catalogue with local in-person archive in where and online country archive in also gets bonus without reordering
+        cat_dir = os.path.join(self.td.name, 'cat')
+        os.makedirs(cat_dir)
+        with open(os.path.join(cat_dir, 'ZZ.tsv'), 'w', encoding='utf-8') as f:
+            f.write('\t'.join(L.CATALOGUE_COLUMNS) + '\n')
+            f.write('LocalTown\tplace\tLocal Parish\tbirths\tbirth\t1800-1900\t\thttps://loc.example/\tin-person\t\t\t\t\n')
+            f.write('OnlineLand\tcountry\tNational Online\tbirths\tbirth\t1800-1900\t\thttps://nat.example/\tonline\t\t\t\t\n')
+        cat = L.load_catalogue('builtin:ZZ', cat_dir)
+        c_base = {r['person']: r for r in L.leads(T, None, ('branch-end',), 1925, catalogue=cat)[0]}
+        c_boost = {r['person']: r for r in L.leads(T, None, ('branch-end',), 1925, catalogue=cat, online_first=True)[0]}
+        self.assertEqual(c_boost['I9']['where']['archive'], 'Local Parish')  # deepest-first order preserved
+        self.assertEqual(c_boost['I9']['priority'], c_base['I9']['priority'] + L.ONLINE_BONUS)
+        # Unknown online year (open-ended birth date -> online is None) gets no bonus
+        T['events']['eb9'] = event('eb9', 'Birth', 1870, place='p_loc', cites=(), modifier=1)
+        u_base = {r['person']: r for r in L.leads(T, None, ('branch-end',), 1925, catalogue=cat)[0]}
+        u_boost = {r['person']: r for r in L.leads(T, None, ('branch-end',), 1925, catalogue=cat, online_first=True)[0]}
+        self.assertIsNone(u_boost['I9']['also'][0]['online'])
+        self.assertEqual(u_boost['I9']['priority'], u_base['I9']['priority'])
+
+    def test_open_ended_child_birth_marks_parent_candidate_age_unchecked(self):
+        T = hint_tree()
+        T['people']['a']['parent_family_list'] = []
+        # modifier=1 is BEFORE 1890: father born 1860 could be outside 15..65 if child born 1865
+        T['events']['ea'] = event('ea', 'Birth', 1890, modifier=1)
+        r = [x for x in L.leads(T, None, ('branch-end',), 1925, parent_hints=True)[0] if x['person'] == 'I1'][0]
+        self.assertTrue(all(c['weak'] for c in r['candidates']))
+        self.assertIn('age not checked', r['what'])
+
+    def test_fs_mark_survives_queue_add_and_clears_on_reseed(self):
+        T = FsRegistroTest().fs_tree(byear=1750)
+        dump_path = os.path.join(self.td.name, 'dump.json')
+        with open(dump_path, 'w') as f:
+            json.dump(as_dump(T), f)
+        reg_path = os.path.join(self.td.name, 'reg.csv')
+        with open(reg_path, 'w', encoding='utf-8') as f:
+            f.write(FsRegistroTest.REG)
+        q_path = os.path.join(self.td.name, 'cola.tsv')
+        # Seed with restricted register
+        out1 = subprocess.run([sys.executable, CLI, '--format', 'queue', '--kinds', 'branch-end', '--living-after', '1925',
+                               '--fs-registro', reg_path, dump_path], capture_output=True, text=True, check=True).stdout
+        subprocess.run([sys.executable, QCLI, '--queue', q_path, 'add', '--jsonl', '-', '--dedupe'],
+                       input=out1, text=True, capture_output=True, check=True)
+        claimed1 = subprocess.run([sys.executable, QCLI, '--queue', q_path, 'claim', '--lane', 'L1'],
+                                  capture_output=True, text=True, check=True).stdout
+        self.assertIn('fs: antes-del-libro-libre', claimed1)
+        # Release and reseed with open register -> fs mark clears
+        tid, tok = claimed1.split('\t')[0], claimed1.split('\t')[16]
+        subprocess.run([sys.executable, QCLI, '--queue', q_path, 'release', '--id', tid, '--token', tok],
+                       capture_output=True, text=True, check=True)
+        open_reg = os.path.join(self.td.name, 'reg-open.csv')
+        with open(open_reg, 'w', encoding='utf-8') as f:
+            f.write('pueblo,tipo_libro,anos,acceso\nQuarvan,bautismos,1700-1900,abierto\n')
+        out2 = subprocess.run([sys.executable, CLI, '--format', 'queue', '--kinds', 'branch-end', '--living-after', '1925',
+                               '--fs-registro', open_reg, dump_path], capture_output=True, text=True, check=True).stdout
+        subprocess.run([sys.executable, QCLI, '--queue', q_path, 'add', '--jsonl', '-', '--dedupe'],
+                       input=out2, text=True, capture_output=True, check=True)
+        claimed2 = subprocess.run([sys.executable, QCLI, '--queue', q_path, 'claim', '--lane', 'L2'],
+                                  capture_output=True, text=True, check=True).stdout
+        self.assertEqual(claimed2.split('\t')[0], tid)
+        self.assertNotIn('fs:', claimed2)
+        self.assertEqual(len(open(q_path).read().strip().splitlines()), 2)
+
+    def test_held_out_aliasing_input_file_is_rejected_without_truncating(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        dump_path = os.path.join(self.td.name, 'dump.json')
+        with open(dump_path, 'w') as f:
+            json.dump(as_dump(tree()), f)
+        before = open(dump_path).read()
+        sym = os.path.join(self.td.name, 'sym.json')
+        os.symlink(dump_path, sym)
+        hard = os.path.join(self.td.name, 'hard.json')
+        os.link(dump_path, hard)
+        for target in (dump_path, sym, hard):
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                rc = L.main(['--living-after', '1925', '--held-out', target, dump_path])
+            self.assertEqual(rc, 2)
+            self.assertIn('alias', err.getvalue())
+            self.assertEqual(open(dump_path).read(), before)
+
+    def test_inaccessible_fs_register_raises_bad_input_instead_of_empty(self):
+        from unittest import mock
+        missing = os.path.join(self.td.name, 'no-such-reg.csv')
+        self.assertEqual(L.load_fs_register(missing), [])
+        inaccessible = os.path.join(self.td.name, 'locked.csv')
+        with open(inaccessible, 'w', encoding='utf-8') as f:
+            f.write(FsRegistroTest.REG)
+        with mock.patch('builtins.open', side_effect=PermissionError(13, 'Permission denied', inaccessible)):
+            with self.assertRaises(L.BadInput):
+                L.load_fs_register(inaccessible)
+
+    def test_approximate_and_estimated_parent_age_marked_unchecked(self):
+        for label_case, date_obj in (
+            ('about', {'dateval': [0, 0, 1880, False], 'modifier': 3}),
+            ('estimated', {'dateval': [0, 0, 1880, False], 'modifier': 0, 'quality': 1}),
+        ):
+            with self.subTest(case=label_case):
+                T = hint_tree()
+                T['people']['a']['parent_family_list'] = []
+                T['events']['ea'] = {'handle': 'ea', 'type': 'Birth', 'date': date_obj, 'place': None, 'citation_list': []}
+                T['events']['da'] = event('da', 'Death', 1920)
+                T['people']['a']['event_ref_list'].append({'ref': 'da', 'role': 'Primary'})
+                r = [x for x in L.leads(T, None, ('branch-end',), 1925, parent_hints=True)[0] if x['person'] == 'I1'][0]
+                self.assertTrue(all(c['weak'] for c in r['candidates']))
+                self.assertIn('age not checked', r['what'])
+
+    def test_private_birth_ref_does_not_queue_link_verification(self):
+        T = tree()
+        T['events']['e_priv_b'] = {'handle': 'e_priv_b', 'type': 'Birth', 'date': {'dateval': [0, 0, 1860, False]},
+                                   'place': None, 'citation_list': ['c1']}
+        T['events']['e_rd'] = event('e_rd', 'Death', 1910)
+        T['people']['r']['event_ref_list'] = [
+            {'ref': 'e_priv_b', 'role': 'Primary', 'private': True},
+            {'ref': 'e_rd', 'role': 'Primary'},
+        ]
+        links = {'rows': [{'family': 'F1', 'child': 'I1', 'level': 'cited, names neither', 'flags': []}]}
+        rows_held, _ = L.leads(T, None, ('unsupported-link',), 1925, hold=True, links=links)
+        self.assertEqual(rows_held, [])
+        rows_all, _ = L.leads(T, None, ('unsupported-link',), 1925, hold=False, links=links)
+        self.assertEqual({(r['person'], r['gap']) for r in rows_all}, {('I1', 'link-F1')})
+
+    def test_mixed_fs_restriction_stays_on_affected_gap_in_queue_note(self):
+        T = FsRegistroTest().fs_tree(byear=1750)
+        reg = L.load_fs_register_rows if hasattr(L, 'load_fs_register_rows') else None
+        reg_path = os.path.join(self.td.name, 'reg.csv')
+        with open(reg_path, 'w', encoding='utf-8') as f:
+            f.write(FsRegistroTest.REG)
+        rows, _ = L.leads(T, None, ('branch-end', 'missing-vital'), 1925, fs_register=L.load_fs_register(reg_path))
+        grouped = L.group_by_person(rows)
+        task = L.queue_task(grouped[0])
+        self.assertNotIn('fs', task)
+        self.assertFalse(task['note'].startswith('fs:'))
+        self.assertIn('[fs: antes-del-libro-libre]', task['note'])
+
+    def test_held_out_writes_atomically_without_opening_symlink_target(self):
+        victim = os.path.join(self.td.name, 'victim.txt')
+        with open(victim, 'w', encoding='utf-8') as f:
+            f.write('keep-me')
+        dest = os.path.join(self.td.name, 'held.tsv')
+        os.symlink(victim, dest)
+        L.report_held({'I9': 'private'}, 1925, dest)
+        self.assertEqual(open(victim, encoding='utf-8').read(), 'keep-me')
+        self.assertFalse(os.path.islink(dest))
+        self.assertEqual(open(dest, encoding='utf-8').read(), 'I9\tprivate\n')
+
+    def test_held_out_aliasing_builtin_catalogue_is_rejected(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        dump_path = os.path.join(self.td.name, 'dump.json')
+        with open(dump_path, 'w') as f:
+            json.dump(as_dump(tree()), f)
+        cdir = L.catalogue_dir()
+        other_code = next(c for c in L.catalogue_codes(cdir) if c != 'ES')
+        other_tsv = os.path.join(cdir, other_code + '.tsv')
+        sym = os.path.join(self.td.name, 'cat-link.tsv')
+        os.symlink(other_tsv, sym)
+        before = open(other_tsv, encoding='utf-8').read()
+        for target in (other_tsv, sym):
+            err = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                rc = L.main(['--living-after', '1925', '--archives', 'builtin:es', '--held-out', target, dump_path])
+            self.assertEqual(rc, 2)
+            self.assertIn('alias', err.getvalue())
+            self.assertEqual(open(other_tsv, encoding='utf-8').read(), before)
+
+
+if __name__ == '__main__':
+    unittest.main()
