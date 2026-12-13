@@ -73,7 +73,9 @@ def _blocks(text):
 
 
 PARENT_ROLES = ('parent', 'deceased_parent')
-CLAUSE_TOKEN = re.compile(r'&(?P<entity>[A-Za-z][A-Za-z0-9]{0,31}|#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6});|[.;]')
+CLAUSE_TOKEN = re.compile(
+    r'&(?P<entity>[A-Za-z][A-Za-z0-9]{0,31}|#0*[1-9][0-9]{0,6}|#[xX]0*[1-9A-Fa-f][0-9A-Fa-f]{0,5});|[.;]'
+)
 GAP_BETWEEN_NAMES = re.compile(r'\s*(?:,\s*)?(?:et\s+(?:de\s+)?)?')
 
 
@@ -136,7 +138,12 @@ def _valid_clause_entity(entity):
     if not entity.startswith('#'):
         return entity + ';' in html5
     digits = entity[1:]
-    codepoint = int(digits[1:], 16) if digits[0] in 'xX' else int(digits, 10)
+    if digits[0] in 'xX':
+        significant = digits[1:].lstrip('0') or '0'
+        codepoint = int(significant, 16)
+    else:
+        significant = digits.lstrip('0') or '0'
+        codepoint = int(significant, 10)
     return 0 < codepoint <= 0x10FFFF and not 0xD800 <= codepoint <= 0xDFFF
 
 

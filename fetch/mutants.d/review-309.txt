@@ -1,0 +1,3 @@
+gwt_fetch/iiif.py | if len(tag) > MAX_REGION_TAG: | if False: | long region tags are bounded with a digest so Store.write does not hit ENAMETOOLONG
+gwt_fetch/leads.py | #0*[1-9][0-9]{0,6} | #[0-9]{1,7} | zero-padded decimal numeric references stay valid entities
+gwt_fetch/leads.py | #[xX]0*[1-9A-Fa-f][0-9A-Fa-f]{0,5} | #[xX][0-9A-Fa-f]{1,6} | zero-padded hexadecimal numeric references stay valid entities

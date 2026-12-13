@@ -550,3 +550,23 @@ def test_full_canvas_still_falls_back_to_manifest_image(tmp_path):
     assert row['image_url'] == FALLBACK_STATIC and row['manifest_url'] == FALLBACK_MANIFEST
     assert row['sha256'] == sha256(full_bytes).hexdigest()
     assert (tmp_path / row['file']).read_bytes() == full_bytes
+
+
+def test_long_valid_region_saves_with_bounded_tag_and_preserves_request_url(tmp_path):
+    long_a = '0' * 300 + '1,0,2,2'
+    long_b = '0' * 300 + '2,0,2,2'
+    routes = {
+        'https://m/manifest': Resp(json.dumps(V2), 'application/json'),
+        f'https://img/iiif/2/A/{long_a}/max/0/default.jpg': Resp(jpeg(2), 'image/jpeg'),
+        f'https://img/iiif/2/A/{long_b}/max/0/default.jpg': Resp(jpeg(2), 'image/jpeg'),
+    }
+    c = FakeClient(routes)
+    assert iiif.run(ns(url='https://m/manifest', pages='1', region=long_a, out=str(tmp_path)), c) == 0
+    assert iiif.run(ns(url='https://m/manifest', pages='1', region=long_b, out=str(tmp_path)), c) == 0
+    got = rows(tmp_path / 'manifest.tsv')
+    assert [r['image_url'] for r in got] == [
+        f'https://img/iiif/2/A/{long_a}/max/0/default.jpg',
+        f'https://img/iiif/2/A/{long_b}/max/0/default.jpg',
+    ]
+    assert len({r['file'] for r in got}) == 2
+    assert all(len(r['file']) <= 120 and (tmp_path / r['file']).is_file() for r in got)

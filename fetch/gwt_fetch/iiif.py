@@ -5,6 +5,7 @@ info.json gives, for archives that serve no Presentation manifest.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import sys
@@ -285,9 +286,16 @@ def _list_canvases(args, cs, region=None):
         print(f"{c.index}\t{c.label}\t{url}")
 
 
+MAX_REGION_TAG = 64
+
+
 def region_tag(region: str) -> str:
     """The region for a file name: pct:1.2,3,4,5 is pct-1p2-3-4-5, so two different regions never share a name."""
-    return region.replace("pct:", "pct-").replace(",", "-").replace(".", "p")
+    tag = region.replace("pct:", "pct-").replace(",", "-").replace(".", "p")
+    if len(tag) > MAX_REGION_TAG:
+        digest = hashlib.sha256(region.encode("ascii")).hexdigest()[:16]
+        return f"{tag[:MAX_REGION_TAG - 17]}-{digest}"
+    return tag
 
 
 def _fetch_canvas(args, client, store, c, manifest_url, referer, region=None):

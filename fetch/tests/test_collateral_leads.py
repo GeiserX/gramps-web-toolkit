@@ -384,3 +384,11 @@ def test_entity_name_is_not_a_negation_word(leads, entity):
     assert (row['role'], row['confidence'], row['literal']) == ('godparent', 'high', 'parrain Malo Zorvalo')
     doubted, = leads.extract(block(phrase + ' probablement'))
     assert (doubted['role'], doubted['confidence'], doubted['literal']) == ('other', 'low', phrase + ' probablement')
+
+
+@pytest.mark.parametrize('entity', ['&#00000038;', '&#x0000026;', '&#X0000026;'])
+def test_zero_padded_numeric_entity_keeps_role_and_evidence(leads, entity):
+    clause = f'parrain {entity} Malo Zorvalo'
+    row, = leads.extract(block(clause))
+    assert (row['name'], row['role'], row['confidence'], row['literal']) == (
+        'Malo Zorvalo', 'godparent', 'high', clause)
