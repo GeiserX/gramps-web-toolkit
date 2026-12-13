@@ -1,0 +1,2 @@
+gwt_fetch/murcia.py | if b - a + 1 > MAX_PAGES: | if False: | a huge span is entered instead of refused before enumeration
+gwt_fetch/murcia.py | if len(out) > MAX_PAGES: | if len(out) >= MAX_PAGES: | exactly 200 distinct pages are rejected

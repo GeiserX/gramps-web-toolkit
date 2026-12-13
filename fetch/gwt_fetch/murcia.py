@@ -43,7 +43,7 @@ def page_url(book: str, page: int) -> str:
 def pages_of(spec: str | None) -> list[int]:
     if not spec:
         raise SystemExit("gwt-fetch: --pages is required (for example 55-60 or 70,71)")
-    out: list[int] = []
+    out: dict[int, None] = {}
     for part in spec.split(","):
         m = re.fullmatch(r"(\d+)(?:-(\d+))?", part.strip())
         if not m:
@@ -51,11 +51,13 @@ def pages_of(spec: str | None) -> list[int]:
         a, b = int(m.group(1)), int(m.group(2) or m.group(1))
         if a < 1 or b < a:
             raise SystemExit(f"gwt-fetch: bad --pages {spec!r}")
-        out.extend(range(a, b + 1))
-    out = list(dict.fromkeys(out))
-    if len(out) > MAX_PAGES:
-        raise SystemExit(f"gwt-fetch: {len(out)} pages asked, the most one run takes is {MAX_PAGES}")
-    return out
+        if b - a + 1 > MAX_PAGES:
+            raise SystemExit(f"gwt-fetch: the most one run takes is {MAX_PAGES} pages")
+        for n in range(a, b + 1):
+            out[n] = None
+            if len(out) > MAX_PAGES:
+                raise SystemExit(f"gwt-fetch: the most one run takes is {MAX_PAGES} pages")
+    return list(out)
 
 
 def _image(client, url: str):
