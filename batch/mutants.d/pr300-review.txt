@@ -4,7 +4,16 @@ gwt_batch.py | self.robots_err[base] = "http %d" % e.code | rp.parse(["User-agen
 gwt_batch.py | if urllib.request.urlopen is _ORIG_URLOPEN: | if False: | redirects are handled explicitly so targets pass robots and Retry-After checks
 gwt_batch.py | except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # robots | except (urllib.error.URLError, OSError) as e:  # robots | robots.txt IncompleteRead is caught as a retryable error
 gwt_batch.py | except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # page | except (urllib.error.URLError, OSError) as e:  # page | page IncompleteRead is caught as a retryable fetch error
-gwt_batch.py | if not (r["id"] in skip and skip[r["id"]][1] == url) | if r["id"] not in skip | resume refetches a task whose URL changed
+gwt_batch.py | if not (r["id"] in skip and (skip[r["id"]][1] == url or (skip[r["id"]][0] == "adopted" and not skip[r["id"]][1])))] | if r["id"] not in skip] | resume refetches a task whose URL changed
 gwt_batch.py | if len(entry) >= 3 and entry[2] is not None and _task_identity(r) != entry[2]: | if False: | mark leaves an open task alone if its identity changed during fetch
 gwt_batch.py | if r["id"] in got and r["status"] == "done" and r["result"] in ("blocked", "denied"): | if r["id"] in got: | adopt rechecks eligibility under the queue lock before reopening
 gwt_batch.py | if replay: | if False: | resume with --mark replays saved final blocked/denied outcomes without refetching
+gwt_batch.py | self.blocked |= {origin_host, rhost}  # the rules came with a request to pause | self.blocked |= {origin_host}  # the rules came with a request to pause | robots Retry-After after redirect pauses responding host too
+gwt_batch.py | self.blocked |= {origin_host, rhost}  # robots refusal pauses origin and responder | self.blocked |= {origin_host}  # robots refusal pauses origin and responder | robots 429/403/401 after redirect pauses responding host too
+gwt_batch.py | host = _host_key(parts) | host = parts.netloc | host keys are canonicalized so mixed-case URLs share pauses and pacing
+gwt_batch.py | return "error %s" % e + (" (Retry-After %s)" % paused if paused else ""), b"" | return "error %s" % e, b"" | Retry-After header is preserved when body read fails
+gwt_batch.py | return any(m in lower for m in BLOCK_MARKERS) or bool(_CAPTCHA_CHALLENGE_RE.search(text)) | return any(m in lower for m in BLOCK_MARKERS) or "captcha" in lower | benign captcha mentions do not trigger host pause
+gwt_batch.py | except FileNotFoundError:  # resume ids | except OSError:  # resume ids | unreadable outcomes.tsv stops resume instead of acting as empty history
+gwt_batch.py | except FileNotFoundError:  # paused hosts | except OSError:  # paused hosts | unreadable outcomes.tsv stops paused-host restore instead of returning empty set
+gwt_batch.py | if len(row) >= 6 and row[5].strip(): | if False: | resume restores redirected paused hosts persisted in outcomes.tsv
+gwt_batch.py | if adopted_rows: | if False: | adopt records newer resume state so resume --mark does not replay old blocks

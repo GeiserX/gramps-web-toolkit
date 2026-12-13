@@ -496,6 +496,203 @@ class BatchTest(unittest.TestCase):
         self.assertEqual((rows["q1"]["status"], rows["q1"]["result"]), ("done", "blocked"))
         self.assertEqual((rows["q2"]["status"], rows["q2"]["result"]), ("done", "blocked"))
 
+    def test_robots_redirect_pauses_responding_host_too(self):
+        class _Resp:
+            def __init__(self, body, headers=None):
+                self._body = body
+                self.headers = headers or {}
+
+            def read(self):
+                return self._body
+
+        for mode in ("429", "retry-after"):
+            polite = B.Polite()
+            seen = []
+
+            def fake_open(req, timeout=20):
+                seen.append(req.full_url)
+                if req.full_url == "https://a.example/robots.txt":
+                    raise B.urllib.error.HTTPError(
+                        req.full_url, 302, "Found", {"Location": "https://b.example/robots.txt"}, None
+                    )
+                if req.full_url == "https://b.example/robots.txt":
+                    if mode == "429":
+                        raise B.urllib.error.HTTPError(req.full_url, 429, "Too Many", {}, None)
+                    return _Resp(b"User-agent: *\nAllow: /\n", {"Retry-After": "60"})
+                return _Resp(b"<html>ok</html>")
+
+            with self.subTest(mode=mode), patch.object(B.urllib.request, "urlopen", side_effect=fake_open):
+                self.assertEqual(B.outcome(polite.fetch("https://a.example/search", 0)[0]), "blocked")
+                self.assertIn("a.example", polite.blocked)
+                self.assertIn("b.example", polite.blocked)
+                st, _ = polite.fetch("https://b.example/search", 0)
+                self.assertEqual(st, "skipped (host blocked this run)")
+                self.assertEqual(seen, ["https://a.example/robots.txt", "https://b.example/robots.txt"])
+
+    def test_host_key_canonicalizes_case_for_pauses_and_pacing(self):
+        class _Resp:
+            headers = {}
+
+            def read(self):
+                return b"<html>result</html>"
+
+        slept = []
+        now = [0.0]
+        polite = B.Polite(delay_floor=0.0, sleep=lambda s: (slept.append(s), now.__setitem__(0, now[0] + s)), clock=lambda: now[0])
+        with patch.object(B.urllib.request, "urlopen", return_value=_Resp()):
+            st1, _ = polite.fetch("https://X.EXAMPLE/one", 5.0)
+            st2, _ = polite.fetch("https://x.example/two", 5.0)
+        self.assertEqual((st1, st2), ("ok", "ok"))
+        self.assertEqual(len(slept), 2)  # robots->page1 and page1->page2 both paced on same canonical host
+        polite.blocked.add(B._host_key("https://X.EXAMPLE/one"))
+        st3, _ = polite.fetch("https://x.example/three", 0.0)
+        self.assertEqual(st3, "skipped (host blocked this run)")
+
+    def test_retry_after_preserved_when_body_read_fails(self):
+        class _FailingResp:
+            def __init__(self, headers):
+                self.headers = headers
+
+            def read(self):
+                raise B.http.client.IncompleteRead(b"part")
+
+        class _OkRobots:
+            headers = {}
+
+            def read(self):
+                return b"User-agent: *\nAllow: /\n"
+
+        polite = B.Polite()
+        with patch.object(B.urllib.request, "urlopen", side_effect=[_OkRobots(), _FailingResp({"Retry-After": "60"})]):
+            st, body = polite.fetch("https://r.example/page", 0)
+        self.assertEqual(body, b"")
+        self.assertIn("Retry-After 60", st)
+        self.assertEqual(B.outcome(st), "blocked")
+        self.assertIn("r.example", polite.blocked)
+
+        polite2 = B.Polite()
+        with patch.object(B.urllib.request, "urlopen", side_effect=[_OkRobots(), _FailingResp({})]):
+            st2, body2 = polite2.fetch("https://r2.example/page", 0)
+        self.assertEqual(body2, b"")
+        self.assertEqual(B.outcome(st2), "")  # header-free read failure stays retryable
+        self.assertNotIn("r2.example", polite2.blocked)
+
+    def test_benign_captcha_mention_is_not_blocked(self):
+        class _Resp:
+            headers = {}
+
+            def __init__(self, body):
+                self._body = body
+
+            def read(self):
+                return self._body
+
+        polite = B.Polite()
+        benign = b"<html><body><p>No captcha is required for these results.</p></body></html>"
+        with patch.object(B.urllib.request, "urlopen", side_effect=[_Resp(b"User-agent: *\nAllow: /\n"), _Resp(benign)]):
+            st, body = polite.fetch("https://ok.example/search", 0)
+        self.assertEqual(st, "ok")
+        self.assertEqual(body, benign)
+        self.assertNotIn("ok.example", polite.blocked)
+
+    def test_resume_stops_when_outcomes_log_unreadable(self):
+        self.queue(("a", "one", 9))
+        self.templates(("a", self.base + "/{query}"))
+        raw = os.path.join(self.d.name, "raw")
+        os.makedirs(os.path.join(raw, "outcomes.tsv"))  # directory causes IsADirectoryError on open
+        hits_before = list(HITS)
+        code, _, err = self.run_("--fetch", "--out", raw, "--resume")
+        self.assertEqual(code, 2)
+        self.assertTrue(err.strip())
+        self.assertEqual(HITS, hits_before)
+        with self.assertRaises(OSError):
+            B._resume_ids(raw)
+        with self.assertRaises(OSError):
+            B._paused_hosts(raw)
+
+    def test_paused_hosts_reads_legacy_five_column_outcomes(self):
+        raw = os.path.join(self.d.name, "legacy")
+        os.makedirs(raw)
+        with open(os.path.join(raw, "outcomes.tsv"), "w", encoding="utf-8") as fh:
+            fh.write("id\tsource\tstatus\tresult\turl\n")
+            fh.write("q1\ta\thttp 429\tblocked\thttps://blocked.example/q1\n")
+            fh.write("q2\tb\tok (Retry-After 30: host left alone)\tok\thttps://retry.example/q2\n")
+        self.assertEqual(B._paused_hosts(raw), {"blocked.example", "retry.example"})
+
+    def test_adopt_does_not_overwrite_saved_page_when_ineligible(self):
+        self.queue(("a", "captcha one", 9))
+        self.templates(("a", self.base + "/captcha?q={query}"))
+        raw = os.path.join(self.d.name, "raw")
+        self.run_("--fetch", "--out", raw, "--mark")
+        accepted = os.path.join(raw, "q1.html")
+        open(accepted, "w").write("<html>accepted-by-B</html>")
+        hand = os.path.join(self.d.name, "hand")
+        os.makedirs(hand)
+        open(os.path.join(hand, "q1.html"), "w").write("<html>stale-from-A</html>")
+        orig_with_queue = Q.with_queue
+
+        def reopen_before_callback(path, fn):
+            rows = Q.read_file(path)
+            rows[0]["status"], rows[0]["result"], rows[0]["done_at"] = "open", "", ""
+            Q.write_rows(path, rows)
+            return orig_with_queue(path, fn)
+
+        with patch.object(Q, "with_queue", side_effect=reopen_before_callback):
+            ids = B.adopt(self.q, hand, raw)
+        self.assertEqual(ids, [])
+        self.assertEqual(open(accepted).read(), "<html>accepted-by-B</html>")
+
+    def test_resume_restores_redirected_paused_host(self):
+        self.queue(("a", "one", 9), ("b", "two", 8))
+        self.templates(("a", "https://a.example/{query}"), ("b", "https://b.example/{query}"))
+        raw = os.path.join(self.d.name, "raw")
+        calls = []
+
+        class _OkRobots:
+            headers = {}
+
+            def read(self):
+                return b"User-agent: *\nAllow: /\n"
+
+        def fake_open(req, timeout=20):
+            calls.append(req.full_url)
+            if req.full_url.endswith("/robots.txt"):
+                return _OkRobots()
+            if req.full_url == "https://a.example/one":
+                raise B.urllib.error.HTTPError(
+                    req.full_url, 302, "Found", {"Location": "https://b.example/target"}, None
+                )
+            if req.full_url == "https://b.example/target":
+                raise B.urllib.error.HTTPError(req.full_url, 429, "Too Many", {}, None)
+            raise AssertionError(f"unexpected fetch: {req.full_url}")
+
+        with patch.object(B.urllib.request, "urlopen", side_effect=fake_open):
+            code1, _, _ = self.run_("--fetch", "--out", raw, "--limit", "1")
+            self.assertEqual(code1, 0)
+            calls_after_first = list(calls)
+            code2, out2, _ = self.run_("--fetch", "--out", raw, "--resume")
+            self.assertEqual(code2, 0)
+        self.assertEqual(calls, calls_after_first)
+        self.assertIn("skipped (host blocked this run)", out2)
+
+    def test_resume_with_mark_does_not_replay_block_after_adopt(self):
+        self.queue(("a", "captcha one", 9))
+        self.templates(("a", self.base + "/captcha?q={query}"))
+        raw = os.path.join(self.d.name, "raw")
+        self.run_("--fetch", "--out", raw, "--mark")
+        hand = os.path.join(self.d.name, "hand")
+        os.makedirs(hand)
+        open(os.path.join(hand, "q1.html"), "w").write("<html>manual page</html>")
+        self.assertEqual(B.adopt(self.q, hand, raw), ["q1"])
+        note_after_adopt = Q.read_file(self.q)[0]["note"]
+        hits_before = list(HITS)
+        code, _, _ = self.run_("--fetch", "--out", raw, "--resume", "--mark")
+        self.assertEqual(code, 0)
+        self.assertEqual(HITS, hits_before)
+        row = Q.read_file(self.q)[0]
+        self.assertEqual(row["status"], "open")
+        self.assertEqual(row["note"], note_after_adopt)
+
 
 if __name__ == "__main__":
     unittest.main()
