@@ -557,3 +557,41 @@ def test_private_cycle_only_family_counts_once_as_indeterminate(tmp_path, capsys
     assert out['poblacion']['personas_en_denominador'] == 5  # cyclic couple out of scope
     again = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')[1]
     assert again == out
+
+
+def test_private_stats_admit_native_ev_without_aliasing_or_disclosure(tmp_path, capsys):
+    d = selftest.clean_tree()
+    birth, = (e for e in d['events'] if e['gramps_id'] == 'E0001')
+    birth['gramps_id'] = 'EV0001'
+    d['events'].append(dict(birth, handle='fixtureStandardBirth', gramps_id='E0001', citation_list=[]))
+    d['people'][0]['event_ref_list'].append({'ref': 'fixtureStandardBirth', 'role': 'Primary'})
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    b = out['por_tipo']['nacimiento']
+    assert code == 0 and not err
+    assert (b['evento_con_cita_y_fuente_validas'], b['varios_eventos']) == (1, 1)
+    assert b['estados']['original_cotejado'] == 0
+    review = [{'evento': 'EV0001', 'cita': 'C0001', 'nivel': 'original_cotejado'}]
+    code, out, err = run(tmp_path, capsys, d, review, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and not err and out['por_tipo']['nacimiento']['estados']['original_cotejado'] == 1
+    assert 'EV0001' not in json.dumps(out)
+    code, out, err = run(tmp_path, capsys, d, review)
+    assert code == 2 and out is None and err
+    code, out, err = run(tmp_path, capsys, d)
+    assert code == 0 and not err and row(out, 'persona', 'I0001', 'nacimiento') == [
+        {'evento': 'E0001', 'estado': 'sin_cita'}]
+    review[0]['evento'] = 'E0001'
+    code, out, err = run(tmp_path, capsys, d, review, *STATS_FLAGS)
+    assert code == 2 and out is None and err
+
+
+@pytest.mark.parametrize('invalid', ['EV', 'ev0001', 'EV١٢', 'EV-0001', 'EV0001 note', 'duplicate'])
+def test_private_stats_ev_reject_malformed_or_duplicate_ids(tmp_path, capsys, invalid):
+    d = selftest.clean_tree()
+    birth, = (e for e in d['events'] if e['gramps_id'] == 'E0001')
+    birth['gramps_id'] = 'EV0001' if invalid == 'duplicate' else invalid
+    if invalid == 'duplicate':
+        d['events'].append(dict(birth, handle='fixtureDuplicateBirth'))
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    b = out['por_tipo']['nacimiento']
+    assert code == 0 and not err
+    assert (b['evento_con_cita_y_fuente_validas'], b['referencia_indeterminada']) == (0, 1)

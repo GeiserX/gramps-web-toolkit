@@ -24,9 +24,12 @@ JSON_DEPTH = 48
 
 
 
-def _typed_id(value, prefix):
+def _typed_id(value, prefix, private_counts=False):
     clean = _clean_id(value)
-    return clean if (clean.startswith(prefix) and clean[1:].isascii() and clean[1:].isdigit()) else ''
+    if private_counts and prefix == 'E' and clean.startswith('EV'):
+        prefix = 'EV'
+    suffix = clean[len(prefix):]
+    return clean if (clean.startswith(prefix) and suffix.isascii() and suffix.isdigit()) else ''
 
 
 def _eligible(obj, private_counts):
@@ -36,7 +39,7 @@ def _eligible(obj, private_counts):
 
 
 def _visible(objects, prefix, private_counts=False):
-    ids = {handle: _typed_id(obj.get('gramps_id'), prefix) for handle, obj in objects.items()}
+    ids = {handle: _typed_id(obj.get('gramps_id'), prefix, private_counts) for handle, obj in objects.items()}
     counts = Counter(ids.values())
     return {handle: obj for handle, obj in objects.items()
             if ids[handle] and counts[ids[handle]] == 1 and _eligible(obj, private_counts)}
@@ -272,7 +275,7 @@ def evidence(path, digest, private_counts=False):
         if not isinstance(row, dict) or set(row) != {'evento', 'cita', 'nivel'}:
             raise ValueError('invalid evidence row')
         event, citation, level = (row[k] for k in ('evento', 'cita', 'nivel'))
-        if not _typed_id(event, 'E'):
+        if not _typed_id(event, 'E', private_counts):
             raise ValueError('invalid event')
         if not _typed_id(citation, 'C'):
             raise ValueError('invalid citation')

@@ -1,0 +1,1 @@
+`gwt-check documentos` admite IDs de evento `EV` seguidos de al menos cuatro dígitos ASCII en las estadísticas privadas y en su manifiesto de cotejo, sin renumerar los registros ni cambiar la ficha ordinaria.
