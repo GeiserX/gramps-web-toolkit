@@ -1,0 +1,8 @@
+gwt_fetch/viewmap.py | "file": p.name, | "file": " ".join(p.name.split()), | exactly distinct view names never collapse into one output label
+gwt_fetch/viewmap.py | writer = csv.writer(LFRecords(), delimiter="\t", lineterminator="\r\n") | writer = csv.writer(LFRecords(), delimiter="\t", lineterminator="\r\n", quoting=csv.QUOTE_NONE, escapechar="\\") | literal filenames round-trip through a quote-aware TSV reader
+gwt_fetch/viewmap.py | if not stat.S_ISREG(path.lstat().st_mode): | if not stat.S_ISREG(path.stat().st_mode): | refusing destination symlinks leaves the target and link untouched
+gwt_fetch/viewmap.py | print('gwt-fetch viewmap: no such folder or folder inaccessible', file=sys.stderr) | print(f'gwt-fetch viewmap: no such folder: {folder}', file=sys.stderr) | missing directory error must not disclose its path
+gwt_fetch/viewmap.py | print('gwt-fetch viewmap: cannot read views', file=sys.stderr) | raise | read failures must not print exceptions carrying paths or input data
+gwt_fetch/viewmap.py | print('gwt-fetch viewmap: cannot write local report', file=sys.stderr) | raise | write failures must not print a traceback or a partial result
+gwt_fetch/viewmap.py | stream = getattr(sys.stdout, 'buffer', None) | stream = None | CLI output encoding must not depend on the locale
+gwt_fetch/viewmap.py | print('gwt-fetch viewmap: cannot write stdout', file=sys.stderr) | raise | stdout errors must not disclose exception details

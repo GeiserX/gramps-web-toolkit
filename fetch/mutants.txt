@@ -229,13 +229,12 @@ gwt_fetch/viewmap.py | if not names: | if False: | a manifest with no names stop
 gwt_fetch/viewmap.py | if manifest.exists(): | if False: | the manifest is never read
 gwt_fetch/viewmap.py | if row.get("file")] | if True] | an empty name in the manifest reaches the folder as a path
 gwt_fetch/viewmap.py | if not folder.is_dir(): | if False: | a missing folder is not reported
-gwt_fetch/viewmap.py | return 2 | return 0 | a missing folder exits 0
+gwt_fetch/viewmap.py | return 2  # invalid folder | return 0 | a missing folder exits 0
 gwt_fetch/viewmap.py | if args.write: | if True: | viewmap.tsv is written without --write
 gwt_fetch/viewmap.py | if args.write: | if False: | --write writes nothing
 gwt_fetch/viewmap.py | flagged = sum(1 for row in data if row["flag"]) | flagged = 0 | the count of flagged views on stderr is always 0
 gwt_fetch/cli.py | if args.cmd == "viewmap": | if False: | viewmap goes through the network client path and builds a network client it never uses
 gwt_fetch/viewmap.py | for name in dict.fromkeys(names): | for name in names: | a name repeated in the manifest is measured once
-gwt_fetch/viewmap.py | "file": " ".join(p.name.split()), | "file": p.name, | a tab in a file name stays out of the row
 gwt_fetch/viewmap.py | if not median: | if False: | a median of zero leaves a non-empty file flagged with a ratio of 0
 gwt_fetch/viewmap.py | if row["bytes"] != "0": | if True: | an empty file stays flagged when the median is zero
 gwt_fetch/viewmap.py | row["flag"] = "" | row["flag"] = row["flag"] | a non-empty file is not flagged when the median is zero
