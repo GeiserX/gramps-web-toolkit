@@ -155,3 +155,11 @@ def test_control_chars_in_query_rejected_without_network():
     with pytest.raises(ValueError):
         geo_fr.geocode(c, 'Exemple\tLoire')
     assert not c.calls
+
+
+def test_run_keeps_the_review_flags_in_the_tsv(capsys):
+    assert geo_fr.run(_args(['Exemple-sur-Loire']), Client([row()])) == 0
+    header, line = capsys.readouterr().out.splitlines()
+    got = dict(zip(header.split('\t'), line.split('\t')))
+    assert got['status'] == 'matched'
+    assert (got['requires_human_review'], got['current_commune_only']) == ('True', 'True')

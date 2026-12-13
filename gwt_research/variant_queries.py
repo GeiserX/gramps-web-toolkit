@@ -58,10 +58,12 @@ _SUGGEST_FIELDS = ("input", "normalized_alias", "status",
 _PERSON_FIELDS = ("given", "surnames", "event_year", "surname_target")
 
 
-def _text(value, label):
+def _text(value, label, bounded=True):
+    """Nonblank text without lone surrogates. Query text is bounded; provenance is producer metadata,
+    carried verbatim at any length, as suggest() allows it."""
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{label}: expected a nonblank string")
-    if len(value) > MAX_TEXT:
+    if bounded and len(value) > MAX_TEXT:
         raise ValueError(f"{label}: over {MAX_TEXT} characters")
     if any("\ud800" <= char <= "\udfff" for char in value):
         raise ValueError(f"{label}: lone Unicode surrogate is not allowed")
@@ -90,7 +92,7 @@ def _validate_cluster(cluster, label):
         if not isinstance(alias, dict) or set(alias) != {"spelling", "provenance"}:
             raise ValueError(f"{label}: alias needs fields spelling, provenance")
         _text(alias["spelling"], f"{label}.spelling")
-        _text(alias["provenance"], f"{label}.provenance")
+        _text(alias["provenance"], f"{label}.provenance", bounded=False)
 
 
 def _validate_suggestion(i, sug):
@@ -98,7 +100,7 @@ def _validate_suggestion(i, sug):
         raise ValueError(f"suggestions[{i}]: expected fields cluster_id, spelling, provenance")
     _text(sug["cluster_id"], f"suggestions[{i}].cluster_id")
     _text(sug["spelling"], f"suggestions[{i}].spelling")
-    _text(sug["provenance"], f"suggestions[{i}].provenance")
+    _text(sug["provenance"], f"suggestions[{i}].provenance", bounded=False)
 
 
 def _check_matched(candidates, suggestions):
@@ -187,10 +189,11 @@ def _orders(spelling, given, words, position):
 def _letter_variants(spelling):
     """One pair substitution at one position; the literal spelling is never produced."""
     out = set()
-    low = spelling.lower()
     for i in range(len(spelling)):
         for source, target in PAIRS:
-            if low[i:i + len(source)] == source:
+            # lower the original slice, not the whole word: "İ" lowers to two characters and would shift
+            # every later index off the original
+            if spelling[i:i + len(source)].lower() == source:
                 out.add(spelling[:i] + target + spelling[i + len(source):])
     return sorted(out)
 
@@ -329,7 +332,10 @@ def main(argv=None):
         epilog="Exit 0: matched or unmatched plan; 1: ambiguous (all candidates kept, every group "
                "flagged); 2: invalid input. No network, no writes.")
     parser.add_argument("suggest_json", help="UTF-8 JSON with one suggest() result")
-    parser.add_argument("person_json", help='UTF-8 JSON {"given", "surnames", "event_year"}')
+    parser.add_argument("person_json",
+                        help='UTF-8 JSON {"given", "surnames", "event_year", "surname_target"}; surname_target '
+                             'is the one word of surnames to replace with each spelling, and must fold to the '
+                             "suggest() normalized_alias")
     parser.add_argument("source", help="ledger source label, for example familysearch")
     parser.add_argument("--expand-letters", action="store_true",
                         help="add heuristic letter-equivalence rows (s/z, c/s, ph/f, y/i)")

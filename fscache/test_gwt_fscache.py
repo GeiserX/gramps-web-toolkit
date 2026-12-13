@@ -199,6 +199,21 @@ class FSCacheTest(unittest.TestCase):
             self.assertFalse(os.path.exists(root))
         self.assertEqual(fake.calls, [])
 
+    def test_public_cli_refuses_unsendable_headers_and_keeps_valid_ones(self):
+        root = os.path.join(self.dir.name, 'missing')
+        fake = Fake()
+        for h in ('Accept: snowman-\u2603', 'Bad Name: x', 'Accept: a\x01b', 'Acc\u00e9pt: x'):
+            with redirect_stderr(io.StringIO()):
+                self.assertEqual(C.main(['--dir', root, 'get', '-H', h, RECORD], fake), 2, h)
+            self.assertFalse(os.path.exists(root))
+        self.assertEqual(fake.calls, [])
+        out = os.path.join(self.dir.name, 'body')
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(C.main(['--dir', root, 'get', '-o', out, '-H', 'Accept: application/json',
+                                     '-H', 'X-Note: caf\u00e9\tok', RECORD], fake), 0)
+        self.assertEqual(len(fake.calls), 1)
+
+
     def test_private_vary_values_are_omitted_from_metadata(self):
         cache = C.FSCache(self.dir.name, vary=('accept', 'cookie', 'authorization'))
         headers = {'accept': 'text/plain', 'Cookie': 'sample', 'Authorization': 'sample'}

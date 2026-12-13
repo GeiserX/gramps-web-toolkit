@@ -159,7 +159,7 @@ class MapWriteTest(unittest.TestCase):
     def test_a_map_that_cannot_be_rewritten_safely_is_refused(self):
         header = "\t".join(A.COLS) + "\n"
         for text in ("name\tkind\nA\tparish\n", header + "A\n" + "a\n", header + "A" + "\tx" * len(A.COLS) + "\n",
-                     "archive\tarchive\nA\tB\n"):
+                     "archive\tarchive\nA\tB\n", "archive\tnote\nA\t\"unterminated\nB\tdata\n"):
             with self.subTest(text=text):
                 Path(self.m).write_text(text, encoding="utf-8")
                 for argv in (("set", "B", "--viewer", "pdf"), ("show", "A")):

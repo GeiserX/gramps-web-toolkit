@@ -56,6 +56,16 @@ BOE_RULES = (
 DEFAULT_TTL = 7 * DAY
 STORE_STATUSES = range(200, 300)
 PRIVATE_HEADERS = ('set-cookie', 'cookie', 'authorization', 'proxy-authorization', 'www-authenticate')
+HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")  # an HTTP token
+
+
+def _sendable(value):
+    """True when http.client can send the value: Latin-1, and no control character but tab."""
+    try:
+        value.encode('latin-1')
+    except UnicodeEncodeError:
+        return False
+    return not any((ord(c) < 32 and c != '\t') or ord(c) == 127 for c in value)
 
 
 class FSCache:
@@ -207,7 +217,8 @@ def main(argv=None, fetcher=urllib_fetch):
     for header in getattr(args, 'header', []):
         name, sep, value = header.partition(':')
         name = name.strip().lower()
-        if not sep or not name or name in PRIVATE_HEADERS or '\n' in header or '\r' in header:
+        if (not sep or not HEADER_NAME.fullmatch(name) or name in PRIVATE_HEADERS
+                or not _sendable(value)):  # refused here, before the cache: a miss would crash in http.client
             print('expected a public request header in Name: value form', file=sys.stderr)
             return 2
         headers[name] = value.strip()

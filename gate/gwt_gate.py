@@ -309,8 +309,12 @@ class Gate:
         resume on their own when the session file changes (someone signed in again)."""
         def h(s):
             path = os.path.abspath(os.path.expanduser(session))  # a lane in another directory sees the same file
-            s.setdefault('auth', {})[account] = {'session': path, 'mtime': _mtime(path), 'why': what,
-                                                 'at': self.clock()}
+            mtime, old = _mtime(path), s.setdefault('auth', {}).get(account)
+            # another lane reporting the same dead session keeps its first time, so the ceiling still counts
+            # from then; a different or renewed session starts a new period
+            same = old and old.get('session') == path and old.get('mtime') == mtime and 'at' in old
+            s['auth'][account] = {'session': path, 'mtime': mtime, 'why': what,
+                                  'at': old['at'] if same else self.clock()}
             self.log(f'AUTH-EXPIRED {lane} {account} {what} -> account parked until {path} changes, '
                      f'gap={round(s["gap"], 2)}s')
         self._locked(h)
