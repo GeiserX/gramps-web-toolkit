@@ -1,0 +1,5 @@
+gwt_hipotesis.py |         if not own_role(r): |         if False: | a Witness or Godparent event never widens a hypothesis's years
+gwt_hipotesis.py |     return role in ('', 'Primary') |     return True | only a Primary or blank role is the person's own event
+gwt_hipotesis.py | role = (role.get('string') or '') if isinstance(role, dict) else (role or '') | role = '' if isinstance(role, dict) else (role or '') | an object-valued role is read, not taken as blank
+gwt_hipotesis.py | -{norm(row["surname"])}-{digest}' | -{norm(row["surname"])}' | two candidate files with the same name get distinct keys
+gwt_hipotesis.py |     args.etiqueta = args.etiqueta.strip()  # | #  | loading and promotion use the stripped tag

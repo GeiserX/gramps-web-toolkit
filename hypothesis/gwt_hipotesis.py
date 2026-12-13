@@ -12,20 +12,23 @@ whether to apply the change list.
   gwt-hipotesis cargar CANDIDATOS.tsv --ruling R [--etiqueta Hipotesis] > hipotesis.jsonl
   gwt-hipotesis promover --persona I0042 --acta REF --motivo "..." --ruling R [--etiqueta Hipotesis] > promocion.jsonl
 
-listar reads a gwt-check dump and prints every tagged person: Gramps ID, name, years, evidence notes and the
+listar reads a gwt-check dump and prints every tagged person: Gramps ID, name, years of their own birth, baptism
+and death (a Witness or Godparent reference is someone else's event), evidence notes and the
 act that would settle it (the note's "Acta que confirmaría:" line, the convention cargar writes). Flags:
 SIN-NOTA (no evidence note: an ungrounded hypothesis) and ENLAZADA-COMO-PADRE (tagged but in a parent role:
 against the convention, hypotheses are never parents). Exit 0 when it lists one, 1 when none, 2 on bad input.
 
 cargar reads a TSV with header (columns first_name, surname, gender, evidencia, acta_que_confirma) and writes
 the gwt-apply change list that loads each row as a hypothesis: add_person with the tag, then a Research note
-on it with the evidence and the act that would settle it. Invented data only in files meant for the repo.
+on it with the evidence and the act that would settle it. Keys carry a digest of the row: two candidate files
+with the same name never share a key, and running the same file again gives the same keys. Invented data only
+in files meant for the repo.
 
 promover writes the change list that turns one confirmed hypothesis into a fact: remove_tag (expect present,
 so a person who lost the tag already is a conflict, never a silent pass) and a Research note "Confirmada por
 <acta>: <motivo>" on the person. Linking as a child and raising citation confidence are separate operations, and the tool says so on stderr.
 """
-import argparse, csv, gzip, json, os, sys, unicodedata, zlib
+import argparse, csv, gzip, hashlib, json, os, sys, unicodedata, zlib
 
 DEFAULT_TAG = 'Hipotesis'
 ACTA_MARK = 'Acta que confirmaría:'
@@ -53,9 +56,18 @@ def note_string(note):
     text = note.get('text') or ''
     return text.get('string') if isinstance(text, dict) else text
 
+def own_role(ref):
+    """True for the person's own event: role Primary or none. A Witness or Godparent reference is someone else's
+    event. The role is a string or a {"string": ...} object, as Gramps exports give it."""
+    role = ref.get('role')
+    role = (role.get('string') or '') if isinstance(role, dict) else (role or '')
+    return role in ('', 'Primary')
+
 def years_of(person, events):
     years = []
     for r in person.get('event_ref_list') or []:
+        if not own_role(r):
+            continue
         e = events.get(r.get('ref')) or {}
         v = (e.get('date') or {}).get('dateval') or []
         if e.get('type') in ('Birth', 'Baptism', 'Death') and len(v) > 2 and v[2]:
@@ -153,7 +165,9 @@ def cmd_cargar(args):
         if not row['evidencia'] or not row['acta_que_confirma']:
             print(f'gwt-hipotesis: row {i}: missing evidence or confirming act', file=sys.stderr)
             return 2
-        key = f'hipotesis-{i}-{norm(row["first_name"])}-{norm(row["surname"])}'.replace(' ', '-')
+        # The digest of the row keeps two candidate files with the same name apart, and a retried file the same.
+        digest = hashlib.sha256('\t'.join(row[c] for c in needed).encode()).hexdigest()[:10]
+        key = f'hipotesis-{i}-{norm(row["first_name"])}-{norm(row["surname"])}-{digest}'.replace(' ', '-')
         ops.append({'op': 'add_person', 'key': key, 'ruling': args.ruling, 'tag': args.etiqueta,
                     'first_name': row['first_name'], 'surname': row['surname'],
                     'gender': row['gender'] or 'U'})
@@ -191,7 +205,8 @@ def main(argv=None):
     if args.cmd is None:
         p.print_help()
         return 0
-    if not args.etiqueta.strip():
+    args.etiqueta = args.etiqueta.strip()  # cargar and promover must name the same tag gwt-apply strips
+    if not args.etiqueta:
         print('gwt-hipotesis: --etiqueta cannot be blank', file=sys.stderr)
         return 2
     if args.cmd == 'listar':
