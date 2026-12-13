@@ -6,6 +6,8 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-13
+
 ### Change lists
 
 - A failed operation now holds back later operations that depend on its key. A rerun checks the existing log and the objects on the server before it resumes. Reverting a child link repair restores the previous link.
@@ -23,6 +25,8 @@ Every release has a **Change lists** heading. It names each change that makes a 
 - `gwt-read saved` works from local JSON. Other tools index downloaded books, compare transcriptions, track which images still need review and distinguish a new finding from a possible namesake.
 - `gwt-kinship` labels relatives in a local graph or export. The research commands also cover pedigree gaps, ancestor charts, census households, parish records, variant spellings, place suggestions, French Republican dates and feast days.
 - A French archive worksheet groups research gaps by surname and checks the shared ledger. Contributors can collect release notes in `changelog.d/`.
+- Offline tree search. `gwt-trees` plans one search per person, site and surname variant on Geneanet, WikiTree, MyHeritage and FamilySearch, then judges the saved results. `gwt-geneanet` reads saved Geneanet index pages and `gwt-graves` reads saved Find a Grave and BillionGraves pages; both compare them with the tree. `gwt-hipotesis` keeps unproven links tagged as hypotheses until an act is read, and `gwt-padron` turns a census page into birth and marriage search windows.
+- Research guides and one documentation page per tool, each checked against the code.
 
 ### Changed
 
@@ -31,6 +35,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 ### Fixed
 
 - Importers report malformed rows without long tracebacks. Publication checks and estimates withhold private details. A lost acknowledgement during a restore no longer authorizes a second apply.
+- `gwt-ledger finding add` refuses a finding made only of punctuation, such as `---`.
 - Search planning excludes private evidence. An uncertain year or a shared first name alone cannot establish that an act is already in the tree. Census rows from different districts stay separate.
 
 ## [1.7.1] - 2026-12-11
