@@ -125,6 +125,54 @@ class AssembleTest(unittest.TestCase):
         self.assertEqual((text.count('- one'), text.count('- two')), (1, 1))
         self.assertEqual(os.listdir(folder), [])
 
+    def test_a_leading_minus_that_is_part_of_the_text_stays(self):
+        folder, path = setup({'x.changed.md': '-10% memory use\n', 'y.fixed.md': '-\tfixed\n'})
+        out = run(folder, path)[1]
+        self.assertIn('- -10% memory use\n', out)
+        self.assertIn('- old fixed\n- fixed\n', out)
+        folder, path = setup({'x.added.md': ' - \n'})
+        with self.assertRaises(SystemExit) as caught:
+            run(folder, path)
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_an_interrupted_write_is_named_and_nothing_is_written_until_it_is_fixed(self):
+        log = LOG.replace('- old added', '- old added\n- one')
+        folder, path = setup({'a.added.md.consumed': 'one', 'b.added.md.consumed': 'two', 'c.added.md': 'three'},
+                             log=log + '\n- two\n')  # "two" only in an older release: not proof it was added
+        err = io.StringIO()
+        with redirect_stderr(err), self.assertRaises(SystemExit) as caught:
+            A.main(['--changelog', path, '--dir', folder, '--write'])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn('a.added.md.consumed: its bullet is in the changelog; delete it', err.getvalue())
+        self.assertIn('b.added.md.consumed: its bullet is not in the changelog; rename it to b.added.md',
+                      err.getvalue())
+        self.assertEqual(sorted(os.listdir(folder)), ['a.added.md.consumed', 'b.added.md.consumed', 'c.added.md'])
+        with open(path, encoding='utf-8') as fh:
+            self.assertEqual(fh.read(), log + '\n- two\n')
+
+    def test_write_holds_the_folder_lock_from_the_first_read_to_the_last_delete(self):
+        folder, path = setup({'x.added.md': 'new'})
+        held = []
+
+        def check(src, dst):  # a second --write would block on the lock the first one holds here
+            probe = os.open(folder, os.O_RDONLY)
+            try:
+                A.fcntl.flock(probe, A.fcntl.LOCK_EX | A.fcntl.LOCK_NB)
+                held.append(False)
+            except BlockingIOError:
+                held.append(True)
+            finally:
+                os.close(probe)
+            return real(src, dst)
+
+        real = os.rename
+        with patch.object(A.os, 'rename', side_effect=check):
+            self.assertEqual(run(folder, path, '--write')[0], 0)
+        self.assertEqual(held, [True])
+        probe = os.open(folder, os.O_RDONLY)  # released at the end
+        A.fcntl.flock(probe, A.fcntl.LOCK_EX | A.fcntl.LOCK_NB)
+        os.close(probe)
+
 
 if __name__ == '__main__':
     unittest.main()
