@@ -7,7 +7,7 @@ gwt-batch --queue cola.tsv --templates sources.tsv --limit 20                 # 
 gwt-batch --queue cola.tsv --templates sources.tsv --fetch --out raw/ --delay 10
 ```
 
-The template file has one row per source: `source` (the queue's source key), `url` with `{query}` and `{label}` placeholders, `delay` in seconds, `note`. See `batch/sources.example.tsv`. Only searches that work with a plain GET can be templated; forms with tokens, logins and captchas cannot, and are not attempted.
+The template file has one row per source: `source` (the queue's source key), `url` with `{query}` and `{label}` placeholders, `delay` in seconds, `note`. See `batch/sources.example.tsv`. Only searches that work with a plain GET belong in a template. The tool does not check a template for tokens or logins, and it fetches any URL that `robots.txt` allows. So never put a token, a session or a login form in a template. The tool never solves a captcha.
 
 The tool checks `robots.txt` first. It skips disallowed URLs and stops requesting a host after a 401, 403 or 429, after any answer that carries a `Retry-After` header, or after a page showing a captcha or rate limit. The same holds for the `robots.txt` answer. A page that comes back with `Retry-After` is still saved, but the host gets no further request; an error with `Retry-After` counts as blocked, not as an error to retry. Requests for results run one at a time, with a per-host delay of eight seconds by default. The template and command-line delays must be finite and nonnegative. The larger delay applies.
 

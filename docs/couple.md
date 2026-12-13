@@ -13,7 +13,7 @@ For a pair it prints the closest relation in Spanish by default, English with `-
 
 - Relation: siblings, half siblings (one shared parent), direct line, uncle/niece line, or cousins of degree k with r generations removed (first cousins are degree 1, two generations from the shared grandparents). It is read from the closest common ancestor. Cousins who share only one ancestor at that level (not a couple) are half cousins. A person against themselves is an error, not a couple.
 - Coefficient: the kinship coefficient, an exact fraction and a percent (siblings 1/4, first cousins 1/16, half siblings 1/8). It counts every line, so it includes collapse that the closest ancestor alone would hide.
-- Only birth relations are followed, and each person is read through the first family they are a child of, as in `gwt-collapse`.
+- Only birth relations are followed, as in `gwt-collapse`. The first birth father and the first birth mother are each found on their own, over all the families a person is a child of. So a birth mother from a later family still counts toward the relation and the coefficient.
 
 `couples` goes through every family with both spouses and lists those with a common ancestor, the closest kin first. `--every` adds the unrelated couples. `--csv` gives one row per pair with the columns family, a, a_name, b, b_name, degree, removed, relation_en, relation_es, common_ancestors (`id:generations from a/generations from b`), coefficient and percent. A summary goes to stderr.
 

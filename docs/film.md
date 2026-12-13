@@ -25,7 +25,9 @@ gwt-film arks   --film B --map bautismos-arkmap.tsv --range 684-899
   side with a different image corrects it: the latest row wins.
 - `locate` prints the images to open, best first. Between two anchors it interpolates the offset
   image-minus-folio; the drift between the anchors widens the window. An image already anchored to another
-  folio is never suggested — its folio is known, and known is not the target. With `--map`, each image gets
+  folio is never suggested. On a spread that image may still show the target on its other page: record both
+  sides of every spread you open (two `add` rows), or check the anchored spreads next to the window yourself.
+  With `--map`, each image gets
   its reference from the arkmap on the same line.
 - `locate --one-per-folio` is for a book where each image shows one folio (say image = 1105 + folio). It
   prints one image, not a window, and only when every anchor gives the same offset image-minus-folio. One

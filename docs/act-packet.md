@@ -24,7 +24,10 @@ beside them. If the second replace fails, the first output is restored to its pr
 it did not exist) and temp files are deleted, so you get both new outputs or the previous state. Temp files are
 also deleted when a failure happens before the swap (for example an unreadable existing output). If a
 rollback step itself fails, the tool says `rollback incomplete; outputs may be inconsistent`, names the
-files, and exits `2`; it only says `outputs left as before` when the restore succeeded. A crash
+files, and exits `2`; it only says `outputs left as before` when the restore succeeded. An interrupt
+(Ctrl-C) during the swap still runs the rollback, but then stops with the interrupt: no exit `2` and no
+rollback message. If that rollback failed, the outputs may be inconsistent, and an original it could not put
+back stays beside the output as `.gwt-act-<hex>.tmp`. A crash
 between the two replaces can still leave a mismatched pair; this is not a transaction.
 
 ## Input TSV

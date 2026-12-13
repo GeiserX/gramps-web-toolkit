@@ -19,9 +19,9 @@ From a checkout, without installing: `python3 kinship/gwt_fan.py --help`.
 - Two neighbouring cells of one line and ring differ a little in shade, a thin line separates the four grandparent lines, and every label has a faint outline in the opposite shade so small type stays readable.
 - The top of the image carries its own legend: what a ring and a number are, the colour of each line named after its grandparent, the number of new ancestors and gaps, the direct ancestors known, a count per ring (known/possible, and +new), and the date of the dump.
 - A person who is an ancestor along two lines (cousins who married) keeps one cell on each line, with the ascendants of both lines drawn. The second and later cells have a dashed border and name the same person again (the hover text says which number came first); they are not gaps. The legend counts them, and `--table` marks them `repetido=m` (m is the first number of the same person). A person who would be their own ancestor (a loop in the data) is left out of that line.
-- Labels need room. Up to ring 9 a label is at least 9 px; from ring 10 it may go down to 5 px (zoom the SVG to read it), and a cell too narrow even for that has no label. At 14 rings the cells of the last rings are only a few px wide, so use `--table` to read them. The outer margin is 2% of the chart radius (20 px at least), so the last ring is never cut at the edge.
+- Labels need room. Up to ring 9 a label is at least 9 px (24 px with `--mobile`); from ring 10 it may go down to 5 px in every layout, `--mobile` included (zoom the SVG to read it), and a cell too narrow even for that has no label. At 14 rings the cells of the last rings are only a few px wide, so use `--table` to read them. The outer margin is 2% of the chart radius (20 px at least), so the last ring is never cut at the edge.
 - If the chart has more cells than the file limit (40000), the cells past the limit are not drawn, the legend says how many, and a warning goes to stderr. Use fewer `--generations`.
-- The canvas is computed from the number of rings, so nothing is cut. A cell whose text would be smaller than 9 px is left blank: use `--table` for the full list.
+- The canvas is computed from the number of rings, so nothing is cut. Up to ring 9 a cell whose text would be smaller than 9 px (24 px with `--mobile`) is left blank; from ring 10 the limit is 5 px. Use `--table` or zoom the SVG for the full list.
 
 For people who may be alive under the [gwt-siblings rules](siblings.md), the image and table show only the ID. One case is named: a person the tree calls possibly living only because the person has no events at all, in ring 4 or beyond (`--names-from`), when the nearest person below on the same line with a bounded birth date was born before 1900, even at the latest end of a date range. Nobody above that person can be alive. The cell is named, the table status is `sin fechas`, and there are no years to show. A person with any event, a private one included, keeps the rule of the tree, and so does everybody when no one below on the line has a birth year. A person marked private is never named this way.
 
@@ -36,14 +36,14 @@ For people who may be alive under the [gwt-siblings rules](siblings.md), the ima
 | `--auto` | read every known generation (up to 20) and draw one empty ring beyond the deepest known ancestor, so the next generation to search shows as a ring of empty cells; replaces `--generations` (an explicit `--generations` is ignored, with a warning on stderr); stderr also says how many generations were read and how many empty cells the extra ring has |
 | `--new FILE` | ids or Sosa numbers to draw in amber |
 | `--theme dark\|light` | dark (default) or light background |
-| `--mobile` | a 1080 px wide image with type of at least 24 px |
+| `--mobile` | a 1080 px wide image with type of at least 24 px up to ring 9; from ring 10 labels may be 5 px |
 | `--names-from N` | ring from which that case is named (default 4; a number above `--generations` turns it off; 1 or more) |
 | `--outer-from N` | from ring N on the cells are drawn in colour only, with no text (1 or more; default: off, every ring that fits a label keeps it). The names of those cells stay in `--table`. Useful past ring 10, where a cell is only a few px wide |
 | `--table FILE` | every cell as TSV: sosa, id, name, years, status (`consta`, `sin fechas`, `vivo`, `nuevo` or `repetido=m`); tabs and line breaks in names become spaces |
 
 ## On a phone
 
-With `--mobile` and up to 6 rings the chart is one image 1080 px wide. With more rings it writes one image per grandparent line (`fan-1.svg` to `fan-4.svg`, named after `--out`), each a quarter of the fan with the inner rings left out, so the cells stay large. Names only appear where they fit at 24 px, so a quarter with 6 or 7 rings shows names for most cells and a deeper one leaves the farthest cells blank; the TSV from `--table` has the rest.
+With `--mobile` and up to 6 rings the chart is one image 1080 px wide. With more rings it writes one image per grandparent line (`fan-1.svg` to `fan-4.svg`, named after `--out`), each a quarter of the fan with the inner rings left out, so the cells stay large. Up to ring 9 names only appear where they fit at 24 px (from ring 10 at 5 px), so a quarter with 6 or 7 rings shows names for most cells and a deeper one leaves the farthest cells blank; the TSV from `--table` has the rest.
 
 An SVG opens in any browser. To send a PNG, convert it with any SVG tool (for example `magick -density 100 fan.svg fan.png`).
 
