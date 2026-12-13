@@ -174,7 +174,7 @@ A search or a record writes the usual envelope and candidates, and prints `sourc
 
 `--parents-only` needs `--father`, `--mother` or both. A record is kept when its relatives name each one asked for, in full after normalization (case, accents and spacing aside); a relative of unknown sex (`parent`) can match either. A record left out stays in the candidates file with `parents_only: out` and is left out of the two review files.
 
-Exit codes: 0 converted, 2 no rows (or none left after `--parents-only`), 1 a file that cannot be read or is not the shape asked for (nothing written), 64 usage.
+Exit codes: 0 converted, 2 no rows (or none left after `--parents-only`), 1 a file that cannot be read or is not the shape asked for (nothing written), 64 a bad ark or `--parents-only` with no parent. A command line the parser refuses (a missing `--input` or `--out`, an unknown option) also exits 2, with nothing written, so exit 2 means "no rows" only when the files were written.
 
 ## PARES
 
@@ -243,7 +243,7 @@ Each row becomes a candidate. A baptism gives the child with the parents' first 
 
 A page that is not the block asked for (an empty frame, the search form, a captcha) is a STOP: nothing written, nothing cached, every lane pauses. A block the site answers with its notice that no books are indexed for those years in that place is a real answer with no rows.
 
-Genae publishes no terms for scripted use, and its robots.txt disallows `/buscar/` for crawlers. The reader keeps to a person's pace: one search of four requests a minute at most, each answer cached for a week, and it never pages. For the same reason Genae has no canary: `gwt read genae control` and `--controls` do not exist, so a Genae zero carries no proof the site could have answered. [gwt-genae-act-link](genae-act-link.md) prepares a checklist for reviewing the original act behind a row. Genae rows are an index made by volunteers: a hit is a lead, and the act or the image behind it is the evidence.
+Genae publishes no terms for scripted use, and its robots.txt disallows `/buscar/` for crawlers. Every request this reader makes goes to `/buscar/`. Its pace (one search of four requests a minute at most, each answer cached for a week, never a second page) keeps the load low, but it does not make the reader a permitted crawler. The path that keeps to robots.txt is a person's search in a browser, as recorded in [endpoints](endpoints.md). For the same reason Genae has no canary: `gwt read genae control` and `--controls` do not exist, so a Genae zero carries no proof the site could have answered. [gwt-genae-act-link](genae-act-link.md) prepares a checklist for reviewing the original act behind a row. Genae rows are an index made by volunteers: a hit is a lead, and the act or the image behind it is the evidence.
 
 ## BOE and Gaceta de Madrid
 
@@ -356,8 +356,8 @@ So exit 2 means "none found" only when the candidates file was written. A downlo
 ## Tests
 
 ```bash
-cd read && python3 -m unittest -v test_gwt_read test_gwt_pares test_gwt_genae test_gwt_boe test_gwt_insee test_registry test_controls
-cd read && python3 -m pytest -q        # every test in read/, the pagination audit and the Genae act checklist too
+(cd read && python3 -m unittest -v test_gwt_read test_gwt_pares test_gwt_genae test_gwt_boe test_gwt_insee test_registry test_controls)
+(cd read && python3 -m pytest -q)      # every test in read/, the pagination audit and the Genae act checklist too
 ```
 
 `test_registry` checks every source against the registry's shape, the three-state page classifier on fixture pages (a skeleton page is `unknown`, a STOP), and that a restricted FamilySearch record never reaches the gate while a refused control record still blocks it. `test_controls` checks that a canary skips the cache, that a short one voids the run, and that `--controls` brackets a search.

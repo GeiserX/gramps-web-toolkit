@@ -21,16 +21,16 @@ A TSV with the header `person gen lugar apoyos fuentes indicio`, one row per anc
 | fuentes | where they come from, such as `hermano:2;conyuge:1` |
 | indicio | always `indicio` |
 
-`--json` prints the same rows with `indicio` set to true. The same place written in two ways (case or accents) counts once.
+`--json` prints `{"indicio": true, "rows": [...]}`: `indicio` is one top-level field, not a field of each row. The same place written in two ways (case or accents) counts once.
 
 ## How to read it
 
 Every row is a clue, not a finding. A child's place says where the parent lived when the child was born, a spouse's place says where the other half came from, and only a brother or sister's place says much about the birthplace. Look the place up in the books before writing anything in the tree.
 
-People who may be alive are never listed and never count as support, so nothing about them leaves the tree. Ancestors that already have a place are not listed.
+People who may be alive never count as support. They are never listed either, with one exception: the deep ancestors with no events below. Ancestors that already have a place are not listed.
 
 Exit 0 when at least one row is printed, 1 when none, 2 on bad input (an unreadable dump, an unknown root, `--max-gen` below 1).
 
 ## Ancestors with no events at all
 
-A person with no events is normally treated as possibly alive and left out, because a redacted person may be anyone. The only exception is an ancestor with no events, never one marked private, who sits six or more generations from the root: nobody that deep is alive, so the ancestor is listed like any other with no place. Everyone else with no events stays held back, however old the dates around them look: a year found along the family can belong to an ancestor of someone living, so a date never unholds anyone.
+A person with no events is normally treated as possibly alive and left out, because a redacted person may be anyone. The only exception is an ancestor with no events, never one marked private, who sits six or more generations from the root. The tool takes that depth as a sign of death and lists the ancestor by id like any other with no place, when a relative who is not possibly alive gives a place. The depth is not a proof: `Tree.living()` alone would still hold this person as possibly alive. Everyone else with no events stays held back, however old the dates around them look: a year found along the family can belong to an ancestor of someone living, so a date never unholds anyone.

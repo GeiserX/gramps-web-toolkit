@@ -24,7 +24,9 @@ the header. The standalone command prints a proposal without changing the gate.
 
 **Clock skew:** pass the response `Date` header as `server_date`. An HTTP-date
 is then measured against the server's clock instead of the local one, so local
-skew cancels. An unparseable `server_date` makes the result invalid.
+skew cancels. An unparseable `server_date` makes an HTTP-date value invalid.
+A delta-seconds value ignores `server_date`, so `"120"` stays valid even when
+`server_date` cannot be parsed.
 
 ## Proposals
 

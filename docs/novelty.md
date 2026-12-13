@@ -17,7 +17,7 @@ The checker evaluates namesakes separately. It reports the strongest verdict and
 
 Names are compared after folding case, accents and the old-register swaps (`b`/`v`, `ll`/`l`, `y`/`i`, `z`/`s`, silent `h`, `La Fota`/`Lafota`). The written form is kept in the output. A parent named with fewer words than the stored person ("Pere" for "Joan Pere") still matches.
 
-Set `year_kind` to `baptism` or `christening` when the year is approximate evidence for birth. A difference from the recorded birth year alone then leaves a note without triggering a conflict. The age check compares a baptism year with the age a death act states: a 1847 baptism and "died 1899 aged 40" is a `conflict` (the age implies 1859), so the two records are not one person until something else proves it.
+Set `year_kind` to `baptism` or `christening` when the year is approximate evidence for birth. A difference from the recorded birth year alone then leaves a note without triggering a conflict. The age check compares the stored birth year, when the tree has one, with the age a death act states. With no stored birth year it uses the candidate's baptism year instead. So, for a person with no stored birth year, a 1847 baptism and "died 1899 aged 40" is a `conflict` (the age implies 1859), and the two records are not one person until something else proves it.
 
 ## One answer per person: `--persons`
 

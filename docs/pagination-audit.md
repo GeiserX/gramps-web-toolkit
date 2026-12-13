@@ -62,8 +62,11 @@ accepted as integers (sizes, totals, indices). `wall`, `truncated` and
 (`BAD_FLAG`/`UNKNOWN_TERMINAL`). `page_id` and ids must be non-empty strings.
 The declared total must equal both unique and returned id counts. If any page
 sets `next_page_id`, every page must be reachable from the first index, and a
-terminal page must not link onward. Invalid manifests report the same JSON
-schema (zero counts, `null` coverage). Untrusted values are never echoed raw
+terminal page must not link onward. A manifest that cannot be read as pages
+(`BAD_MANIFEST`, `NO_PAGES`) reports the same JSON schema with zero counts
+and `null` coverage. Every other STOP keeps its counts, so always read
+`verdict`, not `coverage`: a manifest with all declared ids but a missing
+chain link is `STOP` with `coverage` 1.0. Untrusted values are never echoed raw
 into output; the CLI exits `1` if output cannot be built (`RecursionError`).
 
 ## STOP codes

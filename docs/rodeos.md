@@ -11,13 +11,13 @@ When the book that would prove a person is restricted, missing or not digitised,
 | FamilySearch, full-text search | Paternal grandparents named in a baptism | The closed books | Search "abuelos paternos X y Y" in baptisms of open books (invented example: Ana García, Pueblo Nuevo 1783, ark 3:1:XXXX-XXXX-XXX) | Open |
 | The weddings of the children | Grandparents named | Exact dates | The marriages of the children of a couple, each naming the grandparents | Closed (exhausted) |
 | Margins in French registers (iipsrv viewers) | Surnames per view | The full act | Pull views at 1100 px, crop 13% off each side, mount 7 views per sheet, read the surnames, re-pull the good ones at 2200 px | Open |
-| The typed index of the restricted book itself | Folio and act number without opening the book | The act's content | Many restricted books have a typed index of names and folios at the front or back, itself open; a solid negative there rules the book out | Open |
+| The typed index of the restricted book itself | Folio and act number without opening the book | The act's content | Many restricted books have a typed index of names and folios at the front or back, itself open. A name missing from the index is a negative for the index only: record it as an index search and leave the book unresolved until the acts are read ([negative](negative.md)) | Open |
 
 ## AD37: images without the viewer
 
 AD37 images download with curl, no viewer and no lease, in two steps with a 3 s pause between requests:
 
-1. `https://archives.touraine.fr/visualizer/api?arkName=<ark>&start=0&end=<N>&group=0` gives the list of UUIDs. N is the last image index, counted from 0; the API refuses an N past the end of the register, so ask in batches of 100 until the refusal marks the end.
+1. `https://archives.touraine.fr/visualizer/api?arkName=<ark>&start=0&end=<N>&group=0` gives the list of UUIDs. N is the last image index, counted from 0; the API refuses a whole request whose N is past the end of the register, even when the earlier indices in it exist. Ask in batches of 100. When a batch is refused, bisect its `end` (keep `start`) until you find the largest N the API accepts: that is the last valid index, and the request from `start` to it gives the rest of the register. `gwt-fetch touraine` does this by itself.
 2. `https://archives.touraine.fr/images/<uuid>.jpg` gives each image.
 
 The server wants a browser `User-Agent` (starting with `Mozilla/5.0`; no `Referer` needed, checked): `gwt-fetch touraine` sends it and pauses by itself, so prefer it to hand curl.
