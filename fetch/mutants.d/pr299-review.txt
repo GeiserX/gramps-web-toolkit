@@ -5,3 +5,7 @@ gwt_fetch/geo_fr.py | 'requires_human_review', 'current_commune_only'] | ] | a m
 gwt_fetch/iiif.py | return region.replace("pct:", "pct-").replace(",", "-").replace(".", "p") | return slug(region) | two regions that differ only in where the decimal point sits get their own files, so the second is not skipped as done
 gwt_fetch/iiif.py | limits.setdefault("maxHeight", limits["maxWidth"]) | pass | a service that gives maxWidth alone caps the height too, so a tall native cut is refused before any pixel request
 gwt_fetch/iiif.py | requested = min(want) | requested = max(want) | a pct cut that may round to two widths asks for the smaller, so a server never has to enlarge it
+gwt_fetch/leads.py | return bool(subject) and fold(name).split() == fold(subject).split() | return bool(subject) and fold(name) == fold(subject) | a subject written with a tab between its words is still the subject, so it and its parents stay out of the clues
+gwt_fetch/leads.py | markers = list(MARKER.finditer(left, clause)) | markers = list(MARKER.finditer(left)) | a role marker in a closed clause («pas de parrain;») never gives its role to a name in the next clause
+gwt_fetch/leads.py | if len(m.group()) == 1), default=0) | ), default=0) | the ; that ends an HTML entity such as &amp; does not close the clause
+gwt_fetch/leads.py | following = NAME.match(body, GAP_BETWEEN_NAMES.match(body, pos).end()) | following = NAME.search(body, pos) | a later «amis de l'epoux» belongs to the later list of names, not to a witness before another role
