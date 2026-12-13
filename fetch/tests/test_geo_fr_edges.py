@@ -155,3 +155,19 @@ def test_control_chars_in_query_rejected_without_network():
     with pytest.raises(ValueError):
         geo_fr.geocode(c, 'Exemple\tLoire')
     assert not c.calls
+
+
+@pytest.mark.parametrize('query,data,limit,status', [
+    ('Exemple-sur-Loire', [row()], 10, 'matched'),
+    ('Exemple-sur-Loire', [row(), row(code='37002')], 10, 'ambiguous'),
+    ('Exemple-sur-Loire', [row(), row(code='37002')], 1, 'truncated-review'),
+])
+def test_cli_table_keeps_both_current_candidate_review_flags(query, data, limit, status, capsys):
+    import csv
+    import io
+    assert geo_fr.run(_args([query], limit=limit), Client(data)) == 0
+    table = csv.DictReader(io.StringIO(capsys.readouterr().out), delimiter='\t')
+    assert table.fieldnames == ['query', 'status', 'name', 'insee_code', 'department', 'lat', 'lng', 'source',
+                               'requires_human_review', 'current_commune_only']
+    assert {(r['status'], r['requires_human_review'], r['current_commune_only']) for r in table} == {
+        (status, 'True', 'True')}

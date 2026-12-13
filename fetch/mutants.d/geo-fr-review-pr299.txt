@@ -1,0 +1,2 @@
+gwt_fetch/geo_fr.py | 'requires_human_review', 'current_commune_only'] | 'requires_human_review'] | the TSV explicitly retains the current-commune-only flag
+gwt_fetch/geo_fr.py | r['current_commune_only'] = True | r['current_commune_only'] = False | exact current matches are not historical evidence
