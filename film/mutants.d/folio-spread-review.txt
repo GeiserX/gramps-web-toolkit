@@ -1,0 +1,2 @@
+gwt_film.py | review = spread_review(marks, number, side) | review = None | an exhausted lookup should show the unrecorded spread face as a manual check
+gwt_film.py | and sum(img == image for _, _, img in marks) == 1 | and True | a fully anchored spread must not be suggested as an unread face

@@ -27,7 +27,10 @@ gwt-film arks   --film B --map bautismos-arkmap.tsv --range 684-899
 - `locate` prints the images to open, best first. Between two anchors it interpolates the offset
   image-minus-folio; the drift between the anchors widens the window. An image already anchored to another
   folio is never suggested — its folio is known, and known is not the target. With `--map`, each image gets
-  its reference from the arkmap on the same line.
+  its reference from the arkmap on the same line. If no candidate remains and one anchor records only the
+  facing folio of a possible two-page spread, `locate` prints a manual check on stderr and still exits 1.
+  The suggested ordinal is where to inspect the unrecorded side, not a match for the requested folio.
+  Record a second anchor only after reading the printed folio and side in the original full view.
 - `locate --one-per-folio` is for a book where each image shows one folio (say image = 1105 + folio). It
   prints one image, not a window, and only when every anchor gives the same offset image-minus-folio. One
   anchor that disagrees means the book drifts or has spreads: it exits 1 and says to use plain `locate`.
@@ -107,7 +110,10 @@ open image 97
 open image 99
 ```
 
-Open image 98, read its printed folio, add it, and the next `locate` brackets tighter.
+If image 98 actually shows f.99 r, add that observation, not f.100 r. Then `locate` can suggest image 99
+instead. The film image number is the viewer's ordinal; the folio and its side come from the page.
+If a possible two-page spread is already partly anchored, inspect the unrecorded side before deciding
+whether the requested folio is there. A hint alone never counts as a reading.
 
 ## gwt-owc: read a catalogue reference without mangling it
 
