@@ -504,5 +504,51 @@ def test_legacy_waiter_with_since_after_at_loads_and_allows_commands(tmp_path):
     path.write_text(json.dumps(state), encoding='utf-8')
     assert run('release', mk(tmp_path, 'release', lane='lane0'), NOW + 12) == 0
     saved = state_of(mk(tmp_path, 'status'))
-    assert saved['waiters']['retro']['since'] == NOW + 9
+    assert saved['waiters']['retro']['since'] == NOW + 10  # kept, so it never jumps an older waiter
     assert request(mk(tmp_path, 'request', lane='retro', priority='direct'), NOW + 5) == 0
+
+
+def _two_waiters(folder):
+    fill(folder, ['direct'] * 5)
+    assert request(mk(folder, 'request', lane='first'), NOW + 100) == 4
+    assert request(mk(folder, 'request', lane='second'), NOW + 110) == 4
+
+
+def _first_is_served_first(folder, now):
+    run('release', mk(folder, 'release', lane='lane0'), now)
+    assert check(mk(folder, 'check', lane='second'), now + 1) == 4
+    assert check(mk(folder, 'check', lane='first'), now + 2) == 0
+
+
+def test_backward_clock_step_never_moves_a_retrying_waiter_ahead(tmp_path):
+    _two_waiters(tmp_path)
+    assert request(mk(tmp_path, 'request', lane='second'), NOW + 50) == 4  # the clock stepped back 60 s
+    assert state_of(mk(tmp_path, 'status'))['waiters']['second']['since'] == NOW + 110
+    _first_is_served_first(tmp_path, NOW + 51)
+
+
+def test_backward_clock_step_while_paused_keeps_fifo(tmp_path):
+    _two_waiters(tmp_path)
+    run('pause', mk(tmp_path, 'pause'), NOW + 111)
+    assert check(mk(tmp_path, 'check', lane='second'), NOW + 50) == 3
+    run('resume', mk(tmp_path, 'resume'), NOW + 51)
+    _first_is_served_first(tmp_path, NOW + 52)
+
+
+def test_new_waiter_after_backward_clock_step_queues_behind_older_waiters(tmp_path):
+    fill(tmp_path, ['direct'] * 5)
+    assert request(mk(tmp_path, 'request', lane='first'), NOW + 100) == 4
+    assert request(mk(tmp_path, 'request', lane='second'), NOW + 50) == 4  # arrives later, on a clock 50 s behind
+    _first_is_served_first(tmp_path, NOW + 51)
+
+
+def test_saved_since_after_at_is_not_clamped_ahead_of_older_waiters(tmp_path):
+    fill(tmp_path, ['direct'] * 5)
+    path = tmp_path / 'leases.json'
+    state = state_of(mk(tmp_path, 'status'))
+    state['waiters'] = {
+        'first': {'priority': 'direct', 'task': '', 'at': NOW + 20, 'since': NOW + 20},
+        'second': {'priority': 'direct', 'task': '', 'at': NOW + 15, 'since': NOW + 30},
+    }
+    path.write_text(json.dumps(state), encoding='utf-8')
+    _first_is_served_first(tmp_path, NOW + 31)

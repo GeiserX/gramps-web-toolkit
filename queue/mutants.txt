@@ -47,5 +47,5 @@ gwt_lease.py | 'until': now + MAX_MINUTES * 60 | 'until': now | a granted seat h
 gwt_lease.py | lowest[1]['yield'] = True | lowest[1]['yield'] = False | a waiting higher priority marks the seat to yield
 gwt_lease.py | and not outranked(state, lane, priority, since) | and True | a free seat goes to a request while a better waiter is queued
 gwt_lease.py | mine = (RANK[priority], since) | mine = (RANK[priority], 0) | the older waiter of the same rank is not served first
-gwt_lease.py | since = min(state['waiters'].get(lane, {}).get('since', now), now) | since = now | a retrying waiter loses its place in line
+gwt_lease.py | since = arrival(state, lane, now) | since = now | a retrying waiter loses its place in line
 gwt_lease.py | open_seats = [item for item in seats.items() if not item[1]['yield']] | open_seats = list(seats.items()) | two waiters mark the same seat to yield
