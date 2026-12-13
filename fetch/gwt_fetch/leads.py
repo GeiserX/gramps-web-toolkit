@@ -31,7 +31,7 @@ ROLES = {'dead': 'deceased_parent', 'parent': 'parent', 'god': 'godparent',
          'witness': 'witness', 'sibling': 'sibling', 'grand': 'grandparent',
          'spouse': 'spouse', 'other': 'other'}
 PRINCIPAL = re.compile(r"(?:mariage|bapt[eê]me|bapt[iê]s?e|enterrement|inhumation)\s+de\s*$", re.I)
-FRIENDS = re.compile(r"\s+amis\s+de\s+l['’][eé]pou(?:x|se)\b", re.I)
+FRIENDS = re.compile(r"(?:\s*,\s*|\s+)(amis\s+de\s+l['’][eé]pou(?:x|se)\b)", re.I)
 
 
 # Conservative clause-level guards: a hit anywhere in the clause withdraws the role.
@@ -105,11 +105,18 @@ def _shared_relation(body, role, relation, end):
     # A collective trailing declaration belongs to each listed witness.
     if role != 'witness':
         return relation, end
-    tail = re.split(r'[.;]', body[end:], maxsplit=1)[0]
-    friends = FRIENDS.search(tail)
-    if friends:
-        return friends.group().strip(), end + friends.end()
-    return relation, end
+    pos = end
+    while True:
+        friends = FRIENDS.match(body, pos)
+        if friends:
+            return friends.group(1), friends.end()
+        next_name = GAP_BETWEEN_NAMES.match(body, pos).end()
+        if MARKER.match(body, next_name):
+            return relation, end
+        following = NAME.match(body, next_name)
+        if not following:
+            return relation, end
+        pos = following.end()
 
 
 def _confidence(left, name, role):

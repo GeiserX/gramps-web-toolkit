@@ -284,3 +284,43 @@ def test_elided_negative_without_other_marker_withdraws_role():
     paul = [r for r in rows if r['name'] == 'Paul Beta'][0]
     assert paul['role'] == 'other' and paul['confidence'] == 'low'
     assert paul['literal'] == "n'était parrain Paul Beta"
+
+
+def test_friend_declaration_does_not_cross_role_boundary(leads):
+    rows = leads.extract(block("temoin Malo Zorvalo, parrain Lino Quirell, temoins Nilo Brineda et Timo Almarzo amis de l'epoux"))
+    first, sponsor, *later = rows
+    assert (first['name'], first['role'], first['declared_relation']) == ('Malo Zorvalo', 'witness', 'temoin')
+    assert 'Timo Almarzo' not in first['literal']
+    assert (sponsor['name'], sponsor['role']) == ('Lino Quirell', 'godparent')
+    assert [(r['name'], r['declared_relation']) for r in later] == [
+        ('Nilo Brineda', "amis de l'epoux"), ('Timo Almarzo', "amis de l'epoux")]
+
+
+@pytest.mark.parametrize('names,separator', [
+    (('Malo Zorvalo',), ', '),
+    (('Malo Zorvalo', 'Lino Quirell'), ', '),
+    (('Malo Zorvalo', 'Lino Quirell', 'Nilo Brineda'), ' '),
+])
+def test_friend_declaration_preserves_exact_literal(names, separator, leads):
+    phrase = 'temoins ' + ' et '.join(names) + separator + "amis de l'epoux"
+    rows = leads.extract(block(phrase))
+    assert [(r['name'], r['declared_relation'], r['literal']) for r in rows] == [
+        (name, "amis de l'epoux", phrase) for name in names]
+
+
+@pytest.mark.parametrize('boundary', ['. ', '; ', ', selon la note, ', ', parrain Lino Quirell, '])
+def test_friend_declaration_stays_after_boundary(boundary, leads):
+    phrase = 'temoin Malo Zorvalo' + boundary + "temoin Timo Almarzo, amis de l'epoux"
+    rows = leads.extract(block(phrase))
+    assert rows[0]['literal'] == 'temoin Malo Zorvalo'
+    assert rows[0]['declared_relation'] == 'temoin'
+    assert rows[-1]['declared_relation'] == "amis de l'epoux"
+
+
+@pytest.mark.parametrize('separator', ['\u00a0', '\u202f', '\u00a0,\u00a0', '\u202f,\u202f', ',\u202f'])
+def test_friend_declaration_separates_unicode_spacing_from_relation(leads, separator):
+    relation = "amis de l'épouse"
+    phrase = 'temoins Malo Zorvalo et Lino Quirell' + separator + relation
+    rows = leads.extract(block(phrase))
+    assert [(r['name'], r['declared_relation'], r['literal']) for r in rows] == [
+        (name, relation, phrase) for name in ('Malo Zorvalo', 'Lino Quirell')]

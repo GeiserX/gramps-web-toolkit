@@ -488,7 +488,7 @@ and `literal` columns. JSON is an array of objects with the same fields.
 `declared_relation` retains the matched French wording, including a recognised
 trailing `amis de l'epoux` or `amis de l'epouse`. `literal` is an exact contiguous
 fragment of the transcription containing the name and its recognised evidence.
-Shared evidence may include another named witness. TSV uses CSV quoting for embedded
+Shared evidence may include another named witness from the same list. A comma immediately before the collective friendship phrase is allowed, including with nonbreaking spaces. The separator is kept in the verbatim evidence, not in the relationship field. A new role marker, sentence or intervening prose ends that list; a later friendship declaration does not apply to earlier witnesses. TSV uses CSV quoting for embedded
 tabs and newlines; read it with a TSV/CSV reader. Every cell starting with `=`, `+`,
 `-` or `@` gets an apostrophe to prevent spreadsheet formulas; JSON preserves the raw
 text. TSV matching preserves that protective apostrophe.
