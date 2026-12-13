@@ -14,5 +14,5 @@ gwt_queue_audit.py | if len(seen) >= MAX_PREREQS: | if False: | prerequisite sca
 gwt_lease.py | for other, w in state['waiters'].items() if other != lane) | for other, w in state['waiters'].items()) | requesting lane is excluded from waiter comparison
 gwt_queue.py | if type(idx) is int and 0 <= idx < len(refs): | if False: | frontier honors birth_ref_index so a later selected birth is not overridden by an earlier one
 gwt_queue.py | born = b_ev if (b_ev and b_ev[0] is not None) else ( | born = b_ev if b_ev else ( | undated birth falls back to dated baptism for frontier age bound
-gwt_queue.py | 'dedupe_key': f'book:{book}:{_pending_sig(pending)}' | 'dedupe_key': f'book:{book}' | seed-books distinguishes newly outstanding images from completed book tasks
-gwt_queue.py | if live is not None: | if False: | seed-books preserves exclusive ownership of live book tasks
+gwt_queue.py | 'dedupe_key': book_key(book, pending), | 'dedupe_key': book_key(book, ()), | seed-books distinguishes newly outstanding images from completed book tasks
+gwt_queue.py | current = next(iter(matches), None) | current = None | seed-books preserves exclusive ownership of live book tasks

@@ -665,7 +665,7 @@ class SeedBooksTest(unittest.TestCase):
         self.assertEqual(tasks[0]['priority'], 67)   # 2 of 3 views still without acts
         self.assertEqual(tasks[1]['priority'], 100)  # nothing recorded
         self.assertEqual(tasks[0]['kind'], 'sweep')
-        self.assertEqual(tasks[0]['dedupe_key'], 'book:libro-a:11-12')
+        self.assertEqual(tasks[0]['dedupe_key'], Q.book_key('libro-a', [11, 12]))
         self.assertIn('1/3 views with acts', tasks[0]['note'])
         self.assertIn('images 10..12', tasks[0]['note'])
 
@@ -695,13 +695,417 @@ class SeedBooksTest(unittest.TestCase):
         self.write_log('libro-b\t3\t1910-01\t\t\t\t\nlibro-b\t4\t1910-02\t\t\t\t\n')
         code, out, _ = run('--queue', self.q, 'seed-books', '--log', self.log)
         self.assertEqual(code, 0)
-        self.assertIn('libro-b', out)
+        self.assertEqual(out, 'seed-books: open=1, claimed=0, done=0, failed=0, parked=0\n')
         run('--queue', self.q, 'seed-books', '--log', self.log)
         self.assertEqual(len(open(self.q).read().strip().splitlines()), 2)  # header + 1 row
         row = open(self.q).read().splitlines()[1].split('\t')
         self.assertEqual(row[1], 'libro-b')
         self.assertEqual(row[3], 'sweep')
         self.assertEqual(row[6], '100')
+
+    def seed(self):
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+
+    def claim(self):
+        code, output, _ = run('--queue', self.q, 'claim', '--lane', 'ficticio')
+        self.assertEqual(code, 0)
+        fields = dict(zip(Q.COLUMNS, output.rstrip('\n').split('\t')))
+        return fields['id'], fields['token']
+
+    def test_seed_reopens_only_a_changed_pending_set_after_completion(self):
+        self.write_log('tomo-tiza\t1\t1820\t\t\t\n')
+        self.seed()
+        tid, token = self.claim()
+        code, _, _ = run('--queue', self.q, 'done', '--id', tid, '--token', token,
+                         '--result', 'hit', '--evidence', 'imagen ficticia 1')
+        self.assertEqual(code, 0)
+        self.seed()
+        self.assertEqual(len(Q.read_file(self.q)), 1)
+        self.write_log('tomo-tiza\t1\t1820\t\t\tacto inventado\n'
+                       'tomo-tiza\t2\t1820\t\t\t\n')
+        self.seed()
+        self.seed()
+        rows = Q.read_file(self.q)
+        self.assertEqual([(row['id'], row['status']) for row in rows], [(tid, 'done'), ('q2', 'open')])
+
+    def test_seed_preserves_claim_and_does_not_merge_books_with_colons(self):
+        self.write_log('tomo:tiza\t1\t1820\t\t\t\n')
+        self.seed()
+        self.claim()
+        claimed = Q.read_file(self.q)[0]
+        self.write_log('tomo:tiza\t2\t1820\t\t\t\n'
+                       'tomo:miga\t2\t1820\t\t\t\n')
+        self.seed()
+        rows = Q.read_file(self.q)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0], claimed)
+        self.assertEqual(rows[1]['person_label'], 'book tomo:miga')
+
+    def test_seed_refreshes_legacy_open_row_under_same_id(self):
+        run('--queue', self.q, 'add', '--person', 'tomo:tiza', '--dedupe-key', 'book:tomo:tiza')
+        self.write_log('tomo:tiza\t2\t1820\t\t\t\n')
+        self.seed()
+        rows = Q.read_file(self.q)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['id'], 'q1')
+        self.assertEqual(rows[0]['dedupe_key'], Q.book_key('tomo:tiza', [2]))
+
+    def test_a_completed_1_8_key_still_covers_the_same_pending_set(self):
+        run('--queue', self.q, 'add', '--person', 'libro-a', '--dedupe-key', 'book:libro-a:11-12')
+        tid, token = self.claim()
+        self.assertEqual(run('--queue', self.q, 'done', '--id', tid, '--token', token,
+                             '--result', 'none', '--evidence', 'imagen ficticia')[0], 0)
+        self.write_log('libro-a\t10\t1905\t\t\tacto inventado\t\n'
+                       'libro-a\t11\t1905\t\t\t\t\n'
+                       'libro-a\t12\t1905\t\t\t\t\n')
+        self.seed()
+        self.assertEqual(len(Q.read_file(self.q)), 1)
+        self.write_log('libro-a\t11\t1905\t\t\t\t\n'
+                       'libro-a\t12\t1905\t\t\t\t\n'
+                       'libro-a\t13\t1905\t\t\t\t\n')
+        self.seed()
+        rows = Q.read_file(self.q)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]['dedupe_key'], Q.book_key('libro-a', [11, 12, 13]))
+
+    def test_a_live_1_8_key_blocks_a_duplicate_task(self):
+        run('--queue', self.q, 'add', '--person', 'libro-a', '--dedupe-key', 'book:libro-a:11')
+        self.write_log('libro-a\t11\t1905\t\t\t\t\n'
+                       'libro-a\t12\t1905\t\t\t\t\n')
+        self.seed()
+        rows = Q.read_file(self.q)
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]['dedupe_key'], Q.book_key('libro-a', [11, 12]))
+
+    def test_a_book_named_like_a_1_8_key_reads_as_itself(self):
+        self.assertEqual(Q.legacy_book('book:tomo:12', {'tomo:12', 'tomo'}), 'tomo:12')
+        self.assertEqual(Q.legacy_book('book:tomo:12', {'tomo'}), 'tomo')
+        self.assertEqual(Q.legacy_book('book:tomo:nota', {'tomo'}), 'tomo:nota')
+        self.assertEqual(Q.legacy_book('book:tomo:h0123456789abcdef', {'tomo'}), 'tomo')
+        self.assertEqual(Q._pending_sig([1, 2, 3, 7, 9, 10]), '1-3,7,9-10')
+
+    def test_seed_does_not_rewrite_live_set_when_completed_set_reappears(self):
+        old_log = 'tomo-tiza\t1\t1820\t\t\t\n'
+        self.write_log(old_log)
+        self.seed()
+        tid, token = self.claim()
+        self.assertEqual(run('--queue', self.q, 'done', '--id', tid, '--token', token,
+                             '--result', 'hit', '--evidence', 'imagen ficticia 1')[0], 0)
+        self.write_log('tomo-tiza\t1\t1820\t\t\tacto inventado\n'
+                       'tomo-tiza\t2\t1820\t\t\t\n')
+        self.seed()
+        original = Q.read_file(self.q)
+        self.write_log(old_log)
+        self.seed()
+        parked = dict(original[1], status='parked')
+        self.assertEqual(Q.read_file(self.q), [original[0], parked])
+        self.assertEqual(run('--queue', self.q, 'claim', '--lane', 'ficticio')[0], 1)
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), [original[0], parked])
+        self.assertNotEqual(original[0]['dedupe_key'], original[1]['dedupe_key'])
+        # If the other task was already assigned, that lane keeps its reservation.
+        Q.write_rows(self.q, original)
+        self.claim()
+        claimed = Q.read_file(self.q)
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), claimed)
+
+    def test_seed_books_only_prints_counts_and_preserves_claimed_fields(self):
+        self.write_log('tomo-privado-inventado\t1\t1820\t\t\t\n')
+        self.seed()
+        self.claim()
+        rows = Q.read_file(self.q)
+        rows[0].update(source='fuente-ficticia-privada', evidence='evidencia-ficticia-privada',
+                       note='nota-ficticia-privada', query='consulta-ficticia-privada')
+        Q.write_rows(self.q, rows)
+        with open(self.q, 'rb') as f:
+            before = f.read()
+        code, out, err = run('--queue', self.q, 'seed-books', '--log', self.log)
+        self.assertEqual((code, out, err), (0, 'seed-books: open=0, claimed=1, done=0, failed=0, parked=0\n', ''))
+        self.assertTrue(rows[0]['token'])
+        with open(self.q, 'rb') as f:
+            self.assertEqual(f.read(), before)
+        self.write_log('tomo-privado-inventado\t2\t1820\t\t\t\n')
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log), (code, out, err))
+        with open(self.q, 'rb') as f:
+            self.assertEqual(f.read(), before)
+
+    def test_seed_parks_only_open_books_explicitly_seen_with_no_pending_images(self):
+        self.write_log('tiza\t1\t1820\t\t\t\n'
+                       'miga\t1\t1820\t\t\t\n'
+                       'yeso\t1\t1820\t\t\t\n')
+        self.seed()
+        self.claim()  # miga sorts first and must keep its reservation
+        before = {row['person_key']: row for row in Q.read_file(self.q)}
+        self.write_log('tiza\t1\t1820\t\t\tacto ficticio\n'
+                       'miga\t1\t1820\t\t\tacto ficticio\n')
+        self.seed()
+        after = {row['person_key']: row for row in Q.read_file(self.q)}
+        self.assertEqual(after, dict(before, tiza=dict(before['tiza'], status='parked')))
+        code, output, _ = run('--queue', self.q, 'claim', '--lane', 'otra-lane')
+        self.assertEqual(code, 0)
+        self.assertEqual(output.split('\t')[0], before['yeso']['id'])
+        self.assertEqual(run('--queue', self.q, 'claim', '--lane', 'otra-lane')[0], 1)
+
+    def test_seed_reopens_system_parked_exact_row_not_a_real_failure(self):
+        pending = 'tiza\t1\t1820\t\t\t\n'
+        self.write_log(pending)
+        self.seed()
+        original = Q.read_file(self.q)
+        self.write_log('tiza\t1\t1820\t\t\tacto ficticio\n')
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), [dict(original[0], status='parked')])
+        self.write_log(pending)
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), original)
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), original)
+        Q.write_rows(self.q, [dict(original[0], status='failed', tries='5')])
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), [dict(original[0], status='failed', tries='5')])
+        mixed = [dict(original[0], status='failed', tries='5'), dict(original[0], id='q2', status='parked')]
+        Q.write_rows(self.q, mixed)
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), mixed)
+
+    def test_seed_books_errors_omit_input_cell_and_path(self):
+        for log, expected in ((self.log, 'line 2: image is not a number'),
+                              (os.path.join(self.dir.name, 'ruta-ficticia-privada'), 'cannot read the books log')):
+            self.write_log('tiza\tcelda-ficticia-privada\t1820\t\t\t\n')
+            out, err = io.StringIO(), io.StringIO()
+            with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+                Q.main(['--queue', self.q, 'seed-books', '--log', log])
+            self.assertEqual(cm.exception.code, 2)
+            self.assertFalse(out.getvalue())
+            self.assertTrue(err.getvalue().endswith(f'seed-books: {expected}\n'))
+            self.assertNotIn('celda-ficticia-privada', err.getvalue())
+            self.assertNotIn(self.dir.name, err.getvalue())
+            self.assertFalse(os.path.exists(self.q))
+
+    def test_failed_set_parks_other_open_set_and_does_not_retry(self):
+        initial = 'tiza\t1\t1820\t\t\t\n'
+        other = 'tiza\t2\t1820\t\t\t\n'
+        self.write_log(initial)
+        self.seed()
+        for attempt in range(5):
+            tid, token = self.claim()
+            code = run('--queue', self.q, 'fail', '--id', tid, '--token', token,
+                       '--backoff-minutes', '0')[0]
+            self.assertEqual(code, 0)
+        failed = Q.read_file(self.q)[0]
+        self.assertEqual((failed['status'], failed['tries']), ('failed', '5'))
+        self.write_log(other)
+        self.seed()
+        changing = Q.read_file(self.q)[1]
+        self.write_log(initial)
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), [failed, dict(changing, status='parked')])
+        self.assertEqual(run('--queue', self.q, 'claim', '--lane', 'ficticio')[0], 1)
+        self.write_log(other)
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), [failed, changing])
+
+    def test_book_log_requires_canonical_header_before_any_write(self):
+        self.write_log('tiza\t1\t1820\t\t\t\n')
+        self.seed()
+        with open(self.q, 'rb') as f:
+            before = f.read()
+        with open(self.log, 'w', encoding='utf-8') as f:
+            f.write('book\timage\tdate\tnote\tacts\tseen\tpriest\n'
+                    'tiza\t1\t1820\t\t\tvalor-ficticio-seen\t\n')
+        self.assert_seed_error('invalid books log header')
+        with open(self.q, 'rb') as f:
+            self.assertEqual(f.read(), before)
+
+    def assert_seed_error(self, expected):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            Q.main(['--queue', self.q, 'seed-books', '--log', self.log])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(out.getvalue(), '')
+        self.assertTrue(err.getvalue().endswith(f'seed-books: {expected}\n'))
+        self.assertNotIn(self.dir.name, err.getvalue())
+        self.assertNotIn('valor-ficticio-seen', err.getvalue())
+        self.assertNotIn('Traceback', err.getvalue())
+
+    def test_queue_errors_hide_paths_and_do_not_print_success_counts(self):
+        from unittest.mock import patch
+        self.write_log('tiza\t1\t1820\t\t\t\n')
+        self.seed()
+        with open(self.q, 'rb') as f:
+            before = f.read()
+        self.write_log('tiza\t2\t1820\t\t\t\n')
+        with patch.object(Q, 'write_rows', side_effect=OSError(13, 'synthetic', self.q)):
+            self.assert_seed_error('cannot access queue state')
+        with open(self.q, 'rb') as f:
+            self.assertEqual(f.read(), before)
+        with open(self.q, 'wb') as f:
+            f.write(bytes([255]))
+        self.assert_seed_error('cannot access queue state')
+        with open(self.q, 'rb') as f:
+            self.assertEqual(f.read(), bytes([255]))
+
+    def test_seed_rejects_source_as_destination_and_non_queue_headers(self):
+        self.write_log('tiza\t1\t1820\t\tvalor-ficticio-seen\t\t\n')
+        with open(self.log, 'rb') as f:
+            before = f.read()
+        dest = self.q
+        alias = dest + '.alias'
+        os.symlink(self.log, alias)
+        with open(dest, 'wb') as f:
+            f.write(before)
+        for test_path in (self.log, alias, dest):
+            self.q = test_path
+            self.assert_seed_error('cannot access queue state')
+            with open(self.log, 'rb') as f:
+                self.assertEqual(f.read(), before)
+            with open(test_path, 'rb') as f:
+                self.assertEqual(f.read(), before)
+        self.assertTrue(os.path.islink(alias))
+        self.q = dest
+        foreign = ('\t'.join(('not-a-queue', *Q.COLUMNS[1:])) + '\n').encode('utf-8')
+        with open(dest, 'wb') as f:
+            f.write(foreign)
+        self.assert_seed_error('cannot access queue state')
+        with open(dest, 'rb') as f:
+            self.assertEqual(f.read(), foreign)
+        Q.write_rows(dest, [])
+        with self.assertRaisesRegex(ValueError, 'overlapping'):
+            Q.check_seed_files(dest, dest)
+
+    def test_seed_reconciles_live_rows_across_formats_and_refuses_two_claims(self):
+        run('--queue', self.q, 'add', '--person', 'tiza', '--dedupe-key', 'book:tiza')
+        self.claim()
+        run('--queue', self.q, 'add', '--person', 'tiza', '--dedupe-key', Q.book_key('tiza', [1]))
+        initial = Q.read_file(self.q)
+        self.write_log('tiza\t2\t1820\t\t\t\n')
+        self.seed()
+        self.assertEqual(Q.read_file(self.q), [initial[0], dict(initial[1], status='parked')])
+        self.assertEqual(run('--queue', self.q, 'claim', '--lane', 'second')[0], 1)
+        Q.write_rows(self.q, initial)
+        self.claim()
+        with open(self.q, 'rb') as f:
+            before = f.read()
+        self.assert_seed_error('cannot access queue state')
+        with open(self.q, 'rb') as f:
+            self.assertEqual(f.read(), before)
+
+    def test_seed_parser_does_not_echo_extra_argument(self):
+        out, err = io.StringIO(), io.StringIO()
+        private = os.path.join(self.dir.name, 'valor-ficticio-seen')
+        with redirect_stdout(out), redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+            Q.main(['--queue', self.q, 'seed-books', '--log', self.log, private])
+        self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(out.getvalue(), '')
+        self.assertTrue(err.getvalue().endswith('seed-books: invalid arguments\n'))
+        self.assertNotIn(private, err.getvalue())
+        self.assertFalse(os.path.exists(self.q))
+
+    def test_seed_refuses_wrong_row_width_without_rewriting(self):
+        self.write_log('tiza\t1\t1820\t\t\t\n')
+        self.seed()
+        with open(self.q, 'rb') as f:
+            canonical = f.read()
+        for append in (b'q9\tshort\n', b'\t'.join([b'x'] * (len(Q.COLUMNS) + 1)) + b'\n'):
+            with open(self.q, 'wb') as f:
+                f.write(canonical + append)
+            self.assert_seed_error('cannot access queue state')
+            with open(self.q, 'rb') as f:
+                self.assertEqual(f.read(), canonical + append)
+
+    def test_seed_does_not_rewrite_unchanged_queue_or_use_named_temp(self):
+        original_log = self.log
+        self.log = f'{self.q}.tmp.{os.getpid()}'
+        self.write_log('tiza\t1\t1820\t\t\t\n')
+        with open(self.log, 'rb') as f:
+            source = f.read()
+        self.seed()
+        with open(self.log, 'rb') as f:
+            self.assertEqual(f.read(), source)
+        inode = os.stat(self.q).st_ino
+        self.seed()
+        self.assertEqual(os.stat(self.q).st_ino, inode)
+        self.log = original_log
+
+    def test_seed_write_refuses_fields_that_do_not_round_trip(self):
+        self.write_log('tiza\t1\t1820\t\t\t\n')
+        self.seed()
+        rows = Q.read_file(self.q)
+        with open(self.q, 'rb') as f:
+            before = f.read()
+        rows[0]['note'] = 'nota ficticia\tcolumna no autorizada'
+        with self.assertRaises(ValueError):
+            Q.write_rows(self.q, rows, strict=True)
+        with open(self.q, 'rb') as f:
+            self.assertEqual(f.read(), before)
+
+    def test_seed_reconciles_target_expiry_before_claim_but_not_other_books(self):
+        self.write_log('miga\t1\t1820\t\t\t\ntiza\t1\t1820\t\t\t\n')
+        self.seed()
+        self.claim()
+        self.claim()
+        rows = Q.read_file(self.q)
+        for row in rows:
+            row.update(lease_until='2000-01-01T00:00:00Z', claimed_at='1999-12-31T22:00:00Z')
+        Q.write_rows(self.q, rows)
+        self.write_log('tiza\t2\t1820\t\t\t\n')
+        self.seed()
+        outside, seeded = Q.read_file(self.q)
+        self.assertEqual(outside, rows[0])
+        self.assertEqual((seeded['id'], seeded['status'], seeded['tries'], seeded['dedupe_key']),
+                         (rows[1]['id'], 'open', '1', Q.book_key('tiza', [2])))
+        self.assertFalse(seeded['token'])
+        code, output, _ = run('--queue', self.q, 'claim', '--lane', 'ficticio')
+        self.assertEqual(code, 0)
+        claimed_key = output.split('\t')[-1].strip()
+        if claimed_key == Q.book_key('miga', [1]):
+            code, output, _ = run('--queue', self.q, 'claim', '--lane', 'ficticio')
+            self.assertEqual(code, 0)
+            claimed_key = output.split('\t')[-1].strip()
+        self.assertEqual(claimed_key, Q.book_key('tiza', [2]))
+
+    def test_seed_refuses_duplicate_ids_including_history_without_rewrite(self):
+        self.write_log('tiza\t1\t1820\t\t\t\n')
+        self.seed()
+        active = Q.read_file(self.q)[0]
+        for status in ('parked', 'done', 'failed'):
+            hidden = dict(active, status=status, dedupe_key=Q.book_key('miga', [1]))
+            Q.write_rows(self.q, [hidden, active])
+            with open(self.q, 'rb') as f:
+                before = f.read()
+            self.assert_seed_error('cannot access queue state')
+            with open(self.q, 'rb') as f:
+                self.assertEqual(f.read(), before)
+
+    def test_seed_refuses_noncanonical_task_ids_without_normalizing(self):
+        self.write_log('tiza\t1\t1820\t\t\t\n')
+        self.seed()
+        active = Q.read_file(self.q)[0]
+        historical = dict(active, status='parked', dedupe_key=Q.book_key('miga', [1]))
+        for invalid in (' q1', 'q1 ', 'q01', 'Q1', 'q١'):
+            raw = [historical, dict(active, id=invalid)]
+            before = ('\t'.join(Q.COLUMNS) + '\n' + ''.join(
+                '\t'.join(row[c] for c in Q.COLUMNS) + '\n' for row in raw)).encode('utf-8')
+            with open(self.q, 'wb') as f:
+                f.write(before)
+            self.assert_seed_error('cannot access queue state')
+            with open(self.q, 'rb') as f:
+                self.assertEqual(f.read(), before)
+
+    def test_queue_write_preserves_existing_mode_and_new_queue_umask(self):
+        import stat
+        initial_umask = os.umask(0o027)
+        try:
+            self.assertEqual(run('--queue', self.q, 'add', '--person', 'tiza')[0], 0)
+            self.assertEqual(stat.S_IMODE(os.stat(self.q).st_mode), 0o640)
+            os.chmod(self.q, 0o660)
+            self.assertEqual(run('--queue', self.q, 'add', '--person', 'miga')[0], 0)
+            self.assertEqual(stat.S_IMODE(os.stat(self.q).st_mode), 0o660)
+            self.write_log('tiza\t1\t1820\t\t\t\n')
+            self.seed()
+            self.assertEqual(stat.S_IMODE(os.stat(self.q).st_mode), 0o660)
+        finally:
+            os.umask(initial_umask)
 
     def test_seed_books_with_every_book_recorded_queues_nothing(self):
         self.write_log('libro-a\t10\t1905-03\t\t\tbautizo de ana\t\n')

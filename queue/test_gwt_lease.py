@@ -324,3 +324,171 @@ def test_waiting_lane_re_requesting_lower_priority_does_not_outrank_itself():
     assert request(mk(folder, 'request', lane='w', priority='direct'), NOW) == 4
     run('release', mk(folder, 'release', lane='lane0'), NOW + 5)
     assert request(mk(folder, 'request', lane='w', priority='sweep'), NOW + 10) == 0
+
+
+def test_freeing_an_unmarked_seat_clears_unneeded_yield(tmp_path):
+    fill(tmp_path, ['collateral'] * 5)
+    assert request(mk(tmp_path, 'request', lane='first'), NOW + 1) == 4
+    run('release', mk(tmp_path, 'release', lane='lane4'), NOW + 2)
+    seats = state_of(mk(tmp_path, 'status'))['seats']
+    assert len(seats) == 4
+    assert all(not row['yield'] and 'yield_for' not in row for row in seats.values())
+    assert check(mk(tmp_path, 'check', lane='lane0'), NOW + 3) == 0
+    assert check(mk(tmp_path, 'check', lane='first'), NOW + 4) == 0
+
+
+def test_pause_and_resume_drop_expired_reservations_at_their_own_clock(tmp_path):
+    fill(tmp_path, ['collateral'] * 5)
+    for who in ('expired', 'later'):
+        offset = 10 if who == 'expired' else 100
+        assert request(mk(tmp_path, 'request', lane=who), NOW + offset) == 4
+    run('pause', mk(tmp_path, 'pause', minutes=10), NOW + 311)
+    state = state_of(mk(tmp_path, 'status'))
+    assert list(state['waiters']) == ['later']
+    assert all(not s['yield'] and 'yield_for' not in s for s in state['seats'].values())
+    run('resume', mk(tmp_path, 'resume'), NOW + 401)
+    state = state_of(mk(tmp_path, 'status'))
+    assert state['pause_until'] == 0 and not state['waiters']
+    assert all(not s['yield'] for s in state['seats'].values())
+    assert check(mk(tmp_path, 'check', lane='lane0'), NOW + 402) == 0
+
+
+def test_invalid_saved_shapes_are_never_replaced(tmp_path, capsys):
+    from pathlib import Path
+    path = Path(L.state_path(mk(tmp_path, 'status')))
+    for payload in ('{"seats": []}', '{"waiters": {"demo": null}}', '{"pause_until": true}',
+                    '{"pause_until": 1e999}', '{"pause_until": 0, "pause_until": 1}',
+                    '{"seats": {"demo": {"at": 1, "until": 2, "task": "", "yield": false, "priority": []}}}',
+                    '{"seats": {"demo": {"at": 1, "until": 2, "task": "", "yield": 0, "priority": "direct"}}}'):
+        path.write_text(payload, encoding='utf-8')
+        before = path.read_bytes()
+        for args in (['status'], ['pause', '--minutes', '5'], ['resume']):
+            assert L.main(['--dir', str(tmp_path), *args]) == 2
+            out, err = capsys.readouterr()
+            assert not out and err == 'gwt-lease: invalid lease state\n'
+            assert path.read_bytes() == before and not path.with_suffix('.json.tmp').exists()
+
+
+def test_invalid_new_state_is_not_written(tmp_path):
+    from pathlib import Path
+    import pytest
+    path = Path(L.state_path(mk(tmp_path, 'status')))
+    path.write_text('{}', encoding='utf-8')
+    with pytest.raises(ValueError):
+        with L.locked(str(path)) as state:
+            state['seats'] = []
+    assert path.read_bytes() == b'{}'
+
+
+def test_private_from_creation_and_legacy_modes_are_tightened(tmp_path, monkeypatch):
+    import os
+    import stat
+    from pathlib import Path
+    folder = tmp_path / 'lease-test'
+    state = folder / 'leases.json'
+    lock = folder / 'leases.json.lock'
+    mode = lambda path: stat.S_IMODE(path.stat().st_mode)
+    open_fd = L.os.open
+    make_temp = L.tempfile.mkstemp
+    replace = L.os.replace
+    seen = []
+
+    def inspect_open(path, flags, mode=0o777, **kwargs):
+        created = str(path) == str(lock) and not lock.exists()
+        fd = open_fd(path, flags, mode, **kwargs)
+        if created:
+            assert stat.S_IMODE(os.fstat(fd).st_mode) == 0o600
+        return fd
+
+    def inspect_creation(*args, **kwargs):
+        fd, source = make_temp(*args, **kwargs)
+        assert stat.S_IMODE(os.fstat(fd).st_mode) == 0o600
+        assert mode(lock) == 0o600
+        return fd, source
+
+    def inspect_replacement(source, dest):
+        assert mode(Path(source)) == 0o600
+        seen.append(Path(source))
+        if state.exists():
+            assert mode(state) == 0o600
+        replace(source, dest)
+
+    monkeypatch.setattr(L.os, 'open', inspect_open)
+    monkeypatch.setattr(L.tempfile, 'mkstemp', inspect_creation)
+    monkeypatch.setattr(L.os, 'replace', inspect_replacement)
+    mask = os.umask(0)
+    try:
+        assert request(mk(folder, 'request', task='ejemplo inventado')) == 0
+        assert mode(folder) == 0o700 and mode(state) == 0o600
+        state.chmod(0o644)
+        lock.chmod(0o644)
+        assert check(mk(folder, 'check'), NOW + 1) == 0
+        assert mode(state) == 0o600
+        assert state_of(mk(folder, 'status'))['seats']['a']['task'] == 'ejemplo inventado'
+        assert len(seen) == 2 and not any(src.exists() for src in seen)
+    finally:
+        os.umask(mask)
+
+
+def test_write_failure_preserves_bytes_cleans_temporary_and_hides_path(tmp_path, monkeypatch, capsys):
+    import errno
+    path = tmp_path / 'leases.json'
+    path.write_bytes(b'{"seats": {}, "waiters": {}, "pause_until": 0}\n')
+    before = path.read_bytes()
+
+    def fail_replace(src, dest):
+        raise OSError(errno.EACCES, 'synthetic failure', str(dest))
+
+    monkeypatch.setattr(L.os, 'replace', fail_replace)
+    assert L.main(['--dir', str(tmp_path), 'status', '--json']) == 2
+    out, err = capsys.readouterr()
+    assert not out and err == 'gwt-lease: cannot access lease state\n'
+    assert str(tmp_path) not in err and path.read_bytes() == before
+    assert not list(tmp_path.glob('.leases-*.tmp'))
+
+
+def test_legacy_waiter_keeps_fifo_on_retry_and_while_paused(tmp_path):
+    for pause in (False, True):
+        folder = tmp_path / str(pause)
+        fill(folder, ['direct'] * 5)
+        path = folder / 'leases.json'
+        state = state_of(mk(folder, 'status'))
+        state['waiters'] = {lane: {'priority': 'direct', 'task': '', 'at': NOW + n}
+                            for n, lane in enumerate(('first', 'second'), 1)}
+        path.write_text(json.dumps(state), encoding='utf-8')
+        if pause:
+            run('pause', mk(folder, 'pause'), NOW + 3)
+            assert check(mk(folder, 'check', lane='first'), NOW + 5) == 3
+            run('resume', mk(folder, 'resume'), NOW + 6)
+        else:
+            assert request(mk(folder, 'request', lane='first'), NOW + 5) == 4
+        assert state_of(mk(folder, 'status'))['waiters']['first']['since'] == NOW + 1
+        run('release', mk(folder, 'release', lane='lane0'), NOW + 7)
+        assert check(mk(folder, 'check', lane='second'), NOW + 8) == 4
+        assert check(mk(folder, 'check', lane='first'), NOW + 9) == 0
+
+
+def test_legacy_waiter_claims_first_free_seat_on_its_first_retry(tmp_path):
+    fill(tmp_path, ['direct'] * 4)
+    path = tmp_path / 'leases.json'
+    state = state_of(mk(tmp_path, 'status'))
+    state['waiters'] = {
+        'first': {'priority': 'direct', 'task': '', 'at': NOW + 1},
+        'second': {'priority': 'direct', 'task': '', 'at': NOW + 2, 'since': NOW + 2},
+    }
+    path.write_text(json.dumps(state), encoding='utf-8')
+    assert request(mk(tmp_path, 'request', lane='first'), NOW + 3) == 0
+    assert 'second' in state_of(mk(tmp_path, 'status'))['waiters']
+
+
+def test_overly_nested_state_has_no_traceback_or_rewrite(tmp_path, capsys):
+    import sys
+    path = tmp_path / 'leases.json'
+    depth = sys.getrecursionlimit() + 50
+    original = b'{"extension":' + b'[' * depth + b'0' + b']' * depth + b'}'
+    path.write_bytes(original)
+    assert L.main(['--dir', str(tmp_path), 'status', '--json']) == 2
+    out, err = capsys.readouterr()
+    assert not out and err == 'gwt-lease: invalid lease state\n'
+    assert path.read_bytes() == original
+    assert not list(tmp_path.glob('.leases-*.tmp'))

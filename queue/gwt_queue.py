@@ -21,7 +21,7 @@ The queue path comes from --queue, else $GWT_QUEUE, else ./cola.tsv. Keep the fi
 host: every command rewrites it whole under a local flock, which does not hold across clones or machines.
 Standard library only.
 """
-import argparse, collections, datetime, fcntl, json, os, re, sys, unicodedata, uuid
+import argparse, collections, datetime, fcntl, hashlib, json, os, re, stat, sys, unicodedata, uuid
 
 COLUMNS = ('id', 'person_key', 'person_label', 'kind', 'source', 'query', 'priority', 'status',
            'lane', 'claimed_at', 'done_at', 'result', 'evidence', 'tries', 'next_at', 'note', 'token',
@@ -30,7 +30,7 @@ RESULTS = ('hit', 'none', 'partial', 'blocked', 'denied', 'restricted', 'paid', 
            'unproven')  # same words as gwt-ledger
 SEARCHED = ('hit', 'none', 'partial', 'out-of-coverage')  # results of a search that ran, as in gwt-ledger
 KINDS = ('search', 'sweep', 'verify', 'followup')
-STATUS = ('open', 'claimed', 'done', 'failed')
+STATUS = ('open', 'claimed', 'done', 'failed', 'parked')
 DEFAULT_LEASE_MINUTES = 120
 DEFAULT_MAX_TRIES = 5
 DEFAULT_BACKOFF_MINUTES = 60
@@ -104,22 +104,63 @@ def read_file(path):
         return []
 
 
-def write_rows(path, rows):
-    """Replace the file atomically: write a temp file next to it, fsync, rename over it, fsync the directory.
-    A crash leaves the old queue or the new one, never half of either."""
-    directory = os.path.dirname(os.path.abspath(path))
-    tmp = f'{os.path.abspath(path)}.tmp.{os.getpid()}'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        f.write('\t'.join(COLUMNS) + '\n')
-        for r in rows:
-            f.write('\t'.join(clean(r.get(c)) for c in COLUMNS) + '\n')
-        f.flush()
-        os.fsync(f.fileno())
+def strict_rows(text):
+    lines = text.splitlines()
+    if not lines or lines[0] != '\t'.join(COLUMNS):
+        raise ValueError('invalid queue header')
+    rows, ids = [], set()
+    for line in lines[1:]:
+        fields = line.split('\t')
+        if len(fields) != len(COLUMNS):
+            raise ValueError('invalid queue row width')
+        if not re.fullmatch(r'q[1-9][0-9]*', fields[0]):
+            raise ValueError('non-canonical queue task ID')
+        if fields[0] in ids:
+            raise ValueError('duplicate queue task ID')
+        ids.add(fields[0])
+        rows.append(dict(zip(COLUMNS, fields)))
+    return rows
+
+
+def read_seed_queue(path):
     try:
+        with open(path, encoding='utf-8', newline='') as f:
+            return strict_rows(f.read())
+    except FileNotFoundError:
+        return []
+
+
+def write_rows(path, rows, *, strict=False):
+    """Atomically replace the queue after writing and syncing an exclusive private temporary."""
+    if strict:
+        if any(row.keys() != set(COLUMNS) or any(type(value) is not str for value in row.values()) for row in rows):
+            raise ValueError('queue row cannot be saved losslessly')
+        body = '\t'.join(COLUMNS) + '\n' + ''.join('\t'.join(row[c] for c in COLUMNS) + '\n' for row in rows)
+        if strict_rows(body) != rows:
+            raise ValueError('queue row cannot be saved losslessly')
+    directory = os.path.dirname(os.path.abspath(path))
+    try:
+        previous_mode = stat.S_IMODE(os.stat(path).st_mode)
+    except FileNotFoundError:
+        previous_mode = None
+    tmp = os.path.join(directory, f'.gwt-queue-{uuid.uuid4().hex}.tmp')
+    fd = os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o666 if previous_mode is None else 0o600)
+    try:
+        with open(fd, 'w', encoding='utf-8', newline='') as f:
+            if strict:
+                f.write(body)
+            else:
+                f.write('\t'.join(COLUMNS) + '\n')
+                for r in rows:
+                    f.write('\t'.join(clean(r.get(c)) for c in COLUMNS) + '\n')
+            f.flush()
+            if previous_mode is not None:
+                os.fchmod(f.fileno(), previous_mode)
+            os.fsync(f.fileno())
         os.replace(tmp, path)
-    except OSError:
-        os.unlink(tmp)
-        raise
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
     fd = os.open(directory, os.O_RDONLY)
     try:
         os.fsync(fd)
@@ -127,7 +168,16 @@ def write_rows(path, rows):
         os.close(fd)
 
 
-def with_queue(path, fn, write=True):
+def check_seed_files(path, source):
+    """Refuse to replace the seed input through the same path or an alias."""
+    try:
+        if os.path.samefile(path, source):
+            raise ValueError('overlapping seed input and queue')
+    except FileNotFoundError:
+        return
+
+
+def with_queue(path, fn, write=True, *, seed_source=None):
     """Run fn(rows) under an exclusive lock on <queue>.lock (a file that is never replaced, so the lock
     survives the atomic rename) and save the rows; fn returns (rows, exit_code).
     A refused command (exit 2) leaves the queue file unchanged or absent. The
@@ -136,9 +186,16 @@ def with_queue(path, fn, write=True):
     with open(path + '.lock', 'a', encoding='utf-8') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
-            rows, code = fn(read_file(path))
-            if write and code != 2:
-                write_rows(path, rows)
+            if seed_source is not None:
+                check_seed_files(path, seed_source)
+                before = read_seed_queue(path)
+                rows, code = fn([r.copy() for r in before])
+                if write and code != 2 and rows != before:
+                    write_rows(path, rows, strict=True)
+            else:
+                rows, code = fn(read_file(path))
+                if write and code != 2:
+                    write_rows(path, rows)
             return code
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
@@ -293,7 +350,7 @@ def add_rows(rows, wanted, dedupe, retry_failed):  # skipcq: PY-R1000 - pre-exis
     if dedupe:
         statuses = ('open', 'claimed', 'done') if retry_failed else ('open', 'claimed', 'done', 'failed')
         for r in rows:
-            if r['status'] in statuses and (r['status'] != 'done' or r['result'] in SEARCHED):
+            if (r['status'] in statuses or r['status'] == 'parked') and (r['status'] != 'done' or r['result'] in SEARCHED):
                 index(r)
     top = None
     shown = []
@@ -486,7 +543,7 @@ def frontier(dump, root, max_gen=12, this_year=None, dead_from_gen=None):  # ski
 
 
 def _pending_sig(pending):
-    """Compact identifier for a sorted list of pending image numbers (bounded length)."""
+    """The pending-image part of a gwt-queue 1.8 book key (`book:<name>:<sig>`): ranges, or a hash when long."""
     parts = []
     start = prev = pending[0]
     for img in pending[1:]:
@@ -497,43 +554,97 @@ def _pending_sig(pending):
             start = prev = img
     parts.append(f'{start}-{prev}' if prev > start else str(start))
     sig = ','.join(parts)
-    if len(sig) > 80:
-        import hashlib
-        return 'h' + hashlib.sha256(sig.encode('utf-8')).hexdigest()[:16]
-    return sig
+    return 'h' + hashlib.sha256(sig.encode('utf-8')).hexdigest()[:16] if len(sig) > 80 else sig
 
 
-def _book_prefix(dedupe_key):
-    """The 'book:<book>' prefix of a book task's dedupe_key, or '' if not a book key."""
-    if not dedupe_key.startswith('book:'):
-        return ''
-    parts = dedupe_key.split(':', 2)
-    return f'book:{parts[1]}' if len(parts) >= 2 and parts[1] else ''
+LEGACY_SIG = re.compile(r'[0-9]+(?:-[0-9]+)?(?:,[0-9]+(?:-[0-9]+)?)*|h[0-9a-f]{16}')
 
 
-def _seed_book_rows(rows, wanted):
-    """Seed book tasks: preserve exclusive ownership of live book tasks (open or claimed),
-    deduplicate unchanged pending sets against completed tasks, and queue newly outstanding images."""
-    live_by_book = {}
-    for r in rows:
-        if r['status'] in ('open', 'claimed'):
-            pref = _book_prefix(r['dedupe_key'])
-            if pref:
-                live_by_book.setdefault(pref, r)
-    shown, to_add = [], []
-    for row in wanted:
-        pref = _book_prefix(row['dedupe_key'])
-        live = live_by_book.get(pref) if pref else None
-        if live is not None:
-            if live['status'] == 'open':
-                for col in ('person_label', 'query', 'priority', 'note', 'dedupe_key'):
-                    if row[col]:
-                        live[col] = row[col]
-            shown.append(live)
+def legacy_book(dedupe, books):
+    """The book an older key names: `book:<name>`, or `book:<name>:<sig>` as gwt-queue 1.8 wrote it.
+    A name that is itself in this cut wins, so a book named `tomo:12` still reads as itself."""
+    rest = dedupe[5:]
+    name, _, sig = rest.rpartition(':')
+    if rest not in books and name in books and LEGACY_SIG.fullmatch(sig):
+        return name
+    return rest
+
+
+def book_key(book, pending):
+    """Separate exact book identity from the current sorted set of outstanding images."""
+    identity = hashlib.sha256(book.encode('utf-8')).hexdigest()
+    images = hashlib.sha256(','.join(map(str, pending)).encode('ascii')).hexdigest()
+    return f'book-v2:{identity}:{images}'
+
+
+def seed_book_rows(rows, wanted, empty_books=(), max_tries=DEFAULT_MAX_TRIES):
+    live, completed, parked, failed = collections.defaultdict(list), {}, {}, {}
+    empty_keys = {book_key(book, ()).rpartition(':')[0] for book in empty_books}
+    wanted = list(wanted)
+    affected = empty_keys | {row['dedupe_key'].rpartition(':')[0] for _, row in wanted}
+    books = set(empty_books) | {task['person'] for task, _ in wanted}
+    shown, remaining = [], []
+    for row in rows:
+        dedupe = row['dedupe_key']
+        if dedupe.startswith('book-v2:'):
+            key = dedupe.rpartition(':')[0]
+        elif dedupe.startswith('book:'):
+            key = book_key(legacy_book(dedupe, books), ()).rpartition(':')[0]
         else:
-            to_add.append(row)
-    if to_add:
-        shown.extend(add_rows(rows, to_add, True, False))
+            continue
+        if key in affected and row['status'] == 'claimed':
+            reopen_stale([row], max_tries)
+        if row['status'] == 'done' and row['result'] in SEARCHED:
+            completed.setdefault(dedupe, row)
+        elif row['status'] == 'parked':
+            parked.setdefault(dedupe, row)
+        elif row['status'] == 'failed':
+            failed.setdefault(dedupe, row)
+        elif row['status'] in ('open', 'claimed'):
+            live[key].append(row)
+
+    for key in affected:
+        if sum(row['status'] == 'claimed' for row in live[key]) > 1:
+            raise ValueError('multiple active book claims')
+
+    def park_open(matches, keep=None):
+        for item in matches:
+            if item is not keep and item['status'] == 'open':
+                item['status'] = 'parked'
+                shown.append(item)
+
+    for key in empty_keys:
+        park_open(live[key])
+    for task, row in wanted:
+        key = row['dedupe_key'].rpartition(':')[0]
+        matches = live[key]
+        active = next((item for item in matches if item['status'] == 'claimed'), None)
+        if active is not None:
+            park_open(matches)
+            shown.append(active)
+            continue
+        # a 1.8 key saved the pending set too, so its completed or failed row still counts for the same set
+        terminal = next((found.get(k) for k in (row['dedupe_key'], task.get('legacy_key'))
+                         for found in (completed, failed) if k and found.get(k)), None)
+        if terminal is not None:
+            park_open(matches)
+            shown.append(terminal)
+            continue
+        current = parked.get(row['dedupe_key']) or next(
+            (item for item in matches if item['dedupe_key'] == row['dedupe_key']), None)
+        if current is None:
+            current = next(iter(matches), None)
+        park_open(matches, current)
+        if current is None:
+            remaining.append(row)
+            continue
+        if current['status'] == 'parked':
+            current['status'] = 'open'
+        for column in ('person_label', 'query', 'note', 'priority', 'dedupe_key'):
+            if row[column]:
+                current[column] = row[column]
+        shown.append(current)
+    shown.extend(add_rows(rows, remaining, True, False))
     return shown
 
 
@@ -543,11 +654,18 @@ def book_tasks(path, kind='sweep'):
     The least recorded book claims first: priority is the share of views still without acts, in
     percent (100 = nothing recorded, 1 = one view short). A fully recorded book gets no task.
     Returns dicts for read_jsonl."""
+    return scan_book_tasks(path, kind)[0]
+
+
+def scan_book_tasks(path, kind):
+    """Return seedable tasks and books explicitly present with no pending images."""
     try:
         with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
             lines = fh.read().splitlines()
-    except OSError as e:
-        raise ValueError(f'cannot read the books log: {e}') from e
+    except (OSError, UnicodeError):
+        raise ValueError('cannot read the books log') from None
+    if not lines or lines[0] != 'book\timage\tdate\tnote\tseen\tacts\tpriest':
+        raise ValueError('invalid books log header')
     books = {}
     for n, line in enumerate(lines[1:], 2):
         if not line.strip():
@@ -559,24 +677,35 @@ def book_tasks(path, kind='sweep'):
         try:
             books.setdefault(book, {})[int(image)] = acts
         except ValueError:
-            raise ValueError(f'line {n}: image {image!r} is not a number') from None
-    tasks = []
+            raise ValueError(f'line {n}: image is not a number') from None
+    tasks, empty_books = [], []
     for book in sorted(books):
         views = books[book]
         done = sum(1 for a in views.values() if a)
         if done >= len(views):
+            empty_books.append(book)
             continue
         span = sorted(views)
-        pending = [img for img in span if not views[img]]
+        pending = [image for image in span if not views[image]]
         tasks.append({'person': book, 'label': f'book {book}', 'kind': kind,
                       'priority': max(1, round(100 * (len(views) - done) / len(views))),
                       'note': f'{done}/{len(views)} views with acts; images {span[0]}..{span[-1]}',
-                      'dedupe_key': f'book:{book}:{_pending_sig(pending)}'})
-    return tasks
+                      'dedupe_key': book_key(book, pending), 'legacy_key': f'book:{book}:{_pending_sig(pending)}'})
+    return tasks, empty_books
 
 
 def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is the count of subcommands
-    p = argparse.ArgumentParser(prog='gwt-queue', description=__doc__.split('\n')[0])
+    argv = sys.argv[1:] if argv is None else argv
+    sanitize_arguments = 'seed-books' in argv
+    parsing = True
+
+    class QueueParser(argparse.ArgumentParser):
+        def error(self, message):
+            if parsing and sanitize_arguments:
+                message = 'seed-books: invalid arguments'
+            super().error(message)
+
+    p = QueueParser(prog='gwt-queue', description=__doc__.split('\n')[0])
     p.add_argument('--queue', default=os.environ.get('GWT_QUEUE', 'cola.tsv'))
     p.add_argument('--max-tries', type=int, default=DEFAULT_MAX_TRIES,
                    help='attempts not given back by release before a task parks as failed: a fail or a lease '
@@ -645,6 +774,7 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
 
     sub.add_parser('stats', help='counts by status, kind, source and lane')
     args = p.parse_args(argv)
+    parsing = False
 
     def refuse(rows, why):
         sys.stderr.write(f'gwt-queue: {why}\n')
@@ -696,18 +826,27 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
 
     if args.cmd == 'seed-books':
         try:
-            batch = [json.dumps(tk, ensure_ascii=False) for tk in book_tasks(args.log, args.kind)]
+            tasks, empty_books = scan_book_tasks(args.log, args.kind)
+            batch = [json.dumps(tk, ensure_ascii=False) for tk in tasks]
         except ValueError as e:
             p.error(f'seed-books: {e}')
-        if not batch:
-            print('seed-books: every book in the log is fully recorded, nothing to queue')
+        if not batch and (not empty_books or not os.path.exists(args.queue)):
+            print('seed-books: no pending images in the log, nothing to queue')
             return 1
 
+        counts = collections.Counter()
+
         def seed_books_fn(rows):
-            for row in _seed_book_rows(rows, read_jsonl(batch, rows)):
-                print_row(row)
-            return rows, 0
-        return with_queue(args.queue, seed_books_fn)
+            wanted = zip(tasks, read_jsonl(batch, rows))
+            counts.update(row['status'] for row in seed_book_rows(rows, wanted, empty_books, args.max_tries))
+            return rows, 0 if batch or counts else 1
+
+        try:
+            code = with_queue(args.queue, seed_books_fn, seed_source=args.log)
+        except (OSError, ValueError):
+            p.error('seed-books: cannot access queue state')
+        print('seed-books: ' + ', '.join(f'{status}={counts[status]}' for status in STATUS))
+        return code
 
     if args.cmd == 'claim':
         def claim_fn(rows):

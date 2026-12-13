@@ -136,6 +136,25 @@ class AuditTest(unittest.TestCase):
     def test_prereq_keywords_are_not_ids(self):
         self.assertEqual(A.prereqs({'note': 'needs:q3 prereq:q9, q8 after: q1'}), ['q3', 'q9', 'q8', 'q1'])
 
+    def test_trailing_private_marker_is_not_a_prerequisite(self):
+        note = 'needs:q1 private; unrelated words'
+        self.assertEqual(A.prereqs({'note': note}), ['q1'])
+        self.assertTrue(A.is_private({'note': note, 'source': ''}))
+        rep = self.audit(row(id='q1'), row(id='q2', note=note))
+        self.assertEqual(rep['findings'], [])
+
+    def test_prereqs_lists_end_at_whitespace_outside_comma(self):
+        note = 'needs:q1 q2 AFTER: q3 , q4, prereq:q5; needs:missing-id'
+        self.assertEqual(A.prereqs({'note': note}), ['q1', 'q3', 'q4', 'q5', 'missing-id'])
+        self.assertEqual(A.prereqs({'note': 'needs: after:q9; prereq:opaque.value-name'}),
+                         ['q9', 'opaque.value-name'])
+
+    def test_prereqs_long_lists_keep_order_and_distinct_cap(self):
+        note = 'needs:' + ','.join(['q7'] * 50000) + ',q8 private after:q9'
+        self.assertEqual(A.prereqs({'note': note}), ['q7', 'q8', 'q9'])
+        many = 'needs:' + ', '.join(f'q{i}' for i in range(1, A.MAX_PREREQS + 51))
+        self.assertEqual(A.prereqs({'note': many}), [f'q{i}' for i in range(1, A.MAX_PREREQS + 1)])
+
     def test_false_completed_when_prerequisite_not_done(self):
         done = dict(status='done', result='none', tries='1', done_at='2026-10-01T00:00:00Z')
         rep = self.audit(row(id='q1', status='open'), row(id='q2', note='needs:q1', **done),
