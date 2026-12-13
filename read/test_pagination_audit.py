@@ -117,6 +117,34 @@ class AuditTests(unittest.TestCase):
         m["pages"][0]["ids"] = ["a", "a"]
         self.assertIn("REPEATED_ID", codes(m))
 
+    def test_mark_only_id_is_rejected_while_combining_mark_on_base_is_kept(self):
+        m = {"expected_page_size": 1, "declared_total": 1,
+             "pages": [page("p1", 1, ["\ufe0f"], terminal=True)]}
+        r = A.audit(m)
+        self.assertEqual(r["verdict"], "STOP")
+        self.assertIn("BAD_IDS", {s["code"] for s in r["stops"]})
+        ok = {"expected_page_size": 1, "declared_total": 1,
+              "pages": [page("p1", 1, ["e\u0301"], terminal=True)]}
+        self.assertEqual(A.audit(ok)["verdict"], "complete")
+
+    def test_dedupe_validates_page_id_once_per_page(self):
+        calls = 0
+        orig = A._safe_pid
+
+        def counting(p):
+            nonlocal calls
+            calls += 1
+            return orig(p)
+
+        A._safe_pid = counting
+        try:
+            unique, repeats = A._dedupe([page("p1", 1, ["a", "b", "c", "a"], terminal=True)])
+        finally:
+            A._safe_pid = orig
+        self.assertEqual(calls, 1)
+        self.assertEqual(unique, ["a", "b", "c"])
+        self.assertEqual(repeats, {"a": ["p1", "p1"]})
+
     def test_bool_as_int_rejected(self):
         for key in ("expected_page_size", "declared_total"):
             m = good()

@@ -47,7 +47,9 @@ def _is_name(v):
     n = unicodedata.normalize("NFKC", v)
     if n == "" or n != n.strip() or v != v.strip():
         return False
-    return not any(unicodedata.category(c)[0] in "CZ" and c != " " for c in v)
+    if any(unicodedata.category(c)[0] in "CZ" and c != " " for c in v):
+        return False
+    return any(unicodedata.category(c)[0] not in "CZM" for c in n)
 
 
 def _short(v):
@@ -245,14 +247,15 @@ def _dedupe(pages):
     """Unique ids in first-seen order plus an explicit repeat report."""
     first, repeats = {}, {}
     for p in pages:
+        pid = _safe_pid(p)
         ids = p.get("ids")
         for i in ids if isinstance(ids, list) else []:
             if not _is_name(i):
                 continue
             if i in first:
-                repeats.setdefault(i, [first[i]]).append(_safe_pid(p))
+                repeats.setdefault(i, [first[i]]).append(pid)
             else:
-                first[i] = _safe_pid(p)
+                first[i] = pid
     return list(first), repeats
 
 
