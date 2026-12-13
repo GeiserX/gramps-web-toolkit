@@ -1,0 +1,16 @@
+gwt_geneanet.py | if kept: | if False: | an unmapped record type keeps its mapped values as extra
+gwt_geneanet.py | return re.sub(r'[^a-z]', '', nov.strip_accents(str(s or '')).lower()) | return nov.name_key(s) | the quarantine list keeps spellings apart that the matching key folds together
+gwt_geneanet.py | return bool(near) and all(_quarantined(live.quarantine, surname, w) for w in near) | return False | a namesake under a quarantined spelling is no match for a record
+gwt_geneanet.py | if res['verdict'] == 'new' and named: | if False: | a record whose only namesake is under a quarantined spelling is different_surname, not new
+gwt_geneanet.py | if any(not _quarantined(groups, s, w) for s in listed): | if listed: | a gap search skips a person stored under a quarantined spelling
+gwt_geneanet.py | cand['year_kind'] = 'baptism' | pass | a baptism year is an approximation of the birth, not a contradiction
+gwt_geneanet.py | keep = agree or unknown | keep = agree and unknown | a namesake who agrees on the death year is kept when another one disagrees
+gwt_geneanet.py | keep = agree or unknown | keep = agree | a namesake with no death year is kept apart from one who contradicts
+gwt_geneanet.py | elif elsewhere: | elif False: | a family of a namesake who is not the spouse with the recorded parents is only possible
+gwt_geneanet.py | return family | pass | a marriage whose spouses are a family is judged on that family's own members
+gwt_geneanet.py | _BARE_EVENT.match(line) or _PARENTS.match(line)) | _BARE_EVENT.match(line)) | a parent line after a stacked event is not its place
+gwt_geneanet.py | return _place_name(live.places.get(e['place'])) | return '' | the birth event's place closes the gap list when the dump has no birth summary
+gwt_geneanet.py | for k in shared + [None]: | for k in [None]: | a verdict shared by two records with no id is not copied onto both
+gwt_geneanet.py | out['file'] = rec['file'] | pass | a verdict carries the page file that ties it to a record with no id
+gwt_geneanet.py | if r['structured'] and not rows[key]['structured']: | if False: | a readable copy of a result replaces the unreadable row
+gwt_geneanet.py | 'stale': age > max_hours} | 'stale': hours > max_hours} | the age is compared before it is rounded
