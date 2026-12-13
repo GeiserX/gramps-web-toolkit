@@ -7,7 +7,9 @@ import json
 import os
 import re
 import sys
+from bisect import bisect_left
 from collections import Counter
+from html.entities import html5
 from pathlib import Path
 
 from .names import fold
@@ -31,7 +33,7 @@ ROLES = {'dead': 'deceased_parent', 'parent': 'parent', 'god': 'godparent',
          'witness': 'witness', 'sibling': 'sibling', 'grand': 'grandparent',
          'spouse': 'spouse', 'other': 'other'}
 PRINCIPAL = re.compile(r"(?:mariage|bapt[eê]me|bapt[iê]s?e|enterrement|inhumation)\s+de\s*$", re.I)
-FRIENDS = re.compile(r"\s+amis\s+de\s+l['’][eé]pou(?:x|se)\b", re.I)
+FRIENDS = re.compile(r"(?:\s*,\s*|\s+)(amis\s+de\s+l['’][eé]pou(?:x|se)\b)", re.I)
 
 
 # Conservative clause-level guards: a hit anywhere in the clause withdraws the role.
@@ -44,7 +46,8 @@ DOUBT = re.compile(
 
 
 def _doubtful(clause):
-    return bool(DOUBT.search(clause.replace('(?)', ' ')))
+    wording = CLAUSE_TOKEN.sub(_mask_valid_entity, clause)
+    return bool(DOUBT.search(wording.replace('(?)', ' ')))
 
 
 def _blocks(text):
@@ -70,7 +73,7 @@ def _blocks(text):
 
 
 PARENT_ROLES = ('parent', 'deceased_parent')
-CLAUSE_END = re.compile(r'&#?\w+;|[.;]')
+CLAUSE_TOKEN = re.compile(r'&(?P<entity>[A-Za-z][A-Za-z0-9]{0,31}|#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6});|[.;]')
 GAP_BETWEEN_NAMES = re.compile(r'\s*(?:,\s*)?(?:et\s+(?:de\s+)?)?')
 
 
@@ -94,10 +97,9 @@ def _is_principal(left, name, subject):
 
 def _advance_role(left, previous_end, active, chain):
     """Return (active role, subject-parent chain) after the text between two names."""
-    # only the current clause counts: a marker before a . or ; belongs to a clause already closed
-    # (the ; that ends an entity such as &amp; closes nothing)
-    clause = max((m.end() for m in CLAUSE_END.finditer(left) if len(m.group()) == 1), default=0)
-    markers = list(MARKER.finditer(left, clause))
+    # `left` starts after the last clause stop (_extract_block moves past it), so a marker in a clause
+    # already closed is never seen here; the ; that ends an entity such as &amp; is not a stop
+    markers = list(MARKER.finditer(left))
     if markers:
         marker = markers[-1]
         return (ROLES[_marker_kind(marker)], marker.group(), previous_end + marker.start()), chain
@@ -116,8 +118,11 @@ def _shared_relation(body, role, relation, end):
     while True:
         friends = FRIENDS.match(body, pos)
         if friends:
-            return friends.group().strip(), friends.end()
-        following = NAME.match(body, GAP_BETWEEN_NAMES.match(body, pos).end())
+            return friends.group(1), friends.end()
+        next_name = GAP_BETWEEN_NAMES.match(body, pos).end()
+        if MARKER.match(body, next_name):
+            return relation, end
+        following = NAME.match(body, next_name)
         if not following:
             return relation, end
         pos = following.end()
@@ -127,31 +132,53 @@ def _confidence(left, name, role):
     return 'low' if '(?)' in left + name or role == 'other' else 'high'
 
 
-def _clause(body, name_start, end):
-    clause_start = max(body.rfind('.', 0, name_start), body.rfind(';', 0, name_start)) + 1
-    clause_end = len(body)
-    stop = re.search(r'[.;]', body[end:])
-    if stop:
-        clause_end = end + stop.start()
+def _valid_clause_entity(entity):
+    if not entity.startswith('#'):
+        return entity + ';' in html5
+    digits = entity[1:]
+    codepoint = int(digits[1:], 16) if digits[0] in 'xX' else int(digits, 10)
+    return 0 < codepoint <= 0x10FFFF and not 0xD800 <= codepoint <= 0xDFFF
+
+
+def _mask_valid_entity(token):
+    entity = token.group('entity')
+    return ' ' * len(token.group()) if entity is not None and _valid_clause_entity(entity) else token.group()
+
+
+def _clause_stops(body):
+    """Raw punctuation only: the closing semicolon of a known entity is not a stop."""
+    stops = []
+    for token in CLAUSE_TOKEN.finditer(body):
+        entity = token.group('entity')
+        if entity is None or not _valid_clause_entity(entity):
+            stops.append(token.end() - 1)
+    return stops
+
+
+def _clause(body, stops, name_start, end):
+    previous = bisect_left(stops, name_start)
+    next_stop = bisect_left(stops, end)
+    clause_start = stops[previous - 1] + 1 if previous else 0
+    clause_end = stops[next_stop] if next_stop < len(stops) else len(body)
     return body[clause_start:clause_end]
 
 
-def _withdraw_if_doubtful(body, name_start, end, role, confidence, literal):
+def _withdraw_if_doubtful(body, stops, name_start, end, role, confidence, literal):
     # Negated, doubtful or alternative wording anywhere in the clause
     # means the role is not declared: keep the whole clause as evidence.
-    clause = _clause(body, name_start, end)
+    clause = _clause(body, stops, name_start, end)
     if _doubtful(clause):
         role, confidence = 'other', 'low'
         literal = clause.strip()
     return role, confidence, literal
 
 
-def _evidence_row(headers, body, found, left, declared, end):
+def _evidence_row(headers, body, stops, found, left, declared, end):
     role, relation, start = declared
     name = found.group()
     literal = body[start:end]
     confidence = _confidence(left, name, role)
-    role, confidence, literal = _withdraw_if_doubtful(body, found.start(), end, role, confidence, literal)
+    role, confidence, literal = _withdraw_if_doubtful(body, stops, found.start(), end, role, confidence, literal)
     return dict(ref=headers['ref'], date=headers['date'], name=name, role=role,
                 declared_relation=relation, confidence=confidence,
                 literal=literal)
@@ -159,14 +186,17 @@ def _evidence_row(headers, body, found, left, declared, end):
 
 def _extract_block(headers, body, subject):
     rows = []
+    stops = _clause_stops(body)
     previous_end = 0
     active = None
     chain = False
     for found in NAME.finditer(body):
         name = found.group()
-        left = body[previous_end:found.start()]
-        if re.search(r'[.;]', left):
+        prior_stop = bisect_left(stops, found.start())
+        if prior_stop and stops[prior_stop - 1] >= previous_end:
+            previous_end = stops[prior_stop - 1] + 1
             active, chain = None, False
+        left = body[previous_end:found.start()]
         if _is_principal(left, name, subject):
             active, chain = None, _same_name(name, subject)
             previous_end = found.end()
@@ -175,11 +205,11 @@ def _extract_block(headers, body, subject):
         role, relation, start = active or ('other', '', found.start())
         relation, end = _shared_relation(body, role, relation, found.end())
         # Only affirmative parent declarations can suppress collateral clues.
-        excluded_parent = chain and role in PARENT_ROLES and not _doubtful(_clause(body, found.start(), end))
+        excluded_parent = chain and role in PARENT_ROLES and not _doubtful(_clause(body, stops, found.start(), end))
         if role not in PARENT_ROLES:
             chain = False
         if not excluded_parent and not _same_name(name, subject):
-            rows.append(_evidence_row(headers, body, found, left, (role, relation, start), end))
+            rows.append(_evidence_row(headers, body, stops, found, left, (role, relation, start), end))
         previous_end = found.end()
     return rows
 

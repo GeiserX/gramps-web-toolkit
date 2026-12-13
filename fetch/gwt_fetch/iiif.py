@@ -9,6 +9,7 @@ import math
 import re
 import sys
 from dataclasses import dataclass
+from fractions import Fraction
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .store import Store, slug
@@ -153,7 +154,8 @@ def select(cs: list[Canvas], pages: str | None, labels: str | None) -> list[Canv
     return cs
 
 
-REGION = re.compile(r"(?:pct:)?\d+(?:\.\d+)?(?:,\d+(?:\.\d+)?){3}")
+MAX_REGION_CHARS = 1024
+REGION = re.compile(r"(?:pct:)?[0-9]+(?:\.[0-9]+)?(?:,[0-9]+(?:\.[0-9]+)?){3}")
 
 
 def check_region(text: str | None) -> str | None:
@@ -161,17 +163,21 @@ def check_region(text: str | None) -> str | None:
     sending it would fetch a wrong or whole page and cost the archive a pointless request."""
     if text is None:
         return None
-    if not REGION.fullmatch(text.strip()):
-        raise SystemExit("gwt-fetch: --region wants x,y,w,h or pct:x,y,w,h, e.g. pct:50,0,50,100 "
-                         f"for the right half, got {text!r}")
     value = text.strip()
-    percent = value.startswith("pct:")
-    fields = value.removeprefix("pct:").split(",")
-    x, y, w, h = map(float, fields)
-    if (not value.isascii() or len(value) > 60 or w <= 0 or h <= 0
-            or (percent and (x + w > 100 or y + h > 100))
-            or (not percent and any("." in field for field in fields))):
-        raise SystemExit("gwt-fetch: --region wants a non-empty pixel or percentage rectangle")
+    message = 'gwt-fetch: --region wants a non-empty rectangle in whole pixels or pct:x,y,w,h'
+    if len(value) > MAX_REGION_CHARS:
+        raise SystemExit(f'gwt-fetch: --region exceeds the {MAX_REGION_CHARS}-character input limit')
+    if not REGION.fullmatch(value):
+        raise SystemExit(message)
+    percent = value.startswith('pct:')
+    fields = value.removeprefix('pct:').split(',')
+    if not percent and any('.' in field for field in fields):
+        raise SystemExit(message)
+    x, y, w, h = map(Fraction if percent else int, fields)
+    if w <= 0 or h <= 0:
+        raise SystemExit(message)
+    if percent and (x + w > 100 or y + h > 100):
+        raise SystemExit(message)
     return value
 
 

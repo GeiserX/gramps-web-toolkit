@@ -1,0 +1,1 @@
+`gwt-check documentos` lists, for each person and couple in a local dump, which birth, baptism, death, burial and marriage events are recorded and how far their citations were reviewed. Possibly living people, couples with a possibly living or private partner, and private records get no row. Ported from Marco Tevar's fork.

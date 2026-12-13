@@ -403,3 +403,41 @@ def test_unverified_terminal_cli_keeps_rows_and_reports_unknown(prefix, capsys):
     assert [r["source_row"] for r in records] == ["1", "2"]
     assert all(r["source_url"] and r["record_url"] for r in records)
     assert len(c.calls) == 2 and c.retries == 0
+
+
+def test_emitted_catalogue_matches_previous_byte_order_and_cells(catalogue, capsys):
+    data = evidence(catalogue, row('invent002', 'FICT/02', '1701-1703', title='=ficticio'),
+                    row('invent001', 'FICT/01', '1700-1702'), row('invent001', 'FICT/01', '1701'),
+                    row('invent003', 'FICT/03', 'vers 1701'))['rows']
+    expanded = [{**r, 'year': y} for r in data for y in (catalogue.years(r['date']) or ['unknown'])]
+    expanded.sort(key=lambda r: (10000 if r['year'] == 'unknown' else r['year'], r['cote'],
+                                 r['ark'], r['source_page'], r['source_row']))
+    expected = '\t'.join(catalogue.COLUMNS) + '\n' + ''.join(
+        '\t'.join(touraine.clean_cell(str(r[column])) for column in catalogue.COLUMNS) + '\n' for r in expanded)
+    assert expected.endswith('\n') and "'=ficticio" in expected
+    catalogue._print_rows(data)
+    assert capsys.readouterr().out == expected
+
+
+def test_first_catalogue_row_does_not_expand_all_years(catalogue, monkeypatch):
+    data = evidence(catalogue, row('invent002', 'FICT/02', '1500-1999'),
+                    row('invent001', 'FICT/01', '1500-1999'))['rows']
+    calls = []
+    real_years = catalogue.years
+
+    def counted(date):
+        for year in real_years(date):
+            calls.append(year)
+            yield year
+
+    def stop_after_first_record(line):
+        if line.startswith('year\t'):
+            return
+        assert line.startswith('1500\tFICT/01\t')
+        assert len(calls) <= len(data)
+        raise StopIteration
+
+    monkeypatch.setattr(catalogue, 'years', counted)
+    monkeypatch.setattr(catalogue, 'print', stop_after_first_record, raising=False)
+    with pytest.raises(StopIteration):
+        catalogue._print_rows(data)

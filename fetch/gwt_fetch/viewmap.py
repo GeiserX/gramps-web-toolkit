@@ -14,9 +14,12 @@ you skip before reporting a range as read. The command reads local files only.
 """
 from __future__ import annotations
 
+import contextlib
 import csv
-import io
+import os
+import stat
 import sys
+import tempfile
 from pathlib import Path
 
 IMG_EXT = {".jpg", ".jpeg", ".jp2", ".png", ".tif", ".gif", ".webp", ".pdf"}
@@ -65,20 +68,73 @@ def rows(folder: Path, threshold: float) -> list[dict]:
     return out
 
 
-def run(args, _client) -> int:
-    folder = Path(args.folder)
-    if not folder.is_dir():
-        print(f"gwt-fetch viewmap: no such folder: {folder}", file=sys.stderr)
-        return 2
-    data = rows(folder, args.threshold)
-    buf = io.StringIO()
-    writer = csv.writer(buf, delimiter="\t", lineterminator="\n")  # a tab or newline in a name is quoted, not lost
+def render_tsv(data: list[dict]) -> str:
+    records = []
+
+    class LFRecords:
+        def write(self, record):
+            records.append(record[:-2] + '\n')
+
+    # CRLF makes csv quote either line-break character inside a name. The sink
+    # retains LF record separators without touching quoted field contents.
+    writer = csv.writer(LFRecords(), delimiter="\t", lineterminator="\r\n")
     writer.writerow(COLUMNS)
     writer.writerows([row[c] for c in COLUMNS] for row in data)
-    text = buf.getvalue()
-    if args.write:
-        (folder / "viewmap.tsv").write_text(text, encoding="utf-8")
-    sys.stdout.write(text)
+    return ''.join(records)
+
+
+def write_private(path: Path, content: bytes) -> None:
+    """Replace only a regular destination, without following links or exposing a partial report."""
+    with contextlib.suppress(FileNotFoundError):
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise ValueError('unsafe viewmap destination')
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix='.viewmap-', suffix='.tmp')
+    try:
+        with open(fd, 'wb') as output:
+            os.fchmod(output.fileno(), 0o600)
+            output.write(content)
+        os.replace(temporary, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temporary)
+
+
+def run(args, _client) -> int:
+    folder = Path(args.folder)
+    try:
+        if not folder.is_dir():
+            print('gwt-fetch viewmap: no such folder or folder inaccessible', file=sys.stderr)
+            return 2  # invalid folder
+        data = rows(folder, args.threshold)
+        text = render_tsv(data)
+        content = text.encode('utf-8')
+    except (OSError, ValueError, csv.Error):
+        print('gwt-fetch viewmap: cannot read views', file=sys.stderr)
+        return 2
+    try:
+        if args.write:
+            write_private(folder / 'viewmap.tsv', content)
+    except (OSError, ValueError):
+        print('gwt-fetch viewmap: cannot write local report', file=sys.stderr)
+        return 2
+    try:
+        stream = getattr(sys.stdout, 'buffer', None)
+        if stream is not None and sys.stdout is sys.__stdout__:
+            remaining = memoryview(content)
+            while remaining:
+                written = os.write(sys.stdout.fileno(), remaining)
+                if not written:
+                    raise OSError('stdout accepted no bytes')
+                remaining = remaining[written:]
+        elif stream is None:
+            sys.stdout.write(text)  # text-only streams supplied by Python callers
+            sys.stdout.flush()
+        else:
+            stream.write(content)
+            stream.flush()
+    except (OSError, ValueError):
+        print('gwt-fetch viewmap: cannot write stdout', file=sys.stderr)
+        return 2
     flagged = sum(1 for row in data if row["flag"])
-    print(f"gwt-fetch viewmap: {len(data)} views, {flagged} below {args.threshold:.2f}x median", file=sys.stderr)
+    print(f'gwt-fetch viewmap: {len(data)} views, {flagged} below {args.threshold:.2f}x median', file=sys.stderr)
     return 0
