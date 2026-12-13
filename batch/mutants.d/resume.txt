@@ -1,0 +1,5 @@
+gwt_batch.py | or (res == "ok" and os.path.isfile(os.path.join(out_dir, f"{i}.html"))) | or (res == "ok" and False) | --resume skips a task only when its page or final state is really there
+gwt_batch.py | if a.resume: | if False: | the logs of an earlier run are only read with --resume
+gwt_batch.py | for name in ("outcomes.tsv", "manual.tsv"):  # a plain run starts its logs fresh | for name in ():  # a plain run starts its logs fresh | a plain rerun starts outcomes.tsv and manual.tsv fresh instead of appending to the last run
+gwt_batch.py | 0 if a.fetch and a.resume else a.limit | a.limit | completed tasks do not consume the resumed batch limit
+gwt_batch.py | todo = todo[:a.limit] | pass | the resumed batch still respects the limit

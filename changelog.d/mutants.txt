@@ -1,0 +1,14 @@
+assemble.py | if not m or m.group('kind') not in HEADINGS: | if not m: | an unknown kind is accepted
+assemble.py | if not text: | if False: | an empty fragment is accepted
+assemble.py | while stop > at + 1 and not lines[stop - 1].strip(): | while False: | the bullet goes after the blank line
+assemble.py | if not name.endswith('.md') or name == 'README.md': | if not name.endswith('.md'): | the README is read as a fragment
+assemble.py | os.remove(path + CONSUMED) | pass | --write keeps the fragments
+assemble.py | text = MARKER.sub('', text) | pass | a leading dash is doubled
+assemble.py | raise SystemExit(2) | raise SystemExit(1) | a bad fragment or changelog exits 2, as documented
+assemble.py | os.rename(path + CONSUMED, path) | pass | a failed --write puts every fragment back
+assemble.py | tmp = args.changelog + CONSUMED | tmp = args.changelog | the changelog is replaced whole, never truncated first
+assemble.py | os.remove(tmp) | pass | a failed --write leaves no temporary changelog
+assemble.py | MARKER = re.compile(r'^-(?:\s+|$)') | MARKER = re.compile(r'^-\s*') | the minus of "-10% memory use" is stripped
+assemble.py |     if left: |     if False: | a .consumed fragment left by an interrupted --write is ignored and its bullet lost
+assemble.py | done = '- ' + text in unreleased | done = '- ' + text in lines | a bullet seen only in an older release says the fragment was added
+assemble.py |         fcntl.flock(lock, fcntl.LOCK_EX) |         pass | two --write runs at once can write back a stale changelog

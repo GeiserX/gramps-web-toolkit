@@ -1,9 +1,9 @@
-gwt_leads.py | if gap is None or not | if not | only a link no record fully supports is listed, never one a birth record names both parents for
+gwt_leads.py | if gap is None: | if False: | only a link no record fully supports is listed, never one a birth record names both parents for
 gwt_leads.py | if 'unsupported-link' in kinds and not args.links: | if False: | the unsupported-link kind without --links stops, never an empty list
 gwt_leads.py | if args.links and 'unsupported-link' not in kinds: | if False: | --links alone turns the unsupported-link kind on
 gwt_leads.py | if row['level'] not in LINK_GAPS and row['level'] not in LINK_NOT_GAPS: | if False: | a level gwt-leads does not know stops the run, never drops its rows in silence
 gwt_leads.py | if p and c.get('ref') == p['handle']), None) | if p), None) | a report row whose child is not in that family in this dump is caught as a stale or foreign report
-gwt_leads.py |         if stale: |         if False: | a stale or foreign report stops with exit 2 instead of queueing tasks for whoever holds those ids now
+gwt_leads.py | if stale: | if False: | a stale or foreign report stops with exit 2 instead of queueing tasks for whoever holds those ids now
 gwt_leads.py | not (is_birth_relation(ref.get('frel')) and is_birth_relation(ref.get('mrel'))) | False | an adoptive, step or foster link is never a birth-record gap
 gwt_leads.py | for k in ('father_handle', 'mother_handle')) < 2: | for k in ('father_handle', 'mother_handle')) < 0: | a record naming the only parent a family has is full support, not a gap
 gwt_leads.py | row['kind'] in ('uncited', 'unsupported-link') | row['kind'] in ('uncited',) | an unsupported link is record work (a verify task), never folded into the person's search task
@@ -15,22 +15,22 @@ gwt_leads.py | index.setdefault(fold(row['match']), {'archive' | index.__setitem
 gwt_leads.py | text = ''.join(c for c in text if not unicodedata.combining(c)) | pass | archive names compare with accents folded, like the ledger
 gwt_leads.py | return year(ev) if (d.get('modifier') or 0) in (0, 3) else None | return year(ev) | a before, after or range year leaves online unknown, never a guess
 gwt_leads.py | if not ev or ev.get('private') is True: | if not ev: | a private event never gets an archive hint
-gwt_leads.py |         return death(T, p) |         return birth_dated(T, p) | a death gap asks for the death record, its place and its year
+gwt_leads.py | return death(T, p) | return birth_dated(T, p) | a death gap asks for the death record, its place and its year
 gwt_leads.py | if missing or unknown: | if missing: | an unknown column in the archives file exits 2
 gwt_leads.py | bad = [f for f, spec, conv in fields if f not in URL_FIELDS or spec or conv] | bad = [] | a url placeholder other than {place} and {year} exits 2
 gwt_leads.py | if access not in ACCESS: | if False: | an access value outside online, browser, letter, unknown exits 2
 gwt_leads.py | if not m or int(m.group(2) or m.group(1)) < int(m.group(1)): | if not m: | a backwards years range exits 2
-gwt_leads.py |         if None in row: |         if False: | a row with more cells than the header exits 2, never drops the extra cell
+gwt_leads.py | if None in row: | if False: | a row with more cells than the header exits 2, never drops the extra cell
 gwt_leads.py | access = row.get('access') or 'unknown' | access = row.get('access') | an empty or missing access reads as unknown
-gwt_leads.py |         if where: |         if True: | without --archives, or without a match, a row has no where key: json output is unchanged
-gwt_leads.py |     if wheres: |     if False: | a matched gap puts a where part in the queue note
+gwt_leads.py | if where: | if True: | without --archives, or without a match, a row has no where key: json output is unchanged
+gwt_leads.py | if wheres: | if False: | a matched gap puts a where part in the queue note
 gwt_leads.py | if g.get('where') and g['where'] not in wheres: | if g.get('where'): | a task of several gaps on the same record lists that hint once
 gwt_leads.py | return fact_note({k: v for k, v in shown.items() if v not in (None, '')}) | return fact_note(shown) | an empty value or an unknown online is left out of the note
 gwt_leads.py | next((archives[n] for n in folded if n in archives), None) | next((r for m, r in archives.items() if m in folded), None) | a gap looks up each level of its place, never scans every row of a commune-sized file
 gwt_leads.py | delimiter='\t', quoting=csv.QUOTE_NONE) | delimiter='\t') | a quote in the archives file is a character: a stray one never swallows the rows after it
-gwt_leads.py |     if repeated: |     if False: | a column named twice in the archives header exits 2, never keeps the last cell in silence
+gwt_leads.py | if repeated: | if False: | a column named twice in the archives header exits 2, never keeps the last cell in silence
 gwt_leads.py | unknown = [c or '(empty)' for c in header | unknown = [c for c in header | an empty header cell is named in the message, not left blank
-gwt_leads.py | open(path, encoding='utf-8-sig', newline='') | open(path, encoding='utf-8', newline='') | an archives file saved with a byte-order mark reads its first column
+gwt_leads.py | open(real, encoding='utf-8-sig', newline='') | open(real, encoding='utf-8', newline='') | an archives file saved with a byte-order mark reads its first column
 gwt_leads.py | header = [h.strip() for h in reader.fieldnames or []] | header = list(reader.fieldnames or []) | spaces around a column name in the archives header do not count
 gwt_leads.py | row = {k: (v or '').strip() for k, v in row.items()} | row = {k: (v or '') for k, v in row.items()} | spaces around an archives cell do not count
 gwt_leads.py | gap.startswith(('birth-', 'link-')) | gap.startswith(('birth-',)) | an unsupported link asks for the child's birth record
@@ -70,7 +70,7 @@ gwt_leads.py | read_catalogue(path)  # a bad file stops here, before any request
 gwt_leads.py | if args.delay < 1: | if False: | the probe never waits less than a second between requests
 gwt_leads.py | follow = url.endswith('/robots.txt') | follow = False | a robots.txt that redirects is followed, so a host that moved it is not read as forbidding everything
 gwt_leads.py | if follow else (_NoRedirect,) | if True else (_NoRedirect,) | the probe never follows a redirect from the url it checks: a 3xx is the answer
-gwt_leads.py | if row.get('home') is not None and named & row['countries'] and not named & row['home']: | if False: | a region row of one country never fits a same-name place in another country (Barcelona, Venezuela)
+gwt_leads.py | if row.get('home') is not None and not named & row['home'] and (truncated or named & row['countries']): | if False: | a region row of one country never fits a same-name place in another country (Barcelona, Venezuela)
 gwt_leads.py | key=lambda r: CATALOGUE_ACCESS.index(r['access'])): | key=lambda r: 0): | rows of one level go by access, so an online source comes before one reached in person
 gwt_leads.py | if not world:  # Yad Vashem's years say nothing about an 1890 death | if True: | a world row whose years miss the event is no hint and is never listed outside
 gwt_leads.py | OSError, ValueError, http.client.HTTPException) as exc: | OSError, ValueError) as exc: | a server that answers a broken status line is a failed url, not a probe crash
@@ -81,3 +81,35 @@ gwt_leads.py | cover = [fold(c) for c in row['coverage_places'] | cover = [c for
 gwt_leads.py | if not ev or ev.get('private', False) is True: | if not ev: | a private event never gets a catalogue hint
 gwt_leads.py | if w not in wheres: | if True: | a hint shared by two gaps of one task is named once in its queue note
 gwt_leads.py | for name in ('archives', 'gwt_leads_archives'): | for name in ('archives',): | the catalogue is found beside an installed module, where the wheel puts it as gwt_leads_archives
+gwt_leads.py | if by and fy and not 15 <= by - fy <= 65: | if False: | a father too young or too old for the child is never named as a possible parent
+gwt_leads.py | if hold_reason(father): | if False: | a father who may be living is never named
+gwt_leads.py | out.sort(key=lambda c: (c['gap'], id_order(c['family']))) | out.sort(key=lambda c: id_order(c['family'])) | the family whose father is nearest 30 years older comes first
+gwt_leads.py | if any(c.get('ref') == p['handle'] for c in f.get('child_ref_list') or []): | if False: | a family that already lists the person as a child is not offered as new
+gwt_leads.py | if self.fathers is not None: | if True: | without --parent-hints a branch-end row is unchanged
+gwt_leads.py | (fathers.get(sn, []) if sn else []) | [x for v in fathers.values() for x in v] | only fathers with the person's own first surname are named
+gwt_leads.py | 'weak': not (by and fy), | 'weak': False, | a candidate without both birth years is marked weak, its age was never checked
+gwt_leads.py | f"{', age not checked' if c['weak'] else ''})" for c in found) | f"{''})" for c in found) | the text of a weak candidate says its age was not checked
+gwt_leads.py | if not hint or hint.get('online') is not True: | if not hint or hint.get('online') is False: | a gap whose year is unknown online gets no bonus, only a year that is online does
+gwt_leads.py | r['priority'] = min(100, r['priority'] + ONLINE_BONUS) | r['priority'] = r['priority'] + ONLINE_BONUS | the bonus never takes a priority above 100
+gwt_leads.py | ONLINE_BONUS = 3 | ONLINE_BONUS = 2 | the bonus is three points
+gwt_leads.py | if online_first: | if True: | without --online-first priorities are unchanged
+gwt_leads.py | if acceso.startswith('restringido'): | if False: | a restricted book counts as restricted, so a year with only those books is marked restringido
+gwt_leads.py | if acceso.startswith('abierto'): | if False: | only an open book makes a year searchable from home; without it every register row reads as unknown
+gwt_leads.py |     if opened: |     if not opened: | with open books the mark can only be antes-del-libro-libre; without them it can only be restringido
+gwt_leads.py | if starts and year < min(starts): | if starts and year > min(starts): | only a year before every open range is marked antes-del-libro-libre; one after an open range may still appear
+gwt_leads.py | if any(fs_status(r) == 'restricted' for r in books): | if False: | a year with no open book and some restricted one is marked restringido; unknown alone marks nothing
+gwt_leads.py |         if rows: |         if False: | the register rows of a place the register holds decide the mark, never the ones of a parent place
+gwt_leads.py | if not year or etype(ev) not in BIRTH_LIKE: | if not year: | only birth-like events are pre-checked; a death gap is never marked
+gwt_leads.py |         if mark: |         if False: | only a marked row carries fs and loses priority
+gwt_leads.py | r['priority'] = max(1, r['priority'] - FS_SKIP) | r['priority'] = r['priority'] - FS_SKIP | priority never drops below 1, so a marked task stays a positive number
+gwt_leads.py | except FileNotFoundError:  # fs register missing | except ZeroDivisionError:  # fs register missing | a register file that does not exist yet is an empty register, never an error
+gwt_leads.py |     if fs_register: |     if False: | without --fs-registro no row is marked and no priority changes
+gwt_leads.py | fs_register = load_fs_register(args.fs_registro) if args.fs_registro else None | fs_register = None | the flag actually loads the register; without it nothing would ever be marked
+gwt_leads.py | g['fs'] = next(gap['fs'] for gap in g['gaps'] if 'fs' in gap) | g.pop('fs', None) | a fully marked grouped task carries its fs mark
+gwt_leads.py | g['priority'] = min(gap['priority'] for gap in g['gaps']) | g['priority'] = g['priority'] | a fully marked grouped task takes the lowest priority so it sorts after searchable ones
+gwt_leads.py | raise BadInput(f'{path}: not a UTF-8 CSV ({os_text(exc, real, path)})') | pass | an unreadable FS register names the file
+gwt_leads.py | if not kinds: | if False: | a --kinds with no kind is refused
+gwt_leads.py | year = exact_year(ev) if ev and not ev.get('private') else None | year = exact_year(ev) if ev else None | private birth years do not affect availability marks
+gwt_leads.py | if pl.get('private'): | if False: | private places stay out of search facts
+gwt_leads.py | return sorted(groups.values(), key=lambda group: -group['priority']) | return list(groups.values()) | the queue limit must respect demoted grouped tasks
+gwt_leads.py | if f.get('private') or p['handle'] in (father['handle'], f.get('mother_handle')): | if p['handle'] == father['handle']: | a private family or the person's own family cannot be proposed

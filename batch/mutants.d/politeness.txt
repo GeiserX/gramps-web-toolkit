@@ -1,0 +1,4 @@
+gwt_batch.py | float(r.get("delay") or 8) | float(r.get("delay") or 0) | a source without its own delay still waits 8 s between requests to its host
+gwt_batch.py | self.blocked |= {origin_host, rhost}  # robots refusal pauses origin and responder | pass | stop after a robots request is blocked
+gwt_batch.py | if Q.claimable(r, now) | if r["status"] == "open" | scheduled retries must wait until due
+gwt_batch.py | if not math.isfinite(delay) or delay < 0: | if False: | invalid delays cannot disable the host delay

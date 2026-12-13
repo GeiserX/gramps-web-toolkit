@@ -1,0 +1,65 @@
+gwt_mailcheck.py | kind = 'same' if subject_key(mail.get('subject', '')) == subj else 'recipient' | kind = 'same' | another subject is not the same mail
+gwt_mailcheck.py | if want & addresses(mail.get('to', '')): | if bool(want) or addresses(mail.get('to', '')): | another recipient is never a match
+gwt_mailcheck.py | (?:re|rv|fw|fwd|enc) | (?:re|rv|fw|enc) | Fwd: is a prefix the thread adds
+gwt_mailcheck.py | return 1 if blocks(found) else 0 | return 0 | check exits 1 when the same mail was sent
+gwt_mailcheck.py | .strip().casefold() | .strip() | addresses compare in lower case
+gwt_mailcheck.py | elif char in ',;' and not quoted and not angle: | elif char in ';' and not quoted and not angle: | a To field may separate addresses with commas
+gwt_mailcheck.py | if day and (every or day <= on) and not str(mail.get('reply') or '').strip(): | if day and (every or day < on) and not str(mail.get('reply') or '').strip(): | a follow-up due today is due
+gwt_mailcheck.py | and not str(mail.get('reply') or '').strip(): | : | an answered mail is not chased
+gwt_mailcheck.py | key=lambda row: row[0])] | key=lambda row: row[0], reverse=True)] | the oldest follow-up comes first
+gwt_mailcheck.py | for pattern in ('%Y-%m-%d', '%d/%m/%Y'): | for pattern in ('%Y-%m-%d', '%m/%d/%Y'): | a sheet writes day first
+gwt_mailcheck.py | delimiter = '\t' if text.split('\n', 1)[0].count('\t') else ',' | delimiter = ',' | a TSV export is read
+gwt_mailcheck.py | on = parse_day(args.on) if args.on else datetime.date.today() | on = parse_day(args.on) if args.on else datetime.date.max | no --on means today
+gwt_mailcheck.py | if not addresses(to): | if False: | an empty recipient is refused
+gwt_mailcheck.py | if day is None and str(mail.get('followup', '')).strip(): | if day is None and False: | an unreadable follow-up date is reported
+gwt_mailcheck.py | if day is None and str(mail.get('followup', '')).strip(): | if day is None: | a blank follow-up is not reported
+gwt_mailcheck.py | if blocks(found): | if False: | row refuses a mail already sent
+gwt_mailcheck.py | followup = day + datetime.timedelta(days=args.days) | followup = day + datetime.timedelta(days=args.days + 1) | the follow-up is exactly N days after sending
+gwt_mailcheck.py | type=positive_days, default=10 | type=positive_days, default=11 | the default follow-up is 10 days
+gwt_mailcheck.py | not 1 <= int(value) <= 3650 | not 0 <= int(value) <= 3650 | zero days is refused
+gwt_mailcheck.py | return ' '.join(str(value or '').split()) | return str(value or '') | tabs and newlines never break the row
+gwt_mailcheck.py | args.to, args.subject, args.id_gmail | args.subject, args.to, args.id_gmail | the row keeps the sheet's column order
+gwt_mailcheck.py | day = parse_day(args.on) if args.on else datetime.date.today() | day = datetime.date.today() | --on sets the sending day
+gwt_mailcheck.py | if str(mail.get('reply') or '').strip(): | if False: | a row with a reply is not matched again
+gwt_mailcheck.py | if str(mail.get('thread') or '').strip() in ids: | if str(mail.get('thread') or '').strip() not in ids: | the same thread is a reply
+gwt_mailcheck.py | for k in ('thread', 'id')} - {''} | for k in ('thread', 'id')} | an empty thread never matches
+gwt_mailcheck.py | for k in ('thread', 'id')} - {''} | for k in ('thread',)} - {''} | a thread equal to the sent id is a reply
+gwt_mailcheck.py | if not wanted or subject_key(mail.get('subject', '')) != wanted: | if False: | another subject is not a reply
+gwt_mailcheck.py | if sent_day and mail_day and mail_day < sent_day: | if False: | mail from before sending is not a reply
+gwt_mailcheck.py | if not addresses(sent.get('to', '')) & addresses(mail.get('from', '')): | if False: | another sender is not a reply
+gwt_mailcheck.py | not 1 <= int(value) <= 3650 | not 1 <= int(value) <= 3651 | a follow-up more than 3650 days away is refused
+gwt_mailcheck.py | except (OSError, ValueError, OverflowError, csv.Error) as exc: | except (OSError, ValueError, csv.Error) as exc: | a date past the calendar is a clean error
+gwt_mailcheck.py | if not wanted or subject_key | if subject_key | a mail with no subject is not matched by subject
+gwt_mailcheck.py | or address not in names: | or False: | a sent-mail table needs its destino column
+gwt_mailcheck.py | load(args.inbox, 'from') | load(args.inbox) | an inbox table is read by its de column
+gwt_mailcheck.py | if missing: | if False: | a field left unfilled is refused
+gwt_mailcheck.py | if extra: | if False: | a field the template has no place for is refused
+gwt_mailcheck.py | if any(not values[n] for n in names): | if False: | an empty value is refused
+gwt_mailcheck.py | return cell(fill(subject, values)), fill(body, values) | return fill(subject, values), fill(body, values) | the subject stays on one line
+gwt_mailcheck.py | if not head.startswith('Asunto:') or not body.strip(): | if False: | a template needs a subject line and a body
+gwt_mailcheck.py | if not sep or not PLACEHOLDER.fullmatch('{' + name + '}'): | if not sep: | a field name must be a lowercase name
+gwt_mailcheck.py | PLACEHOLDER = re.compile(r'\{([A-Za-z_][A-Za-z0-9_]*)\}') | PLACEHOLDER = re.compile(r'\{([a-z_][a-z0-9_]*)\}') | a field written with a capital is a field, never left in the letter
+gwt_mailcheck.py | if day and (every or day <= on) and not str(mail.get('reply') or '').strip(): | if day and (every or day <= on): | an answered follow-up is never listed
+gwt_mailcheck.py | if day and (every or day <= on) and not str(mail.get('reply') or '').strip(): | if day and day <= on and not str(mail.get('reply') or '').strip(): | --all lists the follow-ups not yet due
+gwt_mailcheck.py | groups.setdefault(cell(mail.get('to', '')) or '(no recipient)', []).append(mail) | groups.setdefault(str(len(groups)), []).append(mail) | the follow-ups of one recipient share one heading
+gwt_mailcheck.py | print(f'# {to} ({len(group)})') | print(f'# {to}') | the heading says how many follow-ups the recipient has
+gwt_mailcheck.py | return str(value).replace('\\', '\\\\').replace(';', '\\;').replace(',', '\\,').replace('\n', '\\n') | return str(value) | a comma or semicolon in a subject is escaped for the calendar
+gwt_mailcheck.py | limit = 75 if not out else 74 | limit = 75 | a continuation line carries its leading space inside the 75 bytes
+gwt_mailcheck.py | if len((current + char).encode('utf-8')) > limit: | if len((current + char)) > limit: | lines are cut in bytes, not characters
+gwt_mailcheck.py | f'DTEND;VALUE=DATE:{day + datetime.timedelta(days=1):%Y%m%d}', | f'DTEND;VALUE=DATE:{day:%Y%m%d}', | an all-day event ends the next day
+gwt_mailcheck.py | if args.group and args.ics: | if False: | two output forms at once is an error
+gwt_mailcheck.py | f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}".encode('utf-8')).hexdigest()[:16] | f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}".encode('utf-8')).hexdigest()[:8] | the event id of a mail with no Gmail id is 16 characters
+gwt_mailcheck.py |         if not (want_topic or want_ref) or not how: |         if not (want_topic or want_ref): | a topic match ignores which archive it was sent to
+gwt_mailcheck.py |     if mine & addresses(mail_to): |     if False: | the same address is the same archive
+gwt_mailcheck.py |     return 'domain' if archive_domains(want) & archive_domains(mail_to) else '' |     return '' | the same organisation domain is one archive
+gwt_mailcheck.py |         if kind == 'topic' and how == 'domain': |         if False and kind == 'topic' and how == 'domain': | the same topic under another address of the domain only warns
+gwt_mailcheck.py |     return bool(found) and found[0][0] in ('same', 'ref', 'topic') |     return bool(found) and found[0][0] in ('same', 'ref', 'topic', 'topic?') | a warned topic never blocks
+gwt_mailcheck.py |     if any(kind == 'topic?' for kind, *_ in found): |     if False: | a warned topic is explained
+gwt_mailcheck.py | for a in addresses(value) if '@' in a} - FREE_MAIL | for a in addresses(value) if '@' in a} | a free mail domain counts as one archive
+gwt_mailcheck.py | 'topic' if want_topic and fold(mail.get('topic', '')) == want_topic else '' | '' | a repeated topic is not reported
+gwt_mailcheck.py | kind = 'ref' if want_ref and fold(mail.get('ref', '')) == want_ref else \ | kind = 'ref' if want_ref else \ | any mail counts as the same reference
+gwt_mailcheck.py | if kind and order[kind] < order.get(rows.get(key), len(order)): | if kind: | a topic line hides a same-mail line
+gwt_mailcheck.py | return bool(found) and found[0][0] in ('same', 'ref', 'topic') | return bool(found) and found[0][0] in ('same',) | a repeated topic or reference does not block
+gwt_mailcheck.py | if args.topic or args.ref: | if False: | the row lacks the tema and referencia columns
+gwt_mailcheck.py | isinstance(item, dict) and address in item and 'subject' in item | isinstance(item, dict) and 'subject' in item | an inbox export cannot clear a send
+gwt_mailcheck.py | str(sent.get(k) or '').strip() | str(sent.get(k)).strip() | null thread ids do not identify a conversation

@@ -8,6 +8,7 @@ from pathlib import Path
 from .version import version
 
 TOOLS = {  # name: (module with main(argv), one line)
+    "queue-audit": ("gwt_queue_audit", "offline read-only queue consistency audit"),
     "install-doctor": ("gwt_install_doctor", "offline static packaging diagnostic"),
     "retry-after": ("gwt_retry_after", "offline Retry-After proposal, never changes live gate state"),
     "surname-clusters": ("gwt_fetch.surname_clusters", "offline human-maintained surname suggestions, never identity evidence"),
@@ -18,6 +19,7 @@ TOOLS = {  # name: (module with main(argv), one line)
     "leads": ("gwt_leads", "list a tree's gaps as queue tasks"),
     "queue": ("gwt_queue", "a durable 'what to search next' queue"),
     "ledger": ("gwt_ledger", "a shared 'already searched' ledger"),
+    "tablon": ("gwt_tablon", "the branch board agents read before they start: busy, read, free; merges boards sent as attachments"),
     "rank": ("gwt_rank", "order record-search results by fit to a person"),
     "gate": ("gwt_gate", "one request pace shared by every agent on a machine"),
     "fscache": ("gwt_fscache", "an on-disk cache for rate-limited genealogy APIs"),

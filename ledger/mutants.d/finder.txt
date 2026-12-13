@@ -1,0 +1,4 @@
+gwt_ledger.py | if not set(keys) <= FINDER_ATTRIBUTES: | if False: | unrecognized attributes must block the replacement
+gwt_ledger.py | if result == 4: | if result & 4: | a Finder attribute cannot mask an ACL
+gwt_ledger.py | if put(fd, key, value, len(value), 0, 0) != 0: | if False: | a failed write prevents replacement
+gwt_ledger.py | if attributes: | if False: | copy Finder attributes byte for byte

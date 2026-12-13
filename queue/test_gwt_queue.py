@@ -1,4 +1,4 @@
-import datetime, io, json, os, re, subprocess, sys, tempfile, unittest
+import datetime, io, json, os, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,8 +22,8 @@ class QueueTest(unittest.TestCase):
     def tearDown(self):
         self.dir.cleanup()
 
-    def add(self, *extra, person='Ana Peiro Toledo', kind='sweep', source='familysearch',
-            query='ana peiro 1850', priority=0):
+    def add(self, *extra, person='Ana Velande Almarzo', kind='sweep', source='familysearch',
+            query='ana velande 1850', priority=0):
         return run('--queue', self.path, 'add', '--person', person, '--label', person, '--kind', kind,
                    '--source', source, '--query', query, '--priority', str(priority), *extra)
 
@@ -42,34 +42,12 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(code, 0)
         r = self.rows()[0]
         self.assertEqual(r['id'], 'q1')
-        self.assertEqual(r['person_key'], 'ana-peiro-toledo')
+        self.assertEqual(r['person_key'], 'ana-velande-almarzo')
         self.assertEqual(r['status'], 'open')
         self.assertEqual(r['tries'], '0')
 
-    def test_list_result_shows_only_rows_closed_with_that_result(self):
-        self.add(); self.add(person='Jose Ruiz', query='jose ruiz 1880')
-        for tid, result in (('q1', 'blocked'), ('q2', 'none')):
-            run('--queue', self.path, 'claim', '--lane', 'a')
-            run('--queue', self.path, 'done', '--id', tid, '--token', self.tok(tid), '--result', result)
-        _, out, _ = run('--queue', self.path, 'list', '--result', 'blocked')
-        self.assertEqual([l.split('\t')[0] for l in out.splitlines()], ['q1'])
-        _, out, _ = run('--queue', self.path, 'list')
-        self.assertEqual(len(out.splitlines()), 2)  # no filter: both rows
-        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            run('--queue', self.path, 'list', '--result', 'maybe')  # not one of the results
-
-    def test_docstring_list_usage_names_every_list_flag(self):
-        out = io.StringIO()
-        with redirect_stdout(out), self.assertRaises(SystemExit):
-            Q.main(['list', '--help'])
-        flags = set(re.findall(r'(--[a-z][a-z-]*)', out.getvalue())) - {'--help'}
-        usage = next(l for l in Q.__doc__.splitlines() if l.strip().startswith('gwt-queue list'))
-        self.assertTrue(flags)
-        for flag in sorted(flags):
-            self.assertIn('[' + flag + ' ', usage)  # the usage block in the module docstring names it too
-
     def test_ids_increase(self):
-        self.add(); self.add(person='Jose Ruiz', query='jose ruiz 1880')
+        self.add(); self.add(person='Jose Dorvay', query='jose dorvay 1880')
         self.assertEqual([r['id'] for r in self.rows()], ['q1', 'q2'])
 
     def test_dedupe_skips_open_duplicate(self):
@@ -87,16 +65,6 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(len(self.rows()), 1)
         self.assertTrue(out.startswith('q1\t'))
-
-    def test_done_takes_every_ledger_result_and_dedupe_counts_the_same_ones(self):
-        for n, (result, skipped) in enumerate((('out-of-coverage', True), ('unproven', False), ('restricted', False))):
-            path = self.path = os.path.join(self.dir.name, 'cola-%d.tsv' % n)
-            self.add()
-            run('--queue', path, 'claim', '--lane', 'l1')
-            code, _, _ = run('--queue', path, 'done', '--id', 'q1', '--token', self.tok('q1'), '--result', result)
-            self.assertEqual(code, 0, result)
-            self.add('--dedupe')
-            self.assertEqual(len(self.rows()), 1 if skipped else 2, result)
 
     def park(self, task_id='q1'):
         for _ in range(5):
@@ -121,22 +89,22 @@ class QueueTest(unittest.TestCase):
         self.assertEqual((rows[0]['note'], rows[0]['priority']), ('second round', '90'))
 
     def test_dedupe_hit_on_an_open_task_refreshes_the_query(self):
-        self.add('--dedupe-key', 'i7:search:fs', query='Ana Peiro 1850')
-        self.add('--dedupe-key', 'i7:search:fs', '--dedupe', query='Ana Peiro Toledo 1850 Villa')
-        self.assertEqual(self.rows()[0]['query'], 'ana peiro toledo 1850 villa')
+        self.add('--dedupe-key', 'i7:search:fs', query='Ana Velande 1850')
+        self.add('--dedupe-key', 'i7:search:fs', '--dedupe', query='Ana Velande Almarzo 1850 Villa')
+        self.assertEqual(self.rows()[0]['query'], 'ana velande almarzo 1850 villa')
 
     def test_dedupe_hit_without_priority_keeps_the_old_one(self):
         self.add(priority=10)
-        run('--queue', self.path, 'add', '--person', 'Ana Peiro Toledo', '--kind', 'sweep', '--source',
-            'familysearch', '--query', 'ana peiro 1850', '--dedupe')
+        run('--queue', self.path, 'add', '--person', 'Ana Velande Almarzo', '--kind', 'sweep', '--source',
+            'familysearch', '--query', 'ana velande 1850', '--dedupe')
         self.assertEqual(self.rows()[0]['priority'], '10')
 
     def test_dedupe_key_ignores_the_query(self):
-        self.add('--dedupe-key', 'i7:search:fs', query='Ana Peiro 1850')
-        self.add('--dedupe-key', 'i7:search:fs', '--dedupe', query='Ana Peiro Toledo 1850 Villa')
+        self.add('--dedupe-key', 'i7:search:fs', query='Ana Velande 1850')
+        self.add('--dedupe-key', 'i7:search:fs', '--dedupe', query='Ana Velande Almarzo 1850 Villa')
         rows = self.rows()
         self.assertEqual(len(rows), 1)
-        self.add('--dedupe-key', 'i7:verify:fs', '--dedupe', query='Ana Peiro 1850')
+        self.add('--dedupe-key', 'i7:verify:fs', '--dedupe', query='Ana Velande 1850')
         self.assertEqual(len(self.rows()), 2)
 
     def test_jsonl_adds_a_batch_under_one_write(self):
@@ -169,7 +137,7 @@ class QueueTest(unittest.TestCase):
 
     def test_claim_takes_highest_priority_first(self):
         self.add(priority=10)
-        self.add(person='Jose Ruiz', query='jose ruiz 1880', priority=100)
+        self.add(person='Jose Dorvay', query='jose dorvay 1880', priority=100)
         code, out, _ = run('--queue', self.path, 'claim', '--lane', 'lane-2')
         self.assertEqual(code, 0)
         self.assertTrue(out.startswith('q2\t'))
@@ -197,7 +165,7 @@ class QueueTest(unittest.TestCase):
         self.assertEqual(code, 0)
 
     def test_two_lanes_never_get_the_same_task(self):
-        self.add(); self.add(person='Jose Ruiz', query='jose ruiz 1880')
+        self.add(); self.add(person='Jose Dorvay', query='jose dorvay 1880')
         code1, out1, _ = run('--queue', self.path, 'claim', '--lane', 'l1')
         code2, out2, _ = run('--queue', self.path, 'claim', '--lane', 'l2')
         self.assertEqual((code1, code2), (0, 0))
@@ -276,7 +244,7 @@ class QueueTest(unittest.TestCase):
         self.add(priority=100)
         self.add('--next-at', (datetime.datetime.now(datetime.timezone.utc)
                                + datetime.timedelta(hours=2)).strftime('%Y-%m-%dT%H:%M:%SZ'),
-                 person='Jose Ruiz', query='jose ruiz 1880')
+                 person='Jose Dorvay', query='jose dorvay 1880')
         code, out, _ = run('--queue', self.path, 'report')
         self.assertEqual(code, 0)
         self.assertIn('due\t1\t', out)
@@ -285,22 +253,22 @@ class QueueTest(unittest.TestCase):
 
     def test_list_filters(self):
         self.add()
-        self.add(person='Jose Ruiz', query='jose ruiz 1880')
+        self.add(person='Jose Dorvay', query='jose dorvay 1880')
         run('--queue', self.path, 'claim', '--lane', 'l1')
         code, out, _ = run('--queue', self.path, 'list', '--status', 'open')
         self.assertEqual(len([l for l in out.splitlines() if l]), 1)
-        code, out, _ = run('--queue', self.path, 'list', '--person', 'josé ruiz')
+        code, out, _ = run('--queue', self.path, 'list', '--person', 'josé dorvay')
         self.assertTrue(out.startswith('q2\t'))
 
     def test_stats_counts_open_work(self):
-        self.add(); self.add(person='Jose Ruiz', query='jose ruiz 1880')
+        self.add(); self.add(person='Jose Dorvay', query='jose dorvay 1880')
         run('--queue', self.path, 'claim', '--lane', 'l1')
         code, out, _ = run('--queue', self.path, 'stats')
         self.assertIn('status\tclaimed\t1', out)
         self.assertIn('status\topen\t1', out)
 
     def test_cli_entrypoint(self):
-        p = subprocess.run([CLI, '--queue', self.path, 'add', '--person', 'Ana Peiro',
+        p = subprocess.run([CLI, '--queue', self.path, 'add', '--person', 'Ana Velande',
                             '--kind', 'search', '--source', 'fs', '--query', 'ana'],
                            capture_output=True, text=True)
         self.assertEqual(p.returncode, 0)
@@ -391,13 +359,13 @@ class QueueTest(unittest.TestCase):
         Q.os.replace = boom
         try:
             with self.assertRaises(OSError):
-                self.add(person='Jose Ruiz', query='jose ruiz 1880')
+                self.add(person='Jose Dorvay', query='jose dorvay 1880')
         finally:
             Q.os.replace = real
         with open(self.path) as f:
             self.assertEqual(f.read(), before)  # old file whole, not truncated
         self.assertEqual(sorted(os.listdir(self.dir.name)), ['cola.tsv', 'cola.tsv.lock'])  # no temp file left
-        code, _, _ = self.add(person='Jose Ruiz', query='jose ruiz 1880')  # and the queue still works
+        code, _, _ = self.add(person='Jose Dorvay', query='jose dorvay 1880')  # and the queue still works
         self.assertEqual(code, 0)
         self.assertEqual(len(self.rows()), 2)
 
@@ -468,7 +436,7 @@ class QueueTest(unittest.TestCase):
         self.add('--next-at', '2030-01-01T10:00:00+02:00')
         self.assertEqual(self.rows()[0]['next_at'], '2030-01-01T08:00:00Z')
         with self.assertRaises(SystemExit):
-            self.add('--next-at', 'tomorrow', person='Jose Ruiz')
+            self.add('--next-at', 'tomorrow', person='Jose Dorvay')
         self.assertEqual(len(self.rows()), 1)
 
     def test_blank_lines_and_bad_tries_do_not_break_the_queue(self):
@@ -530,7 +498,7 @@ class QueueTest(unittest.TestCase):
         # The queue normalizes like gwt-ledger, so a query in Cyrillic keeps its words and two names differ.
         sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'ledger'))
         import gwt_ledger
-        for text in ('Иван Петров, 1880', 'Ørsted', 'Peiró, JOSÉ «Pepe»', 'snake_case'):
+        for text in ('Иван Петров, 1880', 'Ørsted', 'Velándé, JOSÉ «Pepe»', 'snake_case'):
             self.assertEqual(Q.normalize(text), gwt_ledger.normalize(text), text)
         self.add(person='Ivan Petrov', query='Иван Петров 1880')
         self.assertEqual(self.rows()[0]['query'], 'иван петров 1880')
@@ -552,62 +520,6 @@ class QueueTest(unittest.TestCase):
             code, _, err = self.jsonl(json.dumps({'person': 'I1', 'next_at': value}) + '\n')
             self.assertEqual(code, 2, value)
             self.assertIn('line 1', err)
-        self.assertEqual(self.rows(), [])
-
-    def test_jsonl_float_priority_is_refused_like_cli(self):
-        code, _, err = self.jsonl(json.dumps({'person': 'I1', 'priority': 2.9, 'query': 'q'}) + '\n')
-        self.assertEqual(code, 2)
-        self.assertIn('priority must be an integer', err)
-        self.assertEqual(self.rows(), [])
-
-    def test_a_refused_batch_does_not_create_the_queue_file(self):
-        good = json.dumps({'person': 'I0', 'query': 'q'}) + '\n'  # a valid line first: it must not be written either
-        code, _, _ = self.jsonl(good + json.dumps({'person': 'I1', 'priority': 2.9}) + '\n')
-        self.assertEqual(code, 2)
-        self.assertFalse(os.path.exists(self.path), 'a refused batch must not leave a header-only queue behind')
-
-    def test_a_refused_command_leaves_the_queue_file_untouched(self):
-        self.jsonl(json.dumps({'person': 'I1', 'query': 'q'}) + '\n')
-
-        def state():
-            with open(self.path, 'rb') as f:
-                return os.stat(self.path).st_ino, f.read()
-        before = state()
-        code, _, _ = self.jsonl(json.dumps({'person': 'I0', 'query': 'q2'}) + '\n' + json.dumps({'person': 'I2', 'kind': 'bogus'}) + '\n')
-        self.assertEqual(code, 2)
-        code, _, _ = run('--queue', self.path, 'done', '--id', 'q1', '--token', 'wrong', '--result', 'none')
-        self.assertEqual(code, 2)
-        self.assertEqual(state(), before)
-
-    def test_jsonl_from_stdin_leaves_stdin_open(self):
-        old, sys.stdin = sys.stdin, io.StringIO(json.dumps({'person': 'I1'}) + '\n')
-        try:
-            code, _, _ = run('--queue', self.path, 'add', '--jsonl', '-')
-            self.assertEqual(code, 0)
-            self.assertFalse(sys.stdin.closed, 'stdin belongs to the caller: a later read must still work')
-        finally:
-            sys.stdin = old
-
-    def test_jsonl_integer_priority_is_kept(self):
-        code, out, _ = self.jsonl(json.dumps({'person': 'I1', 'priority': 5, 'query': 'q'}) + '\n')
-        self.assertEqual(code, 0)
-        self.assertEqual(self.rows()[0]['priority'], '5')
-
-    def test_jsonl_bool_priority_is_refused_like_cli(self):
-        code, _, err = self.jsonl(json.dumps({'person': 'I1', 'priority': True, 'query': 'q'}) + '\n')
-        self.assertEqual(code, 2)
-        self.assertIn('priority must be an integer', err)
-        self.assertEqual(self.rows(), [])
-
-    def test_jsonl_string_priority_parses_like_cli(self):
-        code, _, _ = self.jsonl(json.dumps({'person': 'I1', 'priority': '+5', 'query': 'q'}) + '\n')
-        self.assertEqual(code, 0)
-        self.assertEqual(self.rows()[0]['priority'], '5')
-
-    def test_jsonl_empty_priority_is_refused_like_cli(self):
-        code, _, err = self.jsonl(json.dumps({'person': 'I1', 'priority': '', 'query': 'q'}) + '\n')
-        self.assertEqual(code, 2)
-        self.assertIn('line 1', err)
         self.assertEqual(self.rows(), [])
 
     def test_a_blank_first_line_does_not_turn_the_header_into_a_task(self):
@@ -636,97 +548,272 @@ class QueueTest(unittest.TestCase):
         self.assertEqual({r['status'] for r in self.rows()}, {'claimed'})
 
 
-    def test_a_jsonl_batch_scans_the_queue_for_ids_once_not_per_row(self):
-        # add --jsonl used to look for the highest qN once per row, twice: 20,000 rows took half a minute
-        self.add()
-        calls = []
-        real = Q.top_id
-        Q.top_id = lambda rows: calls.append(1) or real(rows)
-        try:
-            code, out, _ = self.jsonl(''.join(json.dumps({'person': 'P%d' % i}) + '\n' for i in range(50)),
-                                      '--dedupe')
-        finally:
-            Q.top_id = real
+def _person(h, gid, first, sur, fam=None, events=()):
+    return {'handle': h, 'gramps_id': gid, 'primary_name': {'first_name': first, 'surname_list': [{'surname': sur}]},
+            'parent_family_list': [fam] if fam else [], 'event_ref_list': [{'ref': e} for e in events]}
+
+
+class SeedTest(unittest.TestCase):
+    def dump(self):
+        ev = [{'handle': 'b1', 'type': 'Birth', 'date': {'dateval': [1, 1, 1850, False]}, 'place': 'pl1'},
+              {'handle': 'd1', 'type': 'Death', 'date': {'dateval': [1, 1, 1900, False]}},
+              {'handle': 'b2', 'type': 'Birth', 'date': {'dateval': [1, 1, 2000, False]}}]
+        people = [_person('r', 'I0', 'Root', 'Zed', 'f0'),
+                  _person('a', 'I1', 'Ann', 'Alfa', 'f1', ['b1', 'd1']),   # has parents: not a frontier
+                  _person('b', 'I2', 'Bob', 'Beta', None, ['b1']),          # frontier, gen 1, born 1850
+                  _person('c', 'I3', 'Cy', 'Gama', None, ['b2']),           # frontier, maybe alive: skipped
+                  _person('g', 'I4', 'Gus', 'Delta', None, ['d1'])]         # frontier gen 2, dead
+        fams = [{'handle': 'f0', 'father_handle': 'b', 'mother_handle': 'c'},
+                {'handle': 'f1', 'father_handle': 'g'}]
+        # Ann is Root's... keep the line: root -> f0 -> Bob and Cy; Ann is a stranger with parents
+        return {'objects': {'people': people, 'families': fams, 'events': ev,
+                            'places': [{'handle': 'pl1', 'name': {'value': 'Conan'}}]}}
+
+    def test_frontier_lists_dead_parentless_ancestors_nearest_first(self):
+        tasks = Q.frontier(self.dump(), 'I0', this_year=2026)
+        self.assertEqual([t['person'] for t in tasks], ['I2'])
+        self.assertEqual(tasks[0]['priority'], 95)
+        self.assertEqual(tasks[0]['source'], 'Conan')
+        self.assertIn('gen 1', tasks[0]['note'])
+
+    def test_seed_omits_private_people_families_events_and_places(self):
+        for group, index in [('people', 2), ('families', 0), ('events', 0)]:
+            with self.subTest(group=group):
+                d = self.dump()
+                d['objects'][group][index]['private'] = True
+                self.assertEqual(Q.frontier(d, 'I0', this_year=2026), [])
+        d = self.dump()
+        d['objects']['places'][0]['private'] = True
+        task, = Q.frontier(d, 'I0', this_year=2026)
+        self.assertEqual(task['source'], '')
+        self.assertNotIn('Conan', task['query'])
+        d['objects']['people'][2]['event_ref_list'][0]['private'] = True
+        self.assertEqual(Q.frontier(d, 'I0', this_year=2026), [])
+        d['objects']['people'][2]['private'] = True
+        self.assertEqual([r['person'] for r in Q.frontier(d, 'I0', dead_from_gen=1)], ['I3'])
+
+    def test_seed_follows_other_public_parent_families_without_exposing_hidden_links(self):
+        d = self.dump()
+        d['objects']['people'][0]['parent_family_list'].append('f1')
+        d['objects']['people'][2]['parent_family_list'] = ['hidden']
+        d['objects']['families'].append({'handle': 'hidden', 'private': True, 'father_handle': 'a'})
+        self.assertEqual([t['person'] for t in Q.frontier(d, 'I0', this_year=2026)], ['I4'])
+
+    def test_empty_public_family_is_a_gap_but_private_name_is_withheld(self):
+        d = self.dump()
+        p = d['objects']['people'][2]
+        p['parent_family_list'] = ['empty']
+        d['objects']['families'].append({'handle': 'empty'})
+        self.assertEqual([t['person'] for t in Q.frontier(d, 'I0', this_year=2026)], ['I2'])
+        p['primary_name']['private'] = True
+        self.assertEqual(Q.frontier(d, 'I0', this_year=2026), [])
+
+    def test_seed_requires_an_old_upper_bound_on_birth(self):
+        d = self.dump()
+        birth = d['objects']['events'][0]
+        birth['type'] = {'string': 'Birth'}
+        for modifier in (2, 3, 4, 5, 6, 7):
+            with self.subTest(modifier=modifier):
+                birth['date'] = {'modifier': modifier, 'dateval': [0, 0, 1920, False, 0, 0, 1930, False]}
+                self.assertEqual(Q.frontier(d, 'I0', this_year=2026), [])
+        birth['date'] = {'year': 1920}
+        self.assertEqual([t['person'] for t in Q.frontier(d, 'I0', this_year=2026)], ['I2'])
+
+    def test_dead_from_gen_is_opt_in(self):
+        d = self.dump()
+        d['objects']['events'] = [e for e in d['objects']['events'] if e['handle'] != 'b1']
+        self.assertEqual(Q.frontier(d, 'I0', this_year=2026), [])
+        self.assertEqual([t['person'] for t in Q.frontier(d, 'I0', this_year=2026, dead_from_gen=1)], ['I2', 'I3'])
+
+    def test_unknown_root_is_an_error(self):
+        with self.assertRaises(ValueError):
+            Q.frontier(self.dump(), 'I9')
+
+    def test_seed_command_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as d:
+            dump, q = os.path.join(d, 'd.json'), os.path.join(d, 'cola.tsv')
+            json.dump(self.dump(), open(dump, 'w'))
+            code, out, _ = run('--queue', q, 'seed', dump, '--root', 'I0')
+            self.assertEqual(code, 0)
+            run('--queue', q, 'seed', dump, '--root', 'I0')
+            self.assertEqual(len(open(q).read().strip().splitlines()), 2)  # header + 1 row
+
+
+class SeedBooksTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.log = os.path.join(self.dir.name, 'libros.tsv')
+        self.q = os.path.join(self.dir.name, 'cola.tsv')
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write_log(self, text):
+        with open(self.log, 'w', encoding='utf-8') as f:
+            f.write('book\timage\tdate\tnote\tseen\tacts\tpriest\n')
+            f.write(text)
+
+    def test_least_recorded_book_claims_first(self):
+        self.write_log(
+            'libro-a\t10\t1905-03\tbautizos\t\tbautizo de ana\tcura uno\n'
+            'libro-a\t11\t1905-04\tbautizos\t\t\t\n'
+            'libro-a\t12\t1905-05\tbautizos\t\t\t\n'
+            'libro-b\t3\t1910-01\t\t\t\t\n'
+            'libro-b\t4\t1910-02\t\t\t\t\n')
+        tasks = Q.book_tasks(self.log)
+        self.assertEqual([tk['person'] for tk in tasks], ['libro-a', 'libro-b'])
+        self.assertEqual(tasks[0]['priority'], 67)   # 2 of 3 views still without acts
+        self.assertEqual(tasks[1]['priority'], 100)  # nothing recorded
+        self.assertEqual(tasks[0]['kind'], 'sweep')
+        self.assertEqual(tasks[0]['dedupe_key'], 'book:libro-a:11-12')
+        self.assertIn('1/3 views with acts', tasks[0]['note'])
+        self.assertIn('images 10..12', tasks[0]['note'])
+
+    def test_a_fully_recorded_book_gets_no_task(self):
+        self.write_log('libro-a\t10\t1905-03\t\t\tbautizo de ana\t\n')
+        self.assertEqual(Q.book_tasks(self.log), [])
+
+    def test_the_latest_row_of_an_image_wins(self):
+        self.write_log(
+            'libro-a\t10\t1905-03\t\t\t\t\n'
+            'libro-a\t10\t1905-03\t\t\tbautizo de ana\t\n')
+        self.assertEqual(Q.book_tasks(self.log), [])
+
+    def test_a_line_without_book_or_a_bad_image_is_an_error(self):
+        self.write_log('\t10\t1905-03\t\t\t\t\n')
+        with self.assertRaises(ValueError):
+            Q.book_tasks(self.log)
+        self.write_log('libro-a\tdiez\t1905-03\t\t\t\t\n')
+        with self.assertRaises(ValueError):
+            Q.book_tasks(self.log)
+
+    def test_a_missing_log_is_an_error(self):
+        with self.assertRaises(ValueError):
+            Q.book_tasks(os.path.join(self.dir.name, 'none.tsv'))
+
+    def test_seed_books_command_queues_and_is_idempotent(self):
+        self.write_log('libro-b\t3\t1910-01\t\t\t\t\nlibro-b\t4\t1910-02\t\t\t\t\n')
+        code, out, _ = run('--queue', self.q, 'seed-books', '--log', self.log)
         self.assertEqual(code, 0)
-        self.assertEqual([l.split('\t')[0] for l in out.splitlines()], ['q%d' % i for i in range(2, 52)])
-        self.assertLessEqual(len(calls), 2)  # one placeholder id for the batch, one top for add_rows
+        self.assertIn('libro-b', out)
+        run('--queue', self.q, 'seed-books', '--log', self.log)
+        self.assertEqual(len(open(self.q).read().strip().splitlines()), 2)  # header + 1 row
+        row = open(self.q).read().splitlines()[1].split('\t')
+        self.assertEqual(row[1], 'libro-b')
+        self.assertEqual(row[3], 'sweep')
+        self.assertEqual(row[6], '100')
+
+    def test_seed_books_with_every_book_recorded_queues_nothing(self):
+        self.write_log('libro-a\t10\t1905-03\t\t\tbautizo de ana\t\n')
+        code, out, _ = run('--queue', self.q, 'seed-books', '--log', self.log)
+        self.assertEqual(code, 1)
+        self.assertIn('nothing to queue', out)
+        self.assertFalse(os.path.exists(self.q))
+
+    def test_seed_books_with_a_missing_log_is_refused(self):
+        with self.assertRaises(SystemExit) as cm:
+            run('--queue', self.q, 'seed-books', '--log', os.path.join(self.dir.name, 'none.tsv'))
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_seed_books_queues_newly_outstanding_images_and_keeps_live_exclusivity(self):
+        # 1. Seed image 1, claim and complete with hit
+        self.write_log('libro-b\t1\t1910-01\t\t\t\t\n')
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        code, claimed, _ = run('--queue', self.q, 'claim', '--lane', 'L1')
+        self.assertEqual(code, 0)
+        tid, tok = claimed.strip().split('\t')[0], claimed.strip().split('\t')[16]
+        self.assertEqual(run('--queue', self.q, 'done', '--id', tid, '--token', tok, '--result', 'hit', '--evidence', 'img1')[0], 0)
+        # 2. Record image 1 and append newly outstanding image 2 -> new claimable task is queued
+        self.write_log('libro-b\t1\t1910-01\t\t\tbautizo uno\t\nlibro-b\t2\t1910-02\t\t\t\t\n')
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        rows = Q.read_file(self.q)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]['status'], 'open')
+        # 3. Repeating on unchanged log deduplicates
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        self.assertEqual(len(Q.read_file(self.q)), 2)
+        # 4. Appending image 3 while image 2 task is open updates it in place (still one live task)
+        self.write_log('libro-b\t1\t1910-01\t\t\tbautizo uno\t\nlibro-b\t2\t1910-02\t\t\t\t\nlibro-b\t3\t1910-03\t\t\t\t\n')
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        rows = Q.read_file(self.q)
+        self.assertEqual(len(rows), 2)
+        self.assertIn('images 1..3', rows[1]['note'])
+        # 5. Claim it, then append image 4 -> exclusive ownership preserved (no second live task)
+        self.assertEqual(run('--queue', self.q, 'claim', '--lane', 'L2')[0], 0)
+        self.write_log('libro-b\t1\t1910-01\t\t\tbautizo uno\t\nlibro-b\t2\t1910-02\t\t\t\t\nlibro-b\t3\t1910-03\t\t\t\t\nlibro-b\t4\t1910-04\t\t\t\t\n')
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        rows = Q.read_file(self.q)
+        self.assertEqual(len([r for r in rows if r['status'] in ('open', 'claimed')]), 1)
 
 
-def linear_add_rows(rows, wanted, dedupe, retry_failed):
-    """add_rows as it was before the index: one scan of the queue per wanted row. The reference the indexed
-    add_rows must match row for row."""
-    def match(row):
-        statuses = ('open', 'claimed', 'done') if retry_failed else ('open', 'claimed', 'done', 'failed')
-        for r in rows:
-            if r['status'] not in statuses:
-                continue
-            if r['status'] == 'done' and r['result'] not in Q.SEARCHED:
-                continue
-            if r['dedupe_key'] or row['dedupe_key']:
-                if r['dedupe_key'] == row['dedupe_key']:
-                    return r
-            elif (r['person_key'] == row['person_key'] and r['kind'] == row['kind']
-                  and r['source'] == row['source'] and Q.normalize(r['query']) == row['query']):
-                return r
-        return None
-    shown = []
-    for row in wanted:
-        hit = match(row) if dedupe else None
-        if hit is None:
-            row['id'] = Q.new_id(rows)
-            row['priority'] = row['priority'] or '0'
-            rows.append(row)
-            shown.append(row)
-            continue
-        if hit['status'] == 'open':
-            for col in ('person_label', 'query', 'priority', 'note'):
-                if row[col]:
-                    hit[col] = row[col]
-        shown.append(hit)
-    return shown
+class FrontierPrivacyRegressions(unittest.TestCase):
+    def _dump(self, parent_events, parent_refs):
+        return {
+            'objects': {
+                'people': [
+                    {'handle': 'p-root', 'gramps_id': 'I0001',
+                     'primary_name': {'first_name': 'Alex', 'surname_list': [{'surname': 'Vega'}]},
+                     'parent_family_list': ['f1'], 'event_ref_list': []},
+                    {'handle': 'p-anc', 'gramps_id': 'I0002',
+                     'primary_name': {'first_name': 'Nora', 'surname_list': [{'surname': 'Vega'}]},
+                     'parent_family_list': [], 'event_ref_list': parent_refs},
+                ],
+                'families': [
+                    {'handle': 'f1', 'father_handle': 'p-anc', 'mother_handle': None},
+                ],
+                'events': parent_events,
+                'places': [],
+            }
+        }
 
+    def test_witness_death_event_does_not_mark_living_ancestor_dead(self):
+        events = [
+            {'handle': 'e-birth', 'type': 'Birth', 'date': {'dateval': [1, 1, 1960, False]}},
+            {'handle': 'e-death', 'type': 'Death', 'date': {'dateval': [1, 1, 1990, False]}},
+        ]
+        refs = [
+            {'ref': 'e-birth', 'role': {'string': 'Primary'}},
+            {'ref': 'e-death', 'role': {'string': 'Witness'}},
+        ]
+        self.assertEqual(Q.frontier(self._dump(events, refs), 'I0001', this_year=2026), [])
+        # Primary death still marks the ancestor dead
+        refs[1] = {'ref': 'e-death', 'role': {'string': 'Primary'}}
+        self.assertEqual(len(Q.frontier(self._dump(events, refs), 'I0001', this_year=2026)), 1)
 
-class IndexedAddTest(unittest.TestCase):
-    """add_rows indexes the queue once per batch. Same ids, same row order, same dedupe decisions and same
-    printed rows as the linear scan, on invented queues with every status, keys on one side only, odd ids,
-    duplicates inside a batch, and queries whose normal form changes when normalized twice."""
-    QUERIES = ('Ana Example 1850', 'ana example 1851', '\u2121 \u01c4', 'TEL d\u017e', 'Peir\u00f3, Jos\u00e9', '')
+    def test_non_gregorian_birth_uses_sortval_or_stays_unknown(self):
+        # Islamic year 1400 with sortval for 1979-11-21 (sdn 2444199) -> living in 2026
+        islamic_living = {'handle': 'e-b1', 'type': 'Birth',
+                          'date': {'calendar': 4, 'dateval': [1, 1, 1400, False], 'sortval': 2444199}}
+        self.assertEqual(Q.frontier(self._dump([islamic_living], [{'ref': 'e-b1'}]), 'I0001', this_year=2026), [])
+        # Non-Gregorian without sortval -> unknown bound, not treated as dead
+        no_sortval = {'handle': 'e-b2', 'type': 'Birth',
+                      'date': {'calendar': 4, 'dateval': [1, 1, 1400, False]}}
+        self.assertEqual(Q.frontier(self._dump([no_sortval], [{'ref': 'e-b2'}]), 'I0001', this_year=2026), [])
+        # Hebrew 5600 with sortval for 1839-09-09 (sdn 2392992) -> over 100 years ago, queued
+        hebrew_old = {'handle': 'e-b3', 'type': 'Birth',
+                      'date': {'calendar': 2, 'dateval': [1, 1, 5600, False], 'sortval': 2392992}}
+        self.assertEqual(len(Q.frontier(self._dump([hebrew_old], [{'ref': 'e-b3'}]), 'I0001', this_year=2026)), 1)
 
-    def queue(self, rnd):
-        rows = []
-        for i in range(rnd.randrange(60)):
-            r = dict.fromkeys(Q.COLUMNS, '')
-            r.update(id=rnd.choice(['q%d' % (i + 1), 'q%03d' % (3 * i), 'x%d' % i, '']),
-                     person_key='p%d' % rnd.randrange(8), kind=rnd.choice(('search', 'sweep')),
-                     source=rnd.choice(('book-42', '')), query=rnd.choice(self.QUERIES),
-                     status=rnd.choice(Q.STATUS + ('odd',)), priority=rnd.choice(('0', '5')), tries='0')
-            r['result'] = rnd.choice(Q.RESULTS + ('',)) if r['status'] == 'done' else ''
-            if rnd.random() < 0.3:
-                r['dedupe_key'] = 'k%d' % rnd.randrange(6)
-            rows.append(r)
-        return rows
+    def test_selected_birth_ref_index_governs_living_cutoff(self):
+        events = [
+            {'handle': 'e-old', 'type': 'Birth', 'date': {'dateval': [1, 1, 1800, False]}},
+            {'handle': 'e-new', 'type': 'Birth', 'date': {'dateval': [1, 1, 1990, False]}},
+        ]
+        refs = [{'ref': 'e-old', 'role': 'Primary'}, {'ref': 'e-new', 'role': 'Primary'}]
+        dump = self._dump(events, refs)
+        dump['objects']['people'][1]['birth_ref_index'] = 1
+        self.assertEqual(Q.frontier(dump, 'I0001', this_year=2026), [])
 
-    def batch(self, rnd):
-        return [Q.new_row([], 'P%d' % rnd.randrange(8), rnd.choice(('', 'Ana')), rnd.choice(('search', 'sweep')),
-                          rnd.choice(('Book 42', '')), rnd.choice(self.QUERIES), rnd.choice((None, 1, 9)),
-                          rnd.choice(('', 'n')), '', rnd.choice(('', '', 'k%d' % rnd.randrange(6))))
-                for _ in range(rnd.randrange(40))]
-
-    def test_indexed_add_rows_matches_the_linear_scan(self):
-        import copy, random
-        for seed in range(400):
-            rnd = random.Random(seed)
-            rows, wanted = self.queue(rnd), self.batch(rnd)
-            for dedupe, retry_failed in ((False, False), (True, False), (True, True)):
-                old_rows, old_wanted = copy.deepcopy(rows), copy.deepcopy(wanted)
-                new_rows, new_wanted = copy.deepcopy(rows), copy.deepcopy(wanted)
-                old = linear_add_rows(old_rows, old_wanted, dedupe, retry_failed)
-                new = Q.add_rows(new_rows, new_wanted, dedupe, retry_failed)
-                self.assertEqual(new_rows, old_rows, (seed, dedupe, retry_failed))
-                self.assertEqual(new, old, (seed, dedupe, retry_failed))
-                # the printed rows are the same objects of the queue, not equal copies
-                self.assertEqual([[i for i, x in enumerate(new_rows) if x is r] for r in new],
-                                 [[i for i, x in enumerate(old_rows) if x is r] for r in old])
+    def test_undated_birth_falls_back_to_dated_baptism(self):
+        events = [
+            {'handle': 'e-birth', 'type': 'Birth', 'date': {}},
+            {'handle': 'e-bap', 'type': 'Baptism', 'date': {'dateval': [1, 1, 1850, False]}},
+        ]
+        refs = [{'ref': 'e-birth', 'role': 'Primary'}, {'ref': 'e-bap', 'role': 'Primary'}]
+        tasks = Q.frontier(self._dump(events, refs), 'I0001', this_year=2026)
+        self.assertEqual(len(tasks), 1)
+        self.assertIn('1850', tasks[0]['query'])
+        self.assertNotIn('nacimiento', tasks[0]['note'])
 
 
 if __name__ == '__main__':

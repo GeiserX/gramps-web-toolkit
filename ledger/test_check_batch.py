@@ -134,7 +134,7 @@ class CheckBatchTest(unittest.TestCase):
         with mock.patch.object(L, 'read_rows', wraps=L.read_rows) as read:
             code, answers = self.run_batch(self.CHECKS)
         self.assertEqual((code, len(answers)), (0, len(self.CHECKS)))
-        self.assertEqual(read.call_count, 1 + len(os.listdir(self.lanes)))
+        self.assertEqual(read.call_count, 1 + len([p for p in os.listdir(self.lanes) if p.endswith(".tsv")]))
 
     def test_stdin_and_blank_lines(self):
         self.seed()

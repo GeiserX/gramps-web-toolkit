@@ -1,0 +1,7 @@
+gwt_leads.py | return p.get('private') or (p.get('primary_name') or {}).get('private') | return p.get('private') | a private name never becomes a task label
+gwt_leads.py | if not r.get('private') and r.get('ref') in T['events'] and text_of | if r.get('ref') in T['events'] and text_of | private references do not supply dates
+gwt_leads.py | if not e or e.get('private'): | if not e: | a private birth cannot release the person
+gwt_leads.py | and not e.get('private') for e in own_events(T, p) | for e in own_events(T, p) | a private death cannot release the person
+gwt_leads.py | if _private_person(p):  # no dating through hidden descendants | if False: | a private child cannot date an ancestor
+gwt_leads.py | if f.get('private') or any(c.get('private') and c.get('ref') == p['handle'] | if False or any(c.get('private') and c.get('ref') == p['handle'] | a private family cannot date an ancestor
+gwt_leads.py | if self.hold and (f.get('private') or not any(_visible_child(T, c) | if False and (f.get('private') or not any(_visible_child(T, c) | marriage gaps cannot expose private family links

@@ -1,3 +1,22 @@
+
+gwt_queue_audit.py | if age is None or age >= stale_days: | if age is None or age > stale_days: | blocked work exactly stale_days old is already stale
+gwt_queue_audit.py | if end is None or now > end: | if end is None or now >= end: | a claim whose lease ends exactly now is still live
+gwt_queue_audit.py | if done and done > now: | if done and done >= now: | a done_at equal to the audit instant is not in the future
+gwt_queue_audit.py | if done and claimed and done < claimed: | if done and claimed and done <= claimed: | finishing at the very instant of claiming is not before claiming
+gwt_queue_audit.py | need != r['id'] and need in states and states[need] != {'done'} | need != r['id'] and states[need] != {'done'} | a done row waiting on an id that is not in the queue is a missing prerequisite, never a false completion
+gwt_queue_audit.py | states[need] != {'done'} | states[need] == {'open'} | a claimed prerequisite is not done either, so its done dependant is a false completion
+gwt_queue_audit.py | lines += ', ...' if len(group) > MAX_LISTED_LINES else '' | lines += ', ...' if len(group) >= MAX_LISTED_LINES else '' | the line list is cut only when more lines than the cap share an id
+gwt_queue_audit.py | if r['dedupe_key'] and r['status'] in ('open', 'claimed'): | if r['dedupe_key'] and r['status'] in ('open',): | a claimed row is live work, so a shared dedupe key with it still collides
+gwt_queue_audit.py | if row[col] and not re.fullmatch(r'-?\d+', row[col].strip()): | if row[col] and not re.fullmatch(r'\d+', row[col].strip()): | a negative priority is a valid integer, not a schema value error
+gwt_queue_audit.py | if row['status'] == 'open' and (row['token'] or row['lane']): | if row['status'] == 'open' and row['token']: | an open row that keeps only a lane is still reported
+gwt_queue_audit.py | and not row['evidence'].strip(): | and not row['evidence']: | evidence of only spaces is no evidence for a hit
+gwt_queue_audit.py | (row.get('source', '') or '').lower().startswith('private') | (row.get('source', '') or '').startswith('private') | a source named Private-... in any letter case marks the row private
+gwt_queue_audit.py | PRIVATE_RE.search(row.get('note', '') or '') | PRIVATE_RE.search(row.get('query', '') or '') | the word private in the note marks the row private
+gwt_queue_audit.py | if not math.isfinite(days) or days < 0 or days > MAX_STALE_DAYS: | if days < 0 or days > MAX_STALE_DAYS: | nan and inf stale days are rejected with ValueError
+gwt_queue_audit.py | if os.path.islink(o): | if False: | a report destination that is a symlink is refused
+gwt_queue_audit.py | failed = [path for path in reversed(done) if not restore(path, before[path])] | failed = [] | a failed restore is reported as RollbackError, never as restored
+gwt_queue_audit.py | if len(data) > MAX_QUEUE_BYTES: | if len(data) > MAX_QUEUE_BYTES * 1000: | the read itself is capped even when the file grew after the size check
+gwt_queue_audit.py | except RollbackError as e: | except ZeroDivisionError as e: | the CLI tells the user the rollback failed (exit 2)
 # Mutations the queue tests must catch. One row each: file | exact text | replacement | why
 # `python3 .github/scripts/run_tests.py --mutants --only queue` applies each row to a scratch copy
 # and fails when the tests still pass. The text must occur exactly once in the file.
@@ -12,4 +31,21 @@ gwt_queue.py | if r['status'] in statuses and (r['status'] != 'done' or r['resul
 gwt_queue.py | statuses = ('open', 'claimed', 'done') if retry_failed else ('open', 'claimed', 'done', 'failed') | statuses = ('open', 'claimed', 'done', 'failed') | --retry-failed leaves failed rows out of the dedupe index
 gwt_queue.py | index(row) | pass | a row appended by a batch is a dedupe match for the rest of the batch
 gwt_queue.py | if write and code != 2: | if write: | a refused command writes nothing: no new queue file, no rewrite of an existing one
-gwt_queue.py | batch = sys.stdin.readlines()  # stdin is the caller's: read it, never close it | batch = sys.stdin.readlines(); sys.stdin.close() | add --jsonl - reads stdin and leaves it open for the caller
+gwt_queue.py | batch = sys.stdin.readlines()  # stdin belongs to the caller; never close it | batch = sys.stdin.readlines(); sys.stdin.close() | add --jsonl - reads stdin and leaves it open for the caller
+gwt_queue.py | if done >= len(views): | if False: | a fully recorded book gets no task
+gwt_queue.py | max(1, round(100 * (len(views) - done) / len(views))) | round(100 * done / len(views)) | the least recorded book claims first, not the most
+gwt_queue.py | if not batch: | if False: | nothing to queue is said and exits 1, not a silent success
+gwt_lease.py | if s['until'] > now | if s['until'] >= now | a seat at the exact end of its turn frees the pool
+gwt_lease.py | now - w['at'] < STALE_WAITER | now - w['at'] <= STALE_WAITER | a waiter exactly five minutes old is dead
+gwt_lease.py | return state['pause_until'] > now | return state['pause_until'] >= now | a pause that ends exactly now lets requests through
+gwt_lease.py | if RANK[waiter['priority']] < RANK[lowest[1]['priority']]: | if RANK[waiter['priority']] <= RANK[lowest[1]['priority']]: | an equal priority never marks a yield
+gwt_lease.py | (-RANK[item[1]['priority']], item[1]['at']) | (RANK[item[1]['priority']], item[1]['at']) | the lowest priority seat yields, not the highest
+gwt_lease.py | code = 5 if seat['yield'] else 0 | code = 0 | a marked seat tells its lane to yield on the next check
+gwt_lease.py | state['pause_until'] = max(state['pause_until'], now + args.minutes * 60) | state['pause_until'] = now + args.minutes * 60 | a shorter pause never shortens a longer one
+gwt_lease.py | if len(state['seats']) < SEATS and not | if len(state['seats']) <= SEATS and not | a full pool grants a seat
+gwt_lease.py | 'until': now + MAX_MINUTES * 60 | 'until': now | a granted seat has its ten minutes
+gwt_lease.py | lowest[1]['yield'] = True | lowest[1]['yield'] = False | a waiting higher priority marks the seat to yield
+gwt_lease.py | and not outranked(state, lane, priority, since) | and True | a free seat goes to a request while a better waiter is queued
+gwt_lease.py | mine = (RANK[priority], since) | mine = (RANK[priority], 0) | the older waiter of the same rank is not served first
+gwt_lease.py | since = state['waiters'].get(lane, {}).get('since', now) | since = now | a retrying waiter loses its place in line
+gwt_lease.py | open_seats = [item for item in seats.items() if not item[1]['yield']] | open_seats = list(seats.items()) | two waiters mark the same seat to yield
