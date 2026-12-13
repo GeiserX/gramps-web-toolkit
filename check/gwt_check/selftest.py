@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 
 from . import compare
+from .report import check
 from .media import STATUS
 from .tree import Tree
 
@@ -193,6 +194,19 @@ def p_dup_citation(d):
     _get(d, "events", "E0002")["citation_list"].append("hC0098")
 
 
+def p_dup_source_ark(d):
+    d["sources"][0]["title"] += " (ark:/12345/abcd1234efgh)"
+    d["sources"].append({**copy.deepcopy(d["sources"][0]), "handle": "hS0098", "gramps_id": "S0098",
+                         "title": "Same register, ark 12345/ABCD1234EFGH"})
+
+
+def p_date_false_precision(d):
+    p = _new_person(d, "I0726", "Plantado", "Cubierto", birth=(1700,))
+    _event(d, p, "E0727", "Residence", (1750,))
+    ev = _get(d, "events", "E0727")
+    ev["date"]["modifier"], ev["date"]["quality"] = 3, 1
+
+
 def p_dangling_child(d):
     _get(d, "families", "F0002")["child_ref_list"].append(_ref("ghost-person", frel="Birth", mrel="Birth"))
 
@@ -313,6 +327,11 @@ def p_dup_couple(d):
     _new_family(d, "F0099", "hI0002", "hI0003")
     for gid in ("I0002", "I0003"):
         _get(d, "people", gid)["family_list"].append("hF0099")
+
+
+def p_homonym_birth_gap(d):
+    _new_person(d, "I0731", "Inventada", "Bruma", birth=(1800,))
+    _new_person(d, "I0732", "Inventada", "Bruma", birth=(1820,))
 
 
 def p_dup_person_birth(d):
@@ -510,6 +529,34 @@ def p_marriage_after_death(d):
     _event(d, par, "E0713", "Marriage", (1885,), family=f)
 
 
+def p_baptism_after_child(d):
+    par, _, _ = _parent_child(d, "F0735", "I0735", "I0736", parent_birth=(1840,), child_birth=(1861,))
+    _event(d, par, "E0737", "Baptism", (1862, 3, 3))
+
+
+def p_shared_baptism_spouses(d):
+    par = _new_person(d, "I0738", "Plantado", "Padre I0738", birth=(1840,))
+    mom = _new_person(d, "I0739", "Plantado", "Madre I0739", birth=(1840,))
+    par["gender"], mom["gender"] = 1, 0
+    _new_family(d, "F0740", par["handle"], mom["handle"])
+    _event(d, par, "E0741", "Baptism", (1840, 1, 2))
+    _event(d, mom, "E0742", "Baptism", (1840, 1, 2))
+    for e in d["events"]:
+        if e.get("gramps_id") in ("E0741", "E0742"):
+            e["place"] = "hP0001"
+
+
+def p_homonym_couple(d):
+    pa = _new_person(d, "I0743", "Plantado", "Novio I0743", birth=(1820,))
+    ma = _new_person(d, "I0744", "Plantado", "Novia I0744", birth=(1822,))
+    pb = _new_person(d, "I0745", "Sembrado", "Novio I0745", birth=(1821,))
+    mb = _new_person(d, "I0746", "Plantado", "Novia I0746", birth=(1823,))
+    pa["gender"], pb["gender"] = 1, 1
+    ma["gender"], mb["gender"] = 0, 0
+    _new_family(d, "F0743", pa["handle"], ma["handle"])
+    _new_family(d, "F0744", pb["handle"], mb["handle"])
+
+
 def p_own_ancestor(d):
     _, kid, f = _parent_child(d, "F0714", "I0714", "I0715", parent_birth=(1850,), child_birth=(1880,))
     _new_family(d, "F0716", kid["handle"], "", ["hI0714"])
@@ -539,8 +586,70 @@ def p_lifespan(d):
     _event(d, p, "E0726", "Death", (1820,))
 
 
+def p_death_age_mismatch(d):
+    p = _new_person(d, "I0728", "Plantado", "Edad", birth=(1800,))
+    _event(d, p, "E0729", "Death", (1872,))
+    _get(d, "events", "E0729")["description"] = "fallecio de 75 anos"
+
+
+def p_marriage_age_mismatch(d):
+    par, _, f = _parent_child(d, "F0731", "I0733", "I0734", mother=True, parent_birth=(1850,),
+                              child_birth=(1880,))
+    # both spouses with dates: with one missing, the stated age could be the missing spouse's
+    husband = _new_person(d, "I0730", "Plantado", "Esposo", birth=(1848,), family="hF0731")
+    f["father_handle"] = husband["handle"]
+    _event(d, par, "E0734", "Marriage", (1872,), family=f)
+    _get(d, "events", "E0734")["description"] = "de 60 anos"
+
+
+def p_date_modifier_note(d):
+    event = _get(d, "events", "E0001")
+    event["date"] = _date(1700, modifier=1)
+    d["notes"].append(_base("N0800", text={"string": "after1700"}))
+    event["note_list"] = ["hN0800"]
+
+
 # (plant, check that must fire, key it must carry, needs the clean tree as --since and I0001 as root)
+def p_same_person_event(d):
+    person = _new_person(d, "I0900", "Prueba", "Duplicados")
+    _event(d, person, "E0900", "Baptism", (1800, 1, 1))
+    event = copy.deepcopy(_get(d, "events", "E0900"))
+    event.update(handle="hE0901", gramps_id="E0901")
+    d["events"].append(event)
+    person["event_ref_list"].append(_ref("hE0901", role="Primary"))
+
+
+def p_same_person_citation(d):
+    person = _new_person(d, "I0902", "Prueba", "Citas")
+    for gid in ("C0900", "C0901"):
+        citation = copy.deepcopy(_get(d, "citations", "C0001"))
+        citation.update(handle="h" + gid, gramps_id=gid, page="Prueba aislada")
+        d["citations"].append(citation)
+    person["citation_list"] = ["hC0900", "hC0901"]
+
+
+def p_event_type_description(d):
+    event = copy.deepcopy(_get(d, "events", "E0001"))
+    event.update(handle="hE0950", gramps_id="E0950", description="Exampleville, Marriage Alex Example x Robin Sample.")
+    d["events"].append(event)
+
+
+def p_same_act_person(d):
+    person = _new_person(d, "I0910", "Invented", "Alphard")
+    _event(d, person, "E0910", "Baptism", (1800, 1, 1))
+    event = _get(d, "events", "E0910")
+    event['citation_list'] = ['hC0001']
+    twin = copy.deepcopy(person)
+    twin.update(handle='hI0911', gramps_id='I0911')
+    d['people'].append(twin)
+
+
 PLANTS = [
+    (p_same_act_person, "same-act-person", "I0910,I0911", False),
+    (p_event_type_description, "event-type-description", "E0950", False),
+    (p_same_person_event, "same-person-event", "I0900 E0900,E0901", False),
+    (p_same_person_citation, "same-person-citation", "I0902 I0902 C0900,C0901", False),
+    (p_date_modifier_note, "date-modifier-note", "E0001", False),
     (p_unconnected, "unconnected", "I9001", False),
     (p_orphan_event, "orphan-event", "E0102", False),
     (p_orphan_citation, "orphan-citation", "C0099", False),
@@ -551,6 +660,8 @@ PLANTS = [
     (p_dup_repository, "dup-repository", "R0001,R0098", False),
     (p_dup_media, "dup-media", "O0097,O0098", False),
     (p_dup_citation, "dup-citation", "C0001,C0098", False),
+    (p_dup_source_ark, "dup-source-ark", "S0001,S0098", False),
+    (p_date_false_precision, "date-false-precision", "E0727", False),
     (p_dangling_child, "dangling-ref", "F0002 child_ref_list -> people ghost-person", False),
     (p_dangling_subref, "dangling-ref", "F0003 child_ref_list[I0003].note_list -> notes ghost-note", False),
     (p_place_not_place, "place-not-place", "E0201 place", False),
@@ -571,6 +682,7 @@ PLANTS = [
     (p_surname_marker, "surname-marker", "I0007 Vidal [¿?]", False),
     (p_note_marker_no_tag, "note-marker-no-tag", "N0098 hipotesis", False),
     (p_dup_couple, "dup-couple", "F0001,F0099", False),
+    (p_homonym_birth_gap, "homonym-birth-gap", "I0731,I0732", False),
     (p_dup_person_birth, "dup-person-birth", "I0008,I0099", False),
     (p_dup_couple_names, "dup-couple-names", "F0002,F0097", False),
     (p_event_no_place, "info:events without place", "E0203", False),
@@ -598,11 +710,16 @@ PLANTS = [
     (p_child_after_mother_death, "child-after-parent-death", "F0704 I0704 I0705", False),
     (p_marriage_before_birth, "marriage-before-birth", "F0707 E0709 I0707", False),
     (p_marriage_after_death, "marriage-after-death", "F0710 E0713 I0710", False),
+    (p_baptism_after_child, "baptism-after-child", "F0735 I0735 I0736", False),
+    (p_shared_baptism_spouses, "shared-baptism-spouses", "F0740 I0738 I0739", False),
+    (p_homonym_couple, "homonym-couple", "F0743,F0744", False),
     (p_own_ancestor, "own-ancestor", "I0714,I0715", False),
     (p_parent_age, "parent-age", "F0717 I0717 I0718", False),
     (p_marriage_age, "marriage-age", "F0719 E0721 I0719", False),
     (p_sibling_spacing, "sibling-spacing", "I0722 I0723,I0724", False),
     (p_lifespan, "lifespan", "I0725", False),
+    (p_death_age_mismatch, "death-age-mismatch", "I0728", False),
+    (p_marriage_age_mismatch, "marriage-age-mismatch", "F0731 E0734 60", False),
 ]
 
 
@@ -614,8 +731,6 @@ TOGETHER_SKIP = (p_family_backlink, p_citation_no_source, p_ahnentafel_changed)
 
 
 def _run(data: dict, clean: dict):
-    from .cli import check  # late import: cli imports this module for the selftest command
-
     base = Tree(copy.deepcopy(clean), source="clean synthetic tree")
     report = check(Tree(data, source="planted synthetic tree", media_status=data.get(STATUS)), since=base, root="I0001")
     got = {(f["check"], f["key"]) for f in report["findings"]}
@@ -645,7 +760,7 @@ def _selftest(verbose: bool) -> int:
     say = print if verbose else (lambda *a, **k: None)
     failed = 0
 
-    got, report = _run(copy.deepcopy(clean), clean)
+    got, _ = _run(copy.deepcopy(clean), clean)
     if got:
         failed += 1
         say(f"FAIL positive control: the clean tree gave {sorted(got)}")

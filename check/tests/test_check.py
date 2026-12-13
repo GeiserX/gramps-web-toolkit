@@ -27,7 +27,7 @@ def test_selftest_passes():
 @pytest.mark.parametrize("name", sorted(checks.CHECKS))
 def test_selftest_goes_red_when_any_check_is_silenced(monkeypatch, name):
     """Every check has a plant: silence one and the selftest must fail."""
-    import gwt_check.cli as cli
+    import gwt_check.report as cli
 
     for attr in ("run_checks", "diff", "compare_ahnentafel"):
         real = getattr(cli, attr)
@@ -155,6 +155,12 @@ def test_fuzzy_names_skip_namesakes_with_other_named_parents(tmp_path, capsys):
 
 def test_names_fold_accents_bv_iy_and_de():
     assert checks.norm("Benita  de Yuste Bázquez") == checks.norm("venita iuste vazquez")
+
+
+def test_a_doubled_s_is_one_letter_but_ll_and_rr_stay_distinct():
+    assert checks.norm("Lassa") == checks.norm("Lasa")
+    assert checks.norm("Calle") != checks.norm("Cale")
+    assert checks.norm("Perro") != checks.norm("Pero")
 
 
 class FakeServer:
@@ -478,6 +484,9 @@ class LiveServer:
         q = dict(urllib.parse.parse_qsl(url.query))
         if self.write:
             self.write(self, t, q)
+        return self._rows(t, q)
+
+    def _rows(self, t, q):
         rows = self.data[t]
         if "handles" in q:
             wanted = q["handles"].split(",")
@@ -694,6 +703,24 @@ def test_repos_command_finds_by_name_and_type_and_lists_unlinked(tmp_path, capsy
     assert main(["repos", dump, "--name", "IMAGINARIO", "--json"]) == 0
     got = json.loads(capsys.readouterr().out)
     assert [r["id"] for r in got["repositories"]] == ["R0099"]
+
+
+def test_repos_suggest_links_only_a_source_whose_pubinfo_names_one_repository(tmp_path, capsys):
+    data = selftest.clean_tree()
+    selftest.p_source_no_repository(data)  # S0099, no publication info: left out
+    base = selftest.clean_tree()["sources"][0]
+    for sid, pub in (("S0101", "Archivo Diocesano de Ejemplo, libro 3"), ("S0102", "Gmail del investigador")):
+        data["sources"].append({**copy.deepcopy(base), "handle": "h" + sid, "gramps_id": sid, "title": "Libro " + sid,
+                                "pubinfo": pub, "reporef_list": []})
+    dump = _write(tmp_path, "t.json", data)
+    ops = tmp_path / "links.jsonl"
+    assert main(["repos", dump, "--suggest", "--ops", str(ops)]) == 0
+    out = capsys.readouterr().out
+    assert "S0101 -> R0001" in out and "S0102" not in out and "S0099" not in out
+    row = json.loads(ops.read_text())
+    assert (row["op"], row["source"], row["repository"], row["ruling"]) == ("link_repository", "S0101", "R0001", "")
+    assert main(["repos", dump, "--suggest", "--ops", str(ops)]) == 2  # an existing file is never replaced
+    assert main(["repos", dump, "--ops", str(ops)]) == 2
 
 
 def test_a_source_with_no_repository_is_counted_not_a_finding(tmp_path, capsys):
@@ -1273,6 +1300,29 @@ def test_fill_places_refuses_a_backup(tmp_path, capsys):
     assert "no citation text" in capsys.readouterr().err
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 def test_repos_classify_sorts_sources_with_no_repository_by_what_they_name(tmp_path, capsys):
     data = selftest.clean_tree()   # R0001 "Archivo Diocesano de Ejemplo"
     base = data["sources"][0]
@@ -1734,3 +1784,206 @@ def test_place_vs_description_on_a_residence_where_someone_lives_is_the_event_pl
     selftest._get(d, "events", "E0001")["type"] = "Residence"
     for desc in ("Mateo, vecino de Otropueblo", "Mateo, residente en Otropueblo", "domicilié à Otropueblo"):
         assert _place_desc_keys(d, "E0001", desc) == ["E0001"], desc
+
+
+def test_living_window_includes_the_boundary_year_without_a_death():
+    from gwt_check.checks import LIVING_YEARS, possibly_living
+
+    def person(year):
+        return ({"event_ref_list": [{"ref": "b", "role": "Primary"}]},
+                {"b": {"type": "Birth", "date": {"dateval": [0, 0, year, False]}}})
+    assert LIVING_YEARS == 110
+    assert possibly_living(*person(1916), 2026) is True
+    assert possibly_living(*person(1915), 2026) is False
+    assert possibly_living({"event_ref_list": []}, {}, 2026) is True   # never dated: still possibly living
+    assert possibly_living({"event_ref_list": []}, {}, 2026, undated=False) is False
+
+
+# -- dup-source-ark --------------------------------------------------------------------------------
+
+def _src(d, gid, title="", note="", attr=""):
+    obj = {**copy.deepcopy(d["sources"][0]), "handle": "h" + gid, "gramps_id": gid, "title": title,
+           "abbrev": "", "pubinfo": "", "note_list": [], "attribute_list": []}
+    if note:
+        d["notes"].append(selftest._base("N" + gid, text={"string": note}, format=0, tag_list=[]))
+        obj["note_list"] = ["hN" + gid]
+    if attr:
+        obj["attribute_list"] = [{"type": "Url", "value": attr}]
+    d["sources"].append(obj)
+
+
+def _ark_findings(d, scope=None):
+    findings, _ = checks.run_checks(Tree(copy.deepcopy(d)), scope)
+    return sorted((f["key"], f["detail"]) for f in findings if f["check"] == "dup-source-ark")
+
+
+def test_dup_source_ark_reads_title_note_and_attribute_in_both_spellings():
+    d = selftest.clean_tree()
+    d["sources"][0]["title"] = "no ark here"
+    _src(d, "S0090", title="Register 12, ark 12345/ABCD1234EFGH")
+    _src(d, "S0091", note="see https://example.test/ark:/12345/abcd1234efgh/view")
+    _src(d, "S0092", attr="https://example.test/ark:/12345/abcd1234efgh")
+    assert _ark_findings(d) == [("S0090,S0091,S0092", "ark 12345/abcd1234efgh")]
+
+
+def test_dup_source_ark_ignores_other_arks_short_ids_and_one_source():
+    d = selftest.clean_tree()
+    _src(d, "S0090", title="ark 12345/abcd1234efgh")
+    _src(d, "S0091", title="ark 12345/zzzz1234efgh")  # another ark
+    _src(d, "S0092", title="ark 99999/abcd1234efgh")  # another authority
+    _src(d, "S0093", title="ark 12345/abcd")  # too short to be an ark id
+    _src(d, "S0094", title="ark 12345/abcd")
+    _src(d, "S0095", title="ark 12345/abcd1234efgh, ark:/12345/abcd1234efgh")  # twice in one source
+    assert _ark_findings(d) == [("S0090,S0095", "ark 12345/abcd1234efgh")]
+
+
+def test_dup_source_ark_names_every_ark_two_sources_share_in_one_finding():
+    d = selftest.clean_tree()
+    _src(d, "S0090", title="ark 12345/abcd1234efgh and ark 12345/zzzz1234efgh")
+    _src(d, "S0091", title="ark 12345/zzzz1234efgh, ark 12345/abcd1234efgh")
+    assert _ark_findings(d) == [("S0090,S0091", "ark 12345/abcd1234efgh; ark 12345/zzzz1234efgh")]
+
+
+def test_dup_source_ark_is_info_and_needs_one_side_in_scope(tmp_path, capsys):
+    d = selftest.clean_tree()
+    _src(d, "S0090", title="ark 12345/abcd1234efgh")
+    _src(d, "S0091", title="ark 12345/abcd1234efgh")
+    assert _ark_findings(d, {("sources", "hS0091")}) == [("S0090,S0091", "ark 12345/abcd1234efgh")]
+    assert _ark_findings(d, {("people", "hI0001")}) == []
+    dump = tmp_path / "t.json"
+    dump.write_text(json.dumps(d), encoding="utf-8")
+    assert main(["check", str(dump)]) == 0
+    assert "info dup-source-ark" in capsys.readouterr().out
+
+
+def test_dup_source_ark_keeps_the_whole_id_and_does_not_cut_it_at_a_mark():
+    d = selftest.clean_tree()
+    _src(d, "S0090", title="ark 12345/abcdefgh-one")
+    _src(d, "S0091", title="ark 12345/abcdefgh-two")  # not the same ark as the first
+    _src(d, "S0092", title="ark 12345/abcdefgh")  # nor this
+    _src(d, "S0093", title="ark:/12345/abcdefgh-one, see also ark 12345/abcdefgh.")  # the final stop is not part of it
+    _src(d, "S0095", title="ark 12345/abcdefgh-one-more")  # a longer id is another ark
+    _src(d, "S0096", title="ark 12345/abcdefgh-one-less")
+    _src(d, "S0097", title="ark 12345/abcdefgh-one-more")  # the same long id twice is the same ark
+    _src(d, "S0094", title="ark:/12345/ABCDEFGH-ONE/view/3")  # a view path is not part of it
+    assert _ark_findings(d) == [("S0090,S0093,S0094", "ark 12345/abcdefgh-one"),
+                                ("S0092,S0093", "ark 12345/abcdefgh"),
+                                ("S0095,S0097", "ark 12345/abcdefgh-one-more")]
+
+
+def test_dup_source_ark_rejects_an_id_it_cannot_read_whole_and_never_cuts_it_to_a_prefix():
+    d = selftest.clean_tree()
+    _src(d, "S0090", title="ark 12345/abcdefgh--one")
+    _src(d, "S0091", title="ark 12345/abcdefgh--two")
+    _src(d, "S0092", title="ark 12345/abcdefgh%2Done")
+    _src(d, "S0093", title="ark 12345/abcdefgh%2Dtwo")
+    _src(d, "S0094", title="ark 12345/abcdefgh-")  # a dash at the end is not a closing stop: not read
+    _src(d, "S0095", title="(ark 12345/abcdefgh)")  # a closing bracket is not part of the id
+    _src(d, "S0096", title="ark 12345/abcdefgh_")
+    _src(d, "S0097", title="ark 12345/abcdefgh.")  # nor is a full stop
+    assert _ark_findings(d) == [("S0095,S0097", "ark 12345/abcdefgh")]
+    assert checks.source_arks({"title": "ark 12345/abcdefgh--one"}, {}) == set()
+# -- date-false-precision --------------------------------------------------------------------------
+
+def _dated(d, gid, modifier=0, quality=0, ymd=(1750, 3, 2)):
+    p = selftest._new_person(d, "I9" + gid[-3:], "Prueba", "Inventado", birth=(1700,))
+    selftest._event(d, p, gid, "Residence", ymd)
+    dt = selftest._get(d, "events", gid)["date"]
+    dt["modifier"], dt["quality"] = modifier, quality
+
+
+def _fp(d, scope=None):
+    findings, _ = checks.run_checks(Tree(copy.deepcopy(d)), scope)
+    return sorted((f["key"], f["detail"]) for f in findings if f["check"] == "date-false-precision")
+
+
+def test_false_precision_about_and_estimated_together_or_estimated_with_a_day():
+    d = selftest.clean_tree()
+    _dated(d, "E0801", modifier=3, quality=1, ymd=(1750, 0, 0))
+    _dated(d, "E0802", modifier=3, quality=1)  # still twice, whatever the precision
+    _dated(d, "E0803", quality=1)  # estimated with a day
+    _dated(d, "E0804", quality=1, ymd=(1750, 5, 0))  # a month only: not a day
+    _dated(d, "E0805", modifier=3)  # about alone is fine
+    _dated(d, "E0806", quality=2)  # calculated is a different statement
+    _dated(d, "E0807", modifier=3, quality=2)
+    _dated(d, "E0808", modifier=1, quality=1)  # before + estimated, with a day
+    assert _fp(d) == [("E0801", "about and estimated together"), ("E0802", "about and estimated together"),
+                      ("E0803", "estimated, yet it names a day"), ("E0808", "estimated, yet it names a day")]
+
+
+def test_false_precision_is_info_and_needs_the_event_in_scope(tmp_path, capsys):
+    d = selftest.clean_tree()
+    _dated(d, "E0801", quality=1)
+    assert _fp(d, {("events", "hE0801")}) == [("E0801", "estimated, yet it names a day")]
+    assert _fp(d, {("people", "hI0001")}) == []
+    dump = tmp_path / "t.json"
+    dump.write_text(json.dumps(d), encoding="utf-8")
+    assert main(["check", str(dump)]) == 0
+    assert "info date-false-precision" in capsys.readouterr().out
+
+
+def test_suggest_requires_a_nonempty_complete_repository_name():
+    data = selftest.clean_tree()
+    source = data["sources"][0]
+    source.update(reporef_list=[], pubinfo="Archive 12, volume 3")
+    for name in ("Archive 1", "de", " "):
+        data["repositories"][0]["name"] = name
+        assert not repositories.suggest_links(Tree(data))["proposals"]
+    data["repositories"][0]["name"] = "Archive 12"
+    assert len(repositories.suggest_links(Tree(data))["proposals"]) == 1
+
+
+def test_suggest_holds_a_repository_whose_id_another_shares(capsys):
+    data = selftest.clean_tree()
+    data["sources"][0].update(reporef_list=[], pubinfo="Fondo Uno, legajo 4")
+    data["repositories"][0].update(name="Fondo Uno")
+    assert [p["repository"] for p in repositories.suggest_links(Tree(data))["proposals"]] == [
+        data["repositories"][0]["gramps_id"]]
+    data["repositories"].append({**copy.deepcopy(data["repositories"][0]), "handle": "hOtroFondo", "name": "Otro Fondo"})
+    rep = repositories.suggest_links(Tree(data))
+    assert rep["proposals"] == []
+    assert rep["ambiguous"] == [{"source": data["sources"][0]["gramps_id"],
+                                 "repositories": [data["repositories"][0]["gramps_id"]]}]
+    repositories.print_suggestions(rep, 10)
+    assert "sources with ambiguous repository targets: 1" in capsys.readouterr().out
+
+
+def test_repos_refuses_conflicting_report_options_before_a_live_read(monkeypatch):
+    from gwt_check import cli
+
+    def unexpected(*args):
+        pytest.fail("bad options must be rejected before reading a live tree")
+
+    monkeypatch.setattr(cli, "live_dump", unexpected)
+    for opts in (["--suggest", "--name", "example"], ["--classify", "--ops", "links.jsonl"],
+                 ["--suggest", "--classify"]):
+        assert main(["repos", *opts]) == 2
+
+
+@pytest.mark.parametrize("plant, name", [
+    (selftest.p_homonym_couple, "homonym-couple"),
+    (selftest.p_baptism_after_child, "baptism-after-child"),
+    (selftest.p_shared_baptism_spouses, "shared-baptism-spouses"),
+])
+def test_review_only_findings_do_not_fail_a_check(plant, name):
+    from gwt_check.report import check
+
+    data = selftest.clean_tree()
+    plant(data)
+    report = check(Tree(data))
+    rows = [f for f in report["findings"] if f["check"] == name]
+    assert rows and all(f["info"] for f in rows)
+    assert not any(f["check"] == name for f in report["new"])
+
+
+def test_repos_plan_cli(tmp_path, capsys):
+    dump = _write(tmp_path, "t.json", selftest.clean_tree())
+    ops = tmp_path / "proposals.jsonl"
+    assert main(["repos", dump, "--plan", "--ops", str(ops), "--json"]) == 0
+    assert set(json.loads(capsys.readouterr().out)) == {"held", "ops", "hygiene"}
+    ops.write_text("keep")
+    assert main(["repos", dump, "--plan", "--ops", str(ops)]) == 2
+    assert ops.read_text() == "keep"
+    for opts in (["--plan", "--suggest"], ["--plan", "--classify"], ["--plan", "--unlinked"],
+                 ["--plan", "--min-sources", "0"], ["--min-sources", "2"], ["--plan", "--name", "Example"]):
+        assert main(["repos", dump, *opts]) == 2

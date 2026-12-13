@@ -24,7 +24,7 @@ gwt_check/act.py | if want == names[0]: | if want in names: | a place that only 
 gwt_check/act.py | r"(?<!\w)" + re.escape(want) | re.escape(want) | a reference is not found inside a longer number ("1" in "folio 21")
 gwt_check/act.py | x in P and x != p["handle"] and _fits | x in P and _fits | a spouse name that fits the subject is never the subject himself
 gwt_check/cites.py | if want and acts and want not in acts: | if want and acts: | a citation whose page names the event's own kind of act is not other-act
-gwt_check/cites.py | (?:s|es)?(?!\w)", f) | ", f) | an act word matches whole, never inside a longer word such as birthplace
+gwt_check/cites.py | rf"(?<!\w){w}(?:s|es)?(?!\w)" | rf"(?<!\w){w}" | an act word matches whole, never inside a longer word such as birthplace
 gwt_check/cites.py | "boda", | "bodx", | a marriage cited by a «Bodas» page is not another kind of act
 gwt_check/cites.py | if want in ("death", "marriage") and any(m in _fold(page) for m in MARGINAL): | if False: | a death or marriage cited by a marginal mention is flagged
 gwt_check/fill.py | (flagged if prob else parts).extend(text) | parts.extend(text) | fill-places does not propose a place that only a flagged citation names
@@ -64,7 +64,7 @@ gwt_check/checks.py | if t in ("'", "’"): | if False: | an elided «d'» befor
 gwt_check/checks.py | if k == len(before): | if False: | a place right after punctuation, or with no filler word before it, is not an origin
 gwt_check/checks.py | and (stop is None or stop in ORIGIN_CLAUSE_BREAK)) | and True) | a «de» after an abbreviation dot («parr. de X») does not open a clause
 gwt_check/checks.py | (stop is None or stop in ORIGIN_CLAUSE_BREAK) | (stop in ORIGIN_CLAUSE_BREAK) | a description that opens with «De X» names an origin
-gwt_check/checks.py | residence = e.get("type") == "Residence" | residence = False | on a residence, where someone lives is the event's own place
+gwt_check/checks.py | residence = type_label(e.get("type")) == "Residence" | residence = False | on a residence, where someone lives is the event's own place
 gwt_check/checks.py | "vezina", "residente", | "vezina", | «residente en» names where someone lives
 gwt_check/checks.py | "vecina", "vezino", "vezina", | "vecina", | the old spelling «vezino» names where someone lives
 gwt_check/checks.py | "vecino", "vecina", "vezino", | "vecin", "vezino", | «en la vecindad de X» is not where someone lives
@@ -89,8 +89,8 @@ gwt_check/public.py | if f" {n} " in padded} | } | the first word of a private n
 gwt_check/public.py | possibly_living(owner.objs["people"][h], owner.objs["events"] | possibly_living(guest.objs["people"][h], guest.objs["events"] | a death or burial hidden from the guest still means dead
 gwt_check/public.py | leaks = sum(r["check"] in LEAKS for r in rows) | leaks = len(rows) | living-visible alone does not set the exit code
 gwt_check/checks.py | return undated | return True | public does not count a person with no dated birth or baptism as living
-gwt_check/checks.py | if any(e and e.get("type") in ("Death", "Burial") for e in own): | if False: | a person buried or dead is not possibly living
-gwt_check/checks.py | own = [events.get(r.get("ref")) for r in p.get("event_ref_list", []) if r.get("role") == "Primary"] | own = [events.get(r.get("ref")) for r in p.get("event_ref_list", [])] | only a person's own events say when they were born
+gwt_check/checks.py | if any(e and type_label(e.get("type")) in ("Death", "Burial") for e in own): | if False: | a person buried or dead is not possibly living
+gwt_check/checks.py | own = [events.get(r.get("ref")) for r in p.get("event_ref_list", []) if type_label(r.get("role")) == "Primary"] | own = [events.get(r.get("ref")) for r in p.get("event_ref_list", [])] | only a person's own events say when they were born
 gwt_check/cli.py | if owner.partial or guest.partial: | if False: | public refuses a .gramps backup
 gwt_check/cli.py | return 1 if rep["leaks"] else 0 | return 0 | public exits 1 on a leak
 gwt_check/cli.py | print_public(rep, args.limit or len(rep["rows"])) | print_public(rep, len(rep["rows"])) | public prints only --limit findings
@@ -98,23 +98,91 @@ gwt_check/public.py | for r in rep["rows"][:limit]: | for r in rep["rows"]: | pr
 gwt_check/public.py | LEAKS = ("private-visible", "private-reference", "private-name") | LEAKS = ("private-visible", "private-reference") | a private name alone sets the exit code of public
 gwt_check/public.py | LEAKS = ("private-visible", "private-reference", "private-name") | LEAKS = ("private-visible", "private-name") | a private reference alone sets the exit code of public
 gwt_check/public.py | if path and x.get("private") is True: | if x.get("private") is True: | a visible private object is one row, not also a sub-object row with no path
-gwt_check/checks.py | if e and e.get("type") in ("Birth", "Baptism")] | if e and e.get("type") in ("Birth",)] | a recent baptism alone makes a person possibly living
+gwt_check/checks.py | if e and type_label(e.get("type")) in ("Birth", "Baptism")] | if e and type_label(e.get("type")) in ("Birth",)] | a recent baptism alone makes a person possibly living
 gwt_check/public.py | if not rep["rows"]: | if False: | a clean comparison says nothing found
-gwt_check/checks.py | and not parent_and_child(p["handle"], q["handle"]) and not apart(p, q): | and not parent_and_child(p["handle"], q["handle"]): | namesakes whose births cannot overlap get no same-relative hint
-gwt_check/checks.py | if near or (kin_shared and not (yp and yq) and not apart(P[h], P[c])): | if near or (kin_shared and not (yp and yq)): | namesakes whose births cannot overlap get no fuzzy same-relative hint
-gwt_check/checks.py | return bool(a and b) and (a[1] < b[0] or b[1] < a[0]) | return bool(a and b) and (a[1] <= b[0] or b[1] <= a[0]) | two births on the same day overlap
-gwt_check/checks.py | if readable and len(readable) == len(alts) else None | if readable else None | one unreadable birth date leaves the birth unknown
-gwt_check/checks.py | spans[p["handle"]] = (min(s.lo for s in readable), max(s.hi for s in readable)) \ | spans[p["handle"]] = (readable[-1].lo, readable[-1].hi) \ | every birth alternative widens the interval
-gwt_check/checks.py | and dates.kind(E[r["ref"]].get("type")) in dates.BIRTH] | and dates.kind(E[r["ref"]].get("type")) in dates.BIRTH.union(dates.BAPTISM)] | a baptism alone never sets two namesakes apart
-gwt_check/checks.py | if r.get("ref") in E and r.get("role") == "Primary" | if r.get("ref") in E | a birth the person only witnessed never sets two namesakes apart
-gwt_check/checks.py | if r.get("ref") in E and r.get("role") == "Primary" | if r.get("role") == "Primary" | a dangling event reference never crashes the namesake check
-gwt_check/checks.py | max(s.hi for s in readable)) | min(s.hi for s in readable)) | the latest birth alternative widens the interval too
+gwt_check/citegaps.py | if key[0] > living_after: | if False: | nothing about people born after the living cutoff is proposed
+gwt_check/citegaps.py | (held if prob else proposals) | (proposals if prob else held) | a citation of another act is held back, never proposed
+gwt_check/citegaps.py | if key not in found: | if False: | only a citation that writes the event's own date is proposed
+gwt_check/citegaps.py | if any(w in folded for folded in map(_fold, fields) for w in NEGATIVE): | if False: | a citation that records a negative search is never proposed
+gwt_check/checks.py | if len(ss) > 1 and any(in_scope("sources", x["handle"]) for x in ss): | if len(ss) > 1: | a duplicate source ark is reported with no source in scope
+gwt_check/checks.py | if len(ss) > 1 and any(in_scope("sources", x["handle"]) for x in ss): | if len(ss) > 0 and any(in_scope("sources", x["handle"]) for x in ss): | one source alone is called a duplicate of its ark
+gwt_check/checks.py | texts += [str(a.get("value") or "") for a in src.get("attribute_list", [])] | texts += [] | a source attribute is not searched for an ark
+gwt_check/checks.py | _ARK_ID = re.compile(r"[A-Za-z0-9]{8,}(?:[-._=~*+@$][A-Za-z0-9]+)*") | _ARK_ID = re.compile(r"[A-Za-z0-9]{2,}(?:[-._=~*+@$][A-Za-z0-9]+)*") | an ark id of 2 characters counts as an ark
+gwt_check/checks.py | _ARK_ID = re.compile(r"[A-Za-z0-9]{8,}(?:[-._=~*+@$][A-Za-z0-9]+)*") | _ARK_ID = re.compile(r"[A-Za-z0-9]{8,}(?:[-._=~*+@$][A-Za-z0-9]+)?") | an id with two marks in it is refused
+gwt_check/checks.py | _ARK_ID = re.compile(r"[A-Za-z0-9]{8,}(?:[-._=~*+@$][A-Za-z0-9]+)*") | _ARK_ID = re.compile(r"[A-Za-z0-9]{8,}") | an id with a mark in it is refused
+gwt_check/checks.py | out.add((m[1], name.lower())) | out.add((m[1], name)) | an ark in capitals differs from the same ark in lower case
+gwt_check/checks.py | out.add((m[1], name.lower())) | out.add(("", name.lower())) | the archive number of an ark is ignored
+gwt_check/checks.py | if _ARK_ID.fullmatch(name): | if _ARK_ID.match(name): | an id is cut to the prefix that fits the format, so a double dash or a percent code gives a false duplicate
+gwt_check/checks.py | name = m[2].rstrip(".,;:!?)]}'\"") | name = m[2] | a closing stop or bracket is kept in the id
+gwt_check/checks.py | if dt.get("quality") != 1 or not in_scope("events", e["handle"]): | if dt.get("quality") != 1: | a false-precision date is reported with the event out of scope
+gwt_check/checks.py | if dt.get("quality") != 1 or not in_scope("events", e["handle"]): | if dt.get("quality") != 2 or not in_scope("events", e["handle"]): | a calculated date is taken for an estimated one
+gwt_check/actmedia.py | DIRECT = (EVENT, EVENT_CITATION) | DIRECT = (EVENT, EVENT_CITATION, PERSON) | media on the person is never a candidate for the act of an event
+gwt_check/actmedia.py | DIRECT = (EVENT, EVENT_CITATION) | DIRECT = (EVENT, EVENT_CITATION, EVENT_SOURCE) | media on a source is never a candidate for the act of an event
+gwt_check/actmedia.py | if len(direct) > 1: | if len(direct) > 5: | several media on the event or its citations are ambiguous, none chosen
+gwt_check/actmedia.py | direct = {r["media"]["handle"] for r in rows if r["level"] in DIRECT} | direct = {r["via"]["handle"] for r in rows if r["level"] in DIRECT} | the same media on the event and on its citation is one media, not an ambiguity
+gwt_check/actmedia.py | unverified, the image was not read | the image was read | a candidate media is said to be unverified: no image is read
+gwt_check/actmedia.py | NO_MEDIA = "none in this dump (a gap in the dump, not proof that no capture exists)" | NO_MEDIA = "none" | a missing capture is a gap of the dump, not proof that none exists
+gwt_check/actmedia.py | elif o.get("private"): | elif False: | a private object is held back, never reported
+gwt_check/actmedia.py | if kind(n.get("type")) == "transcript": | if True: | an ordinary note is not a transcription
+gwt_check/actmedia.py | return "type-transcript" if text else "type-transcript-empty" | return "type-transcript" | an empty Transcript note is not an available transcription
+gwt_check/actmedia.py | return "text-marker" if any(m in fold(text) for m in MARKERS) else "" | return "" | an untyped note that says it is a literal transcription is surfaced as unverified
+gwt_check/actmedia.py | if level not in (EVENT_CITATION, EVENT_SOURCE): | if False: | a cote or view cited only for the person or a source never names the event's file
+gwt_check/actmedia.py | parsed is not None and parsed.firm | parsed is not None | an about, before or estimated date is unknown in the stem, not written as exact
+gwt_check/actmedia.py | (v[0] and not v[1]) | False | a day without a month, or no year, is unknown in the stem
+gwt_check/actmedia.py | elif cote["status"] == "not found" and ark["status"] == "found": | elif ark["status"] == "found": | a conflicting cote is not replaced by an ark
+gwt_check/actmedia.py | if len(values) > 1: | if False: | two different values for a cote or a view are a conflict, never a pick
+gwt_check/actmedia.py | if vue["status"] == "found" else UNKNOWN | if vue["status"] != "not found" else UNKNOWN | a conflicting view stays unknown in the stem
+gwt_check/actmedia.py | .strip("-")[:cap].rstrip("-") | .strip("-")[:cap] | a capped name never ends in a dash
+gwt_check/actmedia.py | re.sub(r"[^a-z0-9]+", "-" | re.sub(r"[^a-z0-9._]+", "-" | the stem holds letters, digits and dashes only: safe on every file system
+gwt_check/actmedia.py | if kind(r.get("role")) == "primary" and r.get("ref") in E] | if r.get("ref") in E] | a godparent's ref to an event is not the person's own event
+gwt_check/actmedia.py | if missing: | if False: | an event that is not an own event of the named persons is refused
+gwt_check/actmedia.py | if tree.partial: | if False: | a .gramps backup has no media or note details and is refused
+gwt_check/actmedia.py | for r in rep["targets"][:limit]: | for r in rep["targets"]: | --limit caps the printed rows
+gwt_check/cli.py | print_media(rep, args.limit) | print_media(rep, 10**9) | act-media prints only --limit rows
+gwt_check/checks.py | if dt.get("modifier") == 3: | if dt.get("modifier") in (1, 3): | before and estimated are called about and estimated
+gwt_check/checks.py | elif v[0]: | elif v[0] or v[1]: | an estimated date with a month and no day is said to name a day
+gwt_check/checks.py | elif v[0]: | elif False: | an estimated date with a day is not reported
+# Focused before/after note guards (offline tests/test_modifier_notes.py).
+gwt_check/modifier_notes.py | _BOUND_NOTE.fullmatch(_fold(text).strip()) | _BOUND_NOTE.search(_fold(text).strip()) | negated or ambiguous prose must not become a positive bound
+gwt_check/modifier_notes.py | 1 if word in _BEFORE else 2 | 2 if word in _BEFORE else 1 | modifier 1 is before and 2 is after
+gwt_check/modifier_notes.py | for handle in event.get("citation_list") or []: | for handle in []: | citation notes must not lose to event notes
+gwt_check/modifier_notes.py | owners = [(event, f"event {eid}")] | owners = [] | event notes must be read as well as citation notes
+gwt_check/modifier_notes.py | if not any(in_scope(t, h) for t, h in related): | if False: | unrelated scope must not produce the finding
+gwt_check/modifier_notes.py | if a[0] != b[0] and a[1] == b[1]: | if a[0] == b[0] and a[1] == b[1]: | matching bounds stay quiet and opposite bounds fire
+gwt_check/modifier_notes.py | if a[0] != b[0] and a[1] == b[1]: | if a[0] != b[0]: | distinct boundaries are outside this focused rule
+gwt_check/modifier_notes.py | assertions.append((bound, f"{origin} note {note.get('gramps_id') or handle}")) | assertions = [(bound, f"{origin} note {note.get('gramps_id') or handle}")] | never silently pick the last note over earlier evidence
+gwt_check/dates.py | or date.get("quality", 0) | or False | estimated and calculated boundaries are not firm comparisons
+gwt_check/dates.py | or span(date) is None: | or False: | invalid or dual-dated boundaries must be rejected by the shared date reader
+gwt_check/modifier_notes.py | if month == "00" or day == "00": | if False: | explicit zero month or day is invalid ISO rather than missing precision
+gwt_check/actmedia.py | if media_ref.get("private"): | if False: | private media subreference must not expose public target
+gwt_check/actmedia.py | if r.get("private") else E[r["ref"]] | if False else E[r["ref"]] | private event reference must withhold the event report
+gwt_check/actmedia.py | UNKNOWN if private_name else slug | UNKNOWN if False else slug | private name components must not leak through the filename
+gwt_check/actmedia.py | parsed = span(d) | parsed = span({**d, 'dateval': v[:3] + [False], 'newyear': 0}) | dual year and non January newyear must remain unknown
+
+gwt_check/checks.py | out.add("dup-person-birth", pair, n) | pass | a shared baptism year remains visible alongside the namesake warning
+gwt_check/homonyms.py | return anniversary.toordinal() | return s.hi + 10 * 365.25 | exact civil anniversaries must stay quiet even across leap years
+gwt_check/homonyms.py | self.gap_count += 1 | self.gap_count = 1 | summary must count every incompatible scoped pair
+gwt_check/homonyms.py | self.witness = (p, q, a, b) | self.witness = (p, q, a, b); self.out.add("homonym-birth-gap", f"{p['gramps_id']},{q['gramps_id']}") | informational pair rows must not escape the name-group output bound
+
+# Vital pointer fallback guards (synthetic offline tests).
+gwt_check/checks.py | accepted = {typ} if primaries else {typ}.union(fallbacks) | accepted = {typ} | a primary baptism fallback without a primary birth is accepted
+gwt_check/checks.py | accepted = {typ} if primaries else {typ}.union(fallbacks) | accepted = {typ}.union(fallbacks) | an exact primary vital event takes precedence over a fallback
+gwt_check/checks.py | type_label(e.get("type")) not in accepted | False | wrong-side and unrelated events stay findings
+gwt_check/checks.py | and not _parent_and_child(T, p["handle"], q["handle"]) and not _births_apart(T, p, q): | and not _parent_and_child(T, p["handle"], q["handle"]): | namesakes whose births cannot overlap get no same-relative hint
+gwt_check/checks.py | if near or (kin_shared and not (yp and yq) and not _births_apart(T, T["people"][h], T["people"][c])): | if near or (kin_shared and not (yp and yq)): | namesakes whose births cannot overlap get no fuzzy same-relative hint
+gwt_check/checks.py | return bool(a and b) and (a.hi < b.lo or b.hi < a.lo) | return bool(a and b) and (a.hi <= b.lo or b.hi <= a.lo) | two births on the same day overlap
+gwt_check/homonyms.py | if span is None: | if False: | one unreadable birth date leaves the birth unknown
+gwt_check/homonyms.py | min(s.lo for s in spans), max(s.hi for s in spans) | spans[-1].lo, spans[-1].hi | every birth alternative widens the interval
+gwt_check/homonyms.py | dates.kind(e.get("type")) not in dates.BIRTH | dates.kind(e.get("type")) not in dates.BIRTH.union(dates.BAPTISM) | a baptism alone never sets two namesakes apart
+gwt_check/homonyms.py | not e or type_label(r.get("role")) != "Primary" or | not e or | a birth the person only witnessed never sets two namesakes apart
+gwt_check/homonyms.py | not e or type_label(r.get("role")) != "Primary" or | type_label(r.get("role")) != "Primary" or | a dangling event reference never crashes the namesake check
+gwt_check/homonyms.py | max(s.hi for s in spans) | min(s.hi for s in spans) | the latest birth alternative widens the interval too
 gwt_check/media.py | or mimetypes.guess_type(o.get("path") or "")[0] or "").lower() | or "").lower() | a media object with no MIME stored is judged by its file name
 gwt_check/media.py | return sum(hist[max(0, top - TONE_WINDOW):top + TONE_WINDOW + 1]) / total | return sum(hist[max(0, top - TONE_WINDOW):top + TONE_WINDOW]) / total | the tone window reaches as far above the top tone as below it
 gwt_check/media.py | (a > b) | (a < b) | the dHash bit is set where the left neighbour is brighter
 gwt_check/media.py | got["file_missing"] = o["handle"] in missing | got["file_missing"] = False | a file the server lists as missing is marked missing
 gwt_check/media.py | todo = [o for o in media if is_image(o) and not status[o["handle"]].get("file_missing")] | todo = list(media) | no thumbnail is asked for a missing file or one that is not an image
-gwt_check/media.py | if not in_scope("media", h): | if False: | a run is not blamed for old media
+gwt_check/media.py | if in_scope("media", h): | if True: | a run is not blamed for old media
 gwt_check/media.py | if "file_missing" not in got: | if False: | media the server was never asked about are counted
 gwt_check/media.py | max(got["w"], got["h"]) < MIN_SIDE: | min(got["w"], got["h"]) < MIN_SIDE: | tiny is the longer side, so a long thin strip is not tiny
 gwt_check/media.py | got["h"]) < MIN_SIDE: | got["h"]) <= MIN_SIDE: | an image of exactly MIN_SIDE px is not tiny
@@ -125,21 +193,40 @@ gwt_check/media.py | if bits <= DUP_BITS: | if bits < DUP_BITS: | two images exa
 gwt_check/media.py | if bits <= DUP_BITS: | if True: | two images more than DUP_BITS apart are not a pair
 gwt_check/cli.py | f["info"] or f["check"] in media.AFTER_READ | f["info"] | what the server says about files survives a read that settled while someone wrote
 gwt_check/media.py | "pagesize": random.randrange(1, 2**62)}) | "pagesize": 1}) | a file deleted after an earlier run is not hidden by the server's cached answer
-gwt_check/media.py | frozenset(range(400, 500)) - {401, 429} | frozenset({404, 413, 415}) - {401, 429} | a thumbnail the server cannot make (422, 501) is counted, not the end of the run
+gwt_check/media.py | NO_THUMB = frozenset([*range(400, 500), 501]) - {401, 429} | NO_THUMB = frozenset({404, 413, 415}) | a thumbnail the server cannot make (422, 501) is counted, not the end of the run
+gwt_check/media.py | frozenset([*range(400, 500), 501]) - {401, 429} | frozenset({404, 413, 415}) - {401, 429} | a thumbnail the server cannot make (422, 501) is counted, not the end of the run
 gwt_check/client.py | if status in none_on: | if False: | a status the caller expects answers None instead of ending the run
 gwt_check/media.py | unread += bool(got.get("unread")) | unread += 0 | thumbnails --download could not read are counted in the report
 gwt_check/cli.py | if hasattr(args, "download"): | if True: | only check and dump ask the server which media files are missing
 gwt_check/media.py | except ApiError as exc: | except ImportError as exc: | a failing list of missing files is a note, not the end of the check
 gwt_check/media.py | return _mime(o).startswith(( | return (o.get("mime") or "").lower().startswith(( | an image with no MIME stored is measured by its file name
 gwt_check/media.py | if mime.startswith(NON_VIEWABLE_PREFIXES) else | if True else | an archive or JSON file is not told to go into a Transcript note
+
+# Mutations tests/test_media_edges.py must catch (same row format as mutants.txt: file | exact text | replacement | why).
+gwt_check/media.py | if isinstance(status.get(h), dict) else {} | if True else {} | a status that is not a dict is unchecked, not a crash
+gwt_check/media.py | not isinstance(h, str) or | False or | a dhash that is not a string is no hash
+gwt_check/media.py | len(h) != HASH_SIDE * HASH_SIDE // 4: | len(h) == 0: | a dhash of the wrong length is no hash
+gwt_check/media.py | except ValueError: | except KeyError: | a dhash of the right length that is not hex is no hash
+gwt_check/media.py | isinstance(got.get("w"), int) and isinstance(got.get("h"), int) and | True and | a size that is not an int is never tiny
+gwt_check/media.py | isinstance(got.get("tone"), (int, float)) and | True and | a tone that is not a number is never uniform
+gwt_check/media.py | "application/xhtml+xml", "application/x-tar" | "application/x-tar" | an XHTML file is shown only as an icon
+gwt_check/media.py | "application/x-gzip", "application/zip"} | "application/zip"} | an x-gzip file is shown only as an icon
+gwt_check/media.py | "application/x-gzip", "application/zip"} | "application/x-gzip"} | a zip file is shown only as an icon
+gwt_check/media.py | ("text/", "message/") | ("text/",) | a message/ file is shown only as an icon
+gwt_check/media.py | ("text/", "message/") | ("message/",) | a text/ file is shown only as an icon
 gwt_check/media.py | if not isinstance(h, str) or len(h) != HASH_SIDE * HASH_SIDE // 4: | if not isinstance(h, str): | a dHash of the wrong length in a hand-edited dump is skipped, not compared
 gwt_check/media.py | .items() if k != "file_missing"} | .items()} | a failed list of missing files leaves an earlier dump's answer out, not reported again
 gwt_check/media.py | got.pop(k, None) | pass | a thumbnail not read now drops the measures an earlier dump had for it
 gwt_check/media.py | got.pop("unread", None) | pass | a thumbnail measured now is no longer counted as not read
 gwt_check/media.py | S = {h: status.get(h) if isinstance(status.get(h), dict) else {} for h in M} | S = {h: status.get(h) or {} for h in M} | a media status that is not a dict is skipped, not a crash
-gwt_check/media.py | frozenset(range(400, 500)) - {401, 429} | frozenset(range(400, 500)) | a 429 on a thumbnail is asked again, not counted as unread
+gwt_check/media.py | frozenset([*range(400, 500), 501]) - {401, 429} | frozenset([*range(400, 500), 501]) | a 429 on a thumbnail is asked again, not counted as unread
 gwt_check/tree.py | media_status=status if isinstance(status, dict) else None) | media_status=status) | a dump whose media_status is not a dict is read without it, not a crash
 gwt_check/cli.py | seed.media_status if seed else None | None | check --from keeps the measures of the earlier dump
+gwt_check/act_duplicates.py | if frozenset((a['handle'], b['handle'])) in relatives: | if False: | parent child and partner pairs are not identity hints
+gwt_check/act_duplicates.py | if not _compatible_names(a, b): | if False: | same page alone cannot identify different subjects
+gwt_check/act_duplicates.py | type_label(ref.get('role')) != 'Primary' | False | witness roles do not identify the subject of an act
+gwt_check/act_duplicates.py | type_label(event.get('type')) not in INDIVIDUAL | False | marriage and family participants are not duplicate people
+gwt_check/act_duplicates.py | sig = (type_label(event['type']), date, place, source, page) | sig = (type_label(event['type']), date, place, source, 'ignored') | literal citation page keeps different records distinct
 gwt_check/component_evidence.py | if tree.partial: | if False: | a .gramps backup has no citations, notes or media and is refused
 gwt_check/component_evidence.py | if root and tree.by_gid("people", root) is None: | if False: | a --root that names no person is refused, not taken as no root
 gwt_check/component_evidence.py | and kind(r.get("role")) == role] | ] | a godparent or witness holds nothing of the act; only Primary and Family roles count
@@ -153,3 +240,32 @@ gwt_check/checks.py | lowest = {c: min((P[h].get("gramps_id") or h for h in hs),
 gwt_check/component_evidence.py | rows.sort(key=lambda r: (not r["groups"][0]["main"], [id_order(g["key"]) for g in r["groups"]])) | rows.sort(key=lambda r: [id_order(g["key"]) for g in r["groups"]]) | rows that touch the main group come first
 gwt_check/component_evidence.py | if isinstance(r, dict) and r.get("ref") in T["events"] and | if isinstance(r, dict) and | a dangling event ref is skipped, not a crash
 gwt_check/component_evidence.py | if isinstance(r, dict) and r.get("ref") in T["media"]: | if isinstance(r, dict): | a dangling media ref bridges nothing
+gwt_check/checks.py | if least - AGE_TOLERANCE <= stated <= most + AGE_TOLERANCE: | if False: | an age that fits the dates is never flagged
+gwt_check/checks.py | if not ages and _AGE_BABY.search(blob): | if not ages and not _AGE_BABY.search(blob): | a baby whose age is given in months or days counts as under a year
+gwt_check/checks.py | if re.fullmatch(r"\d{1,3}", value) and _age_attribute(a): | if False: | an attribute that names the age, such as Edad, gives the stated age
+gwt_check/checks.py | if any(least - AGE_TOLERANCE <= age <= most + AGE_TOLERANCE for _, least, most, _ in spouses): | if False: | every age a marriage act states must fit at least one spouse
+gwt_check/checks.py | ages += [int(m.group(1)) for m in pat.finditer(blob)] | ages += [] | every age the text states is read, not only that none is
+gwt_check/checks.py | if not born: | if False: | with a spouse whose dates are not in the tree a stated age is left alone
+gwt_check/server.py | if limit is not None: | if False: | a batch limit keeps the rest of the tree unasked
+gwt_check/server.py | todo = [p for p in people if p["gramps_id"] not in cache] | todo = list(people) | a cached answer is not asked again
+gwt_check/server.py | "asked": len(todo) | "asked": 0 | the report says how many the server was asked this run
+gwt_check/server.py | if ans is None: | if False: | a failed request is not cached as an answer, it is asked again next run
+gwt_check/server.py | if on_batch: | if False: | the answers are saved after every batch, so a failure later keeps what was asked
+gwt_check/server.py | range(0, len(todo), batch) | range(0, len(todo), len(todo) or 1) | the answers are saved in small batches, not once at the end
+gwt_check/cli.py | if not isinstance(data, dict) or not isinstance(data.get("answers"), dict): | if not isinstance(data, (dict, list)): | an answers file that is a list or has no answers object is refused
+gwt_check/cli.py | if data.get("date") != time.strftime("%Y-%m-%d"): | if False: | an answers file from another day is warned about
+gwt_check/cli.py | raise BadInput(f"--answers {path}: not readable JSON ({exc})") from exc | pass | an answers file that is not JSON stops the run instead of being read as empty
+gwt_check/checks.py | .replace("b", "v").replace("ss", "s") | .replace("b", "v") | a doubled s is read as one letter in names (Lasa and Lassa)
+gwt_check/checks.py | "homonym-couple", "baptism-after-child", "shared-baptism-spouses", |  | review-only findings cannot fail a check
+gwt_check/checks.py | >= this_year - LIVING_YEARS | > this_year - LIVING_YEARS | the boundary year remains possibly living
+gwt_check/citegaps.py | if kind(r.get("role")) == role: | if True: | witnesses cannot supply an event citation
+gwt_check/citegaps.py | if any(date.get(k) for k in ("modifier", "quality", "calendar", "newyear")): | if False: | only an exact Gregorian day can support a proposal
+gwt_check/citegaps.py | if not c or ch in seen: | if not c: | repeated references yield one proposal
+gwt_check/citegaps.py | for text in fields: | for text in ["\n".join(fields)]: | a date must be quoted in one field
+gwt_check/citegaps.py | if not e.get("gramps_id") or not c.get("gramps_id"): | if False: | both Gramps IDs are required before writing an op
+gwt_check/repos.py | _first_whole(pub, key) == 0 | pub.startswith(key) | a partial repository name cannot support a proposed link
+gwt_check/server.py | value if isinstance(value, bool) else None | bool(value) | malformed answers are retried, never cached
+gwt_check/cli.py | if tree.tree_id and tree.tree_id != client.tree: | if False: | living refuses a dump identifying another tree
+gwt_check/cli.py | not isinstance(v, bool) | False | cached answers must be booleans
+gwt_check/person.py | if not isinstance(r, dict) or _hidden(r): | if not isinstance(r, dict): | private event references stay out of locators
+gwt_check/dates.py | value = value.get("string") | value = "" | structured event types and roles match their plain string forms

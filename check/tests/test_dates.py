@@ -15,6 +15,12 @@ def D(y=0, m=0, d=0, mod=0, q=0, text="", **kw):
             "text": text, **kw}
 
 
+@pytest.mark.parametrize("parts,expected", [((7, 0, 0), "0007"),
+    ((1700, 2, 0), "1700-02"), ((1700, 2, 3), "1700-02-03")])
+def test_public_date_label_preserves_precision(parts, expected):
+    assert dates.label(*parts) == expected
+
+
 class Build:
     """An invented tree: people with dated events, families with children."""
 
@@ -86,6 +92,16 @@ def test_dates_become_intervals():
 ], ids=["from", "to", "newyear", "dual-dated", "julian"])
 def test_dates_it_cannot_read_safely_are_left_unread(date):
     assert dates.span(date) is None
+
+
+def test_a_complete_french_republican_date_is_read_as_the_day_it_falls_on():
+    fr = dates.span(D(5, 3, 26, calendar=3))   # 26 frimaire an V
+    assert fr.lo == fr.hi == dates.span(D(1796, 12, 16)).lo and fr.firm is True
+    assert dates.span(D(13, 7, 14, calendar=3)).lo == dates.span(D(1805, 4, 4)).lo
+    assert dates.span(D(11, 4, 21, mod=1, calendar=3)).hi == dates.span(D(1803, 1, 11)).lo
+    for unreadable in (D(5, 3, calendar=3), D(5, calendar=3), D(15, 1, 1, calendar=3), D(5, 14, 1, calendar=3),
+                       D(5, 3, 26, mod=4, calendar=3)):
+        assert dates.span(unreadable) is None
 
 
 def test_calculated_and_estimated_dates_are_soft_with_slack():
@@ -237,6 +253,145 @@ def test_lifespan_is_information_only(tmp_path):
     assert main(["check", str(path)]) == 0
 
 
+def test_death_age_stated_in_the_act():
+    b = Build()
+    b.person("I1", 1, birth=D(1800, 3, 4), death=D(1872, 5, 6))
+    assert b.found("death-age-mismatch") == set()
+    event = b.d["events"][-1]
+    event["description"] = "falleció de 72 años"
+    assert b.found("death-age-mismatch") == set()
+    event["description"] = "falleció de 75 años"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I1")}
+    (line,) = b.detail("death-age-mismatch")
+    assert "says 75" in line and "72.2" in line and line.endswith("(firm)")
+    event["description"] = "falleció de 73 años"  # a vague birth widens what is allowed
+    b.d["events"][0]["date"] = D(1800)
+    assert b.found("death-age-mismatch") == set()
+    event["description"] = "falleció de 74 años"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I1")}
+
+
+def test_death_age_from_attribute_note_and_baby():
+    b = Build()
+    b.person("I1", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["attribute_list"] = [{"type": "Edad", "value": "99"}]
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I1")}
+    b = Build()
+    b.person("I2", 1, birth=D(1800), death=D(1872))
+    b.d["notes"].append({"handle": "hN1", "gramps_id": "N1", "text": {"string": "décédé de 40 ans"}})
+    b.d["events"][-1]["note_list"] = ["hN1"]
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I2")}
+    b = Build()
+    b.person("I3", 1, birth=D(1872, 1, 1), death=D(1872, 4, 1))
+    b.d["events"][-1]["description"] = "de 3 meses"
+    assert b.found("death-age-mismatch") == set()
+    b = Build()
+    b.person("I4", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "de 3 meses"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I4")}
+
+
+def test_marriage_age_stated_in_the_act():
+    b = Build()
+    b.person("I1", 1, birth=D(1850, 1, 1))
+    b.person("I2", 0, birth=D(1852, 6, 1))
+    b.family("F1", "I1", "I2", marriage=D(1872, 5, 4))
+    assert b.found("marriage-age-mismatch") == set()
+    event = b.d["events"][-1]
+    event["description"] = "él de 22 años, ella de 19 años"
+    assert b.found("marriage-age-mismatch") == set()
+    event["description"] = "él de 22 años, ella de 70 años"
+    assert b.found("marriage-age-mismatch") == {("marriage-age-mismatch", "F1 E3 70")}
+    (line,) = b.detail("marriage-age-mismatch")
+    assert "says 70" in line and "father 22.3 to 22.3" in line and line.endswith("(firm)")
+
+
+def test_marriage_age_without_dated_spouses_is_not_checked():
+    b = Build()
+    b.person("I1", 1)
+    b.person("I2", 0, birth=D(1852, 6, 1))
+    b.family("F1", "I1", "I2", marriage=D(1872, 5, 4))
+    b.d["events"][-1]["description"] = "él de 60 años"  # one spouse without dates: the age may be his
+    assert b.found("marriage-age-mismatch") == set()
+    b2 = Build()
+    b2.family("F1", None, None, marriage=D(1872, 5, 4))
+    b2.d["events"][-1]["description"] = "de 60 años"
+    assert b2.found("marriage-age-mismatch") == set()
+
+
+def test_a_non_age_attribute_is_never_read_as_an_age():
+    b = Build()
+    b.person("I1", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["attribute_list"] = [{"type": "Concession", "value": "renouvelée pour 30 ans"}]
+    assert b.found("death-age-mismatch") == set()
+    b.d["events"][-1]["attribute_list"] = [{"type": "Edad", "value": "30 ans"}]
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I1")}
+
+
+def test_months_or_days_after_aged_are_under_a_year_not_years():
+    b = Build()
+    b.person("I1", 1, birth=D(1872, 1, 1), death=D(1872, 7, 1))
+    for text in ("âgé de 6 mois", "aged 6 months", "edad 10 días"):
+        b.d["events"][-1]["description"] = text
+        assert b.found("death-age-mismatch") == set(), text
+    b = Build()
+    b.person("I2", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "aged 6 years"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I2")}
+
+
+def test_an_infant_age_in_any_language_is_read_not_dropped():
+    # a stated age under a year against a 72-year life is a mismatch: the age must be read, not skipped
+    for text in ("âgé de 6 mois", "aged 6 months", "aged 3 weeks", "edad 10 días", "aged 10 days", "1 mes"):
+        b = Build()
+        b.person("I3", 1, birth=D(1800), death=D(1872))
+        b.d["events"][-1]["description"] = text
+        assert b.found("death-age-mismatch") == {("death-age-mismatch", "I3")}, text
+    b = Build()  # the same life with a fitting age: no finding
+    b.person("I4", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "aged 72 years"
+    assert b.found("death-age-mismatch") == set()
+
+
+def test_a_mixed_age_keeps_its_years():
+    # «5 years 3 months» is about five years, never under one
+    b = Build()
+    b.person("I6", 1, birth=D(1867), death=D(1872))
+    b.d["events"][-1]["description"] = "5 years 3 months"
+    assert b.found("death-age-mismatch") == set()
+    b = Build()  # control: the same text against a 72-year life is a mismatch
+    b.person("I7", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "5 years 3 months"
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I7")}
+
+
+def test_a_structured_attribute_type_names_the_age():
+    b = Build()
+    b.person("I5", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["attribute_list"] = [{"type": {"string": "Age"}, "value": "30"}]
+    assert b.found("death-age-mismatch") == {("death-age-mismatch", "I5")}
+    b.d["events"][-1]["attribute_list"] = [{"type": {"string": "Concession"}, "value": "30"}]
+    assert b.found("death-age-mismatch") == set()
+
+
+def test_marriage_age_with_one_spouse_missing_is_not_checked():
+    b = Build()
+    b.person("I2", 0, birth=D(1852, 6, 1))
+    b.family("F1", None, "I2", marriage=D(1872, 5, 4))
+    b.d["events"][-1]["description"] = "él de 60 años"  # the missing husband's age
+    assert b.found("marriage-age-mismatch") == set()
+
+
+def test_death_age_mismatch_is_information_only(tmp_path):
+    b = Build()
+    b.person("I1", 1, birth=D(1800), death=D(1872))
+    b.d["events"][-1]["description"] = "murió de 99 años"
+    path = tmp_path / "t.json"
+    path.write_text(json.dumps(b.d), encoding="utf-8")
+    assert b.found() == {("death-age-mismatch", "I1")}
+    assert main(["check", str(path)]) == 0
+
+
 def test_baseline_fails_only_the_contradiction_a_block_wrote(tmp_path, capsys):
     before = Build()
     before.person("I1", 1, birth=D(1801), baptism=D(1800, 5, 3))   # a standing contradiction
@@ -366,3 +521,80 @@ def test_the_age_and_spacing_checks_never_fail_a_run(tmp_path):
     path.write_text(json.dumps(b.d), encoding="utf-8")
     assert {c for c, _ in b.found()} == {"parent-age", "marriage-age", "sibling-spacing"}
     assert main(["check", str(path)]) == 0
+
+
+# -- baptism of the parents ----------------------------------------------------------------------------
+
+def test_a_parent_baptised_after_a_child_is_born_is_flagged_and_before_is_not():
+    b = Build()
+    b.person("I1", 1, baptism=D(1850, 3, 3))
+    b.person("I2", 0, birth=D(1830))
+    b.person("I3", 1, birth=D(1849, 5, 1))
+    b.family("F1", "I1", "I2", ["I3"])
+    assert b.found("baptism-after-child") == {("baptism-after-child", "F1 I1 I3")}
+    b = Build()  # control: the child came after the baptism
+    b.person("I1", 1, baptism=D(1850, 3, 3))
+    b.person("I2", 0, birth=D(1830))
+    b.person("I3", 1, birth=D(1851, 5, 1))
+    b.family("F1", "I1", "I2", ["I3"])
+    assert b.found("baptism-after-child") == set()
+
+
+def test_baptism_after_child_ignores_non_biological_children_and_uses_the_mother_too():
+    b = Build()
+    b.person("I1", 0, baptism=D(1850, 3, 3))
+    b.person("I3", 1, birth=D(1849, 5, 1))
+    b.family("F1", None, "I1", ["I3"], rel="Adopted")
+    assert b.found("baptism-after-child") == set()
+    b = Build()
+    b.person("I1", 0, baptism=D(1850, 3, 3))
+    b.person("I3", 1, birth=D(1849, 5, 1))
+    b.family("F1", None, "I1", ["I3"])
+    assert b.found("baptism-after-child") == {("baptism-after-child", "F1 I1 I3")}
+
+
+def _spouses(day_a, day_b, place_a, place_b, same_event=False):
+    b = Build()
+    b.person("I1", 1, baptism=day_a)
+    b.person("I2", 0, baptism=day_b)
+    ev = {e["gramps_id"]: e for e in b.d["events"]}
+    ev["E1"]["place"], ev["E2"]["place"] = place_a, place_b
+    if same_event:
+        for p in b.d["people"]:
+            p["event_ref_list"] = [{"ref": "he1", "role": "Primary"}]
+    b.family("F1", "I1", "I2")
+    return b
+
+
+def test_spouses_with_the_same_baptism_event_or_the_same_day_and_place_are_flagged():
+    key = {("shared-baptism-spouses", "F1 I1 I2")}
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 7), "pl1", "pl1").found("shared-baptism-spouses") == key
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 8), "pl1", "pl1", same_event=True).found("shared-baptism-spouses") == key
+    # one event is enough on its own, even with no firm day or place to fall back on
+    b = _spouses(D(1871, 2), D(1871, 2), None, None, same_event=True)
+    assert b.found("shared-baptism-spouses") == key
+    (line,) = b.detail("shared-baptism-spouses")
+    assert "are the same event" in line  # the dated event is matched by handle, not by the undated fallback
+    # controls: another day, another place, no place, a month only
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 8), "pl1", "pl1").found("shared-baptism-spouses") == set()
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 7), "pl1", "pl2").found("shared-baptism-spouses") == set()
+    assert _spouses(D(1871, 2, 7), D(1871, 2, 7), None, None).found("shared-baptism-spouses") == set()
+    assert _spouses(D(1871, 2), D(1871, 2), "pl1", "pl1").found("shared-baptism-spouses") == set()
+
+
+def test_spouses_holding_one_undated_baptism_are_flagged():
+    key = {("shared-baptism-spouses", "F1 I1 I2")}
+    b = _spouses(D(), D(), None, None, same_event=True)
+    assert b.found("shared-baptism-spouses") == key
+    (line,) = b.detail("shared-baptism-spouses")
+    assert "same Baptism E1" in line
+    # control: two undated baptisms that are two events
+    assert _spouses(D(), D(), None, None).found("shared-baptism-spouses") == set()
+
+
+def test_republican_complementary_days_cannot_overflow_into_the_next_year():
+    assert dates.span(D(2, 13, 5, calendar=3))
+    assert dates.span(D(2, 13, 6, calendar=3)) is None
+    last = dates.span(D(3, 13, 6, calendar=3))
+    assert last.lo + 1 == dates.span(D(4, 1, 1, calendar=3)).lo
+    assert dates.span(D(3, 13, 7, calendar=3)) is None

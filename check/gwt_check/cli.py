@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import argparse
+import datetime
+import functools
 import json
 import os
 import sys
+import tempfile
 import time
 
-from .checks import CHECKS, INFO_CHECKS, run_checks
+from .checks import CHECKS, INFO_CHECKS
 from .client import ApiError, Client, url_problem
-from . import compare
-from .compare import ahnentafel, compare_ahnentafel, diff
+from .components import command as _command_components
+from .report import check, check_names
+from .evidence_conflicts import command as _command_evidence_conflicts
 from .links import LEVELS
 from . import media
 from .tree import READ_MARGIN, BadInput, Tree, load, save
@@ -80,16 +84,7 @@ def live_dump(args, settled=None, seed: Tree | None = None) -> dict:
         else:
             since = None
             if seed is not None:
-                if seed.tree_id != client.tree:
-                    what = f"a dump of tree {seed.tree_id!r}" if seed.tree_id else "a file that records no tree"
-                    raise BadInput(f"--from {seed.source}: {what}, but the login is in tree {client.tree!r}")
-                if seed.read_started is None:
-                    raise BadInput(f"--from {seed.source}: says nowhere when it was read "
-                                   "(no read_started, dumped_at or taken)")
-                if seed.read_started_guessed:
-                    print(f"gwt-check: --from {seed.source} has no read_started; taking its read to have started "
-                          f"{READ_MARGIN // 60} min before it was written, and reading again what changed since",
-                          file=sys.stderr)
+                _validate_seed(seed, client)
                 objs = {t: dict(rows) for t, rows in seed.objs.items()}
                 since = seed.read_started - STAMP_SLACK
             else:
@@ -107,14 +102,31 @@ def live_dump(args, settled=None, seed: Tree | None = None) -> dict:
             else:
                 raise BadInput(f"the tree kept changing: {moved} object(s) still moving after {PASSES} passes")
             data["passes"] = n
-        if hasattr(args, "download"):  # check and dump; links, cites, fill-places and repos never use it
-            data[media.STATUS] = media.annotate(client, data["objects"], seed.media_status if seed else None,
-                                                download=args.download, workers=args.workers)
+        _annotate_media(args, client, data, seed)
     except ApiError as exc:
         raise BadInput(str(exc)) from exc
     print(f"read tree {client.tree} in {time.monotonic() - t0:.0f} s, {client.requests} requests",
           file=sys.stderr)
     return data
+
+
+def _annotate_media(args, client, data, seed):
+    if hasattr(args, "download"):  # check and dump; links, cites, fill-places and repos never use it
+        data[media.STATUS] = media.annotate(client, data["objects"], seed.media_status if seed else None,
+                                            download=args.download, workers=args.workers)
+
+
+def _validate_seed(seed, client):
+    if seed.tree_id != client.tree:
+        what = f"a dump of tree {seed.tree_id!r}" if seed.tree_id else "a file that records no tree"
+        raise BadInput(f"--from {seed.source}: {what}, but the login is in tree {client.tree!r}")
+    if seed.read_started is None:
+        raise BadInput(f"--from {seed.source}: says nowhere when it was read "
+                       "(no read_started, dumped_at or taken)")
+    if seed.read_started_guessed:
+        print(f"gwt-check: --from {seed.source} has no read_started; taking its read to have started "
+              f"{READ_MARGIN // 60} min before it was written, and reading again what changed since",
+              file=sys.stderr)
 
 
 def load_known(path: str) -> dict[tuple[str, str], str]:
@@ -129,60 +141,6 @@ def load_known(path: str) -> dict[tuple[str, str], str]:
         return {(r["check"], r["key"]): str(r.get("reason") or "") for r in rows}
     except (TypeError, KeyError) as exc:
         raise BadInput(f"--known {path}: every finding needs check and key") from exc
-
-
-def check_names(names: set) -> None:
-    unknown = set(names) - set(CHECKS)
-    if unknown:
-        raise BadInput(f"--ignore-check: no such check {sorted(unknown)}; the checks are {sorted(CHECKS)}")
-
-
-def check(tree: Tree, *, since: Tree | None = None, tag: str | None = None, root: str | None = None,
-          known: dict | set | None = None, ignore: set | None = None) -> dict:
-    """Every check on one tree. Returns the report; report["new"] are the findings not in `known`."""
-    if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup can be the earlier tree (--since), not the one checked")
-    tagged = None
-    if tag:
-        if not tree.has_tags:
-            raise BadInput(f"--tag needs a dump with tags; {tree.source or 'this tree'} has none")
-        tagged = tree.tagged(tag)
-    scope = None
-    if since is not None or tag:
-        scope = set(tagged or ())
-        if since is not None:
-            scope |= {(t, h) for t, objs in tree.objs.items() for h in objs if h not in since.objs[t]}
-    findings, info = run_checks(tree, scope, root)
-    report = {"counts": tree.counts(), "scope": None if scope is None else len(scope), "info": info}
-    if since is not None:
-        f, report["diff"] = diff(since, tree, tagged)
-        findings += f
-        if root:
-            f, report["ahnentafel"] = compare_ahnentafel(since, tree, root)
-            findings += f
-    elif root:
-        a = ahnentafel(tree, root)
-        if not a:
-            raise BadInput(f"--root {root}: no such person")
-        report["ahnentafel"] = {"numbers": len(a), "people": len(set(a.values()))}
-        if a.complete_depth is not None:
-            report["ahnentafel"]["truncated"] = f"over {compare.MAX_POSITIONS} positions; walked up to generation {a.complete_depth}"
-            findings.append({"check": "ahnentafel-truncated", "key": f"root {root}",
-                             "detail": report["ahnentafel"]["truncated"]})
-    known = dict.fromkeys(known, "") if isinstance(known, set) else (known or {})
-    ignore = ignore or set()
-    check_names(ignore)
-    for f in findings:
-        f["ignored"] = f["check"] in ignore
-        f["known"] = f["ignored"] or (f["check"], f["key"]) in known
-        if known.get((f["check"], f["key"])):
-            f["reason"] = known[(f["check"], f["key"])]
-    report["findings"] = findings
-    for f in findings:
-        f["info"] = f["check"] in INFO_CHECKS
-    report["new"] = [f for f in findings if not f["known"] and not f["info"]]
-    report["ignored"] = {c: sum(1 for f in findings if f["check"] == c) for c in sorted(ignore)}
-    return report
 
 
 def print_report(report: dict, limit: int) -> None:
@@ -277,6 +235,435 @@ def mark_known(report_path: str, check_name: str, keys: list[str], reason: str, 
     return 0
 
 
+ANSWERS_SHAPE = 'an object {"date": "YYYY-MM-DD", "answers": {Gramps ID: true or false}}'
+
+
+def _read_answers(path) -> dict:
+    """The saved answers of an earlier run; {} for a new file. A file in any other shape is an error, not a start over."""
+    if not os.path.exists(path):
+        _ANSWER_DATES.pop(path, None)
+        return {}
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, ValueError) as exc:
+        raise BadInput(f"--answers {path}: not readable JSON ({exc})") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("answers"), dict):
+        raise BadInput(f"--answers {path}: must be {ANSWERS_SHAPE}")
+    try:
+        day = datetime.date.fromisoformat(data.get("date"))
+    except (TypeError, ValueError) as exc:
+        raise BadInput(f"--answers {path}: must be {ANSWERS_SHAPE}") from exc
+    if day.isoformat() != data["date"] or any(not k.strip() or not isinstance(v, bool)
+                                               for k, v in data["answers"].items()):
+        raise BadInput(f"--answers {path}: must be {ANSWERS_SHAPE}")
+    if data.get("date") != time.strftime("%Y-%m-%d"):
+        print(f"warning: --answers {path} was started on {data.get('date')}; the server's living criterion may have changed since, "
+              "delete the file to ask again", file=sys.stderr)
+    _ANSWER_DATES[path] = data.get("date")
+    return data["answers"]
+
+
+_ANSWER_DATES: dict = {}
+
+
+def _write_answers(path, answers) -> None:
+    doc = {"date": _ANSWER_DATES.setdefault(path, time.strftime("%Y-%m-%d")), "answers": answers}
+    try:
+        # A failed batch save must leave the last complete cache readable.
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(path))) as tmp:
+            pending = os.path.join(tmp, "answers.json")
+            with open(pending, "x", encoding="utf-8") as fh:
+                json.dump(doc, fh)
+            os.replace(pending, path)
+    except OSError as exc:
+        raise BadInput(f"--answers {path}: cannot write ({exc})") from exc
+
+
+def _ask_server(server, client: Client, args):
+    if args.what == "history":
+        return server.history(client, args.limit)
+    if args.what == "undo-check":
+        return server.can_undo(client, args.transaction)
+    if args.what == "relation":
+        return server.relation(client, args.handle1, args.handle2, args.all)
+    if args.what == "search":
+        return server.search(client, args.query, args.limit, args.type)
+    tree = load(args.dump)
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no events; use a dump")
+    if tree.tree_id and tree.tree_id != client.tree:
+        raise BadInput("server living needs a dump from the connected tree")
+    answers = _read_answers(args.answers) if args.answers else None
+    save_answers = functools.partial(_write_answers, args.answers, answers) if args.answers else None
+    res = server.living_diff(client, list(tree.objs["people"].values()), tree.objs["events"],
+                             answers=answers, limit=args.limit, on_batch=save_answers)
+    if save_answers:
+        save_answers()
+    return res
+
+
+def _command_server(args):
+    from . import server
+    if getattr(args, "limit", None) is not None and args.limit < 0:
+        raise BadInput("--limit must be nonnegative")
+    if args.what == "search" and args.limit == 0:  # nothing to ask, so no login
+        print(json.dumps([], ensure_ascii=False, indent=1))
+        return 0
+    client = _client(args)
+    try:
+        res = _ask_server(server, client, args)
+    except ApiError as exc:  # a 404 for a handle that is not in the tree, a 403 for a login without the role
+        raise BadInput(str(exc)) from exc
+    print(json.dumps(res, ensure_ascii=False, indent=1))
+    return 1 if args.what == "living" and res["server_only"] else 0
+
+
+def _command_timeline(args):
+    from .timeline import timeline
+    if args.limit < 0:
+        raise BadInput("--limit must be nonnegative")
+    if args.limit == 0:  # nothing to ask, so no login
+        print(json.dumps([], ensure_ascii=False, indent=1))
+        return 0
+    try:
+        rows = timeline(_client(args), args.handles, args.limit)
+    except ApiError as exc:
+        raise BadInput(str(exc)) from exc
+    print(json.dumps(rows, ensure_ascii=False, indent=1))
+    return 0
+
+
+def _command_selftest(_args):
+    from .selftest import selftest
+    return selftest(verbose=True)
+
+
+def _command_mark_known(args):
+    return mark_known(args.report, args.check, args.key, args.reason, args.out)
+
+
+def _command_dump(args):
+    save(live_dump(args), args.out)
+    return 0
+
+
+def _command_links(args):
+    from .links import link_report, print_links
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
+    rep = link_report(tree)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print_links(rep, args.limit, args.level)
+    return 0
+
+
+def _command_act(args):
+    from .act import compare_act, load_act, print_act
+    act = load_act(args.actfile)
+    tree = load(args.tree)
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
+    rep = compare_act(tree, act, args.person)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print_act(rep, args.limit)
+    return 0
+
+
+def _command_act_media(args):
+    from .actmedia import media_report, print_media
+    rep = media_report(load(args.tree), args.person, args.event)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print_media(rep, args.limit)
+    return 0
+
+
+def _command_republican(args):
+    from .republican import print_republican, republican_report
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no note text; use a dump")
+    rep = republican_report(tree)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print_republican(rep)
+    return 1 if rep["differs"] or rep["unreadable"] else 0
+
+
+def _command_public(args):
+    from .public import print_public, public_report
+    owner, guest = load(args.owner), load(args.guest)
+    if owner.partial or guest.partial:
+        raise BadInput("a .gramps backup has no private marks or texts; use dumps")
+    rep = public_report(owner, guest)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print_public(rep, args.limit or len(rep["rows"]))
+    return 1 if rep["leaks"] else 0
+
+
+def _command_component_evidence(args):
+    from .component_evidence import component_evidence, print_component_evidence
+    rep = component_evidence(load(args.tree), args.root)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print_component_evidence(rep, args.limit)
+    return 0
+
+
+def _command_cites(args):
+    from .cites import cites_report, print_cites
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no citation pages; use a dump")
+    rep = cites_report(tree)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print_cites(rep)
+    return 0
+
+
+def _command_cite_gaps(args):
+    from .citegaps import print_gaps, propose_citations, write_ops
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
+    rep = propose_citations(tree)
+    if args.ops:
+        try:
+            n = write_ops(rep, args.ops)
+        except OSError as exc:
+            raise BadInput(f"{args.ops}: {exc} (an existing file is never replaced)") from exc
+        print(f"{n} ops written to {args.ops} with an empty ruling; nothing was applied", file=sys.stderr)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print_gaps(rep, args.limit)
+    return 0
+
+
+def _command_fill_places(args):
+    from .fill import print_places, propose_places, write_ops
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
+    rep = propose_places(tree)
+    if args.ops:
+        try:
+            n = write_ops(rep, args.ops)
+        except OSError as exc:
+            raise BadInput(f"{args.ops}: {exc} (an existing file is never replaced)") from exc
+        print(f"{n} ops written to {args.ops} with an empty ruling; nothing was applied", file=sys.stderr)
+    if args.json:
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+    else:
+        print_places(rep, args.limit)
+    return 0
+
+
+def _command_insight(args):
+    from .insight import SECTIONS, dumps, insight, print_insight
+    only = set(args.only.split(",")) if args.only else None
+    if only and only - set(SECTIONS):
+        raise BadInput(f"unknown section: {', '.join(sorted(only - set(SECTIONS)))}")
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no details; use a dump")
+    rep = insight(tree, only)
+    if args.json:
+        print(dumps(rep))
+    else:
+        print_insight(rep, args.limit)
+    return 0
+
+
+def _repository_suggestions(args, tree):
+    from .repos import print_suggestions, suggest_links, write_link_ops
+    rep = suggest_links(tree)
+    if args.ops:
+        try:
+            n = write_link_ops(rep, args.ops)
+        except OSError as exc:
+            raise BadInput(f"{args.ops}: {exc} (an existing file is never replaced)") from exc
+        print(f"{n} ops written to {args.ops} with an empty ruling; nothing was applied", file=sys.stderr)
+    if args.json:
+        json.dump(rep, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+    else:
+        print_suggestions(rep, args.limit)
+    return 0
+
+
+def _command_repos(args):
+    from .repos import print_repository_report, repository_report
+    if args.ops and not (args.suggest or args.plan):
+        raise BadInput("--ops goes with --suggest or --plan")
+    if args.min_sources is not None and not args.plan:
+        raise BadInput("--min-sources goes with --plan")
+    if args.min_sources is not None and args.min_sources < 1:
+        raise BadInput("--min-sources is at least 1")
+    if args.plan and (args.suggest or args.classify or args.name or args.rtype or args.unlinked):
+        raise BadInput("--plan stands alone; it takes no --suggest, --classify, --name, --type or --unlinked")
+    if args.suggest and (args.classify or args.name or args.rtype or args.unlinked):
+        raise BadInput("--suggest takes no --classify, --name, --type or --unlinked")
+    if args.classify and (args.name or args.rtype or args.unlinked):
+        raise BadInput("--classify stands alone; it takes no --name, --type or --unlinked")
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no repository details; use a dump")
+    if args.plan:
+        from .repos import plan_repositories, print_plan, write_plan
+        plan = plan_repositories(tree, min_sources=args.min_sources or 2)
+        if args.ops:
+            try:
+                n = write_plan(plan, args.ops)
+            except OSError as exc:
+                raise BadInput(f"{args.ops}: {exc} (an existing file is never replaced)") from exc
+            print(f"{n} ops written to {args.ops} with an empty ruling; nothing was applied; "
+                  f"held: {len(plan['held'])}", file=sys.stderr)
+        if args.json:
+            json.dump(plan, sys.stdout, ensure_ascii=False, indent=1)
+            print()
+        else:
+            print_plan(plan, args.limit)
+        return 0
+    if args.classify:
+        from .repos import classify_repositories, print_classification
+        rep = classify_repositories(tree)
+        if args.json:
+            json.dump(rep, sys.stdout, ensure_ascii=False, indent=1)
+            print()
+        else:
+            print_classification(rep, args.limit)
+        return 0
+    if args.suggest:
+        return _repository_suggestions(args, tree)
+    rep = repository_report(tree, name=args.name, rtype=args.rtype)
+    if args.json:
+        json.dump(rep, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+    else:
+        print_repository_report(rep, unlinked=args.unlinked, limit=args.limit)
+    return 0
+
+
+def _command_find(args):
+    from .person import find, print_find
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no event details; use a dump")
+    rows = find(tree, args.term, args.limit)
+    if args.json:
+        json.dump(rows, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+    else:
+        print_find(rows)
+    return 0 if rows else 1
+
+
+def _command_show(args):
+    from .person import locators, print_locators, print_show, show
+    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
+    if tree.partial:
+        raise BadInput(f"{tree.source}: a .gramps backup has no event details; use a dump")
+    if args.locators:
+        rec = locators(tree, args.gramps_id)
+    else:
+        rec = show(tree, args.gramps_id, include_cites=args.cites)
+    if rec is None:
+        print(f"no person {args.gramps_id}", file=sys.stderr)
+        return 1
+    if args.json:
+        json.dump(rec, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+    elif args.locators:
+        print_locators(rec)
+    else:
+        print_show(rec)
+    return 0
+
+
+COMMAND_HANDLERS = {
+    'find': _command_find,
+    'show': _command_show,
+    'component-review': _command_components,
+    'component-evidence': _command_component_evidence,
+    'server': _command_server,
+    'timeline': _command_timeline,
+    'selftest': _command_selftest,
+    'mark-known': _command_mark_known,
+    'dump': _command_dump,
+    'links': _command_links,
+    'act': _command_act,
+    'act-media': _command_act_media,
+    'republican': _command_republican,
+    'public': _command_public,
+    'cites': _command_cites,
+    'cite-gaps': _command_cite_gaps,
+    'evidence-conflicts': _command_evidence_conflicts,
+    'fill-places': _command_fill_places,
+    'insight': _command_insight,
+    'repos': _command_repos,
+}
+
+
+def _known_and_seed(args):
+    known = load_known(args.known) if args.known else None
+    seed = None
+    if args.from_tree:
+        if args.tree or args.live:
+            raise BadInput("--from refreshes a saved tree from the live one; it takes no TREE and no --live")
+        seed = load(args.from_tree)
+        if seed.partial:
+            raise BadInput(f"--from {args.from_tree}: a .gramps backup has no objects to start from; use a dump")
+    base = load(args.baseline) if args.baseline else seed if seed is not None and not args.known else None
+    if base is not None:
+        if base.partial:
+            raise BadInput(f"{args.baseline or args.from_tree}: a .gramps backup has no objects to check; "
+                           "--baseline needs a dump")
+        old = check(base)["findings"]
+        known = {**{(f["check"], f["key"]): "" for f in old}, **(known or {})}
+    return known, seed
+
+
+def _filter_settled_report(args, data, report, seen, persistent):
+    if not args.tree and "passes" in data:
+        report["passes"] = data["passes"]
+        if data.get("settled"):
+            unconfirmed = (seen[-1] & seen[-2]) - seen[-3]
+            keep = lambda fs: [f for f in fs if f["info"] or f["check"] in media.AFTER_READ  # noqa: E731
+                               or (f["check"], f["key"]) in persistent[-1] | unconfirmed]
+            report["in_flight"] = len(report["findings"]) - len(keep(report["findings"]))
+            report["findings"], report["new"] = keep(report["findings"]), keep(report["new"])
+            for f in report["findings"]:
+                if (f["check"], f["key"]) in unconfirmed:
+                    f["unconfirmed"] = True
+
+
+def _print_check_report(args, report):
+    if args.json == "-":
+        json.dump(report, sys.stdout, ensure_ascii=False, indent=1)
+        print()
+    else:
+        print_report(report, args.limit)
+        print(f"read {report['seconds']['read']} s, checks {report['seconds']['check']} s")
+        if args.json:
+            with open(args.json, "w", encoding="utf-8") as fh:
+                json.dump(report, fh, ensure_ascii=False, indent=1)
+    return 1 if report["new"] else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="gwt-check", description="Read-only checks of a whole Gramps Web tree.")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -288,12 +675,20 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--live", action="store_true",
                        help="the old strict read: stop when the tree changes mid-read instead of reading again what moved")
 
+    p = sub.add_parser("component-review", help="offline component and evidence review; never a deletion plan")
+    p.add_argument("tree", help="full saved JSON dump, no live requests")
+    p.add_argument("--root", required=True, help="exact Gramps person ID; no largest-component fallback")
+    p.add_argument("--holds", help="reviewer hold manifest bound to the tree fingerprint")
+
     p = sub.add_parser("dump", help="save the live tree to a JSON file (.gz to compress)")
     p.add_argument("out")
     p.add_argument("--download", action="store_true", help="also measure every image's thumbnail (needs Pillow)")
     live_opts(p)
 
-    p = sub.add_parser("check", help="run every check on a dump, or on the live tree")
+    p = sub.add_parser("check", help="run every check on a dump, or on the live tree",
+                       description="Read-only checks, including date-modifier-note: opposite before/after "
+                                   "assertions at the same boundary in event dates and event/citation notes. "
+                                   "No exact dates inferred or corrections made.")
     p.add_argument("tree", nargs="?", help="dump file or gwt-apply snapshot; without it the live tree is read")
     p.add_argument("--since", help="earlier dump, gwt-apply snapshot or .gramps backup: diff, and new objects are the scope")
     p.add_argument("--tag", help="scope is the objects carrying this tag (a run tag)")
@@ -324,8 +719,31 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--type", dest="rtype", help="repository type, e.g. Archive")
     p.add_argument("--unlinked", action="store_true", help="also list sources with no repository and repositories no source lists")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
-    p.add_argument("--limit", type=int, default=30, help="sources listed with --unlinked or --classify (default 30)")
+    p.add_argument("--limit", type=int, default=30, help="sources listed with --unlinked, --suggest, --classify or --plan (default 30)")
+    p.add_argument("--suggest", action="store_true", help="instead of the list: for each source with no repository, the one repository its publication info starts with; proposals only")
+    p.add_argument("--ops", metavar="FILE", help="with --suggest or --plan, also write the proposals to a new file as gwt-apply ops with an empty ruling")
+    p.add_argument("--plan", action="store_true", help="instead of the list: the --classify result as proposed gwt-apply ops (link a source to the one repository it names; add a repository many sources name), with letters, e-mails, requests and uncertain sources held; proposals only")
+    p.add_argument("--min-sources", type=int, metavar="N", help="with --plan, sources that must name an institution before a new repository is proposed (default 2)")
     p.add_argument("--classify", action="store_true", help="instead of the list: sort the sources with no repository by what their own text names (a repository the tree has, another institution, nothing)")
+    live_opts(p)
+
+    p = sub.add_parser("find", help="people by surname, name or Gramps ID, with accents and old spellings folded; reads a dump, changes nothing")
+    p.add_argument("term", help="a surname, a first name and surname, or a Gramps ID")
+    p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
+    p.add_argument("--limit", type=int, default=30, help="people listed (default 30)")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
+    live_opts(p)
+
+    p = sub.add_parser("show", help="one person with parents, spouses, children, events, citations and notes; reads a dump, changes nothing")
+    p.add_argument("gramps_id", help="the person's Gramps ID")
+    p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
+    cites_mode = p.add_mutually_exclusive_group()
+    cites_mode.add_argument("--cites", action="store_true", help="also print each citation: id, source title and page")
+    cites_mode.add_argument("--locators", action="store_true",
+                            help="print only citation locators: public citation and source ids are kept even "
+                                 "without a valid page; the page appears only when it is one strict locator. "
+                                 "Private records and links never appear. The output alone is not cleared for sharing")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
     live_opts(p)
 
     p = sub.add_parser("fill-places", help="for each event with no place, the place its own citations name, with the quote; proposals only")
@@ -356,9 +774,39 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", help="print the result as JSON")
     p.add_argument("--limit", type=int, default=30, help="people printed (default 30)")
 
+    p = sub.add_parser("act-media", help="media on a person's events (event, citation, person, source kept apart), transcription notes and a file name proposal; a report that changes nothing, renames nothing")
+    p.add_argument("tree", help="dump file or gwt-apply snapshot (local, read only; the live tree is never read)")
+    p.add_argument("--person", action="append", required=True, metavar="GRAMPS_ID", help="a cited person (repeatable); nothing is searched by name")
+    p.add_argument("--event", action="append", metavar="GRAMPS_ID", help="only this own event of the named persons (repeatable); default: all their own events")
+    p.add_argument("--json", action="store_true", help="print the result as JSON, with the exact object references")
+    p.add_argument("--limit", type=int, default=30, help="person/event rows printed (default 30)")
+
     p = sub.add_parser("cites", help="events cited by another kind of act or a marginal mention; a report, never fails")
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
+    live_opts(p)
+
+    p = sub.add_parser("evidence-conflicts", help="compare readings from a local JSON packet")
+    p.add_argument("packet", help="local version-1 evidence packet")
+    p.add_argument("--private-report", metavar="FILE", help="write details to a new private file (mode 0600)")
+
+    p = sub.add_parser("cite-gaps", help="events with no citation whose owner has a citation that writes their date; proposals only")
+    p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
+    p.add_argument("--ops", metavar="FILE", help="also write the proposals to a new file as gwt-apply attach_existing ops with an empty ruling")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
+    p.add_argument("--limit", type=int, default=30, help="proposals printed (default 30)")
+    live_opts(p)
+
+    p = sub.add_parser("republican", help="recompute the Republican-to-Gregorian conversions written in notes; exits 1 when one differs")
+    p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
+    live_opts(p)
+
+    p = sub.add_parser("insight", help="read-only reading aid: what citation and note texts say (possible mismatches, conflict notes, witnesses); proves nothing")
+    p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
+    p.add_argument("--only", help="comma-separated sections: citations, discrepancies, witnesses")
+    p.add_argument("--json", action="store_true", help="print the result as JSON")
+    p.add_argument("--limit", type=int, default=15, help="lines printed per section (default 15)")
     live_opts(p)
 
     sub.add_parser("selftest", help="plant every error kind in a synthetic tree and prove each check fires")
@@ -369,130 +817,43 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", help="print the result as JSON")
     p.add_argument("--limit", type=int, default=30, help="findings printed (default 30, 0 for all)")
 
+    p = sub.add_parser("server", help="ask the server itself, read-only: history, relation, search, living")
+    ss = p.add_subparsers(dest="what", required=True)
+    q = ss.add_parser("history", help="the newest transactions: id, time, user, number of changes")
+    q.add_argument("--limit", type=int, default=20)
+    q = ss.add_parser("undo-check", help="ask whether one transaction could be undone without a conflict (never undoes)")
+    q.add_argument("transaction", type=int)
+    q = ss.add_parser("relation", help="how one person is related to another, by handle")
+    q.add_argument("handle1")
+    q.add_argument("handle2")
+    q.add_argument("--all", action="store_true", help="every path, not only the closest")
+    q = ss.add_parser("search", help="full-text search: object type, Gramps ID and score, never the text")
+    q.add_argument("query")
+    q.add_argument("--limit", type=int, default=10)
+    q.add_argument("--type", help="restrict to one object type, e.g. note")
+    q = ss.add_parser("living", help="where the server and possibly_living disagree about who is alive (Gramps IDs only)")
+    q.add_argument("dump", help="a dump of the same tree")
+    q.add_argument("--answers", help="a JSON file of saved server answers: only people missing from it are asked, and new answers are merged in")
+    q.add_argument("--limit", type=int, help="ask at most this many new people this run")
+    for q in ss.choices.values():
+        q.add_argument("--config", help="KEY=VALUE file with GWT_URL, GWT_USERNAME and GWT_PASSWORD (or GWT_TOKEN), GWT_TREE")
+
+    p = sub.add_parser("timeline", help="the events of people in date order, as the server lists them; Gramps IDs, types and dates only")
+    p.add_argument("handles", nargs="+", help="person handles")
+    p.add_argument("--limit", type=int, default=200)
+    p.add_argument("--config", help="KEY=VALUE file with GWT_URL, GWT_USERNAME and GWT_PASSWORD (or GWT_TOKEN), GWT_TREE")
+
     args = ap.parse_args(argv)
     try:
-        if args.cmd == "component-evidence":
-            from .component_evidence import component_evidence, print_component_evidence
-            rep = component_evidence(load(args.tree), args.root)
-            if args.json:
-                print(json.dumps(rep, ensure_ascii=False, indent=1))
-            else:
-                print_component_evidence(rep, args.limit)
-            return 0
-        if args.cmd == "selftest":
-            from .selftest import selftest
-            return selftest(verbose=True)
-        if args.cmd == "mark-known":
-            return mark_known(args.report, args.check, args.key, args.reason, args.out)
-        if args.cmd == "dump":
-            save(live_dump(args), args.out)
-            return 0
-        if args.cmd == "links":
-            from .links import link_report, print_links
-            tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-            if tree.partial:
-                raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
-            rep = link_report(tree)
-            if args.json:
-                print(json.dumps(rep, ensure_ascii=False, indent=1))
-            else:
-                print_links(rep, args.limit, args.level)
-            return 0
-        if args.cmd == "act":
-            from .act import compare_act, load_act, print_act
-            act = load_act(args.actfile)
-            tree = load(args.tree)
-            if tree.partial:
-                raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
-            rep = compare_act(tree, act, args.person)
-            if args.json:
-                print(json.dumps(rep, ensure_ascii=False, indent=1))
-            else:
-                print_act(rep, args.limit)
-            return 0
-
-        if args.cmd == "public":
-            from .public import print_public, public_report
-            owner, guest = load(args.owner), load(args.guest)
-            if owner.partial or guest.partial:
-                raise BadInput("a .gramps backup has no private marks or texts; use dumps")
-            rep = public_report(owner, guest)
-            if args.json:
-                print(json.dumps(rep, ensure_ascii=False, indent=1))
-            else:
-                print_public(rep, args.limit or len(rep["rows"]))
-            return 1 if rep["leaks"] else 0
-        if args.cmd == "cites":
-            from .cites import cites_report, print_cites
-            tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-            if tree.partial:
-                raise BadInput(f"{tree.source}: a .gramps backup has no citation pages; use a dump")
-            rep = cites_report(tree)
-            if args.json:
-                print(json.dumps(rep, ensure_ascii=False, indent=1))
-            else:
-                print_cites(rep)
-            return 0
-        if args.cmd == "fill-places":
-            from .fill import print_places, propose_places, write_ops
-            tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-            if tree.partial:
-                raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
-            rep = propose_places(tree)
-            if args.ops:
-                try:
-                    n = write_ops(rep, args.ops)
-                except OSError as exc:
-                    raise BadInput(f"{args.ops}: {exc} (an existing file is never replaced)") from exc
-                print(f"{n} ops written to {args.ops} with an empty ruling; nothing was applied", file=sys.stderr)
-            if args.json:
-                print(json.dumps(rep, ensure_ascii=False, indent=1))
-            else:
-                print_places(rep, args.limit)
-            return 0
-        if args.cmd == "repos":
-            from .repos import print_repository_report, repository_report
-            if args.classify and (args.name or args.rtype or args.unlinked):
-                raise BadInput("--classify stands alone; it takes no --name, --type or --unlinked")
-            tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-            if tree.partial:
-                raise BadInput(f"{tree.source}: a .gramps backup has no repository details; use a dump")
-            if args.classify:
-                from .repos import classify_repositories, print_classification
-                rep = classify_repositories(tree)
-                if args.json:
-                    json.dump(rep, sys.stdout, ensure_ascii=False, indent=1)
-                    print()
-                else:
-                    print_classification(rep, args.limit)
-                return 0
-            rep = repository_report(tree, name=args.name, rtype=args.rtype)
-            if args.json:
-                json.dump(rep, sys.stdout, ensure_ascii=False, indent=1)
-                print()
-            else:
-                print_repository_report(rep, unlinked=args.unlinked, limit=args.limit)
-            return 0
+        handler = COMMAND_HANDLERS.get(args.cmd)
+        if handler is not None:
+            return handler(args)
         check_names(set(args.ignore_check))  # before a dump that can take minutes
         if args.download and args.tree:
             raise BadInput("--download reads the thumbnails from the live tree; it takes no TREE (save one with "
                            "gwt-check dump --download)")
         t0 = time.monotonic()
-        known = load_known(args.known) if args.known else None
-        seed = None
-        if args.from_tree:
-            if args.tree or args.live:
-                raise BadInput("--from refreshes a saved tree from the live one; it takes no TREE and no --live")
-            seed = load(args.from_tree)
-            if seed.partial:
-                raise BadInput(f"--from {args.from_tree}: a .gramps backup has no objects to start from; use a dump")
-        base = load(args.baseline) if args.baseline else seed if seed is not None and not args.known else None
-        if base is not None:
-            if base.partial:
-                raise BadInput(f"{args.baseline or args.from_tree}: a .gramps backup has no objects to check; "
-                               "--baseline needs a dump")
-            old = check(base)["findings"]
-            known = {**{(f["check"], f["key"]): "" for f in old}, **(known or {})}
+        known, seed = _known_and_seed(args)
         since = load(args.since) if args.since else None
         run = lambda tree: check(tree, since=since, tag=args.tag, root=args.root, known=known,  # noqa: E731
                                  ignore=set(args.ignore_check))
@@ -520,31 +881,13 @@ def main(argv: list[str] | None = None) -> int:
             tree = Tree(data["objects"], source="live tree", media_status=data.get(media.STATUS))
         t1 = time.monotonic()
         report = run(tree)
-        if not args.tree and "passes" in data:
-            report["passes"] = data["passes"]
-            if data.get("settled"):
-                unconfirmed = (seen[-1] & seen[-2]) - seen[-3]
-                keep = lambda fs: [f for f in fs if f["info"] or f["check"] in media.AFTER_READ  # noqa: E731
-                                   or (f["check"], f["key"]) in persistent[-1] | unconfirmed]
-                report["in_flight"] = len(report["findings"]) - len(keep(report["findings"]))
-                report["findings"], report["new"] = keep(report["findings"]), keep(report["new"])
-                for f in report["findings"]:
-                    if (f["check"], f["key"]) in unconfirmed:
-                        f["unconfirmed"] = True
+        if not args.tree:
+            _filter_settled_report(args, data, report, seen, persistent)
         report["seconds"] = {"read": round(t1 - t0, 1), "check": round(time.monotonic() - t1, 1)}
     except BadInput as exc:
         print(f"gwt-check: {exc}", file=sys.stderr)
         return 2
-    if args.json == "-":
-        json.dump(report, sys.stdout, ensure_ascii=False, indent=1)
-        print()
-    else:
-        print_report(report, args.limit)
-        print(f"read {report['seconds']['read']} s, checks {report['seconds']['check']} s")
-        if args.json:
-            with open(args.json, "w", encoding="utf-8") as fh:
-                json.dump(report, fh, ensure_ascii=False, indent=1)
-    return 1 if report["new"] else 0
+    return _print_check_report(args, report)
 
 
 if __name__ == "__main__":
