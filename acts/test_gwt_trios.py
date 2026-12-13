@@ -51,7 +51,9 @@ def test_mes_no_es_nombre():
 def test_fecha_anio_y_mes():
     win = ACTA + " en 1911 de enero de 1911"
     trios = gwt_trios.trios_de_ventana(win, "", "", "")
-    assert trios[0]["fecha"] == "1911-01"
+    assert trios[0]["fecha"] == "1911"  # a month without a day gives only the year
+    trios = gwt_trios.trios_de_ventana(ACTA + " el 30 de enero de 1911", "", "", "")
+    assert trios[0]["fecha"] == "1911-01-30"
 
 
 def test_dedup_entre_patrones():
@@ -104,7 +106,7 @@ def test_cli_json_with_the_wrong_shape_or_broken_returns_2_without_a_traceback(t
 def test_accented_index_and_early_year():
     row = gwt_trios.trios_de_ventana("Párvula Julia de Pedro Sample y Ana Example de marzo de 1720", "", "", "")[0]
     assert row["persona"] == "Julia Sample Example"
-    assert row["fecha"] == "1720-03"
+    assert row["fecha"] == "1720"
 
 
 def test_missing_window_or_unusable_gedcom_returns_2(tmp_path, capsys):
@@ -133,4 +135,35 @@ def test_invalid_metadata_is_rejected_and_tabs_stay_in_one_cell(tmp_path, capsys
 def test_month_abbreviation_can_be_a_given_name():
     rows = gwt_trios.trios_de_ventana("Mar Sample consorte de Luis Example de sept de 1710", "", "", "")
     assert rows[0]["persona"] == "Mar Sample"
-    assert rows[0]["fecha"] == "1710-09"
+    assert rows[0]["fecha"] == "1710"
+
+
+def test_a_one_word_parent_gives_no_surname():
+    rows = gwt_trios.trios_de_ventana("Parvulo Anacleto de Rosendo y Martina Quarnel", "", "", "")
+    assert rows[0]["persona"] == "Anacleto"
+    rows = gwt_trios.trios_de_ventana("Parvulo Anacleto de Rosendo Perez y Martina", "", "", "")
+    assert rows[0]["persona"] == "Anacleto Perez"
+
+
+def test_a_spouse_name_never_starts_with_a_connector():
+    rows = gwt_trios.trios_de_ventana("Pablo Exemple y Martina Quarnel consorte de Antonio Exemple", "", "", "")
+    assert [r["persona"] for r in rows] == ["Martina Quarnel"]
+    rows = gwt_trios.trios_de_ventana("hija de Juan Perez viuda de Pedro Lopez", "", "", "")
+    assert [r["persona"] for r in rows] == ["Juan Perez"]
+
+
+def test_day_month_and_year_come_from_one_date():
+    rows = gwt_trios.trios_de_ventana(ACTA + " Nacio en 1710. Fallecio el 2 de marzo de 1720", "", "", "")
+    assert rows[0]["fecha"] == "1720-03-02"
+    rows = gwt_trios.trios_de_ventana(ACTA + " 2 de marzo de 1720 y 5 de mayo de 1721", "", "r", "")
+    assert rows[0]["fecha"] == "r"  # two dates of different years: not mixed, the search range stays
+    rows = gwt_trios.trios_de_ventana(ACTA + " 30 de febrero de 1720", "", "", "")
+    assert rows[0]["fecha"] == "1720"
+
+
+def test_every_date_is_one_gwt_fsindex_reads():
+    sys.path.insert(0, str(HERE.parent / "fsindex"))
+    import gwt_fsindex
+    for win in (" de marzo de 1720", " 2 de marzo de 1720", " en 1720"):
+        fecha = gwt_trios.trios_de_ventana(ACTA + win, "", "", "")[0]["fecha"]
+        assert gwt_fsindex.months_of(fecha), (win, fecha)

@@ -177,6 +177,8 @@ def cmd_dia(args):
         for date, key in movable_feasts(day.year, args.juliana):
             if date == day:
                 found.append(key)
+    elif offset_day(first_advent(day.year), 0, False) == day:
+        found.append('adviento')
     for (month, dom), key, _ in FIXED:
         if (day.month, day.day) == (month, dom):
             found.append(key)

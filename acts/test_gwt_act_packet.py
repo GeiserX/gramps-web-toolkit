@@ -338,8 +338,9 @@ class T(unittest.TestCase):
         self.assertEqual(self.run_cli([row(review='approved', reviewer='carol')]), 0)
 
     def test_same_evidence_spelled_differently_is_duplicate(self):
-        self.assertEqual(self.run_cli([row(), row(image='img/../img/a.jpg')]), 1)
-        self.assertEqual(self.run_cli([row(), row(image='img/x/../a.jpg')]), 1)
+        rc, err = self.run_err([row(), row(image='img/./a.jpg')])
+        self.assertEqual(rc, 1)
+        self.assertIn('line 3: duplicate act row', err)
         self.assertEqual(self.run_cli([row(), row(person='I0002', image='img/./a.jpg')]), 0)
 
     def test_hardlink_and_inside_root_outputs_rejected(self):
@@ -412,16 +413,16 @@ class T(unittest.TestCase):
         self.assertFalse(os.path.exists(self.oj))
         self.assertEqual(self.leftovers(), [])
 
-    def test_snapshot_failure_cleans_temp_files_and_writes_nothing(self):
-        real = P._snapshot
+    def test_keep_failure_cleans_temp_files_and_writes_nothing(self):
+        real = P._keep
 
         def boom(path):
             raise PermissionError('cannot read existing output')
-        P._snapshot = boom
+        P._keep = boom
         try:
             rc, err = self.run_err([row()])
         finally:
-            P._snapshot = real
+            P._keep = real
         self.assertEqual(rc, 2)
         self.assertIn('cannot read existing output', err)
         self.assertIn('outputs left as before', err)
@@ -449,7 +450,107 @@ class T(unittest.TestCase):
         self.assertIn('rollback incomplete', err)
         self.assertIn('simulated restore failure', err)
         self.assertNotIn('left as before', err)
+        kept = self.leftovers()  # each original is kept, never deleted, when it cannot go back
+        self.assertEqual(len(kept), 2)
+        for k in kept:
+            self.assertIn(k, err)
+            with open(os.path.join(self.td.name, k), 'rb') as f:
+                self.assertIn(b'I0001', f.read())
+
+    # --- review of PR 304 ---
+
+    def test_rejected_row_does_not_reserve_its_act(self):
+        with open(self.inp, 'w', encoding='utf-8') as f:
+            f.write('\t'.join(HEAD) + '\n')
+            for r in (row(review='maybe', reviewer='carol'), row()):
+                f.write('\t'.join(r[h] for h in HEAD) + '\n')
+        records, errors = P.build(self.inp, self.root)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith('line 2: bad review value'), errors)
+        self.assertEqual(len(records), 1)
+
+    def test_errors_name_the_physical_line_after_blank_lines(self):
+        with open(self.inp, 'w', encoding='utf-8') as f:
+            f.write('\t'.join(HEAD) + '\n\n')
+            f.write('\t'.join(row(date='1850-13-01')[h] for h in HEAD) + '\n')
+            f.write('\t'.join(HEAD + ['x']) + '\n')
+        with self.assertRaises(P.PacketError) as cm:
+            P.read_input(self.inp)
+        self.assertIn('line 4: too many fields', str(cm.exception))
+        with open(self.inp, 'w', encoding='utf-8') as f:
+            f.write('\t'.join(HEAD) + '\n\n')
+            f.write('\t'.join(row(date='1850-13-01')[h] for h in HEAD) + '\n')
+        _, errors = P.build(self.inp, self.root)
+        self.assertEqual(len(errors), 1)
+        self.assertTrue(errors[0].startswith('line 3: '), errors)
+
+    def swap_fails_on_json(self, also_restore=False):
+        """Run the CLI with the JSON swap failing (and, if asked, any later replace onto the JSON)."""
+        real = os.replace
+        oj = os.path.realpath(self.oj)
+        calls = []
+
+        def flaky(src, dst):
+            calls.append(dst)
+            if dst == oj and (len(calls) == 2 or also_restore):
+                raise OSError('simulated failure')
+            return real(src, dst)
+        P.os.replace = flaky
+        try:
+            return self.run_err([row(person='I0009')])
+        finally:
+            P.os.replace = real
+
+    def test_rollback_puts_back_the_original_file_with_its_mode(self):
+        self.assertEqual(self.run_cli([row()]), 0)
+        os.chmod(self.ot, 0o644)
+        before = os.stat(self.ot)
+        rc, err = self.swap_fails_on_json()
+        self.assertEqual(rc, 2)
+        self.assertIn('left as before', err)
+        after = os.stat(self.ot)
+        self.assertEqual((after.st_ino, after.st_mode), (before.st_ino, before.st_mode))
         self.assertEqual(self.leftovers(), [])
+
+    def test_rollback_leaves_an_untouched_output_alone(self):
+        self.assertEqual(self.run_cli([row()]), 0)
+        before = os.stat(self.oj)
+        rc, err = self.swap_fails_on_json(also_restore=True)
+        self.assertEqual(rc, 2)
+        self.assertIn('left as before', err)
+        self.assertNotIn('rollback incomplete', err)
+        self.assertEqual(os.stat(self.oj).st_ino, before.st_ino)
+        with open(self.ot, encoding='utf-8') as f:
+            self.assertNotIn('I0009', f.read())
+
+    def test_outputs_are_locked_while_written(self):
+        import fcntl
+        real = os.replace
+        seen = []
+
+        def probe(src, dst):
+            if not seen:
+                for p in (self.ot, self.oj):
+                    with open(os.path.realpath(p) + '.lock', 'a') as other:
+                        try:
+                            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                            seen.append('free')
+                        except BlockingIOError:
+                            seen.append('held')
+            return real(src, dst)
+        P.os.replace = probe
+        try:
+            self.assertEqual(self.run_cli([row()]), 0)
+        finally:
+            P.os.replace = real
+        self.assertEqual(seen, ['held', 'held'])
+        with open(self.ot + '.lock', 'a') as other:  # released after the run
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+    def test_forbidden_dotdot_path_is_its_own_error(self):
+        rc, err = self.run_err([row(image='img/x/../a.jpg')])
+        self.assertEqual(rc, 1)
+        self.assertIn('must not contain ".."', err)
 
     def test_csv_error_is_a_clean_rejection(self):
         rc, err = self.run_err([row(reading_1='a' * 200000, reading_2='b')])

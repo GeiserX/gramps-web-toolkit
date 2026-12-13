@@ -7,7 +7,8 @@ there, is it a namesake, and what do the parents and grandparents say?"
   gwt-acts who ...     (the same command)
 
 The dump is a `gwt-check dump` file. It never writes to a tree and never fetches anything. It prints the date of the
-dump and warns when it is more than 24 hours old, because an old dump says "new" about people added since.
+dump and warns when it is more than 24 hours old, because an old dump says "new" about people added since. With
+--json the stamp and that warning are in the "dump" key.
 
 Verdict of the best-scored candidate, then one block per candidate (name, years, parents, spouse and children with their
 years, the grandparents):
@@ -238,12 +239,16 @@ def run(w, args, meta):
     lines, data = [], {'candidates': [], 'families': []}
     stamp, age = dump_age(meta)
     lines.append(f'volcado: {stamp or "sello ilegible"}')
+    warning = None
     if age is None:
-        lines.append('AVISO: sello ilegible: el volcado no trae una fecha que se pueda leer, no se sabe si esta al dia; '
-                     'crea uno nuevo con gwt-check dump')
+        warning = ('sello ilegible: el volcado no trae una fecha que se pueda leer, no se sabe si esta al dia; '
+                   'crea uno nuevo con gwt-check dump')
     elif age > MAX_DUMP_HOURS:
-        lines.append(f'AVISO: el volcado tiene {round(age)} h (mas de {MAX_DUMP_HOURS}): crea uno nuevo '
-                     'con gwt-check dump; lo anadido despues no aparece')
+        warning = (f'el volcado tiene {round(age)} h (mas de {MAX_DUMP_HOURS}): crea uno nuevo '
+                   'con gwt-check dump; lo anadido despues no aparece')
+    if warning:
+        lines.append('AVISO: ' + warning)
+    data['dump'] = {'stamp': stamp, 'warning': warning}  # --json keeps the freshness warning too
     verdicts = []
     for s, pid, why in cands:
         verdict, reasons = judge(w, s, pid, why, row, args.father, args.mother)
@@ -285,6 +290,10 @@ def run(w, args, meta):
         if not found:
             lines.append(f'{role} declarado "{text}": no esta en el arbol')
         for pid in found[:5]:
+            hidden = w.living(pid)  # a possibly living person is never described, nor their parents
+            if hidden:
+                lines.append(f'{role} declarado "{text}" = {w.label(pid)}')
+                continue
             gps = ', '.join(f'{r}: {w.label(g)}' for r, g in w.parents(pid)) or 'sin padres en el arbol'
             lines.append(f'{role} declarado "{text}" = {w.label(pid)}; sus padres: {gps}')
     data['verdict'] = best

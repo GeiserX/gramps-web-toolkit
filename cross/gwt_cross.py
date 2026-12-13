@@ -11,7 +11,7 @@ never an identification.
 INDEX needs a header. Recognised columns (any of the names): surname (apellido, nom, surname), given (nombre,
 prenom, given), year (ano, annee, year), place (lugar, lieu, place, commune), ref (ref, cote, id, url), spouse.
 Score: surname equal +4 (close spelling +2), given name equal +3 (close +1, initial +1), place equal +2,
-full given name equal +1 more, year equal to a birth or baptism (INSEE also compares death) +3 (within 5, +2; within 15, +1). A row with no surname agreement is dropped.
+full given name equal +1 more, year equal to a birth or baptism (explicit death columns and INSEE also compare death) +3 (within 5, +2; within 15, +1). A row with no surname agreement is dropped.
 
 Delimiter (tab, semicolon, comma or bar) and encoding (UTF-8, UTF-16, Windows-1252) are detected; --encoding forces one.
 
@@ -33,7 +33,8 @@ import unicodedata
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "core"))
 from gwt_core.rules import load_locale
 
-PARTICLES = set(load_locale("es")["fold"]["particles"] + load_locale("fr")["fold"]["particles"])
+_LOCALES = tuple(load_locale(lang) for lang in ("es", "fr", "en"))
+PARTICLES = {w for loc in _LOCALES for w in loc["fold"]["particles"]}
 
 HEADERS = {"surname": ("surname", "apellido", "apellidos", "nom", "lastname", "family"),
            "given": ("given", "nombre", "prenom", "prenoms", "firstname", "forename"),
@@ -46,6 +47,10 @@ HEADERS = {"surname": ("surname", "apellido", "apellidos", "nom", "lastname", "f
 def norm(text):
     t = unicodedata.normalize("NFKD", str(text or "")).encode("ascii", "ignore").decode().lower()
     return " ".join("".join(c if c.isalnum() else " " for c in t).split())
+
+
+BIRTH_WORDS = {norm(w) for loc in _LOCALES for k in ("birth", "baptism") for w in loc["events"][k]}
+DEATH_WORDS = {norm(w) for loc in _LOCALES for k in ("death", "burial") for w in loc["events"][k]}
 
 
 def phon(text):
@@ -73,13 +78,24 @@ def year_of(text):
 
 
 def columns(header):
-    out = {}
+    out, generic_year = {}, None
     for i, h in enumerate(header):
+        hn = norm(h)
+        toks = set(hn.split())
         for field, names in HEADERS.items():
-            hn = norm(h)
             # exact name, or a name followed by a qualifier: "Apellidos_nacimiento", "Fecha_nacimiento"
-            if field not in out and any(hn == norm(n) or hn.startswith(norm(n) + " ") for n in names):
-                out[field] = i
+            if any(hn == norm(n) or hn.startswith(norm(n) + " ") for n in names):
+                if field == "year":
+                    if toks & DEATH_WORDS:
+                        out.setdefault("year2", i)
+                    elif toks & BIRTH_WORDS:
+                        out.setdefault("year", i)
+                    elif generic_year is None:
+                        generic_year = i
+                elif field not in out:
+                    out[field] = i
+    if "year" not in out and generic_year is not None:
+        out["year"] = generic_year
     return out
 
 
@@ -139,8 +155,10 @@ def surname_points(sur, person):
         return None
     if sur in person["surnames"]:
         return 4, "apellido"
-    if any(sur and (set(sur.split()) <= set(x.split()) or set(x.split()) <= set(sur.split())) and len(sur) > 3
-           for x in person["surnames"]):
+    sur_words = set(sur.split())
+    if len(sur) > 3 and any(
+            (sur_words <= (xw := set(x.split())) or xw <= sur_words) and (sur_words & xw - PARTICLES)
+            for x in person["surnames"]):
         return 3, "apellido(partes)"  # "de la Fontaine" against "Fontaine"
     # A shared particle alone ("de la ...") says nothing about a surname.
     sounds = {phon(word) for word in sur.split() if word not in PARTICLES} - {""}
@@ -210,13 +228,20 @@ def compare(row, person):
 
 def lead_of(r, top, tied, with_compare, counts=None, common=0):
     """One lead: the row, its best score and the people tied at it (with compare: what it adds to the one person)."""
+    risks = [homonym_risk(p, w, counts or {}, common) for (_, w), p in tied]
+    cand_whys = ["+".join(w) + ("+homonimo?" if risk else "") for ((_, w), _), risk in zip(tied, risks)]
     lead = {"score": top, "person": ",".join(p["id"] for _, p in tied), "why": "+".join(tied[0][0][1]),
             "row": r["raw"], "ref": r["ref"], "ties": len(tied)}
     if with_compare:
         lead["compare"] = compare(r, tied[0][1]) if len(tied) == 1 else {}  # a tie compares nothing
-    if homonym_risk(tied[0][1], tied[0][0][1], counts or {}, common):
-        lead["homonym"] = True
-        lead["why"] += "+homonimo?"
+    if len(set(cand_whys)) == 1:
+        if any(risks):
+            lead["homonym"] = True
+            lead["why"] += "+homonimo?"
+    else:
+        lead["why"] = "; ".join(f"{p['id']}:{cw}" for (_, p), cw in zip(tied, cand_whys))
+        if any(risks):
+            lead["homonym"] = True
     return lead
 
 
@@ -283,11 +308,49 @@ def is_insee(first_line):
     return len(first_line) >= 166 and "*" in first_line[:80] and "/" in first_line[:80] and first_line[81:89].isdigit()
 
 
+def _insee_keep_index(keep):
+    tokens, stems, buckets = set(), set(), {}
+    for k in keep:
+        kn = norm(k)
+        if not kn:
+            continue
+        for w in kn.split():
+            if w not in PARTICLES:
+                pw = phon(w)
+                if pw:
+                    tokens.add(pw)
+                    buckets.setdefault(pw[:1], []).append(kn)
+        st = stem(kn)
+        if st:
+            stems.add(st)
+    return tokens, stems, buckets
+
+
+def _insee_matches(sur_n, keep_tokens, keep_stems, close_buckets):
+    if not sur_n:
+        return False
+    ptoks = [phon(w) for w in sur_n.split() if w not in PARTICLES]
+    if any(t in keep_tokens for t in ptoks if t):
+        return True
+    st = stem(sur_n)
+    if st and st in keep_stems:
+        return True
+    seen = set()
+    for t in ptoks:
+        for k in close_buckets.get(t[:1], ()):
+            if k not in seen:
+                seen.add(k)
+                if close(sur_n, k):
+                    return True
+    return False
+
+
 def insee_rows(path, keep, label, encoding=None):
     """Stream the INSEE deceased file (data.gouv.fr, fixed columns, Latin-1 or UTF-8) and keep only the rows whose
-    surname sounds like one in `keep` (a set of phonetic keys). Birth date, birth commune, death date and
-    commune, act number: name*given/ (80), sex, birth YYYYMMDD, commune code, commune (30), country (30),
+    surname matches one in `keep` (by phonetic token, stem or close spelling). Birth date, birth commune, death date
+    and commune, act number: name*given/ (80), sex, birth YYYYMMDD, commune code, commune (30), country (30),
     death YYYYMMDD, commune code, act number."""
+    keep_tokens, keep_stems, close_buckets = _insee_keep_index(keep)
     rows = []
     with open(path, "rb") as fh:
         for raw in fh:
@@ -295,7 +358,7 @@ def insee_rows(path, keep, label, encoding=None):
             name = line[:80]
             sur, _, given = name.partition("*")
             sur_n = norm(sur)
-            if not sur_n or not any(t in keep for t in phon(sur_n).split()):
+            if not _insee_matches(sur_n, keep_tokens, keep_stems, close_buckets):
                 continue
             by, dy = line[81:85], line[154:158]
             commune = line[94:124].strip()
@@ -327,7 +390,7 @@ def read_index(path, encoding=None, keep=None):
         def g(f):
             return line[cols[f]] if f in cols and cols[f] < len(line) else ""
         rows.append({"surname": norm(g("surname")), "given": norm(g("given")), "year": year_of(g("year")),
-                     "place": norm(g("place")), "ref": g("ref"), "raw": " | ".join(line)})
+                     "year2": year_of(g("year2")), "place": norm(g("place")), "ref": g("ref"), "raw": " | ".join(line)})
     return rows
 
 
@@ -354,7 +417,7 @@ def main(argv=None):
         if raw[:2] == b"\x1f\x8b":
             raw = gzip.decompress(raw)
         people = tree_people(json.loads(raw.decode("utf-8")), a.only_parentless, a.no_death)
-        keep = {t for p in people for x in p["surnames"] for t in phon(x).split()}
+        keep = {x for p in people for x in p["surnames"]}
         rows = []
         for path in a.index:
             rows += read_index(path, a.encoding, keep)
