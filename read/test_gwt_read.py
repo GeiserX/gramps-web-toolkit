@@ -577,6 +577,29 @@ class Persons(Saved):
                                      _c('QZZ1-AAB', 'Ana Zorvalo', 1851, both=('Juan Brin',))])
         self.assertEqual(len(rows), 2)
 
+    def test_conflicting_second_unsexed_or_mixed_parents_stay_apart(self):
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, both=('Luis Zorvalo', 'Rosa Quirell')),
+                                     _c('QZZ1-AAB', 'Ana Zorvalo', 1851, both=('Luis Zorvalo', 'Maria Brin'))])
+        self.assertEqual(len(rows), 2)
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, 'Luis Zorvalo', 'Rosa Quirell'),
+                                     _c('QZZ1-AAB', 'Ana Zorvalo', 1851, both=('Luis Zorvalo', 'Maria Brin'))])
+        self.assertEqual(len(rows), 2)
+        rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, 'Luis Zorvalo', 'Rosa Quirell'),
+                                     _c('QZZ1-AAB', 'Ana Zorvalo', 1851, both=('Rosa Quirell', 'Luis Zorvalo'))])
+        self.assertEqual(len(rows), 1)
+
+    def test_place_only_birth_does_not_hide_christening_year(self):
+        a = {'id': 'QZZ1-AAA', 'name': 'Ana Zorvalo', 'role': 'Principal', 'relatives': [],
+             'events': {'birth': {'year': None, 'year_to': None, 'place': 'Villazul'},
+                        'christening': {'year': 1851, 'year_to': 1851, 'place': ''}}}
+        b = {'id': 'QZZ1-AAB', 'name': 'Ana Zorvalo', 'role': 'Principal', 'relatives': [],
+             'events': {'christening': {'year': 1861, 'year_to': 1861, 'place': ''}}}
+        rows = gwt_read.person_rows([a, b])
+        self.assertEqual([(r['years'], r['year_kinds']) for r in rows], [('1851', 'christening'), ('1861', 'christening')])
+        nov = gwt_read.novelty_rows([a])[0]
+        self.assertEqual((nov['year'], nov['year_kind'], nov['place'], nov['place_kind']),
+                         (1851, 'christening', 'Villazul', 'birth'))
+
     def test_a_record_with_no_parents_joins_a_person_with_unsexed_parents(self):
         rows = gwt_read.person_rows([_c('QZZ1-AAA', 'Ana Zorvalo', 1851, both=('Luis Zorvalo',)),
                                      _c('QZZ1-AAB', 'Ana Zorvalo', 1851)])
@@ -636,14 +659,14 @@ class Persons(Saved):
         with open(lines['persons'], encoding='utf-8') as f:
             got = [l.rstrip('\n').split('\t') for l in f]
         self.assertEqual(got[0], list(gwt_read.PERSON_COLUMNS))
-        self.assertEqual([len(r) for r in got], [9, 9, 9])
+        self.assertEqual([len(r) for r in got], [10, 10, 10])
         self.assertEqual(got[1][0], 'Ana Zorvalo Quirell')
 
     def test_tabs_and_line_breaks_in_a_value_cannot_split_a_line(self):
         path = gwt_read.write_persons(os.path.join(self.dir, 'p'), gwt_read.person_rows(
             [_c('QZZ1-AAA', 'Ana\tZorvalo\nX', 1851, place='Vil\tla')]))
         lines = open(path, encoding='utf-8').read().splitlines()
-        self.assertEqual((len(lines), len(lines[1].split('\t'))), (2, 9))
+        self.assertEqual((len(lines), len(lines[1].split('\t'))), (2, 10))
 
 class Novelty(Saved):
     """The search also writes a JSON Lines file in the fields gwt-novelty reads."""
