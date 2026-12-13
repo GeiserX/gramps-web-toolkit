@@ -597,6 +597,9 @@ def _print_check_report(args, report):
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
+    from . import documents
+    if argv[:1] == ["documentos"] and documents.private_requested(argv[1:]):
+        return documents.private_main(argv[1:])
     ap = argparse.ArgumentParser(prog="gwt-check", description="Read-only checks of a whole Gramps Web tree.")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
@@ -607,7 +610,6 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--live", action="store_true",
                        help="the old strict read: stop when the tree changes mid-read instead of reading again what moved")
 
-    from . import documents
     documents.arguments(sub.add_parser("documentos", help="offline inventory of vital document gaps",
                                        description=documents.__doc__))
 

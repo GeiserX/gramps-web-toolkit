@@ -1,11 +1,11 @@
 gwt_check/documents.py | or data['dump_sha256'] != digest: | : | stale human review cannot be applied to a different dump
 gwt_check/documents.py | or (event, citation) in result: | : | conflicting duplicate review rows fail closed
-gwt_check/documents.py | if _hidden(ref): | if not isinstance(ref, dict): | malformed privacy on an event reference must not expose the identifier
+gwt_check/documents.py | if not _eligible(ref, private_counts): | if not isinstance(ref, dict): | malformed privacy on an event reference must not expose the identifier
 gwt_check/documents.py | 'no_verificada' if unknown else 'sin_evento' | 'sin_evento' | a hidden event is not proof of absence
 gwt_check/documents.py | state = max(levels, key=LEVELS.get) if levels else 'no_verificada' | state = 'original_cotejado' | the mere existence of a citation does not verify an original
 gwt_check/documents.py | or citation not in attached[event]: | : | evidence for an unrelated citation cannot verify an event
 gwt_check/documents.py | if ref_role != role: | if False: | a godparent reference does not supply the person's baptism
-gwt_check/documents.py | if ids[handle] and counts[ids[handle]] == 1 and not _hidden(obj)} | if counts[ids[handle]] == 1 and not _hidden(obj)} | private prose passed in as a unique ID is never returned
+gwt_check/documents.py | if ids[handle] and counts[ids[handle]] == 1 and _eligible(obj, private_counts)} | if counts[ids[handle]] == 1 and _eligible(obj, private_counts)} | private prose passed in as a unique ID is never returned
 gwt_check/documents.py | counts[ids[handle]] == 1 | counts[ids[handle]] >= 1 | one review cannot confirm two objects with the same ID
 gwt_check/documents.py | if _citation_source_ok(c, sources)} | if True} | a public citation to a private or unverifiable source does not qualify as reviewed evidence
 gwt_check/documents.py | max(levels, key=LEVELS.get) | min(levels, key=LEVELS.get) | the event reports the highest eligible reviewed citation, not the weakest
@@ -14,5 +14,22 @@ gwt_check/documents.py | or handle in seen: | : | opposing privacy rows cannot o
 gwt_check/documents.py | if key in obj: | if False: | duplicate JSON keys are rejected rather than using the last value
 gwt_check/documents.py | if ref_role is None: | if False: | an unreadable role does not establish no event
 gwt_check/documents.py | if event_kind is None: | if False: | an unreadable event type does not establish no event
-gwt_check/documents.py | gen, family_ids = scope(people, families, root) | gen, family_ids = scope(people, {h: f for h, f in families.items() if _safe_partners(f, people)}, root) | a private partner does not hide the other biological branch
-gwt_check/documents.py | if h in family_ids and _safe_partners(f, people)], | if h in family_ids], | the mixed couple is never included in the report
+gwt_check/documents.py | gen, family_ids = scope(eligible_people, families, root, private_counts) | gen, family_ids = scope(eligible_people, {h: f for h, f in families.items() if _safe_partners(f, eligible_people)}, root, private_counts) | a private partner does not hide the other biological branch
+gwt_check/documents.py | if h in family_ids and _safe_partners(f, eligible_people)], | if h in family_ids], | the mixed couple is never included in the report
+gwt_check/documents.py | type(obj.get('private', False)) is bool | True | malformed privacy remains excluded even in the private statistics mode
+gwt_check/documents.py | if args.estadisticas_privadas != args.volcado_autorizado: | if False: | both flags are required and neither flag alone allows aggregate private mode
+gwt_check/documents.py | _visible(tree.objs['people'], 'P', True) | {} | a private root with a P-style identifier is eligible only in aggregate mode
+gwt_check/documents.py | counts[max(states, key=STATES.index)] += 1 | counts[states[0]] += 1 | one subject with several events reports the strongest available evidence state
+gwt_check/documents.py | EOFError, zlib.error, BadInput | EOFError, BadInput | an invalid compressed block closes with a friendly error and no report
+gwt_check/documents.py | if args.directos is not None and not args.directos.strip(): | if False: | a supplied empty root fails closed instead of widening to the whole dump
+gwt_check/documents.py | if not isinstance(partners, list) or partners.count(fh) != 1: | if False: | a one-sided parent link is indeterminate, never traversed
+gwt_check/documents.py | if len({parent for parent, _ in links}) > 1: | if False: | conflicting parent rows are indeterminate, never traversed
+gwt_check/documents.py | if len(raw) > limit: | if False: | an oversized private input is rejected instead of read whole
+gwt_check/documents.py | if depth > JSON_DEPTH: | if False: | excessive JSON nesting is rejected in private mode
+gwt_check/documents.py | if len(decoded) > limit: | if False: | a decompression bomb is rejected in private mode
+gwt_check/documents.py | if len(name) > 2 and name.startswith('--'): | if False: | abbreviated private flags route to the fixed-diagnostic parser
+gwt_check/documents.py | fams.update(fh for _, fh in links) | pass | a conflicting filiation keeps the couple's wedding out of the direct count
+gwt_check/documents.py | if reaches(parent, h): | if False: | a real ancestry cycle is indeterminate, never traversed
+gwt_check/documents.py | return gen, found - uncertain_families, uncertain, unclear_couples | return gen, found, uncertain, unclear_couples | unresolved couples never enter direct wedding coverage
+gwt_check/documents.py | if (h, parent) in cyclic: | if True: | no wedding that depends on any edge of a cycle counts as unequivocal
+gwt_check/documents.py | unclear_couples = (found & uncertain_families) | cyclic_families | unclear_couples = found & uncertain_families | a family whose only links are cyclic still counts once as indeterminate

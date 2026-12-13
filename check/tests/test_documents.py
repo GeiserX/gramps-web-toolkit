@@ -253,3 +253,307 @@ def test_directs_keep_the_visible_branch_without_returning_the_mixed_family(tmp_
     d['families'][0]['child_ref_list'][0]['private'] = []
     code, out, _ = run(tmp_path, capsys, d, None, '--directos', 'I0001')
     assert code == 0 and [p['persona'] for p in out['personas']] == ['I0001']
+
+
+STATS_FLAGS = ('--estadisticas-privadas', '--volcado-autorizado')
+
+
+def test_private_stats_accept_real_style_root_and_include_private_branch_without_ids(tmp_path, capsys):
+    d = selftest.clean_tree()
+    d['people'][0].update(gramps_id='P77001', private=True)
+    d['people'][2]['private'] = True
+    d['events'][0]['private'] = True
+    d['sources'][0]['private'] = True
+    d['families'][0]['private'] = True
+    d['families'][0]['child_ref_list'][0]['private'] = True
+    d['people'][0]['event_ref_list'][0]['private'] = True
+    r = [{'evento': 'E0001', 'cita': 'C0001', 'nivel': 'original_cotejado'}]
+    code, out, err = run(tmp_path, capsys, d, r, *STATS_FLAGS, '--directos', 'P77001')
+    assert code == 0 and not err
+    assert out['alcance_declarado'] == 'directos'
+    assert out['poblacion'] == {'personas_del_volcado': 8, 'familias_del_volcado': 3,
+                                'personas_en_denominador': 7, 'familias_en_denominador': 3}
+    assert out['por_tipo']['nacimiento']['estados']['original_cotejado'] == 1
+    assert out['por_tipo']['matrimonio']['denominador'] == 3
+    assert not any(x in json.dumps(out) for x in ('P77001', 'I0003', 'E0001', 'C0001', 'F0001', 'S0001'))
+    code, out, _ = run(tmp_path, capsys, d, None, '--directos', 'P77001')
+    assert (code, out) == (2, None)
+    code, out, _ = run(tmp_path, capsys, d)
+    assert code == 0 and 'I0003' not in json.dumps(out) and 'E0001' not in json.dumps(out)
+
+
+@pytest.mark.parametrize('flag', STATS_FLAGS)
+def test_private_stats_require_both_flags(tmp_path, capsys, flag):
+    code, out, err = run(tmp_path, capsys, selftest.clean_tree(), None, flag)
+    assert (code, out) == (2, None) and err
+
+
+def test_aggregate_exposes_exclusions_and_counts_subject_once(tmp_path, capsys):
+    d = selftest.clean_tree()
+    d['people'][0]['private'] = []
+    d['families'][0]['private'] = []
+    d['events'].append(dict(d['events'][1], handle='anotherBirth', gramps_id='E0999', citation_list=['hC0001']))
+    d['people'][1]['event_ref_list'].append({'ref': 'anotherBirth', 'role': 'Primary'})
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS)
+    assert code == 0 and not err
+    assert out['alcance_declarado'] == 'volcado_completo'
+    assert out['poblacion']['personas_del_volcado'] == 8
+    assert out['poblacion']['personas_en_denominador'] == 7
+    assert out['poblacion']['familias_en_denominador'] == 2
+    b = out['por_tipo']['nacimiento']
+    assert sum(b['estados'].values()) == b['denominador'] == 7
+    assert b['varios_eventos'] == 1
+    assert b['estados']['no_verificada'] == 1
+
+
+def test_corrupt_gzip_is_rejected_without_traceback(tmp_path, capsys):
+    import gzip
+    p = tmp_path / 'damaged.json.gz'
+    raw = bytearray(gzip.compress(b'{"inventado": true}'))
+    raw[10] = 255  # reserved DEFLATE block type
+    p.write_bytes(raw)
+    assert main(['documentos', str(p)]) == 2
+    out, err = capsys.readouterr()
+    assert not out and 'no válidos' in err and 'Traceback' not in err
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_private_directs_do_not_traverse_conflicting_or_one_sided_relationships(tmp_path, capsys, reverse):
+    d = selftest.clean_tree()
+    f = d['families'][0]
+    bad = dict(f['child_ref_list'][0], frel='Adopted')
+    f['child_ref_list'].insert(0 if reverse else 1, bad)
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert out['poblacion']['personas_en_denominador'] == 1 and out['vinculos_indeterminados'] == 1
+    f['child_ref_list'].remove(bad)
+    d['people'][0]['parent_family_list'] = []  # the family mentions the child, but not the reverse
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and out['poblacion']['personas_en_denominador'] == 1 and out['vinculos_indeterminados'] == 1
+    d['people'][0]['parent_family_list'] = [f['handle']]
+    d['people'][1]['family_list'] = []  # no reciprocal link from the father
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and out['poblacion']['personas_en_denominador'] == 4 and out['vinculos_indeterminados'] == 1
+
+
+def test_stats_keep_document_and_source_coverage_separate(tmp_path, capsys):
+    d = selftest.clean_tree()
+    d['people'][0]['event_ref_list'].append({'ref': 'missing', 'role': 'Primary'})
+    _, result, _ = run(tmp_path, capsys, d, None, *STATS_FLAGS)
+    b = result['por_tipo']['nacimiento']
+    assert (b['evento_registrado'], b['evento_con_cita_y_fuente_validas'], b['referencia_indeterminada']) == (8, 1, 1)
+    assert b['estados']['original_cotejado'] == 0
+    assert not result['autorizacion_verificada_por_comando'] and result['solo_uso_privado']
+    d['sources'][0]['private'] = []
+    _, result, _ = run(tmp_path, capsys, d, None, *STATS_FLAGS)
+    b = result['por_tipo']['nacimiento']
+    assert (b['evento_registrado'], b['evento_con_cita_y_fuente_validas'], b['referencia_indeterminada']) == (8, 0, 1)
+
+
+def test_private_parser_does_not_echo_values_or_paths(tmp_path, capsys):
+    p = str(tmp_path / 'PRIVATE-PATH-WHOOPS')
+    with pytest.raises(SystemExit, match='2'):
+        main(['documentos', p, *STATS_FLAGS, '--unexpected-private-value=SECRET'])
+    out, err = capsys.readouterr()
+    from gwt_check.documents import PRIVATE_ERROR
+    assert not out and err == PRIVATE_ERROR + '\n'
+    assert main(['documentos', p, *STATS_FLAGS]) == 2
+    out, err = capsys.readouterr()
+    assert not out and err == PRIVATE_ERROR + '\n'
+
+
+@pytest.mark.parametrize('kind', ['dump', 'manifest'])
+@pytest.mark.parametrize('test', ['size', 'gzip', 'depth'])
+def test_private_bounds_close_without_disclosure(tmp_path, capsys, monkeypatch, kind, test):
+    import gzip
+    from gwt_check import documents
+    path = tmp_path / 'private-file.json'
+    manifest = tmp_path / 'private-manifest.json'
+    path.write_text(json.dumps({'objects': selftest.clean_tree()}))
+    if test == 'size':
+        monkeypatch.setattr(documents, 'DUMP_LIMIT' if kind == 'dump' else 'MANIFEST_LIMIT', 200)
+        payload = b' ' * 300
+    elif test == 'gzip':
+        monkeypatch.setattr(documents, 'DUMP_LIMIT' if kind == 'dump' else 'MANIFEST_LIMIT', 200)
+        payload = gzip.compress(b' ' * 250)
+    else:
+        payload = b'[' * 80 + b'0' + b']' * 80
+    (path if kind == 'dump' else manifest).write_bytes(payload)
+    opts = ['--evidencia', str(manifest)] if kind == 'manifest' else []
+    assert main(['documentos', str(path), *STATS_FLAGS, *opts]) == 2
+    assert capsys.readouterr() == ('', documents.PRIVATE_ERROR + '\n')
+
+
+@pytest.mark.parametrize('root', ['', '   ', 'I9999'])
+def test_private_empty_or_unknown_root_fails_closed(tmp_path, capsys, root):
+    from gwt_check.documents import PRIVATE_ERROR
+    code, out, err = run(tmp_path, capsys, selftest.clean_tree(), None, *STATS_FLAGS, '--directos', root)
+    assert code == 2 and out is None and err == PRIVATE_ERROR + '\n'
+
+
+def test_ordinary_empty_root_fails_closed(tmp_path, capsys):
+    code, out, err = run(tmp_path, capsys, selftest.clean_tree(), None, '--directos', '')
+    assert code == 2 and out is None and 'no válidos' in err
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_private_directs_two_conflicting_fathers_stay_indeterminate(tmp_path, capsys, reverse):
+    d = selftest.clean_tree()
+    child, father, mother, other = d['people'][0], d['people'][1], d['people'][2], d['people'][3]
+    f = d['families'][0]
+    f2 = dict(f, handle='hF0099', gramps_id='F0099')
+    f2['child_ref_list'] = [dict(f['child_ref_list'][0])]
+    f2['father_handle'] = other['handle']
+    d['families'].insert(0 if reverse else 1, f2)
+    child['parent_family_list'] = ([f2['handle'], f['handle']] if reverse else [f['handle'], f2['handle']])
+    other['family_list'] = [*other.get('family_list', []), f2['handle']]
+    mother['family_list'] = [*mother.get('family_list', []), f2['handle']]
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert out['poblacion']['personas_en_denominador'] == 4  # root, mother, her parents; no father branch
+    assert out['vinculos_indeterminados'] == 2
+
+
+def test_private_input_limits_raise_instead_of_reading_more(tmp_path, monkeypatch):
+    import gzip
+    from gwt_check import documents
+    payload = json.dumps({'objects': selftest.clean_tree()}).encode()
+    path = tmp_path / 'dump.json'
+    path.write_bytes(payload)
+    monkeypatch.setattr(documents, 'DUMP_LIMIT', len(payload) + 10)
+    assert documents._bounded_input(path, documents.DUMP_LIMIT) == payload
+    monkeypatch.setattr(documents, 'DUMP_LIMIT', len(payload) - 1)
+    with pytest.raises(ValueError):
+        documents._bounded_input(path, documents.DUMP_LIMIT)
+    packed = gzip.compress(payload)
+    monkeypatch.setattr(documents, 'DUMP_LIMIT', len(payload) + 10)
+    assert documents._unpack(packed, documents.DUMP_LIMIT) == payload
+    monkeypatch.setattr(documents, 'DUMP_LIMIT', len(payload) - 1)
+    with pytest.raises(ValueError):
+        documents._unpack(packed, documents.DUMP_LIMIT)
+    documents._check_depth('{"a": [1, {"b": 2}]}')
+    with pytest.raises(ValueError):
+        documents._check_depth('[' * (documents.JSON_DEPTH + 1) + '0')
+
+
+@pytest.mark.parametrize('flags', [
+    ('--estadisticas-priv', '--volcado-autorizado'),
+    ('--estadisticas-privadas', '--volcado-autor'),
+    ('--estad', '--volcado'),
+    ('--estadisticas-privadas=yes', '--volcado-autorizado'),
+    ('--volcado-autorizado', '--estadisticas-privadas=no'),
+])
+def test_abbreviated_or_valued_private_flags_use_fixed_diagnostic(tmp_path, capsys, flags):
+    from gwt_check.documents import PRIVATE_ERROR
+    path = tmp_path / 'dump.json'
+    path.write_text(json.dumps({'objects': selftest.clean_tree()}))
+    with pytest.raises(SystemExit, match='2'):
+        main(['documentos', str(path), *flags])
+    out, err = capsys.readouterr()
+    assert not out and err == PRIVATE_ERROR + '\n'  # fixed text proves no value is echoed
+
+
+def test_ordinary_abbreviations_of_ordinary_options_still_work(tmp_path, capsys):
+    code, out, err = run(tmp_path, capsys, selftest.clean_tree(), None, '--direct', 'I0001')
+    assert code == 0 and not err and out['personas'][0]['persona'] == 'I0001'
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_private_directs_reject_ancestry_cycles(tmp_path, capsys, reverse):
+    d = selftest.clean_tree()
+    grandfather = d['people'][3]  # I0004 becomes his own grandson: I0004 as child of F0001
+    f = d['families'][0]
+    ref = dict(f['child_ref_list'][0], ref=grandfather['handle'])
+    f['child_ref_list'].insert(0 if reverse else 1, ref)
+    grandfather['parent_family_list'] = [f['handle']]
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert out['vinculos_indeterminados'] == 2  # both edges of the cycle, either row order
+    assert out['parejas_indeterminadas'] == 2  # both families depending on the cycle
+    assert out['por_tipo']['matrimonio']['denominador'] == 1  # only the valid independent branch couple
+    assert out['poblacion']['personas_en_denominador'] == 6  # the cyclic ancestor leaves the scope
+    again = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')[1]
+    assert again == out
+
+
+def test_private_directs_accept_a_shared_ancestor(tmp_path, capsys):
+    d = selftest.clean_tree()
+    d['families'][1]['father_handle'] = d['people'][5]['handle']  # I0006 fathers both sides
+    d['people'][5]['family_list'] = [*d['people'][5]['family_list'], d['families'][1]['handle']]
+    d['people'][3]['family_list'] = []
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert out['vinculos_indeterminados'] == 0 and out['parejas_indeterminadas'] == 0
+    assert out['poblacion']['personas_en_denominador'] == 6  # shared grandfather counted once
+
+
+def test_private_conflicting_filiation_excludes_the_wedding_but_keeps_the_clear_branch(tmp_path, capsys):
+    d = selftest.clean_tree()
+    child, mother, other = d['people'][0], d['people'][2], d['people'][3]
+    f = d['families'][0]
+    f2 = dict(f, handle='hF0099', gramps_id='F0099')
+    f2['child_ref_list'] = [dict(f['child_ref_list'][0])]
+    f2['father_handle'] = other['handle']
+    d['families'].append(f2)
+    child['parent_family_list'] = [f['handle'], f2['handle']]
+    other['family_list'] = [*other.get('family_list', []), f2['handle']]
+    mother['family_list'] = [*mother.get('family_list', []), f2['handle']]
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert out['poblacion']['personas_en_denominador'] == 4  # root, mother, her parents
+    assert out['parejas_indeterminadas'] == 2  # F0001 and F0099 weddings stay out
+    assert out['poblacion']['familias_en_denominador'] == 1  # only the maternal grandparents' couple
+    assert out['por_tipo']['matrimonio']['denominador'] == 1
+
+
+def test_private_mode_rejects_non_utf8_dump_and_manifest(tmp_path, capsys):
+    from gwt_check.documents import PRIVATE_ERROR
+    path = tmp_path / 'dump.json'
+    path.write_bytes(json.dumps({'objects': selftest.clean_tree()}).encode('utf-16'))
+    assert main(['documentos', str(path), *STATS_FLAGS]) == 2
+    assert capsys.readouterr() == ('', PRIVATE_ERROR + '\n')
+    path.write_text(json.dumps({'objects': selftest.clean_tree()}))
+    manifest = tmp_path / 'review.json'
+    manifest.write_bytes('{"dump_sha256": "0"}'.encode('utf-16'))
+    assert main(['documentos', str(path), *STATS_FLAGS, '--evidencia', str(manifest)]) == 2
+    assert capsys.readouterr() == ('', PRIVATE_ERROR + '\n')
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_private_directs_accept_convergence_at_different_depths(tmp_path, capsys, reverse):
+    d = selftest.clean_tree()
+    root, father, mother, shared = d['people'][0], d['people'][1], d['people'][2], d['people'][5]
+    f_root, f_mother = d['families'][0], d['families'][2]
+    # I0006 fathers both the root (depth 1) and the root's mother (depth 2): valid convergence, not a cycle
+    f_root['father_handle'] = shared['handle']
+    father['family_list'] = []
+    shared['family_list'] = ([f_mother['handle'], f_root['handle']] if reverse else [f_root['handle'], f_mother['handle']])
+    if reverse:
+        d['families'].reverse()
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert out['vinculos_indeterminados'] == 0 and out['parejas_indeterminadas'] == 0
+    assert out['poblacion']['personas_en_denominador'] == 4  # root, shared father, mother, her mother
+    assert out['por_tipo']['matrimonio']['denominador'] == 2  # both couples keep their weddings
+    again = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')[1]
+    assert again == out
+
+
+@pytest.mark.parametrize('reverse', [False, True])
+def test_private_cycle_only_family_counts_once_as_indeterminate(tmp_path, capsys, reverse):
+    d = selftest.clean_tree()
+    grandfather = d['people'][3]  # I0004 becomes a child of his own son's couple (F0001)
+    f_root, f_parents = d['families'][0], d['families'][1]
+    ref = dict(f_root['child_ref_list'][0], ref=grandfather['handle'])
+    f_root['child_ref_list'].insert(0 if reverse else 1, ref)
+    grandfather['parent_family_list'] = [f_root['handle']]
+    f_parents['mother_handle'] = ''  # F0002 keeps no valid link into the scope
+    d['people'][4]['family_list'] = []
+    code, out, err = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert out['vinculos_indeterminados'] == 2  # both cyclic edges
+    assert out['parejas_indeterminadas'] == 2  # F0001 mixed and F0002 cyclic-only, each once
+    assert out['por_tipo']['matrimonio']['denominador'] == 1  # only the valid independent branch
+    assert out['poblacion']['personas_en_denominador'] == 5  # cyclic couple out of scope
+    again = run(tmp_path, capsys, d, None, *STATS_FLAGS, '--directos', 'I0001')[1]
+    assert again == out

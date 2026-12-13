@@ -1,10 +1,13 @@
 """Offline inventory of event and document gaps; no image interpretation."""
+import argparse
 from collections import Counter, deque
 import gzip
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
+import zlib
 
 from .person import _clean_id, _hidden
 from .tree import APPLY_CLASSES, APPLY_SNAPSHOT, BadInput, Tree
@@ -13,6 +16,12 @@ KINDS = {'birth': 'nacimiento', 'baptism': 'bautismo', 'christening': 'bautismo'
          'marriage': 'matrimonio', 'death': 'defuncion', 'burial': 'entierro'}
 PERSON = ('nacimiento', 'bautismo', 'defuncion', 'entierro')
 LEVELS = {'pista': 1, 'indice': 2, 'original_cotejado': 3}
+PRIVATE_FLAGS = frozenset(('--estadisticas-privadas', '--volcado-autorizado'))
+PRIVATE_ERROR = 'gwt-check documentos: argumentos, volcado o evidencia no válidos para estadísticas privadas'
+DUMP_LIMIT = 128 * 1024 * 1024
+MANIFEST_LIMIT = 8 * 1024 * 1024
+JSON_DEPTH = 48
+
 
 
 def _typed_id(value, prefix):
@@ -20,11 +29,17 @@ def _typed_id(value, prefix):
     return clean if (clean.startswith(prefix) and clean[1:].isascii() and clean[1:].isdigit()) else ''
 
 
-def _visible(objects, prefix):
+def _eligible(obj, private_counts):
+    if private_counts:
+        return isinstance(obj, dict) and type(obj.get('private', False)) is bool
+    return not _hidden(obj)
+
+
+def _visible(objects, prefix, private_counts=False):
     ids = {handle: _typed_id(obj.get('gramps_id'), prefix) for handle, obj in objects.items()}
     counts = Counter(ids.values())
     return {handle: obj for handle, obj in objects.items()
-            if ids[handle] and counts[ids[handle]] == 1 and not _hidden(obj)}
+            if ids[handle] and counts[ids[handle]] == 1 and _eligible(obj, private_counts)}
 
 
 def _refs(values):
@@ -44,6 +59,47 @@ def _no_duplicate_keys(pairs):
             raise ValueError('duplicate JSON key')
         obj[key] = value
     return obj
+
+
+def _bounded_input(path, limit):
+    with Path(path).open('rb') as source:
+        raw = source.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError('input too large')
+    return raw
+
+
+def _unpack(raw, limit):
+    if not raw.startswith(b'\x1f\x8b'):
+        return raw
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as source:
+        decoded = source.read(limit + 1)
+    if len(decoded) > limit:
+        raise ValueError('decompressed input too large')
+    return decoded
+
+
+def _check_depth(text):
+    depth = 0
+    quoted = escaped = False
+    for ch in text:
+        if quoted:
+            if escaped:
+                escaped = False
+            elif ch == '\\':
+                escaped = True
+            elif ch == '"':
+                quoted = False
+        elif ch == '"':
+            quoted = True
+        elif ch in '[{':
+            depth += 1
+            if depth > JSON_DEPTH:
+                raise ValueError('JSON nesting limit exceeded')
+        elif ch in ']}':
+            depth -= 1
+            if depth < 0:
+                raise ValueError('JSON nesting is unbalanced')
 
 
 def _document_tree(payload):
@@ -68,7 +124,7 @@ def _document_tree(payload):
     return Tree(rows)
 
 
-def scope(people, families, root):
+def scope(people, families, root, private_counts=False):
     if not root:
         return {h: None for h in people}, set(families)
     matches = [h for h, p in people.items() if p['gramps_id'] == root]
@@ -84,7 +140,7 @@ def scope(people, families, root):
                 continue
             child_refs = f.get('child_ref_list')
             for c in child_refs if isinstance(child_refs, list) else ():
-                if _hidden(c) or c.get('ref') != h:
+                if not _eligible(c, private_counts) or c.get('ref') != h:
                     continue
                 for role, rel in (('father_handle', 'frel'), ('mother_handle', 'mrel')):
                     parent = f.get(role)
@@ -97,10 +153,116 @@ def scope(people, families, root):
     return gen, found
 
 
-def evidence(path, digest):
+def _private_scope(people, families, root):
+    if not root:
+        return {h: None for h in people}, set(families), 0, set()
+    matches = [h for h, p in people.items() if p['gramps_id'] == root]
+    if len(matches) != 1:
+        raise ValueError('invalid root')
+    root, = matches
+    backlinks = {}
+    for fh, family in families.items():
+        refs = family.get('child_ref_list')
+        for ref in refs if isinstance(refs, list) else ():
+            handle = ref.get('ref') if isinstance(ref, dict) else None
+            if isinstance(handle, str):
+                backlinks.setdefault(handle, {}).setdefault(fh, []).append(ref)
+    prepared = {}
+
+    def candidates_for(h):
+        if h in prepared:
+            return prepared[h]
+        raw = people[h].get('parent_family_list', [])
+        parent_refs = Counter(_refs(raw))
+        child_refs = backlinks.get(h, {})
+        bad, fams, edges = 0, set(), []
+        if not isinstance(raw, list) or len(raw) != sum(parent_refs.values()):
+            bad += 1
+        candidates = {'father_handle': [], 'mother_handle': []}
+        for fh in sorted(set(parent_refs) | set(child_refs)):
+            refs = child_refs.get(fh, ())
+            if parent_refs[fh] != 1 or len(refs) != 1 or not _eligible(refs[0], True):
+                bad += 1
+                fams.add(fh)
+                continue
+            f, ref = families[fh], refs[0]
+            for role, rel in (('father_handle', 'frel'), ('mother_handle', 'mrel')):
+                parent, relation = f.get(role), _safe_kind(ref.get(rel))
+                if parent is None or parent == '':
+                    continue
+                if not isinstance(parent, str) or parent not in people or relation is None:
+                    bad += 1
+                    fams.add(fh)
+                    continue
+                if relation != 'birth':
+                    fams.add(fh)
+                    continue
+                partners = people[parent].get('family_list')
+                if not isinstance(partners, list) or partners.count(fh) != 1:
+                    bad += 1
+                    fams.add(fh)
+                    continue
+                candidates[role].append((parent, fh))
+        for links in candidates.values():
+            if len({parent for parent, _ in links}) > 1:
+                bad += len(links)
+                fams.update(fh for _, fh in links)
+                continue
+            edges.extend(links)
+        prepared[h] = (edges, bad, fams)
+        return prepared[h]
+
+    def reaches(start, target):
+        stack, seen = [start], set()
+        while stack:
+            node = stack.pop()
+            if node == target:
+                return True
+            if node not in seen:
+                seen.add(node)
+                stack.extend(parent for parent, _ in candidates_for(node)[0])
+        return False
+
+    component, stack = set(), [root]
+    while stack:
+        node = stack.pop()
+        if node not in component:
+            component.add(node)
+            stack.extend(parent for parent, _ in candidates_for(node)[0])
+    uncertain, uncertain_families, cyclic, cyclic_families = 0, set(), set(), set()
+    for h in component:
+        links, bad, fams = candidates_for(h)
+        uncertain += bad
+        uncertain_families |= fams
+        for parent, fh in links:
+            if reaches(parent, h):
+                uncertain += 1
+                uncertain_families.add(fh)
+                cyclic.add((h, parent))
+                cyclic_families.add(fh)
+    gen, found, todo = {root: 0}, set(), deque([root])
+    while todo:
+        h = todo.popleft()
+        for parent, fh in candidates_for(h)[0]:
+            if (h, parent) in cyclic:
+                continue
+            found.add(fh)
+            if parent not in gen:
+                gen[parent] = gen[h] + 1
+                todo.append(parent)
+    unclear_couples = (found & uncertain_families) | cyclic_families
+    return gen, found - uncertain_families, uncertain, unclear_couples
+
+
+def evidence(path, digest, private_counts=False):
     if not path:
         return {}
-    data = json.loads(Path(path).read_text(encoding='utf-8'), object_pairs_hook=_no_duplicate_keys)
+    if private_counts:
+        payload = _unpack(_bounded_input(path, MANIFEST_LIMIT), MANIFEST_LIMIT).decode('utf-8')
+        _check_depth(payload)
+    else:
+        payload = Path(path).read_text(encoding='utf-8')
+    data = json.loads(payload, object_pairs_hook=_no_duplicate_keys)
     if not isinstance(data, dict) or set(data) != {'dump_sha256', 'revisiones'} or data['dump_sha256'] != digest:
         raise ValueError('invalid or stale evidence manifest')
     if not isinstance(data['revisiones'], list):
@@ -128,12 +290,12 @@ def _event_row(e, attached, reviewed):
     return {'evento': e['gramps_id'], 'estado': state}
 
 
-def _group(events, attached, o, keys, role, reviewed):
+def _group(events, attached, o, keys, role, reviewed, private_counts=False):
     groups = {k: [] for k in keys}
     refs = o.get('event_ref_list', [])
     unknown = not isinstance(refs, list)
     for ref in refs if isinstance(refs, list) else ():
-        if _hidden(ref):
+        if not _eligible(ref, private_counts):
             unknown = True
             continue
         ref_role = _safe_kind(ref.get('role'))
@@ -159,6 +321,8 @@ def _group(events, attached, o, keys, role, reviewed):
     for key, entries in groups.items():
         if not entries:
             entries.append({'estado': 'no_verificada' if unknown else 'sin_evento'})
+    if private_counts:
+        return groups, unknown
     return groups
 
 
@@ -172,43 +336,118 @@ def _citation_source_ok(citation, sources):
     return isinstance(source, str) and source in sources
 
 
-def report(tree, root, reviewed):
+def report(tree, root, reviewed, *, private_counts=False):
     if tree.partial:
         raise ValueError('incomplete dump')
-    people = _visible(tree.objs['people'], 'I')
-    families = _visible(tree.objs['families'], 'F')
-    events = _visible(tree.objs['events'], 'E')
-    sources = _visible(tree.objs['sources'], 'S')
-    citations = {h: c['gramps_id'] for h, c in _visible(tree.objs['citations'], 'C').items()
+    if private_counts:
+        eligible_people = _visible(tree.objs['people'], 'I', True) | _visible(tree.objs['people'], 'P', True)
+    else:
+        eligible_people = _visible(tree.objs['people'], 'I')
+    families = _visible(tree.objs['families'], 'F', private_counts)
+    events = _visible(tree.objs['events'], 'E', private_counts)
+    sources = _visible(tree.objs['sources'], 'S', private_counts)
+    citations = {h: c['gramps_id'] for h, c in _visible(tree.objs['citations'], 'C', private_counts).items()
                  if _citation_source_ok(c, sources)}
     attached = {e['gramps_id']: {citations[h] for h in _refs(e.get('citation_list')) if h in citations}
                 for e in events.values()}
     for event, citation in reviewed:
         if event not in attached or citation not in attached[event]:
             raise ValueError('evidence is not attached to this event')
-    gen, family_ids = scope(people, families, root)
+    if private_counts:
+        gen, family_ids, uncertain, unclear_couples = _private_scope(eligible_people, families, root)
+        grouped = [_group(events, attached, eligible_people[h], PERSON, 'primary', reviewed, True) for h in gen]
+        partners = [_group(events, attached, f, ('matrimonio',), 'family', reviewed, True)
+                    for h, f in families.items() if h in family_ids and _safe_partners(f, eligible_people)]
+        population = {'personas_del_volcado': len(tree.objs['people']), 'familias_del_volcado': len(tree.objs['families']),
+                      'personas_en_denominador': len(grouped), 'familias_en_denominador': len(partners)}
+        return _aggregate(grouped, partners, population, bool(root), attached, uncertain, len(unclear_couples))
+    gen, family_ids = scope(eligible_people, families, root, private_counts)
     return {
-        'personas': [dict(persona=people[h]['gramps_id'], generacion=gen[h],
-                     documentos=_group(events, attached, people[h], PERSON, 'primary', reviewed)) for h in gen],
+        'personas': [dict(persona=eligible_people[h]['gramps_id'], generacion=gen[h],
+                     documentos=_group(events, attached, eligible_people[h], PERSON, 'primary', reviewed)) for h in gen],
         'parejas': [dict(pareja=f['gramps_id'], documentos=_group(events, attached, f, ('matrimonio',), 'family', reviewed))
-                    for h, f in families.items() if h in family_ids and _safe_partners(f, people)],
+                    for h, f in families.items() if h in family_ids and _safe_partners(f, eligible_people)],
     }
+
+
+STATES = ('sin_evento', 'sin_cita', 'no_verificada', 'pista', 'indice', 'original_cotejado')
+
+
+def _aggregate(people, families, population, direct, attached, uncertain, unclear_couples):
+    by_type = {}
+    for types, records in ((PERSON, people), (('matrimonio',), families)):
+        for kind in types:
+            counts = dict.fromkeys(STATES, 0)
+            multiple = registered = valid_citation = unclear = 0
+            for record, unknown in records:
+                rows = record[kind]
+                states = [entry['estado'] for entry in rows]
+                registered += any('evento' in row for row in rows)
+                valid_citation += any(attached.get(row.get('evento')) for row in rows)
+                unclear += unknown
+                counts[max(states, key=STATES.index)] += 1
+                multiple += len(states) > 1
+            by_type[kind] = {'denominador': len(records), 'estados': counts, 'varios_eventos': multiple,
+                             'evento_registrado': registered, 'evento_con_cita_y_fuente_validas': valid_citation,
+                             'referencia_indeterminada': unclear}
+    out = {'alcance_declarado': 'directos' if direct else 'volcado_completo', 'autorizacion_verificada_por_comando': False,
+           'solo_uso_privado': True, 'poblacion': population, 'por_tipo': by_type}
+    if direct:
+        out['vinculos_indeterminados'] = uncertain
+        out['parejas_indeterminadas'] = unclear_couples
+    return out
+
+
+def private_requested(argv):
+    for arg in argv:
+        name = arg.split('=', 1)[0]
+        if len(name) > 2 and name.startswith('--'):
+            if any(flag.startswith(name) for flag in PRIVATE_FLAGS):
+                return True
+    return False
+
+
+class _PrivateParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(2, PRIVATE_ERROR + '\n')
+
+
+def private_main(argv):
+    parser = _PrivateParser(prog='gwt-check documentos', allow_abbrev=False)
+    arguments(parser)
+    return run(parser.parse_args(argv))
 
 
 def arguments(parser):
     parser.add_argument('volcado')
-    parser.add_argument('--directos', metavar='ID', help='include this person and biological ancestors')
+    parser.add_argument('--directos', metavar='ID', help='include this person and the ancestors reachable through unambiguous birth links recorded in the dump; the traversal is not proof of filiation')
     parser.add_argument('--evidencia', help='local human-reviewed evidence manifest')
+    parser.add_argument('--estadisticas-privadas', action='store_true',
+                        help='emit aggregate counts only, including private objects from an already scoped local export')
+    parser.add_argument('--volcado-autorizado', action='store_true',
+                        help='declare operator-checked scope; the command does not verify authorization or separate trees')
 
 
 def run(args):
     try:
-        raw = Path(args.volcado).read_bytes()
+        if args.directos is not None and not args.directos.strip():
+            raise ValueError('an empty supplied root must not widen the scope')
+        if args.estadisticas_privadas != args.volcado_autorizado:
+            raise ValueError('private statistics require explicit scoped input')
+        if args.estadisticas_privadas:
+            raw = _bounded_input(args.volcado, DUMP_LIMIT)
+            payload = _unpack(raw, DUMP_LIMIT).decode('utf-8')
+            _check_depth(payload)
+        else:
+            raw = Path(args.volcado).read_bytes()
+            payload = gzip.decompress(raw) if raw.startswith(b'\x1f\x8b') else raw
         digest = hashlib.sha256(raw).hexdigest()
-        payload = gzip.decompress(raw) if raw.startswith(b'\x1f\x8b') else raw
-        out = report(_document_tree(payload), args.directos, evidence(args.evidencia, digest))
-    except (OSError, ValueError, EOFError, BadInput, KeyError, TypeError):
-        print('gwt-check documentos: volcado o evidencia no válidos', file=sys.stderr)
+        out = report(_document_tree(payload), args.directos,
+                     evidence(args.evidencia, digest, args.estadisticas_privadas),
+                     private_counts=args.estadisticas_privadas)
+    except (OSError, ValueError, EOFError, zlib.error, BadInput, KeyError, TypeError, RecursionError, MemoryError):
+        print(PRIVATE_ERROR if args.estadisticas_privadas or args.volcado_autorizado else
+              'gwt-check documentos: volcado o evidencia no válidos', file=sys.stderr)
         return 2
     print(json.dumps(out, ensure_ascii=False))
     return 0
