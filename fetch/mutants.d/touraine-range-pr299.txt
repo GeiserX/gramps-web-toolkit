@@ -1,0 +1,2 @@
+gwt_fetch/touraine.py | out.update(range(max(a, 1), min(b, total) + 1)) | out.update(range(a, b + 1)) | out-of-range endpoints are clipped before allocating page entries
+gwt_fetch/touraine.py | if not table and given["limit"] is not None and given["limit"] < 0: | if False: | a negative list limit is refused before a request

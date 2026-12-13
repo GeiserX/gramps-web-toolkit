@@ -555,6 +555,21 @@ def test_touraine_parse_range():
             touraine.parse_range(bad, 10)
 
 
+def test_touraine_clips_before_enumerating_out_of_bounds_ranges(monkeypatch):
+    bounds = []
+
+    def checked_range(start, stop):
+        bounds.append((start, stop))
+        assert len(range(start, stop)) <= 7
+        return range(start, stop)
+
+    monkeypatch.setattr(touraine, 'range', checked_range, raising=False)
+    assert touraine.parse_range('0-1000000000,2-4,6-,24-30,7,0', 7) == list(range(1, 8))
+    assert bounds[0] == (1, 8)
+    assert touraine.parse_range('1-1000000000', 0) == []
+    assert touraine.parse_range('7-2,10-,0,18', 7) == []
+
+
 def _targs(tmp_path, **kw):
     base = dict(action="pages", ark="abc123def", pages=None, max=30, out=str(tmp_path), list=False)
     base.update(kw)
@@ -809,6 +824,18 @@ def test_touraine_search_refuses_bad_options_with_exit_2_and_asks_nothing(kw, ca
     c = FakeClient({})
     assert touraine.run(_tour_args(**kw), c) == 2 and c.calls == []
     assert "gwt-fetch:" in capsys.readouterr().err
+
+
+def test_touraine_negative_list_limit_fails_before_request(capsys):
+    from types import SimpleNamespace
+
+    class NoRequests:
+        def get(self, *_args, **_kwargs):
+            raise AssertionError('invalid options never make a request')
+
+    args = SimpleNamespace(action='search', query='Tiza', table=False, limit=-1)
+    assert touraine.run(args, NoRequests()) == 2
+    assert capsys.readouterr() == ('', 'gwt-fetch: --limit counts from 0\n')
 
 
 def test_touraine_search_list_mode_keeps_its_own_defaults_and_a_zero_limit(capsys):

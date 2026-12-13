@@ -208,8 +208,8 @@ def parse_range(spec: str | None, total: int) -> list[int]:
             a = b = int(m.group(3))
         else:
             a, b = int(m.group(1) or 1), int(m.group(2) or total)
-        out.update(range(a, b + 1))
-    return sorted(n for n in out if 1 <= n <= total)
+        out.update(range(max(a, 1), min(b, total) + 1))
+    return sorted(out)
 
 
 def problem(args) -> str:
@@ -228,6 +228,8 @@ def problem(args) -> str:
             "; --table pages with --page" if table else " (add --table)")
     if table and given["page"] is not None and given["page"] < 1:
         return "--page counts from 1"
+    if not table and given["limit"] is not None and given["limit"] < 0:
+        return "--limit counts from 0"
     return ""
 
 
