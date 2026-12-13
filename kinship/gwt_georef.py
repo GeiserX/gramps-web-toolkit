@@ -19,7 +19,7 @@ count on stderr. A place matches a row on the parish name or on the village name
 TSV `lugar handle lat lon calidad fuente estado`: `fuente` is the koha of the row, or its pueblo when the
 koha is empty; for an ambiguo row it names the villages in play as pueblo (provincia). Exit 0 when a row is printed, 1 when
 none, 2 on bad input. Standard library only."""
-import argparse, csv, json, os, sys
+import argparse, csv, json, os, re, sys
 from gwt_siblings import fold, load_dump
 
 COLUMNS = ('pueblo', 'provincia', 'parroquia', 'lat', 'lon', 'calidad', 'koha', 'nota')
@@ -73,6 +73,11 @@ def source_of(row):
     return (row.get('koha') or '').strip() or (row.get('pueblo') or '').strip()
 
 
+def tsv_field(value):
+    """A value on one TSV cell: a tab or a line break in it becomes a space; JSON keeps the value as it is."""
+    return re.sub(r'[\t\r\n]', ' ', str(value))
+
+
 def proposals(places, rows):
     """One row per place with no coordinates: propuesta, ambiguo or sin-pista."""
     out = []
@@ -115,7 +120,7 @@ def main(argv=None):
     else:
         print('lugar\thandle\tlat\tlon\tcalidad\tfuente\testado')
         for r in out:
-            print(f"{r['lugar']}\t{r['handle']}\t{r['lat']}\t{r['lon']}\t{r['calidad']}\t{r['fuente']}\t{r['estado']}")
+            print('\t'.join(tsv_field(r[k]) for k in ('lugar', 'handle', 'lat', 'lon', 'calidad', 'fuente', 'estado')))
         n = len([r for r in out if r['estado'] == 'propuesta'])
         print(f'# {n} propuesta(s), {len(out)} place(s) without coordinates', file=sys.stderr)
     return 0 if out else 1

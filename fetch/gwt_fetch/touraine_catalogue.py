@@ -1,6 +1,7 @@
 """Conservative catalogue of search evidence, not a claim that archive records exist or are lost."""
 from __future__ import annotations
 
+import heapq
 import re
 import sys
 import unicodedata
@@ -193,13 +194,25 @@ def year_coverage(result: dict) -> dict:
             "uncovered": ranges(missing)}
 
 
+def _row_key(row: dict) -> tuple:
+    return (10000 if row["year"] == "unknown" else row["year"],
+            row["cote"], row["ark"], row["source_page"], row["source_row"])
+
+
+def _year_rows(row: dict):
+    """One copy of a register row per year it covers, in year order, made only as they are printed."""
+    for year in years(row["date"]) or ["unknown"]:
+        yield {**row, "year": year}
+
+
 def _print_rows(rows: list[dict]) -> None:
-    expanded = [{**row, "year": year} for row in rows for year in (years(row["date"]) or ["unknown"])]
-    expanded.sort(key=lambda row: (10000 if row["year"] == "unknown" else row["year"],
-                                   row["cote"], row["ark"], row["source_page"], row["source_row"]))
+    # One row per year, merged from each register's own year run: 8,000 registers over 500 years
+    # stream out instead of four million copies held in memory.
+    runs = [_year_rows(row) for row in rows]
     print("\t".join(COLUMNS))
-    for row in expanded:
-        print("\t".join(touraine.clean_cell(str(row[key])) for key in COLUMNS))
+    for row in heapq.merge(*runs, key=_row_key):
+        # the cells are plain text already (parse_table removed the markup): a literal <...> stays
+        print("\t".join(touraine.clean_cell(str(row[key]), markup=False) for key in COLUMNS))
 
 
 def run(args, client) -> int:

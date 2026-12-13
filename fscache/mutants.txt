@@ -6,3 +6,7 @@ gwt_fscache.py | if not _http_url(newurl): | if False: | a redirect to a non-HTT
 gwt_fscache.py | if n in self.vary and n not in PRIVATE_HEADERS | if n in self.vary | private vary headers stay out of request metadata
 gwt_fscache.py | or self.ttl(url) == 0 | or False | a zero TTL prevents storage
 gwt_fscache.py | ttl <= 0 or self.clock() | self.clock() | a zero TTL also rules out a hit within the same clock tick
+gwt_fscache.py | or not _sendable(value)): | ): | a header value http.client cannot send (not Latin-1, or a control character) is refused with exit 2 before the cache
+gwt_fscache.py | if (not sep or not HEADER_NAME.fullmatch(name) or name in PRIVATE_HEADERS | if (not sep or not name or name in PRIVATE_HEADERS | a header name that is not an HTTP token is refused before the cache
+gwt_fscache.py | return not any((ord(c) < 32 and c != '\t') or ord(c) == 127 for c in value) | return True | a control character in a header value is refused
+gwt_fscache.py | return not any((ord(c) < 32 and c != '\t') or ord(c) == 127 for c in value) | return not any(ord(c) < 32 or ord(c) == 127 for c in value) | a tab inside a header value is allowed

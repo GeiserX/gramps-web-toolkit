@@ -98,8 +98,9 @@ def label_all(people, families, root):
                             res[c] = {"label": "colateral", "generation": None,
                                       "path": "via " + aid, "confirmed": fok}
     for did in descendants(people, families, root) - {root}:
-        res.setdefault(did, {"label": "descendiente", "generation": None,
-                             "path": "descendiente de " + root, "confirmed": False})
+        if did not in res or res[did]["label"] == "colateral":
+            res[did] = {"label": "descendiente", "generation": None,
+                        "path": "descendiente de " + root, "confirmed": False}
     blood = set(res)
     for fam in families.values():
         a, b = fam.get("father"), fam.get("mother")
@@ -132,6 +133,10 @@ def root_lists(labels, data_rows):
             cols.append(item)
     dirs.sort(key=lambda i: (i["generation"], i["id"]))
     return dirs, sorted(cols, key=lambda i: i["id"])
+
+
+def _parentage(families, ref):
+    return {(f.get("father"), f.get("mother")) for f in _fams(families, ref)}
 
 
 def crosscheck(people, families, rows):
@@ -184,7 +189,7 @@ def crosscheck(people, families, rows):
     for r in rows:
         if r.get("kind") == "merge":
             a, b = people.get(r["a"], {}), people.get(r["b"], {})
-            fa, fb = (_fams(families, a.get("parents")) or [None])[0], (_fams(families, b.get("parents")) or [None])[0]
-            if fa and fb and fa is not fb and (fa.get("father"), fa.get("mother")) != (fb.get("father"), fb.get("mother")):
+            pa, pb = _parentage(families, a.get("parents")), _parentage(families, b.get("parents"))
+            if pa and pb and pa != pb:
                 add(r["a"], "fusion_padres_distintos", f"{r['a']} y {r['b']} tienen padres distintos: no fusionar sin prueba")
     return out

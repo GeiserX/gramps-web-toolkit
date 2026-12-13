@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import gwt_book_queue as Q
@@ -155,6 +155,34 @@ class IndexFirst(unittest.TestCase):
                 Q.read_books(str(b))
             self.assertIn('line 2', str(ctx.exception))
             self.assertIn('must not be after last_year', str(ctx.exception))
+
+
+class NotQueued(unittest.TestCase):
+    def test_a_death_act_is_never_queued_on_the_birth_estimate(self):
+        b = books(('B1', '', 1790, 1810, 100), ('B2', '', 1860, 1880, 100))
+        rows, no_year = Q.queue_rows(dict(people=[person('P1', 1800, missing=('death',)),
+                                                  person('P2', 1800, missing=('birth', 'death'))]), b, [])
+        self.assertEqual([(r['person'], r['book'], r['missing']) for r in rows], [('P2', 'B1', 'birth')])
+        self.assertEqual(no_year, [])
+
+    def test_deaths_and_marriages_not_queued_are_named(self):
+        missing = dict(people=[person('P1', 1800, missing=('death',)), person('P2', 1800)],
+                       couples=[dict(child_slot=1, couple=['I1', 'I2'], missing=['marriage'])])
+        with tempfile.TemporaryDirectory() as d:
+            m, b = Path(d) / 'm.json', Path(d) / 'b.tsv'
+            m.write_text(json.dumps(missing))
+            b.write_text(HEADER + 'B1\t\t1790\t1810\t100\n')
+            argv = ['--missing', str(m), '--books', str(b), '--log', str(Path(d) / 'none.tsv')]
+            out = StringIO()
+            with redirect_stdout(out):
+                Q.main(argv + ['--json'])
+            got = json.loads(out.getvalue())
+            self.assertEqual((got['deaths_not_queued'], got['marriages_not_queued']), (['P1'], ['I1+I2']))
+            err = StringIO()
+            with redirect_stdout(StringIO()), redirect_stderr(err):
+                self.assertEqual(Q.main(argv), 0)
+            self.assertIn('1 death acts not queued (no death year hint): P1', err.getvalue())
+            self.assertIn('1 marriage acts not queued (no year hint): I1+I2', err.getvalue())
 
 
 if __name__ == '__main__':

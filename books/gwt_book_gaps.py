@@ -24,7 +24,8 @@ def tipo_column(header, lines):
         return -1
     i = header.index('kind')
     values = [Q.fold(line.split('\t')[i]) for line in lines[1:] if line.strip() and i < len(line.split('\t'))]
-    return i if values and not any(v in Q.KINDS for v in values) else -1
+    # a blank cell says nothing about the column: it is a register kind not yet written, not the queue's image
+    return i if values and not any(v in Q.KINDS for v in values if v) else -1
 
 
 def sheet_row(header, cells, n, path):
@@ -102,6 +103,9 @@ def report(books, place=None, kind=None, lo=None, hi=None):
         covered = merge([(b['first_year'], b['last_year']) for b in group])
         a = lo if lo is not None else covered[0][0]
         z = hi if hi is not None else covered[-1][1]
+        if a > z:  # one bound given, the other taken from the books: the range can still come out backwards
+            raise ValueError(f'{pl or "-"} {kd or "-"}: the range {a}-{z} is backwards (--from after the last book, '
+                             f'or --to before the first)')
         out.append(dict(place=pl, kind=kd, books=[b['book'] for b in group], covered=[list(c) for c in covered],
                         gaps=[list(g) for g in gaps_between(covered, a, z)], range=[a, z]))
     return out
@@ -157,8 +161,12 @@ def main(argv=None):
     except (OSError, UnicodeError, SystemExit) as e:
         print(f'gwt-book-gaps: {e}', file=sys.stderr)
         return 2
-    got = ([parish_report(books, a.place, a.kind, a.parish, a.lo, a.hi)] if a.parish is not None
-           else report(books, a.place, a.kind, a.lo, a.hi))
+    try:
+        got = ([parish_report(books, a.place, a.kind, a.parish, a.lo, a.hi)] if a.parish is not None
+               else report(books, a.place, a.kind, a.lo, a.hi))
+    except ValueError as e:
+        print(f'gwt-book-gaps: {e}', file=sys.stderr)
+        return 2
     if a.json:
         print(json.dumps(got, ensure_ascii=False, indent=1))
     for item in ([] if a.json else got):

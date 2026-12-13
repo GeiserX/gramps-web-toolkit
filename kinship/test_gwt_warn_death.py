@@ -178,6 +178,28 @@ class ModifierTest(unittest.TestCase):
     def test_a_text_only_date_has_no_bounds(self):
         self.assertEqual(D.bounds({'dateval': [0, 0, 0, False], 'modifier': 6}), (None, None, False))
 
+    def test_french_republican_death_after_gregorian_birth_is_valid(self):
+        # 26 Frimaire An V = 1796-12-16; born 1780 -> valid lifespan, not death-before-birth.
+        data = family({'K': 5}, born=(1740, 1745, 1780))
+        ev = [e for e in data['objects']['events'] if e['handle'] == 'dK'][0]
+        ev['date'] = {'calendar': 3, 'modifier': 0, 'dateval': [26, 3, 5, False]}
+        code, rows, _ = run(data)
+        self.assertEqual((code, codes(rows)), (0, []))
+        self.assertEqual(D.bounds({'calendar': 3, 'dateval': [26, 3, 5, False]}), (1796, 1796, False))
+        self.assertEqual(D.bounds({'calendar': 3, 'dateval': [0, 0, 5, False]}), (1796, 1797, False))
+        self.assertEqual(D.bounds({'calendar': 1, 'dateval': [25, 12, 1700, False]}), (1701, 1701, False))
+
+    def test_unsupported_calendar_returns_unknown_bounds(self):
+        self.assertEqual(D.bounds({'calendar': 2, 'dateval': [1, 1, 5550, False]}), (None, None, False))
+
+    def test_estimated_and_calculated_quality_make_warnings_not_errors(self):
+        for quality in (1, 2):
+            data = family({'K': 1829})
+            ev = [e for e in data['objects']['events'] if e['handle'] == 'eK'][0]
+            ev['date'] = {'dateval': [1, 1, 1830, False], 'modifier': 0, 'quality': quality}
+            code, rows, _ = run(data)
+            self.assertEqual((code, rows[0][0], rows[0][1]), (0, 'warn', 'death-before-birth'), quality)
+
 
 class LivesTest(unittest.TestCase):
     def test_life_bounds_read_both_events(self):

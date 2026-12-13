@@ -111,6 +111,25 @@ class Targets(unittest.TestCase):
         _, _, rows = self.rows('--ids', 'I12')
         self.assertEqual(rows, [['I12', 'I12', 'I13', 'sin-acta']])
 
+    def test_a_family_that_does_not_name_the_person_is_inconsistente(self):
+        data = dump()
+        for p in data['objects']['people']:
+            if p['gramps_id'] == 'I1':
+                p['family_list'] = ['fa']
+        json.dump(data, open(self.path, 'w'))
+        _, _, rows = self.rows('--ids', 'I1')
+        self.assertEqual(rows, [['I1', 'I1', '', 'inconsistente']])
+        _, _, rows = self.rows('--ids', 'I2')
+        self.assertEqual(rows, [['I2', 'I2', 'I3', 'sin-acta']])
+
+    def test_a_wrapped_marriage_type_makes_a_family_complete(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] == 'mfb':
+                e['type'] = {'string': 'Marriage'}
+        json.dump(data, open(self.path, 'w'))
+        self.assertEqual(self.rows('--ids', 'I4', '--all')[2], [['I4', 'I4', 'I5', 'completo']])
+
     def test_the_stderr_count_is_the_number_of_rows(self):
         _, _, err = self.cli('--ids', 'I2,I3')
         self.assertIn('2 row(s)', err)

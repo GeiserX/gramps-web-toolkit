@@ -111,14 +111,13 @@ def _check_tree(*notes):
 
 def test_gwt_check_verifies_the_notes_gwt_dates_writes_for_every_regular_day():
     from gwt_check.republican import republican_report
-    notes = []
-    for year in range(1, 15):
-        for month in range(1, 13):
-            for day in (1, 15, 30):
-                try:
-                    notes.append(gd.note(gd.to_gregorian(day, month, year)))
-                except ValueError:
-                    pass  # past the last day of the calendar
+    notes = [
+        gd.note(gd.to_gregorian(day, month, year))
+        for year in range(1, 15)
+        for month in range(1, 13)
+        for day in (1, 15, 30)
+        if (year, month, day) <= (14, 4, 10)
+    ]
     rep = republican_report(_check_tree(*notes))
     assert (len(rep['rows']), rep['differs'], rep['unreadable']) == (len(notes), 0, 0) and len(notes) > 400
     wrong = republican_report(_check_tree('14 germinal an 13 = 05/04/1805'))
@@ -305,3 +304,18 @@ def test_marriage_window_refuses_a_malformed_full_date():
 def test_bad_ages_and_overflowing_lags_do_not_produce_matches(opts, capsys):
     assert gd.main(['fits', '1800-01-01', '1802-01-01', *opts]) == 2
     assert capsys.readouterr().out == ''
+
+
+def test_page_header_normalizes_non_ascii_year_digits():
+    assert gd.parse_header('mars ١٦٨٣') == '1683-03'
+    assert gd.parse_header('١٦٨٣') == '1683'
+
+
+def test_fits_applies_death_lag_before_month_subtraction_and_excludes_calendar_gaps():
+    # Death up to 3 days before 1850-03-01 can be 1850-02-26..28 or 1850-03-01 -> births Jan 26..28 or Feb 1.
+    assert gd.fits_age(D(1850, 1, 28), D(1850, 3, 1), 0, months=1, baptism_lag=0, death_lag=3)[0]
+    assert not gd.fits_age(D(1850, 1, 28), D(1850, 3, 1), 0, months=1, baptism_lag=0, death_lag=0)[0]
+    # Jan 29..31 fall in the gap between Feb 28 - 1 month (Jan 28) and Mar 1 - 1 month (Feb 1).
+    assert not gd.fits_age(D(1850, 1, 29), D(1850, 3, 1), 0, months=1, baptism_lag=0, death_lag=3)[0]
+    assert gd.main(['fits', '1850-01-28', '1850-03-01', '--years', '0', '--months', '1', '--baptism-lag', '0', '--death-lag', '3']) == 0
+    assert gd.main(['fits', '1850-01-29', '1850-03-01', '--years', '0', '--months', '1', '--baptism-lag', '0', '--death-lag', '3']) == 1

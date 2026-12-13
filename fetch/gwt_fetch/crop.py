@@ -100,8 +100,10 @@ def pieces(args, size):
         bx, by, bw, bh = half(size, of_half)[1] if of_half else (0, 0, W, H)
         x0, y0 = bx + round(fx * bw), by + round(fy * bh)
         x1, y1 = min(bx + bw, bx + round((fx + fw) * bw)), min(by + bh, by + round((fy + fh) * bh))
-        tag = "-".join(f"{round(v * 1000):03d}" for v in (fx, fy, fw, fh))
-        return [(f"{of_half + '-' if of_half else ''}frac-{tag}", (x0, y0, x1 - x0, y1 - y0))]
+        if x1 <= x0 or y1 <= y0:
+            raise SystemExit(f"gwt-fetch crop: --frac {frac} is less than one pixel wide or high on the {W}x{H} image")
+        # named by the pixel box it resolves to, so two different cuts never share a name
+        return [(f"{of_half + '-' if of_half else ''}frac-{x0}-{y0}-{x1 - x0}-{y1 - y0}", (x0, y0, x1 - x0, y1 - y0))]
     if args.box:
         box = parse_box(args.box)
         if args.from_size:

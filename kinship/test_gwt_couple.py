@@ -1,6 +1,5 @@
 """gwt-couple: kinship between spouses on invented trees. Every name and number here is invented."""
 import contextlib
-import copy
 import io
 import json
 import os
@@ -137,6 +136,32 @@ class CoupleTest(unittest.TestCase):
         phi = K.kinship(parents, K.ranks(parents))
         self.assertEqual(phi('K1', 'K1'), Fraction(5, 8))
 
+    def test_children_of_a_father_and_his_daughter_are_full_siblings(self):
+        # A and B are children of P and of P's daughter Q: they share both parents, though P is also above Q
+        data = tree([man('P'), woman('PW'), woman('Q'), man('A'), woman('B')],
+                    [('P', 'PW', ['Q']), ('P', 'Q', ['A', 'B'])])
+        row = facts(data, 'A', 'B')
+        self.assertEqual(row['kind'][3], 'siblings')
+        self.assertEqual([g for g, _, _ in row['common']], ['Q'])
+
+    def test_a_birth_mother_in_a_later_family_makes_maternal_half_siblings(self):
+        # A's first parent family is the birth father F with a stepmother S; the birth mother M is in the second
+        data = tree([man('F'), woman('S'), woman('M'), man('G'), man('A'), woman('B')],
+                    [('F', 'S', ['A']), (None, 'M', ['A']), ('G', 'M', ['B'])])
+        data['objects']['families'][0]['child_ref_list'][0]['mrel'] = 'Stepchild'
+        row = facts(data, 'A', 'B')
+        self.assertEqual((row['phi'], row['kind'][3]), (Fraction(1, 8), 'half siblings'))
+
+    def test_a_line_thousands_of_generations_deep_needs_no_recursion(self):
+        ids = [f'L{n}' for n in range(1200)]
+        data = tree([man(gid) for gid in ids] + [man('A'), woman('B')],
+                    [(ids[n + 1], None, [ids[n]]) for n in range(len(ids) - 1)] + [(ids[0], None, ['A', 'B'])])
+        path = write(data)
+        self.addCleanup(os.remove, path)
+        code, out, err = run('couple', path, 'A', 'B', '--csv', '--lang', 'en')
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.splitlines()[1].endswith(',half siblings,medio hermanos,L0:1/1,1/8,12.5'))
+
     def test_a_cycle_exits_2(self):
         data = tree([man('A'), woman('B')], [('A', 'B', ['A'])])
         path = write(data)
@@ -201,10 +226,12 @@ class CliTest(unittest.TestCase):
         self.addCleanup(os.remove, bad)
         self.assertEqual(run('couples', bad)[0], 2)
 
-    def test_the_sample_is_not_changed_by_a_run(self):
-        before = copy.deepcopy(SIB)
-        run('couples', self.path)
-        self.assertEqual(SIB, before)
+    def test_the_dump_file_is_not_changed_by_a_run(self):
+        with open(self.path, 'rb') as stream:
+            before = stream.read()
+        self.assertEqual(run('couples', self.path)[0], 0)
+        with open(self.path, 'rb') as stream:
+            self.assertEqual(stream.read(), before)
 
 
 if __name__ == '__main__':

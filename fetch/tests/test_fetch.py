@@ -405,6 +405,17 @@ def test_names_tsv_cell_stays_on_one_line(monkeypatch, tmp_path, capsys):
     assert len(lines) == 2 and len(lines[1].split("\t")) == 6
 
 
+def test_names_ocr_moved_to_the_bucket_falls_back_to_open_the_pdf(monkeypatch, tmp_path, capsys):
+    from gwt_fetch import cli
+    monkeypatch.setattr(names, "hits", lambda *a: iter([("boe", {"ref": "BOE-A-1-1", "date": "1970-01-01"})]))
+    monkeypatch.setattr(names.gazeta, "fetch", lambda *a: 0)
+    (tmp_path / "rawstore.tsv").write_text("sha256\tsize\tkey\tpath\nab\t1\tk\tBOE-A-1-1_text.txt\n")
+    args = cli.parser().parse_args(["names", "Juan/Ejemplo Uno", "--out", str(tmp_path)])
+    assert names.run(args, None) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert len(out) == 2 and out[1].endswith("(no text: open the PDF)")
+
+
 def test_names_context_wants_the_given_name_next_to_the_full_surname():
     text = "Ana Ejemplo Dos, de Luis. Más abajo, Juan Éjemplo Uno, de Luis y Ana."
     assert "Juan Éjemplo Uno" in names.context(text, ["Ejemplo Uno"], "Juan")
@@ -1031,3 +1042,36 @@ def test_store_ignores_the_rawstore_header_and_rows_from_subfolders(tmp_path):
     s = Store(tmp_path)
     assert s.find("path") is None
     assert s.find("sub/0001_a") is None
+
+
+def test_touraine_parse_range_clips_before_it_counts(monkeypatch):
+    def small_range(a, b=None):
+        assert b is None or b - a <= 6, f"range({a}, {b}) was built before clipping"
+        return range(a) if b is None else range(a, b)
+    monkeypatch.setattr(touraine, "range", small_range, raising=False)
+    assert touraine.parse_range("1-1000000000", 5) == [1, 2, 3, 4, 5]   # no billion-element set on the way
+    assert touraine.parse_range("0-2,4-", 5) == [1, 2, 4, 5]
+
+
+def test_touraine_search_refuses_a_negative_limit_before_asking(capsys):
+    c = FakeClient({})
+    assert touraine.run(_tour_args(table=False, limit=-1), c) == 2 and c.calls == []
+    assert "--limit counts from 0" in capsys.readouterr().err
+
+
+def test_touraine_resumes_its_own_download_cut_off_before_the_row(tmp_path, monkeypatch):
+    from gwt_fetch.store import Store
+    routes = {touraine.BASE + "/visualizer/api": visualizer(3),
+              touraine.BASE + "/images/*": Resp(b"\xff\xd8jpeg", "image/jpeg")}
+    real_record = Store.record
+    monkeypatch.setattr(Store, "record", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
+    with pytest.raises(KeyboardInterrupt):  # killed between the rename and the manifest row
+        touraine._download(_targs(tmp_path, pages="1"), FakeClient(routes),
+                           touraine.list_pages(FakeClient(routes), "abc123def"), [1])
+    assert (tmp_path / "abc123def_p0001.jpg").exists() and not (tmp_path / "manifest.tsv").exists()
+    monkeypatch.setattr(Store, "record", real_record)
+    c = FakeClient(routes)
+    assert touraine.run(_targs(tmp_path, pages="1"), c) == 0
+    assert not _images(c)                                      # recognised as its own, not fetched again
+    assert [r["file"] for r in rows(tmp_path / "manifest.tsv")] == ["abc123def_p0001.jpg"]
+    assert not list(tmp_path.glob(".*.provenance"))

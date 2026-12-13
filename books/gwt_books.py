@@ -21,7 +21,14 @@ Standard library only.
 """
 import argparse, csv, datetime, os, re, sys, tempfile
 
+try:
+    import fcntl
+except ImportError:  # Windows has no flock: there one writer at a time is up to the user
+    fcntl = None
+
 COLUMNS = ('book', 'image', 'date', 'note', 'seen', 'acts', 'priest')
+# a tab, and every character str.splitlines() ends a line at: read_log splits on all of them
+BREAKS = '\t\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029'
 
 
 DATE = re.compile(r'(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?')
@@ -118,9 +125,15 @@ def suggest(marks, target, total=None):
     return max(total // 2, 1), 'no landmarks yet: open the middle of the book'
 
 
+def lock(fh):
+    """Hold an exclusive lock on an open file until it is closed: a second writer waits for the first."""
+    if fcntl:
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+
+
 def clean(text, what):
-    """A book label or note lives in one TSV cell: no tab or line break."""
-    if any(c in text for c in '\t\r\n'):
+    """A book label or note lives in one TSV cell: no tab or line break of any kind."""
+    if any(c in text for c in BREAKS):
         raise SystemExit(f'{what} must not contain a tab or a line break')
     return text
 
@@ -148,9 +161,9 @@ def cmd_add(args):
     book = args.book
     note, acts, priest = (clean(getattr(args, k) or '', f'--{k}') for k in ('note', 'acts', 'priest'))
     path = log_path(args)
-    new = not os.path.exists(path) or os.path.getsize(path) == 0
     with open(path, 'a', encoding='utf-8') as fh:
-        if new:
+        lock(fh)  # held from the empty-file check to the last write: two adds give one header
+        if os.fstat(fh.fileno()).st_size == 0:
             fh.write('\t'.join(COLUMNS) + '\n')
         fh.write('\t'.join([book, str(args.image), args.date, note, datetime.date.today().isoformat(),
                              acts, priest]) + '\n')

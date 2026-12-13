@@ -18,7 +18,7 @@ nacido en, oriundo de), bautizado, vecino, mencion (a known place named without 
 marriage: where the couple lived, not where anyone was born). Every row is an indicio: the text is read by a pattern, a
 person must check the source before loading the place. Exit 0 when a row is printed, 1 when none, 2 on bad input."""
 import argparse, json, re, sys
-from gwt_siblings import Tree, own_refs, direct_ancestors, fold, load_dump
+from gwt_siblings import Tree, own_refs, direct_ancestors, fold, load_dump, _s
 from gwt_lugar import BIRTHS, birth_place, old_direct, place_name, relatives
 
 STOP = r"\s,;.()\u00bb\u00ab\"'"   # the end of a place: a space, punctuation, a bracket or a closing quotation mark
@@ -45,11 +45,16 @@ def written_places(text, known):
         name = match.group(1).strip()
         if name and fold(name) not in [fold(f) for f in found]:
             found.append(name)
-    folded = ' ' + fold(re.sub(r'[^\w\s]', ' ', text)) + ' '
+    folded = ' ' + words_of(text) + ' '
     for name in known:
-        if f' {fold(name)} ' in folded and fold(name) not in [fold(f) for f in found]:
+        if f' {words_of(name)} ' in folded and fold(name) not in [fold(f) for f in found]:
             found.append(name)
     return found
+
+
+def words_of(text):
+    """The folded words of a text, punctuation read as a space: Val-de-Quarvan reads val de quarvan."""
+    return fold(re.sub(r'[^\w\s]', ' ', text))
 
 
 def lookups(objs):
@@ -60,14 +65,19 @@ def lookups(objs):
 
 
 def event_texts(event, citations, notes):
-    """[(via, text)] of the citations and notes of one event."""
-    out = [('cita', text_of(citations.get(h))) for h in event.get('citation_list', [])]
-    out += [('nota', text_of(notes.get(h))) for h in event.get('note_list', [])]
+    """[(via, text)] of the citations and notes of one event. A note of a citation (where a transcription is often
+    kept, the page holding only the folio) is read as a note too; a note attached twice is read once."""
+    out, note_handles = [], list(event.get('note_list', []))
+    for h in event.get('citation_list', []):
+        citation = citations.get(h) or {}
+        out.append(('cita', text_of(citation)))
+        note_handles += citation.get('note_list', [])
+    out += [('nota', text_of(notes.get(h))) for h in dict.fromkeys(note_handles)]
     return [(via, text) for via, text in out if text]
 
 
 def relative_rows(tree, tables, pid, other):
-    """[(place, via)] written in the sources of the birth events of a relative who has no birth place."""
+    """[(place, via, tipo_frase)] written in the sources of the birth events of a relative who has no birth place."""
     places, known, citations, notes = tables
     person = tree.people[other]
     if birth_place(tree, places, person):
@@ -75,9 +85,9 @@ def relative_rows(tree, tables, pid, other):
     out = []
     for ref in own_refs(person):
         event = tree.events.get(ref.get('ref'))
-        if event and str(event.get('type')) in BIRTHS:
+        if event and _s(event.get('type')) in BIRTHS:
             for via, text in event_texts(event, citations, notes):
-                out += [(name, via) for name in written_places(text, known)]
+                out += [(name, via, phrase_kind(text, name)) for name in written_places(text, known)]
     return out
 
 
@@ -85,7 +95,7 @@ MARRIAGES = {'Marriage'}
 
 
 def marriage_rows(tree, tables, pid, other, seen_events):
-    """[(place, via)] written in the sources of the marriage events of the families of a relative with no birth
+    """[(place, via, 'boda')] written in the sources of the marriage events of the families of a relative with no birth
     place. A marriage already read through another relative (the own wedding of the ancestor is also the wedding of
     the spouse) is not read twice."""
     places, known, citations, notes = tables
@@ -98,23 +108,23 @@ def marriage_rows(tree, tables, pid, other, seen_events):
         family = tree.families.get(fh)
         for ref in (family or {}).get('event_ref_list', []):
             event = tree.events.get(ref.get('ref'))
-            if event and str(event.get('type')) in MARRIAGES:
+            if event and _s(event.get('type')) in MARRIAGES:
                 if ref.get('ref') in seen_events:
                     continue
                 seen_events.add(ref.get('ref'))
                 for via, text in event_texts(event, citations, notes):
-                    out += [(name, via) for name in written_places(text, known)]
+                    out += [(name, via, 'boda') for name in written_places(text, known)]
     return out
 
 
-def row_dict(pid, gen, other, source, name, via, known):
-    """One output row: an indicio, never a support."""
+def row_dict(pid, gen, other, source, name, via, known, kind):
+    """One output row: an indicio, never a support. kind is the tipo_frase of the very text that wrote the place."""
     return dict(person=pid, gen=gen, pariente=other, relacion=source, lugar=name, via=via,
-                conocido=known_mark(name, known))
+                conocido=known_mark(name, known), tipo_frase=kind)
 
 
 def own_rows(tree, tables, pid):
-    """[(place, via)] written in the birth sources of the ancestor himself: a propio hint, never a support."""
+    """[(place, via, tipo_frase)] written in the birth sources of the ancestor himself: a propio hint, never a support."""
     return relative_rows(tree, tables, pid, pid)
 
 
@@ -141,52 +151,6 @@ def phrase_kind(text, name):
     return 'mencion'
 
 
-def source_texts(tree, tables, pid):
-    """[(text, via, marriage)] of the birth and marriage sources of a person with no birth place."""
-    places, known, citations, notes = tables
-    person = tree.people[pid]
-    has_place = birth_place(tree, places, person)
-    if has_place:
-        return []
-    out = []
-    refs = [(r, False) for r in own_refs(person)]
-    for fh in list(person.get('family_list', [])):
-        family = tree.families.get(fh)
-        refs += [(r, True) for r in (family or {}).get('event_ref_list', [])]
-    for ref, marriage in refs:
-        event = tree.events.get(ref.get('ref'))
-        if event is None:
-            continue
-        kind = str(event.get('type'))
-        wanted = kind in MARRIAGES if marriage else kind in BIRTHS
-        if wanted:
-            out += [(text, via, marriage) for via, text in event_texts(event, citations, notes)]
-    return out
-
-
-def kind_of(tables, texts, name, via):
-    """The tipo_frase of one row: boda from a marriage source, else the birth phrase, else mencion. A place written
-    in a birth source and in a marriage source alike is read from the birth source, the stronger hint."""
-    known = tables[1]
-    kinds = []
-    for text, row_via, marriage in texts:
-        if row_via == via and name in written_places(text, known):
-            kinds.append('boda' if marriage else phrase_kind(text, name))
-    return kinds[0] if kinds else 'mencion'
-
-
-def with_kinds(tree, tables, rows):
-    """The rows with their tipo_frase: the text that wrote each place says how it was written."""
-    cache = {}
-    out = []
-    for row in rows:
-        other = row['pariente']
-        if other not in cache:
-            cache[other] = source_texts(tree, tables, other)
-        out.append(dict(row, tipo_frase=kind_of(tables, cache[other], row['lugar'], row['via'])))
-    return out
-
-
 def rows_for(tree, tables, root, max_gen):
     places, known = tables[0], tables[1]
     out = []
@@ -196,22 +160,16 @@ def rows_for(tree, tables, root, max_gen):
             if not old_direct(tree, person, gen) or birth_place(tree, places, person):
                 continue  # living, or a place already known; an old direct with no events and no place is listed
         seen = set()
-        for name, via in own_rows(tree, tables, pid):
-            out.append(dict(person=pid, gen=gen, pariente=pid, relacion='propio', lugar=name, via=via,
-                            conocido=known_mark(name, known)))
         marriages_seen = set()
-        for name, via in marriage_rows(tree, tables, pid, pid, marriages_seen):
-            out.append(row_dict(pid, gen, pid, 'propio', name, via, known))
+        for name, via, kind in own_rows(tree, tables, pid) + marriage_rows(tree, tables, pid, pid, marriages_seen):
+            out.append(row_dict(pid, gen, pid, 'propio', name, via, known, kind))
         for source, other in relatives(tree, pid):
             if tree.living(tree.people[other]) or other in seen:
                 continue
             seen.add(other)
-            for name, via in relative_rows(tree, tables, pid, other):
-                out.append(dict(person=pid, gen=gen, pariente=other, relacion=source, lugar=name, via=via,
-                                conocido='si' if fold(name) in {fold(k) for k in known} else 'no'))
-            for name, via in marriage_rows(tree, tables, pid, other, marriages_seen):
-                out.append(row_dict(pid, gen, other, source, name, via, known))
-    return with_kinds(tree, tables, out)
+            for name, via, kind in relative_rows(tree, tables, pid, other) + marriage_rows(tree, tables, pid, other, marriages_seen):
+                out.append(row_dict(pid, gen, other, source, name, via, known, kind))
+    return out
 
 
 def main(argv=None):

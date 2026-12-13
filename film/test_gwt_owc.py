@@ -57,3 +57,10 @@ def test_cli_exit_code_is_1_on_a_bad_string_and_never_echoes_it(capsys):
     assert o.main(['parse', 'secret-looking-text']) == 1
     out = capsys.readouterr().out
     assert 'secret-looking-text' not in out and 'error' in out
+
+
+def test_nested_owc_cc_wins_regardless_of_outer_parameter_order():
+    url1 = 'https://www.familysearch.org/en/search/image/index?owc=9ABC-123%3A111111%3Fcc%3D999999&cc=888888'
+    url2 = 'https://www.familysearch.org/en/search/image/index?cc=888888&owc=9ABC-123%3A111111%3Fcc%3D999999'
+    assert o.parse_owc(url1)['owc'] == '9ABC-123:111111?cc=999999'
+    assert o.parse_owc(url2)['owc'] == '9ABC-123:111111?cc=999999'

@@ -3,18 +3,17 @@ gwt_lugar_fuentes.py | for key in ('text', 'page', 'string'): | for key in ('pag
 gwt_lugar_fuentes.py | value = value.get('string') | value = None | a styled text keeps its words in string
 gwt_lugar_fuentes.py | if isinstance(value, str) and value.strip(): | if isinstance(value, str): | a blank text is no text
 gwt_lugar_fuentes.py | if name and fold(name) not in [fold(f) for f in found]: | if name: | a place written twice is one place
-gwt_lugar_fuentes.py | if f' {fold(name)} ' in folded and fold(name) not in [fold(f) for f in found]: | if f' {fold(name)} ' in folded: | a known place already found by a phrase is not repeated
-gwt_lugar_fuentes.py | if f' {fold(name)} ' in folded and fold(name) not in [fold(f) for f in found]: | if fold(name) in folded and fold(name) not in [fold(f) for f in found]: | a known place counts only as a whole word
-gwt_lugar_fuentes.py | folded = ' ' + fold(re.sub(r'[^\w\s]', ' ', text)) + ' ' | folded = fold(text) | punctuation does not hide a known place
-gwt_lugar_fuentes.py | out = [('cita', text_of(citations.get(h))) for h in event.get('citation_list', [])] | out = [] | the citations of the event are read
-gwt_lugar_fuentes.py | out += [('nota', text_of(notes.get(h))) for h in event.get('note_list', [])] | out += [] | the notes of the event are read
+gwt_lugar_fuentes.py | if f' {words_of(name)} ' in folded and fold(name) not in [fold(f) for f in found]: | if f' {words_of(name)} ' in folded: | a known place already found by a phrase is not repeated
+gwt_lugar_fuentes.py | if f' {words_of(name)} ' in folded and fold(name) not in [fold(f) for f in found]: | if words_of(name) in folded and fold(name) not in [fold(f) for f in found]: | a known place counts only as a whole word
+gwt_lugar_fuentes.py | return fold(re.sub(r'[^\w\s]', ' ', text)) | return fold(text) | punctuation does not hide a known place
+gwt_lugar_fuentes.py | out.append(('cita', text_of(citation))) | out.append(('cita', '')) | the citations of the event are read
+gwt_lugar_fuentes.py | out, note_handles = [], list(event.get('note_list', [])) | out, note_handles = [], [] | the notes of the event are read
 gwt_lugar_fuentes.py | if birth_place(tree, places, person): | if False: | a relative who already has a place is not listed
-gwt_lugar_fuentes.py | if event and str(event.get('type')) in BIRTHS: | if event: | only birth, baptism and christening events are read
+gwt_lugar_fuentes.py | if event and _s(event.get('type')) in BIRTHS: | if event: | only birth, baptism and christening events are read
 gwt_lugar_fuentes.py | if tree.living(person) or birth_place(tree, places, person): | if birth_place(tree, places, person): | a possibly living ancestor is not a subject
 gwt_lugar_fuentes.py | if tree.living(person) or birth_place(tree, places, person): | if tree.living(person): | an ancestor with a place is not a subject
 gwt_lugar_fuentes.py | if tree.living(tree.people[other]) or other in seen: | if other in seen: | a possibly living relative is skipped
 gwt_lugar_fuentes.py | if tree.living(tree.people[other]) or other in seen: | if tree.living(tree.people[other]): | a relative reached twice is read once
-gwt_lugar_fuentes.py | conocido='si' if fold(name) in {fold(k) for k in known} else 'no')) | conocido='si')) | conocido says whether the tree has the place
 gwt_lugar_fuentes.py | direct_ancestors(tree, root, max_gen) | direct_ancestors(tree, root, 30) | --max-gen limits the walk
 gwt_lugar_fuentes.py | if args.max_gen < 1: | if args.max_gen < 0: | --max-gen 0 is refused
 gwt_lugar_fuentes.py | if args.root not in tree.people: | if False: | an unknown root is refused
@@ -26,22 +25,16 @@ gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.()\u00bb
 gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.()\u00bb\u00ab\"" | a single quote ends the place
 gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.\u00bb\u00ab\"'" | a bracket ends the place
 gwt_lugar_fuentes.py | return relative_rows(tree, tables, pid, pid) | return [] | the birth sources of the ancestor himself give a propio row
-gwt_lugar_fuentes.py | for name, via in own_rows(tree, tables, pid): | for name, via in []: | the propio rows are printed
-gwt_lugar_fuentes.py | pariente=pid, relacion='propio', lugar=name, via=via, | pariente=pid, relacion='hermano', lugar=name, via=via, | a propio row says propio
+gwt_lugar_fuentes.py | for name, via, kind in own_rows(tree, tables, pid) + | for name, via, kind in [] + | the propio rows are printed
+gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, pid, 'propio', name, via, known, kind)) | out.append(row_dict(pid, gen, pid, 'hermano', name, via, known, kind)) | a propio row says propio
 gwt_lugar_fuentes.py | return 'si' if fold(name) in {fold(k) for k in known} else 'no' | return 'si' | a propio row says si only when the tree has the place
 gwt_lugar_fuentes.py | if placed: | if not placed: | a relative with a birth place gives no marriage row
 gwt_lugar_fuentes.py | for fh in person.get('family_list', []): | for fh in []: | the families of the relative are read
-gwt_lugar_fuentes.py | if event and str(event.get('type')) in MARRIAGES: | if event: | only marriage events of the families are read
-gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, pid, 'propio', name, via, known)) | out.append(row_dict(pid, gen, pid, 'hijo', name, via, known)) | the own marriage of the ancestor is propio
-gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, other, source, name, via, known)) | out.append(row_dict(pid, gen, other, 'propio', name, via, known)) | the marriage of a relative keeps the relation
+gwt_lugar_fuentes.py | if event and _s(event.get('type')) in MARRIAGES: | if event: | only marriage events of the families are read
+gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, other, source, name, via, known, kind)) | out.append(row_dict(pid, gen, other, 'propio', name, via, known, kind)) | the marriage of a relative keeps the relation
 gwt_lugar_fuentes.py | if ref.get('ref') in seen_events: | if False: | a marriage shared with the spouse is read once
 gwt_lugar_fuentes.py | [" + OPENING + r"]?(" + NAME + ")" | (" + NAME + ")" | an opening quotation mark before the place is read but not kept
-gwt_lugar_fuentes.py | if has_place: | if not has_place: | a person with a birth place gives no source text
-gwt_lugar_fuentes.py | for fh in list(person.get('family_list', [])): | for fh in []: | the families give the marriage texts
-gwt_lugar_fuentes.py | wanted = kind in MARRIAGES if marriage else kind in BIRTHS | wanted = True | only the birth events of the person and the marriage events of the families set the kind
-gwt_lugar_fuentes.py | if row_via == via and name in written_places(text, known): | if row_via == via: | the kind is read from a text that writes the place
-gwt_lugar_fuentes.py | if row_via == via and name in written_places(text, known): | if name in written_places(text, known): | the kind is read from a text of the same via
-gwt_lugar_fuentes.py | 'boda' if marriage else phrase_kind(text, name) | phrase_kind(text, name) | a marriage source says boda
+gwt_lugar_fuentes.py | out += [(name, via, 'boda') for name in written_places(text, known)] | out += [(name, via, phrase_kind(text, name)) for name in written_places(text, known)] | a marriage source says boda
 gwt_lugar_fuentes.py | if match.group(1).strip() == name: | if match.group(1).strip(): | the kind comes from the phrase of this place
 gwt_lugar_fuentes.py | if verb.startswith('bautizad'): | if False: | a bautizado phrase says bautizado
 gwt_lugar_fuentes.py | if verb.startswith('vecin'): | if False: | a vecino phrase says vecino

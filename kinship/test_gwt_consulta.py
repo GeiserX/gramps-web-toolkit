@@ -135,6 +135,18 @@ class Consulta(unittest.TestCase):
         code, out, err = run(['--dump', self.path, '--persona', 'I0001', '--variantes', self.table({})])
         self.assertEqual((code, out), (2, ''))
         self.assertIn('--apellido', err)
+    def test_a_compound_surname_matches_whole_and_by_its_words_but_not_in_part(self):
+        data = json.loads(json.dumps(DUMP))
+        data['objects']['people'].append(person('I0020', 'h20', 'Rosa', ['de la Inventada'], events=['e20']))
+        data['objects']['events'].append(event('e20', 'Birth', 1700))
+        path = self.table(data)
+        code, out, _ = run(['--dump', path, '--apellido', 'de la Inventada'])
+        self.assertEqual((code, out), (0, 'I0020\tRosa de la Inventada\t1700\n'))
+        self.assertEqual(run(['--dump', path, '--apellido', 'inventada'])[0], 0)
+        self.assertEqual(run(['--dump', path, '--apellido', 'la invent'])[0], 1)
+        variants = self.table({'Invent': ['De La Inventada']})
+        code, out, _ = run(['--dump', path, '--apellido', 'invent', '--variantes', variants])
+        self.assertEqual((code, out), (0, 'I0020\tRosa de la Inventada\t1700\n'))
     def test_surname_none(self):
         code, _, err = run(['--dump', self.path, '--apellido', 'Mengano'])
         self.assertEqual(code, 1)

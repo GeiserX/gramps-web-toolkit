@@ -17,16 +17,18 @@ The CSV is the shared format: pueblo, parroquia, catalogo_fs, tipo_libro, anos, 
 ubicacion_fisica, acceso, tipo_restriccion, comprobado_fecha (a header line; catalogo_fs, ubicacion_fisica and
 comprobado_fecha may be left out, tipo_restriccion may be empty). --registro defaults to $GWT_FSRESTRICT or
 ./fs-restringidos.csv; a register that does not exist yet is an empty one (nothing checked), and `apuntar`
-creates it with its header, so a lane without the shared copy keeps its own and the copies are merged by hand.
+creates it with its header (under a file lock, so two agents adding at once write one header), so a lane without the shared copy keeps its own and the copies are merged by hand.
 `anos` holds one or more year ranges ("1781-1863 (con lagunas)", "1767-1866 y 1893-1955"). A row is RESTRICTED
 when its acceso starts with "restringido", open when it starts with "abierto", and unknown otherwise ("sin
 comprobar"): the detail is in tipo_restriccion. --pueblo matches without case or accents, --tipo matches the
-start of the kind, --year keeps the rows whose ranges hold it, and also the rows whose years cannot be read
-("s.f.", "1790 a 1850"), marked YEARS-UNREADABLE: they may hold the year. Exit 1 when a restricted row
+start of the kind, --year keeps the rows whose ranges hold it, and also the rows whose years cannot all be read
+("s.f.", "1790 a 1850", "1781-1863 y 1900 a 1910"), marked YEARS-UNREADABLE: they may hold the year. Exit 1 when a restricted row
 matches, 0 when none does (rows that are only UNKNOWN or open give 0, and a note on stderr counts the unknown
 ones: 0 is "no known restriction", not "open"), 2 on bad input. Standard library only.
 """
 import argparse, csv, datetime, json, os, re, sys, unicodedata
+
+from gwt_books import lock
 
 COLUMNS = ('pueblo', 'parroquia', 'catalogo_fs', 'tipo_libro', 'anos', 'pelicula', 'dgs',
            'ubicacion_fisica', 'acceso', 'tipo_restriccion', 'comprobado_fecha')
@@ -52,6 +54,18 @@ def status_of(row):
 def years_of(row):
     """Every (first, last) range the anos field names; notes like "(con lagunas)" are kept only in the text."""
     return [(int(a), int(b)) for a, b in RANGE.findall(row.get('anos') or '') if int(a) <= int(b)]
+
+
+def years_unreadable(row):
+    """True when part of the anos field cannot be read as a range: no range at all ("s.f."), a year left over
+    ("1781-1863 y 1900 a 1910") or a backwards range. Such a row may hold any year."""
+    text = row.get('anos') or ''
+    backwards = any(int(a) > int(b) for a, b in RANGE.findall(text))
+    return not years_of(row) or backwards or bool(re.search(r'\d', RANGE.sub('', text)))
+
+
+def holds(row, year):
+    return any(a <= year <= b for a, b in years_of(row))
 
 
 def register_data(path):
@@ -83,8 +97,7 @@ def select(rows, pueblo, tipo, year):
             continue
         if tipo and not fold(row.get('tipo_libro')).startswith(fold(tipo)):
             continue
-        ranges = years_of(row)
-        if year and ranges and not any(a <= year <= b for a, b in ranges):
+        if year and not holds(row, year) and not years_unreadable(row):
             continue
         out.append(row)
     return out
@@ -96,14 +109,14 @@ def ranked(rows):
 
 
 def line(row, year=None):
-    mark = ('YEARS-UNREADABLE',) if year and not years_of(row) else ()
+    mark = ('YEARS-UNREADABLE',) if year and not holds(row, year) else ()  # kept only for its unreadable years
     return '\t'.join((row.get('pueblo', ''), row.get('parroquia', ''), row.get('tipo_libro', ''),
                       row.get('anos', ''), row.get('pelicula', ''), row.get('dgs', ''),
                       status_of(row).upper(), (row.get('tipo_restriccion') or '').strip()) + mark)
 
 
 def entry(row, year=None):
-    return dict(years_unreadable=bool(year and not years_of(row)), pueblo=row.get('pueblo', ''), parroquia=row.get('parroquia', ''), tipo=row.get('tipo_libro', ''),
+    return dict(years_unreadable=bool(year and not holds(row, year)), pueblo=row.get('pueblo', ''), parroquia=row.get('parroquia', ''), tipo=row.get('tipo_libro', ''),
                 anos=row.get('anos', ''), pelicula=row.get('pelicula', ''), dgs=row.get('dgs', ''),
                 acceso=row.get('acceso', ''), status=status_of(row),
                 restriccion=(row.get('tipo_restriccion') or '').strip(),
@@ -121,16 +134,17 @@ def cmd_apuntar(args, path):
     if missing:
         print(f'gwt-fsrestrict: empty required field(s): {", ".join(missing)}', file=sys.stderr)
         return 2
-    new = not os.path.exists(path) or os.path.getsize(path) == 0
-    fields = COLUMNS
-    separator = ''
-    if not new:
-        fields, _ = register_data(path)
-        with open(path, 'rb') as existing:
-            existing.seek(-1, os.SEEK_END)
-            if existing.read(1) not in (b'\n', b'\r'):
-                separator = '\n'
     with open(path, 'a', encoding='utf-8', newline='') as f:
+        lock(f)  # held from the empty-file check to the append: two agents never both write a header
+        new = os.fstat(f.fileno()).st_size == 0
+        fields = COLUMNS
+        separator = ''
+        if not new:
+            fields, _ = register_data(path)
+            with open(path, 'rb') as existing:
+                existing.seek(-1, os.SEEK_END)
+                if existing.read(1) not in (b'\n', b'\r'):
+                    separator = '\n'
         w = csv.DictWriter(f, fieldnames=fields)
         if new:
             w.writeheader()

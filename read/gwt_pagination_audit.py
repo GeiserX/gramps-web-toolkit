@@ -36,6 +36,9 @@ def _is_int(v):
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+_INVISIBLE_FILLERS = frozenset("\u115f\u1160\u3164\uffa0")
+
+
 def _is_name(v):
     """Non-empty, trimmed string with no control/format/odd-space chars.
 
@@ -47,7 +50,9 @@ def _is_name(v):
     n = unicodedata.normalize("NFKC", v)
     if n == "" or n != n.strip() or v != v.strip():
         return False
-    return not any(unicodedata.category(c)[0] in "CZ" and c != " " for c in v)
+    if any(unicodedata.category(c)[0] in "CZ" and c != " " for c in v):
+        return False
+    return any(unicodedata.category(c)[0] not in "CZM" and c not in _INVISIBLE_FILLERS for c in n)
 
 
 def _short(v):
@@ -120,9 +125,10 @@ def _page_findings(page, default_size):
     if not _is_name(page.get("source_url")):
         out.append(_stop("MISSING_SOURCE_URL",
                          "source_url must be a non-empty string", pid))
+    out += _flag_findings(page)
     if not isinstance(ids, list):
         return out + [_stop("BAD_IDS", "ids is not a list", pid)]
-    out += _flag_findings(page) + _ids_findings(ids, pid)
+    out += _ids_findings(ids, pid)
     return out + _size_findings(page, ids, default_size)
 
 
@@ -146,6 +152,14 @@ def _index_findings(pages):
     return out + _gap_findings(seen_idx)
 
 
+def _gap_summary(total, lo, hi):
+    try:
+        return (f"{total} page indices missing "
+                f"between {lo} and {hi} (listing truncated)")
+    except ValueError:
+        return "many page indices missing (listing truncated)"
+
+
 def _gap_findings(seen_idx):
     out = []
     if seen_idx:
@@ -161,8 +175,7 @@ def _gap_findings(seen_idx):
                     break
         total = hi - lo + 1 - len(seen_idx)
         if total > missing:
-            out.append(_stop("MISSING_PAGE", f"{total} page indices missing "
-                             f"between {lo} and {hi} (listing truncated)"))
+            out.append(_stop("MISSING_PAGE", _gap_summary(total, lo, hi)))
     return out
 
 
@@ -245,14 +258,15 @@ def _dedupe(pages):
     """Unique ids in first-seen order plus an explicit repeat report."""
     first, repeats = {}, {}
     for p in pages:
+        pid = _safe_pid(p)
         ids = p.get("ids")
         for i in ids if isinstance(ids, list) else []:
             if not _is_name(i):
                 continue
             if i in first:
-                repeats.setdefault(i, [first[i]]).append(_safe_pid(p))
+                repeats.setdefault(i, [first[i]]).append(pid)
             else:
-                first[i] = _safe_pid(p)
+                first[i] = pid
     return list(first), repeats
 
 

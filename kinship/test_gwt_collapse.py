@@ -119,6 +119,31 @@ class SosaTest(unittest.TestCase):
         data['objects']['families'][0]['child_ref_list'][0].update(frel='Birth', mrel='Adopted')
         self.assertEqual(dict(positions_of(data)[0]), {1: 'I1', 2: 'I2'})
 
+    def test_birth_father_and_birth_mother_are_found_in_different_parent_families(self):
+        # I1's first parent family has the birth father with a stepmother; the birth mother is in the second
+        data = dump([man('I1'), man('I2'), woman('I3'), woman('I4')], [('I2', 'I4', ['I1']), (None, 'I3', ['I1'])])
+        data['objects']['families'][0]['child_ref_list'][0]['mrel'] = 'Stepchild'
+        self.assertEqual(dict(positions_of(data)[0]), {1: 'I1', 2: 'I2', 3: 'I3'})
+        # and the other way round: the birth mother first, with a stepfather, the birth father later
+        data = dump([man('I1'), man('I2'), woman('I3'), man('I5')], [('I5', 'I3', ['I1']), ('I2', None, ['I1'])])
+        data['objects']['families'][0]['child_ref_list'][0]['frel'] = 'Stepchild'
+        self.assertEqual(dict(positions_of(data)[0]), {1: 'I1', 2: 'I2', 3: 'I3'})
+
+    def test_a_line_thousands_of_generations_long_is_walked_without_recursion(self):
+        ids = [f'I{n}' for n in range(1, 3002)]
+        data = dump([man(gid) for gid in ids], [(ids[n + 1], None, [ids[n]]) for n in range(len(ids) - 1)])
+        found, cycles = positions_of(data, max_gen=4000)
+        self.assertEqual((len(found), cycles, found[-1]), (3001, [], (2 ** 3000, 'I3001')))
+
+    def test_more_positions_than_the_budget_is_an_error_not_a_silent_cut(self):
+        # COUSINS has 11 positions within 3 generations: 11 fit, 10 do not
+        self.addCleanup(setattr, C, 'MAX_POSITIONS', C.MAX_POSITIONS)
+        C.MAX_POSITIONS = 11
+        self.assertEqual(len(positions_of(COUSINS, max_gen=3)[0]), 11)
+        C.MAX_POSITIONS = 10
+        with self.assertRaisesRegex(ValueError, 'more than 10 ancestry positions within 3 generations'):
+            positions_of(COUSINS, max_gen=3)
+
     def test_generation_table_counts_possible_filled_and_distinct(self):
         self.assertEqual(C.per_generation(positions_of(COUSINS)[0]),
                          [(0, 1, 1, 1), (1, 2, 2, 2), (2, 4, 4, 4), (3, 8, 4, 2)])
@@ -154,6 +179,21 @@ class ReportTest(unittest.TestCase):
             json.dump(FAR, stream)
         _, out, _ = run('ancestors', gz, 'I1')
         self.assertIn('WARNING: generations 3 to 6 differ by more than 2', out)
+
+    def test_a_cycle_is_named_on_stderr_in_csv_mode_and_the_csv_stays_clean(self):
+        data = dump([man('I1'), man('I2'), woman('I3')], [('I2', 'I3', ['I1']), ('I1', None, ['I2'])])
+        with open(self.path, 'w', encoding='utf-8') as stream:
+            json.dump(data, stream)
+        code, out, err = run('ancestors', self.path, 'I1', '--csv', '--all')
+        self.assertEqual((code, out.splitlines()[0], 'CYCLE' in out), (0, 'sosa,generation,id,name,repeated', False))
+        self.assertEqual(err, 'gwt-collapse: CYCLE: I1 Luis I1 Zorvalo is its own ancestor at sosa 4\n')
+
+    def test_an_ancestry_past_the_position_budget_exits_2_with_the_reason(self):
+        self.addCleanup(setattr, C, 'MAX_POSITIONS', C.MAX_POSITIONS)
+        C.MAX_POSITIONS = 5
+        code, out, err = run('ancestors', self.path, 'I1')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('more than 5 ancestry positions within 25 generations; give a smaller --max-gen', err)
 
     def test_errors_exit_2_never_an_empty_report(self):
         self.assertEqual(run('ancestors', self.path, 'I99')[0], 2)

@@ -71,9 +71,6 @@ class SheetTests(unittest.TestCase):
             self.assertEqual(s.main(['check', '/nonexistent/x.tsv']), 2)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 HEAD2 = 'imagen\tacta\tfecha\tnovio\tpadres_novio\tnovia\tpadres_novia\ttipo\torigen\tconfianza\n'
 
 
@@ -163,3 +160,19 @@ class ParentsSidesSeatTests(unittest.TestCase):
                         '31\t12\t20/04/1699\tAlonso Zorvalo\tJuan Quirell\tRosa Quirell\t\t\tindice\tbaja\n')
         self.assertEqual(out.count('parents-sides'), 2)
         self.assertIn('row 2 is marked as read from the original', out)
+
+
+class Review304Tests(unittest.TestCase):
+    def test_blank_rows_keep_the_sheet_row_numbers(self):
+        _, out, _ = run(HEAD + '\t\t\t\t\t\n5\t1\t1790\t\tLuis Y\t\n5\t1\t1790\tA\tB\t\n')
+        self.assertIn('row 3\tmissing\tnovio', out)
+        self.assertIn('row 4\trepeat-act\tsame as row 3', out)
+
+    def test_an_oversized_field_exits_2(self):
+        code, _, err = run(HEAD + '5\t1\t1790\t"' + 'x' * 200000 + '"\tB\t\n')
+        self.assertEqual(code, 2)
+        self.assertIn('gwt-sheet:', err)
+
+
+if __name__ == '__main__':
+    unittest.main()

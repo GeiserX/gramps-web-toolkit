@@ -78,6 +78,59 @@ class Coverage(unittest.TestCase):
         r = c.read(self.f)
         self.assertEqual((r[0]['branch'], r[0]['book'], r[0]['result'], r[0]['agent']), ('Fota', 'Book A', 'hallazgo', 'a1'))
 
+    def test_a_comment_line_in_the_log_does_not_break_the_next_add(self):
+        c.add(self.f, ROW)
+        with open(self.f, 'a', encoding='utf-8') as fh:
+            fh.write('# second session\n')
+        self.assertTrue(c.add(self.f, dict(ROW, images='70')))
+        self.assertEqual([r['images'] for r in c.read(self.f)], ['69', '70'])
+
+    def test_quotes_and_carriage_returns_survive_the_round_trip(self):
+        c.add(self.f, dict(ROW, place='"Sample" parish\r'))
+        self.assertEqual(c.read(self.f)[0]['place'], '"Sample" parish ')
+
+    def test_a_log_without_a_final_newline_keeps_its_last_row(self):
+        c.add(self.f, ROW)
+        with open(self.f, 'rb+') as fh:
+            fh.seek(-1, 2)
+            fh.truncate()
+        self.assertTrue(c.add(self.f, dict(ROW, images='70')))
+        self.assertEqual([r['images'] for r in c.read(self.f)], ['69', '70'])
+
+    def test_a_row_with_no_image_range_is_listed_for_any_range(self):
+        c.add(self.f, dict(ROW, images=''))
+        self.assertEqual(len(c.seen(self.f, book='sample', images='100-110')), 1)
+
+
+    def test_an_append_reads_a_log_with_carriage_return_records(self):
+        with open(self.f, 'w', encoding='utf-8', newline='') as fh:
+            fh.write('\t'.join(c.HEAD) + '\r' + '\t'.join(ROW.get(k, '') or '2026-01-01' for k in c.COLS) + '\r')
+        self.assertEqual(len(c.read(self.f)), 1)
+        self.assertFalse(c.add(self.f, ROW))
+        self.assertTrue(c.add(self.f, dict(ROW, images='70')))
+
+    def test_convert_refuses_the_same_file_and_its_links(self):
+        import contextlib, io
+        legacy = 'date\tagent\tbranch\tbook\tark\timages\tyears\tplace\tresult\tnote\n' \
+                 '2026-01-01\ta1\tFota\tB\t3:1:AAAA\t69\t1794\tSample\thallazgo\t\n'
+        with open(self.f, 'w', encoding='utf-8') as fh:
+            fh.write(legacy)
+        d = tempfile.mkdtemp()
+        sym, hard = os.path.join(d, 'sym.tsv'), os.path.join(d, 'hard.tsv')
+        os.symlink(self.f, sym)
+        os.link(self.f, hard)
+        for dest in (self.f, sym, hard):
+            err = io.StringIO()
+            with contextlib.redirect_stderr(err):
+                code = c.main(['convert', '--from-file', self.f, '--to-file', dest])
+            self.assertEqual(code, 2, dest)
+            self.assertIn('same file', err.getvalue())
+            with open(self.f, encoding='utf-8') as fh:
+                self.assertEqual(fh.read(), legacy)
+        out = os.path.join(d, 'new.tsv')
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(c.main(['convert', '--from-file', self.f, '--to-file', out]), 0)
+        self.assertEqual(len(c.read(out)), 1)
 
 if __name__ == '__main__':
     unittest.main()

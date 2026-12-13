@@ -175,9 +175,6 @@ class Scribes(unittest.TestCase):
         self.assertEqual(code, 2)
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 class NegativeOptions(unittest.TestCase):
     def test_negative_min_ratio_and_limit_are_refused(self):
@@ -195,3 +192,28 @@ class NegativeOptions(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 v.main(argv)
             self.assertEqual(ctx.exception.code, 2, argv)
+
+
+class Input(unittest.TestCase):
+    def test_a_decomposed_accent_does_not_split_a_word(self):
+        import unicodedata
+        composed = 'z\u00f3rvexa'
+        self.assertEqual(v.tokens(unicodedata.normalize('NFD', composed)), [('zorvexa', composed)])
+
+    def test_a_short_row_is_refused_with_its_number_and_a_blank_line_is_skipped(self):
+        d = tempfile.mkdtemp()
+        p = os.path.join(d, 'acts.tsv')
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write('libro\tvista\ttexto\nA\t1\tbautice bautice\n\nB\t2\n')
+        for argv in (['--rows', p], ['scribes', '--rows', p]):
+            code, out, err = run(argv)
+            self.assertEqual((code, out), (2, ''), argv)
+            self.assertIn('row 4', err)
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write('libro\tvista\ttexto\nA\t1\tbautice bautice\n\n   \n')
+        self.assertEqual(v.read_rows(p), [('A', 'bautice bautice')])
+        self.assertEqual(v.read_acts(p), [('A', '1', 'bautice bautice')])
+
+
+if __name__ == '__main__':
+    unittest.main()

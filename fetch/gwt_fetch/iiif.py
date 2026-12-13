@@ -279,10 +279,15 @@ def _list_canvases(args, cs, region=None):
         print(f"{c.index}\t{c.label}\t{url}")
 
 
+def region_tag(region: str) -> str:
+    """The region for a file name: pct:1.2,3,4,5 is pct-1p2-3-4-5, so two different regions never share a name."""
+    return region.replace("pct:", "pct-").replace(",", "-").replace(".", "p")
+
+
 def _fetch_canvas(args, client, store, c, manifest_url, referer, region=None):
     stem = f"{c.index:04d}_{slug(c.label, 40)}"
     if region and c.service:
-        stem += "_" + slug(region)  # a cut is a different file from the whole page of the same stem
+        stem += "_" + region_tag(region)  # a cut is a different file from the whole page of the same stem
     if getattr(args, "native", False) and c.service:
         return _fetch_native(client, store, stem, c.label, c.service, manifest_url, referer, region)
     urls = candidates(c, region)
@@ -382,6 +387,9 @@ def _native_widths(info, region):
     for limits in [info, *(profile if isinstance(profile, list) else [profile])]:
         if not isinstance(limits, dict):
             continue
+        limits = dict(limits)
+        if "maxWidth" in limits:  # the Image API: a service that gives maxWidth alone caps the height at it too
+            limits.setdefault("maxHeight", limits["maxWidth"])
         for key, value in (("maxWidth", max(want)), ("maxHeight", height), ("maxArea", area)):
             if key in limits and (value is None or value > int(limits[key])):
                 raise ValueError(f"native request exceeds or cannot verify {key}")
@@ -414,7 +422,9 @@ def _fetch_native(client, store: Store, stem: str, label: str, base: str, source
     except Exception as e:  # a missing page or a broken info.json fails this image, not the run
         print(f"gwt-fetch: {label}: {base}/info.json: {e.__class__.__name__}: {e}", file=sys.stderr)
         return False
-    requested = max(want)
+    # A pct cut may round to either of two widths. Ask for the smaller: asking for the larger makes a
+    # server whose cut is the smaller one enlarge it, which the Image API refuses without upscaling.
+    requested = min(want)
     url = f"{base}/{region or 'full'}/{requested},/0/default.jpg"
     if store.done(stem, label, url, source):
         return True
@@ -457,7 +467,7 @@ def run_image_base(args, client) -> int:
         referer = portal_referer(base) or f"{base}/info.json"
         stem = f"{n:04d}_{slug(label, 40)}"
         if region:
-            stem += "_" + slug(region)
+            stem += "_" + region_tag(region)
         ok = _fetch_native(client, store, stem, label, base, f"{base}/info.json", referer, region)
         failed += not ok
     if store.manifest.exists():

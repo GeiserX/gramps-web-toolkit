@@ -106,8 +106,9 @@ def same_act(a, b):
 
 
 def group_acts(rows):
-    """Union of every pair that is the same act, so a row that bridges two groups joins them."""
+    """Group rows that can be the same act without merging conflicting explicit folios."""
     parent = list(range(len(rows)))
+    members = {i: [i] for i in range(len(rows))}
 
     def find(i):
         while parent[i] != i:
@@ -116,8 +117,10 @@ def group_acts(rows):
         return i
     for i, a in enumerate(rows):
         for j in range(i):
-            if same_act(a, rows[j]):
-                parent[find(i)] = find(j)
+            ri, rj = find(i), find(j)
+            if ri != rj and same_act(a, rows[j]) and all(same_act(rows[u], rows[v]) for u in members[ri] for v in members[rj]):
+                parent[ri] = rj
+                members[rj].extend(members.pop(ri))
     groups = {}
     for i, row in enumerate(rows):
         groups.setdefault(find(i), []).append(row)

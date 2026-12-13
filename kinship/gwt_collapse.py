@@ -9,7 +9,10 @@ A person who stands at several numbers is a collapse, not an error. A collapse i
 its positions has a child who is not repeated too; the others repeat only because the child above them does.
 `--span N` flags a repeated ancestor whose generations differ by more than N (default 2): the same person as a
 great-grandfather and as a 5th-great-grandfather is possible but worth a second look.
-Parents count only through a birth relation (frel/mrel Birth). Python standard library only."""
+Parents count only through a birth relation (frel/mrel Birth), the birth father and the birth mother each from
+whichever parent family records them. A person who is their own ancestor is a CYCLE: printed in the text report,
+and on stderr with --csv so the CSV stays one table. An ancestry of more than 1,000,000 positions within --max-gen
+(dense collapse) stops with exit 2 instead of filling memory. Python standard library only."""
 import argparse
 import collections
 import csv
@@ -63,18 +66,21 @@ def year_of(person, events):
 
 
 def birth_parents(person, families, ids):
-    """(father id, mother id) of a person through the first family that links them by birth."""
+    """(father id, mother id) of a person: the first birth father and the first birth mother over all their parent
+    families, each found on its own, so a birth mother recorded in a later family than the birth father still counts.
+    A step or adoptive link names nobody."""
+    father = mother = None
     for handle in person.get('parent_family_list', []):
         family = families.get(handle)
         if not family:
             continue
         for ref in family.get('child_ref_list', []):
             if ref['ref'] == person['handle']:
-                father = ids.get(family.get('father_handle')) if ref.get('frel') == 'Birth' else None
-                mother = ids.get(family.get('mother_handle')) if ref.get('mrel') == 'Birth' else None
-                if father or mother:
-                    return father, mother
-    return None, None
+                if not father and ref.get('frel') == 'Birth':
+                    father = ids.get(family.get('father_handle'))
+                if not mother and ref.get('mrel') == 'Birth':
+                    mother = ids.get(family.get('mother_handle'))
+    return father, mother
 
 
 def tree(objects):
@@ -93,24 +99,31 @@ def tree(objects):
     return people, parents
 
 
+MAX_POSITIONS = 1_000_000  # a dense pedigree collapse can reach 2^max_gen positions; stop with an error first
+
+
 def positions(parents, root, max_gen=25):
     """([(sosa, id)], cycles): every position of the ancestry, father 2n and mother 2n+1, to max_gen generations.
-    A person met again inside their own line is a cycle: it is reported and not followed."""
+    A person met again inside their own line is a cycle: it is reported and not followed. More than MAX_POSITIONS
+    positions is a ValueError, never a silent cut."""
     found, cycles = [], []
-
-    def walk(gid, number, line):
+    stack = [(root, 1, frozenset())]
+    while stack:
+        gid, number, line = stack.pop()
         if gid in line:
             cycles.append((number, gid))
-            return
+            continue
+        if len(found) >= MAX_POSITIONS:
+            raise ValueError(f'{root}: more than {MAX_POSITIONS} ancestry positions within {max_gen} generations; '
+                             'give a smaller --max-gen')
         found.append((number, gid))
         if number.bit_length() > max_gen:
-            return
+            continue
         father, mother = parents.get(gid, (None, None))
-        for parent, child_number in ((father, 2 * number), (mother, 2 * number + 1)):
+        # the mother goes on the stack first so the father's line is walked first, as a recursive walk would
+        for parent, child_number in ((mother, 2 * number + 1), (father, 2 * number)):
             if parent:
-                walk(parent, child_number, line | {gid})
-
-    walk(root, 1, frozenset())
+                stack.append((parent, child_number, line | {gid}))
     return sorted(found), cycles
 
 
@@ -192,6 +205,9 @@ def run_ancestors(args):
     rows = collapses(found, args.span)
     if args.csv:
         sys.stdout.write(csv_report(people, found, rows, args.all))
+        # CSV keeps its one table; a cycle the walk left out still has to be seen, so it goes to stderr
+        for number, gid in cycles:
+            sys.stderr.write(f'gwt-collapse: CYCLE: {label(people, gid)} is its own ancestor at sosa {number}\n')
     else:
         sys.stdout.write(text_report(people, args.root, found, rows, cycles, args.span))
     return 0

@@ -22,11 +22,14 @@ must carry the ancestor's surname as the last word, whole, and a given name befo
 must be compatible with the ancestor's (an initial homonym - a brother, a cousin, the
 mayor - is not the ancestor). A digit the act doubts ("5?") is not an age, and a parent
 does not die under twelve. In a death or burial act the mention must name the
-deceased, or use the explicit "edad N" / "age de N" phrasing. Every window is an indicio
-built on free text, not a fact.
+deceased, or use the explicit "edad N" / "age de N" phrasing with no other name before it.
+A parent's age is read only up to the end of its clause: a ";" or a declarant, witness or
+godparent who starts to speak. Estado ok or fuera compares the window with a Birth year; a
+baptism year only bounds the birth from above, so a window before it is sin fecha, not fuera.
+Every window is an indicio built on free text, not a fact.
 Exit 0 when at least one window is printed, 1 when none, 2 on bad input."""
 import argparse, json, re, sys, unicodedata
-from gwt_siblings import Tree, own_refs, direct_ancestors, load_dump, surname_of, year_of
+from gwt_siblings import Tree, own_refs, direct_ancestors, load_dump, surname_of, year_of, _s
 
 DEATHS = ('Death', 'Burial')
 BIRTHS = ('Birth', 'Baptism', 'Christening')
@@ -39,6 +42,8 @@ R_YEARS = re.compile(r"([a-z][a-z .'\-]{0,79}?)[\s,]*\(?(\d{1,3})\s*(?:anos|ans)
 R_COMMA = re.compile(r"([a-z][a-z .'\-]{0,79}?),\s*(\d{1,3})\s*,")
 R_EDAD = re.compile(r"\bedad\s*(?:de\s*)?(\d{1,3})")
 R_AGE = re.compile(r"\bage\s+de\s+(\d{1,3})")
+BEFORE = re.compile(r"([a-z][a-z .'\-]{0,79}?)(?:\s+de)?\s*$")  # the words before an "edad N" or "age de N"
+CLAUSE_END = re.compile(r";|\b(?:declaro|declarante|compareci\w*|presente|testigos?|padrinos?|madrinas?)\b")
 REL_WORDS = re.compile(
     r'\b(?:espos[ao](?:\s+de)?|mujer|marido|viud[ao](?:\s+de)?'
     r'|niet[oa](?:\s+de)?|abuel[oa]s?|natural|vecin[oa]|con'
@@ -86,8 +91,9 @@ def mentions(text):
                 continue  # one number, one mention ("edad de 37 anos" is a single age)
             start = m.start(0)
             name = ''
-            if named:
-                raw = m.group(1)
+            before = None if named else BEFORE.search(flat, 0, m.start(0))
+            if named or before:
+                raw, raw_at = (m.group(1), m.start(1)) if named else (before.group(1), before.start(1))
                 keep = re.split(r'(?:^| )(?:y|et)(?: de)? ', raw)[-1]  # the age belongs to the nearest name
                 rel = list(REL_WORDS.finditer(keep))
                 if rel:
@@ -97,7 +103,10 @@ def mentions(text):
                     if not keep.strip():
                         continue  # a bare "viudo, 70 anos" is the declarant, not a nameless age
                 name = ' '.join(keep.split())
-                start = m.start(1) + (len(raw) - len(keep))  # the quote names no one else
+                if not named and all(w in SKIP_WORDS for w in name.split()):
+                    name = ''  # "fallecio age de 66" names no one: the age of the deceased
+                if name:
+                    start = raw_at + (len(raw) - len(keep))  # the quote names no one else
             used.append(span)
             quote = text[pos[start]:pos[m.end(0) - 1] + 1].strip()
             out.append({'name': name, 'age': age, 'quote': quote, 'at': start})
@@ -114,6 +123,21 @@ def tail_after_anchor(text):
     at = [flat.find(' ' + a) + 1 for a in ANCHORS if flat.find(' ' + a) >= 0]
     at += [0] if any(flat.startswith(a) for a in ANCHORS) else []
     return min(at) if at else None
+
+
+def parent_clauses(text):
+    """The parts of a birth act that speak of the parents: each from its kinship anchor to the end of its clause, a
+    ';' or a declarant, witness or godparent who starts to speak. An age after that end is not a parent's."""
+    flat, pos = fold_map(text or '')
+    cuts = [0] + [m.start() for m in CLAUSE_END.finditer(flat)] + [len(flat)]
+    out = []
+    for a, b in zip(cuts, cuts[1:]):
+        part = flat[a:b].lstrip('; ')
+        at = tail_after_anchor(part)
+        if at is not None:
+            begin = b - len(part) + at
+            out.append(text[pos[begin]:pos[b] if b < len(flat) else len(text)])
+    return out
 
 
 def given_of(person):
@@ -182,14 +206,14 @@ def windows_for(tree, pid):
     out = []
     for ref in own_refs(person):
         event = tree.events.get(ref.get('ref'))
-        if event and str(event.get('type')) in DEATHS and year_of(event):
+        if event and _s(event.get('type')) in DEATHS and year_of(event):
             found = mentions(event.get('description'))
             own = named_for(found, person) or [m for m in found if not m['name']]
             for m in own:
                 if m['age'] < MIN_PARENT and tree.spouse_families(person):
                     continue  # a parent does not die at 5: the number is a misread
                 out.append(dict(edad=m['age'], anio=year_of(event), quote=m['quote'],
-                                nombre=bare_name(m['name']), acto=str(event.get('type'))))
+                                nombre=bare_name(m['name']), acto=_s(event.get('type'))))
     for family in tree.spouse_families(person):
         for child in family.get('child_ref_list', []):
             other = tree.people.get(tree.by_handle.get(child.get('ref') or ''))
@@ -199,23 +223,30 @@ def windows_for(tree, pid):
                 continue  # a living child's act never leaks its year
             for ref in own_refs(other):
                 event = tree.events.get(ref.get('ref'))
-                if not (event and str(event.get('type')) in BIRTHS and year_of(event)):
+                if not (event and _s(event.get('type')) in BIRTHS and year_of(event)):
                     continue
-                start = tail_after_anchor(event.get('description'))
-                if start is None:
-                    continue
-                for m in mentions(event.get('description')):
-                    if (m['at'] >= start and m['age'] >= MIN_PARENT and m['name']
+                for m in [m for clause in parent_clauses(event.get('description')) for m in mentions(clause)]:
+                    if (m['age'] >= MIN_PARENT and m['name']
                             and name_points_at(m['name'], person)):
                         out.append(dict(edad=m['age'], anio=year_of(event), quote=m['quote'],
                                         nombre=bare_name(m['name']),
-                                        acto=str(event.get('type')) + ' de un hijo'))
+                                        acto=_s(event.get('type')) + ' de un hijo'))
     return out
 
 
 def strict_range(edad, anio):
     """An age N at a year Y means a birth between Y-N-1 and Y-N."""
     return anio - edad - 1, anio - edad
+
+
+def compare(lo, hi, exact, born):
+    """ok or fuera against a Birth year; a baptism or christening year only bounds the birth from above, so a window
+    that ends before it is no contradiction: sin fecha, as with no year at all."""
+    if exact is not None:
+        return 'ok' if lo <= exact <= hi else 'fuera'
+    if born is None:
+        return 'sin fecha'
+    return 'fuera' if born < lo else ('ok' if born <= hi else 'sin fecha')
 
 
 def rows_for(tree, root, max_gen):
@@ -231,15 +262,16 @@ def rows_for(tree, root, max_gen):
         lo = max(strict_range(m['edad'], m['anio'])[0] for m in found)
         hi = min(strict_range(m['edad'], m['anio'])[1] for m in found)
         born = tree.birth_year(person)
+        exact = min((y for _, y in tree.event_years(person, ('Birth',)) if y), default=None)
         if lo > hi:
-            estado = 'ambigua' if len({m['nombre'] for m in found}) > 1 else 'contradiccion'
+            estado = 'ambigua' if len({m['nombre'] for m in found if m['nombre']}) > 1 else 'contradiccion'
             implicado = ' vs '.join(f"{strict_range(m['edad'], m['anio'])[0]}-{strict_range(m['edad'], m['anio'])[1]}"
                                     for m in found[:3])
             buscar = ''
         else:
             implicado = f'{lo}-{hi}'
             buscar = f'{lo - WIDEN}-{hi + WIDEN}'
-            estado = 'sin fecha' if born is None else ('ok' if lo <= born <= hi else 'fuera')
+            estado = compare(lo, hi, exact, born)
         best = found[0]
         out.append(dict(person=pid, gen=gen, arbol=born or '', implicado=implicado, buscar=buscar,
                         fuentes=len(found), estado=estado,

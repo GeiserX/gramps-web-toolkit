@@ -11,4 +11,4 @@ gwt_fulltext.py | if missing: | if False: | a file without the index columns is 
 gwt_fulltext.py | if not groups: | if False: | no match prints no consta and exits 1
 gwt_fulltext.py | if len(changed) <= 1 and all(t in sp for t, sp in zip(window, spellings)): | if all(t in sp for t, sp in zip(window, spellings)): | a name of several words allows one spelling, not two
 gwt_fulltext.py | for k in range(len(tokens) - len(words) + 1): | for k in range(len(tokens) - len(words)): | a name of several words can be the last words of the field
-gwt_fulltext.py | via = via or ('variante ' + ' '.join(window) if changed else 'exacto') | via = via or 'exacto' | a spelling says which words it was
+gwt_fulltext.py | via = 'variante ' + ' '.join(window) | via = 'exacto' | a spelling says which words it was

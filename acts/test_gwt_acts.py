@@ -347,3 +347,14 @@ def test_bad_card_headers_or_extra_cells_are_input_errors(tmp_path, body):
     path = tmp_path / 'bad.tsv'
     path.write_text(body)
     assert A.main(['check', str(path)]) == 2
+
+
+@pytest.mark.parametrize('role', ['Witness', {'string': 'Godparent'}])
+def test_an_event_the_person_only_witnessed_is_not_their_own_date(role):
+    d = json.loads(json.dumps(DUMP))
+    d['objects']['events'].append({'handle': 'e9', 'type': 'Birth', 'date': {'dateval': [2, 5, 1790, False]}})
+    d['objects']['people'][0]['event_ref_list'].append({'ref': 'e9', 'role': role})
+    assert A.tree_dates(d)['I1'] == {'Birth': ['1771-03-09']}
+    assert not verdict(card(), d)[3]  # no false CONFLICT against the witnessed birth
+    d['objects']['people'][0]['event_ref_list'][0]['role'] = {'string': 'Primary'}
+    assert A.tree_dates(d)['I1'] == {'Birth': ['1771-03-09']}

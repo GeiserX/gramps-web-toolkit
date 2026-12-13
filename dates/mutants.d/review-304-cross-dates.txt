@@ -1,0 +1,5 @@
+gwt_calendario.py | elif offset_day(first_advent(day.year), 0, False) == day: | elif False: | dia still answers Advent before 1583 without --juliana
+gwt_dates.py | return f'{year:04d}' | return words[0] | year-only page header normalizes non-ASCII digits
+gwt_dates.py | return f'{year:04d}-{month:02d}' | return f'{words[-1]}-{month:02d}' | month-year page header normalizes non-ASCII digits
+gwt_dates.py | for lag in range(death_lag, -1, -1): | for lag in (0,): | burial lag is applied before month subtraction for exact ages
+gwt_dates.py | elif latest >= born_from and earliest <= start: | elif False: | exact-age fits rejects calendar gaps between possible birth dates

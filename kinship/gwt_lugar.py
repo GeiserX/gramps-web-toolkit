@@ -12,7 +12,7 @@ Every row is an indicio, not a fact: a child's place says where the parent lived
 place says where the other half came from, and only a brother or sister's place says much about the birthplace.
 Exit 0 when at least one place is printed, 1 when none, 2 on bad input."""
 import argparse, json, sys
-from gwt_siblings import Tree, own_refs, direct_ancestors, fold, load_dump
+from gwt_siblings import Tree, own_refs, direct_ancestors, fold, load_dump, _s
 
 BIRTHS = ('Birth', 'Baptism', 'Christening')
 SOURCES = ('hijo', 'conyuge', 'hermano')
@@ -29,7 +29,7 @@ def birth_place(tree, places, person):
     """The place of the first birth, baptism or christening of the person that names one, or ''."""
     for ref in own_refs(person):
         event = tree.events.get(ref.get('ref'))
-        if event and str(event.get('type')) in BIRTHS and place_name(places, event):
+        if event and _s(event.get('type')) in BIRTHS and place_name(places, event):
             return place_name(places, event)
     return ''
 
@@ -50,7 +50,7 @@ def relatives(tree, pid):
 def support(tree, places, pid):
     """{folded place: {'lugar': name, 'hijo': n, 'conyuge': n, 'hermano': n}} for one person."""
     found = {}
-    for source, other in relatives(tree, pid):
+    for source, other in dict.fromkeys(relatives(tree, pid)):  # a spouse of two families is one spouse
         if tree.living(tree.people[other]):
             continue
         name = birth_place(tree, places, tree.people[other])
@@ -64,8 +64,9 @@ OLD_GEN = 6  # a direct this deep was born centuries ago: nobody is alive
 
 
 def old_direct(tree, person, gen):
-    """A direct with no events of its own (and never a private one) at generation OLD_GEN or deeper is long
-    dead: living() keeps it out only by doubt, so the puntas without a single event still get their hint. No
+    """A direct with no event references at all, not even as a witness (and never a private one), at generation
+    OLD_GEN or deeper is long dead: living() keeps it out only by doubt, so the puntas without a single event still
+    get their hint. No
     date test: a year found along the family can belong to an ancestor of a living redacted person, so only
     the depth unholds, never a date."""
     if person.get('private') or person.get('event_ref_list'):

@@ -17,7 +17,7 @@ gwt_dates.py | if not 1 <= date.year - years <= 9999: | if False: | a number of 
 gwt_dates.py | except OverflowError: | except ZeroDivisionError: | a number of days that leaves the calendar ends in a traceback
 gwt_dates.py | if latest < born_from: | if False: | a stated age that puts the birth before the baptism lag is accepted
 gwt_dates.py | if earliest > start: | if False: | a stated age that puts the birth after the baptism is accepted
-gwt_dates.py | earliest -= datetime.timedelta(days=death_lag) | pass | a burial after the death no longer widens the age range
+gwt_dates.py | death_from = end - datetime.timedelta(days=death_lag) | death_from = end | a burial after the death no longer widens the age range
 gwt_calendario.py | h = (19 * a + b - d - g + 15) % 30 | h = (19 * a + b - d - g + 14) % 30 | Easter shifts by a day and every known Easter fails
 gwt_calendario.py | e = (2 * a + 4 * b - d + 34) % 7 | e = (2 * a + 4 * b - d + 33) % 7 | the Julian Easter shifts by a day
 gwt_calendario.py | return day + datetime.timedelta(days=(6 - day.weekday()) % 7) | return day + datetime.timedelta(days=(6 - day.weekday()) % 6) | Advent stops falling on a Sunday

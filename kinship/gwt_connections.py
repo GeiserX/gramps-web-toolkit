@@ -10,7 +10,8 @@ import collections, unicodedata
 
 
 def _norm(s):
-    s = unicodedata.normalize('NFKD', s or '').encode('ascii', 'ignore').decode().lower()
+    # drop the accent marks only: 'Ángel' matches 'Angel', and a Cyrillic or Greek name keeps its letters
+    s = ''.join(c for c in unicodedata.normalize('NFKD', s or '') if not unicodedata.combining(c)).lower()
     return ' '.join(s.split())
 
 

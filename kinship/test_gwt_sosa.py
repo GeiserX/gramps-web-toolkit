@@ -138,9 +138,21 @@ class AssignedTest(Case, unittest.TestCase):
         self.assertEqual(self.codes(out), ['not-an-ancestor', 'unknown-person'])
 
     def test_max_gen_stops_the_missing_check(self):
-        code, _, _ = self.check(self.rows(I8=[], I9=[]), '--max-gen', '3')
+        code, _, _ = self.check(self.rows(I8=[], I9=[]), '--max-gen', '2')
         self.assertEqual(code, 0)
         self.assertEqual(self.check(self.rows(I8=[], I9=[]))[0], 1)
+
+    def test_the_last_generation_read_is_checked_for_missing_numbers(self):
+        # --max-gen 3 reads I8 and I9 (generation 3), so their missing numbers are errors, as the sex check is
+        code, out, _ = self.check(self.rows(I8=[], I9=[]), '--max-gen', '3')
+        self.assertEqual((code, self.codes(out)), (1, ['missing-number'] * 4))
+        code, out, _ = self.check(self.rows(I2=[], I3=[]), '--max-gen', '1')
+        self.assertEqual((code, self.codes(out)), (1, ['missing-number', 'missing-number']))
+
+    def test_an_empty_assignment_is_a_missing_number(self):
+        code, out, _ = self.check(self.rows(I7=[]) + [('I7', '')])
+        self.assertEqual((code, self.codes(out)), (1, ['missing-number']))
+        self.assertIn('error,missing-number,7,2,I7', out)
 
     def test_numbers_deeper_than_max_gen_are_judged_not_called_strangers(self):
         code, out, _ = self.check(self.rows(), '--max-gen', '1')

@@ -11,18 +11,17 @@ gwt_coverage.py | return bool(x and y and x[0] <= y[1] and y[0] <= x[1]) | retur
 gwt_coverage.py | if any(key(r) == key(row) for r in rows): | if False: | an exact repeat is not written twice
 gwt_coverage.py | .replace('\t', ' ').replace('\n', ' ') | .replace('\t', '\t').replace('\n', ' ') | a tab inside a field cannot split a row
 gwt_coverage.py | if res not in RESULTS: | if False: | a result the log does not know is refused
-gwt_clues.py | if any(_key(r) == _key(row) for r in rows): | if False: | the same clue read twice is written twice
-gwt_clues.py | p['pages'].add((fold(r['book']), r['ark'], r['image'])) | p['pages'].add((fold(r['book']), r['ark'], r['image'], r['state'], r['kind'])) | a page read twice under two kinds counts twice toward the threshold
+gwt_clues.py | if any(_key(r) == _key(row) for r in _rows(io.StringIO(data, newline=''))): | if False: | the same clue read twice is written twice
+gwt_clues.py | p['pages'].add((fold(r['book']), r['image'])) | p['pages'].add((fold(r['book']), r['image'], r['state'], r['kind'])) | a page read twice under two kinds counts twice toward the threshold
 gwt_clues.py | if len(p['pages']) >= threshold: | if len(p['pages']) > threshold: | the alert comes one appearance late
 gwt_clues.py | if p['kinds'] & set(MARRIAGE): | if False: | a marriage of the couple raises no alert
 gwt_clues.py | people = {} | people = {}; rows = [dict(r, person=r['person'] + r['image']) for r in rows] | the same person under two spellings is split into two lines
 gwt_noise.py | if found: | if True: | a noise hit with no anchor is sent to a deep re-read
 gwt_noise.py | if s == fold(fam['name']): | if False: | the family's own name is treated as noise or unknown
-gwt_noise.py | return p in text_words | return p in text_folded | an anchor inside a longer word counts as an anchor
 gwt_noise.py | if len(hit) >= 2: | if len(hit) >= 1: | one name of a distinct group alone is reported as mixed
 gwt_noise.py | return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split()) | return ' '.join(s.lower().split()) | accents make the same name two names
 gwt_noise.py | if near: | if False: | a doubtful reading beside an anchor is not sent to a deep re-read
-gwt_noise.py | return 'doubtful', f'a doubtful reading that fits {fam["name"]}: read it again, do not drop it' | return 'noise', 'x' | a doubtful reading far from an anchor is dropped as noise
+gwt_noise.py | return fallback | return 'noise', 'x' | a doubtful reading far from an anchor is dropped as noise
 gwt_sponsors.py | if len(g['acts']) >= a.min_count] | if len(g['acts']) > a.min_count] | a sponsor pair seen exactly --min times is reported
 gwt_sponsors.py | key = (fold(gf), fold(gm)) | key = (fold(gm), fold(gf)) | a pair is godfather and godmother in their own columns, never swapped
 gwt_sponsors.py | if not gf and not gm: | if not gf: | an act with only a godmother still counts her
@@ -44,7 +43,7 @@ gwt_doubts.py | lo, hi = max(0, i - context), i + context + 1 | lo, hi = i - con
 gwt_doubts.py | if not marks: | if False: | a view with no doubt gets no sheet
 gwt_doubts.py | name = re.sub(r'[^\w.-]+', '_', image) or 'sin_vista' | name = re.sub(r'\w', '_', image) or 'sin_vista' | an image name becomes a safe file name, not underscores
 gwt_doubts.py | while free.casefold() in used: | while False: | two views whose names clean to the same file name both keep their sheet
-gwt_doubts.py | if not doubtful or core != word: | if False: | resolve only corrects the exact word someone marked, never another
+gwt_doubts.py | if not doubtful or core not in fixes: | if False: | resolve only corrects the exact word someone marked, never another
 gwt_doubts.py | if aliases(args.out, args.rows) or aliases(args.out, args.fixes): | if aliases(args.out, args.fixes): | resolve never overwrites the sheet it reads
 gwt_doubts.py | if unmatched: | if False: | a correction that matches no doubt is an error, never silently dropped
 gwt_doubts.py | words = WORD.findall(NOTE.sub(' ', text or '')) | words = WORD.findall(text or '') | a resolve note "(antes: ...)" is not scanned for doubts again
@@ -67,13 +66,13 @@ gwt_dispensas.py | found = [k for k in found if k != 'dispensation'] + ['banns']
 gwt_dispensas.py | if BANNS.search(folded): | if False: | amonestaciones mark the banns kind
 gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (AFTER,): | a degree written right after a kinship word and no grado is read
 gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (LEAD,): | a degree followed by grado is read
-gwt_dispensas.py | (?!\s+(?:dia|jour|mes|mois)\b) | (?!\s+(?:zzz)\b) | an ordinal that is a day after a kinship word is not a degree
+gwt_dispensas.py | \s+(?:dia|jour|mes|mois)\b)' | \s+(?:zzz)\b)' | an ordinal that is a day after a kinship word is not a degree
 gwt_dispensas.py | return int(key[0]) if key[:1].isdigit() else ORDINALS.get(key) | return ORDINALS.get(key) | 2o and 3o are read as degrees 2 and 3
 gwt_dispensas.py | return sorted(set(out), key=lambda d: (d[0], d[1] or 0)) | return out | a degree found by two patterns is listed once
 gwt_dispensas.py | first = number(m.group(1)) | first = None | the first degree of a pair is read
 gwt_dispensas.py | out.append((first, number(m.group(2)) if m.group(2) else None)) | out.append((first, None)) | a pair of degrees keeps both numbers
 gwt_dispensas.py | for n, row in enumerate(rows, 2): | for n, row in enumerate(rows, 1): | the line number counts the header
-gwt_dispensas.py | start = max(0, (m.start() if m else 0) - 20) | start = 0 | the snippet starts near the kinship word
+gwt_dispensas.py | start = max(0, (where[m.start()] if m else 0) - 20) | start = 0 | the snippet starts near the kinship word
 gwt_dispensas.py | return 1 if got else 0 | return 0 | exit 1 when a row is listed
 gwt_dispensas.py | if fold(col) in names and row.get(col): | if fold(col) in names: | an empty cell does not identify the act
 gwt_dispensas.py | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco(?! espiritual)|\bparente\b')), | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco|\bparente\b')), | spiritual kinship is affinity, not consanguinity
@@ -101,7 +100,7 @@ gwt_novelty.py | _RANK.get(r['verdict'], 3) < _RANK.get(best['verdict'], 3) | _R
 gwt_novelty.py | clean = lambda v: re.sub(r'[\t\r\n]+', ' ', str(v)) | clean = lambda v: str(v) | a tab or line break in a value cannot split a line
 gwt_novelty.py | or rows[0][:3] != ['name', 'years', 'father'] | or False | a file that is not a persons.tsv is refused
 gwt_novelty.py | rows = [r for r in rows if r['answer'] == 'new'] | rows = rows | --only-new keeps only the new persons
-gwt_grandparents.py | grandfather_origin=r[gf_col + '_origin'], grandmother_origin=r[gm_col + '_origin'])) | grandfather_origin='', grandmother_origin='')) | each appearance keeps its own literal origins
+gwt_grandparents.py | grandfather_origin=r[gf_col + '_origin'], grandmother_origin=r[gm_col + '_origin'], | grandfather_origin='', grandmother_origin='', | each appearance keeps its own literal origins
 gwt_grandparents.py | if heuristic and item['window']: | if item['window']: | the default TSV stays compatible and only the extended TSV labels the window
 gwt_novelty.py | and not proxy_birth: | and False: | a named baptism/christening year is an approximation, never a birth contradiction
 gwt_vocab.py | if a.min_count < 0: | if False: | a negative --min is refused
@@ -118,3 +117,31 @@ gwt_novelty.py | in zip(hits, results) if verdict == status | in zip(hits, resul
 gwt_novelty.py | if status == 'possible': | if False: | a possible verdict keeps the contradiction of another namesake
 gwt_novelty.py | refs.append(p['gramps_id']) | pass | a possible verdict lists the conflicting namesake in refs
 gwt_novelty.py | notes = notes + more | notes = notes | a possible verdict keeps the notes of the conflicting namesake
+gwt_clues.py | rows = [r for r in csv.reader(f, delimiter='\t') if r and not r[0].startswith('#')] | rows = [r for r in csv.reader(f, delimiter='\t') if r] | a comment line in the log is not a clue and never blocks the next add
+gwt_clues.py | w.writerow([row[c] for c in COLS]) | f.write('\t'.join(row[c] for c in COLS) + '\n') | the appender quotes a field the way the reader reads it back
+gwt_clues.py | elif not data.endswith(('\n', '\r')): | elif False: | a log without a final newline keeps its last row when a clue is added
+gwt_clues.py | p['pages'].add((fold(r['book']), r['image'])) | p['pages'].add((fold(r['book']), r['ark'], r['image'])) | a page logged with and without its ark is one appearance
+gwt_coverage.py | rows = [r for r in csv.reader(f, delimiter='\t') if r and not r[0].startswith('#')] | rows = [r for r in csv.reader(f, delimiter='\t') if r] | a comment line in the log is not a coverage row
+gwt_coverage.py | w.writerow([row[c] for c in COLS]) | f.write('\t'.join(row[c] for c in COLS) + '\n') | the appender quotes a field the way the reader reads it back
+gwt_coverage.py | elif not data.endswith(('\n', '\r')): | elif False: | a log without a final newline keeps its last row when a row is added
+gwt_coverage.py | .replace('\r', ' ') for c in COLS} | .replace('\r', '\r') for c in COLS} | a carriage return inside a field cannot reach the log
+gwt_coverage.py | if want and not overlap(span(r['images']), want) and span(r['images']): | if want and not overlap(span(r['images']), want): | a row with no image range is listed for any range asked
+gwt_dispensas.py | r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)') | r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))') | an ordinal is read only as a whole word, never "tercer" inside "tercero dia"
+gwt_dispensas.py | + [rx.pattern for _, rx in KINDS] + [BANNS.pattern])) | )) | the snippet shows impediments, affinity and banns, not only the first words listed
+gwt_dispensas.py | where += [i] * len(part) | where += [len(where)] * len(part) | the snippet window follows the kinship word through decomposed accents
+gwt_doubts.py | [^)]*(?:\)[^\s)]+)*\)') | [^)]*\)') | a ")" inside the original reading stays inside its note
+gwt_doubts.py | row[cols['text']] = fix_all(row[cols['text']], per_image[image], hits[image]) | row[cols['text']] = [fix_all(row[cols['text']], {w: x}, hits[image]) for w, x in per_image[image].items()][-1] | a correction is never matched again as a marked word by a later correction
+gwt_doubts.py | n = 0 if (image, word) in done else hits[image].get(word, 0) | n = hits[image].get(word, 0) | a second correction of the same word in the same image is an error
+gwt_grandparents.py | if a.span < 0: | if False: | a negative --span is refused, never printed as a reversed window
+gwt_noise.py | return re.search(r'(?<!\w)' + re.escape(p) + r'(?!\w)', text_folded) is not None | return re.search(r'(?<![a-z0-9])' + re.escape(p) + r'(?![a-z0-9])', text_folded) is not None | a name with letters outside a-z matches as a whole word only
+gwt_noise.py | return re.search(r'(?<!\w)' + re.escape(p) + r'(?!\w)', text_folded) is not None | return p in text_folded | an anchor inside a longer word counts as an anchor
+gwt_noise.py | fallback = fallback or ('doubtful' | return ('doubtful' | a doubtful reading checks every family that fits for an anchor before it says doubtful
+gwt_noise.py | noise = noise or ('noise', | return ('noise', | a noise reading checks every family that lists it for an anchor
+gwt_noise.py | if r.get('surname') is None: | if False: | a row with no surname cell is refused, never a traceback
+gwt_novelty.py | s = re.sub(r'(?i)\bla\s+(?=\w)', 'la', str(s or '')) | s = str(s or '') | a parent written "La Fota" matches a stored "Lafota"
+gwt_novelty.py | if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'): | if False: | a birth or death the person only witnessed is not theirs
+gwt_novelty.py | if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'): | if role not in (None, '', 'Primary'): | a role written as an object is read by its string
+gwt_novelty.py | base, base_kind = (by, 'birth') if proxy_birth and by else (y, c.get('year_kind') or 'baptism') | base, base_kind = (y, 'baptism') | a named baptism year checks the age at death against the stored birth
+gwt_vocab.py | re.findall(r'\w+', unicodedata.normalize('NFC', text)) | re.findall(r'\w+', text) | a decomposed accent does not split a word
+gwt_vocab.py | if len(r) <= last: | if False: | a row that stops before a needed column is refused, never dropped silently
+gwt_vocab.py | if not any(c.strip() for c in r): | if not r: | a blank line is skipped, not refused

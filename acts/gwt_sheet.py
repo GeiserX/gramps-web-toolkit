@@ -46,6 +46,7 @@ def fold(text):
 
 
 def read_rows(path):
+    """[(sheet row number, row)] of the non-blank rows; the header is row 1, and blank rows keep their number."""
     with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
         head = fh.readline()
         fh.seek(0)
@@ -54,7 +55,8 @@ def read_rows(path):
         names = [fold(h).replace(' ', '_') for h in next(reader, [])]
         if not set(REQUIRED) & set(names):
             raise ValueError('no required column (imagen, novio, novia, fecha) in the header')
-        return [dict(zip(names, (c.strip() for c in row))) for row in reader if any(c.strip() for c in row)]
+        return [(n, dict(zip(names, (c.strip() for c in row))))
+                for n, row in enumerate(reader, start=2) if any(c.strip() for c in row)]
 
 
 def year_of(text):
@@ -167,8 +169,9 @@ def order_findings(rows):
     return out
 
 
-def check(rows):
-    numbered = list(enumerate(rows, start=2))
+def check(numbered):
+    """Findings for [(sheet row number, row)] as read_rows gives them."""
+    numbered = list(numbered)
     found = []
     for n, row in numbered:
         found += row_findings(n, row)
@@ -185,7 +188,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         rows = read_rows(args.sheet)
-    except (OSError, ValueError) as e:  # UnicodeDecodeError is a ValueError
+    except (OSError, ValueError, csv.Error) as e:  # UnicodeDecodeError is a ValueError
         print(f'gwt-sheet: {e}', file=sys.stderr)
         return 2
     found = check(rows)

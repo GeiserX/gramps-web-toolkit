@@ -194,13 +194,25 @@ def event_date(e):
     return '?' + iso if inexact else iso  # before/after/about, a span, another calendar or a doubtful date: not compared
 
 
+def own_role(ref):
+    """True for a reference to the person's own event: role Primary, or no role given.
+
+    A Witness or Godparent reference is someone else's event. The role is a string or a
+    {"string": ...} object, as Gramps exports give it."""
+    role = ref.get('role')
+    role = (role.get('string') or '') if isinstance(role, dict) else (role or '')
+    return role in ('', 'Primary')
+
+
 def tree_dates(dump):
-    """gramps id -> {event type: [dates as event_date gives them]} for the events that carry a year."""
+    """gramps id -> {event type: [dates as event_date gives them]} for the person's own events that carry a year."""
     objs = cross.by_plural(dump.get('objects', dump))
     events = {e['handle']: e for e in objs['events']}
     out = {}
     for p in objs['people']:
         for ref in p.get('event_ref_list') or []:
+            if not own_role(ref):
+                continue
             e = events.get(ref.get('ref')) or {}
             iso = event_date(e)
             if iso:

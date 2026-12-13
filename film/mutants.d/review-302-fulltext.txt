@@ -1,0 +1,29 @@
+# Review of PR 302 on gwt-fulltext: scan, the hits CSV, arkmap-check, url, transcript, filtra, cruzar and nuevo.
+gwt_fulltext.py | names = [unicodedata.normalize('NFC', n) for n in names] | names = list(names) | a name with a decomposed accent still matches
+gwt_fulltext.py | for word in WORD.findall(unicodedata.normalize('NFC', line)): | for word in WORD.findall(line): | a decomposed accent does not split a word of the line
+gwt_fulltext.py | with log_lock(path): | with open(os.devnull, encoding='utf-8'): | the read, check and write of a hits CSV run under its lock
+gwt_fulltext.py | fcntl.flock(fh, fcntl.LOCK_EX) | fcntl.flock(fh, fcntl.LOCK_UN) | the hits CSV lock is exclusive
+gwt_fulltext.py | if len(row[col] or '') > limit: | if len(row[col] or '') > limit + 1: | a field one past the reader's limit is refused
+gwt_fulltext.py | if len(row[col] or '') > limit: | if len(row[col] or '') >= limit: | a field exactly at the reader's limit is kept
+gwt_fulltext.py | for col in LOG_COLUMNS: | for col in ('note',): | every column is checked against the reader's limit
+gwt_fulltext.py | os.unlink(tmp) | pass | a failed write leaves no temporary file
+gwt_fulltext.py | shutil.copymode(path, tmp) | pass | the replaced hits CSV keeps its mode
+gwt_fulltext.py | os.replace(tmp, path) | shutil.copyfile(tmp, path) | the temporary file replaces the CSV and is gone
+gwt_fulltext.py | header = arkmap_header_problem(args.arkmap) | header = '' | a TSV without a header is reported, as gwt-film would lose its first row
+gwt_fulltext.py | return 'line 1: no header line (image, reference): gwt-film skips the first line, so add a header' | return '' | the missing header is a problem
+gwt_fulltext.py | if not first.strip() or first.split('\t')[0].strip().lower() in ARKMAP_HEADERS: | if first.split('\t')[0].strip().lower() in ARKMAP_HEADERS: | a blank first line is no lost row
+gwt_fulltext.py | if re.match(r'\s*[{[]', text): | if False: | a JSON map has no header line
+gwt_fulltext.py | if not any(t.strip() for t in texts): | if not texts: | a blank --text is no search text
+gwt_fulltext.py | if not any(t.strip() for t in texts): | if False: | a url request needs something to search
+gwt_fulltext.py | if value is None: | if value is False: | a null list in a saved answer is empty
+gwt_fulltext.py | if not isinstance(value, list): | if False: | a nested value that is not a list is refused
+gwt_fulltext.py | if content is None: | if False: | a null content is the optional empty one
+gwt_fulltext.py | if not isinstance(content, dict): | if False: | a content that is not an object is refused
+gwt_fulltext.py | via = 'exacto'  # an exact word beats a spelling met earlier in the same row | via = via or 'exacto' | an exact word beats a spelling in the same row
+gwt_fulltext.py | elif not via: | else: | the first spelling stays when no exact word follows
+gwt_fulltext.py | if not re.fullmatch(r'\d{4}', year): | if not re.fullmatch(r'\d{4}', year) and not cand.get('evento_id'): | a bad year stops the run even with a known event ID
+gwt_fulltext.py | return 'revisar', 'tipo de acto vacio; revisar el indice', None | pass | two blank event kinds are no corroboration
+gwt_fulltext.py | text if isinstance(text, str) else '' | text or '' | a date that is not text keeps the year-only lead
+gwt_fulltext.py | PERSON_EVENTS = {'birth': 'Birth', 'baptism': 'Baptism', 'christening': 'Christening'} | PERSON_EVENTS = {'birth': 'Birth', 'baptism': 'Baptism', 'christening': 'Christening', 'marriage': 'Marriage', 'death': 'Death'} | a persons.tsv holds birth years only
+gwt_fulltext.py | inner = [str(y) for y in range(low + 1, high)] | inner = [] | the years inside a range are checked
+gwt_fulltext.py | [m.group(1), m.group(2) or m.group(1)] + inner | inner + [m.group(1), m.group(2) or m.group(1)] | the ends of a range win a tie

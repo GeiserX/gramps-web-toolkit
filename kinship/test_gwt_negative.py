@@ -75,6 +75,26 @@ class Negative(unittest.TestCase):
         assert 'range cannot be verified' in run(row(rango='ims 90-1'))[1]
         assert 'range cannot be verified' in run(row(rango='the whole book'))[1]
 
+    def test_a_range_with_missing_endpoint_is_not_verified(self):
+        for bad in ('ims 1-', 'ims 1 - ', 'ims 1 to', 'ims 1 a', 'ims 1-90-', 'ims 1-; ims 2-5'):
+            out = run(row(rango=bad, sin_error='1'))[1]
+            assert 'PARCIAL' in out and 'range cannot be verified' in out, bad
+        assert run(row(rango='ims 1', sin_error='1'))[1] == 'Book A\tfirme\n'
+        assert run(row(rango='ims 1-90', sin_error='90'))[1] == 'Book A\tfirme\n'
+
+    def test_oversized_integer_in_sin_error_or_range_exits_2(self):
+        huge = '9' * 5000
+        for kw in ({'sin_error': huge}, {'rango': f'ims 1-{huge}'}):
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, 'n.tsv')
+                with open(path, 'w', encoding='utf-8') as fh:
+                    fh.write(HEAD + '\t'.join(row(**kw)) + '\n')
+                err = io.StringIO()
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                    code = N.main(['--negatives', path])
+                self.assertEqual(code, 2, kw)
+                self.assertIn('gwt-negative:', err.getvalue())
+
     def test_a_number_without_a_prefix_is_not_an_image(self):
         for r in ('libro 1, ims 2-90', 'ims 1-90; 120-130', 'ims 1-90 y 120-130', 'ims 40-60; 1-50'):
             out = run(row(rango=r, sin_error='90'))[1]
