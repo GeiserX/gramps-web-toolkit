@@ -10,8 +10,16 @@ files are deleted. Exit 0 on success, 2 on a bad fragment name, an empty fragmen
 Unreleased section. Standard library only."""
 import argparse, os, re, sys
 
+CONSUMED = '.consumed'  # a fragment renamed so while --write runs; no longer a .md, so never read twice
+
 HEADINGS = {'added': 'Added', 'changed': 'Changed', 'fixed': 'Fixed', 'change-lists': 'Change lists'}
 FRAGMENT = re.compile(r'(?P<name>[^.]+(?:\.[^.]+)*)\.(?P<kind>[a-z-]+)\.md')
+
+
+def fail(message):
+    """The message on stderr, exit 2."""
+    print(message, file=sys.stderr)
+    raise SystemExit(2)
 
 
 def read_fragments(folder):
@@ -22,13 +30,13 @@ def read_fragments(folder):
             continue
         m = FRAGMENT.fullmatch(name)
         if not m or m.group('kind') not in HEADINGS:
-            raise SystemExit(f'{name}: the name must end in .added.md, .changed.md, .fixed.md or .change-lists.md')
+            fail(f'{name}: the name must end in .added.md, .changed.md, .fixed.md or .change-lists.md')
         path = os.path.join(folder, name)
         with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
             text = ' '.join(fh.read().split())
         text = re.sub(r'^-\s*', '', text)
         if not text:
-            raise SystemExit(f'{name}: empty fragment')
+            fail(f'{name}: empty fragment')
         found.append((m.group('kind'), '- ' + text, path))
     return found
 
@@ -38,7 +46,7 @@ def merge(changelog, fragments):
     lines = changelog.split('\n')
     start = next((i for i, l in enumerate(lines) if re.match(r'## \[Unreleased\]', l)), None)
     if start is None:
-        raise SystemExit('CHANGELOG.md has no "## [Unreleased]" section')
+        fail('CHANGELOG.md has no "## [Unreleased]" section')
     for kind, bullet, _ in fragments:
         heading = '### ' + HEADINGS[kind]
         end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith('## ')), len(lines))
@@ -66,10 +74,28 @@ def main(argv=None):
     if not args.write:
         sys.stdout.write(merged)
         return 0
-    with open(args.changelog, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
-        fh.write(merged)
-    for _, _, path in fragments:
-        os.remove(path)
+    # Take the fragments out of the listing before the changelog changes, and put them back if it cannot: a retry
+    # after any failure then adds each bullet once.
+    taken, tmp = [], ''
+    try:
+        for _, _, path in fragments:
+            os.rename(path, path + CONSUMED)
+            taken.append(path)
+        tmp = args.changelog + CONSUMED  # a full new changelog, then one rename: never half a file
+        with open(tmp, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            fh.write(merged)
+        os.replace(tmp, args.changelog)
+    except OSError as exc:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        for path in taken:
+            os.rename(path + CONSUMED, path)
+        fail(f'nothing written: {exc}')
+    for path in taken:
+        try:
+            os.remove(path + CONSUMED)
+        except OSError as exc:  # the changelog is done; a leftover .consumed file is never read again
+            print(f'{path}{CONSUMED}: not deleted: {exc}', file=sys.stderr)
     print(f'{len(fragments)} fragment(s) added to {args.changelog}', file=sys.stderr)
     return 0
 

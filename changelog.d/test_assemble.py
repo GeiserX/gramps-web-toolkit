@@ -1,5 +1,6 @@
 import io, os, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
 import assemble as A
 
 LOG = """# Changelog
@@ -86,14 +87,43 @@ class AssembleTest(unittest.TestCase):
         with open(path, encoding='utf-8') as fh:
             self.assertEqual(fh.read(), LOG)
 
-    def test_bad_names_empty_fragments_and_no_unreleased_exit(self):
+    def test_bad_names_empty_fragments_and_no_unreleased_exit_2(self):
         for files in ({'x.md': 'a'}, {'x.bogus.md': 'a'}, {'x.added.md': ' \n'}):
             folder, path = setup(files)
-            with self.assertRaises(SystemExit):
+            with self.assertRaises(SystemExit) as caught:
                 run(folder, path)
+            self.assertEqual(caught.exception.code, 2)
         folder, path = setup({'x.added.md': 'a'}, log='# Changelog\n')
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit) as caught:
             run(folder, path)
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_a_write_that_fails_keeps_every_fragment_and_a_retry_adds_each_bullet_once(self):
+        folder, path = setup({'a.added.md': 'one', 'b.added.md': 'two'})
+        real = os.rename
+
+        def rename(src, dst):
+            if src.endswith('b.added.md'):
+                raise PermissionError('invented: fragment folder is read-only')
+            return real(src, dst)
+
+        with patch.object(A.os, 'rename', side_effect=rename), self.assertRaises(SystemExit) as caught:
+            run(folder, path, '--write')
+        self.assertEqual(caught.exception.code, 2)
+        self.assertEqual(sorted(os.listdir(folder)), ['a.added.md', 'b.added.md'])
+        with open(path, encoding='utf-8') as fh:
+            self.assertEqual(fh.read(), LOG)
+        with patch.object(A.os, 'replace', side_effect=OSError('invented: disk full')), \
+                self.assertRaises(SystemExit):
+            run(folder, path, '--write')
+        self.assertEqual(sorted(os.listdir(folder)), ['a.added.md', 'b.added.md'])
+        self.assertEqual(sorted(os.listdir(os.path.dirname(path))), ['CHANGELOG.md', 'changelog.d'])
+        self.assertEqual(run(folder, path, '--write')[0], 0)
+        self.assertEqual(run(folder, path, '--write')[0], 0)  # nothing left: a second run adds nothing
+        with open(path, encoding='utf-8') as fh:
+            text = fh.read()
+        self.assertEqual((text.count('- one'), text.count('- two')), (1, 1))
+        self.assertEqual(os.listdir(folder), [])
 
 
 if __name__ == '__main__':
