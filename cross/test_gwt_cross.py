@@ -241,9 +241,78 @@ class CrossTest(unittest.TestCase):
         self.assertEqual(why("Sefra", "Sierra")[0], 0)   # another consonant is another surname
         self.assertEqual(why("Pera", "Pero")[0], 0)      # a four-letter surname keeps its ending
 
+    def test_explicit_birth_header_beats_death_and_generic_date_headers(self):
+        self.assertEqual(
+            C.columns(["Nom", "Prénom", "Fecha_defuncion", "Fecha_nacimiento"]),
+            {"surname": 0, "given": 1, "year2": 2, "year": 3},
+        )
+        self.assertEqual(
+            C.columns(["Nom", "Prénom", "Fecha", "Fecha_nacimiento"]),
+            {"surname": 0, "given": 1, "year": 3},
+        )
+        self.assertEqual(
+            C.columns(["Nom", "Prénom", "Fecha_defuncion"]),
+            {"surname": 0, "given": 1, "year2": 2},
+        )
+        open(self.idx, "w", encoding="utf-8").write(
+            "Nom,Prénom,Fecha_defuncion,Fecha_nacimiento\n"
+            "Dupré,Marie Anne,1900,1850\n"
+        )
+        code, out, _ = self.run_(self.idx, "--dump", self.dump, "--compare", "--format", "json")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)[0]["compare"]["birth"], "agree")
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_particle_only_surname_does_not_subset_match(self):
+        self.assertIsNone(C.surname_points("de la", {"surnames": ["de la foret"]}))
+        self.assertIsNone(C.surname_points("de la foret", {"surnames": ["de la"]}))
+        self.assertEqual(C.surname_points("fontaine", {"surnames": ["de la fontaine"]}), (3, "apellido(partes)"))
+        self.assertEqual(C.surname_points("de la fontaine", {"surnames": ["fontaine"]}), (3, "apellido(partes)"))
+
+    def test_tied_candidates_evaluate_homonym_risk_independently_of_order(self):
+        p_names = {"handle": "a", "gramps_id": "I1",
+                   "primary_name": {"first_name": "Marie Anne", "surname_list": [{"surname": "Dupré"}]},
+                   "parent_family_list": [], "event_ref_list": []}
+        p_place = {"handle": "b", "gramps_id": "I2",
+                   "primary_name": {"first_name": "Marie", "surname_list": [{"surname": "de Dupré"}]},
+                   "parent_family_list": [], "event_ref_list": [{"ref": "e1"}]}
+        open(self.idx, "w", encoding="utf-8").write(
+            "Nom\tPrénom\tCommune\nDupré\tMarie Anne\tSaint Arnoult\n"
+        )
+        for order in ([p_names, p_place], [p_place, p_names]):
+            d = {"objects": {"people": order, "events": DUMP["objects"]["events"],
+                             "places": DUMP["objects"]["places"], "families": []}}
+            json.dump(d, open(self.dump, "w"))
+            code, out, _ = self.run_(self.idx, "--dump", self.dump, "--common", "1", "--format", "json")
+            self.assertEqual(code, 0)
+            lead = json.loads(out)[0]
+            self.assertTrue(lead["homonym"])
+            self.assertIn("I1:apellido+nombre+nombre completo+homonimo?", lead["why"])
+            self.assertIn("I2:apellido(partes)+nombre+lugar", lead["why"])
+            self.assertNotIn("I2:apellido(partes)+nombre+lugar+homonimo?", lead["why"])
+
+    def test_insee_prefilter_retains_stem_and_close_surname_variants(self):
+        def line(name, sex, birth, bplace, death, act):
+            return (name.ljust(80) + sex + birth + "75056" + bplace.ljust(30) + " " * 30 + death + "75056" + act.ljust(9) + " " * 25 + "\r\n")
+        ins = os.path.join(self.d.name, "deces-variants.txt")
+        open(ins, "w", encoding="latin-1").write(
+            line("SIEFRE*MARIE/", "2", "18500101", "PARIS", "19200302", "21")
+            + line("BOULANGAR*JEAN/", "1", "18500101", "PARIS", "19200303", "22")
+        )
+        d = json.loads(json.dumps(DUMP))
+        d["objects"]["people"] = [
+            {"handle": "a", "gramps_id": "I1",
+             "primary_name": {"first_name": "Marie", "surname_list": [{"surname": "Sefra"}]},
+             "parent_family_list": [], "event_ref_list": [{"ref": "e1"}]},
+            {"handle": "b", "gramps_id": "I2",
+             "primary_name": {"first_name": "Jean", "surname_list": [{"surname": "Boulanger"}]},
+             "parent_family_list": [], "event_ref_list": [{"ref": "e1"}]},
+        ]
+        json.dump(d, open(self.dump, "w"))
+        code, out, err = self.run_(ins, "--dump", self.dump, "--min-score", "8", "--format", "json")
+        self.assertEqual(code, 0, err)
+        leads = {x["person"]: x for x in json.loads(out)}
+        self.assertIn("I1", leads)
+        self.assertIn("I2", leads)
 
 
 class MalformedDumpTest(unittest.TestCase):
@@ -257,3 +326,7 @@ class MalformedDumpTest(unittest.TestCase):
     def test_min_score_zero_with_no_candidates_gives_no_lead_instead_of_stopping(self):
         rows = [{"surname": "Zorvalo", "given": "Quirze", "place": "", "year": None}]
         self.assertEqual(C.cross(rows, [], 0), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

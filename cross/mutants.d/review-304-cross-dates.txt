@@ -1,0 +1,7 @@
+gwt_cross.py | if toks & DEATH_WORDS: | if False: | death-date header must not be selected as the birth year
+gwt_cross.py | elif toks & BIRTH_WORDS: | elif False: | explicit birth header takes precedence over generic date aliases
+gwt_cross.py | and (sur_words & xw - PARTICLES) | and True | particle-only surnames must not subset-match
+gwt_cross.py | if len(set(cand_whys)) == 1: | if True: | tied candidates with different reasons keep candidate-specific reasons and homonym risk
+gwt_cross.py | if st and st in keep_stems: | if False: | INSEE prefilter retains stem variants like Siefre for Sefra
+gwt_cross.py | if close(sur_n, k): | if False: | INSEE prefilter retains close-spelling variants like Boulangar for Boulanger
+variantes.py | os.remove(tmp) | pass | failed atomic replace cleans up its temporary file

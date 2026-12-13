@@ -148,15 +148,23 @@ class TestCache(unittest.TestCase):
             self.assertEqual(os.listdir(d), ["c.json"])
 
     def test_escritura_atomica(self):
+        from unittest.mock import patch
         with tempfile.TemporaryDirectory() as d:
             ruta = os.path.join(d, "c.json")
             c = v.CacheCota(ruta)
             c.guardar("A", "uno", 1)
-            with self.assertRaises(TypeError):
-                c.guardar("B", object(), 1)
-            # el archivo sigue entero y sin restos temporales
+            with patch("variantes.os.replace", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    c.guardar("B", "dos", 1)
+            # el archivo y la memoria siguen enteros y sin restos temporales
             self.assertEqual(v.CacheCota(ruta).datos, c.datos)
+            self.assertIsNone(c.obtener("B", 1))
+            self.assertEqual(c.obtener("A", 1), "uno")
             self.assertEqual(os.listdir(d), ["c.json"])
+            # un reintento posterior funciona
+            c.guardar("B", "dos", 1)
+            self.assertEqual(c.obtener("B", 1), "dos")
+            self.assertEqual(v.CacheCota(ruta).obtener("B", 1), "dos")
 
     def test_clave_no_choca(self):
         with tempfile.TemporaryDirectory() as d:
