@@ -31,3 +31,5 @@ gwt_gate.py | except subprocess.SubprocessError: | except ZeroDivisionError: | a
 gwt_gate.py | path = os.path.expanduser(path or default_profiles())  # every error below names the file to edit | pass | an error in the default profiles file names that file, never "None"
 gwt_gate.py | elif now - auth.setdefault('at', now) > self.auth_ceiling: | elif False: | a parking with no new sign-in ends at the ceiling: the run hears the session is dead, exit 4
 gwt_gate.py | if not math.isfinite(a.auth_ceiling) or a.auth_ceiling < 0: | if False: | invalid ceilings cannot leave an expired account parked forever
+gwt_gate.py | 'at': old['at'] if same else self.clock()} | 'at': self.clock()} | a second report of the same dead session keeps the first time, so the auth ceiling still ends the wait
+gwt_gate.py | same = old and old.get('session') == path and old.get('mtime') == mtime and 'at' in old | same = old and 'at' in old | a renewed session that dies again starts a new ceiling period
