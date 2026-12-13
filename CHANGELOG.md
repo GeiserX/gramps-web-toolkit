@@ -25,8 +25,8 @@ Every release has a **Change lists** heading. It names each change that makes a 
 - `gwt-read saved` works from local JSON. Other tools index downloaded books, compare transcriptions, track which images still need review and distinguish a new finding from a possible namesake.
 - `gwt-kinship` labels relatives in a local graph or export. The research commands also cover pedigree gaps, ancestor charts, census households, parish records, variant spellings, place suggestions, French Republican dates and feast days.
 - A French archive worksheet groups research gaps by surname and checks the shared ledger. Contributors can collect release notes in `changelog.d/`.
-- Offline tree search. `gwt-trees` plans one search per person, site and surname variant on Geneanet, WikiTree, MyHeritage and FamilySearch, then judges the saved results. `gwt-geneanet` reads saved Geneanet index pages and `gwt-graves` reads saved Find a Grave and BillionGraves pages; both compare them with the tree. `gwt-hipotesis` keeps unproven links tagged as hypotheses until an act is read, and `gwt-padron` turns a census page into birth and marriage search windows.
-- Research guides and one documentation page per tool, each checked against the code.
+- Offline tree search. `gwt-trees` plans one search per person, site and surname variant on Geneanet, WikiTree, MyHeritage and FamilySearch, then judges the saved results. `gwt-geneanet` reads saved Geneanet index pages and compares them with the tree. `gwt-graves` reads saved Find a Grave and BillionGraves pages into a graves table, matches names against it and exports candidates for `gwt-fulltext nuevo`. `gwt-hipotesis` writes change lists that load possible relatives as tagged, unlinked people and promote one once its act is read; linking them is a separate operation. `gwt-padron` turns a census page into birth and marriage search windows.
+- Research guides and documentation for every tool, checked against the code. Related tools share a page.
 
 ### Changed
 
