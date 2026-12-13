@@ -1,0 +1,21 @@
+gwt_ledger.py | os.close(os.open(path, APPEND_ONLY)) | pass | a read-only ledger is never replaced
+gwt_ledger.py | widths = (8, 9, 10) if columns | widths = (8, 9) if columns | ten-cell rows under an eight- or nine-column header stay writable
+gwt_ledger.py | (entry.get(c) or '') if n < stored else clean(entry.get(c)) | clean(entry.get(c)) | stored cells are written back as read, so void ids keep naming their rows
+gwt_ledger.py | label = args.label or targets[0]['person_label'] | print_rows([(1.0, r) for r in targets]); label = args.label or targets[0]['person_label'] | void prints its targets only once the retraction is saved
+gwt_ledger.py | reader = key(row['reader']) | reader = row['reader'] | two spellings of one reader are one reader
+gwt_ledger.py | hi = points[i + 1] - 1 | hi = points[i + 1] - 1; readers = sum(count > 0 for count in active.values()) | the sweep never walks every reader ever seen at each endpoint
+gwt_ledger.py | or r['result'] not in SEARCHED: | : | variantes counts a blocked attempt as no search
+gwt_ledger.py | paths = [ledger] + [p for p in lanes if not auxiliary(p)] | paths = [ledger] + lanes | lane reads leave out findings files
+gwt_ledger.py | return f.readline().startswith('id\t') | return False | a findings file in the lane directory is no search lane
+gwt_ledger.py | if head and head.rstrip('\n').split('\t') != list(columns): | if False: | a finding never lands in a file with another header
+gwt_ledger.py | with findings_lock(path): | with contextlib.nullcontext(): | add and set-estado read and write the findings under one lock
+gwt_ledger.py | if any(s['id'] == fid for s in states): | if True: | a retry finishes an add cut short before its state row
+gwt_ledger.py | if (current.st_uid, current.st_gid) != (original.st_uid, original.st_gid): | if False: | the staged file gets the ledger's owner
+gwt_tablon.py | '%Y-%m-%dT%H:%M:%S.%fZ' | '%Y-%m-%dT%H:%M:%SZ' | quick updates of one branch keep distinct rows
+gwt_tablon.py | fh.write(b'\n') | pass | an unterminated last row is ended before the append
+gwt_tablon.py | rows.sort(key=lambda row: instant(row[0])) | rows.sort(key=lambda row: row[0]) | fractional seconds sort in time, not as text
+gwt_tablon.py | fd, tmp = tempfile.mkstemp(prefix='.gwt-tablon-', suffix='.tmp', dir=os.path.dirname(os.path.abspath(args.salida))) | fd, tmp = os.open(args.salida, os.O_WRONLY + os.O_TRUNC), args.salida | --salida never truncates a board before the merge is written
+gwt_tablon.py | os.unlink(tmp) | pass | a failed --salida leaves no temporary file
+gwt_mailcheck.py | if char == '"' and not angle: | if False: | a comma inside a quoted display name splits no recipient
+gwt_mailcheck.py | and address in item and 'subject' in item | and address in item | a record with no subject cannot clear a send
+gwt_mailcheck.py | csv.writer(sys.stdout, delimiter='\t', lineterminator='\n').writerow([cell(v) for v in values]) | print('\t'.join(cell(v) for v in values)) | a quote in the subject keeps the row at eight cells

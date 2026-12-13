@@ -7,8 +7,14 @@ It performs no OCR/HTR, calls no model or API, and uses no network. It never
 promotes or verifies anything: every row leaves as pending_review, even when
 the input carries approval metadata, which is only recorded. It does not check
 image content; file signatures are reported as hints, not verification.
+
+Both outputs are written or neither. Runs that write the same output files take
+turns: each run holds a lock on a `<output>.lock` file beside each output, and
+those lock files stay in place after the run.
 """
 import argparse
+import contextlib
+import fcntl
 from pathlib import Path
 import csv
 import datetime
@@ -181,11 +187,9 @@ def check_row(row, root, seen=None):
     # Order kept: evidence is resolved before review is validated (first error wins).
     img = resolve_evidence(root, row['image'].strip(), 'image')
     crop = resolve_evidence(root, row['crop'].strip(), 'crop')
-    if seen is not None:
-        key = (person, typ, date, img, crop)
-        if key in seen:
-            raise PacketError('duplicate act row (same canonical evidence)')
-        seen.add(key)
+    key = (person, typ, date, img, crop)
+    if seen is not None and key in seen:
+        raise PacketError('duplicate act row (same canonical evidence)')
     # Readings are kept verbatim (only outer whitespace trimmed); uncertainty marks stay.
     reading_1, reading_2 = row['reading_1'].strip(), row['reading_2'].strip()
     agreement = compare(reading_1, reading_2)
@@ -195,6 +199,8 @@ def check_row(row, root, seen=None):
     warnings = evidence_warnings(img_sig, crop_sig, img_hash, crop_hash)
     if review == 'approved' and (agreement != 'agree' or uncertain):
         warnings.append('approval_ignored_conflict_or_uncertain')
+    if seen is not None:
+        seen.add(key)  # only a valid row reserves its act; a rejected row must not shadow its fix
     return {
         'person': person, 'date': date, 'type': typ,
         'image': row['image'].strip(), 'image_sha256': img_hash, 'image_signature': img_sig,
@@ -235,11 +241,11 @@ def evidence_warnings(img_sig, crop_sig, img_hash, crop_hash):
 
 
 def _read_rows(path):
-    """Return the non-blank TSV rows (header first)."""
+    """Return the non-blank TSV rows (header first) as (physical line number, cells)."""
     try:
         with Path(path).open(encoding='utf-8-sig', newline='') as f:  # a leading BOM is accepted
             rd = csv.reader(f, delimiter='\t', quoting=csv.QUOTE_NONE)
-            rows = [r for r in rd if r and any(c.strip() for c in r)]
+            rows = [(rd.line_num, r) for r in rd if r and any(c.strip() for c in r)]
     except csv.Error as e:
         raise PacketError(f'unreadable TSV: {e}')
     if not rows:
@@ -262,9 +268,9 @@ def _check_header(raw):
 
 def read_input(path):
     rows = _read_rows(path)
-    header = _check_header(rows[0])
+    header = _check_header(rows[0][1])
     out = []
-    for i, r in enumerate(rows[1:], start=2):
+    for i, r in rows[1:]:
         if len(r) > len(header):
             raise PacketError(f'line {int(i)}: too many fields')
         r = r + [''] * (len(header) - len(r))
@@ -356,63 +362,82 @@ def _discard(path):
         pass
 
 
-def _snapshot(path):
-    """Return the current bytes of path, or None if it does not exist."""
+@contextlib.contextmanager
+def _locked(paths):
+    """Hold an exclusive lock on <path>.lock for each path, taken in sorted order.
+
+    Runs that share an output wait for each other; runs with other outputs do not.
+    """
+    with contextlib.ExitStack() as stack:
+        for p in sorted(set(paths)):
+            f = stack.enter_context(open(p + '.lock', 'a', encoding='utf-8'))
+            fcntl.flock(f, fcntl.LOCK_EX)  # released when the file closes
+        yield
+
+
+def _keep(path):
+    """Hard-link the current file at path to a fresh name beside it and return that name.
+
+    Returns None if path does not exist. Rollback moves this link back, so the original
+    file comes back itself, with its permissions and identity.
+    """
+    keep = os.path.join(os.path.dirname(path), f'.gwt-act-{os.urandom(8).hex()}.tmp')
     try:
-        with Path(path).open('rb') as f:
-            return f.read()
+        os.link(path, keep)
     except FileNotFoundError:
+        if os.path.lexists(path):
+            raise
         return None
+    return keep
 
 
-def _restore(path, old):
-    """Put path back to old (None = remove it). Raises OSError if that fails."""
-    if old is None:
+def _restore(path, keep):
+    """Put the original file back (keep None = there was none). Raises OSError if that fails.
+
+    A path that still holds the original file is left alone: its swap never happened.
+    """
+    if keep is None:
         try:
             os.unlink(path)
         except FileNotFoundError:
             pass
-        return
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.realpath(path)),
-                               prefix='.gwt-act-', suffix='.tmp')
-    try:
-        with os.fdopen(fd, 'wb') as f:
-            f.write(old)
-        os.replace(tmp, path)
-    finally:
-        _discard(tmp)  # no-op after a successful replace
+    elif not (os.path.exists(path) and os.path.samefile(path, keep)):
+        os.replace(keep, path)
 
 
 def write_outputs(records, tsv_path, json_path):
     """Write both outputs or neither: stage both, then swap, rolling back on failure.
 
+    The whole write runs under the output locks, so two runs never mix their files.
     Raises RollbackError if a rollback step itself failed (outputs may then differ from
     before); any other OSError means the previous state was restored.
     """
-    tmps = []
-    try:
-        tmps.append(_stage(tsv_path, render_tsv(records)))
-        tmps.append(_stage(json_path, render_json(records)))
-        olds = [(tsv_path, _snapshot(tsv_path)), (json_path, _snapshot(json_path))]
-        done = []
+    dsts = (tsv_path, json_path)
+    tmps, keeps = [], []
+    with _locked(dsts):
         try:
-            for tmp, dst in zip(tmps, (tsv_path, json_path)):
-                done.append(dst)  # counted before the call: a failed replace is restored too
-                os.replace(tmp, dst)
-        except BaseException as exc:
-            failed = []
-            for dst, old in olds:
-                if dst in done:
+            tmps.append(_stage(tsv_path, render_tsv(records)))
+            tmps.append(_stage(json_path, render_json(records)))
+            for dst in dsts:
+                keeps.append(_keep(dst))
+            try:
+                for tmp, dst in zip(tmps, dsts):
+                    os.replace(tmp, dst)
+            except BaseException as exc:
+                failed = []
+                for dst, keep in zip(dsts, keeps):
                     try:
-                        _restore(dst, old)
+                        _restore(dst, keep)
                     except OSError as e:
-                        failed.append(f'{dst} ({e})')
-            if failed and isinstance(exc, Exception):
-                raise RollbackError('rollback failed for: ' + '; '.join(failed)) from exc
-            raise
-    finally:
-        for t in tmps:
-            _discard(t)
+                        if keep:  # never delete the only copy of the original
+                            keeps[keeps.index(keep)] = None
+                        failed.append(f'{dst} ({e})' + (f', original kept as {keep}' if keep else ''))
+                if failed and isinstance(exc, Exception):
+                    raise RollbackError('rollback failed for: ' + '; '.join(failed)) from exc
+                raise
+        finally:
+            for t in tmps + [k for k in keeps if k]:
+                _discard(t)
 
 
 def main(argv=None):

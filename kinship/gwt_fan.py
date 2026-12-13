@@ -431,11 +431,12 @@ def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, bra
         out.append(f'<text x="{fs}" y="{y:.0f}" font-size="{fs}" fill="{pal["soft"]}">{escape(t)}</text>')
         y += lh
     items = [(colour(i, 3, False, theme), 'Linea de ' + (label_of(tree, sosa, 4 + i))) for i in range(4) if 4 + i in sosa]
-    items += [(AMBER, f'Nuevo ({total_new})'), (GAP[theme], f'Hueco: no consta ({gaps})')]
+    status = [(AMBER, f'Nuevo ({total_new})'), (GAP[theme], f'Hueco: no consta ({gaps})')]
     if again:
-        items.append((pal['soft'], f'Repetido (borde discontinuo): mismo antepasado por otra linea ({len(again)})'))
+        status.append((pal['soft'], f'Repetido (borde discontinuo): mismo antepasado por otra linea ({len(again)})'))
     if branch is not None:
-        items = [(colour(branch - 4, 3, False, theme), 'Linea de ' + label_of(tree, sosa, branch))] + items[-2:]
+        items = [(colour(branch - 4, 3, False, theme), 'Linea de ' + label_of(tree, sosa, branch))]
+    items += status
     x = fs
     for fill, text in items:
         w = fs * (len(text) * 0.58 + 2.6)

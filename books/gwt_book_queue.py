@@ -3,7 +3,11 @@ book covers its year and which image of it to open next. It reads three local fi
 fetches an image and never touches the tree. The books sheet is the user's own: book, place, first_year,
 last_year, total (tab-separated, with a header) and, optionally, kind: indice, transcripcion or imagen (the default).
 A name index or a transcription is listed before the images of the same person: look up the name first, open an image
-only when the index does not answer."""
+only when the index does not answer.
+
+Only birth or baptism acts are queued: the year hint of `missing-acts` is a birth estimate, so it cannot pick the book
+of a death, and a couple's marriage has no year hint at all. The people missing a death act and the couples missing a
+marriage act are named on stderr (and in the JSON), never dropped in silence."""
 import argparse
 import datetime
 import json
@@ -80,12 +84,14 @@ def next_image(log, book, year):
 
 
 def queue_rows(missing, books, log):
-    """One row per (missing person, covering book); people with no year hint come back separately."""
+    """One row per (person missing a birth act, covering book); people with no year hint come back separately."""
     rows, no_year, seen = [], [], set()
     for person in sorted(missing.get('people', []), key=lambda p: p.get('slot', 0)):
         if person['person'] in seen:
             continue
         seen.add(person['person'])
+        if 'birth' not in person['missing']:
+            continue  # the hint dates the birth, not the death: not_queued() names this person
         year = person['hint']['year']
         if not year:
             no_year.append(person['person'])
@@ -95,9 +101,16 @@ def queue_rows(missing, books, log):
                 image, why = next_image(log, book, year)
             else:  # an index or a transcription is searched by name: no image to open
                 image, why = None, 'search the name here first'
-            rows.append(dict(kind=book['kind'], person=person['person'], generation=person['generation'], missing='+'.join(person['missing']),
+            rows.append(dict(kind=book['kind'], person=person['person'], generation=person['generation'], missing='birth',
                              priority=person['priority'], year=year, book=book['book'], image=image, why=why))
     return rows, no_year
+
+
+def not_queued(missing):
+    """The acts this queue cannot date: (people missing a death act, couples missing a marriage act)."""
+    deaths = sorted({p['person'] for p in missing.get('people', []) if 'death' in p['missing']})
+    couples = ['+'.join(c['couple']) for c in missing.get('couples', [])]
+    return deaths, couples
 
 
 def run(args):
@@ -105,9 +118,11 @@ def run(args):
         missing = json.load(fh)
     books = read_books(args.books)
     rows, no_year = queue_rows(missing, books, B.read_log(args.log or 'libros.tsv'))
+    deaths, couples = not_queued(missing)
     rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book']))
     if args.json:
-        print(json.dumps(dict(rows=rows, people_without_year=no_year), ensure_ascii=False, indent=2))
+        print(json.dumps(dict(rows=rows, people_without_year=no_year, deaths_not_queued=deaths,
+                              marriages_not_queued=couples), ensure_ascii=False, indent=2))
         return 0
     print('person\tgeneration\tmissing\tyear\tbook\tkind\timage\twhy')
     for r in rows:
@@ -115,6 +130,10 @@ def run(args):
                         ('person', 'generation', 'missing', 'year', 'book', 'kind', 'image', 'why')))
     if no_year:
         print(f'# {len(no_year)} people have no year hint: {", ".join(no_year)}', file=sys.stderr)
+    if deaths:
+        print(f'# {len(deaths)} death acts not queued (no death year hint): {", ".join(deaths)}', file=sys.stderr)
+    if couples:
+        print(f'# {len(couples)} marriage acts not queued (no year hint): {", ".join(couples)}', file=sys.stderr)
     return 0
 
 

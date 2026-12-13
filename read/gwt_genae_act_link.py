@@ -14,7 +14,7 @@ Rules:
     reviews the act; `blockers` lists missing evidence (date_iso, filiation, writer review). Nothing is guessed;
   * nothing is fetched, no OCR is run, no tree is written. Standard library only.
 """
-import argparse, copy, csv, datetime, io, json, os, re, sys, tempfile, urllib.parse
+import argparse, copy, csv, datetime, io, json, os, posixpath, re, sys, tempfile, urllib.parse
 from collections import Counter
 
 STAGES = ('indexed-lead', 'image-located', 'readings-agree')
@@ -172,7 +172,7 @@ def name_problem(value):
         return 'is empty'
     if NAME_BAD.search(v) or v.endswith('.'):
         return 'is incomplete or uncertain'
-    if any(len(w.strip("'-")) < 2 for w in v.split()):
+    if any(w.endswith('.') or len(w.strip("'-")) < 2 for w in v.split()):
         return 'is an initial or too short'
     return None
 
@@ -227,6 +227,18 @@ def _norm(value):
     return re.sub(r'\s+', ' ', _clean(value)).casefold()
 
 
+def _crop_key(crop):
+    c = _norm(crop)
+    if '://' in c:
+        p = urllib.parse.urlsplit(c)
+        port = None if p.port == {'https': 443, 'http': 80}.get(p.scheme) else p.port
+        host = f'[{p.hostname}]' if p.hostname and ':' in p.hostname else (p.hostname or '')
+        netloc = f'{host}:{port}' if port is not None else host
+        path = posixpath.normpath(p.path) if p.path else ''
+        return urllib.parse.urlunsplit((p.scheme, netloc, path, p.query, p.fragment))
+    return posixpath.normpath(c)
+
+
 def reading_conflicts(good):
     """Fields on which any two complete readings disagree (compared case-insensitively, accents kept)."""
     return [k for k in READ_FIELDS if len({_norm(r[k]) for r in good}) > 1]
@@ -245,7 +257,7 @@ def verify(readings):
         if not bad:
             good.append(r)
     readers = {_norm(r['reader']) for r in good}
-    crops = {_norm(r['crop']) for r in good}
+    crops = {_crop_key(r['crop']) for r in good}
     if len(readers) < 2 or len(crops) < 2:
         return '', problems + ['needs two complete readings by two different readers on two different crops']
     clash = reading_conflicts(good)

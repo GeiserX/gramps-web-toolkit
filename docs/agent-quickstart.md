@@ -46,7 +46,7 @@ Run it from the checkout as `python3 acts/gwt_who.py --dump ...` if the command 
 | A running register of clues, summed over every book | `gwt-clues add --file F ...` and `gwt-clues tally --file F` | [clues](clues.md) |
 | How firm a "found nothing" is | `gwt-negative --negatives FILE` | [negative](negative.md) |
 | Whether someone already ran this search | `gwt-ledger check --person P --source S --query Q` | [ledger](ledger.md) |
-| What range of a book was read, and what is left | `gwt-ledger mark --ark ARK --image-from N --image-to M --reader LANE --result R --ref REF`; the gaps: `gwt-ledger query --ark ARK --total TOTAL` | [ledger](ledger.md#shared-reading-index-offline) |
+| What range of a book was read, and what is left | `gwt-ledger mark --ark ARK --image-from N --image-to M --reader LANE --result R --ref REF`; the gaps: `gwt-ledger query --ark ARK --total TOTAL` | [ledger](ledger.md#reading-marks-which-images-of-a-source-were-read) |
 | Which gaps in the tree are worth searching next | `gwt-leads D` | [leads](leads.md) |
 | A person's parents in an exported index | `gwt-fsindex INDEX --padre P --madre M` | [fsindex](fsindex.md) |
 | Whether a date fits an age or a Republican date | `gwt-dates fits ...`, `gwt-dates r2g ...` | [dates](dates.md) |

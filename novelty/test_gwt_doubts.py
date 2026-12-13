@@ -224,6 +224,31 @@ class Resolve(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn('hija de  Zorvalo, (antes: T_var)   vecina', open(self.out, encoding='utf-8').read())
 
+    def test_a_parenthesis_inside_the_original_stays_inside_its_note(self):
+        text, n = d.fix_text('hija de al(h)_ja vecina', 'al(h)_ja', 'alhaja')
+        self.assertEqual((text, n), ('hija de alhaja (antes: al(h)_ja) vecina', 1))
+        self.assertEqual(d.doubts_in(text, 2), [])
+        self.assertEqual(d.fix_text(text, '_ja', 'x'), (text, 0))
+
+    def test_corrections_match_the_act_as_read_never_another_correction(self):
+        with open(self.fixes, 'w', encoding='utf-8') as f:
+            f.write('vista\tpalabra\tcorreccion\n0042\talh_ja\tGarci?\n0042\tGarci?\tGarcia\n')
+        code, out, _ = run(['resolve', '--rows', self.rows, '--fixes', self.fixes, '--out', self.out])
+        self.assertEqual(code, 0)
+        self.assertIn('0042\talh_ja\tGarci?\t2', out)
+        self.assertIn('0042\tGarci?\tGarcia\t1', out)
+        resolved = open(self.out, encoding='utf-8').read()
+        self.assertEqual(resolved.count('Garci? (antes: alh_ja)'), 2)
+        self.assertIn('Pedro Garcia (antes: Garci?) anciano', resolved)
+
+    def test_a_second_correction_of_the_same_word_is_an_error(self):
+        with open(self.fixes, 'a', encoding='utf-8') as f:
+            f.write('0042\talh_ja\talhaja\n')
+        code, _, err = run(['resolve', '--rows', self.rows, '--fixes', self.fixes, '--out', self.out])
+        self.assertEqual(code, 2)
+        self.assertIn('0042: alh_ja', err)
+        self.assertFalse(os.path.exists(self.out))
+
     def test_an_empty_fixes_file_is_exit_1(self):
         with open(self.fixes, 'w', encoding='utf-8') as f:
             f.write('vista\tpalabra\tcorreccion\n')

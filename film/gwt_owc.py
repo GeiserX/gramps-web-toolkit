@@ -24,16 +24,16 @@ IDS = re.compile(r'^\d{3,}(,\d{3,})*$')
 
 def _owc_value(text):
     """The raw owc value out of a bare owc, or a URL (query string, possibly encoded twice)."""
-    text = unquote(text.strip())
-    if '://' in text or text.startswith('/') or 'owc=' in text:
-        query = urlsplit(text).query if '://' in text or text.startswith('/') else text
-        q = parse_qs(query.replace('?cc=', '&cc=') if 'owc=' in query else query)
+    raw = text.strip()
+    if '://' in raw or raw.startswith('/') or 'owc=' in raw:
+        query = urlsplit(raw).query if '://' in raw or raw.startswith('/') else raw
+        q = parse_qs(query)
         if 'owc' in q:
-            value = q['owc'][0]
+            value = unquote(q['owc'][0])
             cc = q.get('cc', [None])[0]
             return value, cc
         return None, None
-    return text, None
+    return unquote(raw), None
 
 
 def parse_owc(text):

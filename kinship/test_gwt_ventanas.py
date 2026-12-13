@@ -122,6 +122,15 @@ class Mentions(unittest.TestCase):
         self.assertEqual(V.mentions('el maire Pierre Zelnu, 40, firma'), [])
         self.assertEqual(V.mentions('el testigo Juan Almarzo 60 anos'), [])
 
+    def test_an_explicit_age_keeps_the_name_before_it(self):
+        found = V.mentions('hijo de Harlo Quarvan age de 41 ans')
+        self.assertEqual([(m['name'], m['age']) for m in found], [('hijo de harlo quarvan', 41)])
+        self.assertEqual(found[0]['quote'], 'hijo de Harlo Quarvan age de 41')
+        self.assertEqual([(m['name'], m['age'], m['quote']) for m in V.mentions('fallecio age de 66')], [('', 66, 'age de 66')])
+
+    def test_an_explicit_age_after_a_relation_word_is_the_relatives(self):
+        self.assertEqual(V.mentions('fallecio Delmor Quarvan; su viuda Rosa Quarvan de edad 70 anos'), [])
+
 
 class Anchor(unittest.TestCase):
     def test_no_anchor(self):
@@ -133,6 +142,15 @@ class Anchor(unittest.TestCase):
     def test_anchor_after_other_words(self):
         pos = V.tail_after_anchor('el dia cinco nacio, hijo de Harlo Quarvan')
         self.assertEqual(pos, len('el dia cinco nacio, '))
+
+    def test_a_parent_clause_ends_at_a_semicolon_or_a_declarant(self):
+        self.assertEqual(V.parent_clauses('nacio hijo de Harlo Quarvan 41 ans; declaro Harlo Quarvan, 80, vecino'),
+                         ['hijo de Harlo Quarvan 41 ans'])
+        self.assertEqual(V.parent_clauses('hijo de Harlo Quarvan 41 ans declaro Harlo Quarvan, 80'),
+                         ['hijo de Harlo Quarvan 41 ans '])
+        self.assertEqual(V.parent_clauses('declaro el padre Harlo Quarvan, 40, vecino'), ['padre Harlo Quarvan, 40, vecino'])
+        self.assertEqual(V.parent_clauses('comparecio el cura'), [])
+        self.assertEqual(V.parent_clauses('vecino;hijo de Harlo Quarvan 41 ans'), ['hijo de Harlo Quarvan 41 ans'])
 
 
 def who(first, surname):
@@ -350,6 +368,58 @@ class Rows(unittest.TestCase):
                 e['description'] = 'Harlo Quarvan 41 ans'
         json.dump(data, open(self.path, 'w'))
         self.assertNotIn('I12', self.rows())
+
+    def describe(self, **texts):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] in texts:
+                e['description'] = texts[e['handle']]
+        return data
+
+    def test_a_birth_act_read_from_its_anchor(self):
+        json.dump(self.describe(b10='nacio hijo de Harlo Quarvan 41 ans'), open(self.path, 'w'))
+        self.assertEqual(self.rows()['I12'][3], '1793-1794')
+
+    def test_a_named_explicit_parent_age_counts(self):
+        json.dump(self.describe(b10='hijo de Harlo Quarvan age de 41 ans'), open(self.path, 'w'))
+        self.assertEqual(self.rows()['I12'][3], '1793-1794')
+
+    def test_a_declarant_after_the_parent_clause_is_not_the_parent(self):
+        for text in ('hijo de Harlo Quarvan 41 ans; declaro Harlo Quarvan, 80, vecino',
+                     'hijo de Harlo Quarvan 41 ans declaro Harlo Quarvan, 80, vecino'):
+            json.dump(self.describe(b10=text), open(self.path, 'w'))
+            row = self.rows()['I12']
+            self.assertEqual((row[3], row[5], row[6]), ('1793-1794', '1', 'sin fecha'))
+
+    def test_the_widows_explicit_age_is_not_the_deceaseds(self):
+        json.dump(self.describe(d10='fallecio Delmor Quarvan; su viuda Rosa Quarvan de edad 70 anos'), open(self.path, 'w'))
+        self.assertNotIn('I10', self.rows())
+
+    def test_a_missing_name_is_not_a_second_name(self):
+        json.dump(self.describe(d20='age de 30'), open(self.path, 'w'))
+        self.assertEqual(self.rows()['I20'][6], 'contradiccion')
+
+    def test_a_baptism_year_bounds_the_birth_from_above(self):
+        for kind, year, estado in (('Baptism', 1800, 'sin fecha'), ('Baptism', 1794, 'ok'), ('Baptism', 1790, 'fuera'),
+                                   ('Birth', 1800, 'fuera')):
+            data = dump()
+            data['objects']['events'].append(ev('x12', kind, year))
+            for p in data['objects']['people']:
+                if p['gramps_id'] == 'I12':
+                    p['event_ref_list'].append({'ref': 'x12'})
+            json.dump(data, open(self.path, 'w'))
+            row = self.rows()['I12']
+            self.assertEqual((row[2], row[3], row[6]), (str(year), '1793-1794', estado), kind + str(year))
+
+    def test_a_wrapped_event_type_is_read_as_its_text(self):
+        data = dump()
+        for e in data['objects']['events']:
+            if e['handle'] in ('d10', 'b10'):
+                e['type'] = {'string': e['type']}
+        json.dump(data, open(self.path, 'w'))
+        rows = self.rows()
+        self.assertIn('(Death 1901)', rows['I10'][7])
+        self.assertIn('(Birth de un hijo 1835)', rows['I12'][7])
 
     def test_max_gen_zero_exits_2(self):
         code, out, err = self.cli('--max-gen', '0')

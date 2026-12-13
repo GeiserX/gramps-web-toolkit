@@ -25,6 +25,7 @@ gwt-fetch names Given/Surname1\ Surname2 [...] [--spell OTHER] [--source gazeta|
 gwt-fetch europeana QUERY [--provider any|NAME] [--data-provider NAME] [--country NAME] [--year-from Y] [--year-to Y] [--iiif-only] [--rows N]
 gwt-fetch notarial-plan CATALOGUE.json --locality PLACE --from YEAR --to YEAR
 gwt-fetch geo PLACE [...] [--types Municipio,poblacion] [--province NAME] [--limit N]
+gwt-fetch geo-fr PLACE [...] [--department CODE] [--insee-code CODE] [--limit N]
 gwt-fetch --delay 2 ...   # seconds between requests to one host, default 1
 gwt-fetch iiif URL --out DIR --rawstore   # also digibib and gazeta fetch: images go to the bucket
 ```
@@ -35,8 +36,10 @@ gwt-fetch iiif URL --out DIR --rawstore   # also digibib and gazeta fetch: image
 - **It never overwrites.** Files are written as `*.part` and renamed when complete, so a finished file on disk is always whole.
 - **Re-running is resuming.** The same command skips finished files. A finished file without a row (the run died between rename and append) gets its row on the next run. A file listed in the folder's `rawstore.tsv` counts as finished even when it is no longer on disk, so images moved to the bucket are not downloaded again.
 - **`--rawstore` keeps images out of the working tree.** After the run, every binary file `gwt-fetch` wrote in `--out` (images, PDF) is uploaded with [gwt-rawstore](rawstore.md) and deleted locally once a `HEAD` confirms the object, its size and its sha256. Text files stay. A file the bucket does not confirm stays on disk, has no `rawstore.tsv` row, and the run exits 1; the next `--rawstore` run tries it again. The bucket settings are gwt-rawstore's, and a missing one stops the run before anything is downloaded.
-- **Public access and pacing.** Leave at least one second between requests to a host. A longer `--delay` is kept. HTTP 401, 403, 429 or an error with `Retry-After` stops the batch without a retry. Wait for the archive to permit access before resuming. The shared client backs off on transient server failures unless a source disables retries.
-- **Exit status.** 0 when everything selected was fetched, 1 when some item failed (each failure is printed with the URLs tried and the HTTP status), 2 on a network or parse error.
+- **Polite by default.** One request per second per host; a longer `--delay` is kept. Retries on 500, 502, 503 and 504 (and on a dropped connection or a timeout) with backoff, unless a source turns retries off.
+- **A refusal stops the run.** HTTP 401, 403 or 429, or any error response that carries `Retry-After`, is never retried: the run stops at once, prints `ArchiveRefused: HTTP <status> on <url>; stopped without retry` and exits 2. Files saved before it stay, so the same command resumes later. Wait at least as long as the archive's `Retry-After` asks (or until it lets you in again) before you run it again, and raise `--delay` if it refused for speed.
+- **Identity.** The user agent is `Mozilla/5.0 (compatible; gwt-fetch/0.1; +https://github.com/GeiserX/gramps-web-toolkit)`; Antenati refuses agents that don't start with `Mozilla/5.0`.
+- **Exit status.** 0 when everything selected was fetched, 1 when some item failed (each failure is printed with the URLs tried and the HTTP status), 2 on a refusal, a network error or a parse error.
 
 Keep downloads out of the repo. Point `--out` at your research folder or `/tmp`.
 
@@ -48,17 +51,21 @@ Give it a IIIF Presentation manifest URL (v2 or v3), or a viewer URL from a port
 
 `full/max` is not always the native size: Antenati caps it at 10 megapixels. `--native` reads each canvas's `info.json` and asks for `full/<width>,/0/default.jpg` at the width it gives. The run checks the width of the image that comes back, and when the server sent another width (rescaled up or down) it saves nothing for that canvas, prints both widths and exits 1. Read names and dates at native width: a preview is for finding the act, not for reading it. A canvas already saved from `full/max` in the same `--out` folder is kept, and the native file goes beside it as `NNNN_<label>_native.jpg`; a canvas already saved at native width is skipped without a request. With `--list`, `--native` prints each canvas's `info.json` URL.
 
-A native request that exceeds `maxWidth`, `maxHeight` or `maxArea` in `info.json` fails before the image request. Use the size the archive offers by default.
+Before any pixel request, `--native` checks the request against the service's `maxWidth`, `maxHeight` and `maxArea` in `info.json`. A request above one of them fails for that canvas before the image request. A service that gives `maxWidth` without `maxHeight` caps the height at the same value. Use the size the archive offers by default. `--native` is slow on servers that already take seconds per image: use it for the pages you will read, not for whole registers.
 
 ### `--region`: read one column, not the whole page
 
-`--region X,Y,W,H` cuts the image server-side (a plain IIIF Image API parameter), in pixels (`1850,500,1850,280`) or percent (`pct:50,0,50,100` for the right half). To read a margin column across a register this is several times less time and bandwidth than whole pages. A canvas served only as a static image has no server to cut it, so it arrives whole. The cut goes beside the whole page as `NNNN_<label>_<region>.jpg`, never over it, and `--list` prints the cut URLs. With `--native` the width check is against the cut's width (a pct cut allows the server's own rounding; a pixel cut is clipped at the page's right edge), so a rescaled cut is still refused. `--region` works with `--image-base` too:
+`--region x,y,w,h` (pixels, `1850,500,1850,280`) or `--region pct:x,y,w,h` (percent, `pct:50,0,50,100` for the right half) has the server cut that part of each page. It is a plain IIIF Image API parameter. To read a margin column across a register this is several times less time and bandwidth than whole pages. A canvas served only as a static image has no server to cut it, so it arrives whole. When a canvas has an image service, the static image is never tried as a fallback for a cut.
+
+The cut is saved beside the whole page as `NNNN_<label>_<region>.jpg`, never over it. The region is written with `-` for each comma and `p` for a decimal point (`pct:0,0,33.3,100` becomes `pct-0-0-33p3-100`), so two different regions never share a file. `--list` prints the cut URLs. `--region` works with `--image-base` too:
 
 ```
 gwt-fetch iiif URL --pages 81-150 --region pct:0,0,12,100 --out DIR   # the margin column of every page
 ```
 
-Use integer pixel coordinates or percentages within 0–100. Width and height must be positive. Invalid rectangles stop the run before a request. When a service cannot supply the requested region, the tool skips the static fallback for that canvas.
+With `--native` the width check is against the cut's width, so a rescaled cut is still refused. A pixel cut is clipped at the page's right edge. A percent cut can round to either of two widths; the request asks for the smaller one, because asking for the larger would make a server whose cut is the smaller enlarge it.
+
+Pixel coordinates are whole numbers. A percent rectangle stays within 0–100. Width and height must be positive. Any other rectangle stops the run before a request.
 
 ### `--image-base`: an Image API with no manifest
 
@@ -220,12 +227,13 @@ Every chain entry has `status: "candidate"`, its clipped `search_period` (or `nu
 A register page is often too big to read in one look, and a double page holds two. `crop` cuts a saved image and writes each piece as a JPEG beside it:
 
 - `--box x,y,w,h` cuts one box, in the image's pixels. With `--from-size WxH` the box was measured on a preview of that size and is scaled to the real image. A box that reaches past the edge is refused.
+- `--frac x,y,w,h` cuts one box given as fractions of the image (0 to 1), e.g. `0.1,0.4,0.5,0.2`. With `--of-half left|right` the fractions are measured on that half of a double page. A box that rounds to less than one pixel wide or high is refused.
 - `--grid 2x3` cuts 2 columns by 3 rows. `--overlap 10%` makes each tile reach 10% of its size into its neighbours, so a line on a tile edge is whole in one of them.
 - `--half left|right` cuts the left or right half of a double page.
 - `--frac X,Y,W,H` cuts a box given as fractions of the image (0 to 1), so a reader who sees a doubtful word a third of the way down needs no pixel arithmetic: `--frac 0.1,0.33,0.5,0.1`. With `--of-half left|right` the fractions are measured on that half of a double page, and the manifest row still names the box in the source image's pixels.
 - `--max 1600` shrinks each piece so its longest side is at most 1600 px. Leave it out to keep native pixels.
 
-`--from-size` without `--box`, and `--overlap` without `--grid`, are refused rather than ignored.
+`--from-size` without `--box`, `--of-half` without `--frac`, and `--overlap` without `--grid`, are refused rather than ignored.
 
 ```
 $ gwt-fetch crop /tmp/reg/0012_f12.jpg --grid 2x3 --overlap 10%
@@ -233,7 +241,7 @@ $ gwt-fetch crop /tmp/reg/0012_f12.jpg --grid 2x3 --overlap 10%
 ...
 ```
 
-Pieces are named `<original>_box-x-y-w-h.jpg`, `<original>_grid2x3-r1c2.jpg` or `<original>_left.jpg`. Each gets a row in the same folder's `manifest.tsv`, with the same columns as a download: `label` is `crop x,y,w,h of <original> sha256:<original's sha256>`, `image_url` is the original's URL from its own row (or its file name) with `#xywh=x,y,w,h` in the original's pixels, and `manifest_url` is the original's. Cropping a piece again keeps one `#xywh=` on the original: the new box is moved and scaled (after `--max`) into the original's pixels. Like a download, a piece is never overwritten, and re-running skips finished ones. If that folder's `manifest.tsv` was written by another tool (other columns), `crop` refuses to add to it; `--out DIR` writes the pieces and their rows to another folder, and `image_url` then names the original by its path from there.
+Pieces are named `<original>_box-x-y-w-h.jpg`, `<original>_frac-x-y-w-h.jpg` (the box `--frac` resolves to, in the original's pixels), `<original>_grid2x3-r1c2.jpg` or `<original>_left.jpg`. Each gets a row in the same folder's `manifest.tsv`, with the same columns as a download: `label` is `crop x,y,w,h of <original> sha256:<original's sha256>`, `image_url` is the original's URL from its own row (or its file name) with `#xywh=x,y,w,h` in the original's pixels, and `manifest_url` is the original's. Cropping a piece again keeps one `#xywh=` on the original: the new box is moved and scaled (after `--max`) into the original's pixels. Like a download, a piece is never overwritten, and re-running skips finished ones. If that folder's `manifest.tsv` was written by another tool (other columns), `crop` refuses to add to it; `--out DIR` writes the pieces and their rows to another folder, and `image_url` then names the original by its path from there.
 
 `crop` needs Pillow: `pipx install 'gramps-web-toolkit[crop]'`, or `pip install Pillow` beside a clone. Without it, `crop` prints how to install it and exits 2.
 
@@ -402,6 +410,28 @@ Ortigueira	poblacion	Ortigueira	Ortigueira	15061	A Coruña	43.684475	-7.850976	1
 ```
 
 `--types` picks CartoCiudad result types: `Municipio` (the municipality, centroid), `poblacion` (a settlement), `toponimo` (named places such as churches and parish cemeteries, useful for parishes) and `callejero` (streets). Historical names that no longer exist won't match; geocode the modern municipality and keep the historical name in your own record.
+
+## `geo-fr`: French communes to coordinates and INSEE code
+
+The French government's commune API (`https://geo.api.gouv.fr/communes`) turns a place name into today's communes with that name, each with its INSEE code, department and centre point. No key needed. It only reads: it never writes the tree.
+
+```
+$ gwt-fetch geo-fr Exemple-sur-Loire --department 37
+query	status	name	insee_code	department	lat	lng	source	requires_human_review	current_commune_only
+Exemple-sur-Loire	matched	Exemple-sur-Loire	37001	37	47.400000	0.800000	https://geo.api.gouv.fr/communes/37001	True	True
+```
+
+- `--department CODE` keeps communes of that department only (two or three digits, or `2A`/`2B` for Corsica).
+- `--insee-code CODE` asks for that one commune by its five-character code.
+- `--limit N` prints at most N candidates per place, 1 to 30, default 10.
+
+`status` says how far a row can be trusted:
+
+- `matched`: the API returned one commune, and its name equals the query (case, accents and punctuation ignored).
+- `ambiguous`: several communes came back, or the only one has another name. Nothing is picked for you, not even the largest commune.
+- `truncated-review`: more communes came back than `--limit`; only the first ones are printed, and you must narrow the query or raise the limit before choosing.
+
+Every row says `requires_human_review` and `current_commune_only`. The API knows today's communes only: a commune that merged, split or changed name since the record was written may match the wrong place, or none. A `matched` row is a candidate to check against the record, never proof of where it was written. A place with no candidate is printed on stderr; the exit status is 0 when any place had a candidate, 1 when none did.
 
 ## Spanish open-data projects we looked at
 

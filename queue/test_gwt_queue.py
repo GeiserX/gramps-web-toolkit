@@ -665,7 +665,7 @@ class SeedBooksTest(unittest.TestCase):
         self.assertEqual(tasks[0]['priority'], 67)   # 2 of 3 views still without acts
         self.assertEqual(tasks[1]['priority'], 100)  # nothing recorded
         self.assertEqual(tasks[0]['kind'], 'sweep')
-        self.assertEqual(tasks[0]['dedupe_key'], 'book:libro-a')
+        self.assertEqual(tasks[0]['dedupe_key'], 'book:libro-a:11-12')
         self.assertIn('1/3 views with acts', tasks[0]['note'])
         self.assertIn('images 10..12', tasks[0]['note'])
 
@@ -714,6 +714,106 @@ class SeedBooksTest(unittest.TestCase):
         with self.assertRaises(SystemExit) as cm:
             run('--queue', self.q, 'seed-books', '--log', os.path.join(self.dir.name, 'none.tsv'))
         self.assertEqual(cm.exception.code, 2)
+
+    def test_seed_books_queues_newly_outstanding_images_and_keeps_live_exclusivity(self):
+        # 1. Seed image 1, claim and complete with hit
+        self.write_log('libro-b\t1\t1910-01\t\t\t\t\n')
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        code, claimed, _ = run('--queue', self.q, 'claim', '--lane', 'L1')
+        self.assertEqual(code, 0)
+        tid, tok = claimed.strip().split('\t')[0], claimed.strip().split('\t')[16]
+        self.assertEqual(run('--queue', self.q, 'done', '--id', tid, '--token', tok, '--result', 'hit', '--evidence', 'img1')[0], 0)
+        # 2. Record image 1 and append newly outstanding image 2 -> new claimable task is queued
+        self.write_log('libro-b\t1\t1910-01\t\t\tbautizo uno\t\nlibro-b\t2\t1910-02\t\t\t\t\n')
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        rows = Q.read_file(self.q)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[1]['status'], 'open')
+        # 3. Repeating on unchanged log deduplicates
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        self.assertEqual(len(Q.read_file(self.q)), 2)
+        # 4. Appending image 3 while image 2 task is open updates it in place (still one live task)
+        self.write_log('libro-b\t1\t1910-01\t\t\tbautizo uno\t\nlibro-b\t2\t1910-02\t\t\t\t\nlibro-b\t3\t1910-03\t\t\t\t\n')
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        rows = Q.read_file(self.q)
+        self.assertEqual(len(rows), 2)
+        self.assertIn('images 1..3', rows[1]['note'])
+        # 5. Claim it, then append image 4 -> exclusive ownership preserved (no second live task)
+        self.assertEqual(run('--queue', self.q, 'claim', '--lane', 'L2')[0], 0)
+        self.write_log('libro-b\t1\t1910-01\t\t\tbautizo uno\t\nlibro-b\t2\t1910-02\t\t\t\t\nlibro-b\t3\t1910-03\t\t\t\t\nlibro-b\t4\t1910-04\t\t\t\t\n')
+        self.assertEqual(run('--queue', self.q, 'seed-books', '--log', self.log)[0], 0)
+        rows = Q.read_file(self.q)
+        self.assertEqual(len([r for r in rows if r['status'] in ('open', 'claimed')]), 1)
+
+
+class FrontierPrivacyRegressions(unittest.TestCase):
+    def _dump(self, parent_events, parent_refs):
+        return {
+            'objects': {
+                'people': [
+                    {'handle': 'p-root', 'gramps_id': 'I0001',
+                     'primary_name': {'first_name': 'Alex', 'surname_list': [{'surname': 'Vega'}]},
+                     'parent_family_list': ['f1'], 'event_ref_list': []},
+                    {'handle': 'p-anc', 'gramps_id': 'I0002',
+                     'primary_name': {'first_name': 'Nora', 'surname_list': [{'surname': 'Vega'}]},
+                     'parent_family_list': [], 'event_ref_list': parent_refs},
+                ],
+                'families': [
+                    {'handle': 'f1', 'father_handle': 'p-anc', 'mother_handle': None},
+                ],
+                'events': parent_events,
+                'places': [],
+            }
+        }
+
+    def test_witness_death_event_does_not_mark_living_ancestor_dead(self):
+        events = [
+            {'handle': 'e-birth', 'type': 'Birth', 'date': {'dateval': [1, 1, 1960, False]}},
+            {'handle': 'e-death', 'type': 'Death', 'date': {'dateval': [1, 1, 1990, False]}},
+        ]
+        refs = [
+            {'ref': 'e-birth', 'role': {'string': 'Primary'}},
+            {'ref': 'e-death', 'role': {'string': 'Witness'}},
+        ]
+        self.assertEqual(Q.frontier(self._dump(events, refs), 'I0001', this_year=2026), [])
+        # Primary death still marks the ancestor dead
+        refs[1] = {'ref': 'e-death', 'role': {'string': 'Primary'}}
+        self.assertEqual(len(Q.frontier(self._dump(events, refs), 'I0001', this_year=2026)), 1)
+
+    def test_non_gregorian_birth_uses_sortval_or_stays_unknown(self):
+        # Islamic year 1400 with sortval for 1979-11-21 (sdn 2444199) -> living in 2026
+        islamic_living = {'handle': 'e-b1', 'type': 'Birth',
+                          'date': {'calendar': 4, 'dateval': [1, 1, 1400, False], 'sortval': 2444199}}
+        self.assertEqual(Q.frontier(self._dump([islamic_living], [{'ref': 'e-b1'}]), 'I0001', this_year=2026), [])
+        # Non-Gregorian without sortval -> unknown bound, not treated as dead
+        no_sortval = {'handle': 'e-b2', 'type': 'Birth',
+                      'date': {'calendar': 4, 'dateval': [1, 1, 1400, False]}}
+        self.assertEqual(Q.frontier(self._dump([no_sortval], [{'ref': 'e-b2'}]), 'I0001', this_year=2026), [])
+        # Hebrew 5600 with sortval for 1839-09-09 (sdn 2392992) -> over 100 years ago, queued
+        hebrew_old = {'handle': 'e-b3', 'type': 'Birth',
+                      'date': {'calendar': 2, 'dateval': [1, 1, 5600, False], 'sortval': 2392992}}
+        self.assertEqual(len(Q.frontier(self._dump([hebrew_old], [{'ref': 'e-b3'}]), 'I0001', this_year=2026)), 1)
+
+    def test_selected_birth_ref_index_governs_living_cutoff(self):
+        events = [
+            {'handle': 'e-old', 'type': 'Birth', 'date': {'dateval': [1, 1, 1800, False]}},
+            {'handle': 'e-new', 'type': 'Birth', 'date': {'dateval': [1, 1, 1990, False]}},
+        ]
+        refs = [{'ref': 'e-old', 'role': 'Primary'}, {'ref': 'e-new', 'role': 'Primary'}]
+        dump = self._dump(events, refs)
+        dump['objects']['people'][1]['birth_ref_index'] = 1
+        self.assertEqual(Q.frontier(dump, 'I0001', this_year=2026), [])
+
+    def test_undated_birth_falls_back_to_dated_baptism(self):
+        events = [
+            {'handle': 'e-birth', 'type': 'Birth', 'date': {}},
+            {'handle': 'e-bap', 'type': 'Baptism', 'date': {'dateval': [1, 1, 1850, False]}},
+        ]
+        refs = [{'ref': 'e-birth', 'role': 'Primary'}, {'ref': 'e-bap', 'role': 'Primary'}]
+        tasks = Q.frontier(self._dump(events, refs), 'I0001', this_year=2026)
+        self.assertEqual(len(tasks), 1)
+        self.assertIn('1850', tasks[0]['query'])
+        self.assertNotIn('nacimiento', tasks[0]['note'])
 
 
 if __name__ == '__main__':

@@ -62,7 +62,7 @@ cd myheritage && python3 -m unittest test_gwt_mh
 cd rawstore && python3 -m unittest test_gwt_rawstore
 cd importxl && python3 -m unittest test_gwt_import_excel test_end_to_end
 cd queue && python3 -m unittest test_gwt_queue
-cd leads && python3 -m unittest test_gwt_leads
+cd leads && python3 -m pytest -q
 cd geneanet && python3 -m unittest test_gwt_geneanet
 cd novelty && python3 -m unittest test_gwt_novelty test_gwt_coverage test_gwt_clues test_gwt_noise test_gwt_sponsors test_gwt_vocab test_gwt_doubts
 cd run && python3 -m pytest -q

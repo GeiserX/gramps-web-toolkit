@@ -100,6 +100,16 @@ class Georef(unittest.TestCase):
     def test_bad_dump_is_refused(self):
         self.assertEqual(G.main(['--dump', os.path.join(self.dir, 'none.json'), '--registro', self.reg]), 2)
 
+    def test_a_tab_or_line_break_in_a_field_stays_on_one_tsv_row(self):
+        with open(self.reg, 'a') as f:
+            f.write('\n"Brenta\nde\tarriba",Vexa,Brenta,38.2,-1.2,exacta,,\n')
+        code, out, _ = self.cli()
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 6)
+        self.assertEqual(lines[1].split('\t'), ['Brenta', 'pl-b', '38.20000', '-1.20000', 'exacta', 'Brenta de arriba', 'propuesta'])
+        doc = json.loads(self.cli('--json')[1])
+        self.assertEqual(doc['rows'][0]['fuente'], 'Brenta\nde\tarriba')
+
     def test_json_output(self):
         code, out, _ = self.cli('--json')
         doc = json.loads(out)

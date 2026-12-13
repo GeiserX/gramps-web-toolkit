@@ -6,6 +6,8 @@ heads or belongs to as a spouse and prints a row per family, with the state of t
   sin-familia   the person has no family at all: the spouse and the marriage are both unknown
   sin-acta      a family with no Marriage event: the marriage act is still to be found
   completo      a family that already has a Marriage event (printed only with --all)
+  inconsistente the person lists a family that does not name them as a spouse: a broken link to repair (gwt-check
+                calls it family-backlink), so no spouse is named
 
   gwt-targets --dump dump.json[.gz] (--ids I1,I2 | --ids-file FILE) [--all] [--json]
 
@@ -14,16 +16,16 @@ TSV with the header `id objetivo conyuge_id estado`. `objetivo` is the person wh
 living people are never listed (only their number goes to stderr). Ids only, no names.
 Exit 0 when a row is printed, 1 when none, 2 on bad input (an unreadable dump, an unknown id, no ids)."""
 import argparse, json, sys
-from gwt_siblings import Tree, load_dump
+from gwt_siblings import Tree, load_dump, _s
 
-STATES = ('sin-familia', 'sin-acta', 'completo')
+STATES = ('sin-familia', 'sin-acta', 'completo', 'inconsistente')
 
 
 def has_marriage(tree, family):
     """True when the family holds a Marriage event."""
     for ref in family.get('event_ref_list', []):
         event = tree.events.get(ref.get('ref'))
-        if event and str(event.get('type')) == 'Marriage':
+        if event and _s(event.get('type')) == 'Marriage':
             return True
     return False
 
@@ -49,6 +51,9 @@ def rows_for(tree, ids, show_all):
         if not families:
             out.append(dict(id=pid, objetivo=pid, conyuge_id='', estado='sin-familia'))
         for family in families:
+            if person.get('handle') not in (family.get('father_handle'), family.get('mother_handle')):
+                out.append(dict(id=pid, objetivo=pid, conyuge_id='', estado='inconsistente'))
+                continue  # the family does not name the person: its spouses are not the person's
             state = 'completo' if has_marriage(tree, family) else 'sin-acta'
             if state == 'completo' and not show_all:
                 continue

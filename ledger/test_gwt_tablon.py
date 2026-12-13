@@ -1,5 +1,7 @@
-import datetime, io, os, tempfile, unittest
+import datetime, io, os, stat, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest.mock import patch
+import gwt_tablon as tablon
 from gwt_tablon import main
 
 def run(argv):
@@ -20,8 +22,9 @@ class Tablon(unittest.TestCase):
         self.tmp.close()
         os.unlink(self.tmp.name)
     def tearDown(self):
-        if os.path.exists(self.tmp.name):
-            os.unlink(self.tmp.name)
+        for path in (self.tmp.name, self.tmp.name + '.lock'):
+            if os.path.exists(path):
+                os.unlink(path)
     def apuntar(self, rama, estado, agente='ana', nota=''):
         argv = ['apuntar', self.tmp.name, '--agente', agente, '--rama', rama, '--estado', estado]
         if nota:
@@ -186,6 +189,88 @@ class Fusion(unittest.TestCase):
     def test_resumen_of_a_missing_board_is_all_zero(self):
         _, out, _ = run_err(['resumen', '/nonexistent/x.tsv'])
         self.assertEqual(out.strip(), 'ocupado: 0\tleido: 0\tlibre: 0')
+    def test_quick_updates_of_one_branch_all_survive_a_merge(self):
+        path = board([])
+        stamp = datetime.datetime(2026, 1, 1, 10, 0, 0, tzinfo=datetime.timezone.utc)
+        ticks = [stamp + datetime.timedelta(microseconds=n) for n in range(3)]
+
+        class Clock(datetime.datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return ticks.pop(0)
+
+        with patch.object(tablon.datetime, 'datetime', Clock):
+            for estado in ('ocupado', 'libre', 'ocupado'):
+                run(['apuntar', path, '--agente', 'ana', '--rama', 'x', '--estado', estado])
+        _, out, _ = run_err(['fusionar', path, board([])])
+        self.assertEqual([ln.split('\t')[3] for ln in out.splitlines()], ['ocupado', 'libre', 'ocupado'])
+
+    def test_apuntar_ends_an_unterminated_last_row_first(self):
+        path = board([])
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write('\t'.join(A1))  # no final newline
+        run(['apuntar', path, '--agente', 'ana', '--rama', 'libro-1', '--estado', 'leido'])
+        rows = [ln.split('\t') for ln in open(path, encoding='utf-8').read().splitlines()]
+        self.assertEqual([len(r) for r in rows], [5, 5])
+        self.assertEqual(run(['leer', path])[1].split('\t')[1], 'leido')
+
+    def test_fractional_seconds_sort_in_time(self):
+        late = ('2026-01-01T10:00:00.500000Z', 'ana', 'x', 'libre', '')
+        early = ('2026-01-01T10:00:00Z', 'ana', 'x', 'ocupado', '')
+        _, out, _ = run_err(['fusionar', board([late]), board([early])])
+        self.assertEqual([ln.split('\t')[3] for ln in out.splitlines()], ['ocupado', 'libre'])
+
+    def test_a_failed_salida_keeps_the_board_it_would_replace(self):
+        one, two = board([A1]), board([B1])
+        before = open(one, encoding='utf-8').read()
+        with patch.object(tablon.os, 'replace', side_effect=OSError('invented: disk full')):
+            code, _, _ = run_err(['fusionar', one, two, '--salida', one])
+        self.assertEqual(code, 2)
+        self.assertEqual(open(one, encoding='utf-8').read(), before)
+        self.assertEqual([n for n in os.listdir(os.path.dirname(one)) if n.startswith('.gwt-tablon-')], [])
+        self.assertEqual(run_err(['fusionar', one, two, '--salida', one])[0], 0)
+        self.assertEqual(len(open(one, encoding='utf-8').read().splitlines()), 2)
+
+    def test_a_salida_keeps_the_mode_of_the_board_it_replaces_or_is_not_written(self):
+        one, two = board([A1]), board([B1])
+        os.chmod(one, 0o664)
+        self.assertEqual(run_err(['fusionar', one, two, '--salida', one])[0], 0)
+        self.assertEqual(stat.S_IMODE(os.stat(one).st_mode), 0o664)
+        before = open(one, encoding='utf-8').read()
+        with patch.object(tablon.os, 'fchmod', side_effect=PermissionError('invented: mode not kept')):
+            code, _, _ = run_err(['fusionar', one, board([B2]), '--salida', one])
+        self.assertEqual(code, 2)
+        self.assertEqual(open(one, encoding='utf-8').read(), before)
+        self.assertEqual(stat.S_IMODE(os.stat(one).st_mode), 0o664)
+
+    def test_apuntar_and_a_merge_into_the_board_hold_its_lock_while_they_touch_it(self):
+        one, two = board([A1]), board([B1])
+        held, real_open, real_replace = [], open, os.replace
+
+        def probe():  # a second writer of the board would wait here
+            with real_open(one + '.lock', 'a', encoding='utf-8') as other:
+                try:
+                    tablon.fcntl.flock(other, tablon.fcntl.LOCK_EX | tablon.fcntl.LOCK_NB)
+                    held.append(False)
+                except BlockingIOError:
+                    held.append(True)
+
+        def opening(path, *args, **kwargs):
+            if path == one:
+                probe()
+            return real_open(path, *args, **kwargs)
+
+        def replacing(src, dst):
+            probe()
+            return real_replace(src, dst)
+
+        with patch.object(tablon, 'open', side_effect=opening, create=True), \
+                patch.object(tablon.os, 'replace', side_effect=replacing):
+            self.assertEqual(run_err(['fusionar', one, two, '--salida', one])[0], 0)
+            self.assertEqual(held, [True, True])  # reading the board, then the rename over it
+            self.assertEqual(run(['apuntar', one, '--agente', 'ana', '--rama', 'libro-9', '--estado', 'ocupado'])[0], 0)
+        self.assertEqual(held, [True, True, True])
+        self.assertEqual(len(open(one, encoding='utf-8').read().splitlines()), 3)
 
 if __name__ == '__main__':
     unittest.main()

@@ -32,22 +32,44 @@ def find(severity, code, gid, people, detail):
 
 def cycles(parents):
     """The ids that are their own ancestor."""
-    state, bad = {}, set()
-
-    def visit(gid):
-        if state.get(gid) == 'done':
-            return
-        if state.get(gid) == 'open':
-            bad.add(gid)
-            return
-        state[gid] = 'open'
-        for parent in parents.get(gid, (None, None)):
-            if parent in parents:
-                visit(parent)
-        state[gid] = 'done'
-
-    for gid in parents:
-        visit(gid)
+    index, low, on_stack, stack, bad = {}, {}, set(), [], set()
+    next_idx = 0
+    for start in parents:
+        if start in index:
+            continue
+        call = [(start, iter(p for p in parents.get(start, (None, None)) if p in parents))]
+        index[start] = low[start] = next_idx
+        next_idx += 1
+        stack.append(start)
+        on_stack.add(start)
+        while call:
+            gid, children = call[-1]
+            parent = next(children, None)
+            if parent is not None:
+                if parent == gid:
+                    bad.add(gid)
+                if parent not in index:
+                    index[parent] = low[parent] = next_idx
+                    next_idx += 1
+                    stack.append(parent)
+                    on_stack.add(parent)
+                    call.append((parent, iter(p for p in parents.get(parent, (None, None)) if p in parents)))
+                elif parent in on_stack:
+                    low[gid] = min(low[gid], index[parent])
+            else:
+                call.pop()
+                if call:
+                    low[call[-1][0]] = min(low[call[-1][0]], low[gid])
+                if low[gid] == index[gid]:
+                    comp = []
+                    while True:
+                        node = stack.pop()
+                        on_stack.remove(node)
+                        comp.append(node)
+                        if node == gid:
+                            break
+                    if len(comp) > 1:
+                        bad.update(comp)
     return sorted(bad)
 
 

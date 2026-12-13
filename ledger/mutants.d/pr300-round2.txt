@@ -1,0 +1,20 @@
+# Round 2 review of PR 300: each guard below removed must turn a test red.
+gwt_ledger.py | sync_directory(directory)  # the rename survives a crash | pass | an acknowledged ledger replacement can vanish in a crash
+gwt_ledger.py |             os.fsync(fd) |             pass | the folder is never synced after the rename
+gwt_ledger.py | elif os.pread(f.fileno(), 1, size - 1) != b'\n': | elif False: | a finding row is joined to a last line with no newline
+gwt_ledger.py | if not key(args.source) or not clean(args.finding): | if not clean(args.finding): | a finding whose source folds to nothing is saved
+gwt_ledger.py | if not key(args.source) or not clean(args.finding): | if not key(args.source): | a blank finding is saved
+gwt_ledger.py | if not any(s['id'] == fid for s in states): | if False: | set-estado writes a later state before the first one
+gwt_ledger.py | or not key(row['reader']): | or not clean(row['reader']): | stored marks with no reader key count as one reader
+gwt_ledger.py | if args.cmd == 'mark' and not key(args.reader): | if False: | the shared ledger takes a reader with no key
+gwt_ledger.py | return err('cannot write %s: %s' % (path, exc)) | raise | import-tsv into a refusing ledger leaks a traceback, not exit 2
+gwt_mailcheck.py | mail_id = str(mail.get('id') or '').strip() | mail_id = str(mail.get('id', '')).strip() | a null id becomes UID:None for every row
+gwt_mailcheck.py | f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}" | f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}" | a new follow-up date makes a new calendar event
+gwt_mailcheck.py | sent = parse_day(mail.get('date')) or str | sent = str | two spellings of one send day give two events
+gwt_mailcheck.py | print_ics(mails, utc_now()) | print_ics(mails, on) | DTSTAMP is the --on day, not when the file is made
+gwt_mailcheck.py | f'DTSTAMP:{stamp:%Y%m%dT%H%M%SZ}' | f'DTSTAMP:{stamp:%Y%m%d}T000000Z' | DTSTAMP drops the time the file is made
+gwt_mailcheck.py | OverflowError, csv.Error) as exc | OverflowError) as exc | an unparsable CSV export leaks a traceback, not exit 2
+gwt_tablon.py | with board_lock(path), open(path, 'a+b') as fh: | with open(path, 'a+b') as fh: | apuntar does not wait for a merge into its board
+gwt_tablon.py | with board_lock(args.salida): | with contextlib.nullcontext(): | a merge writes back a board read before a row was appended
+gwt_tablon.py | os.fchmod(fh.fileno(), stat.S_IMODE(keep.st_mode)) | pass | a shared board becomes owner-only after a merge
+test_upstream_150_gwt_ledger.py | os.environ.pop('GWT_LEDGER_DIR', None) | pass | the fixture writes to an exported lane directory

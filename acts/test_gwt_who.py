@@ -277,3 +277,29 @@ def test_truncated_gzip_is_an_input_error(tmp_path, capsys):
     path = tmp_path / 'truncated.gz'
     path.write_bytes(b'\x1f\x8b')
     assert who(str(path), capsys, '--given', 'Isabel', '--surname', 'Belmex') == (2, '')
+
+
+def test_a_birth_the_person_only_witnessed_gives_no_exact_year(tmp_path, capsys):
+    d = build()
+    p = next(x for x in d['objects']['people'] if x['gramps_id'] == 'I14')  # Isabel, born 1850
+    d['objects']['events'].append({'handle': 'wx', 'type': 'Birth', 'date': {'dateval': [0, 0, 1870, False]}})
+    p['event_ref_list'].append({'ref': 'wx', 'role': 'Witness'})
+    path = tmp_path / 'w.json'
+    path.write_text(json.dumps(d))
+    code, out = who(str(path), capsys, '--given', 'Isabel', '--surname', 'Belmex', '--year', '1870')
+    assert 'YA CONSTA' not in out and 'HOMONIMO' in out
+
+
+def test_a_living_declared_parent_is_not_described(dump, capsys):
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Belmex', '--year', '1850', '--father', 'Nina Belmex')
+    line = next(ln for ln in out.splitlines() if ln.startswith('padre declarado'))
+    assert line == 'padre declarado "Nina Belmex" = I17 (posiblemente vivo)'
+    code, out = who(dump, capsys, '--given', 'Isabel', '--surname', 'Belmex', '--year', '1850', '--father', 'Hugo Belmex')
+    assert 'padre declarado "Hugo Belmex" = I12 Hugo Belmex' in out and 'sus padres: ' in out  # the control
+
+
+def test_json_keeps_the_dump_freshness_warning(dump, capsys):
+    code, out = who(dump, capsys, '--given', 'Juan', '--surname', 'Belmex', '--year', '1855', '--json')
+    data = json.loads(out)
+    assert data['dump']['stamp'] == '2026-01-01T08:00:00+0000'
+    assert 'mas de 24' in data['dump']['warning']

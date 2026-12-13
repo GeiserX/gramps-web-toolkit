@@ -284,3 +284,21 @@ def test_elided_negative_without_other_marker_withdraws_role():
     paul = [r for r in rows if r['name'] == 'Paul Beta'][0]
     assert paul['role'] == 'other' and paul['confidence'] == 'low'
     assert paul['literal'] == "n'était parrain Paul Beta"
+
+
+def test_subject_written_with_a_tab_still_excludes_the_subject_and_parents(leads):
+    for spacing in (' ', '\t'):
+        text = block(f'Jean{spacing}Alfa fils de Paul Beta et de Anne Delta; temoin Luc Gamma')
+        assert [r['name'] for r in leads.extract(text, subject='Jean Alfa')] == ['Luc Gamma'], repr(spacing)
+
+
+def test_a_marker_in_a_closed_clause_does_not_give_its_role_to_the_next_name(leads):
+    [row] = leads.extract(block('pas de parrain; voisin Paul Beta'))
+    assert (row['name'], row['role'], row['confidence']) == ('Paul Beta', 'other', 'low')
+
+
+def test_a_later_declaration_belongs_to_the_later_list_only(leads):
+    rows = leads.extract(block("temoin Paul Beta, parrain Luc Gamma avec Marc Delta amis de l'epoux"))
+    got = {r['name']: (r['role'], r['declared_relation']) for r in rows}
+    assert got['Paul Beta'] == ('witness', 'temoin')
+    assert "amis de l'epoux" not in got['Paul Beta'][1]

@@ -137,30 +137,38 @@ class StorageTest(unittest.TestCase):
                 self.assertEqual(self.snapshot(), before)
                 self.assertEqual(list(self.path.parent.glob('.gwt-ledger-*.tmp')), [])
 
-    def test_ownership_failure_keeps_original(self):
-        # Make the staged inode appear to need an ownership change; never chown a real fixture.
+    def staged_owner_changed(self):
+        """An fstat that reports another owner for the staged file only: the sidecar and the ledger keep theirs."""
+        lock = Path(str(self.path) + '.lock')
+        lock.touch(mode=0o600)
+        known = {lock.stat().st_ino, self.path.stat().st_ino}
         real_stat = os.fstat
+
         def staged_stat(fd):
-            values = list(real_stat(fd))
+            info = real_stat(fd)
+            if info.st_ino in known:
+                return info
+            values = list(info)
             values[4] += 1
             return os.stat_result(values)
-        with patch.object(L.os, 'fstat', side_effect=staged_stat), \
-                patch.object(L.os, 'fchown', side_effect=PermissionError('invented chown denial')):
+        return staged_stat
+
+    def test_ownership_failure_keeps_original(self):
+        # Make the staged inode appear to need an ownership change; never chown a real fixture.
+        with patch.object(L.os, 'fstat', side_effect=self.staged_owner_changed()), \
+                patch.object(L.os, 'fchown', side_effect=PermissionError('invented chown denial')) as chown:
             self.assert_refused()
+        chown.assert_called_once()
 
     def test_silent_metadata_failure_is_detected(self):
         with patch.object(L.os, 'fchmod', return_value=None):
             self.assert_refused()
 
     def test_silent_ownership_failure_is_detected(self):
-        real_stat = os.fstat
-        def staged_stat(fd):
-            values = list(real_stat(fd))
-            values[4] += 1
-            return os.stat_result(values)
-        with patch.object(L.os, 'fstat', side_effect=staged_stat), \
-                patch.object(L.os, 'fchown', return_value=None):
+        with patch.object(L.os, 'fstat', side_effect=self.staged_owner_changed()), \
+                patch.object(L.os, 'fchown', return_value=None) as chown:
             self.assert_refused()
+        chown.assert_called_once()
 
     @unittest.skipIf(sys.platform == 'darwin', 'macOS uses copyfile metadata checks')
     def test_silent_xattr_failure_is_detected(self):
@@ -307,9 +315,6 @@ for i in range(15):
         self.assertFalse((self.path.parent / 'nested.tsv').exists())
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 class MetadataOwnershipCallTest(unittest.TestCase):
     def test_preserve_metadata_requests_original_owner(self):
@@ -385,3 +390,7 @@ class FinderMetadataTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 L._write_finder_attributes(9, {b'com.apple.FinderInfo': b'A\x00C'})
             put.assert_called_once_with(9, b'com.apple.FinderInfo', b'A\x00C', 3, 0, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

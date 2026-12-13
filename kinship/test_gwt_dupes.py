@@ -204,6 +204,23 @@ class Dupes(unittest.TestCase):
         _, rows, _ = run(data)
         self.assertNotIn(('I1', 'I10'), [(r['id_a'], r['id_b']) for r in rows or []])
 
+    def test_malformed_event_date_exits_2_without_traceback(self):
+        data = build()
+        data['objects']['events'][0]['date'] = '1700'
+        code, rows, err = run(data)
+        self.assertEqual(code, 2)
+        self.assertIsNone(rows)
+        self.assertIn('invalid date', err)
+        self.assertNotIn('Traceback', err)
+
+    def test_malformed_event_dateval_exits_2(self):
+        data = build()
+        data['objects']['events'][0]['date'] = {'dateval': '1700'}
+        code, rows, err = run(data)
+        self.assertEqual(code, 2)
+        self.assertIsNone(rows)
+        self.assertIn('invalid dateval', err)
+
 
 if __name__ == '__main__':
     unittest.main()

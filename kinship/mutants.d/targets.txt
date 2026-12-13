@@ -1,5 +1,5 @@
-gwt_targets.py | if event and str(event.get('type')) == 'Marriage': | if event: | only a Marriage event counts as the marriage
-gwt_targets.py | if event and str(event.get('type')) == 'Marriage': | if event and str(event.get('type')) != 'Marriage': | a Marriage event is what makes a family complete
+gwt_targets.py | if event and _s(event.get('type')) == 'Marriage': | if event: | only a Marriage event counts as the marriage
+gwt_targets.py | if event and _s(event.get('type')) == 'Marriage': | if event and _s(event.get('type')) != 'Marriage': | a Marriage event is what makes a family complete
 gwt_targets.py | if other and other != pid and not tree.living(tree.people[other]): | if other and not tree.living(tree.people[other]): | the spouse is the other person of the family
 gwt_targets.py | if other and other != pid and not tree.living(tree.people[other]): | if other and other != pid: | a possibly living spouse is not named
 gwt_targets.py | if tree.living(person): | if False: | a possibly living person is never listed

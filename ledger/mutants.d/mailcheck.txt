@@ -3,7 +3,7 @@ gwt_mailcheck.py | if want & addresses(mail.get('to', '')): | if bool(want) or a
 gwt_mailcheck.py | (?:re|rv|fw|fwd|enc) | (?:re|rv|fw|enc) | Fwd: is a prefix the thread adds
 gwt_mailcheck.py | return 1 if blocks(found) else 0 | return 0 | check exits 1 when the same mail was sent
 gwt_mailcheck.py | .strip().casefold() | .strip() | addresses compare in lower case
-gwt_mailcheck.py | re.split(r'[;,]', str(value or '')) | re.split(r';', str(value or '')) | a To field may separate addresses with commas
+gwt_mailcheck.py | elif char in ',;' and not quoted and not angle: | elif char in ';' and not quoted and not angle: | a To field may separate addresses with commas
 gwt_mailcheck.py | if day and (every or day <= on) and not str(mail.get('reply') or '').strip(): | if day and (every or day < on) and not str(mail.get('reply') or '').strip(): | a follow-up due today is due
 gwt_mailcheck.py | and not str(mail.get('reply') or '').strip(): | : | an answered mail is not chased
 gwt_mailcheck.py | key=lambda row: row[0])] | key=lambda row: row[0], reverse=True)] | the oldest follow-up comes first
@@ -28,7 +28,7 @@ gwt_mailcheck.py | if not wanted or subject_key(mail.get('subject', '')) != want
 gwt_mailcheck.py | if sent_day and mail_day and mail_day < sent_day: | if False: | mail from before sending is not a reply
 gwt_mailcheck.py | if not addresses(sent.get('to', '')) & addresses(mail.get('from', '')): | if False: | another sender is not a reply
 gwt_mailcheck.py | not 1 <= int(value) <= 3650 | not 1 <= int(value) <= 3651 | a follow-up more than 3650 days away is refused
-gwt_mailcheck.py | except (OSError, ValueError, OverflowError) as exc: | except (OSError, ValueError) as exc: | a date past the calendar is a clean error
+gwt_mailcheck.py | except (OSError, ValueError, OverflowError, csv.Error) as exc: | except (OSError, ValueError, csv.Error) as exc: | a date past the calendar is a clean error
 gwt_mailcheck.py | if not wanted or subject_key | if subject_key | a mail with no subject is not matched by subject
 gwt_mailcheck.py | or address not in names: | or False: | a sent-mail table needs its destino column
 gwt_mailcheck.py | load(args.inbox, 'from') | load(args.inbox) | an inbox table is read by its de column
@@ -48,7 +48,7 @@ gwt_mailcheck.py | limit = 75 if not out else 74 | limit = 75 | a continuation l
 gwt_mailcheck.py | if len((current + char).encode('utf-8')) > limit: | if len((current + char)) > limit: | lines are cut in bytes, not characters
 gwt_mailcheck.py | f'DTEND;VALUE=DATE:{day + datetime.timedelta(days=1):%Y%m%d}', | f'DTEND;VALUE=DATE:{day:%Y%m%d}', | an all-day event ends the next day
 gwt_mailcheck.py | if args.group and args.ics: | if False: | two output forms at once is an error
-gwt_mailcheck.py | f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}".encode('utf-8')).hexdigest()[:16] | f"{mail.get('to', '')}|{mail.get('subject', '')}|{day}".encode('utf-8')).hexdigest()[:8] | the event id of a mail with no Gmail id is 16 characters
+gwt_mailcheck.py | f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}".encode('utf-8')).hexdigest()[:16] | f"{mail.get('to', '')}|{mail.get('subject', '')}|{sent}".encode('utf-8')).hexdigest()[:8] | the event id of a mail with no Gmail id is 16 characters
 gwt_mailcheck.py |         if not (want_topic or want_ref) or not how: |         if not (want_topic or want_ref): | a topic match ignores which archive it was sent to
 gwt_mailcheck.py |     if mine & addresses(mail_to): |     if False: | the same address is the same archive
 gwt_mailcheck.py |     return 'domain' if archive_domains(want) & archive_domains(mail_to) else '' |     return '' | the same organisation domain is one archive
@@ -61,5 +61,5 @@ gwt_mailcheck.py | kind = 'ref' if want_ref and fold(mail.get('ref', '')) == wan
 gwt_mailcheck.py | if kind and order[kind] < order.get(rows.get(key), len(order)): | if kind: | a topic line hides a same-mail line
 gwt_mailcheck.py | return bool(found) and found[0][0] in ('same', 'ref', 'topic') | return bool(found) and found[0][0] in ('same',) | a repeated topic or reference does not block
 gwt_mailcheck.py | if args.topic or args.ref: | if False: | the row lacks the tema and referencia columns
-gwt_mailcheck.py | and address in item for item in items | for item in items | an inbox export cannot clear a send
+gwt_mailcheck.py | isinstance(item, dict) and address in item and 'subject' in item | isinstance(item, dict) and 'subject' in item | an inbox export cannot clear a send
 gwt_mailcheck.py | str(sent.get(k) or '').strip() | str(sent.get(k)).strip() | null thread ids do not identify a conversation

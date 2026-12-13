@@ -61,6 +61,18 @@ class Independent(unittest.TestCase):
                      'H1\tc\tVilla\t1805-05-02\tmatrimonio\t12\tacta\n')
         assert '3 clues, 1 acts' in out
 
+    def test_conflicting_explicit_folios_stay_separate_across_empty_folio(self):
+        _, out = run('H1\ta\tVilla\t1805-05-02\tmatrimonio\t12\tacta\n'
+                     'H1\tb\tVilla\t1805-05-02\tmatrimonio\t\tindice\n'
+                     'H1\tc\tVilla\t1805-05-02\tmatrimonio\t13\tacta\n')
+        assert 'corroborada\t3 clues, 2 acts, 2 checked' in out
+
+    def test_conflicting_recto_and_verso_stay_separate_across_unsided_folio(self):
+        _, out = run('H1\ta\tVilla\t1805-05-02\tmatrimonio\t12r\tacta\n'
+                     'H1\tb\tVilla\t1805-05-02\tmatrimonio\t12\tindice\n'
+                     'H1\tc\tVilla\t1805-05-02\tmatrimonio\t12v\tacta\n')
+        assert 'corroborada\t3 clues, 2 acts, 2 checked' in out
+
     def test_two_spellings_of_one_folio_are_one_act_and_do_not_corroborate(self):
         for one, other in (('f. 12 recto', '12r'), ('f. 12', '12'), ('12 vto', '12v'), ('12', '12r'), ('12v', '12'),
                            ('f\u00ba 12 r', '12 r\u00ba'), ('12\u00ba r', 'fol. 12 ro'), ('folio 012 vuelto', '12 v\u00ba')):

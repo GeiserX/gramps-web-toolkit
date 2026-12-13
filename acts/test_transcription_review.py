@@ -190,9 +190,11 @@ def test_cli_refuses_output_symlink_or_hardlink_to_input(tmp_path):
     link.symlink_to(src)
     hard = tmp_path / "hard.json"
     os.link(src, hard)
-    assert R.main([str(src), "--out", str(link)]) == 2
-    assert R.main([str(src), "--out", str(hard)]) == 2
+    # --overwrite, so only the alias check can refuse (not the existing-output check)
+    assert R.main([str(src), "--out", str(link), "--overwrite"]) == 2
+    assert R.main([str(src), "--out", str(hard), "--overwrite"]) == 2
     assert src.read_text() == content
+    assert os.path.samefile(hard, src) and os.path.samefile(link, src)
 
 
 def test_cli_unwritable_output_returns_2(tmp_path):
@@ -415,3 +417,56 @@ def test_cli_bad_input_returns_2(tmp_path, capsys):
     src.write_text("{not json")
     assert R.main([str(src)]) == 2
     assert R.main([str(tmp_path / "missing.json")]) == 2
+
+
+# --- review of PR 304 ---
+
+def test_write_out_without_overwrite_never_replaces_an_existing_file(tmp_path):
+    out = tmp_path / "out.json"
+    out.write_bytes(b"precious")
+    with pytest.raises(FileExistsError):
+        R._write_out(str(out), b"new", False)
+    assert out.read_bytes() == b"precious"
+    assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".review-")] == []
+
+
+def test_a_crop_with_a_lone_surrogate_is_rejected():
+    with pytest.raises(R.ReviewError, match="crop"):
+        R.build_packet(doc(crop="top" + chr(0xD800)))
+    assert R.build_packet(doc(crop=None))["crop"] is None
+    assert R.build_packet(doc())["crop"] is None
+
+
+def test_temp_cleanup_failure_after_publishing_is_a_warning(tmp_path, capsys, monkeypatch):
+    src = tmp_path / "in.json"
+    src.write_text(json.dumps(doc()))
+    out = tmp_path / "out.json"
+    real = os.unlink
+
+    def stuck(path, *a, **k):
+        if os.path.basename(path).startswith(".review-"):
+            raise PermissionError("simulated: directory not writable")
+        return real(path, *a, **k)
+    monkeypatch.setattr(R.os, "unlink", stuck)
+    assert R.main([str(src), "--out", str(out)]) == 0
+    err = capsys.readouterr().err
+    assert "packet written to" in err and "simulated" in err and ".review-" in err
+    assert json.loads(out.read_text())["auto_verified"] is False
+
+
+def test_publication_failure_keeps_its_own_error(tmp_path, monkeypatch):
+    out = tmp_path / "out.json"
+
+    def no_link(a, b):
+        raise PermissionError("simulated link failure")
+    monkeypatch.setattr(R.os, "link", no_link)
+    with pytest.raises(PermissionError, match="simulated link failure"):
+        R._write_out(str(out), b"x", False)
+    assert not out.exists()
+    assert [p.name for p in tmp_path.iterdir() if p.name.startswith(".review-")] == []
+
+
+def test_duplicate_keys_are_named_once_and_sorted():
+    with pytest.raises(R.ReviewError, match=r"\['a', 'b'\]"):
+        R._no_dup_pairs([("b", 1), ("a", 1), ("b", 2), ("a", 2), ("b", 3), ("c", 1)])
+    assert R._no_dup_pairs([("a", 1), ("b", 2)]) == {"a": 1, "b": 2}

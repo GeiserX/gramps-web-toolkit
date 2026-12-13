@@ -62,9 +62,11 @@ fscache/gwt-fscache get --refresh <url>     # ignore the cache, fetch, store aga
 fscache/gwt-fscache stats
 ```
 
-The cache directory is `--dir`, else `$GWT_FSCACHE_DIR`, else `~/.cache/gwt-fscache`. `-H`/`--header` adds a request header and `-o`/`--output` writes the body to a file instead of stdout.
+The cache directory is `--dir`, else `$GWT_FSCACHE_DIR`, else `~/.cache/gwt-fscache`. `-H`/`--header` adds a request header and `-o`/`--output` writes the body to a file instead of stdout. A header must be `Name: value` with an HTTP token for a name and a value in Latin-1 without control characters (a tab is fine); anything else exits 2 before the cache is touched.
 
-stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 1 otherwise. Anything that is not an `http:` or `https:` URL (a typo, `file:`, `ftp:`) is refused with exit 2 and one line on stderr, before the cache or the network is touched. The CLI accepts public requests only. It ignores token environment variables and files and rejects embedded URL credentials, cookie headers and authorization headers.
+The CLI sends no credentials. It reads no token from the environment, and it refuses `Cookie`, `Authorization`, `Proxy-Authorization`, `Set-Cookie` and `WWW-Authenticate` headers with exit 2, so it only fetches what anyone can fetch. A URL with a user name or password in it is refused the same way. For a site that needs a login, use the module with your own fetcher: the fetcher adds the session token on a miss, and the token never reaches the key or the disk.
+
+stderr says `HTTP 200 HIT` or `HTTP 200 MISS`. The exit code is 0 for a 2xx and 1 otherwise. Anything that is not an `http:` or `https:` URL (a typo, `file:`, `ftp:`) is refused with exit 2 and one line on stderr, before the cache or the network is touched.
 
 ## Traps
 

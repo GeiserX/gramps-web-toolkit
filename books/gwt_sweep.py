@@ -12,9 +12,13 @@ resumes where it was and a warning from the site stops every batch until the pau
   gwt-sweep resume                                     lift the lock now
   gwt-sweep status [--book B]                          progress per book and the lock
 
-The state is a JSON file: --state, else $GWT_SWEEP, else ./barrido.json. Standard library only.
+The state is a JSON file: --state, else $GWT_SWEEP, else ./barrido.json. Each command holds a lock on a file next to
+it (barrido.json.lock) from reading the state to writing it, so two commands at once never undo each other.
+Standard library only.
 """
 import argparse, datetime, json, os, tempfile
+
+from gwt_books import lock
 
 DEFAULT_SIZE = 10
 
@@ -48,14 +52,17 @@ def save(path, state):
     os.replace(tmp, path)
 
 
-def parse_images(text):
-    """'1-10,14' as a sorted list of image numbers; anything else stops."""
+def parse_images(text, first, last):
+    """'1-10,14' as a sorted list of image numbers between first and last; anything else stops before any range
+    is expanded, so a huge range costs nothing."""
     out = set()
     for part in (text or '').split(','):
         lo, dash, hi = part.strip().partition('-')
         hi = hi if dash else lo
         if not (lo.isdigit() and hi.isdigit()) or int(hi) < int(lo) or int(lo) < 1:
             raise SystemExit(f'bad images {text!r}: use 1-10,14')
+        if int(lo) < first or int(hi) > last:
+            raise SystemExit(f'images outside the book ({first}-{last}): {part.strip()}')
         out.update(range(int(lo), int(hi) + 1))
     return sorted(out)
 
@@ -102,10 +109,7 @@ def cmd_next(state, args, at):
 
 def cmd_done(state, args, _at):
     book = get_book(state, args.book)
-    nums = parse_images(args.images)
-    outside = [n for n in nums if not book['first'] <= n <= book['total']]
-    if outside:
-        raise SystemExit(f'images outside the book: {outside}')
+    nums = parse_images(args.images, book['first'], book['total'])
     book['done'] = sorted(set(book['done']).union(nums))
     return f'{args.book}: {len(book["done"])} done, {len(pending(book))} left'
 
@@ -166,10 +170,12 @@ def build_parser():
 def main(argv=None, at=None):
     args = build_parser().parse_args(argv)
     path = state_path(args)
-    state = load(path)
-    print(COMMANDS[args.cmd](state, args, at or now()))
-    if args.cmd in CHANGES:
-        save(path, state)
+    with open(path + '.lock', 'a', encoding='utf-8') as held:  # save() replaces the state file, so lock a stable one
+        lock(held)
+        state = load(path)
+        print(COMMANDS[args.cmd](state, args, at or now()))
+        if args.cmd in CHANGES:
+            save(path, state)
 
 
 if __name__ == '__main__':

@@ -10,7 +10,7 @@ A clue is something that points at a person but does not prove who they are (a g
 read in the act itself. The tally counts each (book, image) once, so reading the same page twice adds nothing, and
 alerts when a person reaches the threshold, or when a marriage or a child of the couple turns up.
 """
-import argparse, csv, datetime, fcntl, json, os, sys, unicodedata
+import argparse, csv, datetime, fcntl, io, json, os, sys, unicodedata
 
 COLS = ['person', 'kind', 'book', 'ark', 'image', 'year', 'state', 'note', 'date', 'agent']
 STATES = ('clue', 'fact')
@@ -30,14 +30,19 @@ def clean(v):
     return str(v or '').replace('\t', ' ').replace('\n', ' ').replace('\r', ' ')
 
 
+def _rows(f):
+    """The log's rows as dicts: comment lines and the header left out, short rows padded."""
+    rows = [r for r in csv.reader(f, delimiter='\t') if r and not r[0].startswith('#')]
+    if rows and rows[0][0] == COLS[0]:
+        rows = rows[1:]
+    return [dict(zip(COLS, (r + [''] * len(COLS))[:len(COLS)])) for r in rows]
+
+
 def read(path):
     if not os.path.exists(path):
         return []
     with open(path, encoding='utf-8', newline='') as f:
-        rows = [r for r in csv.reader(f, delimiter='\t') if r and not r[0].startswith('#')]
-    if rows and rows[0][0] == COLS[0]:
-        rows = rows[1:]
-    return [dict(zip(COLS, (r + [''] * len(COLS))[:len(COLS)])) for r in rows]
+        return _rows(f)
 
 
 def _key(r):
@@ -59,13 +64,15 @@ def add(path, row):
         fcntl.flock(f, fcntl.LOCK_EX)
         try:
             f.seek(0)
-            rows = [dict(zip(COLS, r)) for r in csv.reader(f, delimiter='\t') if r and r[0] != COLS[0]]
-            if any(_key(r) == _key(row) for r in rows):
+            data = f.read()
+            if any(_key(r) == _key(row) for r in _rows(io.StringIO(data, newline=''))):
                 return False
-            f.seek(0, 2)
-            if f.tell() == 0:
-                f.write('\t'.join(COLS) + '\n')
-            f.write('\t'.join(row[c] for c in COLS) + '\n')
+            w = csv.writer(f, delimiter='\t', lineterminator='\n')
+            if not data:
+                w.writerow(COLS)
+            elif not data.endswith(('\n', '\r')):
+                f.write('\n')
+            w.writerow([row[c] for c in COLS])
             f.flush()
             return True
         finally:
@@ -78,7 +85,7 @@ def tally(rows, threshold=3):
     for r in rows:
         p = people.setdefault(fold(r['person']), {'person': r['person'], 'pages': set(), 'kinds': set(),
                                                   'facts': 0, 'books': set()})
-        p['pages'].add((fold(r['book']), r['ark'], r['image']))
+        p['pages'].add((fold(r['book']), r['image']))
         p['books'].add(fold(r['book']))
         p['kinds'].add(fold(r['kind']))
         p['facts'] += r['state'] == 'fact'

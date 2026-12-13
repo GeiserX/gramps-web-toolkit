@@ -1,6 +1,6 @@
 gwt_lugar.py | BIRTHS = ('Birth', 'Baptism', 'Christening') | BIRTHS = ('Birth', 'Christening') | a baptism names a place of birth
 gwt_lugar.py | BIRTHS = ('Birth', 'Baptism', 'Christening') | BIRTHS = ('Birth', 'Baptism') | a christening names a place of birth
-gwt_lugar.py | str(event.get('type')) in BIRTHS | str(event.get('type')) not in BIRTHS | only births, baptisms and christenings name the place
+gwt_lugar.py | _s(event.get('type')) in BIRTHS | _s(event.get('type')) not in BIRTHS | only births, baptisms and christenings name the place
 gwt_lugar.py | in BIRTHS and place_name(places, event): | in BIRTHS: | an event with no place does not hide a later one with a place
 gwt_lugar.py | out = [('hermano', other) for other in tree.siblings(pid)] | out = [] | the siblings are support
 gwt_lugar.py | for key in ('father_handle', 'mother_handle'): | for key in ('father_handle',): | the mother of a family is a spouse too
