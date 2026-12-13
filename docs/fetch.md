@@ -15,6 +15,7 @@ gwt-fetch gazeta search (--text WORDS | --title WORDS) [--from YYYY-MM-DD] [--to
 gwt-fetch gazeta fetch BOE-A-YYYY-N [...] [--out DIR]
 gwt-fetch europeana QUERY [--provider any|NAME] [--data-provider NAME] [--country NAME] [--year-from Y] [--year-to Y] [--iiif-only] [--rows N]
 gwt-fetch geo PLACE [...] [--types Municipio,poblacion] [--province NAME] [--limit N]
+gwt-fetch geo-fr PLACE [...] [--department CODE] [--insee-code CODE] [--limit N]
 gwt-fetch --delay 2 ...   # seconds between requests to one host, default 1
 gwt-fetch iiif URL --out DIR --rawstore   # also digibib and gazeta fetch: images go to the bucket
 ```
@@ -25,8 +26,10 @@ gwt-fetch iiif URL --out DIR --rawstore   # also digibib and gazeta fetch: image
 - **It never overwrites.** Files are written as `*.part` and renamed when complete, so a finished file on disk is always whole.
 - **Re-running is resuming.** The same command skips finished files. A finished file without a row (the run died between rename and append) gets its row on the next run. A file listed in the folder's `rawstore.tsv` counts as finished even when it is no longer on disk, so images moved to the bucket are not downloaded again.
 - **`--rawstore` keeps images out of the working tree.** After the run, every binary file `gwt-fetch` wrote in `--out` (images, PDF) is uploaded with [gwt-rawstore](rawstore.md) and deleted locally once a `HEAD` confirms the object, its size and its sha256. Text files stay. A file the bucket does not confirm stays on disk, has no `rawstore.tsv` row, and the run exits 1; the next `--rawstore` run tries it again. The bucket settings are gwt-rawstore's, and a missing one stops the run before anything is downloaded.
-- **Polite by default.** One request per second per host, retries on 429 and 5xx with backoff, honours `Retry-After`. The user agent is `Mozilla/5.0 (compatible; gwt-fetch/0.1; +https://github.com/GeiserX/gramps-web-toolkit)`; Antenati refuses agents that don't start with `Mozilla/5.0`.
-- **Exit status.** 0 when everything selected was fetched, 1 when some item failed (each failure is printed with the URLs tried and the HTTP status), 2 on a network or parse error.
+- **Polite by default.** One request per second per host, and retries on 500, 502, 503 and 504 (and on a dropped connection or a timeout) with backoff.
+- **A refusal stops the run.** HTTP 401, 403 or 429, or any error response that carries `Retry-After`, is never retried: the run stops at once, prints `ArchiveRefused: HTTP <status> on <url>; stopped without retry` and exits 2. Files saved before it stay, so the same command resumes later. Wait at least as long as the archive's `Retry-After` asks (or until it lets you in again) before you run it again, and raise `--delay` if it refused for speed.
+- **Identity.** The user agent is `Mozilla/5.0 (compatible; gwt-fetch/0.1; +https://github.com/GeiserX/gramps-web-toolkit)`; Antenati refuses agents that don't start with `Mozilla/5.0`.
+- **Exit status.** 0 when everything selected was fetched, 1 when some item failed (each failure is printed with the URLs tried and the HTTP status), 2 on a refusal, a network error or a parse error.
 
 Keep downloads out of the repo. Point `--out` at your research folder or `/tmp`.
 
@@ -169,6 +172,28 @@ Ortigueira	poblacion	Ortigueira	Ortigueira	15061	A Coruña	43.684475	-7.850976	1
 ```
 
 `--types` picks CartoCiudad result types: `Municipio` (the municipality, centroid), `poblacion` (a settlement), `toponimo` (named places such as churches and parish cemeteries, useful for parishes) and `callejero` (streets). Historical names that no longer exist won't match; geocode the modern municipality and keep the historical name in your own record.
+
+## `geo-fr`: French communes to coordinates and INSEE code
+
+The French government's commune API (`https://geo.api.gouv.fr/communes`) turns a place name into today's communes with that name, each with its INSEE code, department and centre point. No key needed. It only reads: it never writes the tree.
+
+```
+$ gwt-fetch geo-fr Exemple-sur-Loire --department 37
+query	status	name	insee_code	department	lat	lng	source	requires_human_review	current_commune_only
+Exemple-sur-Loire	matched	Exemple-sur-Loire	37001	37	47.400000	0.800000	https://geo.api.gouv.fr/communes/37001	True	True
+```
+
+- `--department CODE` keeps communes of that department only (two or three digits, or `2A`/`2B` for Corsica).
+- `--insee-code CODE` asks for that one commune by its five-character code.
+- `--limit N` prints at most N candidates per place, 1 to 30, default 10.
+
+`status` says how far a row can be trusted:
+
+- `matched`: the API returned one commune, and its name equals the query (case, accents and punctuation ignored).
+- `ambiguous`: several communes came back, or the only one has another name. Nothing is picked for you, not even the largest commune.
+- `truncated-review`: more communes came back than `--limit`; only the first ones are printed, and you must narrow the query or raise the limit before choosing.
+
+Every row says `requires_human_review` and `current_commune_only`. The API knows today's communes only: a commune that merged, split or changed name since the record was written may match the wrong place, or none. A `matched` row is a candidate to check against the record, never proof of where it was written. A place with no candidate is printed on stderr; the exit status is 0 when any place had a candidate, 1 when none did.
 
 ## Spanish open-data projects we looked at
 
