@@ -1,0 +1,17 @@
+gwt_geneanet.py | if _held(p, live): | if False: | no private or possibly living people in the queue
+gwt_geneanet.py | if _relies_on_private(live, person): | if False: | a person resting on private data never reaches the queue
+gwt_geneanet.py | if _person_private(live, person) or _private(person.get('primary_name') or {}): | if _person_private(live, person): | a private primary name withholds the person
+gwt_geneanet.py | if any(_event_private(live, r) for r in person.get('event_ref_list') or []): | if False: | a private own event (birth, death) withholds the person
+gwt_geneanet.py | if any(_private(r) for r in person.get('person_ref_list') or []): | if False: | a private association (DNA) withholds the person
+gwt_geneanet.py | return any(isinstance(person.get(k), dict) and person[k].get('private') for k in ('birth', 'death')) | return False | a private birth or death summary withholds the person
+gwt_geneanet.py | if _private(ref): | if False: | a private event reference withholds the person
+gwt_geneanet.py | if _private(event): | if False: | a private or missing event withholds the person
+gwt_geneanet.py | return bool(place) and _private(live.places.get(place)) | return False | a private or missing place withholds the person
+gwt_geneanet.py | if _private(f): | if False: | a private or missing family withholds its members
+gwt_geneanet.py | if any(_event_private(live, r) for r in f.get('event_ref_list') or []): | if False: | a private family event (marriage) withholds its members
+gwt_geneanet.py | if any(_private(r) for r in refs): | if False: | a private child reference withholds the family
+gwt_geneanet.py | return any(h and _person_private(live, live.privacy.people.get(h)) for h in members) | return False | a private or missing relative withholds the person
+gwt_geneanet.py | as_child += [f.get('handle') for f in live.tree.fam_of_child.get(person.get('handle'), [])] | pass | a private family naming the person as child withholds them
+gwt_geneanet.py | return any(_family_private(live, fh) for fh in own + as_child + grand) | return any(_family_private(live, fh) for fh in own + as_child) | a grandchild resting on private data withholds the person
+gwt_geneanet.py | if _private(p.get('primary_name') or {}): | if False: | a private primary name is never shown
+gwt_geneanet.py | if isinstance(a, dict) and not _private(a)]) | if isinstance(a, dict)]) | a private alternative name is never matched or shown

@@ -1,0 +1,8 @@
+gwt_trees.py |     return year, bool(deaths or _summary_dated(p.get('death'))) |     return year, bool(deaths or _summary_year(p.get('death'))) | an open-ended dated death is a recorded death
+gwt_trees.py |     return len(dateval) > 2 and bool(dateval[2]) |     return True | an undated or empty death summary is not a recorded death
+gwt_trees.py | or _private_surname(p) | or False | a private surname entry keeps the person out of every plan
+gwt_trees.py |     return any(isinstance(s, dict) and s.get('private') for s in surnames) |     return False | a private surname entry is detected among the surnames
+gwt_trees.py |         q.append(('BirthDate', str(year))) |         q.append(('DateOfBirth', str(year))) | WikiTree searchPerson filters on BirthDate
+gwt_trees.py |     if type(v) is int: |     if False: | a year already parsed, such as 999, survives the second parse
+gwt_trees.py |         return v if v > 0 else None |         return v | a zero year is no year
+gwt_trees.py |     if any(i != j for i in at_given | if any(True for i in at_given | one word never stands for both the given name and the surname

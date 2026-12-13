@@ -23,6 +23,8 @@ TOOLS = {  # name: (module with main(argv), one line)
     "leads": ("gwt_leads", "list a tree's gaps as queue tasks"),
     "queue": ("gwt_queue", "a durable 'what to search next' queue"),
     "ledger": ("gwt_ledger", "a shared 'already searched' ledger"),
+    "hipotesis": ("gwt_hipotesis", "hypotheses in the tree: list, load and promote them, offline"),
+    "padron": ("gwt_padron", "turn a census page into concrete search leads with year windows"),
     "tablon": ("gwt_tablon", "the branch board agents read before they start: busy, read, free; merges boards sent as attachments"),
     "rank": ("gwt_rank", "order record-search results by fit to a person"),
     "gate": ("gwt_gate", "one request pace shared by every agent on a machine"),
@@ -37,6 +39,9 @@ TOOLS = {  # name: (module with main(argv), one line)
     "lint": ("gwt_lint.cli", "check a change list against the tree before it is applied, with self-proving rules"),
     "import-gedcom": ("gwt_gedcom.cli", "turn a GEDCOM file into a gwt-apply change list; audit, split and export one"),
     "corpus": ("gwt_corpus", "search everything already downloaded before going back to a site"),
+    "graves": ("gwt_graves", "read saved gravestone pages (Find a Grave, BillionGraves) as a table, offline"),
+    "trees": ("gwt_trees", "plan per-person searches on the big shared trees, and judge the results, offline"),
+    "geneanet": ("gwt_geneanet", "read Geneanet archival-index pages (Cercles) as structured records, offline"),
 }
 
 

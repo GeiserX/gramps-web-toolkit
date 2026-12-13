@@ -1,0 +1,4 @@
+gwt_mh.py | DROP_PARAMS = {'perm_id', 'recordtitle', 'csrf_token', 'fbclid', 'gclid', '_ga'} | DROP_PARAMS = {'permid', 'recordtitle', 'csrf_token', 'fbclid', 'gclid', '_ga'} | the cache key must drop session params like perm_id, or one record caches as many
+gwt_mh.py | if '/login' in path or any(m in (text or '') for m in LOGIN_MARKERS): | if '/loginx' in path or any(m in (text or '') for m in LOGIN_MARKERS): | a login URL means logged out (dead), it must not slip through to ok
+gwt_mh.py | if path.startswith('/paywall'): | if path.startswith('/paywalls'): | a paywall URL is a paywall verdict, not ok
+gwt_mh.py | EXIT_FOR = {'ok': EXIT_OK, 'wall': EXIT_WALL, 'dead': EXIT_DEAD, 'paywall': EXIT_PAYWALL} | EXIT_FOR = {'ok': EXIT_OK, 'wall': EXIT_DEAD, 'dead': EXIT_DEAD, 'paywall': EXIT_PAYWALL} | every verdict maps to its own exit code, wall never shares dead's

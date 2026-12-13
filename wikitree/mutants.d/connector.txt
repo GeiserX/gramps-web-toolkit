@@ -1,0 +1,5 @@
+wikitree.py | if status not in (None, 0, "0", ""): | if status not in (None,): | an API error status must raise, and a success status (0, "0" or "") must not
+wikitree.py | wait = 2.0 - (time.monotonic() - _last[0]) | wait = 0.0 - (time.monotonic() - _last[0]) | at most one request per 2 s is the politeness contract with the public API
+wikitree.py | flag = person.get("IsLiving") | flag = person.get("IsLiving", 0) | missing living status withholds a profile
+wikitree.py | if _deceased(m)] | if True] | search withholds living profiles
+wikitree.py | if not isinstance(matches, list): | if False: | a missing search result list is an error
