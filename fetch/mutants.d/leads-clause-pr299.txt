@@ -1,0 +1,4 @@
+gwt_fetch/leads.py | if entity is None or not _valid_clause_entity(entity): | if True: | an entity terminator cannot truncate doubt or its original evidence
+gwt_fetch/leads.py | previous_end = stops[prior_stop - 1] + 1 | pass | role markers before real punctuation must not be applied to the next name
+gwt_fetch/leads.py | return 0 < codepoint <= 0x10FFFF and not 0xD800 <= codepoint <= 0xDFFF | return True | invalid numeric character references must not hide the clause stop
+gwt_fetch/leads.py | wording = CLAUSE_TOKEN.sub(_mask_valid_entity, clause) | wording = clause | a valid entity name is opaque to doubt and negation rules

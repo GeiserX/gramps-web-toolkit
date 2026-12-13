@@ -1,0 +1,1 @@
+`gwt-fetch leads` no arrastra un rol más allá de un punto o punto y coma, ni corta por el punto y coma interno de una entidad de transcripción. Conserva el literal y la cautela ante una duda expresa. Adaptado de Sergio Fernández en GeiserX #299.

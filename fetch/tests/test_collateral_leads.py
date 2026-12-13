@@ -334,3 +334,35 @@ def test_subject_spacing_does_not_leak_subject_or_declared_parent(leads, gap):
         ('Timo Almarzo', 'witness', 'temoin Timo Almarzo')]
     other = leads.extract(block(body), subject='Malo Zorval')
     assert ('Lino Quirell', 'parent') in [(r['name'], r['role']) for r in other]
+
+
+@pytest.mark.parametrize('entity', ['&amp;', '&#38;', '&#x26;'])
+def test_entity_terminator_does_not_cut_evidence_or_hide_doubt(leads, entity):
+    clause = f'parrain Malo Zorvalo {entity} probablement'
+    rows = leads.extract(block(clause + '; temoin Timo Almarzo'))
+    assert [(r['name'], r['role'], r['literal']) for r in rows] == [
+        ('Malo Zorvalo', 'other', clause), ('Timo Almarzo', 'witness', 'temoin Timo Almarzo')]
+
+
+@pytest.mark.parametrize('boundary', ['.', ';'])
+def test_role_marker_does_not_cross_a_real_boundary(leads, boundary):
+    rows = leads.extract(block(f'parrain{boundary} Malo Zorvalo; temoin Timo Almarzo'))
+    assert [(r['name'], r['role'], r['literal']) for r in rows] == [
+        ('Malo Zorvalo', 'other', 'Malo Zorvalo'), ('Timo Almarzo', 'witness', 'temoin Timo Almarzo')]
+
+
+@pytest.mark.parametrize('entity', ['&#0;', '&#x0;', '&#1114112;', '&#x110000;', '&#55296;', '&#xDFFF;', '&Ficticio;'])
+def test_invalid_entity_never_suppresses_real_clause_boundary(leads, entity):
+    body = f'fils de {entity} Malo Zorvalo; temoin Timo Almarzo'
+    rows = leads.extract(block(body))
+    assert [(r['name'], r['role'], r['literal']) for r in rows] == [
+        ('Malo Zorvalo', 'other', 'Malo Zorvalo'), ('Timo Almarzo', 'witness', 'temoin Timo Almarzo')]
+
+
+@pytest.mark.parametrize('entity', ['&ne;', '&ni;'])
+def test_entity_name_is_not_a_negation_word(leads, entity):
+    phrase = f'{entity} parrain Malo Zorvalo'
+    row, = leads.extract(block(phrase))
+    assert (row['role'], row['confidence'], row['literal']) == ('godparent', 'high', 'parrain Malo Zorvalo')
+    doubted, = leads.extract(block(phrase + ' probablement'))
+    assert (doubted['role'], doubted['confidence'], doubted['literal']) == ('other', 'low', phrase + ' probablement')

@@ -511,7 +511,7 @@ Recognised patterns receive `high` unless the mention contains `(?)`; unknown ro
 and uncertain mentions receive `low`. Confidence describes pattern recognition,
 never the truth of the transcription or a genealogical identification.
 
-Conservative limit: if the clause (text between `.`/`;` marks) holding a name
+Conservative limit: if the clause (between literal `.`/`;` marks, excluding the semicolon that closes a recognized entity such as `&amp;`) holding a name
 contains negation (`ne`, `n'`, `pas`, `sans`, `non`, `jamais`, `ni`, `aucun`),
 uncertainty (`probable`, `peut-être`, `possible`, `semble`, `douteux`, `?`) or an
 alternative (`ou`, `soit`), every name in it becomes `other`/`low` and `literal` is
