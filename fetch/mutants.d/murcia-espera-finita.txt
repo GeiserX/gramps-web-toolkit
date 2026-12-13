@@ -1,0 +1,1 @@
+gwt_fetch/murcia.py | if not math.isfinite(wait) or wait < 0: | if wait < 0: | Murcia accepts NaN or an infinite wait and fails after starting the download

@@ -15,6 +15,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import math
 import re
 import sys
 import time
@@ -110,8 +111,9 @@ def run_pages(args, client) -> int:
     if getattr(args, "page_retries", 2) < 0:
         print("gwt-fetch: --page-retries must be 0 or more", file=sys.stderr)
         return 2
-    if getattr(args, "retry_wait", 10.0) < 0:  # time.sleep of a negative wait raises instead of waiting
-        print("gwt-fetch: --retry-wait must be 0 or more", file=sys.stderr)
+    wait = getattr(args, "retry_wait", 10.0)
+    if not math.isfinite(wait) or wait < 0:
+        print("gwt-fetch: --retry-wait must be finite and 0 or more", file=sys.stderr)
         return 2
     book = book_id(args.id)
     pages = pages_of(args.pages)
@@ -121,7 +123,6 @@ def run_pages(args, client) -> int:
         return 0
     store = Store(args.out)
     prev = {"md5": None}  # the last page this run saved: a byte-identical next page is a gap, not a scan
-    wait = getattr(args, "retry_wait", 10.0)
     rounds = 1 + getattr(args, "page_retries", 2)
     pending = list(pages)
     for round_no in range(rounds):

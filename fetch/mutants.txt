@@ -250,4 +250,4 @@ gwt_fetch/gazeta.py | if not 1 <= args.limit <= HITS[-1]:  # 0 asked for everyth
 gwt_fetch/europeana.py | if getattr(args, "rows", 20) < 1: | if False: | europeana --rows must be 1 or more
 gwt_fetch/geo.py | if limit < 1:  # a limit of 0 used to return one row: the break below fires after the first append | if False: | geo --limit must be 1 or more
 gwt_fetch/murcia.py | if getattr(args, "page_retries", 2) < 0: | if False: | --page-retries must be 0 or more
-gwt_fetch/murcia.py | if getattr(args, "retry_wait", 10.0) < 0:  # time.sleep of a negative wait raises instead of waiting | if False: | --retry-wait must be 0 or more
+gwt_fetch/murcia.py | if not math.isfinite(wait) or wait < 0: | if not math.isfinite(wait): | --retry-wait must be 0 or more
