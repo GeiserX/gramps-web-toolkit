@@ -21,8 +21,9 @@ it counts as not searched (a re-seed does not skip it) and shows in `gwt-queue l
 --mark the queue is never changed. A 200 answer that is an error (empty, a JSON error object, a page titled
 error or not found) is not a result: nothing is saved, it shows as result "error" in outcomes.tsv and the task stays open. A page that came back ok is left to the reader (`gwt-queue done`).
 
-The legal way past a block is a person: open the URL from manual.tsv in your own browser (solve the captcha
-yourself if the site asks), save the page as <task id>.html, and run `gwt-batch --queue cola.tsv --adopt DIR --out raw/`.
+The legal way past a block is a person: run the fetch with `--mark` so blocked tasks are recorded in the queue,
+open the URL from manual.tsv in your own browser (solve the captcha yourself if the site asks), save the page as
+<task id>.html, and run `gwt-batch --queue cola.tsv --adopt DIR --out raw/`.
 The tool never solves a captcha and never sends the browser headers of a person.
 
 Exit 0 when at least one URL was built, 1 when no open task has a template, 2 on a bad file.
@@ -30,6 +31,7 @@ Exit 0 when at least one URL was built, 1 when no open task has a template, 2 on
 import argparse
 import csv
 import datetime
+import http.client
 import math
 import json
 import os
@@ -51,6 +53,28 @@ BLOCK_MARKERS = ("captcha", "too many requests", "demasiadas solicitudes", "acce
 
 
 PAUSE_CODES = (401, 403, 429)  # the host said stop (or log in): leave it alone for the rest of the run
+REDIRECT_CODES = (301, 302, 303, 307, 308)
+MAX_REDIRECTS = 5
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+_ORIG_URLOPEN = urllib.request.urlopen
+
+
+def _open(req, timeout):
+    if urllib.request.urlopen is _ORIG_URLOPEN:
+        return _OPENER.open(req, timeout=timeout)
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def _valid_http_url(url):
+    parsed = urllib.parse.urlsplit(url)
+    return parsed.scheme in ("http", "https") and bool(parsed.hostname)
 
 
 def retry_after(headers):
@@ -92,6 +116,9 @@ def load_templates(path):
             url = (r.get("url") or "").strip()
             if not key or not url.startswith(("http://", "https://")) or "{query}" not in url:
                 raise ValueError("template for %r needs an http(s) url containing {query}" % r.get("source"))
+            probe = url.replace("{query}", "q").replace("{label}", "l")
+            if not _valid_http_url(probe):
+                raise ValueError("template for %r has an invalid http(s) url" % r.get("source"))
             delay = float(r.get("delay") or 8)
             if not math.isfinite(delay) or delay < 0:
                 raise ValueError("template delay must be finite and nonnegative")
@@ -119,63 +146,114 @@ def tasks(rows, templates, source=None, limit=0):
 
 class Polite:
     def __init__(self, delay_floor=0.0, sleep=time.sleep, clock=time.monotonic):
-        self.last, self.robots, self.blocked = {}, {}, set()
+        self.last, self.robots, self.robots_err, self.blocked = {}, {}, {}, set()
         self.floor, self.sleep, self.clock = delay_floor, sleep, clock
 
-    def allowed(self, url):
-        host = urllib.parse.urlsplit(url)
-        base = "%s://%s" % (host.scheme, host.netloc)
-        if base not in self.robots:
-            rp = urllib.robotparser.RobotFileParser(base + "/robots.txt")
-            try:
-                req = urllib.request.Request(base + "/robots.txt", headers={"User-Agent": AGENT})
-                answer = urllib.request.urlopen(req, timeout=20)
-                if retry_after(getattr(answer, "headers", None)):
-                    self.blocked |= {host.netloc}  # the rules came with a request to pause
-                rp.parse(answer.read().decode("utf-8", "replace").splitlines())
-            except urllib.error.HTTPError as e:
-                if e.code in PAUSE_CODES or retry_after(e.headers):
-                    self.blocked.add(host.netloc)
-                rp.parse([] if e.code in (404, 410) else ["User-agent: *", "Disallow: /"])
-            except (urllib.error.URLError, OSError):
-                rp.parse(["User-agent: *", "Disallow: /"])  # cannot read the rules: do not guess
-            self.robots[base] = rp
-        return self.robots[base].can_fetch(AGENT, url)
-
-    def fetch(self, url, delay):
-        host = urllib.parse.urlsplit(url).netloc
-        if host in self.blocked:
-            return "skipped (host blocked this run)", b""
-        if not self.allowed(url):
-            if host in self.blocked:
-                return "blocked (robots.txt)", b""
-            return "skipped (robots.txt)", b""
-        if host in self.blocked:  # robots.txt allowed the URL but its answer asked for a pause
-            return "blocked (robots.txt Retry-After)", b""
+    def _pace(self, host, delay):
         wait = max(delay, self.floor) - (self.clock() - self.last.get(host, -1e9))
         if wait > 0:
             self.sleep(wait)
         self.last[host] = self.clock()
-        try:
-            answer = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=30)
-            body = answer.read()
-        except urllib.error.HTTPError as e:
-            wait = retry_after(e.headers)
-            if e.code in PAUSE_CODES or wait:
+
+    def allowed(self, url, delay=0.0):
+        host = urllib.parse.urlsplit(url)
+        base = "%s://%s" % (host.scheme, host.netloc)
+        if base not in self.robots:
+            rp = urllib.robotparser.RobotFileParser(base + "/robots.txt")
+            robots_url = base + "/robots.txt"
+            for _ in range(MAX_REDIRECTS + 1):
+                rhost = urllib.parse.urlsplit(robots_url).netloc
+                if rhost in self.blocked:
+                    self.blocked |= {host.netloc}
+                    return False
+                self._pace(rhost, delay)
+                try:
+                    req = urllib.request.Request(robots_url, headers={"User-Agent": AGENT})
+                    answer = _open(req, timeout=20)
+                    if retry_after(getattr(answer, "headers", None)):
+                        self.blocked |= {host.netloc}  # the rules came with a request to pause
+                    rp.parse(answer.read().decode("utf-8", "replace").splitlines())
+                    self.robots[base] = rp
+                    break
+                except urllib.error.HTTPError as e:
+                    if e.code in PAUSE_CODES or retry_after(e.headers):
+                        self.blocked.add(host.netloc)
+                        rp.parse(["User-agent: *", "Disallow: /"])
+                        self.robots[base] = rp
+                        break
+                    if e.code in REDIRECT_CODES and e.headers and e.headers.get("Location"):
+                        nxt = urllib.parse.urljoin(robots_url, e.headers.get("Location"))
+                        try:
+                            ok = _valid_http_url(nxt)
+                        except ValueError:
+                            ok = False
+                        if not ok:
+                            self.robots_err[base] = "bad redirect"
+                            return False
+                        robots_url = nxt
+                        continue
+                    if e.code in (404, 410):
+                        rp.parse([])
+                        self.robots[base] = rp
+                        break
+                    self.robots_err[base] = "http %d" % e.code
+                    return False
+                except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # robots
+                    self.robots_err[base] = str(e)
+                    return False
+            else:
+                self.robots_err[base] = "too many redirects"
+                return False
+        return self.robots[base].can_fetch(AGENT, url)
+
+    def fetch(self, url, delay):
+        for _ in range(MAX_REDIRECTS + 1):
+            parts = urllib.parse.urlsplit(url)
+            host = parts.netloc
+            base = "%s://%s" % (parts.scheme, host)
+            if host in self.blocked:
+                return "skipped (host blocked this run)", b""
+            if not self.allowed(url, delay):
+                if host in self.blocked:
+                    return "blocked (robots.txt)", b""
+                if base in self.robots_err:
+                    return "error robots.txt (%s)" % self.robots_err.pop(base), b""
+                return "skipped (robots.txt)", b""
+            if host in self.blocked:  # robots.txt allowed the URL but its answer asked for a pause
+                return "blocked (robots.txt Retry-After)", b""
+            self._pace(host, delay)
+            try:
+                answer = _open(urllib.request.Request(url, headers={"User-Agent": AGENT}), timeout=30)
+                body = answer.read()
+            except urllib.error.HTTPError as e:
+                wait = retry_after(e.headers)
+                if e.code in PAUSE_CODES or wait:
+                    self.blocked.add(host)
+                    return "http %d" % e.code + (" (Retry-After %s)" % wait if wait else ""), b""
+                if e.code in REDIRECT_CODES and e.headers and e.headers.get("Location"):
+                    nxt = urllib.parse.urljoin(url, e.headers.get("Location"))
+                    try:
+                        ok = _valid_http_url(nxt)
+                    except ValueError:
+                        ok = False
+                    if not ok:
+                        return "error bad redirect", b""
+                    url = nxt
+                    continue
+                return "http %d" % e.code, b""
+            except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # page
+                return "error %s" % e, b""
+            if any(m in body[:20000].decode("utf-8", "replace").lower() for m in BLOCK_MARKERS):
                 self.blocked.add(host)
-            return "http %d" % e.code + (" (Retry-After %s)" % wait if wait else ""), b""
-        except (urllib.error.URLError, OSError) as e:
-            return "error %s" % e, b""
-        if any(m in body[:20000].decode("utf-8", "replace").lower() for m in BLOCK_MARKERS):
-            self.blocked.add(host)
-            return "blocked (captcha or rate limit page)", b""
-        paused = retry_after(getattr(answer, "headers", None))
-        if paused:
-            self.blocked.add(host)  # the page is kept, but the host asked for a pause
-        why = bad_body(body)
-        if why:
-            return "bad body (%s)" % why + (" (Retry-After %s)" % paused if paused else ""), b""
-        return "ok" + (" (Retry-After %s: host left alone)" % paused if paused else ""), body
+                return "blocked (captcha or rate limit page)", b""
+            paused = retry_after(getattr(answer, "headers", None))
+            if paused:
+                self.blocked.add(host)  # the page is kept, but the host asked for a pause
+            why = bad_body(body)
+            if why:
+                return "bad body (%s)" % why + (" (Retry-After %s)" % paused if paused else ""), b""
+            return "ok" + (" (Retry-After %s: host left alone)" % paused if paused else ""), body
+        return "error too many redirects", b""
 
 
 def _resume_ids(out_dir):
@@ -183,17 +261,18 @@ def _resume_ids(out_dir):
 
     A task with a saved page (result ok and the file is there) or a final state (blocked, denied)
     is done; an error was no usable page, so it is tried again. The last row of an id wins.
+    Returns {id: (result, url, status)} so resume verifies the URL still matches and can replay marks.
     """
     done = {}
     try:
         with open(os.path.join(out_dir, "outcomes.tsv"), encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
             rows = list(csv.reader(fh, delimiter="\t"))
     except OSError:
-        return set()
+        return {}
     for row in rows[1:]:
         if len(row) >= 4:
-            done[row[0]] = row[3]
-    return {i for i, res in done.items()
+            done[row[0]] = (row[3], row[4] if len(row) >= 5 else "", row[2])
+    return {i: (res, url, st) for i, (res, url, st) in done.items()
             if res in ("blocked", "denied") or (res == "ok" and os.path.isfile(os.path.join(out_dir, f"{i}.html")))}
 
 
@@ -229,13 +308,20 @@ def outcome(status):
     return ""
 
 
+def _task_identity(row):
+    return (row["source"], row["query"], row["person_label"])
+
+
 def mark(queue, results):
-    """Queue rows (id -> (result, note)) become done with that result; only rows still open are touched."""
+    """Queue rows (id -> (result, note[, identity])) become done with that result; only unchanged open rows are touched."""
     def fn(rows):
         for r in rows:
             if r["id"] in results and r["status"] == "open":
+                entry = results[r["id"]]
+                if len(entry) >= 3 and entry[2] is not None and _task_identity(r) != entry[2]:
+                    continue
                 r["status"], r["done_at"] = "done", Q.now_iso()
-                r["result"], r["note"] = results[r["id"]][0], Q.clean(results[r["id"]][1])
+                r["result"], r["note"] = entry[0], Q.clean(entry[1])
         return rows, 0
     Q.with_queue(queue, fn)
 
@@ -258,14 +344,17 @@ def adopt(queue, src, out):
     for tid, f in got.items():
         shutil.copyfile(f, os.path.join(out, os.path.basename(f)))
 
+    reopened = []
+
     def fn(rows):
         for r in rows:
-            if r["id"] in got:
+            if r["id"] in got and r["status"] == "done" and r["result"] in ("blocked", "denied"):
                 r["status"], r["result"], r["done_at"] = "open", "", ""
                 r["note"] = Q.clean("pagina guardada a mano (%s); antes: %s" % (os.path.basename(got[r["id"]]), r["note"]))
+                reopened.append(r["id"])
         return rows, 0
     Q.with_queue(queue, fn)
-    return sorted(got)
+    return sorted(reopened)
 
 
 def _fetch_all(a, todo, polite):
@@ -287,7 +376,10 @@ def _fetch_all(a, todo, polite):
             mrow = (r["id"], r["person_label"], r["source"], res, status, url)
             _append_rows(man_path, "id\tperson\tsource\tresult\tstatus\turl", [mrow])
             manual.append(mrow)
-            marks[r["id"]] = (res, f"{res}: {status} ({url})")
+            entry = (res, f"{res}: {status} ({url})", _task_identity(r))
+            marks[r["id"]] = entry
+            if a.mark:
+                mark(a.queue, {r["id"]: entry})
     if manual:
         print(f"gwt-batch: {len(manual)} task(s) need a person (captcha, block or robots): see {man_path}", file=sys.stderr)
     if failed:
@@ -303,7 +395,7 @@ def _prepare_out(a):
     for name in ("outcomes.tsv", "manual.tsv"):  # a plain run starts its logs fresh
         if os.path.exists(os.path.join(a.out, name)):
             os.remove(os.path.join(a.out, name))
-    return set()
+    return {}
 
 
 def main(argv=None):
@@ -341,14 +433,18 @@ def main(argv=None):
         skip = _prepare_out(a)
         polite.blocked |= _paused_hosts(a.out) if a.resume else set()
         if skip:
+            if a.mark:
+                replay = {r["id"]: (skip[r["id"]][0], f"{skip[r['id']][0]}: {skip[r['id']][2]} ({url})", _task_identity(r))
+                          for r, t, url in todo
+                          if r["id"] in skip and skip[r["id"]][1] == url and skip[r["id"]][0] in ("blocked", "denied")}
+                if replay:
+                    mark(a.queue, replay)
             before = len(todo)
-            todo = [(r, t, url) for r, t, url in todo if r["id"] not in skip]
+            todo = [(r, t, url) for r, t, url in todo if not (r["id"] in skip and skip[r["id"]][1] == url)]
             print(f"gwt-batch: {before - len(todo)} task(s) already finished in {a.out}: skipped", file=sys.stderr)
         if a.limit:
             todo = todo[:a.limit]
-        marks = _fetch_all(a, todo, polite)
-        if a.mark and marks:
-            mark(a.queue, marks)
+        _fetch_all(a, todo, polite)
     else:
         for r, t, url in todo:
             print(f"{r['id']}\t{r['source']}\t{url}")

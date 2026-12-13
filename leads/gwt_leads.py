@@ -100,7 +100,7 @@ def checked_path(path):
 
 def os_text(exc, real, path):
     """An error's text with the resolved path shown as the user typed it."""
-    return str(exc).replace(real, path)
+    return str(exc).replace(os.fsdecode(real), os.fsdecode(path))
 
 
 def read_json_file(path):
@@ -208,14 +208,16 @@ def date_gap(ev):
     return f'has date text without an interpretable year ({text})' if text else 'has no date'
 
 
-def place_chain(T, handle):
-    """Every level of a place, the place itself first: ['Parish', 'Town', 'Province', 'Country']."""
+def _place_chain(T, handle):
+    """(names, truncated_private) for every public level of a place, deepest first."""
     names = []
     seen = set()
+    truncated = False
     while handle and handle not in seen:
         seen.add(handle)
         pl = T.get('places', {}).get(handle) or {}
         if pl.get('private'):
+            truncated = True
             break
         n = pl.get('name')
         name = ((n.get('value') if isinstance(n, dict) else n) or pl.get('title') or '').strip()
@@ -223,7 +225,12 @@ def place_chain(T, handle):
             names.append(name)
         refs = pl.get('placeref_list') or []
         handle = refs[0].get('ref') if refs and isinstance(refs[0], dict) else None
-    return names
+    return names, truncated
+
+
+def place_chain(T, handle):
+    """Every level of a place, the place itself first: ['Parish', 'Town', 'Province', 'Country']."""
+    return _place_chain(T, handle)[0]
 
 
 def place_name(T, handle, levels=2):
@@ -486,7 +493,7 @@ def catalogue_hints(T, ev, p, catalogue):
     if not ev or ev.get('private', False) is True:
         return [], []
     want = 'birth' if etype(ev) in BIRTH_LIKE else 'death' if etype(ev) in DEATH_LIKE else None
-    chain = place_chain(T, ev.get('place'))
+    chain, truncated = _place_chain(T, ev.get('place'))
     if want is None or not chain:
         return [], []
     levels = [fold(n) for n in chain]
@@ -494,8 +501,8 @@ def catalogue_hints(T, ev, p, catalogue):
     rows, seen = [], set()
     for name in levels + ['*']:
         for row in sorted(catalogue.get(name, ()), key=lambda r: CATALOGUE_ACCESS.index(r['access'])):
-            if row.get('home') is not None and named & row['countries'] and not named & row['home']:
-                continue  # a same-name place in another country
+            if row.get('home') is not None and not named & row['home'] and (truncated or named & row['countries']):
+                continue  # a same-name place in another country, or enclosing country is private
             if id(row) not in seen:
                 seen.add(id(row))
                 rows.append(row)
@@ -635,9 +642,9 @@ def by_cutoff(e, living_after):
 
 
 def dated_person_seeds(T, living_after):
-    """Handles of the people whose own birth or baptism, birth or death event ends by living_after."""
+    """Handles of the people whose own birth-like or death-like event ends by living_after."""
     return {h for h, p in T['people'].items()
-            if any(by_cutoff(e, living_after) for e in own_events(T, p) if etype(e) in BIRTH_LIKE)
+            if any(by_cutoff(e, living_after) for e in own_events(T, p) if etype(e) in BIRTH_LIKE + DEATH_LIKE)
             or by_cutoff(birth(T, p), living_after) or by_cutoff(death(T, p), living_after)}
 
 
@@ -771,19 +778,30 @@ def mark_fs(T, rows, register):
 
 def load_fs_register(path):
     """The shared FS register (the gwt-fsrestrict CSV); a file that does not exist yet is an empty register."""
-    if not os.path.exists(path):
+    real = checked_path(path)  # fs register
+    if not os.path.exists(real):
         return []
     try:
-        with open(path, encoding='utf-8-sig', newline='') as f:
-            reader = csv.DictReader(f)
+        with open(real, newline='', encoding='utf-8-sig') as f:
+            reader = csv.DictReader(f, strict=True)
             fields = set(reader.fieldnames or [])
             rows = list(reader)
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
-        raise BadInput(f'{path}: not a UTF-8 CSV ({exc})')
+        raise BadInput(f'{path}: not a UTF-8 CSV ({os_text(exc, real, path)})')
     missing = [c for c in ('pueblo', 'tipo_libro', 'anos', 'acceso') if c not in fields]
     if missing:
         raise BadInput(f'{path}: missing columns: {", ".join(missing)}')
     return rows
+
+
+def _hint_is_online(hint):
+    if not hint or hint.get('online') is not True:
+        return False
+    return hint.get('access') not in ('letter', 'in-person')
+
+
+def _has_online_hint(row):
+    return _hint_is_online(row.get('where')) or any(_hint_is_online(w) for w in row.get('also') or ())
 
 
 def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, links=None, archives=None, catalogue=None,
@@ -808,7 +826,7 @@ def leads(T, root_gid=None, kinds=DEFAULT_KINDS, living_after=None, hold=True, l
     out = collector.rows
     if online_first:
         for r in out:
-            if (r.get('where') or {}).get('online') is True:
+            if _has_online_hint(r):
                 r['priority'] = min(100, r['priority'] + ONLINE_BONUS)
     if fs_register:
         mark_fs(T, out, fs_register)
@@ -844,7 +862,7 @@ def candidate_of(T, p, by, f, father, hold_reason):
     if hold_reason(father):
         return None
     fe = birth_dated(T, father)
-    fy = year(fe) if fe and fe.get('private') is not True else None
+    fy = exact_year(fe) if fe and fe.get('private') is not True else None
     if by and fy and not 15 <= by - fy <= 65:
         return None
     return {'family': f.get('gramps_id', f['handle']), 'father': label(father), 'father_year': fy,
@@ -946,7 +964,7 @@ class GapCollector:
 
     def hint_parents(self, p, by):
         """Put the families that could be p's on the branch-end row (key 'candidates') and in its text."""
-        found = parent_candidates(self.T, p, year(by) if by and not by.get('private') else None, self.fathers, self.hold_reason)
+        found = parent_candidates(self.T, p, exact_year(by) if by and not by.get('private') else None, self.fathers, self.hold_reason)
         if found:
             row = self.rows[-1]
             row['candidates'] = found
@@ -1058,15 +1076,20 @@ def where_note(w):
 
 def group_by_person(rows):
     """One task per person and task kind: the gaps of one person are one search, not one search per gap.
-    Priority is per person, so every row of a group carries the same one; an fs-marked gap marks the group and
-    pulls its priority down to its own."""
+    An fs restriction stays on the affected gap; a task with searchable unmarked gaps keeps their priority
+    and no task-level fs mark, while a fully marked task keeps its mark and lowered priority."""
     groups = {}
     for r in rows:
         g = groups.setdefault((r['person'], task_of(r)), dict(r, task=task_of(r), gaps=[]))
-        if 'fs' in r:
-            g['fs'] = r['fs']  # a marked gap marks the grouped task, so the lane skips the search
-            g['priority'] = min(g['priority'], r['priority'])
         g['gaps'].append(r)
+    for g in groups.values():
+        unmarked = [gap for gap in g['gaps'] if 'fs' not in gap]
+        if unmarked:
+            g.pop('fs', None)
+            g['priority'] = max(gap['priority'] for gap in unmarked)
+        else:
+            g['fs'] = next(gap['fs'] for gap in g['gaps'] if 'fs' in gap)
+            g['priority'] = min(gap['priority'] for gap in g['gaps'])
     return sorted(groups.values(), key=lambda group: -group['priority'])
 
 
@@ -1087,6 +1110,8 @@ def queue_task(r, source=''):
         note = f"where: {'; '.join(where_note(w) for w in wheres)} | {note}"
     if r.get('facts'):
         note = f"facts: {fact_note(r['facts'])} | {note}"
+    if r.get('fs'):
+        note = f"fs: {r['fs']} | {note}"
     dedupe_key = ':'.join([r['person'].lower(), task, source.lower()] + ([] if 'gaps' in r else [r['gap']]))
     out = {'person': r['person'], 'label': r['label'], 'kind': task, 'source': source, 'query': query_of(r),
            'priority': r['priority'], 'note': note, 'dedupe_key': dedupe_key}
@@ -1330,6 +1355,13 @@ def print_rows(rows, args):
             print('\t'.join(tsv_cell(r[c]) for c in ('priority', 'person', 'label', 'kind', 'what')))
 
 
+def _same_file(a, b):
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return os.path.realpath(a) == os.path.realpath(b)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:2] == ['archives', 'probe']:
@@ -1349,6 +1381,13 @@ def main(argv=None):
     except BadInput as exc:
         print(f'gwt-leads: {exc}', file=sys.stderr)
         return 2
+    if args.held_out:
+        inputs = [args.dump, args.links, args.fs_registro]
+        if args.archives and not builtin:
+            inputs.append(args.archives)
+        if any(src and _same_file(args.held_out, src) for src in inputs):
+            print(f'gwt-leads: --held-out ({args.held_out}) must not alias an input file', file=sys.stderr)
+            return 2
     try:
         report_held(held, args.living_after, args.held_out)
     except OSError as exc:

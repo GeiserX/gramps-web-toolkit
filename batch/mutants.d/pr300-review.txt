@@ -1,0 +1,10 @@
+gwt_batch.py | if not _valid_http_url(probe): | if False: | malformed template URLs are rejected when loading templates
+gwt_batch.py | self._pace(rhost, delay) | pass | robots.txt requests share host pacing so the first page observes delay
+gwt_batch.py | self.robots_err[base] = "http %d" % e.code | rp.parse(["User-agent: *", "Disallow: /"]); self.robots[base] = rp; break | temporary robots.txt HTTP errors stay retryable instead of final denied
+gwt_batch.py | if urllib.request.urlopen is _ORIG_URLOPEN: | if False: | redirects are handled explicitly so targets pass robots and Retry-After checks
+gwt_batch.py | except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # robots | except (urllib.error.URLError, OSError) as e:  # robots | robots.txt IncompleteRead is caught as a retryable error
+gwt_batch.py | except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # page | except (urllib.error.URLError, OSError) as e:  # page | page IncompleteRead is caught as a retryable fetch error
+gwt_batch.py | if not (r["id"] in skip and skip[r["id"]][1] == url) | if r["id"] not in skip | resume refetches a task whose URL changed
+gwt_batch.py | if len(entry) >= 3 and entry[2] is not None and _task_identity(r) != entry[2]: | if False: | mark leaves an open task alone if its identity changed during fetch
+gwt_batch.py | if r["id"] in got and r["status"] == "done" and r["result"] in ("blocked", "denied"): | if r["id"] in got: | adopt rechecks eligibility under the queue lock before reopening
+gwt_batch.py | if replay: | if False: | resume with --mark replays saved final blocked/denied outcomes without refetching

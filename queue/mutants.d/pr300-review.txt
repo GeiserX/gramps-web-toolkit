@@ -1,0 +1,12 @@
+gwt_lease.py | except FileNotFoundError: | except (OSError, ValueError): | corrupt lease state is never reset and overwritten
+gwt_lease.py | if lane in state['waiters']: | if False: | paused checks refresh existing waiters so they do not expire
+gwt_lease.py | if lane in reserved_by: | if False: | repeated polls reuse one yield reservation per waiter
+gwt_lease.py | if seat.get('yield') and (not owner or owner not in waiters | if False and (not owner or owner not in waiters | yield reservations are reconciled when waiters leave or expire
+gwt_lease.py | int(now - w.get('since', w['at'])) | int(now - w['at']) | waiting duration is measured from since across retries
+gwt_lease.py | if getattr(args, 'priority', None) is not None and args.priority not in RANK: | if getattr(args, 'priority', None) and args.priority not in RANK: | empty priority is rejected by the parser
+gwt_lease.py | return commands[args.cmd](args) | return commands[args.cmd](args, time.time()) | decision time is sampled after acquiring the lock
+gwt_queue_audit.py | (?:\s*,\s*{_TOK})* | (?:[,\s]+{_TOK})* | whitespace ends a prerequisite id list before a trailing private marker
+gwt_queue_audit.py | if Q.as_int(row['tries']) < 1 and row['result'] not in ('blocked', 'denied'): | if Q.as_int(row['tries']) < 1: | batch blocked/denied closures with zero tries are valid
+gwt_queue_audit.py | if col == 'source' and row['kind'] == 'sweep': | if False: | sweep tasks may have an empty source
+gwt_queue.py | if (role or '') not in ('', 'Primary'): | if False: | witness vital events are excluded from death evidence
+gwt_queue.py | if raw_year and cal: | if False: | non-Gregorian birth years are converted via sortval before living cutoff

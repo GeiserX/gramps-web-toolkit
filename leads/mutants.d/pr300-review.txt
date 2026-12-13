@@ -1,0 +1,11 @@
+gwt_leads.py | return str(exc).replace(os.fsdecode(real), os.fsdecode(path)) | return str(exc).replace(real, path) | os_text decodes Path and bytes without masking BadInput
+gwt_leads.py | if row.get('home') is not None and not named & row['home'] and (truncated or named & row['countries']): | if row.get('home') is not None and not named & row['home'] and (named & row['countries']): | private enclosing country withholds foreign regional archive hints
+gwt_leads.py | if etype(e) in BIRTH_LIKE + DEATH_LIKE | if etype(e) in BIRTH_LIKE | public burial dates ancestor even when preferred death is private
+gwt_leads.py | real = checked_path(path)  # fs register | real = path  # fs register | fs register rejects non-regular files before opening
+gwt_leads.py | reader = csv.DictReader(f, strict=True) | reader = csv.DictReader(f) | unfinished quoted CSV cell in fs register raises BadInput
+gwt_leads.py | return hint.get('access') not in ('letter', 'in-person') | return True | letter-only archives do not get the online-first bonus
+gwt_leads.py | return _hint_is_online(row.get('where')) or any(_hint_is_online(w) for w in row.get('also') or ()) | return _hint_is_online(row.get('where')) | online country archive in also counts for online-first bonus
+gwt_leads.py | exact_year(by) if by and not by.get('private') else None | year(by) if by and not by.get('private') else None | open-ended child birth date does not count as a checked parent age
+gwt_leads.py | if unmarked: | if False: | mixed marked and unmarked gaps keep the unmarked priority and no task-level fs mark
+gwt_leads.py | note = f"fs: {r['fs']} | {note}" | pass | fs restriction mark is written into note so it survives queue import
+gwt_leads.py | if any(src and _same_file(args.held_out, src) for src in inputs): | if False: | --held-out aliasing an input file is rejected before truncation

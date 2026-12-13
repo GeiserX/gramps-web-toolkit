@@ -43,8 +43,10 @@ def locked(path):
         try:
             with open(path, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
                 state = json.load(f)
-        except (OSError, ValueError):
+        except FileNotFoundError:
             state = {}
+        if not isinstance(state, dict):
+            raise ValueError('lease state must be a JSON object')
         state.setdefault('seats', {})
         state.setdefault('waiters', {})
         state.setdefault('pause_until', 0)
@@ -55,10 +57,38 @@ def locked(path):
         os.replace(tmp, path)
 
 
+def reconcile_yields(state):
+    """Keep one yield reservation per higher-priority waiter; drop reservations whose waiter left or expired."""
+    waiters = state['waiters']
+    seats = state['seats']
+    for seat in seats.values():
+        owner = seat.get('yield_for')
+        if seat.get('yield') and (not owner or owner not in waiters
+                                  or RANK[waiters[owner]['priority']] >= RANK[seat['priority']]):
+            seat['yield'] = False
+            seat.pop('yield_for', None)
+    if len(seats) < SEATS:
+        return
+    reserved_by = {s['yield_for'] for s in seats.values() if s.get('yield') and s.get('yield_for')}
+    order = sorted(waiters.items(), key=lambda item: (RANK[item[1]['priority']], item[1].get('since', item[1]['at'])))
+    for lane, waiter in order:
+        if lane in reserved_by:
+            continue
+        open_seats = [item for item in seats.items() if not item[1]['yield']]
+        if not open_seats:
+            break
+        lowest = min(open_seats, key=lambda item: (-RANK[item[1]['priority']], item[1]['at']))
+        if RANK[waiter['priority']] < RANK[lowest[1]['priority']]:
+            lowest[1]['yield'] = True
+            lowest[1]['yield_for'] = lane
+            reserved_by.add(lane)
+
+
 def expire(state, now):
     """Drop the seats past their turn and the waiters not heard from."""
     state['seats'] = {lane: s for lane, s in state['seats'].items() if s['until'] > now}
     state['waiters'] = {lane: w for lane, w in state['waiters'].items() if now - w['at'] < STALE_WAITER}
+    reconcile_yields(state)
 
 
 def paused(state, now):
@@ -69,6 +99,7 @@ def grant(state, lane, priority, task, now):
     state['waiters'].pop(lane, None)
     state['seats'][lane] = {'priority': priority, 'task': task or '', 'at': now,
                             'until': now + MAX_MINUTES * 60, 'yield': False}
+    reconcile_yields(state)
 
 
 def outranked(state, priority, since):
@@ -81,6 +112,8 @@ def outranked(state, priority, since):
 def decide(state, lane, priority, task, now):
     """The request decision: 0 granted, 3 paused, 4 wait (pool full, or a waiter ahead is served first)."""
     if paused(state, now):
+        if lane in state['waiters']:
+            state['waiters'][lane]['at'] = now
         return 3
     if lane in state['seats']:
         return 0
@@ -89,25 +122,22 @@ def decide(state, lane, priority, task, now):
         grant(state, lane, priority, task, now)
         return 0
     state['waiters'][lane] = {'priority': priority, 'task': task or '', 'at': now, 'since': since}
-    if len(state['seats']) >= SEATS:
-        open_seats = [item for item in state['seats'].items() if not item[1]['yield']]
-        if open_seats:
-            lowest = min(open_seats, key=lambda item: (-RANK[item[1]['priority']], item[1]['at']))
-            if RANK[priority] < RANK[lowest[1]['priority']]:
-                lowest[1]['yield'] = True
+    reconcile_yields(state)
     return 4
 
 
-def cmd_request(args, now):
+def cmd_request(args, now=None):
     with locked(state_path(args)) as state:
+        now = time.time() if now is None else now
         expire(state, now)
         code = decide(state, args.lane, args.priority, args.task, now)
         hint = {'decision': {0: 'granted', 3: 'paused', 4: 'wait'}[code], 'retry_after': WAIT_SECONDS}
     return emit(args, code, hint)
 
 
-def cmd_check(args, now):
+def cmd_check(args, now=None):
     with locked(state_path(args)) as state:
+        now = time.time() if now is None else now
         expire(state, now)
         seat = state['seats'].get(args.lane)
         if seat:
@@ -122,35 +152,39 @@ def cmd_check(args, now):
     return emit(args, code, hint)
 
 
-def cmd_release(args, now):
+def cmd_release(args, now=None):
     with locked(state_path(args)) as state:
+        now = time.time() if now is None else now
         expire(state, now)
         state['seats'].pop(args.lane, None)
         state['waiters'].pop(args.lane, None)
+        reconcile_yields(state)
     return emit(args, 0, {'decision': 'released'})
 
 
-def cmd_pause(args, now):
+def cmd_pause(args, now=None):
     with locked(state_path(args)) as state:
+        now = time.time() if now is None else now
         state['pause_until'] = max(state['pause_until'], now + args.minutes * 60)
         until = state['pause_until']
     return emit(args, 0, {'decision': 'paused', 'until': until})
 
 
-def cmd_resume(args, _now):
+def cmd_resume(args, _now=None):
     with locked(state_path(args)) as state:
         state['pause_until'] = 0
     return emit(args, 0, {'decision': 'resumed'})
 
 
-def cmd_status(args, now):
+def cmd_status(args, now=None):
     with locked(state_path(args)) as state:
+        now = time.time() if now is None else now
         expire(state, now)
         seats = state['seats']
         out = {'paused_until': state['pause_until'] if paused(state, now) else 0,
                'seats': [{'lane': lane, 'priority': s['priority'], 'left': int(s['until'] - now),
                           'yield': s['yield']} for lane, s in sorted(seats.items())],
-               'waiters': [{'lane': lane, 'priority': w['priority'], 'waiting': int(now - w['at'])}
+               'waiters': [{'lane': lane, 'priority': w['priority'], 'waiting': int(now - w.get('since', w['at']))}
                            for lane, w in sorted(state['waiters'].items())]}
     if args.json:
         print(json.dumps(out, indent=1))
@@ -190,13 +224,17 @@ def main(argv=None):
     c.add_argument('--json', action='store_true')
     sub.add_parser('resume').add_argument('--json', action='store_true')
     args = p.parse_args(argv)
-    if getattr(args, 'priority', None) and args.priority not in RANK:
+    if getattr(args, 'priority', None) is not None and args.priority not in RANK:
         p.error(f"--priority must be one of: {', '.join(RANK)}")
     if getattr(args, 'minutes', 1) < 1:
         p.error('--minutes must be at least 1')
     commands = {'request': cmd_request, 'check': cmd_check, 'release': cmd_release, 'pause': cmd_pause,
                 'resume': cmd_resume, 'status': cmd_status}
-    return commands[args.cmd](args, time.time())
+    try:
+        return commands[args.cmd](args)
+    except (OSError, ValueError) as e:
+        print(f'gwt-lease: cannot read state: {e}', file=sys.stderr)
+        return 2
 
 
 if __name__ == '__main__':

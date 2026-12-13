@@ -29,6 +29,17 @@ class H(http.server.BaseHTTPRequestHandler):
             body = b""
         elif "captcha" in self.path:
             body = b"<html>please solve the CAPTCHA</html>"
+        elif self.path.startswith("/redir-private"):
+            self.send_response(302)
+            self.send_header("Location", "/private")
+            self.end_headers()
+            return
+        elif self.path.startswith("/redir-retry"):
+            self.send_response(302)
+            self.send_header("Location", "/ok")
+            self.send_header("Retry-After", "45")
+            self.end_headers()
+            return
         else:
             body = b"<html>result</html>"
         self.send_response(200); self.end_headers(); self.wfile.write(body)
@@ -367,8 +378,123 @@ class BatchTest(unittest.TestCase):
         pol = B.Polite(sleep=lambda s: (slept.append(s), t.__setitem__(0, t[0] + s)), clock=lambda: t[0])
         pol.fetch(self.base + "/ok?q=1", 5)
         pol.fetch(self.base + "/ok?q=2", 5)
-        self.assertEqual(len(slept), 1)
+        self.assertEqual(len(slept), 2)
         self.assertAlmostEqual(slept[0], 5)
+        self.assertAlmostEqual(slept[1], 5)
+
+    def test_malformed_template_url_exits_2(self):
+        self.queue(("a", "q", 1))
+        open(self.t, "w").write("source\turl\na\thttps://[/{query}\n")
+        self.assertEqual(self.run_()[0], 2)
+
+    def test_robots_temporary_error_is_retryable_not_denied(self):
+        pages = {"/robots.txt": 503}
+        get = site(pages)
+        pol = B.Polite()
+        with patch.object(B.urllib.request, "urlopen", get):
+            status, body = pol.fetch("https://x.example/search", 0)
+            self.assertEqual((body, B.outcome(status)), (b"", ""))
+            self.assertNotIn("x.example/search", get.hits)
+            pages["/robots.txt"] = Answer(b"")
+            status2, body2 = pol.fetch("https://x.example/search", 0)
+            self.assertEqual(status2, "ok")
+            self.assertTrue(body2)
+
+    def test_redirect_to_disallowed_or_with_retry_after_is_checked_before_following(self):
+        pol = B.Polite()
+        status, body = pol.fetch(self.base + "/redir-private", 0)
+        self.assertEqual((status, body), ("skipped (robots.txt)", b""))
+        self.assertFalse(any(h.startswith("/private") for h in HITS))
+        pol2 = B.Polite()
+        status2, body2 = pol2.fetch(self.base + "/redir-retry", 0)
+        self.assertEqual(status2, "http 302 (Retry-After 45)")
+        self.assertEqual((body2, B.outcome(status2)), (b"", "blocked"))
+        self.assertFalse(any(h == "/ok" for h in HITS))
+
+    def test_incomplete_read_is_retryable_error_and_batch_continues(self):
+        class Partial(Answer):
+            def read(self):
+                raise B.http.client.IncompleteRead(b"ab", 3)
+
+        self.queue(("a", "first", 9), ("a", "second", 8))
+        self.templates(("a", "https://x.example/{query}"))
+        raw = os.path.join(self.d.name, "raw")
+        pages = {"/first": Partial(), "/second": Answer(b"<html>result</html>")}
+        with patch.object(B.urllib.request, "urlopen", site(pages)):
+            code, out, _ = self.run_("--fetch", "--out", raw)
+        self.assertEqual(code, 0)
+        st = {l.split("\t")[0]: l.split("\t")[2] for l in out.splitlines()}
+        self.assertTrue(st["q1"].startswith("error "))
+        self.assertEqual(st["q2"], "ok")
+        self.assertFalse(os.path.exists(os.path.join(raw, "q1.html")))
+        self.assertTrue(os.path.exists(os.path.join(raw, "q2.html")))
+        # robots.txt IncompleteRead is also a retryable error
+        pol = B.Polite()
+        with patch.object(B.urllib.request, "urlopen", site({"/robots.txt": Partial()})):
+            status, body = pol.fetch("https://x.example/search", 0)
+        self.assertEqual((body, B.outcome(status)), (b"", ""))
+        self.assertTrue(status.startswith("error robots.txt"))
+
+    def test_resume_fetches_task_when_url_changed(self):
+        self.queue(("a", "old", 9))
+        self.templates(("a", self.base + "/{query}"))
+        raw = os.path.join(self.d.name, "raw")
+        self.run_("--fetch", "--out", raw)
+        # Update the open row's query while keeping the same id
+        rows = Q.read_file(self.q)
+        rows[0]["query"] = "new"
+        Q.write_rows(self.q, rows)
+        code, out, _ = self.run_("--fetch", "--out", raw, "--resume")
+        self.assertEqual(code, 0)
+        self.assertIn("/new", out)
+        self.assertIn("/new", HITS)
+
+    def test_mark_leaves_changed_open_task_open(self):
+        self.queue(("a", "old", 9))
+        rows = Q.read_file(self.q)
+        ident = B._task_identity(rows[0])
+        rows[0]["query"] = "new"
+        Q.write_rows(self.q, rows)
+        B.mark(self.q, {"q1": ("blocked", "blocked: old", ident)})
+        self.assertEqual(Q.read_file(self.q)[0]["status"], "open")
+        B.mark(self.q, {"q1": ("blocked", "blocked: new", B._task_identity(rows[0]))})
+        self.assertEqual(Q.read_file(self.q)[0]["status"], "done")
+
+    def test_adopt_preserves_row_claimed_before_lock(self):
+        self.queue(("a", "captcha one", 9))
+        self.templates(("a", self.base + "/captcha?q={query}"))
+        raw = os.path.join(self.d.name, "raw")
+        self.run_("--fetch", "--out", raw, "--mark")
+        hand = os.path.join(self.d.name, "hand")
+        os.makedirs(hand)
+        open(os.path.join(hand, "q1.html"), "w").write("<html>saved</html>")
+        orig_with_queue = Q.with_queue
+
+        def claim_before_callback(path, fn):
+            rows = Q.read_file(path)
+            rows[0]["status"], rows[0]["result"], rows[0]["lane"], rows[0]["token"] = "claimed", "", "L1", "tok1"
+            Q.write_rows(path, rows)
+            return orig_with_queue(path, fn)
+
+        with patch.object(Q, "with_queue", side_effect=claim_before_callback):
+            ids = B.adopt(self.q, hand, raw)
+        self.assertEqual(ids, [])
+        row = Q.read_file(self.q)[0]
+        self.assertEqual((row["status"], row["token"]), ("claimed", "tok1"))
+
+    def test_resume_with_mark_replays_saved_final_outcomes_without_refetching(self):
+        self.queue(("a", "captcha one", 9), ("a", "two", 8))
+        self.templates(("a", self.base + "/captcha?q={query}"))
+        raw = os.path.join(self.d.name, "raw")
+        self.run_("--fetch", "--out", raw)  # unmarked first run
+        self.assertEqual(Q.read_file(self.q)[0]["status"], "open")
+        hits_before = list(HITS)
+        code, _, _ = self.run_("--fetch", "--out", raw, "--resume", "--mark")
+        self.assertEqual(code, 0)
+        self.assertEqual(HITS, hits_before)  # paused host was not refetched
+        rows = {r["id"]: r for r in Q.read_file(self.q)}
+        self.assertEqual((rows["q1"]["status"], rows["q1"]["result"]), ("done", "blocked"))
+        self.assertEqual((rows["q2"]["status"], rows["q2"]["result"]), ("done", "blocked"))
 
 
 if __name__ == "__main__":
