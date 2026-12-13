@@ -60,9 +60,10 @@ class BadInput(Exception):
 
 
 def local_path(raw):
-    """The normalized, immutable path of a local file the user named on the command line. The command line is the
-    one place paths come in; every open in this module goes through here and never touches the text again."""
-    return pathlib.Path(os.path.normpath(os.fspath(raw)))
+    """The path of a local file the user named on the command line, as given: no lexical `..` removal, which would
+    name another file when the part before `..` is a symlink. The command line is the one place paths come in; every
+    open in this module goes through here and never touches the text again."""
+    return pathlib.Path(os.fspath(raw))
 
 
 def read_json(source):

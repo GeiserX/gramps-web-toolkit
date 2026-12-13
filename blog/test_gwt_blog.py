@@ -346,3 +346,62 @@ def test_duplicate_markers_block_review(workdir):
     with path.open('a', encoding='utf-8') as stream:
         stream.write('\n![Crop](recortes/l1.png)\n<!-- lectura:L1 -->\n')
     assert run_revisar(workdir) == 1
+
+
+@pytest.mark.parametrize('spelling', ['Ficticia&nbsp;Ejemplo', 'Ficticia&#32;Ejemplo', 'Ficticia Ejemplo'])
+def test_character_references_do_not_hide_a_living_name(workdir, spelling):
+    living = workdir / 'living.txt'
+    living.write_text('Ficticia Ejemplo', encoding='utf-8')
+    assert run_borrador(workdir) == 0
+    with (workdir / 'borrador.md').open('a', encoding='utf-8') as draft:
+        draft.write(f'\n{spelling}\n')
+    assert run_revisar(workdir, '--vivos', str(living)) == 1
+
+
+@pytest.mark.parametrize('spelling', ['[Ficticia](#persona) Ejemplo', '[Ficticia][r] Ejemplo'])
+def test_a_link_target_does_not_hide_a_living_name(workdir, spelling):
+    living = workdir / 'living.txt'
+    living.write_text('Ficticia Ejemplo', encoding='utf-8')
+    assert run_borrador(workdir) == 0
+    with (workdir / 'borrador.md').open('a', encoding='utf-8') as draft:
+        draft.write(f'\n{spelling}\n')
+    assert run_revisar(workdir, '--vivos', str(living)) == 1
+
+
+@pytest.mark.parametrize('note, code', [('19&#50;3', 1), ('1923', 1), ('18&#57;0', 0)])
+def test_character_references_do_not_hide_a_late_year(workdir, note, code):
+    assert run_borrador(workdir) == 0
+    with (workdir / 'borrador.md').open('a', encoding='utf-8') as draft:
+        draft.write(f'\nNota de {note}.\n')
+    assert run_revisar(workdir) == code
+
+
+@pytest.mark.parametrize('fence', ['```', '~~~~'])
+def test_a_fenced_crop_line_is_not_a_crop(workdir, fence):
+    assert run_borrador(workdir) == 0
+    path = workdir / 'borrador.md'
+    line = '![Bautismo de Pedro Erbau, 1711](recortes/l1.png)\n'
+    path.write_text(path.read_text(encoding='utf-8').replace(line, f'{fence}\n{line}{fence}\n'), encoding='utf-8')
+    assert run_revisar(workdir) == 1
+    path.write_text(path.read_text(encoding='utf-8').replace(f'{fence}\n{line}{fence}\n', f'{fence}\nx\n{fence}\n{line}'),
+                    encoding='utf-8')
+    assert run_revisar(workdir) == 0
+
+
+@pytest.mark.parametrize('command', ['borrador', 'revisar'])
+def test_a_crop_name_the_filesystem_refuses_is_a_fatal_error(workdir, command):
+    data = sheet()
+    data['descubierto'][0]['recorte'] = 'x' * 300 + '.png'
+    save(workdir, data)
+    run = run_borrador if command == 'borrador' else run_revisar
+    assert run(workdir) == 2
+
+
+def test_unencodable_text_keeps_the_old_draft(workdir):
+    path = workdir / 'borrador.md'
+    path.write_text('borrador anterior', encoding='utf-8')
+    data = sheet()
+    data['titulo'] = 'Los Erbau \ud800'
+    (workdir / 'hallazgo.json').write_text(json.dumps(data), encoding='utf-8')
+    assert run_borrador(workdir) == 2
+    assert path.read_text(encoding='utf-8') == 'borrador anterior'

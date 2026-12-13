@@ -37,3 +37,16 @@ def test_the_command_exits_1_on_a_difference_and_0_otherwise(tmp_path, capsys):
         p.write_text(json.dumps({"objects": _tree(*texts)}))
         assert main(["republican", str(p)]) == code
     assert "recomputed 31/03/1801" in capsys.readouterr().out
+
+
+def test_a_longer_gregorian_year_is_not_cut_to_four_digits():
+    rep = republican_report(Tree(_tree("10 germinal an IX = 31/03/18010", "10 germinal an IX = 31/03/1801")))
+    assert sorted((r["stated"], r["status"]) for r in rep["rows"]) == [("31/03/1801", "ok"), ("31/03/18010", "differs")]
+
+
+def test_two_objects_without_a_gramps_id_keep_their_own_rows():
+    d = _tree("10 germinal an IX = 30/03/1801", "10 germinal an IX = 30/03/1801")
+    for n in d["notes"][-2:]:
+        n["gramps_id"] = None
+    rep = republican_report(Tree(d))
+    assert sorted(r["id"] for r in rep["rows"]) == ["hN900", "hN901"] and rep["differs"] == 2

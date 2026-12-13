@@ -1,0 +1,33 @@
+gwt_check/actmedia.py | [A-Za-z0-9](?:[A-Za-z0-9./_-]*[A-Za-z0-9])?)*)", re.I) | [A-Za-z0-9](?:[A-Za-z0-9./_-]*[A-Za-z0-9])?){0})", re.I) | a spaced cote such as 2E 99/3 is read whole, not cut to its first word
+gwt_check/checks.py | out.add("dup-source-ark", key, "; ".join(arks)) | out.add("dup-source-ark", key, arks[0]) | two sources sharing two arks name both arks, not only the first
+gwt_check/checks.py | return datetime.date.fromordinal((s.lo + s.hi) // 2).year | return dv[2] | a Republican marriage year is converted to Gregorian before couples are compared
+gwt_check/checks.py | if not date.get("calendar"): | if True: | a date in another calendar is converted, or unknown, never its stored year read as Gregorian
+gwt_check/checks.py | texts += [str(a.get("value") or "") for a in e.get("attribute_list", []) if _age_attribute(a)] | texts += [str(a.get("value") or "") for a in e.get("attribute_list", [])] | an attribute that does not name the age, such as a grave concession, is never read as an age
+gwt_check/checks.py | (\d{1,3})\b(?!\s*" + _UNDER_A_YEAR + r"\b)", re.I) | (\d{1,3})\b", re.I) | "aged 6 months" is under a year, never six years
+gwt_check/checks.py | return  # a stated age may be the spouse's who is missing or not in the dump | continue | a stated age may belong to a spouse missing from the family
+gwt_check/checks.py | elif fa & mo: | elif False: | spouses holding one undated Baptism event are flagged by its handle, without a readable date
+gwt_check/components.py | if not isinstance(holds, dict):  # `null` is a file that says nothing, not an omitted --holds | if False: | a hold manifest that is null is refused, not read as no manifest
+gwt_check/event_duplicates.py | len(value) not in (4, 8) | len(value) != 4 | two events with the same stored range are compared, not skipped
+gwt_check/insight.py | witness(?:es)?|parrains? | witnesses|parrains? | the singular English label "Witness:" is read
+gwt_check/person.py | out += (" and " if d.get("modifier") == 4 else " to ") + (_ymd(val[4], val[5], val[6]) if val[6] else "?") | pass | a range keeps its second end, never shown as its first year alone
+gwt_check/person.py | out = {1: "est. ", 2: "calc. "}.get(d.get("quality"), "") | out = "" | an estimated or calculated date is not shown as a plain one
+gwt_check/person.py | out += f" ({CALENDARS.get(d['calendar'], 'calendar ' + str(d['calendar']))})" | pass | a Republican date is not shown as Gregorian-looking numbers
+gwt_check/person.py | (_text(r.get("role")) or "Primary") == "Primary" | (r.get("role") or "Primary") in ("Primary", "") | a structured Primary role is read as Primary
+gwt_check/person.py | "role": _text(r.get("role")) or "Primary"} | "role": r.get("role") or "Primary"} | a structured role prints as its text
+gwt_check/repos.py | elif repo_counts.get(x["repositories"][0], 0) > 1:  # the link could not say which repository it means | elif False: | a link to a repository ID two repositories share is held
+gwt_check/repos.py | ids = sorted({r for _, r, _ in hit}) | ids = sorted({o.get("gramps_id") for o in repos.values() if o.get("name") and any(h == o["handle"] for h, _, _ in hit)}) | a repository with no ID beside one with an ID is sorted, not a crash
+gwt_check/republican.py | r"(\d{1,2})/(\d{1,2})/(\d+)")  # the whole year: "18010" is not read as 1801 | r"(\d{1,2})/(\d{1,2})/(\d{4})") | a longer year is never cut to four digits and verified
+gwt_check/republican.py | key = (obj, handle, m.group(0)) | key = (obj, gid if gid != handle else None, m.group(0)) | two objects with no Gramps ID are not merged into one row
+gwt_check/scale.py | f"except Exception:\n    sys.exit({CRASHED})\n") | f"except Exception:\n    sys.exit(1)\n") | a child that raises is a failure, never counted as findings
+gwt_check/synth.py | if n < 1: | if n < 0: | a population of 0 is refused, never written as a one-person tree
+gwt_check/timeline.py | if limit == 0:  # the server refuses a page of size 0 | if False: | a zero limit returns nothing without a request the server refuses
+gwt_check/timeline.py | "page": 1, "pagesize": limit, "discard_empty": "false"} | "pagesize": limit, "discard_empty": "false"} | page 1 turns the server's paging on, so the reply is bounded
+gwt_check/timeline.py | "pagesize": limit, "discard_empty": "false"} | "pagesize": limit} | undated events stay in the timeline
+gwt_check/server.py | if limit == 0:  # the server refuses a page of size 0 | if False: | a zero search limit returns nothing without a request the server refuses
+gwt_check/checks.py | _AGE_BABY = re.compile(r"\b\d{1,2}\s*" + _UNDER_A_YEAR + r"\b", re.I) | _AGE_BABY = re.compile(r"\b\d{1,2}\s*(?:meses|mois|monate|días|dias|jours|tage)\b", re.I) | an English infant age in months, weeks or days is read as under a year, not dropped
+gwt_check/checks.py | norm(type_label(a.get("type"))).split() | norm(str(a.get("type") or "")).split() | an attribute type stored as an object still names the age
+gwt_check/repos.py | if len(hit) == 1 and repo_counts[hit[0][0]] > 1: | if False: | a suggestion whose repository ID another repository shares is held, never proposed
+gwt_check/cli.py | if args.what == "search" and args.limit == 0:  # nothing to ask, so no login | if False: | a zero-limit search answers empty without settings or a login
+gwt_check/cli.py | if args.limit == 0:  # nothing to ask, so no login | if False: | a zero-limit timeline answers empty without settings or a login
+gwt_check/checks.py | (?:años|anos|ans|jahre|years?)\b", re.I) | (?:años|anos|ans|jahre)\b", re.I) | "5 years 3 months" keeps its five years, never under one
+gwt_check/repos.py | sources with ambiguous repository targets: | sources naming more than one repository: | a shared-ID source is counted as an ambiguous target, not as naming two repositories

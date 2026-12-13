@@ -122,3 +122,20 @@ def test_masked_uses_the_inclusive_cutoff_and_latest_possible_birth(tmp_path):
 def test_repeated_parent_pointer_is_one_spouse(tmp_path):
     ged = read(write(tmp_path, "repeat.ged", TEXT.replace("1 HUSB @I5@", "1 HUSB @I5@\n1 HUSB @I5@")))
     assert counts_mod.count(ged)["families_with_both_spouses"] == 1
+
+
+def test_a_baptism_written_as_bapt_by_export_counts_like_bapm(tmp_path):
+    # export writes a Baptism as BAPT; a file counted after that round trip must still find the birth
+    only_baptism = "0 @I5@ INDI\n1 NAME Pedro /Balmora/\n1 {tag}\n2 DATE 1700\n"
+    old = "0 @I5@ INDI\n1 NAME Pedro /Balmora/\n1 BIRT\n2 DATE 1700\n1 DEAT\n2 DATE 1760\n"
+    for tag in ("BAPM", "BAPT"):
+        ged = read(write(tmp_path, f"{tag}.ged", TEXT.replace(old, only_baptism.format(tag=tag))))
+        c = counts_mod.count(ged, 1690, 2026)
+        assert (c["masked"], c["born_after"]) == (2, 4), tag
+
+
+def test_a_julian_date_past_9999_is_an_unknown_bound_not_a_failed_count(tmp_path, capsys):
+    text = TEXT.replace("1 BIRT\n2 DATE 1930\n", "1 BIRT\n2 DATE @#DJULIAN@ 31 DEC 9999\n")
+    assert main(["count", write(tmp_path, "far.ged", text), "--json", "--this-year", "2026"]) == 0
+    c = json.loads(capsys.readouterr().out)
+    assert c["people"] == 5 and c["masked"] == 2

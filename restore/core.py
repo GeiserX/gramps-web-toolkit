@@ -90,7 +90,10 @@ class Once:
             need(validate(result) is not False, 'VALIDATION_FAILED')
         except BaseException:
             raise Unknown('UNVERIFIED_RESPONSE_NO_RETRY') from None
-        self.j.write(phase + '-result', {'state': 'VERIFIED', 'at': time.time(), 'validationCompleted': True})
+        try:
+            self.j.write(phase + '-result', {'state': 'VERIFIED', 'at': time.time(), 'validationCompleted': True})
+        except BaseException:  # the request landed, but its receipt did not: the intent still blocks a replay
+            raise Unknown('RESULT_RECEIPT_UNWRITTEN_NO_RETRY') from None
         return result
 
 
@@ -158,6 +161,10 @@ def media_verify(root, manifest):
                 need(isinstance(row, dict) and set(row) == {'relative', 'bytes', 'sha256'}, 'MEDIA_ROW')
                 name = row['relative']
                 need(isinstance(name, str) and '\0' not in name, 'MEDIA_PATH')
+                try:
+                    name.encode('utf-8')  # a name the OS decoded with surrogates has no canonical digest
+                except UnicodeEncodeError:
+                    raise Hold('MEDIA_PATH') from None
                 rel = PurePosixPath(name)
                 need(not rel.is_absolute() and rel.parts and '..' not in rel.parts and str(rel) == name, 'MEDIA_PATH')
                 need(name not in seen, 'MEDIA_DUPLICATE')

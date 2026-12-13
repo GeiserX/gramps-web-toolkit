@@ -86,6 +86,17 @@ class Rules(unittest.TestCase):
         b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
         self.assertEqual((b['rule'], b['year']), ('siblings', 1846))
 
+    def test_a_sibling_in_two_parent_families_counts_once_in_the_median(self):
+        t = base(dad_families=())
+        for k, y in (('s1', 1800), ('s2', 1810), ('s3', 1820)):
+            t.ev('e' + k, 'Birth', y)
+            t.person(k, ['e' + k], parents=['fd', 'fd2'] if k == 's1' else ['fd'])
+        t.T['people']['f']['parent_family_list'] = ['fd', 'fd2']
+        t.family('fd', None, None, ['f', 's1', 's2', 's3'])
+        t.family('fd2', None, None, ['f', 's1'])
+        b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
+        self.assertEqual((b['rule'], b['year']), ('siblings', 1810))
+
     def test_a_sibling_with_a_birth_and_a_baptism_counts_once_in_the_median(self):
         t = base()
         t.ev('b1', 'Birth', 1840)
@@ -118,7 +129,7 @@ class Rules(unittest.TestCase):
         self.assertEqual((b['rule'], b['year']), ('age-in-act', 1830))
 
     def test_an_ambiguous_or_absurd_age_is_ignored(self):
-        for text in ('56 [antes 91]', 'ochenta', '0 años', '150 años', ''):
+        for text in ('56 [antes 91]', 'ochenta', '0 años', '150 años', '', '18 meses', '3 días', '-6', '2 weeks'):
             t = base(['dd'])
             t.ev('dd', 'Death', 1900, True, text)
             self.assertNotIn('age-in-act', E.birth_candidates(t.T, t.T['people']['f']), text)
@@ -245,9 +256,6 @@ class Report(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ['dump.json'])
 
 
-if __name__ == '__main__':
-    unittest.main()
-
 
 class Bounds(unittest.TestCase):
     def _grandfather_died(self, t, year):
@@ -307,3 +315,32 @@ class Bounds(unittest.TestCase):
         b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
         self.assertEqual((b['cls'], b['rule'], b['year']), ('estimated', 'event-25', 1775))
         self.assertEqual(b['dropped'], {'baptism': '1810 (after own death or burial)'})
+
+
+
+class NotByBirth(unittest.TestCase):
+    def test_an_adopted_child_is_no_evidence_of_a_parent_age(self):
+        t = base(['bp'])
+        t.ev('bp', 'Baptism', 1800)
+        t.ev('ab', 'Birth', 1805)
+        t.person('a', ['ab'], parents=['fr'])
+        t.T['families']['fr']['child_ref_list'].append({'ref': 'a', 'frel': 'Adopted', 'mrel': 'Adopted'})
+        b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
+        self.assertEqual((b['rule'], b['year'], 'dropped' in b), ('baptism', 1800, False))
+        self.assertEqual(E.siblings(t.T, t.T['people']['r']), [])
+        self.assertEqual((E.parents(t.T, t.T['people']['a']), E.father(t.T, t.T['people']['a'])), ([], None))
+
+    def test_each_parent_reads_its_own_relation(self):
+        t = base()
+        t.person('s', parents=['fr'])
+        t.T['families']['fr']['child_ref_list'].append({'ref': 's', 'frel': 'Stepchild', 'mrel': 'Birth'})
+        s = t.T['people']['s']
+        self.assertEqual([p['handle'] for p in E.parents(t.T, s)], ['m'])
+        self.assertIsNone(E.father(t.T, s))
+        self.assertEqual([p['handle'] for p in E.siblings(t.T, s)], ['r'])
+        self.assertEqual([c['handle'] for c in E.children(t.T, t.T['people']['m'])], ['r', 's'])
+        self.assertEqual([c['handle'] for c in E.children(t.T, t.T['people']['f'])], ['r'])
+
+
+if __name__ == '__main__':
+    unittest.main()
