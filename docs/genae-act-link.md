@@ -1,6 +1,6 @@
 # gwt-genae-act-link
 
-A [Genae](https://genae.org) row is an index lead, not the parish book. `read/gwt_genae_act_link.py` turns the candidates `gwt_genae` produces into a checklist for finding and reading the original act, and writes a review TSV and JSON for [gwt-acts](acts.md). It is offline: it fetches nothing, runs no OCR and writes no tree.
+A [Genae](https://genae.org) row is an index lead, not the parish book. `read/gwt_genae_act_link.py` turns the candidates `gwt_genae` produces into a checklist for finding and reading the original act, and writes a review TSV and JSON. The review TSV is not directly a [gwt-acts](acts.md) card sheet: to make a card for `gwt-acts`, map `image_url` to `url` and supply the required `type`, `given`, `surname`, `url`, `cote`, `ark`, `date_iso`, `filiation` and `state` fields from the act. It is offline: it fetches nothing, runs no OCR and writes no tree.
 
 ```sh
 python3 read/gwt_genae_act_link.py candidates.json --evidence evidence.json --tsv review.tsv --json review.json
@@ -45,4 +45,4 @@ Every reading and reader given is preserved in the output (`readings`, a copy of
 
 TSV columns: `link_id`, `candidate_id`, `stage`, `index_url`, `name_in_index`, `date_in_index`, `locality`, `parish`, `book`, `page`, `cote`, `ark`, `image_url`, `date_iso`, `filiation`, `state`, `zoom`, `readers`, `readings`, `missing`, `blockers`, `problems`, `next_steps`. Cells have no tab or newline and a leading `=`, `+`, `-` or `@` is neutralised. The JSON holds the same records with lists kept as lists.
 
-`date_iso` and `filiation` are copied only from the candidate or the evidence (`date_iso`, `filiation` keys), exactly as provided, or left empty. They are never taken from the index date or from readings, and never guessed. When empty (or `date_iso` is not a valid date), `blockers` says so; `blockers` always also states that human writer review is pending. `gwt-acts` will reject a card until a person adds them from the act.
+`date_iso` and `filiation` are copied only from the candidate or the evidence (`date_iso`, `filiation` keys), exactly as provided, or left empty. They are never taken from the index date or from readings, and never guessed. When empty (or `date_iso` is not a valid date), `blockers` says so; `blockers` always also states that human writer review is pending. Before running `gwt-acts`, build a card TSV with `type`, `given`, `surname`, `url` (from `image_url`), `cote`, `ark`, `state`, `date_iso` and `filiation`; `gwt-acts` rejects any card missing those fields.

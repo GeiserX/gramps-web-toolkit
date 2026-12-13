@@ -31,7 +31,7 @@ How many graves of each cemetery (and place) the table holds, with the count of 
 
 ## `gaps`: what a sweep of one cemetery still owes
 
-Rows missing the birth date (`sin_nacimiento`) or the death date (`sin_fallecimiento`), and stones that look duplicated (`duplicada`): the same name words and the same death year from two sources, usually one person photographed twice. A duplicate needs both a name and a death year. `--cemetery` narrows the run to one cemetery (accents and case ignored).
+Rows missing the birth date (`sin_nacimiento`) or the death date (`sin_fallecimiento`), and stones that look duplicated (`duplicada`): rows with the same name words and the same death year, regardless of source (same or different sites), usually one person photographed twice. A duplicate needs both a name and a death year. `--cemetery` narrows the run to one cemetery (accents and case ignored).
 
 ## `export`: candidates for `nuevo`
 

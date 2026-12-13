@@ -119,7 +119,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-queue](queue.md): what to search next, handed out to lanes, with leases and back-off.
 - [gwt-lease](queue.md#gwt-lease-one-browser-many-lanes): a pool of browser turns shared by priority, with a yield mark and a pause lock.
 - [gwt-ledger](ledger.md): the shared "already searched" ledger, so lanes stop repeating negative searches.
-- [gwt-hipotesis](hipotesis.md): hypotheses in the tree: list them with their evidence, load them tagged, promote one to a fact when its act is read.
+- [gwt-hipotesis](hipotesis.md): hypotheses in the tree: list them with their evidence and write `gwt-apply` change lists (for review and application) to load them tagged or promote one when its act is read.
 - [gwt-blog](blog.md): from a find sheet to a draft post marked BORRADOR, with a crop and citation enforced for every reading and the privacy filter before anything is written; never publishes.
 - [gwt-padron](padron.md): turn a census page into search leads: a birth window per member and a marriage window per couple, crossed with the acts already transcribed.
 - [gwt-fsindex](fsindex.md): query an exported index by the parents: the couple's indexed children in date order, the gaps where a child is probably missing, and sibling dates under nine months apart flagged.

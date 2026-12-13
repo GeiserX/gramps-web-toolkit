@@ -84,20 +84,20 @@ Write the seeds to a file and chain with `&&`: piped into another command, a bad
 
 ## Who could the parents be: `--parent-hints`
 
-A branch end says only "no parents recorded". With `--parent-hints` the row also names up to three families already in the tree whose father has the same first surname as the person, so the person doing the research knows where to look first. A family qualifies when it is public, the person is neither a parent nor an existing child in that family, its father is not held back as possibly living, and, when both birth years are known, the father is 15 to 65 years older. Families where both years are known come first, then the father whose age is nearest 30 years older, then Gramps id order. A father with no year can qualify, but, as everywhere in `gwt-leads`, a father with no dates at all is held back as possibly living, so he is never named.
+A branch end says only "no parents recorded". With `--parent-hints` the row also names up to three families already in the tree whose father has the same first surname as the person, so the person doing the research knows where to look first. A family qualifies when it is public, the person is neither a parent nor an existing child in that family, its father is not held back as possibly living, and, when both birth years are known, the father is 15 to 65 years older. Families where both years are known come first, then the father whose age is nearest 30 years older, then Gramps id order. A father with no dates of his own is still held back as possibly living unless dated descendant evidence establishes that he is old; when a dated descendant proves him old, he can qualify as a weak candidate with the age comparison unchecked.
 
 Output: `--format json` rows get `"candidates": [{"family", "father", "father_year", "weak"}]` (`father_year` is `null` when unknown), and `what` ends with `; could be a child of F12 (Pedro Test b.1855)`, so the TSV and queue notes carry it too. `weak` is `true` when the age filter could not run (the person or the father has no birth year); the text then says `age not checked`, e.g. `F12 (Pedro Test b.1855, age not checked)`. This is words only: a shared surname proves nothing, and nothing in the tree is changed or linked. Without the flag every format prints what it printed before.
 
 ## Readable today first: `--online-first`
 
-With `--archives` (or `builtin:`), a gap whose record year the archive has online gets 3 more priority, never above 100, so what can be read today comes before what needs a trip or a letter. A gap with an unknown year, a year that is not online or no archive row gets nothing. Ancestors still rank by generation first: the bonus only reorders neighbours. Without the flag priorities are unchanged. Nothing is fetched.
+With `--archives` (or `builtin:`), a gap whose record year the archive has online gets 3 more priority, never above 100, so what can be read today comes before what needs a trip or a letter. A gap with an unknown year, a year that is not online or no archive row gets nothing. Because rows sort by priority, the bonus can change generation order: an online later-generation gap (such as generation 3 at priority 100) ranks ahead of an offline earlier-generation gap (such as generation 1 at priority 99). Without the flag priorities are unchanged. Nothing is fetched.
 
 ## Skip what no open book holds: `--fs-registro`
 
 `--fs-registro FILE` reads the shared register of open digitized books (the CSV `gwt-fsrestrict` keeps) and marks
 every birth task whose estimated year no open baptism book of its place can hold:
 
-- `antes-del-libro-libre`: the year is before every open range, so a full-text search can find nothing.
+- `antes-del-libro-libre`: the year is before every open baptism range recorded in the manually maintained register (this reflects only the recorded open books, not full-text search coverage across other collections).
 - `restringido`: the place has baptism books in the register but none is open from home.
 
 A marked row carries `fs` in the json and queue formats and drops 30 in priority (never below 1), so the lane

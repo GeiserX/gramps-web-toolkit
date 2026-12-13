@@ -1,0 +1,1 @@
+gwt_ledger.py | if not key(args.source) or not normalize(args.finding): | if not key(args.source) or not clean(args.finding): | a punctuation-only --finding such as --- is refused after folding

@@ -279,7 +279,8 @@ class FindingTest(unittest.TestCase):
         self.assertEqual({r['id']: r['state'] for r in self.list()}, {fid: 'indicio', other: 'descartado'})
 
     def test_a_source_or_finding_with_nothing_left_after_folding_is_refused(self):
-        for source, text in (('---', 'acta de bautismo'), ('archivo-quarvan', ' '), ('archivo-quarvan', '\t\n')):
+        for source, text in (('---', 'acta de bautismo'), ('archivo-quarvan', '---'),
+                             ('archivo-quarvan', ' '), ('archivo-quarvan', '\t\n')):
             with redirect_stderr(io.StringIO()):
                 code, out = self.cli('finding', 'add', '--person', 'xp-103', '--source=' + source,
                                      '--finding=' + text)
