@@ -16,7 +16,9 @@ Candidate fields (all optional except name): name, father, mother, year (baptism
 place, death_year and age_at_death (to test a link to a person who died), note. When year_kind,
 place_kind or death_year_kind is present, it names the source event; a named baptism/christening year is an
 approximation, never a birth contradiction, and the age at death is then checked against the stored birth
-year when the tree has one. Only a person's own birth and death count, never one they witnessed.
+year when the tree has one. Only a person's own birth and death count, never one they witnessed, and only when
+stored as an exact date: a range, "about", "before", "after", estimated or calculated is never a contradiction.
+A stored surname prefix ("La" of "La Fota") is part of the name.
 """
 import argparse, gzip, json, re, sys, unicodedata, zlib
 
@@ -47,9 +49,27 @@ def _ark_id(s):
     return m.group(1) if m else ''
 
 
+# A stored date written as a range, "about", "before", "after", estimated or calculated is not an exact year.
+_QUALIFIED = re.compile(r'(?i)\b(?:abt|about|bef|before|aft|after|bet|between|and|from|to|est|estimated|calc|calculated|'
+                        r'circa|ca)\b|\d{4}\D+\d{4}')
+
+
+def _exact(date):
+    """False for a stored date that is a range or qualified (a modifier or a quality in Gramps' date object)."""
+    if isinstance(date, dict):
+        return not date.get('modifier') and not date.get('quality')
+    return not _QUALIFIED.search(str(date or ''))
+
+
 def _year(v):
     m = re.search(r'(\d{4})', str(v or ''))
     return int(m.group(1)) if m else None
+
+
+def _surnames(name):
+    """The surname words of a stored name, each with its prefix ("La" of "La Fota")."""
+    return ' '.join(' '.join(w for w in (s.get('prefix', ''), s.get('surname', '')) if w)
+                    for s in name.get('surname_list', []))
 
 
 def _person_names(p):
@@ -58,15 +78,14 @@ def _person_names(p):
     pn = p.get('primary_name') or {}
     if pn:
         given = pn.get('first_name', '')
-        sur = ' '.join(s.get('surname', '') for s in pn.get('surname_list', []))
-        forms.append((given, sur))
+        forms.append((given, _surnames(pn)))
     if p.get('name_display') or p.get('name_given'):
         forms.append((p.get('name_given', ''), p.get('name_surname', '')))
         if p.get('name_display') and not p.get('name_given'):
             sur, _, giv = p['name_display'].partition(',')
             forms.append((giv.strip(), sur.strip()))
     for a in p.get('alternate_names', []) or []:
-        forms.append((a.get('first_name', ''), ' '.join(s.get('surname', '') for s in a.get('surname_list', []))))
+        forms.append((a.get('first_name', ''), _surnames(a)))
     return [(g, s) for g, s in forms if g or s]
 
 
@@ -147,7 +166,7 @@ class Tree:
     def _event_year(self, p, kind, summary):
         d = p.get(summary)
         if isinstance(d, dict) and d.get('date'):
-            return _year(d.get('date'))
+            return _year(d.get('date')) if _exact(d.get('date')) else None
         for r in p.get('event_ref_list', []) or []:
             role = r.get('role')
             if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'):
@@ -157,6 +176,8 @@ class Tree:
             t = t.get('string') if isinstance(t, dict) else t
             if e and t == kind:
                 dt = e.get('date') or {}
+                if not _exact(dt):
+                    continue  # a range or an estimate is no exact year to contradict
                 y = dt.get('year') or (dt.get('dateval') or [0, 0, 0])[2]
                 if y:
                     return int(y)
@@ -223,7 +244,7 @@ def judge(tree, c):
             notes.append(f"{p['gramps_id']} is born {by}, candidate {c.get('year_kind')} {y}; approximation, not a birth contradiction")
         # A named baptism year is only an approximation of the birth: the age at death is checked against the
         # stored birth year when there is one.
-        base, base_kind = (by, 'birth') if proxy_birth and by else (y, 'baptism')
+        base, base_kind = (by, 'birth') if proxy_birth and by else (y, c.get('year_kind') or 'baptism')
         ac = age_conflict(base, tree.death_year(p), c.get('age_at_death'))
         if ac:
             status = 'conflict'
@@ -292,10 +313,13 @@ def judge_person(tree, row):
             out.update(verdict='possible', why='the record has no name: nothing can be said, a person decides', refs='')
         else:
             ys = [y for y in re.findall(r'\d{4}', row.get('years', ''))] or [None]
+            # The years are a baptism or christening only when every event kind behind them is one.
+            kinds = [k.strip() for k in (row.get('year_kinds') or '').split('/') if k.strip()]
+            kind = kinds[0] if kinds and all(k in ('baptism', 'christening') for k in kinds) else ''
             best = None
             for y in sorted({ys[0], ys[-1]}, key=str):
                 r = judge(tree, {'name': row['name'], 'father': row.get('father', ''), 'mother': row.get('mother', ''),
-                                 'year': y})
+                                 'year': y, 'year_kind': kind})
                 if best is None or _RANK.get(r['verdict'], 3) < _RANK.get(best['verdict'], 3):
                     best = r
             out.update(verdict=best['verdict'], why=best['why'], refs=','.join(best['refs']))

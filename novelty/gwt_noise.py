@@ -60,7 +60,29 @@ def doubtful(surname):
     text = fold(raw.rstrip('?').strip())
     if not unsure:
         return None, False
-    return re.compile(''.join('.' if c == '_' else '.*' if c == '*' else re.escape(c) for c in text)), True
+    return Wildcard(text), True
+
+
+class Wildcard:
+    """A reading with `_` (one letter) and `*` (any letters), matched in time linear in the stars, never by a
+    backtracking regex: a reading with many stars cannot stall the run."""
+
+    def __init__(self, text):
+        self.text = text
+
+    def fullmatch(self, s):
+        p, i, j, star, mark = self.text, 0, 0, -1, 0
+        while i < len(s):
+            if j < len(p) and p[j] != '*' and (p[j] == '_' or p[j] == s[i]):
+                i, j = i + 1, j + 1
+            elif j < len(p) and p[j] == '*':
+                star, mark, j = j, i, j + 1
+            elif star >= 0:
+                mark += 1
+                i, j = mark, star + 1
+            else:
+                return False
+        return all(c == '*' for c in p[j:])
 
 
 def _doubtful_verdict(rules, pattern, ctx_f):

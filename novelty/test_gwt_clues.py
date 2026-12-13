@@ -118,5 +118,13 @@ class Clues(unittest.TestCase):
         self.assertEqual(c.tally(c.read(self.f))[0]['appearances'], 1)
 
 
+    def test_an_append_reads_a_log_with_carriage_return_records(self):
+        with open(self.f, 'w', encoding='utf-8', newline='') as fh:
+            fh.write('\t'.join(c.COLS) + '\r' + '\t'.join(ROW.get(k, '') or '2026-01-01' for k in c.COLS) + '\r')
+        self.assertEqual(len(c.read(self.f)), 1)
+        self.assertFalse(self.add())
+        self.assertTrue(self.add(image='70'))
+        self.assertEqual(len(c.read(self.f)), 2)
+
 if __name__ == '__main__':
     unittest.main()

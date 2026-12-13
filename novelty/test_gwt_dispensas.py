@@ -166,3 +166,10 @@ def test_the_snippet_follows_the_word_through_decomposed_accents():
     import unicodedata
     text = unicodedata.normalize('NFD', 'sí ' * 60 + 'dispensa en tercer grado')
     assert 'dispensa' in d.snippet(text)
+
+
+def test_a_day_after_a_pair_drops_the_whole_pair():
+    assert degrees_of('dispensa del segundo y tercer dia') == []
+    assert degrees_of('dispense du second et troisieme jour') == []
+    assert degrees_of('dispensa de segundo con tercero') == [(2, 3)]
+    assert degrees_of('dispensa de segundo con tercero, el quinto dia') == [(2, 3)]

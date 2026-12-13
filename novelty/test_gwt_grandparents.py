@@ -143,5 +143,27 @@ class Grandparents(unittest.TestCase):
         self.assertEqual(run('--rows', write(ROWS), '--span', '0')[0], 1)
 
 
+    def test_a_doubtful_reading_keeps_its_doubt_per_appearance(self):
+        rows = [('Ana', 'Luis Roda', 'Eva Gil', '1800', 'B1', '10', 'Juan Roda?', 'Maria Soler', '', ''),
+                ('Beto', 'Luis Roda', 'Eva Gil', '1803', 'B1', '33', 'Juan Roda', 'Maria Sol_r', '', '')]
+        p = write(rows)
+        got = by_names(p)
+        self.assertEqual(sorted(got), [('Juan Roda', 'Maria Sol_r'), ('Juan Roda', 'Maria Soler')])
+        ana = got[('Juan Roda', 'Maria Soler')]['grandchildren'][0]
+        self.assertEqual((ana['grandfather_doubtful'], ana['grandmother_doubtful']), (True, False))
+        beto = got[('Juan Roda', 'Maria Sol_r')]['grandchildren'][0]
+        self.assertEqual((beto['grandfather_doubtful'], beto['grandmother_doubtful']), (False, True))
+        code, out, _ = run('--rows', p, '--json')
+        self.assertIn('"grandfather_doubtful": true', out)
+        code, out, _ = run('--rows', p, '--with-origins')
+        ev = [json.loads(l.split('\t')[-1]) for l in out.splitlines()]
+        self.assertIn(True, [a['grandfather_doubtful'] for e in ev for a in e['appearances']])
+
+    def test_a_negative_min_parent_age_is_refused(self):
+        code, out, err = run('--rows', write(ROWS), '--min-parent-age', '-1')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('--min-parent-age', err)
+        self.assertEqual(run('--rows', write(ROWS), '--min-parent-age', '0')[0], 1)
+
 if __name__ == '__main__':
     unittest.main()

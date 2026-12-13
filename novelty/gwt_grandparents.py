@@ -13,7 +13,8 @@ columns: paternal_grandfather (abuelo paterno), paternal_grandmother (abuela pat
 (abuelo materno), maternal_grandmother (abuela materna). Four optional columns keep the literal origin of each
 grandparent as the act states it (paternal_grandfather_origin and so on): the origin travels with each appearance,
 different declared origins are flagged, and a missing one stays unknown, never filled from another act or from the
-parish of the baptism. The search window is a heuristic to start looking, never a documentary bound. Standard
+parish of the baptism. A name read as doubtful (`Juan Roda?`, `T_var`) groups under its clean form, and the
+appearance keeps the doubt (grandfather_doubtful, grandmother_doubtful in --json and --with-origins). The search window is a heuristic to start looking, never a documentary bound. Standard
 library only. Exit 1 when it lists a couple, 0 when none, 2 on bad input.
 """
 import argparse, json, sys
@@ -29,15 +30,16 @@ def couples(rows):
     groups = {}
     for r in rows:
         for side, gf_col, gm_col, parent_col in SIDES:
-            gf, _ = S.split_doubt(r[gf_col])
-            gm, _ = S.split_doubt(r[gm_col])
+            gf, gf_doubt = S.split_doubt(r[gf_col])
+            gm, gm_doubt = S.split_doubt(r[gm_col])
             if not gf and not gm:
                 continue
             g = groups.setdefault((fold(gf), fold(gm)), dict(grandfather=gf, grandmother=gm, grandchildren=[]))
             g['grandfather'] = g['grandfather'] or gf
             g['grandmother'] = g['grandmother'] or gm
             g['grandchildren'].append(dict(S.appear(r), side=side, parent=S.split_doubt(r[parent_col])[0],
-                                           grandfather_origin=r[gf_col + '_origin'], grandmother_origin=r[gm_col + '_origin']))
+                                           grandfather_origin=r[gf_col + '_origin'], grandmother_origin=r[gm_col + '_origin'],
+                                           grandfather_doubtful=gf_doubt, grandmother_doubtful=gm_doubt))
     return groups
 
 
@@ -101,7 +103,8 @@ def origin_line(item):
     def escape(value):
         return value.replace('\\', '\\\\').replace('\t', '\\t').replace('\r', '\\r').replace('\n', '\\n')
     evidence = dict(group_basis=item['group_basis'], origins_differ=item['origins_differ'], origins=item['origins'],
-                    appearances=[{k: c[k] for k in ('child', 'side', 'parent', 'grandfather_origin', 'grandmother_origin')}
+                    appearances=[{k: c[k] for k in ('child', 'side', 'parent', 'grandfather_origin', 'grandmother_origin',
+                                                            'grandfather_doubtful', 'grandmother_doubtful')}
                                  for c in item['grandchildren']])
     return '\t'.join((*map(escape, text_columns(item, heuristic=True)), json.dumps(evidence, ensure_ascii=True)))
 
@@ -117,6 +120,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.span < 0:
         print('gwt-grandparents: --span is 0 or more', file=sys.stderr)
+        return 2
+    if a.min_parent_age < 0:
+        print('gwt-grandparents: --min-parent-age is 0 or more', file=sys.stderr)
         return 2
     try:
         rows = S.read_rows(a.rows)

@@ -29,9 +29,12 @@ ORDINALS = {'primer': 1, 'primero': 1, 'segundo': 2, 'tercer': 3, 'tercero': 3, 
 ORD = (r'\b(primer[o]?|segundo|tercer[o]?|cuarto|quinto|premier|premiere|seconde?|deuxieme|troisieme|quatrieme|cinquieme'
        r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)')
 LINK = r'(?:\s+(?:con|y|et|avec)\s+' + ORD + r')?'
+# A day or a month after the ordinal, or after the ordinal it is paired with, is no degree. The check sits right
+# after the first ordinal so that a rejected pair cannot fall back to its first ordinal alone.
+NOT_DAY = r'(?!(?:\s+(?:con|y|et|avec)\s+' + ORD.replace('(', '(?:', 1) + r')?\s+(?:dia|jour|mes|mois)\b)'
 AFTER = re.compile(ORD + LINK + r'\s+(?:grados?|degres?)\b')
 LEAD = re.compile(r'(?:dispensa|dispense|consanguinidad|consanguinite|afinidad|affinite|parentesco|parente|impedimento|empechement)'
-                  r'\s+(?:(?:de|en|del|au|du|de la)\s+)*' + ORD + LINK + r'(?!\s+(?:dia|jour|mes|mois)\b)')
+                  r'\s+(?:(?:de|en|del|au|du|de la)\s+)*' + ORD + NOT_DAY + LINK)
 CONTEXT = re.compile('|'.join([r'grado|degre'] + [rx.pattern for _, rx in KINDS] + [BANNS.pattern]))
 ID_COLUMNS = ('groom', 'bride', 'child', 'date', 'book', 'image', 'ark')
 ALIASES = {'groom': ('groom', 'novio'), 'bride': ('bride', 'novia'), 'child': ('child', 'hijo', 'hija', 'nombre'),
