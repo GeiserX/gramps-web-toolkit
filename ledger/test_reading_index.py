@@ -24,7 +24,7 @@ class ReadingScopeTest(unittest.TestCase):
     def mark(self, start, end, *scope, reader='ReaderA'):
         out = io.StringIO()
         with redirect_stdout(out):
-            code = L.main(['--ledger', str(self.path), 'mark', '--ark', 'ark:/fake/register-A',
+            code = L.main(['--ledger', str(self.path), '--ledger-dir', '', 'mark', '--ark', 'ark:/fake/register-A',
                            '--image-from', str(start), '--image-to', str(end), '--reader', reader,
                            '--date', '2026-11-01', '--result', 'negative', '--ref', 'invented-note.txt', *scope])
         self.assertEqual(code, 0)
@@ -32,7 +32,8 @@ class ReadingScopeTest(unittest.TestCase):
     def query(self):
         out = io.StringIO()
         with redirect_stdout(out):
-            L.main(['--ledger', str(self.path), 'query', '--ark', 'ark:/fake/register-A', '--total', '30'])
+            L.main(['--ledger', str(self.path), '--ledger-dir', '', 'query', '--ark', 'ark:/fake/register-A',
+                    '--total', '30'])
         return json.loads(out.getvalue())
 
     def test_a_targeted_reading_is_listed_apart_and_covers_nothing(self):
@@ -113,8 +114,8 @@ class ReadingScopeTest(unittest.TestCase):
     def query_name(self, name):
         out = io.StringIO()
         with redirect_stdout(out):
-            L.main(['--ledger', str(self.path), 'query', '--ark', 'ark:/fake/register-A', '--total', '30',
-                    '--name', name])
+            L.main(['--ledger', str(self.path), '--ledger-dir', '', 'query', '--ark', 'ark:/fake/register-A',
+                    '--total', '30', '--name', name])
         return json.loads(out.getvalue())
 
     def test_query_name_lists_only_the_targeted_of_that_name(self):
@@ -278,7 +279,7 @@ class ReadingIndexTest(unittest.TestCase):
         before = self.path.read_bytes()
         with patch.object(L.os, 'replace', side_effect=OSError('invented write failure')), \
                 redirect_stderr(io.StringIO()):
-            code = L.main(['--ledger', str(self.path), 'mark', '--ark', 'ark:/fake/register-A',
+            code = L.main(['--ledger', str(self.path), '--ledger-dir', '', 'mark', '--ark', 'ark:/fake/register-A',
                            '--image-from', '16', '--image-to', '19', '--reader', 'ReaderB',
                            '--result', 'negative', '--ref', 'fake'])
         self.assertEqual(code, 2)
@@ -328,7 +329,8 @@ for i in range(12):
         L.main(['--ledger', sys.argv[1], 'mark', '--ark', 'ark:/fake/register-A', '--image-from', str(i+1), '--image-to', str(i+1), '--reader', 'Reader'+sys.argv[2], '--result', 'negative', '--ref', 'fake'])
 '''
         procs = [subprocess.Popen([sys.executable, '-c', script, str(self.path), str(i)],
-                                  env={**os.environ, 'PYTHONPATH': str(Path(L.__file__).parent)}) for i in range(8)]
+                                  env={**os.environ, 'PYTHONPATH': str(Path(L.__file__).parent), 'GWT_LEDGER_DIR': ''})
+                 for i in range(8)]
         self.assertEqual([p.wait(timeout=30) for p in procs], [0]*8)
         self.assertEqual(len(L.read_rows(str(self.path))), 96)
         q = self.query()

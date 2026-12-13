@@ -7,5 +7,5 @@ gwt_batch.py | self.blocked.add(host)  # the page is kept, but the host asked fo
 gwt_batch.py | "http 401", "http 403" | "http 403" | a 401 is blocked, not an error to retry
 gwt_batch.py | if not status.startswith("ok") and "(Retry-After" in status: | if False: | an answer with Retry-After is blocked, not an error to retry
 gwt_batch.py | polite.blocked |= _paused_hosts(a.out) if a.resume else set() | pass | a resumed run leaves paused hosts alone
-gwt_batch.py | if len(row) >= 5 and (row[3] == "blocked" or "retry-after" in row[2].lower())} | if len(row) >= 5 and row[3] == "blocked"} | a host that sent Retry-After with a page stays paused on resume
-gwt_batch.py | if len(row) >= 5 and (row[3] == "blocked" or "retry-after" in row[2].lower())} | if len(row) >= 5 and "retry-after" in row[2].lower()} | a host blocked by a 401/403/429 stays paused on resume
+gwt_batch.py | elif len(row) >= 5 and (row[3] == "blocked" or "retry-after" in row[2].lower()): | elif len(row) >= 5 and row[3] == "blocked": | a host that sent Retry-After with a page stays paused on resume
+gwt_batch.py | elif len(row) >= 5 and (row[3] == "blocked" or "retry-after" in row[2].lower()): | elif len(row) >= 5 and "retry-after" in row[2].lower(): | a host blocked by a 401/403/429 stays paused on resume

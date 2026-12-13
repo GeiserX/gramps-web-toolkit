@@ -49,7 +49,7 @@ import-tsv stop (exit 2) when that file does not exist yet, so a logger run from
 stray file. An existing ./buscado.tsv is still written; with --ledger-dir they write the lane file as before.
 Standard library only (`coverage` also uses the toolkit's gwt_core).
 """
-import argparse, collections, datetime, decimal, difflib, fcntl, glob, gzip, hashlib, json, os, re, stat, sys, tempfile, unicodedata
+import argparse, collections, contextlib, datetime, decimal, difflib, fcntl, glob, gzip, hashlib, json, os, re, stat, sys, tempfile, unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 COLUMNS = ('person_key', 'person_label', 'source', 'query', 'date', 'result', 'evidence', 'agent', 'next_date',
@@ -377,9 +377,20 @@ def live(rows):
     return [r for r in rows if not r.get('ark') and r['result'] != VOID and r['id'] not in gone]
 
 
+def auxiliary(path):
+    """True for a findings, finding-states or requests file: its header starts with `id`, a search ledger's never
+    does. Lane discovery leaves those files out; a search lane of any name stays in."""
+    try:
+        with open(path, encoding='utf-8') as f:
+            return f.readline().startswith('id\t')
+    except FileNotFoundError:  # gone since the glob: read_rows reads it as empty
+        return False
+
+
 def ledger_paths(ledger, ledger_dir=''):
     """The main ledger first, then each distinct resolved lane path once."""
-    paths = [ledger] + (sorted(glob.glob(os.path.join(ledger_dir, '*.tsv'))) if ledger_dir else [])
+    lanes = sorted(glob.glob(os.path.join(ledger_dir, '*.tsv'))) if ledger_dir else []
+    paths = [ledger] + [p for p in lanes if not auxiliary(p)]
     seen, unique = set(), []
     for path in paths:
         resolved = os.path.realpath(path)
@@ -502,6 +513,14 @@ def file_version(info):
                                      info.st_uid, info.st_gid, info.st_size,
                                      info.st_mtime_ns, info.st_ctime_ns)
 
+APPEND_ONLY = os.O_WRONLY | os.O_APPEND | os.O_NOFOLLOW  # opens for writing, truncates nothing
+
+
+def require_write_access(path):
+    """Replacement must not write a ledger its permissions keep read-only: open it for append, write nothing."""
+    os.close(os.open(path, APPEND_ONLY))
+
+
 def open_sidecar(path):
     """Stable same-UID lock only; never delete or replace an existing lock inode."""
     fd = os.open(path + '.lock', os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
@@ -525,7 +544,7 @@ def validate_write_schema(path, columns=COLUMNS):
                 if names not in allowed:
                     raise OSError('unsupported ledger header; refusing to discard columns')
                 continue
-            widths = (8, 9) if columns == COLUMNS and names in (LEGACY_COLUMNS[:-1], LEGACY_COLUMNS) else (9, 10) if columns == COLUMNS and names == COLUMNS else (len(names) - 1, len(names)) if columns == COLUMNS and names == COLUMNS + READING_COLUMNS else (len(names),)
+            widths = (8, 9, 10) if columns == COLUMNS and names in (LEGACY_COLUMNS[:-1], LEGACY_COLUMNS) else (9, 10) if columns == COLUMNS and names == COLUMNS else (len(names) - 1, len(names)) if columns == COLUMNS and names == COLUMNS + READING_COLUMNS else (len(names),)
             if len(parts) not in widths:
                 raise OSError('unsupported ledger row width; refusing to discard cells')
 
@@ -535,6 +554,19 @@ def with_scope(columns, rows):
     if columns in (COLUMNS, COLUMNS + READING_COLUMNS) and any(r.get('scope') for r in rows):
         return COLUMNS + READING_COLUMNS + SCOPE_COLUMNS
     return columns
+
+
+def sync_directory(directory):
+    """fsync the folder after a rename, so the new ledger survives a crash. A failure says the change is visible."""
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise OSError('the ledger was replaced and may already show the new rows, but its folder could not be '
+                      'synced, so the change may not survive a crash: %s' % exc) from exc
 
 
 def add_rows(path, incoming, columns=COLUMNS, unless=None):
@@ -554,20 +586,24 @@ def add_rows(path, incoming, columns=COLUMNS, unless=None):
         tmp = None
         try:
             original = writable_ledger(path)
+            if original:
+                require_write_access(path)
             attributes = extended_attributes(path) if original else None
             validate_write_schema(path, columns)
             found = unless() if unless else None
             if found:
                 return found
             rows = _raw_rows(path, columns)
+            stored = len(rows)  # stored cells are written back as read: a row's void id hashes its cells
             rows.extend(incoming)
             columns = COLUMNS + READING_COLUMNS if columns == COLUMNS and any(r.get(c) for r in rows for c in READING_COLUMNS) else columns
             columns = with_scope(columns, rows)
             fd, tmp = tempfile.mkstemp(prefix='.gwt-ledger-', suffix='.tmp', dir=directory)
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 f.write('\t'.join(columns) + '\n')
-                for entry in rows:
-                    f.write('\t'.join(clean(entry.get(c)) for c in columns) + '\n')
+                for n, entry in enumerate(rows):
+                    f.write('\t'.join((entry.get(c) or '') if n < stored else clean(entry.get(c))
+                                       for c in columns) + '\n')
                 f.flush()
                 if original:
                     preserve_metadata(f.fileno(), original, attributes, tmp)
@@ -579,6 +615,8 @@ def add_rows(path, incoming, columns=COLUMNS, unless=None):
                     (original and extended_attributes(path) != attributes)):
                 raise OSError('ledger changed outside the sidecar lock; refusing replacement')
             os.replace(tmp, path)
+            tmp = None
+            sync_directory(directory)  # the rename survives a crash
         finally:
             if tmp and os.path.exists(tmp):
                 os.unlink(tmp)
@@ -783,19 +821,34 @@ def finding_id(person, source, text):
 
 
 def append_finding(path, columns, row):
-    """Append one row under the lock, writing the header first when the file is new."""
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    """Append one row, writing the header first when the file is new. A file with another header is refused, so a
+    findings row never lands in a search ledger or a lane file. The caller holds findings_lock."""
     with open(path, 'a+', encoding='utf-8') as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
+        f.seek(0)
+        head = f.readline()
+        if head and head.rstrip('\n').split('\t') != list(columns):
+            raise OSError('%s is not a %s file; refusing to append' % (
+                path, 'findings' if columns == FINDING_COLUMNS else 'finding states'))
+        size = f.seek(0, os.SEEK_END)
+        if not size:
+            f.write('\t'.join(columns) + '\n')
+        elif os.pread(f.fileno(), 1, size - 1) != b'\n':  # a last row with no newline: end it, never join to it
+            f.write('\n')
+        f.write('\t'.join(clean(row.get(c)) for c in columns) + '\n')
+        f.flush()
+        os.fsync(f.fileno())
+
+
+@contextlib.contextmanager
+def findings_lock(path):
+    """One lock for the findings file and its states file: add and set-estado read and write both under it."""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path + '.lock', 'a', encoding='utf-8') as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX)
         try:
-            f.seek(0, os.SEEK_END)
-            if not f.tell():
-                f.write('\t'.join(columns) + '\n')
-            f.write('\t'.join(clean(row.get(c)) for c in columns) + '\n')
-            f.flush()
-            os.fsync(f.fileno())
+            yield
         finally:
-            fcntl.flock(f, fcntl.LOCK_UN)
+            fcntl.flock(guard, fcntl.LOCK_UN)
 
 
 def resolve_finding(rows, prefix):
@@ -838,29 +891,41 @@ def finding_command(args, err, path):
     except (OSError, UnicodeDecodeError) as exc:
         return err('cannot read the findings: %s' % exc)
     try:
-        if args.fcmd == 'add':
-            fid = finding_id(key(args.person), key(args.source), clean(args.finding))
-            if any(r['id'] == fid for r in findings):
-                return err('already recorded as ' + fid)
-            append_finding(path, FINDING_COLUMNS,
-                           dict(id=fid, person_key=key(args.person), source=key(args.source),
-                                finding=clean(args.finding), source_type=args.source_type,
-                                created=args.date, agent=args.agent))
-            append_finding(states_path, FINDING_STATE_COLUMNS,
-                           finding_state_row(fid, 'indicio', '', args.evidence, args.date, args.agent))
-            print(fid)
-            return 0
+        if args.fcmd in ('add', 'set-estado'):
+            with findings_lock(path):  # read again under the lock: a write decides on what the files hold now
+                findings = read_rows(path, FINDING_COLUMNS)
+                states = read_rows(states_path, FINDING_STATE_COLUMNS)
+                if args.fcmd == 'add':
+                    if not key(args.source) or not clean(args.finding):
+                        return err('a finding needs a --source and a --finding with letters or digits')
+                    fid = finding_id(key(args.person), key(args.source), clean(args.finding))
+                    initial = finding_state_row(fid, 'indicio', '', args.evidence, args.date, args.agent)
+                    if any(r['id'] == fid for r in findings):
+                        if any(s['id'] == fid for s in states):
+                            return err('already recorded as ' + fid)
+                        # an add that stopped between its two writes: this retry writes the missing first state
+                        append_finding(states_path, FINDING_STATE_COLUMNS, initial)
+                        print(fid)
+                        return 0
+                    append_finding(path, FINDING_COLUMNS,
+                                   dict(id=fid, person_key=key(args.person), source=key(args.source),
+                                        finding=clean(args.finding), source_type=args.source_type,
+                                        created=args.date, agent=args.agent))
+                    append_finding(states_path, FINDING_STATE_COLUMNS, initial)
+                    print(fid)
+                    return 0
+                fid = resolve_finding(findings, args.id)
+                row = next(r for r in findings if r['id'] == fid)
+                if not any(s['id'] == fid for s in states):  # its first state is the indicio add writes
+                    return err('%s has no first state yet: run the same finding add again first' % fid)
+                if args.estado == 'confirmado' and row['source_type'] != 'acta':
+                    return err('confirmado needs a primary acta; source_type ' + (row['source_type'] or '(none)') +
+                               ' stays an indicio')
+                append_finding(states_path, FINDING_STATE_COLUMNS,
+                               finding_state_row(fid, args.estado, args.motivo, args.evidence, args.date, args.agent))
+                print(fid)
+                return 0
         current = last_states(states)
-        if args.fcmd == 'set-estado':
-            fid = resolve_finding(findings, args.id)
-            row = next(r for r in findings if r['id'] == fid)
-            if args.estado == 'confirmado' and row['source_type'] != 'acta':
-                return err('confirmado needs a primary acta; source_type ' + (row['source_type'] or '(none)') +
-                           ' stays an indicio')
-            append_finding(states_path, FINDING_STATE_COLUMNS,
-                           finding_state_row(fid, args.estado, args.motivo, args.evidence, args.date, args.agent))
-            print(fid)
-            return 0
         out = []
         for r in findings:
             cur = current.get(r['id'], {'state': 'indicio'})
@@ -1144,7 +1209,10 @@ def import_tsv(args, reg, err):
             return err('import-tsv with --ledger-dir needs --agent: rows go to <ledger-dir>/<agent>.tsv')
         path = os.path.join(args.ledger_dir, key(args.agent) + '.tsv')
     if out:
-        add_rows(path, out)
+        try:
+            add_rows(path, out)
+        except OSError as exc:
+            return err('cannot write %s: %s' % (path, exc))
     print('imported\t%d' % len(out))
     print('skipped\t%d' % skipped)
     print('unproven\t%d' % unproven)
@@ -1272,15 +1340,16 @@ def reading_events(rows, ark):
         if row.get('ark') != ark:
             continue
         start, end = positive_image(row['image_from']), positive_image(row['image_to'])
-        if start > end or row['result'] not in READING_RESULTS or not clean(row['reader']):
+        if start > end or row['result'] not in READING_RESULTS or not key(row['reader']):
             raise ValueError('invalid stored reading row')
         mark = {c: row[c] for c in ('ark', 'image_from', 'image_to', 'reader', 'date', 'result', 'ref')}
         mark.update(image_from=start, image_to=end, scope=row.get('scope') or 'full')
         marks.append(mark)
         if mark['scope'] != 'full':
             continue  # targeted readings and crops cannot establish full-image coverage
-        events[start][row['reader']] += 1
-        events[end + 1][row['reader']] -= 1
+        reader = key(row['reader'])  # the reader's lane key: two spellings of one reader are one reader
+        events[start][reader] += 1
+        events[end + 1][reader] -= 1
     return marks, events
 
 def append_range(ranges, lo, hi):
@@ -1293,11 +1362,14 @@ def sweep_ranges(events):
     """Covered, unread and distinct-reader double-read ranges between sorted endpoints."""
     covered, unread, double = [], [], []
     active = collections.Counter()
+    readers = 0  # readers with a positive count, updated only by the readers an endpoint changes
     points = sorted(events)
     for i, lo in enumerate(points[:-1]):
-        active.update(events[lo])
+        for reader, change in events[lo].items():
+            was = active[reader] > 0
+            active[reader] += change
+            readers += (active[reader] > 0) - was
         hi = points[i + 1] - 1
-        readers = sum(count > 0 for count in active.values())
         append_range(covered if readers else unread, lo, hi)
         if readers >= 2:
             append_range(double, lo, hi)
@@ -1347,6 +1419,8 @@ def run_reading(p, args):
             p.error(f'--{name} must be non-empty with no tabs, newlines or edge spaces')
     if args.cmd == 'mark' and args.image_from > args.image_to:
         p.error('--image-from must not exceed --image-to')
+    if args.cmd == 'mark' and not key(args.reader):  # shared or lane ledger: a reader with no key is no reader
+        p.error('--reader needs a lane name after normalising')
     if args.cmd == 'query' and args.name and not key(args.name):
         p.error('--name %r: nothing left to match after folding' % args.name)
     try:
@@ -1745,12 +1819,15 @@ def main(argv=None):
             return err('no row to void: nothing live for %s, %s, %r%s' % (
                 key(args.person), source, normalize(args.query),
                 '; already voided by %s' % ' '.join(r['id'] for _, r in done) if done else ''))
-        print_rows([(1.0, r) for r in targets])
         label = args.label or targets[0]['person_label']  # an empty middle cell shifts tab-split readers
-        add_row(path, {'person_key': key(args.person), 'person_label': label, 'source': source,
-                       'query': normalize(args.query), 'date': args.date, 'result': VOID,
-                       'evidence': 'voids %s; %s' % (' '.join(r['id'] for r in targets), args.reason),
-                       'agent': args.agent, 'next_date': '', 'control': ''})
+        try:
+            add_row(path, {'person_key': key(args.person), 'person_label': label, 'source': source,
+                           'query': normalize(args.query), 'date': args.date, 'result': VOID,
+                           'evidence': 'voids %s; %s' % (' '.join(r['id'] for r in targets), args.reason),
+                           'agent': args.agent, 'next_date': '', 'control': ''})
+        except OSError as exc:  # nothing was retracted, so no row is printed as voided
+            return err('cannot write the void row: %s' % exc)
+        print_rows([(1.0, r) for r in targets])
         sys.stderr.write('gwt-ledger: voided %d row(s)\n' % len(targets))
         return 0
     if args.cmd == 'check' and batch is not None:
@@ -1823,8 +1900,8 @@ def main(argv=None):
         wanted = key(args.name)
         counts = {}
         for r in rows:  # rows is live(): reading marks and voided rows are already out
-            if key(r['person_key']) != wanted:
-                continue  # only this name's searches count
+            if key(r['person_key']) != wanted or r['result'] not in SEARCHED:
+                continue  # only this name's searches that ran count: a blocked attempt is no search
             cell = counts.setdefault(r['query'], [0, 0])
             cell[0] += 1
             cell[1] += r['result'] == 'hit'
