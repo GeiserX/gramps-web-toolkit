@@ -556,6 +556,19 @@ def with_scope(columns, rows):
     return columns
 
 
+def sync_directory(directory):
+    """fsync the folder after a rename, so the new ledger survives a crash. A failure says the change is visible."""
+    try:
+        fd = os.open(directory, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    except OSError as exc:
+        raise OSError('the ledger was replaced and may already show the new rows, but its folder could not be '
+                      'synced, so the change may not survive a crash: %s' % exc) from exc
+
+
 def add_rows(path, incoming, columns=COLUMNS, unless=None):
     """Add under a stable sidecar lock; atomic replacement also upgrades old headers.
 
@@ -602,6 +615,8 @@ def add_rows(path, incoming, columns=COLUMNS, unless=None):
                     (original and extended_attributes(path) != attributes)):
                 raise OSError('ledger changed outside the sidecar lock; refusing replacement')
             os.replace(tmp, path)
+            tmp = None
+            sync_directory(directory)  # the rename survives a crash
         finally:
             if tmp and os.path.exists(tmp):
                 os.unlink(tmp)
@@ -814,9 +829,11 @@ def append_finding(path, columns, row):
         if head and head.rstrip('\n').split('\t') != list(columns):
             raise OSError('%s is not a %s file; refusing to append' % (
                 path, 'findings' if columns == FINDING_COLUMNS else 'finding states'))
-        f.seek(0, os.SEEK_END)
-        if not f.tell():
+        size = f.seek(0, os.SEEK_END)
+        if not size:
             f.write('\t'.join(columns) + '\n')
+        elif os.pread(f.fileno(), 1, size - 1) != b'\n':  # a last row with no newline: end it, never join to it
+            f.write('\n')
         f.write('\t'.join(clean(row.get(c)) for c in columns) + '\n')
         f.flush()
         os.fsync(f.fileno())
@@ -879,6 +896,8 @@ def finding_command(args, err, path):
                 findings = read_rows(path, FINDING_COLUMNS)
                 states = read_rows(states_path, FINDING_STATE_COLUMNS)
                 if args.fcmd == 'add':
+                    if not key(args.source) or not clean(args.finding):
+                        return err('a finding needs a --source and a --finding with letters or digits')
                     fid = finding_id(key(args.person), key(args.source), clean(args.finding))
                     initial = finding_state_row(fid, 'indicio', '', args.evidence, args.date, args.agent)
                     if any(r['id'] == fid for r in findings):
@@ -897,6 +916,8 @@ def finding_command(args, err, path):
                     return 0
                 fid = resolve_finding(findings, args.id)
                 row = next(r for r in findings if r['id'] == fid)
+                if not any(s['id'] == fid for s in states):  # its first state is the indicio add writes
+                    return err('%s has no first state yet: run the same finding add again first' % fid)
                 if args.estado == 'confirmado' and row['source_type'] != 'acta':
                     return err('confirmado needs a primary acta; source_type ' + (row['source_type'] or '(none)') +
                                ' stays an indicio')
@@ -1188,7 +1209,10 @@ def import_tsv(args, reg, err):
             return err('import-tsv with --ledger-dir needs --agent: rows go to <ledger-dir>/<agent>.tsv')
         path = os.path.join(args.ledger_dir, key(args.agent) + '.tsv')
     if out:
-        add_rows(path, out)
+        try:
+            add_rows(path, out)
+        except OSError as exc:
+            return err('cannot write %s: %s' % (path, exc))
     print('imported\t%d' % len(out))
     print('skipped\t%d' % skipped)
     print('unproven\t%d' % unproven)
@@ -1316,7 +1340,7 @@ def reading_events(rows, ark):
         if row.get('ark') != ark:
             continue
         start, end = positive_image(row['image_from']), positive_image(row['image_to'])
-        if start > end or row['result'] not in READING_RESULTS or not clean(row['reader']):
+        if start > end or row['result'] not in READING_RESULTS or not key(row['reader']):
             raise ValueError('invalid stored reading row')
         mark = {c: row[c] for c in ('ark', 'image_from', 'image_to', 'reader', 'date', 'result', 'ref')}
         mark.update(image_from=start, image_to=end, scope=row.get('scope') or 'full')
@@ -1395,6 +1419,8 @@ def run_reading(p, args):
             p.error(f'--{name} must be non-empty with no tabs, newlines or edge spaces')
     if args.cmd == 'mark' and args.image_from > args.image_to:
         p.error('--image-from must not exceed --image-to')
+    if args.cmd == 'mark' and not key(args.reader):  # shared or lane ledger: a reader with no key is no reader
+        p.error('--reader needs a lane name after normalising')
     if args.cmd == 'query' and args.name and not key(args.name):
         p.error('--name %r: nothing left to match after folding' % args.name)
     try:

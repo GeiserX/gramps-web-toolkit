@@ -268,6 +268,47 @@ class FindingTest(unittest.TestCase):
         with redirect_stderr(io.StringIO()):
             self.assertIn('rows\t1\n', self.cli('--ledger-dir', str(lanes), 'stats')[1])
 
+    def test_a_row_is_never_joined_to_a_last_line_with_no_newline(self):
+        fid = self.add()
+        for path in (self.findings, self.states):
+            path.write_bytes(path.read_bytes().rstrip(b'\n'))
+        other = self.add('xp-102', 'archivo-quarvan', 'acta de matrimonio de 1903')
+        self.assertEqual([r['id'] for r in self.list()], [fid, other])
+        self.assertEqual(self.cli('finding', 'set-estado', '--id', other, '--estado', 'descartado',
+                                  '--motivo', 'otro folio')[0], 0)
+        self.assertEqual({r['id']: r['state'] for r in self.list()}, {fid: 'indicio', other: 'descartado'})
+
+    def test_a_source_or_finding_with_nothing_left_after_folding_is_refused(self):
+        for source, text in (('---', 'acta de bautismo'), ('archivo-quarvan', ' '), ('archivo-quarvan', '\t\n')):
+            with redirect_stderr(io.StringIO()):
+                code, out = self.cli('finding', 'add', '--person', 'xp-103', '--source=' + source,
+                                     '--finding=' + text)
+            self.assertEqual((code, out), (2, ''), (source, text))
+        self.assertFalse(self.findings.exists())
+
+    def test_set_estado_waits_for_the_first_state_of_an_add_cut_short(self):
+        real = L.append_finding
+
+        def fail_states(path, columns, row):
+            if columns == L.FINDING_STATE_COLUMNS:
+                raise PermissionError('invented: the states file is read-only')
+            return real(path, columns, row)
+
+        with patch.object(L, 'append_finding', side_effect=fail_states), redirect_stderr(io.StringIO()):
+            self.cli('finding', 'add', '--person', 'xp-123', '--source', 's', '--finding', 'acta',
+                     '--source-type', 'acta', '--evidence', 'nota-1.txt')
+        fid = L.finding_id('xp-123', 's', 'acta')
+        err = io.StringIO()
+        with redirect_stderr(err):
+            code, _ = self.cli('finding', 'set-estado', '--id', fid, '--estado', 'confirmado', '--evidence', 'x.txt')
+        self.assertEqual(code, 2)
+        self.assertIn('run the same finding add again', err.getvalue())
+        self.assertFalse(self.states.exists())
+        self.add('xp-123', 's', 'acta', '--source-type', 'acta', '--evidence', 'nota-1.txt')
+        self.assertEqual(self.cli('finding', 'set-estado', '--id', fid, '--estado', 'confirmado',
+                                  '--evidence', 'x.txt')[0], 0)
+        self.assertEqual([(r['state'], r['evidence']) for r in self.list()], [('confirmado', 'x.txt')])
+
 
 if __name__ == '__main__':
     unittest.main()

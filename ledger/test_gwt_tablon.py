@@ -1,4 +1,4 @@
-import datetime, io, os, tempfile, unittest
+import datetime, io, os, stat, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 import gwt_tablon as tablon
@@ -22,8 +22,9 @@ class Tablon(unittest.TestCase):
         self.tmp.close()
         os.unlink(self.tmp.name)
     def tearDown(self):
-        if os.path.exists(self.tmp.name):
-            os.unlink(self.tmp.name)
+        for path in (self.tmp.name, self.tmp.name + '.lock'):
+            if os.path.exists(path):
+                os.unlink(path)
     def apuntar(self, rama, estado, agente='ana', nota=''):
         argv = ['apuntar', self.tmp.name, '--agente', agente, '--rama', rama, '--estado', estado]
         if nota:
@@ -229,6 +230,47 @@ class Fusion(unittest.TestCase):
         self.assertEqual([n for n in os.listdir(os.path.dirname(one)) if n.startswith('.gwt-tablon-')], [])
         self.assertEqual(run_err(['fusionar', one, two, '--salida', one])[0], 0)
         self.assertEqual(len(open(one, encoding='utf-8').read().splitlines()), 2)
+
+    def test_a_salida_keeps_the_mode_of_the_board_it_replaces_or_is_not_written(self):
+        one, two = board([A1]), board([B1])
+        os.chmod(one, 0o664)
+        self.assertEqual(run_err(['fusionar', one, two, '--salida', one])[0], 0)
+        self.assertEqual(stat.S_IMODE(os.stat(one).st_mode), 0o664)
+        before = open(one, encoding='utf-8').read()
+        with patch.object(tablon.os, 'fchmod', side_effect=PermissionError('invented: mode not kept')):
+            code, _, _ = run_err(['fusionar', one, board([B2]), '--salida', one])
+        self.assertEqual(code, 2)
+        self.assertEqual(open(one, encoding='utf-8').read(), before)
+        self.assertEqual(stat.S_IMODE(os.stat(one).st_mode), 0o664)
+
+    def test_apuntar_and_a_merge_into_the_board_hold_its_lock_while_they_touch_it(self):
+        one, two = board([A1]), board([B1])
+        held, real_open, real_replace = [], open, os.replace
+
+        def probe():  # a second writer of the board would wait here
+            with real_open(one + '.lock', 'a', encoding='utf-8') as other:
+                try:
+                    tablon.fcntl.flock(other, tablon.fcntl.LOCK_EX | tablon.fcntl.LOCK_NB)
+                    held.append(False)
+                except BlockingIOError:
+                    held.append(True)
+
+        def opening(path, *args, **kwargs):
+            if path == one:
+                probe()
+            return real_open(path, *args, **kwargs)
+
+        def replacing(src, dst):
+            probe()
+            return real_replace(src, dst)
+
+        with patch.object(tablon, 'open', side_effect=opening, create=True), \
+                patch.object(tablon.os, 'replace', side_effect=replacing):
+            self.assertEqual(run_err(['fusionar', one, two, '--salida', one])[0], 0)
+            self.assertEqual(held, [True, True])  # reading the board, then the rename over it
+            self.assertEqual(run(['apuntar', one, '--agente', 'ana', '--rama', 'libro-9', '--estado', 'ocupado'])[0], 0)
+        self.assertEqual(held, [True, True, True])
+        self.assertEqual(len(open(one, encoding='utf-8').read().splitlines()), 3)
 
 if __name__ == '__main__':
     unittest.main()

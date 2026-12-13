@@ -143,7 +143,7 @@ gwt_ledger.py |             if any(r['id'] == fid for r in findings): |         
 gwt_ledger.py |             if args.estado and cur.get('state') != args.estado: |             if False: | list --estado keeps only findings in that state
 gwt_ledger.py |             if args.sin_evidencia and any(s['evidence'] for s in states if s['id'] == r['id']): |             if False: | the verification queue keeps only findings with no evidence
 gwt_ledger.py |             if args.person and key(r['person_key']) != key(args.person): |             if False: | list --person keeps only that person
-gwt_ledger.py |             if not f.tell(): |             if False: | the header is written when the file is new
+gwt_ledger.py |             if not size: |             if False: | the header is written when the file is new
 gwt_ledger.py |     if len(prefix) < 4: |     if False: | an id prefix shorter than 4 characters is refused
 gwt_ledger.py |             if args.estado == 'confirmado' and row['source_type'] != 'acta': |             if False: | a confirmado stands on a primary acta, an index tree or text stays an indicio
 gwt_ledger.py |             cur = current.get(r['id'], {'state': 'indicio'}) |             cur = current.get(r['id'], {}) | a finding with no state row lists as an indicio

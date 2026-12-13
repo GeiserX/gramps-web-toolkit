@@ -24,13 +24,24 @@ row. The path defaults to $GWT_TABLON or ./tablon.tsv. Exit 0 on success, 2 on i
 for work. A busy row older than --caduca-minutos (default 60) is printed as `ocupado?`: the agent may have
 died without freeing the branch, so verify the status before resuming work.
 """
-import argparse, datetime, os, sys, tempfile
+import argparse, contextlib, datetime, fcntl, os, stat, sys, tempfile
 
 ESTADOS = ('ocupado', 'leido', 'libre')
 COLUMNS = ('hora', 'agente', 'rama', 'estado', 'nota')
 
 def board_path(args):
     return (args.tablon[0] if args.tablon else None) or os.environ.get('GWT_TABLON') or 'tablon.tsv'
+
+@contextlib.contextmanager
+def board_lock(path):
+    """The lock every writer of one board takes, on `<board>.lock` beside it: never the board, whose inode
+    fusionar --salida replaces, so an append and a merge into the same board wait for each other."""
+    with open(path + '.lock', 'a', encoding='utf-8') as guard:  # skipcq: PTC-W6004
+        fcntl.flock(guard, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(guard, fcntl.LOCK_UN)
 
 def read_rows(path):
     if not os.path.exists(path):
@@ -86,7 +97,8 @@ def cmd_apuntar(args):
     # microseconds: two quick updates of one branch never write the same row, so a merge keeps both
     hora = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.%fZ')
     row = '\t'.join((hora, clean(args.agente), clean(args.rama), args.estado, clean(args.nota)))
-    with open(board_path(args), 'a+b') as fh:  # skipcq: PTC-W6004
+    path = board_path(args)
+    with board_lock(path), open(path, 'a+b') as fh:  # skipcq: PTC-W6004
         end = fh.seek(0, os.SEEK_END)
         if end:
             fh.seek(end - 1)
@@ -134,6 +146,15 @@ def cmd_fusionar(args):
     if len(args.tablon) < 2:
         print('fusionar: dos tablones o mas', file=sys.stderr)
         return 2
+    if not args.salida:
+        return merge_to(args, sys.stdout)
+    # Locked from before the boards are read until the rename: --salida may name one of them, and an apuntar into
+    # it waits, so the merge never writes back a board read before that row was appended.
+    with board_lock(args.salida):
+        return merge_to(args, None)
+
+def merge_to(args, out):
+    """Merge the boards; write the text to out, or to --salida as a whole new file renamed into place."""
     try:
         rows, skipped = merged_rows(args.tablon)
     except OSError as exc:
@@ -141,19 +162,24 @@ def cmd_fusionar(args):
         return 2
     report_skipped(skipped)
     text = ''.join('\t'.join(row) + '\n' for row in rows)
-    if args.salida:
-        # a full new file first, then the rename: --salida may name one of the boards being merged
-        fd, tmp = tempfile.mkstemp(prefix='.gwt-tablon-', suffix='.tmp', dir=os.path.dirname(os.path.abspath(args.salida)))
-        try:
-            with os.fdopen(fd, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
-                fh.write(text)
-            os.replace(tmp, args.salida)
-        except BaseException:
-            os.unlink(tmp)
-            raise
-        print(f'{len(rows)} rows in {args.salida}', file=sys.stderr)
-    else:
-        sys.stdout.write(text)
+    if out:
+        out.write(text)
+        return 0
+    # a full new file first, then the rename: --salida may name one of the boards being merged
+    fd, tmp = tempfile.mkstemp(prefix='.gwt-tablon-', suffix='.tmp', dir=os.path.dirname(os.path.abspath(args.salida)))
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            fh.write(text)
+            if os.path.exists(args.salida):  # a shared board keeps its group and mode, or it is not replaced
+                keep = os.stat(args.salida)
+                if os.fstat(fh.fileno()).st_gid != keep.st_gid:
+                    os.fchown(fh.fileno(), -1, keep.st_gid)
+                os.fchmod(fh.fileno(), stat.S_IMODE(keep.st_mode))
+        os.replace(tmp, args.salida)
+    except BaseException:
+        os.unlink(tmp)
+        raise
+    print(f'{len(rows)} rows in {args.salida}', file=sys.stderr)
     return 0
 
 def cmd_nuevas(args):

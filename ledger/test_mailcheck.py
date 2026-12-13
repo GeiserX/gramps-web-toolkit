@@ -141,22 +141,28 @@ class MailCheckTest(unittest.TestCase):
             '# b@example.org (1)', '2026-12-08\tb@example.org\t2\tB',
             '# a@example.org (2)', '2026-12-10\ta@example.org\t1\tA1', '2026-12-12\ta@example.org\t3\tA2'])
 
+    NOW = datetime.datetime(2026, 12, 15, 9, 30, 5, tzinfo=datetime.timezone.utc)
+
+    def ics(self, sheet, on='2026-12-14'):
+        with patch.object(M, 'utc_now', return_value=self.NOW):
+            return run('due', '--sent', sheet, '--on', on, '--ics')
+
     def test_due_ics_writes_one_all_day_event_per_follow_up_with_crlf_lines(self):
         sheet = self.write('envios.csv', 'destino,asunto,id_gmail,seguimiento\n'
                            'a@example.org,"Padr\u00f3n, 1910; imagen",abc123,2026-12-10\n')
-        code, out = run('due', '--sent', sheet, '--on', '2026-12-14', '--ics')
+        code, out = self.ics(sheet)
         self.assertEqual(code, 0)
         self.assertEqual(out.split('\r\n'), [
             'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//gwt-mailcheck//follow-ups//EN', 'BEGIN:VEVENT',
-            'UID:abc123-followup@gwt-mailcheck', 'DTSTAMP:20261214T000000Z', 'DTSTART;VALUE=DATE:20261210',
+            'UID:abc123-followup@gwt-mailcheck', 'DTSTAMP:20261215T093005Z', 'DTSTART;VALUE=DATE:20261210',
             'DTEND;VALUE=DATE:20261211', 'SUMMARY:Seguimiento: a@example.org - Padr\u00f3n\\, 1910\\; imagen',
             'DESCRIPTION:Gmail id abc123', 'END:VEVENT', 'END:VCALENDAR', ''])
 
     def test_due_ics_without_an_id_has_a_stable_uid_and_long_lines_are_folded_in_bytes(self):
         sheet = self.write('envios.csv', 'destino,asunto,seguimiento\n'
                            'a@example.org,' + 'Padr\u00f3n de 1910 ' * 8 + ',2026-12-10\n')
-        out = run('due', '--sent', sheet, '--on', '2026-12-14', '--ics')[1]
-        again = run('due', '--sent', sheet, '--on', '2026-12-14', '--ics')[1]
+        out = self.ics(sheet)[1]
+        again = self.ics(sheet)[1]
         self.assertEqual(out, again)
         lines = out.split('\r\n')
         self.assertTrue(all(len(line.encode('utf-8')) <= 75 for line in lines))
@@ -164,6 +170,37 @@ class MailCheckTest(unittest.TestCase):
         unfolded = out.replace('\r\n ', '')
         self.assertIn('SUMMARY:Seguimiento: a@example.org - ' + 'Padr\u00f3n de 1910 ' * 7 + 'Padr\u00f3n de 1910', unfolded)
         self.assertNotIn('DESCRIPTION', unfolded)
+
+    def test_due_ics_stamps_the_time_the_file_is_made_not_the_on_day(self):
+        sheet = self.write('envios.csv', 'destino,asunto,id_gmail,seguimiento\na@example.org,A,abc123,2026-01-10\n')
+        out = self.ics(sheet, on='2026-02-01')[1]
+        self.assertIn('\r\nDTSTAMP:20261215T093005Z\r\n', out)
+        self.assertNotIn('20260201', out)
+        stamp = M.utc_now()
+        self.assertEqual((stamp.tzinfo, stamp.utcoffset()), (datetime.timezone.utc, datetime.timedelta(0)))
+
+    def test_due_ics_uid_without_an_id_survives_a_new_follow_up_date_and_a_null_id_is_no_id(self):
+        def uids(rows):
+            sent = self.write('envios.json', json.dumps(rows))
+            return [l for l in self.ics(sent, on='2026-12-31')[1].split('\r\n') if l.startswith(('UID:', 'DESC'))]
+
+        row = {'to': 'a@example.org', 'subject': 'Padron 1910', 'date': '2026-12-01', 'followup': '2026-12-10'}
+        first = uids([row])
+        self.assertEqual(uids([dict(row, followup='2026-12-20')]), first)  # rescheduled: the same event
+        self.assertEqual(uids([dict(row, date='01/12/2026')]), first)  # one day, two spellings
+        self.assertNotEqual(uids([dict(row, date='2026-12-02')]), first)  # another mail
+        nulls = uids([dict(row, id=None), dict(row, id=None, to='b@example.org')])
+        self.assertEqual(len(set(nulls)), 2)
+        self.assertEqual(nulls[0], first[0])  # a null id is the missing-id fallback, never UID:None
+        self.assertFalse(any('None' in line for line in nulls))
+
+    def test_a_csv_field_too_large_to_read_exits_2(self):
+        sheet = self.write('envios.csv', 'destino,asunto\n' + TO + ',"' + 'x' * 140000 + '"\n')
+        err = io.StringIO()
+        with redirect_stderr(err):
+            code = M.main(['check', '--to', TO, '--subject', 'Padron', '--sent', sheet])
+        self.assertEqual(code, 2)
+        self.assertIn('field larger than field limit', err.getvalue())
 
     def test_due_group_and_ics_together_are_an_error(self):
         sheet = self.write('envios.csv', self.SHEET)
