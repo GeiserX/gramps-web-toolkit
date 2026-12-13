@@ -1,0 +1,3 @@
+gwt_fetch/names.py | except FileNotFoundError: | except FileExistsError: | names aborts when the OCR is no longer local
+gwt_fetch/names.py | except FileNotFoundError: | except OSError: | names hides read errors other than missing OCR
+gwt_fetch/names.py | path, text = None, "" | path, text = path, "" | missing OCR is reported as local text with no surname

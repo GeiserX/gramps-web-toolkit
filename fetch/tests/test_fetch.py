@@ -1021,3 +1021,42 @@ def test_touraine_output_and_manifest_privacy_is_enforced_on_noop(tmp_path, caps
     assert touraine.run(args, c) == 1 and not _images(c)
     assert 'private-fictitious-folder' not in capsys.readouterr().err
     assert manifest.read_bytes() == before and stat.S_IMODE(manifest.stat().st_mode) == 0o644
+
+
+def test_names_keeps_bucket_only_ocr_hit_without_fetching_it(monkeypatch, tmp_path, capsys):
+    from gwt_fetch import cli
+
+    ref = 'BOE-A-1900-999901'
+    pdf, text = f'{ref}.pdf', f'{ref}_text.txt'
+    manifest = tmp_path / 'rawstore.tsv'
+    original = f'sha256\tsize\tkey\tpath\nxx\t4\tx\t{pdf}\nyy\t5\ty\t{text}\n'
+    manifest.write_text(original, encoding='utf-8')
+    assert Store(tmp_path).find(f'{ref}_text') == tmp_path / text
+    doc_url = gazeta.DOC + ref
+    client = FakeClient({doc_url: Resp(NAMES_DOC)})
+    monkeypatch.setattr(names, 'collect', lambda *_: {'BOE-A-1900-999901': (
+        'gazeta', {'date': '1900-01-01'}, 'Alma Zorvalo Quirell')})
+    args = cli.parser().parse_args(['names', 'Alma/Zorvalo Quirell', '--out', str(tmp_path)])
+    assert names.run(args, client) == 0
+    result = capsys.readouterr()
+    fields = list(csv.DictReader(io.StringIO(result.out), delimiter='\t'))
+    assert len(fields) == 1 and fields[0]['ref'] == ref
+    assert fields[0]['context'] == '(no text: open the PDF)'
+    assert 'not proof of kinship' in result.err
+    assert [url for url, *_ in client.calls] == [doc_url]
+    assert {p.name for p in tmp_path.iterdir()} == {'rawstore.tsv'}
+    assert manifest.read_text(encoding='utf-8') == original
+
+
+def test_names_does_not_hide_other_ocr_read_errors(monkeypatch, tmp_path):
+    from gwt_fetch import cli
+
+    ref = 'BOE-A-1900-999901'
+    path = tmp_path / f'{ref}_text.txt'
+    path.mkdir()
+    monkeypatch.setattr(names.gazeta, 'fetch', lambda *a: 0)
+    monkeypatch.setattr(names, 'collect', lambda *_: {ref: (
+        'gazeta', {'date': '1900-01-01'}, 'Alma Zorvalo Quirell')})
+    args = cli.parser().parse_args(['names', 'Alma/Zorvalo Quirell', '--out', str(tmp_path)])
+    with pytest.raises(IsADirectoryError):
+        names.run(args, None)

@@ -119,7 +119,12 @@ def run(args, client) -> int:
             failed += gazeta.fetch(client, ref, store) != 0
             path = store.find(ref + "_text")
             full = [" ".join([first, *surnames.split()[1:]]) for first in [surnames.split()[0], *args.spell]]
-            ctx = context(path.read_text(errors="ignore"), full, given) if path else ""
+            try:
+                text = path.read_text(errors="ignore") if path else ""
+            except FileNotFoundError:
+                # Store.find also returns paths whose bytes now live only in rawstore.
+                path, text = None, ""
+            ctx = context(text, full, given) if path else ""
             rows.append({"person": spec, "ref": ref, "date": r["date"], "source": name, "query": q,
                          "context": ctx or ("(surname not in the OCR text: open the PDF)" if path else "(no text: open the PDF)")})
     print("\t".join(COLUMNS))
