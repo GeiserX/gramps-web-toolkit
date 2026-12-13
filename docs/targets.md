@@ -19,11 +19,12 @@ A TSV with the header `id objetivo conyuge_id estado`, one row per family of eac
 | id | the id given |
 | objetivo | the person whose marriage is wanted (the same id) |
 | conyuge_id | the other spouse of that family; empty when there is none, or when that spouse may be alive |
-| estado | `sin-familia`, `sin-acta` or `completo` |
+| estado | `sin-familia`, `sin-acta`, `completo` or `inconsistente` |
 
 - `sin-familia`: the person has no family in the tree, so the spouse and the marriage are both unknown.
 - `sin-acta`: a family with no Marriage event. The marriage act is still to be found.
 - `completo`: a family that already has a Marriage event. These rows are left out unless you pass `--all`.
+- `inconsistente`: the person lists a family that does not name them as a spouse. The family link is broken and must be repaired in the tree. It is not a marriage to search, so `conyuge_id` is empty.
 
 An event that is not a Marriage (a divorce, say) does not make a family complete. A person with two families gets two rows.
 

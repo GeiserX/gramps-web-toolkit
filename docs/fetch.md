@@ -57,7 +57,7 @@ Before any pixel request, `--native` checks the request against the service's `m
 
 `--region x,y,w,h` (pixels, `1850,500,1850,280`) or `--region pct:x,y,w,h` (percent, `pct:50,0,50,100` for the right half) has the server cut that part of each page. It is a plain IIIF Image API parameter. To read a margin column across a register this is several times less time and bandwidth than whole pages. A canvas served only as a static image has no server to cut it, so it arrives whole. When a canvas has an image service, the static image is never tried as a fallback for a cut.
 
-The cut is saved beside the whole page as `NNNN_<label>_<region>.jpg`, never over it. The region is written with `-` for each comma and `p` for a decimal point (`pct:0,0,33.3,100` becomes `pct-0-0-33p3-100`), so two different regions never share a file. `--list` prints the cut URLs. `--region` works with `--image-base` too:
+The cut is saved beside the whole page as `NNNN_<label>_<region>.jpg`, never over it. The region is written with `-` for each comma and `p` for a decimal point (`pct:0,0,33.3,100` becomes `pct-0-0-33p3-100`), so two different regions never share a file. `--list` prints the cut URLs, except with `--image-base` or `--native`: then it prints each page's `info.json` URL, since the cut URL depends on the width read from it. `--region` works with `--image-base` too:
 
 ```
 gwt-fetch iiif URL --pages 81-150 --region pct:0,0,12,100 --out DIR   # the margin column of every page
@@ -153,7 +153,7 @@ gwt-fetch viewmap --folder /tmp/reg --threshold 0.4 --write   # also saves viewm
 ```
 
 - Columns: `file`, `bytes`, `ratio_to_median` (size divided by the median size of the folder, three decimals) and `flag`, which is `suspect_blank` when the ratio is below `--threshold` (default 0.55; a ratio equal to the threshold is not flagged).
-- The files are the names in `manifest.tsv` when it lists any, otherwise every image file in the folder (`.jpg`, `.jpeg`, `.jp2`, `.png`, `.tif`, `.gif`, `.webp`, `.pdf`, any letter case). Names that are missing, are not images, repeat an earlier name, or carry a folder part (`../x.jpg`, `sub/x.jpg`, an absolute path) are skipped, so only files directly inside the folder are measured. Tabs and line breaks in a file name become spaces in the table.
+- The files are the names in `manifest.tsv` when it lists any, otherwise every image file in the folder (`.jpg`, `.jpeg`, `.jp2`, `.png`, `.tif`, `.gif`, `.webp`, `.pdf`, any letter case). Names that are missing, are not images, repeat an earlier name, or carry a folder part (`../x.jpg`, `sub/x.jpg`, an absolute path) are skipped, so only files directly inside the folder are measured. A file name with a tab or a line break is quoted in the table and keeps those characters, so read the table with a TSV parser that understands quotes, not by splitting lines on tabs.
 - When the median size is 0 (more than half of the files are empty) there is no ratio to compare with: an empty file is flagged `suspect_blank` and every non-empty file gets a blank ratio and no flag.
 - Exit 0, or 2 when the folder does not exist. `--write` is the only case where it writes a file.
 - The flag is a hint, not a verdict: a lightly written page can be small and a blank page with show-through can stay near the median. Confirm a view before reporting a range as read, and record what was read with `coverage`.

@@ -1,6 +1,6 @@
 # gwt-dupes: candidate duplicate people
 
-Offline and read-only. It reads a `gwt-check` dump and lists pairs of people who may be one person entered twice. It never merges or edits anything, prints ids only and skips people who may be alive.
+Offline and read-only. It reads a `gwt-check` dump and lists pairs of people who may be one person entered twice. It never merges or edits anything, prints no names, and skips people who may be alive. Each row has the two person ids, their birth or baptism years (empty when missing) and the link types that matched, comma separated.
 
 ```
 gwt-dupes --dump dump.json.gz              # TSV: id_a, id_b, year_a, year_b, links

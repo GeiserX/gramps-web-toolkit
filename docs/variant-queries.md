@@ -26,9 +26,10 @@ For every suggested alias spelling the plan carries the literal spelling, its pr
 cluster id verbatim, with two query strings (`"Given Sur1 Sur2"` and `"Sur1 Sur2, Given"`), a
 `query_key` in the ledger's slug form and the person's `person_key`, so a parallel agent can log
 or match the search without importing this tool. Rows sort by a total order (cluster, spelling,
-provenance, origin, expansion kind, query, position): the same input always prints the same plan,
-even when the input candidates or aliases arrive permuted, with no clock, randomness, network or
-writes involved.
+provenance, origin, expansion kind, query, position), with no clock, randomness, network or writes
+involved. The same input always prints the same plan. When the input candidates or aliases arrive
+permuted, `query_groups` and `query_count` stay the same, but `candidates` and `suggestions` are
+copied in their input order.
 
 An ambiguous result keeps every candidate cluster as its own group marked `"ambiguous": true`,
 with the full `candidates` list preserved and no winner chosen; the CLI exits 1. A matched result
@@ -46,7 +47,7 @@ The literal rows always stay: an expansion that reproduces a suggested spelling 
 instead of collapsing them. Every plan carries `"requires_human_review": true`; a query plan is a
 search aid, not identity, kinship or merge evidence. Fixtures and examples are invented.
 
-This tool is currently source-only. No installed CLI wrapper is added by this change.
+The package installs it as the `gwt-variant-queries` command used above.
 
 ## Integration tests against the real suggest() (piece B3)
 

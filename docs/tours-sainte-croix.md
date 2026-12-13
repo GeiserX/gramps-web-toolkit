@@ -24,7 +24,7 @@ Image numbers are counted as in the viewer list (see [gwt-ad37](ad37.md)). Check
 
 ## From the table to the act
 
-The parish register for the same years is 6NUM7/261/124 (1693 to 1710, 263 images). These images were seen to carry these dates, to start a search near the right place:
+The parish register 6NUM7/261/124 (1693 to 1710, 263 images) overlaps only the start of the table. A line after 1710 is in a later register of the parish: find the one for that year in the viewer list (see [gwt-ad37](ad37.md)). In 6NUM7/261/124, these images were seen to carry these dates, to start a search near the right place:
 
 | Image | Date |
 | --- | --- |
