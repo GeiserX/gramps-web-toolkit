@@ -11,7 +11,8 @@ Nothing here touches the network: `parse` reads local HTML files and turns each
 one into a row (nombre, nac, def, cementerio, lugar, fuente, ref). A date is an ISO day (1815-01-18) when the stone
 gives day, month and year, else the four-digit year, else empty. The other commands read that table: the graves of
 each cemetery, the rows whose name matches, the rows missing a date or duplicated, and a candidates CSV for
-`gwt-fulltext nuevo` to cross with the ya-constan file.
+`gwt-fulltext nuevo` to cross with the ya-constan file (leaving candidate `lugar` empty, since the table's `lugar` is
+the cemetery locality rather than the birth or death place).
 """
 import argparse, csv, datetime, html, json, re, sys, unicodedata
 from html.parser import HTMLParser
@@ -137,9 +138,12 @@ def parse_billiongraves(doc):
     m = re.search(r'<h1[^>]*>(.*?)</h1>', doc, re.S)
     row['nombre'] = strip_tags(m.group(1)) if m else ''
     text = strip_tags(doc)
-    m = re.search(r'Born:\s*([^:]+?)\s+Died:\s*([^:]+?)\s+(?:See|Explore|Age|Cemetery|$)', text)
+    m = re.search(r'Born:\s*([^:]+?)(?:\s+(?:Died:|(?:See|Explore|Age|Cemetery)\b)|$)', text)
     if m:
-        row['nac'], row['def'] = parse_date(m.group(1)), parse_date(m.group(2))
+        row['nac'] = parse_date(m.group(1))
+    m = re.search(r'Died:\s*([^:]+?)(?:\s+(?:Born:|(?:See|Explore|Age|Cemetery)\b)|$)', text)
+    if m:
+        row['def'] = parse_date(m.group(1))
     m = re.search(r'<a [^>]*href="/cemetery/[^"]*"[^>]*>\s*<h3[^>]*>(.*?)</h3>', doc, re.S)
     row['cementerio'] = strip_tags(m.group(1)) if m else ''
     m = re.search(r'<link rel="canonical" href="https?://billiongraves\.com/grave/[^/]+/(\d+)', doc)
@@ -147,9 +151,16 @@ def parse_billiongraves(doc):
     return row
 
 
+def _is_findagrave(text):
+    return bool(
+        'id="bio-name"' in text
+        or re.search(r'<link[^>]*\brel="canonical"[^>]*\bhref="https?://[a-z.]*findagrave\.com/', text)
+    )
+
+
 def parse_page(text, path):
     """One saved page as a graves row. Raises ValueError when the page is neither site."""
-    if 'findagrave.com' in text or 'id="bio-name"' in text:
+    if _is_findagrave(text):
         return parse_findagrave(text)
     if 'billiongraves.com' in text or 'BillionGraves' in text:
         return parse_billiongraves(text)
@@ -296,7 +307,7 @@ def cmd_export(args):
             skipped += 1
             continue
         fecha = value if re.fullmatch(r'\d{4}-\d{2}-\d{2}', value) else ''
-        writer.writerow((row['nombre'].strip(), evento, year, fecha, row['lugar'].strip(), ''))
+        writer.writerow((row['nombre'].strip(), evento, year, fecha, '', ''))
         rows += 1
     if not rows:
         raise ValueError('no grave has a usable ' + evento + ' year')

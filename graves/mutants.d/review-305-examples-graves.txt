@@ -1,0 +1,6 @@
+# Review #305 guards for graves/ (examples-graves scope).
+gwt_graves.py | m = re.search(r'Died:\s*([^:]+?)(?:\s+(?:Born:|(?:See|Explore|Age|Cemetery)\b)|$)', text) | m = re.search(r'Died:\s*([^:]+?)\s+(?:Born:|(?:See|Explore|Age|Cemetery)\b|$)', text) | a death date at the end of the text does not require trailing whitespace
+gwt_graves.py | m = re.search(r'Born:\s*([^:]+?)(?:\s+(?:Died:|(?:See|Explore|Age|Cemetery)\b)|$)', text) | m = re.search(r'Born:\s*([^:]+?)\s+Died:', text) | a birth-only BillionGraves fallback page still extracts its birth date
+gwt_graves.py | m = re.search(r'Died:\s*([^:]+?)(?:\s+(?:Born:|(?:See|Explore|Age|Cemetery)\b)|$)', text) | m = re.search(r'Born:.*?Died:\s*([^:]+?)(?:\s+(?:(?:See|Explore|Age|Cemetery)\b)|$)', text) | a death-only BillionGraves fallback page still extracts its death date
+gwt_graves.py | if _is_findagrave(text): | if 'findagrave.com' in text or 'id="bio-name"' in text: | an external findagrave.com link does not override a BillionGraves page
+gwt_graves.py | writer.writerow((row['nombre'].strip(), evento, year, fecha, '', '')) | writer.writerow((row['nombre'].strip(), evento, year, fecha, row['lugar'].strip(), '')) | export does not emit the cemetery locality as the event location

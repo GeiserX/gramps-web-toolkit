@@ -14,8 +14,8 @@ python3 gwt_fr_branches.py tree.json leads.jsonl --ledger ledger.tsv > fr-branch
 The order, the priority and the archive come from `gwt-leads`. This script adds no score of its own.
 
 - **France:** a place is in France when one of its levels has one of the names that the shipped catalogue gives France (`leads/archives/FR.tsv`).
-- **Ledger:** with `--ledger`, a person with a live search in that `gwt-ledger` file is left out. A voided search does not count.
-- **Privacy:** a private person, or a person who may be living by the shared rule (`gwt_core.rules.possibly_living`), is always held back. This is true even when `gwt-leads` ran with `--include-living`. Their ids go to stderr, never their names.
+- **Ledger:** with `--ledger`, a person with a live search in that `gwt-ledger` file is left out (a missing ledger path exits 2). A voided search does not count.
+- **Privacy:** a private person, a person with a private primary name or surname, or a person who may be living by the shared rule (`gwt_core.rules.possibly_living`), is always held back. This is true even when `gwt-leads` ran with `--include-living`. Their ids go to stderr, never their names. Private events and private event references never supply dates or places.
 
 The script never calls a site and never writes to the tree. The worksheet names people from your tree, so keep it as private as the dump.
 

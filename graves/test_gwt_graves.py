@@ -110,6 +110,34 @@ class ParseTest(GravesTest):
         self.assertEqual(self.rows(out)[1], ['Ines Brin', '1880-08-04', '1960-04-30', 'San Roque Cemetery', '',
                                              'billiongraves', '556677'])
 
+    def test_a_billiongraves_fallback_death_date_at_end_of_text_is_parsed(self):
+        page = """<html><head><link rel="canonical" href="https://billiongraves.com/grave/Ines-Brin/556677">
+        <meta name="generator" content="BillionGraves"></head>
+        <body><h1>Ines Brin</h1><p>Born: 4 Aug 1880 Died: 30 Apr 1960</p></body></html>"""
+        code, out, _ = run('parse', self.page('end.html', page))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.rows(out)[1][1:3], ['1880-08-04', '1960-04-30'])
+
+    def test_a_billiongraves_fallback_reads_birth_and_death_independently(self):
+        death_only = BG_FALLBACK.replace('Born: 4 Aug 1880 ', '')
+        code, out, _ = run('parse', self.page('d_only.html', death_only))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.rows(out)[1][1:3], ['', '1960-04-30'])
+        birth_only = """<html><head><link rel="canonical" href="https://billiongraves.com/grave/Ines-Brin/556677">
+        <meta name="generator" content="BillionGraves"></head>
+        <body><h1>Ines Brin</h1><p>Born: 4 Aug 1880</p></body></html>"""
+        code, out, _ = run('parse', self.page('b_only.html', birth_only))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.rows(out)[1][1:3], ['1880-08-04', ''])
+
+    def test_an_unrelated_findagrave_link_does_not_misclassify_a_billiongraves_page(self):
+        linked = BG_PAGE.replace('<body></body>',
+                                 '<body><a href="https://www.findagrave.com/memorial/999">Find a Grave</a></body>')
+        code, out, _ = run('parse', self.page('bg_link.html', linked))
+        self.assertEqual(code, 0)
+        self.assertEqual(self.rows(out)[1], ['Pedro Zorvalo Brin', '1852-01-18', '1904-04-30', 'Montefrio Cemetery',
+                                             'Montefrio, Sur, Chile', 'billiongraves', '223344'])
+
     def test_an_unknown_page_is_skipped_and_counted(self):
         code, out, err = run('parse', self.page('a.html', FG_PAGE), self.page('x.html', OTHER_PAGE))
         self.assertEqual(code, 0)
@@ -260,13 +288,13 @@ class ExportTest(GravesTest):
         self.assertEqual(code, 0)
         rows = self.rows(out)
         self.assertEqual(rows[0], list(G.CANDIDATES_OUT))
-        self.assertEqual(rows[1], ['Ana Zorvalo', 'Death', '1904', '1904-03-03', 'Villazul, Chile', ''])
+        self.assertEqual(rows[1], ['Ana Zorvalo', 'Death', '1904', '1904-03-03', '', ''])
         self.assertIn('1 skipped', err)
 
     def test_birth_candidates_keep_a_year_only_date_as_the_year(self):
-        t = self.table(grave('Ana Zorvalo', '1851', '1904-03-03', 'Villazul Cemetery', 'Villazul'))
+        t = self.table(grave('Ana Zorvalo', '1851', '1904-03-03', 'Villazul Cemetery', 'Montefrio'))
         _, out, _ = run('export', t, '--evento', 'birth')
-        self.assertEqual(self.rows(out)[1], ['Ana Zorvalo', 'Birth', '1851', '', 'Villazul', ''])
+        self.assertEqual(self.rows(out)[1], ['Ana Zorvalo', 'Birth', '1851', '', '', ''])
 
     def test_the_event_must_be_birth_or_death(self):
         t = self.table(grave('Ana Zorvalo', '1851', '1904'))
