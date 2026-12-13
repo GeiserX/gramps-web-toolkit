@@ -1,0 +1,3 @@
+gwt_fetch/iiif.py | if c.image and not (region and c.service): | if c.image: | a missing service-backed crop silently saves the whole canvas
+gwt_fetch/iiif.py | if c.image and not (region and c.service): | if c.image and not region: | a static-only canvas is lost on an explicitly cropped run
+gwt_fetch/iiif.py | if c.image and not (region and c.service): | if c.image and not c.service: | a full canvas loses its static fallback when the service is unavailable

@@ -1,4 +1,6 @@
 """Antenati's Referer, Canadiana viewer URLs, and Image API bases fetched at native width. Offline."""
+from copy import deepcopy
+from hashlib import sha256
 import json
 from pathlib import Path
 
@@ -314,8 +316,7 @@ def test_region_widths_pct_rounding_and_pixel_clipping():
 def test_candidates_with_a_region_cut_it_server_side():
     cs = iiif.canvases(V2)
     assert iiif.candidates(cs[0], REGION) == [f"https://img/iiif/2/A/{REGION_URL}",
-                                              f"https://img/iiif/2/A/pct:50,0,50,100/full/0/default.jpg",
-                                              "https://img/iiif/2/A/full/full/0/default.jpg"]  # manifest fallback, whole
+                                              f"https://img/iiif/2/A/pct:50,0,50,100/full/0/default.jpg"]
     assert iiif.candidates(cs[2], REGION) == ["https://img/static/C.jpg"]  # a static image arrives whole
 
 
@@ -435,3 +436,42 @@ def test_region_input_budget_is_distinct_from_geometry_errors():
     with pytest.raises(SystemExit, match='input limit') as error:
         iiif.check_region(too_long)
     assert too_long not in str(error.value)
+
+
+FALLBACK_MANIFEST = 'https://viewer.invalid/manifest'
+FALLBACK_SERVICE = 'https://images.invalid/iiif/2/example'
+FALLBACK_STATIC = 'https://static.invalid/originals/example.jpg'
+
+
+def _distinct_fallback_client():
+    doc = deepcopy(V2)
+    resource = doc['sequences'][0]['canvases'][0]['images'][0]['resource']
+    resource['@id'] = FALLBACK_STATIC
+    resource['service']['@id'] = FALLBACK_SERVICE
+    full_bytes = jpeg(3904)
+    return FakeClient({FALLBACK_MANIFEST: Resp(json.dumps(doc), 'application/json'),
+                       FALLBACK_STATIC: Resp(full_bytes, 'image/jpeg')}), full_bytes
+
+
+def test_requested_crop_does_not_save_full_image_when_crop_is_missing(tmp_path, capsys):
+    client, _ = _distinct_fallback_client()
+    args = ns(url=FALLBACK_MANIFEST, pages='1', region=REGION, out=str(tmp_path))
+    assert iiif.run(args, client) == 1
+    assert [url for url, *_ in client.calls] == [
+        FALLBACK_MANIFEST, f'{FALLBACK_SERVICE}/{REGION_URL}',
+        f'{FALLBACK_SERVICE}/{REGION}/full/0/default.jpg']
+    assert not list(tmp_path.iterdir())
+    assert 'canvas 1' in capsys.readouterr().err
+
+
+def test_full_canvas_still_falls_back_to_manifest_image(tmp_path):
+    client, full_bytes = _distinct_fallback_client()
+    assert iiif.run(ns(url=FALLBACK_MANIFEST, pages='1', out=str(tmp_path)), client) == 0
+    assert [url for url, *_ in client.calls] == [
+        FALLBACK_MANIFEST, f'{FALLBACK_SERVICE}/full/max/0/default.jpg',
+        f'{FALLBACK_SERVICE}/full/full/0/default.jpg', FALLBACK_STATIC]
+    [row] = rows(tmp_path / 'manifest.tsv')
+    assert row['file'] == '0001_pag-1.jpg'
+    assert row['image_url'] == FALLBACK_STATIC and row['manifest_url'] == FALLBACK_MANIFEST
+    assert row['sha256'] == sha256(full_bytes).hexdigest()
+    assert (tmp_path / row['file']).read_bytes() == full_bytes

@@ -202,8 +202,8 @@ def region_widths(region: str, full: int) -> set[int]:
 def candidates(c: Canvas, region: str | None = None) -> list[str]:
     """Image URLs to try, best first: the largest size the Image API serves, then the static image.
 
-    With `region` the Image API URLs cut it server-side; a static image has no server to cut it,
-    so it still arrives whole.
+    A service-backed crop only tries cropped URLs. A canvas with no service can only
+    supply its whole static image.
     """
     urls = []
     if c.service:
@@ -211,7 +211,7 @@ def candidates(c: Canvas, region: str | None = None) -> list[str]:
         urls.append(f"{c.service}/{slot}/max/0/default.jpg")
         if not c.service_v3:
             urls.append(f"{c.service}/{slot}/full/0/default.jpg")
-    if c.image:
+    if c.image and not (region and c.service):
         urls.append(_unwrap_thumbnail(c.image))
     return list(dict.fromkeys(urls))
 
