@@ -1,0 +1,5 @@
+gwt_fetch/iiif.py | if not 0 <= width <= MAX_PAGE_PAD: | if width < 0: | an oversized width is accepted
+gwt_fetch/iiif.py | if not 0 <= width <= MAX_PAGE_PAD: | if not 0 <= width < MAX_PAGE_PAD: | width 32 is refused at the documented boundary
+gwt_fetch/iiif.py | if not 0 <= width <= MAX_PAGE_PAD: | if width > MAX_PAGE_PAD: | a negative default width reaches formatting
+gwt_fetch/iiif.py | raise SystemExit(padding_error) from None | raise | a failed integer conversion escapes without the padding diagnostic
+gwt_fetch/iiif.py | if NEGATIVE_PAGE_PAD.search(base): | if False: | a mixed template passes an explicit negative width into the request

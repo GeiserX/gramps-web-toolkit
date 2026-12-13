@@ -475,3 +475,50 @@ def test_full_canvas_still_falls_back_to_manifest_image(tmp_path):
     assert row['image_url'] == FALLBACK_STATIC and row['manifest_url'] == FALLBACK_MANIFEST
     assert row['sha256'] == sha256(full_bytes).hexdigest()
     assert (tmp_path / row['file']).read_bytes() == full_bytes
+
+
+@pytest.mark.parametrize(('template', 'pad'), [('{page}', -1), ('{page}', 33), ('{page:33}', 0),
+                                                ('{page:00033d}', 1), ('{page:' + '9' * 80 + '}', 0)])
+@pytest.mark.parametrize('listing', [True, False])
+def test_image_base_rejects_oversized_padding_before_formatting(template, pad, listing, tmp_path, capsys):
+    client = FakeClient({})
+    dest = tmp_path / 'unused'
+    args = ns(url=None, image_base=f'https://images.invalid/{template}', pages='1',
+              pad=pad, list=listing, out=str(dest))
+    with pytest.raises(SystemExit, match='padding must be 0 to 32'):
+        iiif.run(args, client)
+    assert client.calls == [] and not dest.exists() and not capsys.readouterr().out
+
+
+def test_image_base_padding_boundary_and_precedence():
+    site = 'https://images.invalid/'
+    assert iiif.image_bases(site + 'f_{page}', '9', pad=0) == [(9, site + 'f_9')]
+    assert iiif.image_bases(site + 'f_{page}', '9', pad=32) == [(9, site + 'f_' + '0' * 31 + '9')]
+    assert iiif.image_bases(site + 'f_{page:0032d}', '9', pad=33) == [(9, site + 'f_' + '0' * 31 + '9')]
+    assert iiif.image_bases(site + 'f9', None, pad=33) == [(1, site + 'f9')]
+
+
+def test_image_base_padding_conversion_failure_is_a_local_diagnostic(monkeypatch):
+    original_int = int
+    def convert(value):
+        if value == '9' * 80:
+            raise ValueError('runtime integer conversion limit')
+        return original_int(value)
+
+    monkeypatch.setattr(iiif, 'int', convert, raising=False)
+    with pytest.raises(SystemExit, match='padding must be 0 to 32'):
+        iiif.image_bases('https://images.invalid/{page:' + '9' * 80 + '}', '1')
+
+
+@pytest.mark.parametrize('template', ['{page:-1}', '{page:04}/{page:-1d}', '{page:-000d}/{page:04}'])
+@pytest.mark.parametrize('listing', [True, False])
+def test_image_base_rejects_explicit_negative_padding_even_with_a_valid_marker(template, listing, tmp_path, capsys):
+    client = FakeClient({})
+    dest = tmp_path / 'unused'
+    args = ns(url=None, image_base=f'https://images.invalid/{template}', pages='1',
+              pad=4, list=listing, out=str(dest))
+    with pytest.raises(SystemExit, match='padding must be 0 to 32') as exc:
+        iiif.run(args, client)
+    assert template not in str(exc.value)
+    assert client.calls == [] and not dest.exists()
+    assert capsys.readouterr().out == ''

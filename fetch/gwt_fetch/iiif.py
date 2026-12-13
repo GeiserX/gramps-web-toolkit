@@ -295,6 +295,8 @@ def _is_image_info(doc) -> bool:
 
 
 PAGE = re.compile(r"\{page(?::0?(\d+)d?)?\}")
+NEGATIVE_PAGE_PAD = re.compile(r"\{page:-\d+d?\}")
+MAX_PAGE_PAD = 32
 
 
 def image_bases(spec: str, pages: str | None, pad: int = 0) -> list[tuple[int, str]]:
@@ -302,6 +304,9 @@ def image_bases(spec: str, pages: str | None, pad: int = 0) -> list[tuple[int, s
     `{page:04}` or `{page:04d}` by the number padded with zeros to 4 digits, and a plain `{page}`
     pads to --pad digits when --pad is given; an explicit width in the URL always wins over --pad."""
     base = re.sub(r"/info\.json$", "", spec.strip()).rstrip("/")
+    padding_error = f"gwt-fetch: page padding must be 0 to {MAX_PAGE_PAD}"
+    if NEGATIVE_PAGE_PAD.search(base):
+        raise SystemExit(padding_error)
     if not PAGE.search(base):
         if pages:
             raise SystemExit("gwt-fetch: --pages needs {page} in --image-base; the URL has no {page}")
@@ -313,7 +318,12 @@ def image_bases(spec: str, pages: str | None, pad: int = 0) -> list[tuple[int, s
         raise SystemExit(f"gwt-fetch: --pages {pages} selects no page")
 
     def repl(m, page):
-        width = int(m.group(1)) if m.group(1) else pad
+        try:
+            width = int(m.group(1)) if m.group(1) else pad
+        except ValueError:
+            raise SystemExit(padding_error) from None
+        if not 0 <= width <= MAX_PAGE_PAD:
+            raise SystemExit(padding_error)
         return f"{page:0{width}d}" if width else str(page)
 
     return [(n, PAGE.sub(lambda m, page=n: repl(m, page), base)) for n in want]
