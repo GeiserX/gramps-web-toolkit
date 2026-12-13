@@ -44,6 +44,17 @@ class Missing(unittest.TestCase):
         row = by_person(run_report(t))['F']
         self.assertEqual((row['missing'], row['priority'], row['parents_in_tree']), (['birth'], 'link-unproven', True))
 
+    def test_the_report_depth_does_not_hide_recorded_parents(self):
+        t = tree(f_events=('fd',))
+        row = by_person(run_report(t, max_generation=1))['F']
+        self.assertEqual((row['priority'], row['parents_in_tree']), ('link-unproven', True))
+        t.T['families']['fg']['private'] = True
+        row = by_person(run_report(t, max_generation=1))['F']
+        self.assertEqual((row['priority'], row['parents_in_tree']), ('dead-end', False))
+        t.T['families']['fg'].pop('private')
+        t.T['families']['fg']['child_ref_list'][0].update(frel='Adopted', mrel='Adopted')
+        self.assertEqual(by_person(run_report(t, max_generation=1))['F']['priority'], 'dead-end')
+
     def test_a_missing_birth_act_without_parents_is_a_dead_end(self):
         t = tree(g_events=('fd',))
         t.T['families']['fg']['father_handle'] = 'g'

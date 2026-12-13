@@ -87,6 +87,8 @@ def _name(op):
 
 
 def _alt_name(op):
+    if op.get("name"):  # a place's other name is one text
+        return str(op["name"]).strip()
     parts = op.get("surnames") or []
     if isinstance(parts, str):
         parts = [parts]
@@ -109,8 +111,8 @@ def _label_linked(op, labels, lang):
     if kind == "add_family":
         joiner = " y " if lang == "es" else " and "
         refs = [(op.get(p) or "") for p in ("father", "mother") if op.get(p)]
-        refs = [r[4:] if r.startswith("key:") else r for r in refs]  # a raw Gramps ID is used as it is
-        parents = joiner.join(labels.get(r, r) for r in refs)
+        # only key:<key> names an object of this list; a raw Gramps ID is used as it is, even when a key reads the same
+        parents = joiner.join(labels.get(r[4:], r[4:]) if r.startswith("key:") else r for r in refs)
         labels[op.get("key")] = parents or op.get("key")
     elif kind == "add_event":
         when = f" {op['date']}" if op.get("date") else ""

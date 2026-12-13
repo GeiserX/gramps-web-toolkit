@@ -19,29 +19,29 @@ MONTHS = ("vendemiaire", "brumaire", "frimaire", "nivose", "pluviose", "ventose"
           "messidor", "thermidor", "fructidor")
 _ROMAN = {"i": 1, "ii": 2, "iii": 3, "iv": 4, "v": 5, "vi": 6, "vii": 7, "viii": 8, "ix": 9, "x": 10, "xi": 11,
           "xii": 12, "xiii": 13, "xiv": 14}
-# "<day> <month> an <year>", then up to 40 characters that are not an equals sign, then "= dd/mm/yyyy"
+# "<day> <month> an <year>", then up to 40 characters that are not an equals sign, then "= dd/mm/<year>"
 _CONVERSION = re.compile(
     r"(?<!\w)(\d{1,2})(?:er)?\s+(" + "|".join(MONTHS) + r")\s+an\s+(\d{1,2}|[ivx]+)(?!\w)[^=\n]{0,40}?=\s*"
-    r"(\d{1,2})/(\d{1,2})/(\d{4})")
+    r"(\d{1,2})/(\d{1,2})/(\d+)")  # the whole year: "18010" is not read as 1801
 
 
 def _texts(tree: Tree):
     for h, n in tree.objs["notes"].items():
         t = n.get("text")
-        yield "note", n.get("gramps_id"), (t.get("string", "") if isinstance(t, dict) else str(t or ""))
+        yield "note", h, n.get("gramps_id") or h, (t.get("string", "") if isinstance(t, dict) else str(t or ""))
     for h, c in tree.objs["citations"].items():
-        yield "citation", c.get("gramps_id"), c.get("page") or ""
+        yield "citation", h, c.get("gramps_id") or h, c.get("page") or ""
     for h, e in tree.objs["events"].items():
-        yield "event", e.get("gramps_id"), e.get("description") or ""
+        yield "event", h, e.get("gramps_id") or h, e.get("description") or ""
 
 
 def republican_report(tree: Tree) -> dict:
     rows, seen = [], set()
-    for obj, gid, text in _texts(tree):
+    for obj, handle, gid, text in _texts(tree):
         for m in _CONVERSION.finditer(_fold(text)):
             day, month, year, d2, m2, y2 = m.groups()
             year = _ROMAN.get(year) or (int(year) if year.isdigit() else 0)
-            key = (obj, gid, m.group(0))
+            key = (obj, handle, m.group(0))  # by handle: two objects with no Gramps ID are still two
             if key in seen:
                 continue
             seen.add(key)

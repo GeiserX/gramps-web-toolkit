@@ -220,7 +220,7 @@ gwt-check repos dump.json.gz --json                   # repositories with their 
 
 Use `--json` for the complete report or `--ops FILE` to create a proposal file. Each ruling is empty. Read the source and supply a ruling before applying any change. The command refuses an existing file and never writes to the tree.
 
-`--suggest` goes one step further and, for each source with no repository, names the one repository whose full name appears as whole words at the start of its publication info (compared like people's names). A source that names no repository, or more than one, is left out. `--ops FILE` also writes the proposals as `link_repository` ops with an empty ruling: `gwt-apply` refuses the file until someone has read each source and written the ruling, and an existing file is never replaced. Use `--suggest` separately from `--classify`, `--name`, `--type` and `--unlinked`.
+`--suggest` goes one step further and, for each source with no repository, names the one repository whose full name appears as whole words at the start of its publication info (compared like people's names). A source that names no repository, or more than one, is left out, and so is one whose repository shares its Gramps ID with another repository: it is listed with the ambiguous sources. `--ops FILE` also writes the proposals as `link_repository` ops with an empty ruling: `gwt-apply` refuses the file until someone has read each source and written the ruling, and an existing file is never replaced. Use `--suggest` separately from `--classify`, `--name`, `--type` and `--unlinked`.
 
 `--classify` stands alone and only reports. It sorts the sources with no repository by what their own title, author and publication info say: sources that name a repository the tree has (by its name as whole words or by its web host; a letter or a request to an archive can name it without being kept there, so read each one before linking), institutions named that are not a repository of the tree (grouped, so one new repository can serve many sources; the opening words are in one table, `INSTITUTION_WORDS` in `gwt_check/repos.py`), and sources that name no institution. An institution's name runs from its opening word to the first comma, colon, semicolon, bracket or dash, and a web address never counts as one. Nothing is written; link with `link_repository` in [`gwt-apply`](apply.md).
 
@@ -239,7 +239,7 @@ Use `--json` for the complete report or `--ops FILE` to create a proposal file. 
 | `empty-family` | A family with no father, mother or child |
 | `dup-couple` | Two families with the same father and mother |
 | `dup-couple-names` | Two families whose couples are different people with the same two names |
-| `homonym-couple` | Two couples with the same groom's surname and bride's given name but a different groom, possibly confused in a merge. When both have known marriage or child birth or baptism years, at least one pair of years must be within 25 years. Review only |
+| `homonym-couple` | Two couples with the same groom's surname and bride's given name but a different groom, possibly confused in a merge. When both have known marriage or child birth or baptism years, at least one pair of years must be within 25 years. A date in another calendar is converted to its Gregorian year first (1 Vendémiaire II is 1793), and one that cannot be converted counts as unknown, so it never sets two couples apart. Review only |
 | `homonym-birth-gap` | For information only. Two people with the same normalized name whose possible Primary Birth dates are more than ten years apart; not a safe merge candidate |
 | `dup-person-birth` | Two people with the same name and a birth or baptism in the same year (day and month must not contradict) |
 | `dup-person-relative` | Two people with the same name and a parent, spouse or child of the same name, unless their birth years differ or their birth dates cannot overlap (below) |
@@ -251,7 +251,7 @@ Use `--json` for the complete report or `--ops FILE` to create a proposal file. 
 | `dup-repository` | Two repositories with the same name, compared like people's names (below) |
 | `dup-media` | Two media objects with the same checksum: the same file entered twice, often under another name. A media object whose file was never read has no checksum and is left out. A page scanned twice is two different files and is not found |
 | `dup-citation` | For information only. Two or more citations of one source with the same page text, ignoring case and repeated spaces (`folio 12v` and `folio 12` are different pages). Usually one record entered twice; merge them, or keep both with `--known` when they cite different entries on one page |
-| `dup-source-ark` | For information only. Two or more sources that name the same archive ark, in the title, abbreviation, publication info, an attribute or a note, written `ark:/NAAN/id` or `ark NAAN/id` (the id is at least 8 letters or digits; case is ignored). Usually one register entered twice. Check before you create a source for an ark, and merge the copies with an act and a backup; sources made one per act can share a register on purpose, so it is not a failure |
+| `dup-source-ark` | For information only. Two or more sources that name the same archive ark, in the title, abbreviation, publication info, an attribute or a note, written `ark:/NAAN/id` or `ark NAAN/id` (the id is at least 8 letters or digits; case is ignored). When the same sources share several arks, one finding names them all. Usually one register entered twice. Check before you create a source for an ark, and merge the copies with an act and a backup; sources made one per act can share a register on purpose, so it is not a failure |
 | `date-modifier-note` | Contradictory explicit `before` / `after` bounds at the same boundary in an event date, an event note or a note of an attached citation. Modifier 1 is before; modifier 2 is after. Every conflicting origin and note ID is shown; neither event nor citation notes take precedence. Matching bounds stay quiet. No corrections or exact dates are proposed |
 | `date-false-precision` | For information only. An event date with the modifier `about` and the quality `estimated` together (it hedges twice), or with the quality `estimated` and a day (an estimate that claims a day nobody read). Both come from a date copied from a table or computed from an age. Say it once: `about` for a round figure, or `estimated` for a guess, and drop the day. `calculated` is a different statement and is left alone. Reports only events in scope |
 | `place-no-coords` | A place that an event uses, without latitude or longitude |
@@ -265,7 +265,7 @@ Use `--json` for the complete report or `--ops FILE` to create a proposal file. 
 | `child-before-parent` | A child born before their father or mother |
 | `child-after-parent-death` | A child born after the mother's death, or more than 300 days after the father's |
 | `baptism-after-child` | A father or mother whose own Baptism is after the birth of a biological child. Review only: an adult baptism is possible |
-| `shared-baptism-spouses` | Both spouses of a family with the same Baptism event, or the same exact day and place. Review only |
+| `shared-baptism-spouses` | Both spouses of a family with the same Baptism event, dated or not, or the same exact day and place. Review only |
 | `marriage-before-birth`, `marriage-after-death` | A Marriage event before a spouse's birth or after their death (or burial) |
 | `own-ancestor` | A person who is their own ancestor through the families' father, mother and child links. Keyed by the IDs in the loop |
 | `parent-age` | For information only. A mother under 14 or over 52, or a father under 14 or over 85, at a child's birth |
@@ -273,8 +273,8 @@ Use `--json` for the complete report or `--ops FILE` to create a proposal file. 
 | `sibling-spacing` | For information only. Two children of one mother born less than 240 days apart and more than a day apart (twins). Birth events with an exact day only: a baptism can be late |
 | `note-marker-no-tag` | For information only. A note whose text says «hipótesis» or «homónimo» (any accent, whole word) but carries no tag whose name holds that word. Only where the tree has such a tag: a tree that does not use the convention is not blamed. A mention with «descartada», «refutada», «superada», «sustituida» or «desmentida» within three words after or before it is skipped, unless «no», «ni», «sin» or «nada» comes between them |
 | `lifespan` | For information only. A life of more than 105 years, from birth or baptism to death or burial |
-| `death-age-mismatch` | For information only. The age a death event states in its description, in an attribute that names the age (such as «Edad»), or in a note, does not fit the birth and death dates, with a year of tolerance for the loose way acts state ages. An age is read only beside a year word («años», «ans», «Jahre») or «aged»/«âgé», so a year or a page number never counts; a baby aged months or days reads as under a year |
-| `marriage-age-mismatch` | For information only. An age a marriage event states (same reading as `death-age-mismatch`) fits neither spouse's birth dates, with a year of tolerance. Only when every spouse of the family has a birth or baptism date in the tree: an unmatched age may belong to a spouse whose dates are missing |
+| `death-age-mismatch` | For information only. The age a death event states in its description, in an attribute that names the age (such as «Edad»), or in a note, does not fit the birth and death dates, with a year of tolerance for the loose way acts state ages. An age is read only beside a year word («años», «ans», «Jahre», «years») or «aged»/«âgé», so a year or a page number never counts; a baby aged months or days reads as under a year, «5 years 3 months» keeps its five years, and «âgé de 6 mois» or «aged 6 months» is never six years. An attribute type stored as an object (`{"string": "Age"}`) names the age like the plain text. An attribute that does not name the age, such as a grave concession «pour 30 ans», is never read |
+| `marriage-age-mismatch` | For information only. An age a marriage event states (same reading as `death-age-mismatch`) fits neither spouse's birth dates, with a year of tolerance. Only when the family has both spouses and each has a birth or baptism date in the tree: an unmatched age may belong to a spouse who is missing or whose dates are missing |
 | `media-non-viewable` | A media object Gramps Web shows only as a grey icon: MIME `text/*`, `message/*` (a saved mail), JSON, XHTML, or a tar, gzip or zip archive. Without a stored MIME the file name decides. For text or mail: put its text in a Transcript note (`gwt-apply add_transcription`), then detach it. For JSON or an archive: unpack or convert it to an image or PDF, or detach it |
 | `media-file-missing` | A media object whose file the server does not have (`GET /api/media/?filemissing=1`). Live tree, or a dump gwt-check saved |
 | `media-tiny` | With `--download`. An image whose longer side is under 200 px |
@@ -405,9 +405,9 @@ Nothing in the report goes into the tree without a document, through [`gwt-apply
 
 ## Testing at scale
 
-`python -m gwt_check.synth 20000 big.json.gz` writes a seeded, invented tree (families over several generations, events with citations, places, sources, repositories, notes). Run any `gwt-check` command on it to look at time and memory before a change reaches a large tree.
+`python -m gwt_check.synth 20000 big.json.gz` writes a seeded, invented tree (families over several generations, events with citations, places, sources, repositories, notes). Run any `gwt-check` command on it to look at time and memory before a change reaches a large tree. The count must be at least 1.
 
-`python -m gwt_check.scale --people 20000` runs `check`, `repos`, `fill-places`, `links`, `cites` and `republican` on an invented tree. Add `--real dump.json.gz` to compare the same commands on a saved dump. Both runs are offline. The table prints the command, elapsed seconds, peak memory and exit code. Child output can contain private tree data and is omitted. Exit codes 0 and 1 mean success or findings. Any other child status, including termination by a signal, fails the scale run after the remaining commands finish.
+`python -m gwt_check.scale --people 20000` runs `check`, `repos`, `fill-places`, `links`, `cites` and `republican` on an invented tree. Add `--real dump.json.gz` to compare the same commands on a saved dump. Both runs are offline. The table prints the command, elapsed seconds, peak memory and exit code. Child output can contain private tree data and is omitted. Exit codes 0 and 1 mean success or findings. A child that raises an error exits 70, never 1, and its traceback is not printed. Any other child status, including 70 and termination by a signal, fails the scale run after the remaining commands finish.
 
 ## What a guest still sees (`public`)
 
@@ -450,13 +450,15 @@ For large trees, `--limit N` caps new requests per run. Use a separate `--answer
 
 `history` sorts the returned transactions newest first before applying the limit. Its descriptions and usernames may be private.
 
+`search` with `--limit 0` prints an empty list without reading the settings or logging in.
+
 ## One person's events in order (`timeline`)
 
 ```bash
 gwt-check timeline HANDLE [HANDLE ...] [--limit 200]
 ```
 
-`timeline` asks the server for the events of one or more people (`/api/timelines/people/`) and prints a row for each: the person's Gramps ID, the event's Gramps ID, type, role and date, in the order the server gives them. It never prints a description, a place or a citation, and it never writes to the tree. An event with no date comes back with an empty date.
+`timeline` asks the server for the events of one or more people (`/api/timelines/people/`) and prints a row for each: the person's Gramps ID, the event's Gramps ID, type, role and date, in the order the server gives them. It never prints a description, a place or a citation, and it never writes to the tree. An event with no date comes back with an empty date. With `--limit 0` it prints an empty list without reading the settings or logging in.
 
 ## Before/after note contradictions
 
@@ -619,7 +621,7 @@ gwt-check show I0002 dump.json.gz --cites
 gwt-check show I0002 dump.json.gz --locators --json
 ```
 
-Names are compared as `gwt-check` compares them everywhere else (accents and case gone, b/v and i/y folded, doubled s read as one, «de» dropped). `find` exits 1 when nobody matches and `show` exits 1 for an ID the tree does not have. A `.gramps` backup is refused: it keeps no event details.
+Names are compared as `gwt-check` compares them everywhere else (accents and case gone, b/v and i/y folded, doubled s read as one, «de» dropped). `find` exits 1 when nobody matches and `show` exits 1 for an ID the tree does not have. A date is shown as written in the tree, or from its parts with what qualifies it kept: `est.` or `calc.`, `before`, `after`, `about`, both ends of a range (`between 1805 and 1820`, `from 1805 to 1820`) and a calendar other than Gregorian in brackets, so `0013-07-14 (French Republican)` is never read as a Gregorian date. A `.gramps` backup is refused: it keeps no event details.
 
 `show --cites` adds citation IDs, source titles and pages. Treat this output and ordinary `show` output as private.
 

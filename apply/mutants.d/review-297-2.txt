@@ -1,0 +1,10 @@
+# Fixes from the second CodeRabbit review of PR 297. file | exact text | replacement | why
+gwt_apply/cli.py | if client.diverged - diverged_before: | if False: | a lost answer followed by a third value ends --until-done instead of writing over it
+gwt_apply/client.py | self.diverged.add((cls, obj["handle"]))  # neither state: another writer may have changed it | pass | a reconciliation that reads a third value is recorded as diverged
+gwt_apply/ops.py | self._spouse_unlinks: set[str] = set() if spouse_unlinks is None else spouse_unlinks | self._spouse_unlinks: set[str] = set() | a spouse unlink's owed reason note carries over to the next --until-done pass
+gwt_apply/cli.py | tally=tally, spouse_unlinks=owed) | tally=tally) | the passes of --until-done share the owed spouse notes
+gwt_apply/cli.py | spouse_unlinks=set(owed or ())).run(ops) | ).run(ops) | the final verification does not pass a spouse unlink that still owes its note
+gwt_apply/ops.py | for verb, cls, _ in sorted(self._maybe):  # those writes landed: count each once | for verb, cls, _ in []: | a write whose answer was lost and that reads back in place is counted in the TALLY
+gwt_apply/ops.py | self._maybe.update(counts) | pass | a write whose answer was lost is remembered until a retry reads it back
+gwt_apply/ops.py | elif unanswered:  # the try whose answer was lost wrote them | elif False: | a held association write whose answer was lost is counted once it reads back
+gwt_apply/snapshot.py | while f"{_PREFIX[cls]}9{n:06d}" in taken: | while False: | a stand-in ID never repeats an ID the snapshot already has
