@@ -1,1 +1,2 @@
 gwt_rank.py | ('death', ('burial', 'cremation')) | ('death', ('burial',)) | a Cremation is accepted as a named death substitute
+gwt_rank.py | ('birth', ('christening', 'baptism')) | ('birth', ('baptism', 'christening')) | christening precedes baptism as the birth scoring proxy

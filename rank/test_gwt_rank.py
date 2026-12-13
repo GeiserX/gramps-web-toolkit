@@ -172,6 +172,16 @@ class GedcomX(unittest.TestCase):
         self.assertEqual(c['events']['birth'], {'year': 1850, 'year_to': 1850, 'place': 'Velio'})
         self.assertEqual(c['events']['baptism']['year'], 1851)
 
+    def test_christening_precedes_baptism_as_birth_proxy(self):
+        doc = {'candidates': [{'source': 'familysearch', 'id': 'A1', 'name': 'Ana Perez', 'role': 'Principal', 'principal': True,
+                               'events': {'christening': {'year': 1851, 'year_to': 1851, 'place': 'Villazul'},
+                                          'baptism': {'year': 1861, 'year_to': 1861, 'place': 'Otra'}},
+                               'relatives': []}]}
+        res = R.rank(R.normalized_rows(doc), 'Ana', ['Perez'], R.parse_facts('by=1851 bp=Villazul'))[0]
+        self.assertEqual(res['tier'], 'strong')
+        self.assertEqual(res['scoring_proxy']['birth'],
+                         {'year': 1851, 'year_to': 1851, 'place': 'Villazul', 'kind': 'christening'})
+
     def test_converts_to_the_normalized_record(self):
         kid = person('p1', 'Ana', 'Perez Lopez', True,
                      facts=[('Birth', '1901', 'Villazul'), ('Baptism', '1902', 'Velio'), ('Burial', '1970', ''), ('Cremation', '1971', 'Velio')], ark='A1')

@@ -373,7 +373,7 @@ def _spouse_match(want, spouses):
 def scoring_events(events):
     """A named substitute can help rank a lead, without becoming a birth or death in the result."""
     return {k: next(((kind, events[kind]) for kind in (k,) + alternatives if events.get(kind)), (k, {}))
-            for k, alternatives in (('birth', ('baptism', 'christening')), ('death', ('burial', 'cremation')))}
+            for k, alternatives in (('birth', ('christening', 'baptism')), ('death', ('burial', 'cremation')))}
 
 
 def score(c, given, surnames, facts, spouse='', window=3):
