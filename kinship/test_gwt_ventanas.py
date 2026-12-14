@@ -81,7 +81,12 @@ DECEASED_AT_70 = (
     'Certifico y declaro que Delmor Quarvan, edad 70 años, falleció',
     'Delmor Quarvan, officier en retraite, âgé de 70 ans, est décédé',
     'Testigos Juan y Pedro. Delmor Quarvan, de 70 años',
-    'Juan Ruiz, testigo, Pedro Gil, labrador, Delmor Quarvan, edad 70 años',  # a role reaches two comma parts, no more
+    'Juan Ruiz, testigo, labrador, Delmor Quarvan, edad 70 años',  # a role reaches two comma parts, no more
+    'Falleció Delmor Quarvan, notario, edad 70 años',  # an office that opens its part is the deceased's trade
+    'Falleció Delmor Quarvan, cura de esta parroquia, edad 70 años',
+    'Décédé Delmor Quarvan, juge, âgé de 70 ans',
+    'Testigo Juan Gil. Delmor Quarvan, edad 70 años',  # a full stop after a short surname ends the clause
+    'testigo Juan Ruiz, en el hospital falleció Delmor Quarvan, edad 70 años',  # «al» inside «hospital» is no «al»
     'compareció Juan Ruiz y reconoció el cadáver de Delmor Quarvan, edad 70 años',  # a word for the dead ends a party's reach
     'Ante el testigo Juan Ruiz se dio sepultura a Delmor Quarvan, edad 70 años',
     'comparecio Tomas Brenta, testigo, edad 40 anos, fallecio Delmor Quarvan, de edad de 70 anos',
@@ -103,6 +108,10 @@ NOT_THE_DECEASEDS = (
     'murió Delmor Quarvan, asistentes Juan Ruiz y Pedro Gil, edad 40 años',
     'murió Delmor Quarvan, asistentes Juan Ruiz y Pedro Gil, labradores, edad 40 años',
     'murió Delmor Quarvan, testigo Juan Ruiz, hijo del difunto, edad 40 años',
+    'fallecio Delmor Quarvan, testigo Tomas Brenta, hijo del ya difunto Delmor Quarvan de edad 40 anos',
+    'fallecio Delmor Quarvan, Juan Delmor Quarvan 40 anos',  # another first given name is another person
+    'murió Delmor Quarvan, testigo D. Juan Ruiz, labrador, edad 40 años',  # «D.» is no full stop
+    'murió Delmor Quarvan, ante el notario Juan Ruiz, labrador, edad 40 años',
     'fallecio Delmor Quarvan, testigo Tomas Brenta, hijo del difunto Delmor Quarvan de edad 40 anos',
     'murió Delmor Quarvan; el declarante, hijo del finado, de edad de 40 años',
     'murió Delmor Quarvan, madrinas Rosa Ruiz y Ana Gil, labradoras, edad 40 años',
@@ -251,6 +260,9 @@ class Anchor(unittest.TestCase):
         self.assertEqual(V.parent_clauses('vecino;hijo de Harlo Quarvan 41 ans'), ['hijo de Harlo Quarvan 41 ans'])
         self.assertEqual(V.parent_clauses('fils de Pierre Valnor 30 ans, temoin Jean Torma 40 ans'),
                          ['fils de Pierre Valnor 30 ans, '])  # a French witness ends the parent's clause
+        self.assertEqual([(m['name'], m['age']) for clause in V.parent_clauses(
+            'hijo de Harlo Quarvan y de Maria Ruiz, su padre Harlo Quarvan, 37 años') for m in V.mentions(clause, False)],
+            [('su padre harlo quarvan', 37)])  # in a birth act "su padre" is the parent, not a party
         self.assertEqual(V.parent_clauses('fils de Pierre Valnor 30 ans, parrain Jean Torma 40 ans'),
                          ['fils de Pierre Valnor 30 ans, '])
 

@@ -45,11 +45,15 @@ burial = ["enterro", "sepultura", "enterramento"]
 [acts]
 # who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
 # death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
-# priest (declarants, officials, executors, those present, «su hijo»). about: words that open a description
-# of the person just named («natural de», «hijo de»), not a new person.
+# priest (declarants, executors, those present, «su hijo»). about: words that open a description
+# of the person just named («natural de», «hijo de»), not a new person. office: a post that is the subject's own
+# trade when it opens a comma part («Delmor Quarvan, notario»), another person's after «el», «ante el».
+# abbreviations: words a full stop follows that do not end a sentence («D.», «Sra.»); one letter never does.
 deceased = ["defunto", "defunta", "finada", "falecido", "falecida", "cadáver"]
-party = ["declarante", "declarantes", "compareceu", "xuíz", "notario", "presentes", "o seu fillo", "a súa filla", "a súa viúva", "a súa muller", "o seu marido"]
+party = ["declarante", "declarantes", "compareceu", "presentes", "o seu fillo", "a súa filla", "a súa viúva", "a súa muller", "o seu marido"]
+office = ["xuíz", "notario"]
 about = ["natural de", "veciño de", "veciña de", "viúvo de", "viúva de", "casado con", "casada con", "muller de", "fillo de", "filla de"]
+abbreviations = ["D", "Dª", "Sr", "Sra", "Sto", "Sta"]
 
 [dedication]
 pairs = [

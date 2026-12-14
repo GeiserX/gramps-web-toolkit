@@ -44,11 +44,15 @@ burial = ["sépulture", "inhumation", "inhumé", "inhumée", "enterrement"]
 [acts]
 # who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
 # death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
-# priest (declarants, officials, executors, those present, «su hijo»). about: words that open a description
-# of the person just named («natural de», «hijo de»), not a new person.
+# priest (declarants, executors, those present, «su hijo»). about: words that open a description
+# of the person just named («natural de», «hijo de»), not a new person. office: a post that is the subject's own
+# trade when it opens a comma part («Delmor Quarvan, notario»), another person's after «el», «ante el».
+# abbreviations: words a full stop follows that do not end a sentence («D.», «Sra.»); one letter never does.
 deceased = ["défunt", "défunte", "décède", "décédés", "morte", "cadavre", "inhumés", "enterré", "enterrée"]
-party = ["déclarant", "déclarants", "comparant", "comparants", "comparu", "comparus", "juge", "notaire", "parrains", "marraines", "son fils", "sa fille", "sa veuve", "son veuf", "son épouse", "son époux", "son père", "sa mère", "son frère", "sa sœur"]
+party = ["déclarant", "déclarants", "comparant", "comparants", "comparu", "comparus", "parrains", "marraines", "son fils", "sa fille", "sa veuve", "son veuf", "son épouse", "son époux", "son père", "sa mère", "son frère", "sa sœur"]
+office = ["juge", "notaire"]
 about = ["natif de", "native de", "originaire de", "domicilié à", "domiciliée à", "demeurant à", "veuf de", "veuve de", "époux de", "épouse de", "marié à", "mariée à", "marié avec", "mariée avec", "fils de", "fille de", "petit-fils de", "petite-fille de"]
+abbreviations = ["M", "Mme", "Mlle", "Me", "St", "Ste", "Dr", "Vve", "Sr", "Vic"]
 
 [dedication]
 pairs = [
