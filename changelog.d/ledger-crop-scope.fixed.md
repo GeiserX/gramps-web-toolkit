@@ -1,0 +1,1 @@
+- `gwt-ledger mark --scope crop` conserva lecturas de recortes sin cerrar la imagen ni contar como doble lectura.

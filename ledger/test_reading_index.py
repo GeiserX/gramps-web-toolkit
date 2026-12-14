@@ -43,6 +43,28 @@ class ReadingScopeTest(unittest.TestCase):
         self.assertEqual(q['unread'], [[11, 30]])
         self.assertEqual([(m['image_from'], m['scope']) for m in q['targeted']], [(11, 'targeted:quarvan-delmor')])
 
+    def test_crops_remain_unread_and_do_not_count_as_independent_reads(self):
+        self.mark(3, 3, '--scope', 'crop')
+        self.mark(3, 4, '--scope', 'crop', reader='ReaderB')
+        self.mark(5, 5, '--scope', 'targeted:Quarvan Delmor')
+        before = self.path.read_bytes()
+        q = self.query()
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(q['covered'], [])
+        self.assertEqual(q['unread'], [[1, 30]])
+        self.assertEqual(q['double_read'], [])
+        self.assertEqual([(m['image_from'], m['reader']) for m in q['crops']], [(3, 'ReaderA'), (3, 'ReaderB')])
+        self.assertEqual([r['scope'] for r in q['targeted']], ['targeted:quarvan-delmor'])
+        self.assertEqual(self.query_name('Harlo')['crops'], q['crops'])
+        self.mark(3, 3, reader='ReaderC')
+        q = self.query()
+        self.assertEqual(q['covered'], [[3, 3]])
+        self.assertEqual(q['unread'], [[1, 2], [4, 30]])
+        self.assertEqual(q['double_read'], [])
+        self.assertEqual(len(q['crops']), 2)
+        self.mark(3, 3, reader='ReaderD')
+        self.assertEqual(self.query()['double_read'], [[3, 3]])
+
     def test_a_reading_with_no_scope_is_full(self):
         self.mark(1, 10)
         self.mark(11, 20, '--scope', 'full')
