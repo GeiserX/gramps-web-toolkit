@@ -130,6 +130,44 @@ class Mentions(unittest.TestCase):
 
     def test_an_explicit_age_after_a_relation_word_is_the_relatives(self):
         self.assertEqual(V.mentions('fallecio Delmor Quarvan; su viuda Rosa Quarvan de edad 70 anos'), [])
+        self.assertEqual(V.mentions('fallecio Delmor Quarvan, su viuda Rosa Quarvan, edad 70 anos'), [])
+
+    def test_a_witness_or_godparent_age_after_a_comma_is_dropped(self):
+        for text in (
+            'fallecio Delmor Quarvan, testigo Tomas Brenta, edad 40 anos',
+            'fallecio Delmor Quarvan, testigo Tomas Brenta, labrador, edad 40 anos',
+            'fallecio Delmor Quarvan, padrino Pedro Almarzo, edad 45 anos',
+            'fallecio Delmor Quarvan, madrina Lucia Nerid, de edad de 50 anos',
+            'fallecio Delmor Quarvan, declarante Tomas Brenta, edad 38 anos',
+            'fallecio Delmor Quarvan, compareciente Tomas Brenta, edad 38 anos',
+            'fallecio Delmor Quarvan; testigos Tomas Brenta y Pedro Almarzo, edad 40 anos',
+            'decede Delmor Quarvan, temoin Benoit Valnor, age de 40 ans',
+            'decede Delmor Quarvan, parrain Benoit Valnor, age de 45 ans',
+            'decede Delmor Quarvan, marraine Clara Torma, age de 42 ans',
+            'decede Delmor Quarvan, declarant Benoit Valnor, age de 50 ans',
+        ):
+            self.assertEqual(V.mentions(text), [], text)
+
+    def test_subject_age_after_comma_or_difunto_is_kept(self):
+        found = V.mentions('fallecio Delmor Quarvan, de edad de 70 anos')
+        self.assertEqual([(m['name'], m['age']) for m in found], [('fallecio delmor quarvan', 70)])
+        found = V.mentions('difunto Delmor Quarvan de 70 anos')
+        self.assertEqual([(m['name'], m['age']) for m in found], [('difunto delmor quarvan', 70)])
+        found = V.mentions('el difunto, de edad de 70 anos')
+        self.assertEqual([(m['name'], m['age']) for m in found], [('', 70)])
+        found = V.mentions('de edad de 70 anos')
+        self.assertEqual([(m['name'], m['age']) for m in found], [('', 70)])
+
+    def test_mixed_subject_and_witness_ages_keep_only_the_subject(self):
+        for text in (
+            'fallecio Delmor Quarvan, de edad de 70 anos, testigo Tomas Brenta, edad 40 anos',
+            'comparecio Tomas Brenta, testigo, edad 40 anos; fallecio Delmor Quarvan, de edad de 70 anos',
+            'comparecio Tomas Brenta, testigo, edad 40 anos, fallecio Delmor Quarvan, de edad de 70 anos',
+        ):
+            found = V.mentions(text)
+            self.assertEqual([(m['name'], m['age']) for m in found], [('fallecio delmor quarvan', 70)], text)
+        found = V.mentions('comparecio Tomas Brenta, testigo, edad 40 anos; Delmor Quarvan, edad 70 anos')
+        self.assertEqual([(m['name'], m['age']) for m in found], [('delmor quarvan', 70)])
 
 
 class Anchor(unittest.TestCase):
@@ -394,6 +432,37 @@ class Rows(unittest.TestCase):
     def test_the_widows_explicit_age_is_not_the_deceaseds(self):
         json.dump(self.describe(d10='fallecio Delmor Quarvan; su viuda Rosa Quarvan de edad 70 anos'), open(self.path, 'w'))
         self.assertNotIn('I10', self.rows())
+
+    def test_a_witness_or_padrino_age_after_a_comma_is_not_the_deceaseds(self):
+        for text in (
+            'fallecio Delmor Quarvan, testigo Tomas Brenta, edad 40 anos',
+            'fallecio Delmor Quarvan, testigo Tomas Brenta, labrador, edad 40 anos',
+            'fallecio Delmor Quarvan, padrino Pedro Almarzo, edad 45 anos',
+            'fallecio Delmor Quarvan, Tomas Brenta, edad 40 anos',
+            'decede Delmor Quarvan, temoin Benoit Valnor, age de 40 ans',
+        ):
+            json.dump(self.describe(d10=text), open(self.path, 'w'))
+            self.assertNotIn('I10', self.rows(), text)
+
+    def test_the_deceaseds_own_age_still_narrows_the_window(self):
+        for text in (
+            'de edad de 70 anos',
+            'fallecio Delmor Quarvan, de edad de 70 anos',
+            'difunto Delmor Quarvan de 70 anos',
+            'el difunto, de edad de 70 anos',
+        ):
+            json.dump(self.describe(d10=text), open(self.path, 'w'))
+            row = self.rows()['I10']
+            self.assertEqual((row[3], row[5]), ('1830-1831', '1'), text)
+
+    def test_a_death_act_with_both_subject_and_witness_ages_uses_only_the_subject(self):
+        for text in (
+            'fallecio Delmor Quarvan, de edad de 70 anos, testigo Tomas Brenta, edad 40 anos',
+            'comparecio Tomas Brenta, testigo, edad 40 anos, fallecio Delmor Quarvan, de edad de 70 anos',
+        ):
+            json.dump(self.describe(d10=text), open(self.path, 'w'))
+            row = self.rows()['I10']
+            self.assertEqual((row[3], row[5]), ('1830-1831', '1'), text)
 
     def test_a_missing_name_is_not_a_second_name(self):
         json.dump(self.describe(d20='age de 30'), open(self.path, 'w'))

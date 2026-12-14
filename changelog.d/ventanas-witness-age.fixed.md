@@ -1,0 +1,1 @@
+- `gwt-ventanas` no longer attributes an age after a witness, godparent, declarant or other non-subject role (even when set off by commas, such as `..., testigo ..., edad 40 anos`) to the deceased (#314).

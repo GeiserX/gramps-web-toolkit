@@ -38,19 +38,27 @@ MIN_PARENT = 12  # a younger "parent" is a misread number, not a window
 MAX_AGE = 110
 WIDEN = 5  # the years each side of the strict window that a book search asks for
 
-R_YEARS = re.compile(r"([a-z][a-z .'\-]{0,79}?)[\s,]*\(?(\d{1,3})\s*(?:anos|ans)\b")
+R_YEARS = re.compile(r"([a-z][a-z .'\-]{0,79}?)(?:[\s,]+de)?[\s,]*\(?(\d{1,3})\s*(?:anos|ans)\b")
 R_COMMA = re.compile(r"([a-z][a-z .'\-]{0,79}?),\s*(\d{1,3})\s*,")
 R_EDAD = re.compile(r"\bedad\s*(?:de\s*)?(\d{1,3})")
 R_AGE = re.compile(r"\bage\s+de\s+(\d{1,3})")
-BEFORE = re.compile(r"([a-z][a-z .'\-]{0,79}?)(?:\s+de)?\s*$")  # the words before an "edad N" or "age de N"
-CLAUSE_END = re.compile(r";|\b(?:declaro|declarante|compareci\w*|presente|testigos?|padrinos?|madrinas?)\b")
+BEFORE = re.compile(r"([a-z][a-z .'\-]{0,79}?)(?:\s*,)?(?:\s+de)?\s*$")  # the words before an "edad N" or "age de N"
+CLAUSE_END = re.compile(
+    r";|\b(?:declaro|declarantes?|compareci\w*|presentes?|testigos?|padrinos?|madrinas?"
+    r"|temoins?|parrains?|marraines?|declarants?|comparants?)\b")
 REL_WORDS = re.compile(
     r'\b(?:espos[ao](?:\s+de)?|mujer|marido|viud[ao](?:\s+de)?'
     r'|niet[oa](?:\s+de)?|abuel[oa]s?|natural|vecin[oa]|con'
-    r'|maire|oficial|testigo|declarante)\b')  # a relation or office: the name after it is a relative's
+    r'|maire|oficial(?:es)?)\b')  # a relation or office: the name after it is a relative's
+NON_SUBJECT_ROLES = re.compile(
+    r'\b(?:testigos?|padrinos?|madrinas?|declarantes?|comparecientes?|compareci\w*|declaro'
+    r'|temoins?|parrains?|marraines?|declarants?|comparants?|officiers?)\b')
+SUBJECT_WORDS = re.compile(
+    r'\b(?:falleci\w*|muri\w*|difunt[oa]|finad[oa]|deced\w*|defunt[ae]?|enterr\w*|sepult\w*|inhum\w*)\b')
 SKIP_WORDS = frozenset(
     'hijo hija fils fille padre madre el la le de del don dona di dit a y su '
-    'fallecio fallecido fallecida murio nacio presente declaro'.split())
+    'fallecio fallecido fallecida murio nacio presente declaro '
+    'difunto difunta finado finada defunt defunte decede decedee'.split())
 
 
 def fold_map(text):
@@ -73,6 +81,15 @@ def fold_map(text):
     return ''.join(out), pos
 
 
+def in_role_clause(flat, at):
+    """True when a non-subject role introduces the clause before position `at`, with no subject verb after it."""
+    clause = flat[flat.rfind(';', 0, at) + 1:at]
+    subj = list(SUBJECT_WORDS.finditer(clause))
+    if subj:
+        clause = clause[subj[-1].end():]
+    return bool(NON_SUBJECT_ROLES.search(clause))
+
+
 def mentions(text):
     """[dict(name, age, quote, at)] of every age mention in a free-text description, no number twice."""
     flat, pos = fold_map(text or '')
@@ -89,6 +106,9 @@ def mentions(text):
             span = (m.start(2) if named else m.start(1), m.end(2) if named else m.end(1))
             if any(span[0] < u[1] and u[0] < span[1] for u in used):
                 continue  # one number, one mention ("edad de 37 anos" is a single age)
+            if in_role_clause(flat, span[0]):
+                used.append(span)
+                continue
             start = m.start(0)
             name = ''
             before = None if named else BEFORE.search(flat, 0, m.start(0))
@@ -98,9 +118,11 @@ def mentions(text):
                 rel = list(REL_WORDS.finditer(keep))
                 if rel:
                     if keep[rel[-1].end():].strip():
+                        used.append(span)  # block later patterns from re-reading a dropped relative
                         continue  # a relation word or office introduces the nearest name
                     keep = keep[:rel[-1].start()]
                     if not keep.strip():
+                        used.append(span)
                         continue  # a bare "viudo, 70 anos" is the declarant, not a nameless age
                 name = ' '.join(keep.split())
                 if not named and all(w in SKIP_WORDS for w in name.split()):
