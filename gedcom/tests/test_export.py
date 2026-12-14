@@ -570,3 +570,22 @@ def test_surnames_and_name_pieces_stay_on_one_name_line():
     out = export(snap(Person=[p], Event=[event("e1", "E1", "Death", 1970)]), this_year=YEAR)
     assert f"@{long_id}@" not in out
     assert all(len(l.split(" ")[1]) <= 22 for l in out.split("\n") if l.startswith("0 @"))
+
+
+def test_vitals_with_four_distinct_dates_survive_export_and_reimport():
+    # BAPM is GEDCOM 5.5.1's baptism tag; the import reads it back as a Baptism, not a second birth
+    from gwt_gedcom.mapping import build as import_changes
+
+    types = ['Birth', 'Baptism', 'Death', 'Burial']
+    events = [event(f'e{i}', f'E{i}', kind, 1800 if i < 2 else 1880, 3, i + 1)
+              for i, kind in enumerate(types)]
+    data = snap(Person=[person('p1', 'I1', 'Papel', 'Nube', events=[e['handle'] for e in events])],
+                Event=events)
+    out = export(data, this_year=2026)
+    assert '1 BAPM\n2 DATE 2 MAR 1800' in out
+    assert '1 BAPT\n' not in out
+    ops, _ = import_changes(read(out.encode()), snap(), batch='t', ruling='R', this_year=2026)
+    assert {o['type']: o['date'] for o in ops if o['op'] == 'add_event'} == {
+        'Birth': '1800-03-01', 'Baptism': '1800-03-02',
+        'Death': '1880-03-03', 'Burial': '1880-03-04',
+    }

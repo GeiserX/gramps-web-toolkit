@@ -28,7 +28,10 @@ gwt-film arks   --film B --map bautismos-arkmap.tsv --range 684-899
   folio is never suggested. On a spread that image may still show the target on its other page: record both
   sides of every spread you open (two `add` rows), or check the anchored spreads next to the window yourself.
   With `--map`, each image gets
-  its reference from the arkmap on the same line.
+  its reference from the arkmap on the same line. If no image is left to suggest and one anchor records only
+  the facing folio of a possible spread (f.N v on the left, f.N+1 r on the right), `locate` prints a manual
+  check on stderr and still exits 1. That image is where to read the unrecorded side, not a match for the
+  folio asked for: add a second anchor only after reading its printed folio and side.
 - `locate --one-per-folio` is for a book where each image shows one folio (say image = 1105 + folio). It
   prints one image, not a window, and only when every anchor gives the same offset image-minus-folio. One
   anchor that disagrees means the book drifts or has spreads: it exits 1 and says to use plain `locate`.
@@ -87,7 +90,9 @@ open image 97
 open image 99
 ```
 
-Open image 98, read its printed folio, add it, and the next `locate` brackets tighter.
+Open image 98, read its printed folio, add it, and the next `locate` brackets tighter. If image 98 actually
+shows f. 99 r, add that, not f. 100 r: the image number is the viewer's position, the folio and side come
+from the page. A manual-check hint alone never counts as a reading.
 
 ## gwt-owc: read a catalogue reference without mangling it
 
@@ -133,7 +138,7 @@ Lanes that page a film keep rediscovering which image range holds which years. T
 gwt-atlas ATLAS.tsv --film DEMO-0004 [--anio 1703] [--json]
 ```
 
-With only `--film` it prints every stretch of that film, in image order. With `--anio` it prints the stretch whose year range holds it, edges included. A note saying "por confirmar" prints with the row: an unverified bound is a clue, not a wall. Exit 0 when at least one row prints, 1 when nothing matches, 2 on input it cannot use. Offline: it reads the atlas and nothing else, and writes nothing.
+With only `--film` it prints every stretch of that film, in image order. With `--anio` it prints the stretch whose year range holds it, edges included. A note saying "por confirmar" prints with the row: an unverified bound is a clue, not a wall. Exit 0 when at least one row prints, 1 when nothing matches, 2 on input it cannot use: a missing or unreadable file, a missing column, or a row with an empty required cell (the message names its line; `nota` and the optional columns may be empty). Offline: it reads the atlas and nothing else, and writes nothing.
 
 ### Registers of a parish
 

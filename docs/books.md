@@ -86,7 +86,7 @@ The state file is JSON: `--state`, else `$GWT_SWEEP`, else `./barrido.json`.
 gwt-book-gaps --books books.tsv [--kind baptisms] [--place Exampleville] [--from 1700] [--to 1900] [--map] [--json]
 ```
 
-Without `--from` and `--to` the range is the first to the last covered year. A reversed range exits 2. `--map` draws the coverage by decade, one character per year (`#` covered, `.` not). Places and kinds match without case or accents. It exits 1 when it lists a gap, 0 when there is none. The sheet says what the books cover, not what a volume really holds: a volume with missing leaves still counts as covering its years.
+Without `--from` and `--to` the range is the first to the last covered year. A reversed range exits 2 with no report, whether both bounds come from `--from` and `--to` or one comes from the books. `--map` draws the coverage by decade, one character per year (`#` covered, `.` not). Places and kinds match without case or accents. It exits 1 when it lists a gap, 0 when there is none. The sheet says what the books cover, not what a volume really holds: a volume with missing leaves still counts as covering its years.
 
 When a town has several parishes, the town report merges their ranges. Add an optional `parish` column and use `--parish NAME` together with `--place`, `--kind`, `--from` and `--to` to check a particular parish. Unlabelled rows and other parishes do not fill its gaps. No matching parish rows means unknown coverage, not an empty register or a negative result. This mode adds `parish` and `status` (`covered`, `gap` or `unknown`) to its JSON and exits 1 for `gap` or `unknown`.
 

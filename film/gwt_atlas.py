@@ -11,7 +11,8 @@ anio_hasta, nota (a header line; both bounds included).
 With only --film it prints every stretch of that film, in image order. With --anio it prints the stretch whose
 year range holds it. A note saying "por confirmar" prints with the row: an unverified bound is a clue, not a
 wall. Exit 0 when at least one row prints, 1 when nothing matches, 2 on input it cannot use (a missing file,
-a missing column, a header without rows). Offline: it reads the atlas and nothing else, and writes nothing.
+a missing column, a header without rows, a row with an empty required cell). Offline: it reads the atlas
+and nothing else, and writes nothing.
 """
 import argparse, csv, os, sys, unicodedata
 
@@ -29,16 +30,22 @@ def read_atlas(path, columns=None):
     try:
         with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
             rows = list(csv.DictReader(fh, delimiter='\t'))
-    except (OSError, UnicodeDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
         print(f'gwt-atlas: {path}: {exc}', file=sys.stderr)
         return None
     if not rows:
         print(f'gwt-atlas: {path}: a header with no rows', file=sys.stderr)
         return None
-    missing = [c for c in (columns or COLUMNS[:-1]) if c not in rows[0]]
+    required = columns or COLUMNS[:-1]
+    missing = [c for c in required if c not in rows[0]]
     if missing:
         print(f'gwt-atlas: {path}: missing column(s): {", ".join(missing)}', file=sys.stderr)
         return None
+    for n, row in enumerate(rows, 2):  # a short or blank row would match nothing, or the wrong stretch, unseen
+        empty = [c for c in required if not (row[c] or '').strip()]
+        if empty:
+            print(f'gwt-atlas: {path}: row {n}: empty {", ".join(empty)}', file=sys.stderr)
+            return None
     return rows
 
 def year(text):
@@ -53,7 +60,7 @@ def covers(row, anio):
 
 def line(row):
     return (f"{row.get('imagen_desde')}-{row.get('imagen_hasta')}\t{row.get('item')}"
-            f"\t{row.get('anio_desde')}-{row.get('anio_hasta')}\t{row.get('nota', '')}".rstrip())
+            f"\t{row.get('anio_desde')}-{row.get('anio_hasta')}\t{row.get('nota') or ''}".rstrip())
 
 def plain(text):
     """Lower case, no accents, single spaces: 'Saint-Étienne' and 'saint etienne' compare equal."""

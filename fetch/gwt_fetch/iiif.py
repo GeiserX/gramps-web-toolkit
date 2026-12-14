@@ -6,6 +6,7 @@ info.json gives, for archives that serve no Presentation manifest.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 import sys
@@ -23,6 +24,8 @@ class Canvas:
     service: str        # Image API base URL, or "" when the canvas only has a static image
     service_v3: bool
     image: str          # the static image URL from the manifest (fallback)
+    canvas_id: str = ""  # the canvas's own id, only when safe to show (see _locator_fields)
+    permalink: str = ""  # an archive permalink the manifest gives (ligeoPermalink), only when safe to show
 
 
 # ---------------------------------------------------------------- viewer URL -> manifest
@@ -104,6 +107,36 @@ def _service(obj) -> tuple[str, bool]:
     return sid.rstrip("/"), v3
 
 
+def _http_locator(text) -> str:
+    """A locator URL, only when it is safe to show: absolute http(s) with a host, no credentials, no spaces or
+    control characters. Anything else is emptied, never followed or repaired."""
+    if not isinstance(text, str) or any(ord(c) < 33 or ord(c) == 127 for c in text):
+        return ""
+    try:
+        url = urlsplit(text)
+    except ValueError:
+        return ""
+    return text if url.scheme in ("https", "http") and url.hostname and "@" not in url.netloc else ""
+
+
+def _locator_fields(canvas: dict, id_field: str) -> tuple[str, str]:
+    """(canvas id, permalink). An opaque id (`canvas-a`, `libro.7`) is kept as written; an id with URL or path
+    syntax only when it is a safe http(s) locator."""
+    identifier = canvas.get(id_field, "")
+    permalink = _http_locator(canvas.get("ligeoPermalink"))
+    if not isinstance(identifier, str) or any(ord(c) < 32 or ord(c) == 127 for c in identifier):
+        return "", permalink
+    try:
+        scheme = urlsplit(identifier).scheme
+    except ValueError:
+        return "", permalink
+    if scheme in ("https", "http"):
+        return _http_locator(identifier), permalink
+    if any(separator in identifier for separator in (":", "/", "\\")):
+        return "", permalink
+    return identifier, permalink
+
+
 def canvases(manifest: dict) -> list[Canvas]:
     out: list[Canvas] = []
     if "sequences" in manifest:  # v2
@@ -111,7 +144,7 @@ def canvases(manifest: dict) -> list[Canvas]:
         for i, c in enumerate(items, 1):
             res = ((c.get("images") or [{}])[0]).get("resource", {}) or {}
             sid, v3 = _service(res)
-            out.append(Canvas(i, _label(c.get("label")), sid, v3, res.get("@id", "")))
+            out.append(Canvas(i, _label(c.get("label")), sid, v3, res.get("@id", ""), *_locator_fields(c, "@id")))
     else:  # v3
         for i, c in enumerate(manifest.get("items", []), 1):
             body = {}
@@ -123,7 +156,7 @@ def canvases(manifest: dict) -> list[Canvas]:
                     break
                 break
             sid, v3 = _service(body)
-            out.append(Canvas(i, _label(c.get("label")), sid, v3, body.get("id", "")))
+            out.append(Canvas(i, _label(c.get("label")), sid, v3, body.get("id", ""), *_locator_fields(c, "id")))
     return out
 
 
@@ -254,7 +287,13 @@ def run(args, client) -> int:
         return 1
 
 
+LOCATORS_NEED = "gwt-fetch: --locators requires --list with an IIIF Presentation manifest or viewer URL"
+
+
 def _run(args, client) -> int:
+    locators = getattr(args, "locators", False)
+    if locators and (not args.list or getattr(args, "image_base", None)):
+        raise SystemExit(LOCATORS_NEED)
     if getattr(args, "image_base", None):
         return run_image_base(args, client)
     if not args.url:
@@ -269,6 +308,10 @@ def _run(args, client) -> int:
     cs = select(canvases(manifest), args.pages, args.labels)
     title = _label(manifest.get("label"))
     print(f"gwt-fetch: {title or manifest_url}: {len(cs)} canvas(es) selected", file=sys.stderr)
+    if locators:
+        print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.canvas_id, permalink=c.permalink)
+                          for c in cs], ensure_ascii=False))
+        return 0
     if args.list:
         _list_canvases(args, cs, region)
         return 0
@@ -331,6 +374,8 @@ def _is_image_info(doc) -> bool:
 
 
 PAGE = re.compile(r"\{page(?::0?(\d+)d?)?\}")
+NEGATIVE_PAGE_PAD = re.compile(r"\{page:-\d+d?\}")
+MAX_PAGE_PAD = 32
 
 
 def image_bases(spec: str, pages: str | None, pad: int = 0) -> list[tuple[int, str]]:
@@ -338,6 +383,9 @@ def image_bases(spec: str, pages: str | None, pad: int = 0) -> list[tuple[int, s
     `{page:04}` or `{page:04d}` by the number padded with zeros to 4 digits, and a plain `{page}`
     pads to --pad digits when --pad is given; an explicit width in the URL always wins over --pad."""
     base = re.sub(r"/info\.json$", "", spec.strip()).rstrip("/")
+    padding_error = f"gwt-fetch: page padding must be 0 to {MAX_PAGE_PAD}"
+    if NEGATIVE_PAGE_PAD.search(base):  # PAGE leaves it in the URL as written, so refuse it before any request
+        raise SystemExit(padding_error)
     if not PAGE.search(base):
         if pages:
             raise SystemExit("gwt-fetch: --pages needs {page} in --image-base; the URL has no {page}")
@@ -349,9 +397,12 @@ def image_bases(spec: str, pages: str | None, pad: int = 0) -> list[tuple[int, s
         raise SystemExit(f"gwt-fetch: --pages {pages} selects no page")
 
     def repl(m, page):
-        width = int(m.group(1)) if m.group(1) else pad
-        if not 0 <= width <= 32:
-            raise SystemExit("gwt-fetch: page padding must be 0 to 32")
+        try:
+            width = int(m.group(1)) if m.group(1) else pad
+        except ValueError:  # past Python's limit on digits in an int conversion
+            raise SystemExit(padding_error) from None
+        if not 0 <= width <= MAX_PAGE_PAD:
+            raise SystemExit(padding_error)
         return f"{page:0{width}d}" if width else str(page)
 
     return [(n, PAGE.sub(lambda m, page=n: repl(m, page), base)) for n in want]

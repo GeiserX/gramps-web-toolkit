@@ -115,6 +115,41 @@ def test_locate_without_anchors_exits_1(tmp_path, capsys):
     assert 'no anchors' in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(('target', 'side', 'folio', 'anchor_side', 'face'), [
+    (100, 'v', 101, 'r', 'left'), (101, 'r', 100, 'v', 'right'),
+])
+def test_locate_reports_unrecorded_spread_face_only_as_manual_check(
+        tmp_path, capsys, target, side, folio, anchor_side, face):
+    path = tmp_path / 'log.tsv'
+    log = ['--log', str(path)]
+    for image, n, s in ((98, 99, 'r'), (99, folio, anchor_side), (100, 102, 'r')):
+        assert gf.main(log + ['add', '--film', 'FICT', '--image', str(image), '--folio', str(n),
+                              '--side', s]) == 0
+    capsys.readouterr()
+    query = log + ['locate', '--film', 'FICT', '--folio', str(target), '--side', side]
+    before = path.read_bytes()
+    assert gf.main(query) == 1
+    out = capsys.readouterr()
+    assert out.out == ''
+    assert f'Manual check only: inspect the {face} side of image 99.' in out.err
+    assert f'Only f.{folio} {anchor_side} is recorded there; f.{target} {side} is not confirmed.' in out.err
+    assert path.read_bytes() == before
+
+    assert gf.main(log + ['add', '--film', 'FICT', '--image', '99', '--folio', str(target), '--side', side]) == 0
+    capsys.readouterr()
+    assert gf.main(query) == 0
+    out = capsys.readouterr()
+    assert out.err == '' and 'anchor: image 99 is recorded' in out.out
+
+
+def test_spread_review_does_not_suggest_a_view_with_two_anchors_or_the_wrong_face():
+    assert gf.spread_review(anchors((99, 101, 'r'), (99, 98, 'v')), 100, 'v') is None
+    assert gf.spread_review(anchors((99, 101, 'v')), 100, 'v') is None
+    assert gf.spread_review(anchors((99, 100, 'r')), 100, 'v') is None
+    assert gf.spread_review(anchors((99, 101, 'r')), 100, 'v') == (101, 'r', 99)
+    assert gf.spread_review(anchors((99, 99, 'v')), 100, 'r') == (99, 'v', 99)
+
+
 def test_show_marks_the_drift(tmp_path, capsys):
     log = str(tmp_path / 'f.tsv')
     gf.main(['--log', log, 'add', '--film', 'B1', '--image', '55', '--folio', '57', '--side', 'r'])

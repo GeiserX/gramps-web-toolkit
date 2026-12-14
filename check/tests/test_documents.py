@@ -288,9 +288,17 @@ def test_possibly_living_people_and_their_couples_are_withheld(tmp_path, capsys)
 def test_a_visible_death_shows_a_recently_born_person(tmp_path, capsys):
     d = selftest.clean_tree()
     ev(d, 'E0008')['date'] = selftest._date(1990)
-    d['people'][7]['event_ref_list'].append({'ref': 'hE0101', 'role': 'Primary'})
+    dead(d, 7, 2020)
     code, out, _ = run(tmp_path, capsys, d)
-    assert code == 0 and row(out, 'persona', 'I0008', 'defuncion')[0]['evento'] == 'E0101'
+    assert code == 0 and row(out, 'persona', 'I0008', 'defuncion')[0]['evento'] == 'E0907'
+
+
+def test_a_death_before_the_birth_does_not_show_a_recently_born_person(tmp_path, capsys):
+    d = selftest.clean_tree()
+    ev(d, 'E0008')['date'] = selftest._date(1990)
+    dead(d, 7, 1900)  # a death read from another person's act: the dates cannot both be this person's
+    code, out, _ = run(tmp_path, capsys, d)
+    assert code == 0 and 'I0008' not in json.dumps(out)
 
 
 def test_a_private_death_does_not_show_a_recently_born_person(tmp_path, capsys):
@@ -348,3 +356,105 @@ def test_corrupt_deflate_in_gzip_dump_exits_2_without_traceback(tmp_path, capsys
     code = main(['documentos', str(path)])
     out, err = capsys.readouterr()
     assert code == 2 and not out and 'no válidos' in err
+
+
+# ---------------------------------------------------------------- vital-date intervals (fork #574)
+
+def test_an_open_ended_birth_after_an_old_year_is_possibly_living(tmp_path, capsys):
+    d = selftest.clean_tree()
+    ev(d, 'E0008')['date'] = selftest._date(1850, modifier=2)  # "after 1850": could be last year
+    code, out, _ = run(tmp_path, capsys, d)
+    assert code == 0 and 'I0008' not in json.dumps(out)
+
+
+def test_two_births_one_recent_count_as_possibly_living(tmp_path, capsys):
+    d = selftest.clean_tree()
+    d['events'].append(dict(ev(d, 'E0008'), handle='testBirth2', gramps_id='E0888', date=selftest._date(1990)))
+    d['people'][7]['event_ref_list'].append({'ref': 'testBirth2', 'role': 'Primary'})
+    code, out, _ = run(tmp_path, capsys, d)
+    assert code == 0 and 'I0008' not in json.dumps(out)
+
+
+@pytest.mark.parametrize('date', [{'dateval': [0, 0, 1900, False], 'modifier': 9},
+                                  {'dateval': [0, 0, 1900, False], 'calendar': 1},
+                                  {'dateval': [0, 0, 1900, True]}, {'dateval': [0, 0, 1900]},
+                                  {'dateval': [0, 0, 1900, False], 'quality': True}, 'June 1900'])
+def test_an_unreadable_vital_date_counts_as_possibly_living(tmp_path, capsys, date):
+    d = selftest.clean_tree()
+    ev(d, 'E0008')['date'] = dict(selftest._date(), **date) if isinstance(date, dict) else date
+    dead(d, 7, 1990)
+    code, out, err = run(tmp_path, capsys, d)
+    assert code == 0 and not err and 'I0008' not in json.dumps(out)
+
+
+def test_a_death_that_may_still_be_ahead_does_not_show_a_person(tmp_path, capsys):
+    d = selftest.clean_tree()
+    dead(d, 7, 1950)
+    ev(d, 'E0907')['date'] = selftest._date(1950, modifier=2)  # "after 1950"
+    code, out, _ = run(tmp_path, capsys, d)
+    assert code == 0 and 'I0008' not in json.dumps(out)
+
+
+def test_an_undated_death_proves_nothing_but_an_old_birth_still_shows(tmp_path, capsys):
+    d = selftest.clean_tree()
+    dead(d, 7)
+    ev(d, 'E0907')['date'] = selftest._date()
+    code, out, _ = run(tmp_path, capsys, d)
+    assert code == 0 and row(out, 'persona', 'I0008', 'defuncion')[0]['evento'] == 'E0907'
+    ev(d, 'E0008')['date'] = selftest._date(1990)
+    code, out, _ = run(tmp_path, capsys, d)
+    assert code == 0 and 'I0008' not in json.dumps(out)
+
+
+def test_an_event_linked_from_a_withheld_person_keeps_its_id_out(tmp_path, capsys):
+    d = selftest.clean_tree()
+    ev(d, 'E0008')['date'] = selftest._date(1990)
+    d['people'][7]['event_ref_list'].append({'ref': 'hE0001', 'role': 'Witness'})
+    code, out, err = run(tmp_path, capsys, d)
+    assert code == 0 and not err
+    packed = json.dumps(out)
+    assert 'I0008' not in packed and 'E0001' not in packed
+    assert row(out, 'persona', 'I0001', 'nacimiento') == [{'estado': 'no_verificada'}]
+
+
+def test_an_event_linked_from_a_withheld_couple_keeps_its_id_out(tmp_path, capsys):
+    d = selftest.clean_tree()
+    ev(d, 'E0002')['date'] = selftest._date(1960)            # I0002, a partner in F0001: F0001 is withheld
+    f1 = next(f for f in d['families'] if f['gramps_id'] == 'F0001')
+    f1['event_ref_list'].append({'ref': 'hE0001', 'role': 'Family'})
+    code, out, _ = run(tmp_path, capsys, d)
+    assert code == 0 and 'E0001' not in json.dumps(out)
+
+
+def test_a_historical_ancestor_above_a_withheld_child_keeps_its_row(tmp_path, capsys):
+    d = selftest.clean_tree()
+    ev(d, 'E0001')['date'] = selftest._date(1990)            # the root is possibly living
+    code, out, err = run(tmp_path, capsys, d, None, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert 'I0001' not in [p['persona'] for p in out['personas']]
+    assert row(out, 'persona', 'I0002', 'nacimiento')[0]['evento'] == 'E0002'
+
+
+def test_either_living_rule_withholds_a_person(tmp_path, capsys):
+    d = selftest.clean_tree()
+    ev(d, 'E0008')['type'] = 'Christening'  # gwt-check's own rule reads no birth or baptism year here
+    ev(d, 'E0008')['date'] = selftest._date(1850)
+    code, out, _ = run(tmp_path, capsys, d)
+    assert code == 0 and 'I0008' not in json.dumps(out)
+
+
+def test_scoped_couple_with_a_historical_non_birth_partner_is_shown(tmp_path, capsys):
+    d = selftest.clean_tree()
+    d['families'][0]['child_ref_list'][0]['mrel'] = 'Stepchild'  # I0003 is outside the --directos walk
+    code, out, err = run(tmp_path, capsys, d, None, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert 'F0001' in {f['pareja'] for f in out['parejas']}
+    assert out['omitidas_posiblemente_vivas'] == {'personas': 0, 'parejas': 0}
+
+
+def test_a_couple_with_a_private_partner_is_not_counted_as_withheld_for_living(tmp_path, capsys):
+    d = selftest.clean_tree()
+    d['people'][2]['private'] = True  # I0003, a partner in F0001
+    code, out, err = run(tmp_path, capsys, d)
+    assert code == 0 and not err and 'F0001' not in json.dumps(out)
+    assert out['omitidas_posiblemente_vivas']['parejas'] == 0

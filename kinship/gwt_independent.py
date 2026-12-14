@@ -8,17 +8,21 @@ TSV and prints; it never touches a tree or a site.
 
 clues.tsv has a header and the columns hypothesis, ark, place, date, tipo, folio and nivel. `nivel` is acta (the act
 was read) or indice (only the index card was seen). Clues of one hypothesis that share place, date (read as a
-day, in ISO, "2 May 1805" or "2 mayo 1805", and 02/05/1805 as day first) and tipo are the same act, unless both
-give a folio and the folios differ (f. 12 recto, 12r and 12 are one folio, 12r and 12v are two). Only a clue with nivel acta checks a group: a folio on an index card tells acts
-apart, it proves nothing. A group with no act is printed as "independencia no comprobada" and does not count. A clue
-with an empty place, date or tipo, or a date that cannot be read, is never grouped and never counted.
+day, in ISO, "2 May 1805" or "2 mayo 1805", and 02/05/1805 as day first) and tipo are shown as one act, unless both
+give a folio and the folios differ (f. 12 recto, 12r and 12 are one folio, 12r and 12v are two). Only a clue with
+nivel acta checks a group: a folio on an index card tells acts apart, it proves nothing. A clue with an empty place,
+date or tipo, or a date that cannot be read, is never grouped and never counted.
 
-A hypothesis is `corroborada` with two or more independent, checked acts and `hipotesis` otherwise: duplicates
-never lift a hypothesis to a certainty. Exit 0 when it printed, 2 on bad input."""
+Different folios help tell clues apart but do not prove two originals: without the optional original_id column, one
+place, day and tipo counts once. original_id names an original the reader has verified, not a copy or an index
+card: copies with one ID count once, an ID whose copies disagree anywhere in the file, or two IDs at one ARK and
+folio, count for nothing. A hypothesis is `corroborada` with two or more counted originals and `hipotesis` otherwise:
+duplicates never lift a hypothesis to a certainty. Exit 0 when it printed, 2 on bad input."""
 import argparse, csv, datetime, json, re, sys, unicodedata
 
 COLUMNS = ('hypothesis', 'ark', 'place', 'date', 'tipo', 'folio', 'nivel')
 NEED = 2
+ORIGINAL_ID = re.compile(r'[a-z0-9][a-z0-9._:-]{0,127}', re.ASCII | re.IGNORECASE)
 
 
 def fold(text):
@@ -32,7 +36,23 @@ def read_clues(path):
         missing = [c for c in COLUMNS if c not in (reader.fieldnames or [])]
         if missing:
             raise ValueError(f'{path}: missing columns {", ".join(missing)}')
-        return [{c: (row.get(c) or '').strip() for c in COLUMNS} for row in reader]
+        fields = reader.fieldnames
+        if len(set(fields)) != len(fields):
+            raise ValueError(f'{path}: a column name appears twice')
+        explicit = 'original_id' in fields
+        rows = []
+        for row in reader:
+            value = row.get('original_id')
+            if explicit and (None in row or value is None):  # a short or long row would shift the ID column
+                raise ValueError(f'{path}: line {reader.line_num}: the row does not have one cell per column')
+            value = (value or '').strip()
+            if value and not ORIGINAL_ID.fullmatch(value):
+                raise ValueError(f'{path}: line {reader.line_num}: invalid original_id')
+            clean = {c: (row.get(c) or '').strip() for c in COLUMNS}
+            if explicit:
+                clean['original_id'] = value.lower()
+            rows.append(clean)
+        return rows
 
 
 MONTHS = {'january': 1, 'jan': 1, 'enero': 1, 'ene': 1, 'february': 2, 'feb': 2, 'febrero': 2, 'march': 3, 'mar': 3,
@@ -132,15 +152,71 @@ def checked(group):
     return act_key(group[0]) is not None and any(fold(r['nivel']) == 'acta' for r in group)
 
 
+def original(row):
+    """The verified original's ID, only on a read act: an index card cannot vouch for the original's identity."""
+    return row.get('original_id', '') if fold(row['nivel']) == 'acta' else ''
+
+
+def exact_location(row):
+    """An ARK alone may name a whole book; with its folio it names one entry."""
+    ark, folio = row['ark'].strip(), fold(row['folio'])
+    return (ark, folio_ref(folio) or folio) if ark and folio else None
+
+
+def conflicting_ids(rows):
+    """IDs that cannot be trusted, checked over the whole file, every hypothesis: copies that disagree on place,
+    day or tipo, and two IDs claiming the same ARK and folio."""
+    locations, metadata = {}, {}
+    for row in rows:
+        if not (identity := original(row)):
+            continue
+        metadata.setdefault(identity, set()).add(act_key(row))
+        if loc := exact_location(row):
+            locations.setdefault(loc, set()).add(identity)
+    conflicts = {identity for identity, keys in metadata.items() if len(keys) != 1}
+    for ids in locations.values():
+        if len(ids) > 1:
+            conflicts.update(ids)
+    return conflicts
+
+
+def evidence(rows, conflicts):
+    """(originals counted, display groups) for one hypothesis. With the original_id column only identified read acts
+    count, once per ID; without it, at most one original per place, day and tipo, whatever the folios."""
+    named, other = {}, []
+    explicit = any('original_id' in row for row in rows)
+    for row in rows:
+        if identity := original(row):
+            named.setdefault(identity, []).append(row)
+        else:
+            other.append(row)
+    count, groups = 0, []
+    for identity, copies in named.items():
+        keys = {act_key(row) for row in copies}
+        conflict = identity in conflicts
+        count += int(not conflict and None not in keys)
+        groups.append({'arks': [r['ark'] for r in copies], 'checked': None not in keys,
+                       'unreadable': None in keys, 'identity_conflict': conflict})
+    legacy_keys = set()
+    for group in group_acts(other):
+        key = act_key(group[0])
+        read = checked(group)
+        if read and not explicit:
+            legacy_keys.add(key)
+        groups.append({'arks': [r['ark'] for r in group], 'checked': read,
+                       'unreadable': key is None, 'identity_unconfirmed': read})
+    return count + len(legacy_keys), groups
+
+
 def judge(rows):
     out = {}
+    conflicts = conflicting_ids(rows)
     for name in dict.fromkeys(r['hypothesis'] for r in rows):
-        groups = group_acts([r for r in rows if r['hypothesis'] == name])
-        firm = sum(1 for g in groups if checked(g))
-        out[name] = {'verdict': 'corroborada' if firm >= NEED else 'hipotesis', 'clues': sum(len(g) for g in groups),
-                     'acts': len(groups), 'checked': firm,
-                     'groups': [{'arks': [r['ark'] for r in g], 'checked': checked(g),
-                                 'unreadable': act_key(g[0]) is None} for g in groups]}
+        clues = [r for r in rows if r['hypothesis'] == name]
+        firm, groups = evidence(clues, conflicts)
+        out[name] = {'verdict': 'corroborada' if firm >= NEED else 'hipotesis', 'clues': len(clues),
+                     'acts': len(groups), 'checked': sum(g['checked'] for g in groups),
+                     'independent': firm, 'groups': groups}
     return out
 
 
@@ -158,10 +234,17 @@ def main(argv=None):
         print(json.dumps(result, indent=2, sort_keys=True))
         return 0
     for name, info in result.items():
-        print(f'{name}\t{info["verdict"]}\t{info["clues"]} clues, {info["acts"]} acts, {info["checked"]} checked')
+        print(f'{name}\t{info["verdict"]}\t{info["clues"]} clues, {info["acts"]} acts, {info["checked"]} checked, '
+              f'{info["independent"]} independent')
         for g in info['groups']:
-            note = ('  fecha no normalizada o datos vacios, revisar a mano' if g['unreadable']
-                    else '' if g['checked'] else '  independencia no comprobada')
+            if g.get('identity_conflict'):
+                note = '  identidad en conflicto, revisar a mano'
+            elif g['unreadable']:
+                note = '  fecha no normalizada o datos vacios, revisar a mano'
+            elif g.get('identity_unconfirmed'):
+                note = '  identidad del original no comprobada'
+            else:
+                note = '' if g['checked'] else '  independencia no comprobada'
             print('  ' + ' + '.join(g['arks']) + note)
     return 0
 

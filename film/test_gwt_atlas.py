@@ -200,3 +200,35 @@ class Acceso(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_an_unparsable_tsv_is_an_input_error_without_a_partial_report(tmp_path):
+    import csv
+    path = tmp_path / 'fixture.tsv'
+    path.write_text(ATLAS.rstrip('\n') + 'x' * (csv.field_size_limit() + 1) + '\n', encoding='utf-8')
+    code, out, err = run([str(path), '--film', '4E999/1', '--json'])
+    assert (code, out) == (2, '') and 'field larger than field limit' in err
+
+
+def test_incomplete_tsv_is_rejected_before_filtering(tmp_path):
+    path = tmp_path / 'local-fixture.tsv'
+    for valid, mode, matched in ((ATLAS, '--film', '4E999/1'), (REGISTROS, '--parroquia', 'Saint-Étienne-Test')):
+        header = valid.splitlines()[0]
+        blank = '\t'.join([''] * len(header.split('\t')))
+        for content in (valid + 'DEMO\n', valid + blank + '\n', valid + ' \t' * 6 + ' \n'):
+            path.write_text(content, encoding='utf-8')
+            for query in (matched, 'NO-MATCH'):
+                code, out, err = run([str(path), mode, query, '--json'])
+                assert (code, out) == (2, '')
+                assert f'row {len(valid.splitlines()) + 1}: empty' in err
+
+
+def test_blank_or_trailing_omitted_optional_cells_remain_usable(tmp_path):
+    path = tmp_path / 'fixture.tsv'
+    path.write_text(ATLAS + 'DEMO\tTramo\t1\t2\t1800\t1800\n', encoding='utf-8')
+    code, out, err = run([str(path), '--film', 'DEMO'])
+    assert (code, out.strip(), err) == (0, '1-2\tTramo\t1800-1800', '')
+    header, first = REGISTROS.splitlines()[:2]
+    path.write_text(header + '\tacceso\tdgs\tfecha\n' + first + '\t\n', encoding='utf-8')
+    code, out, err = run([str(path), '--parroquia', 'Saint-Étienne-Test'])
+    assert code == 0 and not err and out.rstrip('\n').endswith('\t\t\t')

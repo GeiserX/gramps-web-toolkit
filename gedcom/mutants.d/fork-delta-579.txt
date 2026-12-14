@@ -1,0 +1,2 @@
+# Marco Tevar's fork #570: the standard baptism tag.
+gwt_gedcom/export.py | "Baptism": "BAPM", | "Baptism": "BAPT", | a Baptism exports as GEDCOM 5.5.1 BAPM, which other programs and our import read back
