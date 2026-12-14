@@ -65,6 +65,12 @@ def read_atlas(path, columns=None):
         if empty:
             print(f'gwt-atlas: line {start}: missing required value(s): {", ".join(empty)}', file=sys.stderr)
             return None
+        if columns is None:
+            for label, first, last in (('image', 'imagen_desde', 'imagen_hasta'), ('year', 'anio_desde', 'anio_hasta')):
+                lo, hi = year(row[first]), year(row[last])
+                if lo is None or hi is None or lo < 1 or hi < lo:
+                    print(f'gwt-atlas: line {start}: invalid {label} interval', file=sys.stderr)
+                    return None
         rows.append(row)
     return rows
 

@@ -10,3 +10,6 @@ gwt_atlas.py | except OSError: | except EOFError: | a local read error returns t
 gwt_atlas.py | if empty: | if False: | incomplete required rows are rejected before selecting any match
 gwt_atlas.py | {row.get('nota') or ''} | {row.get('nota', '')} | a missing optional note is empty, not a None label
 gwt_atlas.py | start = reader.line_num + 1 | start = reader.line_num | diagnostics report where the physical record starts
+gwt_atlas.py | if lo is None or hi is None or lo < 1 or hi < lo: | if lo is None or hi is None or lo < 1: | inverted intervals invalidate even a row excluded by the query
+gwt_atlas.py | if lo is None or hi is None or lo < 1 or hi < lo: | if lo is None or hi is None or hi < lo: | zero cannot name an image or a year
+gwt_atlas.py | if lo is None or hi is None or lo < 1 or hi < lo: | if lo is None or hi is None or lo < 1 or hi <= lo: | a one-image or one-year interval is allowed
