@@ -149,3 +149,36 @@ def test_the_sheet_rows_with_banns_and_cousins_are_classified():
     assert got[9]['kinds'] == ['banns'] and got[9]['degrees'] == []
     assert 10 not in got
     assert got[11]['degrees'] == [(3, None)]
+
+
+def test_degree_parser_distinguishes_calendar_ordinals_in_spanish_and_french():
+    cases = (
+        ('dispensa de tercero día', []),
+        ('dispensa de segundo con tercero día', []),
+        ('dispense au troisième jour', []),
+        ('dispense au deuxième et troisième mois', []),
+        ('dispensa de segundo con tercero grado', [(2, 3)]),
+        ('dispense au deuxième et troisième degré', [(2, 3)]),
+        ('dispense au troisième', [(3, None)]),
+    )
+    for text, expected in cases:
+        assert d.degrees_in(d.fold(text)) == expected, text
+
+
+def test_named_month_dates_do_not_supply_degrees_or_change_the_excerpt():
+    cases = (
+        ('Dispense au premier mai', []),
+        ('Dispensa de tercero de mayo', []),
+        ('Dispense au 1er avril 1790', []),
+        ('Dispensa de 3.º de septiembre de 1790', []),
+        ('Dispense au troisième jour d’août', []),
+        ('Dispense au premier et 2 mai', []),
+        ('Dispensa de segundo y tercero de octubre', []),
+        ('Dispensa de tercero grado, en mayo', [(3, None)]),
+        ('Dispense au premier degré, le 3 mai', [(1, None)]),
+    )
+    for text, expected in cases:
+        got = scan([('Zorvalo', 'Quirell', '1790', 'DEMO', '1', text)])
+        assert len(got) == 1, text
+        assert got[0]['degrees'] == expected, text
+        assert got[0]['snippet'] == text
