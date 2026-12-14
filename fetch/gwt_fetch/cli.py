@@ -5,7 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import boe, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, murcia, names, notarial, touraine, variants, viewmap
+from . import boe, catalogo_fuentes, crop, coverage, digibib, europeana, gazeta, geo, geo_fr, iiif, index_locator, leads, murcia, names, notarial, touraine, variants, viewmap
 
 
 def _max_images(text: str) -> int:
@@ -209,6 +209,7 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("reference", help="local JSON: book, folio/face or page, source and checked date")
     s.add_argument("--mapping", help="optional exact local JSON mapping with explicit zero/one image base")
     leads.add_parser(sub)
+    catalogo_fuentes.add_parser(sub)
     return p
 
 
@@ -237,6 +238,8 @@ def main(argv=None, bucket=None) -> int:
     args = p.parse_args(argv)
     if args.stop_on_refusal and args.cmd != "iiif":
         p.error("--stop-on-refusal is only supported for iiif")
+    if args.cmd == "archive-map":
+        return catalogo_fuentes.run(args)
     if args.cmd == "leads":
         try:
             return leads.run(args, None)

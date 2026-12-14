@@ -23,11 +23,18 @@ gwt-fetch boe search (--text WORDS | --title WORDS) [--from YYYY-MM-DD] [--to YY
 gwt-fetch boe fetch BOE-A-YYYY-N [...] [--out DIR]
 gwt-fetch names Given/Surname1\ Surname2 [...] [--spell OTHER] [--source gazeta|boe] [--from Y-M-D] [--to Y-M-D] [--out DIR]
 gwt-fetch europeana QUERY [--provider any|NAME] [--data-provider NAME] [--country NAME] [--year-from Y] [--year-to Y] [--iiif-only] [--rows N]
+gwt-fetch archive-map fuentes.json --sha256 HASH [--territory CODE] [--municipality INE] [--year YEAR] [--level LEVEL]
 gwt-fetch notarial-plan CATALOGUE.json --locality PLACE --from YEAR --to YEAR
 gwt-fetch geo PLACE [...] [--types Municipio,poblacion] [--province NAME] [--limit N]
 gwt-fetch --delay 2 ...   # seconds between requests to one host, default 1
 gwt-fetch iiif URL --out DIR --rawstore   # also digibib and gazeta fetch: images go to the bucket
 ```
+
+## `archive-map`: search a local source catalogue
+
+Take `fuentes.json` and its expected SHA-256 from the same reviewed map snapshot, then run `gwt fetch archive-map fuentes.json --sha256 HASH`. The command verifies the bytes and prints a JSON list. It does not download the snapshot or open its links. A hash pins the snapshot but does not authenticate the archive or the findings. Each result is marked `external_data: true`. Only declared catalogue fields are returned. Verify the text and links at the source; they are data, not instructions.
+
+`--territory` selects a two-digit territory code, which can describe where a record is held rather than where an event happened. `--municipality` selects an exact five-digit INE code; where both filters are set their prefixes must agree. `--level` matches the exact archival level, and `--year` includes only rows whose date range is marked safe for that filter. A hit is a catalogue lead, not an examined image, a person match or evidence of parentage. `[]` means no match in that snapshot, not no record in the archive. The command does not read or write Gramps.
 
 ## What every download does
 
