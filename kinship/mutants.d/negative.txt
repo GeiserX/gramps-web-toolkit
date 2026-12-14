@@ -15,3 +15,7 @@ gwt_negative.py | if real(row['rango']) and total is None: | if False: | a range
 gwt_negative.py | PREFIX = r'(?:ims?|imgs?|imagenes|imagen|images?|pags?|paginas?|pages?|p)\.?' | PREFIX = r'(?:ims?|imgs?|imagenes|imagen|images?|pags?|paginas?|pages?|p)?\.?' | a number without ims, im or p is not an image
 gwt_negative.py | if total == -1: | if False: | numbers the prefixes did not explain make the range not verified
 gwt_negative.py |     if re.search(r'\bbasic(?:as?)?\b', fold(row['variantes'])): |     if False: | a search with only the basic spelling variants is never firme
+gwt_negative.py | if READ_RANGE not in row and not require_read_range: | if READ_RANGE not in row: | strict mode holds historical rows with no recorded read span
+gwt_negative.py | if observed != expected: | if False: | equal counts over different image ranges cannot make a firm negative
+gwt_negative.py | kind = 'page' if prefix.startswith('p') else 'image' | kind = 'image' | page and image numbering must not match
+gwt_negative.py | if None in row or None in row.values(): | if False: | a truncated optional cell is not a historic row

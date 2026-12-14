@@ -26,3 +26,26 @@ A negative is `firme` only when all of these hold:
 - `no_cubierto` is empty or a placeholder such as `ninguno`.
 
 Otherwise the row is `PARCIAL`, followed by one line for each thing that is missing. A partial negative is a lead to go on, not a closed book. Exit 0 when it printed, 2 on a file it cannot read.
+
+## Match the planned and read spans
+
+For a new search, add the optional `rango_leido` column. It records the actual
+images or pages read without error, not the pages opened, downloaded or listed
+in the catalogue. Use `--require-read-range` to require it for every row:
+
+```sh
+gwt-negative --negatives negatives.tsv --require-read-range
+```
+
+In this mode, both `rango` and `rango_leido` must list only prefixed spans,
+separated by commas or semicolons, using one numbering unit. The unions must
+match exactly. For instance `ims 1-3; im 4` matches `ims 1-4`, but `ims 21-24`
+and `pags 1-4` do not, even though each counts four. A missing, blank or
+unverifiable read span is `PARCIAL` in strict mode; an explicitly blank cell
+in an otherwise valid row is also `PARCIAL` without the switch. Malformed
+rows (e.g. an omitted cell or duplicate header) exit 2 without results.
+
+A historical table without `rango_leido` still uses the original count-only
+check unless the switch is given. A matching span is a consistency check on
+what the row asserts, not independent evidence of access or reading. Keep
+separate rows for the same page numbers in different books or viewer editions.

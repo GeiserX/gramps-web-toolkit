@@ -1,0 +1,1 @@
+`gwt-negative` puede cotejar el tramo realmente leído con el tramo previsto. Un recuento igual en otras vistas o una numeración distinta no permite cerrar un negativo. `--require-read-range` exige el tramo leído; sin esa opción los TSV anteriores conservan el control por recuento.
