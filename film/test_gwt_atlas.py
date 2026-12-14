@@ -226,3 +226,20 @@ def test_blank_or_trailing_omitted_optional_cells_remain_usable(tmp_path):
     path.write_text(header + '\tacceso\tdgs\tfecha\n' + first + '\t\n', encoding='utf-8')
     code, out, err = run([str(path), '--parroquia', 'Saint-Étienne-Test'])
     assert code == 0 and not err and out.rstrip('\n').endswith('\t\t\t')
+
+
+def test_incomplete_atlas_row_names_its_physical_start_after_blank_and_multiline_note(tmp_path):
+    path = tmp_path / 'private-fixture.tsv'
+    header = ATLAS.splitlines()[0]
+    path.write_text(header + '\n\nDEMO\tBlock\t1\t2\t1800\t1800\t"first\nsecond"\n'
+                    '\nOTHER\t\t3\t4\t1801\t1801\t"third\nfourth"\n')
+    assert run([str(path), '--film', 'DEMO', '--json']) == (
+        2, '', 'gwt-atlas: line 6: missing required value(s): item\n')
+
+
+def test_short_register_row_names_only_the_required_columns_not_values(tmp_path):
+    path = tmp_path / 'private-fixture.tsv'
+    header, first = REGISTROS.splitlines()[:2]
+    path.write_text(header + '\r\n' + first + '\r\n\r\nDEMO\tBMS\r\n')
+    assert run([str(path), '--parroquia', 'NO-MATCH']) == (
+        2, '', 'gwt-atlas: line 4: missing required value(s): anios_desde, anios_hasta, cote, ark, vistas\n')

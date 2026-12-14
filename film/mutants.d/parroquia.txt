@@ -7,5 +7,6 @@ gwt_atlas.py | if bool(args.film) == bool(args.parroquia): | if False: | --film 
 gwt_atlas.py | return 1 if not rows else 0 | return 0 | an unknown parish exits 0
 gwt_atlas.py | except UnicodeDecodeError: | except EOFError: | an unreadable text encoding is an input error, not an empty catalogue
 gwt_atlas.py | except OSError: | except EOFError: | a local read error returns the documented input status
-gwt_atlas.py | if any(any(not (row[c] or '').strip() for c in required) for row in rows): | if False: | incomplete required rows are rejected before selecting any match
+gwt_atlas.py | if empty: | if False: | incomplete required rows are rejected before selecting any match
 gwt_atlas.py | {row.get('nota') or ''} | {row.get('nota', '')} | a missing optional note is empty, not a None label
+gwt_atlas.py | start = reader.line_num + 1 | start = reader.line_num | diagnostics report where the physical record starts

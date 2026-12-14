@@ -22,30 +22,50 @@ ACCESO = ('legible', 'restringida', 'bloqueada')
 
 COLUMNS = ('film', 'item', 'imagen_desde', 'imagen_hasta', 'anio_desde', 'anio_hasta', 'nota')
 
+def numbered_rows(reader):
+    """Yield each nonblank CSV record with its physical starting line."""
+    while True:
+        start = reader.line_num + 1
+        cells = next(reader, None)
+        if cells is None:
+            return
+        if cells:
+            yield start, cells
+
+
 def read_atlas(path, columns=None):
     if not os.path.exists(path):
         print('gwt-atlas: no such file', file=sys.stderr)
         return None
     try:
         with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
-            rows = list(csv.DictReader(fh, delimiter='\t'))
+            reader = csv.reader(fh, delimiter='\t')
+            header = next(reader, [])
+            records = list(numbered_rows(reader))
     except UnicodeDecodeError:
         print('gwt-atlas: input is not UTF-8', file=sys.stderr)
         return None
     except OSError:
         print('gwt-atlas: could not read input', file=sys.stderr)
         return None
-    if not rows:
+    if not records:
         print('gwt-atlas: a header with no rows', file=sys.stderr)
         return None
     required = columns or COLUMNS[:-1]
-    missing = [c for c in required if c not in rows[0]]
+    missing = [c for c in required if c not in header]
     if missing:
         print(f'gwt-atlas: missing column(s): {", ".join(missing)}', file=sys.stderr)
         return None
-    if any(any(not (row[c] or '').strip() for c in required) for row in rows):
-        print('gwt-atlas: incomplete required row', file=sys.stderr)
-        return None
+    rows = []
+    for start, cells in records:
+        row = dict(zip(header, cells + [None] * max(0, len(header) - len(cells))))
+        if len(cells) > len(header):
+            row[None] = cells[len(header):]
+        empty = [c for c in required if not (row[c] or '').strip()]
+        if empty:
+            print(f'gwt-atlas: line {start}: missing required value(s): {", ".join(empty)}', file=sys.stderr)
+            return None
+        rows.append(row)
     return rows
 
 def year(text):
