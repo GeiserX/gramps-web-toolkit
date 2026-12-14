@@ -18,7 +18,7 @@ None.
 
 ### Changed
 
-- `gwt-queue seed-books` now prints only counts, keys a book by its exact name and pending images, parks an open task when the log shows its images finished or gone, and refuses a log with a wrong header or two active claims on one book; older `book:` keys still block duplicates. `gwt-lease` refuses a malformed or ambiguous state file instead of overwriting it, keeps its files owner-only and clears yield marks on pause. `gwt-fetch viewmap --write` writes an owner-only file and will not follow a link. Ported from Marco Tevar's fork.
+- `gwt-queue seed-books` now prints only counts, keys a book by its exact name and pending images, parks an open task when the log shows its images finished or gone, and refuses a log with a wrong header or two active claims on one book; an open or claimed task under an older `book:` key still blocks a duplicate, and a finished `book:<name>:<images>` task still covers the same pending images, but a finished bare `book:<name>` task saved no image set and does not block a new task. `gwt-lease` refuses a malformed or ambiguous state file instead of overwriting it, keeps its files owner-only and clears yield marks on pause. `gwt-fetch viewmap --write` writes an owner-only file and will not follow a link. Ported from Marco Tevar's fork.
 
 ### Fixed
 
