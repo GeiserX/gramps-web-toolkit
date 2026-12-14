@@ -1,0 +1,1 @@
+`gwt-atlas` devuelve un error de entrada cuando no puede leer el TSV local, sin confundirlo con una búsqueda sin resultados. Adaptado de Sergio (GeiserX), [PR #302](https://github.com/GeiserX/gramps-web-toolkit/pull/302).

@@ -24,16 +24,27 @@ COLUMNS = ('film', 'item', 'imagen_desde', 'imagen_hasta', 'anio_desde', 'anio_h
 
 def read_atlas(path, columns=None):
     if not os.path.exists(path):
-        print(f'gwt-atlas: {path}: no such file', file=sys.stderr)
+        print('gwt-atlas: no such file', file=sys.stderr)
         return None
-    with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
-        rows = list(csv.DictReader(fh, delimiter='\t'))
+    try:
+        with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
+            rows = list(csv.DictReader(fh, delimiter='\t'))
+    except UnicodeDecodeError:
+        print('gwt-atlas: input is not UTF-8', file=sys.stderr)
+        return None
+    except OSError:
+        print('gwt-atlas: could not read input', file=sys.stderr)
+        return None
     if not rows:
-        print(f'gwt-atlas: {path}: a header with no rows', file=sys.stderr)
+        print('gwt-atlas: a header with no rows', file=sys.stderr)
         return None
-    missing = [c for c in (columns or COLUMNS[:-1]) if c not in rows[0]]
+    required = columns or COLUMNS[:-1]
+    missing = [c for c in required if c not in rows[0]]
     if missing:
-        print(f'gwt-atlas: {path}: missing column(s): {", ".join(missing)}', file=sys.stderr)
+        print(f'gwt-atlas: missing column(s): {", ".join(missing)}', file=sys.stderr)
+        return None
+    if any(any(not (row[c] or '').strip() for c in required) for row in rows):
+        print('gwt-atlas: incomplete required row', file=sys.stderr)
         return None
     return rows
 
@@ -49,7 +60,7 @@ def covers(row, anio):
 
 def line(row):
     return (f"{row.get('imagen_desde')}-{row.get('imagen_hasta')}\t{row.get('item')}"
-            f"\t{row.get('anio_desde')}-{row.get('anio_hasta')}\t{row.get('nota', '')}".rstrip())
+            f"\t{row.get('anio_desde')}-{row.get('anio_hasta')}\t{row.get('nota') or ''}".rstrip())
 
 def plain(text):
     """Lower case, no accents, single spaces: 'Saint-Étienne' and 'saint etienne' compare equal."""
@@ -67,7 +78,7 @@ def registros(args):
         return 2
     extra = tuple(c for c in EXTRA if c in rows[0])
     if args.acceso and 'acceso' not in extra:
-        print(f'gwt-atlas: {args.atlas}: no acceso column to filter on', file=sys.stderr)
+        print('gwt-atlas: no acceso column to filter on', file=sys.stderr)
         return 2
     rows = [r for r in rows if plain(r.get('parroquia')) == plain(args.parroquia)]
     if args.acceso:

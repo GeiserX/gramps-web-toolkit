@@ -5,3 +5,7 @@ gwt_atlas.py | and year(r['anios_desde']) <= args.anio <= year(r['anios_hasta'])
 gwt_atlas.py | rows = [r for r in rows if plain(r.get('tipo')) == plain(args.tipo)] | rows = rows | --tipo does not narrow the list
 gwt_atlas.py | if bool(args.film) == bool(args.parroquia): | if False: | --film and --parroquia together, or neither, is accepted
 gwt_atlas.py | return 1 if not rows else 0 | return 0 | an unknown parish exits 0
+gwt_atlas.py | except UnicodeDecodeError: | except EOFError: | an unreadable text encoding is an input error, not an empty catalogue
+gwt_atlas.py | except OSError: | except EOFError: | a local read error returns the documented input status
+gwt_atlas.py | if any(any(not (row[c] or '').strip() for c in required) for row in rows): | if False: | incomplete required rows are rejected before selecting any match
+gwt_atlas.py | {row.get('nota') or ''} | {row.get('nota', '')} | a missing optional note is empty, not a None label

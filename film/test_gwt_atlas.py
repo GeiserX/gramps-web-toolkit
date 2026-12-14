@@ -189,3 +189,40 @@ class Acceso(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_unreadable_tsv_is_an_input_error_without_a_partial_report(tmp_path):
+    malformed = tmp_path / 'fixture.tsv'
+    malformed.write_bytes(ATLAS.encode() + bytes([255]))
+    for path, diagnostic in ((malformed, 'input is not UTF-8'), (tmp_path, 'could not read input')):
+        for mode, query in (('--film', 'DEMO'), ('--parroquia', 'Exemple')):
+            code, out, err = run([str(path), mode, query, '--json'])
+            assert (code, out) == (2, '')
+            assert diagnostic in err
+            assert str(path) not in err
+
+
+def test_incomplete_tsv_is_rejected_before_filtering(tmp_path):
+    path = tmp_path / 'local-fixture.tsv'
+    for valid, mode, matched in ((ATLAS, '--film', '4E999/1'), (REGISTROS, '--parroquia', 'Saint-Étienne-Test')):
+        header = valid.splitlines()[0]
+        for content in (None, header + '\n', 'other\nvalue\n', valid + 'DEMO\n', valid + '\t'.join([''] * len(header.split('\t'))) + '\n'):
+            if content is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_text(content, encoding='utf-8')
+            for query in (matched, 'NO-MATCH'):
+                code, out, err = run([str(path), mode, query, '--json'])
+                assert (code, out) == (2, '')
+                assert err and str(path) not in err
+
+
+def test_blank_or_trailing_omitted_optional_cells_remain_usable(tmp_path):
+    path = tmp_path / 'fixture.tsv'
+    path.write_text(ATLAS + 'DEMO\tTramo\t1\t2\t1800\t1800\n', encoding='utf-8')
+    code, out, err = run([str(path), '--film', 'DEMO'])
+    assert (code, out.strip(), err) == (0, '1-2\tTramo\t1800-1800', '')
+    header, first = REGISTROS.splitlines()[:2]
+    path.write_text(header + '\tacceso\tdgs\tfecha\n' + first + '\t\n', encoding='utf-8')
+    code, out, err = run([str(path), '--parroquia', 'Saint-Étienne-Test'])
+    assert code == 0 and not err and out.rstrip('\n').endswith('\t\t\t')
