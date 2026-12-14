@@ -1,0 +1,3 @@
+gwt_fetch/catalogo_fuentes.py |         _check_declared(row=row) |         pass | an invalid declared field in a filtered-out entry still invalidates the snapshot
+gwt_fetch/catalogo_fuentes.py | any(key in row and not isinstance(row[key], str) for key in _CATALOGUE_OPTIONAL_TEXT) | False | declared text fields are text in every row
+gwt_fetch/catalogo_fuentes.py | any(not isinstance(n, str) for n in names) | False | a historical name must be text

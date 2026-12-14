@@ -1,0 +1,1 @@
+El lector offline de catálogos valida los campos declarados de todas las filas antes de filtrar, incluidas las que no coinciden. Un catálogo mal formado no produce un falso resultado parcial. Adaptación de Sergio Fernández (GeiserX/gramps-web-toolkit#312).

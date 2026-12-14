@@ -80,6 +80,24 @@ class CatalogoCLITest(unittest.TestCase):
             self.assertEqual((rc, stdout), (2, ''))
             self.assertIn('invalid local snapshot', stderr)
 
+    def test_invalid_declared_field_in_nonmatching_row_rejects_the_whole_snapshot(self):
+        for changes in (dict(serie=['unexpected']), dict(toponimos_historicos=['Valid', 123])):
+            with self.subTest(changes=changes):
+                bad = dict(BASE, **changes, ine='30011')
+                rc, stdout, stderr = self.run_cli([BASE, bad], '--municipality', '30010')
+                self.assertEqual((rc, stdout), (2, ''))
+                self.assertIn('invalid local snapshot', stderr)
+
+    def test_declared_strings_and_null_historical_names_still_allowed(self):
+        one = dict(BASE, serie='Collection label', toponimos_historicos=None)
+        two = dict(BASE, toponimos_historicos=['Ville-Test'])
+        rc, stdout, stderr = self.run_cli([one, two], '--municipality', '30010')
+        self.assertEqual((rc, stderr), (0, ''))
+        actual = json.loads(stdout)
+        self.assertEqual(actual[0]['serie'], 'Collection label')
+        self.assertNotIn('toponimos_historicos', actual[0])
+        self.assertEqual(actual[1]['toponimos_historicos'], ['Ville-Test'])
+
     def test_no_snapshot_match_is_a_successful_empty_list(self):
         rc, stdout, stderr = self.run_cli([BASE], '--territory', '03')
         self.assertEqual((rc, json.loads(stdout), stderr), (0, [], ''))
