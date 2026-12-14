@@ -1,4 +1,6 @@
 """Antenati's Referer, Canadiana viewer URLs, and Image API bases fetched at native width. Offline."""
+from copy import deepcopy
+from hashlib import sha256
 import json
 from pathlib import Path
 
@@ -467,3 +469,115 @@ def test_canadiana_image_base_uses_the_same_delay(tmp_path):
     c.delay = 1
     assert iiif.run(ns(url=None, image_base="https://heritage.canadiana.ca/iiif/a", out=tmp_path), c) == 1
     assert c.delay == 10
+
+
+@pytest.mark.parametrize('bad', ['0,0,0,2', '0,0,2,0', '0.5,0,2,2', '０,0,2,2',
+                                 'pct:50,50,51,50', 'pct:1,99,2,2',
+                                 'pct:99.9999999999999999999,0,0.0000000000000000002,5'])
+@pytest.mark.parametrize('image_base', [False, True])
+def test_invalid_region_is_refused_before_any_iiif_request(bad, image_base):
+    client = FakeClient({})
+    args = ns(url='https://viewer.invalid/manifest', region=bad,
+              image_base='https://viewer.invalid/iiif/info.json' if image_base else None)
+    with pytest.raises(SystemExit, match='--region wants') as failure:
+        iiif.run(args, client)
+    assert bad not in str(failure.value)
+    assert not client.calls
+
+
+def test_exact_percent_boundary_is_accepted():
+    spec = 'pct:99.9999999999999999999,0,0.0000000000000000001,5'
+    assert iiif.check_region(spec) == spec
+
+
+
+def test_equivalent_long_percentage_keeps_its_original_spelling():
+    spec = 'pct:0.' + '0' * 51 + ',0,50,50'
+    assert len(spec) > 60
+    assert iiif.check_region(spec) == spec
+    assert iiif.region_widths(spec, 3904) == iiif.region_widths('pct:0,0,50,50', 3904)
+    longer = 'pct:1.23456789012345,2.34567890123456,3.45678901234567,4.56789012345678'
+    assert len(longer) > 60 and iiif.check_region(longer) == longer
+    padded = '0' * 65 + '1,0,2,2'
+    assert iiif.check_region(padded) == padded
+
+
+def test_region_input_budget_is_distinct_from_geometry_errors():
+    base = 'pct:0.,0,50,50'
+    limit = iiif.MAX_REGION_CHARS
+    at_limit = 'pct:0.' + '0' * (limit - len(base)) + ',0,50,50'
+    assert len(at_limit) == limit and iiif.check_region(at_limit) == at_limit
+    too_long = at_limit.replace('0.', '0.0', 1)
+    with pytest.raises(SystemExit, match='input limit') as error:
+        iiif.check_region(too_long)
+    assert too_long not in str(error.value)
+
+
+FALLBACK_MANIFEST = 'https://viewer.invalid/manifest'
+FALLBACK_SERVICE = 'https://images.invalid/iiif/2/example'
+FALLBACK_STATIC = 'https://static.invalid/originals/example.jpg'
+
+
+def _distinct_fallback_client():
+    doc = deepcopy(V2)
+    resource = doc['sequences'][0]['canvases'][0]['images'][0]['resource']
+    resource['@id'] = FALLBACK_STATIC
+    resource['service']['@id'] = FALLBACK_SERVICE
+    full_bytes = jpeg(3904)
+    return FakeClient({FALLBACK_MANIFEST: Resp(json.dumps(doc), 'application/json'),
+                       FALLBACK_STATIC: Resp(full_bytes, 'image/jpeg')}), full_bytes
+
+
+def test_requested_crop_does_not_save_full_image_when_crop_is_missing(tmp_path, capsys):
+    client, _ = _distinct_fallback_client()
+    args = ns(url=FALLBACK_MANIFEST, pages='1', region=REGION, out=str(tmp_path))
+    assert iiif.run(args, client) == 1
+    assert [url for url, *_ in client.calls] == [
+        FALLBACK_MANIFEST, f'{FALLBACK_SERVICE}/{REGION_URL}',
+        f'{FALLBACK_SERVICE}/{REGION}/full/0/default.jpg']
+    assert not list(tmp_path.iterdir())
+    assert 'canvas 1' in capsys.readouterr().err
+
+
+def test_full_canvas_still_falls_back_to_manifest_image(tmp_path):
+    client, full_bytes = _distinct_fallback_client()
+    assert iiif.run(ns(url=FALLBACK_MANIFEST, pages='1', out=str(tmp_path)), client) == 0
+    assert [url for url, *_ in client.calls] == [
+        FALLBACK_MANIFEST, f'{FALLBACK_SERVICE}/full/max/0/default.jpg',
+        f'{FALLBACK_SERVICE}/full/full/0/default.jpg', FALLBACK_STATIC]
+    [row] = rows(tmp_path / 'manifest.tsv')
+    assert row['file'] == '0001_pag-1.jpg'
+    assert row['image_url'] == FALLBACK_STATIC and row['manifest_url'] == FALLBACK_MANIFEST
+    assert row['sha256'] == sha256(full_bytes).hexdigest()
+    assert (tmp_path / row['file']).read_bytes() == full_bytes
+
+
+def test_long_valid_region_saves_with_bounded_tag_and_preserves_request_url(tmp_path):
+    long_a = '0' * 300 + '1,0,2,2'
+    long_b = '0' * 300 + '2,0,2,2'
+    routes = {
+        'https://m/manifest': Resp(json.dumps(V2), 'application/json'),
+        f'https://img/iiif/2/A/{long_a}/max/0/default.jpg': Resp(jpeg(2), 'image/jpeg'),
+        f'https://img/iiif/2/A/{long_b}/max/0/default.jpg': Resp(jpeg(2), 'image/jpeg'),
+    }
+    c = FakeClient(routes)
+    assert iiif.run(ns(url='https://m/manifest', pages='1', region=long_a, out=str(tmp_path)), c) == 0
+    assert iiif.run(ns(url='https://m/manifest', pages='1', region=long_b, out=str(tmp_path)), c) == 0
+    got = rows(tmp_path / 'manifest.tsv')
+    assert [r['image_url'] for r in got] == [
+        f'https://img/iiif/2/A/{long_a}/max/0/default.jpg',
+        f'https://img/iiif/2/A/{long_b}/max/0/default.jpg',
+    ]
+    assert len({r['file'] for r in got}) == 2
+    assert all(len(r['file']) <= 120 and (tmp_path / r['file']).is_file() for r in got)
+
+
+def test_hashed_region_tag_never_equals_a_readable_tag():
+    # a long region whose digest is all digits once hashed to the same name as this short region
+    hashed = '0,0,' + '0' * 42 + '10,' + '0' * 300 + '1071'
+    readable = '0,0,' + '0' * 42 + '1,0632496173622444'
+    assert iiif.check_region(hashed) == hashed and iiif.check_region(readable) == readable
+    assert iiif.region_tag(readable) == readable.replace(',', '-')  # a short region keeps its readable name
+    tag = iiif.region_tag(hashed)
+    assert tag != iiif.region_tag(readable)
+    assert len(tag) == iiif.MAX_REGION_TAG and tag[-18:-16] == '-h'

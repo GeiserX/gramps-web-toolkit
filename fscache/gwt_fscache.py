@@ -96,6 +96,9 @@ class FSCache:
 
     def lookup(self, method, url, headers=None, data=None):
         """(status, headers, body) if a fresh entry exists, else None. Never touches the network."""
+        ttl = self.ttl(url)
+        if ttl is not None and ttl <= 0:  # never read: not even an entry left by an older configuration
+            return None
         _, meta_path, body_path = self._paths(self.key(method, url, headers, data))
         try:
             with open(meta_path) as f:
@@ -104,8 +107,7 @@ class FSCache:
                 body = f.read()
         except (OSError, ValueError):
             return None
-        ttl = self.ttl(url)
-        if ttl is not None and (ttl <= 0 or self.clock() - meta['fetched'] > ttl):
+        if ttl is not None and self.clock() - meta['fetched'] > ttl:
             return None
         return meta['status'], meta['headers'], body
 

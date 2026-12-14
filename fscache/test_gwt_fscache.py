@@ -96,6 +96,31 @@ class FSCacheTest(unittest.TestCase):
         get('GET', 'https://x.test/fast/1'); get('GET', 'https://x.test/slow/1')
         self.assertEqual(len(fake.calls), 3)
 
+    def test_zero_ttl_does_not_write_even_when_fetch_succeeds(self):
+        url = 'https://archive.invalid/catalogo/search'
+        cache = C.FSCache(self.dir.name, rules=C.PARES_RULES, clock=self.clock)
+        fake = Fake(default=(200, b'first'))
+        get = cache.wrap(fake)
+        self.assertEqual(get('GET', url)[2], b'first')
+        self.assertEqual(os.listdir(self.dir.name), [])
+        fake.default = (200, b'second')
+        self.assertEqual(get('GET', url)[2], b'second')
+        self.assertEqual(len(fake.calls), 2)
+        self.assertEqual(os.listdir(self.dir.name), [])
+
+    def test_zero_ttl_skips_legacy_entry_before_reading_disk(self):
+        url = 'https://archive.invalid/catalogo/search'
+        self.assertTrue(self.cache.store('GET', url, None, None, 200, {}, b'previous'))
+        self.assertEqual(self.cache.lookup('GET', url)[2], b'previous')
+        for policy in (dict(rules=C.PARES_RULES), dict(rules=[], default_ttl=0)):
+            with self.subTest(policy=policy):
+                cache = C.FSCache(self.dir.name, clock=self.clock, **policy)
+                with mock.patch.object(C, 'open', wraps=open, create=True) as opened:
+                    self.assertIsNone(cache.lookup('GET', url))
+                opened.assert_not_called()
+                self.assertFalse(cache.store('GET', url, None, None, 200, {}, b'new'))
+        self.assertEqual(self.cache.lookup('GET', url)[2], b'previous')
+
     def test_key_uses_method_url_vary_headers_and_body_but_not_auth(self):
         fake = Fake()
         cache = C.FSCache(self.dir.name, methods=('GET', 'POST'), clock=self.clock)

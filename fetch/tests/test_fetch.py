@@ -566,6 +566,21 @@ def test_touraine_parse_range():
             touraine.parse_range(bad, 10)
 
 
+def test_touraine_clips_before_enumerating_out_of_bounds_ranges(monkeypatch):
+    bounds = []
+
+    def checked_range(start, stop):
+        bounds.append((start, stop))
+        assert len(range(start, stop)) <= 7
+        return range(start, stop)
+
+    monkeypatch.setattr(touraine, 'range', checked_range, raising=False)
+    assert touraine.parse_range('0-1000000000,2-4,6-,24-30,7,0', 7) == list(range(1, 8))
+    assert bounds[0] == (1, 8)
+    assert touraine.parse_range('1-1000000000', 0) == []
+    assert touraine.parse_range('7-2,10-,0,18', 7) == []
+
+
 def _targs(tmp_path, **kw):
     base = dict(action="pages", ark="abc123def", pages=None, max=30, out=str(tmp_path), list=False)
     base.update(kw)
@@ -824,6 +839,18 @@ def test_touraine_search_refuses_bad_options_with_exit_2_and_asks_nothing(kw, ca
     assert "gwt-fetch:" in capsys.readouterr().err
 
 
+def test_touraine_negative_list_limit_fails_before_request(capsys):
+    from types import SimpleNamespace
+
+    class NoRequests:
+        def get(self, *_args, **_kwargs):
+            raise AssertionError('invalid options never make a request')
+
+    args = SimpleNamespace(action='search', query='Tiza', table=False, limit=-1)
+    assert touraine.run(args, NoRequests()) == 2
+    assert capsys.readouterr() == ('', 'gwt-fetch: --limit counts from 0\n')
+
+
 def test_touraine_search_list_mode_keeps_its_own_defaults_and_a_zero_limit(capsys):
     rows = "".join(f'<li class="element-list"><a href="/ark:/{touraine.NAAN}/ab{i}cdef12">x</a></li>' for i in range(3))
     c = FakeClient({touraine.BASE + "/search/results": Resp(rows)})
@@ -1075,3 +1102,42 @@ def test_touraine_resumes_its_own_download_cut_off_before_the_row(tmp_path, monk
     assert not _images(c)                                      # recognised as its own, not fetched again
     assert [r["file"] for r in rows(tmp_path / "manifest.tsv")] == ["abc123def_p0001.jpg"]
     assert not list(tmp_path.glob(".*.provenance"))
+
+
+def test_names_keeps_bucket_only_ocr_hit_without_fetching_it(monkeypatch, tmp_path, capsys):
+    from gwt_fetch import cli
+
+    ref = 'BOE-A-1900-999901'
+    pdf, text = f'{ref}.pdf', f'{ref}_text.txt'
+    manifest = tmp_path / 'rawstore.tsv'
+    original = f'sha256\tsize\tkey\tpath\nxx\t4\tx\t{pdf}\nyy\t5\ty\t{text}\n'
+    manifest.write_text(original, encoding='utf-8')
+    assert Store(tmp_path).find(f'{ref}_text') == tmp_path / text
+    doc_url = gazeta.DOC + ref
+    client = FakeClient({doc_url: Resp(NAMES_DOC)})
+    monkeypatch.setattr(names, 'collect', lambda *_: {'BOE-A-1900-999901': (
+        'gazeta', {'date': '1900-01-01'}, 'Alma Zorvalo Quirell')})
+    args = cli.parser().parse_args(['names', 'Alma/Zorvalo Quirell', '--out', str(tmp_path)])
+    assert names.run(args, client) == 0
+    result = capsys.readouterr()
+    fields = list(csv.DictReader(io.StringIO(result.out), delimiter='\t'))
+    assert len(fields) == 1 and fields[0]['ref'] == ref
+    assert fields[0]['context'] == '(no text: open the PDF)'
+    assert 'not proof of kinship' in result.err
+    assert [url for url, *_ in client.calls] == [doc_url]
+    assert {p.name for p in tmp_path.iterdir()} == {'rawstore.tsv'}
+    assert manifest.read_text(encoding='utf-8') == original
+
+
+def test_names_does_not_hide_other_ocr_read_errors(monkeypatch, tmp_path):
+    from gwt_fetch import cli
+
+    ref = 'BOE-A-1900-999901'
+    path = tmp_path / f'{ref}_text.txt'
+    path.mkdir()
+    monkeypatch.setattr(names.gazeta, 'fetch', lambda *a: 0)
+    monkeypatch.setattr(names, 'collect', lambda *_: {ref: (
+        'gazeta', {'date': '1900-01-01'}, 'Alma Zorvalo Quirell')})
+    args = cli.parser().parse_args(['names', 'Alma/Zorvalo Quirell', '--out', str(tmp_path)])
+    with pytest.raises(IsADirectoryError):
+        names.run(args, None)

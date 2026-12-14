@@ -40,7 +40,9 @@ reordering, no completing. Standard library only, no network. Every finding has 
 ## Prerequisites
 
 The queue has no prerequisite column. By convention a row lists them in `note` as `needs:q1,q2`
-(`after:` and `prereq:` also work).
+(`after:` and `prereq:` also work). Separate IDs with commas. Spaces around commas are allowed,
+but whitespace without a comma ends the list. For example, `needs:q1 private` records one
+prerequisite and keeps `private` as a privacy flag.
 
 ## Source and private flags
 

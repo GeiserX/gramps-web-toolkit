@@ -636,3 +636,27 @@ Use `version: 1` and a `claims` array. Each claim has `subject` (a packet-local 
 An attributed statement counts only for the same subject, fact, occurrence and eligible role. Give distinct marriages distinct occurrences, even for the same person. Two records can refer to the same occurrence only if the reviewer has already linked them. Occurrence numbers refer to the fact being compared, not to the record containing the statement. A date printed on a baptism or burial is not necessarily the birth or death date. Use `silent` when the reading was made for the specified person and field but the source did not state it; use `unknown` when either source or reading is uncertain. Two literal readings that assign the marriage documented by the same act to different occurrence numbers make that attribution ambiguous. Unlinked or unread statements stay unknown, and an otherwise comparable silent reading stays silent. This rule only applies to principal readings of the act’s own marriage date or place; a separately cited marriage or a birth mentioned in the act does not constrain its own marriage occurrence. Different readings of the same document may disagree. They never count as two documents or prove an independent corroboration.
 
 Keep the packet and any report private. The default shows only a fixed status message. `--private-report FILE` writes a new mode-0600 JSON file with ordinal rows, categories and counts, which can still identify a packet when combined with other context. Neither output chooses a value. Exits: 0 no detected difference with some comparable agreement for every claim, 1 difference to review, 2 unusable input or output, 3 insufficient comparable evidence, 4 ambiguous attribution. Ambiguity takes priority for the exit code. If a separate comparable difference also exists, the fixed message reports both conditions without counts or values. Exit 0 does not prove a claim.
+
+## Missing vital documents per person and couple (`documentos`)
+
+`gwt-check documentos DUMP [--directos ID] [--evidencia REVIEW.json]` lists, for each person and each couple, which vital events are recorded and how far their evidence has been checked. It reads one local dump or `gwt-apply` snapshot. It does not read a partial XML copy, query the network or open images.
+
+```bash
+gwt-check documentos dump.json.gz
+gwt-check documentos dump.json.gz --directos I0001 --evidencia review.json
+```
+
+Each person row has `nacimiento` (birth), `bautismo` (baptism or christening), `defuncion` (death) and `entierro` (burial) as separate categories: a baptism never stands in for a birth, nor a burial for a death. Each couple row has `matrimonio` (marriage). When more than one event of a kind is recorded, every one is listed and none is chosen.
+
+| State | Meaning |
+| --- | --- |
+| `sin_evento` | no visible event of this kind |
+| `sin_cita` | the event has no citation |
+| `no_verificada` | a citation is attached but nobody has reviewed it, or a reference could not be read |
+| `pista`, `indice`, `original_cotejado` | the reviewed level of the best reviewed citation: a hint, an index entry, the original checked |
+
+A citation or an attached image never counts as proof on its own. The review levels come only from `--evidencia`, a private JSON file a reviewer writes: `dump_sha256` (the SHA-256 of the exact dump file) and `revisiones`, a list of `{"evento": "E…", "cita": "C…", "nivel": "pista" | "indice" | "original_cotejado"}`. Each citation must be attached to that event and point to a visible source. When the dump changes, the hash no longer matches and the file is refused: check the pairs again and write a new file. `original_cotejado` is for a reviewer who has looked at the original; the command does not check it, confirm a parent link or propose a change.
+
+`--directos ID` limits the rows to that person, their ancestors through `Birth` parent links, and the parent families on that path. Without it, every eligible person and family in the file is read, so split a dump that holds other trees or branches you may not use first.
+
+Privacy: private records, private links, records with a duplicate or malformed ID, and anything with a private mark other than exactly `false` stay out. A person who may still be living, by `gwt-check`'s living rule (no visible death or burial of their own and a visible birth or baptism less than 110 years ago, or no dated birth or baptism at all), gets no row, and neither does a couple with such a partner. A couple with a private partner gets no row either. `omitidas_posiblemente_vivas` counts the withheld people and couples. A repeated JSON key or a repeated handle refuses the whole file. An unreadable event type or role counts as `no_verificada`, never as a missing event. The output holds IDs and states only, no names, citations, URLs or notes, but it is still private: do not publish it or paste it into an outside search. A state describes the dump and the review you supplied; it does not say a document does not exist. Exits: 0 report printed, 2 unusable dump or review file.

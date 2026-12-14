@@ -1,0 +1,45 @@
+gwt_lease.py | except FileNotFoundError: | except (OSError, ValueError): | corrupt lease state is never reset and overwritten
+gwt_lease.py | if lane in state['waiters']: | if False: | paused checks refresh existing waiters so they do not expire
+gwt_lease.py | if lane in reserved_by: | if False: | repeated polls reuse one yield reservation per waiter
+gwt_lease.py | if seat.get('yield') and (not owner or owner not in waiters | if False and (not owner or owner not in waiters | yield reservations are reconciled when waiters leave or expire
+gwt_lease.py | int(now - w.get('since', w['at'])) | int(now - w['at']) | waiting duration is measured from since across retries
+gwt_lease.py | if getattr(args, 'priority', None) is not None and args.priority not in RANK: | if getattr(args, 'priority', None) and args.priority not in RANK: | empty priority is rejected by the parser
+gwt_lease.py | return commands[args.cmd](args) | return commands[args.cmd](args, time.time()) | decision time is sampled after acquiring the lock
+gwt_lease.py | for other, w in state['waiters'].items() if other != lane) | for other, w in state['waiters'].items()) | requesting lane is excluded from waiter comparison
+gwt_lease.py | if len(seats) < SEATS or paused(state, now): | if paused(state, now): | a freed seat clears unnecessary yield reservations
+gwt_lease.py | if len(seats) < SEATS or paused(state, now): | if len(seats) < SEATS: | pausing clears yield reservations instead of asking occupied lanes to yield
+gwt_lease.py | validate_state(state)  # validate the result before replacing the file | pass | invalid state must never reach the disk
+gwt_lease.py | waiter.setdefault('since', waiter['at']) | pass | legacy waiters retain arrival order on retry and after pause
+gwt_lease.py | os.fchmod(fd, 0o600) | pass | legacy file permissions are tightened before use
+gwt_lease.py | print('gwt-lease: cannot access lease state', file=sys.stderr) | print(sys.exc_info()[1], file=sys.stderr) | errors do not disclose filesystem paths
+gwt_lease.py | mode=0o600) | mode=0o666) | a new lock is private even with a permissive umask
+gwt_lease.py | os.unlink(tmp) | pass | failed replacement cleans private temporary files
+gwt_lease.py | except (ValueError, RecursionError): | except ValueError: | oversized nesting rejects state without a path-bearing traceback
+gwt_queue.py | images = hashlib.sha256(','.join(map(str, pending)).encode('ascii')).hexdigest() | images = 'fixed' | completion only suppresses the same pending image set
+gwt_queue.py | identity = hashlib.sha256(book.encode('utf-8')).hexdigest() | identity = hashlib.sha256(book.split(':')[0].encode('utf-8')).hexdigest() | books sharing a prefix must remain independent
+gwt_queue.py | if active is not None: | if False: | re-seeding cannot change a claimed row
+gwt_queue.py | for found in (completed, failed) if k and found.get((book_id, k))), None) | for found in (failed,) if k and found.get((book_id, k))), None) | a completed image set cannot overwrite a different live task
+gwt_queue.py | counts.update(row['status'] for row in seed_book_rows(rows, wanted, empty_books, args.max_tries)) | counts.update(row['status'] for row in seed_book_rows(rows, wanted, empty_books, args.max_tries) if not print_row(row)) | seeding prints aggregate counters without echoing private rows
+gwt_queue.py | raise ValueError(f'line {n}: image is not a number') | raise ValueError(f'line {n}: invalid image {image}') | invalid image diagnostic never repeats the cell
+gwt_queue.py | raise ValueError('cannot read the books log') | raise ValueError(f'cannot read the books log: {path}') | unreadable log diagnostic never includes the private path
+gwt_queue.py | current['status'] = 'open' | pass | an exact pending set can reopen its own system-parked row
+gwt_queue.py | for found in (completed, failed) if k and found.get((book_id, k))), None) | for found in (completed,) if k and found.get((book_id, k))), None) | a real failure takes priority over any parked duplicate of its exact set
+gwt_queue.py | raise ValueError('invalid books log header') | pass | re-ordered log columns cannot modify the queue
+gwt_queue.py | p.error('seed-books: cannot access queue state') | raise | queue I/O or decode errors must not emit user paths or a traceback
+gwt_queue.py | book_id = book_key(legacy_book(row, books), ()).rpartition(':')[0] | book_id = dedupe | new and old queue keys represent the same book
+gwt_queue.py | if sum(row['status'] == 'claimed' for row in live[book_id]) > 1: | if False: | duplicate active claims require manual reconciliation
+gwt_queue.py | if os.path.samefile(path, source): | if False: | input and output cannot be aliases
+gwt_queue.py | raise ValueError('invalid queue header') | pass | destination with a foreign header must be preserved
+gwt_queue.py | message = 'seed-books: invalid arguments' | pass | extra seed arguments must not be echoed
+gwt_queue.py | park_open(live[book_id]) | pass | explicit empty pending sets park open rows but not reservations
+gwt_queue.py | if len(fields) != len(COLUMNS): | if False: | a truncated or overlong row cannot be saved
+gwt_queue.py | if write and code != 2 and rows != before: | if write and code != 2: | identical seed results do not write the queue
+gwt_queue.py | reopen_stale([row], max_tries) | pass | expired targeted reservations must be reconciled before seed decides
+gwt_queue.py | tmp = os.path.join(directory, f'.gwt-queue-{uuid.uuid4().hex}.tmp') | tmp = f'{os.path.abspath(path)}.tmp.{os.getpid()}' | the writer must not reuse the known old temporary name
+gwt_queue.py | if fields[0] in ids: | if False: | repeated task IDs in any state refuse the cut
+gwt_queue.py | os.fchmod(f.fileno(), previous_mode) | pass | replacing a queue does not silently change its mode
+gwt_queue.py | 0o666 if previous_mode is None else 0o600 | 0o600 | creating a queue honors the normal process umask
+gwt_queue.py | raise ValueError('non-canonical queue task ID') | pass | a non-canonical ID cannot survive seeding and later collapse into another ID
+gwt_queue.py | if rest not in books and name in books: | if False: | a live 1.8 key blocks a duplicate task for its book
+gwt_queue.py | if not (sep and name and LEGACY_SIG.fullmatch(sig)): | if True: | a book whose name looks like a 1.8 key reads as itself
+gwt_queue.py | for k in (row['dedupe_key'], task.get('legacy_key')) | for k in (row['dedupe_key'],) | a finished 1.8 key still covers the same pending set

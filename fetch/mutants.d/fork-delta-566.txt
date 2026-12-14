@@ -1,0 +1,30 @@
+gwt_fetch/viewmap.py | "file": p.name, | "file": " ".join(p.name.split()), | exactly distinct view names never collapse into one output label
+gwt_fetch/viewmap.py | writer = csv.writer(LFRecords(), delimiter="\t", lineterminator="\r\n") | writer = csv.writer(LFRecords(), delimiter="\t", lineterminator="\r\n", quoting=csv.QUOTE_NONE, escapechar="\\") | literal filenames round-trip through a quote-aware TSV reader
+gwt_fetch/viewmap.py | if not stat.S_ISREG(path.lstat().st_mode): | if not stat.S_ISREG(path.stat().st_mode): | refusing destination symlinks leaves the target and link untouched
+gwt_fetch/viewmap.py | print('gwt-fetch viewmap: no such folder or folder inaccessible', file=sys.stderr) | print(f'gwt-fetch viewmap: no such folder: {folder}', file=sys.stderr) | missing directory error must not disclose its path
+gwt_fetch/viewmap.py | print('gwt-fetch viewmap: cannot read views', file=sys.stderr) | raise | read failures must not print exceptions carrying paths or input data
+gwt_fetch/viewmap.py | print('gwt-fetch viewmap: cannot write local report', file=sys.stderr) | raise | write failures must not print a traceback or a partial result
+gwt_fetch/viewmap.py | stream = getattr(sys.stdout, 'buffer', None) | stream = None | CLI output encoding must not depend on the locale
+gwt_fetch/viewmap.py | print('gwt-fetch viewmap: cannot write stdout', file=sys.stderr) | raise | stdout errors must not disclose exception details
+gwt_fetch/touraine_catalogue.py | for row in heapq.merge(*runs, key=_row_key): | for row in sorted((r for run in runs for r in run), key=_row_key): | output streams in year order instead of expanding every register-year first
+gwt_fetch/geo_fr.py | 'requires_human_review', 'current_commune_only'] | 'requires_human_review'] | the TSV explicitly retains the current-commune-only flag
+gwt_fetch/geo_fr.py | r['current_commune_only'] = True | r['current_commune_only'] = False | exact current matches are not historical evidence
+gwt_fetch/leads.py | friends = FRIENDS.match(body, pos) | friends = FRIENDS.search(body, pos) | friendship is not inferred from a later witness group
+gwt_fetch/leads.py | (?:\s*,\s*|\s+)(amis | \s+(amis | a comma directly before the shared declaration preserves the literal and relationship
+gwt_fetch/leads.py | return friends.group(1), friends.end() | return friends.group().lstrip(' ,\t\r\n'), friends.end() | Unicode separators must not leak into the relation field
+gwt_fetch/leads.py | fold(name).split() == fold(subject).split() | fold(name) == fold(subject) | separators do not cause the subject's declared parents to leak into collateral clues
+gwt_fetch/leads.py | if entity is None or not _valid_clause_entity(entity): | if True: | an entity terminator cannot truncate doubt or its original evidence
+gwt_fetch/leads.py | return 0 < codepoint <= 0x10FFFF and not 0xD800 <= codepoint <= 0xDFFF | return True | invalid numeric character references must not hide the clause stop
+gwt_fetch/leads.py | wording = CLAUSE_TOKEN.sub(_mask_valid_entity, clause) | wording = clause | a valid entity name is opaque to doubt and negation rules
+gwt_fetch/iiif.py | if w <= 0 or h <= 0: | if False: | empty regions must be refused before contacting the archive
+gwt_fetch/iiif.py | if percent and (x + w > 100 or y + h > 100): | if False: | percentages cannot extend beyond the image
+gwt_fetch/iiif.py | map(Fraction if percent else int, fields) | map(float if percent else int, fields) | exact fractional percentages cannot round an overflow down to 100
+gwt_fetch/iiif.py | if not percent and any('.' in field for field in fields): | if False: | pixel coordinates must be whole numbers
+gwt_fetch/iiif.py | if len(value) > MAX_REGION_CHARS: | if False: | the input budget is enforced separately and gives its own diagnostic
+gwt_fetch/murcia.py | if len(out) > MAX_PAGES: | if len(out) >= MAX_PAGES: | exactly 200 distinct pages are rejected
+gwt_fetch/murcia.py | if b - a + 1 > MAX_PAGES: | if False: | a huge span is entered instead of refused before enumeration
+gwt_fetch/iiif.py | if c.image and not (region and c.service): | if c.image and not region: | a static-only canvas is lost on an explicitly cropped run
+gwt_fetch/iiif.py | if c.image and not (region and c.service): | if c.image and not c.service: | a full canvas loses its static fallback when the service is unavailable
+gwt_fetch/murcia.py | if not math.isfinite(wait) or wait < 0: | if wait < 0: | Murcia accepts NaN or an infinite wait and fails after starting the download
+gwt_fetch/murcia.py | if not re.fullmatch(r"[0-9]{4,10}", digits): | if not re.fullmatch(r"\d{4,10}", digits): | accepts Unicode digit spellings as Murcia book identifiers
+gwt_fetch/murcia.py | if not re.fullmatch(r"[0-9]{4,10}", digits): | if not re.fullmatch(r"[0-9]{7,10}", digits): | valid four digit Murcia book identifiers are rejected

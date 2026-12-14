@@ -8,7 +8,7 @@ first names with the page where every letter starts. Three commands:
   murcia sheet ID --pages 55-114 --out S.jpg   one contact sheet of the top of each page, page number in red
   murcia letter TABLE.csv BOOK LETTER          where a letter starts in a book, from a table you keep
 
-`ID` is the four to ten digit number of the book (`1417464` or `0001417464`).
+`ID` is the four to ten ASCII digit number of the book (`1417464` or `0001417464`).
 """
 from __future__ import annotations
 
@@ -29,10 +29,10 @@ MAX_PAGES = 200
 
 
 def book_id(text: str) -> str:
-    """The id the portal wants: digits only, left-padded with zeros to ten."""
+    """The id the portal wants: ASCII digits only, left-padded with zeros to ten."""
     digits = text.strip()
     if not re.fullmatch(r"[0-9]{4,10}", digits):
-        raise SystemExit(f"gwt-fetch: {text!r} is not a book id (4 to 10 digits, e.g. 0001417464)")
+        raise SystemExit(f"gwt-fetch: {text!r} is not a book id (4 to 10 ASCII digits, e.g. 0001417464)")
     return digits.zfill(10)
 
 
@@ -51,6 +51,8 @@ def pages_of(spec: str | None) -> list[int]:
         a, b = int(m.group(1)), int(m.group(2) or m.group(1))
         if a < 1 or b < a:
             raise SystemExit(f"gwt-fetch: bad --pages {spec!r}")
+        if b - a + 1 > MAX_PAGES:  # refused before the span is walked
+            raise SystemExit(f"gwt-fetch: the most one run takes is {MAX_PAGES} pages")
         for n in range(a, b + 1):
             out[n] = None
             if len(out) > MAX_PAGES:
@@ -128,7 +130,7 @@ def run_pages(args, client) -> int:
         return 2
     wait = getattr(args, "retry_wait", 10.0)
     if not math.isfinite(wait) or wait < 0:
-        print("gwt-fetch: --retry-wait must be 0 or more", file=sys.stderr)
+        print("gwt-fetch: --retry-wait must be finite and 0 or more", file=sys.stderr)
         return 2
     book = book_id(args.id)
     pages = pages_of(args.pages)

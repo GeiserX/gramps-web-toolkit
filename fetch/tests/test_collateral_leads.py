@@ -302,3 +302,93 @@ def test_a_later_declaration_belongs_to_the_later_list_only(leads):
     got = {r['name']: (r['role'], r['declared_relation']) for r in rows}
     assert got['Paul Beta'] == ('witness', 'temoin')
     assert "amis de l'epoux" not in got['Paul Beta'][1]
+
+
+def test_friend_declaration_does_not_cross_role_boundary(leads):
+    rows = leads.extract(block("temoin Malo Zorvalo, parrain Lino Quirell, temoins Nilo Brineda et Timo Almarzo amis de l'epoux"))
+    first, sponsor, *later = rows
+    assert (first['name'], first['role'], first['declared_relation']) == ('Malo Zorvalo', 'witness', 'temoin')
+    assert 'Timo Almarzo' not in first['literal']
+    assert (sponsor['name'], sponsor['role']) == ('Lino Quirell', 'godparent')
+    assert [(r['name'], r['declared_relation']) for r in later] == [
+        ('Nilo Brineda', "amis de l'epoux"), ('Timo Almarzo', "amis de l'epoux")]
+
+
+@pytest.mark.parametrize('names,separator', [
+    (('Malo Zorvalo',), ', '),
+    (('Malo Zorvalo', 'Lino Quirell'), ', '),
+    (('Malo Zorvalo', 'Lino Quirell', 'Nilo Brineda'), ' '),
+])
+def test_friend_declaration_preserves_exact_literal(names, separator, leads):
+    phrase = 'temoins ' + ' et '.join(names) + separator + "amis de l'epoux"
+    rows = leads.extract(block(phrase))
+    assert [(r['name'], r['declared_relation'], r['literal']) for r in rows] == [
+        (name, "amis de l'epoux", phrase) for name in names]
+
+
+@pytest.mark.parametrize('boundary', ['. ', '; ', ', selon la note, ', ', parrain Lino Quirell, '])
+def test_friend_declaration_stays_after_boundary(boundary, leads):
+    phrase = 'temoin Malo Zorvalo' + boundary + "temoin Timo Almarzo, amis de l'epoux"
+    rows = leads.extract(block(phrase))
+    assert rows[0]['literal'] == 'temoin Malo Zorvalo'
+    assert rows[0]['declared_relation'] == 'temoin'
+    assert rows[-1]['declared_relation'] == "amis de l'epoux"
+
+
+@pytest.mark.parametrize('separator', ['\u00a0', '\u202f', '\u00a0,\u00a0', '\u202f,\u202f', ',\u202f'])
+def test_friend_declaration_separates_unicode_spacing_from_relation(leads, separator):
+    relation = "amis de l'épouse"
+    phrase = 'temoins Malo Zorvalo et Lino Quirell' + separator + relation
+    rows = leads.extract(block(phrase))
+    assert [(r['name'], r['declared_relation'], r['literal']) for r in rows] == [
+        (name, relation, phrase) for name in ('Malo Zorvalo', 'Lino Quirell')]
+
+
+@pytest.mark.parametrize('gap', ['\t', '   '])
+def test_subject_spacing_does_not_leak_subject_or_declared_parent(leads, gap):
+    body = f'mariage de Malo{gap}Zorvalo fils de Lino Quirell; temoin Timo Almarzo'
+    got = leads.extract(block(body), subject='Malo Zorvalo')
+    assert [(r['name'], r['role'], r['literal']) for r in got] == [
+        ('Timo Almarzo', 'witness', 'temoin Timo Almarzo')]
+    other = leads.extract(block(body), subject='Malo Zorval')
+    assert ('Lino Quirell', 'parent') in [(r['name'], r['role']) for r in other]
+
+
+@pytest.mark.parametrize('entity', ['&amp;', '&#38;', '&#x26;'])
+def test_entity_terminator_does_not_cut_evidence_or_hide_doubt(leads, entity):
+    clause = f'parrain Malo Zorvalo {entity} probablement'
+    rows = leads.extract(block(clause + '; temoin Timo Almarzo'))
+    assert [(r['name'], r['role'], r['literal']) for r in rows] == [
+        ('Malo Zorvalo', 'other', clause), ('Timo Almarzo', 'witness', 'temoin Timo Almarzo')]
+
+
+@pytest.mark.parametrize('boundary', ['.', ';'])
+def test_role_marker_does_not_cross_a_real_boundary(leads, boundary):
+    rows = leads.extract(block(f'parrain{boundary} Malo Zorvalo; temoin Timo Almarzo'))
+    assert [(r['name'], r['role'], r['literal']) for r in rows] == [
+        ('Malo Zorvalo', 'other', 'Malo Zorvalo'), ('Timo Almarzo', 'witness', 'temoin Timo Almarzo')]
+
+
+@pytest.mark.parametrize('entity', ['&#0;', '&#x0;', '&#1114112;', '&#x110000;', '&#55296;', '&#xDFFF;', '&Ficticio;'])
+def test_invalid_entity_never_suppresses_real_clause_boundary(leads, entity):
+    body = f'fils de {entity} Malo Zorvalo; temoin Timo Almarzo'
+    rows = leads.extract(block(body))
+    assert [(r['name'], r['role'], r['literal']) for r in rows] == [
+        ('Malo Zorvalo', 'other', 'Malo Zorvalo'), ('Timo Almarzo', 'witness', 'temoin Timo Almarzo')]
+
+
+@pytest.mark.parametrize('entity', ['&ne;', '&ni;'])
+def test_entity_name_is_not_a_negation_word(leads, entity):
+    phrase = f'{entity} parrain Malo Zorvalo'
+    row, = leads.extract(block(phrase))
+    assert (row['role'], row['confidence'], row['literal']) == ('godparent', 'high', 'parrain Malo Zorvalo')
+    doubted, = leads.extract(block(phrase + ' probablement'))
+    assert (doubted['role'], doubted['confidence'], doubted['literal']) == ('other', 'low', phrase + ' probablement')
+
+
+@pytest.mark.parametrize('entity', ['&#00000038;', '&#x0000026;', '&#X0000026;'])
+def test_zero_padded_numeric_entity_keeps_role_and_evidence(leads, entity):
+    clause = f'parrain {entity} Malo Zorvalo'
+    row, = leads.extract(block(clause))
+    assert (row['name'], row['role'], row['confidence'], row['literal']) == (
+        'Malo Zorvalo', 'godparent', 'high', clause)
