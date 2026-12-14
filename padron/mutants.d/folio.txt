@@ -1,0 +1,11 @@
+gwt_padron.py | criterion = row['criterio'] or 'desconocido' | criterion = row['criterio'] or 'nombre' | an unverified criterion stays unknown
+gwt_padron.py | 'cabeza_nombre': 'nombre_cabeza' | 'cabeza_nombre': 'nombre' | a household-head index uses only the head's given initial
+gwt_padron.py | 'apellido': 'apellido', 'cabeza_nombre' | 'apellido': 'nombre', 'cabeza_nombre' | a surname index does not use the given name
+gwt_padron.py | if not mapping or system not in ('folio', 'vista') | if system not in ('folio', 'vista') | a missing numbering map is not admissible
+gwt_padron.py | if unit != other or system != other_system or mapping != other_mapping: | if system != other_system or mapping != other_mapping: | same ranges in different units never overlap
+gwt_padron.py | if unit != other or system != other_system or mapping != other_mapping: | if unit != other or mapping != other_mapping: | view numbers and folios are never equated
+gwt_padron.py | if unit != other or system != other_system or mapping != other_mapping: | if unit != other or system != other_system: | different portal maps are not assumed aligned
+gwt_padron.py | if left <= right: | if left < right: | one shared page is still overlap
+gwt_padron.py | or initial in ranges: | : | reject ambiguous duplicate initial rows
+gwt_padron.py | 'ñ' if char.lower() == 'ñ' else norm(char) | norm(char) | Ñ must not be sent to an N range
+gwt_padron.py | for char in unicodedata.normalize('NFC', text)) | for char in text) | decomposed Ñ works in both the index and the query
