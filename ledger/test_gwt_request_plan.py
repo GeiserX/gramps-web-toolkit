@@ -18,7 +18,7 @@ DEATH = 'death:I-ab01'
 MARRIAGE = 'marriage:I-Y8+I-Z9'
 ADDRESS = 'archivo@example.org'
 CASE = {'custodian': 'Archivo de Ejemplo', 'to': ADDRESS, 'route': 'mail',
-        'reference': 'Libro X, folio 24v', 'reviewed_through': '2026-12-13'}
+        'reference': 'Libro X, folio 24v', 'reference_kind': 'act', 'reviewed_through': '2026-12-13'}
 
 
 def sent(key, **fields):
@@ -277,3 +277,60 @@ def test_valid_quoted_csv_and_stale_exact_key_keep_orientation_separate(tmp_path
     assert rows[BIRTH]['sent'] == [{'id': 'm2', 'date': '2026-12-12'}]
     assert rows[DEATH]['status'] == 'candidate-for-review'
     assert 'birth:I-cited' not in rows
+
+
+@pytest.mark.parametrize('kind,expected', [
+    ('index', 'index-only'), ('unit', 'unit-only'), ('', 'unverified-reference'),
+    ('act', 'candidate-for-review'),
+])
+def test_only_a_checked_act_reference_can_be_a_candidate(kind, expected):
+    case = {**CASE, 'reference_kind': kind}
+    row = build(cases={BIRTH: case}, mail=[])[BIRTH]
+    assert row['status'] == expected
+    assert row.get('reference_kind', '') == kind
+
+
+def test_legacy_cases_load_without_becoming_candidates(tmp_path):
+    path = tmp_path / 'cases.tsv'
+    path.write_text('key\tcustodian\tto\troute\treference\treviewed_through\n'
+                    f'{BIRTH}\tArchivo de Ejemplo\t{ADDRESS}\tmail\tÍndice 24\t2026-12-13\n')
+    assert build(cases=P.load_cases(path), mail=[])[BIRTH]['status'] == 'unverified-reference'
+    assert build(cases=P.load_cases(path), mail=[sent(BIRTH)])[BIRTH]['status'] == 'already-requested'
+
+
+def test_explicit_case_column_accepts_checked_act_and_refuses_unknown_values(tmp_path):
+    path = tmp_path / 'cases.tsv'
+    head = 'key\tcustodian\tto\troute\treference\treviewed_through\treference_kind\n'
+    row = f'{BIRTH}\tArchivo de Ejemplo\t{ADDRESS}\tmail\tLibro X, 24v\t2026-12-13\t'
+    path.write_text(head + row + 'act\n')
+    assert build(cases=P.load_cases(path), mail=[])[BIRTH]['status'] == 'candidate-for-review'
+    path.write_text(head + row + 'estimated\n')
+    with pytest.raises(ValueError, match='reference kind'):
+        P.load_cases(path)
+
+
+def test_counts_only_emits_status_counts_without_local_details_and_fails_on_bad_mail(tmp_path, capsys):
+    gaps = tmp_path / 'gaps.json'
+    gaps.write_text(json.dumps(GAPS))
+    sent_path = tmp_path / 'sent.tsv'
+    header = 'destino\tasunto\tid_gmail\tfecha\ttema\n'
+    sent_path.write_text(header + f'{ADDRESS}\tActa\tx1\t2026-12-13\tacta/{BIRTH}\n')
+    args = [str(gaps), '--sent', str(sent_path), '--as-of', '2026-12-13', '--counts-only']
+    assert P.main(args) == 0
+    assert json.loads(capsys.readouterr().out) == {
+        'schema_version': 1, 'as_of': '2026-12-13', 'total': 4,
+        'by_status': {'already-requested': 1, 'unresolved-couple': 1, 'unverified-route': 2},
+    }
+    sent_path.write_text(header + f'{ADDRESS}\tActa\tx1\t2026-12-13\t\tacta/{BIRTH}\n')
+    assert P.main(args) == 2
+    result = capsys.readouterr()
+    assert not result.out
+    assert ADDRESS not in result.err
+
+
+def test_reference_leads_do_not_override_mail_restrictions_or_completed_requests():
+    case = {**CASE, 'reference_kind': 'index', 'route': 'blocked'}
+    assert build(cases={BIRTH: case}, mail=[])[BIRTH]['status'] == 'blocked'
+    assert build(cases={BIRTH: case}, mail=[sent(BIRTH)])[BIRTH]['status'] == 'already-requested'
+    assert build(cases={BIRTH: {**CASE, 'reference_kind': 'index', 'reference': ''}}, mail=[])[BIRTH]['status'] == \
+        'unverified-reference'

@@ -1,0 +1,1 @@
+El plan de solicitudes requiere que una referencia se clasifique de forma explícita como localizador del acta comprobado antes de marcar una candidata nueva. Un índice o una unidad sin el acta localizada quedan como pistas. Las tablas anteriores se siguen leyendo. `--counts-only` devuelve recuentos por estado sin incluir las filas privadas.

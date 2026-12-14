@@ -6,7 +6,7 @@ import io
 import json
 import re
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import gwt_mailcheck as M
@@ -15,6 +15,7 @@ import gwt_mailcheck as M
 ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}')
 ADDRESS = re.compile(r'[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+')
 COLUMNS = ('key', 'custodian', 'to', 'route', 'reference', 'reviewed_through')
+REFERENCE_KINDS = ('', 'act', 'index', 'unit')
 ROUTES = ('mail', 'wait', 'review', 'blocked')
 KINDS = ('birth', 'death', 'marriage')
 
@@ -74,14 +75,18 @@ def gap_rows(gaps):
 def load_cases(path):
     with path.open(encoding='utf-8-sig', newline='') as stream:
         data = csv.DictReader(stream, delimiter='\t', strict=True)
-        if sorted(data.fieldnames or []) != sorted(COLUMNS):
-            raise ValueError('cases TSV must have exactly these columns: ' + ', '.join(COLUMNS))
+        fields = sorted(data.fieldnames or [])
+        if fields not in (sorted(COLUMNS), sorted((*COLUMNS, 'reference_kind'))):
+            raise ValueError('cases TSV needs these columns: ' + ', '.join(COLUMNS) + '; optional: reference_kind')
         rows = {}
         for row in data:
             if None in row or None in row.values():
                 raise ValueError(f'malformed cases TSV at line {data.line_num}')
             key = row['key'].strip()
             case = {n: row[n].strip() for n in COLUMNS[1:]}
+            case['reference_kind'] = row.get('reference_kind', '').strip()
+            if case['reference_kind'] not in REFERENCE_KINDS:
+                raise ValueError(f'invalid reference kind at line {data.line_num}')
             if not key or key in rows or case['route'] not in ROUTES:
                 raise ValueError(f'invalid or duplicate case at line {data.line_num}')
             if case['to'] and not ADDRESS.fullmatch(case['to']):
@@ -245,7 +250,10 @@ def status(row, case, history, related, exact, later, as_of):
         return route
     if route != 'mail' or not (case.get('custodian') and case.get('to')):
         return 'unverified-route'
-    if not case.get('reference'):
+    reference_kind = case.get('reference_kind')
+    if case.get('reference') and reference_kind in ('index', 'unit'):
+        return reference_kind + '-only'
+    if not case.get('reference') or reference_kind != 'act':
         return 'unverified-reference'
     through = M.parse_day(case.get('reviewed_through'))
     if history is None or through != as_of or any(M.parse_day(mail['date']) > through for mail in related):
@@ -266,7 +274,8 @@ def plan(gaps, cases, history, hints, as_of):
         exact = [pair for pair in matches if pair[1] <= as_of.isoformat()]
         later = len(matches) > len(exact)
         row['status'] = status(row, case, history, related, exact, later, as_of)
-        row.update({n: case[n] for n in ('custodian', 'route', 'reference', 'reviewed_through') if case.get(n)})
+        row.update({n: case[n] for n in ('custodian', 'route', 'reference', 'reference_kind', 'reviewed_through')
+                    if case.get(n)})
         row['sent'] = [{'id': mid, 'date': day} for mid, day in sorted(exact, key=lambda pair: (pair[1], pair[0]))]
         row['related_count'] = len({mail['id'] for mail in related})
         if hints.get(key):
@@ -281,6 +290,7 @@ def main(argv=None):
     parser.add_argument('--cases', type=Path, help='local reviewed cases TSV; never put it in the repository')
     parser.add_argument('--sent', type=Path, action='append', help='local sent-mail export; repeat for several files')
     parser.add_argument('--as-of', default=datetime.date.today().isoformat(), help='review date; defaults to today')
+    parser.add_argument('--counts-only', action='store_true', help='show status counts without individual records')
     args = parser.parse_args(argv)
     try:
         as_of = M.parse_day(args.as_of)
@@ -297,9 +307,12 @@ def main(argv=None):
     except (ValueError, csv.Error) as error:
         print(f'gwt-request-plan: {error}', file=sys.stderr)
         return 2
-    print(json.dumps({'schema_version': 1, 'scope': 'local review only; nothing sent',
-                      'as_of': as_of.isoformat(), 'requests': rows},
-                     ensure_ascii=False, indent=2))
+    result = {'schema_version': 1, 'as_of': as_of.isoformat()}
+    if args.counts_only:
+        result.update(total=len(rows), by_status=dict(sorted(Counter(row['status'] for row in rows).items())))
+    else:
+        result.update(scope='local review only; nothing sent', requests=rows)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
 
 
