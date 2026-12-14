@@ -1,0 +1,5 @@
+gwt_request_plan.py | if marked and gaps[RELATIONSHIP_STATUS] != HYPOTHESIS: | if False: | an unknown relationship status is accepted
+gwt_request_plan.py | if ((marked and entry.get(RELATIONSHIP_STATUS) != HYPOTHESIS) | if ((False and entry.get(RELATIONSHIP_STATUS) != HYPOTHESIS) | a marked inventory can mix unmarked people or couples
+gwt_request_plan.py | or (not marked and RELATIONSHIP_STATUS in entry)): | or False): | a row marker in an unmarked inventory is silently dropped
+gwt_request_plan.py | row[RELATIONSHIP_STATUS] = HYPOTHESIS | row[RELATIONSHIP_STATUS] = None | a plan row loses its hypothesis marker
+gwt_request_plan.py | result[RELATIONSHIP_STATUS] = HYPOTHESIS | result[RELATIONSHIP_STATUS] = None | the plan and counts lose their hypothesis marker
