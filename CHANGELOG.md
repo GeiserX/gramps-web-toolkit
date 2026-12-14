@@ -6,6 +6,24 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-14
+
+### Change lists
+
+None.
+
+### Added
+
+- `gwt-check documentos` lists, for each person and couple in a local dump, which birth, baptism, death, burial and marriage events are recorded and how far their citations were reviewed. Possibly living people, couples with a possibly living or private partner, and private records get no row. Ported from Marco Tevar's fork.
+
+### Changed
+
+- `gwt-queue seed-books` now prints only counts, keys a book by its exact name and pending images, parks an open task when the log shows its images finished or gone, and refuses a log with a wrong header or two active claims on one book; older `book:` keys still block duplicates. `gwt-lease` refuses a malformed or ambiguous state file instead of overwriting it, keeps its files owner-only and clears yield marks on pause. `gwt-fetch viewmap --write` writes an owner-only file and will not follow a link. Ported from Marco Tevar's fork.
+
+### Fixed
+
+- A waiting `gwt-lease` lane no longer reserves more than one seat. `gwt-fetch iiif --region` compares percentages exactly, so a cut that ends at 100% is not refused by float rounding. `gwt-fetch viewmap` quotes a carriage return in a file name. `gwt-fetch leads` keeps «amis de l'époux» after a comma and within its own witness list, and only a real HTML entity's semicolon is ignored as a clause end. `gwt-fetch names` keeps a hit whose OCR text moved to rawstore. `gwt-fetch murcia` accepts only ASCII digits in a book ID and refuses an oversized page span before walking it. A zero `gwt-fscache` TTL no longer opens an old cached entry. Ported from Marco Tevar's fork.
+
 ## [1.8.0] - 2026-12-13
 
 ### Change lists
@@ -47,7 +65,7 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ### Fixed
 
-- A second `gwt-apply --apply` of a list with a merge no longer merges an unrelated object that got the loser's Gramps ID after the first run. The merge note now records the loser's handle, and the rerun compares it with the object that has the ID now (#277).
+- A second `gwt-apply --apply` of a list with a merge no longer merges an unrelated object that got the loser's Gramps ID after the first run. The merge note now records the loser's handle, and the rerun compares it with the object that has the ID now (#277). This holds when the first run used 1.7.1 or later. A merge note written by 1.7.0 or earlier has no handle; the Change lists entry above says how a rerun treats it.
 
 ## [1.7.0] - 2026-12-09
 
