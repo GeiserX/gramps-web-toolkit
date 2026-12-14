@@ -631,3 +631,25 @@ Restricted resources remain restricted; retain the custodian's requirements.
 `gwt-fetch geo-fr "Vouvray" --department 37` queries the [official commune API](https://geo.api.gouv.fr/decoupage-administratif/communes). `--insee-code` selects an exact current administrative code; `--limit` is1..30. No token, Gramps credentials, apply option or tree write. This command only prints a dry-run candidate table, as `geo` does for Spain.
 
 The API centre is a current commune centre in WGS84, not an act's address or proof that a historical place was this commune. Coordinates are read as longitude/latitude and printed latitude/longitude. Homonyms and fuzzy results stay ambiguous; population is never used to choose a winner. Department filters are exact. Truncation is explicit, never a complete-result claim. The TSV appends `requires_human_review` and `current_commune_only`, both `True` for every candidate, including an exact current match. Consumers of the table should read columns by header rather than assume a fixed column count. Old/merged communes such as Chemillé may need historical administrative evidence and a current code, not the first fuzzy hit. Compare department, spelling and source act before a separate writer proposes a small backed-up place edit.
+
+### Machine-readable Atlas results
+
+`gwt fetch archive-map SNAPSHOT --sha256 DIGEST --municipality 30030 --year 1856 --agent-json`
+returns a versioned JSON object (schema version 1). `status` is `catalogue_matches`,
+`orientation_only` or `no_catalogue_match`. An empty catalogue result is not evidence
+that a record is missing. To include the existing separate guidance for an empty result,
+use `--orientation` and, optionally, `--context` with `--context-sha256` as usual.
+
+Each strict result, and each separate orientation when present, has `evidence_kind`:
+`original` (catalogue identifies the original unit), `index`, `custody`, or `unknown`.
+A catalogue row can explicitly declare one of these values in `evidence_kind`;
+if it does not, the class is unknown. The tool never infers it from free text, the
+archival level or the access label. A reviewed context row classified as an external
+index or a custody reference carries that class. None of these classes verifies the
+underlying claim, confirms coverage, says an act was read, or grants access. An index
+with viewable images is still an index. A checked snapshot can be trusted to reproduce
+its content, not to authenticate the claims it contains. The CLI does not open URLs.
+
+The established output format without `--agent-json` is unchanged for valid snapshots.
+An explicit class outside the four values makes the snapshot invalid, even if the row
+would fall outside the query.

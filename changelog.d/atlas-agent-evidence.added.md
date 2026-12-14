@@ -1,0 +1,1 @@
+`gwt fetch archive-map --agent-json` ofrece a los agentes una salida versionada: coincidencias estrictas, orientación por separado y un estado que no confunde ausencia de una ficha con ausencia del acta. Admite clases declaradas de original, índice, custodia o desconocida; sin inferir la clase del título, la disponibilidad de imágenes ni que se haya leído un acta.
