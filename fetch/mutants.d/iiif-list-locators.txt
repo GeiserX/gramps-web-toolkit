@@ -1,0 +1,7 @@
+gwt_fetch/iiif.py | if locators and (not args.list or getattr(args, "image_base", None)): | if False: | no se piden imágenes en el modo de localizadores
+gwt_fetch/iiif.py | if locators: | if False: | modo explícito emite localizadores en vez del TSV clásico
+gwt_fetch/iiif.py | and url.username is None else "" | and True else "" | no se muestran localizadores con credenciales
+gwt_fetch/iiif.py | if not isinstance(identifier, str) or any(ord(c) < 32 or ord(c) == 127 for c in identifier): | if False: | una fila inválida se deja vacía sin romper las válidas
+gwt_fetch/iiif.py | elif any(separator in identifier for separator in (":", "/", "\\")): | elif False: | se omiten ID con forma de URL relativa
+gwt_fetch/iiif.py | return text if url.scheme in ("https", "http") and url.hostname and url.username is None else "" | return text if url.hostname else "" | se omiten localizadores no HTTP(S)
+gwt_fetch/cli.py | if args.cmd == "iiif" and args.locators and (not args.list or args.image_base): | if False: | se rechaza antes de inicializar rawstore

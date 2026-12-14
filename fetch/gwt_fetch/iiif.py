@@ -5,6 +5,7 @@ info.json gives, for archives that serve no Presentation manifest.
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import sys
@@ -23,6 +24,8 @@ class Canvas:
     service: str        # Image API base URL, or "" when the canvas only has a static image
     service_v3: bool
     image: str          # the static image URL from the manifest (fallback)
+    canvas_id: str = ""
+    permalink: str = ""
 
 
 # ---------------------------------------------------------------- viewer URL -> manifest
@@ -104,6 +107,37 @@ def _service(obj) -> tuple[str, bool]:
     return sid.rstrip("/"), v3
 
 
+def _http_locator(text):
+    """A locator URL, only when it is safe to show: absolute http(s), no credentials or controls."""
+    if not isinstance(text, str) or any(ord(c) < 33 or ord(c) == 127 for c in text):
+        return ""
+    try:
+        url = urlsplit(text)
+    except ValueError:
+        return ""
+    return text if url.scheme in ("https", "http") and url.hostname and url.username is None else ""
+
+
+def _locator_fields(canvas, id_field):
+    """Keep an opaque canvas id as written; keep a locator URL only if safe to show."""
+    identifier = canvas.get(id_field, "")
+    permalink = _http_locator(canvas.get("ligeoPermalink"))
+    if not isinstance(identifier, str) or any(ord(c) < 32 or ord(c) == 127 for c in identifier):
+        identifier = ""
+    elif identifier:
+        try:
+            url = urlsplit(identifier)
+            scheme, netloc = url.scheme, url.netloc
+        except ValueError:
+            identifier = ""
+        else:
+            if scheme in ("https", "http"):
+                identifier = _http_locator(identifier)
+            elif any(separator in identifier for separator in (":", "/", "\\")):
+                identifier = ""
+    return identifier, permalink
+
+
 def canvases(manifest: dict) -> list[Canvas]:
     out: list[Canvas] = []
     if "sequences" in manifest:  # v2
@@ -111,7 +145,7 @@ def canvases(manifest: dict) -> list[Canvas]:
         for i, c in enumerate(items, 1):
             res = ((c.get("images") or [{}])[0]).get("resource", {}) or {}
             sid, v3 = _service(res)
-            out.append(Canvas(i, _label(c.get("label")), sid, v3, res.get("@id", "")))
+            out.append(Canvas(i, _label(c.get("label")), sid, v3, res.get("@id", ""), *_locator_fields(c, "@id")))
     else:  # v3
         for i, c in enumerate(manifest.get("items", []), 1):
             body = {}
@@ -123,7 +157,7 @@ def canvases(manifest: dict) -> list[Canvas]:
                     break
                 break
             sid, v3 = _service(body)
-            out.append(Canvas(i, _label(c.get("label")), sid, v3, body.get("id", "")))
+            out.append(Canvas(i, _label(c.get("label")), sid, v3, body.get("id", ""), *_locator_fields(c, "id")))
     return out
 
 
@@ -229,6 +263,9 @@ def _unwrap_thumbnail(url: str) -> str:
 # ---------------------------------------------------------------- command
 
 def run(args, client) -> int:
+    locators = getattr(args, "locators", False)
+    if locators and (not args.list or getattr(args, "image_base", None)):
+        raise SystemExit("gwt-fetch: --locators requires --list with an IIIF Presentation manifest or viewer URL")
     if getattr(args, "image_base", None):
         return run_image_base(args, client)
     if not args.url:
@@ -246,6 +283,10 @@ def run(args, client) -> int:
     cs = select(canvases(manifest), args.pages, args.labels)
     title = _label(manifest.get("label"))
     print(f"gwt-fetch: {title or manifest_url}: {len(cs)} canvas(es) selected", file=sys.stderr)
+    if locators:
+        print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.canvas_id, permalink=c.permalink)
+                          for c in cs], ensure_ascii=False))
+        return 0
     if args.list:
         _list_canvases(args, cs, region)
         return 0

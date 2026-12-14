@@ -52,6 +52,8 @@ Keep downloads out of the repo. Point `--out` at your research folder or `/tmp`.
 
 ## `iiif`: any IIIF manifest, or a viewer URL it knows
 
+Use `gwt-fetch iiif URL --pages 2-5 --list --locators` to print a JSON array of the selected manifest canvases. Each item has `index` (one-based), `label`, `canvas_id` and `permalink`. A canvas ID without an explicit scheme or path (`canvas-a`, `libro.7`) is kept as written. An ID with URL or path syntax, or an HTTP(S) `ligeoPermalink`, is kept only when it is absolute HTTP(S) without credentials. URLs and values with credentials, an unsupported scheme or controls are emptied, not followed or repaired. This check is not general secret detection and a URL may still carry access parameters. Confirm links before sharing them; some AD41 manifests supply `ligeoPermalink`. The command does not construct or open permalinks, download images or create an output folder. It does not change the usual `--list` TSV. It requires a Presentation manifest or supported viewer, not `--image-base`.
+
 Give it a IIIF Presentation manifest URL (v2 or v3), or a viewer URL from a portal below. It downloads each selected canvas through the Image API at `full/max` (the largest size the server allows), falling back to `full/full` on v2 servers and then to the static image named in the manifest.
 
 `--pages` takes 1-based canvas positions (`1-5,9,12-`); `--labels` takes a regular expression matched against the canvas label (`--labels '^pag\. (1|2)$'`). `--list` prints position, label and URL and downloads nothing.

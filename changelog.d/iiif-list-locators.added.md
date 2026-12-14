@@ -1,0 +1,1 @@
+gwt-fetch iiif --list --locators muestra identificadores de lienzo y permalinks observados en el manifiesto, sin abrir enlaces ni descargar imágenes. Los localizadores URL se conservan solo como HTTP(S) sin credenciales; el listado TSV habitual no cambia.

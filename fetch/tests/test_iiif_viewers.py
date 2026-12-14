@@ -522,3 +522,152 @@ def test_image_base_rejects_explicit_negative_padding_even_with_a_valid_marker(t
     assert template not in str(exc.value)
     assert client.calls == [] and not dest.exists()
     assert capsys.readouterr().out == ''
+
+
+def test_list_locators_reuses_selected_manifest_without_requests_or_output_files(tmp_path, capsys):
+    from gwt_fetch.cli import parser
+
+    url = 'https://archive.example.invalid/book/manifest'
+    manifest = deepcopy(V2)
+    c = manifest['sequences'][0]['canvases'][0]
+    c['@id'] = 'https://archive.example.invalid/canvas/1'
+    c['ligeoPermalink'] = 'https://archive.example.invalid/view/1'
+    client = FakeClient({url: Resp(json.dumps(manifest).encode(), 'application/json')})
+    out = tmp_path / 'missing'
+    argv = ['iiif', url, '--pages', '1', '--out', str(out), '--list']
+    assert iiif.run(parser().parse_args(argv), client) == 0
+    ordinary = capsys.readouterr().out
+    assert ordinary.count('\t') == 2 and c['ligeoPermalink'] not in ordinary
+    client.calls.clear()
+    assert iiif.run(parser().parse_args(argv + ['--locators']), client) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got == [{'index': 1, 'label': ordinary.split('\t')[1], 'canvas_id': c['@id'],
+                    'permalink': c['ligeoPermalink']}]
+    assert [x[0] for x in client.calls] == [url]
+    assert not out.exists()
+
+
+def test_list_locators_v3_omits_absent_or_non_http_permalink(capsys):
+    url = 'https://archive.example.invalid/book/manifest'
+    ids = ['https://archive.example.invalid/canvas/1', 'https://archive.example.invalid/canvas/2',
+           'https://archive.example.invalid/canvas/3']
+    manifest = {'items': [{'id': ids[0], 'label': {'en': ['View one']}, 'ligeoPermalink': 'javascript:void(0)'},
+                          {'id': ids[1], 'label': 'View two'},
+                          {'id': ids[2], 'label': 'View three', 'ligeoPermalink': {'id': 'https://example.invalid'}}]}
+    client = FakeClient({url: Resp(json.dumps(manifest).encode(), 'application/json')})
+    assert iiif.run(ns(url=url, list=True, locators=True, pages='3,1,2'), client) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert [(r['index'], r['label'], r['canvas_id'], r['permalink']) for r in got] == [
+        (1, 'View one', ids[0], ''), (2, 'View two', ids[1], ''), (3, 'View three', ids[2], '')]
+    assert [x[0] for x in client.calls] == [url]
+
+
+def test_locators_requires_manifest_list_mode_before_network():
+    for overrides in ({'list': False}, {'list': True, 'image_base': 'https://archive.example.invalid/info.json'}):
+        client = FakeClient({})
+        with pytest.raises(SystemExit, match='--locators requires'):
+            iiif.run(ns(url='https://archive.example.invalid/manifest', locators=True, **overrides), client)
+        assert not client.calls
+
+
+def test_invalid_locator_output_does_not_enter_rawstore(monkeypatch, capsys):
+    from gwt_fetch import cli
+
+    monkeypatch.setattr(cli, 'rawstore_module', lambda: pytest.fail('must not load rawstore'))
+    with pytest.raises(SystemExit) as error:
+        cli.main(['iiif', 'https://archive.example.invalid/manifest', '--rawstore', '--locators'])
+    assert error.value.code == 2
+    assert '--locators requires' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('bad', ['https://user:secret@example.invalid/path', 'https://[invalid',
+                                  'https://example.invalid/path\nmore', '/relative',
+                                  'https://user:TOKEN@example.invalid/view/1', 'javascript:alert(1)'])
+@pytest.mark.parametrize('version', ['v2', 'v3'])
+def test_neither_locator_field_leaks_credentials(capsys, bad, version):
+    identifier = bad
+    canvas = {'ligeoPermalink': bad}
+    if version == 'v2':
+        canvas['@id'] = identifier
+        canvas['images'] = [{'resource': {'@id': f'https://archive.example.invalid/img/{bad}'}}]
+        manifest = {'sequences': [{'canvases': [canvas]}]}
+    else:
+        canvas['id'] = identifier
+        canvas['items'] = [{'items': [{'body': {'id': f'https://archive.example.invalid/img/{bad}'}}]}]
+        manifest = {'items': [canvas]}
+    url = 'https://archive.example.invalid/manifest'
+    client = FakeClient({url: Resp(json.dumps(manifest).encode(), 'application/json')})
+    assert iiif.run(ns(url=url, list=True, locators=True), client) == 0
+    out = capsys.readouterr()
+    assert bad not in out.out + out.err
+    got = json.loads(out.out)
+    assert got == [{'index': 1, 'label': '', 'canvas_id': '', 'permalink': ''}]
+    assert [x[0] for x in client.calls] == [url]
+
+
+def test_opaque_non_url_identifiers_are_preserved():
+    for identifier in ('canvas-a', 'libro.7', 'id_12', ''):
+        assert iiif._locator_fields({'id': identifier}, 'id') == (identifier, '')
+        assert iiif._locator_fields({'@id': identifier}, '@id') == (identifier, '')
+
+
+def test_nonstring_locator_values_become_empty_and_other_rows_continue(capsys):
+    from contextlib import contextmanager
+    @contextmanager
+    def sub_test(name):
+        yield
+    url = 'https://archive.example.invalid/manifest'
+    label = {'en': ['View one']}
+    v2 = {'sequences': [{'canvases': [{'@id': 123, 'label': 'View one', 'ligeoPermalink': 123,
+                                         'images': [{'resource': {'@id': 'https://archive.example.invalid/img1'}}]},
+                                        {'@id': {'@id': 'opaque-v2'}, 'label': label,
+                                         'ligeoPermalink': [1], 'images': [
+                                             {'resource': {'@id': 'https://archive.example.invalid/img2'}}]}]}]}
+    v3 = {'items': [{'id': 123, 'label': 'View one', 'ligeoPermalink': 123},
+                    {'id': {'id': 'opaque-v3'}, 'label': label, 'ligeoPermalink': [1]}]}
+    for version, manifest in (('v2', v2), ('v3', v3)):
+        with sub_test(version):
+            client = FakeClient({url: Resp(json.dumps(manifest).encode(), 'application/json')})
+            assert iiif.run(ns(url=url, list=True, locators=True), client) == 0
+            assert json.loads(capsys.readouterr().out) == [
+                {'index': 1, 'label': 'View one', 'canvas_id': '', 'permalink': ''},
+                {'index': 2, 'label': 'View one', 'canvas_id': '', 'permalink': ''}]
+            assert [x[0] for x in client.calls] == [url]
+
+
+def test_ordinary_list_still_prints_all_rows_after_invalid_locator_values(capsys):
+    url = 'https://archive.example.invalid/manifest'
+    manifest = {'items': [{'id': 123, 'label': 'View one', 'ligeoPermalink': 123},
+                          {'id': {'id': 'opaque-v3'}, 'label': 'View two', 'ligeoPermalink': [1]}]}
+    client = FakeClient({url: Resp(json.dumps(manifest).encode(), 'application/json')})
+    assert iiif.run(ns(url=url, list=True), client) == 0
+    assert capsys.readouterr().out.splitlines() == ['1\tView one\t', '2\tView two\t']
+
+
+def test_locator_identifiers_with_controls_do_not_stop_valid_rows(capsys):
+    url = 'https://archive.example.invalid/manifest'
+    manifest = {'items': [{'id': 'opaque\x00v3', 'label': 'View one', 'ligeoPermalink': 'id\x00x'},
+                          {'id': 'canvas-b', 'label': 'View two', 'ligeoPermalink': 'https://archive.example.invalid/view/2'}]}
+    client = FakeClient({url: Resp(json.dumps(manifest).encode(), 'application/json')})
+    assert iiif.run(ns(url=url, list=True, locators=True), client) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got == [{'index': 1, 'label': 'View one', 'canvas_id': '', 'permalink': ''},
+                   {'index': 2, 'label': 'View two', 'canvas_id': 'canvas-b',
+                    'permalink': 'https://archive.example.invalid/view/2'}]
+    assert [x[0] for x in client.calls] == [url]
+
+
+def test_v3_locators_do_not_change_the_existing_first_annotation_page_policy(tmp_path, capsys):
+    url = 'https://archive.example.invalid/manifest'
+    image = 'https://archive.example.invalid/image/2.jpg'
+    manifest = {'items': [{'id': 'canvas-a', 'label': 'View one', 'items': [
+        {'items': []}, {'items': [{'body': {'id': image}}]}]}]}
+    client = FakeClient({url: Resp(json.dumps(manifest), 'application/json'), image: Resp(b'fixture', 'image/jpeg')})
+    out = tmp_path / 'out'
+    assert iiif.run(ns(url=url, list=True, locators=True), client) == 0
+    assert json.loads(capsys.readouterr().out)[0]['canvas_id'] == 'canvas-a'
+    assert iiif.run(ns(url=url, list=True), client) == 0
+    assert capsys.readouterr().out == '1\tView one\t\n'
+    assert iiif.run(ns(url=url, out=str(out)), client) == 1
+    assert [call[0] for call in client.calls] == [url, url, url]
+    assert not list(out.glob('*'))
