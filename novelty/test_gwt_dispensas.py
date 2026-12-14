@@ -182,3 +182,22 @@ def test_named_month_dates_do_not_supply_degrees_or_change_the_excerpt():
         assert len(got) == 1, text
         assert got[0]['degrees'] == expected, text
         assert got[0]['snippet'] == text
+
+
+def test_excerpt_keeps_original_spelling_after_unicode_folding():
+    cases = (
+        ('\ufb03' * 100, 'impedimento por afinidad de tercero grado.', ['affinity', 'impediment']),
+        ('a\u0301' * 100, 'empe\u0302chement en troisie\u0300me degre\u0301.', ['impediment']),
+    )
+    for prefix, mention, kinds in cases:
+        text = f'{prefix} {mention}'
+        item, = scan([('Zorvalo', 'Quirell', '1790', 'DEMO', '1', text)])
+        assert item['snippet'] == (prefix[-18:] if kinds == ['impediment'] else prefix[-19:]) + ' ' + mention
+        assert item['snippet'] in text
+        assert item['degrees'] == [(3, None)]
+        assert item['kinds'] == kinds
+
+
+def test_excerpt_does_not_split_a_letter_from_its_combining_mark():
+    text = 'empe\u0302chement ' + 'X' * 74
+    assert d.snippet(text, width=4) == 'emp'

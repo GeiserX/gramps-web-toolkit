@@ -14,7 +14,7 @@ not kinship). Degrees: first to fifth, written as words, as
 "2o", "2.o" or "2\u00ba", alone or as a pair ("tercero con cuarto"). Standard library only. Exit 1 when it lists a
 row, 0 when none, 2 on bad input.
 """
-import argparse, csv, json, re, sys
+import argparse, csv, json, re, sys, unicodedata
 
 from gwt_clues import fold
 
@@ -38,7 +38,7 @@ NOT_DAY = '(?!' + DATE_PAIR + DATE_SUFFIX + ')'
 AFTER = re.compile(ORD + LINK + r'\s+(?:grados?|degres?)\b')
 LEAD = re.compile(r'(?:dispensa|dispense|consanguinidad|consanguinite|afinidad|affinite|parentesco|parente|impedimento|empechement)'
                   r'\s+(?:(?:de|en|del|au|du|de la)\s+)*' + ORD + NOT_DAY + LINK)
-CONTEXT = re.compile(r'grado|degre|dispensa|dispense|consanguinidad|afinidad|parentesco')
+CONTEXT = re.compile('|'.join([r'grado|degre'] + [rx.pattern for _, rx in KINDS] + [BANNS.pattern]))
 ID_COLUMNS = ('groom', 'bride', 'child', 'date', 'book', 'image', 'ark')
 ALIASES = {'groom': ('groom', 'novio'), 'bride': ('bride', 'novia'), 'child': ('child', 'hijo', 'hija', 'nombre'),
            'date': ('date', 'fecha'), 'book': ('book', 'libro'), 'image': ('image', 'imagen', 'vue'), 'ark': ('ark',)}
@@ -70,10 +70,21 @@ def degrees_in(folded):
 
 
 def snippet(text, width=80):
-    folded = fold(text)
-    m = CONTEXT.search(folded)
-    start = max(0, (m.start() if m else 0) - 20)
-    return ' '.join(text.split())[start:start + width]
+    shown = ' '.join(text.split())
+    folded, source_positions = [], []
+    for i, char in enumerate(shown):
+        part = ''.join(c for c in unicodedata.normalize('NFKD', char) if not unicodedata.combining(c)).lower()
+        folded.append(part)
+        source_positions.extend([i] * len(part))
+    match = CONTEXT.search(''.join(folded))
+    start = max(0, source_positions[match.start()] - 20) if match else 0
+    end = min(len(shown), start + width)
+    # Keep an accent with its base letter without exceeding the excerpt width.
+    while start < end and unicodedata.combining(shown[start]):
+        start += 1
+    while start < end < len(shown) and unicodedata.combining(shown[end]):
+        end -= 1
+    return shown[start:end]
 
 
 def read_rows(path):

@@ -73,7 +73,7 @@ gwt_dispensas.py | return sorted(set(out), key=lambda d: (d[0], d[1] or 0)) | re
 gwt_dispensas.py | first = number(m.group(1)) | first = None | the first degree of a pair is read
 gwt_dispensas.py | out.append((first, number(m.group(2)) if m.group(2) else None)) | out.append((first, None)) | a pair of degrees keeps both numbers
 gwt_dispensas.py | for n, row in enumerate(rows, 2): | for n, row in enumerate(rows, 1): | the line number counts the header
-gwt_dispensas.py | start = max(0, (m.start() if m else 0) - 20) | start = 0 | the snippet starts near the kinship word
+gwt_dispensas.py | start = max(0, source_positions[match.start()] - 20) if match else 0 | start = 0 | the snippet starts near the kinship word
 gwt_dispensas.py | return 1 if got else 0 | return 0 | exit 1 when a row is listed
 gwt_dispensas.py | if fold(col) in names and row.get(col): | if fold(col) in names: | an empty cell does not identify the act
 gwt_dispensas.py | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco(?! espiritual)|\bparente\b')), | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco|\bparente\b')), | spiritual kinship is affinity, not consanguinity
@@ -112,3 +112,6 @@ gwt_grandparents.py | grandfather_doubtful=gf_doubt, grandmother_doubtful=gm_dou
 gwt_grandparents.py | if a.span < 0: | if a.span < -1: | a negative span is not a valid search window
 gwt_grandparents.py | if a.min_parent_age < 0: | if a.min_parent_age < -1: | a negative minimum parent age is not valid
 gwt_dispensas.py | + MONTH + r')\b' | + r'zzz' + r')\b' | named calendar months cannot supply a kinship degree
+gwt_dispensas.py | source_positions[match.start()] | match.start() | excerpt uses original character positions
+gwt_dispensas.py | while start < end and unicodedata.combining(shown[start]): | while False: | an excerpt does not start with an orphaned accent
+gwt_dispensas.py | while start < end < len(shown) and unicodedata.combining(shown[end]): | while False: | a cut cannot change an accented letter into a plain one
