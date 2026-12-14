@@ -110,3 +110,31 @@ def test_rows_flag_checks_every_row_and_runs_no_test(tmp_path, monkeypatch, caps
     assert "occurs 2 times" in out and "1 mutants rows cannot apply" in out
     assert runner.main(["--rows", "--only", "other"]) == 0  # a package that is not named is not checked
     assert "all mutants rows apply" in capsys.readouterr().out
+
+
+def test_cyclic_only_family_mutant_changes_only_the_cycle_operand(tmp_path, monkeypatch):
+    repo = runner.ROOT
+    listing = repo / "check" / "mutants.d" / "documents.txt"
+    reason = "a family whose only links are cyclic still counts once as indeterminate"
+    row, = [line for line in listing.read_text().splitlines() if line.endswith(reason)]
+    pkg = tmp_path / "check"
+    target = Path("gwt_check") / "documents.py"
+    (pkg / target.parent).mkdir(parents=True)
+    source = (repo / "check" / target).read_text()
+    (pkg / target).write_text(source)
+    (pkg / "mutants.txt").write_text(row + "\n")
+    (pkg / "test_control.py").write_text("def test_control():\n    assert True\n")
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    calls = []
+
+    def check_applied(cmd, cwd, env, limit):
+        old = "unclear_couples = (found & uncertain_families) | cyclic_families"
+        new = "unclear_couples = (found & uncertain_families) | set()"
+        assert source.count(old) == 1
+        assert (cwd / target).read_text() == source.replace(old, new)
+        calls.append(cwd)
+        return runner.subprocess.CompletedProcess(cmd, 0, "", "")  # no domain suite in this fixture
+
+    monkeypatch.setattr(runner, "_run_limited", check_applied)
+    assert runner.run_mutants(["check"]) == 1  # the fixture reports a surviving mutation
+    assert len(calls) == 1

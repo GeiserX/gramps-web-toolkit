@@ -31,6 +31,6 @@ gwt_check/documents.py | fams.update(fh for _, fh in links) | pass | a conflicti
 gwt_check/documents.py | if reaches(parent, h): | if False: | a real ancestry cycle is indeterminate, never traversed
 gwt_check/documents.py | return gen, found - uncertain_families, uncertain, unclear_couples | return gen, found, uncertain, unclear_couples | unresolved couples never enter direct wedding coverage
 gwt_check/documents.py | if (h, parent) in cyclic: | if True: | no wedding that depends on any edge of a cycle counts as unequivocal
-gwt_check/documents.py | unclear_couples = (found & uncertain_families) | cyclic_families | unclear_couples = found & uncertain_families | a family whose only links are cyclic still counts once as indeterminate
+gwt_check/documents.py | | cyclic_families | | set() | a family whose only links are cyclic still counts once as indeterminate
 gwt_check/documents.py | if private_counts and prefix == 'E' and clean.startswith('EV'): | if prefix == 'E' and clean.startswith('EV'): | ordinary documents mode never widens its event ID rules
 gwt_check/documents.py | _typed_id(event, 'E', private_counts) | _typed_id(event, 'E') | private evidence uses the same event ID rules as private statistics
