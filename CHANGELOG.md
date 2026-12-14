@@ -14,11 +14,11 @@ None.
 
 ### Added
 
-- `gwt-fetch archive-map` searches a pinned local source catalogue offline: it checks the snapshot's SHA-256, returns only declared fields marked as external data, and with `--orientation` suggests next steps for an empty search. `gwt-fetch iiif --list --locators` prints each selected canvas's ID and archive permalink as JSON, emptying any locator with credentials or control characters. `gwt-film locate` names the unrecorded side of a spread to check by hand when no image is left to suggest. Ported from Marco Tevar's fork.
+- `gwt-fetch archive-map` searches a pinned local source catalogue offline: it checks the snapshot's SHA-256, returns only declared fields marked as external data, and with `--orientation` suggests next steps for an empty search. `gwt-fetch iiif --list --locators` prints each selected canvas's ID and archive permalink as JSON, emptying any locator with credentials or control characters. When no image is left to suggest and the facing page is the only one recorded on its image, `gwt-film locate` names the unrecorded side of that spread to check by hand. Ported from Marco Tevar's fork.
 
 ### Changed
 
-- `gwt-independent` counts originals, not folios: without IDs one place, day and tipo counts once, and an optional `original_id` column counts each verified original once, ignoring IDs whose copies disagree or that share an ARK and folio. Ported from Marco Tevar's fork.
+- `gwt-independent` counts originals, not folios: without an `original_id` column one place, day and tipo counts once; with that column only rows with an ID count, each verified original once, ignoring IDs whose copies disagree or that share an ARK and folio. Ported from Marco Tevar's fork.
 
 ### Fixed
 
