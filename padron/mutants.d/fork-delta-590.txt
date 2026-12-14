@@ -9,3 +9,5 @@ gwt_padron.py | if left <= right: | if left < right: | one shared page is still 
 gwt_padron.py | or initial in ranges: | : | reject ambiguous duplicate initial rows
 gwt_padron.py | 'ñ' if char.lower() == 'ñ' else norm(char) | norm(char) | Ñ must not be sent to an N range
 gwt_padron.py | for char in unicodedata.normalize('NFC', text)) | for char in text) | decomposed Ñ works in both the index and the query
+gwt_padron.py | left, right = max(lo, start), min(hi, end) | left, right = min(lo, start), max(hi, end) | a shared range is cut to the intersection of the two ranges
+gwt_padron.py | left, right = max(lo, start), min(hi, end) | left, right = lo, hi | a shared range is cut to the pages both ranges hold, not the first range

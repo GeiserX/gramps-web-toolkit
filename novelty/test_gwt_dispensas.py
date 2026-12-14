@@ -194,6 +194,18 @@ def test_named_month_dates_do_not_supply_degrees_or_change_the_excerpt():
         assert got[0]['snippet'] == text
 
 
+def test_abbreviated_and_accented_months_from_the_locale_tables_are_no_degree():
+    cases = (
+        ('dispensa de primero de ene. de 1805', []),
+        ('Dispensa de segundo de 7bre de 1790', []),
+        ('Dispense au premier févr. 1790', []),
+        ('Dispense au premier déc. 1790', []),
+        ('dispensa de primero grado, ene. de 1805', [(1, None)]),
+    )
+    for text, expected in cases:
+        assert degrees_of(text) == expected, text
+
+
 def test_excerpt_keeps_original_spelling_after_unicode_folding():
     cases = (
         ('\ufb03' * 100, 'impedimento por afinidad de tercero grado.', ['affinity', 'impediment']),

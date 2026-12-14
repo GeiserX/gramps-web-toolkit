@@ -8,6 +8,7 @@ highlights the acts still missing.
 
   gwt-padron PADRON.tsv --anio 1750 [--cards CARDS.tsv] [--hojas HOJAS.tsv] [--json]
   gwt-padron seguir PADRON.tsv --anio 1910 --nombre Pere [--apellido Arnal] --nacido-esperado 1894
+  gwt-padron localizar INDICE.tsv CONSULTAS.tsv
 
 PADRON.tsv has a header. Two layouts: the simple one (columns hogar, nombre, rol, edad; an empty edad lists
 the member with no window) and the Murcia census one (distrito, seccion_pedania, paraje, num_familia,
@@ -37,6 +38,13 @@ gwt-sheet file (columns imagen, acta, fecha, novio, padres_novio, novia, padres_
 window of each couple the same way. Names match without case or accents, on the first given name; a Murcia row
 with an empty nombre has no given name and matches nothing. A card date bounded by bef, aft or abt is not put
 in a window; a sheet fecha gives its year wherever it stands (10/05/1733 or 1733-05-10).
+
+localizar plans which folios or images of an indexed census to open, without opening any. INDICE.tsv lists, per
+unit and section, the numbering system (folio or vista), the numbering map, the checked criterion (nombre,
+apellido, cabeza_nombre, or desconocido) and the inclusive range of each initial; CONSULTAS.tsv gives unidad,
+seccion, nombre, apellido and nombre_cabeza per query. It prints JSON: each query by its position with its range
+or why it has none, and the ranges two queries share in the same unit, system and map, cut to their
+intersection. It never prints names, initials or unit keys, and refuses a contradictory index (exit 2).
 
 Offline: it reads the three files and nothing else. Exit 0 on success, 2 on input it cannot use. The report includes names.
 Keep the output as private as the input records.
@@ -355,15 +363,15 @@ def folio_plan(sections, queries):
 
 
 def localizar(argv):
-    parser = argparse.ArgumentParser(prog='gwt-padron localizar', description='Plan local de folios o vistas, sin abrir imágenes.')
-    parser.add_argument('indice')
-    parser.add_argument('consultas')
+    parser = argparse.ArgumentParser(prog='gwt-padron localizar', description='Plan which folios or images to open, offline, without opening any.')
+    parser.add_argument('indice', help='the index TSV: unidad, seccion, sistema, mapa, criterio, inicial, desde, hasta')
+    parser.add_argument('consultas', help='the queries TSV: unidad, seccion, nombre, apellido, nombre_cabeza')
     args = parser.parse_args(argv)
     try:
         index = folio_index(folio_tsv(args.indice, FOLIO_FIELDS))
         plan = folio_plan(index, folio_tsv(args.consultas, FOLIO_QUERY))
     except (OSError, UnicodeError, csv.Error, ValueError):
-        print('gwt-padron localizar: índice o consultas no válidos', file=sys.stderr)
+        print('gwt-padron localizar: the index or the queries file is not readable or not valid', file=sys.stderr)
         return 2
     print(json.dumps(plan, ensure_ascii=False))
     return 0
@@ -374,7 +382,8 @@ def main(argv=None):
     if argv and argv[0] == 'localizar':
         return localizar(argv[1:])
     p = argparse.ArgumentParser(prog='gwt-padron', description=__doc__.splitlines()[0])
-    p.add_argument('cmd_or_padron', help='the census TSV, or seguir to follow one person into it')
+    p.add_argument('cmd_or_padron', help='the census TSV; seguir to follow one person into it; localizar INDICE.tsv CONSULTAS.tsv to plan '
+                   'which folios or images to open')
     p.add_argument('padron2', nargs='?', help=argparse.SUPPRESS)
     p.add_argument('--nombre', help='seguir: the first given name to follow')
     p.add_argument('--apellido', help='seguir: a surname to narrow it')

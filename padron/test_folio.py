@@ -90,10 +90,17 @@ class Folio(unittest.TestCase):
         self.assertNotIn('otro-mapa', out)
 
     def test_distingue_separacion_real_y_recorta_a_la_interseccion(self):
+        queries = [('u1', 's1', 'Almarzo', '', ''), ('u1', 's2', '', 'Brineda', '')]
         self.rows[2] = ('u1', 's2', 'vista', 'apellido', 'B', '7', '10')
-        code, out, _ = self.run_case([('u1', 's1', 'Almarzo', '', ''), ('u1', 's2', '', 'Brineda', '')])
+        code, out, _ = self.run_case(queries)
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out)['coincidencias'], [])
+        self.rows[2] = ('u1', 's2', 'vista', 'apellido', 'B', '5', '10')
+        code, out, _ = self.run_case(queries)
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual([row['tramo'] for row in data['consultas']], [[4, 6], [5, 10]])
+        self.assertEqual(data['coincidencias'], [{'consultas': [1, 2], 'tramo': [5, 6], 'tipo': 'solapamiento'}])
 
     def test_no_publica_id_de_unidad_ni_inicial(self):
         code, out, _ = self.run_case([('u1', 's1', 'Almarzo', '', '')])
