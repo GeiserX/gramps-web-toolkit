@@ -334,3 +334,51 @@ def test_reference_leads_do_not_override_mail_restrictions_or_completed_requests
     assert build(cases={BIRTH: case}, mail=[sent(BIRTH)])[BIRTH]['status'] == 'already-requested'
     assert build(cases={BIRTH: {**CASE, 'reference_kind': 'index', 'reference': ''}}, mail=[])[BIRTH]['status'] == \
         'unverified-reference'
+
+
+def test_non_ascii_gramps_ids_preserved_without_folding_and_delimiters_rejected(tmp_path):
+    gaps = {'schema_version': 1, 'people': [
+        {'person': 'Á42', 'missing': ['birth'], 'priority': 'dead-end', 'generation': 2},
+    ], 'couples': [
+        {'couple': ['Ñ7', 'Á42'], 'child_slot': 3, 'missing': ['marriage']},
+    ]}
+    leads = tmp_path / 'leads.jsonl'
+    leads.write_text(json.dumps({'person': 'Á42', 'gap': 'birth-uncited',
+                                 'where': {'archive': 'Archivo de Ejemplo', 'access': 'letter'}}) + '\n',
+                     encoding='utf-8')
+    history = tmp_path / 'sent.json'
+    history.write_text(json.dumps([
+        {'to': ADDRESS, 'id': 'm-nonascii-1', 'date': '2026-12-12', 'topic': 'acta/birth:Á42'},
+        {'to': ADDRESS, 'id': 'm-nonascii-2', 'date': '2026-12-12', 'topic': 'acta/birth:A42'},
+        {'to': ADDRESS, 'id': 'm-nonascii-3', 'date': '2026-12-12', 'topic': 'acta/marriage:Á42+Ñ7'},
+    ]), encoding='utf-8')
+    rows = {row['key']: row for row in P.plan(
+        gaps, {}, P.load_history([history]), P.load_hints(leads), datetime.date(2026, 12, 13))}
+    assert rows['birth:Á42']['status'] == 'already-requested'
+    assert rows['birth:Á42']['sent'] == [{'id': 'm-nonascii-1', 'date': '2026-12-12'}]
+    assert rows['birth:Á42']['catalogue_hints'] == [{'archive': 'Archivo de Ejemplo', 'access': 'letter'}]
+    assert rows['marriage:Á42+Ñ7']['status'] == 'already-requested'
+    assert rows['marriage:Á42+Ñ7']['sent'] == [{'id': 'm-nonascii-3', 'date': '2026-12-12'}]
+    for bad in ('Á42:extra', 'Á42+extra', 'Á42/extra', 'Á42"'):
+        assert not P.valid_id(bad)
+        assert not P.valid_act_topic(f'acta/birth:{bad}')
+
+
+def test_sent_history_accepts_opaque_message_ids_and_rejects_missing_or_non_string(tmp_path):
+    msg_id = '<request-42@example.org>'
+    history = tmp_path / 'sent.tsv'
+    history.write_text('destino\tasunto\tid_gmail\tfecha\ttema\n'
+                       f'{ADDRESS}\tSolicitud\t{msg_id}\t2026-12-12\tacta/{BIRTH}\n', encoding='utf-8')
+    rows = build(cases={BIRTH: CASE}, mail=P.load_history([history]))
+    assert rows[BIRTH]['status'] == 'already-requested'
+    assert rows[BIRTH]['sent'] == [{'id': msg_id, 'date': '2026-12-12'}]
+    for bad in (
+        [{'to': ADDRESS, 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],
+        [{'to': ADDRESS, 'id': '', 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],
+        [{'to': ADDRESS, 'id': '   ', 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],
+        [{'to': ADDRESS, 'id': 42, 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],
+    ):
+        bad_path = tmp_path / 'bad.json'
+        bad_path.write_text(json.dumps(bad), encoding='utf-8')
+        with pytest.raises(ValueError):
+            P.load_history([bad_path])

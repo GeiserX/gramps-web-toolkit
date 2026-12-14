@@ -12,7 +12,7 @@ from pathlib import Path
 import gwt_mailcheck as M
 
 
-ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}')
+ID = re.compile(r'[^\W_][\w.-]{0,127}')
 ADDRESS = re.compile(r'[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+')
 COLUMNS = ('key', 'custodian', 'to', 'route', 'reference', 'reviewed_through')
 REFERENCE_KINDS = ('', 'act', 'index', 'unit')
@@ -185,7 +185,7 @@ def load_history(paths):
                 if not isinstance(row, dict):
                     raise ValueError('sent-mail row must be an object')
                 addresses = M.addresses(row.get('to', ''))
-                if not addresses or not all(map(ADDRESS.fullmatch, addresses)) or not valid_id(row.get('id')) \
+                if not addresses or not all(map(ADDRESS.fullmatch, addresses)) or not text(row.get('id')) \
                         or not isinstance(row.get('date'), str) or M.parse_day(row['date']) is None \
                         or ('topic' in row and not isinstance(row['topic'], str)):
                     raise ValueError('sent-mail row without a usable destination, id, date or topic')
