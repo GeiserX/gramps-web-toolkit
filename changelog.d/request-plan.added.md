@@ -1,0 +1,1 @@
+`gwt-request-plan` reúne las actas que faltan en el árbol, las pistas de catálogo, el custodio y la referencia revisados y el historial de solicitudes. Distingue una petición identificada de un correo de orientación, una ruta sin verificar y una candidata pendiente de revisión. Lee archivos locales: no consulta el buzón ni envía nada.
