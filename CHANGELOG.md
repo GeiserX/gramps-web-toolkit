@@ -6,6 +6,24 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.8.2] - 2026-12-14
+
+### Change lists
+
+None.
+
+### Added
+
+- `gwt-fetch archive-map` searches a pinned local source catalogue offline: it checks the snapshot's SHA-256, returns only declared fields marked as external data, and with `--orientation` suggests next steps for an empty search. `gwt-fetch iiif --list --locators` prints each selected canvas's ID and archive permalink as JSON, emptying any locator with credentials or control characters. `gwt-film locate` names the unrecorded side of a spread to check by hand when no image is left to suggest. Ported from Marco Tevar's fork.
+
+### Changed
+
+- `gwt-independent` counts originals, not folios: without IDs one place, day and tipo counts once, and an optional `original_id` column counts each verified original once, ignoring IDs whose copies disagree or that share an ARK and folio. Ported from Marco Tevar's fork.
+
+### Fixed
+
+- `gwt-check documentos` also reads the dates of a person's vital events, so an open-ended or second recent birth, a death that may still be ahead, an undated birth or baptism with no dated death or burial, or dates out of order withhold the row (an undated death proves nothing, so the birth dates decide), and an event a withheld person or couple links keeps its ID out of the report. `gwt-fetch iiif --image-base` refuses a negative or oversized page width before any request. `gwt-atlas` refuses a file with an empty required cell or an unparsable row, naming the line. `gwt-import-gedcom export` writes a baptism as the standard `BAPM` tag. Ported from Marco Tevar's fork.
+
 ## [1.8.1] - 2026-12-14
 
 ### Change lists
