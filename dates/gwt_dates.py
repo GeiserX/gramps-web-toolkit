@@ -232,6 +232,8 @@ def fits_age(start, end, years, months=None, days=None, baptism_lag=60, death_la
     `death_lag` days, which lets the birth be that much earlier. Returns (fits, text)."""
     if min(baptism_lag, death_lag) < 0:
         raise ValueError('a lag cannot be negative')
+    if years < 0:
+        raise ValueError('an age cannot be negative')
     if months is None and days is None:
         latest = minus_years(end, years)
         earliest = minus_years(end, years + 1) + datetime.timedelta(days=1)

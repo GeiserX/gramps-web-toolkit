@@ -295,3 +295,17 @@ def test_marriage_window_refuses_a_malformed_full_date():
     with pytest.raises(ValueError):
         gd.marriage_window('1812x05')
     assert gd.marriage_window('1812-05-06') == gd.marriage_window('1812')
+
+
+def test_fits_rejects_negative_completed_years_without_emitting_a_verdict(capsys):
+    flags = ['--baptism-lag', '0', '--death-lag', '0']
+    for start, years, expected, prefix in [('1800-03-11', '-1', 2, ''),
+                                            ('1800-03-11', '0', 1, 'does not fit:'),
+                                            ('1800-03-10', '0', 0, 'fits:')]:
+        code = gd.main(['fits', start, '1800-03-10', '--years', years, *flags])
+        out, err = capsys.readouterr()
+        assert code == expected
+        if prefix:
+            assert out.startswith(prefix) and not err
+        else:
+            assert not out and 'cannot be negative' in err
