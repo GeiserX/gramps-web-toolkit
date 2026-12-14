@@ -1,1 +1,0 @@
-`gwt-independent` counts originals, not folios: without IDs one place, day and tipo counts once, and an optional `original_id` column counts each verified original once, ignoring IDs whose copies disagree or that share an ARK and folio. Ported from Marco Tevar's fork.
