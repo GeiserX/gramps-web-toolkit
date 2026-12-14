@@ -137,5 +137,17 @@ class Grandparents(unittest.TestCase):
         self.assertIn(('Gil Mar', 'Ana Sol'), got)
 
 
+    def test_structured_output_preserves_doubt_per_appearance_without_changing_default_tsv(self):
+        rows = [('A', 'B', 'C', '1800', 'DEMO', '1', 'Zorvalo?', 'Quirell', '', ''),
+                ('D', 'B', 'C', '1801', 'DEMO', '2', 'Zorvalo', 'Quirell (doubt)', '', '')]
+        path = write(rows)
+        clean = write([r[:6] + ('Zorvalo', 'Quirell', '', '') for r in rows])
+        self.assertEqual(run('--rows', path), run('--rows', clean))
+        pairs = [('A', True, False), ('D', False, True)]
+        def flags(appearances):
+            return [(a['child'], a['grandfather_doubtful'], a['grandmother_doubtful']) for a in appearances]
+        self.assertEqual(flags(json.loads(run('--rows', path, '--json')[1])[0]['grandchildren']), pairs)
+        self.assertEqual(flags(json.loads(run('--rows', path, '--with-origins')[1].split('\t')[-1])['appearances']), pairs)
+
 if __name__ == '__main__':
     unittest.main()

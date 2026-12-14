@@ -1,0 +1,1 @@
+`gwt-grandparents` conserva por aparición las marcas de lectura dudosa en JSON y en el TSV con orígenes, sin cambiar el TSV habitual. Adaptado de Sergio (GeiserX), [PR #301](https://github.com/GeiserX/gramps-web-toolkit/pull/301).
