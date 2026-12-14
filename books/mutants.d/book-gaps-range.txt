@@ -1,0 +1,2 @@
+gwt_book_gaps.py | if a > z: | if False: | un solo límite fuera del rango también queda detectado
+gwt_book_gaps.py | except ValueError as e: | except IndexError as e: | el informe y CLI terminan en error legible, sin salida falsa

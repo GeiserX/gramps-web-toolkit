@@ -1,4 +1,5 @@
 import os, sys, tempfile
+import pytest
 sys.path.insert(0, os.path.dirname(__file__))
 import gwt_book_gaps as G
 
@@ -44,6 +45,25 @@ def test_a_bad_year_names_its_line():
 
 def rep(**kw):
     return {(i['place'], i['kind']): i for i in G.report(G.read_sheet(sheet()), **kw)}
+
+def test_a_one_sided_bound_outside_the_books_is_a_backwards_range():
+    rows = [('B1', 'Exampleville', '1700', '1795', '300', 'baptisms')]
+    books = G.read_sheet(sheet(rows))
+    with pytest.raises(ValueError, match='backwards'):
+        G.report(books, lo=1901)
+    with pytest.raises(ValueError, match='backwards'):
+        G.report(books, hi=1600)
+
+
+def test_backwards_and_bad_bounds_exit_2_before_output(capsys):
+    rows = [('B1', 'Exampleville', '1700', '1795', '300', 'baptisms')]
+    books = sheet(rows)
+    for argv in (('--books', books, '--json', '--from', '1901'),
+                 ('--books', books, '--json', '--to', '1600'),
+                 ('--books', books, '--json', '--from', '1901', '--to', '1600')):
+        code, streams = run(capsys, *argv)
+        assert code == 2
+        assert not streams.out and 'gwt-book-gaps:' in streams.err
 
 
 def run(capsys, *argv):

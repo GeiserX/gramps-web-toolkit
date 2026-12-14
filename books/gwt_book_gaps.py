@@ -102,6 +102,9 @@ def report(books, place=None, kind=None, lo=None, hi=None):
         covered = merge([(b['first_year'], b['last_year']) for b in group])
         a = lo if lo is not None else covered[0][0]
         z = hi if hi is not None else covered[-1][1]
+        if a > z:  # one bound given, the other taken from the books: the range can still come out backwards
+            raise ValueError(f'{pl or "-"} {kd or "-"}: the range {a}-{z} is backwards (--from after the last book, '
+                             f'or --to before the first)')
         out.append(dict(place=pl, kind=kd, books=[b['book'] for b in group], covered=[list(c) for c in covered],
                         gaps=[list(g) for g in gaps_between(covered, a, z)], range=[a, z]))
     return out
@@ -152,11 +155,15 @@ def main(argv=None):
         ap.error('--parish needs a named parish, --place, --kind and an ordered --from/--to range')
     try:
         books = read_sheet(a.books)
-    except (OSError, SystemExit) as e:
+    except (OSError, UnicodeError, SystemExit) as e:
         print(f'gwt-book-gaps: {e}', file=sys.stderr)
         return 2
-    got = ([parish_report(books, a.place, a.kind, a.parish, a.lo, a.hi)] if a.parish is not None
-           else report(books, a.place, a.kind, a.lo, a.hi))
+    try:
+        got = ([parish_report(books, a.place, a.kind, a.parish, a.lo, a.hi)] if a.parish is not None
+               else report(books, a.place, a.kind, a.lo, a.hi))
+    except ValueError as e:
+        print(f'gwt-book-gaps: {e}', file=sys.stderr)
+        return 2
     if a.json:
         print(json.dumps(got, ensure_ascii=False, indent=1))
     for item in ([] if a.json else got):
