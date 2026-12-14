@@ -1,0 +1,15 @@
+gwt_independent.py | if identity := original(row): | if False: | la identidad comprobada agrupa copias aunque cambie el folio
+gwt_independent.py | if fold(row['nivel']) == 'acta' else '' | if True else '' | la identidad presente en un índice no puede hacer de la fila un acta leída
+gwt_independent.py | usable = not conflict and None not in keys | usable = bool(keys) | discrepancias en copias no corroboran
+gwt_independent.py | if read and not explicit: | if read: | las filas sin identidad no se cuentan en modo explícito
+gwt_independent.py | return counts + len(legacy_keys), groups | return counts + sum(g['checked'] for g in groups), groups | varios folios locales de un mismo lugar día y tipo no acreditan varios originales
+gwt_independent.py | if value and not ORIGINAL_ID.fullmatch(value): | if False: | no se aceptan identificadores mal formados
+gwt_independent.py | if 'original_id' in fields and (None in row or value is None): | if False: | no se aceptan filas truncadas o con columnas desplazadas
+gwt_independent.py | if len(set(fields)) != len(fields): | if False: | no se aceptan cabeceras duplicadas
+gwt_independent.py | clean['original_id'] = (value or '').lower() | clean['original_id'] = value or '' | un identificador ASCII normalizado no convierte dos copias en originales distintos
+gwt_independent.py | if match := re.fullmatch(r'([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})', value): | if match := re.search(r'([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})', value): | fechas dudosas o aproximadas no acreditan un día
+gwt_independent.py | conflicts = conflicting_ids(rows) | conflicts = set() | IDs conflictivos en el TSV impiden corroboración
+gwt_independent.py | firm, groups = evidence(clues, conflicts) | firm, groups = evidence(clues, conflicting_ids(clues)) | conflictos de metadatos se detectan también entre hipótesis
+gwt_independent.py | (ark, folio_ref(folio) or folio) if ark and folio else None | (ark, folio) if ark and folio else None | un mismo localizador con dos grafías recto genera conflicto
+gwt_independent.py | (ark, folio_ref(folio) or folio) if ark and folio else None | (ark,) if ark else None | compartir solo ARK de tomo no es compartir asiento
+gwt_independent.py | if len(ids) > 1: | if False: | dos IDs en un mismo localizador van a revisión

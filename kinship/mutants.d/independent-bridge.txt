@@ -1,0 +1,1 @@
+gwt_independent.py | ri != rj and all(same_act(rows[u], rows[v]) for u in members[ri] for v in members[rj]) | ri != rj and same_act(rows[i], rows[j]) | una pista ambigua no une dos folios explícitos incompatibles

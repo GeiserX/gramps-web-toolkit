@@ -1,0 +1,1 @@
+gwt-independent separa actas leídas de originales independientes. Las copias con el mismo original_id comprobado cuentan una vez. No cuentan una fecha dudosa, un ID con metadatos contradictorios en cualquier hipótesis ni dos IDs que afirman la misma localización. Un índice o distintos folios sin identidad no bastan para corroborar un mismo tipo de acto en el mismo lugar y día.
