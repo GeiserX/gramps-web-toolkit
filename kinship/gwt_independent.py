@@ -148,13 +148,6 @@ def original(row):
     return row.get('original_id', '') if fold(row['nivel']) == 'acta' else ''
 
 
-def exact_location(row):
-    """An archive identifier alone may name a whole book; require its local locator too."""
-    ark = row['ark'].strip()
-    folio = fold(row['folio'])
-    return (ark, folio_ref(folio) or folio) if ark and folio else None
-
-
 def conflicting_ids(rows):
     """Check original identity assertions across the whole worksheet, before counting hypotheses."""
     locations, metadata = {}, {}
@@ -162,12 +155,26 @@ def conflicting_ids(rows):
         if not (identity := original(row)):
             continue
         metadata.setdefault(identity, set()).add(act_key(row))
-        if loc := exact_location(row):
-            locations.setdefault(loc, set()).add(identity)
+        ark, folio = row['ark'].strip(), fold(row['folio'])
+        if ark and folio:
+            locations.setdefault(ark, {}).setdefault(folio_ref(folio) or folio, set()).add(identity)
     conflicts = {identity for identity, keys in metadata.items() if len(keys) != 1}
-    for ids in locations.values():
-        if len(ids) > 1:
-            conflicts.update(ids)
+    can_anchor = {identity for identity, keys in metadata.items() if len(keys) == 1 and None not in keys}
+    for by_folio in locations.values():
+        for locator, ids in by_folio.items():
+            if not isinstance(locator, tuple) or locator[1] is not None:
+                if len(ids) > 1:
+                    conflicts.update(ids)
+                continue
+            recto = by_folio.get((locator[0], 'r'), set())
+            verso = by_folio.get((locator[0], 'v'), set())
+            # Only a consistently attributed ID on one explicit side resolves its unsided copy.
+            # Incompatible, unreadable, or unanchored IDs are still compatible with both sides.
+            unresolved = ids - ((recto ^ verso) & can_anchor)
+            for side_ids in (recto, verso):
+                overlapping = unresolved | side_ids
+                if unresolved and len(overlapping) > 1:
+                    conflicts.update(overlapping)
     return conflicts
 
 

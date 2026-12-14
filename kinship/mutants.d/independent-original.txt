@@ -10,6 +10,9 @@ gwt_independent.py | clean['original_id'] = (value or '').lower() | clean['origi
 gwt_independent.py | if match := re.fullmatch(r'([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})', value): | if match := re.search(r'([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})', value): | fechas dudosas o aproximadas no acreditan un día
 gwt_independent.py | conflicts = conflicting_ids(rows) | conflicts = set() | IDs conflictivos en el TSV impiden corroboración
 gwt_independent.py | firm, groups = evidence(clues, conflicts) | firm, groups = evidence(clues, conflicting_ids(clues)) | conflictos de metadatos se detectan también entre hipótesis
-gwt_independent.py | (ark, folio_ref(folio) or folio) if ark and folio else None | (ark, folio) if ark and folio else None | un mismo localizador con dos grafías recto genera conflicto
-gwt_independent.py | (ark, folio_ref(folio) or folio) if ark and folio else None | (ark,) if ark else None | compartir solo ARK de tomo no es compartir asiento
+gwt_independent.py | setdefault(folio_ref(folio) or folio, set()) | setdefault(folio, set()) | un mismo localizador con dos grafías recto genera conflicto
+gwt_independent.py | if ark and folio: | if ark: | compartir solo ARK de tomo no es compartir asiento
 gwt_independent.py | if len(ids) > 1: | if False: | dos IDs en un mismo localizador van a revisión
+gwt_independent.py | if unresolved and len(overlapping) > 1: | if False: | an unsided folio overlaps recto and verso on the same ARK
+gwt_independent.py | unresolved = ids - ((recto ^ verso) & can_anchor) | unresolved = ids | a same-ID unsided reference anchored to one side cannot invalidate the other side
+gwt_independent.py | unresolved = ids - ((recto ^ verso) & can_anchor) | unresolved = ids - (recto ^ verso) | incompatible or unreadable metadata cannot anchor a folio side
