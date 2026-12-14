@@ -159,22 +159,33 @@ def original(row):
 
 def conflicting_ids(rows):
     """IDs that cannot be trusted, checked over the whole file, every hypothesis: copies that disagree on place,
-    day or tipo, and two IDs claiming the same ARK and folio (by `same_folio`, so 12 and 12r are one folio)."""
-    folios, metadata = {}, {}
+    day or tipo, and two IDs claiming the same ARK and folio (including an unsided folio that overlaps a side,
+    unless anchored to one explicit side with consistent readable metadata)."""
+    locations, metadata = {}, {}
     for row in rows:
         if not (identity := original(row)):
             continue
         metadata.setdefault(identity, set()).add(act_key(row))
         ark, folio = row['ark'].strip(), fold(row['folio'])
         if ark and folio:  # an ARK alone may name a whole book; with its folio it names one entry
-            folios.setdefault(ark, {}).setdefault(folio, set()).add(identity)
+            locations.setdefault(ark, {}).setdefault(folio_ref(folio) or folio, set()).add(identity)
     conflicts = {identity for identity, keys in metadata.items() if len(keys) != 1}
-    for entries in folios.values():
-        entries = list(entries.items())
-        for i, (folio, ids) in enumerate(entries):
-            for other, other_ids in entries[:i + 1]:  # itself included: two IDs on one written folio
-                if len(ids | other_ids) > 1 and same_folio(folio, other):
-                    conflicts.update(ids | other_ids)
+    can_anchor = {identity for identity, keys in metadata.items() if len(keys) == 1 and None not in keys}
+    for by_folio in locations.values():
+        for locator, ids in by_folio.items():
+            if not isinstance(locator, tuple) or locator[1] is not None:
+                if len(ids) > 1:
+                    conflicts.update(ids)
+                continue
+            recto = by_folio.get((locator[0], 'r'), set())
+            verso = by_folio.get((locator[0], 'v'), set())
+            # Only a consistently attributed ID on one explicit side resolves its unsided copy.
+            # Incompatible, unreadable, or unanchored IDs are still compatible with both sides.
+            unresolved = ids - ((recto ^ verso) & can_anchor)
+            for side_ids in (recto, verso):
+                overlapping = unresolved | side_ids
+                if unresolved and len(overlapping) > 1:
+                    conflicts.update(overlapping)
     return conflicts
 
 

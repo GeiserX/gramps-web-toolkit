@@ -4,6 +4,7 @@ A census page (padron) gives each household member a name, a role and an age. Re
 
 ```bash
 gwt-padron PADRON.tsv --anio 1750 [--cards CARDS.tsv] [--hojas HOJAS.tsv] [--json]
+gwt-padron localizar INDICE.tsv CONSULTAS.tsv
 ```
 
 The padron TSV has a header and the columns `hogar`, `nombre`, `rol`, `edad`; an empty or negative `edad` lists the member with no window. Rows with the same household key are grouped even when interleaved. Roles ignore case and accents. `cabeza`/`marido`/`jefe` is the head, `esposa`/`mujer` the spouse, `hijo`/`hija` a child, anything else stays `otro`.
@@ -53,3 +54,13 @@ Rules:
 - The text report adds ` | residencia: ... | parcela: ... | jurisdiccion: ...` to the `hogar` line, only for the fields the household has.
 - `--json` adds the same keys to each household, only when present.
 - Values are copied as read (trimmed). The tool does not guess a place, does not normalise it and does not write it anywhere. The windows and the crossings with `--cards` and `--hojas` do not change.
+
+## Plan a range before you open the viewer
+
+`gwt-padron localizar INDICE.tsv CONSULTAS.tsv` works offline and prints JSON. It does not guess letters, does not read images and never marks a search as done.
+
+- The index has the columns `unidad`, `seccion`, `sistema`, `mapa`, `criterio`, `inicial`, `desde`, `hasta`, in that order. Use a canonical unit key that includes the archive and the shelf mark: the same shelf mark in two archives is not the same unit. `mapa` tells apart the numbering of each portal or edition. `sistema` is `folio` or `vista` (image number); `desde` and `hasta` are positive integers and both limits are included. If the original tells recto from verso and no single images are verified, do not turn them into guessed numbers.
+- Mark the checked criterion as `nombre` (given name), `apellido` (surname) or `cabeza_nombre` (given name of the household head). If it is not checked, leave it empty or write `desconocido`. Never use the given name of the person you look for in place of the given name of the head of the household. Accented vowels compare without the accent, and Ñ stays distinct from N, also when Unicode decomposes it. No grouping of letters is assumed. A contradictory index is rejected.
+- The queries have the columns `unidad`, `seccion`, `nombre`, `apellido`, `nombre_cabeza`, in that order. The output names each query by its position, with no names, initials, unit keys or addresses. A shared range is reported only when the canonical unit, the system and the map all match, and it is cut to the pages both ranges hold. The result proposes one reading for the shared range. It does not resolve identities and does not cover any gap.
+
+Exit 0 when it printed the plan, 2 on an index or query file it cannot read or that is not valid.

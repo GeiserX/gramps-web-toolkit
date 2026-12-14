@@ -13,7 +13,7 @@ gwt_independent.py | conflicts = conflicting_ids(rows) | conflicts = set() | an 
 gwt_independent.py | firm, groups = evidence(clues, conflicts) | firm, groups = evidence(clues, conflicting_ids(clues)) | a disagreement under another hypothesis still marks the ID
 gwt_independent.py | if g.get('identity_conflict'): | if False: | a conflicting ID is named in the text output
 gwt_independent.py | elif g.get('identity_unconfirmed'): | elif False: | a read act without a verified ID says so in the text output
-gwt_independent.py | if len(ids | other_ids) > 1 and same_folio(folio, other): | if len(ids | other_ids) > 1 and folio_ref(folio) == folio_ref(other) and folio_ref(folio): | two spellings of one recto, or an unsided folio and a side, at one ARK are one location
+gwt_independent.py | setdefault(folio_ref(folio) or folio, set()) | setdefault(folio, set()) | two spellings of one recto at one ARK are one location
 gwt_independent.py | if ark and folio:  # an ARK alone may name a whole book; with its folio it names one entry | if ark:  # an ARK alone may name a whole book; with its folio it names one entry | sharing only a book's ARK is not sharing an entry
-gwt_independent.py | for other, other_ids in entries[:i + 1]:  # itself included: two IDs on one written folio | for other, other_ids in entries[:i]:  # itself included: two IDs on one written folio | two IDs at one ARK and the same written folio go to review
+gwt_independent.py | if len(ids) > 1: | if False: | two IDs at one ARK and the same written folio go to review
 gwt_independent.py | if explicit and (None in row or None in row.values()): | if explicit and (None in row or row.get('original_id') is None): | a missing cell in any column, not only the ID, refuses the file

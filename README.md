@@ -131,6 +131,7 @@ Coordination, so parallel agents share one tree and one network politely:
 - `gwt-ledger`: a shared "already searched" ledger, so lanes stop repeating negative searches
 - `gwt-tablon`: the shared branch board: one append-only TSV says who works which branch and what is already read
 - `gwt-mailcheck`: the register of archive emails, so nobody writes twice about the same topic
+- `gwt-request-plan`: a private checklist joining missing acts, catalogue leads and reviewed archive correspondence, without sending anything
 - `gwt-lease`: a local pool of browser turns shared by priority, with a pause lock for when a site warns
 - `gwt-gate`: one request pace shared by every agent on a machine, which backs off on a block
 - `gwt-leads`: reads a tree dump and lists the gaps, ranked with the root's direct ancestors first

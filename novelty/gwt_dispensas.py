@@ -14,9 +14,12 @@ not kinship). Degrees: first to fifth, written as words, as
 "2o", "2.o" or "2\u00ba", alone or as a pair ("tercero con cuarto"). Standard library only. Exit 1 when it lists a
 row, 0 when none, 2 on bad input.
 """
-import argparse, csv, json, re, sys, unicodedata
+import argparse, csv, json, os, re, sys, unicodedata
 
 from gwt_clues import fold
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core'))
+from gwt_core.rules import load_locale
 
 KINDS = (('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco(?! espiritual)|\bparente\b')),
          ('affinity', re.compile(r'afinidad|affinite|parentesco espiritual')),
@@ -31,7 +34,12 @@ ORD = (r'\b(primer[o]?|segundo|tercer[o]?|cuarto|quinto|premier|premiere|seconde
 LINK = r'(?:\s+(?:con|y|et|avec)\s+' + ORD + r')?'
 # A day or a month after the ordinal, or after the ordinal it is paired with, is no degree. The check sits right
 # after the first ordinal so that a rejected pair cannot fall back to its first ordinal alone.
-NOT_DAY = r'(?!(?:\s+(?:con|y|et|avec)\s+' + ORD.replace('(', '(?:', 1) + r')?\s+(?:dia|jour|mes|mois)\b)'
+# Month names and their abbreviations (`ene.`, `sept.`, `7bre`) come from the Spanish and French locale tables.
+MONTH_WORDS = sorted({fold(w) for code in ('es', 'fr') for words in load_locale(code)['months'].values() for w in words})
+MONTH = '(?:' + '|'.join(re.escape(w) for w in MONTH_WORDS) + ')'
+DATE_PAIR = r'(?:\s+(?:con|y|et|avec)\s+(?:' + ORD.replace('(', '(?:', 1) + r'|[0-9]{1,2}\b))?'
+DATE_SUFFIX = r'\s+(?:dia|jour|mes|mois|(?:(?:de|del|du)\s+|d[’\x27])?' + MONTH + r')\b'
+NOT_DAY = '(?!' + DATE_PAIR + DATE_SUFFIX + ')'
 AFTER = re.compile(ORD + LINK + r'\s+(?:grados?|degres?)\b')
 LEAD = re.compile(r'(?:dispensa|dispense|consanguinidad|consanguinite|afinidad|affinite|parentesco|parente|impedimento|empechement)'
                   r'\s+(?:(?:de|en|del|au|du|de la)\s+)*' + ORD + NOT_DAY + LINK)
@@ -78,7 +86,13 @@ def snippet(text, width=80):
         where += [i] * len(part)
     m = CONTEXT.search(''.join(folded))
     start = max(0, (where[m.start()] if m else 0) - 20)
-    return shown[start:start + width]
+    end = min(len(shown), start + width)
+    # Keep an accent with its base letter without exceeding the excerpt width.
+    while start < end and unicodedata.combining(shown[start]):
+        start += 1
+    while start < end < len(shown) and unicodedata.combining(shown[end]):
+        end -= 1
+    return shown[start:end]
 
 
 def read_rows(path):

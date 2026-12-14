@@ -242,3 +242,61 @@ class ContextFlagsTest(unittest.TestCase):
                 rc, out, err = cli.run_cli([BASE], *opts)
                 self.assertEqual((rc, out), (2, ''))
                 self.assertIn('invalid local snapshot', err)
+
+
+class AgentEvidenceTest(unittest.TestCase):
+    run_cli = CatalogoCLITest.run_cli
+
+    def test_typed_agent_output_does_not_guess_from_titles_or_open_images(self):
+        index = dict(BASE, serie='Registro', acceso='Imágenes abiertas', evidence_kind='index')
+        original = dict(BASE, serie='Original de prueba', evidence_kind='original')
+        unknown = dict(BASE, serie='Índice de nombre, no clasificado', acceso='Imágenes abiertas')
+        rc, stdout, stderr = self.run_cli([index, original, unknown], '--municipality', '30010', '--agent-json')
+        self.assertEqual((rc, stderr), (0, ''))
+        report = json.loads(stdout)
+        self.assertEqual(report['schema_version'], 1)
+        self.assertEqual(report['status'], 'catalogue_matches')
+        self.assertEqual([r['evidence_kind'] for r in report['strict_matches']], ['index', 'original', 'unknown'])
+        self.assertFalse(report['document_examined'] or report['coverage_confirmed'] or report['identity_verified'])
+        rc, stdout, stderr = self.run_cli([index], '--municipality', '30010')
+        self.assertEqual((rc, stderr), (0, ''))
+        self.assertNotIn('evidence_kind', json.loads(stdout)[0])
+
+    def test_bad_annotation_outside_filter_is_an_input_error(self):
+        for invalid in ('record_seen', False, [], None):
+            with self.subTest(invalid=invalid):
+                row = dict(BASE, evidence_kind=invalid, ine='30011')
+                rc, stdout, err = self.run_cli([BASE, row], '--municipality', '30010', '--agent-json')
+                self.assertEqual((rc, stdout), (2, ''))
+                self.assertIn('invalid local snapshot', err)
+
+    def test_agent_empty_query_is_not_a_negative(self):
+        rc, stdout, stderr = self.run_cli([BASE], '--municipality', '30011', '--agent-json')
+        self.assertEqual((rc, stderr), (0, ''))
+        report = json.loads(stdout)
+        self.assertEqual((report['status'], report['strict_matches'], report['orientation']), ('no_catalogue_match', [], []))
+        self.assertFalse(report['coverage_confirmed'])
+
+    def test_agent_context_custody_and_index_stay_outside_strict_year(self):
+        from gwt_fetch.catalogo_fuentes import run
+        import argparse
+        import contextlib
+        import io
+        with TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            path, digest = snapshot(tmp, [BASE])
+            rest = dict(OrientationTest.CONTEXT, ine='30011')
+            items = [rest, dict(rest, clase='Custodia y consulta', signatura='INV-FICTICIO'),
+                     dict(rest, clase='Jurisdicción histórica')]
+            context = tmp / 'context.json'
+            context.write_text(json.dumps(items))
+            digest2 = hashlib.sha256(context.read_bytes()).hexdigest()
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                code = run(argparse.Namespace(snapshot=path, sha256=digest, context=context,
+                            context_sha256=digest2, municipality='30011', year=1859, territory=None,
+                            level=None, orientation=True, agent_json=True))
+            report = json.loads(output.getvalue())
+            self.assertEqual((code, report['status'], report['strict_matches']), (0, 'orientation_only', []))
+            self.assertEqual([row['evidence_kind'] for row in report['orientation']], ['index', 'custody', 'unknown'])
+            self.assertFalse(report['coverage_confirmed'])

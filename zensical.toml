@@ -57,6 +57,7 @@ nav = [
       { gwt-ledger = "ledger.md" },
       { "Ledger source sheets" = "source-sheets.md" },
       { "gwt-ruta" = "ruta.md" },
+      { "gwt-request-plan" = "request-plan.md" },
       { gwt-hipotesis = "hipotesis.md" },
       { gwt-rank = "rank.md" },
       { gwt-padron = "padron.md" },

@@ -1,0 +1,3 @@
+gwt_fetch/catalogo_fuentes.py | if row.get('evidence_kind', 'unknown') not in _EVIDENCE_KINDS: | if False: | malformed evidence classes invalidate even filtered-out rows
+gwt_fetch/catalogo_fuentes.py | record['evidence_kind'] = row.get('evidence_kind', 'unknown') | record['evidence_kind'] = row.get('evidence_kind', 'index') | no declared class means unknown rather than an invented index
+gwt_fetch/catalogo_fuentes.py | _CONTEXT_EVIDENCE.get(record['clase'], 'unknown') | 'original' | orientation preserves custody and index without inventing originals

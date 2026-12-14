@@ -289,3 +289,79 @@ class Independent(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_unsided_folio_cannot_certify_two_distinct_originals_on_same_ark():
+    for side in ('f. 12 recto', '12v'):
+        clues = [('H1', 'example-book', 'Villazul', '1805-05-02', 'boda', '12', 'acta', 'id-a'),
+                 ('H1', 'example-book', 'Villazul', '1805-05-02', 'boda', side, 'acta', 'id-b')]
+        for ordered in permutations(clues):
+            code, output = run(''.join('\t'.join(row) + '\n' for row in ordered), '--json',
+                               header=HEAD.rstrip() + '\toriginal_id\n')
+            result = json.loads(output)['H1']
+            assert code == 0 and result['independent'] == 0
+            assert all(g.get('identity_conflict') for g in result['groups'])
+
+
+def test_unsided_reference_with_same_id_as_one_side_does_not_conflict_with_other_side():
+    for a, b in (('12r', '12v'), ('12v', '12r')):
+        clues = [('H1', 'example-book', 'Villazul', '1805-05-02', 'boda', a, 'acta', 'id-a'),
+                 ('H1', 'example-book', 'Villazul', '1805-05-02', 'boda', b, 'acta', 'id-b'),
+                 ('H1', 'example-book', 'Villazul', '1805-05-02', 'boda', '12', 'acta', 'id-a')]
+        for ordered in permutations(clues):
+            code, output = run(''.join('\t'.join(row) + '\n' for row in ordered), '--json',
+                               header=HEAD.rstrip() + '\toriginal_id\n')
+            result = json.loads(output)['H1']
+            assert code == 0 and result['independent'] == 2
+            assert not any(g.get('identity_conflict') for g in result['groups'])
+
+
+def test_unresolved_unsided_id_still_conflicts_with_both_sides_and_another_unsided_id():
+    clues = [('H1', 'example-book', 'Villazul', '1805-05-02', 'boda', folio, 'acta', identity)
+             for folio, identity in [('12r', 'id-a'), ('12v', 'id-b'), ('12', 'id-c'), ('12', 'id-d')]]
+    for ordered in permutations(clues):
+        code, output = run(''.join('\t'.join(row) + '\n' for row in ordered), '--json',
+                           header=HEAD.rstrip() + '\toriginal_id\n')
+        result = json.loads(output)['H1']
+        assert code == 0 and result['independent'] == 0
+        assert all(g.get('identity_conflict') for g in result['groups'])
+
+
+def test_unsided_reference_does_not_resolve_id_claiming_both_sides():
+    clues = [('H1', 'example-book', 'Villazul', '1805-05-02', 'boda', folio, 'acta', identity)
+             for folio, identity in [('12r', 'id-a'), ('12v', 'id-a'), ('12', 'id-a'), ('12v', 'id-b')]]
+    for ordered in permutations(clues):
+        code, output = run(''.join('\t'.join(row) + '\n' for row in ordered), '--json',
+                           header=HEAD.rstrip() + '\toriginal_id\n')
+        result = json.loads(output)['H1']
+        assert code == 0 and result['independent'] == 0
+        assert all(g.get('identity_conflict') for g in result['groups'])
+
+
+def test_incompatible_or_unreadable_act_cannot_anchor_unsided_copy():
+    base = ('Villazul', '1805-01-01', 'boda')
+    for metadata in (('Villazul', '1805-01-02', 'boda'),
+                     ('Almarzo', '1805-01-01', 'boda'),
+                     ('Villazul', '1805-01-01', 'bautismo'),
+                     ('Villazul', '1805-01-01?', 'boda')):
+        for anchored, opposite in (('12r', '12v'), ('12v', '12r')):
+            clues = [('H1', 'example-book', *base, '12', 'acta', 'id-a'),
+                     ('H1', 'example-book', *metadata, anchored, 'acta', 'id-a'),
+                     ('H1', 'example-book', *base, opposite, 'acta', 'id-b'),
+                     ('H1', 'example-book', *base, '13r', 'acta', 'id-c')]
+            for ordered in permutations(clues):
+                code, output = run(''.join('\t'.join(row) + '\n' for row in ordered), '--json',
+                                   header=HEAD.rstrip() + '\toriginal_id\n')
+                result = json.loads(output)['H1']
+                assert code == 0 and result['independent'] == 1, metadata
+                assert result['verdict'] == 'hipotesis'
+
+
+def test_identically_unreadable_events_cannot_anchor_a_side():
+    clues = [('H1', 'example-book', 'Villazul', date, 'boda', folio, 'acta', identity)
+             for date, folio, identity in [('1805-01-01?', '12', 'id-a'), ('1805-01-01?', '12r', 'id-a'),
+                                            ('1805-01-01', '12v', 'id-b'), ('1805-01-01', '13r', 'id-c')]]
+    code, output = run(''.join('\t'.join(row) + '\n' for row in clues), '--json',
+                       header=HEAD.rstrip() + '\toriginal_id\n')
+    result = json.loads(output)['H1']
+    assert code == 0 and result['independent'] == 1 and result['verdict'] == 'hipotesis'

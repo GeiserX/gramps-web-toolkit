@@ -19,6 +19,8 @@ NOT_FOUND = {'not found', 'no aparece', 'no consta', 'no encontrado', 'sin halla
 METHODS = {'lectura manual': 'read', 'manual reading': 'read', 'ocr': 'ocr', 'ocr + lectura manual': 'read',
            'ocr + manual reading': 'read'}
 PREFIX = r'(?:ims?|imgs?|imagenes|imagen|images?|pags?|paginas?|pages?|p)\.?'
+READ_RANGE = 'rango_leido'
+EXACT_SPAN = re.compile(r'(' + PREFIX + r')\s*([0-9]+)(?:\s*(?:-|a|to)\s*([0-9]+))?')
 
 
 def fold(text):
@@ -28,11 +30,20 @@ def fold(text):
 
 def read_rows(path):
     with open(path, newline='', encoding='utf-8-sig') as fh:  # skipcq: PTC-W6004 - the file the user named
-        reader = csv.DictReader(fh, delimiter='\t')
+        reader = csv.DictReader(fh, delimiter='\t', strict=True)
         missing = [c for c in COLUMNS if c not in (reader.fieldnames or [])]
         if missing:
             raise ValueError(f'{path}: missing columns {", ".join(missing)}')
-        return [{c: (row.get(c) or '').strip() for c in COLUMNS} for row in reader]
+        fields = reader.fieldnames or []
+        if len(fields) != len(set(fields)):
+            raise ValueError('duplicate negative-search columns')
+        wanted = (*COLUMNS, READ_RANGE) if READ_RANGE in fields else COLUMNS
+        rows = []
+        for row in reader:
+            if None in row or None in row.values():
+                raise ValueError(f'malformed negative-search row at line {reader.line_num}')
+            rows.append({c: row[c].strip() for c in wanted})
+        return rows
 
 
 def real(value):
@@ -57,16 +68,50 @@ def image_count(rango):
         return None
     if re.search(r'\d', re.sub(r'\b' + PREFIX + r'\s*(\d+)(?:\s*(?:-|a|to)\s*(\d+))?', ' ', text)):
         return -1  # numbers the prefixes did not explain: the range is not fully understood
+    return sum(last - first + 1 for first, last in merge_spans(spans))
+
+
+def merge_spans(spans):
     merged = []
     for first, last in sorted(spans):
         if merged and first <= merged[-1][1] + 1:
             merged[-1][1] = max(merged[-1][1], last)
         else:
             merged.append([first, last])
-    return sum(last - first + 1 for first, last in merged)
+    return merged
 
 
-def judge(row):
+def exact_range(text):
+    """Normalize fully specified spans of one numbering unit, or return None."""
+    unit, spans = None, []
+    for part in re.split(r'[,;]', fold(text)):
+        match = EXACT_SPAN.fullmatch(part.strip())
+        if not match:
+            return None
+        prefix, first_text, last_text = match.groups()
+        kind = 'page' if prefix.startswith('p') else 'image'
+        first, last = int(first_text), int(last_text or first_text)
+        if first <= 0 or last < first or unit not in (None, kind):
+            return None
+        unit = kind
+        spans.append((first, last))
+    return unit, merge_spans(spans)
+
+
+def range_problem(row, require_read_range):
+    if READ_RANGE not in row and not require_read_range:
+        return None  # legacy rows retain the original count-only check
+    if not real(row.get(READ_RANGE, '')):
+        return 'no explicit range read'
+    expected, observed = exact_range(row['rango']), exact_range(row[READ_RANGE])
+    if expected is None or observed is None:
+        return 'range read cannot be verified: give each span its prefix and use one numbering unit'
+    if observed != expected:
+        return 'range read does not match the planned range and numbering unit'
+    return None
+
+
+def judge(row, require_read_range=False):
     """('firme', []) or ('PARCIAL', [what is missing])."""
     why = []
     if fold(row['actos_leidos']) not in ('si', 'yes'):
@@ -86,6 +131,9 @@ def judge(row):
     if total == -1:
         why.append('range cannot be verified: range has unprefixed numbers')
         total = None
+    problem = range_problem(row, require_read_range)
+    if problem:
+        why.append(problem)
     done = row['sin_error'].strip()
     if not done.isdecimal() or int(done) == 0:
         why.append('no count of images read without error')
@@ -107,6 +155,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-negative', description=__doc__.split('\n')[0])
     ap.add_argument('--negatives', required=True)
     ap.add_argument('--json', action='store_true')
+    ap.add_argument('--require-read-range', action='store_true',
+                    help='require the optional rango_leido column to match rango exactly')
     args = ap.parse_args(argv)
     try:
         rows = read_rows(args.negatives)
@@ -114,7 +164,8 @@ def main(argv=None):
         print(f'gwt-negative: {exc}', file=sys.stderr)
         return 2
     try:
-        out = [dict(registro=r['registro'], verdict=v, missing=m) for r in rows for v, m in (judge(r),)]
+        out = [dict(registro=r['registro'], verdict=v, missing=m)
+               for r in rows for v, m in (judge(r, require_read_range=args.require_read_range),)]
     except ValueError as exc:
         print(f'gwt-negative: {exc}', file=sys.stderr)
         return 2

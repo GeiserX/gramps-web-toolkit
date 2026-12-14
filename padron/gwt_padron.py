@@ -8,6 +8,7 @@ highlights the acts still missing.
 
   gwt-padron PADRON.tsv --anio 1750 [--cards CARDS.tsv] [--hojas HOJAS.tsv] [--json]
   gwt-padron seguir PADRON.tsv --anio 1910 --nombre Pere [--apellido Arnal] --nacido-esperado 1894
+  gwt-padron localizar INDICE.tsv CONSULTAS.tsv
 
 PADRON.tsv has a header. Two layouts: the simple one (columns hogar, nombre, rol, edad; an empty edad lists
 the member with no window) and the Murcia census one (distrito, seccion_pedania, paraje, num_familia,
@@ -38,10 +39,17 @@ window of each couple the same way. Names match without case or accents, on the 
 with an empty nombre has no given name and matches nothing. A card date bounded by bef, aft or abt is not put
 in a window; a sheet fecha gives its year wherever it stands (10/05/1733 or 1733-05-10).
 
+localizar plans which folios or images of an indexed census to open, without opening any. INDICE.tsv lists, per
+unit and section, the numbering system (folio or vista), the numbering map, the checked criterion (nombre,
+apellido, cabeza_nombre, or desconocido) and the inclusive range of each initial; CONSULTAS.tsv gives unidad,
+seccion, nombre, apellido and nombre_cabeza per query. It prints JSON: each query by its position with its range
+or why it has none, and the ranges two queries share in the same unit, system and map, cut to their
+intersection. It never prints names, initials or unit keys, and refuses a contradictory index (exit 2).
+
 Offline: it reads the three files and nothing else. Exit 0 on success, 2 on input it cannot use. The report includes names.
 Keep the output as private as the input records.
 """
-import argparse, csv, json, os, re, sys, unicodedata
+import argparse, csv, itertools, json, os, re, sys, unicodedata
 
 COLUMNS = ('hogar', 'nombre', 'rol', 'edad')
 HEADS = ('cabeza', 'marido', 'jefe')
@@ -272,9 +280,110 @@ def cmd_seguir(args):
         print(f"hogar {hogar}\t{m['nombre']} ({m['rol']}, {m['edad']}) -> nac. {m['nacimiento'][0]}-{m['nacimiento'][1]}")
     return 0 if found else 1
 
+FOLIO_FIELDS = ('unidad', 'seccion', 'sistema', 'mapa', 'criterio', 'inicial', 'desde', 'hasta')
+FOLIO_QUERY = ('unidad', 'seccion', 'nombre', 'apellido', 'nombre_cabeza')
+FOLIO_FIELDS_BY_CRITERION = {'nombre': 'nombre', 'apellido': 'apellido', 'cabeza_nombre': 'nombre_cabeza'}
+
+
+def folio_tsv(path, fields):
+    with open(path, encoding='utf-8-sig', newline='') as file:  # skipcq: PTC-W6004 - the file the user named
+        reader = csv.reader(file, delimiter='\t', strict=True)
+        if tuple(next(reader, ())) != fields:
+            raise ValueError('cabecera TSV no válida')
+        rows = []
+        for line in reader:
+            if len(line) != len(fields):
+                raise ValueError('fila TSV no válida')
+            row = dict(zip(fields, (value.strip() for value in line)))
+            if not row['unidad'] or not row['seccion']:
+                raise ValueError('falta unidad o sección')
+            rows.append(row)
+    return rows
+
+
+def folio_letters(text):
+    # Accents on vowels can be folded, but Ñ is an independent index letter.
+    return ''.join('ñ' if char.lower() == 'ñ' else norm(char)
+                   for char in unicodedata.normalize('NFC', text))
+
+
+def folio_index(rows):
+    sections = {}
+    for row in rows:
+        key = row['unidad'], row['seccion']
+        system, mapping = row['sistema'], row['mapa']
+        criterion = row['criterio'] or 'desconocido'
+        if not mapping or system not in ('folio', 'vista') or criterion not in (*FOLIO_FIELDS_BY_CRITERION, 'desconocido'):
+            raise ValueError('sistema o criterio no válido')
+        initial = folio_letters(row['inicial'])
+        if len(initial) != 1 or not initial.isalpha():
+            raise ValueError('inicial no válida')
+        limits = row['desde'], row['hasta']
+        if any(not value.isascii() or not value.isdecimal() for value in limits):
+            raise ValueError('límites no válidos')
+        start, end = map(int, limits)
+        if not 1 <= start <= end:
+            raise ValueError('tramo no válido')
+        saved_system, saved_mapping, saved_criterion, ranges = sections.setdefault(key, (system, mapping, criterion, {}))
+        if (saved_system, saved_mapping, saved_criterion) != (system, mapping, criterion) or initial in ranges:
+            raise ValueError('índice duplicado o contradictorio')
+        ranges[initial] = (start, end)
+    return sections
+
+
+def folio_plan(sections, queries):
+    results, comparisons, spans = [], [], []
+    for number, query in enumerate(queries, 1):
+        system, mapping, criterion, ranges = sections.get(
+            (query['unidad'], query['seccion']), (None, None, 'desconocido', {}))
+        row = {'consulta': number, 'criterio': criterion}
+        if system is None:
+            row['estado'] = 'sin_seccion'
+        elif criterion == 'desconocido':
+            row['estado'] = 'sin_criterio'
+        else:
+            initial = folio_letters(query[FOLIO_FIELDS_BY_CRITERION[criterion]])[:1]
+            if not initial or not initial.isalpha():
+                row['estado'] = 'falta_dato'
+            elif initial not in ranges:
+                row['estado'] = 'sin_tramo'
+            else:
+                start, end = ranges[initial]
+                row.update(estado='tramo', sistema=system, tramo=[start, end])
+                spans.append((number, query['unidad'], system, mapping, start, end))
+        results.append(row)
+    for (i, unit, system, mapping, lo, hi), (j, other, other_system, other_mapping, start, end) in itertools.combinations(spans, 2):
+        if unit != other or system != other_system or mapping != other_mapping:
+            continue
+        left, right = max(lo, start), min(hi, end)
+        if left <= right:
+            kind = 'mismo_tramo' if (lo, hi) == (start, end) else 'solapamiento'
+            comparisons.append({'consultas': [i, j], 'tramo': [left, right], 'tipo': kind})
+    return {'consultas': results, 'coincidencias': comparisons}
+
+
+def localizar(argv):
+    parser = argparse.ArgumentParser(prog='gwt-padron localizar', description='Plan which folios or images to open, offline, without opening any.')
+    parser.add_argument('indice', help='the index TSV: unidad, seccion, sistema, mapa, criterio, inicial, desde, hasta')
+    parser.add_argument('consultas', help='the queries TSV: unidad, seccion, nombre, apellido, nombre_cabeza')
+    args = parser.parse_args(argv)
+    try:
+        index = folio_index(folio_tsv(args.indice, FOLIO_FIELDS))
+        plan = folio_plan(index, folio_tsv(args.consultas, FOLIO_QUERY))
+    except (OSError, UnicodeError, csv.Error, ValueError):
+        print('gwt-padron localizar: the index or the queries file is not readable or not valid', file=sys.stderr)
+        return 2
+    print(json.dumps(plan, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == 'localizar':
+        return localizar(argv[1:])
     p = argparse.ArgumentParser(prog='gwt-padron', description=__doc__.splitlines()[0])
-    p.add_argument('cmd_or_padron', help='the census TSV, or seguir to follow one person into it')
+    p.add_argument('cmd_or_padron', help='the census TSV; seguir to follow one person into it; localizar INDICE.tsv CONSULTAS.tsv to plan '
+                   'which folios or images to open')
     p.add_argument('padron2', nargs='?', help=argparse.SUPPRESS)
     p.add_argument('--nombre', help='seguir: the first given name to follow')
     p.add_argument('--apellido', help='seguir: a surname to narrow it')

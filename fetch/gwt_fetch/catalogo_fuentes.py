@@ -12,6 +12,8 @@ MAX_BYTES = 16 * 1024 * 1024
 _CATALOGUE_TEXT = ('codigo_territorio', 'ine', 'archivo', 'nivel', 'signatura', 'url', 'fecha_cotejo',
                    'desde', 'hasta', 'precision_fecha', 'relacion_territorial', 'acceso', 'siguiente_paso')
 _CATALOGUE_OPTIONAL_TEXT = ('punto', 'serie', 'municipio', 'provincia')
+_EVIDENCE_KINDS = ('original', 'index', 'custody', 'unknown')
+_CONTEXT_EVIDENCE = {'Custodia y consulta': 'custody', 'Índice externo': 'index'}
 _CONTEXT_FIELDS = ('ine', 'municipio', 'tipo', 'signatura', 'url', 'nota', 'clase', 'fechas_literal')
 
 
@@ -83,12 +85,14 @@ def load_snapshot(path, sha256):
 def _check_declared(row):
     """The optional declared fields: absent, or text; historical names absent, null, or a list of text."""
     names = row.get('toponimos_historicos')
+    if row.get('evidence_kind', 'unknown') not in _EVIDENCE_KINDS:
+        raise ValueError('invalid catalogue evidence kind')
     if (any(key in row and not isinstance(row[key], str) for key in _CATALOGUE_OPTIONAL_TEXT)
             or (names is not None and (not isinstance(names, list) or any(not isinstance(n, str) for n in names)))):
         raise ValueError('invalid declared catalogue field')
 
 
-def _public_catalogue_record(row):
+def _public_catalogue_record(row, typed=False):
     # Only declared fields leave the snapshot boundary; all of them remain external data.
     _check_declared(row)
     record = {key: row[key] for key in _CATALOGUE_TEXT}
@@ -99,10 +103,12 @@ def _public_catalogue_record(row):
     names = row.get('toponimos_historicos')
     if names is not None:
         record['toponimos_historicos'] = list(names)
+    if typed:
+        record['evidence_kind'] = row.get('evidence_kind', 'unknown')
     return record
 
 
-def search(rows, *, territory=None, municipality=None, year=None, level=None):
+def search(rows, *, territory=None, municipality=None, year=None, level=None, typed=False):
     """Return exact filters and provenance, with scope and uncertainty intact."""
     if territory is not None and (not _code(territory, 2) or not 1 <= int(territory) <= 52):
         raise ValueError('invalid territory filter')
@@ -111,7 +117,7 @@ def search(rows, *, territory=None, municipality=None, year=None, level=None):
         raise ValueError('invalid municipality filter')
     if year is not None and (type(year) is not int or not 1000 <= year <= 9999):
         raise ValueError('invalid year filter')
-    return [dict(_public_catalogue_record(row), state='catalogue_lead', identity_verified=False, external_data=True) for row in rows
+    return [dict(_public_catalogue_record(row, typed), state='catalogue_lead', identity_verified=False, external_data=True) for row in rows
             if (territory is None or territory == row['codigo_territorio'])
             and (municipality is None or municipality == row['ine'])
             and (level is None or level == row['nivel'])
@@ -146,7 +152,7 @@ def _place_key(value):
     return ' '.join(unicodedata.normalize('NFC', value).casefold().split())
 
 
-def orientation(rows, context, *, municipality, matches, historical_place=None, year=None):
+def orientation(rows, context, *, municipality, matches, historical_place=None, year=None, typed=False):
     # Do not weaken the strict query or assign dates to contextual material.
     if not municipality:
         raise ValueError('municipality required for orientation')
@@ -158,7 +164,7 @@ def orientation(rows, context, *, municipality, matches, historical_place=None, 
         for row in rows:
             if row['ine'] == municipality and not row['fecha_apta_para_filtro']:
                 leads.append({'kind': 'local_catalogue_without_verified_year', 'external_data': True,
-                              'record': _public_catalogue_record(row)})
+                              'record': _public_catalogue_record(row, typed)})
         for row in context:
             if row['ine'] == municipality:
                 leads.append({'kind': 'municipal_context', 'external_data': True,
@@ -173,7 +179,17 @@ def orientation(rows, context, *, municipality, matches, historical_place=None, 
                         and isinstance(names, list)
                         and any(isinstance(name, str) and _place_key(name) == wanted for name in names)):
                     leads.append({'kind': 'historical_place_other_municipality', 'external_data': True,
-                              'record': _public_catalogue_record(row)})
+                              'record': _public_catalogue_record(row, typed)})
+    if typed:
+        for lead in leads:
+            record = lead['record']
+            lead['evidence_kind'] = (
+                _CONTEXT_EVIDENCE.get(record['clase'], 'unknown') if lead['kind'] == 'municipal_context'
+                else record.pop('evidence_kind'))
+    return envelope(matches, leads)
+
+
+def envelope(matches, leads):
     return {'strict_matches': matches, 'orientation': leads, 'document_examined': False,
             'identity_verified': False, 'coverage_confirmed': False,
             'scope_note': 'An empty result is not absence of a record. Orientations are not strict matches '
@@ -192,6 +208,7 @@ def add_parser(sub):
     cmd.add_argument('--municipality', help='five-digit INE municipality code')
     cmd.add_argument('--year', type=int, help='only rows whose documented range supports this filter')
     cmd.add_argument('--level', help='exact archival level')
+    cmd.add_argument('--agent-json', action='store_true', help='versioned JSON with explicit evidence classes and query status')
     cmd.add_argument('--orientation', action='store_true', help='separate next steps for an empty strict municipality query')
     cmd.add_argument('--context', help='local contexto-municipal.json from the same reviewed snapshot')
     cmd.add_argument('--context-sha256', help='expected SHA-256 of the reviewed context snapshot')
@@ -201,6 +218,7 @@ def add_parser(sub):
 def run(args):
     try:
         enabled = getattr(args, 'orientation', False)
+        typed = getattr(args, 'agent_json', False)
         context_path = getattr(args, 'context', None)
         context_hash = getattr(args, 'context_sha256', None)
         place = getattr(args, 'historical_place', None)
@@ -208,12 +226,19 @@ def run(args):
                 or ((context_path is None) != (context_hash is None))):
             raise ValueError('context requires orientation and a pinned snapshot')
         rows = load_snapshot(args.snapshot, args.sha256)
-        matches = search(rows, territory=args.territory, municipality=args.municipality, year=args.year, level=args.level)
+        matches = search(rows, territory=args.territory, municipality=args.municipality, year=args.year, level=args.level, typed=typed)
         if enabled:
             context = load_context(context_path, context_hash) if context_path is not None else []
             matches = orientation(rows, context, municipality=args.municipality, matches=matches,
-                                  historical_place=place, year=args.year)
+                                  historical_place=place, year=args.year, typed=typed)
+        elif typed:
+            matches = envelope(matches, [])
+        if enabled or typed:
             matches['snapshots'] = {'catalogue_sha256': args.sha256, 'context_sha256': context_hash}
+        if typed:
+            matches['schema_version'] = 1
+            matches['status'] = ('catalogue_matches' if matches['strict_matches'] else
+                                 'orientation_only' if matches['orientation'] else 'no_catalogue_match')
     except (ValueError, OSError, RecursionError):
         print('gwt-fetch archive-map: invalid local snapshot, expected SHA-256 or filters', file=sys.stderr)
         return 2

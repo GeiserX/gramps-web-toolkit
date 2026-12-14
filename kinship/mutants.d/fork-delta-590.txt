@@ -1,0 +1,7 @@
+gwt_negative.py | if READ_RANGE not in row and not require_read_range: | if READ_RANGE not in row: | strict mode holds historical rows with no recorded read span
+gwt_negative.py | if observed != expected: | if False: | equal counts over different image ranges cannot make a firm negative
+gwt_negative.py | kind = 'page' if prefix.startswith('p') else 'image' | kind = 'image' | page and image numbering must not match
+gwt_negative.py | if None in row or None in row.values(): | if False: | a truncated optional cell is not a historic row
+gwt_independent.py | if unresolved and len(overlapping) > 1: | if False: | an unsided folio overlaps recto and verso on the same ARK
+gwt_independent.py | unresolved = ids - ((recto ^ verso) & can_anchor) | unresolved = ids | a same-ID unsided reference anchored to one side cannot invalidate the other side
+gwt_independent.py | unresolved = ids - ((recto ^ verso) & can_anchor) | unresolved = ids - (recto ^ verso) | incompatible or unreadable metadata cannot anchor a folio side

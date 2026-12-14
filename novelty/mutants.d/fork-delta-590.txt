@@ -1,0 +1,6 @@
+gwt_dispensas.py | + MONTH + r')\b' | + r'zzz' + r')\b' | named calendar months cannot supply a kinship degree
+gwt_dispensas.py | while start < end and unicodedata.combining(shown[start]): | while False: | an excerpt does not start with an orphaned accent
+gwt_dispensas.py | while start < end < len(shown) and unicodedata.combining(shown[end]): | while False: | a cut cannot change an accented letter into a plain one
+gwt_dispensas.py | for code in ('es', 'fr') for words | for code in ('fr',) for words | Spanish month abbreviations from the locale table cannot supply a kinship degree
+gwt_dispensas.py | for code in ('es', 'fr') for words | for code in ('es',) for words | French month abbreviations from the locale table cannot supply a kinship degree
+gwt_dispensas.py | MONTH_WORDS = sorted({fold(w) for | MONTH_WORDS = sorted({w for | accented month names match the folded text

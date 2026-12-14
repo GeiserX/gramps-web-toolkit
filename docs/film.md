@@ -132,7 +132,7 @@ It takes the year of the first date the text writes in words ("mil setecientos n
 
 ## gwt-atlas: which images of a film cover a year
 
-Lanes that page a film keep rediscovering which image range holds which years. The shared atlas TSV records each contiguous stretch once, as the lanes verify it: `film`, `item`, `imagen_desde`, `imagen_hasta`, `anio_desde`, `anio_hasta`, `nota` (a header line; both bounds included).
+Lanes that page a film keep rediscovering which image range holds which years. The shared atlas TSV records each contiguous stretch once, as the lanes verify it: `film`, `item`, `imagen_desde`, `imagen_hasta`, `anio_desde`, `anio_hasta`, `nota` (a header line; both bounds included). For `--film`, both image and year intervals must be positive integers and in ascending order (the bounds may be equal). An invalid row anywhere in the file exits 2 before filtering, with its physical line and no partial results. This is distinct from exit 1, where a valid atlas has no matching stretch.
 
 ```bash
 gwt-atlas ATLAS.tsv --film DEMO-0004 [--anio 1703] [--json]

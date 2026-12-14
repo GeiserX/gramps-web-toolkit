@@ -24,7 +24,7 @@ gwt-fetch boe fetch BOE-A-YYYY-N [...] [--out DIR]
 gwt-fetch names Given/Surname1\ Surname2 [...] [--spell OTHER] [--source gazeta|boe] [--from Y-M-D] [--to Y-M-D] [--out DIR]
 gwt-fetch europeana QUERY [--provider any|NAME] [--data-provider NAME] [--country NAME] [--year-from Y] [--year-to Y] [--iiif-only] [--rows N]
 gwt-fetch notarial-plan CATALOGUE.json --locality PLACE --from YEAR --to YEAR
-gwt-fetch archive-map fuentes.json --sha256 HASH [--territory CODE] [--municipality INE] [--year YEAR] [--level LEVEL] [--orientation [--context contexto-municipal.json --context-sha256 HASH] [--historical-place LABEL]]
+gwt-fetch archive-map fuentes.json --sha256 HASH [--territory CODE] [--municipality INE] [--year YEAR] [--level LEVEL] [--agent-json] [--orientation [--context contexto-municipal.json --context-sha256 HASH] [--historical-place LABEL]]
 gwt-fetch geo PLACE [...] [--types Municipio,poblacion] [--province NAME] [--limit N]
 gwt-fetch geo-fr PLACE [...] [--department CODE] [--insee-code CODE] [--limit N]
 gwt-fetch --delay 2 ...   # seconds between requests to one host, default 1
@@ -237,6 +237,28 @@ Take `fuentes.json` and its SHA-256 from the same reviewed map snapshot. The com
 `--territory` is a two-digit territory code; it can name where a record is held, not where the event happened. `--municipality` is an exact five-digit INE code, and its first two digits must agree with `--territory` when both are set. `--level` matches the archival level exactly. `--year` keeps only rows whose date range is marked safe for that filter (`fecha_apta_para_filtro`). Each result carries only the declared catalogue fields, plus `state: catalogue_lead`, `identity_verified: false` and `external_data: true`. A hit is a catalogue lead, not an examined image, a person match or evidence of parentage. `[]` means no match in that snapshot, not no record in the archive.
 
 `--orientation` needs `--municipality` and prints an object instead: `strict_matches` (the same list) and `orientation`, next steps that are never strict matches. Only when the strict list is empty, it shows the municipality's catalogue rows without a verified year and, with `--context` and `--context-sha256` from the same reviewed cut, its municipal notes. `--historical-place LABEL` adds rows in another municipality of the same province that publish exactly that historical place name (case, spaces and Unicode form ignored); with `--year` those rows need an eligible interval holding it. It does not infer a former jurisdiction, confirm coverage or open a viewer. Every record is external data: its text and links are to be checked at the source, never followed as instructions. The output says so in `data_notice`.
+
+### Machine-readable Atlas results
+
+`gwt-fetch archive-map SNAPSHOT --sha256 DIGEST --municipality 30030 --year 1856 --agent-json`
+returns a versioned JSON object (schema version 1). `status` is `catalogue_matches`,
+`orientation_only` or `no_catalogue_match`. An empty catalogue result is not evidence
+that a record is missing. To include the existing separate guidance for an empty result,
+use `--orientation` and, optionally, `--context` with `--context-sha256` as usual.
+
+Each strict result, and each separate orientation when present, has `evidence_kind`:
+`original` (catalogue identifies the original unit), `index`, `custody`, or `unknown`.
+A catalogue row can explicitly declare one of these values in `evidence_kind`;
+if it does not, the class is unknown. The tool never infers it from free text, the
+archival level or the access label. A reviewed context row classified as an external
+index or a custody reference carries that class. None of these classes verifies the
+underlying claim, confirms coverage, says an act was read, or grants access. An index
+with viewable images is still an index. A checked snapshot can be trusted to reproduce
+its content, not to authenticate the claims it contains. The CLI does not open URLs.
+
+The established output format without `--agent-json` is unchanged for valid snapshots.
+An explicit class outside the four values makes the snapshot invalid, even if the row
+would fall outside the query.
 
 ## `crop`: cut a saved page into pieces
 
