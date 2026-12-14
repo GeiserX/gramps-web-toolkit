@@ -23,8 +23,8 @@ from .parse import Gedcom, ged_date
 from .split import links
 
 PLACEHOLDERS = ("living", "private")
-# export writes a Baptism as BAPT (export.py EVENT_TAGS), so a file counted after an export round trip still
-# finds that birth; BAPM is the GEDCOM 5.5.1 tag other programs write
+# older exports wrote a Baptism as BAPT (export now writes BAPM, the GEDCOM 5.5.1 tag), so a file from an older
+# version still finds that birth when counted
 COUNT_BIRTHS = BIRTHS + ("BAPT",)
 KEYS = ("people", "families", "families_with_both_spouses", "families_with_children", "masked", "placeholders",
         "born_after")

@@ -1,0 +1,2 @@
+# Marco Tevar's fork #576: already here from #301; this row guards it.
+gwt_grandparents.py | grandfather_doubtful=gf_doubt, grandmother_doubtful=gm_doubt)) | grandfather_doubtful=False, grandmother_doubtful=False)) | each appearance keeps both doubt flags

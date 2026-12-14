@@ -1,4 +1,4 @@
 gwt_check/documents.py | for label in TYPES: | for label in ('people', 'families', 'events', 'citations', 'sources'): | duplicate handles in auxiliary classes refuse the whole dump
 gwt_check/documents.py | if unknown: | if unknown and not entries: | an unreadable reference keeps a no_verificada marker alongside readable events
-gwt_check/documents.py | partner_handles - set(gen) | set() | a possibly living partner outside --directos still withholds the couple
+gwt_check/documents.py | shown = [f for f in couples if _safe_partners(f, historical)] | shown = [f for f in couples if _safe_partners(f, {h: p for h, p in people.items() if h not in gen or h in historical})] | a possibly living partner outside --directos still withholds the couple
 gwt_check/documents.py | EOFError, zlib.error, | EOFError, | invalid DEFLATE data after a gzip header exits 2 without a traceback

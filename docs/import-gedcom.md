@@ -169,7 +169,8 @@ and a date GEDCOM 5.5.1 cannot hold (a Persian or Islamic one, a range with no e
 not know) is a phrase from its text, or left out and counted in the report's `dates_left_out`. Gregorian,
 Julian, French Republican and Hebrew dates keep their calendar. Media are not written (a GEDCOM points at files
 that stay on the server), and event roles other than Primary, and Family on a family's own events, are not
-written either: they belong to the other person's own record. XREFs are the Gramps IDs when they are unique
+written either: they belong to the other person's own record. A baptism is written as `BAPM` and a christening as
+`CHR`, the GEDCOM 5.5.1 tags. XREFs are the Gramps IDs when they are unique
 and fit GEDCOM's 20 characters, else a short form of the handle. CHAR is UTF-8, FORM LINEAGE-LINKED, and the
 reader half of this same tool takes the file back with no problems. The file is for sharing, not for importing
 back: a "Living" placeholder carries no dates, so the importer cannot tell it is living.

@@ -47,7 +47,7 @@ from gwt_core.version import version
 
 # Gramps event types with a GEDCOM tag; anything else is EVEN with a TYPE line
 EVENT_TAG = {
-    "Birth": "BIRT", "Baptism": "BAPT", "Christening": "CHR", "Death": "DEAT", "Burial": "BURI",
+    "Birth": "BIRT", "Baptism": "BAPM", "Christening": "CHR", "Death": "DEAT", "Burial": "BURI",
     "Cremation": "CREM", "Adoption": "ADOP", "Bar Mitzvah": "BARM", "Bat Mitzvah": "BASM",
     "Confirmation": "CONF", "First Communion": "FCOM", "Ordination": "ORDN", "Census": "CENS",
     "Residence": "RESI", "Occupation": "OCCU", "Retirement": "RETI", "Emigration": "EMIG",

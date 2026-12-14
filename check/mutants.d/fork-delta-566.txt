@@ -17,6 +17,6 @@ gwt_check/documents.py | if event_kind is None: | if False: | an unreadable even
 gwt_check/documents.py | gen, family_ids = scope(people, families, root) | gen, family_ids = scope(people, {h: f for h, f in families.items() if _safe_partners(f, people)}, root) | a private partner does not hide the other biological branch
 gwt_check/documents.py | if h in family_ids and _safe_partners(f, people)] | if h in family_ids] | the mixed couple is never included in the report
 gwt_check/documents.py | for h in gen if h not in living], | for h in gen], | a possibly living person's row is withheld
-gwt_check/documents.py | shown = [f for f in couples if not {f.get('father_handle'), f.get('mother_handle')} & living_partners] | shown = couples | a couple with a possibly living partner is withheld
+gwt_check/documents.py | shown = [f for f in couples if _safe_partners(f, historical)] | shown = couples | a couple with a possibly living partner is withheld
 gwt_check/documents.py | if not _hidden(r) and isinstance(r.get('ref'), str)]) | if isinstance(r.get('ref'), str)]) | a private death link cannot show a recently born person
 gwt_check/documents.py | 'parejas': len(couples) - len(shown)}, | 'parejas': 0}, | the withheld couples are counted, never dropped silently

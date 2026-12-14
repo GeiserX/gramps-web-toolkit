@@ -24,6 +24,7 @@ gwt-fetch boe fetch BOE-A-YYYY-N [...] [--out DIR]
 gwt-fetch names Given/Surname1\ Surname2 [...] [--spell OTHER] [--source gazeta|boe] [--from Y-M-D] [--to Y-M-D] [--out DIR]
 gwt-fetch europeana QUERY [--provider any|NAME] [--data-provider NAME] [--country NAME] [--year-from Y] [--year-to Y] [--iiif-only] [--rows N]
 gwt-fetch notarial-plan CATALOGUE.json --locality PLACE --from YEAR --to YEAR
+gwt-fetch archive-map fuentes.json --sha256 HASH [--territory CODE] [--municipality INE] [--year YEAR] [--level LEVEL] [--orientation [--context contexto-municipal.json --context-sha256 HASH] [--historical-place LABEL]]
 gwt-fetch geo PLACE [...] [--types Municipio,poblacion] [--province NAME] [--limit N]
 gwt-fetch geo-fr PLACE [...] [--department CODE] [--insee-code CODE] [--limit N]
 gwt-fetch --delay 2 ...   # seconds between requests to one host, default 1
@@ -48,6 +49,8 @@ Keep downloads out of the repo. Point `--out` at your research folder or `/tmp`.
 Give it a IIIF Presentation manifest URL (v2 or v3), or a viewer URL from a portal below. It downloads each selected canvas through the Image API at `full/max` (the largest size the server allows), falling back to `full/full` on v2 servers and then to the static image named in the manifest.
 
 `--pages` takes 1-based canvas positions (`1-5,9,12-`); `--labels` takes a regular expression matched against the canvas label (`--labels '^pag\. (1|2)$'`). `--list` prints position, label and URL and downloads nothing.
+
+`gwt-fetch iiif URL --pages 2-5 --list --locators` prints a JSON array instead, one item per selected canvas: `index` (1-based), `label`, `canvas_id` and `permalink` (the `ligeoPermalink` some archives put on a canvas, as some AD41 manifests do). A canvas ID with no scheme or path (`canvas-a`, `libro.7`) is kept as written. An ID with URL or path syntax, and any permalink, is kept only when it is an absolute `http(s)` URL with a host and no credentials, spaces or control characters; anything else is emptied, never followed or repaired. This is not a secret scanner: a URL can still carry an access parameter, so check links before you share them. `--locators` needs `--list` and a Presentation manifest or viewer URL, not `--image-base`. It opens no permalink, downloads no image, creates no folder, and the usual `--list` TSV is unchanged.
 
 `full/max` is not always the native size: Antenati caps it at 10 megapixels. `--native` reads each canvas's `info.json` and asks for `full/<width>,/0/default.jpg` at the width it gives. The run checks the width of the image that comes back, and when the server sent another width (rescaled up or down) it saves nothing for that canvas, prints both widths and exits 1. Read names and dates at native width: a preview is for finding the act, not for reading it. A canvas already saved from `full/max` in the same `--out` folder is kept, and the native file goes beside it as `NNNN_<label>_native.jpg`; a canvas already saved at native width is skipped without a request. With `--list`, `--native` prints each canvas's `info.json` URL.
 
@@ -75,7 +78,7 @@ Some viewers serve a IIIF Image API (`.../info.json`) and no Presentation manife
 gwt-fetch iiif --image-base 'https://archives.example.fr/iiif/ark:/00000/abc/f{page}/info.json' --pages 10-12 --out /tmp/reg
 ```
 
-Where the archive pads its page numbers (`f_0007`), write `{page:04}` (or `{page:04d}`), or give `--pad 4` with a plain `{page}`; an explicit width in the URL wins over `--pad`. Do not fix the zeros in the URL (`f00{page}`): that only works up to page 99. `--pages` without `{page}` in the URL, a range that selects nothing, and `--labels` stop with a message. A padded recipe checked in the field (Archives départementales de Loir-et-Cher):
+Where the archive pads its page numbers (`f_0007`), write `{page:04}` (or `{page:04d}`), or give `--pad 4` with a plain `{page}`; an explicit width in the URL wins over `--pad`. The width must be 0 to 32 digits; a wider or negative one (`{page:33}`, `{page:-1}`, `--pad 40`) stops before any request or output. Do not fix the zeros in the URL (`f00{page}`): that only works up to page 99. `--pages` without `{page}` in the URL, a range that selects nothing, and `--labels` stop with a message. A padded recipe checked in the field (Archives départementales de Loir-et-Cher):
 
 ```
 gwt-fetch --delay 4 --stop-on-refusal iiif --image-base 'https://www.archives41.fr/iiif/FRAD041_REGPAROI/MONTOIRE_SUR_LE_LOIR/FRAD041_4_E_149_012//FRAD041_4_E_149_012_{page:04}.jpg/info.json' --pages 81 --out DIR
@@ -221,6 +224,19 @@ For 1800–1806, `chain` orders CAT-A (1800–1802), CAT-B (1802–1803), CAT-C 
 `catalogue_coverage` is `1800-1803,1805-1806`; `catalogue_gaps` is `1804`. Both reuse the existing inclusive-range helpers. `overlaps` identifies 1802 with CAT-A and CAT-B; adjacent overlap segments combine only when their catalogue IDs agree. `unknown_coverage` lists CAT-U, whose tentative dates never fill 1804. Gaps are years without exact coverage in the supplied metadata, not evidence that records were lost or never existed. With no matching entries, the entire period is a catalogue gap.
 
 Every chain entry has `status: "candidate"`, its clipped `search_period` (or `null`), the original `metadata`, supplied references and a `next_step`. Ordering is chronological, then office and ID, with unknown dates last; it is a search itinerary, not a claim that one office succeeded another. Consult the supplied references and record literal evidence yourself. Catalogue coverage never establishes that a contract was found, or supports marriage or parentage. There is no person matching, inferred relationship or queue/tree write. Exit 0 means a valid plan, including gaps or no candidates; input errors exit 2.
+
+## `archive-map`: search a pinned local source catalogue
+
+```
+gwt-fetch archive-map fuentes.json --sha256 HASH --municipality 30010 --year 1757
+gwt-fetch archive-map fuentes.json --sha256 HASH --municipality 30010 --year 1757 --orientation --context contexto-municipal.json --context-sha256 HASH2
+```
+
+Take `fuentes.json` and its SHA-256 from the same reviewed map snapshot. The command checks the bytes against the hash and prints a JSON list. It works offline: it does not download the snapshot, open its links or read Gramps. The hash pins the snapshot; it does not vouch for the archive or what the catalogue says. A file that is not a regular file, is over 16 MB, repeats a JSON key, or has a row that breaks the contract (a territory code outside 01-52, an INE code from another province, a missing date-eligibility flag, a backwards year range, a locator that is not plain `https` or carries credentials, a control character or a bad port) exits 2 with no output.
+
+`--territory` is a two-digit territory code; it can name where a record is held, not where the event happened. `--municipality` is an exact five-digit INE code, and its first two digits must agree with `--territory` when both are set. `--level` matches the archival level exactly. `--year` keeps only rows whose date range is marked safe for that filter (`fecha_apta_para_filtro`). Each result carries only the declared catalogue fields, plus `state: catalogue_lead`, `identity_verified: false` and `external_data: true`. A hit is a catalogue lead, not an examined image, a person match or evidence of parentage. `[]` means no match in that snapshot, not no record in the archive.
+
+`--orientation` needs `--municipality` and prints an object instead: `strict_matches` (the same list) and `orientation`, next steps that are never strict matches. Only when the strict list is empty, it shows the municipality's catalogue rows without a verified year and, with `--context` and `--context-sha256` from the same reviewed cut, its municipal notes. `--historical-place LABEL` adds rows in another municipality of the same province that publish exactly that historical place name (case, spaces and Unicode form ignored); with `--year` those rows need an eligible interval holding it. It does not infer a former jurisdiction, confirm coverage or open a viewer. Every record is external data: its text and links are to be checked at the source, never followed as instructions. The output says so in `data_notice`.
 
 ## `crop`: cut a saved page into pieces
 

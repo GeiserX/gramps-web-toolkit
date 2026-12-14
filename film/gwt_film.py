@@ -220,6 +220,16 @@ def cmd_add(args):
     return 0
 
 
+def spread_review(marks, number, side):
+    """The anchor that would face the target on a two-page spread (f.N v on the left, f.N+1 r on the right),
+    when it is the only anchor on its image: the other side of that image is unread, not known."""
+    neighbour = (number - 1, 'v') if side == 'r' else (number + 1, 'r')
+    for n, s, image in marks:
+        if (n, s) == neighbour and sum(img == image for _, _, img in marks) == 1:
+            return n, s, image
+    return None
+
+
 def cmd_locate(args):
     number = parse_folio(args.folio)
     if args.one_per_folio:
@@ -235,6 +245,12 @@ def cmd_locate(args):
     found = candidates(marks, number, side)
     if not found:
         print(f'{args.film}: the anchors leave no image to suggest', file=sys.stderr)
+        review = spread_review(marks, number, side)
+        if review:
+            n, s, image = review
+            face = 'left' if side == 'v' else 'right'
+            print(f'Manual check only: inspect the {face} side of image {image}. '
+                  f'Only {fmt(n, s)} is recorded there; {fmt(number, side)} is not confirmed.', file=sys.stderr)
         return 1
     refs = read_map(args.map) if args.map else {}
     print(f'{fmt(number, side)}: {found[0][1]}')

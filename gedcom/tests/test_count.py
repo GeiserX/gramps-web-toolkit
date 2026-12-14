@@ -125,7 +125,7 @@ def test_repeated_parent_pointer_is_one_spouse(tmp_path):
 
 
 def test_a_baptism_written_as_bapt_by_export_counts_like_bapm(tmp_path):
-    # export writes a Baptism as BAPT; a file counted after that round trip must still find the birth
+    # older exports wrote a Baptism as BAPT; a file from one must still count the birth
     only_baptism = "0 @I5@ INDI\n1 NAME Pedro /Balmora/\n1 {tag}\n2 DATE 1700\n"
     old = "0 @I5@ INDI\n1 NAME Pedro /Balmora/\n1 BIRT\n2 DATE 1700\n1 DEAT\n2 DATE 1760\n"
     for tag in ("BAPM", "BAPT"):

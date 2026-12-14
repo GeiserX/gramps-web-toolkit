@@ -8,7 +8,8 @@ from pathlib import Path
 import sys
 import zlib
 
-from .checks import possibly_living
+from .checks import LIVING_YEARS, possibly_living
+from .dates import span
 from .person import _clean_id, _hidden
 from .tree import APPLY_CLASSES, APPLY_SNAPSHOT, TYPES, BadInput, Tree
 
@@ -179,17 +180,109 @@ def _citation_source_ok(citation, sources):
     return isinstance(source, str) and source in sources
 
 
+def _vital_date(raw):
+    """A vital event's date as a Span, None when it has no date; ValueError for a shape this cannot read safely.
+    The shared span() reader is permissive, so the serialized shape is checked first."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError('invalid vital date')
+    fields = ('modifier', 'quality', 'calendar', 'newyear')
+    if any(type(raw.get(key, 0)) is not int for key in fields):
+        raise ValueError('invalid vital date metadata')
+    mod, quality, calendar, newyear = (raw.get(key, 0) for key in fields)
+    if mod not in range(7) or quality not in range(3) or calendar not in (0, 3) or newyear:
+        raise ValueError('unsupported vital date')
+    parts = raw.get('dateval')
+    if mod == 6:
+        if not isinstance(raw.get('text'), str) or calendar:
+            raise ValueError('invalid textual vital date')
+        if parts is None or parts == []:
+            parts = [0, 0, 0, False]
+    if not isinstance(parts, list) or len(parts) != (8 if mod in (4, 5) else 4):
+        raise ValueError('invalid vital date parts')
+    for i in range(0, len(parts), 4):
+        day, month, year, dual = parts[i:i + 4]
+        if (any(type(n) is not int or n < 0 for n in (day, month, year))
+                or type(dual) is not bool or dual or (day and not month)):
+            raise ValueError('invalid vital date parts')
+    if mod == 6 and parts != [0, 0, 0, False]:
+        raise ValueError('textual vital date carries structured parts')
+    if mod == 0 and calendar == 0 and parts == [0, 0, 0, False] and not raw.get('text'):
+        return None
+    result = span(dict(raw, dateval=parts))
+    if result is None:
+        raise ValueError('unreadable vital date')
+    return result
+
+
+def _vital_living(person, events, cutoff, today):
+    """Possibly living by the date intervals of the person's own visible vital events. An unreadable date, a death
+    or burial that may still be ahead, or births, baptisms, deaths and burials that cannot be in that order count
+    as living. Without a dated death or burial (an undated one proves nothing), so does a birth or baptism that
+    may fall on or after the cutoff, or none with a date."""
+    groups = {kind: [] for kind in PERSON}
+    undated_start = False
+    for ref in person['event_ref_list']:
+        if _hidden(ref) or _safe_kind(ref.get('role')) != 'primary':
+            continue
+        event = events.get(ref.get('ref')) if isinstance(ref.get('ref'), str) else None
+        kind = KINDS.get(_safe_kind(event.get('type'))) if event else None
+        if kind not in groups:
+            continue
+        try:
+            dates = _vital_date(event.get('date'))
+        except (OverflowError, ValueError):
+            return True
+        if kind in ('defuncion', 'entierro'):
+            if dates is None:  # an undated death or burial proves nothing either way
+                continue
+            if dates.hi > today:
+                return True
+        if dates is None:
+            undated_start = True
+        else:
+            groups[kind].append(dates)
+    earliest = None
+    for dates in groups.values():  # PERSON order: birth, baptism, death, burial; ties and overlap are allowed
+        if not dates:
+            continue
+        lo, hi = max(d.lo for d in dates), min(d.hi for d in dates)
+        earliest = lo if earliest is None else max(earliest, lo)
+        if earliest > hi:
+            return True
+    if groups['defuncion'] or groups['entierro']:
+        return False
+    starts = groups['nacimiento'] + groups['bautismo']
+    return undated_start or not starts or any(d.hi >= cutoff for d in starts)
+
+
 def _maybe_living(person, events, year):
-    """Possibly living by gwt-check's own rule, read only from visible event links and visible events.
-    Anything unreadable counts as living, so a malformed record can only hide a row, never show one."""
+    """Possibly living by gwt-check's own rule or by the date intervals of the person's vital events, read only
+    from visible event links and visible events. Either rule is enough to hide the row, and anything unreadable
+    counts as living, so a malformed record can only hide a row, never show one."""
     refs = person.get('event_ref_list', [])
     if not isinstance(refs, list):
         return True
     try:
         shown = dict(person, event_ref_list=[r for r in refs if not _hidden(r) and isinstance(r.get('ref'), str)])
-        return possibly_living(shown, events, year)
+        if possibly_living(shown, events, year):
+            return True
+        cutoff = datetime.date(year - LIVING_YEARS, 1, 1).toordinal()
+        # A given year only ever moves "today" earlier, so a death after that year counts as possibly still ahead.
+        today = min(datetime.date.today(), datetime.date(year, 12, 31)).toordinal()
+        return _vital_living(shown, events, cutoff, today)
     except (AttributeError, TypeError, IndexError, KeyError):
         return True
+
+
+def _event_handles(record):
+    """Every event handle a record links, readable or not: used only to hold back IDs, never to fill a row."""
+    refs = record.get('event_ref_list')
+    for ref in [refs] if isinstance(refs, dict) else refs if isinstance(refs, list) else ():
+        handle = ref.get('ref') if isinstance(ref, dict) else None
+        if isinstance(handle, str):
+            yield handle
 
 
 def report(tree, root, reviewed, this_year=None):
@@ -206,13 +299,22 @@ def report(tree, root, reviewed, this_year=None):
     for event, citation in reviewed:
         if event not in attached or citation not in attached[event]:
             raise ValueError('evidence is not attached to this event')
+    # Walk the ancestry before hiding anyone, so a possibly living child does not cut off a historical branch.
     gen, family_ids = scope(people, families, root)
     year = this_year or datetime.date.today().year
-    living = {h for h in gen if _maybe_living(people[h], events, year)}
+    historical = {h: p for h, p in people.items() if not _maybe_living(p, events, year)}
+    living = {h for h in gen if h not in historical}
     couples = [f for h, f in families.items() if h in family_ids and _safe_partners(f, people)]
-    partner_handles = {p for f in couples for p in (f.get('father_handle'), f.get('mother_handle')) if p}
-    living_partners = living | {h for h in partner_handles - set(gen) if _maybe_living(people[h], events, year)}
-    shown = [f for f in couples if not {f.get('father_handle'), f.get('mother_handle')} & living_partners]
+    shown = [f for f in couples if _safe_partners(f, historical)]
+    # An event also linked from a withheld person or couple keeps its ID out of every row (it reads as no_verificada).
+    held = set()
+    for h, person in tree.objs['people'].items():
+        if h not in historical:
+            held.update(_event_handles(person))
+    for h, family in tree.objs['families'].items():
+        if h not in families or not _safe_partners(family, historical):
+            held.update(_event_handles(family))
+    events = {h: e for h, e in events.items() if h not in held}
     return {
         'personas': [dict(persona=people[h]['gramps_id'], generacion=gen[h],
                      documentos=_group(events, attached, people[h], PERSON, 'primary', reviewed))

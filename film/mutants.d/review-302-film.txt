@@ -1,5 +1,5 @@
 # Guards for PR #302 review findings in film (atlas, film, owc, viewmap).
-gwt_atlas.py | except (OSError, UnicodeDecodeError) as exc: | except LookupError as exc: | a directory path or invalid UTF-8 exits 2 instead of crashing
+gwt_atlas.py | except (OSError, UnicodeDecodeError, csv.Error) as exc: | except (LookupError, csv.Error) as exc: | a directory path or invalid UTF-8 exits 2 instead of crashing
 gwt_film.py | if same: | if same and not lo and not hi: | a same-folio anchor is used even when other anchors exist
 gwt_film.py | os.replace(tmp, args.map) | open(args.map, 'w', encoding='utf-8').write('') | arkmap replacement happens via atomic os.replace after write
 gwt_film.py | os.unlink(tmp) | pass | a failed arkmap write removes its temporary file

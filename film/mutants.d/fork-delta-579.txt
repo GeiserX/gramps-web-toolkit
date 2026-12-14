@@ -1,0 +1,12 @@
+# Marco Tevar's fork, #568 and #579: the unread side of a spread, incomplete atlas rows.
+gwt_film.py | review = spread_review(marks, number, side) | review = None | an exhausted lookup shows the unrecorded side of a spread as a manual check
+gwt_film.py | and sum(img == image for _, _, img in marks) == 1 | and True | a fully anchored spread is not suggested as an unread side
+gwt_film.py | neighbour = (number - 1, 'v') if side == 'r' else (number + 1, 'r') | neighbour = (number + 1, 'r') if side == 'r' else (number - 1, 'v') | the facing page of a recto is the previous verso, and of a verso the next recto
+gwt_film.py | face = 'left' if side == 'v' else 'right' | face = 'right' if side == 'v' else 'left' | a verso is the left page of a spread
+gwt_atlas.py | if empty: | if False: | a row with an empty required cell refuses the whole file before any match prints
+gwt_atlas.py | empty = [c for c in required if not (row[c] or '').strip()] | empty = [c for c in required if row[c] is None] | a whitespace-only required cell is empty, not a value
+gwt_atlas.py | for n, row in zip(lines, rows): | for n, row in enumerate(rows, 1): | the message names the file line of the bad row, after the header
+gwt_atlas.py | except (OSError, UnicodeDecodeError, csv.Error) as exc: | except (OSError, UnicodeDecodeError) as exc: | an unparsable TSV is an input error, not a traceback
+gwt_atlas.py | {row.get('nota') or ''} | {row.get('nota', '')} | a short row's missing note prints empty, not None
+gwt_atlas.py | start = reader.line_num + 1 | start = len(lines) + 2 | an incomplete row names its physical line, not its record ordinal
+gwt_atlas.py | if not cells: | if False: | a blank line is skipped, so the row after it keeps its own line
