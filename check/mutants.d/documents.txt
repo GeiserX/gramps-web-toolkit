@@ -15,7 +15,6 @@ gwt_check/documents.py | if key in obj: | if False: | duplicate JSON keys are re
 gwt_check/documents.py | if ref_role is None: | if False: | an unreadable role does not establish no event
 gwt_check/documents.py | if event_kind is None: | if False: | an unreadable event type does not establish no event
 gwt_check/documents.py | gen, family_ids = scope(eligible_people, families, root, private_counts) | gen, family_ids = scope(eligible_people, {h: f for h, f in families.items() if _safe_partners(f, eligible_people)}, root, private_counts) | a private partner does not hide the other biological branch
-gwt_check/documents.py | if h in family_ids and _safe_partners(f, eligible_people)], | if h in family_ids], | the mixed couple is never included in the report
 gwt_check/documents.py | type(obj.get('private', False)) is bool | True | malformed privacy remains excluded even in the private statistics mode
 gwt_check/documents.py | if args.estadisticas_privadas != args.volcado_autorizado: | if False: | both flags are required and neither flag alone allows aggregate private mode
 gwt_check/documents.py | _visible(tree.objs['people'], 'P', True) | {} | a private root with a P-style identifier is eligible only in aggregate mode

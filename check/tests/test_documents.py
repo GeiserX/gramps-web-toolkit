@@ -22,6 +22,14 @@ def run(tmp_path, capsys, d, reviews=None, *flags, stale=False):
     return code, json.loads(out) if out else None, err
 
 
+def _visible_death(d, person_index):
+    gid = f'E09{person_index:02d}'
+    handle = 'fixtureDeath' + str(person_index)
+    d['events'].append(dict(d['events'][0], gramps_id=gid, handle=handle, private=False,
+                            type='Death', date=selftest._date(1890), citation_list=[]))
+    d['people'][person_index]['event_ref_list'].append({'ref': handle, 'role': 'Primary'})
+
+
 def row(data, key, gid, field):
     group = 'personas' if key == 'persona' else 'parejas'
     return next(r['documentos'][field] for r in data[group] if r[key] == gid)
@@ -81,6 +89,7 @@ def test_unattached_stale_or_duplicate_evidence_fails_whole_report(tmp_path, cap
 def test_private_reference_is_not_treated_as_a_missing_event(tmp_path, capsys):
     d = selftest.clean_tree()
     d['people'][0]['event_ref_list'][0]['private'] = True
+    _visible_death(d, 0)
     code, out, _ = run(tmp_path, capsys, d)
     assert code == 0
     assert row(out, 'persona', 'I0001', 'nacimiento') == [{'estado': 'no_verificada'}]
@@ -95,6 +104,7 @@ def test_malformed_ids_and_privacy_marks_hide_rows_but_keep_public_controls(tmp_
     d['events'].append(dict(d['events'][0], handle='testBirth', gramps_id='E0777 nota ficticia'))
     d['people'][0]['event_ref_list'] += [{'ref': 'testBirth', 'role': 'Primary'}]
     d['people'][0]['event_ref_list'][0]['private'] = []
+    _visible_death(d, 0)
     _, out, _ = run(tmp_path, capsys, d)
     packed = json.dumps(out)
     assert all(x not in packed for x in ('ruta privada', 'nota ficticia', 'I0003', 'E0001', 'E0777', 'F0777'))
@@ -143,7 +153,9 @@ def test_corrupt_event_reference_is_indeterminate_without_a_traceback(tmp_path, 
     d = selftest.clean_tree()
     d['people'][0]['event_ref_list'] = ['not a reference', {'ref': ['bad'], 'role': 'Primary'},
                                         {'ref': 'bad', 'role': {'string': 'Primary'}}]
-    d['people'][1]['event_ref_list'] = {'ref': 'hE0002', 'role': 'Primary'}
+    _visible_death(d, 0)
+    d['people'][1]['event_ref_list'] = [{'ref': 'missing', 'role': 'Primary'}]
+    _visible_death(d, 1)
     code, out, err = run(tmp_path, capsys, d)
     assert code == 0 and not err
     assert row(out, 'persona', 'I0001', 'nacimiento') == [{'estado': 'no_verificada'}]
@@ -215,6 +227,7 @@ def test_malformed_role_or_type_is_not_absence(tmp_path, capsys, field, value):
         d['people'][0]['event_ref_list'][0][field] = value
     else:
         d['events'][0][field] = value
+    _visible_death(d, 0)
     code, out, err = run(tmp_path, capsys, d)
     assert code == 0 and not err
     assert row(out, 'persona', 'I0001', 'nacimiento') == [{'estado': 'no_verificada'}]
@@ -595,3 +608,16 @@ def test_private_stats_ev_reject_malformed_or_duplicate_ids(tmp_path, capsys, in
     b = out['por_tipo']['nacimiento']
     assert code == 0 and not err
     assert (b['evento_con_cita_y_fuente_validas'], b['referencia_indeterminada']) == (0, 1)
+
+
+
+def test_ordinary_report_keeps_documented_historical_ancestors(tmp_path, capsys):
+    d = selftest.clean_tree()
+    d['events'][0]['date'] = selftest._date(1890)
+    _visible_death(d, 0)
+    d['events'][-1]['date'] = selftest._date(1970)
+    code, out, err = run(tmp_path, capsys, d, None, '--directos', 'I0001')
+    assert code == 0 and not err
+    assert row(out, 'persona', 'I0001', 'defuncion')[0]['evento'] == 'E0900'
+    assert row(out, 'persona', 'I0002', 'nacimiento')[0]['evento'] == 'E0002'
+    assert row(out, 'pareja', 'F0001', 'matrimonio')[0]['evento'] == 'E0201'

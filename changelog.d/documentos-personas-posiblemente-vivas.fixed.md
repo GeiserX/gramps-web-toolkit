@@ -1,0 +1,1 @@
+La ficha ordinaria de `gwt-check documentos` omite personas posiblemente vivas y sus parejas sin cortar el recorrido a los ascendientes históricos. No cambia las estadísticas privadas. Adaptación de la propuesta de Sergio (GeiserX).

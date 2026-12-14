@@ -1,6 +1,7 @@
 """Offline inventory of event and document gaps; no image interpretation."""
 import argparse
 from collections import Counter, deque
+import datetime
 import gzip
 import hashlib
 import io
@@ -9,6 +10,8 @@ from pathlib import Path
 import sys
 import zlib
 
+from .checks import LIVING_YEARS
+from .dates import span
 from .person import _clean_id, _hidden
 from .tree import APPLY_CLASSES, APPLY_SNAPSHOT, BadInput, Tree
 
@@ -339,6 +342,95 @@ def _citation_source_ok(citation, sources):
     return isinstance(source, str) and source in sources
 
 
+def _own_visible_events(person, events):
+    refs = person.get('event_ref_list')
+    for ref in refs if isinstance(refs, list) else ():
+        if _hidden(ref) or _safe_kind(ref.get('role')) != 'primary':
+            continue
+        handle = ref.get('ref')
+        if isinstance(handle, str) and handle in events:
+            yield events[handle]
+
+
+def _event_associations(record):
+    """For suppression only: a recognisable handle is enough, even if its link is not usable evidence."""
+    refs = record.get('event_ref_list')
+    if isinstance(refs, dict):
+        refs = [refs]
+    for ref in refs if isinstance(refs, list) else ():
+        handle = ref.get('ref') if isinstance(ref, dict) else None
+        if isinstance(handle, str):
+            yield handle
+
+
+def _vital_date(raw):
+    """Validate the serialized shape before using the shared, permissive interval reader."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError('invalid vital date')
+    fields = ('modifier', 'quality', 'calendar', 'newyear')
+    if any(type(raw.get(key, 0)) is not int for key in fields):
+        raise ValueError('invalid vital date metadata')
+    mod, quality, calendar, newyear = (raw.get(key, 0) for key in fields)
+    if mod not in range(7) or quality not in range(3) or calendar not in (0, 3) or newyear:
+        raise ValueError('unsupported vital date')
+    parts = raw.get('dateval')
+    if mod == 6:
+        if not isinstance(raw.get('text'), str) or calendar:
+            raise ValueError('invalid textual vital date')
+        if parts is None or parts == []:
+            parts = [0, 0, 0, False]
+    if not isinstance(parts, list) or len(parts) != (8 if mod in (4, 5) else 4):
+        raise ValueError('invalid vital date parts')
+    for i in range(0, len(parts), 4):
+        day, month, year, dual = parts[i:i+4]
+        if (any(type(n) is not int or n < 0 for n in (day, month, year))
+                or type(dual) is not bool or dual or (day and not month)):
+            raise ValueError('invalid vital date parts')
+    if mod == 6 and parts != [0, 0, 0, False]:
+        raise ValueError('textual vital date carries structured parts')
+    if mod == 0 and calendar == 0 and parts == [0, 0, 0, False] and not raw.get('text'):
+        return None
+    result = span(dict(raw, dateval=parts))
+    if result is None:
+        raise ValueError('unreadable vital date')
+    return result
+
+
+def _possibly_living(own, cutoff, today):
+    groups = {kind: [] for kind in ('nacimiento', 'bautismo', 'defuncion', 'entierro')}
+    undated_start = False
+    for event in own:
+        kind = KINDS.get(_safe_kind(event.get('type')))
+        if kind not in groups:
+            continue
+        try:
+            dates = _vital_date(event.get('date'))
+        except (OverflowError, ValueError):
+            return True
+        if kind in ('defuncion', 'entierro') and (dates is None or dates.hi > today):
+            return True
+        if dates is None:
+            undated_start = True
+        else:
+            groups[kind].append(dates)
+    earliest = None
+    for dates in groups.values():
+        if not dates:
+            continue
+        lo = max(item.lo for item in dates)
+        hi = min(item.hi for item in dates)
+        # One interval per kind, ordered birth, baptism, death, burial. Ties and overlap are allowed.
+        earliest = lo if earliest is None else max(earliest, lo)
+        if earliest > hi:
+            return True
+    if groups['defuncion'] or groups['entierro']:
+        return False
+    starts = groups['nacimiento'] + groups['bautismo']
+    return undated_start or not starts or any(dates.hi >= cutoff for dates in starts)
+
+
 def report(tree, root, reviewed, *, private_counts=False):
     if tree.partial:
         raise ValueError('incomplete dump')
@@ -364,12 +456,29 @@ def report(tree, root, reviewed, *, private_counts=False):
         population = {'personas_del_volcado': len(tree.objs['people']), 'familias_del_volcado': len(tree.objs['families']),
                       'personas_en_denominador': len(grouped), 'familias_en_denominador': len(partners)}
         return _aggregate(grouped, partners, population, bool(root), attached, uncertain, len(unclear_couples))
+    # Traverse before hiding rows, so a hidden direct descendant does not cut off a historical branch.
     gen, family_ids = scope(eligible_people, families, root, private_counts)
+    now = datetime.date.today()
+    cutoff = datetime.date(now.year - LIVING_YEARS, 1, 1).toordinal()
+    today = now.toordinal()
+    shown_people = {h: p for h, p in eligible_people.items()
+                    if not _possibly_living(_own_visible_events(p, events), cutoff, today)}
+    # Read excluded records only to suppress IDs. This pass cannot feed classification or ancestry.
+    held_events = set()
+    for handle, person in tree.objs['people'].items():
+        if handle not in shown_people:
+            held_events.update(_event_associations(person))
+    for handle, family in tree.objs['families'].items():
+        if handle not in families or not _safe_partners(family, shown_people):
+            held_events.update(_event_associations(family))
+    shown_events = {h: e for h, e in events.items() if h not in held_events}
     return {
-        'personas': [dict(persona=eligible_people[h]['gramps_id'], generacion=gen[h],
-                     documentos=_group(events, attached, eligible_people[h], PERSON, 'primary', reviewed)) for h in gen],
-        'parejas': [dict(pareja=f['gramps_id'], documentos=_group(events, attached, f, ('matrimonio',), 'family', reviewed))
-                    for h, f in families.items() if h in family_ids and _safe_partners(f, eligible_people)],
+        'personas': [dict(persona=shown_people[h]['gramps_id'], generacion=gen[h],
+                     documentos=_group(shown_events, attached, shown_people[h], PERSON, 'primary', reviewed))
+                     for h in gen if h in shown_people],
+        'parejas': [dict(pareja=f['gramps_id'],
+                     documentos=_group(shown_events, attached, f, ('matrimonio',), 'family', reviewed))
+                    for h, f in families.items() if h in family_ids and _safe_partners(f, shown_people)],
     }
 
 
