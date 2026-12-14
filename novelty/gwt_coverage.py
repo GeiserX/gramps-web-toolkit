@@ -28,6 +28,19 @@ def span(s):
     return (min(a, b), max(a, b))
 
 
+def ordered_span(value):
+    """For reading-only queries, do not turn unknown or inverted views into evidence."""
+    match = re.fullmatch(r'\s*([0-9]+)\s*(?:[-\u2013]\s*([0-9]+))?\s*', value)
+    if not match:
+        return None
+    try:
+        lo = int(match[1])
+        hi = int(match[2] or match[1])
+    except ValueError:
+        return None
+    return (lo, hi) if 1 <= lo <= hi else None
+
+
 def overlap(x, y):
     return bool(x and y and x[0] <= y[1] and y[0] <= x[1])
 
@@ -68,15 +81,22 @@ def add(path, row):
             fcntl.flock(f, fcntl.LOCK_UN)
 
 
-def seen(path, book='', ark='', images=''):
-    want = span(images)
+def seen(path, book='', ark='', images='', *, readings_only=False):
+    want = ordered_span(images) if readings_only else span(images)
+    if readings_only and (not ark.strip() or not want):
+        raise ValueError('--readings-only requires --ark and an ordered positive image range in --images')
     out = []
     for r in read(path):
         if book and book.lower() not in r['book'].lower():
             continue
         if ark and r['ark'] != ark:
             continue
-        if want and not overlap(span(r['images']), want) and span(r['images']):
+        if readings_only:
+            if r['result'] not in ('hallazgo', 'vacio'):
+                continue
+            if not overlap(ordered_span(r['images']), want):
+                continue
+        elif want and not overlap(span(r['images']), want) and span(r['images']):
             continue
         out.append(r)
     return out
@@ -97,6 +117,7 @@ def main(argv=None):
     s.add_argument('--book', default='')
     s.add_argument('--ark', default='')
     s.add_argument('--images', default='')
+    s.add_argument('--readings-only', action='store_true', help='list declared readings with a known overlap; check Ledger full-page coverage before skipping images')
     a2 = ap.parse_args(argv)
     if a2.cmd == 'convert':
         old = ['date', 'agent', 'branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'note']
@@ -120,7 +141,11 @@ def main(argv=None):
             return 2
         print('added' if wrote else 'already logged')
         return 0
-    rows = seen(a2.file, a2.book, a2.ark, a2.images)
+    try:
+        rows = seen(a2.file, a2.book, a2.ark, a2.images, readings_only=a2.readings_only)
+    except ValueError as e:
+        print(f'gwt-coverage: {e}', file=sys.stderr)
+        return 2
     for r in rows:
         print('\t'.join(r[c] for c in COLS))
     return 0 if rows else 1

@@ -1,0 +1,5 @@
+gwt_coverage.py | if readings_only and (not ark.strip() or not want): | if False: | a reading lookup can omit its locator or range
+gwt_coverage.py | if ark and r['ark'] != ark: | if False: | a reading under a different book identifier is admitted
+gwt_coverage.py | if r['result'] not in ('hallazgo', 'vacio'): | if False: | blocked and partial rows count as readings
+gwt_coverage.py | if not overlap(ordered_span(r['images']), want): | if False: | unknown and disjoint rows count as overlaps
+gwt_coverage.py | return (lo, hi) if 1 <= lo <= hi else None | return min(lo, hi), max(lo, hi) | inverted or nonpositive ranges are accepted

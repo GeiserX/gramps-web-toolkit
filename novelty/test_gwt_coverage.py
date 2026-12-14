@@ -81,3 +81,32 @@ class Coverage(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_readings_only_reports_only_declared_reading_overlaps(tmp_path, capsys):
+    path = tmp_path / 'shared.tsv'
+    good = dict(ROW, book='Villazul register', ark='DEMO-UNIT-1')
+    for changes in (dict(images='10-12'), dict(images='20', result='empty'),
+                    dict(images='15', result='blocked'), dict(images='16', result='partial'),
+                    dict(images=''), dict(images='10-0'), dict(images='30-11'),
+                    dict(images='unknown'), dict(images='20', ark='DEMO-UNIT-2'),
+                    dict(images='21-22')):
+        c.add(path, dict(good, **changes))
+    args = ['seen', '--file', str(path), '--book', 'Villazul', '--ark', 'DEMO-UNIT-1', '--images', '12-20']
+    assert c.main(args + ['--readings-only']) == 0
+    assert [line.split('\t')[3] for line in capsys.readouterr().out.splitlines()] == ['10-12', '20']
+    assert c.main(args) == 0
+    assert [line.split('\t')[3] for line in capsys.readouterr().out.splitlines()] == [
+        '10-12', '20', '15', '16', '', '30-11', 'unknown']
+    assert c.main(args[:-1] + ['15-16', '--readings-only']) == 1
+    assert capsys.readouterr().out == ''
+
+
+def test_readings_only_requires_exact_locator_and_ordered_positive_range(tmp_path, capsys):
+    args = ['seen', '--file', str(tmp_path / 'shared.tsv'), '--readings-only']
+    for query in (['--images', '5'], ['--ark', 'DEMO-1'], ['--ark', '  ', '--images', '5'],
+                  ['--ark', 'DEMO-1', '--images', '20-12'], ['--ark', 'DEMO-1', '--images', '0'],
+                  ['--ark', 'DEMO-1', '--images', 'unknown']):
+        assert c.main(args + query) == 2
+        out, err = capsys.readouterr()
+        assert not out and 'positive image range' in err
