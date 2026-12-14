@@ -43,16 +43,14 @@ death = ["defunció", "mort", "òbit"]
 burial = ["enterrament", "sepultura"]
 
 [acts]
-# who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
-# death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
-# priest (declarants, executors, those present, «su hijo»). about: words that open a description
-# of the person just named («natural de», «hijo de»), not a new person. office: a post that is the subject's own
-# trade when it opens a comma part («Delmor Quarvan, notario»), another person's after «el», «ante el».
-# abbreviations: words a full stop follows that do not end a sentence («D.», «Sra.»); one letter never does.
-deceased = ["difunt", "difunta", "finat", "finada", "mort", "morta", "cadàver"]
+# who a death act's words point at. deceased: words that name the dead person or their death, beyond [events]
+# death and burial. party: people in an act who are not its subject, beyond [roles] witness and godparent
+# (declarants, executors, those present, «su hijo»). honorifics: titles before a person's name («D.», «Sr.», «M.»);
+# one or two letters count only with their full stop. abbreviations: words a full stop follows that do not end a
+# sentence («Pbro.», «Ntra.»), beyond the honorifics; one letter never ends one.
+deceased = ["difunt", "difunta", "finat", "finada", "morta", "cadàver"]
 party = ["declarant", "declarants", "compareixent", "presents", "el seu fill", "la seva filla", "la seva vídua", "la seva muller", "el seu marit"]
-office = ["jutge", "notari"]
-about = ["natural de", "veí de", "veïna de", "vidu de", "vídua de", "casat amb", "casada amb", "muller de", "fill de", "filla de"]
+honorifics = ["D", "Dª", "Sr", "Sra", "Mn"]
 abbreviations = ["D", "Dª", "Sr", "Sra", "Mn", "Rnd", "St", "Sta"]
 
 [dedication]

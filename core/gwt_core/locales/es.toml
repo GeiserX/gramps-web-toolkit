@@ -44,16 +44,14 @@ death = ["defunción", "muerte", "falleció", "murió", "finado", "difunto"]
 burial = ["entierro", "sepultura", "sepelio", "enterramiento"]
 
 [acts]
-# who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
-# death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
-# priest (declarants, executors, those present, «su hijo»). about: words that open a description
-# of the person just named («natural de», «hijo de»), not a new person. office: a post that is the subject's own
-# trade when it opens a comma part («Delmor Quarvan, notario»), another person's after «el», «ante el».
-# abbreviations: words a full stop follows that do not end a sentence («D.», «Sra.»); one letter never does.
+# who a death act's words point at. deceased: words that name the dead person or their death, beyond [events]
+# death and burial. party: people in an act who are not its subject, beyond [roles] witness and godparent
+# (declarants, executors, those present, «su hijo»). honorifics: titles before a person's name («D.», «Sr.», «M.»);
+# one or two letters count only with their full stop. abbreviations: words a full stop follows that do not end a
+# sentence («Pbro.», «Ntra.»), beyond the honorifics; one letter never ends one.
 deceased = ["difunta", "finada", "fallecido", "fallecida", "fallecimiento", "cadáver", "sepultado", "sepultada", "enterrado", "enterrada"]
-party = ["declarante", "declarantes", "declaro", "compareciente", "comparecientes", "compareció", "comparecieron", "albacea", "albaceas", "presentes", "asistentes", "madrinas", "su hijo", "su hija", "su viuda", "su viudo", "su esposa", "su esposo", "su mujer", "su marido", "su padre", "su madre", "su hermano", "su hermana"]
-office = ["juez", "alcalde", "notario", "secretario"]
-about = ["natural de", "vecino de", "vecina de", "viudo de", "viuda de", "casado con", "casada con", "esposo de", "esposa de", "marido de", "mujer de", "hijo de", "hija de", "hijo del", "hija del", "nieto de", "nieta de"]
+party = ["ante", "declarante", "declarantes", "declaro", "compareciente", "comparecientes", "compareció", "comparecieron", "albacea", "albaceas", "presentes", "asistentes", "madrinas", "su hijo", "su hija", "su viuda", "su viudo", "su esposa", "su esposo", "su mujer", "su marido", "su padre", "su madre", "su hermano", "su hermana"]
+honorifics = ["D", "Dn", "Dª", "Dña", "Don", "Doña", "Sr", "Sra", "Srta", "Dr"]
 abbreviations = ["D", "Dn", "Dª", "Dña", "Sr", "Sra", "Srta", "Sres", "Pbro", "Ntra", "Nra", "Sto", "Sta", "Dr", "Fr", "Vda", "Hno", "Dho", "Dha"]
 
 [dedication]

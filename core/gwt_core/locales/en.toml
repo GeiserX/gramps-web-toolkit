@@ -42,16 +42,14 @@ death = ["death", "died", "deceased"]
 burial = ["burial", "buried", "interment"]
 
 [acts]
-# who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
-# death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
-# priest (declarants, executors, those present, «su hijo»). about: words that open a description
-# of the person just named («natural de», «hijo de»), not a new person. office: a post that is the subject's own
-# trade when it opens a comma part («Delmor Quarvan, notario»), another person's after «el», «ante el».
-# abbreviations: words a full stop follows that do not end a sentence («D.», «Sra.»); one letter never does.
-deceased = ["deceased", "late", "corpse"]
+# who a death act's words point at. deceased: words that name the dead person or their death, beyond [events]
+# death and burial. party: people in an act who are not its subject, beyond [roles] witness and godparent
+# (declarants, executors, those present, «su hijo»). honorifics: titles before a person's name («D.», «Sr.», «M.»);
+# one or two letters count only with their full stop. abbreviations: words a full stop follows that do not end a
+# sentence («Pbro.», «Ntra.»), beyond the honorifics; one letter never ends one.
+deceased = ["late", "corpse"]
 party = ["informant", "declarant", "executor", "present", "his son", "his daughter", "his widow", "her widower", "his wife", "her husband"]
-office = ["registrar", "coroner"]
-about = ["native of", "resident of", "widow of", "widower of", "wife of", "husband of", "son of", "daughter of"]
+honorifics = ["Mr", "Mrs", "Rev", "Dr"]
 abbreviations = ["Mr", "Mrs", "Rev", "St", "Dr", "Wm", "Jno", "Chas", "Thos", "Geo"]
 
 [dedication]
