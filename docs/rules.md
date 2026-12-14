@@ -72,7 +72,7 @@ With a locale, the date may also be written out: `12 de marzo de 1890` (es), `Ma
 | `dates` | `filler`, the words a written date has around its numbers (`de`, `le`, `anno`) |
 | `roles` | the words for `godparent`, `witness`, `father`, `mother`, `child`, `spouse`, `priest`, and `of`, the words that join a role to the person it is relative to (`de` in «hija de», `of` in «son of»); `of` may be empty where a suffix does that work (Basque) |
 | `events` | the words for `birth`, `baptism`, `marriage`, `death`, `burial` |
-| `acts` | who a death act's words point at: `deceased`, the words that name the dead person or their death beyond `events`; `party`, the people in an act who are not its subject beyond the witness and godparent (a declarant, an executor, «su hijo», «ante»); `honorifics`, the titles before a person's name («D.», «Sr.», «M.»); `abbreviations`, the words a full stop follows without ending a sentence («Pbro.», «Ntra.») |
+| `acts` | the words a death act uses for its other people: `party`, those who declare or appear beyond the witness and godparent (`declarante`, `déclarant`); `honorifics`, the titles that may stand between such a role word and the name («D.», «Sr.», «M.») |
 | `dedication` | `pairs` of a church-name abbreviation and its full words (`N.ª S.ª` and `Nuestra Señora`, `St.` and `Saint`) |
 
 Words are written as the records write them, with accents; the code folds both sides before comparing. A month word must name one month only within its file.

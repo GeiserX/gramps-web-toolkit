@@ -15,7 +15,7 @@ gwt_ventanas.py | abuel[oa]s?|natural | abuel[oa]ss|natural | a grandparents men
 gwt_ventanas.py | maire|oficial | xmaire|oficial | an office holder is not the ancestor
 gwt_ventanas.py |     return min(at) if at else None |     return None | an act without the kinship phrase has no parent age
 gwt_ventanas.py |     return [m for m in found if name_points_at(m['name'], person)] |     return found | a death mention must name the deceased
-gwt_ventanas.py |             own = named_for(found, person) or [m for m in found if not m['name'] and not another(m['at'], person)] |             own = named_for(found, person) | an unnamed "edad N" in a death act still counts
+gwt_ventanas.py |             own = named_for(found, person) or [m for m in found if not m['name']] |             own = named_for(found, person) | an unnamed "edad N" in a death act still counts
 gwt_ventanas.py |     surname = surname_of(person) |     surname = '' | the surname anchors the attribution
 gwt_ventanas.py |     if words[-len(parts):] == parts: |     if False: | the full compound surname closes the name
 gwt_ventanas.py |     elif words[-1] in parts: |     elif words[-1] == parts[0]: | any word of a compound surname can close the name

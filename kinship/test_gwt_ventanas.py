@@ -4,6 +4,7 @@ I10 <- I12 (father, no birth date) and I14. I12 <- I20 (contradictory mentions) 
 I11 <- I40 (living) and I41. I22 is another child of I20: his birth act ages I20.
 I50 is a dead child of I10 and I11: his birth act ages I11 (the living root's act does not)."""
 import contextlib, io, json, os, tempfile, unittest
+from unittest import mock
 import gwt_ventanas as V
 
 
@@ -63,13 +64,10 @@ def dump():
     return {'objects': {'people': people, 'families': families, 'events': events, 'places': []}}
 
 
-# Death acts of I10 (Delmor Quarvan, dead in 1901): the ages that are his (want), the ages main read before #315,
-# and the ages read now. 70 is his own age (window 1830-1831); any other number belongs to a witness, godparent,
-# declarant or relative, and so does a 70 that "want" leaves out. Where main read what we want, so must this.
-KNOWN_LIMITS = {
-    'murio delmor quarvan, tomas brenta, edad 40 anos',
-    'fallecio Delmor Quarvan, viuda Rosa Quarvan, edad 70 anos',
-}
+# Death acts of I10 (Delmor Quarvan, dead in 1901): the ages that are his (want), the ages main read before #315 (main)
+# and the ages read now (now). 70 is his own age (window 1830-1831); any other number belongs to a witness, godparent,
+# declarant or relative, and so does a 70 that "want" leaves out. "now" may differ from "main" only where the
+# party rule drops an age that is not his; every other row where "now" is not "want" is a limit (docs/ventanas.md).
 CORPUS = (
     # the deceased's own age in common phrasings
     ('Delmor Quarvan, labrador, edad 70 años', [70], [70], [70]),
@@ -87,7 +85,7 @@ CORPUS = (
     ("Le 3 mars, devant nous officier de l'état civil, Delmor Quarvan, âgé de 70 ans, est décédé", [70], [70], [70]),
     ('Certifico y declaro que Delmor Quarvan, edad 70 años, falleció', [70], [70], [70]),
     ('Delmor Quarvan, officier en retraite, âgé de 70 ans, est décédé', [70], [70], [70]),
-    ('Testigos Juan y Pedro. Delmor Quarvan, de 70 años', [70], [], [70]),
+    ('Testigos Juan y Pedro. Delmor Quarvan, de 70 años', [70], [], []),
     ('Juan Ruiz, testigo, labrador, Delmor Quarvan, edad 70 años', [70], [70], [70]),
     ('Falleció Delmor Quarvan, notario, edad 70 años', [70], [70], [70]),
     ('Falleció Delmor Quarvan, cura de esta parroquia, edad 70 años', [70], [70], [70]),
@@ -96,32 +94,32 @@ CORPUS = (
     ('testigo Juan Ruiz, en el hospital falleció Delmor Quarvan, edad 70 años', [70], [70], [70]),
     ('compareció Juan Ruiz y reconoció el cadáver de Delmor Quarvan, edad 70 años', [70], [70], [70]),
     ('Ante el testigo Juan Ruiz se dio sepultura a Delmor Quarvan, edad 70 años', [70], [70], [70]),
-    ('comparecio Tomas Brenta, testigo, edad 40 anos, fallecio Delmor Quarvan, de edad de 70 anos', [70], [40, 70], [70]),
+    ('comparecio Tomas Brenta, testigo, edad 40 anos, fallecio Delmor Quarvan, de edad de 70 anos', [70], [40, 70], [40, 70]),
     ('delmor quarvan, labrador, edad 70 anos', [70], [70], [70]),
     # an age that belongs to someone else in the act
-    ('murió Delmor Quarvan, ante el juez Juan Ruiz, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, ante el juez Juan Ruiz, labrador, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, ante el cura Juan Ruiz, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, ante el cura Juan Ruiz, labrador, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, albacea Juan Ruiz, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, albacea Juan Ruiz, labrador, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, su hijo Juan Quarvan, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, su hijo Juan Quarvan, labrador, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, presentes Juan Ruiz y Pedro Gil, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, presentes Juan Ruiz y Pedro Gil, labradores, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, asistentes Juan Ruiz y Pedro Gil, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, asistentes Juan Ruiz y Pedro Gil, labradores, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, testigo Juan Ruiz, hijo del difunto, edad 40 años', [], [40], []),
+    ('murió Delmor Quarvan, ante el juez Juan Ruiz, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, ante el juez Juan Ruiz, labrador, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, ante el cura Juan Ruiz, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, ante el cura Juan Ruiz, labrador, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, albacea Juan Ruiz, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, albacea Juan Ruiz, labrador, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, su hijo Juan Quarvan, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, su hijo Juan Quarvan, labrador, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, presentes Juan Ruiz y Pedro Gil, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, presentes Juan Ruiz y Pedro Gil, labradores, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, asistentes Juan Ruiz y Pedro Gil, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, asistentes Juan Ruiz y Pedro Gil, labradores, edad 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, testigo Juan Ruiz, hijo del difunto, edad 40 años', [], [40], [40]),
     ('fallecio Delmor Quarvan, testigo Tomas Brenta, hijo del ya difunto Delmor Quarvan de edad 40 anos', [], [], []),
     ('fallecio Delmor Quarvan, Juan Delmor Quarvan 40 anos', [], [], []),
     ('murió Delmor Quarvan, testigo D. Juan Ruiz, labrador, edad 40 años', [], [40], []),
-    ('murió Delmor Quarvan, ante el notario Juan Ruiz, labrador, edad 40 años', [], [40], []),
+    ('murió Delmor Quarvan, ante el notario Juan Ruiz, labrador, edad 40 años', [], [40], [40]),
     ('fallecio Delmor Quarvan, testigo Tomas Brenta, hijo del difunto Delmor Quarvan de edad 40 anos', [], [], []),
-    ('murió Delmor Quarvan; el declarante, hijo del finado, de edad de 40 años', [], [40], []),
-    ('murió Delmor Quarvan, madrinas Rosa Ruiz y Ana Gil, labradoras, edad 40 años', [], [40], []),
+    ('murió Delmor Quarvan; el declarante, hijo del finado, de edad de 40 años', [], [40], [40]),
+    ('murió Delmor Quarvan, madrinas Rosa Ruiz y Ana Gil, labradoras, edad 40 años', [], [40], [40]),
     ('décédé Delmor Quarvan, déclarant Jean Valnor, cultivateur, âgé de 40 ans', [], [40], []),
-    ('décédé Delmor Quarvan, parrains Jean Valnor et Pierre Torma, cultivateurs, âgé de 40 ans', [], [40], []),
-    ('murio delmor quarvan, tomas brenta, edad 40 anos', [], [40], [40]),  # known limit: a bare name in text of one case is not told from a trade
+    ('décédé Delmor Quarvan, parrains Jean Valnor et Pierre Torma, cultivateurs, âgé de 40 ans', [], [40], [40]),
+    ('murio delmor quarvan, tomas brenta, edad 40 anos', [], [40], [40]),
     # honorifics, descriptions, trades, a priest or notary as the deceased, a stop after a number, upper case
     ('Falleció D. Delmor Quarvan, edad 70 años', [70], [70], [70]),
     ('Falleció D. Delmor Quarvan, de edad de 70 años', [70], [70], [70]),
@@ -149,14 +147,14 @@ CORPUS = (
     # a name before «a la edad de» that is not the deceased's
     ('Falleció Delmor Quarvan, Juan Ruiz a la edad de 40 años', [], [], []),
     # a party word several comma parts back, «sur la déclaration de», «ante D.», a part opened by «D.»
-    ('Falleció Delmor Quarvan, siendo testigos Juan Ruiz, labrador, edad 40 años, y Pedro Gil, labrador, edad 50 años', [], [40, 50], []),
-    ('Falleció Delmor Quarvan, y por testigos Juan Ruiz, edad 40 años, y Pedro Gil, labrador, edad 50 años', [], [40, 50], []),
-    ('Décédé Delmor Quarvan, témoins Jean Valnor, 40 ans, et Pierre Torma, cultivateur, âgé de 50 ans', [], [50], []),
-    ('Falleció Delmor Quarvan, testigos Juan Ruiz, natural de Teruel, labrador, casado, edad 40 años', [], [40], []),
-    ('Falleció Delmor Quarvan; testigo Juan Ruiz, casado, labrador, vecino de Teruel, edad 40 años', [], [40], []),
-    ('Décédé Delmor Quarvan, sur la déclaration de Jean Valnor, cultivateur, âgé de 40 ans', [], [40], []),
-    ('Falleció Delmor Quarvan, ante D. Juan Ruiz, juez, edad 40 años', [], [40], []),
-    ('Falleció Delmor Quarvan, D. Juan Ruiz, presbítero, edad 40 años', [], [40], []),
+    ('Falleció Delmor Quarvan, siendo testigos Juan Ruiz, labrador, edad 40 años, y Pedro Gil, labrador, edad 50 años', [], [40, 50], [50]),
+    ('Falleció Delmor Quarvan, y por testigos Juan Ruiz, edad 40 años, y Pedro Gil, labrador, edad 50 años', [], [40, 50], [50]),
+    ('Décédé Delmor Quarvan, témoins Jean Valnor, 40 ans, et Pierre Torma, cultivateur, âgé de 50 ans', [], [50], [50]),
+    ('Falleció Delmor Quarvan, testigos Juan Ruiz, natural de Teruel, labrador, casado, edad 40 años', [], [40], [40]),
+    ('Falleció Delmor Quarvan; testigo Juan Ruiz, casado, labrador, vecino de Teruel, edad 40 años', [], [40], [40]),
+    ('Décédé Delmor Quarvan, sur la déclaration de Jean Valnor, cultivateur, âgé de 40 ans', [], [40], [40]),
+    ('Falleció Delmor Quarvan, ante D. Juan Ruiz, juez, edad 40 años', [], [40], [40]),
+    ('Falleció Delmor Quarvan, D. Juan Ruiz, presbítero, edad 40 años', [], [40], [40]),
     # the deceased's age next to party words that do not reach it
     ('Ante mí, el cura, se dio sepultura a Delmor Quarvan, edad 70 años', [70], [70], [70]),
     ('Ante mí compareció Juan Ruiz y declaró que Delmor Quarvan, edad 70 años, falleció', [70], [70], [70]),
@@ -180,12 +178,12 @@ CORPUS = (
     ('Falleció Delmor Quarvan, con asistencia de testigos, edad 70 años', [70], [70], [70]),
     ('Décédé Delmor Quarvan, en présence de son fils, âgé de 70 ans', [70], [70], [70]),
     ('fallecio Delmor Quarvan, de edad de 70 anos', [70], [70], [70]),
-    ('difunto Delmor Quarvan de 70 anos', [70], [], [70]),
-    ('fallecio Julen Dorvay; Delmor Quarvan, de 70 anos', [70], [], [70]),
+    ('difunto Delmor Quarvan de 70 anos', [70], [], []),
+    ('fallecio Julen Dorvay; Delmor Quarvan, de 70 anos', [70], [], []),
     # an age that belongs to someone else in the act
     ('fallecio Delmor Quarvan; su viuda Rosa Quarvan de edad 70 anos', [], [], []),
-    ('fallecio Delmor Quarvan, su viuda Rosa Quarvan, edad 70 anos', [], [70], []),
-    ('fallecio Delmor Quarvan, viuda Rosa Quarvan, edad 70 anos', [], [70], [70]),  # known limit: «viuda X» without «su» is not told from «viudo de X»
+    ('fallecio Delmor Quarvan, su viuda Rosa Quarvan, edad 70 anos', [], [70], [70]),
+    ('fallecio Delmor Quarvan, viuda Rosa Quarvan, edad 70 anos', [], [70], [70]),
     ('fallecio Delmor Quarvan, testigo Tomas Brenta, edad 40 anos', [], [40], []),
     ('fallecio Delmor Quarvan, testigo Tomas Brenta, labrador, edad 40 anos', [], [40], []),
     ('fallecio Delmor Quarvan, padrino Pedro Almarzo, edad 45 anos', [], [45], []),
@@ -197,11 +195,88 @@ CORPUS = (
     ('decede Delmor Quarvan, parrain Benoit Valnor, age de 45 ans', [], [45], []),
     ('decede Delmor Quarvan, marraine Clara Torma, age de 42 ans', [], [42], []),
     ('decede Delmor Quarvan, declarant Benoit Valnor, age de 50 ans', [], [50], []),
-    ('fallecio Julen Dorvay; su hijo de edad 42', [], [42], []),
+    ('fallecio Julen Dorvay; su hijo de edad 42', [], [42], [42]),
     # the deceased's own age in common phrasings
     ('fallecio Delmor Quarvan, de edad de 70 anos, testigo Tomas Brenta, edad 40 anos', [70], [40, 70], [70]),
-    ('comparecio Tomas Brenta, testigo, edad 40 anos; fallecio Delmor Quarvan, de edad de 70 anos', [70], [40, 70], [70]),
-    ('comparecio Tomas Brenta, testigo, edad 40 anos; Delmor Quarvan, edad 70 anos', [70], [40, 70], [70]),
+    ('comparecio Tomas Brenta, testigo, edad 40 anos; fallecio Delmor Quarvan, de edad de 70 anos', [70], [40, 70], [40, 70]),
+    ('comparecio Tomas Brenta, testigo, edad 40 anos; Delmor Quarvan, edad 70 anos', [70], [40, 70], [40, 70]),
+    # spouses and parents before the deceased's own age
+    ('Falleció Delmor Quarvan, hijo legítimo de Juan Quarvan y de su mujer María Ruiz, de edad de 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, hijo de Juan Quarvan y de su esposa María Ruiz, edad 70 años', [70], [70], [70]),
+    ('Est décédé Delmor Quarvan, fils de feu Jean Quarvan et de son épouse Marie Ruiz, âgé de 70 ans', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, casado con su mujer María Ruiz, de edad de 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, deja a su esposa María Ruiz, de edad de 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, le sobrevive su mujer María Ruiz, edad 70 años', [70], [70], [70]),
+    # wills, notaries, executors, declarations
+    ('Falleció Delmor Quarvan, otorgó testamento ante el escribano Juan Ruiz, de edad de 70 años', [70], [70], [70]),
+    ('Se dio sepultura a Delmor Quarvan, recibió los Santos Sacramentos, testó ante el notario D. Juan Ruiz, de edad de 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, testó ante D. Juan Ruiz, edad 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, hizo testamento ante el notario Juan Ruiz, edad 70 años', [70], [70], [70]),
+    ('FALLECIO DELMOR QUARVAN,\nOTORGO TESTAMENTO ANTE D. JUAN RUIZ,\nDE EDAD DE 70 ANOS', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, recibió los Santos Sacramentos, dejó por albacea a su hermano Juan Quarvan, de edad de 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, dejó por albacea a Juan Ruiz, de edad de 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, nombró por albaceas a Juan Ruiz y Pedro Gil, de edad de 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, declaró ser pobre de solemnidad, de edad de 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, declaró no tener bienes, edad 70 años', [70], [70], [70]),
+    # those present
+    ('Falleció Delmor Quarvan, en presencia de su hijo Juan, de edad de 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, en presencia de su mujer María Ruiz, edad 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, con asistencia de testigos de esta villa, edad 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, fueron presentes varios vecinos, de edad de 70 años', [70], [70], [70]),
+    ('Est décédé Delmor Quarvan, en présence de son fils Jean, âgé de 70 ans', [70], [70], [70]),
+    # honorifics opening a part
+    ('Falleció Delmor Quarvan, hijo de D. Juan Quarvan, Dª María Ruiz, edad 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, hijo de Juan Quarvan, Doña María Ruiz, edad 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, hijo legítimo de los difuntos, D. Juan Ruiz y Dª María Pérez, edad 70 años', [70], [70], [70]),
+    ('Est décédé Delmor Quarvan, fils de M. Jean Quarvan, Mme Marie Ruiz, âgé de 70 ans', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, vecino de Teruel, Don Benito, edad 70 años', [70], [70], [70]),
+    ('Compareció Juan Ruiz, vecino, para enterrar al difunto, de edad de 70 años', [70], [70], [70]),
+    # a number that is no one's age on main stays no one's
+    ('Falleció Delmor Quarvan, viudo de María Ruiz, difunta, 65 años', [], [], []),
+    ('Falleció Delmor Quarvan; casado con María Ruiz, fallecida, 65 años', [], [], []),
+    ('Falleció Delmor Quarvan; hijo de Juan Quarvan, difunto, 85 años', [], [], []),
+    ('Est décédé Delmor Quarvan; époux de Marie Ruiz, décédée, 65 ans', [], [], []),
+    ('Est décédé Delmor Quarvan, fils de Jean Quarvan, décédé, 85 ans', [], [], []),
+    ('Falleció Delmor Quarvan; Juan Ruiz, difunto, 40, labrador', [], [], []),
+    ('Falleció Delmor Quarvan; Juan Ruiz, vecino. 40 años', [], [], []),
+    ('Falleció Delmor Quarvan; Juan Ruiz, Lic. 40 años', [], [], []),
+    ('Falleció Delmor Quarvan, su hijo Delmor Quarvan, de 40 años', [], [], []),
+    ('Falleció Delmor Quarvan, padre de Delmor Quarvan, de 40 años', [], [], []),
+    ('Falleció Delmor Quarvan, hijo Quarvan, de 40 años', [], [], []),
+    # the narrow rule: a witness, godparent or declarant with a name just before a nameless age
+    ('Falleció Delmor Quarvan, testigo Juan Ruiz, edad 40 años', [], [40], []),
+    ('Falleció Delmor Quarvan, testigo Juan Ruiz, de edad de 40 años', [], [40], []),
+    ('Falleció Delmor Quarvan, padrino Juan Ruiz, edad 40 años', [], [40], []),
+    ('Falleció Delmor Quarvan, declarante D. Juan Ruiz, edad 40 años', [], [40], []),
+    ('Est décédé Delmor Quarvan, témoin Jean Valnor, âgé de 40 ans', [], [40], []),
+    ('Falleció Delmor Quarvan, testigos Juan Ruiz, edad 40 años', [], [40], []),
+    ('Falleció Delmor Quarvan, testigo Juan Ruiz, labrador, edad 40 años', [], [40], []),
+    ('Falleció Delmor Quarvan, testigo Juan Ruiz, labrador, de edad de 40 años', [], [40], []),
+    ('Est décédé Delmor Quarvan, témoin Jean Valnor, cultivateur, âgé de 40 ans', [], [40], []),
+    # the rule's edges: an own age it must leave alone
+    ('Falleció Delmor Quarvan, testigo Juan Ruiz, Delmor Quarvan, edad 70 años', [70], [70], [70]),
+    ('Testigo Juan Ruiz; Delmor Quarvan, edad 70 años', [70], [70], [70]),
+    ('Falleció Delmor Quarvan, testigos de esta villa, edad 70 años', [70], [70], [70]),
+    ('Testigo Juan Ruiz, a, b, edad 70 años', [70], [70], [70]),
+    ('Delmor Quarvan, testigo de la boda, edad 70 años', [70], [70], [70]),
+    ('Delmor Quarvan, padrino de Juan Ruiz, edad 70 años', [70], [70], [70]),
+)
+
+# Birth acts of I10 read for his father I12 (Harlo Quarvan): the parent ages, read as main read them.
+BIRTHS = (
+    ('hijo de Harlo Quarvan 41 ans', [41]),
+    ('hijo de Harlo Quarvan, 41 años, padrino Juan Ruiz, edad 40 años', [41]),
+    ('hijo de Harlo Quarvan, de 41 años, testigo Juan Ruiz, labrador, edad 40 años', []),
+    ('hijo de Harlo Quarvan y de María Brenta, padrino Harlo Quarvan, edad 40 años', []),
+    ('hijo de Harlo Quarvan y de María Brenta, padrino Harlo Quarvan, 40 años', []),
+    ('hijo de Harlo Quarvan, 41 años; testigo Harlo Quarvan, 40 años', [41]),
+    ('hijo de Harlo Quarvan, 41 años, declarante Harlo Quarvan, 40 años', [41]),
+    ('fils de Harlo Quarvan, 41 ans, témoin Jean Valnor, âgé de 40 ans', [41]),
+    ('fils de Harlo Quarvan 41 ans, parrain Harlo Quarvan 40 ans', [41]),
+    ('fils de Harlo Quarvan 41 ans, témoin Harlo Quarvan 40 ans', [41]),
+    ('padrino Harlo Quarvan, edad 40 años, hijo de Harlo Quarvan, 41 años', [41]),
+    ('testigo Juan Ruiz, hijo de Harlo Quarvan, 41 años', [41]),
+    ('hijo de Harlo Quarvan, testigo Juan Ruiz, edad 41 años', []),
 )
 
 
@@ -209,7 +284,7 @@ class Mentions(unittest.TestCase):
     def test_the_measured_formats(self):
         found = V.mentions('fallecio Julen Dorvay, 39, tuilier; su hijo de edad 42; el padre 37ans; age de 51')
         self.assertEqual([(m['name'], m['age']) for m in found],
-                         [('julen dorvay', 39), ('', 42), ('el padre', 37), ('', 51)])
+                         [('fallecio julen dorvay', 39), ('', 42), ('el padre', 37), ('', 51)])
 
     def test_stuck_number_and_accented_unit(self):
         found = V.mentions('hijo de Harlo Quarvan 37ans')
@@ -273,65 +348,49 @@ class Mentions(unittest.TestCase):
     def test_an_explicit_age_after_a_relation_word_is_the_relatives(self):
         self.assertEqual(V.mentions('fallecio Delmor Quarvan; su viuda Rosa Quarvan de edad 70 anos'), [])
 
-    def test_the_name_starts_after_a_full_stop_or_a_word_for_the_death(self):
-        for text, name in (('Testigos Juan y Pedro. Delmor Quarvan, de 70 años', 'delmor quarvan'),
-                           ('Testigo Juan Ruiz en 1890. Delmor Quarvan de 70 años', 'delmor quarvan'),
-                           ('difunto Delmor Quarvan de 70 anos', 'delmor quarvan'),
-                           ('Sr. D. Juan Ruiz de 40 anos', 'sr. d. juan ruiz'),
-                           ('hijo del difunto Pedro Quarvan de 40 anos', 'hijo del difunto pedro quarvan'),
-                           ('hijo del ya difunto Pedro Quarvan de 40 anos', 'hijo del ya difunto pedro quarvan')):
+
+class PartyAge(unittest.TestCase):
+    def ages(self, text):
+        return [(m['name'], m['age']) for m in V.mentions(text)]
+
+    def test_a_party_with_a_name_takes_the_nameless_age(self):
+        for text in ('murio Delmor Quarvan, testigo Juan Ruiz, edad 40',
+                     'murio Delmor Quarvan, padrino Juan Ruiz, edad 40',
+                     'murio Delmor Quarvan, declarante Juan Ruiz, edad 40',
+                     'murio Delmor Quarvan, testigo Juan Ruiz edad 40',  # in the age's own part
+                     'decede Delmor Quarvan, temoin Jean Valnor, age de 40'):
             with self.subTest(text=text):
-                self.assertEqual([m['name'] for m in V.mentions(text)], [name])
+                self.assertEqual(self.ages(text), [])
 
-    def test_a_nameless_age_after_a_comma_stays_nameless(self):
-        found = V.mentions('fallecio Delmor Quarvan, testigo Tomas Brenta, edad 40 anos')
-        self.assertEqual([(m['name'], m['age'], m['quote']) for m in found], [('', 40, 'edad 40')])
+    def test_articles_and_honorifics_may_stand_before_the_name(self):
+        self.assertEqual(self.ages('murio Delmor, testigo D. Juan Ruiz, edad 40'), [])
+        self.assertEqual(self.ages('murio Delmor, testigo el Sr. Juan Ruiz, edad 40'), [])
 
-
-class ClauseReader(unittest.TestCase):
-    def another(self, text, at_word='edad'):
-        flat = V.fold_map(text)[0]
-        return V.clause_reader(text)(flat.rindex(at_word), who('Delmor', 'Quarvan'))
-
-    def test_a_party_word_reaches_any_number_of_comma_parts(self):
-        self.assertTrue(self.another('fallecio Delmor Quarvan, testigo Juan Ruiz, a, b, c, d, edad 40 anos'))
-
-    def test_a_part_with_the_surname_ends_the_reading(self):
-        self.assertFalse(self.another('Juan Ruiz, testigo, labrador, Delmor Quarvan, edad 70 anos'))
-        self.assertTrue(self.another('murio Delmor Quarvan, su hijo Juan Quarvan, edad 40 anos'))  # the party wins in its part
-
-    def test_a_stop_ends_the_reading(self):
-        for text in ('testigo Juan Ruiz; Delmor, edad 70', 'testigo Juan Ruiz. Delmor, edad 70',
-                     'testigo Juan Ruiz que Delmor, edad 70', 'testigo Juan Ruiz, fallecio un vecino, edad 70',
-                     'testigo Juan Ruiz en 1890. Delmor, edad 70',
-                     'testigo Juan Ruiz, en el hospital fallecio un vecino, edad 70'):  # «al» in «hospital» is no «al»
+    def test_the_name_must_follow_the_role_word_capitalised(self):
+        for text in ('murio Delmor Quarvan, testigos de esta villa, edad 70',
+                     'murio Delmor Quarvan, testigo juan ruiz, edad 70',
+                     'murio Delmor Quarvan, en presencia del padrino, edad 70'):
             with self.subTest(text=text):
-                self.assertFalse(self.another(text))
-        self.assertTrue(self.another('testigo Juan Ruiz, hijo del difunto, edad 40'))
-        self.assertTrue(self.another('testigo D. Juan Ruiz, labrador, edad 40'))  # «D.» ends no sentence
-        self.assertTrue(self.another('testigo Sr. Juan Ruiz, labrador, edad 40'))  # nor does «Sr.»
-        self.assertTrue(self.another('testigo Pbro. Juan Ruiz, labrador, edad 40'))  # nor «Pbro.»
-        self.assertTrue(self.another('testigo J. Ruiz, labrador, edad 40'))  # nor an initial
+                self.assertEqual(self.ages(text), [('', 70)])
 
-    def test_a_particle_of_the_surname_is_not_the_surname(self):
-        text = 'murio Delmor de la Vega, testigo Juan Ruiz, natural de Teruel, edad 40'
-        flat = V.fold_map(text)[0]
-        self.assertTrue(V.clause_reader(text)(flat.rindex('edad'), who('Delmor', 'de la Vega')))
+    def test_a_stop_or_a_word_for_the_death_ends_the_party(self):
+        for text in ('testigo Juan Ruiz; Delmor Quarvan, edad 70', 'testigo Juan Ruiz. Delmor Quarvan, edad 70',
+                     'testigo Juan Ruiz, fallecio Delmor Quarvan, edad 70'):
+            with self.subTest(text=text):
+                self.assertEqual(self.ages(text), [('', 70)])
 
-    def test_a_stop_after_the_age_does_not_count(self):
-        self.assertTrue(self.another('testigo Juan Ruiz, edad 40; murio Delmor Quarvan'))
+    def test_the_party_reaches_two_comma_parts_and_no_more(self):
+        self.assertEqual(self.ages('murio Delmor, testigo Juan Ruiz, labrador, edad 40'), [])
+        self.assertEqual(self.ages('testigo Juan Ruiz, labrador, casado, edad 70'), [('', 70)])
 
-    def test_a_party_word_must_speak(self):
-        self.assertFalse(self.another('fallecio Delmor, en presencia de su hijo, edad 70'))
-        self.assertTrue(self.another('fallecio Delmor; el declarante, labrador, edad 40'))
-        self.assertTrue(self.another('fallecio Delmor, Juan Ruiz, testigo, edad 40'))
+    def test_a_name_between_ends_the_party(self):
+        self.assertEqual(self.ages('testigo Juan Ruiz, Delmor Quarvan, edad 70'), [('', 70)])
 
-    def test_an_honorific_opens_another_name(self):
-        self.assertTrue(self.another('fallecio Delmor Quarvan, D. Juan Ruiz, presbitero, edad 40'))
-        self.assertTrue(self.another('fallecio Delmor Quarvan, Dª Rosa Ruiz, edad 40'))
-        self.assertFalse(self.another('fallecio Delmor Quarvan, D. Delmor, presbitero, edad 70'))
-        self.assertFalse(self.another('fallecio Delmor Quarvan, hijo de D. Juan Ruiz, edad 70'))  # it must open the part
-        self.assertFalse(self.another('fallecio Delmor Quarvan, d juan ruiz, edad 70'))  # «D» needs its stop
+    def test_the_party_age_is_not_read_again_as_a_named_one(self):
+        self.assertEqual(self.ages('murio Delmor, testigo Juan Ruiz, edad 40 anos'), [])
+
+    def test_a_named_age_is_left_as_main_read_it(self):
+        self.assertEqual(self.ages('padrino Juan Ruiz, Delmor Quarvan 70 anos'), [('delmor quarvan', 70)])
 
 
 class Anchor(unittest.TestCase):
@@ -353,13 +412,6 @@ class Anchor(unittest.TestCase):
         self.assertEqual(V.parent_clauses('declaro el padre Harlo Quarvan, 40, vecino'), ['padre Harlo Quarvan, 40, vecino'])
         self.assertEqual(V.parent_clauses('comparecio el cura'), [])
         self.assertEqual(V.parent_clauses('vecino;hijo de Harlo Quarvan 41 ans'), ['hijo de Harlo Quarvan 41 ans'])
-        self.assertEqual(V.parent_clauses('fils de Pierre Valnor 30 ans, temoin Jean Torma 40 ans'),
-                         ['fils de Pierre Valnor 30 ans, '])  # a French witness ends the parent's clause
-        self.assertEqual([(m['name'], m['age']) for clause in V.parent_clauses(
-            'hijo de Harlo Quarvan y de Maria Ruiz, su padre Harlo Quarvan, 37 años') for m in V.mentions(clause)],
-            [('su padre harlo quarvan', 37)])  # in a birth act "su padre" is the parent, not a party
-        self.assertEqual(V.parent_clauses('fils de Pierre Valnor 30 ans, parrain Jean Torma 40 ans'),
-                         ['fils de Pierre Valnor 30 ans, '])
 
 
 def who(first, surname):
@@ -604,52 +656,45 @@ class Rows(unittest.TestCase):
         json.dump(self.describe(d10='fallecio Delmor Quarvan; su viuda Rosa Quarvan de edad 70 anos'), open(self.path, 'w'))
         self.assertNotIn('I10', self.rows())
 
-    def test_a_witness_or_padrino_age_after_a_comma_is_not_the_deceaseds(self):
-        for text in (
-            'fallecio Delmor Quarvan, testigo Tomas Brenta, edad 40 anos',
-            'fallecio Delmor Quarvan, testigo Tomas Brenta, labrador, edad 40 anos',
-            'fallecio Delmor Quarvan, padrino Pedro Almarzo, edad 45 anos',
-            'decede Delmor Quarvan, temoin Benoit Valnor, age de 40 ans',
-        ):
-            json.dump(self.describe(d10=text), open(self.path, 'w'))
-            self.assertNotIn('I10', self.rows(), text)
-
-    def test_the_deceaseds_own_age_still_narrows_the_window(self):
-        for text in (
-            'de edad de 70 anos',
-            'fallecio Delmor Quarvan, de edad de 70 anos',
-            'difunto Delmor Quarvan de 70 anos',
-            'el difunto, de edad de 70 anos',
-        ):
-            json.dump(self.describe(d10=text), open(self.path, 'w'))
-            row = self.rows()['I10']
-            self.assertEqual((row[3], row[5]), ('1830-1831', '1'), text)
+    def death_ages(self, text):
+        json.dump(self.describe(d10=text), open(self.path, 'w'))
+        tree = V.Tree(V.load_dump(self.path))
+        return tree, sorted(w['edad'] for w in V.windows_for(tree, 'I10') if w['acto'] in V.DEATHS)
 
     def test_the_corpus_of_death_act_phrasings(self):
-        for text, _want, _main, ages in CORPUS:
+        for text, _want, _main, now in CORPUS:
             with self.subTest(text=text):
-                json.dump(self.describe(d10=text), open(self.path, 'w'))
-                tree = V.Tree(V.load_dump(self.path))
-                self.assertEqual(sorted(w['edad'] for w in V.windows_for(tree, 'I10') if w['acto'] in V.DEATHS), ages)
-                if ages in ([70], []):
+                tree, ages = self.death_ages(text)
+                self.assertEqual(ages, now)
+                if now in ([70], []):
                     row = next((r for r in V.rows_for(tree, 'ROOT', 30) if r['person'] == 'I10'), {})
-                    self.assertEqual(row.get('implicado', ''), '1830-1831' if ages else '')
+                    self.assertEqual(row.get('implicado', ''), '1830-1831' if now else '')
 
-    def test_the_corpus_gives_what_main_got_right_and_lists_every_limit(self):
-        for text, want, main, ages in CORPUS:
+    def test_without_the_party_rule_the_corpus_reads_as_main(self):
+        with mock.patch.object(V, 'party_age', lambda *a: False):
+            for text, _want, main, _now in CORPUS:
+                with self.subTest(text=text):
+                    self.assertEqual(self.death_ages(text)[1], main)
+
+    def test_the_party_rule_only_drops_ages_that_are_not_the_deceaseds(self):
+        changed = 0
+        for text, want, main, now in CORPUS:
             with self.subTest(text=text):
-                if main == want:
-                    self.assertEqual(ages, want)  # no regression against main
-                self.assertEqual(ages != want, text in KNOWN_LIMITS)
+                dropped = list(main)
+                for age in now:
+                    dropped.remove(age)  # raises when "now" reads an age main did not
+                self.assertFalse(set(dropped) & set(want))
+                changed += bool(dropped)
+        self.assertGreater(changed, 0)
 
-    def test_a_death_act_with_both_subject_and_witness_ages_uses_only_the_subject(self):
-        for text in (
-            'fallecio Delmor Quarvan, de edad de 70 anos, testigo Tomas Brenta, edad 40 anos',
-            'comparecio Tomas Brenta, testigo, edad 40 anos, fallecio Delmor Quarvan, de edad de 70 anos',
-        ):
-            json.dump(self.describe(d10=text), open(self.path, 'w'))
-            row = self.rows()['I10']
-            self.assertEqual((row[3], row[5]), ('1830-1831', '1'), text)
+    def test_birth_acts_give_the_parents_the_ages_main_gave(self):
+        for text, want in BIRTHS:
+            for rule in (V.party_age, lambda *a: False):
+                with self.subTest(text=text, rule=rule), mock.patch.object(V, 'party_age', rule):
+                    json.dump(self.describe(b10=text), open(self.path, 'w'))
+                    tree = V.Tree(V.load_dump(self.path))
+                    self.assertEqual(sorted(w['edad'] for w in V.windows_for(tree, 'I12') if w['acto'] not in V.DEATHS),
+                                     want)
 
     def test_a_missing_name_is_not_a_second_name(self):
         json.dump(self.describe(d20='age de 30'), open(self.path, 'w'))

@@ -1,50 +1,12 @@
-gwt_ventanas.py | own = named_for(found, person) or [m for m in found if not m['name'] and not another(m['at'], person)] | own = named_for(found, person) or [m for m in found if not m['name']] | a nameless age a party speaks for is not the deceased's
-gwt_ventanas.py | PARTY = words_rx([('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')]) | PARTY = words_rx([('roles', 'godparent'), ('acts', 'party')]) | a witness's age is not the deceased's
-gwt_ventanas.py | PARTY = words_rx([('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')]) | PARTY = words_rx([('roles', 'witness'), ('acts', 'party')]) | a godparent's age is not the deceased's
-gwt_ventanas.py | PARTY = words_rx([('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')]) | PARTY = words_rx([('roles', 'witness'), ('roles', 'godparent')]) | a declarant, executor or "su hijo" is a party
-gwt_ventanas.py | SUBJECT = words_rx([('events', 'death'), ('events', 'burial'), ('acts', 'deceased')]) | SUBJECT = words_rx([('events', 'burial'), ('acts', 'deceased')]) | "fallecio" ends a party's reach and starts the name
-gwt_ventanas.py | SUBJECT = words_rx([('events', 'death'), ('events', 'burial'), ('acts', 'deceased')]) | SUBJECT = words_rx([('events', 'death'), ('acts', 'deceased')]) | "sepultura a X" ends a party's reach
-gwt_ventanas.py | SUBJECT = words_rx([('events', 'death'), ('events', 'burial'), ('acts', 'deceased')]) | SUBJECT = words_rx([('events', 'death'), ('events', 'burial')]) | "cadaver" ends a party's reach
-gwt_ventanas.py | + words_rx([('roles', 'witness'), ('roles', 'godparent')]).pattern) | + words_rx([('roles', 'godparent')]).pattern) | a French witness ends a parent's clause in a birth act
-gwt_ventanas.py | + words_rx([('roles', 'witness'), ('roles', 'godparent')]).pattern) | + words_rx([('roles', 'witness')]).pattern) | a French godparent ends a parent's clause in a birth act
-gwt_ventanas.py | r"(?:(?<=[a-z]{3})\.?|(?<=\u00aa)\.?|\.)\s") | r"\.?\s") | "D" or "M" without a full stop is no honorific
-gwt_ventanas.py | r"(?:(?<=[a-z]{3})\.?|(?<=\u00aa)\.?|\.)\s") | r"(?:(?<=[a-z]{3})\.?|\.)\s") | "Dª Rosa" is an honorific without a full stop
-gwt_ventanas.py | FULL_STOP = re.compile(r"\b([a-z]+|\d+)\.(?=\s|$)") | FULL_STOP = re.compile(r"\b([a-z]+)\.(?=\s|$)") | a full stop after a number ends a sentence
-gwt_ventanas.py |             if m.group(1).isdigit() or (len(m.group(1)) > 1 and m.group(1) not in ABBREVIATIONS)] |             if True] | "D.", "Sr." and an initial end no sentence
-gwt_ventanas.py |             if m.group(1).isdigit() or (len(m.group(1)) > 1 and m.group(1) not in ABBREVIATIONS)] |             if m.group(1).isdigit() or len(m.group(1)) > 1] | "Sr." and "Pbro." end no sentence
-gwt_ventanas.py |             if m.group(1).isdigit() or (len(m.group(1)) > 1 and m.group(1) not in ABBREVIATIONS)] |             if m.group(1).isdigit() or m.group(1) not in ABBREVIATIONS] | an initial ends no sentence
-gwt_ventanas.py | ABBREVIATIONS = HONORIFICS | {fold_map(w)[0] | ABBREVIATIONS = {fold_map(w)[0] | an honorific ends no sentence
-gwt_ventanas.py | OF_THE = re.compile(r"(?<![a-z])(?:del|de la|de los|al|du|au)\s+(?:[a-z]{1,3}\s+)?$") | OF_THE = re.compile(r"(?:del|de la|de los|al|du|au)\s+(?:[a-z]{1,3}\s+)?$") | "al" inside "hospital" is no "al"
-gwt_ventanas.py | OF_THE = re.compile(r"(?<![a-z])(?:del|de la|de los|al|du|au)\s+(?:[a-z]{1,3}\s+)?$") | OF_THE = re.compile(r"(?<![a-z])(?:del|de la|de los|al|du|au)\s+$") | "hijo del ya difunto" inside a witness's part does not end it
-gwt_ventanas.py | OF_THE = re.compile(r"(?<![a-z])(?:del|de la|de los|al|du|au)\s+(?:[a-z]{1,3}\s+)?$") | OF_THE = re.compile(r"(?<![a-z])(?:de la|de los|al|du|au)\s+(?:[a-z]{1,3}\s+)?$") | "hijo del difunto" inside a witness's part does not end it
-gwt_ventanas.py | return [m.end() for m in SUBJECT.finditer(flat) if not OF_THE.search(flat, max(0, m.start() - 16), m.start())] | return [m.end() for m in SUBJECT.finditer(flat)] | a word for the death after "del" is a third person's kin
-gwt_ventanas.py |     ends = sorted(sentence_ends(flat) + subject_ends(flat)) |     ends = sorted(subject_ends(flat)) | the name starts after a full stop ("Testigos Juan y Pedro. Delmor Quarvan")
-gwt_ventanas.py |     ends = sorted(sentence_ends(flat) + subject_ends(flat)) |     ends = sorted(sentence_ends(flat)) | the name starts after a word for the death ("difunto Delmor Quarvan")
-gwt_ventanas.py |                 keep = keep[cut:]  # the name starts | pass  # the name starts | the name before an age is cut at a full stop or a word for the death
-gwt_ventanas.py |                 cut = ends[i] - keep_at if i >= 0 and ends[i] > keep_at else 0 |                 cut = ends[i] - keep_at if i >= 0 else 0 | a stop before the name does not cut it
-gwt_ventanas.py | R_YEARS = re.compile(r"([a-z][a-z .'\-]{0,79}?)(?:[\s,]+de)?[\s,]*\(?(\d{1,3})\s*(?:anos|ans)\b") | R_YEARS = re.compile(r"([a-z][a-z .'\-]{0,79}?)[\s,]*\(?(\d{1,3})\s*(?:anos|ans)\b") | "Delmor Quarvan, de 70 anos" names Delmor Quarvan
-gwt_ventanas.py |     stops = sorted([i + 1 for i, ch in enumerate(flat) if ch == ';'] + sentence_ends(flat) |     stops = sorted(sentence_ends(flat) | a ";" ends a party's reach
-gwt_ventanas.py |     stops = sorted([i + 1 for i, ch in enumerate(flat) if ch == ';'] + sentence_ends(flat) |     stops = sorted([i + 1 for i, ch in enumerate(flat) if ch == ';'] | a full stop ends a party's reach
-gwt_ventanas.py |                    + [m.end() for m in re.finditer(r'\bque\b', flat)] + subject_ends(flat)) |                    + subject_ends(flat)) | a "que" ends a party's reach ("declaro que Delmor Quarvan")
-gwt_ventanas.py |                    + [m.end() for m in re.finditer(r'\bque\b', flat)] + subject_ends(flat)) |                    + [m.end() for m in re.finditer(r'\bque\b', flat)]) | a word for the death ends a party's reach
-gwt_ventanas.py |         return bool(flat[m.end():b].strip()) or not set(flat[a:m.start()].split()) - ARTICLES |         return True | "en presencia de su hijo" names no party
-gwt_ventanas.py |         return bool(flat[m.end():b].strip()) or not set(flat[a:m.start()].split()) - ARTICLES |         return bool(flat[m.end():b].strip()) | a bare "testigo" or "el declarante" part is a party
-gwt_ventanas.py | ARTICLES = frozenset('el la los las le les'.split()) | ARTICLES = frozenset() | "el declarante" is a party
-gwt_ventanas.py |         begin = stops[bisect.bisect_right(stops, at) - 1] if stops and stops[0] <= at else 0 |         begin = stops[bisect.bisect_right(stops, at) - 1] if stops else 0 | a stop after the age does not bound the reading
-gwt_ventanas.py |         surname = set(surname_of(person).split()) - SKIP_WORDS | surname = set(surname_of(person).split()) | "de" of "de la Vega" is not the surname
-gwt_ventanas.py |             if surname & set(words): |             if False: | a part with the deceased's surname ends the reading
-gwt_ventanas.py |             if HONORIFIC.match(flat, a) and not (own and any(close_given(w, own) for w in words)): |             if False: | a part opened by "D." names someone else
-gwt_ventanas.py |             if HONORIFIC.match(flat, a) and not (own and any(close_given(w, own) for w in words)): |             if HONORIFIC.match(flat, a): | "D. Delmor" is the deceased, not someone else
-gwt_ventanas.py |             if HONORIFIC.match(flat, a) and not (own and any(close_given(w, own) for w in words)): |             if HONORIFIC.search(flat, a, b) and not (own and any(close_given(w, own) for w in words)): | the honorific must open its part ("hijo de D. Juan Ruiz")
-../core/gwt_core/locales/es.toml | party = ["ante", | party = ["antex", | "ante el juez Juan Ruiz" is the judge's age
-../core/gwt_core/locales/es.toml | "albacea", | "albaceax", | an executor's age is not the deceased's
-../core/gwt_core/locales/es.toml | "presentes", | "presentesx", | the age of those present is not the deceased's
-../core/gwt_core/locales/es.toml | "asistentes", | "asistentesx", | the age of those attending is not the deceased's
-../core/gwt_core/locales/es.toml | "su hijo", | "su hijox", | "su hijo Juan Quarvan, labrador, edad 40" is the son's age
-../core/gwt_core/locales/es.toml | "madrinas", | "madrinasx", | the godmothers' age is not the deceased's
-../core/gwt_core/locales/es.toml | "cadáver", | "cadáverx", | "el cadaver de X" ends a party's reach
-../core/gwt_core/locales/es.toml | honorifics = ["D", | honorifics = ["Dx", | "D. Juan Ruiz" opens another name
-../core/gwt_core/locales/es.toml | "Pbro", | "Pbrox", | "Pbro." ends no sentence
-../core/gwt_core/locales/fr.toml | party = ["déclaration", | party = ["déclarationx", | "sur la declaration de Jean Valnor" is the declarant's age
-../core/gwt_core/locales/fr.toml | "déclarant", | "déclarantx", | a French declarant's age is not the deceased's
-../core/gwt_core/locales/fr.toml | "parrains", | "parrainsx", | French godparents' age is not the deceased's
+gwt_ventanas.py |             if not named and not name and party_age(text, flat, pos, m.start(0)): |             if False: | a witness's nameless age is not the deceased's
+gwt_ventanas.py | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b") | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'godparent'), ('acts', 'party')) + r")\b") | a witness is a party
+gwt_ventanas.py | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b") | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('acts', 'party')) + r")\b") | a godparent is a party
+gwt_ventanas.py | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b") | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent')) + r")\b") | a declarant is a party
+gwt_ventanas.py |         while (lead := LEAD.match(flat, name)): |         while (lead := None): | an article or honorific may stand before the party's name
+gwt_ventanas.py | LEAD = re.compile(r" (?:el|la|los|las|le|les|" + words_of(('acts', 'honorifics')) + r")\.?(?= )") | LEAD = re.compile(r" (?:el|la|los|las|le|les)\.?(?= )") | «testigo D. Juan» names the witness
+gwt_ventanas.py | name + 1 < at and text[pos[name + 1]].isupper()) | name + 1 < at) | «testigos de esta villa» names no party
+gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between): |         if re.search(r'[.]', between) or DEATH.search(between): | a ";" ends the party's reach
+gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between): |         if re.search(r'[;]', between) or DEATH.search(between): | a full stop ends the party's reach
+gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between): |         if re.search(r'[;.]', between): | a word for the death ends the party's reach
+gwt_ventanas.py |     begin = commas[-3] + 1 if len(commas) >= 3 else 0 |     begin = 0 | the party reaches two comma parts and no more
+gwt_ventanas.py |         if word and not text[pos[cuts[0] + word.start()]].islower(): |         if False: | a name between the party and the age ends its reach

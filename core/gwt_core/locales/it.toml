@@ -42,15 +42,11 @@ death = ["morte", "decesso", "morto", "morta", "defunto"]
 burial = ["sepoltura", "sepolto", "sepolta"]
 
 [acts]
-# who a death act's words point at. deceased: words that name the dead person or their death, beyond [events]
-# death and burial. party: people in an act who are not its subject, beyond [roles] witness and godparent
-# (declarants, executors, those present, «su hijo»). honorifics: titles before a person's name («D.», «Sr.», «M.»);
-# one or two letters count only with their full stop. abbreviations: words a full stop follows that do not end a
-# sentence («Pbro.», «Ntra.»), beyond the honorifics; one letter never ends one.
-deceased = ["defunta", "deceduto", "deceduta", "cadavere"]
-party = ["dichiarante", "dichiaranti", "comparente", "comparenti", "presenti", "suo figlio", "sua figlia", "sua vedova", "sua moglie", "suo marito"]
+# a nameless age just after a party names that party's age, not the deceased's. party: those who declare or appear
+# in an act, beyond [roles] witness and godparent («declarante»). honorifics: titles a role word may put before
+# the name («testigo D. Juan»).
+party = ["dichiarante", "dichiaranti", "comparente", "comparenti"]
 honorifics = ["Sig", "Sigra", "Don", "Rev"]
-abbreviations = ["Sig", "Sigra", "Don", "D", "Rev", "Sto", "Sta"]
 
 [dedication]
 pairs = [
