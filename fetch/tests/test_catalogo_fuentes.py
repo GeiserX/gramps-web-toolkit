@@ -46,6 +46,14 @@ class CatalogoTest(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(ValueError):
                 load_snapshot(*snapshot(self.tmp, [dict(BASE, **changes)]))
 
+    def test_a_bad_declared_field_fails_at_load_whatever_the_filter(self):
+        for changes in (dict(punto=123), dict(serie=['x']), dict(municipio=None), dict(provincia=3),
+                        dict(toponimos_historicos=['valido', 7]), dict(toponimos_historicos='Lugar')):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                load_snapshot(*snapshot(self.tmp, [dict(BASE, **changes)]))
+        rows = load_snapshot(*snapshot(self.tmp, [dict(BASE, punto='Lugar', toponimos_historicos=None)]))
+        self.assertEqual(len(search(rows, territory='30')), 1)
+
     def test_requires_exact_snapshot(self):
         path, sha256 = snapshot(self.tmp, [BASE])
         path.write_bytes(path.read_bytes() + b'\n')

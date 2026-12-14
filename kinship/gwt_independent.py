@@ -43,7 +43,7 @@ def read_clues(path):
         rows = []
         for row in reader:
             value = row.get('original_id')
-            if explicit and (None in row or value is None):  # a short or long row would shift the ID column
+            if explicit and (None in row or None in row.values()):  # a short or long row would shift the ID column
                 raise ValueError(f'{path}: line {reader.line_num}: the row does not have one cell per column')
             value = (value or '').strip()
             if value and not ORIGINAL_ID.fullmatch(value):
@@ -157,26 +157,24 @@ def original(row):
     return row.get('original_id', '') if fold(row['nivel']) == 'acta' else ''
 
 
-def exact_location(row):
-    """An ARK alone may name a whole book; with its folio it names one entry."""
-    ark, folio = row['ark'].strip(), fold(row['folio'])
-    return (ark, folio_ref(folio) or folio) if ark and folio else None
-
-
 def conflicting_ids(rows):
     """IDs that cannot be trusted, checked over the whole file, every hypothesis: copies that disagree on place,
-    day or tipo, and two IDs claiming the same ARK and folio."""
-    locations, metadata = {}, {}
+    day or tipo, and two IDs claiming the same ARK and folio (by `same_folio`, so 12 and 12r are one folio)."""
+    folios, metadata = {}, {}
     for row in rows:
         if not (identity := original(row)):
             continue
         metadata.setdefault(identity, set()).add(act_key(row))
-        if loc := exact_location(row):
-            locations.setdefault(loc, set()).add(identity)
+        ark, folio = row['ark'].strip(), fold(row['folio'])
+        if ark and folio:  # an ARK alone may name a whole book; with its folio it names one entry
+            folios.setdefault(ark, {}).setdefault(folio, set()).add(identity)
     conflicts = {identity for identity, keys in metadata.items() if len(keys) != 1}
-    for ids in locations.values():
-        if len(ids) > 1:
-            conflicts.update(ids)
+    for entries in folios.values():
+        entries = list(entries.items())
+        for i, (folio, ids) in enumerate(entries):
+            for other, other_ids in entries[:i + 1]:  # itself included: two IDs on one written folio
+                if len(ids | other_ids) > 1 and same_folio(folio, other):
+                    conflicts.update(ids | other_ids)
     return conflicts
 
 

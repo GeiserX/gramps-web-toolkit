@@ -98,12 +98,13 @@ def span(date: dict | None) -> Span | None:
     if (date.get("calendar") and not french) or date.get("newyear") or dv[3] or mod in (7, 8):
         return None
     if mod == 6:  # text only: the plain ISO shapes, nothing else
-        m = _TEXT.match(date.get("text") or "")
+        text = (date.get("text") or "").strip()  # stripped first: padding never reaches the overlapping \s* runs
+        m = _TEXT.match(text)
         got = m and _part(int(m["y"]), int(m["m"] or 0), int(m["d"] or 0))
         if not got:
             return None
         slack = ABOUT_YEARS * 366 if m["c"] else 0
-        return Span(got[0] - slack, got[1] + slack, False, (date.get("text") or "").strip())
+        return Span(got[0] - slack, got[1] + slack, False, text)
     d, mo, y = dv[0], dv[1], dv[2]
     first = _french(y, mo, d) if french else _part(y, mo, d)
     if not first:

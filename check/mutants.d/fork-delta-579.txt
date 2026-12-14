@@ -1,6 +1,6 @@
 # Marco Tevar's fork #574: document reports read the vital-date intervals too, and hold back shared event IDs.
 gwt_check/documents.py | if possibly_living(shown, events, year): | if False: | gwt-check's own living rule still withholds a person the interval rule would show
-gwt_check/documents.py | return _vital_living(shown, events, cutoff, datetime.date.today().toordinal()) | return False | the vital-date intervals can withhold a person the year rule shows
+gwt_check/documents.py | return _vital_living(shown, events, cutoff, today) | return False | the vital-date intervals can withhold a person the year rule shows
 gwt_check/documents.py | if dates.hi > today: | if False: | a death that may still be ahead does not show a person
 gwt_check/documents.py | if dates is None:  # an undated death or burial proves nothing either way | if False: | an undated death neither shows nor crashes the check of an old birth
 gwt_check/documents.py | if earliest > hi: | if False: | a death before the birth cannot both be this person's, so the row is withheld
@@ -12,3 +12,5 @@ gwt_check/documents.py | held.update(_event_handles(family)) | held.update(()) |
 gwt_check/documents.py | if h not in families or not _safe_partners(family, historical): | if h not in families: | a couple with a possibly living partner holds back its events
 gwt_check/documents.py | events = {h: e for h, e in events.items() if h not in held} | events = events | held event IDs never reach a row
 gwt_check/documents.py | historical = {h: p for h, p in people.items() if not _maybe_living(p, events, year)} | historical = {h: p for h, p in people.items() if h in gen and not _maybe_living(p, events, year)} | a historical partner outside --directos still shows the couple
+gwt_check/documents.py | today = min(datetime.date.today(), datetime.date(year, 12, 31)).toordinal() | today = datetime.date.today().toordinal() | a given year reads a death after that year as possibly still ahead
+gwt_check/dates.py | m = _TEXT.match(text) | m = _TEXT.match(date.get("text") or "") | padding is stripped before the ISO match, so long padding cannot make the regex backtrack quadratically

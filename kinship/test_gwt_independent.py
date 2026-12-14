@@ -155,6 +155,27 @@ class Independent(unittest.TestCase):
             self.assertEqual((result['checked'], result['independent'], result['verdict']), (2, 0, 'hipotesis'))
             self.assertTrue(all(g.get('identity_conflict') for g in result['groups']))
 
+    def test_an_unsided_folio_conflicts_with_either_side_at_one_ark(self):
+        for one, other in (('12', '12r'), ('12', '12v'), ('12v', 'f. 12'), ('12r', '12r')):
+            clues = [('H1', 'book-7', 'Villazul', '1805-05-02', 'boda', one, 'acta', 'id-a'),
+                     ('H1', 'book-7', 'Villazul', '1805-05-02', 'boda', other, 'acta', 'id-b')]
+            for order in permutations(clues):
+                result = self.outcome(order)
+                self.assertEqual((result['independent'], result['verdict']), (0, 'hipotesis'), (one, other))
+                self.assertTrue(all(g.get('identity_conflict') for g in result['groups']))
+        self.assertEqual(I.conflicting_ids([dict(zip(I.COLUMNS + ('original_id',), row)) for row in (
+            ('H1', 'book-7', 'Villazul', '1805-05-02', 'boda', '12r', 'acta', 'id-a'),
+            ('H1', 'book-7', 'Villazul', '1805-05-02', 'boda', '12r', 'acta', 'id-a'),
+            ('H1', 'book-7', 'Villazul', '1805-05-02', 'boda', '12v', 'acta', 'id-b'))]), set())
+
+    def test_a_missing_cell_in_any_column_is_rejected(self):
+        header = 'original_id\thypothesis\tark\tplace\tdate\ttipo\tnivel\tfolio\n'
+        row = 'id-a\tH1\tbook-7\tVillazul\t1805-05-02\tboda\tacta'
+        self.assertEqual(run(row + '\n', '--json', header=header), (2, ''))
+        code, out = run(row + '\t\n', '--json', header=header)
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)['H1']['clues'], 1)
+
     def test_sharing_a_book_ark_with_different_folios_is_not_a_conflict(self):
         clues = [('H1', 'book-7', 'Villazul', '1805-05-02', 'boda', '12r', 'acta', 'id-a'),
                  ('H1', 'book-7', 'Villazul', '1805-05-02', 'boda', '12v', 'acta', 'id-b')]

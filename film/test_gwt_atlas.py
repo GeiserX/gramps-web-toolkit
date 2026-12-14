@@ -220,7 +220,7 @@ def test_incomplete_tsv_is_rejected_before_filtering(tmp_path):
             for query in (matched, 'NO-MATCH'):
                 code, out, err = run([str(path), mode, query, '--json'])
                 assert (code, out) == (2, '')
-                assert f'row {len(valid.splitlines()) + 1}: empty' in err
+                assert f'line {len(valid.splitlines()) + 1}: empty' in err
 
 
 def test_blank_or_trailing_omitted_optional_cells_remain_usable(tmp_path):
@@ -232,3 +232,18 @@ def test_blank_or_trailing_omitted_optional_cells_remain_usable(tmp_path):
     path.write_text(header + '\tacceso\tdgs\tfecha\n' + first + '\t\n', encoding='utf-8')
     code, out, err = run([str(path), '--parroquia', 'Saint-Étienne-Test'])
     assert code == 0 and not err and out.rstrip('\n').endswith('\t\t\t')
+
+
+def test_an_incomplete_row_names_its_physical_line(tmp_path):
+    """A skipped blank line and a quoted note across two lines both still count toward the line named."""
+    path = tmp_path / 'fixture.tsv'
+    header = ATLAS.splitlines()[0]
+    multiline = 'DEMO\tTramo\t1\t2\t1800\t1800\t"nota en\ndos lineas"\n'
+    for body, line in (('DEMO\tA\t1\t2\t1800\t1800\n\nDEMO\n', 4), (multiline + 'DEMO\n', 4),
+                       (multiline + '\nDEMO\n', 5)):
+        path.write_text(header + '\n' + body, encoding='utf-8')
+        code, out, err = run([str(path), '--film', 'DEMO'])
+        assert (code, out) == (2, '') and f'line {line}: empty' in err, (body, err)
+    path.write_text(header + '\n' + multiline, encoding='utf-8')
+    code, out, err = run([str(path), '--film', 'DEMO'])
+    assert code == 0 and not err and 'dos lineas' in out

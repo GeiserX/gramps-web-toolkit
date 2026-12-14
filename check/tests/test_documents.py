@@ -458,3 +458,16 @@ def test_a_couple_with_a_private_partner_is_not_counted_as_withheld_for_living(t
     code, out, err = run(tmp_path, capsys, d)
     assert code == 0 and not err and 'F0001' not in json.dumps(out)
     assert out['omitidas_posiblemente_vivas']['parejas'] == 0
+
+
+def test_a_given_year_makes_a_later_death_count_as_still_ahead(tmp_path):
+    """report(..., this_year=Y) reads the vital dates as of the end of Y: a death after Y may still be ahead."""
+    from gwt_check.documents import report
+    from gwt_check.tree import load
+    d = selftest.clean_tree()
+    dead(d, 7, 2010)
+    path = tmp_path / 'dump.json'
+    path.write_text(json.dumps({'tree': 'invented', 'objects': d}), encoding='utf-8')
+    people = lambda year: {r['persona'] for r in report(load(str(path)), None, [], this_year=year)['personas']}
+    assert 'I0008' in people(2020)
+    assert 'I0008' not in people(2000)

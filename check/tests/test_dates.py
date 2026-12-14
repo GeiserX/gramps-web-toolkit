@@ -598,3 +598,14 @@ def test_republican_complementary_days_cannot_overflow_into_the_next_year():
     last = dates.span(D(3, 13, 6, calendar=3))
     assert last.lo + 1 == dates.span(D(4, 1, 1, calendar=3)).lo
     assert dates.span(D(3, 13, 7, calendar=3)) is None
+
+
+def test_padded_free_text_is_read_in_linear_time():
+    """Padding is stripped before the ISO match, so a long run of spaces cannot make the regex backtrack."""
+    import time
+    start = time.perf_counter()
+    assert dates.span(D(0, mod=6, text=" " * 20000 + "X")) is None
+    assert time.perf_counter() - start < 0.5
+    padded = dates.span(D(0, mod=6, text="  about 1878-03  "))
+    assert padded.text == "about 1878-03" and padded.hi - padded.lo > 4 * 365
+    assert dates.span(D(0, mod=6, text=" 1878 ")).text == "1878"

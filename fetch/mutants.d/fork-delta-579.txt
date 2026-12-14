@@ -27,3 +27,4 @@ gwt_fetch/catalogo_fuentes.py | if ((not enabled and any(value is not None for v
 gwt_fetch/catalogo_fuentes.py | or ((context_path is None) != (context_hash is None))): | ): | a context file needs its pinned hash
 gwt_fetch/iiif.py | if locators: | if False: | --locators prints the JSON list, not the usual TSV
 gwt_fetch/catalogo_fuentes.py | if not matches: | if True: | orientation is shown only when the strict search is empty
+gwt_fetch/catalogo_fuentes.py | _check_declared(row)  # at load, so a bad row fails the same way whatever the filters keep | pass | a bad optional declared field refuses the snapshot at load, whatever the filters keep

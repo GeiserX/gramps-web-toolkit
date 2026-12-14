@@ -76,22 +76,28 @@ def load_snapshot(path, sha256):
                                               or row['desde'] > row['hasta']):
             raise ValueError('invalid verified year interval')
         _check_url(row['url'])
+        _check_declared(row)  # at load, so a bad row fails the same way whatever the filters keep
     return rows
+
+
+def _check_declared(row):
+    """The optional declared fields: absent, or text; historical names absent, null, or a list of text."""
+    names = row.get('toponimos_historicos')
+    if (any(key in row and not isinstance(row[key], str) for key in _CATALOGUE_OPTIONAL_TEXT)
+            or (names is not None and (not isinstance(names, list) or any(not isinstance(n, str) for n in names)))):
+        raise ValueError('invalid declared catalogue field')
 
 
 def _public_catalogue_record(row):
     # Only declared fields leave the snapshot boundary; all of them remain external data.
+    _check_declared(row)
     record = {key: row[key] for key in _CATALOGUE_TEXT}
     record['fecha_apta_para_filtro'] = row['fecha_apta_para_filtro']
     for key in _CATALOGUE_OPTIONAL_TEXT:
         if key in row:
-            if not isinstance(row[key], str):
-                raise ValueError('invalid declared catalogue field')
             record[key] = row[key]
     names = row.get('toponimos_historicos')
     if names is not None:
-        if not isinstance(names, list) or any(not isinstance(name, str) for name in names):
-            raise ValueError('invalid declared catalogue field')
         record['toponimos_historicos'] = list(names)
     return record
 

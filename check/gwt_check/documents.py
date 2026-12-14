@@ -269,7 +269,9 @@ def _maybe_living(person, events, year):
         if possibly_living(shown, events, year):
             return True
         cutoff = datetime.date(year - LIVING_YEARS, 1, 1).toordinal()
-        return _vital_living(shown, events, cutoff, datetime.date.today().toordinal())
+        # A given year only ever moves "today" earlier, so a death after that year counts as possibly still ahead.
+        today = min(datetime.date.today(), datetime.date(year, 12, 31)).toordinal()
+        return _vital_living(shown, events, cutoff, today)
     except (AttributeError, TypeError, IndexError, KeyError):
         return True
 

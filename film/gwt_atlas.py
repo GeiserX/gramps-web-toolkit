@@ -23,13 +23,31 @@ ACCESO = ('legible', 'restringida', 'bloqueada')
 
 COLUMNS = ('film', 'item', 'imagen_desde', 'imagen_hasta', 'anio_desde', 'anio_hasta', 'nota')
 
+def _records(reader):
+    """csv.DictReader's rows (blank lines skipped, a short row's missing cells None, extra cells under None), each
+    with the physical line it starts on, which a skipped blank line or a quoted multiline note would hide."""
+    header, lines, rows = next(reader, None), [], []
+    while header is not None:
+        start = reader.line_num + 1
+        cells = next(reader, None)
+        if cells is None:
+            break
+        if not cells:
+            continue
+        row = dict(zip(header, cells + [None] * (len(header) - len(cells))))
+        if len(cells) > len(header):
+            row[None] = cells[len(header):]
+        lines.append(start)
+        rows.append(row)
+    return lines, rows
+
 def read_atlas(path, columns=None):
     if not os.path.exists(path):
         print(f'gwt-atlas: {path}: no such file', file=sys.stderr)
         return None
     try:
         with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
-            rows = list(csv.DictReader(fh, delimiter='\t'))
+            lines, rows = _records(csv.reader(fh, delimiter='\t'))
     except (OSError, UnicodeDecodeError, csv.Error) as exc:
         print(f'gwt-atlas: {path}: {exc}', file=sys.stderr)
         return None
@@ -41,10 +59,10 @@ def read_atlas(path, columns=None):
     if missing:
         print(f'gwt-atlas: {path}: missing column(s): {", ".join(missing)}', file=sys.stderr)
         return None
-    for n, row in enumerate(rows, 2):  # a short or blank row would match nothing, or the wrong stretch, unseen
+    for n, row in zip(lines, rows):  # a short or blank row would match nothing, or the wrong stretch, unseen
         empty = [c for c in required if not (row[c] or '').strip()]
         if empty:
-            print(f'gwt-atlas: {path}: row {n}: empty {", ".join(empty)}', file=sys.stderr)
+            print(f'gwt-atlas: {path}: line {n}: empty {", ".join(empty)}', file=sys.stderr)
             return None
     return rows
 
