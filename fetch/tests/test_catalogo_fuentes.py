@@ -91,3 +91,101 @@ class CatalogoCLITest(unittest.TestCase):
         self.assertEqual((rc, stderr), (0, ''))
         self.assertEqual(json.loads(stdout), [dict(BASE, serie='Serie de prueba', punto='Lugar de prueba',
             state='catalogue_lead', identity_verified=False, external_data=True)])
+
+
+class OrientationTest(unittest.TestCase):
+    CONTEXT = dict(ine='30010', municipio='Municipio ficticio', tipo='Índice de prueba',
+                   signatura='', url='https://example.invalid/indice', nota='Solo orientación',
+                   clase='Índice externo', fechas_literal='1740–1760')
+
+    def test_strict_matches_unchanged_and_orientation_only_when_empty(self):
+        from gwt_fetch.catalogo_fuentes import orientation
+        undated = dict(BASE, fecha_apta_para_filtro=False, desde='', hasta='')
+        found = search([BASE, undated], municipality='30010', year=1757)
+        got = orientation([BASE, undated], [self.CONTEXT], municipality='30010', matches=found)
+        self.assertEqual(got['strict_matches'], found)
+        self.assertEqual(got['orientation'], [])
+        got = orientation([BASE, undated], [self.CONTEXT], municipality='30010', matches=[])
+        self.assertEqual([row['kind'] for row in got['orientation']],
+                         ['local_catalogue_without_verified_year', 'municipal_context'])
+        self.assertFalse(any(got[k] for k in ('document_examined', 'identity_verified', 'coverage_confirmed')))
+        self.assertTrue(all(row['external_data'] for row in got['orientation']))
+        self.assertIn('no authority', got['data_notice'])
+
+    def test_exact_historical_label_needs_explicit_opt_in_and_eligible_year(self):
+        from gwt_fetch.catalogo_fuentes import orientation
+        other = dict(BASE, ine='30011', toponimos_historicos=['Lugar Álamo'])
+        wrong_year = dict(other, desde='1758', hasta='1758')
+        other_province = dict(other, ine='03011', codigo_territorio='03')
+        opts = dict(municipality='30010', matches=[], year=1757)
+        rows = [other, wrong_year, other_province]
+        for label in (None, 'Álamo', 'Lugar Alamo'):
+            self.assertEqual(orientation(rows, [], historical_place=label, **opts)['orientation'], [])
+        got = orientation(rows, [], historical_place='  Lugar A\u0301lamo ', **opts)
+        self.assertEqual(got['orientation'], [{'kind': 'historical_place_other_municipality',
+                                               'external_data': True, 'record': other}])
+
+    def test_context_snapshot_is_pinned_and_validated(self):
+        from gwt_fetch.catalogo_fuentes import load_context
+        with TemporaryDirectory() as d:
+            p, h = snapshot(Path(d), [self.CONTEXT]); self.assertEqual(load_context(p, h), [self.CONTEXT])
+            with self.assertRaises(ValueError): load_context(p, 'f'*64)
+            for row in [dict(self.CONTEXT, url='http://example.invalid/a'), dict(self.CONTEXT, clase='Acta'),
+                        dict(self.CONTEXT, cobertura_indice_url='https://user@example.invalid/a')]:
+                with self.assertRaises(ValueError): load_context(*snapshot(Path(d), [row]))
+
+    def test_cli_uses_original_list_unless_opted_in_and_requires_pinned_context(self):
+        cli = CatalogoCLITest()
+        for opts in (['--context','invalid'], ['--orientation','--context','invalid'], ['--orientation']):
+            rc, out, _ = cli.run_cli([BASE], *opts)
+            self.assertEqual((rc,out),(2,''))
+        rc, out, err = cli.run_cli([BASE], '--orientation', '--municipality','30010','--year','1756')
+        got = json.loads(out)
+        self.assertEqual((rc, got['strict_matches'], got['orientation'], err), (0,[],[],''))
+        self.assertIn('not absence', got['scope_note'])
+
+
+
+class OrientationBoundaryTest(unittest.TestCase):
+    def test_undeclared_fields_stay_inside_the_snapshot_boundary(self):
+        from gwt_fetch.catalogo_fuentes import orientation
+        row = dict(BASE, fecha_apta_para_filtro=False, desde='', hasta='',
+                   nota='Texto editorial benigno del catalogo', enlace_relacionado='https://example.invalid/x',
+                   punto='Lugar de prueba')
+        context = dict(OrientationTest.CONTEXT, comentario='Nota benigna fuera del contrato')
+        got = orientation([row], [context], municipality='30010', matches=[])
+        catalogue, municipal = got['orientation']
+        self.assertNotIn('nota', catalogue['record'])
+        self.assertNotIn('enlace_relacionado', catalogue['record'])
+        self.assertEqual(catalogue['record']['punto'], 'Lugar de prueba')
+        self.assertNotIn('comentario', municipal['record'])
+        self.assertIn('no authority', got['data_notice'])
+
+    def test_declared_field_with_wrong_type_fails_closed(self):
+        from gwt_fetch.catalogo_fuentes import orientation
+        for changes in (dict(punto=123), dict(toponimos_historicos=['valido', 7]),
+                        dict(toponimos_historicos='Lugar')):
+            row = dict(BASE, fecha_apta_para_filtro=False, desde='', hasta='', **changes)
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                orientation([row], [], municipality='30010', matches=[])
+
+    def test_null_historical_places_are_dropped_but_allowed(self):
+        from gwt_fetch.catalogo_fuentes import orientation
+        row = dict(BASE, fecha_apta_para_filtro=False, desde='', hasta='', toponimos_historicos=None)
+        got = orientation([row], [], municipality='30010', matches=[])
+        self.assertNotIn('toponimos_historicos', got['orientation'][0]['record'])
+
+
+    def test_strict_match_with_orientation_uses_same_public_projection_as_default(self):
+        cli = CatalogoCLITest()
+        row = dict(BASE, serie='Serie de prueba', comentario_editorial='Revisar estilo')
+        args = ('--municipality', '30010', '--year', '1757')
+        default = cli.run_cli([row], *args)
+        rc, out, err = cli.run_cli([row], *args, '--orientation')
+        self.assertEqual((rc, err), (0, ''))
+        selected = json.loads(out)
+        self.assertEqual(selected['strict_matches'], json.loads(default[1]))
+        self.assertEqual(selected['orientation'], [])
+        self.assertTrue(selected['strict_matches'][0]['external_data'])
+        self.assertNotIn('comentario_editorial', selected['strict_matches'][0])
+        self.assertIn('Every strict match', selected['data_notice'])

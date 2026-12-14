@@ -1,0 +1,1 @@
+`gwt-fetch archive-map` can optionally return municipal and historical-place orientation separately from exact catalogue matches, without claiming that an act has been found. Records expose only declared fields and are marked as external data without authority.
