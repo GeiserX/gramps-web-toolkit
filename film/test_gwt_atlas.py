@@ -247,3 +247,26 @@ def test_an_incomplete_row_names_its_physical_line(tmp_path):
     path.write_text(header + '\n' + multiline, encoding='utf-8')
     code, out, err = run([str(path), '--film', 'DEMO'])
     assert code == 0 and not err and 'dos lineas' in out
+
+
+def test_film_invalid_intervals_refuse_whole_file_before_filtering(tmp_path):
+    path = tmp_path / 'private-fixture.tsv'
+    for fields, column in ((('60', '50', '1800', '1810'), 'image interval'),
+                           (('70', '80', '1810', '1800'), 'year interval'),
+                           (('uno', '80', '1800', '1810'), 'image interval'),
+                           (('0', '80', '1800', '1810'), 'image interval'),
+                           (('70', '80', 'circa 1800', '1810'), 'year interval')):
+        path.write_text(ATLAS + '\t'.join(('OTHER', 'Block', *fields, 'secret-note')) + '\n')
+        for options in ([], ['--anio', '1696', '--json']):
+            assert run([str(path), '--film', '4E999/1', *options]) == (
+                2, '', f'gwt-atlas: {path}: line 6: invalid {column}\n')
+
+
+def test_film_single_view_shared_year_and_original_output_survive(tmp_path):
+    path = tmp_path / 'fixture.tsv'
+    header = ATLAS.splitlines()[0]
+    path.write_text(header + '\nFICT\tBlock B\t2\t2\t1800\t1805\tpor confirmar\n'
+                    'FICT\tBlock A\t1\t1\t1799\t1800\t\n')
+    assert run([str(path), '--film', 'FICT', '--anio', '1800']) == (
+        0, '1-1\tBlock A\t1799-1800\n2-2\tBlock B\t1800-1805\tpor confirmar\n', '')
+    assert run([str(path), '--film', 'FICT', '--anio', '1806']) == (1, '', '')

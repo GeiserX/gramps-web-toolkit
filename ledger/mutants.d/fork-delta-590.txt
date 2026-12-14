@@ -1,0 +1,24 @@
+gwt_request_plan.py | if topic.startswith('acta/'): | if topic: | bare topic keys are not confirmed requests
+gwt_request_plan.py | if exact: | if False: | an exact prior request pre-empts a new candidate
+gwt_request_plan.py | if route in ('wait', 'review', 'blocked'): | if False: | a restricted route stays held
+gwt_request_plan.py | if not case.get('reference') or reference_kind != 'act': | if reference_kind != 'act': | a checked reference is required
+gwt_request_plan.py | if history is None or through != as_of or any(M.parse_day(mail['date']) > through for mail in related): | if history is None or through != as_of: | later related mail invalidates a review cutoff
+gwt_request_plan.py | if history is None or through != as_of or any(M.parse_day(mail['date']) > through for mail in related): | if history is None or any(M.parse_day(mail['date']) > through for mail in related): | an empty export without a manual review is insufficient
+gwt_request_plan.py | if history is None or through != as_of or any(M.parse_day(mail['date']) > through for mail in related): | if through != as_of or any(M.parse_day(mail['date']) > through for mail in related): | a missing export is not checked history
+gwt_request_plan.py | key = 'marriage:' + ('+'.join(sorted(pair)) if complete else f'slot-{slot}') | key = 'marriage:' + ('+'.join(pair) if complete else f'slot-{slot}') | reversed couple IDs must collapse to one gap
+gwt_request_plan.py | if set(cases) - set(rows): | if False: | a stale case key cannot silently disappear
+gwt_request_plan.py | if route != 'mail' or not (case.get('custodian') and case.get('to')): | if route != 'mail' or not case.get('custodian'): | mail without a verified address does not qualify
+gwt_request_plan.py | ('archive', 'series', 'access') | ('archive', 'series', 'access', 'url') | candidate catalogue links can contain private names
+gwt_request_plan.py | if not key or key in rows or case['route'] not in ROUTES: | if not key or case['route'] not in ROUTES: | duplicate case rows must not overwrite a restriction
+gwt_request_plan.py | if len(set(normalized)) != len(normalized): | if False: | normalized column aliases must not overwrite the exact act tag
+gwt_request_plan.py | if len(row) != len(fields): | if False: | malformed rows never lose a tag and become candidates
+gwt_request_plan.py | if pair[1] <= as_of.isoformat() | if True | a later exact date is not already requested at the cutoff
+gwt_request_plan.py | if later: | if False: | a later exact request does not become a new candidate even for another address
+gwt_request_plan.py | 'gwt-request-plan: an input could not be read; no plan produced' | str(args.missing_acts) | an unreadable input never prints its local path
+gwt_request_plan.py |     validate_table_quotes(data=data, delimiter=delimiter) |     pass | a bare-field quote is malformed even when csv.reader accepts it
+gwt_request_plan.py | if not valid_act_topic(text(row.get('topic'))): | if False: | reserved tags must use complete act keys, including in JSON
+gwt_request_plan.py | and left < right | and left != right | a marriage tag must use the canonical pair order
+gwt_request_plan.py | if not case.get('reference') or reference_kind != 'act': | if not case.get('reference'): | a locator without an explicit act attestation never makes a candidate
+gwt_request_plan.py | if case.get('reference') and reference_kind in ('index', 'unit'): | if False: | indexes and archival units remain separately visible leads
+gwt_request_plan.py | if case['reference_kind'] not in REFERENCE_KINDS: | if False: | unknown reference classifications are rejected
+gwt_request_plan.py | if args.counts_only: | if False: | counts mode must not emit personal case details

@@ -1,0 +1,3 @@
+gwt_dispensas.py | + MONTH + r')\b' | + r'zzz' + r')\b' | named calendar months cannot supply a kinship degree
+gwt_dispensas.py | while start < end and unicodedata.combining(shown[start]): | while False: | an excerpt does not start with an orphaned accent
+gwt_dispensas.py | while start < end < len(shown) and unicodedata.combining(shown[end]): | while False: | a cut cannot change an accented letter into a plain one

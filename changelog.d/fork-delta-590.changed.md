@@ -1,0 +1,1 @@
+- `gwt-independent` lets an unsided folio copy resolve to its recto or verso when the same `original_id` appears on one explicit side with consistent readable metadata, so it no longer invalidates a distinct original on the opposite side. Ported from Marco Tevar's fork.

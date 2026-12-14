@@ -1,0 +1,3 @@
+gwt_atlas.py | if lo is None or hi is None or lo < 1 or hi < lo: | if lo is None or hi is None or lo < 1: | inverted intervals invalidate even a row excluded by the query
+gwt_atlas.py | if lo is None or hi is None or lo < 1 or hi < lo: | if lo is None or hi is None or hi < lo: | zero cannot name an image or a year
+gwt_atlas.py | if lo is None or hi is None or lo < 1 or hi < lo: | if lo is None or hi is None or lo < 1 or hi <= lo: | a one-image or one-year interval is allowed

@@ -126,3 +126,49 @@ class Negative(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def run_with_read_range(tmp_path, capsys, expected, read, *options):
+    path = tmp_path / 'negative.tsv'
+    columns, cells = HEAD.rstrip('\n'), '\t'.join(row(rango=expected, sin_error='5'))
+    if read is not None:
+        columns += '\trango_leido'
+        cells += '\t' + read
+    path.write_text(columns + '\n' + cells + '\n')
+    code = N.main(['--negatives', str(path), *options])
+    return code, capsys.readouterr()
+
+
+def test_equal_counts_from_other_images_do_not_close_the_negative(tmp_path, capsys):
+    code, output = run_with_read_range(tmp_path, capsys, 'ims 1-5', 'ims 21-25')
+    assert code == 0 and 'PARCIAL' in output.out and 'range read does not match' in output.out
+
+
+def test_same_images_match_after_reordering_and_merging(tmp_path, capsys):
+    code, output = run_with_read_range(tmp_path, capsys, 'ims 1-5', 'im 5; ims 1-3; ims 3-4')
+    assert code == 0 and output.out == 'Book A\tfirme\n'
+
+
+def test_images_and_pages_are_not_interchangeable(tmp_path, capsys):
+    for expected, read in [('ims 1-5', 'pags 1-5'), ('ims 1-5', 'ims 1-3; p 4-5'),
+                           ('ims 1-3; p 4-5', 'ims 1-3; p 4-5')]:
+        assert 'PARCIAL' in run_with_read_range(tmp_path, capsys, expected, read)[1].out
+    assert 'firme' in run_with_read_range(tmp_path, capsys, 'p 1-5', 'pages 1-5')[1].out
+
+
+def test_explicit_range_cannot_be_empty_partial_or_bare(tmp_path, capsys):
+    for read in ('', '-', 'índice', 'ims 1-4', '1-5', 'ims 1-5 cat', 'ims 1-5; 1-5'):
+        assert 'PARCIAL' in run_with_read_range(tmp_path, capsys, 'ims 1-5', read)[1].out
+
+
+def test_legacy_mode_and_strict_flag_are_distinct(tmp_path, capsys):
+    assert 'firme' in run_with_read_range(tmp_path, capsys, 'ims 1-5', None)[1].out
+    code, out = run_with_read_range(tmp_path, capsys, 'ims 1-5', None, '--require-read-range', '--json')
+    assert code == 0 and 'PARCIAL' in out.out and 'no explicit range read' in out.out
+
+
+def test_truncated_optional_field_is_invalid_not_a_legacy_row(tmp_path, capsys):
+    path = tmp_path / 'negative.tsv'
+    path.write_text(HEAD.rstrip('\n') + '\trango_leido\n' + '\t'.join(row()) + '\n')
+    assert N.main(['--negatives', str(path)]) == 2
+    assert not capsys.readouterr().out

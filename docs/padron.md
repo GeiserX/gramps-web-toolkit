@@ -53,3 +53,11 @@ Rules:
 - The text report adds ` | residencia: ... | parcela: ... | jurisdiccion: ...` to the `hogar` line, only for the fields the household has.
 - `--json` adds the same keys to each household, only when present.
 - Values are copied as read (trimmed). The tool does not guess a place, does not normalise it and does not write it anywhere. The windows and the crossings with `--cards` and `--hojas` do not change.
+
+## Planear un tramo antes de abrir el visor
+
+`gwt-padron localizar INDICE.tsv CONSULTAS.tsv` trabaja sin red y devuelve JSON. No deduce letras, no lee imágenes y no declara una búsqueda hecha.
+
+- El índice lleva `unidad`, `seccion`, `sistema`, `mapa`, `criterio`, `inicial`, `desde`, `hasta`, en ese orden. Usa una clave canónica de unidad que incluya archivo y signatura; una misma signatura de dos archivos no identifica la misma unidad. Un mapa distingue la numeración de cada portal o edición. `sistema` admite `folio` o `vista`: son enteros positivos y límites inclusivos. Si el original distingue recto y verso y no hay vistas sencillas verificadas, no los conviertas en números adivinados.
+- Marca el criterio cotejado como `nombre`, `apellido` o `cabeza_nombre`; si no está comprobado, déjalo vacío o usa `desconocido`. No uses el nombre de la persona buscada como sustituto del nombre de quien encabeza el hogar. Las vocales acentuadas se comparan sin tilde, y Ñ se mantiene distinta de N incluso si viene descompuesta en Unicode. No se supone una agrupación de letras. Los índices contradictorios se rechazan.
+- Las consultas llevan `unidad`, `seccion`, `nombre`, `apellido`, `nombre_cabeza`, en ese orden. La salida identifica las consultas por posición, sin nombres, iniciales, claves de unidad ni direcciones. Una coincidencia de tramo solo se anuncia si coinciden unidad canónica, sistema y mapa. El resultado propone una sola lectura para el tramo común, sin resolver identidades ni cubrir ningún vacío.

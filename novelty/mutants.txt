@@ -66,7 +66,7 @@ gwt_dispensas.py | found = [k for k in found if k != 'dispensation'] + ['banns']
 gwt_dispensas.py | if BANNS.search(folded): | if False: | amonestaciones mark the banns kind
 gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (AFTER,): | a degree written right after a kinship word and no grado is read
 gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (LEAD,): | a degree followed by grado is read
-gwt_dispensas.py | \s+(?:dia|jour|mes|mois)\b)' | \s+(?:zzz)\b)' | an ordinal that is a day after a kinship word is not a degree
+gwt_dispensas.py | \s+(?:dia|jour|mes|mois| | \s+(?:zzz| | an ordinal that is a day after a kinship word is not a degree
 gwt_dispensas.py | return int(key[0]) if key[:1].isdigit() else ORDINALS.get(key) | return ORDINALS.get(key) | 2o and 3o are read as degrees 2 and 3
 gwt_dispensas.py | return sorted(set(out), key=lambda d: (d[0], d[1] or 0)) | return out | a degree found by two patterns is listed once
 gwt_dispensas.py | first = number(m.group(1)) | first = None | the first degree of a pair is read
