@@ -10,7 +10,7 @@ gwt_fetch/touraine_catalogue.py | for row in heapq.merge(*runs, key=_row_key): |
 gwt_fetch/geo_fr.py | 'requires_human_review', 'current_commune_only'] | 'requires_human_review'] | the TSV explicitly retains the current-commune-only flag
 gwt_fetch/geo_fr.py | r['current_commune_only'] = True | r['current_commune_only'] = False | exact current matches are not historical evidence
 gwt_fetch/leads.py | friends = FRIENDS.match(body, pos) | friends = FRIENDS.search(body, pos) | friendship is not inferred from a later witness group
-gwt_fetch/leads.py | (?:\s*,\s*|\s+)(amis | \s+(amis | a comma directly before the shared declaration preserves the literal and relationship
+gwt_fetch/leads.py | FRIENDS = re.compile(rf"(?:\s*,\s*|\s+)((?:{_alt('friends')})\b)", re.I) | FRIENDS = re.compile(rf"\s+((?:{_alt('friends')})\b)", re.I) | a comma directly before the shared declaration preserves the literal and relationship
 gwt_fetch/leads.py | return friends.group(1), friends.end() | return friends.group().lstrip(' ,\t\r\n'), friends.end() | Unicode separators must not leak into the relation field
 gwt_fetch/leads.py | fold(name).split() == fold(subject).split() | fold(name) == fold(subject) | separators do not cause the subject's declared parents to leak into collateral clues
 gwt_fetch/leads.py | if entity is None or not _valid_clause_entity(entity): | if True: | an entity terminator cannot truncate doubt or its original evidence

@@ -1,0 +1,14 @@
+../core/gwt_core/locales/fr.toml | particles = ["de", "du", "des", "d'"] | particles = ["de", "des"] | French name particles come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | gap_join = ["et"] | gap_join = ["zzz"] | French name-list conjunction comes from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | gap_of = ["de"] | gap_of = ["zzz"] | French gap preposition comes from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | relation = ["de l'épouse", "de l'époux", "de la mariée", "de lui", "de elle"] | relation = ["de lui"] | French relation suffixes come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | dead = ["fils de feu", "fils de feue", "fille de feu", "fille de feue"] | dead = ["fille de feu"] | French deceased-parent markers come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | parent = ["fils de", "fille de"] | parent = ["fille de"] | French parent markers come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | god = ["parrain", "marraine"] | god = ["marraine"] | French godparent markers come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | witness = ["témoin", "témoins", "présent", "présents", "présence de", "amis"] | witness = ["amis"] | French witness markers come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | sibling = ["frère"] | sibling = ["zzz"] | French sibling marker comes from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | grand = ["grand-père", "grand père", "grand-mère", "grand mère"] | grand = ["grand-père"] | French grandparent markers come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | spouse = ["veuf de", "veuve de"] | spouse = ["veuf de"] | French spouse markers come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | other = ["oncle", "cousin", "feu", "feue"] | other = ["cousin"] | French other-role markers come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | principal = ["mariage de", "baptême de", "baptise de", "baptie de", "baptêse de", "baptêe de", "enterrement de", "inhumation de"] | principal = ["inhumation de"] | French principal event intros come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | friends = ["amis de l'époux", "amis de l'épouse"] | friends = ["zzz"] | French shared witness-friend declarations come from the locale table for gwt-fetch leads

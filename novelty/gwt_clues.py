@@ -12,18 +12,25 @@ alerts when a person reaches the threshold, or when a marriage or a child of the
 """
 import argparse, csv, datetime, fcntl, io, json, os, sys, unicodedata
 
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
+
 COLS = ['person', 'kind', 'book', 'ark', 'image', 'year', 'state', 'note', 'date', 'agent']
 STATES = ('clue', 'fact')
-_ALIAS = {'indicio': 'clue', 'hecho': 'fact'}
-# kinds that mean the couple was found as a couple, or has a child: worth an alert on their own
-MARRIAGE = ('marriage', 'boda', 'matrimonio')
-CHILD = ('child', 'hijo', 'baptism-of-child')
 
 
 def fold(text):
     """Lower case, no accents, single spaces: 'José  Zorvalo' and 'jose zorvalo' are one person."""
     s = unicodedata.normalize('NFKD', str(text or ''))
     return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split())
+
+
+_ALIAS = {fold(a): b for code in ('es',) for a, b in load_locale(code)['novelty']['clue_states']}
+# kinds that mean the couple was found as a couple, or has a child: worth an alert on their own
+MARRIAGE = tuple(fold(w) for code in ('en', 'es') for w in load_locale(code)['novelty']['clue_marriage'])
+CHILD = tuple(fold(w) for code in ('en', 'es') for w in load_locale(code)['novelty']['clue_child']) + ('baptism-of-child',)
 
 
 def clean(v):

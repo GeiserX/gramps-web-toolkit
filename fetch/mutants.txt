@@ -130,10 +130,10 @@ gwt_fetch/leads.py | markup=False, preserve_whitespace=True | markup=False, pres
 gwt_fetch/leads.py | if _doubtful(clause): | if False: | a negated, doubtful or alternative clause is still affirmed as a godparent/high
 gwt_fetch/leads.py | role, confidence = 'other', 'low' | confidence = 'low' | a doubtful clause keeps its affirmative role
 gwt_fetch/leads.py | literal = clause.strip() | pass | the negation or alternative is cut out of the evidence literal
-gwt_fetch/leads.py | r"(?<!\w)n['’]|"  # elided negation: n'est, n'a | r"(?<!\w)zzz|"  # elided negation: n'est, n'a | n'est pas is not read as a negation
-gwt_fetch/leads.py | r"(?<!\w)(?:ne|pas|jamais|sans|non|ni|aucune?|"  # negation | r"(?<!\w)(?:zzz|"  # negation | ne fut pas is not read as a negation
-gwt_fetch/leads.py | r"probabl\w*|peut[- ]?[eê]tre|vraisemblabl\w*|possibl\w*|suppos\w*|semble\w*|" | r"zzz|" | probable and peut-être are not read as uncertainty
-gwt_fetch/leads.py | r"ou|soit)(?!\w)|\?", re.I)  # alternatives | r"soit)(?!\w)|\?", re.I)  # alternatives | "Paul Beta ou Luc Gamma" affirms the first name alone
+../core/gwt_core/locales/fr.toml | doubt_elided = ["n'"] | doubt_elided = ["zzz"] | n'est pas is not read as a negation
+../core/gwt_core/locales/fr.toml | "ne", "pas", "jamais", "sans", "non", "ni", "aucun", "aucune", | "zzz", | ne fut pas is not read as a negation
+../core/gwt_core/locales/fr.toml | doubt_stems = ["probabl", "vraisemblabl", "possibl", "suppos", "semble", "incertain", "douteu"] | doubt_stems = ["zzz"] | probable and peut-être are not read as uncertainty
+../core/gwt_core/locales/fr.toml | "peutêtre", "ou", "soit"] | "peutêtre", "soit"] | "Paul Beta ou Luc Gamma" affirms the first name alone
 gwt_fetch/leads.py | return bool(DOUBT.search(wording.replace('(?)', ' '))) | return bool(DOUBT.search(wording)) | a (?) mark is treated as clause doubt and the role is lost
 gwt_fetch/leads.py | clause_end = stops[next_stop] if next_stop < len(stops) else len(body) | clause_end = end | doubt after the name is outside the clause evidence
 gwt_fetch/leads.py | and not _doubtful(_clause(body, stops, found.start(), end)) | and True | subject filtering silently drops negated or doubtful parent clues

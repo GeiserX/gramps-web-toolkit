@@ -15,12 +15,28 @@ groom_mother, bride_father, bride_mother, date (fecha), and optionally book, ima
 without accents, plural too), a cross or "(+)" is marked dead; the mark is not part of the name.
 Standard library only. Exit 1 when it lists a parent, 0 when none, 2 on bad input.
 """
-import argparse, json, re, sys
+import argparse, json, os, re, sys, unicodedata
 
 import gwt_sponsors as S
 from gwt_clues import fold
 
-DEAD = re.compile(r'\b(difunt[oa]s?|finad[oa]s?|feu[e]?s?|d[e\u00e9]funt[e]?s?|d[e\u00e9]c[e\u00e9]d[e\u00e9][e]?s?)\b|\(\+\)|\u2020', re.IGNORECASE)
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
+
+
+def _accent_rx(word):
+    parts = []
+    for ch in word:
+        base = ''.join(c for c in unicodedata.normalize('NFKD', ch) if not unicodedata.combining(c))
+        parts.append(f'[{re.escape(base)}{re.escape(ch)}]' if base != ch else re.escape(ch))
+    return ''.join(parts)
+
+
+_DEAD_WORDS = sorted({w for code in ('es', 'fr') for w in load_locale(code)['novelty']['deceased']},
+                     key=lambda w: (-len(w), w))
+DEAD = re.compile(r'\b(?:' + '|'.join(_accent_rx(w) for w in _DEAD_WORDS) + r')\b|\(\+\)|\u2020', re.IGNORECASE)
 SIDES = (('groom', 'groom_father', 'groom_mother'), ('bride', 'bride_father', 'bride_mother'))
 ROLES = (('father', 0), ('mother', 1))
 

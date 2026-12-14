@@ -28,6 +28,7 @@ the tool reads text it is given and nothing else. Standard library only.
 import argparse
 import csv
 import json
+import os
 import re
 import sys
 import unicodedata
@@ -35,16 +36,18 @@ from collections import Counter
 
 from gwt_clues import fold
 
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
+
 COLUMNS = {
     'book': ('book', 'libro', 'parroquia', 'parish', 'registro'),
     'text': ('text', 'texto', 'acta', 'transcription', 'transcripcion'),
 }
 
 # the glue of three languages, never a scribe's vocabulary
-STOP = frozenset(
-    ('a al con de del e el en es la las lo los o por que se su sus u un una y ' +
-     'and in of the to ' +
-     'au aux ce dans des du est et le les ne par pas pour qui son sa ses sur un une').split())
+STOP = frozenset(fold(w) for code in ('es', 'en', 'fr') for w in load_locale(code)['novelty']['stop'])
 
 
 def find_columns(header):

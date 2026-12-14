@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 from bisect import bisect_left
 from collections import Counter
 from html.entities import html5
@@ -15,34 +16,58 @@ from pathlib import Path
 from .names import fold
 from .touraine import clean_cell
 
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
+
+_LEADS = load_locale('fr')['leads']
+
+
+def _phrase_rx(phrase):
+    parts = []
+    for ch in phrase:
+        if ch == ' ':
+            parts.append(r'\s+')
+        elif ch == "'":
+            parts.append(r"['’]")
+        else:
+            base = ''.join(c for c in unicodedata.normalize('NFKD', ch) if not unicodedata.combining(c))
+            parts.append(f'[{re.escape(base)}{re.escape(ch)}]' if base != ch else re.escape(ch))
+    return ''.join(parts)
+
+
+def _alt(key):
+    return '|'.join(_phrase_rx(p) for p in sorted(_LEADS[key], key=lambda s: (-len(s), s)))
+
+
 COLUMNS = ['ref', 'date', 'name', 'role', 'declared_relation', 'confidence', 'literal']
 # Deliberately bounded grammar: capitalised given name(s) and surname, optional particles.
 WORD = r"[A-ZÀ-ÖØ-Þ][a-zA-ZÀ-ÖØ-öø-ÿ]*(?:[-'’][A-Za-zÀ-ÖØ-öø-ÿ]+)*"
-NAME = re.compile(rf"(?<![\w'’])(?:[=+@-])?{WORD}(?:\s*\(\?\))?(?:[ \t]+(?:(?:de|du|des|d['’])[ \t]*)?{WORD}(?:\s*\(\?\))?)+")
-RELATION = r"(?:\s+de\s+(?:l['’](?:epouse|épouse|epoux|époux)|la\s+mariee|la\s+mariée|lui|elle))?"
+NAME = re.compile(rf"(?<![\w'’])(?:[=+@-])?{WORD}(?:\s*\(\?\))?(?:[ \t]+(?:(?:{_alt('particles')})[ \t]*)?{WORD}(?:\s*\(\?\))?)+")
+RELATION = rf"(?:\s+(?:{_alt('relation')}))?"
 MARKER = re.compile(
-    r"(?<!\w)(?:(?P<dead>(?:fils|fille)\s+de\s+feu[e]?)\b|"
-    r"(?P<parent>(?:fils|fille)\s+de)\b|"
-    r"(?P<god>parrain|marraine)\b|"
-    r"(?P<witness>t[eé]moins?|pr[eé]sents?|pr[eé]sence\s+de|amis)\b" + RELATION + r"|"
-    r"(?P<sibling>fr[eè]re)\b" + RELATION + r"|"
-    r"(?P<grand>grand[- ](?:p[eè]re|m[eè]re))\b" + RELATION + r"|"
-    r"(?P<spouse>veuf\s+de|veuve\s+de)\b|"
-    r"(?P<other>oncle|cousin|feue?)\b" + RELATION + r")", re.I)
+    r"(?<!\w)(?:"
+    rf"(?P<dead>{_alt('dead')})\b|"
+    rf"(?P<parent>{_alt('parent')})\b|"
+    rf"(?P<god>{_alt('god')})\b|"
+    rf"(?P<witness>{_alt('witness')})\b" + RELATION + r"|"
+    rf"(?P<sibling>{_alt('sibling')})\b" + RELATION + r"|"
+    rf"(?P<grand>{_alt('grand')})\b" + RELATION + r"|"
+    rf"(?P<spouse>{_alt('spouse')})\b|"
+    rf"(?P<other>{_alt('other')})\b" + RELATION + r")", re.I)
 ROLES = {'dead': 'deceased_parent', 'parent': 'parent', 'god': 'godparent',
          'witness': 'witness', 'sibling': 'sibling', 'grand': 'grandparent',
          'spouse': 'spouse', 'other': 'other'}
-PRINCIPAL = re.compile(r"(?:mariage|bapt[eê]me|bapt[iê]s?e|enterrement|inhumation)\s+de\s*$", re.I)
-FRIENDS = re.compile(r"(?:\s*,\s*|\s+)(amis\s+de\s+l['’][eé]pou(?:x|se)\b)", re.I)
+PRINCIPAL = re.compile(rf"(?:{_alt('principal')})\s*$", re.I)
+FRIENDS = re.compile(rf"(?:\s*,\s*|\s+)((?:{_alt('friends')})\b)", re.I)
 
 
 # Conservative clause-level guards: a hit anywhere in the clause withdraws the role.
+_DOUBT_STEMS = '|'.join(_phrase_rx(s) + r'\w*' for s in _LEADS['doubt_stems'])
 DOUBT = re.compile(
-    r"(?<!\w)n['’]|"  # elided negation: n'est, n'a
-    r"(?<!\w)(?:ne|pas|jamais|sans|non|ni|aucune?|"  # negation
-    r"probabl\w*|peut[- ]?[eê]tre|vraisemblabl\w*|possibl\w*|suppos\w*|semble\w*|"
-    r"incertain\w*|douteu\w*|"  # uncertainty
-    r"ou|soit)(?!\w)|\?", re.I)  # alternatives
+    rf"(?<!\w)(?:{_alt('doubt_elided')})|"
+    rf"(?<!\w)(?:{_alt('doubt_words')}|{_DOUBT_STEMS})(?!\w)|\?", re.I)
 
 
 def _doubtful(clause):
@@ -76,7 +101,7 @@ PARENT_ROLES = ('parent', 'deceased_parent')
 CLAUSE_TOKEN = re.compile(
     r'&(?P<entity>[A-Za-z][A-Za-z0-9]{0,31}|#0*[1-9][0-9]{0,6}|#[xX]0*[1-9A-Fa-f][0-9A-Fa-f]{0,5});|[.;]'
 )
-GAP_BETWEEN_NAMES = re.compile(r'\s*(?:,\s*)?(?:et\s+(?:de\s+)?)?')
+GAP_BETWEEN_NAMES = re.compile(rf"\s*(?:,\s*)?(?:(?:{_alt('gap_join')})\s+(?:(?:{_alt('gap_of')})\s+)?)?")
 
 
 def _marker_kind(marker):

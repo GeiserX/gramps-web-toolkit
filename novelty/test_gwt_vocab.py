@@ -34,6 +34,9 @@ class Vocab(unittest.TestCase):
         self.assertNotIn('comun', out)       # 6 against 6 is not 3x
         self.assertNotIn('once', out)        # below --min
 
+    def test_english_and_french_stop_words_are_loaded_from_locales(self):
+        self.assertEqual(v.tokens('and in of the to pour dans les alhaja'), [('alhaja', 'alhaja')])
+
     def test_below_the_minimum_counts_nothing(self):
         code, out, _ = run(['--rows', self.rows, '--min', '10'])
         self.assertEqual(code, 1)

@@ -20,10 +20,17 @@ year when the tree has one. Only a person's own birth and death count, never one
 stored as an exact date: a range, "about", "before", "after", estimated or calculated is never a contradiction.
 A stored surname prefix ("La" of "La Fota") is part of the name.
 """
-import argparse, gzip, json, re, sys, unicodedata, zlib
+import argparse, gzip, json, os, re, sys, unicodedata, zlib
+
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
 
 # Spelling variants that are the same name in old Spanish registers. The written form is always kept.
-_FOLD = (('ll', 'l'), ('v', 'b'), ('z', 's'), ('y', 'i'), ('h', ''), ('w', 'b'))
+_ES_NOVELTY = load_locale('es')['novelty']
+_FOLD = tuple((a, b) for a, b in _ES_NOVELTY['name_fold'])
+_PARTICLES_RX = re.compile(r'\b(' + '|'.join(re.escape(w) for w in _ES_NOVELTY['name_particles']) + r')\b')
 
 
 def strip_accents(s):
@@ -34,7 +41,7 @@ def name_key(s):
     """Fold case, accents, spacing and the usual old-register spelling swaps (Corvelan/Corbelan, La Fota/Lafota)."""
     s = strip_accents(str(s or '')).lower()
     s = re.sub(r'[^a-z ]', ' ', s)
-    s = re.sub(r'\b(de|del|la|las|los|y)\b', lambda m: m.group(0) if m.group(0) == 'la' else '', s)
+    s = _PARTICLES_RX.sub(lambda m: m.group(0) if m.group(0) == 'la' else '', s)
     s = s.replace(' la ', ' la').replace(' ', '')
     for a, b in _FOLD:
         s = s.replace(a, b)

@@ -223,3 +223,8 @@ def test_excerpt_keeps_original_spelling_after_unicode_folding():
 def test_excerpt_does_not_split_a_letter_from_its_combining_mark():
     text = 'empe\u0302chement ' + 'X' * 74
     assert d.snippet(text, width=4) == 'emp'
+
+
+def test_english_and_french_banns_words_from_locales():
+    assert kinds_of('dispense of banns') == ['banns']
+    assert kinds_of('dispense de publications') == ['banns']

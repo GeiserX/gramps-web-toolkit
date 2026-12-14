@@ -3,7 +3,7 @@ gwt_novelty.py | if not hits: | if False: | a name nobody in the tree has is new
 gwt_novelty.py | if want and same == len(want): | if want and same >= 0: | present needs every named parent to match, not just some
 gwt_novelty.py | return gap > slack and { | return gap > 99 and { | a baptism that does not fit the age in the death act is a conflict
 gwt_novelty.py | abs(by - y) > 2 | abs(by - y) > 200 | a birth year far from the candidate's is a conflict
-gwt_novelty.py | ('v', 'b') | ('v', 'v') | Valmora and Balmora are the same name
+../core/gwt_core/locales/es.toml | ["v", "b"] | ["v", "v"] | Valmora and Balmora are the same name
 gwt_novelty.py | return bool(ct) and any(ct <= _tokens(g + ' ' + s) | return bool(ct) and any(ct == _tokens(g + ' ' + s) | a parent named with fewer words (no second given name) still matches
 gwt_novelty.py | if not isinstance(objs, dict) or not objs.get('people'): | if not isinstance(objs, dict): | a dump with no people is refused, never read as everything new
 gwt_novelty.py | if raw[:2] == b'\x1f\x8b': | if False: | a gzipped dump is read whatever its file name
@@ -61,12 +61,12 @@ gwt_grandparents.py | if not gf and not gm: | if not gf or not gm: | a couple wi
 gwt_grandparents.py | SIDES = (('paternal', 'pgf', 'pgm', 'father'), ('maternal', 'mgf', 'mgm', 'mother')) | SIDES = (('paternal', 'pgf', 'pgm', 'father'), ('maternal', 'mgf', 'mgm', 'father')) | the maternal grandparents come through the mother
 gwt_grandparents.py | return 1 if got else 0 | return 0 | exit 1 when a couple is listed
 gwt_grandparents.py | g = groups.setdefault((fold(gf), fold(gm)), dict(grandfather=gf, grandmother=gm, grandchildren=[])) | g = groups.setdefault((gf, gm), dict(grandfather=gf, grandmother=gm, grandchildren=[])) | spelling in case or spaces does not split a couple
-gwt_dispensas.py | |\bbanns?\b|\bbans\b|publications?') | |\bbanns?\b|\bbans\b|publications?'.replace('proclama', 'zzz')) | a dispensation from the banns by proclamas is banns, not kinship
+../core/gwt_core/locales/es.toml | banns = ["amonestación", "proclama"] | banns = ["amonestación", "zzz"] | a dispensation from the banns by proclamas is banns, not kinship
 gwt_dispensas.py | found = [k for k in found if k != 'dispensation'] + ['banns'] | found = found + ['banns'] | a dispensation from banns is not also a dispensation of kinship
 gwt_dispensas.py | if BANNS.search(folded): | if False: | amonestaciones mark the banns kind
 gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (AFTER,): | a degree written right after a kinship word and no grado is read
 gwt_dispensas.py | for rx in (AFTER, LEAD): | for rx in (LEAD,): | a degree followed by grado is read
-gwt_dispensas.py | \s+(?:dia|jour|mes|mois| | \s+(?:zzz| | an ordinal that is a day after a kinship word is not a degree
+gwt_dispensas.py | _alt(_words('date_units')) | 'zzz' | an ordinal that is a day after a kinship word is not a degree
 gwt_dispensas.py | return int(key[0]) if key[:1].isdigit() else ORDINALS.get(key) | return ORDINALS.get(key) | 2o and 3o are read as degrees 2 and 3
 gwt_dispensas.py | return sorted(set(out), key=lambda d: (d[0], d[1] or 0)) | return out | a degree found by two patterns is listed once
 gwt_dispensas.py | first = number(m.group(1)) | first = None | the first degree of a pair is read
@@ -75,7 +75,7 @@ gwt_dispensas.py | for n, row in enumerate(rows, 2): | for n, row in enumerate(r
 gwt_dispensas.py | start = max(0, (where[m.start()] if m else 0) - 20) | start = 0 | the snippet starts near the kinship word
 gwt_dispensas.py | return 1 if got else 0 | return 0 | exit 1 when a row is listed
 gwt_dispensas.py | if fold(col) in names and row.get(col): | if fold(col) in names: | an empty cell does not identify the act
-gwt_dispensas.py | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco(?! espiritual)|\bparente\b')), | ('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco|\bparente\b')), | spiritual kinship is affinity, not consanguinity
+gwt_dispensas.py | ('(?!' + '|'.join(re.escape(s) for s in _ex) + ')' if _ex else '') | '' | spiritual kinship is affinity, not consanguinity
 gwt_deaths.py | return (max(alive) if alive else None, min(dead) if dead else None) | return (min(alive) if alive else None, min(dead) if dead else None) | alive at the latest wedding where the parent is not marked dead
 gwt_deaths.py | return (max(alive) if alive else None, min(dead) if dead else None) | return (max(alive) if alive else None, max(dead) if dead else None) | dead by the earliest wedding where the parent is marked dead
 gwt_deaths.py | conflict=bool(named_without_mark and dead_by and named_without_mark > dead_by) | conflict=bool(named_without_mark and dead_by and named_without_mark >= dead_by) | a parent alive and dead in the same year is not a conflict
@@ -86,7 +86,7 @@ gwt_deaths.py | if not name or not year: | if not name: | a wedding with no year
 gwt_deaths.py | SIDES = (('groom', 'groom_father', 'groom_mother'), ('bride', 'bride_father', 'bride_mother')) | SIDES = (('groom', 'groom_father', 'groom_mother'),) | the bride's parents are read too
 gwt_deaths.py | ROLES = (('father', 0), ('mother', 1)) | ROLES = (('father', 0),) | the mother is read as well as the father
 gwt_deaths.py | return 1 if got else 0 | return 0 | exit 1 when a parent is listed
-gwt_deaths.py | feu[e]?s?|d[e\u00e9]funt[e]?s?|d[e\u00e9]c[e\u00e9]d[e\u00e9][e]?s? | difunt | the French marks feu, feue, defunt and decede are read as a death mark
+gwt_deaths.py | for code in ('es', 'fr') for w in load_locale(code)['novelty']['deceased'] | for code in ('es',) for w in load_locale(code)['novelty']['deceased'] | the French marks feu, feue, defunt and decede are read as a death mark
 gwt_contradict.py | kind = 'one word' if words is not None and len(words) == 1 else 'several words' | kind = 'one word' | a pair that differs in several words would be called a one-word misreading
 gwt_contradict.py | if len(a) != len(b): | if False: | names with another number of words would be compared word by word
 gwt_contradict.py | got['doubtful'] = got['doubtful'] and doubtful | got['doubtful'] = doubtful | a reading read sure in one act would be listed doubtful because of the last act

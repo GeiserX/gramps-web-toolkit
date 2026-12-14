@@ -1,0 +1,25 @@
+../core/gwt_core/locales/es.toml | "con", "de", "del", | "con", "del", | Spanish stop word de comes from the locale table and stays out of gwt-vocab
+../core/gwt_core/locales/en.toml | stop = ["and", "in", "of", "the", "to"] | stop = ["in", "of", "the", "to"] | English stop word and comes from the locale table and stays out of gwt-vocab
+../core/gwt_core/locales/fr.toml | "pas", "pour", "qui", | "pas", "qui", | French stop word pour comes from the locale table and stays out of gwt-vocab
+../core/gwt_core/locales/es.toml | deceased = ["difunto", "difunta", | deceased = ["difunto", | Spanish deceased word difunta comes from the locale table for gwt-deaths
+../core/gwt_core/locales/fr.toml | deceased = ["feu", "feue", | deceased = ["feue", | French deceased word feu comes from the locale table for gwt-deaths
+../core/gwt_core/locales/es.toml | consanguinity = ["consanguinidad", "consanguíneo", "parentesco"] | consanguinity = ["consanguíneo", "parentesco"] | Spanish consanguinity word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/fr.toml | consanguinity_exact = ["parenté"] | consanguinity_exact = ["zzz"] | French whole-word consanguinity term parenté comes from the locale table
+../core/gwt_core/locales/es.toml | affinity = ["afinidad", "parentesco espiritual"] | affinity = ["parentesco espiritual"] | Spanish affinity word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | dispensation = ["dispensa"] | dispensation = ["zzz"] | Spanish dispensation word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/fr.toml | impediment = ["empêchement"] | impediment = ["zzz"] | French impediment word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/fr.toml | banns_exact = ["bans"] | banns_exact = ["zzz"] | French banns word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/en.toml | banns_exact = ["bann", "banns"] | banns_exact = ["zzz"] | English banns word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | ["tercer", "tercero"] | ["zzz"] | Spanish ordinal words come from the locale table for gwt-dispensas
+../core/gwt_core/locales/fr.toml | ["troisième"] | ["zzz"] | French ordinal words come from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | degree = ["grado", "grados"] | degree = ["zzz"] | Spanish degree word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | link = ["con", "y"] | link = ["y"] | Spanish degree-pair link word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | date_units = ["día", "mes"] | date_units = ["mes"] | Spanish date unit word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | date_preps = ["de", "del"] | date_preps = ["del"] | Spanish date preposition comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | lead_preps = ["de", "en", "del"] | lead_preps = ["en", "del"] | Spanish lead preposition comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | clue_marriage = ["boda", "matrimonio"] | clue_marriage = ["boda"] | Spanish marriage clue kinds come from the locale table for gwt-clues
+../core/gwt_core/locales/en.toml | clue_marriage = ["marriage"] | clue_marriage = [] | English marriage clue kind comes from the locale table for gwt-clues
+../core/gwt_core/locales/es.toml | clue_child = ["hijo"] | clue_child = [] | Spanish child clue kind comes from the locale table for gwt-clues
+../core/gwt_core/locales/en.toml | clue_child = ["child"] | clue_child = [] | English child clue kind comes from the locale table for gwt-clues
+../core/gwt_core/locales/es.toml | clue_states = [["indicio", "clue"], ["hecho", "fact"]] | clue_states = [["hecho", "fact"]] | Spanish clue state aliases come from the locale table for gwt-clues
+../core/gwt_core/locales/es.toml | name_particles = ["de", "del", "la", "las", "los", "y"] | name_particles = ["la"] | Spanish name particles come from the locale table for gwt-novelty

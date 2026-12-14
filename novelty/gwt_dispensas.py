@@ -18,32 +18,57 @@ import argparse, csv, json, os, re, sys, unicodedata
 
 from gwt_clues import fold
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core'))
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
 from gwt_core.rules import load_locale
 
-KINDS = (('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinite|parentesco(?! espiritual)|\bparente\b')),
-         ('affinity', re.compile(r'afinidad|affinite|parentesco espiritual')),
-         ('dispensation', re.compile(r'dispensa|dispense')),
-         ('impediment', re.compile(r'impedimento|empechement')))
-BANNS = re.compile(r'amonestacion|proclama|\bbanns?\b|\bbans\b|publications?')
-ORDINALS = {'primer': 1, 'primero': 1, 'segundo': 2, 'tercer': 3, 'tercero': 3, 'cuarto': 4, 'quinto': 5,
-            'premier': 1, 'premiere': 1, 'second': 2, 'seconde': 2, 'deuxieme': 2, 'troisieme': 3, 'quatrieme': 4,
-            'cinquieme': 5}
-ORD = (r'\b(primer[o]?|segundo|tercer[o]?|cuarto|quinto|premier|premiere|seconde?|deuxieme|troisieme|quatrieme|cinquieme'
-       r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)')
-LINK = r'(?:\s+(?:con|y|et|avec)\s+' + ORD + r')?'
+_LOCS = ('es', 'fr')
+_BANNS_LOCS = ('es', 'fr', 'en')
+
+
+def _words(key, codes=_LOCS):
+    return [fold(w) for code in codes for w in load_locale(code)['novelty'][key]]
+
+
+def _alt(words, whole=False):
+    ordered = sorted(set(words), key=lambda w: (-len(w), w))
+    return '|'.join((r'\b' + re.escape(w) + r'\b') if whole else re.escape(w) for w in ordered)
+
+
+_AFFINITY_WORDS = _words('affinity')
+_CONSANG_PARTS = []
+for _w in _words('consanguinity'):
+    _ex = [p[len(_w):] for p in _AFFINITY_WORDS if p.startswith(_w + ' ')]
+    _CONSANG_PARTS.append(re.escape(_w) + ('(?!' + '|'.join(re.escape(s) for s in _ex) + ')' if _ex else ''))
+for _w in _words('consanguinity_exact'):
+    _CONSANG_PARTS.append(r'\b' + re.escape(_w) + r'\b')
+
+KINDS = (('consanguinity', re.compile('|'.join(_CONSANG_PARTS))),
+         ('affinity', re.compile(_alt(_AFFINITY_WORDS))),
+         ('dispensation', re.compile(_alt(_words('dispensation')))),
+         ('impediment', re.compile(_alt(_words('impediment')))))
+BANNS = re.compile('|'.join([_alt(_words('banns', _BANNS_LOCS)), _alt(_words('banns_exact', _BANNS_LOCS), whole=True)]))
+ORDINALS = {fold(w): n for code in _LOCS for n, group in enumerate(load_locale(code)['novelty']['ordinals'], 1) for w in group}
+ORD = (r'\b(' + _alt(ORDINALS)
+       + r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)')
+_LINK_WORDS = _alt(_words('link'))
+LINK = r'(?:\s+(?:' + _LINK_WORDS + r')\s+' + ORD + r')?'
 # A day or a month after the ordinal, or after the ordinal it is paired with, is no degree. The check sits right
 # after the first ordinal so that a rejected pair cannot fall back to its first ordinal alone.
 # Month names and their abbreviations (`ene.`, `sept.`, `7bre`) come from the Spanish and French locale tables.
 MONTH_WORDS = sorted({fold(w) for code in ('es', 'fr') for words in load_locale(code)['months'].values() for w in words})
 MONTH = '(?:' + '|'.join(re.escape(w) for w in MONTH_WORDS) + ')'
-DATE_PAIR = r'(?:\s+(?:con|y|et|avec)\s+(?:' + ORD.replace('(', '(?:', 1) + r'|[0-9]{1,2}\b))?'
-DATE_SUFFIX = r'\s+(?:dia|jour|mes|mois|(?:(?:de|del|du)\s+|d[’\x27])?' + MONTH + r')\b'
+DATE_PAIR = r'(?:\s+(?:' + _LINK_WORDS + r')\s+(?:' + ORD.replace('(', '(?:', 1) + r'|[0-9]{1,2}\b))?'
+DATE_SUFFIX = (r'\s+(?:' + _alt(_words('date_units')) + r'|(?:(?:' + _alt(_words('date_preps'))
+               + r')\s+|d[’\x27])?' + MONTH + r')\b')
 NOT_DAY = '(?!' + DATE_PAIR + DATE_SUFFIX + ')'
-AFTER = re.compile(ORD + LINK + r'\s+(?:grados?|degres?)\b')
-LEAD = re.compile(r'(?:dispensa|dispense|consanguinidad|consanguinite|afinidad|affinite|parentesco|parente|impedimento|empechement)'
-                  r'\s+(?:(?:de|en|del|au|du|de la)\s+)*' + ORD + NOT_DAY + LINK)
-CONTEXT = re.compile('|'.join([r'grado|degre'] + [rx.pattern for _, rx in KINDS] + [BANNS.pattern]))
+_DEGREE_WORDS = _alt(_words('degree'))
+AFTER = re.compile(ORD + LINK + r'\s+(?:' + _DEGREE_WORDS + r')\b')
+_LEAD_WORDS = (_words('dispensation') + _words('consanguinity') + _words('consanguinity_exact')
+               + [w for w in _AFFINITY_WORDS if ' ' not in w] + _words('impediment'))
+LEAD = re.compile(r'(?:' + _alt(_LEAD_WORDS) + r')\s+(?:(?:' + _alt(_words('lead_preps')) + r')\s+)*' + ORD + NOT_DAY + LINK)
+CONTEXT = re.compile('|'.join([_DEGREE_WORDS] + [rx.pattern for _, rx in KINDS] + [BANNS.pattern]))
 ID_COLUMNS = ('groom', 'bride', 'child', 'date', 'book', 'image', 'ark')
 ALIASES = {'groom': ('groom', 'novio'), 'bride': ('bride', 'novia'), 'child': ('child', 'hijo', 'hija', 'nombre'),
            'date': ('date', 'fecha'), 'book': ('book', 'libro'), 'image': ('image', 'imagen', 'vue'), 'ark': ('ark',)}

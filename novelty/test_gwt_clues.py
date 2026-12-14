@@ -73,6 +73,13 @@ class Clues(unittest.TestCase):
         self.assertEqual(got['Ana Sample x Luis Example'], ['a marriage turned up'])
         self.assertEqual(got['Other Person'], ['a child turned up'])
 
+    def test_spanish_marriage_and_child_kinds_from_locales_alert(self):
+        self.add(person='Eva Sample', kind='matrimonio', image='82')
+        self.add(person='Oto Example', kind='hijo', image='83')
+        got = {p['person']: p['alerts'] for p in c.tally(c.read(self.f), 9)}
+        self.assertEqual(got['Eva Sample'], ['a marriage turned up'])
+        self.assertEqual(got['Oto Example'], ['a child turned up'])
+
     def test_one_person_under_two_spellings_is_one_line(self):
         self.add(person='José Sample')
         self.add(person='jose sample', image='70')
