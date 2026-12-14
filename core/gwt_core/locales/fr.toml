@@ -41,6 +41,15 @@ marriage = ["mariage", "marié", "mariée", "publication"]
 death = ["décès", "mort", "décédé", "décédée"]
 burial = ["sépulture", "inhumation", "inhumé", "inhumée", "enterrement"]
 
+[acts]
+# who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
+# death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
+# priest (declarants, officials, executors, those present, «su hijo»). about: words that open a description
+# of the person just named («natural de», «hijo de»), not a new person.
+deceased = ["défunt", "défunte", "décède", "décédés", "morte", "cadavre", "inhumés", "enterré", "enterrée"]
+party = ["déclarant", "déclarants", "comparant", "comparants", "comparu", "comparus", "juge", "notaire", "parrains", "marraines", "son fils", "sa fille", "sa veuve", "son veuf", "son épouse", "son époux", "son père", "sa mère", "son frère", "sa sœur"]
+about = ["natif de", "native de", "originaire de", "domicilié à", "domiciliée à", "demeurant à", "veuf de", "veuve de", "époux de", "épouse de", "marié à", "mariée à", "marié avec", "mariée avec", "fils de", "fille de", "petit-fils de", "petite-fille de"]
+
 [dedication]
 pairs = [
   ["St", "Saint"],

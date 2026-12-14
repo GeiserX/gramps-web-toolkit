@@ -42,6 +42,15 @@ marriage = ["matrimonium", "coniunxi", "copulati", "sponsalia"]
 death = ["mors", "obitus", "obiit", "defunctus", "defuncta"]
 burial = ["sepultura", "sepultus", "sepulta", "sepelivi"]
 
+[acts]
+# who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
+# death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
+# priest (declarants, officials, executors, those present, «su hijo»). about: words that open a description
+# of the person just named («natural de», «hijo de»), not a new person.
+deceased = ["defunctorum", "cadaver", "quondam"]
+party = ["declarans", "comparens", "iudex", "notarius", "praesentes", "filius eius", "filia eius", "vidua eius", "uxor eius", "maritus eius"]
+about = ["oriundus ex", "oriunda ex", "incola", "viduus", "vidua", "uxor", "maritus", "filius", "filia"]
+
 [dedication]
 pairs = [
   ["B.M.V.", "Beatae Mariae Virginis"],

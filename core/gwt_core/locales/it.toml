@@ -41,6 +41,15 @@ marriage = ["matrimonio", "sposalizio", "sposato", "pubblicazioni", "processetto
 death = ["morte", "decesso", "morto", "morta", "defunto"]
 burial = ["sepoltura", "sepolto", "sepolta"]
 
+[acts]
+# who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
+# death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
+# priest (declarants, officials, executors, those present, «su hijo»). about: words that open a description
+# of the person just named («natural de», «hijo de»), not a new person.
+deceased = ["defunta", "deceduto", "deceduta", "cadavere"]
+party = ["dichiarante", "dichiaranti", "comparente", "comparenti", "sindaco", "notaio", "presenti", "suo figlio", "sua figlia", "sua vedova", "sua moglie", "suo marito"]
+about = ["nativo di", "nativa di", "vedovo di", "vedova di", "moglie di", "marito di", "figlio di", "figlia di"]
+
 [dedication]
 pairs = [
   ["Sto.", "Santo"],

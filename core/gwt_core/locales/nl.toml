@@ -42,6 +42,15 @@ marriage = ["huwelijk", "getrouwd", "ondertrouw", "gehuwd"]
 death = ["overlijden", "overleden", "sterfte"]
 burial = ["begrafenis", "begraven"]
 
+[acts]
+# who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
+# death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
+# priest (declarants, officials, executors, those present, «su hijo»). about: words that open a description
+# of the person just named («natural de», «hijo de»), not a new person.
+deceased = ["overledene", "lijk"]
+party = ["aangever", "aangevers", "comparant", "comparanten", "ambtenaar", "notaris", "aanwezigen", "zijn zoon", "zijn dochter", "zijn weduwe", "zijn echtgenote", "haar echtgenoot"]
+about = ["geboortig van", "wonende te", "weduwnaar van", "weduwe van", "echtgenote van", "echtgenoot van", "zoon van", "dochter van"]
+
 [dedication]
 pairs = [
   ["St.", "Sint"],

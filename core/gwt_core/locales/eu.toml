@@ -42,6 +42,15 @@ marriage = ["ezkontza", "ezkondu"]
 death = ["heriotza", "hil"]
 burial = ["ehorzketa", "lurperatu"]
 
+[acts]
+# who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
+# death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
+# priest (declarants, officials, executors, those present, «su hijo»). about: words that open a description
+# of the person just named («natural de», «hijo de»), not a new person.
+deceased = ["hildakoa", "zena"]
+party = ["aitorlea", "epailea", "notarioa", "bertaratuak", "bere semea", "bere alaba", "bere alarguna", "bere emaztea", "bere senarra"]
+about = ["jaiotzez", "bizilaguna", "alarguna", "emaztea", "senarra", "semea", "alaba"]
+
 [dedication]
 pairs = [
   ["Sto.", "Santo"],

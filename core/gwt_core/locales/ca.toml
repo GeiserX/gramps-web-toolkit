@@ -42,6 +42,15 @@ marriage = ["matrimoni", "casament", "noces", "esposalles"]
 death = ["defunció", "mort", "òbit"]
 burial = ["enterrament", "sepultura"]
 
+[acts]
+# who an act's words point at. deceased: words that name the dead person or their death, beyond [events]
+# death and burial. party: people in the act who are not its subject, beyond [roles] witness, godparent and
+# priest (declarants, officials, executors, those present, «su hijo»). about: words that open a description
+# of the person just named («natural de», «hijo de»), not a new person.
+deceased = ["difunt", "difunta", "finat", "finada", "mort", "morta", "cadàver"]
+party = ["declarant", "declarants", "compareixent", "jutge", "notari", "presents", "el seu fill", "la seva filla", "la seva vídua", "la seva muller", "el seu marit"]
+about = ["natural de", "veí de", "veïna de", "vidu de", "vídua de", "casat amb", "casada amb", "muller de", "fill de", "filla de"]
+
 [dedication]
 pairs = [
   ["Ntra. Sra.", "Nostra Senyora"],

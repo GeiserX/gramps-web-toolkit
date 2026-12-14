@@ -20,7 +20,7 @@ gwt_ventanas.py |     surname = surname_of(person) |     surname = '' | the surn
 gwt_ventanas.py |     if words[-len(parts):] == parts: |     if False: | the full compound surname closes the name
 gwt_ventanas.py |     elif words[-1] in parts: |     elif words[-1] == parts[0]: | any word of a compound surname can close the name
 gwt_ventanas.py |     if not given: |     if False: | a surname alone contradicts no one
-gwt_ventanas.py |     return not own or close_given(given, own) |     return True | a different given name is not the ancestor
+gwt_ventanas.py |     return not own or close_given(given[0], own) or close_given(given[-1], own) |     return True | a different given name is not the ancestor
 gwt_ventanas.py |     return dist <= 1 or (dist <= 2 and min(len(a), len(b)) >= 5) |     return dist <= 1 | a spelling variant of the given name counts
 gwt_ventanas.py |             if tree.living(other): |             if False: | a living child's act never leaks its year
 gwt_ventanas.py |                 if not (event and _s(event.get('type')) in BIRTHS and year_of(event)): |                 if not (event and year_of(event)): | only a birth act ages a parent

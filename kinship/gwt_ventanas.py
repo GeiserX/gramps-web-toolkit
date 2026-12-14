@@ -16,20 +16,26 @@ living child's act is never read at all.
 An age only counts when it can be attributed: in a birth act only the phrase after
 "madre", "padre", "hijo de", "hija de", "fils de" or "fille de" is read, so the
 declarant's age is never taken for the parent's. A name that follows a relation word or
-an office (casado con, mujer, viuda de, nieto de, maire, testigo...) belongs to the
-relative or the official, never to the aged one, so the mention is dropped. What is left
+an office (casado con, mujer, viuda de, nieto de, maire, oficial...) belongs to the
+relative or the official, never to the aged one, so the mention is dropped. An age in the
+two comma parts after a witness, godparent, priest, declarant, judge, executor or "su hijo"
+is theirs and dropped, until a ";", a full stop, a "que" or a word for the death starts
+the deceased's part (words from the es and fr locale tables). What is left
 must carry the ancestor's surname as the last word, whole, and a given name before it
 must be compatible with the ancestor's (an initial homonym - a brother, a cousin, the
 mayor - is not the ancestor). A digit the act doubts ("5?") is not an age, and a parent
 does not die under twelve. In a death or burial act the mention must name the
-deceased, or use the explicit "edad N" / "age de N" phrasing with no other name before it.
+deceased, or use the explicit "edad N" / "age de N" phrasing with no other name before it;
+a comma part before the age names someone when it carries a capitalised name word, and only
+describes the person before it ("labrador", "natural de Teruel") otherwise.
 A parent's age is read only up to the end of its clause: a ";" or a declarant, witness or
 godparent who starts to speak. Estado ok or fuera compares the window with a Birth year; a
 baptism year only bounds the birth from above, so a window before it is sin fecha, not fuera.
 Every window is an indicio built on free text, not a fact.
 Exit 0 when at least one window is printed, 1 when none, 2 on bad input."""
-import argparse, json, re, sys, unicodedata
+import argparse, bisect, json, re, sys, unicodedata
 from gwt_siblings import Tree, own_refs, direct_ancestors, load_dump, surname_of, year_of, _s
+from gwt_core.rules import load_locale  # gwt_siblings has put the checkout's core on the path when not installed
 
 DEATHS = ('Death', 'Burial')
 BIRTHS = ('Birth', 'Baptism', 'Christening')
@@ -42,23 +48,15 @@ R_YEARS = re.compile(r"([a-z][a-z .'\-]{0,79}?)(?:[\s,]+de)?[\s,]*\(?(\d{1,3})\s
 R_COMMA = re.compile(r"([a-z][a-z .'\-]{0,79}?),\s*(\d{1,3})\s*,")
 R_EDAD = re.compile(r"\bedad\s*(?:de\s*)?(\d{1,3})")
 R_AGE = re.compile(r"\bage\s+de\s+(\d{1,3})")
-BEFORE = re.compile(r"([a-z][a-z .'\-]{0,79}?)(?:\s*,)?(?:\s+de)?\s*$")  # the words before an "edad N" or "age de N"
-CLAUSE_END = re.compile(
-    r";|\b(?:declaro|declarantes?|compareci\w*|presentes?|testigos?|padrinos?|madrinas?"
-    r"|temoins?|parrains?|marraines?|declarants?|comparants?)\b")
+BEFORE = re.compile(r"([a-z][a-z .'\-]{0,79}?)\s*(,?)(?:\s*\bde)?\s*$")  # the words before an "edad N" or "age de N"
 REL_WORDS = re.compile(
     r'\b(?:espos[ao](?:\s+de)?|mujer|marido|viud[ao](?:\s+de)?'
     r'|niet[oa](?:\s+de)?|abuel[oa]s?|natural|vecin[oa]|con'
-    r'|maire|oficial(?:es)?)\b')  # a relation or office: the name after it is a relative's
-NON_SUBJECT_ROLES = re.compile(
-    r'\b(?:testigos?|padrinos?|madrinas?|declarantes?|comparecientes?|compareci\w*|declaro'
-    r'|temoins?|parrains?|marraines?|declarants?|comparants?|officiers?)\b')
-SUBJECT_WORDS = re.compile(
-    r'\b(?:falleci\w*|muri\w*|difunt[oa]|finad[oa]|deced\w*|defunt[ae]?|enterr\w*|sepult\w*|inhum\w*)\b')
+    r'|maire|oficial)\b')  # a relation or office: the name after it is a relative's
 SKIP_WORDS = frozenset(
     'hijo hija fils fille padre madre el la le de del don dona di dit a y su '
-    'fallecio fallecido fallecida murio nacio presente declaro '
-    'difunto difunta finado finada defunt defunte decede decedee'.split())
+    'fallecio fallecido fallecida murio nacio presente declaro'.split())
+LANGS = ('es', 'fr')  # the languages of the acts this tool reads
 
 
 def fold_map(text):
@@ -81,19 +79,76 @@ def fold_map(text):
     return ''.join(out), pos
 
 
-def in_role_clause(flat, at):
-    """True when a non-subject role introduces the clause before position `at`, with no subject verb after it."""
-    clause = flat[flat.rfind(';', 0, at) + 1:at]
-    subj = list(SUBJECT_WORDS.finditer(clause))
-    if subj:
-        clause = clause[subj[-1].end():]
-    return bool(NON_SUBJECT_ROLES.search(clause))
+def words_rx(pairs):
+    """A whole-word regex of the locale words under each (section, key) in `pairs`, folded as the text is."""
+    words = {fold_map(w)[0] for code in LANGS for sec, key in pairs for w in load_locale(code)[sec][key]}
+    return re.compile(r"\b(?:" + "|".join(sorted(map(re.escape, words), key=len, reverse=True)) + r")\b")
+
+
+# someone in the act who is not its subject: an age in the next comma parts is theirs
+PARTY = words_rx([('roles', 'witness'), ('roles', 'godparent'), ('roles', 'priest'), ('acts', 'party')])
+# the dead person or their death: what follows names the deceased
+SUBJECT = words_rx([('events', 'death'), ('events', 'burial'), ('acts', 'deceased')])
+# a part that opens with one of these describes the person named before it («Delmor Quarvan, natural de Teruel»)
+ABOUT = re.compile(r"\s*" + words_rx([('acts', 'about')]).pattern)
+CLAUSE_END = re.compile(  # where a parent's clause in a birth act ends
+    r";|\b(?:declaro|declarante|compareci\w*|presente|testigos?|padrinos?|madrinas?)\b|"
+    + words_rx([('roles', 'witness'), ('roles', 'godparent')]).pattern)
+SENTENCE = re.compile(r";|(?<=[a-z]{4})\.(?:\s|$)")  # a ";" or a full stop after a word, not after "D." or "Sra."
+BOUNDARY = re.compile(r"\b(?:que|a)\b|(?<=[a-z]{4})\.(?:\s|$)")  # the name starts after these: "declara que X", "sepultura a X"
+OF_THE = ('del ', 'de la ', 'al ', 'du ', 'au ')  # «hijo del difunto»: the subject word is a third person's kin
+
+
+def subject_ends(flat):
+    """Where each subject word ends, leaving out one after «del», «de la», «al», «du», «au»."""
+    return [m.end() for m in SUBJECT.finditer(flat) if not flat[max(0, m.start() - 6):m.start()].endswith(OF_THE)]
+
+
+def party_spans(flat, subjects):
+    """Sorted (start, end) spans an age in which belongs to a non-subject party: from the party word to the end of
+    the second comma part after its own, cut short by a ";", a full stop, a "que" or a subject word."""
+    stops = sorted([m.start() for m in SENTENCE.finditer(flat)] + [m.start() for m in re.finditer(r'\bque\b', flat)]
+                   + subjects)
+    commas = [i for i, ch in enumerate(flat) if ch == ',']
+    spans = []
+    for m in PARTY.finditer(flat):
+        k = bisect.bisect_left(commas, m.end())
+        end = commas[k + 2] if k + 2 < len(commas) else len(flat)
+        s = bisect.bisect_left(stops, m.end())
+        spans.append((m.start(), min(end, stops[s]) if s < len(stops) else end))
+    return spans
+
+
+def cut_at_boundary(keep, flat, at, subjects):
+    """`keep` (found at `at` in `flat`) from after its last "que", "a", full stop or subject word."""
+    cut = max([m.end() for m in BOUNDARY.finditer(keep)] + [e - at for e in subjects if at < e <= at + len(keep)],
+              default=0)
+    return keep[cut:]
+
+
+def names_someone(part, at, text, pos):
+    """True when a comma part before an age names a person rather than describing the one before it: not opened
+    by a description («natural de», «hijo de»), and with a capital on a name word when the text uses case at all;
+    in text all of one case, two words or more ("labrador" is a trade, "tomas brenta" a person)."""
+    if ABOUT.match(part):
+        return False
+    if not (any(c.isupper() for c in text) and any(c.islower() for c in text)):
+        return len(part.split()) > 1
+    return any(text[pos[at + w.start()]].isupper() for w in re.finditer(r"\S+", part) if w.group() not in SKIP_WORDS)
 
 
 def mentions(text):
     """[dict(name, age, quote, at)] of every age mention in a free-text description, no number twice."""
-    flat, pos = fold_map(text or '')
+    text = text or ''
+    flat, pos = fold_map(text)
     out, used = [], []
+    subjects = subject_ends(flat)
+    spans = party_spans(flat, subjects)
+    span_starts = [a for a, _ in spans]
+
+    def for_party(at):
+        i = bisect.bisect_right(span_starts, at)
+        return i > 0 and at < spans[i - 1][1]  # a later party word never ends its span sooner than an earlier one
 
     def add(rx, named):
         for m in rx.finditer(flat):
@@ -106,15 +161,18 @@ def mentions(text):
             span = (m.start(2) if named else m.start(1), m.end(2) if named else m.end(1))
             if any(span[0] < u[1] and u[0] < span[1] for u in used):
                 continue  # one number, one mention ("edad de 37 anos" is a single age)
-            if in_role_clause(flat, span[0]):
+            if for_party(span[0]):
                 used.append(span)
-                continue
+                continue  # a witness, godparent, declarant or official is speaking: not the deceased's age
             start = m.start(0)
             name = ''
             before = None if named else BEFORE.search(flat, 0, m.start(0))
+            if before and before.group(2) and not names_someone(before.group(1), before.start(1), text, pos):
+                before = None  # "Delmor Quarvan, labrador, edad 70": the part before the comma names no one
             if named or before:
                 raw, raw_at = (m.group(1), m.start(1)) if named else (before.group(1), before.start(1))
                 keep = re.split(r'(?:^| )(?:y|et)(?: de)? ', raw)[-1]  # the age belongs to the nearest name
+                keep = cut_at_boundary(keep, flat, raw_at + len(raw) - len(keep), subjects)
                 rel = list(REL_WORDS.finditer(keep))
                 if rel:
                     if keep[rel[-1].end():].strip():
@@ -122,7 +180,6 @@ def mentions(text):
                         continue  # a relation word or office introduces the nearest name
                     keep = keep[:rel[-1].start()]
                     if not keep.strip():
-                        used.append(span)
                         continue  # a bare "viudo, 70 anos" is the declarant, not a nameless age
                 name = ' '.join(keep.split())
                 if not named and all(w in SKIP_WORDS for w in name.split()):
@@ -204,11 +261,12 @@ def name_points_at(name, person):
         cut = len(words) - 1  # one word of a compound surname, as the acts often keep
     else:
         return False
-    given = next((w for w in words[:cut] if w not in SKIP_WORDS), '')
+    given = [w for w in words[:cut] if w not in SKIP_WORDS]
     if not given:
         return True  # the surname alone contradicts no one
     own = given_of(person)
-    return not own or close_given(given, own)
+    # the first given name ("Juan Jose Quarvan"), or the word just before the surname ("ayer en esta villa Delmor")
+    return not own or close_given(given[0], own) or close_given(given[-1], own)
 
 
 def named_for(found, person):
