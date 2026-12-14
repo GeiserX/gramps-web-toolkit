@@ -109,3 +109,5 @@ gwt_vocab.py | if a.ratio < 0: | if False: | a negative --ratio is refused
 gwt_vocab.py | if a.window < 1: | if False: | scribes --window must be 1 or more
 
 gwt_grandparents.py | grandfather_doubtful=gf_doubt, grandmother_doubtful=gm_doubt)) | grandfather_doubtful=False, grandmother_doubtful=False)) | each appearance preserves both doubt flags
+gwt_grandparents.py | if a.span < 0: | if a.span < -1: | a negative span is not a valid search window
+gwt_grandparents.py | if a.min_parent_age < 0: | if a.min_parent_age < -1: | a negative minimum parent age is not valid

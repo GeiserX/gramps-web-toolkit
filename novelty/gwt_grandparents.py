@@ -117,6 +117,12 @@ def main(argv=None):
     mode.add_argument('--json', action='store_true')
     mode.add_argument('--with-origins', action='store_true', help='extended TSV with origin evidence in a JSON column')
     a = ap.parse_args(argv)
+    if a.span < 0:
+        print('gwt-grandparents: --span must be zero or greater', file=sys.stderr)
+        return 2
+    if a.min_parent_age < 0:
+        print('gwt-grandparents: --min-parent-age must be zero or greater', file=sys.stderr)
+        return 2
     try:
         rows = S.read_rows(a.rows)
     except (OSError, ValueError) as e:
