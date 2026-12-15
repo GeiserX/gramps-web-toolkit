@@ -1,0 +1,7 @@
+gwt_ventanas.py | if _s(ref.get('role')) in ('', 'Primary') | if True | only personal event references can supply ages or confirm death
+gwt_ventanas.py | cuts = [0] + [m.start() for m in CLAUSE_END.finditer(flat)] + [len(flat)] | cuts = [0, len(flat)] | a parent's clause ends when another party speaks
+gwt_ventanas.py | return 'fuera' if born < lo else ('ok' if born <= hi else 'sin fecha') | return 'ok' if lo <= born <= hi else 'fuera' | baptism bounds but does not date birth
+gwt_ventanas.py |         begin = stop.end() |         begin = 0 | an explicit age does not borrow a name from a previous sentence
+gwt_ventanas.py |         if word and (len(word[0]) == 1 or word[0] + '.' in NAME_TITLES) and flat[stop.end():at].strip(): |         if False: | a title abbreviation inside the name does not end the sentence
+gwt_ventanas.py |     if len(names) > 1 and names[0] in NAME_TITLES: |     if False: | a title before a full name does not block the named deceased's own age
+gwt_ventanas.py |         if ABBREVIATED_QUALIFIER.search(flat, begin, stop.start()): |         if False: | abbreviations for occupation and residence do not make witness ages anonymous
