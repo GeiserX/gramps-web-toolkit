@@ -1,0 +1,4 @@
+gwt_ledger.py | if unread_count: | if True: | full-image readings cannot appear in either resume group
+gwt_ledger.py | append_range(pending if text_count else unmarked, lo, end - 1) | append_range(unmarked, lo, end - 1) | text screening changes which unread group an interval belongs to
+gwt_ledger.py | append_range(pending if text_count else unmarked, lo, end - 1) | append_range(pending if text_count else unmarked, lo, end) | resume ranges have inclusive endpoints and do not overlap
+gwt_ledger.py | if resume: | if True: | default output must not include the opt-in view

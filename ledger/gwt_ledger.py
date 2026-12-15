@@ -1231,7 +1231,28 @@ def sweep_ranges(events):
             append_range(double, lo, hi)
     return covered, unread, double
 
-def reading_coverage(rows, ark, total=None, name=''):
+def resume_ranges(unread, transcriptions):
+    """Split unread intervals by text screening, without allocating per image."""
+    events = collections.defaultdict(lambda: [0, 0])
+    for lo, hi in unread:
+        events[lo][0] += 1
+        events[hi + 1][0] -= 1
+    for mark in transcriptions:
+        events[mark['image_from']][1] += 1
+        events[mark['image_to'] + 1][1] -= 1
+    pending, unmarked = [], []
+    unread_count = text_count = 0
+    points = sorted(events)
+    for lo, end in zip(points, points[1:]):
+        missing, screened = events[lo]
+        unread_count += missing
+        text_count += screened
+        if unread_count:
+            append_range(pending if text_count else unmarked, lo, end - 1)
+    return {'pending_visual_after_transcription': pending, 'no_full_read_or_transcription': unmarked}
+
+
+def reading_coverage(rows, ark, total=None, name='', *, resume=False):
     """Sweep interval endpoints, retaining independent readers without expanding images."""
     marks, events = reading_events(rows, ark)
     upper = max((r['image_to'] for r in marks), default=0)
@@ -1249,6 +1270,8 @@ def reading_coverage(rows, ark, total=None, name=''):
     transcriptions = [m for m in marks if m['scope'] == 'transcription']
     if transcriptions:
         summary['transcriptions'] = transcriptions
+    if resume:
+        summary['resume'] = resume_ranges(unread, transcriptions)
     return summary
 
 def lane_path(p, args, lane, message):
@@ -1289,7 +1312,8 @@ def run_reading(p, args):
             add_row(path, row)
         else:
             rows = [r for path in ledger_paths(args.ledger, args.ledger_dir) for r in read_rows(path)]
-            print(json.dumps(reading_coverage(rows, args.ark, args.total, key(args.name)), ensure_ascii=False))
+            summary = reading_coverage(rows, args.ark, args.total, key(args.name), resume=args.resume)
+            print(json.dumps(summary, ensure_ascii=False))
     except (OSError, UnicodeDecodeError) as exc:  # before ValueError: UnicodeDecodeError is a ValueError
         sys.stderr.write(f'gwt-ledger: cannot read/write the ledger: {exc}\n')
         return 2
@@ -1508,6 +1532,7 @@ def main(argv=None):
     q.add_argument('--ark', required=True, help='exact source identifier')
     q.add_argument('--name', default='',
                    help='list only the targeted readings of this name; the rows and the coverage are not touched')
+    q.add_argument('--resume', action='store_true', help='split unread ranges by whether their text was screened')
     q.add_argument('--total', type=positive_image,
                    help='known final image; without it the tail after known coverage stays unknown')
     args = p.parse_args(argv)
