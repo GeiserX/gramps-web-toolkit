@@ -14,7 +14,15 @@ Use the same tree and snapshot for both reports, and keep one private set of cas
 
 ### Separate hypothesis inventories
 
-If a private inventory contains only unconfirmed family hypotheses, keep it in a separate input file. Set `relationship_status` to `hypothesis_unconfirmed` at the top level and on every person and couple. Do not combine it with the standard `missing-acts` inventory. Missing, inconsistent or unrecognized relationship markers in a marked inventory make the planner return exit 2 without a plan. A normal inventory without markers keeps its existing format.
+If a private inventory contains only unconfirmed family hypotheses, keep it in a separate input file. `gwt report missing-acts` never writes such a file: it follows only linked ancestors, and a hypothesis stays unlinked ([gwt-hipotesis](hipotesis.md)). Write the file by hand in the same `schema_version` 1 shape, for example with the person IDs that `gwt-hipotesis listar` prints. Set `relationship_status` to `hypothesis_unconfirmed` at the top level and on every person and couple. Example with invented IDs:
+
+```json
+{"schema_version": 1, "relationship_status": "hypothesis_unconfirmed",
+ "people": [{"person": "I0901", "missing": ["birth"], "relationship_status": "hypothesis_unconfirmed"}],
+ "couples": [{"couple": ["I0901", "I0902"], "child_slot": 2, "missing": ["marriage"], "relationship_status": "hypothesis_unconfirmed"}]}
+```
+
+Do not combine it with the standard `missing-acts` inventory. Missing, inconsistent or unrecognized relationship markers in a marked inventory make the planner return exit 2 without a plan. A marker on a person or couple in an inventory without the top-level marker also returns exit 2. A normal inventory without markers keeps its existing format.
 
 The plan repeats the fixed marker at the top level and on each request row; `--counts-only` repeats it at the top level. It does not copy private notes or free-text labels from the inventory. A request already made for a hypothesis does not confirm kinship. These counts describe hypotheses, not confirmed ancestors, and they are not permission to share the output or send mail.
 

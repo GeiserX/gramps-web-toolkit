@@ -431,3 +431,16 @@ def test_mixed_or_invalid_scope_is_not_treated_as_confirmed(tmp_path, capsys, ch
     assert P.main([str(gaps), '--counts-only']) == 2
     out, err = capsys.readouterr()
     assert not out and 'relationship status' in err and 'invented private value' not in err
+
+
+def test_docs_hypothesis_example_is_accepted(tmp_path, capsys):
+    import pathlib
+    import re
+    page = (pathlib.Path(__file__).resolve().parent.parent / 'docs' / 'request-plan.md').read_text(encoding='utf-8')
+    section = page.split('### Separate hypothesis inventories', 1)[1].split('\n### ', 1)[0]
+    example = re.search(r'```json\n(.*?)```', section, re.S).group(1)
+    gaps = tmp_path / 'gaps.json'
+    gaps.write_text(example, encoding='utf-8')
+    assert P.main([str(gaps), '--as-of', '2026-12-13', '--counts-only']) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data['relationship_status'] == HYPOTHESIS and data['total'] == 2
