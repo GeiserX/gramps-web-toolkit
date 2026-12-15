@@ -1,4 +1,13 @@
-gwt_ventanas.py |             if not named and not name and party_age(text, flat, pos, m.start(0), own): |             if False: | a witness's nameless age is not the deceased's
+gwt_ventanas.py |             reason = (party_age(text, flat, pos, m.start(0), own) or '') if not named and not name else '' |             reason = '' | a witness's nameless age is marked approximate
+gwt_ventanas.py |             reason = (party_age(text, flat, pos, m.start(0), own) or '') if not named and not name else '' |             reason = 'party_age:any:any' if not named and not name else '' | guarded keep rows stay unmarked
+gwt_ventanas.py |                         'aproximada': bool(reason), 'motivo': reason}) |                         'aproximada': False, 'motivo': reason}) | an ambiguous party age sets aproximada to True
+gwt_ventanas.py |                         'aproximada': bool(reason), 'motivo': reason}) |                         'aproximada': bool(reason), 'motivo': ''}) | an ambiguous party age carries its motivo
+gwt_ventanas.py |         return f'party_age:{role.group(0)}:{party_name}' |         return f'party_age:{role.group(0)}:' | the motivo includes the matched party name
+gwt_ventanas.py |         return f'party_age:{role.group(0)}:{party_name}' |         return f'party_age::{party_name}' | the motivo includes the matched role word
+gwt_ventanas.py |         approx = any(m['aproximada'] for m in found) |         approx = False | one approximate mention marks the ancestor row approximate
+gwt_ventanas.py |         motivo = '; '.join(dict.fromkeys(m['motivo'] for m in found if m['motivo'])) |         motivo = '; '.join(m['motivo'] for m in found if m['motivo']) | duplicate reasons in one row are deduplicated
+gwt_ventanas.py |             aprox = 'aproximada' if row['aproximada'] else '' |             aprox = '' | TSV prints aproximada when the row is approximate
+gwt_ventanas.py |             aprox = 'aproximada' if row['aproximada'] else '' |             aprox = 'aproximada' | TSV leaves aproximada empty on unmarked rows
 gwt_ventanas.py | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b") | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'godparent'), ('acts', 'party')) + r")\b") | a witness is a party
 gwt_ventanas.py | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b") | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('acts', 'party')) + r")\b") | a godparent is a party
 gwt_ventanas.py | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b") | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent')) + r")\b") | a declarant is a party
