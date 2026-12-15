@@ -1,0 +1,50 @@
+../core/gwt_core/locales/es.toml | "con", "de", "del", | "con", "del", | Spanish stop word de comes from the locale table and stays out of gwt-vocab
+../core/gwt_core/locales/en.toml | stop = ["and", "in", "of", "the", "to"] | stop = ["in", "of", "the", "to"] | English stop word and comes from the locale table and stays out of gwt-vocab
+../core/gwt_core/locales/fr.toml | "pas", "pour", "qui", | "pas", "qui", | French stop word pour comes from the locale table and stays out of gwt-vocab
+../core/gwt_core/locales/es.toml | deceased = ["difunto", "difunta", | deceased = ["difunto", | Spanish deceased word difunta comes from the locale table for gwt-deaths
+../core/gwt_core/locales/fr.toml | deceased = ["feu", "feue", | deceased = ["feue", | French deceased word feu comes from the locale table for gwt-deaths
+../core/gwt_core/locales/es.toml | consanguinity = ["consanguinidad", "consanguíneo", "parentesco"] | consanguinity = ["consanguíneo", "parentesco"] | Spanish consanguinity word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/fr.toml | consanguinity_exact = ["parenté"] | consanguinity_exact = ["zzz"] | French whole-word consanguinity term parenté comes from the locale table
+../core/gwt_core/locales/es.toml | affinity = ["afinidad", "parentesco espiritual"] | affinity = ["parentesco espiritual"] | Spanish affinity word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | dispensation = ["dispensa"] | dispensation = ["zzz"] | Spanish dispensation word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/fr.toml | impediment = ["empêchement"] | impediment = ["zzz"] | French impediment word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/fr.toml | banns_exact = ["bans"] | banns_exact = ["zzz"] | French banns word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/en.toml | banns_exact = ["bann", "banns"] | banns_exact = ["zzz"] | English banns word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | ["tercer", "tercero"] | ["zzz"] | Spanish ordinal words come from the locale table for gwt-dispensas
+../core/gwt_core/locales/fr.toml | ["troisième"] | ["zzz"] | French ordinal words come from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | degree = ["grado", "grados"] | degree = ["zzz"] | Spanish degree word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | link = ["con", "y"] | link = ["y"] | Spanish degree-pair link word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | date_units = ["día", "mes"] | date_units = ["mes"] | Spanish date unit word comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | date_preps = ["de", "del"] | date_preps = ["del"] | Spanish date preposition comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | lead_preps = ["de", "en", "del"] | lead_preps = ["en", "del"] | Spanish lead preposition comes from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | clue_marriage = ["boda", "matrimonio"] | clue_marriage = ["boda"] | Spanish marriage clue kinds come from the locale table for gwt-clues
+../core/gwt_core/locales/en.toml | clue_marriage = ["marriage"] | clue_marriage = [] | English marriage clue kind comes from the locale table for gwt-clues
+../core/gwt_core/locales/es.toml | clue_child = ["hijo"] | clue_child = [] | Spanish child clue kind comes from the locale table for gwt-clues
+../core/gwt_core/locales/en.toml | clue_child = ["child"] | clue_child = [] | English child clue kind comes from the locale table for gwt-clues
+../core/gwt_core/locales/es.toml | clue_states = [["indicio", "clue"], ["hecho", "fact"]] | clue_states = [["hecho", "fact"]] | Spanish clue state aliases come from the locale table for gwt-clues
+../core/gwt_core/locales/es.toml | name_particles = ["de", "del", "la", "las", "los", "y"] | name_particles = ["la"] | Spanish name particles come from the locale table for gwt-novelty
+../core/gwt_core/locales/es.toml | lead_words = ["dispensa", "consanguinidad", "afinidad", "parentesco", "impedimento"] | lead_words = ["consanguinidad", "afinidad", "parentesco", "impedimento"] | Spanish degree lead words come from the locale table without consanguineo
+../core/gwt_core/locales/fr.toml | lead_words = ["dispense", "consanguinité", "affinité", "parenté", "empêchement"] | lead_words = ["consanguinité", "affinité", "parenté", "empêchement"] | French degree lead words come from the locale table for gwt-dispensas
+../core/gwt_core/locales/es.toml | coverage_header = ["rama", "libro", "ark_o_item", "vue_imagen", "años", "comuna", "hallazgo_o_vacio", "fecha", "agente"] | coverage_header = ["rama", "zzz", "ark_o_item", "vue_imagen", "años", "comuna", "hallazgo_o_vacio", "fecha", "agente"] | Spanish coverage log header comes from the locale table for gwt-coverage
+../core/gwt_core/locales/es.toml | coverage_results = ["hallazgo", "vacio", "bloqueado", "parcial"] | coverage_results = ["hallazgo", "vacio", "bloqueado"] | Spanish coverage result words come from the locale table for gwt-coverage
+../core/gwt_core/locales/en.toml | coverage_result_aliases = [["finding", "hallazgo"], ["empty", "vacio"], ["blocked", "bloqueado"], ["partial", "parcial"]] | coverage_result_aliases = [["empty", "vacio"], ["blocked", "bloqueado"], ["partial", "parcial"]] | English coverage result aliases come from the locale table for gwt-coverage
+../core/gwt_core/locales/es.toml | coverage_result_aliases = [["vacío", "vacio"]] | coverage_result_aliases = [["zzz", "vacio"]] | Spanish accented coverage result alias comes from the locale table for gwt-coverage
+../core/gwt_core/locales/es.toml | doubt_note_prefix = ["antes"] | doubt_note_prefix = ["zzz"] | Spanish doubt resolve note prefix comes from the locale table for gwt-doubts
+../core/gwt_core/locales/es.toml | ["groom", "novio"], | ["groom", "zzz"], | Spanish column header aliases come from the locale table for novelty tools
+../core/gwt_core/locales/fr.toml | ["image", "vue"], | ["image", "zzz"], | French image column alias vue comes from the locale table for novelty tools
+gwt_dispensas.py | if not ordered: | if False: | empty alternation list raises instead of matching everything in gwt-dispensas
+gwt_deaths.py | if not got: | if False: | empty deceased list raises in gwt-deaths
+gwt_deaths.py | r'\b(' + '|'.join(_accent_rx(w) for w in ordered) + r')\b|\(\+\)|\u2020' | r'\b(?:' + '|'.join(_accent_rx(w) for w in ordered) + r')\b|\(\+\)|\u2020' | DEAD preserves main capture group in gwt-deaths
+gwt_clues.py | if not words: | if False: | empty locale list raises in gwt-clues
+gwt_novelty.py | if not words: | if False: | empty locale list raises in gwt-novelty
+gwt_vocab.py | if not words: | if False: | empty locale list raises in gwt-vocab
+gwt_coverage.py | if not words: | if False: | empty locale list raises in gwt-coverage
+gwt_sponsors.py | if not words: | if False: | empty locale list raises in gwt-sponsors
+gwt_doubts.py | if not words: | if False: | empty locale list raises in gwt-doubts
+../core/gwt_core/locales/en.toml | date_qualifiers = ["abt", "about", | date_qualifiers = ["abt", | English date qualifier about comes from the locale table for gwt-novelty
+../core/gwt_core/locales/fr.toml | date_preps_elided = ["d'"] | date_preps_elided = ["zzz"] | French elided date preposition d' comes from the locale table for gwt-dispensas
+gwt_dispensas.py | if not elided: | if False: | empty elided alternation list raises in gwt-dispensas
+gwt_dispensas.py | _words('banns', _BANNS_LOCS, required=('es', 'fr')) | _words('banns', _BANNS_LOCS, required=()) | Spanish and French banns lists are validated per language in gwt-dispensas
+gwt_dispensas.py | _words('banns_exact', _BANNS_LOCS, required=('fr', 'en')) | _words('banns_exact', _BANNS_LOCS, required=()) | French and English banns_exact lists are validated per language in gwt-dispensas
+gwt_dispensas.py | _words('consanguinity_exact', _LOCS, required=('fr',)) | _words('consanguinity_exact', _LOCS, required=()) | French consanguinity_exact list is validated per language in gwt-dispensas
+gwt_dispensas.py | _words('date_preps_elided', _LOCS, required=('fr',)) | _words('date_preps_elided', _LOCS, required=()) | French date_preps_elided list is validated per language in gwt-dispensas

@@ -392,3 +392,9 @@ def test_zero_padded_numeric_entity_keeps_role_and_evidence(leads, entity):
     row, = leads.extract(block(clause))
     assert (row['name'], row['role'], row['confidence'], row['literal']) == (
         'Malo Zorvalo', 'godparent', 'high', clause)
+
+
+def test_french_name_particles_from_locale_stay_part_of_the_name(leads):
+    rows = leads.extract(block("parrain Paul du Bois, marraine Anne d'Orleans"))
+    assert [(r['name'], r['role']) for r in rows] == [
+        ('Paul du Bois', 'godparent'), ("Anne d'Orleans", 'godparent')]

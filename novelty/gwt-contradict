@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
 import os, sys
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+_here = os.path.dirname(os.path.realpath(__file__))
+_core = os.path.join(_here, '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+sys.path.insert(0, _here)
 from gwt_contradict import main
 sys.exit(main())

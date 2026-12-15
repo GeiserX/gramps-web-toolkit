@@ -390,8 +390,22 @@ class Locales(unittest.TestCase):
                     # «of» may be empty: a language that marks it with a suffix has no such word (Basque)
                     self.assertTrue((words or (sec, key) == ("roles", "of"))
                                     and all(isinstance(w, str) and w.strip() for w in words), (code, sec, key))
-            for sec, key in (("fold", "pairs"), ("dedication", "pairs")):
-                self.assertTrue(all(len(p) == 2 and all(p) for p in tab[sec][key]), (code, sec))
+            for sec, key in (("fold", "pairs"), ("dedication", "pairs"), ("novelty", "clue_states"),
+                             ("novelty", "columns"), ("novelty", "coverage_result_aliases"),
+                             ("novelty", "doubt_sheet_labels")):
+                self.assertTrue(all(len(p) == 2 and all(isinstance(x, str) and x.strip() for x in p) for p in tab[sec][key]), (code, sec, key))
+            for pair in tab["novelty"]["name_fold"]:
+                self.assertTrue(len(pair) == 2 and isinstance(pair[0], str) and pair[0].strip()
+                                and isinstance(pair[1], str), (code, "novelty", "name_fold"))
+            for group in tab["novelty"]["ordinals"]:
+                self.assertTrue(group and all(isinstance(w, str) and w.strip() for w in group),
+                                (code, "novelty", "ordinals"))
+            for sec, skip in (("novelty", {"ordinals", "clue_states", "name_fold", "columns", "coverage_result_aliases", "doubt_sheet_labels"}), ("leads", set())):
+                for key, words in tab[sec].items():
+                    if key in skip:
+                        continue
+                    self.assertTrue(isinstance(words, list) and all(isinstance(w, str) and w.strip() for w in words),
+                                    (code, sec, key))
 
     def test_a_month_word_names_one_month(self):
         for code in rules.LOCALES:

@@ -37,28 +37,110 @@ stdout as TSV; resolve prints one line per correction (image, word, correction, 
 """
 import argparse
 import csv
+import functools
 import os
 import re
 import sys
 from pathlib import Path
 
-from gwt_clues import fold
-from gwt_sponsors import split_doubt
+from gwt_novelty_common import fold, split_doubt
 
-COLUMNS = {
-    'image': ('image', 'imagen', 'vue', 'vista'),
-    'text': ('text', 'texto', 'acta', 'transcription', 'transcripcion'),
-    'date': ('date', 'fecha'),
-    'book': ('book', 'libro'),
-}
-FIX_COLUMNS = {
-    'image': COLUMNS['image'],
-    'word': ('word', 'palabra', 'forma'),
-    'correction': ('correction', 'correccion', 'lectura'),
-}
-# The note resolve writes. The original reading has no spaces but may hold a ")" of its own: a ")" followed by more
-# non-space text is still inside the note.
-NOTE = re.compile(r'\s*\(antes: [^)]*(?:\)[^\s)]+)*\)')
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
+
+
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+def _col_aliases(*specs):
+    out = [fold(alias) for key, codes in specs for code in codes for col, alias in _req(code, 'columns') if col == key]
+    if not out:
+        raise ValueError(f'no column aliases for {specs}')
+    return tuple(out)
+
+
+_SHEET_LABEL_KEYS = ('view', 'book', 'act', 'doubts', 'word', 'read_as', 'date', 'context')
+
+
+@functools.lru_cache(maxsize=8)
+def _build_columns(_loader):
+    return {
+        'image': _col_aliases(('image', ('en', 'es', 'fr')), ('view', ('es',))),
+        'text': _col_aliases(('text', ('en', 'es')), ('transcription', ('en', 'es'))),
+        'date': _col_aliases(('date', ('en', 'es'))),
+        'book': _col_aliases(('book', ('en', 'es'))),
+    }
+
+
+@functools.lru_cache(maxsize=8)
+def _build_fix_columns(_loader):
+    return {
+        'image': _columns()['image'],
+        'word': _col_aliases(('word', ('en', 'es'))),
+        'correction': _col_aliases(('correction', ('en', 'es'))),
+    }
+
+
+@functools.lru_cache(maxsize=8)
+def _build_note(_loader):
+    # The note resolve writes. The original reading has no spaces but may hold a ")" of its own: a ")" followed by more
+    # non-space text is still inside the note.
+    prefixes = _req('es', 'doubt_note_prefix')
+    return prefixes[0], re.compile(r'\s*\((?:' + '|'.join(re.escape(w) for w in prefixes) + r'): [^)]*(?:\)[^\s)]+)*\)')
+
+
+@functools.lru_cache(maxsize=8)
+def _build_sheet_labels(_loader):
+    labels = {k: v for k, v in _req('es', 'doubt_sheet_labels')}
+    missing = [k for k in _SHEET_LABEL_KEYS if k not in labels]
+    if missing:
+        raise ValueError(f"locale 'es' missing novelty.doubt_sheet_labels keys: {missing}")
+    return labels
+
+
+def _columns():
+    return _build_columns(load_locale)
+
+
+def _fix_columns():
+    return _build_fix_columns(load_locale)
+
+
+def _note():
+    return _build_note(load_locale)
+
+
+def _sheet_labels():
+    return _build_sheet_labels(load_locale)
+
+
+_LAZY_PUBLIC = ('COLUMNS', 'FIX_COLUMNS', 'NOTE', 'SHEET_LABELS')
+_LAZY_ATTRS = _LAZY_PUBLIC + ('_NOTE_PREFIX',)
+
+
+def __getattr__(name):
+    if name == 'COLUMNS':
+        return _columns()
+    if name == 'FIX_COLUMNS':
+        return _fix_columns()
+    if name == 'NOTE':
+        return _note()[1]
+    if name == '_NOTE_PREFIX':
+        return _note()[0]
+    if name == 'SHEET_LABELS':
+        return _sheet_labels()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
+
 
 TOKEN_EDGE = re.compile(r'^([^\w?]*)(.*?)([^\w?]*)$')
 WORD = re.compile(r'\S+')
@@ -66,6 +148,7 @@ WORD = re.compile(r'\S+')
 
 def find_columns(fieldnames):
     """The sheet's header mapped to the canonical columns it carries."""
+    COLUMNS = _columns()
     cols = {}
     for col in fieldnames or []:
         fc = fold(col)
@@ -77,6 +160,7 @@ def find_columns(fieldnames):
 
 def doubts_in(text, context):
     """The doubtful words of one act: (as_written, clean, context around the word)."""
+    NOTE = _note()[1]
     words = WORD.findall(NOTE.sub(' ', text or ''))
     out = []
     for i, w in enumerate(words):
@@ -119,16 +203,17 @@ def safe_name(image, used):
 
 def write_sheet(path, image, entry, marks):
     """One reading sheet: the acts in full, then the doubtful words with context."""
-    lines = [f'vista: {image}']
+    labels = _sheet_labels()
+    lines = [f'{labels["view"]}: {image}']
     if entry['book']:
-        lines.append(f'libro: {entry["book"]}')
+        lines.append(f'{labels["book"]}: {entry["book"]}')
     lines.append('')
     for date, text in entry['acts']:
-        lines.append(f'acta ({date}):' if date else 'acta:')
+        lines.append(f'{labels["act"]} ({date}):' if date else f'{labels["act"]}:')
         lines.append(text)
         lines.append('')
-    lines.append('dudas:')
-    lines.append('palabra\tleida_como\tfecha\tcontexto')
+    lines.append(f'{labels["doubts"]}:')
+    lines.append(f'{labels["word"]}\t{labels["read_as"]}\t{labels["date"]}\t{labels["context"]}')
     for word, clean, ctx, date in marks:
         lines.append(f'{word}\t{clean}\t{date}\t{ctx}')
     path.write_text('\n'.join(lines) + '\n', encoding='utf-8')  # skipcq: PTC-W6004 - a command line tool writes the file its user names
@@ -139,6 +224,7 @@ def read_fixes(path):
     try:
         with open(path, encoding='utf-8-sig', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
             rd = csv.DictReader(f, delimiter='\t')
+            FIX_COLUMNS = _fix_columns()
             cols = {}
             for col in rd.fieldnames or []:
                 fc = fold(col)
@@ -167,7 +253,7 @@ def correct_token(token, fixes):
     _, doubtful = split_doubt(core)
     if not doubtful or core not in fixes:
         return None
-    return core, f'{pre}{fixes[core]}{suf} (antes: {core})'
+    return core, f'{pre}{fixes[core]}{suf} ({_note()[0]}: {core})'
 
 
 def fix_run(seg, fixes, hits):
@@ -188,6 +274,7 @@ def fix_all(text, fixes, hits):
     """The act text with every marked word of `fixes` corrected in one pass over the original tokens, so a
     correction is never read again as a marked word. "(antes: ...)" notes are opaque, so a second run over an
     already resolved sheet finds nothing to correct in them."""
+    NOTE = _note()[1]
     out, pos = [], 0
     for m in NOTE.finditer(text):
         out += [fix_run(text[pos:m.start()], fixes, hits), m.group(0)]
@@ -328,6 +415,9 @@ def run(argv):
         return 1
     print(f'{found} doubtful word(s) in {sheets} image(s)', file=sys.stderr)
     return 0
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_PUBLIC))
 
 
 if __name__ == '__main__':

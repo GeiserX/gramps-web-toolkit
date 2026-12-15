@@ -27,31 +27,88 @@ the tool reads text it is given and nothing else. Standard library only.
 """
 import argparse
 import csv
+import functools
 import json
+import os
 import re
 import sys
 import unicodedata
 from collections import Counter
 
-from gwt_clues import fold
+from gwt_novelty_common import fold
 
-COLUMNS = {
-    'book': ('book', 'libro', 'parroquia', 'parish', 'registro'),
-    'text': ('text', 'texto', 'acta', 'transcription', 'transcripcion'),
-}
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
 
-# the glue of three languages, never a scribe's vocabulary
-STOP = frozenset(
-    ('a al con de del e el en es la las lo los o por que se su sus u un una y ' +
-     'and in of the to ' +
-     'au aux ce dans des du est et le les ne par pas pour qui son sa ses sur un une').split())
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+def _col_aliases(*specs):
+    out = [fold(alias) for key, codes in specs for code in codes for col, alias in _req(code, 'columns') if col == key]
+    if not out:
+        raise ValueError(f'no column aliases for {specs}')
+    return tuple(out)
+
+
+@functools.lru_cache(maxsize=8)
+def _build_columns(_loader):
+    return {
+        'book': _col_aliases(('book', ('en', 'es')), ('parish', ('es', 'en')), ('register', ('es',))),
+        'text': _col_aliases(('text', ('en', 'es')), ('transcription', ('en', 'es'))),
+    }
+
+
+@functools.lru_cache(maxsize=8)
+def _build_stop(_loader):
+    # the glue of three languages, never a scribe's vocabulary
+    return frozenset(fold(w) for code in ('es', 'en', 'fr') for w in _req(code, 'stop'))
+
+
+@functools.lru_cache(maxsize=8)
+def _build_images(_loader):
+    return _col_aliases(('image', ('en', 'es', 'fr')), ('view', ('es',)))
+
+
+def _columns():
+    return _build_columns(load_locale)
+
+
+def _stop():
+    return _build_stop(load_locale)
+
+
+def _images():
+    return _build_images(load_locale)
+
+
+_LAZY_ATTRS = ('COLUMNS', 'STOP', 'IMAGES')
+
+
+def __getattr__(name):
+    if name == 'COLUMNS':
+        return _columns()
+    if name == 'STOP':
+        return _stop()
+    if name == 'IMAGES':
+        return _images()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 def find_columns(header):
     """The folded header's book and text column positions, or what is missing."""
     folded = [fold(h) for h in header]
     out = {}
-    for want, names in COLUMNS.items():
+    for want, names in _columns().items():
         for name in names:
             if name in folded:
                 out[want] = folded.index(name)
@@ -61,10 +118,11 @@ def find_columns(header):
 
 def tokens(text):
     """(folded, as written) word pairs of a text; pure numbers are left out."""
+    stop = _stop()
     out = []
     for surface in re.findall(r'\w+', unicodedata.normalize('NFC', text)):
         w = fold(surface)
-        if w and not w.isdigit() and w not in STOP:
+        if w and not w.isdigit() and w not in stop:
             out.append((w, surface))
     return out
 
@@ -121,8 +179,6 @@ def vocabulary(rows, min_count=3, ratio=3.0):
     return out
 
 
-IMAGES = ('image', 'imagen', 'vue', 'vista')
-
 # a word joins a window's vocabulary from two occurrences on: a one-off is a name or a slip, not a habit
 MIN_IN_WINDOW = 2
 
@@ -137,7 +193,7 @@ def read_acts(path):
     if not rows:
         raise ValueError('the rows file is empty')
     folded = [fold(h) for h in rows[0]]
-    img = next((folded.index(n) for n in IMAGES if n in folded), None)
+    img = next((folded.index(n) for n in _images() if n in folded), None)
     cols = find_columns(rows[0])
     if img is None or 'text' not in cols:
         raise ValueError('the rows file needs an image column and a text column')
@@ -269,6 +325,9 @@ def main(argv=None):
                 listed += 1
     print(f'gwt-vocab: {len(rows)} rows, {len(vocab)} book(s), {listed} word(s) listed', file=sys.stderr)
     return 0 if listed else 1
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_ATTRS))
 
 
 if __name__ == '__main__':

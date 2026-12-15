@@ -232,6 +232,7 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "read/gwt_geneteka.py" = "gwt_geneteka.py"
 "trees/gwt_trees.py" = "gwt_trees.py"
 "novelty/gwt_novelty.py" = "gwt_novelty.py"
+"novelty/gwt_novelty_common.py" = "gwt_novelty_common.py"
 "geneanet/gwt_geneanet.py" = "gwt_geneanet.py"
 "read/gwt_freeukgen.py" = "gwt_freeukgen.py"
 "read/gwt_bvph.py" = "gwt_bvph.py"

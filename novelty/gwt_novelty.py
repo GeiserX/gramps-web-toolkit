@@ -20,10 +20,54 @@ year when the tree has one. Only a person's own birth and death count, never one
 stored as an exact date: a range, "about", "before", "after", estimated or calculated is never a contradiction.
 A stored surname prefix ("La" of "La Fota") is part of the name.
 """
-import argparse, gzip, json, re, sys, unicodedata, zlib
+import argparse, functools, gzip, json, os, re, sys, unicodedata, zlib
+
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
 
 # Spelling variants that are the same name in old Spanish registers. The written form is always kept.
-_FOLD = (('ll', 'l'), ('v', 'b'), ('z', 's'), ('y', 'i'), ('h', ''), ('w', 'b'))
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+@functools.lru_cache(maxsize=8)
+def _build_rules(_loader):
+    fold_pairs = tuple((a, b) for a, b in _req('es', 'name_fold'))
+    particles_rx = re.compile(r'\b(' + '|'.join(re.escape(w) for w in _req('es', 'name_particles')) + r')\b')
+    join_particles = tuple(w.lower() for w in _req('es', 'name_join_particles'))
+    join_rx = re.compile(r'(?i)\b(' + '|'.join(re.escape(w) for w in join_particles) + r')\s+(?=\w)')
+    # A stored date written as a range, "about", "before", "after", estimated or calculated is not an exact year.
+    qualifiers = _req('en', 'date_qualifiers')
+    qualified_rx = re.compile(r'(?i)\b(?:' + '|'.join(re.escape(w) for w in qualifiers) + r')\b|\d{4}\D+\d{4}')
+    return {
+        '_FOLD': fold_pairs,
+        '_PARTICLES_RX': particles_rx,
+        '_JOIN_PARTICLES': join_particles,
+        '_JOIN_PARTICLES_RX': join_rx,
+        '_QUALIFIED': qualified_rx,
+    }
+
+
+def _rules():
+    return _build_rules(load_locale)
+
+
+_LAZY_ATTRS = ('_FOLD', '_PARTICLES_RX', '_JOIN_PARTICLES', '_JOIN_PARTICLES_RX', '_QUALIFIED')
+
+
+def __getattr__(name):
+    if name in _LAZY_ATTRS:
+        return _rules()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 def strip_accents(s):
@@ -32,11 +76,15 @@ def strip_accents(s):
 
 def name_key(s):
     """Fold case, accents, spacing and the usual old-register spelling swaps (Corvelan/Corbelan, La Fota/Lafota)."""
+    r = _rules()
+    join_particles = r['_JOIN_PARTICLES']
     s = strip_accents(str(s or '')).lower()
     s = re.sub(r'[^a-z ]', ' ', s)
-    s = re.sub(r'\b(de|del|la|las|los|y)\b', lambda m: m.group(0) if m.group(0) == 'la' else '', s)
-    s = s.replace(' la ', ' la').replace(' ', '')
-    for a, b in _FOLD:
+    s = r['_PARTICLES_RX'].sub(lambda m: m.group(0) if m.group(0) in join_particles else '', s)
+    for p in join_particles:
+        s = s.replace(f' {p} ', f' {p}')
+    s = s.replace(' ', '')
+    for a, b in r['_FOLD']:
         s = s.replace(a, b)
     return re.sub(r'(.)\1+', r'\1', s)
 
@@ -49,16 +97,11 @@ def _ark_id(s):
     return m.group(1) if m else ''
 
 
-# A stored date written as a range, "about", "before", "after", estimated or calculated is not an exact year.
-_QUALIFIED = re.compile(r'(?i)\b(?:abt|about|bef|before|aft|after|bet|between|and|from|to|est|estimated|calc|calculated|'
-                        r'circa|ca)\b|\d{4}\D+\d{4}')
-
-
 def _exact(date):
     """False for a stored date that is a range or qualified (a modifier or a quality in Gramps' date object)."""
     if isinstance(date, dict):
         return not date.get('modifier') and not date.get('quality')
-    return not _QUALIFIED.search(str(date or ''))
+    return not _rules()['_QUALIFIED'].search(str(date or ''))
 
 
 def _year(v):
@@ -94,9 +137,9 @@ def _full_keys(p):
 
 
 def _tokens(s):
-    """The folded words of a name; the particle "la" stays joined to the next word, as in name_key, so
-    "La Fota" and "Lafota" are one word."""
-    s = re.sub(r'(?i)\bla\s+(?=\w)', 'la', str(s or ''))
+    """The folded words of a name; joining particles (Spanish "la") stay joined to the next word, as in
+    name_key, so "La Fota" and "Lafota" are one word."""
+    s = _rules()['_JOIN_PARTICLES_RX'].sub(lambda m: m.group(1).lower(), str(s or ''))
     return {name_key(w) for w in re.split(r'[\s,]+', s) if name_key(w)}
 
 

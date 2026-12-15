@@ -25,6 +25,10 @@ class Names(unittest.TestCase):
         self.assertEqual(g.name_key('Valmora'), g.name_key('Balmora'))
         self.assertNotEqual(g.name_key('Fota'), g.name_key('Fotas'))
 
+    def test_spanish_particles_from_locale_fold_out(self):
+        self.assertEqual(g.name_key('Juan de la Fota'), g.name_key('Juan Lafota'))
+        self.assertEqual(g.name_key('Ana de los Rios y Castro'), g.name_key('Ana Rios Castro'))
+
 
 class Verdicts(unittest.TestCase):
     def test_ark_already_cited(self):

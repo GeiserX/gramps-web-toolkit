@@ -21,54 +21,59 @@ date/fecha, book/libro, image/imagen/vue, ark. Extra columns are fine; a file wi
 column is refused (exit 2). Both subcommands exit 1 when they report a group and 0 when they
 report none, so a script can tell "nothing found" apart from "bad input".
 """
-import argparse, csv, json, re, sys
+import argparse, csv, functools, json, os, re, sys
 
-from gwt_clues import fold
+from gwt_novelty_common import DOUBT_TAIL, fold, split_doubt
 
-COLUMNS = {
-    'child': ('child', 'hijo', 'hija', 'nombre'),
-    'father': ('father', 'padre'),
-    'mother': ('mother', 'madre'),
-    'godfather': ('godfather', 'padrino'),
-    'godmother': ('godmother', 'madrina'),
-    'date': ('date', 'fecha'),
-    'book': ('book', 'libro'),
-    'image': ('image', 'imagen', 'vue'),
-    'ark': ('ark',),
-    'pgf': ('paternal_grandfather', 'abuelo paterno', 'abuelo_paterno'),
-    'pgm': ('paternal_grandmother', 'abuela paterna', 'abuela_paterna'),
-    'mgf': ('maternal_grandfather', 'abuelo materno', 'abuelo_materno'),
-    'mgm': ('maternal_grandmother', 'abuela materna', 'abuela_materna'),
-    'pgf_origin': ('paternal_grandfather_origin', 'origen abuelo paterno', 'origen_abuelo_paterno'),
-    'pgm_origin': ('paternal_grandmother_origin', 'origen abuela paterna', 'origen_abuela_paterna'),
-    'mgf_origin': ('maternal_grandfather_origin', 'origen abuelo materno', 'origen_abuelo_materno'),
-    'mgm_origin': ('maternal_grandmother_origin', 'origen abuela materna', 'origen_abuela_materna'),
-    'groom': ('groom', 'novio'),
-    'bride': ('bride', 'novia'),
-    'groom_father': ('groom_father', 'padre del novio', 'padre_novio'),
-    'groom_mother': ('groom_mother', 'madre del novio', 'madre_novio'),
-    'bride_father': ('bride_father', 'padre de la novia', 'padre_novia'),
-    'bride_mother': ('bride_mother', 'madre de la novia', 'madre_novia'),
-}
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
+
+_COLUMN_KEYS = (
+    'child', 'father', 'mother', 'godfather', 'godmother', 'date', 'book', 'image', 'ark',
+    'pgf', 'pgm', 'mgf', 'mgm', 'pgf_origin', 'pgm_origin', 'mgf_origin', 'mgm_origin',
+    'groom', 'bride', 'groom_father', 'groom_mother', 'bride_father', 'bride_mother',
+)
+
+
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+def _col_aliases(key, codes=('en', 'es', 'fr')):
+    out = [fold(alias) for code in codes for col, alias in _req(code, 'columns') if col == key]
+    if not out:
+        raise ValueError(f'no column aliases for {key!r} in {codes}')
+    return tuple(out)
+
+
+@functools.lru_cache(maxsize=8)
+def _build_columns(_loader):
+    return {k: _col_aliases(k) for k in _COLUMN_KEYS}
+
+
+def _columns():
+    return _build_columns(load_locale)
+
+
+_LAZY_ATTRS = ('COLUMNS',)
+
+
+def __getattr__(name):
+    if name == 'COLUMNS':
+        return _columns()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
+
+
 YEAR = re.compile(r'\b(1[5-9]\d\d|20\d\d)\b')
-DOUBT_TAIL = re.compile(r'\s*(\([^)]*\)|\?)\s*$')
-
-
-def split_doubt(name):
-    """(clean, doubtful): a trailing (note) or ?, or an unreadable letter _, marks a doubtful
-    reading. The mark is not part of the name for grouping; an unreadable letter stays in the
-    key (T_var is not Zorvalo)."""
-    doubtful = False
-    n = (name or '').strip()
-    while True:
-        m = DOUBT_TAIL.search(n)
-        if not m:
-            break
-        doubtful = True
-        n = n[:m.start()].strip()
-    if '_' in n:
-        doubtful = True
-    return n, doubtful
 
 
 def _note_doubt(g, original, doubtful):
@@ -88,6 +93,7 @@ def read_rows(path):
         rd = csv.DictReader(f, delimiter='\t')
         if not rd.fieldnames:
             raise ValueError(f'{path}: empty file')
+        COLUMNS = _columns()
         mapping = {}
         for col in rd.fieldnames:
             fc = fold(col)
@@ -232,6 +238,9 @@ def main(argv=None):
         print(f'gwt-sponsors: {e}', file=sys.stderr)
         return 2
     return _cmd_siblings(a, rows) if a.cmd == 'siblings' else _cmd_sponsors(a, rows)
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_ATTRS))
 
 
 if __name__ == '__main__':
