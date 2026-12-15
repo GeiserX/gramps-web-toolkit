@@ -385,7 +385,7 @@ class Locales(unittest.TestCase):
     def test_values_are_word_lists(self):
         for code in rules.LOCALES:
             tab = self.raw(code)
-            for sec in ("months", "roles", "events"):
+            for sec in ("months", "roles", "events", "acts"):
                 for key, words in tab[sec].items():
                     # «of» may be empty: a language that marks it with a suffix has no such word (Basque)
                     self.assertTrue((words or (sec, key) == ("roles", "of"))

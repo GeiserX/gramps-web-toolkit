@@ -42,6 +42,16 @@ marriage = ["matrimonium", "coniunxi", "copulati", "sponsalia"]
 death = ["mors", "obitus", "obiit", "defunctus", "defuncta"]
 burial = ["sepultura", "sepultus", "sepulta", "sepelivi"]
 
+[acts]
+# a nameless age just after a party names that party's age, not the deceased's. party: those who declare or appear
+# in an act, beyond [roles] witness and godparent («declarante»). honorifics: titles a role word may put before
+# the name («testigo D. Juan»). deceased_facts: word stems that, after the name, speak of the deceased
+# («sacramentado», «testó»); a stem that also starts a witness's trade or place is left out
+# («confesor», «dicha villa»).
+party = ["declarans", "comparens"]
+honorifics = ["D", "Dnus", "Dna", "Rdus"]
+deceased_facts = ["sacrament", "viatic", "intestat", "coemeteri", "cemeteri"]
+
 [dedication]
 pairs = [
   ["B.M.V.", "Beatae Mariae Virginis"],
