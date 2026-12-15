@@ -233,3 +233,45 @@ def test_close_or_unknown_register_kinds_stay_separate(capsys):
     for query, book in [('TOMAS DE RAZON', 'B4'), ('bautismos y defunciones', 'B3')]:
         code, result = run(capsys, *args, '--kind', query)
         assert code == 0 and json.loads(result.out)[0]['books'] == [book]
+
+
+def test_require_match_distinguishes_unknown_gap_and_covered_at_town_scope(capsys):
+    import json
+    path = sheet([
+        ('B1', 'Villazul', '1700', '1701', '2', 'Bautismos'),
+        ('B2', 'Villazul', '1703', '1703', '1', 'baptisms'),
+        ('B3', 'Otro Lugar', '1700', '1703', '4', 'entierros'),
+    ])
+    args = ('--books', path, '--place', 'Villazul', '--kind', 'burials', '--from', '1700', '--to', '1703')
+    code, output = run(capsys, *args, '--json')
+    assert code == 0 and json.loads(output.out) == []
+    code, output = run(capsys, *args, '--json', '--require-match')
+    assert code == 1 and json.loads(output.out) == [
+        {'place': 'Villazul', 'kind': 'burials', 'status': 'unknown', 'books': [],
+         'covered': [], 'gaps': [], 'range': [1700, 1703]}]
+    code, output = run(capsys, *args, '--map', '--require-match')
+    assert code == 1 and 'coverage unknown (no matching books)' in output.out and '#' not in output.out
+    for last, expected, rc in [('1701', 'covered', 0), ('1703', 'gap', 1)]:
+        code, output = run(capsys, '--books', path, '--place', 'Villazul', '--kind', 'baptisms',
+                           '--from', '1700', '--to', last, '--json', '--require-match')
+        result, = json.loads(output.out)
+        assert (code, result['status']) == (rc, expected)
+        assert result['books'] == ['B1', 'B2']
+
+
+def test_require_match_refuses_missing_or_blank_scope(capsys):
+    args = ['--books', sheet(), '--require-match', '--place', 'Villazul', '--kind', 'burials',
+            '--from', '1700', '--to', '1703']
+    for field, replacement in [('--place', ' '), ('--kind', '\t'), ('--from', '1800')]:
+        for skip in (False, True):
+            bad = args.copy()
+            i = bad.index(field)
+            if skip:
+                del bad[i:i+2]
+            else:
+                bad[i+1] = replacement
+            with pytest.raises(SystemExit) as exc:
+                G.main(bad)
+            assert exc.value.code == 2
+            result = capsys.readouterr()
+            assert not result.out and '--require-match needs' in result.err

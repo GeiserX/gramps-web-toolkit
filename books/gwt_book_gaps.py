@@ -135,6 +135,16 @@ def parish_report(books, place, kind, parish, lo, hi):
     return item
 
 
+def town_report(books, place, kind, lo, hi):
+    """One explicitly scoped town result, even when the sheet has no matching books."""
+    items = report(books, place, kind, lo, hi)
+    if items:
+        item = items[0]
+        item['status'] = 'gap' if item['gaps'] else 'covered'
+        return item
+    return dict(place=place, kind=kind, status='unknown', books=[], covered=[], gaps=[], range=[lo, hi])
+
+
 def draw(item):
     """One line per decade: a character per year, # covered, . not."""
     lo, hi = item['range']
@@ -156,6 +166,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-book-gaps', description=__doc__.split('\n\n')[0])
     ap.add_argument('--books', required=True)
     ap.add_argument('--kind')
+    ap.add_argument('--require-match', action='store_true',
+                    help='report unknown for a scoped town with no matching books; requires place, kind and years')
     ap.add_argument('--place')
     ap.add_argument('--parish', help='coverage for one named parish; needs --place, --kind, --from and --to')
     ap.add_argument('--from', dest='lo', type=int)
@@ -166,14 +178,21 @@ def main(argv=None):
     if a.parish is not None and (not a.parish.strip() or not a.place or not a.kind or
                                  a.lo is None or a.hi is None or a.lo > a.hi):
         ap.error('--parish needs a named parish, --place, --kind and an ordered --from/--to range')
+    if a.require_match and not (Q.fold(a.place) and Q.fold(a.kind) and
+                                a.lo is not None and a.hi is not None and a.lo <= a.hi):
+        ap.error('--require-match needs --place, --kind and an ordered --from/--to range')
     try:
         books = read_sheet(a.books)
     except (OSError, UnicodeError, SystemExit) as e:
         print(f'gwt-book-gaps: {e}', file=sys.stderr)
         return 2
     try:
-        got = ([parish_report(books, a.place, a.kind, a.parish, a.lo, a.hi)] if a.parish is not None
-               else report(books, a.place, a.kind, a.lo, a.hi))
+        if a.parish is not None:
+            got = [parish_report(books, a.place, a.kind, a.parish, a.lo, a.hi)]
+        elif a.require_match:
+            got = [town_report(books, a.place, a.kind, a.lo, a.hi)]
+        else:
+            got = report(books, a.place, a.kind, a.lo, a.hi)
     except ValueError as e:
         print(f'gwt-book-gaps: {e}', file=sys.stderr)
         return 2
@@ -181,7 +200,10 @@ def main(argv=None):
         print(json.dumps(got, ensure_ascii=False, indent=1))
     for item in ([] if a.json else got):
         if item.get('status') == 'unknown':
-            print(f"{item['place']}\t{item['parish']}\t{item['kind']}\t{a.lo}-{a.hi}\tcoverage unknown (no named parish books)")
+            if 'parish' in item:
+                print(f"{item['place']}\t{item['parish']}\t{item['kind']}\t{a.lo}-{a.hi}\tcoverage unknown (no named parish books)")
+            else:
+                print(f"{item['place']}\t{item['kind']}\t{a.lo}-{a.hi}\tcoverage unknown (no matching books)")
             continue
         prefix = f"{item['parish']}\t" if 'parish' in item else ''
         print(prefix + text(item))

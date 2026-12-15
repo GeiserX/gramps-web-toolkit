@@ -1,0 +1,3 @@
+gwt_book_gaps.py | elif a.require_match: | elif False: | sin libros coincidentes no se devuelve un verde vacío en modo estricto
+gwt_book_gaps.py | item['status'] = 'gap' if item['gaps'] else 'covered' | item['status'] = 'covered' | el modo estricto distingue hueco de cobertura
+gwt_book_gaps.py | if a.require_match and not (Q.fold(a.place) and Q.fold(a.kind) and | if a.require_match and not (True and True and | el alcance explícito no admite lugar ni clase vacíos

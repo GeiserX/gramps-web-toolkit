@@ -94,6 +94,9 @@ Without `--from` and `--to` the range is the first to the last covered year. `--
 
 When a town has several parishes, the town report merges their ranges. Add an optional `parish` column and use `--parish NAME` together with `--place`, `--kind`, `--from` and `--to` to check a particular parish. Unlabelled rows and other parishes do not fill its gaps. No matching parish rows means unknown coverage, not an empty register or a negative result. This mode adds `parish` and `status` (`covered`, `gap` or `unknown`) to its JSON and exits 1 for `gap` or `unknown`.
 
+
+For automation that must tell an empty inventory from a known covered range, add `--require-match` with a specific `--place`, `--kind`, `--from` and `--to`. Without `--parish` this checks the whole town. It returns one result with `status`: `covered` (exit 0), `gap` (exit 1) or `unknown` (exit 1, no matching books); `unknown` is not an empty register or a partial reading. For unknown coverage it prints no map. Without the option, the old town listing, JSON shape and exit codes stay the same. Named parish mode already reports unknown coverage. Neither mode verifies an original or claims that any image was read.
+
 ## gwt-fsrestrict: which books FamilySearch will not show
 
 Some FamilySearch microfilms are restricted: the images open only from the microfilm in Salt Lake, not at a centre or an affiliate library. Finding that out after planning a search wastes the trip. Agents that catalogue parish books keep one shared CSV, and `gwt-fsrestrict` reads it and says whether the book you are about to need is one of them.
