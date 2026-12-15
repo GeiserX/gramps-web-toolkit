@@ -25,6 +25,7 @@ def tree(f_events=('fb', 'fd'), g_events=('gb', 'gd'), marriage_cited=True, priv
     t.person('h', ['fd'], families=['fg'])
     t.family('fr', 'f', 'm', ['r'], ['mk'])
     t.family('fg', 'g', 'h', ['f'])
+    t.cite()
     if private:
         t.T['people']['f']['private'] = True
     return t
@@ -133,3 +134,172 @@ def test_a_person_in_two_pedigree_slots_is_listed_once_with_the_lowest_slot():
 def P_slots(t):
     import gwt_pedigree_reports as P
     return sorted(P.ancestry(t.T, 'r', 12, False)[0].items())
+
+
+def test_marriage_from_a_different_pair_never_suppresses_the_direct_gap():
+    t = tree(marriage_cited=False)
+    t.person('x')
+    t.ev('mx', 'Marriage', 1889, True)
+    t.family('prior', 'f', 'x', ['r'], ['mx'])
+    t.T['families']['prior']['child_ref_list'][0]['mrel'] = 'Adopted'
+    t.T['people']['r']['parent_family_list'].insert(0, 'prior')
+    assert ['F', 'M'] in [r['couple'] for r in run_report(t)['couples']]
+
+
+def test_a_second_visible_family_with_the_same_pair_can_hold_the_citation():
+    t = tree(marriage_cited=False)
+    t.ev('same', 'Marriage', 1895, True)
+    t.family('other', 'f', 'm', ['r'], ['same'])
+    t.T['people']['r']['parent_family_list'].append('other')
+    assert ['F', 'M'] not in [r['couple'] for r in run_report(t)['couples']]
+    t.T['families']['other']['private'] = 'unknown'
+    # The ancestry report may withhold disputed slots. The selector must never borrow the hidden citation.
+    families = list(M.couple_families(t.T, t.T['people']['r'], ('f', 'm'), False))
+    assert [family['handle'] for family in families] == ['fr']
+
+
+def test_family_without_reciprocal_child_link_does_not_close_the_gap():
+    t = tree(marriage_cited=False)
+    t.ev('same', 'Marriage', 1895, True)
+    t.family('other', 'f', 'm', [], ['same'])
+    t.T['people']['r']['parent_family_list'].insert(0, 'other')
+    assert ['F', 'M'] in [r['couple'] for r in run_report(t)['couples']]
+
+
+def test_a_dangling_citation_never_closes_a_gap():
+    t = tree(marriage_cited=False)
+    t.T['events']['mk']['citation_list'] = ['ghost']
+    assert ['F', 'M'] in [r['couple'] for r in run_report(t)['couples']]
+    t.T['citations']['ghost'] = {'handle': 'ghost'}
+    assert ['F', 'M'] in [r['couple'] for r in run_report(t)['couples']]
+    t.T['citations']['ghost']['source_handle'] = 's'
+    assert ['F', 'M'] not in [r['couple'] for r in run_report(t)['couples']]
+
+
+def test_a_private_citation_or_source_counts_only_in_the_private_run():
+    t = tree()
+    t.T['citations']['c']['private'] = True
+    assert ['F', 'M'] in [r['couple'] for r in run_report(t)['couples']]
+    assert ['F', 'M'] not in [r['couple'] for r in run_report(t, include_private=True)['couples']]
+    t.T['citations']['c'].pop('private')
+    t.T['sources']['s']['private'] = True
+    assert ['F', 'M'] in [r['couple'] for r in run_report(t)['couples']]
+
+
+def test_a_private_marriage_event_counts_only_in_the_private_run():
+    t = tree()
+    t.T['events']['mk']['private'] = True
+    assert ['F', 'M'] in [r['couple'] for r in run_report(t)['couples']]
+    assert ['F', 'M'] not in [r['couple'] for r in run_report(t, include_private=True)['couples']]
+
+
+def test_a_duplicate_family_where_the_child_is_not_birth_linked_does_not_close_the_gap():
+    t = tree(marriage_cited=False)
+    t.ev('same', 'Marriage', 1895, True)
+    t.family('other', 'f', 'm', ['r'], ['same'])
+    t.T['people']['r']['parent_family_list'].insert(0, 'other')
+    for relation in ('Adopted', 'Stepchild'):
+        t.T['families']['other']['child_ref_list'][0]['mrel'] = relation
+        assert ['F', 'M'] in [r['couple'] for r in run_report(t)['couples']]
+
+
+def test_a_persons_dangling_birth_citation_does_not_count_as_an_act():
+    t = tree()
+    t.T['events']['fb']['citation_list'] = ['ghost']
+    assert 'birth' in by_person(run_report(t))['F']['missing']
+
+
+def test_a_rival_union_of_the_only_known_parent_is_not_the_couples_family():
+    t = tree(marriage_cited=False)
+    t.person('x')
+    t.ev('mx2', 'Marriage', 1889)
+    t.family('prior', 'f', 'x', ['r'], ['mx2'])
+    t.T['tags']['ct'] = {'handle': 'ct', 'name': 'conflicto'}
+    t.T['people']['x']['tag_list'] = ['ct']
+    t.T['people']['r']['parent_family_list'] = ['prior']
+    couples = [r['couple'] for r in run_report(t)['couples']]
+    assert ['F'] not in couples
+
+
+def test_hints_never_reveal_what_only_private_records_say():
+    t = tree()
+    t.T['events']['fb']['private'] = True
+    t.T['events']['fb']['date'] = {'calendar': 0, 'modifier': 0, 'dateval': [1, 1, 1865, False]}
+    t.T['places']['pl'] = {'handle': 'pl', 'name': {'string': 'Villazul'}}
+    t.T['events']['fb']['place'] = 'pl'
+    t.T['families']['fr']['event_ref_list'] = []
+    t.T['people']['r']['event_ref_list'] = []
+    t.T['families']['fg']['child_ref_list'] = []
+    t.T['people']['f']['parent_family_list'] = []
+    result = run_report(t)
+    assert by_person(result)['F']['hint'] == {'year': 1905, 'rule': 'event-25', 'place': None}
+    assert 'Villazul' not in json.dumps(result, ensure_ascii=False)
+    t2 = tree()
+    t2.T['places']['pl'] = {'handle': 'pl', 'name': {'string': 'Villazul'}}
+    t2.T['events']['fb']['place'] = 'pl'
+    t2.T['people']['f']['event_ref_list'][0]['private'] = True
+    assert by_person(run_report(t2))['F']['hint']['place'] is None
+
+
+def test_a_private_place_never_leaks_into_a_hint():
+    t = tree(f_events=('fd',))
+    t.ev('fx', 'Birth', 1865)
+    t.T['places']['pl'] = {'handle': 'pl', 'private': True, 'name': {'string': 'Villazul'}}
+    t.T['events']['fx']['place'] = 'pl'
+    t.T['people']['f']['event_ref_list'].append({'ref': 'fx', 'role': 'Primary'})
+    assert by_person(run_report(t))['F']['hint']['place'] is None
+
+
+def test_a_malformed_source_handle_keeps_the_gap_listed():
+    t = tree()
+    for bad in (['s'], {'handle': 's'}):
+        t.T['citations']['c']['source_handle'] = bad
+        assert ['F', 'M'] in [r['couple'] for r in run_report(t)['couples']]
+
+
+def test_the_public_report_ignores_every_change_to_private_records():
+    t = tree(f_events=('fd',))
+    t.person('s')
+    t.T['people']['s']['private'] = True
+    t.ev('sb', 'Birth', 1811)
+    t.T['people']['s']['event_ref_list'] = [{'ref': 'sb', 'role': 'Primary'}]
+    t.T['families']['fg']['child_ref_list'].append({'ref': 's', 'frel': 'Birth'})
+    t.person('s2')
+    t.ev('s2b', 'Birth', 1650)
+    t.T['people']['s2']['event_ref_list'] = [{'ref': 's2b', 'role': 'Primary'}]
+    t.T['families']['fg']['child_ref_list'].append({'ref': 's2', 'frel': 'Birth', 'private': True})
+    t.person('m2')
+    t.ev('mp', 'Marriage', 1766)
+    t.family('fp', 'f', 'm2', [], ['mp'])
+    t.T['families']['fp']['private'] = True
+    t.T['people']['f']['family_list'].append('fp')
+    t.T['places']['pl'] = {'handle': 'pl', 'private': True, 'name': {'string': 'Villazul'}}
+    t.T['events']['fd']['place'] = 'pl'
+    t.T['events']['fd']['attribute_list'] = [{'type': 'Edad en acta', 'value': '30', 'private': True}]
+    before = json.dumps(run_report(t), ensure_ascii=False, sort_keys=True)
+    assert by_person(json.loads(before))['F']['hint'] == {'year': 1870, 'rule': 'marriage-25', 'place': None}
+    t.T['events']['sb']['date'] = {'calendar': 0, 'modifier': 0, 'dateval': [1, 1, 1500, False]}
+    t.T['events']['s2b']['date'] = {'calendar': 0, 'modifier': 0, 'dateval': [1, 1, 1400, False]}
+    t.T['events']['mp']['date'] = {'calendar': 0, 'modifier': 0, 'dateval': [1, 1, 1350, False]}
+    t.T['places']['pl']['name'] = {'string': 'Otrolugar'}
+    t.T['events']['fd']['attribute_list'][0]['value'] = '29'
+    after = json.dumps(run_report(t), ensure_ascii=False, sort_keys=True)
+    assert after == before
+
+
+def test_a_visible_age_in_act_still_feeds_the_hint_but_a_private_one_does_not():
+    t = tree(f_events=('fd',))
+    t.T['events']['fd']['attribute_list'] = [{'type': 'Edad en acta', 'value': '75'}]
+    assert by_person(run_report(t))['F']['hint']['year'] == 1855
+    t.T['events']['fd']['attribute_list'][0]['private'] = True
+    assert by_person(run_report(t))['F']['hint']['year'] == 1870
+
+
+def test_malformed_references_do_not_break_the_public_view():
+    t = tree(f_events=('fd',))
+    t.T['people']['z'] = {'handle': 'z', 'gramps_id': 'Z', 'event_ref_list': [{'ref': ['zz'], 'role': 'Primary'}, 'junk'],
+                          'family_list': [['fr'], None], 'parent_family_list': [{'x': 1}]}
+    t.T['people']['f']['family_list'].append(['fr'])
+    t.T['families']['fg']['child_ref_list'].append({'ref': ['z'], 'frel': 'Birth'})
+    t.T['families']['fz'] = {'handle': 'fz', 'father_handle': [], 'mother_handle': {}, 'child_ref_list': [{'ref': 'z'}]}
+    assert json.dumps(run_report(t)) == json.dumps(run_report(tree(f_events=('fd',))))

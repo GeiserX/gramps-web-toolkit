@@ -5,6 +5,6 @@ gwt_missing_acts.py | rows.sort(key=lambda r: (PRIORITY[r['priority']], r['gener
 gwt_missing_acts.py | if n > 1 and h not in seen and P.deceased(T, T['people'][h], include_private) | if n >= 1 and h not in seen and P.deceased(T, T['people'][h], include_private) | the root is never listed
 gwt_missing_acts.py | if n > 1 and h not in seen and P.deceased(T, T['people'][h], include_private) | if n > 1 and P.deceased(T, T['people'][h], include_private) | a person in two pedigree slots is listed once
 gwt_missing_acts.py | if not parents or not set(parents) <= allowed: | if not parents: | couples with unlisted members are skipped
-gwt_missing_acts.py | if fam and not marriage_cited(T, fam): | if fam and marriage_cited(T, fam): | a couple without a cited marriage is listed
-gwt_missing_acts.py | if event and kind_of(event) == 'Marriage' and event.get('citation_list'): | if event and kind_of(event) == 'Marriage': | an uncited marriage does not count
-gwt_missing_acts.py | return any(kind_of(e) in types and e.get('citation_list') for e, _ in E.own_events(T, person)) | return any(kind_of(e) in types for e, _ in E.own_events(T, person)) | an uncited act does not count
+gwt_missing_acts.py | if families and not any(marriage_cited(T, family, include_private) for family in families): | if families and any(marriage_cited(T, family, include_private) for family in families): | a couple without a cited marriage is listed
+gwt_missing_acts.py | return any(cited_ref(T, ref, ('Marriage',), include_private) for ref in fam.get('event_ref_list') or []) | return True | an uncited marriage does not count
+gwt_missing_acts.py | return any(cited_ref(T, ref, types, include_private) for ref in person.get('event_ref_list') or [] if isinstance(ref, dict) and ref.get('role', 'Primary') == 'Primary') | return any(True for ref in person.get('event_ref_list') or [] if isinstance(ref, dict) and ref.get('role', 'Primary') == 'Primary') | an uncited act does not count

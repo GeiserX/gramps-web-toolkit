@@ -28,6 +28,10 @@ class Tree:
             e['attribute_list'] = [{'type': 'Edad en acta', 'value': age}]
         self.T['events'][key] = e
 
+    def cite(self, key='c', source='s'):
+        self.T['sources'][source] = {'handle': source, 'gramps_id': source.upper()}
+        self.T['citations'][key] = {'handle': key, 'source_handle': source}
+
     def person(self, key, events=(), families=(), parents=()):
         self.T['people'][key] = {'handle': key, 'gramps_id': key.upper(), 'primary_name': {'first_name': 'Invented ' + key},
                                  'event_ref_list': [{'ref': e, 'role': 'Primary'} for e in events],
