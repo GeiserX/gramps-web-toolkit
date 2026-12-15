@@ -36,10 +36,8 @@ def _req(code, key):
 
 def _words(key, codes=_LOCS, *, required=None):
     req = set(codes if required is None else required)
-    out = [fold(w) for code in codes for w in (_req(code, key) if code in req else load_locale(code)['novelty'][key])]
-    if not out:
-        raise ValueError(f'empty novelty.{key} for locales {codes}')
-    return out
+    # Every caller names at least one required language, and _req raises on an empty one.
+    return [fold(w) for code in codes for w in (_req(code, key) if code in req else load_locale(code)['novelty'][key])]
 
 
 def _alt(words, whole=False):

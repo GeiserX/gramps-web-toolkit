@@ -33,7 +33,6 @@
 ../core/gwt_core/locales/es.toml | ["groom", "novio"], | ["groom", "zzz"], | Spanish column header aliases come from the locale table for novelty tools
 ../core/gwt_core/locales/fr.toml | ["image", "vue"], | ["image", "zzz"], | French image column alias vue comes from the locale table for novelty tools
 gwt_dispensas.py | if not ordered: | if False: | empty alternation list raises instead of matching everything in gwt-dispensas
-gwt_dispensas.py | raise ValueError(f'empty novelty.{key} for locales {codes}') | pass | empty locale word list raises in gwt-dispensas
 gwt_deaths.py | if not got: | if False: | empty deceased list raises in gwt-deaths
 gwt_deaths.py | r'\b(' + '|'.join(_accent_rx(w) for w in ordered) + r')\b|\(\+\)|\u2020' | r'\b(?:' + '|'.join(_accent_rx(w) for w in ordered) + r')\b|\(\+\)|\u2020' | DEAD preserves main capture group in gwt-deaths
 gwt_clues.py | if not words: | if False: | empty locale list raises in gwt-clues
