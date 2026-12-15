@@ -42,12 +42,28 @@ DOUBT = re.compile(
     r"(?<!\w)(?:ne|pas|jamais|sans|non|ni|aucune?|"  # negation
     r"probabl\w*|peut[- ]?[eê]tre|vraisemblabl\w*|possibl\w*|suppos\w*|semble\w*|"
     r"incertain\w*|douteu\w*|"  # uncertainty
+    r"sous\s+r[eé]serve\s+de\s+confirmation|"
     r"ou|soit)(?!\w)|\?", re.I)  # alternatives
+
+
+# Only lowercase qualifiers between a recognised role and a name. A capitalised
+# Présumé can be part of the name, and a conditional elsewhere can describe another fact.
+ROLE_QUALIFIER = re.compile(
+    r"\s+(?:"
+    r"pr[eé]sum[eé]e?s?|"
+    r"serai(?:t|ent)"
+    r")\s+")
 
 
 def _doubtful(clause):
     wording = CLAUSE_TOKEN.sub(_mask_valid_entity, clause)
-    return bool(DOUBT.search(wording.replace('(?)', ' ')))
+    if DOUBT.search(wording.replace('(?)', ' ')):
+        return True
+    for marker in MARKER.finditer(wording):
+        qualifier = ROLE_QUALIFIER.match(wording, marker.end())
+        if qualifier and NAME.match(wording, qualifier.end()):
+            return True
+    return False
 
 
 def _blocks(text):

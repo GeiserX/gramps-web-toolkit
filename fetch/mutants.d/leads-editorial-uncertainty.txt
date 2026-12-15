@@ -1,0 +1,5 @@
+gwt_fetch/leads.py | r"pr[eé]sum[eé]e?s?|" | r"(?!)|" | Presumed roles remain clues.
+gwt_fetch/leads.py | r"serai(?:t|ent)" | r"(?!)" | Conditional roles remain clues.
+gwt_fetch/leads.py | r"sous\s+r[eé]serve\s+de\s+confirmation|" | r"" | A trailing reservation stays in the literal.
+gwt_fetch/leads.py | qualifier = ROLE_QUALIFIER.match(wording, marker.end()) | qualifier = ROLE_QUALIFIER.search(wording) | A conditional away from a role does not qualify the role.
+gwt_fetch/leads.py | if qualifier and NAME.match(wording, qualifier.end()): | if qualifier: | The qualifier must immediately precede a recognised name.
