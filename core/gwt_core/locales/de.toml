@@ -41,6 +41,16 @@ marriage = ["Heirat", "Trauung", "Hochzeit", "getraut", "verheiratet", "copulier
 death = ["Tod", "gestorben", "Sterbefall", "verstorben"]
 burial = ["Begräbnis", "Beerdigung", "begraben", "beerdigt"]
 
+[acts]
+# a nameless age just after a party names that party's age, not the deceased's. party: those who declare or appear
+# in an act, beyond [roles] witness and godparent («declarante»). honorifics: titles a role word may put before
+# the name («testigo D. Juan»). deceased_facts: word stems that, after the name, speak of the deceased
+# («sacramentado», «testó»); a stem that also starts a witness's trade or place is left out
+# («confesor», «dicha villa»).
+party = ["Anzeigende", "Anzeigender"]
+honorifics = ["Hr", "Herr", "Frau", "Dr"]
+deceased_facts = ["sakrament", "intestat", "friedhof", "kirchhof", "sarg"]
+
 [dedication]
 pairs = [
   ["St.", "Sankt"],
