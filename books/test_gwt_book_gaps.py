@@ -193,3 +193,43 @@ def test_a_backwards_span_names_its_line():
         assert 'line 2' in str(exc) and 'after last_year' in str(exc)
     else:
         raise AssertionError('a backwards span is refused')
+
+
+@pytest.mark.parametrize(('english', 'spanish'), [
+    ('baptisms', 'Bautísmos'), ('burials', 'Entierros'), ('deaths', 'Defunciones'),
+    ('births', 'Nacimientos'), ('marriages', 'Matrimonios'),
+])
+def test_kind_aliases_match_and_merge_only_equivalent_registers(capsys, english, spanish):
+    import json
+    path = sheet([
+        ('B1', 'Villazul', '1700', '1700', '1', spanish, 'River Parish'),
+        ('B2', 'Villazul', '1701', '1701', '1', english, 'River Parish'),
+    ], HEADER.rstrip('\n') + '\tparish\n')
+    args = ('--books', path, '--place', 'villazul', '--parish', 'river parish',
+            '--from', '1700', '--to', '1701', '--json')
+    for query in (english, spanish.upper()):
+        code, result = run(capsys, *args, '--kind', query)
+        data = json.loads(result.out)[0]
+        assert code == 0 and data['status'] == 'covered'
+        assert data['covered'] == [[1700, 1701]] and data['books'] == ['B1', 'B2']
+        assert data['kind'] == spanish
+    assert [item['kind'] for item in G.report(G.read_sheet(path))] == [spanish]
+
+
+def test_close_or_unknown_register_kinds_stay_separate(capsys):
+    import json
+    path = sheet([
+        ('B1', 'Villazul', '1700', '1700', '1', 'Defunciones', 'River Parish'),
+        ('B2', 'Villazul', '1700', '1700', '1', 'Nacimientos', 'River Parish'),
+        ('B3', 'Villazul', '1700', '1700', '1', 'bautismos y defunciones', 'River Parish'),
+        ('B4', 'Villazul', '1700', '1700', '1', 'Tómas de razón', 'River Parish'),
+    ], HEADER.rstrip('\n') + '\tparish\n')
+    args = ('--books', path, '--place', 'Villazul', '--parish', 'River Parish',
+            '--from', '1700', '--to', '1700', '--json')
+    for query in ('burials', 'baptisms', 'bautismo', 'death', 'otro', '   '):
+        code, result = run(capsys, *args, '--kind', query)
+        data = json.loads(result.out)[0]
+        assert code == 1 and data['status'] == 'unknown' and data['covered'] == []
+    for query, book in [('TOMAS DE RAZON', 'B4'), ('bautismos y defunciones', 'B3')]:
+        code, result = run(capsys, *args, '--kind', query)
+        assert code == 0 and json.loads(result.out)[0]['books'] == [book]

@@ -83,15 +83,28 @@ def gaps_between(covered, lo, hi):
     return out
 
 
+REGISTER_ALIASES = {
+    'bautismos': 'baptisms', 'entierros': 'burials', 'defunciones': 'deaths',
+    'nacimientos': 'births', 'matrimonios': 'marriages',
+}
+
+
+def register_key(label):
+    folded = Q.fold(label)
+    return REGISTER_ALIASES.get(folded, folded)
+
+
 def groups(books, place=None, kind=None):
-    """{(place, kind): [books]} for the books that match the filters, case and accents ignored."""
+    """{(place, kind): [books]} for matching books; group exact bilingual register aliases together."""
     out = {}
+    wanted_kind = register_key(kind) if kind else ''
     for b in books:
         if place and Q.fold(b['place']) != Q.fold(place):
             continue
-        if kind and Q.fold(b['kind']) != Q.fold(kind):
+        row_kind = register_key(b['kind'])
+        if kind and row_kind != wanted_kind:
             continue
-        out.setdefault((Q.fold(b['place']), Q.fold(b['kind'])), []).append(b)
+        out.setdefault((Q.fold(b['place']), row_kind), []).append(b)
     return out
 
 

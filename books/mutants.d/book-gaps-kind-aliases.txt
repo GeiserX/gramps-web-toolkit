@@ -1,0 +1,4 @@
+gwt_book_gaps.py | return REGISTER_ALIASES.get(folded, folded) | return folded | las parejas bilingües coinciden
+gwt_book_gaps.py | return REGISTER_ALIASES.get(folded, folded) | return REGISTER_ALIASES.get(folded, 'other') | una etiqueta no reconocida conserva su identidad
+gwt_book_gaps.py | 'defunciones': 'deaths' | 'defunciones': 'burials' | defunciones no certifica entierros
+gwt_book_gaps.py | if kind and row_kind != wanted_kind: | if wanted_kind and row_kind != wanted_kind: | un filtro en blanco no debe convertirse en ausencia de filtro
