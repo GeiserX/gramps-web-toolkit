@@ -41,11 +41,15 @@ def _build_rules(_loader):
     particles_rx = re.compile(r'\b(' + '|'.join(re.escape(w) for w in _req('es', 'name_particles')) + r')\b')
     join_particles = tuple(w.lower() for w in _req('es', 'name_join_particles'))
     join_rx = re.compile(r'(?i)\b(' + '|'.join(re.escape(w) for w in join_particles) + r')\s+(?=\w)')
+    # A stored date written as a range, "about", "before", "after", estimated or calculated is not an exact year.
+    qualifiers = _req('en', 'date_qualifiers')
+    qualified_rx = re.compile(r'(?i)\b(?:' + '|'.join(re.escape(w) for w in qualifiers) + r')\b|\d{4}\D+\d{4}')
     return {
         '_FOLD': fold_pairs,
         '_PARTICLES_RX': particles_rx,
         '_JOIN_PARTICLES': join_particles,
         '_JOIN_PARTICLES_RX': join_rx,
+        '_QUALIFIED': qualified_rx,
     }
 
 
@@ -53,10 +57,17 @@ def _rules():
     return _build_rules(load_locale)
 
 
+_LAZY_ATTRS = ('_FOLD', '_PARTICLES_RX', '_JOIN_PARTICLES', '_JOIN_PARTICLES_RX', '_QUALIFIED')
+
+
 def __getattr__(name):
-    if name in ('_FOLD', '_PARTICLES_RX', '_JOIN_PARTICLES', '_JOIN_PARTICLES_RX'):
+    if name in _LAZY_ATTRS:
         return _rules()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 def strip_accents(s):
@@ -86,16 +97,11 @@ def _ark_id(s):
     return m.group(1) if m else ''
 
 
-# A stored date written as a range, "about", "before", "after", estimated or calculated is not an exact year.
-_QUALIFIED = re.compile(r'(?i)\b(?:abt|about|bef|before|aft|after|bet|between|and|from|to|est|estimated|calc|calculated|'
-                        r'circa|ca)\b|\d{4}\D+\d{4}')
-
-
 def _exact(date):
     """False for a stored date that is a range or qualified (a modifier or a quality in Gramps' date object)."""
     if isinstance(date, dict):
         return not date.get('modifier') and not date.get('quality')
-    return not _QUALIFIED.search(str(date or ''))
+    return not _rules()['_QUALIFIED'].search(str(date or ''))
 
 
 def _year(v):

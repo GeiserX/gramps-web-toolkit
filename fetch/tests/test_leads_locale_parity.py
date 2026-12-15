@@ -7,6 +7,7 @@ apostrophe and neighbour variants, plus regression tests for findings 1, 2 and 4
 from __future__ import annotations
 
 import copy
+import inspect
 import re
 import subprocess
 import sys
@@ -17,7 +18,7 @@ from pathlib import Path
 from unittest import mock
 
 from gwt_fetch import leads
-from gwt_core.rules import load_locale
+from gwt_core.rules import LOCALES, load_locale
 
 # --- Main's original literal patterns and vocabulary (commit a4ca2d8) --------
 
@@ -141,6 +142,47 @@ def _act(body: str) -> str:
 
 
 class LeadsLocaleParityTest(unittest.TestCase):
+    def test_raw_fr_leads_table_matches_main_exactly(self):
+        self.assertEqual(load_locale("fr")["leads"], MAIN_FR_LEADS)
+        for code in LOCALES:
+            if code != "fr":
+                self.assertTrue(
+                    all(v == [] for v in load_locale(code)["leads"].values()),
+                    code,
+                )
+
+    def test_lazy_module_discoverability_and_wildcard_import(self):
+        expected = ("NAME", "RELATION", "MARKER", "PRINCIPAL", "FRIENDS", "DOUBT", "GAP_BETWEEN_NAMES")
+        d = dir(leads)
+        member_names = {k for k, _ in inspect.getmembers(leads)}
+        self.assertTrue(hasattr(leads, "__all__"))
+        ns = {}
+        exec("from gwt_fetch.leads import *", ns)
+        for name in expected:
+            self.assertIn(name, d, name)
+            self.assertIn(name, leads.__all__, name)
+            self.assertIn(name, member_names, name)
+            self.assertIn(name, ns, name)
+        repo = Path(__file__).resolve().parents[2]
+        probe = (
+            "import sys\n"
+            f"sys.path.insert(0, {str(repo / 'core')!r})\n"
+            f"sys.path.insert(0, {str(repo / 'fetch')!r})\n"
+            "import gwt_core.rules as r\n"
+            "calls = []\n"
+            "orig = r.load_locale\n"
+            "def spy(code):\n"
+            "    calls.append(code)\n"
+            "    return orig(code)\n"
+            "r.load_locale = spy\n"
+            "from gwt_fetch import leads\n"
+            "_ = dir(leads)\n"
+            "_ = leads.__all__\n"
+            "assert not calls, f'load_locale called at import/dir time: {calls}'\n"
+        )
+        res = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+
     def test_all_regexes_match_main_literals_on_generated_corpus(self):
         corpus = _build_corpus()
         self.assertGreater(len(corpus), 2000)

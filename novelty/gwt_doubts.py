@@ -120,6 +120,10 @@ def _sheet_labels():
     return _build_sheet_labels(load_locale)
 
 
+_LAZY_PUBLIC = ('COLUMNS', 'FIX_COLUMNS', 'NOTE', 'SHEET_LABELS')
+_LAZY_ATTRS = _LAZY_PUBLIC + ('_NOTE_PREFIX',)
+
+
 def __getattr__(name):
     if name == 'COLUMNS':
         return _columns()
@@ -132,6 +136,10 @@ def __getattr__(name):
     if name == 'SHEET_LABELS':
         return _sheet_labels()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 TOKEN_EDGE = re.compile(r'^([^\w?]*)(.*?)([^\w?]*)$')
@@ -407,6 +415,9 @@ def run(argv):
         return 1
     print(f'{found} doubtful word(s) in {sheets} image(s)', file=sys.stderr)
     return 0
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_PUBLIC))
 
 
 if __name__ == '__main__':

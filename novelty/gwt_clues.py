@@ -59,6 +59,10 @@ def _child():
     return _build_child(load_locale)
 
 
+_LAZY_PUBLIC = ('MARRIAGE', 'CHILD')
+_LAZY_ATTRS = ('_ALIAS',) + _LAZY_PUBLIC
+
+
 def __getattr__(name):
     if name == '_ALIAS':
         return _alias()
@@ -67,6 +71,10 @@ def __getattr__(name):
     if name == 'CHILD':
         return _child()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 def clean(v):
@@ -198,6 +206,9 @@ def _cmd_tally(args):
         print(f'{p["person"]}: {p["appearances"]} appearances in {p["books"]} book(s), {p["facts"]} fact(s); '
               f'{", ".join(p["kinds"]) or "no kind"}' + (f'  ALERT: {"; ".join(p["alerts"])}' if p['alerts'] else ''))
     return 0
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_PUBLIC))
 
 
 if __name__ == '__main__':

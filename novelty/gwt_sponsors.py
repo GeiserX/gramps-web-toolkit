@@ -60,10 +60,17 @@ def _columns():
     return _build_columns(load_locale)
 
 
+_LAZY_ATTRS = ('COLUMNS',)
+
+
 def __getattr__(name):
     if name == 'COLUMNS':
         return _columns()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 YEAR = re.compile(r'\b(1[5-9]\d\d|20\d\d)\b')
@@ -231,6 +238,9 @@ def main(argv=None):
         print(f'gwt-sponsors: {e}', file=sys.stderr)
         return 2
     return _cmd_siblings(a, rows) if a.cmd == 'siblings' else _cmd_sponsors(a, rows)
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_ATTRS))
 
 
 if __name__ == '__main__':

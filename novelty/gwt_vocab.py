@@ -87,6 +87,9 @@ def _images():
     return _build_images(load_locale)
 
 
+_LAZY_ATTRS = ('COLUMNS', 'STOP', 'IMAGES')
+
+
 def __getattr__(name):
     if name == 'COLUMNS':
         return _columns()
@@ -95,6 +98,10 @@ def __getattr__(name):
     if name == 'IMAGES':
         return _images()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 def find_columns(header):
@@ -318,6 +325,9 @@ def main(argv=None):
                 listed += 1
     print(f'gwt-vocab: {len(rows)} rows, {len(vocab)} book(s), {listed} word(s) listed', file=sys.stderr)
     return 0 if listed else 1
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_ATTRS))
 
 
 if __name__ == '__main__':

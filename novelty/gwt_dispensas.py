@@ -34,8 +34,9 @@ def _req(code, key):
     return words
 
 
-def _words(key, codes=_LOCS, *, require_all=True):
-    out = [fold(w) for code in codes for w in (_req(code, key) if require_all else load_locale(code)['novelty'][key])]
+def _words(key, codes=_LOCS, *, required=None):
+    req = set(codes if required is None else required)
+    out = [fold(w) for code in codes for w in (_req(code, key) if code in req else load_locale(code)['novelty'][key])]
     if not out:
         raise ValueError(f'empty novelty.{key} for locales {codes}')
     return out
@@ -46,6 +47,13 @@ def _alt(words, whole=False):
     if not ordered:
         raise ValueError('empty word list for regex alternation')
     return '|'.join((r'\b' + re.escape(w) + r'\b') if whole else re.escape(w) for w in ordered)
+
+
+def _elided_alt(words):
+    elided = sorted(set(words), key=lambda w: (-len(w), w))
+    if not elided:
+        raise ValueError('empty word list for regex alternation')
+    return '|'.join(re.escape(w.replace('\u2019', "'")).replace("'", r"[’\x27]") for w in elided)
 
 
 def _col_aliases(key, codes=('en', 'es', 'fr')):
@@ -65,15 +73,15 @@ def _build_tables(_loader):
     for w in _words('consanguinity'):
         ex = [p[len(w):] for p in affinity_words if p.startswith(w + ' ')]
         consang_parts.append(re.escape(w) + ('(?!' + '|'.join(re.escape(s) for s in ex) + ')' if ex else ''))
-    for w in _words('consanguinity_exact', _LOCS, require_all=False):
+    for w in _words('consanguinity_exact', _LOCS, required=('fr',)):
         consang_parts.append(r'\b' + re.escape(w) + r'\b')
 
     KINDS = (('consanguinity', re.compile('|'.join(consang_parts))),
              ('affinity', re.compile(_alt(affinity_words))),
              ('dispensation', re.compile(_alt(_words('dispensation')))),
              ('impediment', re.compile(_alt(_words('impediment')))))
-    BANNS = re.compile('|'.join([_alt(_words('banns', _BANNS_LOCS, require_all=False)),
-                                 _alt(_words('banns_exact', _BANNS_LOCS, require_all=False), whole=True)]))
+    BANNS = re.compile('|'.join([_alt(_words('banns', _BANNS_LOCS, required=('es', 'fr'))),
+                                 _alt(_words('banns_exact', _BANNS_LOCS, required=('fr', 'en')), whole=True)]))
     ORDINALS = {fold(w): n for code in _LOCS for n, group in enumerate(_req(code, 'ordinals'), 1) for w in group}
     ORD = (r'\b(' + _alt(ORDINALS)
            + r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)')
@@ -85,8 +93,9 @@ def _build_tables(_loader):
     MONTH_WORDS = sorted({fold(w) for code in ('es', 'fr') for words in load_locale(code)['months'].values() for w in words})
     MONTH = '(?:' + '|'.join(re.escape(w) for w in MONTH_WORDS) + ')'
     DATE_PAIR = r'(?:\s+(?:' + link_words + r')\s+(?:' + ORD.replace('(', '(?:', 1) + r'|[0-9]{1,2}\b))?'
+    elided_preps = _elided_alt(_words('date_preps_elided', _LOCS, required=('fr',)))
     DATE_SUFFIX = (r'\s+(?:' + _alt(_words('date_units')) + r'|(?:(?:' + _alt(_words('date_preps'))
-                   + r')\s+|d[’\x27])?' + MONTH + r')\b')
+                   + r')\s+|' + elided_preps + r')?' + MONTH + r')\b')
     NOT_DAY = '(?!' + DATE_PAIR + DATE_SUFFIX + ')'
     degree_words = _alt(_words('degree'))
     degree_context = _alt([fold(_req(code, 'degree')[0]) for code in _LOCS])
@@ -105,11 +114,20 @@ def _tables():
     return _build_tables(load_locale)
 
 
+_LAZY_ATTRS = (
+    'KINDS', 'BANNS', 'ORDINALS', 'ORD', 'LINK', 'MONTH_WORDS', 'MONTH',
+    'DATE_PAIR', 'DATE_SUFFIX', 'NOT_DAY', 'AFTER', 'LEAD', 'CONTEXT', 'ALIASES',
+)
+
+
 def __getattr__(name):
-    if name in ('KINDS', 'BANNS', 'ORDINALS', 'ORD', 'LINK', 'MONTH_WORDS', 'MONTH',
-                'DATE_PAIR', 'DATE_SUFFIX', 'NOT_DAY', 'AFTER', 'LEAD', 'CONTEXT', 'ALIASES'):
+    if name in _LAZY_ATTRS:
         return _tables()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 def kinds_in(folded):
@@ -232,6 +250,9 @@ def main(argv=None):
         for item in got:
             print(line(item))
     return 1 if got else 0
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_ATTRS))
 
 
 if __name__ == '__main__':

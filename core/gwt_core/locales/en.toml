@@ -74,6 +74,7 @@ degree = []
 link = []
 date_units = []
 date_preps = []
+date_preps_elided = []
 lead_preps = []
 lead_words = []
 clue_marriage = ["marriage"]
@@ -82,6 +83,7 @@ clue_states = []
 name_fold = []
 name_particles = []
 name_join_particles = []
+date_qualifiers = ["abt", "about", "bef", "before", "aft", "after", "bet", "between", "and", "from", "to", "est", "estimated", "calc", "calculated", "circa", "ca"]
 columns = [
   ["child", "child"],
   ["father", "father"],

@@ -83,6 +83,7 @@ degree = ["grado", "grados"]
 link = ["con", "y"]
 date_units = ["día", "mes"]
 date_preps = ["de", "del"]
+date_preps_elided = []
 lead_preps = ["de", "en", "del"]
 lead_words = ["dispensa", "consanguinidad", "afinidad", "parentesco", "impedimento"]
 clue_marriage = ["boda", "matrimonio"]
@@ -91,6 +92,7 @@ clue_states = [["indicio", "clue"], ["hecho", "fact"]]
 name_fold = [["ll", "l"], ["v", "b"], ["z", "s"], ["y", "i"], ["h", ""], ["w", "b"]]
 name_particles = ["de", "del", "la", "las", "los", "y"]
 name_join_particles = ["la"]
+date_qualifiers = []
 columns = [
   ["child", "hijo"],
   ["child", "hija"],

@@ -42,3 +42,10 @@ gwt_vocab.py | if not words: | if False: | empty locale list raises in gwt-vocab
 gwt_coverage.py | if not words: | if False: | empty locale list raises in gwt-coverage
 gwt_sponsors.py | if not words: | if False: | empty locale list raises in gwt-sponsors
 gwt_doubts.py | if not words: | if False: | empty locale list raises in gwt-doubts
+../core/gwt_core/locales/en.toml | date_qualifiers = ["abt", "about", | date_qualifiers = ["abt", | English date qualifier about comes from the locale table for gwt-novelty
+../core/gwt_core/locales/fr.toml | date_preps_elided = ["d'"] | date_preps_elided = ["zzz"] | French elided date preposition d' comes from the locale table for gwt-dispensas
+gwt_dispensas.py | if not elided: | if False: | empty elided alternation list raises in gwt-dispensas
+gwt_dispensas.py | _words('banns', _BANNS_LOCS, required=('es', 'fr')) | _words('banns', _BANNS_LOCS, required=()) | Spanish and French banns lists are validated per language in gwt-dispensas
+gwt_dispensas.py | _words('banns_exact', _BANNS_LOCS, required=('fr', 'en')) | _words('banns_exact', _BANNS_LOCS, required=()) | French and English banns_exact lists are validated per language in gwt-dispensas
+gwt_dispensas.py | _words('consanguinity_exact', _LOCS, required=('fr',)) | _words('consanguinity_exact', _LOCS, required=()) | French consanguinity_exact list is validated per language in gwt-dispensas
+gwt_dispensas.py | _words('date_preps_elided', _LOCS, required=('fr',)) | _words('date_preps_elided', _LOCS, required=()) | French date_preps_elided list is validated per language in gwt-dispensas

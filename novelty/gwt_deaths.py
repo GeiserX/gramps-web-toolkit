@@ -56,10 +56,17 @@ def _dead():
     return _cached_dead(load_locale)
 
 
+_LAZY_ATTRS = ('DEAD',)
+
+
 def __getattr__(name):
     if name == 'DEAD':
         return _dead()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 SIDES = (('groom', 'groom_father', 'groom_mother'), ('bride', 'bride_father', 'bride_mother'))
@@ -132,6 +139,9 @@ def main(argv=None):
         for item in got:
             print(line(item))
     return 1 if got else 0
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_ATTRS))
 
 
 if __name__ == '__main__':

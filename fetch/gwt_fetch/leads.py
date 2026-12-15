@@ -100,10 +100,17 @@ def _patterns():
     return _build_patterns(load_locale)
 
 
+_LAZY_ATTRS = ('NAME', 'RELATION', 'MARKER', 'PRINCIPAL', 'FRIENDS', 'DOUBT', 'GAP_BETWEEN_NAMES')
+
+
 def __getattr__(name):
-    if name in ('NAME', 'RELATION', 'MARKER', 'PRINCIPAL', 'FRIENDS', 'DOUBT', 'GAP_BETWEEN_NAMES'):
+    if name in _LAZY_ATTRS:
         return _patterns()[name]
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 def _doubtful(clause):
@@ -370,3 +377,6 @@ def run(args, _client=None):
     rows, columns = _run_extract(args) if args.action == 'extract' else _run_match(args)
     write_rows(rows, columns, args.format)
     return 0
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_ATTRS))

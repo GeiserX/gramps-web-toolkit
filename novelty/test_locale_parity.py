@@ -5,6 +5,8 @@ original literal values (same members and order; same regex matches/spans/groups
 on a generated corpus), plus regression tests for findings 3, 4 and 6.
 """
 import copy
+import importlib.util
+import inspect
 import re
 import subprocess
 import sys
@@ -22,7 +24,7 @@ import gwt_novelty
 import gwt_sponsors
 import gwt_vocab
 from gwt_novelty_common import fold
-from gwt_core.rules import load_locale
+from gwt_core.rules import LOCALES, load_locale
 
 # --- Main's original literal values (commit a4ca2d8) -------------------------
 
@@ -91,6 +93,10 @@ MAIN_CLUES_CHILD = ('child', 'hijo', 'baptism-of-child')
 MAIN_NOVELTY_FOLD = (('ll', 'l'), ('v', 'b'), ('z', 's'), ('y', 'i'), ('h', ''), ('w', 'b'))
 MAIN_NOVELTY_PARTICLES = re.compile(r'\b(de|del|la|las|los|y)\b')
 MAIN_NOVELTY_JOIN_PARTICLES = ('la',)
+MAIN_NOVELTY_QUALIFIED = re.compile(
+    r'(?i)\b(?:abt|about|bef|before|aft|after|bet|between|and|from|to|est|estimated|calc|calculated|'
+    r'circa|ca)\b|\d{4}\D+\d{4}'
+)
 
 MAIN_COVERAGE_HEAD = ['rama', 'libro', 'ark_o_item', 'vue_imagen', 'años', 'comuna', 'hallazgo_o_vacio', 'fecha', 'agente']
 MAIN_COVERAGE_RESULTS = ('hallazgo', 'vacio', 'bloqueado', 'parcial')
@@ -145,6 +151,144 @@ MAIN_DOUBTS_SHEET_LABELS = {
     'context': 'contexto',
 }
 
+# Raw per-language [novelty] tables pinned against main's original literals.
+MAIN_NOVELTY_ES = {
+    'stop': ['a', 'al', 'con', 'de', 'del', 'e', 'el', 'en', 'es', 'la', 'las', 'lo', 'los', 'o', 'por', 'que', 'se', 'su', 'sus', 'u', 'un', 'una', 'y'],
+    'deceased': ['difunto', 'difunta', 'difuntos', 'difuntas', 'finado', 'finada', 'finados', 'finadas'],
+    'consanguinity': ['consanguinidad', 'consanguíneo', 'parentesco'],
+    'consanguinity_exact': [],
+    'affinity': ['afinidad', 'parentesco espiritual'],
+    'dispensation': ['dispensa'],
+    'impediment': ['impedimento'],
+    'banns': ['amonestación', 'proclama'],
+    'banns_exact': [],
+    'ordinals': [['primer', 'primero'], ['segundo'], ['tercer', 'tercero'], ['cuarto'], ['quinto']],
+    'degree': ['grado', 'grados'],
+    'link': ['con', 'y'],
+    'date_units': ['día', 'mes'],
+    'date_preps': ['de', 'del'],
+    'date_preps_elided': [],
+    'lead_preps': ['de', 'en', 'del'],
+    'lead_words': ['dispensa', 'consanguinidad', 'afinidad', 'parentesco', 'impedimento'],
+    'clue_marriage': ['boda', 'matrimonio'],
+    'clue_child': ['hijo'],
+    'clue_states': [['indicio', 'clue'], ['hecho', 'fact']],
+    'name_fold': [['ll', 'l'], ['v', 'b'], ['z', 's'], ['y', 'i'], ['h', ''], ['w', 'b']],
+    'name_particles': ['de', 'del', 'la', 'las', 'los', 'y'],
+    'name_join_particles': ['la'],
+    'date_qualifiers': [],
+    'columns': [
+        ['child', 'hijo'], ['child', 'hija'], ['child', 'nombre'],
+        ['father', 'padre'], ['mother', 'madre'],
+        ['godfather', 'padrino'], ['godmother', 'madrina'],
+        ['date', 'fecha'], ['book', 'libro'], ['parish', 'parroquia'],
+        ['register', 'registro'], ['image', 'imagen'], ['view', 'vista'],
+        ['pgf', 'abuelo paterno'], ['pgf', 'abuelo_paterno'],
+        ['pgm', 'abuela paterna'], ['pgm', 'abuela_paterna'],
+        ['mgf', 'abuelo materno'], ['mgf', 'abuelo_materno'],
+        ['mgm', 'abuela materna'], ['mgm', 'abuela_materna'],
+        ['pgf_origin', 'origen abuelo paterno'], ['pgf_origin', 'origen_abuelo_paterno'],
+        ['pgm_origin', 'origen abuela paterna'], ['pgm_origin', 'origen_abuela_paterna'],
+        ['mgf_origin', 'origen abuelo materno'], ['mgf_origin', 'origen_abuelo_materno'],
+        ['mgm_origin', 'origen abuela materna'], ['mgm_origin', 'origen_abuela_materna'],
+        ['groom', 'novio'], ['bride', 'novia'],
+        ['groom_father', 'padre del novio'], ['groom_father', 'padre_novio'],
+        ['groom_mother', 'madre del novio'], ['groom_mother', 'madre_novio'],
+        ['bride_father', 'padre de la novia'], ['bride_father', 'padre_novia'],
+        ['bride_mother', 'madre de la novia'], ['bride_mother', 'madre_novia'],
+        ['text', 'texto'], ['text', 'acta'], ['transcription', 'transcripción'],
+        ['word', 'palabra'], ['word', 'forma'],
+        ['correction', 'corrección'], ['correction', 'lectura'],
+    ],
+    'coverage_header': ['rama', 'libro', 'ark_o_item', 'vue_imagen', 'años', 'comuna', 'hallazgo_o_vacio', 'fecha', 'agente'],
+    'coverage_results': ['hallazgo', 'vacio', 'bloqueado', 'parcial'],
+    'coverage_result_aliases': [['vacío', 'vacio']],
+    'doubt_note_prefix': ['antes'],
+    'doubt_sheet_labels': [
+        ['view', 'vista'], ['book', 'libro'], ['act', 'acta'], ['doubts', 'dudas'],
+        ['word', 'palabra'], ['read_as', 'leida_como'], ['date', 'fecha'], ['context', 'contexto'],
+    ],
+}
+
+MAIN_NOVELTY_FR = {
+    'stop': ['au', 'aux', 'ce', 'dans', 'des', 'du', 'est', 'et', 'le', 'les', 'ne', 'par', 'pas', 'pour', 'qui', 'son', 'sa', 'ses', 'sur', 'un', 'une'],
+    'deceased': ['feu', 'feue', 'feus', 'feues', 'défunt', 'défunte', 'défunts', 'défuntes', 'décédé', 'décédée', 'décédés', 'décédées'],
+    'consanguinity': ['consanguinité'],
+    'consanguinity_exact': ['parenté'],
+    'affinity': ['affinité'],
+    'dispensation': ['dispense'],
+    'impediment': ['empêchement'],
+    'banns': ['publication', 'publications'],
+    'banns_exact': ['bans'],
+    'ordinals': [['premier', 'première'], ['second', 'seconde', 'deuxième'], ['troisième'], ['quatrième'], ['cinquième']],
+    'degree': ['degré', 'degrés'],
+    'link': ['et', 'avec'],
+    'date_units': ['jour', 'mois'],
+    'date_preps': ['du'],
+    'date_preps_elided': ["d'"],
+    'lead_preps': ['au', 'du', 'de la'],
+    'lead_words': ['dispense', 'consanguinité', 'affinité', 'parenté', 'empêchement'],
+    'clue_marriage': [],
+    'clue_child': [],
+    'clue_states': [],
+    'name_fold': [],
+    'name_particles': [],
+    'name_join_particles': [],
+    'date_qualifiers': [],
+    'columns': [['image', 'vue']],
+    'coverage_header': [],
+    'coverage_results': [],
+    'coverage_result_aliases': [],
+    'doubt_note_prefix': [],
+    'doubt_sheet_labels': [],
+}
+
+MAIN_NOVELTY_EN = {
+    'stop': ['and', 'in', 'of', 'the', 'to'],
+    'deceased': [],
+    'consanguinity': [],
+    'consanguinity_exact': [],
+    'affinity': [],
+    'dispensation': [],
+    'impediment': [],
+    'banns': [],
+    'banns_exact': ['bann', 'banns'],
+    'ordinals': [],
+    'degree': [],
+    'link': [],
+    'date_units': [],
+    'date_preps': [],
+    'date_preps_elided': [],
+    'lead_preps': [],
+    'lead_words': [],
+    'clue_marriage': ['marriage'],
+    'clue_child': ['child'],
+    'clue_states': [],
+    'name_fold': [],
+    'name_particles': [],
+    'name_join_particles': [],
+    'date_qualifiers': ['abt', 'about', 'bef', 'before', 'aft', 'after', 'bet', 'between', 'and', 'from', 'to', 'est', 'estimated', 'calc', 'calculated', 'circa', 'ca'],
+    'columns': [
+        ['child', 'child'], ['father', 'father'], ['mother', 'mother'],
+        ['godfather', 'godfather'], ['godmother', 'godmother'],
+        ['date', 'date'], ['book', 'book'], ['parish', 'parish'], ['image', 'image'], ['ark', 'ark'],
+        ['pgf', 'paternal_grandfather'], ['pgm', 'paternal_grandmother'],
+        ['mgf', 'maternal_grandfather'], ['mgm', 'maternal_grandmother'],
+        ['pgf_origin', 'paternal_grandfather_origin'], ['pgm_origin', 'paternal_grandmother_origin'],
+        ['mgf_origin', 'maternal_grandfather_origin'], ['mgm_origin', 'maternal_grandmother_origin'],
+        ['groom', 'groom'], ['bride', 'bride'],
+        ['groom_father', 'groom_father'], ['groom_mother', 'groom_mother'],
+        ['bride_father', 'bride_father'], ['bride_mother', 'bride_mother'],
+        ['text', 'text'], ['transcription', 'transcription'],
+        ['word', 'word'], ['correction', 'correction'],
+    ],
+    'coverage_header': [],
+    'coverage_results': [],
+    'coverage_result_aliases': [['finding', 'hallazgo'], ['empty', 'vacio'], ['blocked', 'bloqueado'], ['partial', 'parcial']],
+    'doubt_note_prefix': [],
+    'doubt_sheet_labels': [],
+}
+
 WHITESPACE_VARIANTS = (' ', '  ', '\t', '\n', '-')
 
 
@@ -185,8 +329,9 @@ def _dispensas_corpus():
     for o in ords:
         for u in units:
             lines.append(f'dispensa de {o} {u}')
-            lines.append(f'dispensa de {o} de {u}')
-            lines.append(f'dispensa de {o} con 15 de {u}')
+            for dp in ('de', 'del', 'du'):
+                lines.append(f'dispensa de {o} {dp} {u}')
+                lines.append(f'dispensa de {o} con 15 {dp} {u}')
             lines.append(f'dispensa de {o} d\x27{u}')
             lines.append(f'dispensa de {o} d\u2019{u}')
     return lines
@@ -294,16 +439,82 @@ class NoveltyLocaleParityTest(unittest.TestCase):
         self.assertEqual(gwt_dispensas.degrees_in('consanguinidad en segundo con tercero'), [(2, 3)])
         self.assertEqual(gwt_dispensas.degrees_in('dispense premier'), [(1, None)])
 
+    def test_raw_per_language_novelty_tables_match_main(self):
+        pinned = {'es': MAIN_NOVELTY_ES, 'fr': MAIN_NOVELTY_FR, 'en': MAIN_NOVELTY_EN}
+        for code, expected in pinned.items():
+            self.assertEqual(load_locale(code)['novelty'], expected, code)
+        for code in LOCALES:
+            if code not in pinned:
+                self.assertTrue(
+                    all(v == [] for v in load_locale(code)['novelty'].values()),
+                    code,
+                )
+
+    def test_novelty_date_qualifiers_and_elided_date_preps_match_main(self):
+        self.assertIn(r"d[’\x27]", gwt_dispensas.DATE_SUFFIX)
+        self.assertEqual(gwt_dispensas.degrees_in('dispense premier d\u2019avril'), [])
+        self.assertEqual(gwt_dispensas.degrees_in("dispense premier d'avril"), [])
+        self.assertEqual(gwt_dispensas.degrees_in('dispensa de segundo del enero'), [])
+        date_suffix_rx = re.compile(gwt_dispensas.DATE_SUFFIX)
+        main_date_suffix_rx = re.compile(MAIN_DISP_DATE_SUFFIX)
+        for text in (
+            " d'avril", " d\u2019avril", " de enero", " del enero", " du janvier",
+            " dia", " jour", " mes", " mois", " avril", " enero",
+        ):
+            self.assertEqual(_matches(date_suffix_rx, text), _matches(main_date_suffix_rx, text), text)
+        samples = [
+            '1812', '1812-03-04', '', '1810-1820', '1810 to 1820', 'circa1812', 'about1812',
+        ]
+        for q in MAIN_NOVELTY_EN['date_qualifiers']:
+            for form in (q, q.upper(), q.title()):
+                samples.extend([f'{form} 1812', f'1812 {form}', f'x{form}y 1812'])
+        for text in samples:
+            self.assertEqual(
+                _matches(gwt_novelty._QUALIFIED, text),
+                _matches(MAIN_NOVELTY_QUALIFIED, text),
+                text,
+            )
+            self.assertEqual(gwt_novelty._exact(text), not MAIN_NOVELTY_QUALIFIED.search(text), text)
+
     def test_finding_4_empty_lists_raise_in_every_novelty_builder(self):
         with self.assertRaises(ValueError):
             gwt_dispensas._alt([])
+        with self.assertRaises(ValueError):
+            gwt_dispensas._elided_alt([])
         with mock.patch.object(gwt_dispensas, 'load_locale', _mock_empty_locale('es', 'dispensation')):
             with self.assertRaises(ValueError):
                 gwt_dispensas._words('dispensation')
-        with mock.patch.object(gwt_dispensas, 'load_locale', _mock_empty_locale('fr', 'banns_exact')):
-            with mock.patch.object(gwt_dispensas, 'load_locale', lambda c: {'novelty': {'banns_exact': []}}):
-                with self.assertRaises(ValueError):
-                    gwt_dispensas._words('banns_exact', ('es', 'fr', 'en'), require_all=False)
+        # Per-language validation: emptying any language that supplies a list must raise,
+        # even when another language supplies entries for the same key.
+        for code, key, peer in (
+            ('es', 'banns', None),
+            ('fr', 'banns', None),
+            ('fr', 'banns_exact', None),
+            ('en', 'banns_exact', None),
+            ('fr', 'consanguinity_exact', ('es', ['dummy'])),
+            ('fr', 'date_preps_elided', ('es', ["d'"])),
+        ):
+            base_mock = _mock_empty_locale(code, key)
+            def _make_fake(fn, peer_spec, k):
+                def fake(c):
+                    tab = fn(c)
+                    if peer_spec and c == peer_spec[0]:
+                        tab['novelty'][k] = list(peer_spec[1])
+                    return tab
+                return fake
+            with mock.patch.object(gwt_dispensas, 'load_locale', _make_fake(base_mock, peer, key)):
+                with self.assertRaises(ValueError, msg=(code, key)):
+                    gwt_dispensas.kinds_in('dispensa de proclama')
+        # Languages where main had no entries for a key may legitimately leave that list empty.
+        for code, key in (
+            ('en', 'banns'),
+            ('es', 'banns_exact'),
+            ('es', 'consanguinity_exact'),
+            ('es', 'date_preps_elided'),
+        ):
+            with mock.patch.object(gwt_dispensas, 'load_locale', _mock_empty_locale(code, key)):
+                self.assertEqual(gwt_dispensas.kinds_in('dispensa de proclama'), ['banns'], (code, key))
+                self.assertEqual(gwt_dispensas.degrees_in('dispense premier d\u2019avril'), [], (code, key))
         with mock.patch.object(gwt_deaths, 'load_locale', _mock_empty_locale('fr', 'deceased')):
             with self.assertRaises(ValueError):
                 gwt_deaths._build_dead()
@@ -311,6 +522,7 @@ class NoveltyLocaleParityTest(unittest.TestCase):
             (gwt_clues, 'es', 'clue_states'),
             (gwt_novelty, 'es', 'name_particles'),
             (gwt_novelty, 'es', 'name_join_particles'),
+            (gwt_novelty, 'en', 'date_qualifiers'),
             (gwt_vocab, 'en', 'stop'),
             (gwt_coverage, 'es', 'coverage_results'),
             (gwt_sponsors, 'es', 'columns'),
@@ -320,6 +532,52 @@ class NoveltyLocaleParityTest(unittest.TestCase):
             with mock.patch.object(mod, 'load_locale', _mock_empty_locale(code, key)):
                 with self.assertRaises(ValueError, msg=(mod.__name__, code, key)):
                     mod._req(code, key)
+
+    def test_lazy_modules_discoverability_and_wildcard_import(self):
+        expected_public = {
+            gwt_clues: ('CHILD', 'MARRIAGE'),
+            gwt_coverage: ('HEAD', 'RESULTS'),
+            gwt_deaths: ('DEAD',),
+            gwt_dispensas: (
+                'AFTER', 'ALIASES', 'BANNS', 'CONTEXT', 'DATE_PAIR', 'DATE_SUFFIX',
+                'KINDS', 'LEAD', 'LINK', 'MONTH', 'MONTH_WORDS', 'NOT_DAY', 'ORD', 'ORDINALS',
+            ),
+            gwt_doubts: ('COLUMNS', 'FIX_COLUMNS', 'NOTE', 'SHEET_LABELS'),
+            gwt_sponsors: ('COLUMNS',),
+            gwt_vocab: ('COLUMNS', 'IMAGES', 'STOP'),
+        }
+        for mod, names in expected_public.items():
+            d = dir(mod)
+            member_names = {k for k, _ in inspect.getmembers(mod)}
+            self.assertTrue(hasattr(mod, '__all__'), mod.__name__)
+            ns = {}
+            exec(f'from {mod.__name__} import *', ns)
+            for name in names:
+                self.assertIn(name, d, (mod.__name__, name))
+                self.assertIn(name, mod.__all__, (mod.__name__, name))
+                self.assertIn(name, member_names, (mod.__name__, name))
+                self.assertIn(name, ns, (mod.__name__, name))
+        # gwt_novelty only had private lazy attrs: dir() lists them, no __all__ added.
+        self.assertFalse(hasattr(gwt_novelty, '__all__'))
+        for name in ('_FOLD', '_PARTICLES_RX', '_JOIN_PARTICLES', '_JOIN_PARTICLES_RX', '_QUALIFIED'):
+            self.assertIn(name, dir(gwt_novelty))
+        # Importing and calling dir() on every lazy module must not trigger load_locale.
+        novelty_dir = Path(__file__).resolve().parent
+        import gwt_core.rules as rules_mod
+        calls = []
+        orig = rules_mod.load_locale
+        def spy(code):
+            calls.append(code)
+            return orig(code)
+        with mock.patch.object(rules_mod, 'load_locale', side_effect=spy):
+            for name in ('gwt_clues', 'gwt_coverage', 'gwt_deaths', 'gwt_dispensas',
+                         'gwt_doubts', 'gwt_novelty', 'gwt_sponsors', 'gwt_vocab'):
+                spec = importlib.util.spec_from_file_location(f'_probe_{name}', novelty_dir / f'{name}.py')
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                _ = dir(mod)
+                _ = getattr(mod, '__all__', None)
+        self.assertEqual(calls, [], f'load_locale called at import/dir time: {calls}')
 
     def test_empty_list_is_lazy_for_unrelated_tool_and_raises_on_use(self):
         repo = Path(__file__).resolve().parents[1]

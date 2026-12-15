@@ -56,6 +56,10 @@ def _alias():
     return _build_alias(load_locale)
 
 
+_LAZY_PUBLIC = ('HEAD', 'RESULTS')
+_LAZY_ATTRS = _LAZY_PUBLIC + ('_ALIAS',)
+
+
 def __getattr__(name):
     if name == 'HEAD':
         return _head()
@@ -64,6 +68,10 @@ def __getattr__(name):
     if name == '_ALIAS':
         return _alias()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__():
+    return sorted(set(globals()) | set(_LAZY_ATTRS))
 
 
 def span(s):
@@ -184,6 +192,9 @@ def main(argv=None):
     for r in rows:
         print('\t'.join(r[c] for c in COLS))
     return 0 if rows else 1
+
+
+__all__ = sorted({k for k in globals() if not k.startswith('_')} | set(_LAZY_PUBLIC))
 
 
 if __name__ == '__main__':
