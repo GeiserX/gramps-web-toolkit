@@ -1,0 +1,3 @@
+gwt_book_queue.py | if covers(b, year) and same_place(b, place) and applicable_missing(b, row)] | if covers(b, year) and same_place(b, place)] | a book with an explicitly incompatible register type is not suggested
+gwt_book_queue.py | if act is None or kind == act] | if kind == act] | a blank or unrecognized type remains a lead
+gwt_book_queue.py | missing='+'.join(applicable_missing(book, person)) | missing='+'.join(person['missing']) | a typed source lists only its compatible missing act

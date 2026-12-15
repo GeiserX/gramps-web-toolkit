@@ -88,6 +88,36 @@ class Queue(unittest.TestCase):
         self.assertIsNone(rows[0]['image'])
 
 
+class RegisterType(unittest.TestCase):
+    def rows(self, tmp, lines, missing):
+        sheet = Path(tmp) / 'books.tsv'
+        sheet.write_text('book\tplace\tfirst_year\tlast_year\ttotal\tkind\ttipo\n'
+                         + '\n'.join(lines) + '\n', encoding='utf-8')
+        return Q.queue_rows(dict(people=[person('I-Demo1', 1850, 'Villazul', missing=missing)]),
+                            Q.read_books(str(sheet)), [])[0]
+
+    def test_only_known_compatible_kinds_narrow_the_candidates(self):
+        rows = ['B1\tVillazul\t1800\t1900\t100\tindice\tEntierros',
+                'B2\tVillazul\t1800\t1900\t100\timagen\tBautísmos',
+                'B3\tVillazul\t1800\t1900\t100\timagen\t',
+                'B4\tVillazul\t1800\t1900\t100\ttranscripcion\tColección mixta']
+        with tempfile.TemporaryDirectory() as tmp:
+            found = self.rows(tmp, rows, ('birth',))
+        self.assertEqual([r['book'] for r in found], ['B2', 'B3', 'B4'])
+        self.assertEqual([r['kind'] for r in found], ['image', 'image', 'transcription'])
+        self.assertIsNone(found[-1]['image'])
+
+    def test_a_typed_book_lists_only_its_matching_missing_act(self):
+        rows = ['B1\tVillazul\t1800\t1900\t100\tindice\tburials',
+                'B2\tVillazul\t1800\t1900\t100\timagen\tnacimientos',
+                'B3\tVillazul\t1800\t1900\t100\timagen\t',
+                'B4\tVillazul\t1800\t1900\t100\timagen\tmarriages']
+        with tempfile.TemporaryDirectory() as tmp:
+            found = self.rows(tmp, rows, ('birth', 'death'))
+        self.assertEqual([(r['book'], r['missing'], r['image']) for r in found],
+                         [('B1', 'death', None), ('B2', 'birth', 50), ('B3', 'birth+death', 50)])
+
+
 class IndexFirst(unittest.TestCase):
     @staticmethod
     def sheet(*lines):

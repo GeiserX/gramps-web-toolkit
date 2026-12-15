@@ -11,10 +11,15 @@ import sys
 import unicodedata
 import gwt_books as B
 
-COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind')
+COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind', 'tipo')
 KINDS = {'': 'image', 'imagen': 'image', 'image': 'image', 'indice': 'index', 'index': 'index',
          'transcripcion': 'transcription', 'transcription': 'transcription'}
 KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2}
+ACT_BY_REGISTER = {
+    'baptisms': 'birth', 'births': 'birth', 'bautismos': 'birth', 'nacimientos': 'birth',
+    'deaths': 'death', 'burials': 'death', 'defunciones': 'death', 'entierros': 'death',
+    'marriages': 'marriage', 'matrimonios': 'marriage',
+}
 SPAN = 5
 ORDER = {'link-unproven': 0, 'dead-end': 1, 'other-act': 2}
 
@@ -64,9 +69,15 @@ def same_place(book, place):
     return not book['place'] or not place or fold(book['place']) == fold(place)
 
 
+def applicable_missing(book, row):
+    """An untyped or mixed book stays as orientation; match a single declared register kind when known."""
+    act = ACT_BY_REGISTER.get(fold(book.get('tipo')))
+    return [kind for kind in row['missing'] if act is None or kind == act]
+
+
 def candidates(books, row):
     year, place = row['hint']['year'], row['hint']['place']
-    return [b for b in books if covers(b, year) and same_place(b, place)]
+    return [b for b in books if covers(b, year) and same_place(b, place) and applicable_missing(b, row)]
 
 
 def next_image(log, book, year):
@@ -92,7 +103,7 @@ def queue_rows(missing, books, log):
                 image, why = next_image(log, book, year)
             else:  # an index or a transcription is searched by name: no image to open
                 image, why = None, 'search the name here first'
-            rows.append(dict(kind=book['kind'], person=person['person'], generation=person['generation'], missing='+'.join(person['missing']),
+            rows.append(dict(kind=book['kind'], person=person['person'], generation=person['generation'], missing='+'.join(applicable_missing(book, person)),
                              priority=person['priority'], year=year, book=book['book'], image=image, why=why))
     return rows, no_year
 
