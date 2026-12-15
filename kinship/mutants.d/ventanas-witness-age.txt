@@ -1,12 +1,30 @@
-gwt_ventanas.py |             if not named and not name and party_age(text, flat, pos, m.start(0)): |             if False: | a witness's nameless age is not the deceased's
+gwt_ventanas.py |             if not named and not name and party_age(text, flat, pos, m.start(0), own): |             if False: | a witness's nameless age is not the deceased's
 gwt_ventanas.py | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b") | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'godparent'), ('acts', 'party')) + r")\b") | a witness is a party
 gwt_ventanas.py | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b") | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('acts', 'party')) + r")\b") | a godparent is a party
 gwt_ventanas.py | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b") | PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent')) + r")\b") | a declarant is a party
 gwt_ventanas.py |         while (lead := LEAD.match(flat, name)): |         while (lead := None): | an article or honorific may stand before the party's name
 gwt_ventanas.py | LEAD = re.compile(r" (?:el|la|los|las|le|les|" + words_of(('acts', 'honorifics')) + r")\.?(?= )") | LEAD = re.compile(r" (?:el|la|los|las|le|les)\.?(?= )") | «testigo D. Juan» names the witness
-gwt_ventanas.py | name + 1 < at and text[pos[name + 1]].isupper()) | name + 1 < at) | «testigos de esta villa» names no party
-gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between): |         if re.search(r'[.]', between) or DEATH.search(between): | a ";" ends the party's reach
-gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between): |         if re.search(r'[;]', between) or DEATH.search(between): | a full stop ends the party's reach
-gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between): |         if re.search(r'[;.]', between): | a word for the death ends the party's reach
+gwt_ventanas.py |         if own & set(WORD.findall(flat[role.start():at])): |         if False: | the deceased named between the party and the age keeps the age
+gwt_ventanas.py |             found = mentions(event.get('description'), own_words(person)) |             found = mentions(event.get('description')) | a death act is read with the deceased's own names
+gwt_ventanas.py |     return frozenset(w for w in WORD.findall(fold_map(raw)[0]) if len(w) > 1 and w not in SKIP_WORDS) |     return frozenset(w for w in WORD.findall(fold_map(raw)[0]) if len(w) > 1) | «de», «la» in a surname are not the deceased's name
+gwt_ventanas.py |     return frozenset(w for w in WORD.findall(fold_map(raw)[0]) if len(w) > 1 and w not in SKIP_WORDS) |     return frozenset(w for w in WORD.findall(fold_map(raw)[0]) if w not in SKIP_WORDS) | an initial is not the deceased's name
+gwt_ventanas.py |     names = [person.get('primary_name') or {}] + list(person.get('alternate_names') or []) |     names = [person.get('primary_name') or {}] | an alternate name is the deceased's too
+gwt_ventanas.py |     raw = ' '.join(str(n.get(k) or '') for n in names for k in ('first_name', 'call', 'nick')) |     raw = ' '.join(str(n.get(k) or '') for n in names for k in ('first_name',)) | a call name or nickname is the deceased's too
+gwt_ventanas.py |         if text[pos[role.start()]].isupper() and before and before[-1] not in '.;\n': |         if False: | a capitalised role word inside the text is part of a name
+gwt_ventanas.py |         if text[pos[role.start()]].isupper() and before and before[-1] not in '.;\n': |         if text[pos[role.start()]].isupper() and before: | a capitalised role word after a full stop opens a sentence
+gwt_ventanas.py |         if not (flat[name:name + 1] == ' ' and a_name(WORD.findall(text[pos[name + 1]:pos[end]]))): |         if not (flat[name:name + 1] == ' '): | only a name may follow the role word in its comma part
+gwt_ventanas.py |     return bool(words) and all(w[0].isupper() and any(c.islower() for c in w) or w in LINKS for w in words) \ |     return bool(words) and all(w[0].isupper() or w in LINKS for w in words) \ | a word in capitals is no name in an act written in capitals
+gwt_ventanas.py |     return bool(words) and all(w[0].isupper() and any(c.islower() for c in w) or w in LINKS for w in words) \ |     return bool(words) and all(w[0].isupper() and any(c.islower() for c in w) for w in words) \ | particles join the words of a name
+gwt_ventanas.py |         and words[0] not in LINKS |         and True | a name does not open with a particle («testigos de Teruel»)
+gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): |         if re.search(r'[.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): | a ";" ends the party's reach
+gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): |         if re.search(r'[;]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): | a full stop ends the party's reach
+gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): |         if re.search(r'[;.]', between) or BREAK.search(text[pos[name]:pos[at]]): | a word for the death ends the party's reach
+gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): |         if re.search(r'[;.]', between) or DEATH.search(between): | a new line, a dash or a bracket ends the party's reach
+gwt_ventanas.py | BREAK = re.compile(r"\n|[()]|\s[-\u2013\u2014]\s") | BREAK = re.compile(r"[()]|\s[-\u2013\u2014]\s") | a new line ends the party's reach
+gwt_ventanas.py | BREAK = re.compile(r"\n|[()]|\s[-\u2013\u2014]\s") | BREAK = re.compile(r"\n|\s[-\u2013\u2014]\s") | a bracket ends the party's reach
+gwt_ventanas.py | BREAK = re.compile(r"\n|[()]|\s[-\u2013\u2014]\s") | BREAK = re.compile(r"\n|[()]") | a dash ends the party's reach
+gwt_ventanas.py | STEMS = {w[:max(4, min(5, len(w) - 1))] for w in | STEMS = {w for w in | any form of a word for the death ends the party's reach («sepultado»)
+gwt_ventanas.py | set(BODY)), key=len | set()), key=len | a word for the dead ends the party's reach («cadáver»)
+gwt_ventanas.py |         if word and (not text[pos[cuts[0] + 1 + word.start()]].islower() or CLAUSE_WORD.search(middle)): |         if word and CLAUSE_WORD.search(middle): | a name between ends the party's reach
+gwt_ventanas.py |         if word and (not text[pos[cuts[0] + 1 + word.start()]].islower() or CLAUSE_WORD.search(middle)): |         if word and not text[pos[cuts[0] + 1 + word.start()]].islower(): | a clause between ends the party's reach («que vio el cuerpo»)
 gwt_ventanas.py |     begin = commas[-3] + 1 if len(commas) >= 3 else 0 |     begin = 0 | the party reaches two comma parts and no more
-gwt_ventanas.py |         if word and not text[pos[cuts[0] + word.start()]].islower(): |         if False: | a name between the party and the age ends its reach

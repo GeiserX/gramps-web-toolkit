@@ -48,7 +48,7 @@ burial = ["entierro", "sepultura", "sepelio", "enterramiento"]
 # in an act, beyond [roles] witness and godparent («declarante»). honorifics: titles a role word may put before
 # the name («testigo D. Juan»).
 party = ["declarante", "declarantes", "compareciente", "comparecientes"]
-honorifics = ["D", "Dn", "Dª", "Dña", "Don", "Doña", "Sr", "Sra", "Srta", "Dr"]
+honorifics = ["D", "Dn", "Dª", "D.ª", "Dña", "Don", "Doña", "Sr", "Sra", "Srta", "Dr"]
 
 [dedication]
 # abbreviation as written, then the full words
