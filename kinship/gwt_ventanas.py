@@ -23,6 +23,13 @@ must be compatible with the ancestor's (an initial homonym - a brother, a cousin
 mayor - is not the ancestor). A digit the act doubts ("5?") is not an age, and a parent
 does not die under twelve. In a death or burial act the mention must name the
 deceased, or use the explicit "edad N" / "age de N" phrasing with no other name before it.
+Such a nameless age is dropped when a witness, godparent or declarant word followed by a
+name opens it ("testigo Juan Ruiz, edad 40", "temoin Jean Valnor, labrador, age de 40")
+within two comma parts, with none of the deceased's names, no ";", full stop, new line,
+slash, bar, dash or bracket, no word for the death between, and no word about the deceased
+after the name (party_age has the full shape). The rule only removes ages: a lost age is
+no window, a wrong one misleads, so docs/ventanas.md lists the shapes where it drops the
+deceased's own.
 A parent's age is read only up to the end of its clause: a ";" or a declarant, witness or
 godparent who starts to speak. Estado ok or fuera compares the window with a Birth year; a
 baptism year only bounds the birth from above, so a window before it is sin fecha, not fuera.
@@ -30,6 +37,7 @@ Every window is an indicio built on free text, not a fact.
 Exit 0 when at least one window is printed, 1 when none, 2 on bad input."""
 import argparse, json, re, sys, unicodedata
 from gwt_siblings import Tree, own_refs, direct_ancestors, load_dump, surname_of, year_of, _s
+from gwt_core.rules import load_locale  # gwt_siblings has put the checkout's core on the path when not installed
 
 DEATHS = ('Death', 'Burial')
 BIRTHS = ('Birth', 'Baptism', 'Christening')
@@ -51,6 +59,7 @@ REL_WORDS = re.compile(
 SKIP_WORDS = frozenset(
     'hijo hija fils fille padre madre el la le de del don dona di dit a y su '
     'fallecio fallecido fallecida murio nacio presente declaro'.split())
+LANGS = ('es', 'fr')  # the languages of the acts this tool reads
 
 
 def fold_map(text):
@@ -73,8 +82,83 @@ def fold_map(text):
     return ''.join(out), pos
 
 
-def mentions(text):
-    """[dict(name, age, quote, at)] of every age mention in a free-text description, no number twice."""
+def folded(*pairs):
+    """The folded locale words under each (section, key) of the acts' languages."""
+    return {fold_map(w)[0] for code in LANGS for sec, key in pairs for w in load_locale(code)[sec][key]}
+
+
+def words_of(*pairs):
+    """The folded locale words under each (section, key), longest first, as one regex alternation."""
+    return '|'.join(sorted(map(re.escape, folded(*pairs)), key=len, reverse=True))
+
+
+PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b")
+LEAD = re.compile(r" (?:el|la|los|las|le|les|" + words_of(('acts', 'honorifics')) + r")\.?(?= )")  # «testigo el D. Juan»
+STEMS = {w[:max(4, min(5, len(w) - 1))] for w in folded(('events', 'death'), ('events', 'burial'))}  # «sepultado»
+BODY = 'cadaver cuerpo restos obito deceso exequias funera corps obseques trepas'.split()  # the dead, not in [events]
+DEATH = re.compile(r"\b(?:" + '|'.join(sorted(map(re.escape, STEMS | set(BODY)), key=len, reverse=True)) + r")\w*")
+WORD = re.compile(r"[^\W\d_]+")
+LINKS = frozenset('y e et i de del la las los le les du des da das do dos van von'.split())  # «Pedro de la Vega»
+CLAUSE_WORD = re.compile(r"\b(?:el|la|los|las|lo|al|del|le|les|l|du|des|au|aux"
+                         r"|que|quien|quienes|cual|cuyo|cuya|qui|lequel|laquelle|dont)\b")  # «que vio el cuerpo»
+BREAK = re.compile(r"\n|[()\[\]/|\u2013\u2014]|\s-\s")  # a new line, bracket, slash, bar or dash ends the party's reach
+FACTS = re.compile(r"\b(?:" + words_of(('acts', 'deceased_facts')) + r")(?!\w*dora?s?\b)\w*")  # «sacramentado», «testó»: the deceased; «amortajador» is a trade
+
+
+def own_words(person):
+    """The folded words of every name the tree holds for a person, but the particles («de», «la»)."""
+    names = [person.get('primary_name') or {}] + list(person.get('alternate_names') or [])
+    raw = ' '.join(str(n.get(k) or '') for n in names for k in ('first_name', 'call', 'nick'))
+    raw += ' ' + ' '.join(str(s.get('surname') or '') for n in names for s in n.get('surname_list') or [])
+    return frozenset(w for w in WORD.findall(fold_map(raw)[0]) if len(w) > 1 and w not in SKIP_WORDS)
+
+
+def a_name(words):
+    """Whether original-text words read as a person's name: capitalised words in mixed case, joined by particles."""
+    return bool(words) and all(w[0].isupper() and any(c.islower() for c in w) or w in LINKS for w in words) \
+        and words[0] not in LINKS
+
+
+def party_age(text, flat, pos, at, own=frozenset()):
+    """Whether a nameless age at folded index `at` is a party's: a witness, godparent or declarant word followed by a
+    name («testigo Juan Ruiz, edad 40»), in the age's comma part or one of the two before it. The role word is in
+    lower case or opens the text or a sentence («alias el Padrino Viejo» is a name); its comma part holds only
+    the name, capitalised words in mixed case and particles («testigo Juan Ruiz declaró que...» speaks of someone
+    else); a part between opens in lower case with no article, pronoun or relative word («labrador», not «que vio
+    el cuerpo»); from the role word to the age there is no word of the deceased's names (`own`), no ';', full
+    stop, new line, slash, bar, dash or bracket, and no word for the death or the dead («sepultado», «cadáver»); and
+    after the name's comma part no word about the deceased («sacramentado», «testó»)."""
+    commas = [i for i in range(at) if flat[i] == ',']
+    begin = commas[-3] + 1 if len(commas) >= 3 else 0
+    for role in PARTY.finditer(flat, begin, at):
+        if own & set(WORD.findall(flat[role.start():at])):
+            continue  # «el declarante Juan Ruiz declaró que Delmor Quarvan, edad 70»: the deceased is named
+        before = text[:pos[role.start()]].rstrip(' \t')
+        if text[pos[role.start()]].isupper() and before and before[-1] not in '.;\n':
+            continue  # «alias el Padrino Viejo», «Delmor Testigo Quarvan»: a capitalised role word inside is a name
+        name = role.end()
+        while (lead := LEAD.match(flat, name)):
+            name = lead.end()
+        cuts = [i for i in commas if i >= name]
+        end = cuts[0] if cuts else at
+        if not (flat[name:name + 1] == ' ' and a_name(WORD.findall(text[pos[name + 1]:pos[end]]))):
+            continue  # «testigos de esta villa», «TESTIGOS DE ESTA VILLA», «testigo Juan Ruiz vio el cadaver»
+        between = flat[name:at]
+        if re.search(r'[;.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]):
+            continue  # «testigo Juan Ruiz. Delmor Quarvan, edad 70»
+        if FACTS.search(flat[end:at]):
+            continue  # «testigo Juan Ruiz, sacramentado, edad 70»: what follows the name speaks of the deceased
+        middle = flat[cuts[0] + 1:cuts[1]] if len(cuts) == 2 else ''
+        word = WORD.search(middle)
+        if word and (not text[pos[cuts[0] + 1 + word.start()]].islower() or CLAUSE_WORD.search(middle)):
+            continue  # «testigo Juan Ruiz, Delmor Quarvan, edad 70», «..., que vio el cuerpo, edad 70»
+        return True
+    return False
+
+
+def mentions(text, own=frozenset()):
+    """[dict(name, age, quote, at)] of every age mention in a free-text description, no number twice. `own`: the
+    folded words of the deceased's names, which keep a nameless age that a party word would otherwise take."""
     flat, pos = fold_map(text or '')
     out, used = [], []
 
@@ -108,6 +192,8 @@ def mentions(text):
                 if name:
                     start = raw_at + (len(raw) - len(keep))  # the quote names no one else
             used.append(span)
+            if not named and not name and party_age(text, flat, pos, m.start(0), own):
+                continue  # «testigo Juan Ruiz, edad 40» is the witness's age, not the deceased's
             quote = text[pos[start]:pos[m.end(0) - 1] + 1].strip()
             out.append({'name': name, 'age': age, 'quote': quote, 'at': start})
     add(R_EDAD, False)
@@ -207,7 +293,7 @@ def windows_for(tree, pid):
     for ref in own_refs(person):
         event = tree.events.get(ref.get('ref'))
         if event and _s(event.get('type')) in DEATHS and year_of(event):
-            found = mentions(event.get('description'))
+            found = mentions(event.get('description'), own_words(person))
             own = named_for(found, person) or [m for m in found if not m['name']]
             for m in own:
                 if m['age'] < MIN_PARENT and tree.spouse_families(person):
