@@ -23,13 +23,13 @@ must be compatible with the ancestor's (an initial homonym - a brother, a cousin
 mayor - is not the ancestor). A digit the act doubts ("5?") is not an age, and a parent
 does not die under twelve. In a death or burial act the mention must name the
 deceased, or use the explicit "edad N" / "age de N" phrasing with no other name before it.
-Such a nameless age is dropped when a witness, godparent or declarant word followed by a
-name opens it ("testigo Juan Ruiz, edad 40", "temoin Jean Valnor, labrador, age de 40")
-within two comma parts, with none of the deceased's names, no ";", full stop, new line,
-slash, bar, dash or bracket, no word for the death between, and no word about the deceased
-after the name (party_age has the full shape). The rule only removes ages: a lost age is
-no window, a wrong one misleads, so docs/ventanas.md lists the shapes where it drops the
-deceased's own.
+Such a nameless age is kept and marked approximate (with a `party_age:<role>:<name>` reason)
+when a witness, godparent or declarant word followed by a name opens it ("testigo Juan Ruiz,
+edad 40", "temoin Jean Valnor, labrador, age de 40") within two comma parts, with none of the
+deceased's names, no ";", full stop, new line, slash, bar, dash or bracket, no word for the
+death between, and no word about the deceased after the name (party_age has the full shape).
+Ambiguous witness-shaped ages are therefore never lost, while downstream readers can see that
+the age may belong to the named party (docs/ventanas.md).
 A parent's age is read only up to the end of its clause: a ";" or a declarant, witness or
 godparent who starts to speak. Estado ok or fuera compares the window with a Birth year; a
 baptism year only bounds the birth from above, so a window before it is sin fecha, not fuera.
@@ -120,14 +120,15 @@ def a_name(words):
 
 
 def party_age(text, flat, pos, at, own=frozenset()):
-    """Whether a nameless age at folded index `at` is a party's: a witness, godparent or declarant word followed by a
-    name («testigo Juan Ruiz, edad 40»), in the age's comma part or one of the two before it. The role word is in
-    lower case or opens the text or a sentence («alias el Padrino Viejo» is a name); its comma part holds only
-    the name, capitalised words in mixed case and particles («testigo Juan Ruiz declaró que...» speaks of someone
-    else); a part between opens in lower case with no article, pronoun or relative word («labrador», not «que vio
-    el cuerpo»); from the role word to the age there is no word of the deceased's names (`own`), no ';', full
-    stop, new line, slash, bar, dash or bracket, and no word for the death or the dead («sepultado», «cadáver»); and
-    after the name's comma part no word about the deceased («sacramentado», «testó»)."""
+    """When a nameless age at folded index `at` may belong to a party (a witness, godparent or declarant word followed
+    by a name, «testigo Juan Ruiz, edad 40», in the age's comma part or one of the two before it), return the
+    machine-readable reason `party_age:<role>:<name>`; otherwise return ''. The role word is in lower case or opens
+    the text or a sentence («alias el Padrino Viejo» is a name); its comma part holds only the name, capitalised words
+    in mixed case and particles («testigo Juan Ruiz declaró que...» speaks of someone else); a part between opens in
+    lower case with no article, pronoun or relative word («labrador», not «que vio el cuerpo»); from the role word to
+    the age there is no word of the deceased's names (`own`), no ';', full stop, new line, slash, bar, dash or bracket,
+    and no word for the death or the dead («sepultado», «cadáver»); and after the name's comma part no word about the
+    deceased («sacramentado», «testó»)."""
     commas = [i for i in range(at) if flat[i] == ',']
     begin = commas[-3] + 1 if len(commas) >= 3 else 0
     for role in PARTY.finditer(flat, begin, at):
@@ -152,13 +153,15 @@ def party_age(text, flat, pos, at, own=frozenset()):
         word = WORD.search(middle)
         if word and (not text[pos[cuts[0] + 1 + word.start()]].islower() or CLAUSE_WORD.search(middle)):
             continue  # «testigo Juan Ruiz, Delmor Quarvan, edad 70», «..., que vio el cuerpo, edad 70»
-        return True
-    return False
+        party_name = ' '.join(text[pos[name + 1]:pos[end]].split()).rstrip(':')
+        return f'party_age:{role.group(0)}:{party_name}'
+    return ''
 
 
 def mentions(text, own=frozenset()):
-    """[dict(name, age, quote, at)] of every age mention in a free-text description, no number twice. `own`: the
-    folded words of the deceased's names, which keep a nameless age that a party word would otherwise take."""
+    """[dict(name, age, quote, at, aproximada, motivo)] of every age mention in a free-text description, no number
+    twice. `own`: the folded words of the deceased's names, which keep a nameless age unmarked when a party word
+    would otherwise mark it approximate."""
     flat, pos = fold_map(text or '')
     out, used = [], []
 
@@ -192,10 +195,10 @@ def mentions(text, own=frozenset()):
                 if name:
                     start = raw_at + (len(raw) - len(keep))  # the quote names no one else
             used.append(span)
-            if not named and not name and party_age(text, flat, pos, m.start(0), own):
-                continue  # «testigo Juan Ruiz, edad 40» is the witness's age, not the deceased's
+            reason = (party_age(text, flat, pos, m.start(0), own) or '') if not named and not name else ''
             quote = text[pos[start]:pos[m.end(0) - 1] + 1].strip()
-            out.append({'name': name, 'age': age, 'quote': quote, 'at': start})
+            out.append({'name': name, 'age': age, 'quote': quote, 'at': start,
+                        'aproximada': bool(reason), 'motivo': reason})
     add(R_EDAD, False)
     add(R_AGE, False)
     add(R_YEARS, True)
@@ -287,7 +290,7 @@ def bare_name(name):
 
 
 def windows_for(tree, pid):
-    """[dict(edad, anio, quote, acto)] of the age mentions that point at the birth of one person."""
+    """[dict(edad, anio, quote, nombre, acto, aproximada, motivo)] of the age mentions for one person's birth."""
     person = tree.people[pid]
     out = []
     for ref in own_refs(person):
@@ -299,7 +302,8 @@ def windows_for(tree, pid):
                 if m['age'] < MIN_PARENT and tree.spouse_families(person):
                     continue  # a parent does not die at 5: the number is a misread
                 out.append(dict(edad=m['age'], anio=year_of(event), quote=m['quote'],
-                                nombre=bare_name(m['name']), acto=_s(event.get('type'))))
+                                nombre=bare_name(m['name']), aproximada=m['aproximada'],
+                                motivo=m['motivo'], acto=_s(event.get('type'))))
     for family in tree.spouse_families(person):
         for child in family.get('child_ref_list', []):
             other = tree.people.get(tree.by_handle.get(child.get('ref') or ''))
@@ -316,7 +320,8 @@ def windows_for(tree, pid):
                             and name_points_at(m['name'], person)):
                         out.append(dict(edad=m['age'], anio=year_of(event), quote=m['quote'],
                                         nombre=bare_name(m['name']),
-                                        acto=_s(event.get('type')) + ' de un hijo'))
+                                        acto=_s(event.get('type')) + ' de un hijo',
+                                        aproximada=False, motivo=''))
     return out
 
 
@@ -345,6 +350,8 @@ def rows_for(tree, root, max_gen):
         found = windows_for(tree, pid)
         if not found:
             continue
+        # An approximate age may be a witness's: it never narrows, shifts or contradicts a sure one.
+        found = [m for m in found if not m['aproximada']] or found
         lo = max(strict_range(m['edad'], m['anio'])[0] for m in found)
         hi = min(strict_range(m['edad'], m['anio'])[1] for m in found)
         born = tree.birth_year(person)
@@ -358,10 +365,13 @@ def rows_for(tree, root, max_gen):
             implicado = f'{lo}-{hi}'
             buscar = f'{lo - WIDEN}-{hi + WIDEN}'
             estado = compare(lo, hi, exact, born)
+        approx = any(m['aproximada'] for m in found)
+        motivo = '; '.join(dict.fromkeys(m['motivo'] for m in found if m['motivo']))
         best = found[0]
         out.append(dict(person=pid, gen=gen, arbol=born or '', implicado=implicado, buscar=buscar,
                         fuentes=len(found), estado=estado,
-                        ejemplo=f"{best['quote']} ({best['acto']} {best['anio']})"))
+                        ejemplo=f"{best['quote']} ({best['acto']} {best['anio']})",
+                        aproximada=approx, motivo=motivo))
     return out
 
 
@@ -386,10 +396,11 @@ def main(argv=None):
     if args.json:
         print(json.dumps(dict(indicio=True, rows=rows), indent=1))
     else:
-        print('person\tgen\tnacimiento_arbol\timplicado\tbuscar\tfuentes\testado\tejemplo\tindicio')
+        print('person\tgen\tnacimiento_arbol\timplicado\tbuscar\tfuentes\testado\tejemplo\tindicio\taproximada\tmotivo')
         for row in rows:
+            aprox = 'aproximada' if row['aproximada'] else ''
             print(f"{row['person']}\t{row['gen']}\t{row['arbol']}\t{row['implicado']}\t{row['buscar']}\t"
-                  f"{row['fuentes']}\t{row['estado']}\t{row['ejemplo']}\tindicio")
+                  f"{row['fuentes']}\t{row['estado']}\t{row['ejemplo']}\tindicio\t{aprox}\t{row['motivo']}")
         print(f'# {len(rows)} ancestor(s) with an age window', file=sys.stderr)
     return 0 if rows else 1
 
