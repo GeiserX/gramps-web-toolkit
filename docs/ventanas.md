@@ -65,4 +65,10 @@ Only the person's own events (primary or legacy unlabelled references) can suppo
 
 The quote in `ejemplo` names only the person the age belongs to.
 
+### Review unattributed ages without using them
+
+Add `--json --review-ambiguous` to include a separate `review_only` list. For each subject it supplies the tree ID, generation, the fixed reason `party_age_unattributed`, and `mentions`: the number of distinct age mentions the existing party rule excluded in the subject's own dated death or burial records. Repeated references to the same event do not add to the count. The notice does not count distinct people or acts and does not find every ambiguous wording. It does not include those ages, names, excerpts or event IDs or years. The notice uses the same possibly-living guard as the report and skips private subjects, references and events. The result still contains private tree IDs and may contain the usual private quotes in `rows`; it is not an export for sharing.
+
+No notice creates or changes a window, search range, source count, example or status. Even if notices are printed with no windows, the exit status is 1. `--review-ambiguous` without `--json` exits 2. Without the option, the report keeps its previous format.
+
 Exit 0 when at least one window is printed, 1 when none, 2 on bad input.

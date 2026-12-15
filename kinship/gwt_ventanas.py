@@ -219,9 +219,10 @@ def party_age(text, flat, pos, at, own=frozenset()):
     return False
 
 
-def mentions(text, own=frozenset()):
+def mentions(text, own=frozenset(), *, rejected=None):
     """[dict(name, age, quote, at)] of every age mention in a free-text description, no number twice. `own`: the
-    folded words of the deceased's names, which keep a nameless age that a party word would otherwise take."""
+    folded words of the deceased's names, which keep a nameless age that a party word would otherwise take.
+    An optional `rejected` list receives fixed codes, never text, for party-shaped ages discarded here."""
     flat, pos = fold_map(text or '')
     out, used = [], []
 
@@ -256,6 +257,8 @@ def mentions(text, own=frozenset()):
                     start = raw_at + (len(raw) - len(keep))  # the quote names no one else
             used.append(span)
             if not named and not name and party_age(text, flat, pos, m.start(0), own):
+                if rejected is not None:
+                    rejected.append('party_age_unattributed')
                 continue  # «testigo Juan Ruiz, edad 40» is the witness's age, not the deceased's
             quote = text[pos[start]:pos[m.end(0) - 1] + 1].strip()
             out.append({'name': name, 'age': age, 'quote': quote, 'at': start})
@@ -352,14 +355,20 @@ def bare_name(name):
     return bare or name
 
 
-def windows_for(tree, pid):
+def windows_for(tree, pid, *, rejected=None):
     """[dict(edad, anio, quote, acto)] of the age mentions that point at the birth of one person."""
     person = tree.people[pid]
     out = []
+    review_seen = set()
     for ref in own_refs(person):
-        event = tree.events.get(ref.get('ref'))
+        handle = ref.get('ref')
+        event = tree.events.get(handle)
         if event and _s(event.get('type')) in DEATHS and year_of(event):
-            found = mentions(event.get('description'), own_words(person))
+            visible = not (person.get('private') or ref.get('private') or event.get('private'))
+            collect = rejected is not None and visible and handle not in review_seen
+            if collect:
+                review_seen.add(handle)  # deduplicate notices only; preserve the existing window calculation
+            found = mentions(event.get('description'), own_words(person), rejected=rejected if collect else None)
             own = named_for(found, person) or [m for m in found if not m['name']]
             for m in own:
                 if m['age'] < MIN_PARENT and tree.spouse_families(person):
@@ -401,14 +410,17 @@ def compare(lo, hi, exact, born):
     return 'fuera' if born < lo else ('ok' if born <= hi else 'sin fecha')
 
 
-def rows_for(tree, root, max_gen):
+def rows_for(tree, root, max_gen, *, review=None):
     """[dict(...)] one per direct ancestor with at least one age mention."""
     out = []
     for pid, gen in sorted(direct_ancestors(tree, root, max_gen).items(), key=lambda kv: (kv[1], kv[0])):
         person = tree.people[pid]
         if tree.living(person):
             continue
-        found = windows_for(tree, pid)
+        rejected = [] if review is not None else None
+        found = windows_for(tree, pid, rejected=rejected)
+        if rejected:
+            review.append(dict(person=pid, gen=gen, reason='party_age_unattributed', mentions=len(rejected)))
         if not found:
             continue
         lo = max(strict_range(m['edad'], m['anio'])[0] for m in found)
@@ -437,7 +449,10 @@ def main(argv=None):
     ap.add_argument('--root', default='P000001', help='the person whose direct ancestors are read (default P000001)')
     ap.add_argument('--max-gen', type=int, default=30, help='how many generations to walk (default 30)')
     ap.add_argument('--json', action='store_true')
+    ap.add_argument('--review-ambiguous', action='store_true', help='list counts of unattributed death-act ages (JSON only)')
     args = ap.parse_args(argv)
+    if args.review_ambiguous and not args.json:
+        ap.error('--review-ambiguous requires --json')
     try:
         objs = load_dump(args.dump)
         tree = Tree(objs)
@@ -448,9 +463,13 @@ def main(argv=None):
     except (OSError, ValueError) as exc:
         print(f'gwt-ventanas: {exc}', file=sys.stderr)
         return 2
-    rows = rows_for(tree, args.root, args.max_gen)
+    review = [] if args.review_ambiguous else None
+    rows = rows_for(tree, args.root, args.max_gen, review=review)
     if args.json:
-        print(json.dumps(dict(indicio=True, rows=rows), indent=1))
+        result = dict(indicio=True, rows=rows)
+        if review is not None:
+            result['review_only'] = review
+        print(json.dumps(result, indent=1))
     else:
         print('person\tgen\tnacimiento_arbol\timplicado\tbuscar\tfuentes\testado\tejemplo\tindicio')
         for row in rows:

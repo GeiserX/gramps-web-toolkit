@@ -1,0 +1,5 @@
+gwt_ventanas.py | if rejected is not None: | if False: | a recognized ambiguous age produces a review notice
+gwt_ventanas.py | collect = rejected is not None and visible and handle not in review_seen | collect = rejected is not None and visible | repeated event references do not inflate the review count
+gwt_ventanas.py | collect = rejected is not None and visible and handle not in review_seen | collect = rejected is not None and handle not in review_seen | marked-private people, references and events are excluded from notices
+gwt_ventanas.py | if args.review_ambiguous and not args.json: | if False: | review-only notices require JSON
+gwt_ventanas.py | return 0 if rows else 1 | return 0 if rows or review else 1 | a review notice without a window still exits 1

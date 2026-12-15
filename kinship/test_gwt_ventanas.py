@@ -793,6 +793,64 @@ class Rows(unittest.TestCase):
         tree = V.Tree(V.load_dump(self.path))
         return tree, sorted(w['edad'] for w in V.windows_for(tree, 'I10') if w['acto'] in V.DEATHS)
 
+    def test_review_only_witness_hints_never_enter_windows_or_expose_names(self):
+        for text in ('Falleció Delmor Quarvan, testigo Zorvalo Brineda, edad 40 años',
+                     'Est décédé Delmor Quarvan, témoin Zorvalo Brineda, âge de 40 ans'):
+            for own in ('', '. Falleció Delmor Quarvan, edad 66 años'):
+                with self.subTest(text=text, own=own):
+                    json.dump(self.describe(d10=text + own), open(self.path, 'w'))
+                    _, before, _ = self.cli('--json')
+                    ok, shown, _ = self.cli('--json', '--review-ambiguous')
+                    self.assertEqual(ok, 0)
+                    data = json.loads(shown)
+                    self.assertEqual(data.pop('review_only'), [dict(person='I10', gen=1,
+                                              reason='party_age_unattributed', mentions=1)])
+                    self.assertEqual(data, json.loads(before))
+                    self.assertNotIn('Zorvalo', shown)
+                    self.assertNotIn('Brineda', shown)
+                    row = next((r for r in data['rows'] if r['person'] == 'I10'), None)
+                    if own:
+                        self.assertEqual((row['implicado'], row['estado'], row['fuentes']), ('1834-1835', 'ok', 1))
+                    else:
+                        self.assertIsNone(row)
+
+    def test_only_review_notices_keeps_exit_one_and_requires_json(self):
+        data = dump()
+        for event in data['objects']['events']:
+            event.pop('description', None)
+            if event['handle'] == 'd10':
+                event['description'] = 'Falleció Delmor Quarvan, testigo Zorvalo Brineda, edad 40 años'
+        json.dump(data, open(self.path, 'w'))
+        rc, out, _ = self.cli('--json', '--review-ambiguous')
+        report = json.loads(out)
+        self.assertEqual((rc, report['rows'], report['review_only'][0]['mentions']), (1, [], 1))
+        self.assertNotIn('40', json.dumps(report['review_only']))
+        rc, out, _ = self.cli('--json')
+        self.assertEqual((rc, json.loads(out)), (1, {'indicio': True, 'rows': []}))
+        with self.assertRaises(SystemExit) as stopped:
+            self.cli('--review-ambiguous')
+        self.assertEqual(stopped.exception.code, 2)
+
+    def test_review_counts_once_per_event_reference_and_excludes_private_or_other_roles(self):
+        text = 'Falleció Delmor Quarvan, testigo Zorvalo Brineda, edad 40 años'
+        data = self.describe(d10=text)
+        people = {p['gramps_id']: p for p in data['objects']['people']}
+        people['I10']['event_ref_list'] += [{'ref': 'd10'}, {'ref': 'test-second-death'}, {'ref': 'test-private-event'},
+                                             {'ref': 'test-private-ref', 'private': True}]
+        people['I11']['event_ref_list'].append({'ref': 'd10', 'role': 'Witness'})
+        people['I40']['event_ref_list'].append({'ref': 'd10', 'role': 'Witness'})
+        data['objects']['events'] += [ev('test-second-death', 'Burial', 1901, text),
+                                      dict(ev('test-private-event', 'Death', 1900, text), private=True),
+                                      ev('test-private-ref', 'Death', 1900, text)]
+        json.dump(data, open(self.path, 'w'))
+        _, raw, _ = self.cli('--json', '--review-ambiguous')
+        notices = json.loads(raw)['review_only']
+        self.assertEqual(notices, [dict(person='I10', gen=1, reason='party_age_unattributed', mentions=2)])
+        self.assertNotIn('I40', raw)
+        people['I10']['private'] = True
+        json.dump(data, open(self.path, 'w'))
+        self.assertEqual(json.loads(self.cli('--json', '--review-ambiguous')[1])['review_only'], [])
+
     def test_the_corpus_of_death_act_phrasings(self):
         for text, _want, _main, now, *_ in CORPUS:
             with self.subTest(text=text):
