@@ -1,1 +1,1 @@
-- Move the hard-coded language word lists in the `novelty` tools and the French patterns in `gwt-fetch leads` into `core/gwt_core/locales/<lang>.toml`, loaded through `gwt_core.rules.load_locale` with no behaviour change.
+- Move the hard-coded language word lists, column aliases and note/coverage labels in the `novelty` tools and the French patterns in `gwt-fetch leads` into `core/gwt_core/locales/<lang>.toml`, loaded through `gwt_core.rules.load_locale` with empty-list guards and differential parity tests.

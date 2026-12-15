@@ -28,9 +28,15 @@ if os.path.isdir(_core) and _core not in sys.path:
 from gwt_core.rules import load_locale
 
 # Spelling variants that are the same name in old Spanish registers. The written form is always kept.
-_ES_NOVELTY = load_locale('es')['novelty']
-_FOLD = tuple((a, b) for a, b in _ES_NOVELTY['name_fold'])
-_PARTICLES_RX = re.compile(r'\b(' + '|'.join(re.escape(w) for w in _ES_NOVELTY['name_particles']) + r')\b')
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+_FOLD = tuple((a, b) for a, b in _req('es', 'name_fold'))
+_PARTICLES_RX = re.compile(r'\b(' + '|'.join(re.escape(w) for w in _req('es', 'name_particles')) + r')\b')
 
 
 def strip_accents(s):

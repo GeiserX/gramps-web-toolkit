@@ -24,21 +24,35 @@ from gwt_core.rules import load_locale
 _LEADS = load_locale('fr')['leads']
 
 
-def _phrase_rx(phrase):
+def _phrase_rx(phrase, *, space=r'\s+', accents=True):
     parts = []
     for ch in phrase:
         if ch == ' ':
-            parts.append(r'\s+')
+            parts.append(space)
         elif ch == "'":
             parts.append(r"['’]")
-        else:
+        elif accents:
             base = ''.join(c for c in unicodedata.normalize('NFKD', ch) if not unicodedata.combining(c))
             parts.append(f'[{re.escape(base)}{re.escape(ch)}]' if base != ch else re.escape(ch))
+        else:
+            parts.append(re.escape(ch))
     return ''.join(parts)
 
 
-def _alt(key):
-    return '|'.join(_phrase_rx(p) for p in sorted(_LEADS[key], key=lambda s: (-len(s), s)))
+def _require(key, table=_LEADS, locale='fr'):
+    words = table[key]
+    if not words:
+        raise ValueError(f'locale {locale!r} has empty leads.{key}')
+    return words
+
+
+def _alt(key, *, space=r'\s+', accents=True, table=_LEADS, locale='fr'):
+    words = _require(key, table, locale)
+    return '|'.join(_phrase_rx(p, space=space, accents=accents) for p in sorted(words, key=lambda s: (-len(s), s)))
+
+
+def _stems(key, table=_LEADS, locale='fr'):
+    return '|'.join(_phrase_rx(s) + r'\w*' for s in _require(key, table, locale))
 
 
 COLUMNS = ['ref', 'date', 'name', 'role', 'declared_relation', 'confidence', 'literal']
@@ -53,21 +67,21 @@ MARKER = re.compile(
     rf"(?P<god>{_alt('god')})\b|"
     rf"(?P<witness>{_alt('witness')})\b" + RELATION + r"|"
     rf"(?P<sibling>{_alt('sibling')})\b" + RELATION + r"|"
-    rf"(?P<grand>{_alt('grand')})\b" + RELATION + r"|"
+    rf"(?P<grand>{_alt('grand', space=' ')})\b" + RELATION + r"|"
     rf"(?P<spouse>{_alt('spouse')})\b|"
     rf"(?P<other>{_alt('other')})\b" + RELATION + r")", re.I)
 ROLES = {'dead': 'deceased_parent', 'parent': 'parent', 'god': 'godparent',
          'witness': 'witness', 'sibling': 'sibling', 'grand': 'grandparent',
          'spouse': 'spouse', 'other': 'other'}
-PRINCIPAL = re.compile(rf"(?:{_alt('principal')})\s*$", re.I)
+PRINCIPAL = re.compile(rf"(?:{_alt('principal', accents=False)})\s*$", re.I)
 FRIENDS = re.compile(rf"(?:\s*,\s*|\s+)((?:{_alt('friends')})\b)", re.I)
 
 
 # Conservative clause-level guards: a hit anywhere in the clause withdraws the role.
-_DOUBT_STEMS = '|'.join(_phrase_rx(s) + r'\w*' for s in _LEADS['doubt_stems'])
+_DOUBT_STEMS = _stems('doubt_stems')
 DOUBT = re.compile(
     rf"(?<!\w)(?:{_alt('doubt_elided')})|"
-    rf"(?<!\w)(?:{_alt('doubt_words')}|{_DOUBT_STEMS})(?!\w)|\?", re.I)
+    rf"(?<!\w)(?:{_alt('doubt_words', space=' ')}|{_DOUBT_STEMS})(?!\w)|\?", re.I)
 
 
 def _doubtful(clause):

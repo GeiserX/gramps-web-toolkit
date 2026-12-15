@@ -27,13 +27,32 @@ _LOCS = ('es', 'fr')
 _BANNS_LOCS = ('es', 'fr', 'en')
 
 
-def _words(key, codes=_LOCS):
-    return [fold(w) for code in codes for w in load_locale(code)['novelty'][key]]
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+def _words(key, codes=_LOCS, *, require_all=True):
+    out = [fold(w) for code in codes for w in (_req(code, key) if require_all else load_locale(code)['novelty'][key])]
+    if not out:
+        raise ValueError(f'empty novelty.{key} for locales {codes}')
+    return out
 
 
 def _alt(words, whole=False):
     ordered = sorted(set(words), key=lambda w: (-len(w), w))
+    if not ordered:
+        raise ValueError('empty word list for regex alternation')
     return '|'.join((r'\b' + re.escape(w) + r'\b') if whole else re.escape(w) for w in ordered)
+
+
+def _col_aliases(key, codes=('en', 'es', 'fr')):
+    out = [fold(alias) for code in codes for col, alias in _req(code, 'columns') if col == key]
+    if not out:
+        raise ValueError(f'no column aliases for {key!r} in {codes}')
+    return tuple(out)
 
 
 _AFFINITY_WORDS = _words('affinity')
@@ -41,15 +60,16 @@ _CONSANG_PARTS = []
 for _w in _words('consanguinity'):
     _ex = [p[len(_w):] for p in _AFFINITY_WORDS if p.startswith(_w + ' ')]
     _CONSANG_PARTS.append(re.escape(_w) + ('(?!' + '|'.join(re.escape(s) for s in _ex) + ')' if _ex else ''))
-for _w in _words('consanguinity_exact'):
+for _w in _words('consanguinity_exact', _LOCS, require_all=False):
     _CONSANG_PARTS.append(r'\b' + re.escape(_w) + r'\b')
 
 KINDS = (('consanguinity', re.compile('|'.join(_CONSANG_PARTS))),
          ('affinity', re.compile(_alt(_AFFINITY_WORDS))),
          ('dispensation', re.compile(_alt(_words('dispensation')))),
          ('impediment', re.compile(_alt(_words('impediment')))))
-BANNS = re.compile('|'.join([_alt(_words('banns', _BANNS_LOCS)), _alt(_words('banns_exact', _BANNS_LOCS), whole=True)]))
-ORDINALS = {fold(w): n for code in _LOCS for n, group in enumerate(load_locale(code)['novelty']['ordinals'], 1) for w in group}
+BANNS = re.compile('|'.join([_alt(_words('banns', _BANNS_LOCS, require_all=False)),
+                             _alt(_words('banns_exact', _BANNS_LOCS, require_all=False), whole=True)]))
+ORDINALS = {fold(w): n for code in _LOCS for n, group in enumerate(_req(code, 'ordinals'), 1) for w in group}
 ORD = (r'\b(' + _alt(ORDINALS)
        + r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)')
 _LINK_WORDS = _alt(_words('link'))
@@ -65,13 +85,10 @@ DATE_SUFFIX = (r'\s+(?:' + _alt(_words('date_units')) + r'|(?:(?:' + _alt(_words
 NOT_DAY = '(?!' + DATE_PAIR + DATE_SUFFIX + ')'
 _DEGREE_WORDS = _alt(_words('degree'))
 AFTER = re.compile(ORD + LINK + r'\s+(?:' + _DEGREE_WORDS + r')\b')
-_LEAD_WORDS = (_words('dispensation') + _words('consanguinity') + _words('consanguinity_exact')
-               + [w for w in _AFFINITY_WORDS if ' ' not in w] + _words('impediment'))
-LEAD = re.compile(r'(?:' + _alt(_LEAD_WORDS) + r')\s+(?:(?:' + _alt(_words('lead_preps')) + r')\s+)*' + ORD + NOT_DAY + LINK)
+LEAD = re.compile(r'(?:' + _alt(_words('lead_words')) + r')\s+(?:(?:' + _alt(_words('lead_preps')) + r')\s+)*' + ORD + NOT_DAY + LINK)
 CONTEXT = re.compile('|'.join([_DEGREE_WORDS] + [rx.pattern for _, rx in KINDS] + [BANNS.pattern]))
 ID_COLUMNS = ('groom', 'bride', 'child', 'date', 'book', 'image', 'ark')
-ALIASES = {'groom': ('groom', 'novio'), 'bride': ('bride', 'novia'), 'child': ('child', 'hijo', 'hija', 'nombre'),
-           'date': ('date', 'fecha'), 'book': ('book', 'libro'), 'image': ('image', 'imagen', 'vue'), 'ark': ('ark',)}
+ALIASES = {k: _col_aliases(k) for k in ID_COLUMNS}
 
 
 def kinds_in(folded):

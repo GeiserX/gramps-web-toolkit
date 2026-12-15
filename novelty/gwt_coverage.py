@@ -11,12 +11,25 @@ row of the book that names no image range: an unknown range may cover the images
 """
 import argparse, csv, datetime, fcntl, io, os, re, sys
 
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
+
+
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
 # The columns of the shared coverage log: branch, book, ark or item, image or vue, years, commune, finding or empty,
 # date, agent. English names on the command line; the file carries the log's own column names.
 COLS = ['branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'date', 'agent']
-HEAD = ['rama', 'libro', 'ark_o_item', 'vue_imagen', 'a\u00f1os', 'comuna', 'hallazgo_o_vacio', 'fecha', 'agente']
-RESULTS = ('hallazgo', 'vacio', 'bloqueado', 'parcial')
-_ALIAS = {'finding': 'hallazgo', 'empty': 'vacio', 'blocked': 'bloqueado', 'partial': 'parcial', 'vac\u00edo': 'vacio'}
+HEAD = list(_req('es', 'coverage_header'))
+RESULTS = tuple(_req('es', 'coverage_results'))
+_ALIAS = {a: b for code in ('en', 'es') for a, b in _req(code, 'coverage_result_aliases')}
 
 
 def span(s):

@@ -65,11 +65,46 @@ link = []
 date_units = []
 date_preps = []
 lead_preps = []
+lead_words = []
 clue_marriage = ["marriage"]
 clue_child = ["child"]
 clue_states = []
 name_fold = []
 name_particles = []
+columns = [
+  ["child", "child"],
+  ["father", "father"],
+  ["mother", "mother"],
+  ["godfather", "godfather"],
+  ["godmother", "godmother"],
+  ["date", "date"],
+  ["book", "book"],
+  ["parish", "parish"],
+  ["image", "image"],
+  ["ark", "ark"],
+  ["pgf", "paternal_grandfather"],
+  ["pgm", "paternal_grandmother"],
+  ["mgf", "maternal_grandfather"],
+  ["mgm", "maternal_grandmother"],
+  ["pgf_origin", "paternal_grandfather_origin"],
+  ["pgm_origin", "paternal_grandmother_origin"],
+  ["mgf_origin", "maternal_grandfather_origin"],
+  ["mgm_origin", "maternal_grandmother_origin"],
+  ["groom", "groom"],
+  ["bride", "bride"],
+  ["groom_father", "groom_father"],
+  ["groom_mother", "groom_mother"],
+  ["bride_father", "bride_father"],
+  ["bride_mother", "bride_mother"],
+  ["text", "text"],
+  ["transcription", "transcription"],
+  ["word", "word"],
+  ["correction", "correction"],
+]
+coverage_header = []
+coverage_results = []
+coverage_result_aliases = [["finding", "hallazgo"], ["empty", "vacio"], ["blocked", "bloqueado"], ["partial", "parcial"]]
+doubt_note_prefix = []
 
 [leads]
 particles = []

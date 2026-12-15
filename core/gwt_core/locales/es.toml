@@ -71,11 +71,64 @@ link = ["con", "y"]
 date_units = ["día", "mes"]
 date_preps = ["de", "del"]
 lead_preps = ["de", "en", "del"]
+lead_words = ["dispensa", "consanguinidad", "afinidad", "parentesco", "impedimento"]
 clue_marriage = ["boda", "matrimonio"]
 clue_child = ["hijo"]
 clue_states = [["indicio", "clue"], ["hecho", "fact"]]
 name_fold = [["ll", "l"], ["v", "b"], ["z", "s"], ["y", "i"], ["h", ""], ["w", "b"]]
 name_particles = ["de", "del", "la", "las", "los", "y"]
+columns = [
+  ["child", "hijo"],
+  ["child", "hija"],
+  ["child", "nombre"],
+  ["father", "padre"],
+  ["mother", "madre"],
+  ["godfather", "padrino"],
+  ["godmother", "madrina"],
+  ["date", "fecha"],
+  ["book", "libro"],
+  ["parish", "parroquia"],
+  ["register", "registro"],
+  ["image", "imagen"],
+  ["view", "vista"],
+  ["pgf", "abuelo paterno"],
+  ["pgf", "abuelo_paterno"],
+  ["pgm", "abuela paterna"],
+  ["pgm", "abuela_paterna"],
+  ["mgf", "abuelo materno"],
+  ["mgf", "abuelo_materno"],
+  ["mgm", "abuela materna"],
+  ["mgm", "abuela_materna"],
+  ["pgf_origin", "origen abuelo paterno"],
+  ["pgf_origin", "origen_abuelo_paterno"],
+  ["pgm_origin", "origen abuela paterna"],
+  ["pgm_origin", "origen_abuela_paterna"],
+  ["mgf_origin", "origen abuelo materno"],
+  ["mgf_origin", "origen_abuelo_materno"],
+  ["mgm_origin", "origen abuela materna"],
+  ["mgm_origin", "origen_abuela_materna"],
+  ["groom", "novio"],
+  ["bride", "novia"],
+  ["groom_father", "padre del novio"],
+  ["groom_father", "padre_novio"],
+  ["groom_mother", "madre del novio"],
+  ["groom_mother", "madre_novio"],
+  ["bride_father", "padre de la novia"],
+  ["bride_father", "padre_novia"],
+  ["bride_mother", "madre de la novia"],
+  ["bride_mother", "madre_novia"],
+  ["text", "texto"],
+  ["text", "acta"],
+  ["transcription", "transcripción"],
+  ["word", "palabra"],
+  ["word", "forma"],
+  ["correction", "corrección"],
+  ["correction", "lectura"],
+]
+coverage_header = ["rama", "libro", "ark_o_item", "vue_imagen", "años", "comuna", "hallazgo_o_vacio", "fecha", "agente"]
+coverage_results = ["hallazgo", "vacio", "bloqueado", "parcial"]
+coverage_result_aliases = [["vacío", "vacio"]]
+doubt_note_prefix = ["antes"]
 
 [leads]
 particles = []

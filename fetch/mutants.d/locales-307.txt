@@ -10,5 +10,9 @@
 ../core/gwt_core/locales/fr.toml | grand = ["grand-père", "grand père", "grand-mère", "grand mère"] | grand = ["grand-père"] | French grandparent markers come from the locale table for gwt-fetch leads
 ../core/gwt_core/locales/fr.toml | spouse = ["veuf de", "veuve de"] | spouse = ["veuf de"] | French spouse markers come from the locale table for gwt-fetch leads
 ../core/gwt_core/locales/fr.toml | other = ["oncle", "cousin", "feu", "feue"] | other = ["cousin"] | French other-role markers come from the locale table for gwt-fetch leads
-../core/gwt_core/locales/fr.toml | principal = ["mariage de", "baptême de", "baptise de", "baptie de", "baptêse de", "baptêe de", "enterrement de", "inhumation de"] | principal = ["inhumation de"] | French principal event intros come from the locale table for gwt-fetch leads
+../core/gwt_core/locales/fr.toml | principal = ["mariage de", "baptême de", "bapteme de", "baptise de", "baptie de", "baptêse de", "baptêe de", "enterrement de", "inhumation de"] | principal = ["inhumation de"] | French principal event intros come from the locale table for gwt-fetch leads
 ../core/gwt_core/locales/fr.toml | friends = ["amis de l'époux", "amis de l'épouse"] | friends = ["zzz"] | French shared witness-friend declarations come from the locale table for gwt-fetch leads
+gwt_fetch/leads.py | if not words: | if False: | empty leads locale list raises instead of matching everything
+gwt_fetch/leads.py | _alt('grand', space=' ') | _alt('grand') | grandparent markers require a single space or hyphen, not arbitrary whitespace
+gwt_fetch/leads.py | _alt('doubt_words', space=' ') | _alt('doubt_words') | peut-être requires a single space or hyphen, not arbitrary whitespace
+gwt_fetch/leads.py | _alt('principal', accents=False) | _alt('principal') | principal intros keep main exact accent set (no baptese/baptee)

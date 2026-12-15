@@ -45,20 +45,42 @@ from pathlib import Path
 from gwt_clues import fold
 from gwt_sponsors import split_doubt
 
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
+
+
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+def _col_aliases(*specs):
+    out = [fold(alias) for key, codes in specs for code in codes for col, alias in _req(code, 'columns') if col == key]
+    if not out:
+        raise ValueError(f'no column aliases for {specs}')
+    return tuple(out)
+
+
 COLUMNS = {
-    'image': ('image', 'imagen', 'vue', 'vista'),
-    'text': ('text', 'texto', 'acta', 'transcription', 'transcripcion'),
-    'date': ('date', 'fecha'),
-    'book': ('book', 'libro'),
+    'image': _col_aliases(('image', ('en', 'es', 'fr')), ('view', ('es',))),
+    'text': _col_aliases(('text', ('en', 'es')), ('transcription', ('en', 'es'))),
+    'date': _col_aliases(('date', ('en', 'es'))),
+    'book': _col_aliases(('book', ('en', 'es'))),
 }
 FIX_COLUMNS = {
     'image': COLUMNS['image'],
-    'word': ('word', 'palabra', 'forma'),
-    'correction': ('correction', 'correccion', 'lectura'),
+    'word': _col_aliases(('word', ('en', 'es'))),
+    'correction': _col_aliases(('correction', ('en', 'es'))),
 }
 # The note resolve writes. The original reading has no spaces but may hold a ")" of its own: a ")" followed by more
 # non-space text is still inside the note.
-NOTE = re.compile(r'\s*\(antes: [^)]*(?:\)[^\s)]+)*\)')
+_NOTE_PREFIXES = _req('es', 'doubt_note_prefix')
+_NOTE_PREFIX = _NOTE_PREFIXES[0]
+NOTE = re.compile(r'\s*\((?:' + '|'.join(re.escape(w) for w in _NOTE_PREFIXES) + r'): [^)]*(?:\)[^\s)]+)*\)')
 
 TOKEN_EDGE = re.compile(r'^([^\w?]*)(.*?)([^\w?]*)$')
 WORD = re.compile(r'\S+')
@@ -167,7 +189,7 @@ def correct_token(token, fixes):
     _, doubtful = split_doubt(core)
     if not doubtful or core not in fixes:
         return None
-    return core, f'{pre}{fixes[core]}{suf} (antes: {core})'
+    return core, f'{pre}{fixes[core]}{suf} ({_NOTE_PREFIX}: {core})'
 
 
 def fix_run(seg, fixes, hits):

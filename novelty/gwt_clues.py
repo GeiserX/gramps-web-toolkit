@@ -27,10 +27,17 @@ def fold(text):
     return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split())
 
 
-_ALIAS = {fold(a): b for code in ('es',) for a, b in load_locale(code)['novelty']['clue_states']}
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+_ALIAS = {fold(a): b for code in ('es',) for a, b in _req(code, 'clue_states')}
 # kinds that mean the couple was found as a couple, or has a child: worth an alert on their own
-MARRIAGE = tuple(fold(w) for code in ('en', 'es') for w in load_locale(code)['novelty']['clue_marriage'])
-CHILD = tuple(fold(w) for code in ('en', 'es') for w in load_locale(code)['novelty']['clue_child']) + ('baptism-of-child',)
+MARRIAGE = tuple(fold(w) for code in ('en', 'es') for w in _req(code, 'clue_marriage'))
+CHILD = tuple(fold(w) for code in ('en', 'es') for w in _req(code, 'clue_child')) + ('baptism-of-child',)
 
 
 def clean(v):

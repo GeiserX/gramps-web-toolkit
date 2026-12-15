@@ -34,9 +34,20 @@ def _accent_rx(word):
     return ''.join(parts)
 
 
-_DEAD_WORDS = sorted({w for code in ('es', 'fr') for w in load_locale(code)['novelty']['deceased']},
-                     key=lambda w: (-len(w), w))
-DEAD = re.compile(r'\b(?:' + '|'.join(_accent_rx(w) for w in _DEAD_WORDS) + r')\b|\(\+\)|\u2020', re.IGNORECASE)
+def _build_dead(codes=('es', 'fr')):
+    words = []
+    for code in codes:
+        got = load_locale(code)['novelty']['deceased']
+        if not got:
+            raise ValueError(f'locale {code!r} has empty novelty.deceased')
+        words.extend(got)
+    if not words:
+        raise ValueError(f'empty novelty.deceased for locales {codes}')
+    ordered = sorted(set(words), key=lambda w: (-len(w), w))
+    return re.compile(r'\b(' + '|'.join(_accent_rx(w) for w in ordered) + r')\b|\(\+\)|\u2020', re.IGNORECASE)
+
+
+DEAD = _build_dead()
 SIDES = (('groom', 'groom_father', 'groom_mother'), ('bride', 'bride_father', 'bride_mother'))
 ROLES = (('father', 0), ('mother', 1))
 

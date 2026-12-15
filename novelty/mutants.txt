@@ -86,7 +86,7 @@ gwt_deaths.py | if not name or not year: | if not name: | a wedding with no year
 gwt_deaths.py | SIDES = (('groom', 'groom_father', 'groom_mother'), ('bride', 'bride_father', 'bride_mother')) | SIDES = (('groom', 'groom_father', 'groom_mother'),) | the bride's parents are read too
 gwt_deaths.py | ROLES = (('father', 0), ('mother', 1)) | ROLES = (('father', 0),) | the mother is read as well as the father
 gwt_deaths.py | return 1 if got else 0 | return 0 | exit 1 when a parent is listed
-gwt_deaths.py | for code in ('es', 'fr') for w in load_locale(code)['novelty']['deceased'] | for code in ('es',) for w in load_locale(code)['novelty']['deceased'] | the French marks feu, feue, defunt and decede are read as a death mark
+gwt_deaths.py | def _build_dead(codes=('es', 'fr')): | def _build_dead(codes=('es',)): | the French marks feu, feue, defunt and decede are read as a death mark
 gwt_contradict.py | kind = 'one word' if words is not None and len(words) == 1 else 'several words' | kind = 'one word' | a pair that differs in several words would be called a one-word misreading
 gwt_contradict.py | if len(a) != len(b): | if False: | names with another number of words would be compared word by word
 gwt_contradict.py | got['doubtful'] = got['doubtful'] and doubtful | got['doubtful'] = doubtful | a reading read sure in one act would be listed doubtful because of the last act

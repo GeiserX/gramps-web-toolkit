@@ -41,13 +41,27 @@ if os.path.isdir(_core) and _core not in sys.path:
     sys.path.insert(0, _core)
 from gwt_core.rules import load_locale
 
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+def _col_aliases(*specs):
+    out = [fold(alias) for key, codes in specs for code in codes for col, alias in _req(code, 'columns') if col == key]
+    if not out:
+        raise ValueError(f'no column aliases for {specs}')
+    return tuple(out)
+
+
 COLUMNS = {
-    'book': ('book', 'libro', 'parroquia', 'parish', 'registro'),
-    'text': ('text', 'texto', 'acta', 'transcription', 'transcripcion'),
+    'book': _col_aliases(('book', ('en', 'es')), ('parish', ('es', 'en')), ('register', ('es',))),
+    'text': _col_aliases(('text', ('en', 'es')), ('transcription', ('en', 'es'))),
 }
 
 # the glue of three languages, never a scribe's vocabulary
-STOP = frozenset(fold(w) for code in ('es', 'en', 'fr') for w in load_locale(code)['novelty']['stop'])
+STOP = frozenset(fold(w) for code in ('es', 'en', 'fr') for w in _req(code, 'stop'))
 
 
 def find_columns(header):
@@ -124,7 +138,7 @@ def vocabulary(rows, min_count=3, ratio=3.0):
     return out
 
 
-IMAGES = ('image', 'imagen', 'vue', 'vista')
+IMAGES = _col_aliases(('image', ('en', 'es', 'fr')), ('view', ('es',)))
 
 # a word joins a window's vocabulary from two occurrences on: a one-off is a name or a slip, not a habit
 MIN_IN_WINDOW = 2

@@ -21,35 +21,37 @@ date/fecha, book/libro, image/imagen/vue, ark. Extra columns are fine; a file wi
 column is refused (exit 2). Both subcommands exit 1 when they report a group and 0 when they
 report none, so a script can tell "nothing found" apart from "bad input".
 """
-import argparse, csv, json, re, sys
+import argparse, csv, json, os, re, sys
 
 from gwt_clues import fold
 
-COLUMNS = {
-    'child': ('child', 'hijo', 'hija', 'nombre'),
-    'father': ('father', 'padre'),
-    'mother': ('mother', 'madre'),
-    'godfather': ('godfather', 'padrino'),
-    'godmother': ('godmother', 'madrina'),
-    'date': ('date', 'fecha'),
-    'book': ('book', 'libro'),
-    'image': ('image', 'imagen', 'vue'),
-    'ark': ('ark',),
-    'pgf': ('paternal_grandfather', 'abuelo paterno', 'abuelo_paterno'),
-    'pgm': ('paternal_grandmother', 'abuela paterna', 'abuela_paterna'),
-    'mgf': ('maternal_grandfather', 'abuelo materno', 'abuelo_materno'),
-    'mgm': ('maternal_grandmother', 'abuela materna', 'abuela_materna'),
-    'pgf_origin': ('paternal_grandfather_origin', 'origen abuelo paterno', 'origen_abuelo_paterno'),
-    'pgm_origin': ('paternal_grandmother_origin', 'origen abuela paterna', 'origen_abuela_paterna'),
-    'mgf_origin': ('maternal_grandfather_origin', 'origen abuelo materno', 'origen_abuelo_materno'),
-    'mgm_origin': ('maternal_grandmother_origin', 'origen abuela materna', 'origen_abuela_materna'),
-    'groom': ('groom', 'novio'),
-    'bride': ('bride', 'novia'),
-    'groom_father': ('groom_father', 'padre del novio', 'padre_novio'),
-    'groom_mother': ('groom_mother', 'madre del novio', 'madre_novio'),
-    'bride_father': ('bride_father', 'padre de la novia', 'padre_novia'),
-    'bride_mother': ('bride_mother', 'madre de la novia', 'madre_novia'),
-}
+_core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
+if os.path.isdir(_core) and _core not in sys.path:
+    sys.path.insert(0, _core)
+from gwt_core.rules import load_locale
+
+_COLUMN_KEYS = (
+    'child', 'father', 'mother', 'godfather', 'godmother', 'date', 'book', 'image', 'ark',
+    'pgf', 'pgm', 'mgf', 'mgm', 'pgf_origin', 'pgm_origin', 'mgf_origin', 'mgm_origin',
+    'groom', 'bride', 'groom_father', 'groom_mother', 'bride_father', 'bride_mother',
+)
+
+
+def _req(code, key):
+    words = load_locale(code)['novelty'][key]
+    if not words:
+        raise ValueError(f'locale {code!r} has empty novelty.{key}')
+    return words
+
+
+def _col_aliases(key, codes=('en', 'es', 'fr')):
+    out = [fold(alias) for code in codes for col, alias in _req(code, 'columns') if col == key]
+    if not out:
+        raise ValueError(f'no column aliases for {key!r} in {codes}')
+    return tuple(out)
+
+
+COLUMNS = {k: _col_aliases(k) for k in _COLUMN_KEYS}
 YEAR = re.compile(r'\b(1[5-9]\d\d|20\d\d)\b')
 DOUBT_TAIL = re.compile(r'\s*(\([^)]*\)|\?)\s*$')
 
