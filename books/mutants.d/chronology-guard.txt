@@ -1,0 +1,4 @@
+gwt_books.py | if date2 < date1: | if date2 <= date1: | equal dates alone do not prevent a useful recommendation
+gwt_books.py | if navigation_warning := chronology_issue(marks): | if False: | a conflicting chronology cannot recommend an image
+gwt_books.py | if chronology_issue(marks): | if False: | a reversed pair cannot be used to claim the remaining zone is empty
+gwt_books.py | if bracket_warning := chronology_issue(marks): | if False: | show must not report a backwards target bracket

@@ -275,3 +275,31 @@ def test_books_reads_a_log_from_before_acts_and_priest(tmp_path, capsys):
     log.write_text('book\timage\tdate\tnote\tseen\nB\t5\t1900-02\told note\t2024-01-01\n')
     assert gb.main(['--log', str(log), 'books']) == 0
     assert 'B\t1\t5..5\t1900-02-01..1900-02-01\t0\t0' in capsys.readouterr().out
+
+
+def test_descending_dates_make_navigation_a_review_lead_not_a_search_gap(tmp_path, capsys):
+    log = tmp_path / 'books.tsv'
+    base = ['--log', str(log)]
+    for image, date in ((10, '1869'), (20, '1868'), (30, '1870')):
+        assert gb.main(base + ['add', '--book', 'Villazul', '--image', str(image), '--date', date]) == 0
+    capsys.readouterr()
+    before = log.read_bytes()
+    target = ['--book', 'Villazul', '--target', '1868-06']
+    for mode, expected in (('next', 1), ('status', 0), ('show', 0)):
+        assert gb.main(base + [mode, *target]) == expected
+        out = capsys.readouterr().out
+        assert 'dates go backwards from image 10 (1869-01-01) to image 20 (1868-01-01)' in out
+        assert 'open image' not in out and 'remaining zone' not in out and 'target 1868-06: from' not in out
+    assert log.read_bytes() == before
+
+
+def test_equal_dates_are_not_a_chronology_conflict_and_reread_can_clear_one():
+    first = marks((10, '1868-01-01'), (20, '1868-01-01'), (30, '1870-01-01'))
+    assert gb.suggest(first, D(1869, 1, 1))[0] in range(21, 30)
+    assert gb.zone(first, D(1869, 1, 1)) == (21, 29, 9)
+    bad = marks((10, '1871-01-01'), (20, '1868-01-01'), (30, '1870-01-01'))
+    assert gb.suggest(bad, D(1868, 1, 1))[0] is None
+    assert gb.zone(bad, D(1868, 1, 1)) is None
+    rows = [{'book': 'B', 'image': str(n), 'date': d, 'note': ''}
+            for n, d in ((10, '1871'), (20, '1868'), (30, '1870'), (10, '1868'))]
+    assert gb.landmarks(rows, 'B') == first

@@ -152,3 +152,12 @@ class IndexFirst(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_book_queue_keeps_candidate_without_image_when_dates_decrease():
+    rows, _ = Q.queue_rows(dict(people=[person('I-Demo1', 1850)]), books(('B1', '', 1800, 1900, 100)),
+                           [dict(book='B1', image='10', date='1860', note='', seen=''),
+                            dict(book='B1', image='90', date='1840', note='', seen='')])
+    row, = rows
+    assert row['book'] == 'B1' and row['image'] is None
+    assert 'dates go backwards from image 10 (1860-01-01) to image 90 (1840-01-01)' in row['why']

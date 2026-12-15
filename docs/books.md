@@ -47,7 +47,7 @@ FamilySearch's terms of use forbid robots, spiders or other automatic devices on
 
 ## What it does not do
 
-It does not read the image for you, and it does not know whether the register is sorted by date. Baptisms are usually sorted; a register that mixes years will mislead the interpolation, and the landmarks will show that when the dates stop rising.
+It does not read the image for you. If dates go backwards between two recorded images, `next`, `status --target`, and `show --target` identify the first reversed pair and do not estimate an image or a remaining zone. Equal dates are allowed. `next` exits 1 because it has no suggestion, not because the target is missing. Check the noted dates or split the book into sections with their own landmarks. A log with no observed reversal does not prove the entire book is in date order.
 
 ## Which book and image for each missing act
 
@@ -60,7 +60,7 @@ gwt-book-queue --missing missing.json --books books.tsv --log libros.tsv
 
 Name index first: the books sheet may have a sixth column `kind`: `indice` (a name index), `transcripcion` or `imagen` (the default). For each person the queue lists the name indexes and transcriptions that cover the hinted year before the images, with no image number: search the name there first, and open an image only when the index does not answer. A person with only image books is listed as before.
 
-It reads three local files and writes nothing. It never fetches an image and never touches the tree. A row is a place to look, not a finding: the act stays a lead until someone reads it.
+If recorded dates go backwards, the queue keeps the candidate book but leaves its suggested image empty and explains which landmarks need checking. It reads three local files and writes nothing. It never fetches an image and never touches the tree. A row is a place to look, not a finding: the act stays a lead until someone reads it.
 
 
 ## gwt-sweep: a whole book in small batches

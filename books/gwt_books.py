@@ -104,8 +104,19 @@ def _one_side(lo, hi, total):
     return max(hi[0] - max(hi[0] // 2, 1), 1), 'all landmarks are later than the target: look earlier'
 
 
+def chronology_issue(marks):
+    """First descending pair of dates in image order, or no known conflict."""
+    for (im1, date1, _), (im2, date2, _) in zip(marks, marks[1:]):
+        if date2 < date1:
+            return (f'dates go backwards from image {im1} ({date1}) to image {im2} ({date2}); '
+                    'review the landmarks or book sections before narrowing the search')
+    return None
+
+
 def suggest(marks, target, total=None):
-    """(image, why): the next image to open, never one already seen."""
+    """(image, why): the next image to open, or an explanation when it cannot be inferred."""
+    if navigation_warning := chronology_issue(marks):
+        return None, navigation_warning
     lo, hi = window(marks, target)
     if lo and hi and lo[1] == target:
         return lo[0], f'image {lo[0]} already shows the target date'
@@ -161,7 +172,9 @@ def cmd_add(args):
 def zone(marks, target, total=None):
     """The images still to review for the target, as (first, last, count). last is None when the book size is
     unknown; count 0 means nothing is left between the landmarks. None when no landmark is known yet or the
-    target is already on an image."""
+    target is already on an image or the order of dates is inconsistent."""
+    if chronology_issue(marks):
+        return None
     lo, hi = window(marks, target)
     if lo and hi:
         count = max(hi[0] - lo[0] - 1, 0)
@@ -206,7 +219,11 @@ def cmd_show(args):
         print(f"{int(r['image']):6d}  {parse_date(r['date'])}" + (f'  {extra}' if extra else ''))
     marks = [(int(r['image']), parse_date(r['date']), r['note']) for r in vrows]
     if args.target:
-        lo, hi = window(marks, parse_date(args.target))
+        target = parse_date(args.target)
+        if bracket_warning := chronology_issue(marks):
+            print(bracket_warning)
+            return 0  # the recorded landmarks were shown, but no reliable bracket can be calculated
+        lo, hi = window(marks, target)
         print(f"target {args.target}: from image {lo[0] if lo else '?'} to image {hi[0] if hi else '?'}")
     return 0
 
