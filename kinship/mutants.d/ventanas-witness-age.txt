@@ -20,11 +20,18 @@ gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between
 gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): |         if re.search(r'[;]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): | a full stop ends the party's reach
 gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): |         if re.search(r'[;.]', between) or BREAK.search(text[pos[name]:pos[at]]): | a word for the death ends the party's reach
 gwt_ventanas.py |         if re.search(r'[;.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]): |         if re.search(r'[;.]', between) or DEATH.search(between): | a new line, a dash or a bracket ends the party's reach
-gwt_ventanas.py | BREAK = re.compile(r"\n|[()]|\s[-\u2013\u2014]\s") | BREAK = re.compile(r"[()]|\s[-\u2013\u2014]\s") | a new line ends the party's reach
-gwt_ventanas.py | BREAK = re.compile(r"\n|[()]|\s[-\u2013\u2014]\s") | BREAK = re.compile(r"\n|\s[-\u2013\u2014]\s") | a bracket ends the party's reach
-gwt_ventanas.py | BREAK = re.compile(r"\n|[()]|\s[-\u2013\u2014]\s") | BREAK = re.compile(r"\n|[()]") | a dash ends the party's reach
 gwt_ventanas.py | STEMS = {w[:max(4, min(5, len(w) - 1))] for w in | STEMS = {w for w in | any form of a word for the death ends the party's reach («sepultado»)
 gwt_ventanas.py | set(BODY)), key=len | set()), key=len | a word for the dead ends the party's reach («cadáver»)
 gwt_ventanas.py |         if word and (not text[pos[cuts[0] + 1 + word.start()]].islower() or CLAUSE_WORD.search(middle)): |         if word and CLAUSE_WORD.search(middle): | a name between ends the party's reach
 gwt_ventanas.py |         if word and (not text[pos[cuts[0] + 1 + word.start()]].islower() or CLAUSE_WORD.search(middle)): |         if word and not text[pos[cuts[0] + 1 + word.start()]].islower(): | a clause between ends the party's reach («que vio el cuerpo»)
 gwt_ventanas.py |     begin = commas[-3] + 1 if len(commas) >= 3 else 0 |     begin = 0 | the party reaches two comma parts and no more
+gwt_ventanas.py | BREAK = re.compile(r"\n|[() | BREAK = re.compile(r"[() | a new line ends the party's reach
+gwt_ventanas.py | BREAK = re.compile(r"\n|[()\[\] | BREAK = re.compile(r"\n|[\[\] | a round bracket ends the party's reach
+gwt_ventanas.py | [()\[\]/ | [()/ | a square bracket ends the party's reach («[Ilegible]», «[edad 70 años]»)
+gwt_ventanas.py | \]/|\u2013 | \]|\u2013 | a slash ends the party's reach
+gwt_ventanas.py | /|\u2013 | /\u2013 | a bar ends the party's reach
+gwt_ventanas.py | \u2013\u2014]|\s-\s") | ]|\s[-\u2013\u2014]\s") | an en or em dash ends the party's reach without spaces
+gwt_ventanas.py | |\s-\s")  # | ")  # | a spaced hyphen ends the party's reach
+gwt_ventanas.py |         if FACTS.search(flat[end:at]): |         if False: | a part after the name that speaks of the deceased keeps the age
+gwt_ventanas.py | FACTS = re.compile(r"\b(?:" + words_of(('acts', 'deceased_facts')) + r")\w*") | FACTS = re.compile(r"(?!x)x") | the deceased_facts words keep the age («sacramentado», «testó»)
+gwt_ventanas.py | |du|des|au| | |du|au| | «des» opens a clause («muni des sacrements»)

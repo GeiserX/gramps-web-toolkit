@@ -26,7 +26,10 @@ deceased, or use the explicit "edad N" / "age de N" phrasing with no other name 
 Such a nameless age is dropped when a witness, godparent or declarant word followed by a
 name opens it ("testigo Juan Ruiz, edad 40", "temoin Jean Valnor, labrador, age de 40")
 within two comma parts, with none of the deceased's names, no ";", full stop, new line,
-dash or bracket, and no word for the death between (party_age has the full shape).
+slash, bar, dash or bracket, no word for the death between, and no word about the deceased
+after the name (party_age has the full shape). The rule only removes ages: a lost age is
+no window, a wrong one misleads, so docs/ventanas.md lists the shapes where it drops the
+deceased's own.
 A parent's age is read only up to the end of its clause: a ";" or a declarant, witness or
 godparent who starts to speak. Estado ok or fuera compares the window with a Birth year; a
 baptism year only bounds the birth from above, so a window before it is sin fecha, not fuera.
@@ -96,9 +99,10 @@ BODY = 'cadaver cuerpo restos obito deceso exequias funera corps obseques trepas
 DEATH = re.compile(r"\b(?:" + '|'.join(sorted(map(re.escape, STEMS | set(BODY)), key=len, reverse=True)) + r")\w*")
 WORD = re.compile(r"[^\W\d_]+")
 LINKS = frozenset('y e et i de del la las los le les du des da das do dos van von'.split())  # «Pedro de la Vega»
-CLAUSE_WORD = re.compile(r"\b(?:el|la|los|las|lo|al|del|le|les|l|du|au|aux"
+CLAUSE_WORD = re.compile(r"\b(?:el|la|los|las|lo|al|del|le|les|l|du|des|au|aux"
                          r"|que|quien|quienes|cual|cuyo|cuya|qui|lequel|laquelle|dont)\b")  # «que vio el cuerpo»
-BREAK = re.compile(r"\n|[()]|\s[-\u2013\u2014]\s")  # a new line, a dash or a bracket ends the party's reach
+BREAK = re.compile(r"\n|[()\[\]/|\u2013\u2014]|\s-\s")  # a new line, bracket, slash, bar or dash ends the party's reach
+FACTS = re.compile(r"\b(?:" + words_of(('acts', 'deceased_facts')) + r")\w*")  # «sacramentado», «testó»: the deceased
 
 
 def own_words(person):
@@ -121,8 +125,9 @@ def party_age(text, flat, pos, at, own=frozenset()):
     lower case or opens the text or a sentence («alias el Padrino Viejo» is a name); its comma part holds only
     the name, capitalised words in mixed case and particles («testigo Juan Ruiz declaró que...» speaks of someone
     else); a part between opens in lower case with no article, pronoun or relative word («labrador», not «que vio
-    el cuerpo»); and from the role word to the age there is no word of the deceased's names (`own`), no ';', full
-    stop, new line, dash or bracket, and no word for the death or the dead («sepultado», «cadáver»)."""
+    el cuerpo»); from the role word to the age there is no word of the deceased's names (`own`), no ';', full
+    stop, new line, slash, bar, dash or bracket, and no word for the death or the dead («sepultado», «cadáver»); and
+    after the name's comma part no word about the deceased («sacramentado», «testó»)."""
     commas = [i for i in range(at) if flat[i] == ',']
     begin = commas[-3] + 1 if len(commas) >= 3 else 0
     for role in PARTY.finditer(flat, begin, at):
@@ -141,6 +146,8 @@ def party_age(text, flat, pos, at, own=frozenset()):
         between = flat[name:at]
         if re.search(r'[;.]', between) or DEATH.search(between) or BREAK.search(text[pos[name]:pos[at]]):
             continue  # «testigo Juan Ruiz. Delmor Quarvan, edad 70»
+        if FACTS.search(flat[end:at]):
+            continue  # «testigo Juan Ruiz, sacramentado, edad 70»: what follows the name speaks of the deceased
         middle = flat[cuts[0] + 1:cuts[1]] if len(cuts) == 2 else ''
         word = WORD.search(middle)
         if word and (not text[pos[cuts[0] + 1 + word.start()]].islower() or CLAUSE_WORD.search(middle)):
