@@ -382,3 +382,52 @@ def test_sent_history_accepts_opaque_message_ids_and_rejects_missing_or_non_stri
         bad_path.write_text(json.dumps(bad), encoding='utf-8')
         with pytest.raises(ValueError):
             P.load_history([bad_path])
+
+
+HYPOTHESIS = 'hypothesis_unconfirmed'
+
+
+def overlay():
+    return {**GAPS, 'relationship_status': HYPOTHESIS,
+            **{key: [dict(row, relationship_status=HYPOTHESIS) for row in GAPS[key]]
+               for key in ('people', 'couples')}}
+
+
+@pytest.mark.parametrize('counts_only', [False, True])
+def test_hypothesis_scope_survives_plan_and_counts(tmp_path, capsys, counts_only):
+    gaps = tmp_path / 'gaps.json'
+    gaps.write_text(json.dumps(dict(overlay(), scope='invented private text', note='do not project')))
+    history = tmp_path / 'sent.json'
+    history.write_text(json.dumps([sent(BIRTH, subject='invented subject')]))
+    args = [str(gaps), '--as-of', '2026-12-13', '--sent', str(history)]
+    assert P.main(args + (['--counts-only'] if counts_only else [])) == 0
+    output = capsys.readouterr().out
+    data = json.loads(output)
+    assert data['relationship_status'] == HYPOTHESIS
+    assert not any(x in output for x in ('invented private text', 'do not project', 'invented subject'))
+    if counts_only:
+        assert data['by_status']['already-requested'] == 1
+        assert 'requests' not in data and BIRTH not in output
+    else:
+        assert all(row['relationship_status'] == HYPOTHESIS for row in data['requests'])
+        assert data['requests'][0]['status'] == 'already-requested'
+
+
+@pytest.mark.parametrize('changes', ['missing_root', 'missing_person', 'missing_couple', 'invalid_root', 'invalid_row'])
+def test_mixed_or_invalid_scope_is_not_treated_as_confirmed(tmp_path, capsys, changes):
+    data = overlay()
+    if changes == 'missing_root':
+        data.pop('relationship_status')
+    elif changes == 'missing_person':
+        data['people'][0].pop('relationship_status')
+    elif changes == 'missing_couple':
+        data['couples'][0].pop('relationship_status')
+    elif changes == 'invalid_root':
+        data['relationship_status'] = 'invented private value'
+    else:
+        data['couples'][0]['relationship_status'] = None
+    gaps = tmp_path / 'gaps.json'
+    gaps.write_text(json.dumps(data))
+    assert P.main([str(gaps), '--counts-only']) == 2
+    out, err = capsys.readouterr()
+    assert not out and 'relationship status' in err and 'invented private value' not in err

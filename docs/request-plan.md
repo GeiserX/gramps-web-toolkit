@@ -12,6 +12,12 @@ gwt-request-plan gaps.json --leads leads.jsonl --cases cases.tsv --sent sent.tsv
 
 Use the same tree and snapshot for both reports, and keep one private set of cases and correspondences per tree. IDs can coincide across trees. Use only reports produced from an authorized dump. Do not enable private-person output when generating the inputs. The planner receives reports, not the tree, and cannot verify their provenance, privacy filters, or which tree produced them. The tool joins by exact event kind and tree ID, never by surname, approximate date, shared archive domain or subject. It keeps the source report's meaning: missing from this tree as a cited act, not necessarily missing from the archive or unseen by the researcher. The optional [catalogue](archives.md) only suggests series and access, not a verified custodian, folio or permission. It does not suggest marriage custody. A couple with only one recorded member stays unresolved. Multiple slots for the same pair collapse to one tree gap; review separately if the same pair had more than one marriage.
 
+### Separate hypothesis inventories
+
+If a private inventory contains only unconfirmed family hypotheses, keep it in a separate input file. Set `relationship_status` to `hypothesis_unconfirmed` at the top level and on every person and couple. Do not combine it with the standard `missing-acts` inventory. Missing, inconsistent or unrecognized relationship markers in a marked inventory make the planner return exit 2 without a plan. A normal inventory without markers keeps its existing format.
+
+The plan repeats the fixed marker at the top level and on each request row; `--counts-only` repeats it at the top level. It does not copy private notes or free-text labels from the inventory. A request already made for a hypothesis does not confirm kinship. These counts describe hypotheses, not confirmed ancestors, and they are not permission to share the output or send mail.
+
 ### Checked cases (optional)
 
 Start with the unannotated report to copy its exact `key`. A UTF-8 TSV (tab-delimited) has six required columns and the optional `reference_kind` column; blank fields are allowed unless required to support a status. Example is invented:
