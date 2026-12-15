@@ -1,6 +1,6 @@
 # Agent quickstart
 
-Short guide for an agent that reads records and wants to know, before it writes anything down, whether a person is already in the tree. Everything on this page is offline and read-only except `gwt-read`, which reads one public site slowly and stops on any block. Nothing here writes to a tree: the person who runs the tree server is the only writer.
+Short guide for an agent that reads records and wants to know, before it writes anything down, whether a person is already in the tree. `gwt-ledger add` and `mark` write only to a local ledger. `gwt-read` reads one public site slowly and stops on any block; the other commands work offline. Nothing here writes to a tree: the person who runs the tree server is the only writer.
 
 ## 1. Get the tools without installing
 
@@ -46,7 +46,7 @@ Run it from the checkout as `python3 acts/gwt_who.py --dump ...` if the command 
 | A running register of clues, summed over every book | `gwt-clues add --file F ...` and `gwt-clues tally --file F` | [clues](clues.md) |
 | How firm a "found nothing" is | `gwt-negative --negatives FILE` | [negative](negative.md) |
 | Whether someone already ran this search | `gwt-ledger check --person P --source S --query Q` | [ledger](ledger.md) |
-| What range of a book was read, and what is left | `gwt-ledger mark --ark ARK --image-from N --image-to M --reader LANE --result R --ref REF`; the gaps: `gwt-ledger query --ark ARK --total TOTAL` | [ledger](ledger.md#shared-reading-index-offline) |
+| What range of a book was read, and what is left | `gwt-ledger query --ark ARK --total TOTAL --resume` | [ledger](ledger.md#shared-reading-index-offline) |
 | Which gaps in the tree are worth searching next | `gwt-leads D` | [leads](leads.md) |
 | A person's parents in an exported index | `gwt-fsindex INDEX --padre P --madre M` | [fsindex](fsindex.md) |
 | Whether a date fits an age or a Republican date | `gwt-dates fits ...`, `gwt-dates r2g ...` | [dates](dates.md) |
@@ -54,20 +54,30 @@ Run it from the checkout as `python3 acts/gwt_who.py --dump ...` if the command 
 
 Every command takes `--help`. The arguments above are the main ones, not all of them.
 
-Example with an invented book identifier:
+Example with an invented book and person. A name-index hit gives a lead, not a reading of any image.
+Log the index search with `add`. Log a text-only pass over specific images with `--scope transcription`.
+Use `--scope full` only after reading each original image in its entirety.
 
-```sh
+```bash
+gwt-ledger --ledger reading-demo.tsv add --person "Nelia Example" --source familysearch \
+  --query "Nelia Example baptism in Demo Parish" --result hit --evidence invented-index-note.txt
 gwt-ledger --ledger reading-demo.tsv mark --ark ark:/fake/book-1 \
-  --image-from 1 --image-to 12 --reader LaneA --result partial --ref index:invented-notes.txt
-gwt-ledger --ledger reading-demo.tsv query --ark ark:/fake/book-1 --total 60
+  --image-from 1 --image-to 12 --reader LaneA --result partial --scope transcription --ref text:invented-notes.txt
+gwt-ledger --ledger reading-demo.tsv mark --ark ark:/fake/book-1 \
+  --image-from 1 --image-to 8 --reader LaneB --result partial --scope full --ref image:invented-notes.txt
+gwt-ledger --ledger reading-demo.tsv query --ark ark:/fake/book-1 --total 60 --resume
 ```
 
-The ref prefix is a note, not a coverage filter. Check the individual `rows` and their refs before treating `covered` as proof that the full images were read. A reading for one name only still needs `--scope targeted:NAME`.
+`covered` is 1–8. In `resume`, `pending_visual_after_transcription` is 9–12 and
+`no_full_read_or_transcription` is 13–60. The index hit does not change these ranges. `--result partial`
+describes the outcome, not the scope. The `--ref` prefix is a note; leaving out `--scope` defaults to
+`full`. Use `--scope crop` for a crop or `--scope targeted:NAME` for a search of the image for one name
+only. Check the logged scope and references before skipping any image.
 
 ## 5. Rules that keep everyone safe
 
 - Check first, search second: run `gwt-acts who` and, for a search another agent may have run, `gwt-ledger check`, before opening a site.
-- Mark every reading when you close it: the book's own ARK, the exact inclusive image range and the result. The ARK still names the book when the site renumbers its views, so never log a view number in its place. Begin `--ref` with `index:` for an index, `margins:` for margins only, or `image:` for full images: one viewer can hold the index and the acts of the same book. Pages glimpsed only to locate a date are not a reading; never log the jumps as a read range.
+- Mark every reading when you close it: the book's own ARK, the exact inclusive image range and the result. The ARK still names the book when the site renumbers its views, so never log a view number in its place. Log name-index searches separately; for image marks, set `--scope` for what you actually read, even if the same viewer holds the index and the acts. Pages glimpsed only to locate a date are not a reading; never log the jumps as a read range.
 - Read the dump only. Never write to the tree, never ask the tree server's API directly, never send a person's data to a site or a message.
 - Possibly living people appear only as an id. Do not try to work out who they are.
 - `gwt-read` is slow on purpose and stops on a block (403, 429, a captcha, a cut connection). Stop with it, say so, and wait. Do not change address, profile or user agent to get round a block. On FamilySearch a block is never retried: stop and tell the person in charge.
