@@ -1,0 +1,3 @@
+gwt_request_plan.py | ID = re.compile(r'[^\W_][\w.-]{0,127}') | ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}') | los identificadores Unicode de Gramps conservan acentos
+gwt_request_plan.py | or not valid_message_id(row.get('id')) | or not valid_id(row.get('id')) | el identificador del correo no usa la gramática de Gramps
+gwt_request_plan.py | and value.isprintable() and not any(c.isspace() for c in value) | and True | el identificador del correo no admite espacios ni caracteres de control
