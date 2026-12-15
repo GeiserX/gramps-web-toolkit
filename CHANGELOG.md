@@ -6,6 +6,27 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-15
+
+### Change lists
+
+None.
+
+### Added
+
+- `gwt-request-plan` joins missing-acts reports, catalogue leads and reviewed sent-mail history offline without sending anything, distinguishing confirmed acts from indexes and archival units and supporting `--counts-only`. `gwt-padron localizar` plans checked folio or view ranges offline from a local index and query sheet, reporting overlapping spans without printing names or unit IDs. `gwt-negative` checks the optional `rango_leido` column against the planned `rango` span and numbering unit, with `--require-read-range` to enforce it on every row. `gwt-fetch archive-map --agent-json` returns versioned JSON with an explicit query status and `evidence_kind`. Ported from Marco Tevar's fork.
+- `gwt-request-plan` accepts a separate, hand-written inventory of unconfirmed family hypotheses marked `relationship_status: hypothesis_unconfirmed` at the top level and on every person and couple. It repeats the marker in the plan, on each request row and in `--counts-only` output, so hypothesis counts are never read as counts of confirmed ancestors. A missing, mixed or unknown marker gives exit 2 and no output. Ported from Marco Tevar's fork.
+
+### Changed
+
+- `gwt-independent` lets an unsided folio copy resolve to its recto or verso when the same `original_id` appears on one explicit side with consistent readable metadata, so it no longer invalidates a distinct original on the opposite side. Ported from Marco Tevar's fork.
+- Move the hard-coded language word lists, date qualifiers, elided date prepositions, column aliases, name-joining particles and note/sheet/coverage labels in the `novelty` tools and the French patterns in `gwt-fetch leads` into `core/gwt_core/locales/<lang>.toml`, loaded lazily through `gwt_core.rules.load_locale` with per-language empty-list guards, preserved module exports (`__all__`/`__dir__`), and raw plus differential parity tests.
+
+### Fixed
+
+- `gwt-dispensas` ignores Spanish and French named-month dates when reading kinship degrees and keeps combining accents attached to their base letters when trimming excerpts. `gwt-atlas --film` refuses inverted, zero or non-numeric image and year intervals before filtering, naming the physical line. Ported from Marco Tevar's fork.
+- `gwt-ventanas` no longer gives the deceased the age of a witness, godparent or declarant named just before it as if it were sure (`..., testigo Juan Ruiz, edad 40 anos`, `..., temoin Jean Valnor, cultivateur, age de 40 ans`). The text often does not say whose age that is, so the tool keeps it and marks the window approximate: `aproximada` in TSV / `"aproximada": true` in JSON, with a `motivo` such as `party_age:testigo:Juan Ruiz` naming the role and the person. An approximate age is used only when the person has no other age, so it never narrows, shifts or contradicts a window from a sure age. The age stays unmarked when the deceased is named between the party and the age, when the act is in capitals, when a role word is part of a name or a place (`alias el Padrino Viejo`), when a slash, bar, dash, bracket or new line comes between, and when a word after the name speaks of the deceased (`sacramentado`, `testó`, `muni des sacrements`). TSV output gains two columns at the end, `aproximada` and `motivo`. The role words and the words about the deceased come from a new `acts` section of the locale tables (#314).
+
 ## [1.8.2] - 2026-12-14
 
 ### Change lists

@@ -1,1 +1,0 @@
-- `gwt-dispensas` ignores Spanish and French named-month dates when reading kinship degrees and keeps combining accents attached to their base letters when trimming excerpts. `gwt-atlas --film` refuses inverted, zero or non-numeric image and year intervals before filtering, naming the physical line. Ported from Marco Tevar's fork.
