@@ -12,6 +12,7 @@
     keys     a key another list already uses for different content, and a key without the batch prefix
     birth    one Birth event per person: a second reading goes on a citation, never a second Birth
     count    no new text that counts what the tree holds («the tree has 40 people named ...»)
+    sourced  opt-in: every act event of a configured type cites a resolvable source with a page
 """
 from __future__ import annotations
 
@@ -717,4 +718,108 @@ class Birth(Rule):
         return None
 
 
-RULES = [Scope, Protect, Living, Overlap, Weak, Count, Quarantine, Keys, Birth]
+class Sourced(Rule):
+    """Opt-in: an act event (a type the team configures) is only as good as the citation that finds it again.
+    Off without [sourced] types, so old lists, secondary data and events of other types are never blocked;
+    an op carrying the weak tag is the weak rule's business, not this one's."""
+
+    name = "sourced"
+    codes = {"sourced-missing": "an act event added without a citation linked to it in the list",
+             "sourced-citation": "the citation it links is neither in the tree nor added by the list",
+             "sourced-source": "its citation names no source, or one neither in the tree nor added by the list",
+             "sourced-page": "its citation has an empty page"}
+
+    def _types(self, ctx):
+        t = ctx.section("sourced").get("types")
+        return [t] if isinstance(t, str) else t or []
+
+    def check(self, ctx):
+        types = self._types(ctx)
+        if not types:
+            raise NothingToCheck("no acta types: give [sourced] types")
+        wnames = ctx.section("weak").get("tag") or []
+        wnames = [wnames] if isinstance(wnames, str) else wnames
+        wfolded = [fold(n) for n in wnames]
+
+        def is_weak(op):
+            return any(w and w in fold(t) for t in tags_of(op) for w in wfolded)
+
+        view = ctx.view
+        cited = {}
+        for op in ctx.ops:
+            if op["op"] == "add_citation":
+                for cls, ref in attach_targets(op):
+                    if cls == "Event":
+                        cited.setdefault(ref, []).append(("new", op, None))
+            elif op["op"] == "attach_existing":
+                spec = op.get("object")
+                if isinstance(spec, dict) and len(spec) == 1 and "citation" in spec:
+                    for cls, ref in attach_targets(op):
+                        if cls == "Event":
+                            cited.setdefault(ref, []).append(("linked", op, spec["citation"]))
+        new_citations = {f"key:{op['key']}": op for op in ctx.ops if op["op"] == "add_citation" and op.get("key")}
+        out = []
+        for op in ctx.ops:
+            if op["op"] != "add_event" or text_of(op.get("type")) not in types or not op.get("key") or is_weak(op):
+                continue
+            person = view.resolve(op.get("person"), "Person")
+            fam = view.resolve(op.get("family"), "Family")
+            what = f"{text_of(op.get('type'))} of " + (view.label(person) if person else
+                                                       (view.gid(fam) if fam else "the tree"))
+            attached = cited.get(f"key:{op['key']}") or []
+            if not attached:
+                out.append(self.finding("sourced-missing", op, f"{what} cites no record",
+                                        "add_citation with the act's source and page"))
+                continue
+            seen = set()
+            for kind, c, ref in attached:
+                if kind == "new":
+                    if c.get("key") in seen:
+                        continue
+                    seen.add(c.get("key"))
+                if kind == "linked":
+                    h = view.resolve(ref, "Citation")
+                    if h is None:
+                        out.append(self.finding("sourced-citation", c,
+                                                f"the citation it links ({ref}) is neither in the tree nor added by the list",
+                                                "link an existing citation or add it with add_citation"))
+                        continue
+                    if h in view.tree.handles["Citation"]:
+                        ent = view.tree.handles["Citation"][h]
+                        gid = ent.get("gramps_id") or ref
+                        if not ent.get("source_handle") or ent["source_handle"] not in view.tree.handles["Source"]:
+                            out.append(self.finding("sourced-source", c, f"citation {gid} has no source in the tree",
+                                                    "link a citation whose source is in the tree"))
+                        if not str(ent.get("page") or "").strip():
+                            out.append(self.finding("sourced-page", c, f"citation {gid} has an empty page",
+                                                    "the folio, act number or image the act is on"))
+                        continue
+                    c = new_citations.get(h)
+                    if c is None or c.get("key") in seen:  # key:<key> of an op that is not an add_citation,
+                        continue                             # or a citation this event already validated
+                    seen.add(c.get("key"))
+                src = c.get("source")
+                if not isinstance(src, str) or not src.strip():
+                    out.append(self.finding("sourced-source", c, "the citation names no source",
+                                            "cite the book or register the act is in"))
+                elif view.resolve(src, "Source") is None:
+                    out.append(self.finding("sourced-source", c,
+                                            f"source {src} is neither in the tree nor added by the list",
+                                            "add_source it in the list or cite a source the tree has"))
+                if not str(c.get("page") or "").strip():
+                    out.append(self.finding("sourced-page", c, "the citation has an empty page",
+                                            "the folio, act number or image the act is on"))
+        return out
+
+    def mutate(self, ctx):
+        """Add an uncited act event of the first configured type to the first person the snapshot has."""
+        types = self._types(ctx)
+        gid = next(iter(ctx.tree.gids["Person"]), None)
+        if not types or not gid:
+            return None
+        op = {"op": "add_event", "key": "lint-prove-sourced", "ruling": "prove", "type": types[0],
+              "person": gid, "_line": len(ctx.ops) + 1}
+        return Mutant(ctx.ops + [op], "sourced-missing")
+
+
+RULES = [Scope, Protect, Living, Overlap, Weak, Count, Quarantine, Keys, Birth, Sourced]

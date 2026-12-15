@@ -13,5 +13,8 @@ open = "open"
 [weak]
 tag = "weak"
 
+[sourced]
+types = ["Birth", "Baptism", "Christening", "Marriage", "Death", "Burial"]
+
 [keys]
 open = "open"

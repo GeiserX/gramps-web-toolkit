@@ -33,7 +33,7 @@ def lint(name, rule, *extra, config=CONFIG):
     return code, codes, res
 
 
-RULES = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine", "keys", "birth"]
+RULES = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine", "keys", "birth", "sourced"]
 
 
 @pytest.mark.parametrize("rule", RULES)
@@ -57,6 +57,10 @@ EXPECTED = {
                    "quarantine-couple": ["q-f1"], "quarantine-couple-incomplete": ["q-f2"]},
     "keys": {"keys-reused": ["n-elena-1", "u-luis-birth"]},
     "birth": {"birth-second": ["b-ana-birth-2", "b-two-2"]},
+    "sourced": {"sourced-missing": ["sf-baptism-nocit", "sf-baptism2"],
+                "sourced-citation": ["sf-link-ghost"],
+                "sourced-source": ["sf-c-nosrc", "sf-link-danglingsrc"],
+                "sourced-page": ["sf-c-nopage", "sf-link-emptypage"]},
 }
 
 
@@ -68,7 +72,8 @@ def test_finding_list_exits_1_with_each_code(rule):
 
 
 @pytest.mark.parametrize("rule,why", [("scope", "no roots"), ("protect", "no protected people"),
-                                      ("overlap", "no lists to compare with"), ("weak", "no weak tag")])
+                                      ("overlap", "no lists to compare with"), ("weak", "no weak tag"),
+                                      ("sourced", "no acta types")])
 def test_unset_rule_has_nothing_to_check_and_exits_2(rule, why):
     code, codes, res = lint(f"{rule}-finding.jsonl", rule, config=None)
     assert (code, codes, res["status"]) == (2, {}, "nothing")

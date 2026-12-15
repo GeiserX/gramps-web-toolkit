@@ -20,6 +20,24 @@
     "tag_list": [
      "htagweak"
     ]
+   },
+   {
+    "confidence": 3,
+    "gramps_id": "C3",
+    "handle": "hC3",
+    "note_list": [],
+    "page": "f. 1",
+    "source_handle": "hS404",
+    "tag_list": []
+   },
+   {
+    "confidence": 3,
+    "gramps_id": "C4",
+    "handle": "hC4",
+    "note_list": [],
+    "page": "",
+    "source_handle": "hS1",
+    "tag_list": []
    }
   ],
   "events": [

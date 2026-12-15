@@ -1,0 +1,13 @@
+{"op": "add_source", "key": "sc-book", "ruling": "R-9", "title": "Libro de bautismos de Villaejemplo"}
+{"op": "add_person", "key": "sc-new", "ruling": "R-9", "first_name": "Pilar", "surname": "Sanz"}
+{"op": "add_event", "key": "sc-new-baptism", "ruling": "R-9", "type": "Baptism", "person": "key:sc-new", "date": "1901"}
+{"op": "add_citation", "key": "sc-c1", "ruling": "R-9", "source": "key:sc-book", "page": "folio 22, no. 7", "attach": [{"event": "key:sc-new-baptism"}]}
+{"op": "add_event", "key": "sc-ana-res", "ruling": "R-9", "type": "Residence", "person": "I1", "date": "1950"}
+{"op": "add_event", "key": "sc-weak-birth", "ruling": "R-9", "type": "Birth", "person": "I1", "date": "1901", "tag": "weak"}
+{"op": "add_event", "key": "sc-ana-birth", "ruling": "R-9", "type": "Birth", "person": "I1", "date": "1900"}
+{"op": "add_citation", "key": "sc-c2", "ruling": "R-9", "source": "S1", "page": "imagen 114", "attach": [{"event": "key:sc-ana-birth"}]}
+{"op": "add_event", "key": "sc-ana-marriage", "ruling": "R-9", "type": "Marriage", "person": "I1", "date": "1928"}
+{"op": "attach_existing", "key": "sc-link-c1", "ruling": "R-9", "object": {"citation": "C1"}, "attach": [{"event": "key:sc-ana-marriage"}]}
+{"op": "add_event", "key": "sc-new-burial", "ruling": "R-9", "type": "Burial", "person": "key:sc-new", "date": "1931"}
+{"op": "attach_existing", "key": "sc-link-c3", "ruling": "R-9", "object": {"citation": "key:sc-c3"}, "attach": [{"event": "key:sc-new-burial"}]}
+{"op": "add_citation", "key": "sc-c3", "ruling": "R-9", "source": "key:sc-book", "page": "f. 9", "attach": [{"person": "key:sc-new"}]}

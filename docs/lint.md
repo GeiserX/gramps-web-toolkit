@@ -57,7 +57,7 @@ Merges and removals are named and followed by a reminder to check them, because 
 Options on the command line win over `lint.toml`. Folders in `lint.toml` are read relative to the file. A setting that takes a list of names also takes one name as a plain string (`roots = "I0001"`); a setting of the wrong type exits 2. All names and IDs below are invented.
 
 ```toml
-rules = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine", "keys", "birth"]  # default: all of them
+rules = ["scope", "protect", "living", "overlap", "weak", "count", "quarantine", "keys", "birth", "sourced"]  # default: all of them
 
 [scope]
 roots = ["I0001"]                    # --root
@@ -234,6 +234,9 @@ A `key` names an op across every list. Reusing one for different content in anot
 open = "open"
 applied = "applied"
 prefix = "as-"
+
+[sourced]
+types = ["Birth", "Baptism", "Christening", "Marriage", "Death", "Burial"]  # the event types that must cite their act
 ```
 
 | Code | Meaning |
@@ -246,3 +249,16 @@ Nothing to check: none of `open`, `applied` or `prefix` is set.
 ### birth
 
 A person has one Birth event. A second reading of the date goes on the existing Birth as a citation, with a note about the discrepancy. `birth-second` fires on an `add_event` of type Birth for a person who already has one, in the snapshot or earlier in the list. It needs no setting.
+
+### sourced
+
+Opt-in, for teams that register acts: an `add_event` of a type in `[sourced] types` must carry, in the same list, at least one citation attached to the event itself — an `add_citation`, or an `attach_existing` of a citation already in the tree or added by the list — and each of those citations must name a source the snapshot has or the list adds, and a non-empty page. A citation linked to the person, or to another event, does not count. Events of other types need nothing, and an op carrying the weak tag is the weak rule's business, not this one's: old lists, secondary data and hypotheses are never blocked.
+
+| Code | When |
+|---|---|
+| `sourced-missing` | the event cites no record at all |
+| `sourced-citation` | an `attach_existing` links a citation that is neither in the tree nor added by the list |
+| `sourced-source` | the citation names no source, or one neither in the tree nor added by the list |
+| `sourced-page` | the citation has an empty page |
+
+Nothing to check: no `[sourced] types`, so the rule only looks when a team asks for it.

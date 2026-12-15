@@ -1,0 +1,16 @@
+{"op": "add_person", "key": "sf-new", "ruling": "R-9", "first_name": "Pilar", "surname": "Sanz"}
+{"op": "add_event", "key": "sf-baptism-nocit", "ruling": "R-9", "type": "Baptism", "person": "key:sf-new", "date": "1901"}
+{"op": "add_event", "key": "sf-marriage", "ruling": "R-9", "type": "Marriage", "person": "I1", "date": "1928"}
+{"op": "add_citation", "key": "sf-c-nosrc", "ruling": "R-9", "source": "S404", "page": "folio 1", "attach": [{"event": "key:sf-marriage"}]}
+{"op": "add_event", "key": "sf-death", "ruling": "R-9", "type": "Death", "person": "I1", "date": "1930"}
+{"op": "add_citation", "key": "sf-c-nopage", "ruling": "R-9", "source": "S1", "page": "", "attach": [{"event": "key:sf-death"}]}
+{"op": "add_citation", "key": "sf-c-ok", "ruling": "R-9", "source": "S1", "page": "p. 3", "attach": [{"event": "key:sf-death"}]}
+{"op": "add_event", "key": "sf-burial", "ruling": "R-9", "type": "Burial", "person": "I1", "date": "1931"}
+{"op": "attach_existing", "key": "sf-link-ghost", "ruling": "R-9", "object": {"citation": "C404"}, "attach": [{"event": "key:sf-burial"}]}
+{"op": "add_event", "key": "sf-baptism2", "ruling": "R-9", "type": "Baptism", "person": "I1", "date": "1902"}
+{"op": "attach_existing", "key": "sf-link-person", "ruling": "R-9", "object": {"citation": "C1"}, "attach": [{"person": "I1"}]}
+{"op": "attach_existing", "key": "sf-link-otherev", "ruling": "R-9", "object": {"citation": "C1"}, "attach": [{"event": "E11"}]}
+{"op": "add_event", "key": "sf-chr", "ruling": "R-9", "type": "Christening", "person": "I1", "date": "1903"}
+{"op": "attach_existing", "key": "sf-link-danglingsrc", "ruling": "R-9", "object": {"citation": "C3"}, "attach": [{"event": "key:sf-chr"}]}
+{"op": "add_event", "key": "sf-death2", "ruling": "R-9", "type": "Death", "person": "I1", "date": "1932"}
+{"op": "attach_existing", "key": "sf-link-emptypage", "ruling": "R-9", "object": {"citation": "C4"}, "attach": [{"event": "key:sf-death2"}]}

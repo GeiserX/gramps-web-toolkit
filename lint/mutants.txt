@@ -88,3 +88,11 @@ gwt_lint/rules_tree.py | [)\].;:!?]?")  # no comma | [)\].,;:!?]?")  # no comma 
 gwt_lint/rules_tree.py | [(\[]?\d+[)\].;:!?]?")  # no comma | [(\[]?\d+[)\];:!?]?")  # no comma | a number that ends a sentence next to the word tree is still a count
 gwt_lint/framework.py | "unlink_spouse": ("reason",), | "unlink_spouse": (), | the reason of an unlink_spouse op is free text and must go through the text rules
 gwt_lint/framework.py | "spouse", "relation", "expect_source" | "relation", "expect_source" | the spouse field of unlink_spouse is an ID, not free text, and must be known to the field check
+gwt_lint/rules_tree.py | or text_of(op.get("type")) not in types |  | an event of a type not configured is not checked
+gwt_lint/rules_tree.py |             if not attached: |             if False: | an act event without a citation is sourced-missing
+gwt_lint/rules_tree.py |                 elif view.resolve(src, "Source") is None: |                 elif False: | a source neither in the tree nor the list is sourced-source
+gwt_lint/rules_tree.py |                 if not str(c.get("page") or "").strip(): |                 if False: | an empty page is sourced-page
+gwt_lint/rules_tree.py |         if not types: |         if True: | without [sourced] types the rule does not look (opt-in, exit 2)
+gwt_lint/rules_tree.py |  or is_weak(op): | : | an event carrying the weak tag is the weak rule's business, not sourced's
+gwt_lint/rules_tree.py |             elif op["op"] == "attach_existing": |             elif False: | an existing citation linked with attach_existing counts and is checked
+gwt_lint/rules_tree.py |                     h = view.resolve(ref, "Citation") |                     h = None | linking a citation that does not exist is sourced-citation (resolution of the Citation entity)

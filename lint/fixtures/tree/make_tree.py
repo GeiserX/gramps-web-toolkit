@@ -89,7 +89,11 @@ def build():
     citations = [{"handle": "hC1", "gramps_id": "C1", "source_handle": "hS1", "page": "folio 3", "confidence": 3,
                   "tag_list": [], "note_list": []},
                  {"handle": "hC2", "gramps_id": "C2", "source_handle": "hS2", "page": "row 7", "confidence": 1,
-                  "tag_list": ["htagweak"], "note_list": []}]
+                  "tag_list": ["htagweak"], "note_list": []},
+                 {"handle": "hC3", "gramps_id": "C3", "source_handle": "hS404", "page": "f. 1", "confidence": 3,
+                  "tag_list": [], "note_list": []},
+                 {"handle": "hC4", "gramps_id": "C4", "source_handle": "hS1", "page": "", "confidence": 3,
+                  "tag_list": [], "note_list": []}]
     places = [{"handle": "hP1", "gramps_id": "P1", "name": {"value": "Villaejemplo"}, "tag_list": []}]
     tags = [{"handle": "htagweak", "name": "weak"}]
     return {"objects": {"people": list(people.values()), "families": list(families.values()), "events": events,
