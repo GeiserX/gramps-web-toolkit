@@ -10,7 +10,9 @@ A clue is something that points at a person but does not prove who they are (a g
 read in the act itself. The tally counts each (book, image) once, so reading the same page twice adds nothing, and
 alerts when a person reaches the threshold, or when a marriage or a child of the couple turns up.
 """
-import argparse, csv, datetime, fcntl, io, json, os, sys, unicodedata
+import argparse, csv, datetime, fcntl, functools, io, json, os, sys
+
+from gwt_novelty_common import fold
 
 _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
@@ -21,12 +23,6 @@ COLS = ['person', 'kind', 'book', 'ark', 'image', 'year', 'state', 'note', 'date
 STATES = ('clue', 'fact')
 
 
-def fold(text):
-    """Lower case, no accents, single spaces: 'José  Zorvalo' and 'jose zorvalo' are one person."""
-    s = unicodedata.normalize('NFKD', str(text or ''))
-    return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split())
-
-
 def _req(code, key):
     words = load_locale(code)['novelty'][key]
     if not words:
@@ -34,10 +30,43 @@ def _req(code, key):
     return words
 
 
-_ALIAS = {fold(a): b for code in ('es',) for a, b in _req(code, 'clue_states')}
-# kinds that mean the couple was found as a couple, or has a child: worth an alert on their own
-MARRIAGE = tuple(fold(w) for code in ('en', 'es') for w in _req(code, 'clue_marriage'))
-CHILD = tuple(fold(w) for code in ('en', 'es') for w in _req(code, 'clue_child')) + ('baptism-of-child',)
+@functools.lru_cache(maxsize=8)
+def _build_alias(_loader):
+    return {fold(a): b for code in ('es',) for a, b in _req(code, 'clue_states')}
+
+
+@functools.lru_cache(maxsize=8)
+def _build_marriage(_loader):
+    # kinds that mean the couple was found as a couple: worth an alert on their own
+    return tuple(fold(w) for code in ('en', 'es') for w in _req(code, 'clue_marriage'))
+
+
+@functools.lru_cache(maxsize=8)
+def _build_child(_loader):
+    # kinds that mean the couple has a child; 'baptism-of-child' is an internal key, not a language word
+    return tuple(fold(w) for code in ('en', 'es') for w in _req(code, 'clue_child')) + ('baptism-of-child',)
+
+
+def _alias():
+    return _build_alias(load_locale)
+
+
+def _marriage():
+    return _build_marriage(load_locale)
+
+
+def _child():
+    return _build_child(load_locale)
+
+
+def __getattr__(name):
+    if name == '_ALIAS':
+        return _alias()
+    if name == 'MARRIAGE':
+        return _marriage()
+    if name == 'CHILD':
+        return _child()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def clean(v):
@@ -64,6 +93,7 @@ def _key(r):
 
 
 def add(path, row):
+    _ALIAS = _alias()
     state = _ALIAS.get(str(row.get('state', '')).lower(), str(row.get('state', '')).lower())
     if state not in STATES:
         raise ValueError(f'state must be one of {STATES} (or {tuple(_ALIAS)})')
@@ -95,6 +125,7 @@ def add(path, row):
 
 def tally(rows, threshold=3):
     """One entry per person (folded name), in the order first seen."""
+    MARRIAGE, CHILD = _marriage(), _child()
     people = {}
     for r in rows:
         p = people.setdefault(fold(r['person']), {'person': r['person'], 'pages': set(), 'kinds': set(),

@@ -8,14 +8,44 @@ from __future__ import annotations
 
 import copy
 import re
+import subprocess
+import sys
+import tempfile
 import unicodedata
 import unittest
+from pathlib import Path
 from unittest import mock
 
 from gwt_fetch import leads
 from gwt_core.rules import load_locale
 
-# --- Main's original literal patterns (commit a4ca2d8) -----------------------
+# --- Main's original literal patterns and vocabulary (commit a4ca2d8) --------
+
+MAIN_FR_LEADS = {
+    "particles": ["de", "du", "des", "d'"],
+    "gap_join": ["et"],
+    "gap_of": ["de"],
+    "relation": ["de l'épouse", "de l'époux", "de la mariée", "de lui", "de elle"],
+    "dead": ["fils de feu", "fils de feue", "fille de feu", "fille de feue"],
+    "parent": ["fils de", "fille de"],
+    "god": ["parrain", "marraine"],
+    "witness": ["témoin", "témoins", "présent", "présents", "présence de", "amis"],
+    "sibling": ["frère"],
+    "grand": ["grand-père", "grand père", "grand-mère", "grand mère"],
+    "spouse": ["veuf de", "veuve de"],
+    "other": ["oncle", "cousin", "feu", "feue"],
+    "principal": [
+        "mariage de", "baptême de", "bapteme de", "baptise de", "baptie de",
+        "baptêse de", "baptêe de", "enterrement de", "inhumation de",
+    ],
+    "friends": ["amis de l'époux", "amis de l'épouse"],
+    "doubt_elided": ["n'"],
+    "doubt_words": [
+        "ne", "pas", "jamais", "sans", "non", "ni", "aucun", "aucune",
+        "peut-être", "peut être", "peutêtre", "ou", "soit",
+    ],
+    "doubt_stems": ["probabl", "vraisemblabl", "possibl", "suppos", "semble", "incertain", "douteu"],
+}
 
 MAIN_WORD = r"[A-ZÀ-ÖØ-Þ][a-zA-ZÀ-ÖØ-öø-ÿ]*(?:[-'’][A-Za-zÀ-ÖØ-öø-ÿ]+)*"
 MAIN_NAME = re.compile(
@@ -57,10 +87,12 @@ def _matches(rx: re.Pattern, text: str):
 
 
 def _build_corpus() -> list[str]:
-    table = load_locale("fr")["leads"]
+    # Pin main's original vocabulary as literal data (and include loaded entries too)
+    # so deleting, changing, or adding any entry in fr.toml turns the parity test red.
+    loaded = load_locale("fr")["leads"]
     lines: list[str] = []
-    # Every phrase in every [leads] key, with accent, case, apostrophe, whitespace and neighbour variants.
-    for key, phrases in table.items():
+    for key in sorted(set(MAIN_FR_LEADS) | set(loaded)):
+        phrases = list(dict.fromkeys(list(MAIN_FR_LEADS.get(key, ())) + list(loaded.get(key, ()))))
         for phrase in phrases:
             base_forms = {phrase, _strip_accents(phrase), phrase.upper(), phrase.title()}
             if "'" in phrase:
@@ -190,6 +222,39 @@ class LeadsLocaleParityTest(unittest.TestCase):
                     leads._stems(key, table=broken)
                 else:
                     leads._alt(key, table=broken)
+
+    def test_empty_leads_list_is_lazy_for_unrelated_cli_and_raises_on_use(self):
+        repo = Path(__file__).resolve().parents[2]
+        patch = (
+            "import copy, sys\n"
+            f"sys.path.insert(0, {str(repo / 'core')!r})\n"
+            f"sys.path.insert(0, {str(repo / 'fetch')!r})\n"
+            "import gwt_core.rules as r\n"
+            "orig = r.load_locale\n"
+            "def fake(code):\n"
+            "    tab = copy.deepcopy(orig(code))\n"
+            "    if code == 'fr':\n"
+            "        tab['leads']['sibling'] = []\n"
+            "    return tab\n"
+            "r.load_locale = fake\n"
+            "from gwt_fetch import cli\n"
+        )
+        # Unrelated command works even when French leads.sibling is empty.
+        res = subprocess.run(
+            [sys.executable, "-c", patch + "sys.exit(cli.main(['crop', '--help']))"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        # The owning tool still raises loudly when it actually runs extract.
+        with tempfile.TemporaryDirectory() as tmp:
+            act_file = Path(tmp) / "acts.txt"
+            act_file.write_text("ref: 6NUM8/001\ndate: 1790-01-01\n\nfrère Paul Beta\n", encoding="utf-8")
+            res_use = subprocess.run(
+                [sys.executable, "-c", patch + f"sys.exit(cli.main(['leads', 'extract', '--in', {str(act_file)!r}]))"],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertNotEqual(res_use.returncode, 0)
+            self.assertIn("empty leads.sibling", res_use.stderr)
 
 
 if __name__ == "__main__":

@@ -21,9 +21,9 @@ date/fecha, book/libro, image/imagen/vue, ark. Extra columns are fine; a file wi
 column is refused (exit 2). Both subcommands exit 1 when they report a group and 0 when they
 report none, so a script can tell "nothing found" apart from "bad input".
 """
-import argparse, csv, json, os, re, sys
+import argparse, csv, functools, json, os, re, sys
 
-from gwt_clues import fold
+from gwt_novelty_common import DOUBT_TAIL, fold, split_doubt
 
 _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
@@ -51,26 +51,22 @@ def _col_aliases(key, codes=('en', 'es', 'fr')):
     return tuple(out)
 
 
-COLUMNS = {k: _col_aliases(k) for k in _COLUMN_KEYS}
+@functools.lru_cache(maxsize=8)
+def _build_columns(_loader):
+    return {k: _col_aliases(k) for k in _COLUMN_KEYS}
+
+
+def _columns():
+    return _build_columns(load_locale)
+
+
+def __getattr__(name):
+    if name == 'COLUMNS':
+        return _columns()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 YEAR = re.compile(r'\b(1[5-9]\d\d|20\d\d)\b')
-DOUBT_TAIL = re.compile(r'\s*(\([^)]*\)|\?)\s*$')
-
-
-def split_doubt(name):
-    """(clean, doubtful): a trailing (note) or ?, or an unreadable letter _, marks a doubtful
-    reading. The mark is not part of the name for grouping; an unreadable letter stays in the
-    key (T_var is not Zorvalo)."""
-    doubtful = False
-    n = (name or '').strip()
-    while True:
-        m = DOUBT_TAIL.search(n)
-        if not m:
-            break
-        doubtful = True
-        n = n[:m.start()].strip()
-    if '_' in n:
-        doubtful = True
-    return n, doubtful
 
 
 def _note_doubt(g, original, doubtful):
@@ -90,6 +86,7 @@ def read_rows(path):
         rd = csv.DictReader(f, delimiter='\t')
         if not rd.fieldnames:
             raise ValueError(f'{path}: empty file')
+        COLUMNS = _columns()
         mapping = {}
         for col in rd.fieldnames:
             fc = fold(col)

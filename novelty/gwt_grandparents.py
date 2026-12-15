@@ -20,7 +20,7 @@ library only. Exit 1 when it lists a couple, 0 when none, 2 on bad input.
 import argparse, json, sys
 
 import gwt_sponsors as S
-from gwt_clues import fold
+from gwt_novelty_common import fold
 
 SIDES = (('paternal', 'pgf', 'pgm', 'father'), ('maternal', 'mgf', 'mgm', 'mother'))
 

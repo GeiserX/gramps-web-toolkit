@@ -73,8 +73,8 @@ With a locale, the date may also be written out: `12 de marzo de 1890` (es), `Ma
 | `roles` | the words for `godparent`, `witness`, `father`, `mother`, `child`, `spouse`, `priest`, and `of`, the words that join a role to the person it is relative to (`de` in «hija de», `of` in «son of»); `of` may be empty where a suffix does that work (Basque) |
 | `events` | the words for `birth`, `baptism`, `marriage`, `death`, `burial` |
 | `dedication` | `pairs` of a church-name abbreviation and its full words (`N.ª S.ª` and `Nuestra Señora`, `St.` and `Saint`) |
-| `novelty` | word lists for the `novelty` tools: `stop` words, `deceased` marks, dispensation/kinship/ordinal/banns/lead terms, clue kind/state aliases, old-register `name_fold` / `name_particles`, TSV `columns` aliases, coverage log header/results/aliases, and `doubt_note_prefix`; lists may be empty where a language has none yet |
-| `leads` | role markers, relation suffixes, principal event intros, shared witness declarations, and negation/uncertainty guards for `gwt-fetch leads`; lists may be empty where a language has none yet |
+| `novelty` | word lists for the `novelty` tools: `stop` words, `deceased` marks, dispensation/kinship/ordinal/banns/lead terms, clue kind/state aliases, old-register `name_fold` / `name_particles` / `name_join_particles`, TSV `columns` aliases, coverage log header/results/aliases, and `doubt_note_prefix` / `doubt_sheet_labels`; lists may be empty where a language has none yet, and each tool loads and guards its own lists lazily on use |
+| `leads` | role markers, relation suffixes, principal event intros, shared witness declarations, and negation/uncertainty guards for `gwt-fetch leads`; lists may be empty where a language has none yet, and `leads` loads and guards them lazily on use |
 
 Words are written as the records write them, with accents; the code folds both sides before comparing. A month word must name one month only within its file.
 

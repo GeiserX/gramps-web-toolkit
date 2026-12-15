@@ -130,7 +130,7 @@ gwt_fetch/leads.py | markup=False, preserve_whitespace=True | markup=False, pres
 gwt_fetch/leads.py | if _doubtful(clause): | if False: | a negated, doubtful or alternative clause is still affirmed as a godparent/high
 gwt_fetch/leads.py | role, confidence = 'other', 'low' | confidence = 'low' | a doubtful clause keeps its affirmative role
 gwt_fetch/leads.py | literal = clause.strip() | pass | the negation or alternative is cut out of the evidence literal
-../core/gwt_core/locales/fr.toml | doubt_elided = ["n'"] | doubt_elided = ["zzz"] | n'est pas is not read as a negation
+../core/gwt_core/locales/fr.toml | doubt_elided = ["n'"] | doubt_elided = ["zzz"] | n'était is not read as a negation
 ../core/gwt_core/locales/fr.toml | "ne", "pas", "jamais", "sans", "non", "ni", "aucun", "aucune", | "zzz", | ne fut pas is not read as a negation
 ../core/gwt_core/locales/fr.toml | doubt_stems = ["probabl", "vraisemblabl", "possibl", "suppos", "semble", "incertain", "douteu"] | doubt_stems = ["zzz"] | probable is not read as uncertainty
 ../core/gwt_core/locales/fr.toml | "peut-être", "peut être", "peutêtre", | "zzz", | peut-être is not read as uncertainty

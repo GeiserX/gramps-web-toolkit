@@ -9,7 +9,7 @@ Appends under a file lock, so parallel agents do not lose rows. An exact repeat 
 is not written twice. `seen` lists every row for the book whose image range overlaps the one asked for, and every
 row of the book that names no image range: an unknown range may cover the images asked for.
 """
-import argparse, csv, datetime, fcntl, io, os, re, sys
+import argparse, csv, datetime, fcntl, functools, io, os, re, sys
 
 _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
@@ -27,9 +27,43 @@ def _req(code, key):
 # The columns of the shared coverage log: branch, book, ark or item, image or vue, years, commune, finding or empty,
 # date, agent. English names on the command line; the file carries the log's own column names.
 COLS = ['branch', 'book', 'ark', 'images', 'years', 'place', 'result', 'date', 'agent']
-HEAD = list(_req('es', 'coverage_header'))
-RESULTS = tuple(_req('es', 'coverage_results'))
-_ALIAS = {a: b for code in ('en', 'es') for a, b in _req(code, 'coverage_result_aliases')}
+
+
+@functools.lru_cache(maxsize=8)
+def _build_head(_loader):
+    return list(_req('es', 'coverage_header'))
+
+
+@functools.lru_cache(maxsize=8)
+def _build_results(_loader):
+    return tuple(_req('es', 'coverage_results'))
+
+
+@functools.lru_cache(maxsize=8)
+def _build_alias(_loader):
+    return {a: b for code in ('en', 'es') for a, b in _req(code, 'coverage_result_aliases')}
+
+
+def _head():
+    return _build_head(load_locale)
+
+
+def _results():
+    return _build_results(load_locale)
+
+
+def _alias():
+    return _build_alias(load_locale)
+
+
+def __getattr__(name):
+    if name == 'HEAD':
+        return _head()
+    if name == 'RESULTS':
+        return _results()
+    if name == '_ALIAS':
+        return _alias()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def span(s):
@@ -48,6 +82,7 @@ def overlap(x, y):
 
 def _rows(f):
     """The log's rows as dicts: comment lines and the header left out, short rows padded."""
+    HEAD = _head()
     rows = [r for r in csv.reader(f, delimiter='\t') if r and not r[0].startswith('#')]
     if rows and rows[0][:2] == HEAD[:2]:
         rows = rows[1:]
@@ -62,6 +97,7 @@ def read(path):
 
 
 def add(path, row):
+    HEAD, RESULTS, _ALIAS = _head(), _results(), _alias()
     res = _ALIAS.get(str(row.get('result', '')).lower(), str(row.get('result', '')).lower())
     if res not in RESULTS:
         raise ValueError(f"result must be one of {RESULTS} (or {tuple(_ALIAS)})")

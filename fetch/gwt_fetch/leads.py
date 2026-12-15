@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import datetime
+import functools
 import json
 import os
 import re
@@ -21,9 +22,6 @@ if os.path.isdir(_core) and _core not in sys.path:
     sys.path.insert(0, _core)
 from gwt_core.rules import load_locale
 
-_LEADS = load_locale('fr')['leads']
-
-
 def _phrase_rx(phrase, *, space=r'\s+', accents=True):
     parts = []
     for ch in phrase:
@@ -39,52 +37,77 @@ def _phrase_rx(phrase, *, space=r'\s+', accents=True):
     return ''.join(parts)
 
 
-def _require(key, table=_LEADS, locale='fr'):
+def _require(key, table=None, locale='fr'):
+    if table is None:
+        table = load_locale(locale)['leads']
     words = table[key]
     if not words:
         raise ValueError(f'locale {locale!r} has empty leads.{key}')
     return words
 
 
-def _alt(key, *, space=r'\s+', accents=True, table=_LEADS, locale='fr'):
+def _alt(key, *, space=r'\s+', accents=True, table=None, locale='fr'):
     words = _require(key, table, locale)
     return '|'.join(_phrase_rx(p, space=space, accents=accents) for p in sorted(words, key=lambda s: (-len(s), s)))
 
 
-def _stems(key, table=_LEADS, locale='fr'):
+def _stems(key, table=None, locale='fr'):
     return '|'.join(_phrase_rx(s) + r'\w*' for s in _require(key, table, locale))
 
 
 COLUMNS = ['ref', 'date', 'name', 'role', 'declared_relation', 'confidence', 'literal']
 # Deliberately bounded grammar: capitalised given name(s) and surname, optional particles.
 WORD = r"[A-ZÀ-ÖØ-Þ][a-zA-ZÀ-ÖØ-öø-ÿ]*(?:[-'’][A-Za-zÀ-ÖØ-öø-ÿ]+)*"
-NAME = re.compile(rf"(?<![\w'’])(?:[=+@-])?{WORD}(?:\s*\(\?\))?(?:[ \t]+(?:(?:{_alt('particles')})[ \t]*)?{WORD}(?:\s*\(\?\))?)+")
-RELATION = rf"(?:\s+(?:{_alt('relation')}))?"
-MARKER = re.compile(
-    r"(?<!\w)(?:"
-    rf"(?P<dead>{_alt('dead')})\b|"
-    rf"(?P<parent>{_alt('parent')})\b|"
-    rf"(?P<god>{_alt('god')})\b|"
-    rf"(?P<witness>{_alt('witness')})\b" + RELATION + r"|"
-    rf"(?P<sibling>{_alt('sibling')})\b" + RELATION + r"|"
-    rf"(?P<grand>{_alt('grand', space=' ')})\b" + RELATION + r"|"
-    rf"(?P<spouse>{_alt('spouse')})\b|"
-    rf"(?P<other>{_alt('other')})\b" + RELATION + r")", re.I)
 ROLES = {'dead': 'deceased_parent', 'parent': 'parent', 'god': 'godparent',
          'witness': 'witness', 'sibling': 'sibling', 'grand': 'grandparent',
          'spouse': 'spouse', 'other': 'other'}
-PRINCIPAL = re.compile(rf"(?:{_alt('principal', accents=False)})\s*$", re.I)
-FRIENDS = re.compile(rf"(?:\s*,\s*|\s+)((?:{_alt('friends')})\b)", re.I)
 
 
-# Conservative clause-level guards: a hit anywhere in the clause withdraws the role.
-_DOUBT_STEMS = _stems('doubt_stems')
-DOUBT = re.compile(
-    rf"(?<!\w)(?:{_alt('doubt_elided')})|"
-    rf"(?<!\w)(?:{_alt('doubt_words', space=' ')}|{_DOUBT_STEMS})(?!\w)|\?", re.I)
+@functools.lru_cache(maxsize=8)
+def _build_patterns(_loader):
+    relation = rf"(?:\s+(?:{_alt('relation')}))?"
+    name = re.compile(rf"(?<![\w'’])(?:[=+@-])?{WORD}(?:\s*\(\?\))?(?:[ \t]+(?:(?:{_alt('particles')})[ \t]*)?{WORD}(?:\s*\(\?\))?)+")
+    marker = re.compile(
+        r"(?<!\w)(?:"
+        rf"(?P<dead>{_alt('dead')})\b|"
+        rf"(?P<parent>{_alt('parent')})\b|"
+        rf"(?P<god>{_alt('god')})\b|"
+        rf"(?P<witness>{_alt('witness')})\b" + relation + r"|"
+        rf"(?P<sibling>{_alt('sibling')})\b" + relation + r"|"
+        rf"(?P<grand>{_alt('grand', space=' ')})\b" + relation + r"|"
+        rf"(?P<spouse>{_alt('spouse')})\b|"
+        rf"(?P<other>{_alt('other')})\b" + relation + r")", re.I)
+    principal = re.compile(rf"(?:{_alt('principal', accents=False)})\s*$", re.I)
+    friends = re.compile(rf"(?:\s*,\s*|\s+)((?:{_alt('friends')})\b)", re.I)
+    # Conservative clause-level guards: a hit anywhere in the clause withdraws the role.
+    doubt_stems = _stems('doubt_stems')
+    doubt = re.compile(
+        rf"(?<!\w)(?:{_alt('doubt_elided')})|"
+        rf"(?<!\w)(?:{_alt('doubt_words', space=' ')}|{doubt_stems})(?!\w)|\?", re.I)
+    gap = re.compile(rf"\s*(?:,\s*)?(?:(?:{_alt('gap_join')})\s+(?:(?:{_alt('gap_of')})\s+)?)?")
+    return {
+        'NAME': name,
+        'RELATION': relation,
+        'MARKER': marker,
+        'PRINCIPAL': principal,
+        'FRIENDS': friends,
+        'DOUBT': doubt,
+        'GAP_BETWEEN_NAMES': gap,
+    }
+
+
+def _patterns():
+    return _build_patterns(load_locale)
+
+
+def __getattr__(name):
+    if name in ('NAME', 'RELATION', 'MARKER', 'PRINCIPAL', 'FRIENDS', 'DOUBT', 'GAP_BETWEEN_NAMES'):
+        return _patterns()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _doubtful(clause):
+    DOUBT = _patterns()['DOUBT']
     wording = CLAUSE_TOKEN.sub(_mask_valid_entity, clause)
     return bool(DOUBT.search(wording.replace('(?)', ' ')))
 
@@ -115,7 +138,6 @@ PARENT_ROLES = ('parent', 'deceased_parent')
 CLAUSE_TOKEN = re.compile(
     r'&(?P<entity>[A-Za-z][A-Za-z0-9]{0,31}|#0*[1-9][0-9]{0,6}|#[xX]0*[1-9A-Fa-f][0-9A-Fa-f]{0,5});|[.;]'
 )
-GAP_BETWEEN_NAMES = re.compile(rf"\s*(?:,\s*)?(?:(?:{_alt('gap_join')})\s+(?:(?:{_alt('gap_of')})\s+)?)?")
 
 
 def _marker_kind(marker):
@@ -133,18 +155,20 @@ def _same_name(name, subject):
 
 
 def _is_principal(left, name, subject):
-    return bool(PRINCIPAL.search(left) or (_same_name(name, subject) and not MARKER.search(left)))
+    p = _patterns()
+    return bool(p['PRINCIPAL'].search(left) or (_same_name(name, subject) and not p['MARKER'].search(left)))
 
 
 def _advance_role(left, previous_end, active, chain):
     """Return (active role, subject-parent chain) after the text between two names."""
     # `left` starts after the last clause stop (_extract_block moves past it), so a marker in a clause
     # already closed is never seen here; the ; that ends an entity such as &amp; is not a stop
-    markers = list(MARKER.finditer(left))
+    p = _patterns()
+    markers = list(p['MARKER'].finditer(left))
     if markers:
         marker = markers[-1]
         return (ROLES[_marker_kind(marker)], marker.group(), previous_end + marker.start()), chain
-    if not GAP_BETWEEN_NAMES.fullmatch(left):
+    if not p['GAP_BETWEEN_NAMES'].fullmatch(left):
         return None, False
     return active, chain
 
@@ -153,17 +177,18 @@ def _shared_relation(body, role, relation, end):
     # A collective trailing declaration belongs to each listed witness.
     if role != 'witness':
         return relation, end
+    p = _patterns()
     # Walk the rest of this list only (names joined by a comma or «et»): another role marker or any
     # other text ends it, so a later declaration belongs to the later names.
     pos = end
     while True:
-        friends = FRIENDS.match(body, pos)
+        friends = p['FRIENDS'].match(body, pos)
         if friends:
             return friends.group(1), friends.end()
-        next_name = GAP_BETWEEN_NAMES.match(body, pos).end()
-        if MARKER.match(body, next_name):
+        next_name = p['GAP_BETWEEN_NAMES'].match(body, pos).end()
+        if p['MARKER'].match(body, next_name):
             return relation, end
-        following = NAME.match(body, next_name)
+        following = p['NAME'].match(body, next_name)
         if not following:
             return relation, end
         pos = following.end()
@@ -236,7 +261,7 @@ def _extract_block(headers, body, subject):
     previous_end = 0
     active = None
     chain = False
-    for found in NAME.finditer(body):
+    for found in _patterns()['NAME'].finditer(body):
         name = found.group()
         prior_stop = bisect_left(stops, found.start())
         if prior_stop and stops[prior_stop - 1] >= previous_end:
@@ -261,6 +286,7 @@ def _extract_block(headers, body, subject):
 
 
 def extract(text, subject=None):
+    _patterns()
     rows = []
     for headers, body in _blocks(text):
         rows.extend(_extract_block(headers, body, subject))

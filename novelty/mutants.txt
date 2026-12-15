@@ -30,11 +30,11 @@ gwt_sponsors.py | if b['year'] - a['year'] >= gap: | if b['year'] - a['year'] > 
 gwt_sponsors.py | r'\b(1[5-9]\d\d|20\d\d)\b' | r'\b(\d\d\d\d)\b' | a four-digit number that is no plausible year is not read as one
 gwt_sponsors.py | if fc in aliases: | if col in aliases: | a header in another case or with an accent still matches
 gwt_sponsors.py | a['year'] is None | a['year'] is not None | children without a readable date sort last
-gwt_sponsors.py |     doubtful = False |     doubtful = True | only a marked name is listed as doubtful
-gwt_sponsors.py | if '_' in n: | if False: | an unreadable letter marks the name doubtful
+gwt_novelty_common.py |     doubtful = False |     doubtful = True | only a marked name is listed as doubtful
+gwt_novelty_common.py | if '_' in n: | if False: | an unreadable letter marks the name doubtful
 gwt_sponsors.py | if doubtful and original and original not in g['doubt']: | if doubtful and original: | the same marked name in two acts is listed once
 gwt_vocab.py | if 'book' not in cols or 'text' not in cols: | if False: | a file with no text column has no vocabulary to find
-gwt_vocab.py | and w not in STOP: | : | glue words are not a scribe's vocabulary
+gwt_vocab.py | and w not in stop: | : | glue words are not a scribe's vocabulary
 gwt_vocab.py | if n >= min_count and n >= ratio * elsewhere: | if False: | words below the minimum are not vocabulary
 gwt_vocab.py | hits.sort(key=lambda h: (-h[1], h[0])) | hits.sort(key=lambda h: (h[1], h[0])) | most frequent words first
 gwt_doubts.py | if 'image' not in cols or 'text' not in cols: | if False: | a sheet with no image or text column has no doubts to list
@@ -75,7 +75,7 @@ gwt_dispensas.py | for n, row in enumerate(rows, 2): | for n, row in enumerate(r
 gwt_dispensas.py | start = max(0, (where[m.start()] if m else 0) - 20) | start = 0 | the snippet starts near the kinship word
 gwt_dispensas.py | return 1 if got else 0 | return 0 | exit 1 when a row is listed
 gwt_dispensas.py | if fold(col) in names and row.get(col): | if fold(col) in names: | an empty cell does not identify the act
-gwt_dispensas.py | ('(?!' + '|'.join(re.escape(s) for s in _ex) + ')' if _ex else '') | '' | spiritual kinship is affinity, not consanguinity
+gwt_dispensas.py | ('(?!' + '|'.join(re.escape(s) for s in ex) + ')' if ex else '') | '' | spiritual kinship is affinity, not consanguinity
 gwt_deaths.py | return (max(alive) if alive else None, min(dead) if dead else None) | return (min(alive) if alive else None, min(dead) if dead else None) | alive at the latest wedding where the parent is not marked dead
 gwt_deaths.py | return (max(alive) if alive else None, min(dead) if dead else None) | return (max(alive) if alive else None, max(dead) if dead else None) | dead by the earliest wedding where the parent is marked dead
 gwt_deaths.py | conflict=bool(named_without_mark and dead_by and named_without_mark > dead_by) | conflict=bool(named_without_mark and dead_by and named_without_mark >= dead_by) | a parent alive and dead in the same year is not a conflict
@@ -138,10 +138,11 @@ gwt_noise.py | return re.search(r'(?<!\w)' + re.escape(p) + r'(?!\w)', text_fold
 gwt_noise.py | fallback = fallback or ('doubtful' | return ('doubtful' | a doubtful reading checks every family that fits for an anchor before it says doubtful
 gwt_noise.py | noise = noise or ('noise', | return ('noise', | a noise reading checks every family that lists it for an anchor
 gwt_noise.py | if r.get('surname') is None: | if False: | a row with no surname cell is refused, never a traceback
-gwt_novelty.py | s = re.sub(r'(?i)\bla\s+(?=\w)', 'la', str(s or '')) | s = str(s or '') | a parent written "La Fota" matches a stored "Lafota"
+../core/gwt_core/locales/es.toml | name_join_particles = ["la"] | name_join_particles = ["zzz"] | a parent written "La Fota" matches a stored "Lafota"
 gwt_novelty.py | if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'): | if False: | a birth or death the person only witnessed is not theirs
 gwt_novelty.py | if (role.get('string') if isinstance(role, dict) else role) not in (None, '', 'Primary'): | if role not in (None, '', 'Primary'): | a role written as an object is read by its string
 gwt_novelty.py | base, base_kind = (by, 'birth') if proxy_birth and by else (y, c.get('year_kind') or 'baptism') | base, base_kind = (y, 'baptism') | a named baptism year checks the age at death against the stored birth
 gwt_vocab.py | re.findall(r'\w+', unicodedata.normalize('NFC', text)) | re.findall(r'\w+', text) | a decomposed accent does not split a word
 gwt_vocab.py | if len(r) <= last: | if False: | a row that stops before a needed column is refused, never dropped silently
 gwt_vocab.py | if not any(c.strip() for c in r): | if not r: | a blank line is skipped, not refused
+../core/gwt_core/locales/es.toml | ["doubts", "dudas"], | ["doubts", "zzz"], | the reading sheet labels its doubts table in Spanish

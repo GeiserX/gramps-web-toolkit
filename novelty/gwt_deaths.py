@@ -15,10 +15,10 @@ groom_mother, bride_father, bride_mother, date (fecha), and optionally book, ima
 without accents, plural too), a cross or "(+)" is marked dead; the mark is not part of the name.
 Standard library only. Exit 1 when it lists a parent, 0 when none, 2 on bad input.
 """
-import argparse, json, os, re, sys, unicodedata
+import argparse, functools, json, os, re, sys, unicodedata
 
 import gwt_sponsors as S
-from gwt_clues import fold
+from gwt_novelty_common import fold
 
 _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
@@ -47,13 +47,28 @@ def _build_dead(codes=('es', 'fr')):
     return re.compile(r'\b(' + '|'.join(_accent_rx(w) for w in ordered) + r')\b|\(\+\)|\u2020', re.IGNORECASE)
 
 
-DEAD = _build_dead()
+@functools.lru_cache(maxsize=8)
+def _cached_dead(_loader, codes=('es', 'fr')):
+    return _build_dead(codes)
+
+
+def _dead():
+    return _cached_dead(load_locale)
+
+
+def __getattr__(name):
+    if name == 'DEAD':
+        return _dead()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
 SIDES = (('groom', 'groom_father', 'groom_mother'), ('bride', 'bride_father', 'bride_mother'))
 ROLES = (('father', 0), ('mother', 1))
 
 
 def split_dead(text):
     """(name without the mark, True when the text marks the person dead)."""
+    DEAD = _dead()
     clean = DEAD.sub(' ', text or '')
     return ' '.join(S.split_doubt(clean)[0].split()), bool(DEAD.search(text or ''))
 

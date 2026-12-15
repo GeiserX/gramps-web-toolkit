@@ -71,6 +71,7 @@ clue_child = ["child"]
 clue_states = []
 name_fold = []
 name_particles = []
+name_join_particles = []
 columns = [
   ["child", "child"],
   ["father", "father"],
@@ -105,6 +106,7 @@ coverage_header = []
 coverage_results = []
 coverage_result_aliases = [["finding", "hallazgo"], ["empty", "vacio"], ["blocked", "bloqueado"], ["partial", "parcial"]]
 doubt_note_prefix = []
+doubt_sheet_labels = []
 
 [leads]
 particles = []

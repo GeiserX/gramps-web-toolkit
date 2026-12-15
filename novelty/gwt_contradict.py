@@ -18,7 +18,7 @@ disagreement, 0 when none, 2 on bad input.
 import argparse, json, sys
 
 import gwt_sponsors as S
-from gwt_clues import fold
+from gwt_novelty_common import fold
 
 # (side, the parent whose parents these are, the grandfather column, the grandmother column)
 SIDES = (('paternal', 'father', 'pgf', 'pgm'), ('maternal', 'mother', 'mgf', 'mgm'))

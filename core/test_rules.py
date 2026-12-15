@@ -391,7 +391,8 @@ class Locales(unittest.TestCase):
                     self.assertTrue((words or (sec, key) == ("roles", "of"))
                                     and all(isinstance(w, str) and w.strip() for w in words), (code, sec, key))
             for sec, key in (("fold", "pairs"), ("dedication", "pairs"), ("novelty", "clue_states"),
-                             ("novelty", "columns"), ("novelty", "coverage_result_aliases")):
+                             ("novelty", "columns"), ("novelty", "coverage_result_aliases"),
+                             ("novelty", "doubt_sheet_labels")):
                 self.assertTrue(all(len(p) == 2 and all(isinstance(x, str) and x.strip() for x in p) for p in tab[sec][key]), (code, sec, key))
             for pair in tab["novelty"]["name_fold"]:
                 self.assertTrue(len(pair) == 2 and isinstance(pair[0], str) and pair[0].strip()
@@ -399,7 +400,7 @@ class Locales(unittest.TestCase):
             for group in tab["novelty"]["ordinals"]:
                 self.assertTrue(group and all(isinstance(w, str) and w.strip() for w in group),
                                 (code, "novelty", "ordinals"))
-            for sec, skip in (("novelty", {"ordinals", "clue_states", "name_fold", "columns", "coverage_result_aliases"}), ("leads", set())):
+            for sec, skip in (("novelty", {"ordinals", "clue_states", "name_fold", "columns", "coverage_result_aliases", "doubt_sheet_labels"}), ("leads", set())):
                 for key, words in tab[sec].items():
                     if key in skip:
                         continue

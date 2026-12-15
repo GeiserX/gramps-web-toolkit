@@ -77,6 +77,7 @@ clue_child = ["hijo"]
 clue_states = [["indicio", "clue"], ["hecho", "fact"]]
 name_fold = [["ll", "l"], ["v", "b"], ["z", "s"], ["y", "i"], ["h", ""], ["w", "b"]]
 name_particles = ["de", "del", "la", "las", "los", "y"]
+name_join_particles = ["la"]
 columns = [
   ["child", "hijo"],
   ["child", "hija"],
@@ -129,6 +130,16 @@ coverage_header = ["rama", "libro", "ark_o_item", "vue_imagen", "años", "comuna
 coverage_results = ["hallazgo", "vacio", "bloqueado", "parcial"]
 coverage_result_aliases = [["vacío", "vacio"]]
 doubt_note_prefix = ["antes"]
+doubt_sheet_labels = [
+  ["view", "vista"],
+  ["book", "libro"],
+  ["act", "acta"],
+  ["doubts", "dudas"],
+  ["word", "palabra"],
+  ["read_as", "leida_como"],
+  ["date", "fecha"],
+  ["context", "contexto"],
+]
 
 [leads]
 particles = []

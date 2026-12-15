@@ -20,7 +20,7 @@ year when the tree has one. Only a person's own birth and death count, never one
 stored as an exact date: a range, "about", "before", "after", estimated or calculated is never a contradiction.
 A stored surname prefix ("La" of "La Fota") is part of the name.
 """
-import argparse, gzip, json, os, re, sys, unicodedata, zlib
+import argparse, functools, gzip, json, os, re, sys, unicodedata, zlib
 
 _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
@@ -35,8 +35,28 @@ def _req(code, key):
     return words
 
 
-_FOLD = tuple((a, b) for a, b in _req('es', 'name_fold'))
-_PARTICLES_RX = re.compile(r'\b(' + '|'.join(re.escape(w) for w in _req('es', 'name_particles')) + r')\b')
+@functools.lru_cache(maxsize=8)
+def _build_rules(_loader):
+    fold_pairs = tuple((a, b) for a, b in _req('es', 'name_fold'))
+    particles_rx = re.compile(r'\b(' + '|'.join(re.escape(w) for w in _req('es', 'name_particles')) + r')\b')
+    join_particles = tuple(w.lower() for w in _req('es', 'name_join_particles'))
+    join_rx = re.compile(r'(?i)\b(' + '|'.join(re.escape(w) for w in join_particles) + r')\s+(?=\w)')
+    return {
+        '_FOLD': fold_pairs,
+        '_PARTICLES_RX': particles_rx,
+        '_JOIN_PARTICLES': join_particles,
+        '_JOIN_PARTICLES_RX': join_rx,
+    }
+
+
+def _rules():
+    return _build_rules(load_locale)
+
+
+def __getattr__(name):
+    if name in ('_FOLD', '_PARTICLES_RX', '_JOIN_PARTICLES', '_JOIN_PARTICLES_RX'):
+        return _rules()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def strip_accents(s):
@@ -45,11 +65,15 @@ def strip_accents(s):
 
 def name_key(s):
     """Fold case, accents, spacing and the usual old-register spelling swaps (Corvelan/Corbelan, La Fota/Lafota)."""
+    r = _rules()
+    join_particles = r['_JOIN_PARTICLES']
     s = strip_accents(str(s or '')).lower()
     s = re.sub(r'[^a-z ]', ' ', s)
-    s = _PARTICLES_RX.sub(lambda m: m.group(0) if m.group(0) == 'la' else '', s)
-    s = s.replace(' la ', ' la').replace(' ', '')
-    for a, b in _FOLD:
+    s = r['_PARTICLES_RX'].sub(lambda m: m.group(0) if m.group(0) in join_particles else '', s)
+    for p in join_particles:
+        s = s.replace(f' {p} ', f' {p}')
+    s = s.replace(' ', '')
+    for a, b in r['_FOLD']:
         s = s.replace(a, b)
     return re.sub(r'(.)\1+', r'\1', s)
 
@@ -107,9 +131,9 @@ def _full_keys(p):
 
 
 def _tokens(s):
-    """The folded words of a name; the particle "la" stays joined to the next word, as in name_key, so
-    "La Fota" and "Lafota" are one word."""
-    s = re.sub(r'(?i)\bla\s+(?=\w)', 'la', str(s or ''))
+    """The folded words of a name; joining particles (Spanish "la") stay joined to the next word, as in
+    name_key, so "La Fota" and "Lafota" are one word."""
+    s = _rules()['_JOIN_PARTICLES_RX'].sub(lambda m: m.group(1).lower(), str(s or ''))
     return {name_key(w) for w in re.split(r'[\s,]+', s) if name_key(w)}
 
 

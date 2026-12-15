@@ -6,7 +6,11 @@ on a generated corpus), plus regression tests for findings 3, 4 and 6.
 """
 import copy
 import re
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import gwt_clues
@@ -17,7 +21,7 @@ import gwt_doubts
 import gwt_novelty
 import gwt_sponsors
 import gwt_vocab
-from gwt_clues import fold
+from gwt_novelty_common import fold
 from gwt_core.rules import load_locale
 
 # --- Main's original literal values (commit a4ca2d8) -------------------------
@@ -86,6 +90,7 @@ MAIN_CLUES_CHILD = ('child', 'hijo', 'baptism-of-child')
 
 MAIN_NOVELTY_FOLD = (('ll', 'l'), ('v', 'b'), ('z', 's'), ('y', 'i'), ('h', ''), ('w', 'b'))
 MAIN_NOVELTY_PARTICLES = re.compile(r'\b(de|del|la|las|los|y)\b')
+MAIN_NOVELTY_JOIN_PARTICLES = ('la',)
 
 MAIN_COVERAGE_HEAD = ['rama', 'libro', 'ark_o_item', 'vue_imagen', 'años', 'comuna', 'hallazgo_o_vacio', 'fecha', 'agente']
 MAIN_COVERAGE_RESULTS = ('hallazgo', 'vacio', 'bloqueado', 'parcial')
@@ -129,6 +134,16 @@ MAIN_DOUBTS_FIX_COLUMNS = {
     'correction': ('correction', 'correccion', 'lectura'),
 }
 MAIN_DOUBTS_NOTE = re.compile(r'\s*\(antes: [^)]*(?:\)[^\s)]+)*\)')
+MAIN_DOUBTS_SHEET_LABELS = {
+    'view': 'vista',
+    'book': 'libro',
+    'act': 'acta',
+    'doubts': 'dudas',
+    'word': 'palabra',
+    'read_as': 'leida_como',
+    'date': 'fecha',
+    'context': 'contexto',
+}
 
 WHITESPACE_VARIANTS = (' ', '  ', '\t', '\n', '-')
 
@@ -216,6 +231,7 @@ class NoveltyLocaleParityTest(unittest.TestCase):
         self.assertEqual(gwt_clues.CHILD, MAIN_CLUES_CHILD)
         # gwt_novelty
         self.assertEqual(gwt_novelty._FOLD, MAIN_NOVELTY_FOLD)
+        self.assertEqual(gwt_novelty._JOIN_PARTICLES, MAIN_NOVELTY_JOIN_PARTICLES)
         # gwt_coverage
         self.assertEqual(gwt_coverage.HEAD, MAIN_COVERAGE_HEAD)
         self.assertEqual(gwt_coverage.RESULTS, MAIN_COVERAGE_RESULTS)
@@ -225,6 +241,7 @@ class NoveltyLocaleParityTest(unittest.TestCase):
         # gwt_doubts
         self.assertEqual(list(gwt_doubts.COLUMNS.items()), list(MAIN_DOUBTS_COLUMNS.items()))
         self.assertEqual(list(gwt_doubts.FIX_COLUMNS.items()), list(MAIN_DOUBTS_FIX_COLUMNS.items()))
+        self.assertEqual(gwt_doubts.SHEET_LABELS, MAIN_DOUBTS_SHEET_LABELS)
 
     def test_deaths_regex_matches_main_including_capture_group(self):
         corpus = _deaths_corpus()
@@ -246,12 +263,9 @@ class NoveltyLocaleParityTest(unittest.TestCase):
         ):
             for line in corpus:
                 self.assertEqual(_matches(p_rx, line), _matches(m_rx, line), (name, line))
-        # CONTEXT is used only for m.start() in snippet(); verify identical presence, start and snippet.
+        # CONTEXT must match main's exact match spans (e.g. 'grado' inside 'grados', 'degre' inside 'degres').
         for line in corpus:
-            mm, pm = MAIN_DISP_CONTEXT.search(line), gwt_dispensas.CONTEXT.search(line)
-            self.assertEqual(bool(pm), bool(mm), ('CONTEXT', line))
-            if mm:
-                self.assertEqual(pm.start(), mm.start(), ('CONTEXT.start', line))
+            self.assertEqual(_matches(gwt_dispensas.CONTEXT, line), _matches(MAIN_DISP_CONTEXT, line), ('CONTEXT', line))
 
     def test_novelty_particles_and_doubts_note_match_main(self):
         for line in (
@@ -296,19 +310,65 @@ class NoveltyLocaleParityTest(unittest.TestCase):
         for mod, code, key in (
             (gwt_clues, 'es', 'clue_states'),
             (gwt_novelty, 'es', 'name_particles'),
+            (gwt_novelty, 'es', 'name_join_particles'),
             (gwt_vocab, 'en', 'stop'),
             (gwt_coverage, 'es', 'coverage_results'),
             (gwt_sponsors, 'es', 'columns'),
             (gwt_doubts, 'es', 'doubt_note_prefix'),
+            (gwt_doubts, 'es', 'doubt_sheet_labels'),
         ):
             with mock.patch.object(mod, 'load_locale', _mock_empty_locale(code, key)):
                 with self.assertRaises(ValueError, msg=(mod.__name__, code, key)):
                     mod._req(code, key)
 
+    def test_empty_list_is_lazy_for_unrelated_tool_and_raises_on_use(self):
+        repo = Path(__file__).resolve().parents[1]
+        patch = (
+            "import copy, sys\n"
+            f"sys.path.insert(0, {str(repo / 'core')!r})\n"
+            f"sys.path.insert(0, {str(repo / 'novelty')!r})\n"
+            "import gwt_core.rules as r\n"
+            "orig = r.load_locale\n"
+            "def fake(code):\n"
+            "    tab = copy.deepcopy(orig(code))\n"
+            "    if code == 'es':\n"
+            "        tab['novelty']['clue_child'] = []\n"
+            "    return tab\n"
+            "r.load_locale = fake\n"
+        )
+        # Unrelated tool (gwt-vocab --help) succeeds even when es novelty.clue_child is empty.
+        res_vocab = subprocess.run(
+            [sys.executable, '-c', patch + "import gwt_vocab; gwt_vocab.main(['--help'])"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(res_vocab.returncode, 0, res_vocab.stderr)
+        # Even the owning tool's --help succeeds until it actually uses the list.
+        res_help = subprocess.run(
+            [sys.executable, '-c', patch + "import gwt_clues; gwt_clues.main(['--help'])"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(res_help.returncode, 0, res_help.stderr)
+        # The owning tool still raises loudly when it uses clue_child.
+        res_use = subprocess.run(
+            [sys.executable, '-c', patch + "import gwt_clues; gwt_clues.tally([])"],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertNotEqual(res_use.returncode, 0)
+        self.assertIn('empty novelty.clue_child', res_use.stderr)
+
     def test_finding_6_moved_coverage_and_doubts_behaviour(self):
         self.assertEqual(gwt_doubts.correct_token('alh_ja', {'alh_ja': 'alhaja'}), ('alh_ja', 'alhaja (antes: alh_ja)'))
         self.assertIn('vacío', gwt_coverage._ALIAS)
         self.assertEqual(gwt_coverage._ALIAS['vacío'], 'vacio')
+        self.assertEqual(gwt_novelty._tokens('Juan La Fota'), gwt_novelty._tokens('Juan Lafota'))
+        with tempfile.TemporaryDirectory() as tmp:
+            sheet = Path(tmp) / 'sheet.txt'
+            gwt_doubts.write_sheet(
+                sheet, 'img1', {'book': 'B1', 'acts': [('1800', 'Juan P?rez')]},
+                [('P?rez', 'Perez', 'Juan P?rez', '1800')],
+            )
+            text = sheet.read_text(encoding='utf-8')
+            self.assertIn('vista: img1\nlibro: B1\n\nacta (1800):\nJuan P?rez\n\ndudas:\npalabra\tleida_como\tfecha\tcontexto\n', text)
 
 
 if __name__ == '__main__':

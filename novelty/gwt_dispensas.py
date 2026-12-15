@@ -14,9 +14,9 @@ not kinship). Degrees: first to fifth, written as words, as
 "2o", "2.o" or "2\u00ba", alone or as a pair ("tercero con cuarto"). Standard library only. Exit 1 when it lists a
 row, 0 when none, 2 on bad input.
 """
-import argparse, csv, json, os, re, sys, unicodedata
+import argparse, csv, functools, json, os, re, sys, unicodedata
 
-from gwt_clues import fold
+from gwt_novelty_common import fold
 
 _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
@@ -55,44 +55,67 @@ def _col_aliases(key, codes=('en', 'es', 'fr')):
     return tuple(out)
 
 
-_AFFINITY_WORDS = _words('affinity')
-_CONSANG_PARTS = []
-for _w in _words('consanguinity'):
-    _ex = [p[len(_w):] for p in _AFFINITY_WORDS if p.startswith(_w + ' ')]
-    _CONSANG_PARTS.append(re.escape(_w) + ('(?!' + '|'.join(re.escape(s) for s in _ex) + ')' if _ex else ''))
-for _w in _words('consanguinity_exact', _LOCS, require_all=False):
-    _CONSANG_PARTS.append(r'\b' + re.escape(_w) + r'\b')
-
-KINDS = (('consanguinity', re.compile('|'.join(_CONSANG_PARTS))),
-         ('affinity', re.compile(_alt(_AFFINITY_WORDS))),
-         ('dispensation', re.compile(_alt(_words('dispensation')))),
-         ('impediment', re.compile(_alt(_words('impediment')))))
-BANNS = re.compile('|'.join([_alt(_words('banns', _BANNS_LOCS, require_all=False)),
-                             _alt(_words('banns_exact', _BANNS_LOCS, require_all=False), whole=True)]))
-ORDINALS = {fold(w): n for code in _LOCS for n, group in enumerate(_req(code, 'ordinals'), 1) for w in group}
-ORD = (r'\b(' + _alt(ORDINALS)
-       + r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)')
-_LINK_WORDS = _alt(_words('link'))
-LINK = r'(?:\s+(?:' + _LINK_WORDS + r')\s+' + ORD + r')?'
-# A day or a month after the ordinal, or after the ordinal it is paired with, is no degree. The check sits right
-# after the first ordinal so that a rejected pair cannot fall back to its first ordinal alone.
-# Month names and their abbreviations (`ene.`, `sept.`, `7bre`) come from the Spanish and French locale tables.
-MONTH_WORDS = sorted({fold(w) for code in ('es', 'fr') for words in load_locale(code)['months'].values() for w in words})
-MONTH = '(?:' + '|'.join(re.escape(w) for w in MONTH_WORDS) + ')'
-DATE_PAIR = r'(?:\s+(?:' + _LINK_WORDS + r')\s+(?:' + ORD.replace('(', '(?:', 1) + r'|[0-9]{1,2}\b))?'
-DATE_SUFFIX = (r'\s+(?:' + _alt(_words('date_units')) + r'|(?:(?:' + _alt(_words('date_preps'))
-               + r')\s+|d[’\x27])?' + MONTH + r')\b')
-NOT_DAY = '(?!' + DATE_PAIR + DATE_SUFFIX + ')'
-_DEGREE_WORDS = _alt(_words('degree'))
-AFTER = re.compile(ORD + LINK + r'\s+(?:' + _DEGREE_WORDS + r')\b')
-LEAD = re.compile(r'(?:' + _alt(_words('lead_words')) + r')\s+(?:(?:' + _alt(_words('lead_preps')) + r')\s+)*' + ORD + NOT_DAY + LINK)
-CONTEXT = re.compile('|'.join([_DEGREE_WORDS] + [rx.pattern for _, rx in KINDS] + [BANNS.pattern]))
 ID_COLUMNS = ('groom', 'bride', 'child', 'date', 'book', 'image', 'ark')
-ALIASES = {k: _col_aliases(k) for k in ID_COLUMNS}
+
+
+@functools.lru_cache(maxsize=8)
+def _build_tables(_loader):
+    affinity_words = _words('affinity')
+    consang_parts = []
+    for w in _words('consanguinity'):
+        ex = [p[len(w):] for p in affinity_words if p.startswith(w + ' ')]
+        consang_parts.append(re.escape(w) + ('(?!' + '|'.join(re.escape(s) for s in ex) + ')' if ex else ''))
+    for w in _words('consanguinity_exact', _LOCS, require_all=False):
+        consang_parts.append(r'\b' + re.escape(w) + r'\b')
+
+    KINDS = (('consanguinity', re.compile('|'.join(consang_parts))),
+             ('affinity', re.compile(_alt(affinity_words))),
+             ('dispensation', re.compile(_alt(_words('dispensation')))),
+             ('impediment', re.compile(_alt(_words('impediment')))))
+    BANNS = re.compile('|'.join([_alt(_words('banns', _BANNS_LOCS, require_all=False)),
+                                 _alt(_words('banns_exact', _BANNS_LOCS, require_all=False), whole=True)]))
+    ORDINALS = {fold(w): n for code in _LOCS for n, group in enumerate(_req(code, 'ordinals'), 1) for w in group}
+    ORD = (r'\b(' + _alt(ORDINALS)
+           + r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)')
+    link_words = _alt(_words('link'))
+    LINK = r'(?:\s+(?:' + link_words + r')\s+' + ORD + r')?'
+    # A day or a month after the ordinal, or after the ordinal it is paired with, is no degree. The check sits right
+    # after the first ordinal so that a rejected pair cannot fall back to its first ordinal alone.
+    # Month names and their abbreviations (`ene.`, `sept.`, `7bre`) come from the Spanish and French locale tables.
+    MONTH_WORDS = sorted({fold(w) for code in ('es', 'fr') for words in load_locale(code)['months'].values() for w in words})
+    MONTH = '(?:' + '|'.join(re.escape(w) for w in MONTH_WORDS) + ')'
+    DATE_PAIR = r'(?:\s+(?:' + link_words + r')\s+(?:' + ORD.replace('(', '(?:', 1) + r'|[0-9]{1,2}\b))?'
+    DATE_SUFFIX = (r'\s+(?:' + _alt(_words('date_units')) + r'|(?:(?:' + _alt(_words('date_preps'))
+                   + r')\s+|d[’\x27])?' + MONTH + r')\b')
+    NOT_DAY = '(?!' + DATE_PAIR + DATE_SUFFIX + ')'
+    degree_words = _alt(_words('degree'))
+    degree_context = _alt([fold(_req(code, 'degree')[0]) for code in _LOCS])
+    AFTER = re.compile(ORD + LINK + r'\s+(?:' + degree_words + r')\b')
+    LEAD = re.compile(r'(?:' + _alt(_words('lead_words')) + r')\s+(?:(?:' + _alt(_words('lead_preps')) + r')\s+)*' + ORD + NOT_DAY + LINK)
+    CONTEXT = re.compile('|'.join([degree_context] + [rx.pattern for _, rx in KINDS] + [BANNS.pattern]))
+    ALIASES = {k: _col_aliases(k) for k in ID_COLUMNS}
+    return {
+        'KINDS': KINDS, 'BANNS': BANNS, 'ORDINALS': ORDINALS, 'ORD': ORD, 'LINK': LINK,
+        'MONTH_WORDS': MONTH_WORDS, 'MONTH': MONTH, 'DATE_PAIR': DATE_PAIR, 'DATE_SUFFIX': DATE_SUFFIX,
+        'NOT_DAY': NOT_DAY, 'AFTER': AFTER, 'LEAD': LEAD, 'CONTEXT': CONTEXT, 'ALIASES': ALIASES,
+    }
+
+
+def _tables():
+    return _build_tables(load_locale)
+
+
+def __getattr__(name):
+    if name in ('KINDS', 'BANNS', 'ORDINALS', 'ORD', 'LINK', 'MONTH_WORDS', 'MONTH',
+                'DATE_PAIR', 'DATE_SUFFIX', 'NOT_DAY', 'AFTER', 'LEAD', 'CONTEXT', 'ALIASES'):
+        return _tables()[name]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def kinds_in(folded):
     """The kinds named in a folded cell. A dispensation from banns (amonestaciones, proclamas) is `banns`."""
+    t = _tables()
+    KINDS, BANNS = t['KINDS'], t['BANNS']
     found = [name for name, rx in KINDS if rx.search(folded)]
     if BANNS.search(folded):
         found = [k for k in found if k != 'dispensation'] + ['banns']
@@ -100,6 +123,7 @@ def kinds_in(folded):
 
 
 def number(word):
+    ORDINALS = _tables()['ORDINALS']
     key = re.sub(r'[^0-9a-z]', '', word)
     return int(key[0]) if key[:1].isdigit() else ORDINALS.get(key)
 
@@ -107,6 +131,8 @@ def number(word):
 def degrees_in(folded):
     """The degrees written as an ordinal (or a pair) next to "grado"/"degre", or right after a kinship word:
     a list of (a, b) pairs, b None when one degree is named. Other ordinals (a day, "primo segundo") are not read."""
+    t = _tables()
+    AFTER, LEAD = t['AFTER'], t['LEAD']
     out = []
     for rx in (AFTER, LEAD):
         for m in rx.finditer(folded):
@@ -120,6 +146,7 @@ def snippet(text, width=80):
     """About `width` characters of the text as written, from a little before the first kinship word. The search
     runs on the folded text, and each folded character keeps the position it came from, so a decomposed accent
     or a ligature cannot shift the window."""
+    CONTEXT = _tables()['CONTEXT']
     shown = ' '.join(text.split())
     folded, where = [], []
     for i, ch in enumerate(shown):
@@ -149,6 +176,7 @@ def read_rows(path):
 
 
 def identify(fields, row):
+    ALIASES = _tables()['ALIASES']
     out = {}
     for col in fields:
         for canon, names in ALIASES.items():
