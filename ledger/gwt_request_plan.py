@@ -18,6 +18,8 @@ COLUMNS = ('key', 'custodian', 'to', 'route', 'reference', 'reviewed_through')
 REFERENCE_KINDS = ('', 'act', 'index', 'unit')
 ROUTES = ('mail', 'wait', 'review', 'blocked')
 KINDS = ('birth', 'death', 'marriage')
+RELATIONSHIP_STATUS = 'relationship_status'
+HYPOTHESIS = 'hypothesis_unconfirmed'
 
 
 def positive(value):
@@ -42,8 +44,17 @@ def input_list(obj, name):
 def gap_rows(gaps):
     if not isinstance(gaps, dict) or type(gaps.get('schema_version')) is not int or gaps['schema_version'] != 1:
         raise ValueError('expected a gwt report missing-acts schema_version 1 file')
+    people, couples = input_list(gaps, 'people'), input_list(gaps, 'couples')
+    marked = RELATIONSHIP_STATUS in gaps
+    if marked and gaps[RELATIONSHIP_STATUS] != HYPOTHESIS:
+        raise ValueError('invalid inventory relationship status')
+    for entries in (people, couples):
+        for entry in entries:
+            if ((marked and entry.get(RELATIONSHIP_STATUS) != HYPOTHESIS)
+                    or (not marked and RELATIONSHIP_STATUS in entry)):
+                raise ValueError('inconsistent inventory relationship status')
     rows = {}
-    for person in input_list(gaps, 'people'):
+    for person in people:
         gid, missing = person.get('person'), person.get('missing')
         if not valid_id(gid) or not isinstance(missing, list) or not missing \
                 or any(kind not in KINDS[:2] for kind in missing):
@@ -58,7 +69,7 @@ def gap_rows(gaps):
             if positive(person.get('generation')):
                 row['generation'] = person['generation']
             rows[key] = row
-    for couple in input_list(gaps, 'couples'):
+    for couple in couples:
         pair, slot = couple.get('couple'), couple.get('child_slot')
         if not isinstance(pair, list) or len(pair) not in (1, 2) or not all(map(valid_id, pair)) \
                 or not positive(slot) or couple.get('missing') != ['marriage']:
@@ -69,6 +80,9 @@ def gap_rows(gaps):
             rows[key]['child_slots'] = sorted(set(rows[key]['child_slots'] + [slot]))
         else:
             rows[key] = {'key': key, 'kind': 'marriage', 'child_slots': [slot], 'complete_pair': complete}
+    if marked:
+        for row in rows.values():
+            row[RELATIONSHIP_STATUS] = HYPOTHESIS
     return rows
 
 
@@ -308,6 +322,8 @@ def main(argv=None):
         print(f'gwt-request-plan: {error}', file=sys.stderr)
         return 2
     result = {'schema_version': 1, 'as_of': as_of.isoformat()}
+    if RELATIONSHIP_STATUS in gaps:
+        result[RELATIONSHIP_STATUS] = HYPOTHESIS
     if args.counts_only:
         result.update(total=len(rows), by_status=dict(sorted(Counter(row['status'] for row in rows).items())))
     else:
