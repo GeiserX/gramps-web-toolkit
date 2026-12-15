@@ -815,11 +815,26 @@ class Rows(unittest.TestCase):
                 tree, windows = self.death_windows(text)
                 self.assertEqual(windows, expected)
                 row = next((r for r in V.rows_for(tree, 'ROOT', 30) if r['person'] == 'I10'), {})
-                if main in ([70], []):
+                sure = [age for age in main if age not in approx]
+                if (sure or main) in ([70], []):
                     self.assertEqual(row.get('implicado', ''), '1830-1831' if main else '')
                 if main:
-                    self.assertEqual(row['aproximada'], bool(approx))
-                    self.assertEqual(row['motivo'], '; '.join(dict.fromkeys(approx.values())))
+                    self.assertEqual(row['aproximada'], not sure)
+                    self.assertEqual(row['motivo'], '' if sure else '; '.join(dict.fromkeys(approx.values())))
+
+    def test_an_approximate_age_never_moves_a_sure_one(self):
+        tree, _ = self.death_windows('Falleció Delmor Quarvan, edad 70 años, testigo Juan Ruiz, edad 40 años')
+        row = next(r for r in V.rows_for(tree, 'ROOT', 30) if r['person'] == 'I10')
+        self.assertEqual((row['implicado'], row['fuentes'], row['aproximada'], row['motivo']),
+                         ('1830-1831', 1, False, ''))
+        self.assertNotEqual(row['estado'], 'contradiccion')
+
+    def test_two_approximate_reasons_join_in_order(self):
+        tree, _ = self.death_windows('Falleció Delmor Quarvan, testigo Pedro Gil, edad 40 años, '
+                                     'testigo Juan Ruiz, edad 45 años')
+        row = next(r for r in V.rows_for(tree, 'ROOT', 30) if r['person'] == 'I10')
+        self.assertTrue(row['aproximada'])
+        self.assertEqual(row['motivo'], 'party_age:testigo:Pedro Gil; party_age:testigo:Juan Ruiz')
 
     def test_a_burial_act_reads_as_a_death_act(self):
         for text in ('Ante el testigo Juan Ruiz fue sepultado Delmor Quarvan, edad 70 años',

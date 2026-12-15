@@ -1,1 +1,0 @@
-- `gwt-ventanas` now keeps a nameless death-act age that follows a named witness, godparent or declarant and marks the window approximate (`aproximada` in TSV / `"aproximada": true` in JSON) with a machine-readable `motivo` (`party_age:<role>:<name>`), instead of dropping the age. Guarded phrasings where the age clearly belongs to the deceased remain unmarked.

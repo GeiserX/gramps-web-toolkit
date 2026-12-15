@@ -45,3 +45,6 @@ gwt_ventanas.py |         if FACTS.search(flat[end:at]): |         if False: | a
 gwt_ventanas.py | FACTS = re.compile(r"\b(?:" + words_of(('acts', 'deceased_facts')) + r")(?!\w*dora?s?\b)\w*") | FACTS = re.compile(r"(?!x)x") | the deceased_facts words keep the age («sacramentado», «testó»)
 gwt_ventanas.py | |du|des|au| | |du|au| | «des» opens a clause («muni des sacrements»)
 gwt_ventanas.py | + r")(?!\w*dora?s?\b)\w*") | + r")\w*") | a trade in -dor after the name («amortajador») is the party's, not a word about the deceased
+gwt_ventanas.py |         found = [m for m in found if not m['aproximada']] or found |         found = found | an approximate age never narrows, shifts or contradicts a sure one
+gwt_ventanas.py |         motivo = '; '.join(dict.fromkeys(m['motivo'] for m in found if m['motivo'])) |         motivo = ', '.join(dict.fromkeys(m['motivo'] for m in found if m['motivo'])) | two reasons join with «; »
+gwt_ventanas.py |         motivo = '; '.join(dict.fromkeys(m['motivo'] for m in found if m['motivo'])) |         motivo = '; '.join(sorted(set(m['motivo'] for m in found if m['motivo']))) | reasons keep the order they were found in

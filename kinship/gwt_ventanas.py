@@ -350,6 +350,8 @@ def rows_for(tree, root, max_gen):
         found = windows_for(tree, pid)
         if not found:
             continue
+        # An approximate age may be a witness's: it never narrows, shifts or contradicts a sure one.
+        found = [m for m in found if not m['aproximada']] or found
         lo = max(strict_range(m['edad'], m['anio'])[0] for m in found)
         hi = min(strict_range(m['edad'], m['anio'])[1] for m in found)
         born = tree.birth_year(person)
