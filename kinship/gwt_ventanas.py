@@ -102,7 +102,7 @@ LINKS = frozenset('y e et i de del la las los le les du des da das do dos van vo
 CLAUSE_WORD = re.compile(r"\b(?:el|la|los|las|lo|al|del|le|les|l|du|des|au|aux"
                          r"|que|quien|quienes|cual|cuyo|cuya|qui|lequel|laquelle|dont)\b")  # «que vio el cuerpo»
 BREAK = re.compile(r"\n|[()\[\]/|\u2013\u2014]|\s-\s")  # a new line, bracket, slash, bar or dash ends the party's reach
-FACTS = re.compile(r"\b(?:" + words_of(('acts', 'deceased_facts')) + r")\w*")  # «sacramentado», «testó»: the deceased
+FACTS = re.compile(r"\b(?:" + words_of(('acts', 'deceased_facts')) + r")(?!\w*dora?s?\b)\w*")  # «sacramentado», «testó»: the deceased; «amortajador» is a trade
 
 
 def own_words(person):

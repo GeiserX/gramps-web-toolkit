@@ -114,6 +114,8 @@ CORPUS = (
     ('fallecio Delmor Quarvan, testigo Tomas Brenta, hijo del ya difunto Delmor Quarvan de edad 40 anos', [], [], []),
     ('fallecio Delmor Quarvan, Juan Delmor Quarvan 40 anos', [], [], []),
     ('murió Delmor Quarvan, testigo D. Juan Ruiz, labrador, edad 40 años', [], [40], [], 'fix'),
+    ('Falleció Delmor Quarvan, testigo Juan Ruiz, amortajador, edad 40 años', [], [40], [], 'fix'),  # the witness's trade, not «amortajado»
+    ('Falleció Delmor Quarvan, testigo Juan Ruiz, amortajado, edad 70 años', [70], [70], [70]),
     ('murió Delmor Quarvan, ante el notario Juan Ruiz, labrador, edad 40 años', [], [40], [40]),
     ('fallecio Delmor Quarvan, testigo Tomas Brenta, hijo del difunto Delmor Quarvan de edad 40 anos', [], [], []),
     ('murió Delmor Quarvan; el declarante, hijo del finado, de edad de 40 años', [], [40], [40]),

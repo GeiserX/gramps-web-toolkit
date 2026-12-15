@@ -33,5 +33,6 @@ gwt_ventanas.py | /|\u2013 | /\u2013 | a bar ends the party's reach
 gwt_ventanas.py | \u2013\u2014]|\s-\s") | ]|\s[-\u2013\u2014]\s") | an en or em dash ends the party's reach without spaces
 gwt_ventanas.py | |\s-\s")  # | ")  # | a spaced hyphen ends the party's reach
 gwt_ventanas.py |         if FACTS.search(flat[end:at]): |         if False: | a part after the name that speaks of the deceased keeps the age
-gwt_ventanas.py | FACTS = re.compile(r"\b(?:" + words_of(('acts', 'deceased_facts')) + r")\w*") | FACTS = re.compile(r"(?!x)x") | the deceased_facts words keep the age («sacramentado», «testó»)
+gwt_ventanas.py | FACTS = re.compile(r"\b(?:" + words_of(('acts', 'deceased_facts')) + r")(?!\w*dora?s?\b)\w*") | FACTS = re.compile(r"(?!x)x") | the deceased_facts words keep the age («sacramentado», «testó»)
 gwt_ventanas.py | |du|des|au| | |du|au| | «des» opens a clause («muni des sacrements»)
+gwt_ventanas.py | + r")(?!\w*dora?s?\b)\w*") | + r")\w*") | a trade in -dor after the name («amortajador») is the party's, not a word about the deceased
