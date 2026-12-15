@@ -1,0 +1,4 @@
+gwt_ledger.py | if text in ('crop', 'transcription'): | if text == 'crop': | text-only screening is a valid mark distinct from a crop
+gwt_ledger.py | if mark['scope'] != 'full': | if mark['scope'] not in ('full', 'transcription'): | a text-only pass does not cover or double-read originals
+gwt_ledger.py | transcriptions = [m for m in marks if m['scope'] == 'transcription'] | transcriptions = [] | keep text-only ranges visible to resume screening
+gwt_ledger.py | if transcriptions: | if True: | a book without transcription marks keeps its previous JSON shape

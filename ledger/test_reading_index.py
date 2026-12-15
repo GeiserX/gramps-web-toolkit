@@ -65,12 +65,43 @@ class ReadingScopeTest(unittest.TestCase):
         self.mark(3, 3, reader='ReaderD')
         self.assertEqual(self.query()['double_read'], [[3, 3]])
 
+    def test_transcription_is_visible_without_closing_images(self):
+        self.mark(1, 2)
+        self.mark(3, 8, '--scope', 'transcription')
+        self.mark(6, 9, '--scope', 'transcription', reader='ReaderB')
+        q = self.query_name('Villazul')
+        self.assertEqual([(r['image_from'], r['image_to'], r['scope']) for r in q['transcriptions']],
+                         [(3, 8, 'transcription'), (6, 9, 'transcription')])
+        self.assertEqual(q['covered'], [[1, 2]])
+        self.assertEqual(q['unread'], [[3, 30]])
+        self.assertEqual(q['double_read'], [])
+        self.assertEqual(q['crops'], [])
+        self.assertEqual(q['targeted'], [])
+        self.mark(3, 6, reader='ReaderC')
+        q = self.query()
+        self.assertEqual(q['covered'], [[1, 6]])
+        self.assertEqual(q['unread'], [[7, 30]])
+        self.assertEqual(q['double_read'], [])
+        self.assertEqual(len(q['transcriptions']), 2)
+        self.mark(5, 6, reader='ReaderD')
+        self.assertEqual(self.query()['double_read'], [[5, 6]])
+
+    def test_transcriptions_bound_known_unread_range_but_not_unknown_tail(self):
+        self.mark(10, 19, '--scope', 'transcription')
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(L.main(['--ledger', str(self.path), 'query', '--ark', 'ark:/fake/register-A']), 0)
+        q = json.loads(out.getvalue())
+        self.assertEqual(q['covered'], [])
+        self.assertEqual(q['unread'], [[1, 19]])
+        self.assertTrue(q['unknown_tail'])
+
     def test_a_reading_with_no_scope_is_full(self):
         self.mark(1, 10)
         self.mark(11, 20, '--scope', 'full')
         q = self.query()
         self.assertEqual(q['covered'], [[1, 20]])
         self.assertEqual(q['targeted'], [])
+        self.assertNotIn('transcriptions', q)
         self.assertEqual({m['scope'] for m in q['rows']}, {'full'})
 
     def test_an_old_file_without_the_scope_column_keeps_its_rows_when_a_scope_is_added(self):
