@@ -41,8 +41,9 @@ def _eligible(obj, private_counts):
     return not _hidden(obj)
 
 
-def _visible(objects, prefix, private_counts=False):
-    ids = {handle: _typed_id(obj.get('gramps_id'), prefix, private_counts) for handle, obj in objects.items()}
+def _visible(objects, prefix, private_counts=False, *, native_event_ids=False):
+    ids = {handle: _typed_id(obj.get('gramps_id'), prefix, private_counts or native_event_ids)
+           for handle, obj in objects.items()}
     counts = Counter(ids.values())
     return {handle: obj for handle, obj in objects.items()
             if ids[handle] and counts[ids[handle]] == 1 and _eligible(obj, private_counts)}
@@ -398,7 +399,7 @@ def _vital_date(raw):
     return result
 
 
-def _possibly_living(own, cutoff, today):
+def _possibly_living(own, cutoff, today, *, date_reader=_vital_date):
     groups = {kind: [] for kind in ('nacimiento', 'bautismo', 'defuncion', 'entierro')}
     undated_start = False
     for event in own:
@@ -406,7 +407,7 @@ def _possibly_living(own, cutoff, today):
         if kind not in groups:
             continue
         try:
-            dates = _vital_date(event.get('date'))
+            dates = date_reader(event.get('date'))
         except (OverflowError, ValueError):
             return True
         if kind in ('defuncion', 'entierro') and (dates is None or dates.hi > today):
@@ -431,7 +432,7 @@ def _possibly_living(own, cutoff, today):
     return undated_start or not starts or any(dates.hi >= cutoff for dates in starts)
 
 
-def report(tree, root, reviewed, *, private_counts=False):
+def _catalog(tree, reviewed, private_counts=False, *, native_event_ids=False):
     if tree.partial:
         raise ValueError('incomplete dump')
     if private_counts:
@@ -439,7 +440,7 @@ def report(tree, root, reviewed, *, private_counts=False):
     else:
         eligible_people = _visible(tree.objs['people'], 'I')
     families = _visible(tree.objs['families'], 'F', private_counts)
-    events = _visible(tree.objs['events'], 'E', private_counts)
+    events = _visible(tree.objs['events'], 'E', private_counts, native_event_ids=native_event_ids)
     sources = _visible(tree.objs['sources'], 'S', private_counts)
     citations = {h: c['gramps_id'] for h, c in _visible(tree.objs['citations'], 'C', private_counts).items()
                  if _citation_source_ok(c, sources)}
@@ -448,6 +449,34 @@ def report(tree, root, reviewed, *, private_counts=False):
     for event, citation in reviewed:
         if event not in attached or citation not in attached[event]:
             raise ValueError('evidence is not attached to this event')
+    return eligible_people, families, events, attached
+
+
+def _historical_view(tree, eligible_people, families, events, *, date_reader=_vital_date, proof_events=None):
+    now = datetime.date.today()
+    cutoff = datetime.date(now.year - LIVING_YEARS, 1, 1).toordinal()
+    today = now.toordinal()
+    # All visible evidence can withhold a profile. When a safer positive subset is supplied, it must also
+    # independently support eligibility; removing an event from that subset cannot lift an ordinary veto.
+    shown_people = {h: p for h, p in eligible_people.items()
+                    if not _possibly_living(_own_visible_events(p, events), cutoff, today, date_reader=date_reader)
+                    and (proof_events is None or not _possibly_living(
+                        _own_visible_events(p, proof_events), cutoff, today, date_reader=date_reader))}
+    # Read excluded records only to suppress IDs. This pass cannot feed classification or ancestry.
+    held_events = set()
+    for handle, person in tree.objs['people'].items():
+        if handle not in shown_people:
+            held_events.update(_event_associations(person))
+    for handle, family in tree.objs['families'].items():
+        if handle not in families or not _safe_partners(family, shown_people):
+            held_events.update(_event_associations(family))
+    shown_events = {h: e for h, e in events.items() if h not in held_events}
+    shown_families = {h: f for h, f in families.items() if _safe_partners(f, shown_people)}
+    return shown_people, shown_families, shown_events
+
+
+def report(tree, root, reviewed, *, private_counts=False):
+    eligible_people, families, events, attached = _catalog(tree, reviewed, private_counts)
     if private_counts:
         gen, family_ids, uncertain, unclear_couples = _private_scope(eligible_people, families, root)
         grouped = [_group(events, attached, eligible_people[h], PERSON, 'primary', reviewed, True) for h in gen]
@@ -458,27 +487,14 @@ def report(tree, root, reviewed, *, private_counts=False):
         return _aggregate(grouped, partners, population, bool(root), attached, uncertain, len(unclear_couples))
     # Traverse before hiding rows, so a hidden direct descendant does not cut off a historical branch.
     gen, family_ids = scope(eligible_people, families, root, private_counts)
-    now = datetime.date.today()
-    cutoff = datetime.date(now.year - LIVING_YEARS, 1, 1).toordinal()
-    today = now.toordinal()
-    shown_people = {h: p for h, p in eligible_people.items()
-                    if not _possibly_living(_own_visible_events(p, events), cutoff, today)}
-    # Read excluded records only to suppress IDs. This pass cannot feed classification or ancestry.
-    held_events = set()
-    for handle, person in tree.objs['people'].items():
-        if handle not in shown_people:
-            held_events.update(_event_associations(person))
-    for handle, family in tree.objs['families'].items():
-        if handle not in families or not _safe_partners(family, shown_people):
-            held_events.update(_event_associations(family))
-    shown_events = {h: e for h, e in events.items() if h not in held_events}
+    shown_people, shown_families, shown_events = _historical_view(tree, eligible_people, families, events)
     return {
         'personas': [dict(persona=shown_people[h]['gramps_id'], generacion=gen[h],
                      documentos=_group(shown_events, attached, shown_people[h], PERSON, 'primary', reviewed))
                      for h in gen if h in shown_people],
         'parejas': [dict(pareja=f['gramps_id'],
                      documentos=_group(shown_events, attached, f, ('matrimonio',), 'family', reviewed))
-                    for h, f in families.items() if h in family_ids and _safe_partners(f, shown_people)],
+                    for h, f in shown_families.items() if h in family_ids],
     }
 
 

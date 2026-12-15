@@ -597,7 +597,7 @@ def _print_check_report(args, report):
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    from . import documents
+    from . import documents, dossier
     if argv[:1] == ["documentos"] and documents.private_requested(argv[1:]):
         return documents.private_main(argv[1:])
     ap = argparse.ArgumentParser(prog="gwt-check", description="Read-only checks of a whole Gramps Web tree.")
@@ -612,6 +612,7 @@ def main(argv: list[str] | None = None) -> int:
 
     documents.arguments(sub.add_parser("documentos", help="offline inventory of vital document gaps",
                                        description=documents.__doc__))
+    dossier.arguments(sub.add_parser("ficha", help="private offline profiles, relationships and vital act status"))
 
     p = sub.add_parser("component-review", help="offline component and evidence review; never a deletion plan")
     p.add_argument("tree", help="full saved JSON dump, no live requests")
@@ -778,6 +779,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == "documentos":
         return documents.run(args)
+    if args.cmd == "ficha":
+        return dossier.run(args)
     try:
         handler = COMMAND_HANDLERS.get(args.cmd)
         if handler is not None:

@@ -1,0 +1,24 @@
+gwt_check/dossier.py | if h in ancestors_of_root: | if False: | identifica la ascendencia directa registrada
+gwt_check/dossier.py | return 'colateral' | return 'indeterminado' | identifica el parentesco colateral registrado
+gwt_check/dossier.py | if p is None: | if False: | una ficha oculta o ausente no bloquea las fichas aptas
+gwt_check/dossier.py | if row['id'] not in attached[eid]: | if False: | una cita ambigua no reaparece en el perfil
+gwt_check/dossier.py | if not _hidden(place): | if isinstance(place, dict): | el lugar privado no aparece en el perfil
+gwt_check/dossier.py | if _hidden(ref) or D._safe_kind(ref.get('role')) != role: | if D._safe_kind(ref.get('role')) != role: | un enlace privado oculta el evento en el perfil
+gwt_check/dossier.py | if any(marker in folded for marker in DOUBT_TAGS): | if False: | las etiquetas de hipótesis no dan parentesco decidido
+gwt_check/dossier.py | return {h: parents if outdegree[h] == 0 else set() for h, parents in graph.items()} | return graph | los ciclos no aportan vínculos al informe
+gwt_check/dossier.py | payload = D._unpack(raw, D.DUMP_LIMIT).decode('utf-8') | payload = raw.decode('utf-8') | la ficha admite la instantánea privada comprimida
+gwt_check/dossier.py | if set(own) != set(child_families): | if False: | una familia debe enlazar en ambas direcciones
+gwt_check/dossier.py | if len(refs) != 1 or _hidden(refs[0]) or _dubious(families[fh], tags) or _dubious(refs[0], tags): | if len(refs) != 1 or _dubious(families[fh], tags) or _dubious(refs[0], tags): | un ChildRef privado no aporta parentesco
+gwt_check/dossier.py | D._catalog(tree, reviewed, native_event_ids=True) | D._catalog(tree, reviewed) | mantiene IDs EV sin renumerar
+gwt_check/dossier.py | 'documentos': D._group(events, attached, p, D.PERSON, 'primary', reviewed), | 'documentos': D._group(events, attached, p, D.PERSON, 'primary', {}), | una revisión ligada al volcado modifica el estado documental, no el evento
+gwt_check/dossier.py | not 1 <= len(args.persona) <= MAX_PEOPLE | not args.persona | la selección tiene un máximo explícito
+gwt_check/dossier.py | if not _hidden(name): | if isinstance(name, dict): | no muestra nombre primario privado aunque la persona sea visible
+gwt_check/dossier.py | if not _hidden(part) and isinstance(part.get('surname'), str) | if isinstance(part.get('surname'), str) | los apellidos privados no se cuelan en etiquetas relacionadas
+gwt_check/dossier.py | return prefix + date.text | return str(raw['dateval'][2]) | no recorta a un año el intervalo, la calidad o el calendario
+gwt_check/dossier.py | except (ValueError, OverflowError): | except TypeError: | una fecha incompatible no bloquea todo el informe
+gwt_check/dossier.py | return None if _hidden(raw) else D._vital_date(raw) | return D._vital_date(raw) | fecha privada no acredita perfil histórico ni se muestra
+gwt_check/dossier.py | return prefix + date.text | return date.text | la calidad del campo de fecha textual se conserva
+gwt_check/dossier.py | if links[h] == 1 | if True | un evento compartido no abre una ficha histórica
+gwt_check/dossier.py | if not isinstance(value, dict) or not _hidden(value): | if True: | el título no sustituye a un nombre de lugar privado
+gwt_check/documents.py | if not _possibly_living(_own_visible_events(p, events), cutoff, today, date_reader=date_reader) | if True | un evento compartido visible puede vetar por contradicción aunque no acredite antigüedad
+gwt_check/documents.py | and (proof_events is None or not _possibly_living( | and (True or not _possibly_living( | el subconjunto independiente también debe acreditar historia

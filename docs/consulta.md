@@ -19,3 +19,5 @@ Exit 0 when something is found, 1 when nothing matches, 2 on a dump or arguments
 **Living people.** A person who may be alive (the same rule as [gwt-siblings](siblings.md): no events, or private and deathless, or born in 1900 or later with no death) prints as `ID (posiblemente vivo)`: no name, no events, no year and no relatives. The same goes for a living parent or child inside someone else's card.
 
 **Who gets the dump.** The server agent prepares the dump (`gwt check dump`) and hands it to the agents that need to ask "is this already there?" before they search: the ones that work from padrones, the auditor and the night reader. An agent without a dump asks for one; it does not read the server itself.
+
+Para reunir perfiles, parentesco y estado de actas de una lista en una sola consulta local, usa [`gwt-check ficha`](check.md#ficha-directos-colaterales).
