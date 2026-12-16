@@ -144,3 +144,76 @@ def test_a_person_in_two_pedigree_slots_is_listed_once_with_the_lowest_slot():
 def P_slots(t):
     import gwt_pedigree_reports as P
     return sorted(P.ancestry(t.T, 'r', 12, False)[0].items())
+
+
+def hint_reports(t):
+    """Read the full CLI result in both modes, using only an invented dump."""
+    with tempfile.TemporaryDirectory() as d:
+        dump = Path(d) / 'dump.json'
+        dump.write_text(json.dumps({k: list(v.values()) for k, v in t.T.items()}))
+        results = []
+        for extra in ([], ['--include-private-deceased']):
+            out = io.StringIO()
+            with redirect_stdout(out):
+                assert R.main(['missing-acts', str(dump), '--root', 'R', *extra]) == 0
+            results.append(json.loads(out.getvalue()))
+        return results
+
+
+def test_year_hint_ignores_another_couples_marriage():
+    t = tree(f_events=('fd',))
+    t.person('x', families=['other'])
+    t.person('y', families=['other'])
+    t.ev('mp', 'Marriage', 1850)
+    t.family('other', 'x', 'y', events=['mp'])
+    clean = hint_reports(t)
+    for report in clean:  # a recorded mother keeps her own marriage as a hint
+        assert by_person(report)['M']['hint'] == dict(year=1870, rule='marriage-25', place=None)
+    t.T['people']['f']['family_list'].append('other')
+    assert hint_reports(t) == clean
+    t.ev('mp', 'Marriage', 1860)
+    assert hint_reports(t) == clean
+    t.T['families']['other']['father_handle'] = 'f'
+    for report, baseline in zip(hint_reports(t), clean):
+        assert by_person(report)['F']['hint'] == dict(year=1835, rule='marriage-25', place=None)
+        assert report['couples'] == baseline['couples']
+    t.T['tags']['conflict'] = {'handle': 'conflict', 'name': 'conflict'}
+    t.T['families']['other']['tag_list'] = ['conflict']
+    assert hint_reports(t) == clean
+
+
+def test_year_hint_ignores_a_child_without_a_reverse_link():
+    t = tree(f_events=('fd',))
+    t.T['families']['fr']['event_ref_list'] = []
+    t.person('x', ['xb'])
+    t.ev('xb', 'Birth', 1860)
+    clean = hint_reports(t)
+    child = {'ref': 'x', 'frel': 'Birth', 'mrel': 'Birth'}
+    t.T['families']['fr']['child_ref_list'].append(child)
+    assert hint_reports(t) == clean
+    t.ev('xb', 'Birth', 1861)
+    assert hint_reports(t) == clean
+    t.T['people']['x']['parent_family_list'] = ['fr']
+    for report, baseline in zip(hint_reports(t), clean):
+        assert by_person(report)['F']['hint'] == dict(year=1836, rule='child-25', place=None)
+        assert report['couples'] == baseline['couples']
+
+
+def test_year_hint_ignores_a_sibling_without_a_reverse_link():
+    t = tree(f_events=('fd',))
+    t.person('s', ['sb'])
+    t.ev('sb', 'Birth', 1868)
+    clean = hint_reports(t)
+    t.T['families']['fg']['child_ref_list'].append({'ref': 's', 'frel': 'Birth', 'mrel': 'Birth'})
+    assert hint_reports(t) == clean
+    t.T['people']['s']['parent_family_list'] = ['fg']
+    for report in hint_reports(t):
+        assert by_person(report)['F']['hint'] == dict(year=1868, rule='siblings', place=None)
+
+
+def test_year_hint_skips_malformed_family_links():
+    t = tree(f_events=('fd',))
+    clean = hint_reports(t)
+    t.T['people']['f']['family_list'].append(['fr'])
+    t.T['families']['fr']['child_ref_list'].append({'frel': 'Birth', 'mrel': 'Birth'})
+    assert hint_reports(t) == clean
