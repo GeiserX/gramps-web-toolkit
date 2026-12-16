@@ -32,8 +32,7 @@ def place_of(T, person):
 
 def year_hint_view(T):
     """Keep reciprocal family links for year hints after the report's visibility and conflict filters."""
-    parent_links = {h: {f for f in p.get('parent_family_list') or [] if isinstance(f, str)}
-                    for h, p in T['people'].items()}
+    parent_links = {h: set(p.get('parent_family_list') or []) for h, p in T['people'].items()}
     families = {h: dict(f, child_ref_list=[ref for ref in f.get('child_ref_list') or []
                                           if isinstance(ref.get('ref'), str) and h in parent_links.get(ref['ref'], ())])
                 for h, f in T['families'].items()}

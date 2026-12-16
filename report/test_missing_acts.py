@@ -167,6 +167,8 @@ def test_year_hint_ignores_another_couples_marriage():
     t.ev('mp', 'Marriage', 1850)
     t.family('other', 'x', 'y', events=['mp'])
     clean = hint_reports(t)
+    for report in clean:  # a recorded mother keeps her own marriage as a hint
+        assert by_person(report)['M']['hint'] == dict(year=1870, rule='marriage-25', place=None)
     t.T['people']['f']['family_list'].append('other')
     assert hint_reports(t) == clean
     t.ev('mp', 'Marriage', 1860)
@@ -207,3 +209,11 @@ def test_year_hint_ignores_a_sibling_without_a_reverse_link():
     t.T['people']['s']['parent_family_list'] = ['fg']
     for report in hint_reports(t):
         assert by_person(report)['F']['hint'] == dict(year=1868, rule='siblings', place=None)
+
+
+def test_year_hint_skips_malformed_family_links():
+    t = tree(f_events=('fd',))
+    clean = hint_reports(t)
+    t.T['people']['f']['family_list'].append(['fr'])
+    t.T['families']['fr']['child_ref_list'].append({'frel': 'Birth', 'mrel': 'Birth'})
+    assert hint_reports(t) == clean
