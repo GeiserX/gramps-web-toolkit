@@ -195,5 +195,15 @@ def test_year_hint_ignores_a_child_without_a_reverse_link():
     for report, baseline in zip(hint_reports(t), clean):
         assert by_person(report)['F']['hint'] == dict(year=1836, rule='child-25', place=None)
         assert report['couples'] == baseline['couples']
-    child.update(frel='Adopted', mrel='Adopted')
+
+
+def test_year_hint_ignores_a_sibling_without_a_reverse_link():
+    t = tree(f_events=('fd',))
+    t.person('s', ['sb'])
+    t.ev('sb', 'Birth', 1868)
+    clean = hint_reports(t)
+    t.T['families']['fg']['child_ref_list'].append({'ref': 's', 'frel': 'Birth', 'mrel': 'Birth'})
     assert hint_reports(t) == clean
+    t.T['people']['s']['parent_family_list'] = ['fg']
+    for report in hint_reports(t):
+        assert by_person(report)['F']['hint'] == dict(year=1868, rule='siblings', place=None)
