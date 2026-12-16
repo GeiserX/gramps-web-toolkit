@@ -1,0 +1,15 @@
+gwt_occupation_review.py | if 'family' in row and (not linked or not is_id(row['family'])): | if False: | a family reference cannot stand in for the exact act and citation
+gwt_occupation_review.py | or not clear(T, act) or R.text_of(act.get('type')) != 'Marriage': | or R.text_of(act.get('type')) != 'Marriage': | private conflict on a family-only event bars the entire occupation route
+gwt_occupation_review.py | or R.text_of(act.get('type')) != 'Marriage': | or False: | engagement and other family events never pass the marriage route
+gwt_occupation_review.py | if len(refs) != 1: | if not refs: | multiple references, even for the same family, do not prove an exclusive act
+gwt_occupation_review.py | owner, ref = refs[0] | owner, ref = family['handle'], refs[0][1] | no other union can borrow even the same two spouses' marriage event
+gwt_occupation_review.py | ref.get('role') != 'Family' or not clear(T, ref) | not clear(T, ref) | a witness or unknown role is not a family act
+gwt_occupation_review.py | or not clear(T, ref): | or False: | a malformed family event reference cannot provide evidence
+gwt_occupation_review.py | or partners[0] == partners[1] or person not in partners: | or person not in partners: | cannot manufacture a second spouse from the same identity
+gwt_occupation_review.py | or person not in partners: | or False: | a father witness child or other person does not inherit a spouse's first-party act
+gwt_occupation_review.py | or child['ref'] in partners for child in children)) | for child in children)) | a spouse cannot also be a recorded child of that same union
+gwt_occupation_review.py | unions.count(owner) != 1 | False | both spouses must separately point back to this exact union exactly once
+gwt_occupation_review.py | or owner in origins): | or False): | ambiguous spouse and natal-family links fail closed
+gwt_occupation_review.py | personal[0].get('role') != 'Primary' or not clear(T, personal[0]) | not clear(T, personal[0]) | a direct witness role cannot confirm someone as spouse through the union
+gwt_occupation_review.py | if owners is None or owners.get(act['handle']): | if owners is None: | leaving out the family ID cannot accept a marriage referenced by one or more unions
+gwt_occupation_review.py | if owners is None or owners.get(act['handle']): | if (owners or {}).get(act['handle']): | a malformed family index cannot prove that the marriage is personal only

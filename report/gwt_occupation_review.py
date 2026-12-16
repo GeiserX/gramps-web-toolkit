@@ -17,10 +17,11 @@ READINGS = {'documented', 'no_occupation', 'uncertain', 'not_reviewed', 'inacces
 EVIDENCE = {'original', 'image', 'index', 'citation', 'transcription', 'unknown'}
 KEYS = ('person', 'original_id')
 LINK_KEYS = ('act_event', 'citation')
-FIELDS = {*KEYS, *LINK_KEYS, 'reading', 'evidence', 'role', 'locator', 'literal', 'observed_on'}
+FIELDS = {*KEYS, *LINK_KEYS, 'reading', 'evidence', 'role', 'locator', 'literal', 'observed_on', 'family'}
 ROLES = {'subject', 'other', 'unknown'}
 ACTION = {'review_add_citation', 'review_new_occupation'}
-UNRESOLVED = {'unresolved_person', 'unresolved_events', 'not_explicitly_deceased', 'unresolved_act_or_citation'}
+UNRESOLVED = {'unresolved_person', 'unresolved_events', 'not_explicitly_deceased', 'unresolved_act_or_citation',
+              'unresolved_marriage_family'}
 
 
 def unique_pairs(pairs):
@@ -67,6 +68,8 @@ def read_manifest(path):
         linked = any(k in row for k in LINK_KEYS)
         if linked and any(not is_id(row.get(k)) for k in LINK_KEYS):
             raise ValueError('supply both exact act and citation IDs, or neither')
+        if 'family' in row and (not linked or not is_id(row['family'])):
+            raise ValueError('a marriage family needs exact family, act and citation IDs')
         status, evidence = row.get('reading'), row.get('evidence')
         if not isinstance(status, str) or status not in READINGS or not isinstance(evidence, str) or evidence not in EVIDENCE:
             raise ValueError('unknown reading or evidence state')
@@ -87,10 +90,13 @@ def read_manifest(path):
     return dict(sorted(out.items()))
 
 
-def keyed(path):
+def keyed(path, readings):
     classes = R.classes_of(path, R.read_json(path, object_pairs_hook=unique_pairs))
     table, ids = {}, {}
-    for name in ('people', 'events', 'citations', 'sources', 'tags'):
+    names = ('people', 'events', 'citations', 'sources', 'tags', 'families')
+    for name in names:
+        if name == 'families' and not needs_family_index(ids['events'], readings):
+            break
         rows = classes.get(name, [])
         if not isinstance(rows, list):
             raise ValueError('invalid object list')
@@ -105,6 +111,8 @@ def keyed(path):
                     raise ValueError('invalid or duplicate Gramps ID')
                 keys[gid] = row
         table[name], ids[name] = handles, keys
+    if 'families' in table:
+        table['family_event_refs'] = index_family_events(table['families'])
     return table, ids
 
 
@@ -202,8 +210,63 @@ def eligible_person(T, person):
     return None, own
 
 
+def needs_family_index(events, readings):
+    return any('family' in r or R.text_of(events.get(r.get('act_event'), {}).get('type')) == 'Marriage'
+               for r in readings.values())
+
+
+def index_family_events(families):
+    """Record every reference, including wrong roles and duplicate entries; neither can prove exclusivity."""
+    index = collections.defaultdict(list)
+    for handle, family in families.items():
+        refs = family.get('event_ref_list', [])
+        if not isinstance(refs, list):
+            return None
+        for ref in refs:
+            if not isinstance(ref, dict) or not is_id(ref.get('ref')):
+                return None
+            index[ref['ref']].append((handle, ref))
+    return index
+
+
+def marriage_for_spouse(T, ids, act, row):
+    family = ids.get('families', {}).get(row['family'])
+    if not clear(T, family) or not clear(T, act) or R.text_of(act.get('type')) != 'Marriage':
+        return False
+    refs = (T.get('family_event_refs') or {}).get(act['handle'], ())
+    if len(refs) != 1:
+        return False
+    owner, ref = refs[0]
+    if owner != family['handle'] or ref.get('role') != 'Family' or not clear(T, ref):
+        return False
+    partners = (family.get('father_handle'), family.get('mother_handle'))
+    person = ids['people'][row['person']]['handle']
+    if not all(map(is_id, partners)) or partners[0] == partners[1] or person not in partners:
+        return False
+    children = family.get('child_ref_list', [])
+    if (not isinstance(children, list) or any(not isinstance(child, dict) or not is_id(child.get('ref'))
+                                              or child['ref'] in partners for child in children)):
+        return False
+    for handle in partners:
+        partner = T['people'].get(handle)
+        if not clear(T, partner):
+            return False
+        unions = partner.get('family_list', [])
+        origins = partner.get('parent_family_list', [])
+        if (not isinstance(unions, list) or not all(map(is_id, unions)) or unions.count(owner) != 1
+                or not isinstance(origins, list) or not all(map(is_id, origins)) or owner in origins):
+            return False
+        personal_refs = partner.get('event_ref_list', [])
+        if not isinstance(personal_refs, list) or not all(isinstance(r, dict) for r in personal_refs):
+            return False
+        personal = [r for r in personal_refs if r.get('ref') == act['handle']]
+        if personal and (len(personal) != 1 or personal[0].get('role') != 'Primary' or not clear(T, personal[0])):
+            return False
+    return True
+
+
 def decide(T, ids, own, row):
-    # No aliases: a row names an exact person, a Primary event and its exact citation ID.
+    # No aliases: require the exact person, own act or explicit spouse route, and exact citation ID.
     if row['role'] != 'subject':
         return 'review_person_role', None
     if row['reading'] in {'not_reviewed', 'inaccessible', 'uncertain'}:
@@ -211,8 +274,17 @@ def decide(T, ids, own, row):
     if 'act_event' not in row:
         return 'review_unlinked_original', None
     act, cite = ids['events'].get(row['act_event']), ids['citations'].get(row['citation'])
-    if (not act or not cite or act['handle'] not in own or R.text_of(act.get('type')) not in ACT_TYPES
-            or cite['handle'] not in (citation_handles(T, act) or ())):
+    if 'family' in row:
+        if not marriage_for_spouse(T, ids, act, row):
+            return 'unresolved_marriage_family', None
+    else:
+        if not act or act['handle'] not in own or R.text_of(act.get('type')) not in ACT_TYPES:
+            return 'unresolved_act_or_citation', None
+        if R.text_of(act.get('type')) == 'Marriage':
+            owners = T.get('family_event_refs')
+            if owners is None or owners.get(act['handle']):
+                return 'unresolved_marriage_family', None
+    if not cite or cite['handle'] not in (citation_handles(T, act) or ()):
         return 'unresolved_act_or_citation', None
     if row['reading'] == 'no_occupation':
         return 'no_occupation_in_this_reading', None
@@ -266,7 +338,8 @@ def pair_resolution(T, ids, inputs):
     if not stated:
         status = 'inaccessible' if all(row['reading'] == 'inaccessible' for row in originals) else 'not_reviewed'
         return status, None, []
-    signatures = {(r['role'], r['reading'], canonical(r.get('literal', '')), r.get('observed_on')) for r in stated}
+    signatures = {(r['role'], r['reading'], canonical(r.get('literal', '')), r.get('observed_on'), r.get('family'))
+                  for r in stated}
     if len(signatures) != 1:
         return 'review_conflicting_original', None, []
     options = [(row, *decide(T, ids, own, row)) for row in stated]
@@ -353,7 +426,7 @@ def review(T, ids, rows, counts_only):
 
 
 def run(args):
-    T, ids = keyed(R.local_path(args.dump))
     rows = read_manifest(R.local_path(args.readings))
+    T, ids = keyed(R.local_path(args.dump), rows)
     print(json.dumps(review(T, ids, rows, args.counts_only), ensure_ascii=False, indent=2))
     return 0

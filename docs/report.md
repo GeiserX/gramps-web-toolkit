@@ -319,11 +319,23 @@ They carry neither literal nor date. Evidence is `original` (the act itself was 
 Only an original can support a candidate. The exact act and citation IDs can both be omitted
 when the original is not yet tied to the tree; such a row cannot support a candidate.
 Omitted documents are **not** counted as checked or as having no occupation. Multiple occupations
-in one person/event/citation reading, occupations in witnesses' or other relatives' records,
-and family-level marriage attribution need separate manual review in this version.
+in one person/event/citation reading and occupations of parents, witnesses or other people
+mentioned in someone else's act remain for separate manual review.
 
-The report requires explicit Primary death, burial or cremation evidence and verifies that
-this person has the exact Primary act with the exact existing citation and a resolvable source.
+The report requires explicit Primary death, burial or cremation evidence for the subject.
+Ordinarily, the act must be their exact Primary event, with the exact existing citation and
+a resolvable source. Any Marriage event referenced by a union must use the explicit family
+route, even if the event also appears as Primary on a person: add `"family": "F0007"` (the exact family Gramps ID) to each separately
+reviewed spouse's row alongside `act_event`, `citation`, and `role: subject`. The marriage
+must have one `Family` reference from that union and no competing family reference. Both
+distinct partners must exist and point back to that same union exactly once, with no
+contradictory child or personal-event role. The citation must support that exact Marriage
+event, not just the family or the other spouse. A bad or ambiguous family link is held as
+`unresolved_marriage_family`; the command never falls back to a personal event when a
+family ID is supplied. A Primary Marriage event can use the personal route only when the
+local family index is readable and no union references that event. A parent, witness or
+child is not a spouse on the family route. The reader
+still supplies the occupation literal and date for the particular spouse from the original.
 Unresolved links are counted without emitting the corresponding input IDs. Existing own
 Primary `Occupation` events are compared with Unicode canonical composition and whitespace
 normalization, without translating or merging spellings. The same literal already tied to

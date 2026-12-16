@@ -1,7 +1,7 @@
 gwt_occupation_review.py | and not UNCERTAIN.search(unicodedata.normalize('NFKC', value))) | and True) | a bracketed or uncertain reading does not become a candidate
 gwt_occupation_review.py | if linked and originals_by_citation.setdefault(row['citation'], row['original_id']) != row['original_id']: | if False: | the same exact citation cannot inflate the original tally with two identities
 gwt_occupation_review.py | if row['role'] != 'subject': | if False: | a second person's profession stays on manual role review and never becomes the subject's
-gwt_occupation_review.py | or cite['handle'] not in (citation_handles(T, act) or ())): | or False): | a different citation does not support the selected act
+gwt_occupation_review.py | if not cite or cite['handle'] not in (citation_handles(T, act) or ()): | if not cite: | a different citation does not support the selected act
 gwt_occupation_review.py | if not is_id(source) or not clear(T, T['sources'].get(source)): | if not is_id(source): | a citation with no resolved source cannot support a proposal
 gwt_occupation_review.py | if date is None or date != event_day(act): | if date is None: | the day attested must match the exact day of the source act
 gwt_occupation_review.py | if exact and cite['handle'] in exact[0][1]: | if False: | a cited occupation stays already cited, even if an existing historical date differs

@@ -1,0 +1,1 @@
+La revisión local de oficios admite el matrimonio citado en una unión si el acta identifica al contrayente, ambos vínculos de pareja son recíprocos y la cita pertenece al evento exacto. No atribuye oficios a testigos, padres o hijos ni escribe en Gramps.

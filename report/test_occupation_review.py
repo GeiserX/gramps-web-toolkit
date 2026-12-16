@@ -295,3 +295,171 @@ def test_page_match_without_source_match_remains_distinct(tmp_path):
     second = row(original_id='original-8', act_event='E2', citation='C2')
     data = result(tmp_path, t, [row(), second])
     assert data['candidate_count'] == 1 and data['candidates'][0]['citations'] == ['C1', 'C2']
+
+
+def family_marriage():
+    t = fixture()
+    t.ev('pb-death', 'Death', 1830)
+    t.person('pb', ['pb-death'], families=['fr'])
+    t.T['people']['pa']['family_list'] = ['fr']
+    t.ev('mar', 'Marriage')
+    t.T['events']['mar'].update(gramps_id='EM', date={'dateval': [4, 3, 1812, False]}, citation_list=['c2'])
+    t.family('fr', 'pa', 'pb', events=['mar'])
+    t.T['families']['fr']['gramps_id'] = 'FM'
+    return t
+
+
+def spouse(**changes):
+    return row(act_event='EM', citation='C2', family='FM') | changes
+
+
+def test_same_cited_marriage_can_propose_one_literal_for_each_spouse(tmp_path):
+    t = family_marriage()
+    items = [spouse(), spouse(person='PB', literal='sastre')]
+    data = result(tmp_path, t, items)
+    assert (data['input_people'], data['input_originals'], data['input_person_original_pairs']) == (2, 1, 2)
+    assert [(c['person'], c['literal'], c['citations']) for c in data['candidates']] == [
+        ('PA', 'labrador', ['C2']), ('PB', 'sastre', ['C2'])]
+    assert all(d['readings'][0]['family'] == 'FM' for d in data['documents'])
+    assert data['auto_applied'] == 0 and all('op' not in c for c in data['candidates'])
+    assert data == result(tmp_path, t, list(reversed(items)))
+
+
+def test_marriage_spouse_still_deduplicates_an_exact_existing_occupation(tmp_path):
+    t = family_marriage()
+    occupation(t, cites=['c2'])
+    data = result(tmp_path, t, [spouse(), spouse(person='PB', literal='sastre')])
+    assert data['status_counts'] == {'already_cited': 1, 'review_new_occupation': 1}
+    assert [c['person'] for c in data['candidates']] == ['PB']
+
+
+@pytest.mark.parametrize('change', [
+    lambda t: t.T['people']['pa'].update(family_list=[]),
+    lambda t: t.T['people']['pb'].update(family_list=[]),
+    lambda t: t.T['people']['pb'].update(family_list=['fr', 'fr']),
+    lambda t: t.T['families']['fr'].update(mother_handle='pa'),
+    lambda t: t.T['families']['fr'].update(mother_handle='missing'),
+    lambda t: t.T['people']['pb'].update(parent_family_list=['fr']),
+    lambda t: t.T['families']['fr'].update(child_ref_list=[{'ref': 'pa'}]),
+    lambda t: t.T['families']['fr']['event_ref_list'].append({'ref': 'mar', 'role': 'Family'}),
+    lambda t: t.T['families']['fr']['event_ref_list'][0].update(role='Witness'),
+    lambda t: t.T['families']['fr']['event_ref_list'][0].update(private='true'),
+    lambda t: t.T['families']['fr'].update(tag_list=['missing']),
+    lambda t: t.family('other', 'pa', 'pb', events=['mar']),
+    lambda t: t.T['events']['mar'].update(type='Engagement'),
+])
+def test_ambiguous_marriage_chain_is_never_a_candidate(tmp_path, change):
+    t = family_marriage()
+    change(t)
+    data = result(tmp_path, t, [spouse()])
+    assert data['status_counts'] == {'unresolved_marriage_family': 1}
+    assert not data['candidates'] and not data['documents']
+
+
+def test_family_route_does_not_fall_back_to_a_personal_event_or_another_citation(tmp_path):
+    t = family_marriage()
+    t.T['people']['pa']['event_ref_list'].append({'ref': 'mar', 'role': 'Primary'})
+    data = result(tmp_path, t, [spouse(family='OTHER')])
+    assert data['status_counts'] == {'unresolved_marriage_family': 1} and not data['candidates']
+    data = result(tmp_path, t, [spouse(citation='C1')])
+    assert data['status_counts'] == {'unresolved_act_or_citation': 1} and not data['candidates']
+    legacy = {k: v for k, v in spouse().items() if k != 'family'}
+    assert result(tmp_path, t, [legacy])['status_counts'] == {'unresolved_marriage_family': 1}
+
+
+def test_family_route_does_not_admit_father_witness_child_or_unproved_death(tmp_path):
+    t = family_marriage()
+    for handle, role in [('dad', 'Father'), ('wit', 'Witness'), ('child', 'Child')]:
+        t.ev(f'{handle}-death', 'Death', 1830)
+        t.person(handle, [f'{handle}-death'])
+        t.T['people'][handle]['event_ref_list'].append({'ref': 'mar', 'role': role})
+    t.T['people']['pa']['event_ref_list'] = []
+    t.T['families']['fr']['child_ref_list'] = [{'ref':'child'}]
+    items = [spouse(person=p) for p in ('PA', 'DAD', 'WIT', 'CHILD')]
+    items.append(spouse(person='PB', role='other'))
+    data = result(tmp_path, t, items)
+    assert data['status_counts'] == {'not_explicitly_deceased': 1, 'unresolved_marriage_family': 3,
+                                     'review_person_role': 1}
+    assert not data['candidates']
+
+
+def test_family_only_occupations_require_attestation_day_and_original(tmp_path):
+    t = family_marriage()
+    assert result(tmp_path, t, [spouse(observed_on='1812-03-05')])['status_counts'] == {'review_occupation_date': 1}
+    assert result(tmp_path, t, [spouse(evidence='index')])['status_counts'] == {'not_read_from_original': 1}
+    assert not result(tmp_path, t, [{k:v for k,v in spouse().items() if k != 'family'}])['candidates']
+    unlinked = {k:v for k,v in spouse().items() if k not in ('act_event','citation')}
+    assert invoke(tmp_path, t, [unlinked]).returncode == 2
+
+
+def test_claimed_spouse_with_conflicting_personal_witness_role_is_held(tmp_path):
+    t = family_marriage()
+    t.T['people']['pb']['event_ref_list'].append({'ref': 'mar', 'role': 'Witness'})
+    data = result(tmp_path, t, [spouse()])
+    assert data['status_counts'] == {'unresolved_marriage_family': 1}
+    assert not data['candidates']
+
+
+def test_malformed_unrelated_family_reference_blocks_family_route_not_legacy(tmp_path):
+    t = family_marriage()
+    t.family('other', 'pa', 'pb')
+    t.T['families']['other']['event_ref_list'] = {'ref': 'mar'}
+    data = result(tmp_path, t, [spouse()])
+    assert data['status_counts'] == {'unresolved_marriage_family': 1} and not data['candidates']
+    assert result(tmp_path, t, [row()])['candidate_count'] == 1
+
+
+def test_same_marriage_keeps_citation_alias_guard(tmp_path):
+    t = family_marriage()
+    t.T['events']['mar']['citation_list'].append('c1')
+    t.T['citations']['c1'].update(source_handle='s2', page='folio 7 act 4')
+    t.T['citations']['c2']['page'] = 'folio 7 act 4'
+    occupation(t, cites=['c1'])
+    data = result(tmp_path, t, [spouse()])
+    assert data['status_counts'] == {'review_citation_alias': 1}
+    assert not data['candidates']
+
+
+def test_exact_family_cannot_borrow_event_from_another_union_of_same_two_people(tmp_path):
+    t = family_marriage()
+    t.family('other', 'pa', 'pb')
+    t.T['families']['other']['gramps_id'] = 'OTHER'
+    for handle in ('pa', 'pb'):
+        t.T['people'][handle]['family_list'].append('other')
+    data = result(tmp_path, t, [spouse(family='OTHER')])
+    assert data['status_counts'] == {'unresolved_marriage_family': 1} and not data['candidates']
+
+
+def test_conflict_tag_on_family_only_marriage_blocks_both_subjects(tmp_path):
+    t = family_marriage()
+    t.T['events']['mar']['tag_list'] = ['ct']
+    t.T['tags']['ct'] = {'handle': 'ct', 'name': 'conflict', 'private': True}
+    data = result(tmp_path, t, [spouse(), spouse(person='PB')])
+    assert data['status_counts'] == {'unresolved_marriage_family': 2} and not data['candidates']
+
+
+@pytest.mark.parametrize('modify', [
+    lambda t: None,
+    lambda t: t.T['people']['pb'].update(family_list=[]),
+    lambda t: t.family('other', 'pa', 'pb', events=['mar']),
+    lambda t: t.T['families']['fr']['event_ref_list'][0].update(role='Witness'),
+    lambda t: t.T['families']['fr'].update(event_ref_list={'ref': 'mar'}),
+])
+def test_omitting_family_cannot_make_a_family_marriage_personal(tmp_path, modify):
+    t = family_marriage()
+    t.T['people']['pa']['event_ref_list'].append({'ref': 'mar', 'role': 'Primary'})
+    modify(t)
+    legacy = {k: v for k, v in spouse().items() if k != 'family'}
+    data = result(tmp_path, t, [legacy])
+    assert data['status_counts'] == {'unresolved_marriage_family': 1}
+    assert not data['candidates']
+
+
+def test_primary_marriage_without_any_family_event_reference_stays_eligible(tmp_path):
+    t = family_marriage()
+    t.T['families']['fr']['event_ref_list'] = []
+    t.T['people']['pa']['event_ref_list'].append({'ref': 'mar', 'role': 'Primary'})
+    legacy = {k: v for k, v in spouse().items() if k != 'family'}
+    data = result(tmp_path, t, [legacy])
+    assert data['status_counts'] == {'review_new_occupation': 1}
+    assert data['candidates'][0]['person'] == 'PA'
