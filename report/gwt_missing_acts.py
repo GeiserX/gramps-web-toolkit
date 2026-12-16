@@ -30,6 +30,19 @@ def place_of(T, person):
     return None
 
 
+def year_hint_view(T):
+    """Keep reciprocal family links for year hints after the report's visibility and conflict filters."""
+    parent_links = {h: {f for f in p.get('parent_family_list') or [] if isinstance(f, str)}
+                    for h, p in T['people'].items()}
+    families = {h: dict(f, child_ref_list=[ref for ref in f.get('child_ref_list') or []
+                                          if isinstance(ref.get('ref'), str) and h in parent_links.get(ref['ref'], ())])
+                for h, f in T['families'].items()}
+    people = {h: dict(p, family_list=[f for f in p.get('family_list') or [] if isinstance(f, str) and f in families
+                                      and h in (families[f].get('father_handle'), families[f].get('mother_handle'))])
+              for h, p in T['people'].items()}
+    return dict(T, people=people, families=families)
+
+
 def hint(T, person):
     candidates, _ = E.bounded_births(T, person, E.birth_candidates(T, person))
     chosen = E.first_rule(candidates, E.BIRTH_RULES)
@@ -42,7 +55,7 @@ def priority(missing, has_parents):
     return 'other-act'
 
 
-def person_row(T, slots, n, handle, past=frozenset()):
+def person_row(T, hints, slots, n, handle, past=frozenset()):
     person = T['people'][handle]
     missing = [k for k, types in (('birth', BIRTH), ('death', DEATH)) if not cited(T, person, types)]
     if not missing:
@@ -50,7 +63,7 @@ def person_row(T, slots, n, handle, past=frozenset()):
     has_parents = 2 * n in slots or 2 * n + 1 in slots
     has_parents = has_parents or n in past  # parents recorded past --max-generation, where the walk stopped
     return dict(slot=n, generation=n.bit_length() - 1, person=person.get('gramps_id', handle), missing=missing,
-                priority=priority(missing, has_parents), parents_in_tree=has_parents, hint=hint(T, person))
+                priority=priority(missing, has_parents), parents_in_tree=has_parents, hint=hint(hints, hints['people'][handle]))
 
 
 def couple_family(T, child, parents):
@@ -112,7 +125,8 @@ def report(T, root, max_generation=12, include_private=False):
                 and (include_private or not T['people'][h].get('private')):
             listed[n] = h
             seen.add(h)
-    rows = [r for r in (person_row(T, slots, n, h, past) for n, h in sorted(listed.items())) if r]
+    hints = year_hint_view(T)
+    rows = [r for r in (person_row(T, hints, slots, n, h, past) for n, h in sorted(listed.items())) if r]
     rows.sort(key=lambda r: (PRIORITY[r['priority']], r['generation'], r['slot']))
     counts = {k: sum(1 for r in rows if r['priority'] == k) for k in PRIORITY}
     couples = couple_rows(T, slots, set(listed.values()))
