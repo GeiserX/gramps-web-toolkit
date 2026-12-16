@@ -1,0 +1,1 @@
+Una prueba con datos inventados comprueba el traspaso de `missing-acts` a `gwt-request-plan`: una solicitud previa del acta exacta se reconoce y un nacimiento citado privado no cambia ninguna de las dos salidas por defecto.
