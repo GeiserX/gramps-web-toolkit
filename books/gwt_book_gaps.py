@@ -41,11 +41,27 @@ def sheet_row(header, cells, n, path):
     return row
 
 
-def read_sheet(path):
+REQUIRED_HEADER = ('book', 'place', 'first_year', 'last_year')
+COVERAGE_HEADER = REQUIRED_HEADER + ('tipo', 'kind', 'parish')
+
+
+def validate_header(header, path):
+    missing = [name for name in REQUIRED_HEADER if name not in header]
+    if missing:
+        raise SystemExit(f'{path} line 1: missing catalogue columns: {", ".join(missing)}')
+    duplicate = [name for name in COVERAGE_HEADER if header.count(name) > 1]
+    if duplicate:
+        raise SystemExit(f'{path} line 1: duplicate catalogue columns: {", ".join(duplicate)}')
+
+
+def read_sheet(path, require_header=False):
     """The sheet's rows (book, place, first_year, last_year, kind) by the header's column names."""
-    with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+    encoding = 'utf-8-sig' if require_header else 'utf-8'
+    with open(path, encoding=encoding) as fh:  # skipcq: PTC-W6004
         lines = fh.read().splitlines()
     header = [Q.fold(h).replace(' ', '_') for h in (lines[0].split('\t') if lines else [])]
+    if require_header:
+        validate_header(header, path)
     tipo = tipo_column(header, lines)
     out = []
     for n, line in enumerate(lines[1:], 2):
@@ -182,7 +198,7 @@ def main(argv=None):
                                 a.lo is not None and a.hi is not None and a.lo <= a.hi):
         ap.error('--require-match needs --place, --kind and an ordered --from/--to range')
     try:
-        books = read_sheet(a.books)
+        books = read_sheet(a.books, require_header=a.require_match)
     except (OSError, UnicodeError, SystemExit) as e:
         print(f'gwt-book-gaps: {e}', file=sys.stderr)
         return 2

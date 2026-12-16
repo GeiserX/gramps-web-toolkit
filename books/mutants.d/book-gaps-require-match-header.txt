@@ -1,0 +1,4 @@
+gwt_book_gaps.py | if missing: | if False: | una cabecera incompleta no declara cobertura desconocida
+gwt_book_gaps.py | if duplicate: | if False: | dos columnas normalizadas iguales no se interpretan en silencio
+gwt_book_gaps.py | if require_header: | if True: | la validación estricta solo afecta al modo optativo
+gwt_book_gaps.py | encoding = 'utf-8-sig' if require_header else 'utf-8' | encoding = 'utf-8' | una exportación con BOM no pierde la columna book en modo estricto

@@ -275,3 +275,47 @@ def test_require_match_refuses_missing_or_blank_scope(capsys):
             assert exc.value.code == 2
             result = capsys.readouterr()
             assert not result.out and '--require-match needs' in result.err
+
+
+@pytest.mark.parametrize('header, problem', [
+    ('', 'missing'),
+    ('\t \t\n', 'missing'),
+    ('source\tlocality\n', 'missing'),
+    ('book\tfirst_year\tlast_year\n', 'place'),
+    ('place\tfirst_year\tlast_year\n', 'book'),
+    ('book\tplace\tlast_year\n', 'first_year'),
+    ('book\tplace\tfirst_year\n', 'last_year'),
+    ('book\tplace\tfirst_year\tFirst Year\tlast_year\n', 'duplicate'),
+    ('book\tplace\tfirst_year\tlast_year\ttipo\tTipo\n', 'duplicate'),
+    ('book\tplace\tfirst_year\tlast_year\tkind\tKínd\n', 'duplicate'),
+])
+def test_strict_catalogue_rejects_invalid_header_without_coverage_json(capsys, header, problem):
+    path = sheet([], header=header)
+    code, result = run(capsys, '--books', path, '--place', 'Villazul', '--kind', 'baptisms',
+                       '--from', '1800', '--to', '1801', '--require-match', '--json')
+    assert code == 2 and not result.out
+    assert 'line 1' in result.err and problem in result.err
+
+
+@pytest.mark.parametrize('suffix', ['', '\ttipo', '\tkind', '\tparish', '\ttipo\tkind'])
+def test_strict_header_only_catalogue_still_reports_unknown(capsys, suffix):
+    import json
+    path = sheet([], header='book\tplace\tfirst_year\tlast_year' + suffix + '\n')
+    code, result = run(capsys, '--books', path, '--place', 'Villazul', '--kind', 'baptisms',
+                       '--from', '1800', '--to', '1801', '--require-match', '--json')
+    assert code == 1 and json.loads(result.out)[0]['status'] == 'unknown'
+    assert not result.err
+
+
+def test_legacy_no_match_catalogue_behaves_as_before(capsys):
+    code, result = run(capsys, '--books', sheet([], header='source\tlocality\n'), '--json')
+    assert code == 0 and result.out.strip() == '[]'
+
+
+def test_strict_catalogue_accepts_bom_and_tipo_precedence(capsys):
+    import json
+    header = '\ufeffbook\tplace\tfirst_year\tlast_year\ttipo\tkind\n'
+    path = sheet([('Z1', 'Villazul', '1800', '1801', 'Bautismos', 'indice')], header=header)
+    code, result = run(capsys, '--books', path, '--place', 'Villazul', '--kind', 'baptisms',
+                       '--from', '1800', '--to', '1801', '--require-match', '--json')
+    assert code == 0 and json.loads(result.out)[0]['books'] == ['Z1']
