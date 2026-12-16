@@ -1,0 +1,10 @@
+gwt_books.py | if not pair['adjacency_verified']: | if False: | do not prioritise unrelated tomes
+gwt_books.py | if left_scope != right_scope: | if False: | do not use an endpoint from another record kind
+gwt_books.py | if any(not row['boundary_verified'] or row['evidence'] != 'read-entry' for row in (left, right)): | if False: | a heading or unverified endpoint is not a read original entry
+gwt_books.py | if last != last_high or first != first_high: | if False: | month precision does not identify an exact endpoint day
+gwt_books.py | if last >= first: | if last > first: | shared endpoint dates are not a distinct seam
+gwt_books.py | if not lo.year == hi.year == last.year == first.year: | if False: | a seam in one year does not reorder another year's search
+gwt_books.py | if hi <= last: | if hi < last: | a target exactly at the latest read entry still starts with that volume
+gwt_books.py | if lo >= first: | if lo > first: | a target exactly at the first read entry still starts with the second volume
+gwt_books.py | return lower, datetime.date(year, 12, 31) | return lower, lower | a year alone must not act as an exact January date
+gwt_books.py | if lo > hi: | if False: | a backwards search window never emits an order

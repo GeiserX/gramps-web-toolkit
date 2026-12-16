@@ -303,3 +303,78 @@ def test_equal_dates_are_not_a_chronology_conflict_and_reread_can_clear_one():
     rows = [{'book': 'B', 'image': str(n), 'date': d, 'note': ''}
             for n, d in ((10, '1871'), (20, '1868'), (30, '1870'), (10, '1868'))]
     assert gb.landmarks(rows, 'B') == first
+
+
+def seam_notes():
+    scope = dict(series='DEMO-1', parish='Villazul', kind='baptisms')
+    return dict(schema_version=1, adjacency_verified=True,
+                left=dict(scope, book='A', image=120, date='1840-08-29', evidence='read-entry', boundary_verified=True),
+                right=dict(scope, book='B', image=1, date='1840-09-02', evidence='read-entry', boundary_verified=True))
+
+
+def run_seam(tmp_path, capsys, notes, start, end):
+    import json
+    path = tmp_path / 'seam.json'
+    text = notes if isinstance(notes, str) else json.dumps(notes)
+    path.write_text(text, encoding='utf-8')
+    code = gb.main(['order-volumes', '--seam', str(path), '--from', start, '--to', end])
+    got = capsys.readouterr()
+    assert path.read_text(encoding='utf-8') == text
+    return code, json.loads(got.out) if got.out else None, got.err
+
+
+@pytest.mark.parametrize('start,end,order', [
+    ('1840-07-01', '1840-08-29', ['A', 'B']),
+    ('1840-09-02', '1840-09-27', ['B', 'A']),
+    ('1840-10', '1840-11', ['B', 'A']),
+])
+def test_order_volumes_ranks_only_on_the_checked_side(tmp_path, capsys, start, end, order):
+    notes = seam_notes()
+    notes['right']['reference'] = 'private local marker that must not appear'
+    code, data, errors = run_seam(tmp_path, capsys, notes, start, end)
+    assert (code, errors, data['status'], data['order']) == (0, '', 'start-with', order)
+    assert data['scope'] == 'reading order only; neither book excluded'
+    assert 'private local marker' not in str(data)
+
+
+@pytest.mark.parametrize('change,start,end,reason', [
+    (None, '1840', '1840', 'target-crosses-boundary'),
+    (None, '1840-08-31', '1840-08-31', 'target-crosses-boundary'),
+    (None, '1839', '1839', 'different-year'),
+    (('root', 'adjacency_verified', False), '1840-09-20', '1840-09-21', 'adjacency-unverified'),
+    (('right', 'evidence', 'heading'), '1840-09-20', '1840-09-21', 'boundary-unverified'),
+    (('left', 'boundary_verified', False), '1840-09-20', '1840-09-21', 'boundary-unverified'),
+    (('right', 'date', '1840-09'), '1840-09-20', '1840-09-21', 'boundary-not-day-precise'),
+    (('left', 'date', '1840-09-02'), '1840-09-20', '1840-09-21', 'boundary-overlap'),
+    (('left', 'date', '1840-10-03'), '1840-09-20', '1840-09-21', 'boundary-overlap'),
+    (('right', 'kind', 'burials'), '1840-09-20', '1840-09-21', 'different-series'),
+])
+def test_order_volumes_abstains_without_hiding_either_book(tmp_path, capsys, change, start, end, reason):
+    notes = seam_notes()
+    if change:
+        where, key, value = change
+        (notes if where == 'root' else notes[where])[key] = value
+    code, data, errors = run_seam(tmp_path, capsys, notes, start, end)
+    assert (code, errors, data['status'], data['order'], data['reason']) == (1, '', 'review-both', ['A', 'B'], reason)
+
+
+@pytest.mark.parametrize('case', ['duplicate-key', 'bad-view', 'same-book', 'bad-date', 'zero-day', 'reversed-window', 'wrong-version'])
+def test_order_volumes_malformed_input_never_emits_an_order(tmp_path, capsys, case):
+    notes = seam_notes()
+    start, end = '1840-09-20', '1840-09-21'
+    if case == 'duplicate-key':
+        notes = '{"schema_version":1,"schema_version":1}'
+    elif case == 'bad-view':
+        notes['right']['image'] = True
+    elif case == 'same-book':
+        notes['right']['book'] = 'A'
+    elif case == 'bad-date':
+        notes['right']['date'] = '1840-02-30'
+    elif case == 'zero-day':
+        notes['right']['date'] = '1840-09-00'
+    elif case == 'wrong-version':
+        notes['schema_version'] = True
+    else:
+        start, end = end, start
+    code, data, errors = run_seam(tmp_path, capsys, notes, start, end)
+    assert code == 2 and data is None and 'gwt-books order-volumes:' in errors

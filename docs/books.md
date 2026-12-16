@@ -49,6 +49,23 @@ FamilySearch's terms of use forbid robots, spiders or other automatic devices on
 
 It does not read the image for you. If dates go backwards between two recorded images, `next`, `status --target`, and `show --target` identify the first reversed pair and do not estimate an image or a remaining zone. Equal dates are allowed. `next` exits 1 because it has no suggestion, not because the target is missing. Check the noted dates or split the book into sections with their own landmarks. A log with no observed reversal does not prove the entire book is in date order.
 
+## Which of two adjacent volumes to read first
+
+When consecutive volumes share a year, `gwt-books order-volumes --seam SEAM.json --from 1840-09-20 --to 1840-09-27` reads a locally checked JSON pair. It prints one JSON result and never opens a viewer, writes a log, decides coverage, or excludes a volume. Example (invented):
+
+```json
+{
+  "schema_version": 1,
+  "adjacency_verified": true,
+  "left": {"book": "A", "series": "DEMO-1", "parish": "Villazul", "kind": "baptisms", "image": 120, "date": "1840-08-29", "evidence": "read-entry", "boundary_verified": true},
+  "right": {"book": "B", "series": "DEMO-1", "parish": "Villazul", "kind": "baptisms", "image": 1, "date": "1840-09-02", "evidence": "read-entry", "boundary_verified": true}
+}
+```
+
+Only mark boundaries verified when a reader has checked the dated last and first entries of those volumes in the same series, parish and register kind. `heading`, `catalogue` and `unknown` do not qualify as `read-entry`. Image numbers refer to their own volume. Coordinate with the reader and keep source references privately. Short target dates represent the entire month or year; a short date at a boundary cannot establish a day. Do not turn a birth estimate into a date window for a different act.
+
+`start-with` (exit 0) gives both volumes in suggested order, only when the entire target window is on one side of the two exact, ordered entry dates in their shared year. `review-both` (exit 1) keeps both in input order when evidence is insufficient, dates overlap, or the window straddles the boundary. An invalid file or reversed target returns exit 2 without JSON. The suggested order proves neither an act nor a gap. Without this subcommand, existing tools keep their previous behaviour.
+
 ## Which book and image for each missing act
 
 ```sh

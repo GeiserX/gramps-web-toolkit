@@ -13,13 +13,14 @@ never talks to a site. A person opens the image, then types what it showed.
   gwt-books show --book B [--target D]                         the landmarks and the window still to search
   gwt-books status --book B [--target D] [--total N]           how far the search is and the zone left
   gwt-books export --book B [--out FILE]                       the landmarks as CSV
+  gwt-books order-volumes --seam JSON --from D --to D           suggest a first volume without excluding the other
   gwt-books books                                              every book in the log, one line each: how much
                                                                of it is indexed, to pick the next book to work
 
 Dates are YYYY, YYYY-MM or YYYY-MM-DD. The log is a TSV: --log, else $GWT_BOOKS, else ./libros.tsv.
 Standard library only.
 """
-import argparse, csv, datetime, os, re, sys, tempfile
+import argparse, calendar, csv, datetime, json, os, re, sys, tempfile
 
 COLUMNS = ('book', 'image', 'date', 'note', 'seen', 'acts', 'priest')
 
@@ -299,6 +300,94 @@ def write_csv(out, book, vrows):
         writer.writerow((book, r['image'], parse_date(r['date']).isoformat(), r['note'], r['acts'], r['priest']))
 
 
+def seam_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('duplicate key in seam file')
+        result[key] = value
+    return result
+
+
+def date_extent(text):
+    """A short date is an interval, unlike a single-book navigation landmark."""
+    match = DATE.fullmatch(text) if isinstance(text, str) else None
+    if not match:
+        raise ValueError('expected YYYY, YYYY-MM or YYYY-MM-DD')
+    year, month, day = (int(part) if part else None for part in match.groups())
+    lower = datetime.date(year, month if month is not None else 1, day if day is not None else 1)
+    if day is not None:
+        return lower, lower
+    if month is None:
+        return lower, datetime.date(year, 12, 31)
+    return lower, datetime.date(year, month, calendar.monthrange(year, month)[1])
+
+
+def seam_boundary(record):
+    if not isinstance(record, dict):
+        raise ValueError('each boundary needs a record')
+    scope = ('series', 'parish', 'kind')
+    for field in ('book', *scope):
+        label = record.get(field)
+        if not isinstance(label, str) or not label.strip() or label.strip() != label or any(ord(c) < 32 for c in label):
+            raise ValueError(f'invalid boundary {field}')
+    if type(record.get('image')) is not int or record['image'] < 1:
+        raise ValueError('invalid boundary image')
+    if type(record.get('boundary_verified')) is not bool:
+        raise ValueError('boundary_verified must be a boolean')
+    if record.get('evidence') not in ('read-entry', 'heading', 'catalogue', 'unknown'):
+        raise ValueError('invalid boundary evidence')
+    return tuple(record[k] for k in scope), date_extent(record.get('date'))
+
+
+def seam_priority(pair, lo, hi):
+    if not isinstance(pair, dict) or type(pair.get('schema_version')) is not int or pair['schema_version'] != 1:
+        raise ValueError('expected seam schema_version 1')
+    if type(pair.get('adjacency_verified')) is not bool:
+        raise ValueError('adjacency_verified must be a boolean')
+    left, right = pair.get('left'), pair.get('right')
+    left_scope, (last, last_high) = seam_boundary(left)
+    right_scope, (first, first_high) = seam_boundary(right)
+    order = [left['book'], right['book']]
+    if order[0] == order[1]:
+        raise ValueError('expected two distinct books')
+    if not pair['adjacency_verified']:
+        return order, 'adjacency-unverified'
+    if left_scope != right_scope:
+        return order, 'different-series'
+    if any(not row['boundary_verified'] or row['evidence'] != 'read-entry' for row in (left, right)):
+        return order, 'boundary-unverified'
+    if last != last_high or first != first_high:
+        return order, 'boundary-not-day-precise'
+    if last >= first:
+        return order, 'boundary-overlap'
+    if not lo.year == hi.year == last.year == first.year:
+        return order, 'different-year'
+    if hi <= last:
+        return order, 'before-boundary'
+    if lo >= first:
+        return order[::-1], 'after-boundary'
+    return order, 'target-crosses-boundary'
+
+
+def cmd_order_volumes(args):
+    try:
+        lo, _ = date_extent(args.from_date)
+        _, hi = date_extent(args.to_date)
+        if lo > hi:
+            raise ValueError('--from must not be after --to')
+        with open(args.seam, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            order, reason = seam_priority(json.load(fh, object_pairs_hook=seam_json_object), lo, hi)
+    except (ValueError, OSError) as error:
+        print(f'gwt-books order-volumes: {error}', file=sys.stderr)
+        return 2
+    preferred = reason in ('before-boundary', 'after-boundary')
+    print(json.dumps(dict(schema_version=1, status='start-with' if preferred else 'review-both',
+                          order=order, reason=reason, target=[lo.isoformat(), hi.isoformat()],
+                          scope='reading order only; neither book excluded'), ensure_ascii=False))
+    return 0 if preferred else 1
+
+
 EPILOG = """examples:
   gwt-books add --book register-1 --image 120 --date 1905-03 --note baptisms
   gwt-books next --book register-1 --target 1926-05 --total 640
@@ -336,9 +425,13 @@ def main(argv=None):
     e = sub.add_parser('export', help='the landmarks as CSV')
     e.add_argument('--book', type=book_name, required=True)
     e.add_argument('--out')
+    v = sub.add_parser('order-volumes', help='suggest a first volume from two documented boundary entries')
+    v.add_argument('--seam', required=True, help='local JSON file with checked boundaries for the two volumes')
+    v.add_argument('--from', dest='from_date', required=True)
+    v.add_argument('--to', dest='to_date', required=True)
     args = ap.parse_args(argv)
     return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
-            'books': cmd_books, 'export': cmd_export}[args.cmd](args)
+            'books': cmd_books, 'export': cmd_export, 'order-volumes': cmd_order_volumes}[args.cmd](args)
 
 
 if __name__ == '__main__':
