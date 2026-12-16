@@ -151,6 +151,17 @@ gwt-viewmap lee --lecturas lecturas.tsv --libro LIBRO-INVENTADO --seccion bautis
 
 It takes the year of the first date the text writes in words ("mil setecientos noventa y ocho", "mil setecientos diez y siete", "mil setecientos veintitres", "mil setecientos y cinco"). A number in digits ("1799") is read only when the text writes no year in words, and is saved doubtful (`?`) because a folio or entry number such as 1655 looks like a year. A tens word that is only a clipped OCR reading ("Novta" for noventa) saves the row with a trailing `?`, so it is never an anchor. A transcript with no readable year adds nothing and is named on stderr; a view already in the sheet is not added twice; a file not named by its view number is refused. `--apellido` (repeatable) also lists the views that mention that surname, ignoring case and accents. It never opens the network. Exit 0 when at least one reading was added or nothing was unreadable, 1 when some transcript could not be read and none was added, 2 on a folder or sheet it cannot read.
 
+### Find likely title pages in a mixed volume
+
+`portadillas` looks at the first nonblank line of each numbered TXT transcript already saved for one volume. It recognises a small list of exact Spanish and French headings, such as `Libro de matrimonios`, `Registre des décès` and `Registre des sépultures`. A mention in the body or a mixed heading such as `Baptêmes, mariages et sépultures` does not identify one section. Case, accents and spacing do not affect the match; the output keeps the original heading line.
+
+```bash
+gwt-viewmap portadillas --libro DEMO-MIXTO --transcripts /tmp/saved-views --json
+gwt-viewmap portadillas --libro DEMO-MIXTO --transcripts /tmp/saved-views --seccion defunciones
+```
+
+Each `pista-portadilla` gives the volume, view number, section type and literal heading. Deaths and burials are separate labels here. This is a short list of views to check, not a verified section, range, year, act or search result. Open the original view to confirm the section and use the existing Atlas to record a verified range. Add a Viewmap anchor only after reading a dated entry in a section that Viewmap already supports. The command writes no file, adds no anchor and opens no viewer. Exit `0` means at least one candidate, `1` means none in these saved transcripts (not that the volume has no such section), and `2` means unreadable input, a zero view number or ambiguous duplicate view filenames. Unnumbered files and symlinks are ignored.
+
 ## gwt-atlas: which images of a film cover a year
 
 Lanes that page a film keep rediscovering which image range holds which years. The shared atlas TSV records each contiguous stretch once, as the lanes verify it: `film`, `item`, `imagen_desde`, `imagen_hasta`, `anio_desde`, `anio_hasta`, `nota` (a header line; both bounds included). For `--film`, both image and year intervals must be positive integers and in ascending order (the bounds may be equal). An invalid row anywhere in the file exits 2 before filtering, with its physical line and no partial results. This is distinct from exit 1, where a valid atlas has no matching stretch.

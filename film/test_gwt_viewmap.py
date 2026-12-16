@@ -1,6 +1,7 @@
 import io, os, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
 from gwt_viewmap import main, direction, contradictions, year_in
+import gwt_viewmap as vm
 
 SHEET = ('libro\tseccion\tvue\tano\n'
          'LIBRO-INVENTADO\tbautismos\t21\t1646\n'
@@ -269,3 +270,60 @@ class Lee(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_portadillas_keeps_literal_locations_without_adding_anchors(tmp_path, capsys):
+    import json
+    transcripts = tmp_path / 'transcripts'
+    transcripts.mkdir()
+    files = {
+        '083.txt': '\ufeff\n   \nLivre de famille\nRegistre des décès\n',
+        '015.TXT': '\ufeff\n Registre des décès  \nTexte à ignorer\n',
+        '2.txt': 'Libro de  matrimonios\nAño en una anotación\n',
+        '41.txt': 'Registre des sépultures\n',
+        '30.txt': 'En este folio se menciona el libro de matrimonios\n',
+        '10.txt': 'Baptêmes, mariages et sépultures\n',
+        '42.txt': ' \n',
+        'notes.txt': 'Libro de entierros\n',
+    }
+    for name, content in files.items():
+        (transcripts / name).write_text(content, encoding='utf-8')
+    (transcripts / '8.txt').mkdir()
+    (transcripts / '77.txt').symlink_to(transcripts / '2.txt')
+    readings = tmp_path / 'lecturas.tsv'
+    readings.write_text('libro\tseccion\tvue\tano\nDEMO\tentierros\t3\t1800\n', encoding='utf-8')
+    args = ['portadillas', '--libro', 'DEMO', '--transcripts', str(transcripts), '--json']
+    assert vm.main(args) == 0
+    data = capsys.readouterr()
+    assert not data.err
+    assert json.loads(data.out) == [
+        dict(libro='DEMO', vue=2, seccion='matrimonios', literal='Libro de  matrimonios', status='pista-portadilla'),
+        dict(libro='DEMO', vue=15, seccion='defunciones', literal=' Registre des décès  ', status='pista-portadilla'),
+        dict(libro='DEMO', vue=41, seccion='entierros', literal='Registre des sépultures', status='pista-portadilla'),
+    ]
+    assert set(p.name for p in transcripts.iterdir()) == set(files) | {'8.txt', '77.txt'}
+    for name, content in files.items():
+        assert (transcripts / name).read_bytes() == content.encode('utf-8')
+    assert readings.read_bytes() == b'libro\tseccion\tvue\tano\nDEMO\tentierros\t3\t1800\n'
+    assert vm.main(['mapa', '--lecturas', str(readings)]) == 0
+    assert '1 anclas' in capsys.readouterr().out
+    assert vm.main(args + ['--seccion', 'defunciones']) == 0
+    assert [row['vue'] for row in json.loads(capsys.readouterr().out)] == [15]
+    assert vm.main(args + ['--seccion', 'bautismos']) == 1
+    assert json.loads(capsys.readouterr().out) == []
+
+
+def test_portadillas_bad_input_fails_without_partial_results(tmp_path, capsys):
+    args = ['portadillas', '--libro', 'DEMO', '--transcripts', str(tmp_path), '--json']
+    (tmp_path / '1.txt').write_text('Libro de entierros\n', encoding='utf-8')
+    for name, content in [('01.txt', b'Bautismos\n'), ('00.txt', b'Bautismos\n'), ('2.txt', b'\xff')]:
+        bad = tmp_path / name
+        bad.write_bytes(content)
+        assert vm.main(args) == 2
+        result = capsys.readouterr()
+        assert not result.out and 'portadillas:' in result.err
+        bad.unlink()
+    assert vm.main(args + ['--libro', ' \t ']) == 2
+    assert not capsys.readouterr().out
+    assert vm.main(args + ['--transcripts', str(tmp_path / 'missing')]) == 2
+    assert not capsys.readouterr().out

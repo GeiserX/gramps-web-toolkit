@@ -10,6 +10,7 @@ anchors), works out each section's direction, and says which view to open next t
   gwt-viewmap siguiente --lecturas readings.tsv --libro L --seccion bautismos --ano 1655
   gwt-viewmap alta --lecturas readings.tsv --libro L --seccion matrimonios --vue 303 --ano 1658 [--dudosa]
   gwt-viewmap lee --lecturas readings.tsv --libro L --seccion bautismos --transcripts DIR [--apellido NAME ...]
+  gwt-viewmap portadillas --libro L --transcripts DIR [--seccion TYPE] [--json]
 
 The readings sheet is a TSV with header: libro, seccion, vue, ano (a year alone, or a date whose year is
 taken; a trailing "?" marks a doubtful reading, never used as an anchor). seccion is bautismos, matrimonios
@@ -17,7 +18,7 @@ or entierros. Offline, standard library only. Exit 0 on success, 1 when `siguien
 2 on input it cannot read. A year outside the readings, or beside contradictory anchors that are skipped
 (with a warning), says so and extrapolates nothing.
 """
-import argparse, csv, os, re, sys, unicodedata
+import argparse, csv, json, os, re, sys, unicodedata
 
 MIN_YEAR, MAX_YEAR = 1400, 1950
 
@@ -262,6 +263,61 @@ def cmd_lee(args):
     print(f'{added} lecturas anadidas, {unread} sin leer')
     return 0 if added or not unread else 1
 
+# Exact headings only. A transcript match is never an anchor or a verified section.
+SECTION_TITLES = {
+    'bautismos': ('bautismos', 'libro de bautismos', 'registre des baptemes', 'baptemes'),
+    'matrimonios': ('matrimonios', 'libro de matrimonios', 'registre des mariages', 'mariages'),
+    'entierros': ('entierros', 'libro de entierros', 'libro de sepulturas', 'registre des sepultures', 'sepultures'),
+    'defunciones': ('defunciones', 'libro de defunciones', 'libro de difuntos', 'registre des deces',
+                    'registre des actes de deces', 'deces'),
+}
+
+
+def heading_candidates(directory, libro, seccion=None):
+    """List only first-line heading clues from regular numbered transcript files."""
+    views = {}
+    with os.scandir(directory) as entries:
+        for entry in entries:
+            match = re.fullmatch(r'([0-9]+)\.txt', entry.name, re.I)
+            if not match or not entry.is_file(follow_symlinks=False):
+                continue
+            vue = int(match[1])
+            if vue < 1 or vue in views:
+                raise ValueError('las vistas numeradas deben ser positivas y no repetirse')
+            views[vue] = entry.path
+    titles = {title: kind for kind, values in SECTION_TITLES.items() for title in values}
+    candidates = []
+    for vue, path in sorted(views.items()):
+        with open(path, encoding='utf-8-sig') as transcript:  # skipcq: PTC-W6004
+            literal = next((line.rstrip('\r\n') for line in transcript if line.strip()), '')
+        kind = titles.get(' '.join(fold(literal).split()))
+        if kind and (seccion is None or kind == seccion):
+            candidates.append(dict(libro=libro, vue=vue, seccion=kind, literal=literal,
+                                   status='pista-portadilla'))
+    return candidates
+
+
+def cmd_portadillas(args):
+    libro = args.libro.strip()
+    if not libro or any(c in args.libro for c in '\t\r\n'):
+        print('portadillas: hace falta un identificador de libro en una sola celda', file=sys.stderr)
+        return 2
+    try:
+        candidates = heading_candidates(args.transcripts, libro, args.seccion)
+    except (OSError, UnicodeError):
+        print('portadillas: no puedo leer las transcripciones UTF-8', file=sys.stderr)
+        return 2
+    except ValueError as error:
+        print(f'portadillas: {error}', file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(candidates, ensure_ascii=False, indent=1))
+    else:
+        writer = csv.writer(sys.stdout, delimiter='\t', lineterminator='\n')
+        writer.writerows((row['libro'], row['vue'], row['seccion'], row['status'], row['literal']) for row in candidates)
+    return 0 if candidates else 1
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-viewmap', description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -289,6 +345,12 @@ def main(argv=None):
     l.add_argument('--transcripts', required=True, help='a folder of N.txt files, N being the view number')
     l.add_argument('--apellido', action='append', default=[], help='also list the views that mention this surname (repeatable)')
     l.set_defaults(fn=cmd_lee)
+    p = sub.add_parser('portadillas', help='list heading clues in saved transcripts, without adding anchors')
+    p.add_argument('--libro', required=True)
+    p.add_argument('--transcripts', required=True, help='a folder of numbered TXT files already saved')
+    p.add_argument('--seccion', choices=SECTION_TITLES)
+    p.add_argument('--json', action='store_true')
+    p.set_defaults(fn=cmd_portadillas)
     args = ap.parse_args(argv)
     return args.fn(args)
 

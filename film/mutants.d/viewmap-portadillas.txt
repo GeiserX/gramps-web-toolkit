@@ -1,0 +1,4 @@
+gwt_viewmap.py | kind = titles.get(' '.join(fold(literal).split())) | kind = titles.get(literal) | headings match despite case, spacing and accents
+gwt_viewmap.py | if not match or not entry.is_file(follow_symlinks=False): | if not match or not entry.is_file(): | symlinked files are not scanned
+gwt_viewmap.py | if vue < 1 or vue in views: | if vue < 1: | two filenames for the same numbered view are ambiguous
+gwt_viewmap.py | if kind and (seccion is None or kind == seccion): | if kind: | a requested section limits the clue list
