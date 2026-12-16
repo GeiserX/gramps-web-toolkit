@@ -373,6 +373,9 @@ def test_sent_history_accepts_opaque_message_ids_and_rejects_missing_or_non_stri
     assert rows[BIRTH]['status'] == 'already-requested'
     assert rows[BIRTH]['sent'] == [{'id': msg_id, 'date': '2026-12-12'}]
     for bad in (
+        [{'to': ADDRESS, 'id': 'm 1', 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],
+        [{'to': ADDRESS, 'id': 'm\n1', 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],
+        [{'to': ADDRESS, 'id': 'm\x001', 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],
         [{'to': ADDRESS, 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],
         [{'to': ADDRESS, 'id': '', 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],
         [{'to': ADDRESS, 'id': '   ', 'date': '2026-12-12', 'topic': f'acta/{BIRTH}'}],

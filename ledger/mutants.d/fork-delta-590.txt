@@ -24,5 +24,5 @@ gwt_request_plan.py | if case['reference_kind'] not in REFERENCE_KINDS: | if Fal
 gwt_request_plan.py | if args.counts_only: | if False: | counts mode must not emit personal case details
 gwt_request_plan.py | ID = re.compile(r'[^\W_][\w.-]{0,127}') | ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,127}') | non-ASCII Gramps IDs preserved by missing-acts must be accepted
 gwt_request_plan.py | ID = re.compile(r'[^\W_][\w.-]{0,127}') | ID = re.compile(r'.+') | tree IDs must still reject key delimiters
-gwt_request_plan.py | or not text(row.get('id')) | or not valid_id(row.get('id')) | sent-mail message IDs may be opaque strings like angle-bracketed Message-IDs
-gwt_request_plan.py | or not text(row.get('id')) | or False | missing, blank or non-string sent-mail message IDs are still rejected
+gwt_request_plan.py | or not valid_message_id(row.get('id')) | or not valid_id(row.get('id')) | sent-mail message IDs may be opaque strings like angle-bracketed Message-IDs
+gwt_request_plan.py | or not valid_message_id(row.get('id')) | or False | missing, blank or non-string sent-mail message IDs are still rejected

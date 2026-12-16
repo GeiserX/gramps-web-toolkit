@@ -30,6 +30,10 @@ def valid_id(value):
     return isinstance(value, str) and ID.fullmatch(value) is not None
 
 
+def valid_message_id(value):
+    return isinstance(value, str) and bool(value) and value.isprintable() and not any(c.isspace() for c in value)
+
+
 def text(value):
     return value.strip() if isinstance(value, str) else ''
 
@@ -199,7 +203,7 @@ def load_history(paths):
                 if not isinstance(row, dict):
                     raise ValueError('sent-mail row must be an object')
                 addresses = M.addresses(row.get('to', ''))
-                if not addresses or not all(map(ADDRESS.fullmatch, addresses)) or not text(row.get('id')) \
+                if not addresses or not all(map(ADDRESS.fullmatch, addresses)) or not valid_message_id(row.get('id')) \
                         or not isinstance(row.get('date'), str) or M.parse_day(row['date']) is None \
                         or ('topic' in row and not isinstance(row['topic'], str)):
                     raise ValueError('sent-mail row without a usable destination, id, date or topic')

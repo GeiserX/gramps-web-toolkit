@@ -42,7 +42,7 @@ birth:I0042	Archivo de Ejemplo	archivo@example.org	mail	Libro X, folio 17v	2026-
 
 ### Requests already made
 
-`--sent` accepts the [mailcheck](ledger.md#before-sending-gwt-mailcheck) formats: tab- or comma-separated tables, a list of JSON objects, or one JSON object per line. A table needs destination, subject, message ID and sent date columns. Each row must have the same number of cells as its header. Ambiguous columns such as both `tema` and `topic`, invalid quoting and malformed rows are refused with exit 2 and no plan. The optional topic column can be omitted entirely or explicitly blank on a row. A row needs a real message ID, recipient and sent date. Example with one invented request and an orientation email (the `orientacion` value is not an act tag):
+`--sent` accepts the [mailcheck](ledger.md#before-sending-gwt-mailcheck) formats: tab- or comma-separated tables, a list of JSON objects, or one JSON object per line. A table needs destination, subject, message ID and sent date columns. Each row must have the same number of cells as its header. Ambiguous columns such as both `tema` and `topic`, invalid quoting and malformed rows are refused with exit 2 and no plan. The optional topic column can be omitted entirely or explicitly blank on a row. A row needs a real message ID, recipient and sent date. Message IDs are kept as supplied, including `<request-42@example.org>`. Blank IDs, whitespace and control characters are rejected rather than counted as a prior request. Example with one invented request and an orientation email (the `orientacion` value is not an act tag):
 
 ```tsv
 destino	asunto	id_gmail	fecha	tema
