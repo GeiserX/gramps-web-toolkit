@@ -387,6 +387,22 @@ def test_sent_history_accepts_opaque_message_ids_and_rejects_missing_or_non_stri
             P.load_history([bad_path])
 
 
+
+def test_sent_history_trims_padded_message_ids_so_one_message_counts_once(tmp_path):
+    tsv = tmp_path / 'sent.tsv'
+    tsv.write_text('destino\tasunto\tid_gmail\tfecha\ttema\n'
+                   f'{ADDRESS}\tSolicitud\tm1 \t2026-12-12\tacta/{BIRTH}\n', encoding='utf-8')
+    csv_file = tmp_path / 'sent.csv'
+    csv_file.write_text('destino,asunto,id_gmail,fecha,tema\n'
+                        f'{ADDRESS},Solicitud, m1,2026-12-12,acta/{BIRTH}\n', encoding='utf-8')
+    history = P.load_history([tsv, csv_file])
+    assert [mail['id'] for mail in history] == ['m1', 'm1']
+    rows = build(cases={BIRTH: CASE}, mail=history)
+    assert rows[BIRTH]['status'] == 'already-requested'
+    assert rows[BIRTH]['sent'] == [{'id': 'm1', 'date': '2026-12-12'}]
+    assert rows[BIRTH]['related_count'] == 1
+
+
 HYPOTHESIS = 'hypothesis_unconfirmed'
 
 

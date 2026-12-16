@@ -203,12 +203,14 @@ def load_history(paths):
                 if not isinstance(row, dict):
                     raise ValueError('sent-mail row must be an object')
                 addresses = M.addresses(row.get('to', ''))
-                if not addresses or not all(map(ADDRESS.fullmatch, addresses)) or not valid_message_id(row.get('id')) \
+                mid = text(row.get('id'))
+                if not addresses or not all(map(ADDRESS.fullmatch, addresses)) or not valid_message_id(mid) \
                         or not isinstance(row.get('date'), str) or M.parse_day(row['date']) is None \
                         or ('topic' in row and not isinstance(row['topic'], str)):
                     raise ValueError('sent-mail row without a usable destination, id, date or topic')
                 if not valid_act_topic(text(row.get('topic'))):
                     raise ValueError('invalid reserved act tag')
+                row['id'] = mid
             history.extend(rows)
         except (OSError, ValueError, csv.Error):
             raise ValueError(f'unreadable or malformed sent-mail file #{index}; no plan produced') from None
