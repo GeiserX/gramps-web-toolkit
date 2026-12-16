@@ -50,38 +50,17 @@ def place_of(T, person):
 
 
 def scoped_view(T, include_private):
-    """The tree as this privacy setting may see it: hidden records and the references that touch them removed."""
-    if include_private:
-        return T
-    visible_events = {h: e for h, e in T['events'].items() if visible_link(e, False)}
-    people = {h: p for h, p in T['people'].items() if visible_link(p, False)}
-    families = {h: f for h, f in T['families'].items() if visible_link(f, False)}
-    def scrub(obj):
-        copy = dict(obj)
-        copy['event_ref_list'] = [ref for ref in obj.get('event_ref_list') or [] if isinstance(ref, dict) and visible_link(ref, False) and isinstance(ref.get('ref'), str) and ref.get('ref') in visible_events]
-        copy['attribute_list'] = [a for a in obj.get('attribute_list') or [] if isinstance(a, dict) and visible_link(a, False)]
-        return copy
-    def scrub_person(person):
-        copy = scrub(person)
-        copy['family_list'] = [h for h in person.get('family_list') or [] if isinstance(h, str) and h in families]
-        copy['parent_family_list'] = [h for h in person.get('parent_family_list') or [] if isinstance(h, str) and h in families]
-        return copy
-    def scrub_family(fam):
-        copy = scrub(fam)
-        if not isinstance(copy.get('father_handle'), str) or copy['father_handle'] not in people:
-            copy['father_handle'] = None
-        if not isinstance(copy.get('mother_handle'), str) or copy['mother_handle'] not in people:
-            copy['mother_handle'] = None
-        copy['child_ref_list'] = [ref for ref in fam.get('child_ref_list') or [] if isinstance(ref, dict) and visible_link(ref, False) and isinstance(ref.get('ref'), str) and ref.get('ref') in people]
-        return copy
-    return dict(T, events={h: scrub(e) for h, e in visible_events.items()},
-                places={h: p for h, p in T['places'].items() if visible_link(p, False)},
-                people={h: scrub_person(p) for h, p in people.items()},
-                families={h: scrub_family(f) for h, f in families.items()})
+    """Use the shared reciprocal estimate view, with the report's own place visibility."""
+    view = E.scoped_view(T, include_private)
+    if not include_private:
+        view['places'] = {h: p for h, p in T['places'].items() if visible_link(p, False)}
+    return view
 
 
-def hint(view, person):
-    scoped = view['people'].get(person.get('handle'), person)
+def hint(view, handle):
+    scoped = view['people'].get(handle)
+    if scoped is None:
+        return dict(year=None, rule=None, place=None)
     chosen = E.first_rule(E.birth_candidates(view, scoped), E.BIRTH_RULES)
     return dict(year=chosen[1] if chosen else None, rule=chosen[0] if chosen else None, place=place_of(view, scoped))
 
@@ -99,7 +78,7 @@ def person_row(T, view, slots, n, handle, include_private=False):
         return None
     has_parents = 2 * n in slots or 2 * n + 1 in slots
     return dict(slot=n, generation=n.bit_length() - 1, person=person.get('gramps_id', handle), missing=missing,
-                priority=priority(missing, has_parents), parents_in_tree=has_parents, hint=hint(view, person))
+                priority=priority(missing, has_parents), parents_in_tree=has_parents, hint=hint(view, handle))
 
 
 def visible_link(record, include_private):

@@ -303,3 +303,125 @@ def test_malformed_references_do_not_break_the_public_view():
     t.T['families']['fg']['child_ref_list'].append({'ref': ['z'], 'frel': 'Birth'})
     t.T['families']['fz'] = {'handle': 'fz', 'father_handle': [], 'mother_handle': {}, 'child_ref_list': [{'ref': 'z'}]}
     assert json.dumps(run_report(t)) == json.dumps(run_report(tree(f_events=('fd',))))
+
+
+def cli_hints(t, include_private):
+    with tempfile.TemporaryDirectory() as d:
+        dump = Path(d) / 'dump.json'
+        dump.write_text(json.dumps({k: list(v.values()) for k, v in t.T.items()}))
+        out = io.StringIO()
+        args = ['missing-acts', str(dump), '--root', 'R']
+        if include_private:
+            args.append('--include-private-deceased')
+        with redirect_stdout(out):
+            assert R.main(args) == 0
+        return json.loads(out.getvalue())
+
+
+def test_cli_marriage_hint_requires_the_person_to_be_a_recorded_partner():
+    t = tree(f_events=('fd',))
+    t.person('x', families=['other'])
+    t.person('y', families=['other'])
+    t.ev('other-marriage', 'Marriage', 1850, True)
+    t.family('other', 'x', 'y', events=['other-marriage'])
+    modes = (False, True)
+    before = [cli_hints(t, p) for p in modes]
+    for report in before:
+        assert by_person(report)['M']['hint'] == dict(year=1870, rule='marriage-25', place=None)
+    t.T['people']['f']['family_list'].append('other')
+    assert [cli_hints(t, p) for p in modes] == before
+    t.ev('other-marriage', 'Marriage', 1860, True)
+    assert [cli_hints(t, p) for p in modes] == before
+    t.T['families']['other']['father_handle'] = 'f'
+    for p, baseline in zip(modes, before):
+        report = cli_hints(t, p)
+        assert by_person(report)['F']['hint'] == dict(year=1835, rule='marriage-25', place=None)
+        assert report['couples'] == baseline['couples']
+
+
+def test_cli_child_hint_requires_the_child_to_link_back_to_the_family():
+    t = tree(f_events=('fd',))
+    t.T['families']['fr']['event_ref_list'] = []
+    t.person('x', ['xb'])
+    t.ev('xb', 'Birth', 1860)
+    modes = (False, True)
+    before = [cli_hints(t, p) for p in modes]
+    t.T['families']['fr']['child_ref_list'].append({'ref': 'x', 'frel': 'Birth'})
+    assert [cli_hints(t, p) for p in modes] == before
+    t.ev('xb', 'Birth', 1861)
+    assert [cli_hints(t, p) for p in modes] == before
+    t.T['people']['x']['parent_family_list'] = ['fr']
+    for p, baseline in zip(modes, before):
+        report = cli_hints(t, p)
+        assert by_person(report)['F']['hint'] == dict(year=1836, rule='child-25', place=None)
+        assert report['couples'] == baseline['couples']
+
+
+def test_cli_parent_hint_requires_the_family_to_link_back_to_the_person():
+    t = tree(f_events=('fd',))
+    t.T['families']['fr']['event_ref_list'] = []
+    t.T['events']['rb'].pop('date')
+    t.T['people']['f']['parent_family_list'] = []
+    t.person('x', ['xb'])
+    t.ev('xb', 'Birth', 1800)
+    t.family('other', 'x')
+    modes = (False, True)
+    before = [cli_hints(t, p) for p in modes]
+    t.T['people']['f']['parent_family_list'].append('other')
+    assert [cli_hints(t, p) for p in modes] == before
+    t.ev('xb', 'Birth', 1801)
+    assert [cli_hints(t, p) for p in modes] == before
+    t.T['families']['other']['child_ref_list'].append({'ref': 'f', 'frel': 'Birth'})
+    for p in modes:
+        assert by_person(cli_hints(t, p))['F']['hint'] == dict(year=1831, rule='parents-30', place=None)
+
+
+def test_cli_hint_does_not_fall_back_to_a_record_removed_from_the_view():
+    t = tree(f_events=('fd',))
+    t.T['people']['f']['private'] = 0
+    t.person('x', families=['other'])
+    t.person('y', families=['other'])
+    t.ev('other-marriage', 'Marriage', 1850)
+    t.family('other', 'x', 'y', events=['other-marriage'])
+    t.T['people']['f']['family_list'].append('other')
+    before = cli_hints(t, False)
+    assert by_person(before)['F']['hint'] == dict(year=None, rule=None, place=None)
+    t.ev('other-marriage', 'Marriage', 1860)
+    assert cli_hints(t, False) == before
+
+
+def test_year_hint_does_not_use_a_sibling_without_a_reverse_link():
+    t = tree(f_events=('fd',))
+    t.person('s', ['sb'])
+    t.ev('sb', 'Birth', 1868)
+    modes = (False, True)
+    clean = [cli_hints(t, p) for p in modes]
+    t.T['families']['fg']['child_ref_list'].append({'ref': 's', 'frel': 'Birth', 'mrel': 'Birth'})
+    assert [cli_hints(t, p) for p in modes] == clean
+    t.T['people']['s']['parent_family_list'] = ['fg']
+    for p in modes:
+        assert by_person(cli_hints(t, p))['F']['hint'] == dict(year=1868, rule='siblings', place=None)
+
+
+def test_private_hint_view_skips_malformed_family_links():
+    t = tree(f_events=('fd',))
+    clean = cli_hints(t, True)
+    t.T['people']['f']['family_list'].append(['fr'])
+    t.T['families']['fr']['child_ref_list'].append({'frel': 'Birth', 'mrel': 'Birth'})
+    assert cli_hints(t, True) == clean
+
+
+def test_hidden_person_and_hidden_child_ref_do_not_supply_sibling_year_in_default_mode():
+    for hide in ('person', 'child_ref'):
+        t = tree(f_events=('fd',))
+        t.T['families']['fr']['event_ref_list'] = []
+        t.T['events']['rb'].pop('date')
+        baseline = cli_hints(t, False)
+        t.ev('sb', 'Birth', 1846)
+        t.person('s', ['sb'], parents=['fg'])
+        link = {'ref': 's', 'frel': 'Birth', 'mrel': 'Birth'}
+        t.T['families']['fg']['child_ref_list'].append(link)
+        hidden = t.T['people']['s'] if hide == 'person' else link
+        hidden['private'] = True
+        assert cli_hints(t, False) == baseline
+        assert by_person(cli_hints(t, True))['F']['hint'] == dict(year=1846, rule='siblings', place=None)

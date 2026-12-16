@@ -1,0 +1,2 @@
+gwt_estimated_years.py | and handle in parent_links.get(child['ref'], ())] | and child['ref'] in people] | un hijo unilateral no alimenta la pista de año
+gwt_missing_acts.py | if scoped is None: | if False: | no se recuperan pistas de personas excluidas
