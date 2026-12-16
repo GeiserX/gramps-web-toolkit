@@ -1,0 +1,3 @@
+gwt_request_plan.py | and value.isprintable() and not any(c.isspace() for c in value) | and True | malformed opaque IDs do not suppress a request
+gwt_request_plan.py | mid = text(row.get('id')) | mid = row.get('id') | a padded sent-mail ID cell must not refuse the whole --sent file
+gwt_request_plan.py | row['id'] = mid | pass | padded sent-mail IDs must be stored trimmed so one message counts once
