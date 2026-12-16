@@ -23,6 +23,7 @@ MAX_FIELD_CHARS = 2000
 MAX_FIELD_TOKENS = 300
 MAX_META_CHARS = 500
 FIELDS = ("given_names", "surname", "date", "act_type", "father", "mother")
+OPTIONAL_FIELDS = ("occupation",)
 PROVENANCE = ("engine", "reader")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 # Matched on the NFKC form of a token, so fullwidth "？" and "…" are caught, and
@@ -84,7 +85,7 @@ def _check_provenance(t, idx):
         _check_text(t["version"], idx, "version", MAX_META_CHARS)
     if not isinstance(t.get("fields"), dict):
         raise ReviewError(f"transcription {idx}: fields must be an object")
-    unknown = sorted(set(t["fields"]) - set(FIELDS))
+    unknown = sorted(set(t["fields"]) - set(FIELDS + OPTIONAL_FIELDS))
     if unknown:
         raise ReviewError(f"transcription {idx}: unknown fields {unknown}")
     for name, value in t["fields"].items():
@@ -124,7 +125,7 @@ def _warnings(ts):
         if r in NO_IDENTITY and r != "none":
             warns.append(f"transcription {label} reader is not identified ({r!r}): "
                          "independence cannot be established")
-    if all(tokens(a["fields"].get(f)) == tokens(b["fields"].get(f)) for f in FIELDS):
+    if all(tokens(a["fields"].get(f)) == tokens(b["fields"].get(f)) for f in review_fields(a, b)):
         warns.append("transcriptions are identical: agreement may reflect shared "
                      "error or copying, not confirmation")
     return warns
@@ -134,7 +135,7 @@ def _span(toks, i1, i2):
     return {"tokens": toks[i1:i2], "range": [i1, i2]}
 
 
-def compare_field(text_a, text_b):
+def compare_field(text_a, text_b, *, occupation=False):
     """Token-level comparison of one field. Returns a dict of findings."""
     ta, tb = tokens(text_a), tokens(text_b)
     diffs = []
@@ -143,7 +144,10 @@ def compare_field(text_a, text_b):
             continue
         kind = {"replace": "mismatch", "delete": "missing_in_b", "insert": "missing_in_a"}[op]
         diffs.append({"kind": kind, "a": _span(ta, a1, a2), "b": _span(tb, b1, b2)})
-    unc = {"a": [t for t in ta if is_uncertain(t)], "b": [t for t in tb if is_uncertain(t)]}
+    def uncertain(t):
+        return is_uncertain(t) or occupation and bool(re.search(
+            r"[\[\]]|\b(?:ilegible|illisible|dudoso|dudosa)\b", unicodedata.normalize("NFKC", t), re.I))
+    unc = {"a": [t for t in ta if uncertain(t)], "b": [t for t in tb if uncertain(t)]}
     empty = {"a": not ta, "b": not tb}
     nfc_changed = {"a": bool(text_a) and unicodedata.normalize("NFC", text_a) != text_a,
                    "b": bool(text_b) and unicodedata.normalize("NFC", text_b) != text_b}
@@ -163,11 +167,16 @@ def field_status(diffs, unc, empty):
     return "match"
 
 
+def review_fields(a, b):
+    return FIELDS + tuple(f for f in OPTIONAL_FIELDS if f in a["fields"] or f in b["fields"])
+
+
 def build_packet(doc):
     """Build the writer-review packet. Always needs human review."""
     warnings = validate(doc)
     a, b = doc["transcriptions"]
-    fields = {f: compare_field(a["fields"].get(f), b["fields"].get(f)) for f in FIELDS}
+    fields = {f: compare_field(a["fields"].get(f), b["fields"].get(f), occupation=f == "occupation")
+              for f in review_fields(a, b)}
     counts = {}
     for r in fields.values():
         counts[r["status"]] = counts.get(r["status"], 0) + 1

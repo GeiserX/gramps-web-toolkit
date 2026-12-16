@@ -1,0 +1,1 @@
+El Toolkit incorpora una revisión local de los oficios leídos en actas: compara el literal con las ocupaciones de la persona, distingue cita ya incorporada de posibles altas o citas adicionales y aparta las dudas o solapes. No escribe en Gramps.

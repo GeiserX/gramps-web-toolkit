@@ -24,6 +24,10 @@ Exactly two transcriptions are required; `engine`, `reader` and the hash are
 mandatory and explicit. Unknown field names are rejected. The hash is recorded,
 not checked against any file.
 
+Optional `occupation` compares the literal occupation of the same subject fixed for both readers.
+If neither reading supplies the field, existing output is unchanged. Missing or agreeing text
+is not a finding or permission to write; review it against the original image first.
+
 ## Behaviour
 
 - Each field is split on whitespace and compared token by token, **exactly**:

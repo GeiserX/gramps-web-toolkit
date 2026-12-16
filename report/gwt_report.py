@@ -1001,6 +1001,12 @@ def build_parser():
     o.add_argument('--root', required=True)
     o.add_argument('--categories', help='JSON map: exact original literal to separate normalized category')
     o.add_argument('--include-private-deceased', action='store_true', help='local private review of explicitly deceased only')
+    occ = sub.add_parser('occupation-review', help='compare reviewed original-act professions to a private local dump')
+    occ.add_argument('dump')
+    occ.add_argument('--readings', required=True, help='explicit occupation readings JSON with exact event and citation IDs')
+    occ.add_argument('--private-local', action='store_true', required=True, help='acknowledge private-local handling; nothing applied')
+    occ.add_argument('--counts-only', action='store_true', help='omit document rows and review candidates')
+    occ.set_defaults(weak_tag=None)
     o.set_defaults(weak_tag=None)
     for command in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'missing-acts', 'naming-pattern']:
         a = sub.add_parser(command, help='offline deceased direct ancestor report')
@@ -1093,6 +1099,12 @@ def main(argv=None):
             run = import_module({'estimated-years': 'gwt_estimated_years', 'estimated-batch': 'gwt_estimated_batch', 'changes': 'gwt_changes', 'missing-acts': 'gwt_missing_acts', 'naming-pattern': 'gwt_naming'}.get(args.cmd, 'gwt_pedigree_reports')).run
             try:return run(args)
             except (OSError, ValueError) as exc:raise BadInput('invalid report input') from exc
+        if args.cmd == 'occupation-review':
+            from gwt_occupation_review import run
+            try:
+                return run(args)
+            except (OSError, ValueError, BadInput):
+                raise BadInput('invalid occupation-review input') from None
         if args.cmd == 'occupations':
             from importlib import import_module
             run = import_module('gwt_occupations').run

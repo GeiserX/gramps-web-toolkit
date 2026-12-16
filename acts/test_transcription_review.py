@@ -415,3 +415,19 @@ def test_cli_bad_input_returns_2(tmp_path, capsys):
     src.write_text("{not json")
     assert R.main([str(src)]) == 2
     assert R.main([str(tmp_path / "missing.json")]) == 2
+
+
+@pytest.mark.parametrize('left,right,status', [
+    ('labrador', 'labrador', 'match'),
+    ('labrador', 'Labrador', 'disagree'),
+    ('labrador', None, 'missing'),
+    ('[labrador]', '[labrador]', 'uncertain'),
+    ('ilegible', 'ilegible', 'uncertain'),
+])
+def test_opt_in_occupation_literal_never_verifies(left, right, status):
+    old = R.build_packet(doc())
+    assert 'occupation' not in old['fields']
+    new = R.build_packet(doc({'occupation': left}, {} if right is None else {'occupation': right}))
+    assert new['fields']['occupation']['status'] == status
+    assert new['status'] == 'needs-writer-review' and new['auto_verified'] is False
+    assert {k: v for k, v in new['fields'].items() if k != 'occupation'} == old['fields']

@@ -1,0 +1,19 @@
+gwt_occupation_review.py | and not UNCERTAIN.search(unicodedata.normalize('NFKC', value))) | and True) | a bracketed or uncertain reading does not become a candidate
+gwt_occupation_review.py | if linked and originals_by_citation.setdefault(row['citation'], row['original_id']) != row['original_id']: | if False: | the same exact citation cannot inflate the original tally with two identities
+gwt_occupation_review.py | if row['role'] != 'subject': | if False: | a second person's profession stays on manual role review and never becomes the subject's
+gwt_occupation_review.py | or cite['handle'] not in (citation_handles(T, act) or ())): | or False): | a different citation does not support the selected act
+gwt_occupation_review.py | if not is_id(source) or not clear(T, T['sources'].get(source)): | if not is_id(source): | a citation with no resolved source cannot support a proposal
+gwt_occupation_review.py | if date is None or date != event_day(act): | if date is None: | the day attested must match the exact day of the source act
+gwt_occupation_review.py | if exact and cite['handle'] in exact[0][1]: | if False: | a cited occupation stays already cited, even if an existing historical date differs
+gwt_occupation_review.py | if event_day(ev) != date: | if False: | an equal occupation with a different date never gets an automatic duplicate or pairing
+gwt_occupation_review.py | if value == text] | if False] | exact existing occupations are recognised by their literal
+gwt_occupation_review.py | if people_dates[person, date] > 1 or person_literals[person, text] > 1: | if False: | contradictory candidate groups for the same day do not leave as candidates
+gwt_occupation_review.py | if not counts_only: | if True: | counts-only output contains no individual original or proposal
+gwt_occupation_review.py | inputs if row['evidence'] == 'original'] | inputs] | an image locator or index does not stand in for a read original
+gwt_report.py | occ.add_argument('--private-local', action='store_true', required=True, | occ.add_argument('--private-local', action='store_true', required=False, | a local private review is an explicit opt-in
+gwt_occupation_review.py | IDENTIFIER = re.compile(r'[^\W_][\w.:-]{0,127}') | IDENTIFIER = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}') | an exact Gramps ID with an accent is neither rejected nor folded to a different person
+gwt_occupation_review.py | if 'review_citation_alias' in states or citation_aliases(eligible_cites): | if 'review_citation_alias' in states: | two IDs for one locator stay out of the same original's candidate
+gwt_occupation_review.py | if locator is not None and any(h != cite['handle'] and citation_locator(T['citations'][h]) == locator | if False and any(h != cite['handle'] and citation_locator(T['citations'][h]) == locator | a second cite for an already attached locator never becomes new backing
+gwt_occupation_review.py | by_person_locator[person, locator].add(row['citation']) | pass | duplicate locators are caught across separate original labels, even at different dates
+gwt_occupation_review.py | return source, page.strip() | return 'any-source', page.strip() | the same page label in another book is not a locator alias
+gwt_occupation_review.py | and page.strip(): | : | empty page fields do not identify an original or form a duplicate cue

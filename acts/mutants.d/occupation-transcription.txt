@@ -1,0 +1,3 @@
+gwt_transcription_review.py | set(FIELDS + OPTIONAL_FIELDS) | set(FIELDS) | occupation is a supported optional field
+gwt_transcription_review.py | if f in a["fields"] or f in b["fields"]) | if f in a["fields"] and f in b["fields"]) | a one-sided occupation is emitted as missing instead of disappearing
+gwt_transcription_review.py | is_uncertain(t) or occupation and bool(re.search( | is_uncertain(t) or False and bool(re.search( | shared editorial brackets or illegibility are not a match for an occupation

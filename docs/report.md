@@ -282,6 +282,74 @@ Only existing citations whose source still exists support a row.
 1..25 and 1..50 (1800 belongs to1776..1800 and1751..1800;1801 starts both).
 They are not cohorts from inferred birth dates. Unknown remains null.
 
+### Review occupations read in original acts
+
+`gwt report occupation-review DUMP --readings READINGS.json --private-local [--counts-only]`
+compares explicit readings to a local dump or apply snapshot. It reads no images, sends no
+requests, and makes no changes. Keep both inputs and the output private. `--counts-only`
+omits document rows and candidates, and is not permission to publish even the totals.
+
+```json
+{
+  "schema_version": 1,
+  "readings": [
+    {"person": "I0001", "original_id": "example-50", "act_event": "E0010", "citation": "C0011",
+     "role": "subject", "locator": "Example volume, folio 50r, act 3", "evidence": "original",
+     "reading": "documented", "literal": "agriculteur", "observed_on": "1834-04-12"},
+    {"person": "I0002", "original_id": "example-50", "role": "other",
+     "locator": "Example volume, folio 50r, act 3", "evidence": "original", "reading": "uncertain"}
+  ]
+}
+```
+
+These identifiers are invented. Supply exact Gramps IDs, not names or handles. Assign `original_id`
+to the original act, not a viewer URL, screenshot, index result or item in Gramps: reuse the same
+ID for every reading/person tied to that original. The tool does not resolve aliases or establish
+that two IDs are actually two originals. The local `locator` identifies the physical act within
+its source. Set `role` to `subject`, `other`, or `unknown` after attribution in the document;
+only `subject` can yield a candidate. Keep separate rows for the occupations of distinct people
+mentioned in one document; a relative does not inherit the subject's occupation.
+
+The [two-reading review](transcription-review.md) can compare literals, but its output is not an
+attestation. `documented` requires the verbatim, legible occupation; `observed_on` is optional
+and is the exact day the act attests the person held the occupation, not a guessed start date.
+Other reading states are `no_occupation`, `uncertain`, `not_reviewed`, and `inaccessible`.
+They carry neither literal nor date. Evidence is `original` (the act itself was read), `image`
+(image link or file not confirmed read), `index`, `citation`, `transcription`, or `unknown`.
+Only an original can support a candidate. The exact act and citation IDs can both be omitted
+when the original is not yet tied to the tree; such a row cannot support a candidate.
+Omitted documents are **not** counted as checked or as having no occupation. Multiple occupations
+in one person/event/citation reading, occupations in witnesses' or other relatives' records,
+and family-level marriage attribution need separate manual review in this version.
+
+The report requires explicit Primary death, burial or cremation evidence and verifies that
+this person has the exact Primary act with the exact existing citation and a resolvable source.
+Unresolved links are counted without emitting the corresponding input IDs. Existing own
+Primary `Occupation` events are compared with Unicode canonical composition and whitespace
+normalization, without translating or merging spellings. The same literal already tied to
+that citation is `already_cited`. Different citation IDs with the same source and identical
+nonempty page field (ignoring only outer spaces) are held as `review_citation_alias`. This
+applies even if one of them is already attached or the manifest declares two originals.
+A common book without a matching nonempty locator is not a duplicate; distinct pages or
+act numbers in the page field remain distinct. A match is a review cue, not proof of identity. One exact occupation on the same exact Gregorian day with
+another citation is `review_add_citation`; without such an occupation, the possible new
+record is `review_new_occupation`. Variants, multiple equal existing events, different or
+unknown dates on a matching event, another occupation on the same day or citation, and
+conflicting event metadata are held for review. A current exact civil date in the local
+act and a matching `observed_on` are needed to propose either change. Candidate groups
+combine exact same-person, day and literal evidence; overlaps across literals on the same
+day or the same literal on different days are held back. This does not prove the identity,
+profession or completeness of the original. `input_people` counts unique people supplied,
+`input_originals` unique declared original IDs, and `input_person_original_pairs` unique
+pairs. The image, index and citation of one original do not add to these denominators.
+`status_counts` counts pairs, once per pair, and `reading_rows` counts the input rows. None
+of these numbers is coverage of the entire tree or all available documents.
+
+The JSON is **not** a `gwt apply` plan. The authorized writer rereads the act and the current
+tree, reviews the precise person, date and citations, and can then use the existing
+[apply](apply.md) dry-run, private write and verification workflow. Nothing here authorizes
+or triggers an edit.
+
 ### Pedigree completeness
 
 `gwt report pedigree-completeness DUMP --root ID [--max-generation 12]`
