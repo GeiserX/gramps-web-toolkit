@@ -1,0 +1,13 @@
+gwt_estimated_years.py | if len(bc) != 1 or bc != dc: | if not (bc & dc): | an additional independent visible birth citation prevents a shared-citation cue
+gwt_estimated_years.py | if not born or born[:2] != [0, 0] or not 1 <= born[2] <= 1900 or not died: | if not born or not 1 <= born[2] <= 1900 or not died: | a full birth day is not a year-only cue
+gwt_estimated_years.py | if not born or born[:2] != [0, 0] or not 1 <= born[2] <= 1900 or not died: | if not born or born[:2] != [0, 0] or not died: | recent birth years cannot appear in the review
+gwt_estimated_years.py | if not earliest <= born[2] <= latest: | if False: | a year outside the age interval is not this cue
+gwt_estimated_years.py | or not re.fullmatch(r'[1-9][0-9]{0,2}', ages[0].strip()) | or not re.match(r'[1-9][0-9]{0,2}', ages[0].strip()) | a value in months is not an age in years
+gwt_estimated_years.py | if resolved_citation(T, c, False)} | if isinstance(c, str)} | hidden sources do not produce a review cue
+gwt_estimated_years.py | if not all(review_tags_clear(T, obj) for obj in (bref, birth, dref, death)): | if False: | a disputed record cannot support a review cue
+gwt_estimated_years.py | if review_birth_years and include_private: | if False: | the review cannot add private data through the override
+gwt_estimated_years.py | for k in ('calendar', 'modifier', 'quality', 'newyear')): | for k in ('calendar', 'modifier', 'quality')): | non-civil year conventions cannot feed a civil age window
+gwt_estimated_years.py | if not isinstance(tags, list) or any(not isinstance(tag, str) or not tag for tag in tags): | if False: | a malformed tag list cannot abort the report or support a cue
+gwt_estimated_years.py | if not isinstance(name, str) or not name.strip(): | if not isinstance(name, str): | a malformed tag name cannot support a cue
+gwt_estimated_years.py | if not visible(tag, False): | if False: | changing a private tag cannot change the public review list
+gwt_estimated_years.py | else max(1, latest - 1) | else latest - 1 | a civil age window cannot include year zero

@@ -1,0 +1,1 @@
+`gwt report estimated-years --review-birth-years` señala, para revisión local, años de nacimiento históricos compatibles con una edad en la defunción cuando ambos eventos comparten su única cita visible. Una pista no prueba que el año sea erróneo o se haya calculado.

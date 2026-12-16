@@ -1009,6 +1009,9 @@ def build_parser():
         a.add_argument('--max-generation', type=int, default=12)
         a.add_argument('--include-private-deceased', action='store_true')
         if command == 'evidence-fan':a.add_argument('--evidence', help='reviewed structured evidence manifest JSON')
+        if command == 'estimated-years':
+            a.add_argument('--review-birth-years', action='store_true',
+                           help='flag historical year-only births with a shared visible citation and compatible death age')
         a.set_defaults(weak_tag=None)
     b = sub.add_parser('estimated-batch', help='offline batch of estimated birth years for every deceased person without one')
     b.add_argument('dump')

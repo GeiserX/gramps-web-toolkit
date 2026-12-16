@@ -1,5 +1,6 @@
 """Offline, read-only birth and death years for direct ancestors that have none, with the rule used and how many
 people each rule newly colours. An estimate is a hint for a chart colour or a search, never a fact. No tree writes."""
+import datetime
 import json
 import re
 import statistics
@@ -340,7 +341,77 @@ def scoped_view(T, include_private):
     return dict(T, people=people, families=families, events=events)
 
 
-def report(T, root, max_generation=12, include_private=False):
+def exact_gregorian_parts(event):
+    date = event.get('date')
+    if not isinstance(date, dict):
+        return None
+    if any(type(date.get(k, 0)) is not int or date.get(k, 0) != 0 for k in ('calendar', 'modifier', 'quality', 'newyear')):
+        return None
+    parts = date.get('dateval')
+    if not isinstance(parts, list) or len(parts) != 4 or parts[3] is not False \
+            or any(type(n) is not int for n in parts[:3]):
+        return None
+    return parts[:3]
+
+
+def review_tags_clear(T, obj):
+    """Malformed conflict metadata cannot support a date-review cue."""
+    tags = obj.get('tag_list', [])
+    if not isinstance(tags, list) or any(not isinstance(tag, str) or not tag for tag in tags):
+        return False
+    visible_tags = []
+    for handle in tags:
+        tag = T['tags'].get(handle)
+        if not isinstance(tag, dict):
+            return False
+        if not visible(tag, False):
+            continue
+        name = R.text_of(tag.get('name'))
+        if not isinstance(name, str) or not name.strip():
+            return False
+        visible_tags.append(handle)
+    return not P.conflicted(T, dict(obj, tag_list=visible_tags))
+
+
+def birth_year_review(T, person):
+    """A review cue, not evidence that one event was inferred from the other."""
+    refs = [ref for ref in person['event_ref_list'] if ref.get('role', 'Primary') == 'Primary']
+    events = [(ref, T['events'][ref['ref']]) for ref in refs]
+    births = [(ref, event) for ref, event in events if _type(event) == 'Birth']
+    deaths = [(ref, event) for ref, event in events if _type(event) == 'Death']
+    if len(births) != 1 or len(deaths) != 1:
+        return None
+    (bref, birth), (dref, death) = births[0], deaths[0]
+    if not all(review_tags_clear(T, obj) for obj in (bref, birth, dref, death)):
+        return None
+    born, died = exact_gregorian_parts(birth), exact_gregorian_parts(death)
+    if not born or born[:2] != [0, 0] or not 1 <= born[2] <= 1900 or not died:
+        return None
+    day, month, year = died
+    try:
+        datetime.date(year, month, day)
+    except ValueError:
+        return None
+    ages = [R.text_of(a.get('value')) for a in death['attribute_list'] if R.text_of(a.get('type')) == AGE_ATTRIBUTE]
+    if len(ages) != 1 or not isinstance(ages[0], str) or not re.fullmatch(r'[1-9][0-9]{0,2}', ages[0].strip()):
+        return None
+    age = int(ages[0])
+    if not 1 <= age < 110:
+        return None
+    latest = year - age
+    earliest = latest if (month, day) == (12, 31) else max(1, latest - 1)
+    if not earliest <= born[2] <= latest:
+        return None
+    bc, dc = ({c for c in list_items(event.get('citation_list')) if resolved_citation(T, c, False)}
+              for event in (birth, death))
+    if len(bc) != 1 or bc != dc:
+        return None
+    return dict(birth_year=born[2], age_window=[earliest, latest], reason='shared-citation-and-compatible-age')
+
+
+def report(T, root, max_generation=12, include_private=False, review_birth_years=False):
+    if review_birth_years and include_private:
+        raise R.BadInput('birth-year review requires standard visibility; remove --include-private-deceased')
     # Keep genuine private links during selection: in normal mode ancestry treats them as blockers,
     # not as proof that a competing visible path is unique. Malformed marks never enter either view.
     selection = scoped_view(T, True)
@@ -348,14 +419,21 @@ def report(T, root, max_generation=12, include_private=False):
         raise R.BadInput('invalid root for estimated-years')
     slots, _ = P.ancestry(selection, root, max_generation, include_private)
     view = selection if include_private else scoped_view(selection, False)
-    rows, excluded = [], []
+    rows, excluded, review = [], [], {}
     for slot, handle in sorted(slots.items()):
         if slot == 1 or handle not in view['people']:
             continue
         person = view['people'][handle]
         row = person_row(view, person, slot.bit_length() - 1, include_private)
-        (rows if known_deceased(view, person, row) else excluded).append(row)
-    return dict(schema_version=2, root=T['people'][root].get('gramps_id', root), max_generation=max_generation,
+        if known_deceased(view, person, row):
+            rows.append(row)
+            if review_birth_years and row['person'] not in review:
+                finding = birth_year_review(view, person)
+                if finding:
+                    review[row['person']] = dict(person=row['person'], **finding)
+        else:
+            excluded.append(row)
+    result = dict(schema_version=2, root=T['people'][root].get('gramps_id', root), max_generation=max_generation,
                 scope='offline derived estimates for deceased direct ancestors; never a fact',
                 classes={'acta': 'dated event with a citation resolved to a visible source; original not verified',
                          'no-citation': 'dated event without a resolvable visible citation',
@@ -364,11 +442,14 @@ def report(T, root, max_generation=12, include_private=False):
                 gain=dict(birth=tally(rows, 'birth', BIRTH_RULES), death=tally(rows, 'death', DEATH_RULES)),
                 by_generation=by_generation(rows), excluded_possibly_living=[r['person'] for r in excluded],
                 people=rows)
+    if review_birth_years:
+        result['birth_year_review'] = list(review.values())
+    return result
 
 
 def run(args):
     T = R.load(R.local_path(args.dump))
     root = R.person_handle(T, args.root)
-    result = report(T, root, args.max_generation, args.include_private_deceased)
+    result = report(T, root, args.max_generation, args.include_private_deceased, args.review_birth_years)
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

@@ -471,3 +471,146 @@ def test_cli_child_without_reverse_link_cannot_change_either_report():
     for mode in modes:
         f = next(row for row in cli_result(t, mode)['people'] if row['person'] == 'F')
         assert (f['birth']['rule'], f['birth']['year']) == ('child-25', 1836)
+
+
+def test_cli_year_review_flags_a_shared_citation_without_changing_the_report():
+    t = echo_fixture()
+    standard = cli_result(t)
+    reviewed = cli_echo(t)
+    assert reviewed.pop('birth_year_review') == [dict(person='F', birth_year=1843,
+        age_window=[1842, 1843], reason='shared-citation-and-compatible-age')]
+    assert reviewed == standard
+
+
+def echo_fixture():
+    t = base(['b', 'd'])
+    t.ev('b', 'Birth', 1843, True)
+    t.T['events']['b']['date']['dateval'] = [0, 0, 1843, False]
+    t.ev('d', 'Death', 1880, True, age='37')
+    t.cite()
+    return t
+
+
+def cli_echo(t):
+    with tempfile.TemporaryDirectory() as d:
+        file = Path(d) / 'dump.json'
+        file.write_text(json.dumps({k: list(v.values()) for k, v in t.T.items()}))
+        before = file.read_bytes()
+        out = io.StringIO()
+        with redirect_stdout(out):
+            assert R.main(['estimated-years', str(file), '--root', 'R', '--review-birth-years']) == 0
+        assert file.read_bytes() == before
+        return json.loads(out.getvalue())
+
+
+def test_cli_year_review_does_not_assert_that_independent_or_exact_dates_are_echoes():
+    for update in ('independent', 'exact-day', 'different-year', 'no-citation', 'bad-age', 'conflict', 'year-only-death'):
+        t = echo_fixture()
+        birth, death = (t.T['events'][k] for k in ('b', 'd'))
+        if update == 'independent':
+            t.cite('independent', 'other')
+            birth['citation_list'].append('independent')
+        elif update == 'exact-day':
+            birth['date'] = date(1843)
+        elif update == 'different-year':
+            birth['date']['dateval'][2] = 1841
+        elif update == 'no-citation':
+            birth['citation_list'] = []
+        elif update == 'bad-age':
+            death['attribute_list'][0]['value'] = '37 months'
+        elif update == 'conflict':
+            t.T['tags']['cv'] = {'handle': 'cv', 'name': 'conflict'}
+            death['tag_list'] = ['cv']
+        else:
+            death['date']['dateval'][:2] = [0, 0]
+        assert cli_echo(t)['birth_year_review'] == [], update
+
+
+def test_cli_year_review_never_emits_hidden_citations_ages_or_recent_people():
+    for key in ('age', 'source', 'birth', 'recent'):
+        t = echo_fixture()
+        if key == 'age':
+            t.T['events']['d']['attribute_list'][0]['private'] = True
+        elif key == 'source':
+            t.T['sources']['s']['private'] = True
+        elif key == 'birth':
+            t.T['events']['b']['private'] = True
+        else:
+            t.T['events']['b']['date']['dateval'][2] = 1970
+            t.T['events']['d']['date'] = date(2007)
+        assert cli_echo(t)['birth_year_review'] == [], key
+
+
+def test_birth_year_review_refuses_the_private_override():
+    t = echo_fixture()
+    with tempfile.TemporaryDirectory() as d:
+        file = Path(d) / 'dump.json'
+        file.write_text(json.dumps({k: list(v.values()) for k, v in t.T.items()}))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = R.main(['estimated-years', str(file), '--root', 'R', '--review-birth-years',
+                           '--include-private-deceased'])
+        assert code == 2 and out.getvalue() == ''
+
+
+def test_cli_year_review_rejects_non_civil_year_conventions_on_either_event():
+    for handle in ('b', 'd'):
+        for newyear in (1, 2, '0', None):
+            t = echo_fixture()
+            event = t.T['events'][handle]
+            event['date']['newyear'] = newyear
+            assert cli_echo(t)['birth_year_review'] == [], (handle, newyear)
+            event['date']['newyear'] = 0
+            assert len(cli_echo(t)['birth_year_review']) == 1
+
+
+def test_cli_year_review_keeps_malformed_tag_metadata_out_of_the_cue():
+    for kind in ('event-null', 'event-list', 'ref-list', 'tag-name'):
+        t = echo_fixture()
+        death = t.T['events']['d']
+        if kind == 'event-null':
+            death['tag_list'] = None
+        elif kind == 'event-list':
+            death['tag_list'] = [['x']]
+        elif kind == 'ref-list':
+            t.T['people']['f']['event_ref_list'][1]['tag_list'] = [{'ref': 'x'}]
+        else:
+            t.T['tags']['x'] = {'handle': 'x', 'name': ['conflict']}
+            death['tag_list'] = ['x']
+        baseline = cli_result(t)
+        reviewed = cli_echo(t)
+        assert reviewed.pop('birth_year_review') == [], kind
+        assert reviewed == baseline
+
+
+def test_cli_year_review_ignores_changes_to_hidden_tag_names():
+    t = echo_fixture()
+    t.T['tags']['hidden'] = {'handle': 'hidden', 'name': 'editorial', 'private': True}
+    t.T['events']['d']['tag_list'] = ['hidden']
+    t.T['people']['f']['event_ref_list'][1]['tag_list'] = ['hidden']
+    before = cli_echo(t)
+    assert len(before['birth_year_review']) == 1
+    t.T['tags']['hidden']['name'] = 'conflicto'
+    assert cli_echo(t) == before
+    t.T['tags']['hidden']['name'] = ['unreadable']
+    assert cli_echo(t) == before
+    t.T['tags']['hidden'].update(name='conflicto', private=False)
+    assert cli_echo(t)['birth_year_review'] == []
+
+
+def test_cli_year_review_requires_a_nonempty_visible_tag_name():
+    for extra in ({}, {'name': ''}, {'name': '  '}, {'name': {'string': ''}}):
+        t = echo_fixture()
+        t.T['tags']['cv'] = {'handle': 'cv', **extra}
+        t.T['events']['d']['tag_list'] = ['cv']
+        assert cli_echo(t)['birth_year_review'] == []
+        t.T['tags']['cv']['name'] = 'editorial'
+        assert len(cli_echo(t)['birth_year_review']) == 1
+
+
+def test_cli_year_review_does_not_include_a_year_zero():
+    t = echo_fixture()
+    t.T['events']['b']['date']['dateval'] = [0, 0, 1, False]
+    t.T['events']['d']['date']['dateval'] = [1, 1, 38, False]
+    assert cli_echo(t)['birth_year_review'] == [dict(person='F', birth_year=1,
+        age_window=[1, 1], reason='shared-citation-and-compatible-age')]

@@ -313,7 +313,7 @@ command writes, merges, publishes or authorizes any tree change.
 
 ### Estimated years
 
-`gwt report estimated-years DUMP --root ID [--max-generation 12] [--include-private-deceased]`
+`gwt report estimated-years DUMP --root ID [--max-generation 12] [--include-private-deceased] [--review-birth-years]`
 
 Offline and read-only: it reads a dump and prints JSON, and writes nothing to the tree. For each direct ancestor it says, for the birth and for the death, which of four classes the date is in: `acta` (a dated Birth or Death event with a citation that resolves to a visible citation and source), `no-citation` (dated, without one), `estimated` (derived by a named rule, with the year) and `no-date` (nothing to derive from). A chart can paint the four classes in four tones, so a derived year is never shown as if an act gave it.
 
@@ -324,6 +324,8 @@ Birth rules, first that applies wins: `baptism` (the baptism or christening year
 Every birth rule answer must fit the bounds of the rest of the tree, or it is dropped and listed under `dropped` with the reason: a birth leaves at least 14 years before the earliest dated child (`after a child`), comes at most a year after the father's death or burial (`after the father's death`), never passes the person's own death or burial (`after own death or burial`), and stays within 110 years before the burial (`more than 110 before the burial`). When one rule is dropped the next one that fits is used; `estimated-batch` marks the same situations as conflicts (`after-father-death`, `after-child-birth`, `too-old-at-burial`) instead of dropping.
 
 Only deceased ancestors are listed: a person with a Death, Burial or Cremation event, or a birth year (dated or derived) up to 1900. Everyone else is in `excluded_possibly_living` by Gramps ID and gets no year. `gain` says, per rule, how many people it could colour alone (`alone`) and how many it colours first, in the order above, that no earlier rule did (`new_colours`), with the class counts; `by_generation` counts the estimated and the undatable people per generation. The `candidates` of each person list every rule that applies, so a reviewer can see when two rules disagree.
+
+With `--review-birth-years`, `birth_year_review` lists review cues for direct ancestors already in the report. It checks a recorded civil Gregorian birth year without month or day (1900 or earlier) against a full civil Gregorian death date and a whole-number age on the death event. Both events must each have the same single visible citation. A cue says the dates are compatible and the visible citation is shared. It does not say the birth year was calculated, the date is wrong, or anybody read the original. A separate visible citation, a recorded birth day, a visible conflict, or malformed civil dates or visible tag metadata do not produce the cue. Hidden tag content does not affect the cue. The optional list does not include citation IDs or change the main rows, totals or dates. It is for local review and cannot be combined with `--include-private-deceased`.
 
 ### Estimated birth batch
 
