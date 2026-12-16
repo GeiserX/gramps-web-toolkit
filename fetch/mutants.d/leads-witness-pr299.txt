@@ -1,3 +1,3 @@
-gwt_fetch/leads.py | friends = FRIENDS.match(body, pos) | friends = FRIENDS.search(body, pos) | friendship is not inferred from a later witness group
-gwt_fetch/leads.py | (?:\s*,\s*|\s+)(amis | \s+(amis | a comma directly before the shared declaration preserves the literal and relationship
+gwt_fetch/leads.py | friends = _french_intro_patterns()[1].match(body, pos) | friends = _french_intro_patterns()[1].search(body, pos) | friendship is not inferred from a later witness group
+gwt_fetch/leads.py | (?:\s*,\s*|\s+)((?:{friends}) | \s+((?:{friends}) | a comma directly before the shared declaration preserves the literal and relationship
 gwt_fetch/leads.py | return friends.group(1), friends.end() | return friends.group().lstrip(' ,\t\r\n'), friends.end() | Unicode separators must not leak into the relation field

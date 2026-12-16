@@ -63,7 +63,7 @@ With a locale, the date may also be written out: `12 de marzo de 1890` (es), `Ma
 
 ## Locale tables
 
-`gwt_core/locales/<code>.toml`, one per language: `es`, `en`, `fr`, `it`, `pt`, `de`, `nl`, `ca`, `eu`, `gl`, `la`. Every file has the same sections, and a test fails when one does not:
+`gwt_core/locales/<code>.toml`, one per language: `es`, `en`, `fr`, `it`, `pt`, `de`, `nl`, `ca`, `eu`, `gl`, `la`. Every file has the same shared sections, and a test fails when one does not:
 
 | Section | Holds |
 |---|---|
@@ -76,6 +76,8 @@ With a locale, the date may also be written out: `12 de marzo de 1890` (es), `Ma
 | `dedication` | `pairs` of a church-name abbreviation and its full words (`N.ª S.ª` and `Nuestra Señora`, `St.` and `Saint`) |
 
 Words are written as the records write them, with accents; the code folds both sides before comparing. A month word must name one month only within its file.
+
+The French table also has a `leads` section for event and witness-friend introductions used by `gwt-fetch leads`. The spellings preserve the existing comparisons; this does not add interpretations or change the rules for an uncertain role.
 
 `dedication(text, locale)` folds a church name and writes out its abbreviations, whole words only, so `Stoke` stays `stoke`.
 

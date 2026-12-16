@@ -1,0 +1,2 @@
+gwt_fetch/leads.py | raise ValueError(f'French lead locale needs a nonempty leads.{key} list') | return '' | a missing or malformed list must not create an empty pattern
+gwt_fetch/leads.py | else re.escape(ch) | else ch | locale punctuation is literal, not regular expression syntax

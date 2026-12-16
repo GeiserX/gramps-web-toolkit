@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import csv
 import datetime
+import functools
 import json
 import os
 import re
@@ -32,8 +33,31 @@ MARKER = re.compile(
 ROLES = {'dead': 'deceased_parent', 'parent': 'parent', 'god': 'godparent',
          'witness': 'witness', 'sibling': 'sibling', 'grand': 'grandparent',
          'spouse': 'spouse', 'other': 'other'}
-PRINCIPAL = re.compile(r"(?:mariage|bapt[eê]me|bapt[iê]s?e|enterrement|inhumation)\s+de\s*$", re.I)
-FRIENDS = re.compile(r"(?:\s*,\s*|\s+)(amis\s+de\s+l['’][eé]pou(?:x|se)\b)", re.I)
+def _load_french_leads():
+    core = Path(__file__).resolve().parents[2] / 'core'
+    if (core / 'gwt_core').is_dir() and str(core) not in sys.path:
+        sys.path.insert(0, str(core))
+    from gwt_core.rules import load_locale
+
+    return load_locale('fr').get('leads', {})
+
+
+def _literal_alternatives(table, key):
+    phrases = table.get(key)
+    if (not isinstance(phrases, list) or not phrases
+            or any(not isinstance(phrase, str) or not phrase.strip() for phrase in phrases)):
+        raise ValueError(f'French lead locale needs a nonempty leads.{key} list')
+    return '|'.join(''.join(r'\s+' if ch == ' ' else r"['’]" if ch == "'" else re.escape(ch)
+                            for ch in phrase) for phrase in phrases)
+
+
+@functools.lru_cache(maxsize=1)
+def _french_intro_patterns():
+    table = _load_french_leads()
+    principal = _literal_alternatives(table, 'principal')
+    friends = _literal_alternatives(table, 'friends')
+    return (re.compile(rf"(?:{principal})\s*$", re.I),
+            re.compile(rf"(?:\s*,\s*|\s+)((?:{friends})\b)", re.I))
 
 
 # Conservative clause-level guards: a hit anywhere in the clause withdraws the role.
@@ -107,7 +131,7 @@ def _same_name(name, subject):
 
 
 def _is_principal(left, name, subject):
-    return bool(PRINCIPAL.search(left) or (_same_name(name, subject) and not MARKER.search(left)))
+    return bool(_french_intro_patterns()[0].search(left) or (_same_name(name, subject) and not MARKER.search(left)))
 
 
 def _advance_role(left, previous_end, active, chain):
@@ -127,7 +151,7 @@ def _shared_relation(body, role, relation, end):
         return relation, end
     pos = end
     while True:
-        friends = FRIENDS.match(body, pos)
+        friends = _french_intro_patterns()[1].match(body, pos)
         if friends:
             return friends.group(1), friends.end()
         next_name = GAP_BETWEEN_NAMES.match(body, pos).end()

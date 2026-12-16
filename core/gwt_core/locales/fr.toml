@@ -59,3 +59,8 @@ pairs = [
   ["N.-D.", "Notre Dame"],
   ["N.D.", "Notre Dame"],
 ]
+
+[leads]
+# French collateral clues. Spellings are explicit to preserve the existing match rules.
+principal = ["mariage de", "baptême de", "bapteme de", "baptise de", "baptie de", "baptêse de", "baptêe de", "enterrement de", "inhumation de"]
+friends = ["amis de l'époux", "amis de l'epoux", "amis de l'épouse", "amis de l'epouse"]
