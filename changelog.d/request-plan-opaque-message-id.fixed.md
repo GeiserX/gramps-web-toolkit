@@ -1,1 +1,1 @@
-Keep opaque sent-message IDs and reject identifiers containing whitespace or control characters in archive request plans.
+`gwt-request-plan` no longer counts a `--sent` message ID with whitespace or control characters inside it as a prior request, and trims spaces around an ID so a padded spreadsheet cell still loads and counts as the same message. Ported from Marco Tevar's fork.
