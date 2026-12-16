@@ -53,12 +53,29 @@ def dated(T, person, types):
     return [y for e, y in own_events(T, person) if y and _type(e) in types]
 
 
-def date_class(T, person, kind):
+def visible(record, include_private):
+    return isinstance(record, dict) and type(record.get('private', False)) is bool and (
+        include_private or not record.get('private', False))
+
+
+def list_items(value):
+    return value if isinstance(value, list) else ()
+
+
+def resolved_citation(T, handle, include_private):
+    citation = T['citations'].get(handle) if isinstance(handle, str) else None
+    if not visible(citation, include_private):
+        return False
+    source = citation.get('source_handle')
+    return isinstance(source, str) and visible(T['sources'].get(source), include_private)
+
+
+def date_class(T, person, kind, include_private=False):
     """acta (dated, cited), no-citation (dated, uncited) or none, from the Birth or Death event itself."""
     best = 'none'
     for event, year in own_events(T, person):
         if _type(event) == kind and year:
-            if event.get('citation_list'):
+            if any(resolved_citation(T, c, include_private) for c in list_items(event.get('citation_list'))):
                 return 'acta'
             best = 'no-citation'
     return best
@@ -228,10 +245,10 @@ def first_rule(candidates, order):
     return next(((rule, candidates[rule]) for rule in order if rule in candidates), None)
 
 
-def person_row(T, person, generation):
+def person_row(T, person, generation, include_private=False):
     row = dict(person=person.get('gramps_id', person.get('handle')), generation=generation)
     for kind, cands, order in (('birth', birth_candidates, BIRTH_RULES), ('death', death_candidates, DEATH_RULES)):
-        cls = date_class(T, person, kind.capitalize())
+        cls = date_class(T, person, kind.capitalize(), include_private)
         entry = dict(cls=cls)
         if cls == 'none':
             candidates = cands(T, person)
@@ -286,18 +303,62 @@ def known_deceased(T, person, row):
     return bool(year and year <= 1900)
 
 
+def scoped_view(T, include_private):
+    """Copy only eligible records and the links to them. Never reinterpret malformed privacy marks."""
+    people = {h: p for h, p in T['people'].items() if visible(p, include_private)}
+    parent_links = {h: {f for f in list_items(p.get('parent_family_list')) if isinstance(f, str)}
+                    for h, p in people.items()}
+    events = {h: dict(e, attribute_list=[a for a in list_items(e.get('attribute_list'))
+                                        if visible(a, include_private)])
+              for h, e in T['events'].items() if visible(e, include_private)}
+
+    def event_refs(obj):
+        return [ref for ref in list_items(obj.get('event_ref_list'))
+                if visible(ref, include_private) and isinstance(ref.get('ref'), str) and ref['ref'] in events]
+
+    families, children_by_family = {}, {}
+    for handle, family in T['families'].items():
+        if not visible(family, include_private):
+            continue
+        child_refs = [child for child in list_items(family.get('child_ref_list'))
+                      if visible(child, include_private) and isinstance(child.get('ref'), str)
+                      and handle in parent_links.get(child['ref'], ())]
+        copy = dict(family, child_ref_list=child_refs, event_ref_list=event_refs(family))
+        for key in ('father_handle', 'mother_handle'):
+            parent = family.get(key)
+            if not isinstance(parent, str) or parent not in people:
+                copy[key] = None
+        families[handle] = copy
+        children_by_family[handle] = {ref['ref'] for ref in child_refs}
+
+    people = {h: dict(p, event_ref_list=event_refs(p),
+                      family_list=[f for f in list_items(p.get('family_list')) if isinstance(f, str) and f in families
+                                   and h in (families[f].get('father_handle'), families[f].get('mother_handle'))],
+                      parent_family_list=[f for f in list_items(p.get('parent_family_list'))
+                                          if isinstance(f, str) and h in children_by_family.get(f, ())])
+              for h, p in people.items()}
+    return dict(T, people=people, families=families, events=events)
+
+
 def report(T, root, max_generation=12, include_private=False):
-    slots, _ = P.ancestry(T, root, max_generation, include_private)
+    # Keep genuine private links during selection: in normal mode ancestry treats them as blockers,
+    # not as proof that a competing visible path is unique. Malformed marks never enter either view.
+    selection = scoped_view(T, True)
+    if root not in selection['people']:
+        raise R.BadInput('invalid root for estimated-years')
+    slots, _ = P.ancestry(selection, root, max_generation, include_private)
+    view = selection if include_private else scoped_view(selection, False)
     rows, excluded = [], []
     for slot, handle in sorted(slots.items()):
-        if slot == 1:
+        if slot == 1 or handle not in view['people']:
             continue
-        person = T['people'][handle]
-        row = person_row(T, person, slot.bit_length() - 1)
-        (rows if known_deceased(T, person, row) else excluded).append(row)
+        person = view['people'][handle]
+        row = person_row(view, person, slot.bit_length() - 1, include_private)
+        (rows if known_deceased(view, person, row) else excluded).append(row)
     return dict(schema_version=2, root=T['people'][root].get('gramps_id', root), max_generation=max_generation,
                 scope='offline derived estimates for deceased direct ancestors; never a fact',
-                classes={'acta': 'dated event with a citation', 'no-citation': 'dated event without a citation',
+                classes={'acta': 'dated event with a citation resolved to a visible source; original not verified',
+                         'no-citation': 'dated event without a resolvable visible citation',
                          'estimated': 'derived by the named rule', 'no-date': 'nothing to derive from'},
                 rules=dict(birth={r: RULE_TEXT[r] for r in BIRTH_RULES}, death={r: RULE_TEXT[r] for r in DEATH_RULES}),
                 gain=dict(birth=tally(rows, 'birth', BIRTH_RULES), death=tally(rows, 'death', DEATH_RULES)),

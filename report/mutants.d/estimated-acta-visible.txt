@@ -1,0 +1,15 @@
+gwt_estimated_years.py | type(record.get('private', False)) is bool and ( | ( | no trata una marca de privacidad malformada como válida
+gwt_estimated_years.py | return value if isinstance(value, list) else () | return value or () | una colección malformada no cuenta como lista
+gwt_estimated_years.py | if not visible(citation, include_private): | if citation is None: | la cita con marca inválida o privada no cuenta
+gwt_estimated_years.py | return isinstance(source, str) and visible(T['sources'].get(source), include_private) | return isinstance(source, str) and source in T['sources'] | la fuente con marca inválida o privada no cuenta
+gwt_estimated_years.py | if not visible(family, include_private): | if not (include_private or visible(family, False)): | una familia malformada no escoge ni bloquea un puesto
+gwt_estimated_years.py | if visible(child, include_private) and isinstance(child.get('ref'), str) | if (include_private or visible(child, False)) and isinstance(child.get('ref'), str) | un vínculo malformado no escoge ni bloquea un puesto
+gwt_estimated_years.py | if isinstance(f, str) and h in children_by_family.get(f, ())]) | if isinstance(f, str) and f in families]) | quitar el vínculo recíproco también quita sus pistas de ascendencia
+gwt_estimated_years.py | if visible(a, include_private)]) | if isinstance(a, dict)]) | una edad privada no alimenta la pista normal
+gwt_estimated_years.py | for h, e in T['events'].items() if visible(e, include_private)} | for h, e in T['events'].items()} | un evento privado no alimenta la pista normal
+gwt_estimated_years.py | if visible(ref, include_private) and isinstance(ref.get('ref'), str) and ref['ref'] in events] | if isinstance(ref.get('ref'), str) and ref['ref'] in events] | una referencia privada no alimenta la pista normal
+gwt_estimated_years.py | slots, _ = P.ancestry(selection, root, max_generation, include_private) | slots, _ = P.ancestry(scoped_view(T, include_private), root, max_generation, include_private) | un vínculo privado válido sigue bloqueando una elección pública no única
+gwt_estimated_years.py | if not isinstance(parent, str) or parent not in people: | if parent not in people: | un progenitor con referencia malformada no tumba el informe
+gwt_estimated_years.py | if any(resolved_citation(T, c, include_private) for c in list_items(event.get('citation_list'))): | if event.get('citation_list'): | una lista no vacía no garantiza una cita resoluble
+gwt_estimated_years.py | and handle in parent_links.get(child['ref'], ())] | and child['ref'] in people] | un hijo sin vínculo de vuelta no aporta fechas
+gwt_estimated_years.py | and h in (families[f].get('father_handle'), families[f].get('mother_handle'))], | ], | la fecha de boda de otra pareja no aporta una pista

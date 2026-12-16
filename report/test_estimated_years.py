@@ -57,6 +57,7 @@ def base(dad_events=(), dad_families=('fd',), extra_kids=(), marriage=None, mom_
 class Rules(unittest.TestCase):
     def test_the_birth_event_alone_is_acta_and_an_uncited_one_is_not(self):
         t = base(['b'])
+        t.cite()
         t.ev('b', 'Birth', 1850, True)
         self.assertEqual(E.person_row(t.T, t.T['people']['f'], 2)['birth']['cls'], 'acta')
         t.T['events']['b'].pop('citation_list')
@@ -200,6 +201,7 @@ class Rules(unittest.TestCase):
 
     def test_the_death_event_is_acta_when_cited(self):
         t = base(['dd'])
+        t.cite()
         t.ev('dd', 'Death', 1890, True)
         self.assertEqual(E.person_row(t.T, t.T['people']['f'], 2)['death']['cls'], 'acta')
 
@@ -309,3 +311,163 @@ class Bounds(unittest.TestCase):
         b = E.person_row(t.T, t.T['people']['f'], 2)['birth']
         self.assertEqual((b['cls'], b['rule'], b['year']), ('estimated', 'event-25', 1775))
         self.assertEqual(b['dropped'], {'baptism': '1810 (after own death or burial)'})
+
+
+def cli_result(t, private=False):
+    with tempfile.TemporaryDirectory() as d:
+        dump = Path(d) / 'dump.json'
+        dump.write_text(json.dumps({k: list(v.values()) for k, v in t.T.items()}))
+        out = io.StringIO()
+        with redirect_stdout(out):
+            assert R.main(['estimated-years', str(dump), '--root', 'R', *(
+                ['--include-private-deceased'] if private else [])]) == 0
+        return json.loads(out.getvalue())
+
+
+def test_cli_invalid_alternative_is_equivalent_to_absence_in_both_modes():
+    for record in ('family', 'link'):
+        for father in ('f', 'x'):
+            t = base(['b'], mom_events=['mb'])
+            t.ev('b', 'Birth', 1850)
+            t.ev('mb', 'Birth', 1851)
+            t.person('x', ['xb'])
+            t.ev('xb', 'Birth', 1848)
+            clean = [cli_result(t, private) for private in (False, True)]
+            assert all([p['person'] for p in r['people']] == ['F', 'M'] for r in clean)
+            t.family('alt', father, 'm', ['r'])
+            t.T['people']['r']['parent_family_list'].insert(0, 'alt')
+            fam = t.T['families']['alt']
+            target = fam if record == 'family' else fam['child_ref_list'][0]
+            for bad in (0, 1, 'unknown', None):
+                target['private'] = bad
+                assert [cli_result(t, private) for private in (False, True)] == clean
+            target['private'] = True
+            assert cli_result(t)['people'] == []
+            valid_private = cli_result(t, True)
+            if father == 'f':
+                assert valid_private == clean[1]
+            else:
+                assert [p['person'] for p in valid_private['people']] == ['M']
+
+
+def test_cli_invalid_child_link_does_not_contribute_to_estimate_or_ancestry():
+    t = base()
+    t.person('x', ['xb'])
+    t.ev('xb', 'Birth', 1800)
+    clean = [cli_result(t, private) for private in (False, True)]
+    t.family('alt', 'x', None, ['f'])
+    t.T['families']['alt']['child_ref_list'][0]['private'] = 0
+    t.T['people']['f']['parent_family_list'].append('alt')
+    assert [cli_result(t, private) for private in (False, True)] == clean
+
+
+def test_cli_strict_visibility_and_resolvable_acta_in_both_modes():
+    t = base(['b'])
+    t.ev('b', 'Birth', 1850, True)
+    t.cite()
+
+    def birth(private):
+        return next(r['birth'] for r in cli_result(t, private)['people'] if r['person'] == 'F')
+
+    for record in (t.T['citations']['c'], t.T['sources']['s']):
+        for bad in (0, 'unknown'):
+            record['private'] = bad
+            assert [birth(p)['cls'] for p in (False, True)] == ['no-citation'] * 2
+        record['private'] = True
+        assert [birth(p)['cls'] for p in (False, True)] == ['no-citation', 'acta']
+        record.pop('private')
+    for refs in (7, {'c': 1}, 'c', ['missing'], [['c']]):
+        t.T['events']['b']['citation_list'] = refs
+        assert birth(False)['cls'] == 'no-citation'
+    t.T['events']['b']['citation_list'] = ['c']
+    for source in (['s'], {'ref': 's'}, 'absent', None):
+        t.T['citations']['c']['source_handle'] = source
+        assert birth(False)['cls'] == 'no-citation'
+    t.T['citations']['c']['source_handle'] = 's'
+    assert birth(False)['cls'] == 'acta'
+    t.T['events']['b']['private'] = True
+    assert [birth(p)['cls'] for p in (False, True)] == ['estimated', 'acta']
+    t.T['events']['b']['private'] = 'unknown'
+    assert [birth(p)['cls'] for p in (False, True)] == ['estimated', 'estimated']
+    t.T['people']['f']['private'] = 0
+    for private in (False, True):
+        result = cli_result(t, private)
+        assert 'F' not in [r['person'] for r in result['people']]
+        assert 'F' not in result['excluded_possibly_living']
+    t.T['people']['f']['private'] = True
+    assert 'F' not in [r['person'] for r in cli_result(t)['people']]
+    assert birth(True)['cls'] == 'estimated'
+
+
+def test_cli_public_estimates_ignore_hidden_year_inputs():
+    t = base(['dd'])
+    t.ev('dd', 'Death', 1930, age='40')
+    t.T['events']['dd']['attribute_list'][0]['private'] = True
+    t.ev('bp', 'Baptism', 1850)
+    t.T['events']['bp']['private'] = True
+    t.T['people']['f']['event_ref_list'].append({'ref': 'bp', 'role': 'Primary'})
+    t.ev('bq', 'Baptism', 1849)
+    t.T['people']['f']['event_ref_list'].append({'ref': 'bq', 'role': 'Primary', 'private': True})
+    t.person('s', ['sb'], parents=['fd'])
+    t.T['people']['s']['private'] = True
+    t.ev('sb', 'Birth', 1850)
+    t.person('s2', ['s2b'], parents=['fd'])
+    t.ev('s2b', 'Birth', 1850)
+    t.person('x')
+    t.family('fd', 'x', None, ['f', 's', 's2'])
+    t.T['families']['fd']['child_ref_list'][-1]['private'] = True
+    t.ev('mp', 'Marriage', 1870)
+    t.family('fp', 'f', 'x', [], ['mp'])
+    t.T['families']['fp']['private'] = True
+    t.T['people']['f']['family_list'].append('fp')
+    before = cli_result(t)
+    assert before['people'][0]['birth']['year'] == 1875
+    for handle in ('bp', 'bq', 'sb', 's2b', 'mp'):
+        t.T['events'][handle]['date'] = date(1801)
+        assert cli_result(t) == before
+    t.T['events']['dd']['attribute_list'][0]['value'] = '41'
+    assert cli_result(t) == before
+
+
+def test_cli_malformed_refs_off_branch_do_not_abort():
+    t = base()
+    before = [cli_result(t, p) for p in (False, True)]
+    t.person('z', families=[['fr']], parents=[{}])
+    t.T['people']['z']['event_ref_list'] = [{'ref': ['rb']}]
+    t.family('fz', [], {}, ['z'], [['rb']])
+    t.T['families']['fz']['child_ref_list'].append({'ref': ['z']})
+    assert [cli_result(t, p) for p in (False, True)] == before
+
+
+def test_cli_other_couples_marriage_cannot_change_either_report():
+    t = base()
+    t.person('x', families=['rogue'])
+    t.person('y', families=['rogue'])
+    t.ev('rm', 'Marriage', 1850)
+    t.family('rogue', 'x', 'y', [], ['rm'])
+    modes = (False, True)
+    before = [cli_result(t, p) for p in modes]
+    t.T['people']['f']['family_list'].append('rogue')
+    assert [cli_result(t, p) for p in modes] == before
+    t.T['events']['rm']['date'] = date(1860)
+    assert [cli_result(t, p) for p in modes] == before
+    t.T['families']['rogue']['father_handle'] = 'f'
+    for mode in modes:
+        f = next(row for row in cli_result(t, mode)['people'] if row['person'] == 'F')
+        assert (f['birth']['rule'], f['birth']['year']) == ('marriage-25', 1835)
+
+
+def test_cli_child_without_reverse_link_cannot_change_either_report():
+    t = base()
+    t.person('x', ['xb'])
+    t.ev('xb', 'Birth', 1860)
+    modes = (False, True)
+    before = [cli_result(t, p) for p in modes]
+    t.T['families']['fr']['child_ref_list'].append({'ref': 'x', 'frel': 'Birth'})
+    assert [cli_result(t, p) for p in modes] == before
+    t.T['events']['xb']['date'] = date(1861)
+    assert [cli_result(t, p) for p in modes] == before
+    t.T['people']['x']['parent_family_list'] = ['fr']
+    for mode in modes:
+        f = next(row for row in cli_result(t, mode)['people'] if row['person'] == 'F')
+        assert (f['birth']['rule'], f['birth']['year']) == ('child-25', 1836)

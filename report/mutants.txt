@@ -55,7 +55,7 @@ gwt_estimated_years.py | if len(nums) == 1 and 0 < int(nums[0]) < 110: | if len(
 gwt_estimated_years.py | if len(nums) == 1 and 0 < int(nums[0]) < 110: | if len(nums) == 1 and int(nums[0]) < 110: | an age of zero is ignored
 gwt_estimated_years.py | max(every) if every | min(every) if every | the last event is the latest dated one, the person died after it
 gwt_estimated_years.py | max(kids) if kids | min(kids) if kids | children give the latest birth, the parent died after it
-gwt_estimated_years.py | if event.get('citation_list'): | if True: | a dated event without a citation is not an acta
+gwt_estimated_years.py | if any(resolved_citation(T, c, include_private) for c in list_items(event.get('citation_list'))): | if True: | a dated event without a citation is not an acta
 gwt_estimated_years.py | return bool(year and year <= 1900) | return bool(year and year <= 1950) | a birth after 1900 is possibly living and is left out
 gwt_estimated_years.py | if cls == 'none': | if True: | a person with a dated cited event keeps it and gets no estimate
 gwt_estimated_years.py | first[entry['rule']] += 1 | first[entry['rule']] += 2 | new colours count one per person

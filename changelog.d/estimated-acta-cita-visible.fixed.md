@@ -1,0 +1,1 @@
+`gwt report estimated-years` distingue una cita visible y resoluble de una cita colgante o privada, y no usa registros ni parentescos con marcas de privacidad malformadas para elegir ascendientes o calcular fechas. La etiqueta `acta` no implica que se haya leído el original. Las fechas de bodas e hijos solo se toman de vínculos recíprocos.
