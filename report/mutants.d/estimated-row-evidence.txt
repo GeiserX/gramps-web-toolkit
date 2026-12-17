@@ -1,0 +1,2 @@
+gwt_estimated_years.py | return own_events(T, person) if evidence is None else evidence.own | return own_events(T, person) | the invocation must reuse the person's own primary events
+gwt_estimated_years.py | return born_years(T, children(T, person)) if evidence is None else evidence.kids | return born_years(T, children(T, person)) | child years are computed at most once for this person's row

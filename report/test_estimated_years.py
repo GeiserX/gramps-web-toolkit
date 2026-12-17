@@ -614,3 +614,49 @@ def test_cli_year_review_does_not_include_a_year_zero():
     t.T['events']['d']['date']['dateval'] = [1, 1, 38, False]
     assert cli_echo(t)['birth_year_review'] == [dict(person='F', birth_year=1,
         age_window=[1, 1], reason='shared-citation-and-compatible-age')]
+
+
+def test_person_row_reads_own_and_children_once_in_its_own_view(monkeypatch):
+    t = base(['bur'], extra_kids=['s2'])
+    t.ev('bur', 'Burial', 1943, age='70')
+    t.ev('other-child', 'Birth', 1898)
+    t.person('s2', ['other-child'], parents=['fr'])
+    person = t.T['people']['f']
+    original_own, original_children = E.own_events, E.children
+    own, kids = [], []
+
+    def read_own(view, p):
+        own.append((id(view), p['handle']))
+        return original_own(view, p)
+
+    def read_children(view, p):
+        kids.append((id(view), p['handle']))
+        return original_children(view, p)
+
+    monkeypatch.setattr(E, 'own_events', read_own)
+    monkeypatch.setattr(E, 'children', read_children)
+    row = E.person_row(t.T, person, 2)
+    assert own == [(id(t.T), 'f'), (id(t.T), 'r'), (id(t.T), 's2')]
+    assert kids == [(id(t.T), 'f')]
+    assert row['birth']['candidates']['age-in-act'] == 1873 and row['birth']['candidates']['child-25'] == 1873
+    assert row['death']['year'] == 1943
+    # A later report on a different (potentially redacted) view recomputes the same person's evidence.
+    import copy
+    view = copy.deepcopy(t.T)
+    del view['events']['bur']
+    assert 'age-in-act' not in E.person_row(view, view['people']['f'], 2)['birth']['candidates']
+    assert len(kids) == 2 and kids[-1] == (id(view), 'f')
+
+
+def test_dated_person_does_not_compute_child_hints(monkeypatch):
+    t = base(['birth', 'death'])
+    t.cite()
+    t.ev('birth', 'Birth', 1850, True)
+    t.ev('death', 'Death', 1923, True)
+
+    def unused(*args):
+        raise AssertionError('a person with both acts dated needs no child hints')
+
+    monkeypatch.setattr(E, 'children', unused)
+    row = E.person_row(t.T, t.T['people']['f'], 2)
+    assert row['birth'] == row['death'] == {'cls': 'acta'}
