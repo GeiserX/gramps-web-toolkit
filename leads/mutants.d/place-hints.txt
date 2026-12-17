@@ -1,0 +1,14 @@
+gwt_leads.py | if direct != 'confirmed': | if False: | unresolved descent cannot create a direct search route
+gwt_leads.py | if identity != 'confirmed': | if False: | unresolved identity with a matching name does not route research
+gwt_leads.py | if not linked: | if False: | an unrelated note cannot add a route
+gwt_leads.py | if observed is None: | if False: | undated source is held
+gwt_leads.py | if signal.get('source_kind') != source or signal.get('place_relation') not in relations or act not in acts: | if False: | a death origin cannot be used as a marriage lead and residence is not origin
+gwt_leads.py | eligible = rule in ('bride-parish', 'historic-street-parish') and time_fit == 'verified' | eligible = rule in ('bride-parish', 'historic-street-parish') | unverified contemporary coverage cannot veto a priority
+gwt_leads.py | return observation, places, eligible and len(places) == 1, eligible, None | return observation, places, eligible, eligible, None | an ambiguous input cannot prioritise
+gwt_leads.py | if common == priority and place in priority else 'alternative' | if place in priority else 'alternative' | disagreement across candidate parishes does not get a priority
+gwt_leads.py |         if eligible: |         if True: | only confirmed contemporary priority hints can veto a priority
+gwt_leads.py | common = frozenset.intersection(*eligible_sets) if eligible_sets else frozenset() | common = eligible_sets[0] if eligible_sets else frozenset() | every confirmed contemporary hint must share the prioritised place
+gwt_leads.py | list(dict.fromkeys([*prior, *routes])) | list(routes) | routes already known are preserved
+gwt_leads.py | if seen[key] != checked: | if False: | competing claims with the same evidence ID are not merged
+gwt_leads.py | if len(ids) != len(set(ids)): | if False: | a duplicated place list is invalid
+gwt_leads.py | if not isinstance(value, str) or not PLACE_ID.fullmatch(value): | if not isinstance(value, str): | raw URLs cannot be used as evidence identifiers
