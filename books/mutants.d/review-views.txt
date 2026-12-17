@@ -1,0 +1,12 @@
+gwt_books.py | faces.append(2 * face['folio'] + (face['side'] == 'v')) | faces.append(2 * face['folio']) | recto y verso no son una sola cara
+gwt_books.py | if first[0] >= last[0]: | if first[0] > last[0]: | una vista repetida no es otra observacion
+gwt_books.py | if copy: | if False: | una vista ilegible pide copia y no infiere un folio
+gwt_books.py | last[0] != first[0] + 1 or raw['pagination'] != 'verified-folio-sequence' | raw['pagination'] != 'verified-folio-sequence' | un ordinal intermedio no inspeccionado impide atribuir el salto al folio
+gwt_books.py | last[0] != first[0] + 1 or raw['pagination'] != 'verified-folio-sequence' | last[0] != first[0] + 1 | si no se verifico la secuencia no hay inferencia
+gwt_books.py | or any(quality != 'legible' or not whole or not faces | or any(quality != 'legible' or not faces | un recorte no demuestra que falta la otra cara
+gwt_books.py | any(len(faces) == 2 and faces[1] != faces[0] + 1 for faces in (first[3], last[3])) or first[3][-1] >= last[3][0] | first[3][-1] >= last[3][0] | dos caras discontinuas en la misma vista son ambiguas
+gwt_books.py | first[3][-1] >= last[3][0]: | first[3][-1] > last[3][0]: | una cara repetida no acredita continuidad
+gwt_books.py | if low <= high: | if low < high: | el salto de una sola cara se conserva
+gwt_books.py | if any(not isinstance(raw.get(key), str) or not VIEW_ID.fullmatch(raw[key]) for key in keys): | if False: | un URL no se vuelca como identificador del tomo
+gwt_books.py | type(row.get('image')) is not int or row['image'] < 1 | not isinstance(row.get('image'), int) or row['image'] < 1 | un booleano no es ordinal
+gwt_books.py | if high - low + 1 > 2: | if False: | una discontinuidad de mas de dos caras requiere aclarar la foliacion

@@ -14,6 +14,7 @@ never talks to a site. A person opens the image, then types what it showed.
   gwt-books status --book B [--target D] [--total N]           how far the search is and the zone left
   gwt-books export --book B [--out FILE]                       the landmarks as CSV
   gwt-books order-volumes --seam JSON --from D --to D           suggest a first volume without excluding the other
+  gwt-books review-views JSON                                   review a possible folio discontinuity
   gwt-books books                                              every book in the log, one line each: how much
                                                                of it is indexed, to pick the next book to work
 
@@ -304,7 +305,7 @@ def seam_json_object(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError('duplicate key in seam file')
+            raise ValueError('duplicate key in JSON file')
         result[key] = value
     return result
 
@@ -388,6 +389,74 @@ def cmd_order_volumes(args):
     return 0 if preferred else 1
 
 
+VIEW_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+
+
+def _review_view(row):
+    if not isinstance(row, dict) or type(row.get('image')) is not int or row['image'] < 1:
+        raise ValueError('expected a positive view ordinal')
+    quality = row.get('legibility')
+    if quality not in ('legible', 'partial', 'illegible', 'unknown') or type(row.get('whole_view_checked')) is not bool:
+        raise ValueError('expected legibility and a whole-view attestation')
+    surfaces = row.get('surfaces')
+    if not isinstance(surfaces, list) or len(surfaces) > 2:
+        raise ValueError('expected a list of up to two folio faces')
+    faces = []
+    for face in surfaces:
+        if not isinstance(face, dict) or type(face.get('folio')) is not int or face['folio'] < 1 or face.get('side') not in ('r', 'v'):
+            raise ValueError('expected a positive folio and a recto or verso side')
+        # Same ordering as a two-page spread in gwt-film: n recto, n verso, then n+1 recto.
+        faces.append(2 * face['folio'] + (face['side'] == 'v'))
+    return (row['image'], quality, row['whole_view_checked'], faces)
+
+
+def _folio_face(index):
+    return dict(folio=index // 2, side='v' if index % 2 else 'r')
+
+
+def review_views(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected review-views schema_version 1')
+    keys = ('book_id', 'edition_id', 'section_id')
+    if any(not isinstance(raw.get(key), str) or not VIEW_ID.fullmatch(raw[key]) for key in keys):
+        raise ValueError('expected opaque book, edition and section identifiers')
+    if raw.get('pagination') not in ('verified-folio-sequence', 'unknown'):
+        raise ValueError('invalid pagination attestation')
+    views = raw.get('views')
+    if not isinstance(views, list) or len(views) != 2:
+        raise ValueError('expected exactly two views')
+    first, last = (_review_view(row) for row in views)
+    if first[0] >= last[0]:
+        raise ValueError('views must be distinct and in image order')
+    result = dict(schema_version=1, **{key: raw[key] for key in keys}, images=[first[0], last[0]],
+                  scope='review cues only; not evidence of coverage or an absent leaf')
+    copy = [image for image, quality, _, _ in (first, last) if quality in ('partial', 'illegible')]
+    if copy:
+        return dict(result, status='review-copy', copy_images=copy)
+    if (last[0] != first[0] + 1 or raw['pagination'] != 'verified-folio-sequence'
+            or any(quality != 'legible' or not whole or not faces for _, quality, whole, faces in (first, last))):
+        return dict(result, status='insufficient')
+    if any(len(faces) == 2 and faces[1] != faces[0] + 1 for faces in (first[3], last[3])) or first[3][-1] >= last[3][0]:
+        return dict(result, status='ambiguous')
+    low, high = first[3][-1] + 1, last[3][0] - 1
+    if high - low + 1 > 2:
+        return dict(result, status='ambiguous')
+    if low <= high:
+        return dict(result, status='review-folio-run', folio_run=[_folio_face(low), _folio_face(high)])
+    return dict(result, status='no-discontinuity-detected')
+
+
+def cmd_review_views(args):
+    try:
+        with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            result = review_views(json.load(fh, object_pairs_hook=seam_json_object))
+    except (ValueError, OSError) as error:
+        print(f'gwt-books review-views: {error}', file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 EPILOG = """examples:
   gwt-books add --book register-1 --image 120 --date 1905-03 --note baptisms
   gwt-books next --book register-1 --target 1926-05 --total 640
@@ -429,9 +498,12 @@ def main(argv=None):
     v.add_argument('--seam', required=True, help='local JSON file with checked boundaries for the two volumes')
     v.add_argument('--from', dest='from_date', required=True)
     v.add_argument('--to', dest='to_date', required=True)
+    review = sub.add_parser('review-views', help='check two views for a possible folio discontinuity or an unreadable image')
+    review.add_argument('manifest', metavar='JSON')
     args = ap.parse_args(argv)
     return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
-            'books': cmd_books, 'export': cmd_export, 'order-volumes': cmd_order_volumes}[args.cmd](args)
+            'books': cmd_books, 'export': cmd_export, 'order-volumes': cmd_order_volumes,
+            'review-views': cmd_review_views}[args.cmd](args)
 
 
 if __name__ == '__main__':

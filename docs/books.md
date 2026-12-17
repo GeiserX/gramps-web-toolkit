@@ -136,3 +136,23 @@ gwt-fsrestrict apuntar --registro fs.csv --pueblo Villaverde --parroquia 'San Ju
 
 
 `--comprobado-fecha` defaults to today. The default register path is `$GWT_FSRESTRICT`, or `fs-restringidos.csv` in the working directory, and the warning about a missing register names the path being read.
+
+## Review a possible folio discontinuity
+
+`gwt-books review-views JSON` reads two observations from the same volume, viewer edition and section. Choose the two views around the search yourself. It reads only the manifest, without consulting the log or changing the next image, the coverage, or a negative search result.
+
+```json
+{
+  "schema_version": 1,
+  "book_id": "DEMO-B", "edition_id": "DEMO-E", "section_id": "DEMO-S",
+  "pagination": "verified-folio-sequence",
+  "views": [
+    {"image": 210, "legibility": "legible", "whole_view_checked": true, "surfaces": [{"folio": 88, "side": "v"}]},
+    {"image": 211, "legibility": "legible", "whole_view_checked": true, "surfaces": [{"folio": 90, "side": "r"}]}
+  ]
+}
+```
+
+`image` is the viewer ordinal, not the written folio. The IDs are opaque labels, not URLs. Only include folio faces you could actually read, in reading order. `whole_view_checked` means the full view was inspected, not just a crop. Set pagination to `unknown` unless the original numbering for this section really runs from recto to verso to the next recto. Do not combine two editions or sections in one manifest.
+
+The example produces `review-folio-run` with inclusive endpoints 89r and 89v to check. If both endpoints are the same, there is just one face to check. It does not certify that a leaf is missing, unphotographed or destroyed. Mark an explicitly unreadable view `partial` or `illegible` for a `review-copy` cue; `unknown` or an unchecked full view cannot support a folio inference. Nonconsecutive viewer ordinals or unverified pagination yield `insufficient`; repeated or reversed faces, irregular pairs, and jumps of more than two unseen faces yield `ambiguous`. `no-discontinuity-detected` means only that these checked faces follow each other, not that the whole register is covered. A valid manifest produces JSON and exits 0, including when the evidence is insufficient; invalid input exits 2 with no JSON. No action is sent to the archive or viewer.
