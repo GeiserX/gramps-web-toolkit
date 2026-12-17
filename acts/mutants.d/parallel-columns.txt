@@ -1,0 +1,6 @@
+gwt_transcription_review.py | not raw['paired_verified'] or ls != rs or ll == rl or (left['column'], right['column']) != ('left', 'right') | ls != rs or ll == rl or (left['column'], right['column']) != ('left', 'right') | emparejar exige cotejo visual expreso
+gwt_transcription_review.py | not raw['paired_verified'] or ls != rs or ll == rl or (left['column'], right['column']) != ('left', 'right') | not raw['paired_verified'] or ll == rl or (left['column'], right['column']) != ('left', 'right') | una cabecera similar en otro asiento no une columnas
+gwt_transcription_review.py | not raw['paired_verified'] or ls != rs or ll == rl or (left['column'], right['column']) != ('left', 'right') | not raw['paired_verified'] or ls != rs or (left['column'], right['column']) != ('left', 'right') | un mismo idioma no prueba un paralelo bilingue
+gwt_transcription_review.py | if state == 'not-stated' and not row['full_column_checked']: | if False: | columna incompleta no da omision comprobada
+gwt_transcription_review.py | if lstate in ('unchecked', 'unreadable') or rstate in ('unchecked', 'unreadable'): | if False: | texto ilegible no equivale a no escrito
+gwt_transcription_review.py | if lval == rval else 'review-difference' | if True else 'review-difference' | dos valores distintos se conservan como discordancia

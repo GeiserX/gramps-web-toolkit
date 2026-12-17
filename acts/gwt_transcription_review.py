@@ -294,10 +294,84 @@ def _signature_main(argv):
     return 0
 
 
+COLUMN_KEYS = ('book', 'edition', 'entry')
+COLUMN_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+COLUMN_LANG = re.compile(r'[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}')
+COLUMN_FIELDS = ('act-date', 'father', 'mother', 'spouse', 'birth-place', 'residence', 'occupation', 'margin')
+COLUMN_STATES = ('present', 'not-stated', 'unreadable', 'unchecked')
+
+
+def _review_column(row):
+    if (not isinstance(row, dict) or any(not isinstance(row.get(key), str) or not COLUMN_ID.fullmatch(row[key])
+                                        for key in COLUMN_KEYS)
+            or type(row.get('image')) is not int or row['image'] < 1 or row.get('column') not in ('left', 'right')
+            or not isinstance(row.get('language'), str) or not COLUMN_LANG.fullmatch(row['language'])
+            or type(row.get('full_column_checked')) is not bool or not isinstance(row.get('fields'), dict)):
+        raise ReviewError('expected opaque column scope, language, image and whole-column attestation')
+    fields = {}
+    for name, claim in row['fields'].items():
+        if name not in COLUMN_FIELDS or not isinstance(claim, dict) or claim.get('state') not in COLUMN_STATES:
+            raise ReviewError('invalid clause role or read state')
+        state, value = claim['state'], claim.get('value_id')
+        if state == 'present':
+            if not isinstance(value, str) or not COLUMN_ID.fullmatch(value):
+                raise ReviewError('present clause needs an opaque comparable value key')
+        elif value is not None:
+            raise ReviewError('an unread or missing clause cannot carry a value')
+        if state == 'not-stated' and not row['full_column_checked']:
+            state = 'unchecked'
+        fields[name] = (state, value)
+    return (*[row[key] for key in COLUMN_KEYS], row['image']), row['language'].split('-')[0].lower(), fields
+
+
+def _compare_clause(left, right):
+    lstate, lval = left
+    rstate, rval = right
+    if lstate in ('unchecked', 'unreadable') or rstate in ('unchecked', 'unreadable'):
+        return 'review-unread'
+    if lstate == rstate == 'present':
+        return 'same-reviewed-key' if lval == rval else 'review-difference'
+    if lstate == rstate == 'not-stated':
+        return 'not-stated-either'
+    return 'only-left' if lstate == 'present' else 'only-right'
+
+
+def parallel_columns(raw):
+    if (not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1
+            or type(raw.get('paired_verified')) is not bool):
+        raise ReviewError('expected parallel-columns schema_version 1 and pairing attestation')
+    left, right = raw.get('left'), raw.get('right')
+    ls, ll, lf = _review_column(left)
+    rs, rl, rf = _review_column(right)
+    result = dict(schema_version=1, status='keep-separate', results=[],
+                  scope='paired reading only; not two originals or a translated fact')
+    if not raw['paired_verified'] or ls != rs or ll == rl or (left['column'], right['column']) != ('left', 'right'):
+        return result
+    unknown = ('unchecked', None)
+    clauses = [dict(field=field, status=_compare_clause(lf.get(field, unknown), rf.get(field, unknown)))
+               for field in sorted(lf.keys() | rf.keys())]
+    return dict(result, status='review-columns', results=clauses)
+
+
+def _parallel_columns_main(argv):
+    p = argparse.ArgumentParser(prog='gwt-transcription-review parallel-columns')
+    p.add_argument('manifest', metavar='JSON')
+    args = p.parse_args(argv)
+    try:
+        result = parallel_columns(_load(args.manifest))
+    except (OSError, ValueError, LookupError, RecursionError) as exc:
+        print(f'gwt-transcription-review parallel-columns: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:1] == ['signature-check']:
         return _signature_main(argv[1:])
+    if argv[:1] == ['parallel-columns']:
+        return _parallel_columns_main(argv[1:])
     p = argparse.ArgumentParser(prog="gwt-transcription-review", description=__doc__.splitlines()[0])
     p.add_argument("input", help="JSON file with two transcriptions")
     p.add_argument("--out", help="write packet JSON here (default: stdout)")

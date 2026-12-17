@@ -141,3 +141,11 @@ reports no accuracy figure.
 ```
 
 The result is `proxy-only`, not a signature or literacy finding for `SUB-DEMO`. `own` requires an explicitly attributed signature by the subject; `proxy` requires an explicitly attributed signature by a distinct person for the subject. For `mark` or `no-signature`, leave `signer` null; the reader must verify the position or clause, not assume that a blank edge is evidence. `unknown`, a different act or person, unchecked evidence, or incompatible attribution does not qualify. Different observations for the same act can coexist and give `review-mixed`; the command does not pick one. Identical repeated evidence counts once and conflicting descriptions of one evidence key are rejected. No person or evidence keys or literal text appear in the output. Valid reports exit 0; malformed inputs exit 2 with no JSON.
+
+## Compare bilingual columns of one checked act
+
+`gwt-transcription-review parallel-columns JSON` groups the corresponding clauses of two visually checked columns. It does not translate, publish or merge the transcriptions, or treat the columns as two originals. Supply `schema_version: 1`, an explicit `paired_verified` flag, and `left` and `right` objects. Each column needs the same opaque `book`, `edition`, `entry` and numbered `image`, its actual `column` (`left` or `right`), its distinct `language`, a `full_column_checked` flag and a `fields` object.
+
+For example, the keys of `fields` may be `act-date`, `father`, `mother`, `spouse`, `birth-place`, `residence`, `occupation` or `margin`. For each role enter `{ "state": "present", "value_id": "DEMO-VALUE" }` only after assigning an opaque comparable key to that reading. Assign the same key only when a human has verified equivalence. Use `not-stated`, `unreadable` or `unchecked` with no value otherwise. A blank or unreadable clause is not an omission unless the relevant column was fully checked and the reader attests `not-stated`.
+
+A checked pair returns each role's comparison cue, such as `only-left`, `review-unread` or `review-difference`, without clause text or person/value identifiers. Unverified pairing, differing scope or repeated sides are `keep-separate`; never join based on matching headings alone. The program reads only the provided file. Valid input returns JSON, exit 0; malformed input exits 2 without JSON.
