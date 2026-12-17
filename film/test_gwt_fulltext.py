@@ -1837,3 +1837,29 @@ class SlsScanGuardsTest(unittest.TestCase):
         got = self.scan(answers, 6)
         self.assertEqual(len(got['calls']), 6)
         self.assertNotIn('stopped', json.dumps(got['out']))
+
+
+def test_scan_reuses_case_equivalent_tokens_without_reordering_or_rewriting(monkeypatch):
+    lines = ['DZORVALO Zorvalo', 'dzorvalo ZORVALO', 'Ñirell ñirell', 'otro otro']
+    names = ['Zorvalo', 'Zorvalo', 'Quirell']
+    cutoff = 0.75
+    expected = [hit for number, line in enumerate(lines, 1)
+                for word in F.WORD.findall(line) for hit in F.match_word(number, word, names, cutoff)]
+    original = F.difflib.SequenceMatcher
+    calls = []
+
+    def measured(*args, **kwargs):
+        calls.append(args[1:])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(F.difflib, 'SequenceMatcher', measured)
+    assert F.scan(lines, names, cutoff) == expected
+    assert len(calls) == 10  # four distinct lowercase words, including both exact targets
+    assert any(hit[2] == 'DZORVALO' and hit[0] == 1 for hit in expected)
+    assert any(hit[2] == 'dzorvalo' and hit[0] == 2 for hit in expected)
+    assert [h[3] for h in expected if h[2] == 'ZORVALO'] == ['Zorvalo', 'Zorvalo']
+    assert F.scan(['DzORVALO'], ['ZZZZZ'], 0.99) == []
+
+
+def test_scan_keeps_existing_one_pass_name_iterable_semantics():
+    assert F.scan(['Zorvalo Zorvalo'], iter(['Zorvalo']), 0.75) == [(1, 'exact', 'Zorvalo', 'Zorvalo')]

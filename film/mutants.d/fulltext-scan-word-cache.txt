@@ -1,0 +1,2 @@
+gwt_fulltext.py | @lru_cache(maxsize=4096) | @lru_cache(maxsize=0) | repeated OCR words must not repeat the same scoring work
+gwt_fulltext.py | hits.extend((number, kind, word, name) for kind, name in kinds_for(word.lower())) | hits.extend((number, kind, word.lower(), name) for kind, name in kinds_for(word.lower())) | retain the transcript's exact token spelling

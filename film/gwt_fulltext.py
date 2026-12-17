@@ -31,6 +31,7 @@ import re
 import sys
 import unicodedata
 import urllib.parse
+from functools import lru_cache
 
 try:
     from gwt_rank import normalized_event_kind
@@ -157,9 +158,20 @@ def query_url(group, text):
 
 def scan(lines, names, cutoff):
     hits = []
+    if not isinstance(names, (list, tuple)):
+        for number, line in enumerate(lines):
+            for word in WORD.findall(line):
+                hits.extend(match_word(number + 1, word, names, cutoff))
+        return hits
+    given_names = tuple(names)
+
+    @lru_cache(maxsize=4096)
+    def kinds_for(lowered):
+        return tuple((kind, name) for _, kind, _, name in match_word(0, lowered, given_names, cutoff))
+
     for number, line in enumerate(lines, 1):
         for word in WORD.findall(line):
-            hits.extend(match_word(number, word, names, cutoff))
+            hits.extend((number, kind, word, name) for kind, name in kinds_for(word.lower()))
     return hits
 
 
