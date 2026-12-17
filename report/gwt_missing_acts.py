@@ -81,9 +81,7 @@ def person_row(T, view, slots, n, handle, include_private=False):
                 priority=priority(missing, has_parents), parents_in_tree=has_parents, hint=hint(view, handle))
 
 
-def visible_link(record, include_private):
-    return isinstance(record, dict) and type(record.get('private', False)) is bool and (
-        include_private or not record.get('private', False))
+visible_link = E.visible  # Keep private and malformed link records scoped like the other report.
 
 
 BLOOD_LINK = ('', 'Birth', 'Unknown')  # the child relations the ancestry parser follows

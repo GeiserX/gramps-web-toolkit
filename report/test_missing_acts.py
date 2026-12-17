@@ -425,3 +425,25 @@ def test_hidden_person_and_hidden_child_ref_do_not_supply_sibling_year_in_defaul
         hidden['private'] = True
         assert cli_hints(t, False) == baseline
         assert by_person(cli_hints(t, True))['F']['hint'] == dict(year=1846, rule='siblings', place=None)
+
+
+class SharedVisibility(unittest.TestCase):
+    def test_both_reports_use_the_same_guard(self):
+        self.assertIs(M.visible_link, M.E.visible)
+
+    def test_visibility_for_each_shape_and_scope(self):
+        for include_private in (False, True):
+            for record, allowed in ((None, False), ([], False), ({}, True), ({'private': False}, True),
+                                    ({'private': True}, include_private), ({'private': None}, False),
+                                    ({'private': 0}, False), ({'private': ''}, False), ({'private': 'yes'}, False)):
+                with self.subTest(record=record, include_private=include_private):
+                    self.assertIs(M.visible_link(record, include_private), allowed)
+
+    def test_invalid_private_flags_on_a_citation_or_source_never_close_the_gap(self):
+        for record_kind in ('citations', 'sources'):
+            for include_private in (False, True):
+                with self.subTest(record_kind=record_kind, include_private=include_private):
+                    t = tree()
+                    record = next(iter(t.T[record_kind].values()))
+                    record['private'] = 'yes'
+                    self.assertFalse(M.cited(t.T, t.T['people']['f'], M.BIRTH, include_private))

@@ -1,0 +1,1 @@
+gwt_missing_acts.py | visible_link = E.visible | visible_link = lambda record, include_private: E.visible(record, include_private) | los dos informes comparten la misma guarda de visibilidad
