@@ -1,0 +1,17 @@
+gwt_dates.py | if not delayed: | if False: | a guessed delay is not a supplemental window
+gwt_dates.py | if event is None or event['act_kind'] != act: | if event is None: | a birth window must not date a death registration
+gwt_dates.py | if limits[0] <= event_bounds[1]: | if limits[0] < event_bounds[1]: | registration starting on the last possible event day is not proven later
+gwt_dates.py | if not same or not covered or household != 'confirmed': | if False: | incomplete coverage, changed perimeter and unresolved household hold the signal
+gwt_dates.py | if not present or not persists or absent != 'person': | if False: | whole-household exit is not individual disappearance
+gwt_dates.py | if not expected or support == 'none': | if False: | no inference from a mobile adult or absent corroboration
+gwt_dates.py | if act not in ('death', 'burial'): | if False: | a roster disappearance does not date a birth
+gwt_dates.py | first[1] >= second[0] | first[1] > second[0] | overlapping observation dates do not form an ordered transition
+gwt_dates.py | if direct != 'confirmed': | if False: | an unresolved line is not planned as a direct ancestor
+gwt_dates.py | elif identity != 'confirmed': | elif False: | an unconfirmed identity cannot add a search window
+gwt_dates.py | elif not linked: | elif False: | unrelated evidence does not add a search window
+gwt_dates.py | if (kind, series) == (k, s)) | if kind == k) | a different series cannot deduplicate the planned window
+gwt_dates.py | if seen[sig_id] != detail: | if False: | different claims under one evidence ID do not merge
+gwt_dates.py | if first.toordinal() > cursor: | if False: | a gap of one day is not covered by the union
+gwt_dates.py | cursor = max(cursor, last.toordinal() + 1) | cursor = max(cursor, last.toordinal()) | contiguous windows cover their boundary days
+gwt_dates.py | and event['act_kind'] == act and roster_conflict(window, event_bounds): | and roster_conflict(window, event_bounds): | a window for another act cannot veto the search
+gwt_dates.py | return high < bounds[0] or low > bounds[1] | return False | a search window contradictory to the existing event stays held

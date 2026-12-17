@@ -44,3 +44,16 @@ gwt-calendario dia 1783-04-20  -> pascua de resurreccion
 ```
 
 `--juliana` switches to the Julian computus for registers before the Gregorian reform; the date then comes out in the Julian calendar, as the scribe wrote it. Before 1583, Easter and feasts counted from Easter require `--juliana`. Fixed feasts remain available. The Julian calculation includes 29 February in every fourth year, including century years. Advent is available in Gregorian mode. Offline, by calculation only.
+
+## Supplemental search windows
+
+`gwt-dates search-windows JSON` reads a local manifest. It keeps the event window and earlier search windows from the input and supplies only supplemental research priorities. It never writes a record, a queue entry or a reading mark. It emits no source text and treats a late filing or roster absence as evidence to look in a series, not proof of an act or a date of death.
+
+The manifest has `schema_version: 1`, a `target` object and a `signals` list. The target contains `target_key`, `act_kind` (`birth`, `baptism`, `marriage`, `death`, `burial`), `direct_status` (`confirmed`/`unresolved`), `event_window` (`null` or `act_kind`, `from`, `to`, `evidence_id`) and `prior_search_windows` (list of objects with `kind`, `from`, `to`, optional `series_id` and `evidence_id`). IDs are opaque exact identifiers, not names, paths or URLs. Dates retain the supplied Gregorian `YYYY`, `YYYY-MM` or `YYYY-MM-DD` precision.
+
+All signals specify `rule`, `evidence_id`, `identity_status` (`confirmed`/`unresolved`) and boolean `linked_to_target`. The signal-specific fields are:
+
+- `late-filing`: boolean `delay_attested` and `registration_window` (`null` or `from`, `to`, `series_id`). An attested registration starting after the latest possible date of the same event adds a `registration` window. An uncertain filing date, overlapping ranges, a missing documentary cue or a birth window under a death target does not.
+- `roster-transition`: `observed_before` and `observed_after` (dated observations or `null`); booleans `same_perimeter`, `coverage_complete`, `present_before`, `household_persists`, `continuity_expected`; `household_identity` (`confirmed`/`unresolved`), `absence_scope` (`person`, `whole-household`, `unknown`) and `corroboration` (`widowhood-change`, `other-checked`, `none`). A targeted disappearance while a confirmed household persists, with comparable rosters and supporting context, adds `search-priority` for a death or burial. A move, missing pages, a change of perimeter or the absence of an adult with no corroboration does not.
+
+The returned arrays `proposed` and `held` distinguish suggested windows and reasons for abstaining. A window covered by the union of overlapping or contiguous planned windows of the same kind and series is held as `already-planned`, not called negative or complete. A real gap still needs review. A roster window wholly outside the existing range for the same act is returned under `held` with both its proposed window and the conflict reason; the event window stays unchanged. Earlier routes remain in the result. Invalid JSON, invalid dates or conflicting evidence IDs exit 2, without a partial report. This tool consumes reader attestations, not independent proof that those attestations are correct.
