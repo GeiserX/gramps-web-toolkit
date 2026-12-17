@@ -5,11 +5,13 @@ Each folder is one tool with its own tests. A change touches one folder, its pag
 ## Run the tests
 
 ```sh
-python3 -m pip install requests pytest
+python3 -m pip install requests pytest pillow
 python3 .github/scripts/run_tests.py              # every package
 python3 .github/scripts/run_tests.py --only apply # one package (comma-separate several)
 (cd spanish-poller && node --test)
 ```
+
+Run the script from the repository root rather than running `pytest` across the whole checkout: packages can contain test files with the same module name (for example, `apply/tests/test_act.py` and `check/tests/test_act.py`). Pillow is a test dependency because Check exercises downloads with generated images.
 
 `run_tests.py` finds every top-level folder with Python tests (a `test_*.py` file or a `tests/` folder), runs `python -m pytest -q` inside it, then the folder's `ci-extra.sh` when there is one (`check/ci-extra.sh` runs the `gwt-check` self-test), and prints one `ok` or `FAIL` line per package. Run it with Python 3.11 or newer, as `pyproject.toml` requires: on an older Python the script stops with one line saying so, instead of letting tests fail in ways that look like bugs in the repo (some need `tomllib`, and `fromisoformat` reads offsets differently). A new tool needs no CI edit: give its folder tests and CI runs them. A folder that ships a tool (a `gwt-*` wrapper or a `pyproject.toml`) with no tests fails the run, unless `UNTESTED` in the script names it with the reason.
 
@@ -21,7 +23,7 @@ venv needs Python 3.11 or newer (zensical 0.1.x); use the same Python the CI use
 
 ```sh
 python3 -m venv ~/workspace/gwt-venvs/pytest
-~/workspace/gwt-venvs/pytest/bin/pip install 'pytest==9.2.0' 'requests==2.34.2'
+~/workspace/gwt-venvs/pytest/bin/pip install 'pytest==9.2.0' 'requests==2.34.2' pillow
 python3 -m venv ~/workspace/gwt-venvs/zensical
 ~/workspace/gwt-venvs/zensical/bin/pip install -r docs/requirements-docs.txt # zensical==0.1.4
 ```
