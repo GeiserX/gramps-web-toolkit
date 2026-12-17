@@ -1,0 +1,1 @@
+`gwt-file-refs` separa una copia certificada y el asiento del libro citados en un expediente matrimonial, con cotejo fechado por destino. No convierte una copia leída en original ni solicita documentos.

@@ -205,7 +205,14 @@ def validate_reference(row):
     exact_fields(pointer, 'relation literal reading', 'pointer')
     require(pointer['relation'] in RELATIONS and pointer['reading'] in ('clear', 'partial', 'ambiguous'), 'invalid pointer state')
     text(pointer['literal'], 'pointer literal', 1600)
-    validate_target(row['target'])
+    target = row['target']
+    if pointer['relation'] == 'marriage_file_to_entry' and isinstance(target, dict) and 'material' in target:
+        target = target.copy()
+        material = target.pop('material')
+        require(material in ('certified_copy', 'register_entry'), 'invalid marriage reference material')
+        if material == 'certified_copy' and isinstance(row['resolution'], dict):
+            require(row['resolution'].get('target_reading') != 'original_read', 'a certified copy is not a read original')
+    validate_target(target)
     validate_resolution(row['resolution'], row['target'])
     comparison = row['comparison']
     exact_fields(comparison, 'independence basis_refs', 'comparison')
@@ -224,6 +231,8 @@ def validate_manifest(doc):
     for row in doc['references']:
         validate_reference(row)
         key = (row['origin']['locator_literal'], row['pointer']['relation'], row['pointer']['literal'])
+        if row['pointer']['relation'] == 'marriage_file_to_entry':
+            key += (row['target']['act_kind'], row['target']['locator_literal'])
         require(key not in seen, 'duplicate documentary pointer')
         seen.add(key)
     return doc

@@ -1,0 +1,7 @@
+gwt_file_refs.py | if record['record_kind'] != 'transcribed_file' or UNCERTAIN.search(literal): | if record['record_kind'] != 'transcribed_file': | a disavowed reference is not a book route
+gwt_file_refs.py | if copy_locator and book_locator and copy_locator.casefold() == book_locator.casefold(): | if False: | the same literal location cannot distinguish copy and register
+gwt_file_refs.py | if book_locator: | if book_locator and not copy: | one pointer can give two routes
+gwt_file_refs.py | R.require(not reviews, 'review does not match an exact destination') | R.require(True, 'review does not match an exact destination') | an inexact review cannot resolve a destination
+gwt_file_refs.py | if args.show_references: | if True: | counts must not reveal the literals
+gwt_reference_contract.py | require(row['resolution'].get('target_reading') != 'original_read', 'a certified copy is not a read original') | require(True, 'a certified copy is not a read original') | never mark a certified copy as an original
+gwt_reference_contract.py | key += (row['target']['act_kind'], row['target']['locator_literal']) | pass | one pointer may point at distinct documents
