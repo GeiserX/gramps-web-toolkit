@@ -150,3 +150,28 @@ Without `--archives` every format prints exactly what it printed before. The hin
 ### The built-in catalogue
 
 `--archives builtin:es,fr` (country codes) or `--archives builtin:all` reads the catalogue that ships with `gwt-leads` instead of your own file: about 200 archives and portals, one file per country. Each gap can get several hints there: the first is `where`, the rest are `also`, and sources that match the place but cannot hold this record (wrong years, or a narrower area) are listed under `outside`. The columns, the matching rules and the list of countries are in [Archives catalogue](archives.md).
+
+## Pistas de lugar aportadas por un lector
+
+`gwt-leads place-hints JSON` reads one local manifest, never a tree or the network. It keeps the previous places, adds explicitly sourced possibilities, and never changes a genealogical place or relationship. A result is a lead, not an original or permission to share it.
+
+```json
+{
+  "schema_version": 1,
+  "target": {"target_key": "death:I-DEMO", "act_kind": "death", "direct_status": "confirmed", "prior_places": ["P-OLD"]},
+  "signals": [{"rule": "witness-locality", "source_kind": "witness-act", "place_relation": "presence", "evidence_id": "EV-DEMO", "observed_on": "1840-03", "place_ids": ["P-NEW"], "identity_status": "confirmed", "linked_to_target": true, "time_fit": "unverified"}]
+}
+```
+
+| Rule | Source and place relation | Target | Result boundary |
+|---|---|---|---|
+| `witness-locality` | `witness-act`: `origin`, `residence`, `presence` | any listed act | The witness is independently identified; no ancestry inference. An alternative only. |
+| `civil-death-origin` | `civil-death`: `origin` | `birth`, `baptism` | A source-declared origin, not the death place or birth year. An alternative only. |
+| `bride-parish` | `bride-document`: `residence`, `presence` | `marriage` | A contemporary source for that person, not her birthplace or a rule inferred from gender. |
+| `padron-origin` | `household-register`: `origin` | any listed act | The person's own nature/origin column, never residence or the head's origin. An adapter must not supply a parish ID for province-only evidence. An alternative only. |
+| `institution-locality` | `institution-mention`: `institution` | `death`, `burial` | Adds a route based on the named place; it does not say where the death occurred. |
+| `historic-street-parish` | `historical-boundary`: `dated-jurisdiction` | any listed act | Include all historically possible parishes; an undated map cannot set `time_fit` to `verified`. |
+
+The listed target acts are `birth`, `baptism`, `marriage`, `death`, and `burial`. Target, place and evidence keys are exact opaque identifiers (1–96 characters; word characters, with `.`, `:`, `+` and `-` also allowed after the first character). No URL, name or street address belongs there. `prior_places` is ordered with no duplicates; each `place_ids` list is nonempty and has distinct IDs. `observed_on` preserves the original Gregorian `YYYY`, `YYYY-MM` or `YYYY-MM-DD` precision, or is `null` if the source did not date the observation. `direct_status` and `identity_status` are `confirmed` or `unresolved`; `linked_to_target` is a boolean. The reader or adapter supplies these attestations. `time_fit` is `verified` only when the proof applies to the full retained time precision, otherwise `unverified`.
+
+Ordinary candidates are `alternative`. Only an unambiguous `bride-parish` or `historic-street-parish` signal with confirmed time fit can return `may-prioritise`, and only when every such confirmed contemporary signal shares that one place: a second confirmed contemporary hint that points elsewhere, even as alternatives, leaves every candidate as `alternative` until the reader resolves the conflict, while witness, nature and institution hints never have that veto. Conflicting possible priorities do not receive the label. The tool reports `held` for an unresolved direct line, identity, link, date or incompatible source. It emits only IDs, reasons and observation dates, never source prose. Invalid JSON, malformed IDs or conflicting claims for one rule and evidence ID exit 2 with no output. All previous places remain in their initial order. The command does not write queue entries or clear any prior route.
