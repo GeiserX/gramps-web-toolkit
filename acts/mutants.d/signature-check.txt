@@ -1,0 +1,6 @@
+gwt_transcription_review.py | (act_id, subject_id) != (act, subject) or not original or not verified or kind == 'unknown' | not original or not verified or kind == 'unknown' | otra acta u otra persona no aporta firma
+gwt_transcription_review.py | (act_id, subject_id) != (act, subject) or not original or not verified or kind == 'unknown' | (act_id, subject_id) != (act, subject) or not verified or kind == 'unknown' | una copia no valida la rubrica original
+gwt_transcription_review.py | (act_id, subject_id) != (act, subject) or not original or not verified or kind == 'unknown' | (act_id, subject_id) != (act, subject) or not original or kind == 'unknown' | no atribuir una rubrica dudosa
+gwt_transcription_review.py | if kind == 'own' and signer != subject or kind == 'proxy' and (signer is None or signer == subject): | if kind == 'proxy' and (signer is None or signer == subject): | otra persona no aporta firma propia
+gwt_transcription_review.py | if kind == 'own' and signer != subject or kind == 'proxy' and (signer is None or signer == subject): | if kind == 'own' and signer != subject: | firma por encargo requiere un firmante distinto
+gwt_transcription_review.py | if seen[idx] != observed: | if False: | una referencia con dos estados no se elige

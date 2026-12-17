@@ -127,3 +127,17 @@ refusal to overwrite, refusal of a symlink alias of the input or a dangling
 symlink as `--out`), and asserts the rejections on captured stderr. The demo
 shows tool behaviour only; it makes no claim about which reading is correct and
 reports no accuracy figure.
+
+## Check who signed, without inferring literacy
+
+`gwt-transcription-review signature-check JSON` records a distinction a reader already checked on the original. It is not handwriting recognition, does not interpret a vague clause, and never edits a packet or a tree. The target takes opaque `act` and `subject` keys. Each observation carries its own exact `act`, `subject`, `evidence`, `kind`, `signer`, `original_checked` and `attribution_verified`.
+
+```json
+{
+  "schema_version":1,"act":"ACT-1","subject":"SUB-DEMO",
+  "observations":[{"act":"ACT-1","subject":"SUB-DEMO","evidence":"EV-1","signer":"OTHER-DEMO",
+                   "kind":"proxy","original_checked":true,"attribution_verified":true}]
+}
+```
+
+The result is `proxy-only`, not a signature or literacy finding for `SUB-DEMO`. `own` requires an explicitly attributed signature by the subject; `proxy` requires an explicitly attributed signature by a distinct person for the subject. For `mark` or `no-signature`, leave `signer` null; the reader must verify the position or clause, not assume that a blank edge is evidence. `unknown`, a different act or person, unchecked evidence, or incompatible attribution does not qualify. Different observations for the same act can coexist and give `review-mixed`; the command does not pick one. Identical repeated evidence counts once and conflicting descriptions of one evidence key are rejected. No person or evidence keys or literal text appear in the output. Valid reports exit 0; malformed inputs exit 2 with no JSON.

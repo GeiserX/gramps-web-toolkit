@@ -233,7 +233,71 @@ def render_text(packet):
     return "\n".join(lines)
 
 
+SIGNATURE_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+SIGNATURE_STATES = {'own': 'own-signature-observed', 'proxy': 'proxy-only', 'mark': 'mark-observed',
+                    'no-signature': 'no-signature-observed'}
+
+
+def _signature_id(value):
+    if not isinstance(value, str) or not SIGNATURE_ID.fullmatch(value):
+        raise ReviewError('expected opaque signature ID')
+    return value
+
+
+def signature_check(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ReviewError('expected signature-check schema_version 1')
+    act, subject = (_signature_id(raw.get(key)) for key in ('act', 'subject'))
+    rows = raw.get('observations')
+    if not isinstance(rows, list) or len(rows) > 10000:
+        raise ReviewError('expected signature observations')
+    found, seen = [], {}
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ReviewError('expected signature observation object')
+        act_id, subject_id, evidence = (_signature_id(row.get(key)) for key in ('act', 'subject', 'evidence'))
+        signer, kind = row.get('signer'), row.get('kind')
+        if signer is not None:
+            signer = _signature_id(signer)
+        original, verified = row.get('original_checked'), row.get('attribution_verified')
+        if kind not in (*SIGNATURE_STATES, 'unknown') or type(original) is not bool or type(verified) is not bool:
+            raise ReviewError('invalid signature observation or verification flags')
+        idx = (act_id, subject_id, evidence)
+        observed = (kind, signer, original, verified)
+        if idx in seen:
+            if seen[idx] != observed:
+                raise ReviewError('conflicting states for one signature observation')
+            continue
+        seen[idx] = observed
+        if (act_id, subject_id) != (act, subject) or not original or not verified or kind == 'unknown':
+            continue
+        if kind == 'own' and signer != subject or kind == 'proxy' and (signer is None or signer == subject):
+            continue
+        if kind in ('mark', 'no-signature') and signer is not None:
+            continue
+        found.append(kind)
+    kinds = set(found)
+    status = 'insufficient' if not kinds else SIGNATURE_STATES[found[0]] if len(kinds) == 1 else 'review-mixed'
+    return dict(schema_version=1, status=status, observations=len(found), scope='signature observations only; no literacy inferred')
+
+
+def _signature_main(argv):
+    p = argparse.ArgumentParser(prog='gwt-transcription-review signature-check')
+    p.add_argument('manifest', metavar='JSON')
+    args = p.parse_args(argv)
+    try:
+        result = signature_check(_load(args.manifest))
+    except (OSError, ValueError, LookupError, RecursionError) as exc:
+        print(f'gwt-transcription-review signature-check: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ['signature-check']:
+        return _signature_main(argv[1:])
     p = argparse.ArgumentParser(prog="gwt-transcription-review", description=__doc__.splitlines()[0])
     p.add_argument("input", help="JSON file with two transcriptions")
     p.add_argument("--out", help="write packet JSON here (default: stdout)")
