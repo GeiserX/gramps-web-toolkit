@@ -195,3 +195,25 @@ Keep one short note per item in the private research workspace. Use it to pass o
 | Do not repeat or infer | Do not rerun the same index search or reopen views 8 and 11 just to check the label. The observations do not exclude marriages elsewhere in the item or show that the requested act is missing. |
 
 For each observation, record the numbering system (item view, roll frame, or canvas), number, kind of record seen, scope (one entry, sample, or full view), and a reference to the local evidence. Keep the link to the item explicit. An unlinked observation or mixed or uncertain content cannot settle a disagreement. Even a confirmed full view is not a full item, and a folio is not a view number. Keep real research notes, references and images out of the repository.
+
+## Review a clearer capture of the same original
+
+`gwt-film capture-complement JSON` takes observations of already located images. For example, one scan may show the full date but obscure the parents' names, while a separate capture of the same physical leaf may show both. The tool proposes the latter for rereading. It does not fetch or inspect images, identify an act, accept a reading, or count another independent record.
+
+```json
+{
+  "schema_version":1,
+  "target":{"unit":"UNIT-DEMO","folio":42,"side":"v","entry":"ENTRY-DEMO"},
+  "needed":["date","parents"],
+  "baseline":{"unit":"UNIT-DEMO","folio":42,"side":"v","entry":"ENTRY-DEMO","capture":"CAP-A",
+              "kind":"same-leaf-facsimile","same_original_verified":true,"readable":["date"],
+              "sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+  "alternatives":[{"unit":"UNIT-DEMO","folio":42,"side":"v","entry":"ENTRY-DEMO","capture":"CAP-B",
+                   "kind":"same-leaf-facsimile","same_original_verified":true,"readable":["date","parents"],
+                   "sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]
+}
+```
+
+Only attest the same original when the archivist or reader has checked the physical unit, folio, side and act; matching names or numbers alone do not establish it. Use distinct keys for distinct captures; a resize or crop is not a new capture. The digest can come from `images-check`. Identical bytes are not an alternative; conflicting readability claims for identical bytes are left out. Derivative copies and reconstructions never qualify as facsimiles of this leaf. Fields are `date`, `parents`, `spouse`, `place`, `margin`, `signature` and `body`. Only list regions verified as readable, not text thought likely.
+
+This example gives `review-alternative-capture` with `CAP-B` and `parents` to reread. If nothing is missing, provenance fails, or no checked alternative helps, the tool abstains. Only opaque capture IDs and field names are returned; no transcript, path, digest or URL. Valid input returns JSON and exits 0; malformed input exits 2 with no JSON.

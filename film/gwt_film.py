@@ -623,6 +623,92 @@ def cmd_images_check(args):
     return 3 if dup else 0
 
 
+CAPTURE_FIELDS = ('date', 'parents', 'spouse', 'place', 'margin', 'signature', 'body')
+CAPTURE_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+CAPTURE_HASH = re.compile(r'[0-9a-f]{64}')
+
+
+def _capture_scope(row):
+    if not isinstance(row, dict) or any(not isinstance(row.get(key), str) or not CAPTURE_ID.fullmatch(row[key])
+                                       for key in ('unit', 'entry')):
+        raise ValueError('expected opaque unit and act keys')
+    folio, side = row.get('folio'), row.get('side')
+    if type(folio) is not int or folio < 1 or side not in SIDES:
+        raise ValueError('expected a positive folio and r/v side')
+    return row['unit'], folio, side, row['entry']
+
+
+def _capture_fields(raw):
+    if not isinstance(raw, list) or any(field not in CAPTURE_FIELDS for field in raw) or len(raw) != len(set(raw)):
+        raise ValueError('expected distinct supported reading fields')
+    return frozenset(raw)
+
+
+def _capture(row):
+    scope = _capture_scope(row)
+    key, digest = row.get('capture'), row.get('sha256')
+    attest, kind = row.get('same_original_verified'), row.get('kind')
+    if (not isinstance(key, str) or not CAPTURE_ID.fullmatch(key) or not isinstance(digest, str)
+            or not CAPTURE_HASH.fullmatch(digest) or type(attest) is not bool
+            or kind not in ('same-leaf-facsimile', 'copy', 'reconstruction', 'unknown')):
+        raise ValueError('expected capture id, digest and original provenance attestation')
+    return key, (scope, digest, attest, kind, _capture_fields(row.get('readable')))
+
+
+def capture_complement(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected capture complement schema_version 1')
+    target, needed = _capture_scope(raw.get('target')), _capture_fields(raw.get('needed'))
+    first_id, first = _capture(raw.get('baseline'))
+    alternates = raw.get('alternatives')
+    if not isinstance(alternates, list) or len(alternates) > 1000:
+        raise ValueError('expected a list of known alternate captures')
+    result = dict(schema_version=1, status='insufficient-baseline', missing=[], candidates=[],
+                  scope='same-original rereading only; not an independent record or verified transcription')
+    if first[0] != target or not first[2] or first[3] != 'same-leaf-facsimile':
+        return result
+    missing = needed - first[4]
+    if not missing:
+        return dict(result, status='nothing-requested-to-reread')
+    known = {first_id: first}
+    by_image = {}
+    for row in alternates:
+        cap_id, record = _capture(row)
+        if cap_id in known and known[cap_id] != record:
+            raise ValueError('conflicting metadata for a capture id')
+        known[cap_id] = record
+        scope, digest, attested, kind, readable = record
+        if scope != target or digest == first[1] or not attested or kind != 'same-leaf-facsimile':
+            continue
+        by_image.setdefault(digest, {})[cap_id] = readable
+    options = []
+    for citations in by_image.values():
+        if len(set(citations.values())) != 1:
+            continue
+        key = min(citations)
+        gained = missing & citations[key]
+        if gained:
+            options.append(dict(capture=key, review_fields=sorted(gained)))
+    return dict(result, status='review-alternative-capture' if options else 'no-verified-complement',
+                missing=sorted(missing), candidates=sorted(options, key=lambda x: x['capture']))
+
+
+def _capture_json(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('duplicate key in capture JSON')
+        obj[key] = value
+    return obj
+
+
+def cmd_capture_complement(args):
+    with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        report = capture_complement(json.load(fh, object_pairs_hook=_capture_json))
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog='gwt-film', description=__doc__.splitlines()[0])
     p.add_argument('--log', help='anchor log TSV (default $GWT_FILM or ./films.tsv)')
@@ -681,11 +767,14 @@ def main(argv=None):
     c.add_argument('--film', required=True)
     c.add_argument('--out', required=True, help='the folder images-save wrote to')
     c.set_defaults(fn=cmd_images_check)
+    comp = sub.add_parser('capture-complement', help='find a checked alternate image of the same act for a reread')
+    comp.add_argument('manifest', metavar='JSON')
+    comp.set_defaults(fn=cmd_capture_complement)
     args = p.parse_args(argv)
     try:
         return args.fn(args)
     except (ValueError, OSError) as exc:
-        if args.cmd not in ('arks-js', 'arks-save', 'images-js', 'images-save', 'images-check'):
+        if args.cmd not in ('arks-js', 'arks-save', 'images-js', 'images-save', 'images-check', 'capture-complement'):
             raise
         print('gwt-film:', exc, file=sys.stderr)
         return 2

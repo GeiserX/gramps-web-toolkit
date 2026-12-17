@@ -1,0 +1,7 @@
+gwt_film.py | if first[0] != target or not first[2] or first[3] != 'same-leaf-facsimile': | if first[0] != target or first[3] != 'same-leaf-facsimile': | no comparar sin acreditar la captura base
+gwt_film.py | if scope != target or digest == first[1] or not attested or kind != 'same-leaf-facsimile': | if digest == first[1] or not attested or kind != 'same-leaf-facsimile': | otro acto o cara no es la misma pieza
+gwt_film.py | if scope != target or digest == first[1] or not attested or kind != 'same-leaf-facsimile': | if scope != target or not attested or kind != 'same-leaf-facsimile': | bytes identicos no son otra captura
+gwt_film.py | if scope != target or digest == first[1] or not attested or kind != 'same-leaf-facsimile': | if scope != target or digest == first[1] or kind != 'same-leaf-facsimile': | cada alternativa exige identidad comprobada
+gwt_film.py | if scope != target or digest == first[1] or not attested or kind != 'same-leaf-facsimile': | if scope != target or digest == first[1] or not attested: | una copia de otra mano no es el folio original
+gwt_film.py | if len(set(citations.values())) != 1: | if False: | lecturas discordantes de los mismos bytes se retienen
+gwt_film.py | if cap_id in known and known[cap_id] != record: | if False: | metadatos en conflicto para una captura no se resuelven por orden
