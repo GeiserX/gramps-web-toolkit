@@ -1,0 +1,6 @@
+gwt_access.py | if other != scope: | if other[:-1] != scope[:-1]: | la signatura sigue literal y conserva ceros
+gwt_access.py | if other != scope: | if other[-1] != scope[-1]: | no mezclar fondos ni ediciones
+gwt_access.py | if unattested or not matches: | if not matches: | una equivalencia sin cotejar no se elige
+gwt_access.py | if len(relations) != 1 or (relations == {'same-unit'} and len(new_refs) != 1): | if len(relations) != 1: | dos renumeraciones discordantes no eligen una
+gwt_access.py | if relations == {'split-unit'} and len(new_refs) < 2: | if False: | una sola unidad hija no explica la division
+gwt_access.py | if key in obj: | if False: | las claves duplicadas no autorizan una equivalencia

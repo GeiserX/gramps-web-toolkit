@@ -185,6 +185,81 @@ def corpus(a):
     return 0
 
 
+CROSSWALK_KEYS = ('archive', 'fund', 'old_edition', 'new_edition')
+CROSSWALK_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+SHELFMARK = re.compile(r'[A-Za-z0-9][A-Za-z0-9 .+/_-]{0,95}')
+
+
+def _shelfmark_literal(value):
+    if not isinstance(value, str) or not SHELFMARK.fullmatch(value) or value != value.strip():
+        raise ValueError('expected a literal shelfmark, not a URL or free text')
+    return value
+
+
+def _shelfmark_scope(row):
+    if (not isinstance(row, dict)
+            or any(not isinstance(row.get(key), str) or not CROSSWALK_ID.fullmatch(row[key]) for key in CROSSWALK_KEYS)
+            or row['old_edition'] == row['new_edition']):
+        raise ValueError('expected opaque archive, fund and distinct edition identifiers')
+    return (*[row[key] for key in CROSSWALK_KEYS], _shelfmark_literal(row.get('old')))
+
+
+def shelfmark(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected shelfmark schema_version 1')
+    scope, rows = _shelfmark_scope(raw.get('query')), raw.get('rows')
+    if not isinstance(rows, list) or len(rows) > 10000:
+        raise ValueError('expected catalogue crosswalk rows')
+    result = dict(schema_version=1, status='insufficient', old=scope[-1], candidates=[],
+                  scope='catalogue crosswalk only; not evidence of coverage, access or an original read')
+    matches, unattested = set(), False
+    for row in rows:
+        other = _shelfmark_scope(row)
+        new, rel, proof = _shelfmark_literal(row.get('new')), row.get('relation'), row.get('evidence_key')
+        attested = row.get('custodian_attested')
+        if rel not in ('same-unit', 'split-unit') or not isinstance(proof, str) or not CROSSWALK_ID.fullmatch(proof) or type(attested) is not bool:
+            raise ValueError('expected a checked relation and opaque evidence identifier')
+        if other != scope:
+            continue
+        if not attested:
+            unattested = True
+        else:
+            matches.add((new, rel, proof))
+    if unattested or not matches:
+        return result
+    relations = {rel for _, rel, _ in matches}
+    new_refs = {new for new, _, _ in matches}
+    if len(relations) != 1 or (relations == {'same-unit'} and len(new_refs) != 1):
+        return dict(result, status='ambiguous')
+    if relations == {'split-unit'} and len(new_refs) < 2:
+        return result  # a single child of a declared split does not show the split
+    status = 'review-split' if relations == {'split-unit'} else 'review-new-reference'
+    chosen = {}
+    for new, relation, proof in sorted(matches):
+        chosen.setdefault(new, dict(new=new, relation=relation, evidence_key=proof))
+    return dict(result, status=status, candidates=list(chosen.values()))
+
+
+def _shelfmark_json(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('duplicate key in shelfmark JSON')
+        obj[key] = value
+    return obj
+
+
+def shelfmark_command(args):
+    try:
+        with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            report = shelfmark(json.load(fh, object_pairs_hook=_shelfmark_json))
+    except (OSError, ValueError) as exc:
+        print(f'gwt-access shelfmark: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
 def parse_arguments(argv):
     p = argparse.ArgumentParser(prog="gwt-access", description=__doc__.split("\n\n")[0])
     p.add_argument("--map", default=os.environ.get("GWT_ACCESS", "access.tsv"))
@@ -214,6 +289,8 @@ def parse_arguments(argv):
     cv.add_argument("--type", dest="record_type", required=True, help="exact record_type text")
     cv.add_argument("--year-from", required=True, type=coverage_year)
     cv.add_argument("--year-to", required=True, type=coverage_year)
+    sm = sub.add_parser("shelfmark", help="look up a supplied custodian crosswalk offline")
+    sm.add_argument("manifest", metavar="JSON")
     return p, p.parse_args(argv)
 
 
@@ -229,6 +306,8 @@ def coverage_command(a):
 
 def main(argv=None):
     p, a = parse_arguments(argv)
+    if a.cmd == "shelfmark":
+        return shelfmark_command(a)
     if a.cmd == "coverage":
         return coverage_command(a)
     if a.cmd == "corpus":
