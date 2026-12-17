@@ -179,19 +179,46 @@ class S3:
 # ---------------------------------------------------------------- manifest
 
 
-def read_manifest(folder):
+def _manifest_revision(stream):
+    """Identify the file actually opened, including atomic replacement or a changed in-place file."""
+    try:
+        stat = os.fstat(stream.fileno())
+    except OSError:
+        return None
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def _parse_manifest(stream):
+    rows = {}
+    for i, line in enumerate(stream):
+        parts = line.rstrip('\n').split('\t')
+        if i == 0 and tuple(parts) == COLUMNS:
+            continue
+        if len(parts) == 4:
+            rows[parts[3]] = (parts[0], int(parts[1]), parts[2])
+    return rows
+
+
+def read_manifest(folder, *, memo=None):
     """{relative path: (sha256, size, key)} for the folder's rawstore.tsv, empty when there is none."""
     path = os.path.join(folder, MANIFEST)
-    rows = {}
-    if os.path.isfile(path):
-        with open(path, encoding='utf-8') as f:
-            for i, line in enumerate(f):
-                parts = line.rstrip('\n').split('\t')
-                if i == 0 and tuple(parts) == COLUMNS:
-                    continue
-                if len(parts) == 4:
-                    rows[parts[3]] = (parts[0], int(parts[1]), parts[2])
-    return rows
+    if not os.path.isfile(path):
+        if memo is not None:
+            memo.pop(path, None)  # a missing file cannot have a live revision
+        return {}
+    with open(path, encoding='utf-8') as stream:
+        revision = _manifest_revision(stream) if memo is not None else None
+        previous = memo.get(path) if memo is not None else None
+        if revision is not None and previous is not None and previous[0] == revision:
+            return previous[1]
+        rows = _parse_manifest(stream)
+        if revision is not None and revision == _manifest_revision(stream):
+            if path not in memo and len(memo) >= 32:
+                memo.pop(next(iter(memo)))
+            memo[path] = (revision, rows)
+        elif memo is not None:
+            memo.pop(path, None)
+        return rows
 
 
 def write_manifest(folder, rows):
@@ -305,10 +332,10 @@ def put(store, files, prefix='', remove=False, jobs=4, log=print):
     return len(failed)
 
 
-def resolve(store, ref, prefix=''):
+def resolve(store, ref, prefix='', *, manifests=None):
     """A path listed in a manifest, or a sha256 (full, or a prefix of 8+ hex) -> (sha, size or None, key, name)."""
     folder, name = os.path.split(ref)
-    rows = read_manifest(folder or '.')
+    rows = read_manifest(folder or '.', memo=manifests)
     if name in rows:
         sha, size, key = rows[name]
         return sha, size, key, name
@@ -323,8 +350,8 @@ def resolve(store, ref, prefix=''):
     raise SystemExit('gwt-rawstore: %s is not in a manifest or the store' % ref)
 
 
-def get(store, ref, cache, target=None, prefix=''):
-    sha, size, key, name = resolve(store, ref, prefix)
+def get(store, ref, cache, target=None, prefix='', *, manifests=None):
+    sha, size, key, name = resolve(store, ref, prefix, manifests=manifests)
     cached = os.path.join(os.path.expanduser(cache), sha[:2], sha)
     if not (os.path.isfile(cached) and sha256_file(cached)[0] == sha):
         got_sha, got_size = store.get_to(key, cached)
@@ -571,8 +598,9 @@ def _dispatch(a, store):
 def _get_refs(a, store, cache, prefix):
     if len(a.refs) > 1 and a.output and not os.path.isdir(a.output):
         raise SystemExit('gwt-rawstore: -o must be an existing directory when several refs are given')
+    manifests = {} if len(a.refs) > 1 else None
     for ref in a.refs:
-        print(get(store, ref, cache, a.output, prefix))
+        print(get(store, ref, cache, a.output, prefix, manifests=manifests))
     return 0
 
 

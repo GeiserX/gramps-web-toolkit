@@ -1,0 +1,1 @@
+`gwt-rawstore get` no vuelve a analizar un manifiesto local cuando varias referencias abren la misma revisión. Sigue detectando manifiestos reemplazados y verificando el hash de cada archivo recuperado.

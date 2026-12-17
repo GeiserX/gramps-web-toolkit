@@ -1,0 +1,3 @@
+gwt_rawstore.py | if revision is not None and previous is not None and previous[0] == revision: | if False: | multiple refs to the unchanged manifest should not repeat its parse
+gwt_rawstore.py | if revision is not None and previous is not None and previous[0] == revision: | if revision is not None and previous is not None: | a manifest atomically replaced during the batch must be read again
+gwt_rawstore.py | memo.pop(path, None)  # a missing file cannot have a live revision | pass | a removed manifest must not leave a stale cached entry

@@ -551,3 +551,63 @@ class ConfigTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+def test_get_batch_reuses_only_the_manifest_revision_actually_opened(tmp_path, monkeypatch, capsys):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    def sha(data):
+        return hashlib.sha256(data).hexdigest()
+
+    a, b, c = b'file A', b'file B', b'file C'
+    dest = tmp_path / 'out'
+    dest.mkdir()
+
+    class Store:
+        calls = []
+
+        def get_to(self, key, cached):
+            self.calls.append(key)
+            target = Path(cached)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            payload = {'demo-A': a, 'demo-B': b, 'demo-C': c}[key]
+            target.write_bytes(payload)
+            if key == 'demo-B':
+                R.write_manifest(str(tmp_path), {'a.jpg': (sha(c), len(c), 'demo-C'),
+                                                 'b.jpg': (sha(b), len(b), 'demo-B')})
+            return sha(payload), len(payload)
+
+    store = Store()
+    parse = R._parse_manifest
+    parsed = []
+
+    def counted(stream):
+        parsed.append(stream.name)
+        return parse(stream)
+
+    monkeypatch.setattr(R, '_parse_manifest', counted)
+    R.write_manifest(str(tmp_path), {'a.jpg': (sha(a), len(a), 'demo-A'), 'b.jpg': (sha(b), len(b), 'demo-B')})
+    refs = [str(tmp_path / 'a.jpg'), str(tmp_path / 'b.jpg'), str(tmp_path / 'a.jpg')]
+    output = SimpleNamespace(refs=refs, output=str(dest))
+    cache = str(tmp_path / 'cache')
+    assert R._get_refs(output, store, cache, '') == 0
+    assert len(parsed) == 2 and store.calls == ['demo-A', 'demo-B', 'demo-C']
+    assert (dest / 'a.jpg').read_bytes() == c and (dest / 'b.jpg').read_bytes() == b
+    assert capsys.readouterr().out.splitlines() == [str(dest / name) for name in ('a.jpg', 'b.jpg', 'a.jpg')]
+    # A bad file in the object cache is still detected by the normal sha256 check.
+    (Path(cache) / sha(c)[:2] / sha(c)).write_bytes(b'bad')
+    assert R._get_refs(SimpleNamespace(refs=[refs[0], refs[0]], output=None), store, cache, '') == 0
+    assert store.calls == ['demo-A', 'demo-B', 'demo-C', 'demo-C']
+
+
+def test_manifest_cache_observes_removal_and_replacement(tmp_path):
+    folder = str(tmp_path)
+    R.write_manifest(folder, {'gone': ('1' * 64, 1, 'demo')})
+    memo = {}
+    assert 'gone' in R.read_manifest(folder, memo=memo)
+    path = tmp_path / R.MANIFEST
+    path.unlink()
+    assert R.read_manifest(folder, memo=memo) == {} and not memo
+    R.write_manifest(folder, {'other': ('2' * 64, 1, 'demo2')})
+    assert set(R.read_manifest(folder, memo=memo)) == {'other'}
