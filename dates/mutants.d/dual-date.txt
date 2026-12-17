@@ -1,0 +1,4 @@
+gwt_dates.py | not raw['same_act_verified'] or republic_role != gregorian_role or not (republic_exact and gregorian_exact) | republic_role != gregorian_role or not (republic_exact and gregorian_exact) | dos actas diferentes no se cotejan como fechacion doble
+gwt_dates.py | not raw['same_act_verified'] or republic_role != gregorian_role or not (republic_exact and gregorian_exact) | not raw['same_act_verified'] or not (republic_exact and gregorian_exact) | bautismo y nacimiento no son el mismo hecho
+gwt_dates.py | not raw['same_act_verified'] or republic_role != gregorian_role or not (republic_exact and gregorian_exact) | not raw['same_act_verified'] or republic_role != gregorian_role | dos literales tienen que estar leidos de forma exacta
+gwt_dates.py | status='agree' if rd == gd else 'review-disagreement' | status='agree' | un dia distinto se refiere a otro cotejo, no se oculta el conflicto

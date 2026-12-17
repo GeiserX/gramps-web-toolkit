@@ -306,6 +306,46 @@ def _landmark_json(pairs):
     return obj
 
 
+DUAL_DATE_ROLES = ('birth', 'baptism', 'marriage', 'death', 'burial', 'registration')
+DUAL_ISO_DAY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+
+
+def _dual_reading(row):
+    if (not isinstance(row, dict) or row.get('role') not in DUAL_DATE_ROLES
+            or type(row.get('exact')) is not bool or not isinstance(row.get('literal'), str)):
+        raise ValueError('expected one date literal, its own event role and an exact-reading flag')
+    return row['role'], row['exact'], row['literal']
+
+
+def dual_date(raw):
+    if (not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1
+            or type(raw.get('same_act_verified')) is not bool):
+        raise ValueError('expected dual-date schema_version 1 and a same-act attestation')
+    republic_role, republic_exact, republic = _dual_reading(raw.get('republican'))
+    gregorian_role, gregorian_exact, gregorian = _dual_reading(raw.get('gregorian'))
+    result = dict(schema_version=1, status='insufficient', scope='comparison only; neither date chosen or changed')
+    if not raw['same_act_verified'] or republic_role != gregorian_role or not (republic_exact and gregorian_exact):
+        return result
+    if any(not literal.isprintable() or len(literal) > 100 for literal in (republic, gregorian)):
+        return result
+    try:
+        rd = parse_republican(republic)
+        gd = datetime.date.fromisoformat(gregorian) if DUAL_ISO_DAY.fullmatch(gregorian) else parse_gregorian_text(gregorian)
+    except ValueError:
+        return result
+    return dict(result, status='agree' if rd == gd else 'review-disagreement',
+                republican_as_gregorian=rd.isoformat(), gregorian_date=gd.isoformat())
+
+
+def _dual_json(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('duplicate dual-date JSON key')
+        result[key] = value
+    return result
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-dates', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -338,6 +378,8 @@ def main(argv=None):
     f.add_argument('--death-lag', type=int, default=3, help='most days a burial followed the death (default 3)')
     review = sub.add_parser('review-landmark', help='compare an old-style written month with a saved landmark date')
     review.add_argument('manifest', metavar='JSON')
+    dual = sub.add_parser('dual-date', help='compare two complete dates of the same written act')
+    dual.add_argument('manifest', metavar='JSON')
     args = ap.parse_args(argv)
     try:
         if args.cmd == 'r2g':
@@ -352,6 +394,10 @@ def main(argv=None):
         elif args.cmd == 'review-landmark':
             with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
                 report = review_landmark(json.load(fh, object_pairs_hook=_landmark_json))
+            print(json.dumps(report, ensure_ascii=False))
+        elif args.cmd == 'dual-date':
+            with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+                report = dual_date(json.load(fh, object_pairs_hook=_dual_json))
             print(json.dumps(report, ensure_ascii=False))
         elif args.cmd == 'bef':
             print(before(args.text))

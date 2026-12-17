@@ -60,3 +60,18 @@ gwt-calendario dia 1783-04-20  -> pascua de resurreccion
 ```
 
 The example returns `review-date` and the read month `1812-09`. The tool only returns this cue for a discrepancy confined to the month. Give both records the same opaque book, edition, section, view and anchor identifiers. Enter just the complete date read, not an act transcription. `entry` needs a precise saved day and a complete day/month/year literal; `header` treats a month and year as exactly that, never as a claimed day. A compatible reading returns `compatible`. Another entry or calendar, partial reading, additional dates, uncertain text, or a precision mismatch returns `insufficient`, without suggesting a resolved date. The literal is not echoed. A valid manifest always returns JSON and exits 0; malformed input exits 2 with no JSON.
+
+
+## Compare two calendars written in the same act
+
+`gwt-dates dual-date JSON` compares the two independently read, complete dates that an act gives for one fact. It uses the existing Republican and Gregorian converters and keeps both sides of the comparison. It does not choose a date, change a landmark or infer chronology from one date alone.
+
+```json
+{
+  "schema_version":1, "same_act_verified":true,
+  "republican":{"role":"marriage","literal":"14 germinal an XIII","exact":true},
+  "gregorian":{"role":"marriage","literal":"4 avril 1805","exact":true}
+}
+```
+
+The result is `agree` because both indicate 1805-04-04. A difference is `review-disagreement`, with both interpreted Gregorian days and no preference. Check that the two clauses describe the same fact, not a birth and a baptism or a death and a burial. Roles are `birth`, `baptism`, `marriage`, `death`, `burial` and `registration`. If the pairing is not verified, the roles differ, one date is incomplete or doubtful, or one literal does not parse, the result is `insufficient` and supplies no interpreted date. The command does not echo the literals. Valid input returns JSON and exits 0; malformed input exits 2 with no JSON.
