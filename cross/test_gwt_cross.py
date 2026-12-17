@@ -227,3 +227,42 @@ class MalformedDumpTest(unittest.TestCase):
     def test_min_score_zero_with_no_candidates_gives_no_lead_instead_of_stopping(self):
         rows = [{"surname": "Zorvalo", "given": "Quirze", "place": "", "year": None}]
         self.assertEqual(C.cross(rows, [], 0), [])
+
+
+class CloseBoundsTest(unittest.TestCase):
+    def test_upper_bounds_only_skip_impossible_pairs(self):
+        import difflib
+        from unittest.mock import patch
+
+        class Counted(difflib.SequenceMatcher):
+            full = 0
+            quick = 0
+
+            def ratio(self):
+                type(self).full += 1
+                return super().ratio()
+
+            def quick_ratio(self):
+                type(self).quick += 1
+                return super().quick_ratio()
+
+        with patch.object(C.difflib, 'SequenceMatcher', Counted):
+            self.assertFalse(C.close('', 'zorvalo'))
+            self.assertFalse(C.close('z', 'zorvaloparedes'))  # length bound
+            self.assertFalse(C.close('abcde', 'azwuv'))  # multiset bound
+            self.assertFalse(C.close('abcde', 'edcba'))  # enough letters, wrong order
+            self.assertTrue(C.close('a' * 17 + 'bbb', 'a' * 17 + 'ccc'))  # inclusive 0.85
+            self.assertEqual((Counted.quick, Counted.full), (3, 2))
+
+    def test_exhaustive_small_and_seeded_long_pairs_match_original(self):
+        from difflib import SequenceMatcher
+        from itertools import product
+        from random import Random
+
+        small = [''.join(chars) for n in range(5) for chars in product('aé', repeat=n)]
+        rng = Random(752)
+        long = [(''.join(rng.choices('âñabc', k=a)), ''.join(rng.choices('âñabc', k=b)))
+                for a, b in ((rng.randint(195, 240), rng.randint(195, 240)) for _ in range(20))]
+        for a, b in [*product(small, repeat=2), *long]:
+            expected = bool(a and b) and SequenceMatcher(None, a, b).ratio() >= 0.85
+            self.assertEqual(C.close(a, b), expected, (a, b))
