@@ -1,0 +1,2 @@
+gwt_dispensas.py | [cq]uarto | cuarto | recognize the archaic fourth-degree ordinal only in a degree context
+gwt_dispensas.py | 'quarto': 4 | 'quarto': 3 | the archaic spelling denotes fourth degree, never third

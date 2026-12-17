@@ -201,3 +201,18 @@ def test_excerpt_keeps_original_spelling_after_unicode_folding():
 def test_excerpt_does_not_split_a_letter_from_its_combining_mark():
     text = 'empe\u0302chement ' + 'X' * 74
     assert d.snippet(text, width=4) == 'emp'
+
+
+def test_archaic_quarto_gives_the_fourth_degree_without_rewriting_the_excerpt():
+    cases = (
+        ('Pidieron dispensa de terceiro; quedó en nota.', []),
+        ('Dispensa de consanguinidad en quarto grado.', [(4, None)]),
+        ('Impedimento de tercero con quarto grado.', [(3, 4)]),
+        ('Consta dispensa de quarto con tercero.', [(4, 3)]),
+        ('Despacharon la dispensa de quarto de mayo.', []),
+        ('Registraron la dispensa de tercero y quarto de mayo.', []),
+    )
+    for text, expected in cases:
+        item, = scan([('Zorvalo', 'Quirell', '1770', 'DEMO', '1', text)])
+        assert item['degrees'] == expected, text
+        assert item['snippet'] == text

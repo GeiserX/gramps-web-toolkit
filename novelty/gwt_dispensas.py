@@ -23,10 +23,10 @@ KINDS = (('consanguinity', re.compile(r'consanguinidad|consanguineo|consanguinit
          ('dispensation', re.compile(r'dispensa|dispense')),
          ('impediment', re.compile(r'impedimento|empechement')))
 BANNS = re.compile(r'amonestacion|proclama|\bbanns?\b|\bbans\b|publications?')
-ORDINALS = {'primer': 1, 'primero': 1, 'segundo': 2, 'tercer': 3, 'tercero': 3, 'cuarto': 4, 'quinto': 5,
+ORDINALS = {'primer': 1, 'primero': 1, 'segundo': 2, 'tercer': 3, 'tercero': 3, 'cuarto': 4, 'quarto': 4, 'quinto': 5,
             'premier': 1, 'premiere': 1, 'second': 2, 'seconde': 2, 'deuxieme': 2, 'troisieme': 3, 'quatrieme': 4,
             'cinquieme': 5}
-ORD = (r'\b(primer[o]?|segundo|tercer[o]?|cuarto|quinto|premier|premiere|seconde?|deuxieme|troisieme|quatrieme|cinquieme'
+ORD = (r'\b(primer[o]?|segundo|tercer[o]?|[cq]uarto|quinto|premier|premiere|seconde?|deuxieme|troisieme|quatrieme|cinquieme'
        r'|(?<!\d)[1-5](?:\.?o\b|\u00ba|\.?e\b|\.?eme\b|er\b))(?!\w)')
 LINK = r'(?:\s+(?:con|y|et|avec)\s+' + ORD + r')?'
 MONTH = (r'(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre'
