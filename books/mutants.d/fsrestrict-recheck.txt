@@ -1,0 +1,12 @@
+gwt_fsrestrict.py | if not demand['pending'] or not demand['scope_verified']: | if not demand['scope_verified']: | un acto resuelto no justifica recotejo
+gwt_fsrestrict.py | if recorded != 'open' and (as_of - checked).days > days: | if (as_of - checked).days > days: | acceso abierto registrado no entra en la cola
+gwt_fsrestrict.py | if recorded != 'open' and (as_of - checked).days > days: | if recorded != 'open' and (as_of - checked).days >= days: | el umbral es estrictamente mas antiguo
+gwt_fsrestrict.py | latest = max(date for _, date, _, _, _ in hits) | latest = min(date for _, date, _, _, _ in hits) | domina la comprobacion mas reciente de alcance identico
+gwt_fsrestrict.py | if len({(status, detail) for status, detail, _ in same_day}) != 1: | if False: | el mismo dia con estados en conflicto no justifica recotejo
+gwt_fsrestrict.py | if date is None or date > as_of: | if date is None: | una fecha posterior a la referencia no aporta comprobacion vigente
+gwt_fsrestrict.py | if len(overlaps) != 1 or not any(a <= lo <= hi <= b for a, b in overlaps): | if False: | una coincidencia parcial no abarca la diana
+gwt_fsrestrict.py | if not hits or len({ranges for ranges, _, _, _, _ in hits}) != 1: | if not hits: | rangos distintos que se solapan no certifican un mismo libro
+gwt_fsrestrict.py | if key in obj: | if False: | dos valores para una clave no se aceptan
+gwt_fsrestrict.py | if not EXACT_RANGE.fullmatch(literal) or sum(1 for _ in RANGE.finditer(literal)) != len(ranges) or any(a == 0 for a, _ in ranges): | if False: | un intervalo con calificadores no es perimetro acreditado
+gwt_fsrestrict.py | if not demand['pending'] or not demand['scope_verified']: | if not demand['pending']: | exige el perimetro del DGS y serie verificados
+gwt_fsrestrict.py | if status == 'unknown' and fold(row.get('acceso')) != 'sin comprobar': | if False: | una etiqueta desconocida no se promociona como estado documentado

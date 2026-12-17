@@ -156,3 +156,19 @@ gwt-fsrestrict apuntar --registro fs.csv --pueblo Villaverde --parroquia 'San Ju
 `image` is the viewer ordinal, not the written folio. The IDs are opaque labels, not URLs. Only include folio faces you could actually read, in reading order. `whole_view_checked` means the full view was inspected, not just a crop. Set pagination to `unknown` unless the original numbering for this section really runs from recto to verso to the next recto. Do not combine two editions or sections in one manifest.
 
 The example produces `review-folio-run` with inclusive endpoints 89r and 89v to check. If both endpoints are the same, there is just one face to check. It does not certify that a leaf is missing, unphotographed or destroyed. Mark an explicitly unreadable view `partial` or `illegible` for a `review-copy` cue; `unknown` or an unchecked full view cannot support a folio inference. Nonconsecutive viewer ordinals or unverified pagination yield `insufficient`; repeated or reversed faces, irregular pairs, and jumps of more than two unseen faces yield `ambiguous`. `no-discontinuity-detected` means only that these checked faces follow each other, not that the whole register is covered. A valid manifest produces JSON and exits 0, including when the evidence is insufficient; invalid input exits 2 with no JSON. No action is sent to the archive or viewer.
+
+## Review old access checks for outstanding acts
+
+`gwt-fsrestrict recheck --registro fs.csv --pending pending.json --as-of 2026-12-17 --older-than-days 180` compares a local register with explicitly attested outstanding targets. It does not open the site, update the CSV or say that a restriction has lifted.
+
+```json
+{
+  "schema_version": 1,
+  "demands": [{"dgs": "000000042", "film": "900008", "parish": "P-DEMO", "kind": "Bautismos",
+               "from_year": 1810, "to_year": 1815, "pending": true, "scope_verified": true}]
+}
+```
+
+Use invented IDs in examples and omit people and notes. Preserve all DGS digits, including leading zeros. Supply the film, the full parish and book kind, and the complete year span from a verified local plan. Do not use this shortcut if you cannot tell which item or series the DGS identifies. A matching row must cover the whole span within one explicit year range; qualified or ambiguous ranges are not treated as proof of scope. When repeated observations describe the same range, use the latest exact date. A conflict at that date, malformed or future check date, incomplete scope, fresh date, resolved target or recorded open access yields no candidate.
+
+The JSON returns dated **recorded** access for each matching `restricted` or explicitly `sin comprobar` book older than the threshold. An empty list does not establish access. This is a shortlist for a human's separately authorized check, not a network or booking action. Exit 0 with the structured result (including an empty list), or 2 on malformed input with no JSON.

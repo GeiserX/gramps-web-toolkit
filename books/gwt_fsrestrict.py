@@ -54,14 +54,18 @@ def years_of(row):
     return [(int(a), int(b)) for a, b in RANGE.findall(row.get('anos') or '') if int(a) <= int(b)]
 
 
-def read_register(path):
+def read_register(path, *, strict=False):
     with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
         rd = csv.DictReader(f)
         fields = rd.fieldnames or []
         missing = [c for c in REQUIRED if c not in fields]
         if missing:
             raise ValueError(f'{path}: missing columns: {", ".join(missing)}')
+        if strict and len(fields) != len(set(fields)):
+            raise ValueError('duplicate register columns')
         rows = list(rd)
+        if strict and any(None in row or any(value is None for value in row.values()) for row in rows):
+            raise ValueError('malformed register row')
     if not rows:
         raise ValueError(f'{path}: a header but no rows')
     return rows
@@ -122,6 +126,109 @@ def cmd_apuntar(args, path):
     return 0
 
 
+STRICT_DAY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+EXACT_RANGE = re.compile(r'[0-9]{4}\s*-\s*[0-9]{4}(?:\s+(?:y|and)\s+[0-9]{4}\s*-\s*[0-9]{4})*', re.I)
+
+
+def _exact_day(text):
+    if not isinstance(text, str) or not STRICT_DAY.fullmatch(text):
+        return None
+    try:
+        return datetime.date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _demand_scope(demand):
+    if not isinstance(demand, dict) or type(demand.get('pending')) is not bool or type(demand.get('scope_verified')) is not bool:
+        raise ValueError('demand must explicitly attest pending status and verified scope')
+    dgs, film, parish, kind = (demand.get(key) for key in ('dgs', 'film', 'parish', 'kind'))
+    lo, hi = demand.get('from_year'), demand.get('to_year')
+    if (not isinstance(dgs, str) or not re.fullmatch(r'[0-9]{9}', dgs)
+            or not isinstance(film, str) or not re.fullmatch(r'[0-9]{1,16}', film)
+            or any(not isinstance(v, str) or not v.strip() or len(v) > 96 or not v.isprintable() for v in (parish, kind))
+            or type(lo) is not int or type(hi) is not int or not 1 <= lo <= hi <= 9999):
+        raise ValueError('demand must identify film, DGS, parish, kind and a full year span')
+    return (dgs, film, fold(parish), fold(kind)), lo, hi
+
+
+def _matching_check(records, lo, hi, as_of):
+    hits = []
+    for row in records:
+        literal = row.get('anos', '').strip()
+        ranges = years_of(row)
+        if not EXACT_RANGE.fullmatch(literal) or sum(1 for _ in RANGE.finditer(literal)) != len(ranges) or any(a == 0 for a, _ in ranges):
+            return None
+        overlaps = [(a, b) for a, b in ranges if a <= hi and lo <= b]
+        if not overlaps:
+            continue
+        if len(overlaps) != 1 or not any(a <= lo <= hi <= b for a, b in overlaps):
+            return None
+        date = _exact_day(row.get('comprobado_fecha', '').strip())
+        if date is None or date > as_of:
+            return None
+        status = status_of(row)
+        if status == 'unknown' and fold(row.get('acceso')) != 'sin comprobar':
+            return None
+        hits.append((tuple(ranges), date, status, (row.get('tipo_restriccion') or '').strip(), row))
+    if not hits or len({ranges for ranges, _, _, _, _ in hits}) != 1:
+        return None
+    latest = max(date for _, date, _, _, _ in hits)
+    same_day = [(status, detail, row) for _, date, status, detail, row in hits if date == latest]
+    if len({(status, detail) for status, detail, _ in same_day}) != 1:
+        return None
+    status, _, row = same_day[0]
+    return latest, status, row
+
+
+def recheck_candidates(rows, raw, as_of, days):
+    if (not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1
+            or not isinstance(raw.get('demands'), list) or len(raw['demands']) > 1000
+            or type(as_of) is not datetime.date or type(days) is not int or days < 1):
+        raise ValueError('expected recheck schema_version 1, valid as-of day, and a positive age threshold')
+    index = {}
+    for row in rows:
+        key = (row.get('dgs', '').strip(), row.get('pelicula', '').strip(),
+               fold(row.get('parroquia')), fold(row.get('tipo_libro')))
+        index.setdefault(key, []).append(row)
+    candidates = {}
+    for demand in raw['demands']:
+        key, lo, hi = _demand_scope(demand)
+        if not demand['pending'] or not demand['scope_verified']:
+            continue
+        selected = _matching_check(index.get(key, ()), lo, hi, as_of)
+        if selected is None:
+            continue
+        checked, recorded, row = selected
+        if recorded != 'open' and (as_of - checked).days > days:
+            code, film, parish, kind = key
+            candidates[key + (tuple(years_of(row)), checked)] = dict(dgs=code, film=film,
+                parish=row['parroquia'], kind=row['tipo_libro'], checked_on=checked.isoformat(), recorded_status=recorded)
+    return dict(schema_version=1, as_of=as_of.isoformat(), older_than_days=days, candidates=list(candidates.values()),
+                scope='recorded access only; no live access verified')
+
+
+def _json_unique(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('duplicate pending JSON key')
+        obj[key] = value
+    return obj
+
+
+def cmd_recheck(args, registro):
+    try:
+        rows = read_register(registro, strict=True)
+        with open(args.pending, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            out = recheck_candidates(rows, json.load(fh, object_pairs_hook=_json_unique), _exact_day(args.as_of), args.older_than_days)
+    except (OSError, ValueError, csv.Error) as exc:
+        print(f'gwt-fsrestrict recheck: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(out, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument('--registro', help='the shared CSV register (default $GWT_FSRESTRICT or ./fs-restringidos.csv)')
@@ -146,8 +253,14 @@ def main(argv=None):
     a.add_argument('--ubicacion-fisica', default='')
     a.add_argument('--tipo-restriccion', default='')
     a.add_argument('--comprobado-fecha', default='', help='default today')
+    recheck = sub.add_parser('recheck', parents=[subcommon], help='list documented access checks worth rechecking offline')
+    recheck.add_argument('--pending', required=True, metavar='JSON')
+    recheck.add_argument('--as-of', required=True, metavar='YYYY-MM-DD')
+    recheck.add_argument('--older-than-days', required=True, type=int)
     args = p.parse_args(argv)
     registro = args.registro or os.environ.get('GWT_FSRESTRICT') or 'fs-restringidos.csv'
+    if args.cmd == 'recheck':
+        return cmd_recheck(args, registro)
     if args.cmd == 'apuntar':
         return cmd_apuntar(args, registro)
     try:
