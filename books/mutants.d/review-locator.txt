@@ -1,0 +1,9 @@
+gwt_books.py | a != b or citation['source'] != a[-1] or not target_day | citation['source'] != a[-1] or not target_day | una edicion distinta no avala revisar el ordinal
+gwt_books.py | a != b or citation['source'] != a[-1] or not target_day | a != b or not target_day | no prestar anclas de otra fuente
+gwt_books.py | not target['date_verified'] or not log['order_verified'] | not log['order_verified'] | una fecha no confirmada no sostiene el aviso
+gwt_books.py | not target['date_verified'] or not log['order_verified'] | not target['date_verified'] | solo una seccion cronologica comprobada permite el contraste
+gwt_books.py | if row['verified'] else None | if True else None | no saltar ni promover el ancla proxima sin verificar
+gwt_books.py | if n > image), default=None) | if n >= image), default=None) | una vista no es ancla independiente de si misma
+gwt_books.py | if any(left > right for left, right in zip(known, known[1:])): | if False: | las anclas invertidas no explican la cita
+gwt_books.py | if anchors[earlier] <= target_day <= anchors[later]: | if anchors[earlier] < target_day < anchors[later]: | la fecha que coincide con un extremo sigue siendo compatible
+gwt_books.py | if row['image'] in anchors: | if False: | un ordinal ambiguo no se resuelve por orden de entrada

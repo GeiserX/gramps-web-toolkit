@@ -180,3 +180,20 @@ After a batch is read, the operator can run `gwt-sweep check-controls --controls
 The operator's `controls` list gives an `image`, `side` (`left`, `right` or `single`) and exact one-based `entry` on that side. Include explicit booleans `legible` and `verified_before_batch`. The reader's `observations` list uses the same three position fields, without any controls or names. For example, view 42, right side, entry 3 is not matched by view 42, right side, entry 4, even when both have the same date. Align the entry positions before the batch, independently of the controls.
 
 The operator's result gives counts only. `controls-observed` means all eligible controls were detected, `review-needed` means at least one was not, and `no-control` means none qualified. `scope-mismatch` gives no score. Repeated records count once and contradictory control attestations are invalid. An unreadable or late control cannot score. It does not read or write `--state`, reopen a negative, make a person-specific finding, or measure which other entries were read. Exit 0 with JSON for a valid comparison and exit 2 with no JSON for malformed input.
+
+## Check a citation view against known anchors
+
+`gwt-books review-locator JSON` compares one visible locator row from the existing `gwt-check show --locators --json` output with a manually checked bracket. Extract just the `locator` row (`id`, `source`, `page`), not the whole person's export. It supports exact `vista N` or `imagen N`, not folios, printed pages, ranges or free text. Use only the same attested book, viewer edition, section and source for the date and anchors. It never guesses an archive URL, moves a citation or opens a viewer.
+
+```json
+{
+  "schema_version":1,
+  "locator":{"id":"C0021","source":"S0007","page":"vista 212"},
+  "target":{"book":"B-DEMO","edition":"E-DEMO","section":"S-DEMO","source":"S0007",
+            "date":"1825-05-12","date_verified":true},
+  "log":{"book":"B-DEMO","edition":"E-DEMO","section":"S-DEMO","source":"S0007","order_verified":true,
+         "anchors":[{"image":200,"date":"1826-02-01","verified":true},{"image":220,"date":"1826-06-01","verified":true}]}
+}
+```
+
+Attest the exact date of the cited act itself, not a date of birth quoted in a baptism or a date of death stated in a burial. Only assert `order_verified` when this section has checked chronological order. An earlier and a later view are both required; the closest anchors must both have verified exact dates. Here `review-view` suggests checking the recorded number, not a replacement view. A date on a bracket edge is `compatible`, which does not confirm the reference. Insufficient provenance, missing exact dates, absent brackets, inverted dates or non-view locators give `insufficient`. No citation IDs or supplied prose are echoed. The tool reads only the given JSON; a valid report exits 0 and malformed input exits 2 with no JSON.

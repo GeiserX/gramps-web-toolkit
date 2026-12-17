@@ -457,6 +457,78 @@ def cmd_review_views(args):
     return 0
 
 
+LOCATOR_SCOPE = ('book', 'edition', 'section', 'source')
+LOCATOR_KEY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+VISIBLE_CITE_KEY = re.compile(r'[A-Za-z]{1,4}[0-9]{4,}')
+IMAGE_LOCATOR = re.compile(r'(?:imagen|vista) ([1-9][0-9]{0,8})', re.I)
+
+
+def _locator_scope(raw):
+    if not isinstance(raw, dict) or any(not isinstance(raw.get(key), str) or not LOCATOR_KEY.fullmatch(raw[key])
+                                        for key in LOCATOR_SCOPE):
+        raise ValueError('expected opaque book, edition, section and source keys')
+    return tuple(raw[key] for key in LOCATOR_SCOPE)
+
+
+def _locator_day(text):
+    if not isinstance(text, str) or len(text) != 10:
+        return None
+    try:
+        first, last = date_extent(text)
+    except ValueError:
+        return None
+    return first if first == last else None
+
+
+def review_locator(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected review-locator schema_version 1')
+    citation, target, log = (raw.get(key) for key in ('locator', 'target', 'log'))
+    a, b = _locator_scope(target), _locator_scope(log)
+    if (not isinstance(citation, dict) or any(not isinstance(citation.get(key), str) or not VISIBLE_CITE_KEY.fullmatch(citation[key])
+                                             for key in ('id', 'source'))
+            or type(target.get('date_verified')) is not bool or type(log.get('order_verified')) is not bool):
+        raise ValueError('expected one visible locator row and explicit date/order attestations')
+    result = dict(schema_version=1, status='insufficient', scope='citation review only; no relocation or new original verified')
+    text_page = citation.get('page')
+    exact_view = IMAGE_LOCATOR.fullmatch(text_page) if isinstance(text_page, str) else None
+    target_day = _locator_day(target.get('date'))
+    if a != b or citation['source'] != a[-1] or not target_day or not exact_view or not target['date_verified'] or not log['order_verified']:
+        return result
+    image = int(exact_view[1])
+    raw_anchors = log.get('anchors')
+    if not isinstance(raw_anchors, list) or len(raw_anchors) > 10000:
+        raise ValueError('expected a list of view anchors')
+    anchors = {}
+    for row in raw_anchors:
+        if not isinstance(row, dict) or type(row.get('image')) is not int or row['image'] <= 0 or type(row.get('verified')) is not bool:
+            raise ValueError('expected positive anchor ordinal and explicit verification')
+        if row['image'] in anchors:
+            raise ValueError('duplicate anchor ordinal')
+        anchors[row['image']] = _locator_day(row.get('date')) if row['verified'] else None
+    earlier = max((n for n in anchors if n < image), default=None)
+    later = min((n for n in anchors if n > image), default=None)
+    if earlier is None or later is None or anchors[earlier] is None or anchors[later] is None:
+        return result
+    known = [d for _, d in sorted(anchors.items()) if d is not None]
+    if any(left > right for left, right in zip(known, known[1:])):
+        return result
+    if anchors[earlier] <= target_day <= anchors[later]:
+        return dict(result, status='compatible')
+    return dict(result, status='review-view', image=image, lower_image=earlier, upper_image=later)
+
+
+def cmd_review_locator(args):
+    try:
+        with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            result = review_locator(json.load(fh, object_pairs_hook=seam_json_object))
+    except (OSError, ValueError) as exc:
+        print(f'gwt-books review-locator: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=True))
+    return 0
+
+
 EPILOG = """examples:
   gwt-books add --book register-1 --image 120 --date 1905-03 --note baptisms
   gwt-books next --book register-1 --target 1926-05 --total 640
@@ -500,10 +572,12 @@ def main(argv=None):
     v.add_argument('--to', dest='to_date', required=True)
     review = sub.add_parser('review-views', help='check two views for a possible folio discontinuity or an unreadable image')
     review.add_argument('manifest', metavar='JSON')
+    check = sub.add_parser('review-locator', help='check a visible citation view against verified anchors')
+    check.add_argument('manifest', metavar='JSON')
     args = ap.parse_args(argv)
     return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
             'books': cmd_books, 'export': cmd_export, 'order-volumes': cmd_order_volumes,
-            'review-views': cmd_review_views}[args.cmd](args)
+            'review-views': cmd_review_views, 'review-locator': cmd_review_locator}[args.cmd](args)
 
 
 if __name__ == '__main__':
