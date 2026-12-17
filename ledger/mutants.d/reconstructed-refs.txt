@@ -1,0 +1,15 @@
+gwt_reconstructed_refs.py | if review is None: | if False: | a counterpart is unverified without a provenance review
+gwt_reconstructed_refs.py | if kind == 'shared_transmission' and provenance == 'same_transmission': | if kind == 'shared_transmission': | distinct chains cannot count as a shared chain
+gwt_reconstructed_refs.py | elif kind == 'separate_original_chain' and provenance == 'independent': | elif kind == 'separate_original_chain': | the CLI must abstain when separate originals cannot be confirmed
+gwt_reference_contract.py | if first.casefold() == second.casefold(): | if first == second: | a common source chain is not independent merely because case differs
+gwt_reference_contract.py | if counterpart['evidence_kind'] == 'original_image' and len(refs) == 2 and len({documentary_label(ref) for ref in refs}) == 2: | if len(refs) == 2 and len({documentary_label(ref) for ref in refs}) == 2: | a copy is not an independently evidenced original
+gwt_reference_contract.py | if counterpart['evidence_kind'] == 'original_image' and len(refs) == 2 and len({documentary_label(ref) for ref in refs}) == 2: | if counterpart['evidence_kind'] == 'original_image' and len(refs) == 2: | repeated basis is not distinct documentary evidence
+gwt_reference_contract.py | if is_reconstruction and comparison['independence'] != 'undetermined': | if False: | a direct manifest cannot bypass the adapter's provenance guard
+gwt_reconstructed_refs.py | R.require(key not in seen, 'duplicate reconstruction pair') | R.require(True, 'duplicate reconstruction pair') | repeated pairs must not inflate counts
+gwt_reconstructed_refs.py | if args.show_references: | if True: | counts conceal private locators and review notes
+gwt_reference_contract.py | optional=is_reconstruction and pointer['reading'] == 'ambiguous' | optional=True | a missing documentary pointer is exceptional, not implicit evidence
+gwt_reference_contract.py | require(comparison['counterpart_origin']['locator_literal'] == target['locator_literal'], | require(True, | a provenance statement must address the correct counterpart
+gwt_reference_contract.py | require(target['locator_kind'] == 'none' and target['person_or_pair'] is None, | require(True, | provenance cannot by itself locate a record or attach identity
+gwt_reference_contract.py | require(row['resolution']['target_reading'] == 'unchecked', | require(True, | even independently supported provenance is not a reading
+gwt_reference_contract.py | require(target == reconstruction_target(comparison['counterpart_origin']), | require(True, | comparisons cannot attribute act type place or date
+gwt_reference_contract.py | require(row['resolution'] == PENDING, 'reconstruction target resolution stays pending') | pass | the provenance review is separate from resolution of the target

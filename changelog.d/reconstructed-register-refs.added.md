@@ -1,0 +1,1 @@
+`gwt-reconstructed-refs` conserva candidatos de cotejo para libros reconstruidos y distingue linaje compartido, original independiente con procedencia documentada y casos sin determinar. Una nota del revisor no se convierte en cita textual ni en prueba de lectura.

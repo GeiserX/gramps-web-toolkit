@@ -28,6 +28,7 @@ SPANISH_MONTHS = dict(enero=1, febrero=2, marzo=3, abril=4, mayo=5, junio=6, jul
 SPANISH_MONTH = '(?ai:' + '|'.join(SPANISH_MONTHS) + ')'
 SPANISH_DAY = re.compile(r'([0-9]{1,2})\s+de\s+(' + SPANISH_MONTH + r')\s+de\s+([0-9]{4})', re.I)
 SPANISH_MONTH_YEAR = re.compile(r'(' + SPANISH_MONTH + r')\s+de\s+([0-9]{4})', re.I)
+RECONSTRUCTION_CHAIN = re.compile(r'[A-Za-z0-9][A-Za-z0-9:._-]{0,127}')
 MAX_BYTES = 2_000_000
 
 
@@ -156,6 +157,40 @@ def validate_origin(origin):
     require(origin['evidence_kind'] in ORIGIN_KINDS, 'invalid origin evidence')
 
 
+def documentary_label(value):
+    return ' '.join(value.casefold().split())
+
+
+def validate_reconstruction_witnesses(origin, counterpart):
+    for witness in (origin, counterpart):
+        validate_origin(witness)
+        chain = witness['transmission']
+        require(chain is None or RECONSTRUCTION_CHAIN.fullmatch(chain), 'invalid documentary chain id')
+    require(origin['evidence_kind'] == 'reconstruction', 'origin must be a reconstruction')
+    require(documentary_label(origin['locator_literal']) != documentary_label(counterpart['locator_literal']),
+            'a witness cannot be compared with itself')
+
+
+def reconstruction_target(counterpart):
+    """A counterpart origin contributes only a literal register location, not facts about an act."""
+    return dict(act_kind='register', date=dict(literal=None, precision='unknown', calendar='unknown', basis='unknown',
+                                                **{'from': None, 'to': None}),
+                place_literal=None, locator_literal=counterpart['locator_literal'], locator_kind='none',
+                locator=None, person_or_pair=None)
+
+
+def reconstruction_provenance(origin, counterpart, refs):
+    """Strongest disposition those structured origins and bases can support, not archive verification."""
+    first, second = origin['transmission'], counterpart['transmission']
+    if first is None or second is None:
+        return 'undetermined'
+    if first.casefold() == second.casefold():
+        return 'same_transmission'
+    if counterpart['evidence_kind'] == 'original_image' and len(refs) == 2 and len({documentary_label(ref) for ref in refs}) == 2:
+        return 'independent'
+    return 'undetermined'
+
+
 def validate_target(target):
     exact_fields(target, 'act_kind date place_literal locator_literal locator_kind locator person_or_pair', 'target')
     text(target['act_kind'], 'target act kind', 80)
@@ -202,9 +237,14 @@ def validate_reference(row):
     exact_fields(row, 'origin pointer target resolution comparison', 'reference')
     validate_origin(row['origin'])
     pointer = row['pointer']
-    exact_fields(pointer, 'relation literal reading', 'pointer')
+    is_reconstruction = isinstance(pointer, dict) and pointer.get('relation') == 'reconstruction_to_counterpart'
+    if is_reconstruction and 'note' in pointer:
+        text(pointer['note'], 'curatorial note', 1600)
+        exact_fields(pointer, 'relation literal reading note', 'pointer')
+    else:
+        exact_fields(pointer, 'relation literal reading', 'pointer')
     require(pointer['relation'] in RELATIONS and pointer['reading'] in ('clear', 'partial', 'ambiguous'), 'invalid pointer state')
-    text(pointer['literal'], 'pointer literal', 1600)
+    text(pointer['literal'], 'pointer literal', 1600, optional=is_reconstruction and pointer['reading'] == 'ambiguous')
     target = row['target']
     if pointer['relation'] == 'marriage_file_to_entry' and isinstance(target, dict) and 'material' in target:
         target = target.copy()
@@ -215,11 +255,34 @@ def validate_reference(row):
     validate_target(target)
     validate_resolution(row['resolution'], row['target'])
     comparison = row['comparison']
-    exact_fields(comparison, 'independence basis_refs', 'comparison')
+    if is_reconstruction:
+        require(target['locator_kind'] == 'none' and target['person_or_pair'] is None,
+                'reconstruction comparison cannot locate a record or attach identity')
+        require(row['resolution']['target_reading'] == 'unchecked',
+                'reconstruction comparison cannot credit a reading')
+        dated = isinstance(comparison, dict) and 'reviewed_at' in comparison
+        exact_fields(comparison, 'independence basis_refs counterpart_origin' +
+                     (' reviewed_at' if dated else ''), 'reconstruction comparison')
+        validate_reconstruction_witnesses(row['origin'], comparison['counterpart_origin'])
+        require(comparison['counterpart_origin']['locator_literal'] == target['locator_literal'],
+                'counterpart provenance must match its literal location')
+        require(target == reconstruction_target(comparison['counterpart_origin']),
+                'a reconstruction comparison can retain only the literal register target')
+        require(row['resolution'] == PENDING, 'reconstruction target resolution stays pending')
+        if 'reviewed_at' in comparison:
+            iso(comparison['reviewed_at'])
+        require(comparison['independence'] == 'undetermined' or 'reviewed_at' in comparison,
+                'resolved provenance needs a dated review')
+    else:
+        exact_fields(comparison, 'independence basis_refs', 'comparison')
     require(comparison['independence'] in ('same_transmission', 'independent', 'undetermined'), 'invalid comparison state')
     basis_refs(comparison['basis_refs'])
     require(comparison['independence'] == 'undetermined' or comparison['basis_refs'],
             'claimed independence or shared transmission needs evidence')
+    if is_reconstruction and comparison['independence'] != 'undetermined':
+        require(comparison['independence'] == reconstruction_provenance(
+            row['origin'], comparison['counterpart_origin'], comparison['basis_refs']),
+            'declared reconstruction provenance does not support the comparison')
     return row
 
 
@@ -231,7 +294,7 @@ def validate_manifest(doc):
     for row in doc['references']:
         validate_reference(row)
         key = (row['origin']['locator_literal'], row['pointer']['relation'], row['pointer']['literal'])
-        if row['pointer']['relation'] == 'marriage_file_to_entry':
+        if row['pointer']['relation'] in ('marriage_file_to_entry', 'reconstruction_to_counterpart'):
             key += (row['target']['act_kind'], row['target']['locator_literal'])
         require(key not in seen, 'duplicate documentary pointer')
         seen.add(key)
