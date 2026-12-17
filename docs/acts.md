@@ -74,3 +74,23 @@ The first lines give the date of the dump and the verdict of the best-scored can
 Each candidate is followed by its parents, partner, children and grandparents with their years. Each declared grandparent is marked as matching or not matching a grandparent of the candidate. Each declared parent is looked up in the tree with his or her own parents, and every family of the tree with those parents is listed with its children, so the same child under another year shows up.
 
 A surname also matches by sound and by common spelling variants (Corbelan, Corvelan and Corbela; Jara and Xara; Vidal and Bidal). A match that rests only on a variant scores one point less and says `variante`. The check is loose on purpose: it says "look", not "same person". Possibly living people are never described, only `ID (posiblemente vivo)`. The living check is the one of `gwt-consulta` and `gwt-siblings` (events, privacy flag, birth year); it is not verified against any record, so a candidate shown only as an ID can still carry the verdict `YA CONSTA`. A dump with no readable `dumped_at` (or `taken`) prints `sello ilegible` and a warning instead of a date, and a dump without events is refused with exit 2. Exit 0 when a candidate is found, 1 for `NUEVO`, 2 when the dump cannot be read.
+
+## Choose the next field to check when candidates share a name
+
+`gwt-who discriminant JSON` accepts a separate, local shortlist of rival candidates and the possible checks a reader already located. It does not call ordinary `gwt-who` matching, load a tree, grade a person's identity, or modify any date or relationship.
+
+```json
+{
+  "schema_version": 1,
+  "candidates": [
+    {"candidate_id":"DEMO-A","facts":{"father-occupation":{"value_id":"O-A","verified":true}}},
+    {"candidate_id":"DEMO-B","facts":{"father-occupation":{"value_id":"O-B","verified":true}}}
+  ],
+  "known_fields": [],
+  "checks": [{"field":"father-occupation","source_key":"ACT-P","images":1,"locator_verified":true,"comparable":true}]
+}
+```
+
+Enter only opaque keys, not names, URLs or the quoted words of an act. Give equivalent readings the same value key. A verified check means the locator is known and its field is comparable across the candidates and the target: the same role, and a relevant period (especially for an occupation that could change). The command does not prove either attestation. A field needs a verified, distinct value for **every** candidate and must still be unchecked for the target. Supported fields are `father`, `mother`, `spouse`, `father-occupation`, `mother-occupation`, `father-origin`, `mother-origin` and `birth-place`.
+
+The result lists the least image work among those single-field checks, keeping ties. It lists only the field, check key and image count, never the candidate IDs or evidence values. In the example, the next check is the father's occupation on `ACT-P`. This does not prove that any candidate is the target. If every choice is unverified, shared or missing for at least one candidate, the status is `no-single-verified-check`. Exit 0 with JSON for a valid manifest; exit 2 with no JSON for invalid input.

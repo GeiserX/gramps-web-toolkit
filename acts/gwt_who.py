@@ -281,7 +281,95 @@ def run(w, args, meta):
     return best, lines, data
 
 
+DISCRIMINANT_FIELDS = ('father', 'mother', 'spouse', 'father-occupation', 'mother-occupation',
+                       'father-origin', 'mother-origin', 'birth-place')
+OPAQUE_CHECK_KEY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+
+
+def _check_key(value):
+    if not isinstance(value, str) or not OPAQUE_CHECK_KEY.fullmatch(value):
+        raise ValueError('expected opaque identifier')
+    return value
+
+
+def discriminant(raw):
+    """Choose the least image work among verified, comparable single-field checks; never choose a person."""
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected discriminant schema_version 1')
+    people, checks, known = (raw.get(key) for key in ('candidates', 'checks', 'known_fields'))
+    if (not isinstance(people, list) or not 2 <= len(people) <= 32 or not isinstance(checks, list) or len(checks) > 256
+            or not isinstance(known, list) or any(field not in DISCRIMINANT_FIELDS for field in known)):
+        raise ValueError('expected competing candidates, checks and known fields')
+    by_candidate = {}
+    for person in people:
+        if not isinstance(person, dict):
+            raise ValueError('expected candidate object')
+        key = _check_key(person.get('candidate_id'))
+        facts = person.get('facts')
+        if key in by_candidate or not isinstance(facts, dict):
+            raise ValueError('duplicate candidate or missing facts')
+        row = {}
+        for field, claim in facts.items():
+            if field not in DISCRIMINANT_FIELDS or not isinstance(claim, dict) or type(claim.get('verified')) is not bool:
+                raise ValueError('invalid fact field or verification flag')
+            value = _check_key(claim.get('value_id'))
+            if claim['verified']:
+                row[field] = value
+        by_candidate[key] = row
+    options, seen = [], {}
+    for check in checks:
+        if not isinstance(check, dict):
+            raise ValueError('expected a check object')
+        field, images = check.get('field'), check.get('images')
+        key = _check_key(check.get('source_key'))
+        verified, comparable = check.get('locator_verified'), check.get('comparable')
+        if (field not in DISCRIMINANT_FIELDS or type(images) is not int or not 1 <= images <= 10000
+                or type(verified) is not bool or type(comparable) is not bool):
+            raise ValueError('invalid check field, image count or attestation')
+        measurement = (images, verified, comparable)
+        if (field, key) in seen:
+            if seen[(field, key)] != measurement:
+                raise ValueError('conflicting descriptions of the same check')
+            continue
+        seen[(field, key)] = measurement
+        if field in known or not verified or not comparable:
+            continue
+        values = {row.get(field) for row in by_candidate.values()}
+        if None not in values and len(values) == len(people):
+            options.append((images, field, key))
+    best = min((n for n, _, _ in options), default=None)
+    return dict(schema_version=1, status='check-field' if options else 'no-single-verified-check',
+                candidate_count=len(people), checks=[dict(field=field, source_key=key, images=n)
+                for n, field, key in sorted(options) if n == best], scope='next checks only; no identity verdict')
+
+
+def _discriminant_json(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('duplicate key in discriminant JSON')
+        obj[key] = value
+    return obj
+
+
+def _discriminant_main(argv):
+    p = argparse.ArgumentParser(prog='gwt-who discriminant', description='Find the next useful field to check among rival candidates.')
+    p.add_argument('manifest', metavar='JSON')
+    args = p.parse_args(argv)
+    try:
+        with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            result = discriminant(json.load(fh, object_pairs_hook=_discriminant_json))
+    except (OSError, ValueError) as exc:
+        print(f'gwt-who discriminant: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=True))
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ['discriminant']:
+        return _discriminant_main(argv[1:])
     ap = argparse.ArgumentParser(prog='gwt-who', description=__doc__.split('\n')[0])
     ap.add_argument('--dump', required=True, help='a gwt-check dump (JSON, gzipped or not)')
     ap.add_argument('--given', required=True)

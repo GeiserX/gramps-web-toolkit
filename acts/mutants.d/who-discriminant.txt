@@ -1,0 +1,9 @@
+gwt_who.py | if claim['verified']: | if True: | una lectura alegada no separa homonimos
+gwt_who.py | if field in known or not verified or not comparable: | if not verified or not comparable: | no pide volver a buscar un discriminante ya comprobado
+gwt_who.py | if field in known or not verified or not comparable: | if field in known or not comparable: | hace falta un localizador comprobado
+gwt_who.py | if field in known or not verified or not comparable: | if field in known or not verified: | oficio de otro periodo o rol no es comparable
+gwt_who.py | if None not in values and len(values) == len(people): | if len(values) == len(people): | un tercer candidato sin dato nunca desaparece
+gwt_who.py | if None not in values and len(values) == len(people): | if None not in values: | un dato compartido no distingue a los homonimos
+gwt_who.py | for n, field, key in sorted(options) if n == best] | for n, field, key in sorted(options)] | proponer el cotejo con menos vistas estimadas
+gwt_who.py | if key in by_candidate or not isinstance(facts, dict): | if not isinstance(facts, dict): | identificadores de candidato repetidos no son dos rivales
+gwt_who.py | if seen[(field, key)] != measurement: | if False: | una cota con dos costes incompatibles no se elige
