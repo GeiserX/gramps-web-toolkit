@@ -1,0 +1,9 @@
+gwt_acts.py | not raw['continuity_verified'] or any(tail[key] != head[key] for key in FRAGMENT_SCOPE) | any(tail[key] != head[key] for key in FRAGMENT_SCOPE) | no implica continuidad por proximidad
+gwt_acts.py | not raw['continuity_verified'] or any(tail[key] != head[key] for key in FRAGMENT_SCOPE) | not raw['continuity_verified'] | el mismo ordinal en otra edicion no sigue el acto
+gwt_acts.py | tail['evidence'] != head['evidence'] or tail['source_key'] == head['source_key'] | tail['source_key'] == head['source_key'] | la coincidencia se apoya en una prueba de continuidad comun
+gwt_acts.py | tail['evidence'] != head['evidence'] or tail['source_key'] == head['source_key'] | tail['evidence'] != head['evidence'] | el mismo recorte no cuenta como dos fragmentos
+gwt_acts.py | or not tail['original_image'] or not head['original_image'] | or not tail['original_image'] | transcripcion sola no sostiene paquete del original
+gwt_acts.py | or tail['edge'] != 'tail-open' or head['edge'] != 'head-continuation' | or tail['edge'] != 'tail-open' | el margen declara otro asiento
+gwt_acts.py | or tail['edge'] != 'tail-open' or head['edge'] != 'head-continuation' | or head['edge'] != 'head-continuation' | un asiento formalmente cerrado no sigue
+gwt_acts.py | (b == a + 1 and sides == ('right', 'left')) | (b > a and sides == ('right', 'left')) | no omite vistas intermedias
+gwt_acts.py | (b == a + 1 and sides == ('right', 'left')) | (b == a + 1) | una pagina en frente no es la siguiente por su ordinal

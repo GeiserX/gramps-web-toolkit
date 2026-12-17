@@ -275,8 +275,73 @@ def check(cards, dump=None):
     return results
 
 
+FRAGMENT_KEY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+FRAGMENT_SCOPE = ('book', 'edition', 'section')
+FRAGMENT_EDGES = ('tail-open', 'tail-closed', 'head-continuation', 'new-act', 'unknown')
+
+
+def _fragment(row):
+    if not isinstance(row, dict) or any(not isinstance(row.get(key), str) or not FRAGMENT_KEY.fullmatch(row[key])
+                                       for key in (*FRAGMENT_SCOPE, 'evidence', 'source_key')):
+        raise ValueError('expected opaque fragment identifiers')
+    if (type(row.get('image')) is not int or row['image'] < 1 or row.get('side') not in ('left', 'right', 'single')
+            or row.get('edge') not in FRAGMENT_EDGES or type(row.get('original_image')) is not bool):
+        raise ValueError('expected positive image, side, edge and original-image flag')
+    return row
+
+
+def _next_fragment(tail, head, layout):
+    a, b = tail['image'], head['image']
+    sides = tail['side'], head['side']
+    if layout == 'spread':
+        return (a == b and sides == ('left', 'right')) or (b == a + 1 and sides == ('right', 'left'))
+    return layout == 'single' and b == a + 1 and sides == ('single', 'single')
+
+
+def continuation(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected continuation schema_version 1')
+    if raw.get('layout') not in ('spread', 'single', 'unknown') or type(raw.get('continuity_verified')) is not bool:
+        raise ValueError('expected known layout status and a continuity attestation')
+    tail, head = _fragment(raw.get('tail')), _fragment(raw.get('head'))
+    apart = dict(schema_version=1, status='keep-separate', scope='reading packet only; no merged text or confirmed act')
+    if (not raw['continuity_verified'] or any(tail[key] != head[key] for key in FRAGMENT_SCOPE)
+            or tail['evidence'] != head['evidence'] or tail['source_key'] == head['source_key']
+            or not tail['original_image'] or not head['original_image']
+            or tail['edge'] != 'tail-open' or head['edge'] != 'head-continuation'
+            or not _next_fragment(tail, head, raw['layout'])):
+        return apart
+    return dict(apart, status='review-together', fragments=[{key: row[key] for key in ('image', 'side', 'source_key')}
+                                                            for row in (tail, head)])
+
+
+def _continuation_json(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('duplicate continuation JSON key')
+        obj[key] = value
+    return obj
+
+
+def _continuation_main(argv):
+    ap = argparse.ArgumentParser(prog='gwt-acts continuation', description='Prepare a two-fragment reading packet.')
+    ap.add_argument('manifest', metavar='JSON')
+    args = ap.parse_args(argv)
+    try:
+        with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            report = continuation(json.load(fh, object_pairs_hook=_continuation_json))
+    except (OSError, ValueError) as exc:
+        print(f'gwt-acts continuation: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['continuation']:
+        return _continuation_main(argv[1:])
     if argv[:1] == ['who']:
         import gwt_who
         return gwt_who.main(argv[1:])

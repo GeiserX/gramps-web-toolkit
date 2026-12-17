@@ -94,3 +94,21 @@ A surname also matches by sound and by common spelling variants (Corbelan, Corve
 Enter only opaque keys, not names, URLs or the quoted words of an act. Give equivalent readings the same value key. A verified check means the locator is known and its field is comparable across the candidates and the target: the same role, and a relevant period (especially for an occupation that could change). The command does not prove either attestation. A field needs a verified, distinct value for **every** candidate and must still be unchecked for the target. Supported fields are `father`, `mother`, `spouse`, `father-occupation`, `mother-occupation`, `father-origin`, `mother-origin` and `birth-place`.
 
 The result lists the least image work among those single-field checks, keeping ties. It lists only the field, check key and image count, never the candidate IDs or evidence values. In the example, the next check is the father's occupation on `ACT-P`. This does not prove that any candidate is the target. If every choice is unverified, shared or missing for at least one candidate, the status is `no-single-verified-check`. Exit 0 with JSON for a valid manifest; exit 2 with no JSON for invalid input.
+
+## Compare two fragments of an act split across views
+
+`gwt-acts continuation JSON` prepares a reading packet from two already checked fragments. It does not fetch or combine images, join transcriptions, write a new citation, or confirm that this is one act. Enter opaque local keys, not URLs or text from either fragment. Attest continuity only after visually checking both image edges and finding a discriminating continuity cue, not because the views happen to be adjacent.
+
+```json
+{
+  "schema_version":1, "layout":"spread", "continuity_verified":true,
+  "tail":{"book":"B-DEMO","edition":"E-DEMO","section":"S-DEMO","image":111,"side":"right",
+          "edge":"tail-open","evidence":"EV-DEMO","source_key":"FRAG-A","original_image":true},
+  "head":{"book":"B-DEMO","edition":"E-DEMO","section":"S-DEMO","image":112,"side":"left",
+          "edge":"head-continuation","evidence":"EV-DEMO","source_key":"FRAG-B","original_image":true}
+}
+```
+
+For a known `spread`, the left side can continue on the right side of the same view, and the right side on the left side of the next view. For a checked `single`-page layout require the next view and `single` on both sides. `unknown` never yields a packet. A closed ending, new act, unseen view between fragments, different section or edition, duplicate fragment key, unreadable continuity cue or transcription-only input keeps the fragments separate. `evidence` names the checked shared cue; the CLI does not establish its truth.
+
+A valid manifest returns `review-together` with two fragment references or `keep-separate` without them. Treat these as local review aids only. Exit 0 with JSON or 2 for invalid input, with no JSON.
