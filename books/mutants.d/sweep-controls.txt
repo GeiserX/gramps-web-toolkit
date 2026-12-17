@@ -1,0 +1,8 @@
+gwt_sweep.py | if left != right: | if False: | datos de otro lote o edicion no puntuan
+gwt_sweep.py | if legible and earlier} | if earlier} | un control ilegible no se puntua
+gwt_sweep.py | if legible and earlier} | if legible} | un control elegido despues no se puntua
+gwt_sweep.py | return image, side, entry | return image, 'single', entry | otro lado de la vista no detecta el control
+gwt_sweep.py | return image, side, entry | return image, side, 1 | otro asiento de la vista no detecta el control
+gwt_sweep.py | return image, side, entry | return 1, side, entry | otra vista no detecta el control
+gwt_sweep.py | if key in seen and seen[key] != flags: | if False: | no resolver controles incompatibles por orden de fila
+gwt_sweep.py | if args.cmd == 'check-controls': | if False: | el cotejo no lee ni cambia el diario

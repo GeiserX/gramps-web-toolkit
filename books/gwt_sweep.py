@@ -14,7 +14,7 @@ resumes where it was and a warning from the site stops every batch until the pau
 
 The state is a JSON file: --state, else $GWT_SWEEP, else ./barrido.json. Standard library only.
 """
-import argparse, datetime, json, os, tempfile
+import argparse, datetime, json, os, re, sys, tempfile
 
 DEFAULT_SIZE = 10
 
@@ -137,6 +137,78 @@ def cmd_status(state, args, at):
     return '\n'.join(lines)
 
 
+CONTROL_SCOPE = ('book', 'edition', 'batch', 'first_image', 'last_image')
+CONTROL_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+
+
+def _control_scope(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected sweep control schema_version 1')
+    if any(not isinstance(raw.get(key), str) or not CONTROL_ID.fullmatch(raw[key]) for key in CONTROL_SCOPE[:3]):
+        raise ValueError('expected opaque book, edition and batch identifiers')
+    first, last = raw.get('first_image'), raw.get('last_image')
+    if type(first) is not int or type(last) is not int or not 1 <= first <= last:
+        raise ValueError('invalid sweep span')
+    return tuple(raw[key] for key in CONTROL_SCOPE)
+
+
+def _act_in_batch(row, first, last):
+    if not isinstance(row, dict):
+        raise ValueError('expected act object')
+    image, side, entry = (row.get(key) for key in ('image', 'side', 'entry'))
+    if type(image) is not int or not first <= image <= last or side not in ('left', 'right', 'single') or type(entry) is not int or entry < 1:
+        raise ValueError('expected an exact image, side and positive entry position within the batch')
+    return image, side, entry
+
+
+def check_controls(controls, reading):
+    left, right = _control_scope(controls), _control_scope(reading)
+    scope = 'control check only; not coverage or a negative finding'
+    if left != right:
+        return dict(schema_version=1, status='scope-mismatch', scope=scope)
+    rows, observations = controls.get('controls'), reading.get('observations')
+    if not isinstance(rows, list) or not isinstance(observations, list):
+        raise ValueError('expected a controls list and an observations list')
+    first, last = left[-2:]
+    seen = {}
+    for row in rows:
+        key = _act_in_batch(row, first, last)
+        flags = (row.get('legible'), row.get('verified_before_batch'))
+        if any(type(flag) is not bool for flag in flags):
+            raise ValueError('a control must attest readability and prior verification')
+        if key in seen and seen[key] != flags:
+            raise ValueError('conflicting attestations for one control')
+        seen[key] = flags
+    eligible = {key for key, (legible, earlier) in seen.items() if legible and earlier}
+    observed = {_act_in_batch(row, first, last) for row in observations}
+    found = len(eligible & observed)
+    missed = len(eligible) - found
+    status = 'review-needed' if missed else 'controls-observed' if eligible else 'no-control'
+    return dict(schema_version=1, status=status, eligible=len(eligible), detected=found, omitted=missed, scope=scope)
+
+
+def _sweep_json(pairs):
+    value = {}
+    for key, item in pairs:
+        if key in value:
+            raise ValueError('duplicate key in sweep control JSON')
+        value[key] = item
+    return value
+
+
+def cmd_check_controls(args):
+    def read(path):
+        with open(path, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            return json.load(fh, object_pairs_hook=_sweep_json)
+    try:
+        result = check_controls(read(args.controls), read(args.observations))
+    except (OSError, ValueError) as exc:
+        print(f'gwt-sweep check-controls: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 COMMANDS = {'start': cmd_start, 'next': cmd_next, 'done': cmd_done, 'pause': cmd_pause,
             'resume': cmd_resume, 'status': cmd_status}
 CHANGES = ('start', 'done', 'pause', 'resume')
@@ -160,11 +232,16 @@ def build_parser():
         if name == 'pause':
             p.add_argument('--hours', type=float, required=True)
             p.add_argument('--reason', required=True)
+    check = sub.add_parser('check-controls', help='operator-only blind control reconciliation; does not change sweep state')
+    check.add_argument('--controls', required=True, metavar='JSON')
+    check.add_argument('--observations', required=True, metavar='JSON')
     return ap
 
 
 def main(argv=None, at=None):
     args = build_parser().parse_args(argv)
+    if args.cmd == 'check-controls':
+        return cmd_check_controls(args)
     path = state_path(args)
     state = load(path)
     print(COMMANDS[args.cmd](state, args, at or now()))
@@ -173,4 +250,4 @@ def main(argv=None, at=None):
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
