@@ -19,7 +19,7 @@ a label does not fit. The dump is a `gwt-check dump` file. Standard library only
 
 Exit 0 when the image is written, 2 on bad input.
 """
-import argparse, colorsys, gzip, json, math, os, sys
+import argparse, colorsys, math, os, sys
 from collections import Counter
 from xml.sax.saxutils import escape
 
@@ -45,11 +45,7 @@ NAMES_FROM = 4           # from this ring on, a person with no events whose desc
 
 
 def load(path):
-    objs = sib.load_dump(path)
-    with open(path, 'rb') as fh:  # skipcq: PTC-W6004 - the file the user named
-        raw = fh.read()
-    raw = gzip.decompress(raw) if raw[:2] == b'\x1f\x8b' else raw
-    return objs, json.loads(raw.decode('utf-8')).get('dumped_at') or ''
+    return sib.load_dump_with_timestamp(path)
 
 
 def years(tree, person):

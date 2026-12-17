@@ -1,0 +1,2 @@
+gwt_fan.py | return sib.load_dump_with_timestamp(path) | sib.load_dump(path); return sib.load_dump_with_timestamp(path) | one fan generation opens and parses the dump only once
+gwt_siblings.py | return objs, data.get('dumped_at') or '' | return objs, '' | the timestamp comes from the same parsed dump

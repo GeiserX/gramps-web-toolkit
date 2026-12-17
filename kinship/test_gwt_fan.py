@@ -395,3 +395,33 @@ class LookTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class SingleSnapshotLoad(Base):
+    def test_gzip_and_plain_dump_are_parsed_once_with_original_metadata(self):
+        import gzip
+        from unittest.mock import patch
+
+        for compressed in (False, True):
+            for metadata in ('2026-04-01T00:00:00+00:00', None, ''):
+                with self.subTest(compressed=compressed, metadata=metadata):
+                    data = build()
+                    data['dumped_at'] = metadata
+                    encoded = json.dumps(data).encode('utf-8')
+                    path = self.path('dump.data')  # format follows the bytes, not the extension
+                    with open(path, 'wb') as fh:
+                        fh.write(gzip.compress(encoded) if compressed else encoded)
+                    with patch('builtins.open', wraps=open) as reads, patch.object(json, 'loads', wraps=json.loads) as parse:
+                        self.assertEqual(F.load(path), (data['objects'], metadata or ''))
+                    self.assertEqual(reads.call_count, 1)
+                    self.assertEqual(parse.call_count, 1)
+
+    def test_class_keys_and_the_objects_only_loader_still_work(self):
+        data = build()
+        objects = data['objects']
+        data['objects'] = dict(Person=objects['people'], Family=objects['families'], Event=objects['events'])
+        path = self.dump(data)
+        actual, dumped_at = F.load(path)
+        self.assertEqual(actual, sib.load_dump(path))
+        self.assertEqual(actual['people'], objects['people'])
+        self.assertEqual(dumped_at, data['dumped_at'])

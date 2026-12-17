@@ -55,19 +55,25 @@ def by_plural(objects):
     return out
 
 
-def load_dump(path):
+def load_dump_with_timestamp(path):
+    """Read objects and their dump timestamp from the same JSON snapshot."""
     with open(path, 'rb') as fh:  # skipcq: PTC-W6004 - the file the user named
         raw = fh.read()
     if raw[:2] == b'\x1f\x8b':
         raw = gzip.decompress(raw)
     try:
-        objs = json.loads(raw.decode('utf-8')).get('objects')
+        data = json.loads(raw.decode('utf-8'))
+        objs = data.get('objects')
         objs = by_plural(objs) if isinstance(objs, dict) else objs
     except (ValueError, AttributeError) as exc:
         raise ValueError(f'{path}: not a gwt-check dump ({exc})') from None
     if not isinstance(objs, dict) or not objs.get('people'):
         raise ValueError(f'{path}: not a gwt-check dump (no objects.people)')
-    return objs
+    return objs, data.get('dumped_at') or ''
+
+
+def load_dump(path):
+    return load_dump_with_timestamp(path)[0]
 
 
 def year_of(event):
