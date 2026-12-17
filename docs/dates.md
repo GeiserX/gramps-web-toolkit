@@ -75,3 +75,19 @@ The example returns `review-date` and the read month `1812-09`. The tool only re
 ```
 
 The result is `agree` because both indicate 1805-04-04. A difference is `review-disagreement`, with both interpreted Gregorian days and no preference. Check that the two clauses describe the same fact, not a birth and a baptism or a death and a burial. Roles are `birth`, `baptism`, `marriage`, `death`, `burial` and `registration`. If the pairing is not verified, the roles differ, one date is incomplete or doubtful, or one literal does not parse, the result is `insufficient` and supplies no interpreted date. The command does not echo the literals. Valid input returns JSON and exits 0; malformed input exits 2 with no JSON.
+
+## Check a written double year against a local March 25 convention
+
+`gwt-dates dual-year JSON` checks notations like `1731/32` only against a documented convention supplied by the reader. It does not assume a place followed this rule, change the Julian or Gregorian calendar, or write a date.
+
+```json
+{
+  "schema_version":1,
+  "reading":{"book":"DEMO-B","edition":"DEMO-E","calendar":"julian","literal_year":"1731/32",
+             "month":2,"day":18,"exact":true},
+  "convention":{"book":"DEMO-B","edition":"DEMO-E","calendar":"julian","new_year":"march-25",
+                "effective_from":"1700-01-01","effective_to":"1749-12-31","evidence_verified":true}
+}
+```
+
+The effective bounds use the **new-year numbering in the stated calendar**, so their year and the read year's comparison use the same convention. An exact consecutive pair within the attested interval is compatible only before March 25. The example returns both interpretations (`1731`, `1732`) and leaves the calendar Julian; it does not produce a Gregorian date. A nonconsecutive pair or a date from March 25 onward in that attested scope returns `review-disagreement`. Unknown or differing scope, a doubtful literal, an invalid day for that calendar or an uncovered interval returns `insufficient`, with no guessed year. Valid input returns JSON and exits 0; malformed input exits 2 with no JSON.

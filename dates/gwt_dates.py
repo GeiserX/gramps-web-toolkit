@@ -306,6 +306,73 @@ def _landmark_json(pairs):
     return obj
 
 
+DUAL_YEAR_KIND = re.compile(r'([0-9]{4})/([0-9]{2}|[0-9]{4})')
+YEAR_SCOPE_KEY = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+YEAR_BOUND = re.compile(r'([0-9]{4})-([0-9]{2})-([0-9]{2})')
+
+
+def _year_scope(row):
+    if (not isinstance(row, dict) or any(not isinstance(row.get(key), str) or not YEAR_SCOPE_KEY.fullmatch(row[key])
+                                        for key in ('book', 'edition'))
+            or row.get('calendar') not in ('julian', 'gregorian', 'unknown')):
+        raise ValueError('expected opaque book and edition and an explicit calendar')
+    return row['book'], row['edition'], row['calendar']
+
+
+def _year_day(year, month, day, calendar):
+    if not (1 <= year <= 9999 and 1 <= month <= 12 and day >= 1):
+        return False
+    leap = year % 4 == 0 and (calendar == 'julian' or year % 100 != 0 or year % 400 == 0)
+    return day <= (31, 29 if leap else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)[month - 1]
+
+
+def _year_bound(value, calendar):
+    m = YEAR_BOUND.fullmatch(value) if isinstance(value, str) else None
+    if m is None:
+        return None
+    parts = tuple(int(x) for x in m.groups())
+    return parts if _year_day(*parts, calendar) else None
+
+
+def dual_year(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected dual-year schema_version 1')
+    reading, convention = raw.get('reading'), raw.get('convention')
+    first, second = _year_scope(reading), _year_scope(convention)
+    written, month, day = (reading.get(key) for key in ('literal_year', 'month', 'day'))
+    if (not isinstance(written, str) or type(month) is not int or type(day) is not int
+            or type(reading.get('exact')) is not bool or type(convention.get('evidence_verified')) is not bool
+            or convention.get('new_year') not in ('march-25', 'unknown')):
+        raise ValueError('expected a literal year pair, known month/day and a convention attestation')
+    result = dict(schema_version=1, status='insufficient', scope='year numbering only; no calendar conversion or date written')
+    calendar = first[-1]
+    if first != second or calendar == 'unknown' or not reading['exact'] or not convention['evidence_verified'] or convention['new_year'] != 'march-25':
+        return result
+    m = DUAL_YEAR_KIND.fullmatch(written)
+    lower, upper = (_year_bound(convention.get(key), calendar) for key in ('effective_from', 'effective_to'))
+    if not m or not lower or not upper or lower > upper:
+        return result
+    old = int(m[1])
+    new = old + 1
+    date = (new, month, day)
+    if old == 0 or not _year_day(*date, calendar) or not lower <= date <= upper:
+        return result
+    paired = int(m[2]) == (new % 100 if len(m[2]) == 2 else new)
+    if not paired or (month, day) >= (3, 25):
+        return dict(result, status='review-disagreement')
+    return dict(result, status='compatible-year-numbering', literal_year=written, old_year=old, new_year=new,
+                calendar=calendar, month=month, day=day)
+
+
+def _year_json(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError('duplicate dual-year JSON key')
+        out[key] = value
+    return out
+
+
 DUAL_DATE_ROLES = ('birth', 'baptism', 'marriage', 'death', 'burial', 'registration')
 DUAL_ISO_DAY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 
@@ -380,6 +447,8 @@ def main(argv=None):
     review.add_argument('manifest', metavar='JSON')
     dual = sub.add_parser('dual-date', help='compare two complete dates of the same written act')
     dual.add_argument('manifest', metavar='JSON')
+    year = sub.add_parser('dual-year', help='check a written year pair against an attested March 25 convention')
+    year.add_argument('manifest', metavar='JSON')
     args = ap.parse_args(argv)
     try:
         if args.cmd == 'r2g':
@@ -398,6 +467,10 @@ def main(argv=None):
         elif args.cmd == 'dual-date':
             with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
                 report = dual_date(json.load(fh, object_pairs_hook=_dual_json))
+            print(json.dumps(report, ensure_ascii=False))
+        elif args.cmd == 'dual-year':
+            with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+                report = dual_year(json.load(fh, object_pairs_hook=_year_json))
             print(json.dumps(report, ensure_ascii=False))
         elif args.cmd == 'bef':
             print(before(args.text))

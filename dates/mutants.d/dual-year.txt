@@ -1,0 +1,7 @@
+gwt_dates.py | if first != second or calendar == 'unknown' or not reading['exact'] or not convention['evidence_verified'] or convention['new_year'] != 'march-25': | if calendar == 'unknown' or not reading['exact'] or not convention['evidence_verified'] or convention['new_year'] != 'march-25': | no toma la regla de otra edicion o calendario
+gwt_dates.py | or not reading['exact'] or not convention['evidence_verified'] or convention['new_year'] != 'march-25' | or not reading['exact'] or convention['new_year'] != 'march-25' | sin regla documentada no normaliza
+gwt_dates.py | or not reading['exact'] or not convention['evidence_verified'] or convention['new_year'] != 'march-25' | or not convention['evidence_verified'] or convention['new_year'] != 'march-25' | una lectura dudosa no sostiene el par
+gwt_dates.py | or not lower <= date <= upper: | : | la vigencia tiene que abarcar ese dia
+gwt_dates.py | if not paired or (month, day) >= (3, 25): | if not paired or (month, day) > (3, 25): | el primer dia del ano legal no es ambiguo
+gwt_dates.py | if not paired or (month, day) >= (3, 25): | if (month, day) >= (3, 25): | un par de anos no consecutivos exige revisar
+gwt_dates.py | calendar == 'julian' or year % 100 != 0 or year % 400 == 0 | year % 100 != 0 or year % 400 == 0 | la validez del bisiesto no cambia al calendario gregoriano
