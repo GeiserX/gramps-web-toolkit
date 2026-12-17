@@ -1,0 +1,10 @@
+gwt_marginal_refs.py | if note['note_kind'] != 'transcribed_note': | if False: | a certificate request is not a reading
+gwt_marginal_refs.py | first = dt.date(year, month, day) | first = dt.date(year, month, 1) | preserve the printed date of the referred act
+gwt_marginal_refs.py | last = dt.date(year, 12, 31) | last = first | year precision covers the whole year
+gwt_marginal_refs.py | R.require(not lookup, 'review does not match an exact detected pointer') | R.require(True, 'review does not match an exact detected pointer') | a mismatched review cannot resolve a similar pointer
+gwt_marginal_refs.py | if args.show_references: | if True: | default output never discloses literal notes
+gwt_marginal_refs.py | if resolved: | if True: | a pending request must stay visible in the summary
+gwt_marginal_refs.py | if place and DISAVOWAL.search(place): | if False: | a disavowal inside the place span is not a candidate
+gwt_marginal_refs.py | elif s['request'] == 'already_requested': | elif True: | a recorded reply is not an unanswered request
+gwt_marginal_refs.py | (?<!\w)(?<!\w[-\u2010\u2011])(?: | (?:^|\s)(?: | disavowal can begin after punctuation
+gwt_marginal_refs.py | sin(?=\s+(?!(?:de|del)\b)\w) | sin\b | a standalone place name is not a negator
