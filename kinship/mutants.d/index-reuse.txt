@@ -1,0 +1,6 @@
+gwt_independent.py | prev['portal'] != next_search['portal'] and a == b and prev['completed_verified'] | a == b and prev['completed_verified'] | el mismo portal se deduplica en el diario normal
+gwt_independent.py | prev['portal'] != next_search['portal'] and a == b and prev['completed_verified'] | prev['portal'] != next_search['portal'] and prev['completed_verified'] | no equiparar version, ambito, comportamiento o consulta distintos
+gwt_independent.py | a == b and prev['completed_verified'] | a == b | no reutilizar consulta sin terminar
+gwt_independent.py | row['origin_verified'] and row['equivalent_behavior'] and row['mode'] == 'index-only' | row['equivalent_behavior'] and row['mode'] == 'index-only' | ambos portales necesitan origen comprobado
+gwt_independent.py | row['origin_verified'] and row['equivalent_behavior'] and row['mode'] == 'index-only' | row['origin_verified'] and row['mode'] == 'index-only' | filtros no equivalentes no dan negativo reutilizable
+gwt_independent.py | row['origin_verified'] and row['equivalent_behavior'] and row['mode'] == 'index-only' | row['origin_verified'] and row['equivalent_behavior'] | indice visto no equivale a originales revisados

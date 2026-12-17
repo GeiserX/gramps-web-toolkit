@@ -219,7 +219,62 @@ def judge(rows):
     return out
 
 
+INDEX_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+QUERY_DIGEST = re.compile(r'[0-9a-f]{64}')
+INDEX_KEYS = ('dataset', 'version', 'scope', 'behavior')
+
+
+def _index_scope(row):
+    if (not isinstance(row, dict) or any(not isinstance(row.get(key), str) or not INDEX_ID.fullmatch(row[key])
+                                        for key in (*INDEX_KEYS, 'portal'))
+            or not isinstance(row.get('query'), str) or not QUERY_DIGEST.fullmatch(row['query'])
+            or row.get('mode') not in ('index-only', 'original-images', 'unknown')
+            or any(type(row.get(k)) is not bool for k in ('origin_verified', 'equivalent_behavior'))):
+        raise ValueError('expected opaque index and portal identifiers, query digest and verification flags')
+    return (*[row[k] for k in INDEX_KEYS], row['query'])
+
+
+def index_reuse(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected index-reuse schema_version 1')
+    prev, next_search = raw.get('previous'), raw.get('planned')
+    a, b = _index_scope(prev), _index_scope(next_search)
+    if type(prev.get('completed_verified')) is not bool:
+        raise ValueError('previous lookup must state whether completion was verified')
+    same = (prev['portal'] != next_search['portal'] and a == b and prev['completed_verified']
+            and all(row['origin_verified'] and row['equivalent_behavior'] and row['mode'] == 'index-only'
+                    for row in (prev, next_search)))
+    return dict(schema_version=1, status='review-reuse' if same else 'insufficient',
+                scope='index lookup cue only; not a search result, reading or negative on an original')
+
+
+def _index_json(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('duplicate key in index-reuse JSON')
+        obj[key] = value
+    return obj
+
+
+def _index_main(argv):
+    ap = argparse.ArgumentParser(prog='gwt-independent index-reuse', description='Compare two documented index lookups.')
+    ap.add_argument('manifest', metavar='JSON')
+    args = ap.parse_args(argv)
+    try:
+        with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            report = index_reuse(json.load(fh, object_pairs_hook=_index_json))
+    except (OSError, ValueError) as exc:
+        print(f'gwt-independent index-reuse: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ['index-reuse']:
+        return _index_main(argv[1:])
     ap = argparse.ArgumentParser(prog='gwt-independent', description=__doc__.split('\n')[0])
     ap.add_argument('--clues', required=True)
     ap.add_argument('--json', action='store_true')

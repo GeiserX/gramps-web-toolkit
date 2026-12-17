@@ -23,3 +23,21 @@ Add the optional `original_id` column to count only expressly identified origina
 - Pairs with incompatible explicit folios do not group even if a third clue lacks a folio or folio side. The side of `12r` and `12v` is kept; `12` is compatible with either one. Unrecognized folio forms are compared as written, keeping any book prefix. A different ARK, cota or folio does not establish a different original by itself.
 
 Exit 0 when it printed, 2 on bad input or a file it cannot read.
+
+## Check whether two portals serve the same index lookup
+
+`gwt-independent index-reuse JSON` compares one completed index lookup with a proposed lookup in another portal. It does not run either lookup, change a ledger or say that an act was absent from the originals.
+
+```json
+{
+  "schema_version":1,
+  "previous":{"portal":"PORTAL-A","dataset":"DATA-DEMO","version":"ED-3","scope":"FULL-DEMO","behavior":"EXACT-DEMO",
+              "query":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mode":"index-only",
+              "origin_verified":true,"equivalent_behavior":true,"completed_verified":true},
+  "planned":{"portal":"PORTAL-B","dataset":"DATA-DEMO","version":"ED-3","scope":"FULL-DEMO","behavior":"EXACT-DEMO",
+             "query":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mode":"index-only",
+             "origin_verified":true,"equivalent_behavior":true}
+}
+```
+
+The identifiers are local opaque tokens and the query value is a SHA-256 fingerprint of a comparable search description, not the query text. An operator must check the common dataset, exact version, scope, filter and match behavior in both portals. Equal query hashes don't prove equal search semantics. Require evidence that the previous lookup actually completed in that scope. The result is `review-reuse` only for two verified, distinct portal views of that same index search, or `insufficient` otherwise. It does not copy the outcome, skip the next search automatically or close the images. No portal ID, digest or query text is returned. Valid input returns JSON and exits 0; malformed input exits 2 without JSON.
