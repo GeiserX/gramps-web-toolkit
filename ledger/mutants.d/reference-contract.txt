@@ -1,0 +1,14 @@
+gwt_reference_contract.py | require(key not in obj, 'duplicate JSON member') | require(True, 'duplicate JSON member') | JSON cannot silently replace an earlier source field
+gwt_reference_contract.py | require(resolution['reviewed_at'] is not None and resolution['basis_refs'], 'review states need dated evidence') | require(True, 'review states need dated evidence') | review is not presumed without dated evidence
+gwt_reference_contract.py | require(comparison['independence'] == 'undetermined' or comparison['basis_refs'], | require(True, | documentary independence cannot be presumed
+gwt_reference_contract.py | require(key not in seen, 'duplicate documentary pointer') | require(True, 'duplicate documentary pointer') | the same documentary pointer does not count twice
+gwt_reference_contract.py | require(precision == 'day' and lo == hi == dt.date(*parts), | require(True, | a normalized day cannot contradict its literal
+gwt_reference_contract.py | return 29 if year % 4 == 0 else 28 | return 29 | a non-leap julian year has no 29 February
+gwt_reference_contract.py | require(precision == 'month' and basis == 'derived' and lo == dt.date(yr, mo, 1) and | require(True, | a month literal pins its normalized month
+gwt_reference_contract.py | raise ValueError('normalized bounds need an unambiguous literal date grammar') | return | prose and intervals stay literal without credited bounds
+gwt_reference_contract.py | require(parts[0] >= 1, 'impossible literal year') | pass | reject year zero even without comparable bounds
+gwt_reference_contract.py | require(1 <= parts[1] <= 12, 'impossible literal month') | pass | reject invalid month even without comparable bounds
+gwt_reference_contract.py | require(1 <= day <= month_days(year, month, calendar_name), 'impossible literal day') | pass | reject invalid day even without comparable bounds
+gwt_reference_contract.py | if calendar_name in ('julian', 'unknown'): | if calendar_name == 'julian': | unknown calendar still permits a valid Julian leap day
+gwt_reference_contract.py | return 29 if calendar.isleap(year) else 28 | return 29 if year % 4 == 0 else 28 | a Gregorian century date is not automatically a leap day
+gwt_reference_contract.py | SPANISH_MONTH = '(?ai:' | SPANISH_MONTH = '(?i:' | keep month recognition aligned with ASCII dictionary keys

@@ -148,6 +148,7 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "film/gwt_viewmap.py" = "gwt_viewmap.py"
 "ledger/gwt_mailcheck.py" = "gwt_mailcheck.py"
 "ledger/gwt_request_plan.py" = "gwt_request_plan.py"
+"ledger/gwt_reference_contract.py" = "gwt_reference_contract.py"
 "novelty/gwt_contradict.py" = "gwt_contradict.py"
 "novelty/gwt_sponsors.py" = "gwt_sponsors.py"
 "novelty/gwt_clues.py" = "gwt_clues.py"
