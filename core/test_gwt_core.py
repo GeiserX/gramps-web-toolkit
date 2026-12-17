@@ -108,3 +108,22 @@ def test_surname_clusters_unified_command_is_registered_and_invocable(capsys):
         main(['surname-clusters', '--help'])
     assert exc.value.code == 0
     assert 'gwt-surname-clusters' in capsys.readouterr().out
+
+
+def test_dispatcher_delays_version_dependencies_until_version_is_needed():
+    import json
+    import subprocess
+    code = '''
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from gwt_core import cli, version
+vmod = sys.modules['gwt_core.version']
+before = sorted(n for n in ('importlib.metadata','subprocess') if n in sys.modules)
+metadata = vmod.metadata
+metadata.version = lambda dist: '9.8.7' if dist == 'gramps-web-toolkit' else None
+installed = version()
+after = sorted(n for n in ('importlib.metadata','subprocess') if n in sys.modules)
+print(json.dumps([before, installed, after]))
+'''
+    p = subprocess.run([sys.executable, '-I', '-c', code, HERE], capture_output=True, text=True, check=True)
+    assert json.loads(p.stdout) == [[], '9.8.7', ['importlib.metadata']]

@@ -3,20 +3,31 @@
 A build takes its version from the git tag through hatch-vcs: `v0.2.0` builds 0.2.0, and a commit after
 a tag builds a dev version that names the commit. A clone with nothing installed reads the same shape here.
 """
-import subprocess
-from importlib import metadata
 from pathlib import Path
 
 DIST = "gramps-web-toolkit"
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def __getattr__(name):
+    # Keep the previous module attributes available without loading them on import.
+    if name == "metadata":
+        from importlib import metadata
+        return metadata
+    if name == "subprocess":
+        import subprocess
+        return subprocess
+    raise AttributeError(name)
+
+
 def _git(*args):
+    import subprocess
     return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True,
                           check=True).stdout.strip()
 
 
 def _from_git():
+    import subprocess
     try:
         tag, count, node = _git("describe", "--tags", "--long", "--match", "v[0-9]*").rsplit("-", 2)
     except subprocess.CalledProcessError:  # no release tag yet
@@ -29,10 +40,12 @@ def _from_git():
 
 
 def version():
+    from importlib import metadata
     try:
         return metadata.version(DIST)
     except metadata.PackageNotFoundError:
         pass
+    import subprocess
     try:
         return _from_git()
     except (OSError, ValueError, subprocess.CalledProcessError):

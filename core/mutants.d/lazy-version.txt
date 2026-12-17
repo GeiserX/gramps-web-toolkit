@@ -1,0 +1,2 @@
+gwt_core/version.py | from pathlib import Path | from pathlib import Path; import subprocess | the dispatcher does not import subprocess solely to print the version
+gwt_core/version.py | from pathlib import Path | from pathlib import Path; from importlib import metadata | the dispatcher does not import metadata solely to print the version
