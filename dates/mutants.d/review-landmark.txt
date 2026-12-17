@@ -1,0 +1,9 @@
+gwt_dates.py | old_scope != new_scope or new.get('calendar') != 'gregorian' or not new['whole_date_checked'] | new.get('calendar') != 'gregorian' or not new['whole_date_checked'] | solo se compara el mismo asiento o cabecera fisica
+gwt_dates.py | old_scope != new_scope or new.get('calendar') != 'gregorian' or not new['whole_date_checked'] | old_scope != new_scope or not new['whole_date_checked'] | la fecha debe estar leida en calendario gregoriano
+gwt_dates.py | old_scope != new_scope or new.get('calendar') != 'gregorian' or not new['whole_date_checked'] | old_scope != new_scope or new.get('calendar') != 'gregorian' | un literal sin cotejo completo no da aviso
+gwt_dates.py | and OLD_ENTRY.fullmatch(value) and re.fullmatch | and re.fullmatch | otro literal no es evidencia del sufijo antiguo
+gwt_dates.py | if read.year != stored.year or read.day != stored.day: | if read.year != stored.year: | si cambia tambien el dia no se atribuye al mes antiguo
+gwt_dates.py | if read.year != stored.year or read.day != stored.day: | if read.day != stored.day: | si cambia tambien el ano no se atribuye al mes antiguo
+gwt_dates.py | if read.month == stored.month: | if False: | una lectura compatible no genera aviso
+gwt_dates.py | type(row.get('image')) is not int or row['image'] < 1 | not isinstance(row.get('image'), int) or row['image'] < 1 | un booleano no es ordinal
+gwt_dates.py | if key in obj: | if False: | dos claves iguales no entregan informe

@@ -16,7 +16,7 @@ as the calendar was applied. Output is one line; --as-note prints the "14 germin
 that `gwt-check republican` reads back. Exit 0 on success, 2 on a date it cannot read or that does not exist.
 Standard library only.
 """
-import argparse, datetime, re, sys, unicodedata
+import argparse, datetime, json, re, sys, unicodedata
 
 MONTHS = ('vendemiaire', 'brumaire', 'frimaire', 'nivose', 'pluviose', 'ventose', 'germinal', 'floreal',
           'prairial', 'messidor', 'thermidor', 'fructidor')
@@ -250,6 +250,62 @@ def fits_age(start, end, years, months=None, days=None, baptism_lag=60, death_la
     return True, f'fits: the baptism on {start.isoformat()} and the stated age agree (birth between {max(earliest, born_from).isoformat()} and {min(latest, start).isoformat()})'
 
 
+LANDMARK_KEYS = ('book', 'edition', 'section', 'anchor', 'image', 'role')
+LANDMARK_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+_OLD_MONTH_TOKEN = '(?:' + '|'.join(OLD_STYLE) + ')'
+OLD_HEADER = re.compile(rf'{_OLD_MONTH_TOKEN}(?: (?:de|du))? [0-9]{{4}}')
+OLD_ENTRY = re.compile(rf'[0-9]{{1,2}}(?:er|e)? (?:de |du )?{_OLD_MONTH_TOKEN}(?: (?:de|du))? [0-9]{{4}}')
+
+
+def _landmark_scope(row):
+    if (not isinstance(row, dict) or type(row.get('image')) is not int or row['image'] < 1
+            or row.get('role') not in ('entry', 'header')
+            or any(not isinstance(row.get(key), str) or not LANDMARK_ID.fullmatch(row[key]) for key in LANDMARK_KEYS[:4])):
+        raise ValueError('expected an opaque landmark scope and positive image')
+    return tuple(row[key] for key in LANDMARK_KEYS)
+
+
+def review_landmark(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected landmark review schema_version 1')
+    old, new = raw.get('recorded'), raw.get('reading')
+    old_scope, new_scope = _landmark_scope(old), _landmark_scope(new)
+    saved, literal = old.get('date'), new.get('literal')
+    if not isinstance(saved, str) or not isinstance(literal, str) or type(new.get('whole_date_checked')) is not bool:
+        raise ValueError('expected string dates and explicit checked flag')
+    result = dict(schema_version=1, image=old['image'], status='insufficient', scope='advice only; no date changed')
+    if old_scope != new_scope or new.get('calendar') != 'gregorian' or not new['whole_date_checked']:
+        return result
+    if not literal.isprintable() or len(literal) > 80:
+        return result
+    value = fold(literal)
+    try:
+        if old['role'] == 'header' and OLD_HEADER.fullmatch(value) and re.fullmatch(r'[0-9]{4}-[0-9]{2}', saved):
+            stored = datetime.date.fromisoformat(saved + '-01')
+            read = datetime.date.fromisoformat(parse_header(value) + '-01')
+        elif old['role'] == 'entry' and OLD_ENTRY.fullmatch(value) and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', saved):
+            stored = datetime.date.fromisoformat(saved)
+            read = parse_gregorian_text(value)
+        else:
+            return result
+    except ValueError:
+        return result
+    if read.year != stored.year or read.day != stored.day:
+        return result
+    if read.month == stored.month:
+        return dict(result, status='compatible')
+    return dict(result, status='review-date', recorded=saved, read_month=read.isoformat()[:7])
+
+
+def _landmark_json(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('duplicate landmark JSON key')
+        obj[key] = value
+    return obj
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-dates', description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -280,6 +336,8 @@ def main(argv=None):
     f.add_argument('--days', type=int)
     f.add_argument('--baptism-lag', type=int, default=60, help='most days a baptism followed the birth (default 60)')
     f.add_argument('--death-lag', type=int, default=3, help='most days a burial followed the death (default 3)')
+    review = sub.add_parser('review-landmark', help='compare an old-style written month with a saved landmark date')
+    review.add_argument('manifest', metavar='JSON')
     args = ap.parse_args(argv)
     try:
         if args.cmd == 'r2g':
@@ -291,6 +349,10 @@ def main(argv=None):
             print(marriage_window(args.first_child, args.lag))
         elif args.cmd == 'header':
             print(parse_header(args.text))
+        elif args.cmd == 'review-landmark':
+            with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+                report = review_landmark(json.load(fh, object_pairs_hook=_landmark_json))
+            print(json.dumps(report, ensure_ascii=False))
         elif args.cmd == 'bef':
             print(before(args.text))
         elif args.cmd == 'age':
@@ -302,7 +364,7 @@ def main(argv=None):
             return 0 if ok else 1
         else:
             print(parse_gregorian_text(args.text).isoformat())
-    except ValueError as e:
+    except (OSError, ValueError) as e:
         print(f'gwt-dates: {e}', file=sys.stderr)
         return 2
     return 0

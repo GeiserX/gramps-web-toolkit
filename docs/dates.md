@@ -44,3 +44,19 @@ gwt-calendario dia 1783-04-20  -> pascua de resurreccion
 ```
 
 `--juliana` switches to the Julian computus for registers before the Gregorian reform; the date then comes out in the Julian calendar, as the scribe wrote it. A Gregorian year before 1583 is refused. Offline, by calculation only.
+
+## Check a landmark written with an old-style month
+
+`gwt-dates review-landmark JSON` checks one saved book landmark against the checked literal of that same entry or header. It reuses the existing old-style date parser. It does not change the date, any reading order, or a negative search.
+
+```json
+{
+  "schema_version": 1,
+  "recorded": {"book":"DEMO-B","edition":"DEMO-E","section":"DEMO-S","anchor":"A-3","image":42,"role":"entry",
+               "date":"1812-07-30"},
+  "reading": {"book":"DEMO-B","edition":"DEMO-E","section":"DEMO-S","anchor":"A-3","image":42,"role":"entry",
+               "literal":"30 7bre 1812","calendar":"gregorian","whole_date_checked":true}
+}
+```
+
+The example returns `review-date` and the read month `1812-09`. The tool only returns this cue for a discrepancy confined to the month. Give both records the same opaque book, edition, section, view and anchor identifiers. Enter just the complete date read, not an act transcription. `entry` needs a precise saved day and a complete day/month/year literal; `header` treats a month and year as exactly that, never as a claimed day. A compatible reading returns `compatible`. Another entry or calendar, partial reading, additional dates, uncertain text, or a precision mismatch returns `insufficient`, without suggesting a resolved date. The literal is not echoed. A valid manifest always returns JSON and exits 0; malformed input exits 2 with no JSON.
