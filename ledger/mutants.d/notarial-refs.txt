@@ -1,0 +1,11 @@
+gwt_notarial_refs.py | state['locating'] = 'insufficient' | state['locating'] = 'candidate' | a named notary never locates a protocol by itself
+gwt_notarial_refs.py | if record['record_kind'] != 'transcribed_burial': | if False: | an unverified record kind is not a reading
+gwt_notarial_refs.py | R.require(not lookup, 'review does not match an exact detected pointer') | R.require(True, 'review does not match an exact detected pointer') | a mismatched review cannot resolve a similar clause
+gwt_notarial_refs.py | if args.show_references: | if True: | default output never discloses literal clauses
+gwt_notarial_refs.py | elif s['request'] == 'already_requested': | elif True: | a recorded reply is not an unanswered request
+gwt_notarial_refs.py | (?<!\w)(?<!\w[-\u2010\u2011])(?: | (?:^|\s)(?: | disavowal can begin after punctuation
+gwt_notarial_refs.py | place = explicit_place(tail) | place = tail | prose after a comma is not a place
+gwt_notarial_refs.py | if match is None: | if False: | unmarked place remains a literal hint rather than a parser exception
+gwt_notarial_refs.py | sin(?=\s+(?!(?:de|del)\b) | sin\b|(?=\s+(?!(?:de|del)\b) | a standalone Sin inside marked place is not a disavowal
+gwt_notarial_refs.py | sin(?=\s+(?!(?:de|del)\b) | sin(?=\s+(?=respaldo\b) | contextual disavowals are not restricted to one following term
+gwt_notarial_refs.py | (?!(?:indicar|precisar|especificar)\s+(?:la\s+)?(?:jurisdicci[oó]n|parroquia|localidad)\b) | (?=) | omission of a geographic field does not contradict the clue

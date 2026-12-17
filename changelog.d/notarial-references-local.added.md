@@ -1,0 +1,1 @@
+Adds a private, local-only audit for explicit testament clauses in burial entries, keeping a named notary as orientation towards a protocol without locating it or making requests. Los lugares que no estén delimitados en una construcción locativa expresa se conservan como pista literal, aunque sean sencillos; no rellenan el campo de lugar.
