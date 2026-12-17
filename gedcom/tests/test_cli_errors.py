@@ -4,6 +4,8 @@ be written is a clean exit 2, never a traceback. Every name is invented."""
 import json
 import os
 
+import pytest
+
 from gwt_gedcom.cli import main
 
 TEXT = """0 HEAD
@@ -64,3 +66,45 @@ def test_an_unwritable_decisions_file_is_a_clean_exit_2(tmp_path, capsys):
                  "--write-decisions", str(tmp_path), "--force"])  # igual: el destino es un directorio
     assert code == 2
     assert "cannot write" in capsys.readouterr().err
+
+
+def command(tmp_path, action, out, report):
+    snapshot = tree(tmp_path)
+    if action == 'import':
+        source = write(tmp_path, 'incoming.ged', TEXT)
+        args = ['import', source, '--tree', snapshot, '--batch', 'demo']
+    else:
+        args = ['export', snapshot]
+    return args + ['--out', str(out), '--report', str(report)]
+
+
+@pytest.mark.parametrize('action', ['import', 'export'])
+@pytest.mark.parametrize('existing_output', [False, True])
+def test_report_directory_is_rejected_before_writing_main_output(tmp_path, capsys, action, existing_output):
+    report = tmp_path / 'report.json'
+    report.mkdir()
+    output = tmp_path / 'out'
+    if existing_output:
+        output.write_bytes(b'prior local output')
+    args = command(tmp_path, action, output, report)
+    assert main(args + ['--force']) == 2
+    err = capsys.readouterr().err
+    assert 'cannot write' in err and report.name in err and 'Traceback' not in err
+    if existing_output:
+        assert output.read_bytes() == b'prior local output'
+    else:
+        assert not output.exists()
+    assert not list(report.iterdir())
+
+
+@pytest.mark.parametrize('action', ['import', 'export'])
+def test_report_file_and_main_output_are_written_when_destinations_are_valid(tmp_path, action):
+    output, report = tmp_path / 'out', tmp_path / 'report.json'
+    args = command(tmp_path, action, output, report)
+    assert main(args) == 0
+    contents = output.read_text(encoding='utf-8')
+    if action == 'import':
+        assert all(isinstance(json.loads(line), dict) for line in contents.splitlines()) and contents.strip()
+    else:
+        assert contents.startswith('0 HEAD\n') and contents.endswith('0 TRLR\n')
+    assert isinstance(json.loads(report.read_text(encoding='utf-8')), dict)

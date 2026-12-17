@@ -1,0 +1,1 @@
+gwt_gedcom/cli.py | if report and os.path.isdir(report): | if False: | an existing report directory must not allow the first output to be written
