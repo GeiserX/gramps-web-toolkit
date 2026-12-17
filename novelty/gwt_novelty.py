@@ -168,7 +168,25 @@ def age_conflict(birth_year, death_year, age, slack=1):
     return gap > slack and {'expected_age': death_year - birth_year, 'stated_age': age, 'gap': gap} or None
 
 
-def judge(tree, c):
+BATCH_NAME_LIMIT = 16384
+
+
+def name_lookup(tree):
+    """One batch's visible name keys, only when a row needs a name comparison."""
+    rows = None
+
+    def matching(keys):
+        nonlocal rows
+        if rows is None:
+            rows = tuple(tuple(_full_keys(p)) for p in tree.people[:BATCH_NAME_LIMIT])
+        hits = [p for p, person_keys in zip(tree.people, rows) if any(key in keys for key in person_keys)]
+        hits.extend(p for p in tree.people[len(rows):] if keys & _full_keys(p))
+        return hits
+
+    return matching
+
+
+def judge(tree, c, *, lookup=None):
     out = {'name': c.get('name', ''), 'ark': c.get('ark', '')}
     notes = []
     aid = _ark_id(c.get('ark', ''))
@@ -177,7 +195,7 @@ def judge(tree, c):
         out.update(verdict='present', why=f'record {aid} is already cited ({kind} {ref})', refs=[ref])
         return out
     keys = _cand_keys(c.get('name'))
-    hits = [p for p in tree.people if keys & _full_keys(p)]
+    hits = lookup(keys) if lookup is not None else [p for p in tree.people if keys & _full_keys(p)]
     if not hits:
         out.update(verdict='new', why='no person with this name or spelling variant', refs=[])
         return out
@@ -226,7 +244,8 @@ def judge(tree, c):
 
 
 def run(tree, cands):
-    res = [judge(tree, c) for c in cands]
+    lookup = name_lookup(tree)
+    res = [judge(tree, c, lookup=lookup) for c in cands]
     return {'visibility': {'people_seen': len(tree.people), 'private_flagged_seen': tree.private,
                            'warning': 'a dump holds only what the downloading account can see; a "new" verdict '
                                       'is not proof the writer tree lacks it'},

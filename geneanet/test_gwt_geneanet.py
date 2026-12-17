@@ -846,3 +846,23 @@ class TwoEvents(unittest.TestCase):
         r = g.parse_results_line(CompareResults.L2, 'solano')
         self.assertEqual(r['place'], 'Diocese of V')
         self.assertNotIn('extra', r)
+
+
+def test_marriage_keeps_name_keys_local_and_preserves_result(tmp_path):
+    from unittest.mock import patch
+
+    path = tmp_path / 'demo.json'
+    path.write_text(json.dumps({'objects': {'people': [
+        {'gramps_id': 'I1', 'handle': 'h1', 'name_given': 'Alba', 'name_surname': 'Zorvalo'},
+        {'gramps_id': 'I2', 'handle': 'h2', 'name_given': 'Luis', 'name_surname': 'Quirell'},
+    ]}}), encoding='utf-8')
+    live = g.Live(str(path))
+    rec = {'record_id': 'DEMO', 'structured': True, 'husband': {'name': 'Luis Quirell'},
+           'wife': {'name': 'Alba Zorvalo'}}
+    expected = g.judge_record(live, rec)
+    with patch.object(g.nov, '_full_keys', wraps=g.nov._full_keys) as keys:
+        lookup = g.nov.name_lookup(live.tree)
+        assert g.judge_record(live, rec, lookup=lookup) == expected
+        assert g.judge_record(live, rec, lookup=lookup) == expected
+        assert keys.call_count == 2
+    assert expected['refs'] == ['I1', 'I2']

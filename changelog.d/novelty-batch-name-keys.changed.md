@@ -1,0 +1,1 @@
+`gwt-novelty --candidates` y `gwt-geneanet match` reutilizan hasta 16.384 conjuntos de claves de nombres visibles solo durante un lote. No guardan claves entre lotes ni cambian cómo se decide una coincidencia.

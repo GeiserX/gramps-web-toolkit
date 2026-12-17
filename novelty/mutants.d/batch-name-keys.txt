@@ -1,0 +1,4 @@
+gwt_novelty.py | if rows is None: | if True: | spellings must be normalised once per batch
+gwt_novelty.py | hits = lookup(keys) if lookup is not None else [p for p in tree.people if keys & _full_keys(p)] | hits = [p for p in tree.people if keys & _full_keys(p)] | batch matches must reuse the prepared keys
+gwt_novelty.py | hits.extend(p for p in tree.people[len(rows):] if keys & _full_keys(p)) | pass | exceeding the local cache limit cannot hide a match
+gwt_novelty.py | res = [judge(tree, c, lookup=lookup) for c in cands] | res = [judge(tree, c) for c in cands] | candidate runs must use a new shared lookup for their own batch

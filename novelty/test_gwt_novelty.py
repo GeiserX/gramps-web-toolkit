@@ -197,3 +197,54 @@ class Persons(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BatchNameKeys(unittest.TestCase):
+    def test_visible_keys_are_scoped_to_one_batch_and_loaded_only_on_demand(self):
+        from copy import deepcopy
+        from unittest.mock import patch
+
+        people = deepcopy(PEOPLE)
+        people.append(person('', 'Ana', 'Fota', 'no-id'))
+        t = g.Tree(people, FAMS, CITS)
+        cited = {'name': 'Another Name', 'ark': 'https://x/ark:/61903/1:1:ABCD-1234'}
+        candidates = [cited, {'name': 'Luis Fota'}, {'name': 'Ana Fota', 'father': 'Luis Fota'}, {'name': 'Desconocida'}]
+        expected = [g.judge(t, c) for c in candidates]
+        with patch.object(g, '_full_keys', wraps=g._full_keys) as keys:
+            lookup = g.name_lookup(t)
+            self.assertEqual(g.judge(t, cited, lookup=lookup), expected[0])
+            self.assertEqual(keys.call_count, 0)
+            self.assertEqual([g.judge(t,c,lookup=lookup) for c in candidates], expected)
+            self.assertEqual(keys.call_count, len(t.people))
+            self.assertEqual(expected[1]['refs'], ['I2', 'I5'])
+            t.people[1]['name_given'] = 'Otro Nombre'
+            lookup = g.name_lookup(t)
+            self.assertEqual(g.judge(t, candidates[1], lookup=lookup)['refs'], ['I5'])
+            self.assertEqual(keys.call_count, 2 * len(t.people))
+            empty_view = g.Tree([person('J1', 'Una', 'Zorvalo', 'other')])
+            self.assertEqual(g.run(empty_view, candidates[1:2])['results'][0]['verdict'], 'new')
+
+
+def test_name_lookup_keeps_uncached_people_and_order_at_cache_limit(monkeypatch):
+    t = tree()
+    monkeypatch.setattr(g, 'BATCH_NAME_LIMIT', 2)
+    candidate = {'name': 'Luis Fota'}
+    lookup = g.name_lookup(t)
+    assert g.judge(t, candidate, lookup=lookup) == g.judge(t, candidate)
+    assert g.judge(t, candidate, lookup=lookup)['refs'] == ['I2', 'I5']
+
+
+def test_candidates_batch_reuses_only_its_own_tree_keys(monkeypatch):
+    t = tree()
+    cands = [{'name': 'Luis Fota'}, {'name': 'Ana Fota'}]
+    expected = [g.judge(t, c) for c in cands]
+    calls = []
+    original = g._full_keys
+
+    def measured(person):
+        calls.append(person['handle'])
+        return original(person)
+
+    monkeypatch.setattr(g, '_full_keys', measured)
+    assert g.run(t, cands)['results'] == expected
+    assert calls == [p['handle'] for p in t.people]

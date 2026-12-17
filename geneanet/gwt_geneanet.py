@@ -319,7 +319,7 @@ def _couple(live, hh, wh):
     return ''
 
 
-def _judge_person(live, rec):
+def _judge_person(live, rec, lookup):
     """A birth, baptism, death or burial record: one person, judged by gwt-novelty, plus a death-year check."""
     per, year = rec['person'], int((rec.get('date') or '0000')[:4]) or None
     cand = {'name': per['name']}
@@ -328,7 +328,7 @@ def _judge_person(live, rec):
             cand[k] = per[k]
     if year and rec['event'] in ('birth', 'baptism'):
         cand['year'] = year
-    v = _relax(live, cand, nov.judge(live.tree, cand), per.get('surname', ''))
+    v = _relax(live, cand, nov.judge(live.tree, cand, lookup=lookup), per.get('surname', ''))
     verdict, why = {'present': 'confirms'}.get(v['verdict'], v['verdict']), v['why']
     if year and rec['event'] in ('death', 'burial') and verdict in ('confirms', 'possible'):
         for ref in v.get('refs', []):
@@ -339,7 +339,7 @@ def _judge_person(live, rec):
     return {'verdict': verdict, 'why': why, 'refs': v.get('refs', []), 'people': {rec['event']: v['verdict']}}
 
 
-def _judge_marriage(live, rec):
+def _judge_marriage(live, rec, lookup):
     """A marriage record: each spouse judged by gwt-novelty plus the relax, then the couple verdict,
     (verdict, why, per-spouse verdicts, refs)."""
     people, hits = {}, {}
@@ -350,9 +350,9 @@ def _judge_marriage(live, rec):
             cand['father'] = s['father']
         if s.get('mother'):
             cand['mother'] = s['mother']
-        people[role] = _relax(live, dict(cand), nov.judge(live.tree, cand), s.get('surname', ''))
+        people[role] = _relax(live, dict(cand), nov.judge(live.tree, cand, lookup=lookup), s.get('surname', ''))
         keys = nov._cand_keys(s['name'])
-        hits[role] = [p for p in live.tree.people if keys & nov._full_keys(p)]
+        hits[role] = lookup(keys)
     vs = {r: people[r]['verdict'] for r in people}
     fam = _couple(live, hits['husband'], hits['wife'])
     if fam:
@@ -373,7 +373,7 @@ def _judge_marriage(live, rec):
     return verdict, why, vs, refs
 
 
-def judge_record(live, rec):
+def judge_record(live, rec, *, lookup=None):
     """confirms / conflict / possible / new, per record; the per-person verdicts come from gwt-novelty."""
     out = {'record_id': rec.get('record_id', ''), 'url': rec.get('url', '')}
     if rec.get('masked'):
@@ -383,9 +383,11 @@ def judge_record(live, rec):
     cited = live.cited.get(rec['record_id'])
     if cited:
         return dict(out, verdict='confirms', why=f'record already cited ({cited[0]} {cited[1]})', refs=[cited[1]], people={})
+    if lookup is None:
+        lookup = nov.name_lookup(live.tree)
     if rec.get('person'):
-        return dict(out, **_judge_person(live, rec))
-    verdict, why, vs, refs = _judge_marriage(live, rec)
+        return dict(out, **_judge_person(live, rec, lookup))
+    verdict, why, vs, refs = _judge_marriage(live, rec, lookup)
     return dict(out, verdict=verdict, why=why, people=vs, refs=refs)
 
 
@@ -929,7 +931,8 @@ def snapshot_age(live, max_hours, now=None):
 
 def _print_match(a):
     live = Live(a.dump, a.quarantine)
-    res = [judge_record(live, r) for r in _jsonl(a.records)]
+    lookup = nov.name_lookup(live.tree)
+    res = [judge_record(live, r, lookup=lookup) for r in _jsonl(a.records)]
     vis = {'people_seen': len(live.tree.people), 'private_flagged_seen': live.tree.private,
            'warning': 'a dump holds only what the downloading account can see; "new" is not proof the writer tree lacks it'}
     vis.update(snapshot_age(live, a.max_age_hours))
