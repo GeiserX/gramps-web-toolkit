@@ -321,3 +321,50 @@ def test_cli_exits_one_on_source_conflict_without_dump(tmp_path, capsys):
         w.writerow(c)
     assert A.main(['check', str(path)]) == 1
     assert 'CONFLICT table date' in capsys.readouterr().out
+
+
+def write_source_card(path, **fields):
+    c = card(**fields)
+    with path.open('w', encoding='utf-8', newline='') as f:
+        w = csv.DictWriter(f, fieldnames=list(c), delimiter='\t')
+        w.writeheader()
+        w.writerow(c)
+
+
+@pytest.mark.parametrize('fields', [{}, {'source_kind': ''}, {'source_kind': '  '}],
+                         ids=['absent-column', 'empty-cell', 'whitespace-only'])
+def test_cli_require_act_body_rejects_missing_kind_only_when_requested(tmp_path, capsys, fields):
+    path = tmp_path / 'cards.tsv'
+    write_source_card(path, **fields)
+    assert A.main(['check', str(path)]) == 0
+    assert capsys.readouterr().out.splitlines()[1] == 'c1\tok\t'
+    assert A.main(['check', str(path), '--require-act-body']) == 1
+    row = capsys.readouterr().out.splitlines()[1]
+    assert row.startswith('c1\trejected\t') and 'source_kind=act-body' in row
+
+
+@pytest.mark.parametrize('fields, status, detail', [
+    ({'source_kind': 'act-body'}, 0, ''),
+    ({'source_kind': 'act-body', 'zoom': ''}, 1, 'needs a zoom'),
+    ({'source_kind': 'decennial-table'}, 1, 'not a table or margin'),
+    ({'source_kind': 'margin'}, 1, 'not a table or margin'),
+    ({'source_kind': 'unknown'}, 1, 'source_kind must be'),
+])
+def test_cli_require_act_body_preserves_source_and_zoom_checks(tmp_path, capsys, fields, status, detail):
+    path = tmp_path / 'cards.tsv'
+    write_source_card(path, **fields)
+    assert A.main(['check', str(path), '--require-act-body']) == status
+    row = capsys.readouterr().out.splitlines()[1]
+    assert row.startswith('c1\trejected\t' if status else 'c1\tok\t')
+    assert detail in row
+
+
+@pytest.mark.parametrize('state', ['dudoso', 'por-confirmar-acta'])
+@pytest.mark.parametrize('kind', ['', 'act-body'])
+def test_cli_require_act_body_does_not_promote_unverified_cards(tmp_path, capsys, state, kind):
+    path = tmp_path / 'cards.tsv'
+    write_source_card(path, state=state, source_kind=kind, father='Orel Vardem', zoom='')
+    original = path.read_bytes()
+    assert A.main(['check', str(path), '--require-act-body']) == 0
+    assert 'read-only: the parents are not to be written' in capsys.readouterr().out
+    assert path.read_bytes() == original

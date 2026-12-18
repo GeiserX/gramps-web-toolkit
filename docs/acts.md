@@ -7,6 +7,7 @@ Run it as `acts/gwt-acts` or `python3 acts/gwt_acts.py`, or install the package 
 ```sh
 gwt-acts check cards.tsv                 # is every card complete and consistent?
 gwt-acts check cards.tsv --dump dump.json   # and is the person already in the tree?
+gwt-acts check new-cards.tsv --require-act-body
 ```
 
 ## The card
@@ -46,6 +47,13 @@ Optional fields `source_kind` (`act-body`, `decennial-table`, `margin`),
 readings. A table or margin crop cannot establish `verificado-zoom`; that state
 requires reading the act body. Missing `source_kind` keeps older cards compatible,
 but is not proof that their source is an act body.
+
+For new cards, pass `--require-act-body` to reject any `verificado-zoom` card
+without an explicit `source_kind=act-body`. An absent column, empty cell, or
+whitespace-only value is missing. The card still needs `zoom`, and table or
+margin readings remain insufficient. The option does not change card states:
+`dudoso` and `por-confirmar-acta` can still be checked and any stated parents
+remain read-only. Omit the flag to retain the default behavior for older cards.
 
 A secondary date must use the card's ISO date syntax. Keep an ambiguous `idem` in
 notes until the referent is read. Different dates or names produce `CONFLICT`, also

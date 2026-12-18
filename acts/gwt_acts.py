@@ -4,7 +4,7 @@
 A reader of a register hands over one card per act (a TSV row). This checks the cards and, with a tree dump,
 says whether the person is already in the tree. It reads; it never writes to a tree and never fetches anything.
 
-  gwt-acts check CARDS.tsv [--dump dump.json]
+  gwt-acts check CARDS.tsv [--dump dump.json] [--require-act-body]
 
 Header (any order): card, type, given, surname, date, date_iso, republican, father, mother, state, cote, ark,
 url, filiation, zoom, place, notes. Only the columns below are required in a card:
@@ -19,6 +19,7 @@ url, filiation, zoom, place, notes. Only the columns below are required in a car
 A card is rejected when a required column is empty, the state is unknown, "verificado-zoom" has no zoom or a
 name with "(?)", a Republican date does not give date_iso, or an "acte delivre" is not dated "bef ...".
 A card with parents and a state other than verificado-zoom is marked read-only: its parents are not to be written.
+With --require-act-body, a verificado-zoom card must explicitly declare source_kind=act-body.
 
 With --dump: the card is looked up in the tree (surname with spelling variants, given name, year, place) and
 gets "nouveau", "already as P..." or "possible duplicate (?) P...", plus a spelling note when the surname matched
@@ -111,10 +112,12 @@ def zoom_problems(get):
 
 
 
-def source_problems(get):
+def source_problems(get, *, require_act_body=False):
     """Optional provenance fields cannot promote an index entry to a verified act."""
     out = []
     source = get('source_kind')
+    if require_act_body and get('state') == 'verificado-zoom' and not source:
+        out.append('verificado-zoom needs explicit source_kind=act-body (--require-act-body)')
     if source and source not in ('act-body', 'decennial-table', 'margin'):
         out.append('source_kind must be act-body, decennial-table or margin')
     if source in ('decennial-table', 'margin') and get('state') == 'verificado-zoom':
@@ -140,7 +143,7 @@ def source_conflicts(card):
             out.append(f'CONFLICT {prefix} name: card says {name}; {prefix} says {other_name}')
     return out
 
-def card_problems(card):
+def card_problems(card, *, require_act_body=False):
     """Why this card is rejected: a list of short messages, empty when it is fine."""
     def get(k):
         return (card.get(k) or '').strip()
@@ -153,7 +156,7 @@ def card_problems(card):
         out.append(f'state must be one of {", ".join(STATES)}')
     out += zoom_problems(get)
     out += republican_problems(get)
-    out += source_problems(get)
+    out += source_problems(get, require_act_body=require_act_body)
     return out
 
 
@@ -257,13 +260,13 @@ def conflicts(card, qual, iso, tied, by_id):
     return out
 
 
-def check(cards, dump=None):
+def check(cards, dump=None, *, require_act_body=False):
     """A list of (card id, verdict, detail, failed)."""
     people = cross.tree_people(dump) if dump else []
     by_id = tree_dates(dump) if dump else {}
     results = []
     for card in cards:
-        problems = card_problems(card)
+        problems = card_problems(card, require_act_body=require_act_body)
         if problems:
             results.append((card['card'], 'rejected', '; '.join(problems), True))
             continue
@@ -350,6 +353,8 @@ def main(argv=None):
     c = sub.add_parser('check', help='check act cards, and look them up in a tree dump')
     c.add_argument('cards')
     c.add_argument('--dump', help='a gwt-check tree dump (JSON)')
+    c.add_argument('--require-act-body', action='store_true',
+                   help='require explicit source_kind=act-body on verificado-zoom cards')
     args = ap.parse_args(argv)
     try:
         cards = read_cards(args.cards)
@@ -358,7 +363,7 @@ def main(argv=None):
                   + ', '.join(CARD_COLUMNS) + '; see docs/acts.md', file=sys.stderr)
             return 2
         dump = json.load(open(args.dump, encoding='utf-8')) if args.dump else None
-        results = check(cards, dump)
+        results = check(cards, dump, require_act_body=args.require_act_body)
     except (OSError, ValueError, KeyError, csv.Error) as e:
         print(f'gwt-acts: cannot read the cards or the dump: {e}', file=sys.stderr)
         return 2

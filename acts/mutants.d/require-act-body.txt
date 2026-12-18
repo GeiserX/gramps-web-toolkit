@@ -1,0 +1,1 @@
+gwt_acts.py | if require_act_body and get('state') == 'verificado-zoom' and not source: | if False: | opt-in accepts verified cards without an explicit source kind
