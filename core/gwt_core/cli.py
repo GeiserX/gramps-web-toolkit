@@ -31,6 +31,7 @@ TOOLS = {  # name: (module with main(argv), one line)
     "fscache": ("gwt_fscache", "an on-disk cache for rate-limited genealogy APIs"),
     "rawstore": ("gwt_rawstore", "keep source images in an S3-compatible bucket"),
     "mh": ("gwt_mh_cli", "MyHeritage records through a signed-in browser (extra: mh)"),
+    "ad41": ("gwt_ad41", "read one public AD41 IIIF view or save one local crop"),
     "read": ("gwt_read", "FamilySearch and PARES record search and records, slow and cached"),
     "report": ("gwt_report", "how two people are related, and what is new since the family was told"),
     "geocode": ("gwt_geocode", "coordinates for the places events use, as a gwt-apply change list"),
