@@ -87,3 +87,17 @@ The site is built with [Zensical](https://zensical.org/) from `docs/` and `zensi
 - A block by a site means stop. A page or recipe never advises changing network route, browser profile or user agent to get past a block, never solves a captcha by program, and never loops over a site in a browser to download. It says: stop, wait hours, resume one request at a time with the cache, and tell the person who decides.
 
 Security problems go through the [security policy](https://github.com/HALCONDEORO/gramps-web-toolkit/blob/main/SECURITY.md), never a public issue. The toolkit is licensed [GPL-3.0-or-later](https://github.com/HALCONDEORO/gramps-web-toolkit/blob/main/LICENSE).
+
+### Functional checks from the installed wheel
+
+The wheel job checks imports and help across entry points. Separately it reports
+fixture coverage of the actual `gwt-check` rule registry and executes five
+local functional cases from the wheel: the Check self-test, Ledger's treatment of
+partial catalogue coverage, and Mailcheck's duplicate-reference stop despite a
+changed subject, plus writing and rereading an invented Ledger in a temporary
+folder. An inventory maps each entry point to its packaging probe and lists only
+the functional modes exercised here; dispatcher aliases and read sources stay
+separate from console entry points. A rule without a corresponding planted fixture or a failed
+functional case fails this job. The self-test must exit zero and emit exactly
+one final successful summary with the exact fixture count and zero problems. The other help probes are not functional tests.
+The report records that live Gramps audits, real writes and emails do not run here.

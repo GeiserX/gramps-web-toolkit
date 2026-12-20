@@ -63,5 +63,6 @@ for s in $sources; do
   "$bin/gwt" read "$s" --help >/dev/null
   echo "ok   gwt read $s --help"
 done
-"$bin/gwt" check selftest
+"$bin/python" -m unittest discover -s "$root/.github/scripts" -p test_check_installed_audit.py
+"$bin/python" "$root/.github/scripts/check_installed_audit.py" "$bin" "$root/pyproject.toml"
 "$bin/python" -c "from gwt_core import rules; [rules.load_locale(c) for c in rules.LOCALES]; print('ok   locales', *rules.LOCALES)"
