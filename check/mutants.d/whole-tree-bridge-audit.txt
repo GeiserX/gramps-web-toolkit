@@ -1,0 +1,11 @@
+gwt_check/components.py | kind(relation) == 'birth' | True | only explicit Birth relationships create direct priority
+gwt_check/components.py | if conservative and len(parents) > 1: | if False: | hold a side with two distinct candidates in the priority traversal
+gwt_check/components.py | row['next_step'] == 'review_document' | True | a blocked document must not enter the reading queue
+gwt_check/components.py | or manifest['tree_sha256'] != report['tree_sha256'] | or False | do not reuse bridge reviews against a changed tree
+gwt_check/components.py | len(evidence) != 1 or row['id'] in used | False | a review needs an exact citation and a unique review key
+gwt_check/components.py | elif any(row['finding'] == 'literal_relationship' for row in items): | elif False: | preserve a reviewed literal relation as distinct from a proposed bridge
+gwt_check/components.py | outside['review_hold'] or inside['review_hold'] | inside['review_hold'] | retain a hold on the separate component in manual review
+gwt_check/components.py | outside['review_hold'] or inside['review_hold'] | outside['review_hold'] | retain a hold on the root component in manual review
+gwt_check/components.py | represented = {family for _, family in family_side.union(person_side)} | represented = {family for _, family in family_side} | a resolved person-side link represents the family even if unilateral
+gwt_check/components.py | and family in back.get(parent, ()) | and True | do not accept Birth only on one side of the parent link
+gwt_check/components.py | _distances(root_handle, candidates, conservative=False) | _distances(root_handle, candidates, conservative=True) | legacy count must follow explicit Birth competitors while the queue stays conservative

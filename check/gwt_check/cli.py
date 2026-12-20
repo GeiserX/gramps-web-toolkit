@@ -618,6 +618,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("tree", help="full saved JSON dump, no live requests")
     p.add_argument("--root", required=True, help="exact Gramps person ID; no largest-component fallback")
     p.add_argument("--holds", help="reviewer hold manifest bound to the tree fingerprint")
+    p.add_argument("--bridge-audit", action="store_true", help="private overview and queue for separate family components")
+    p.add_argument("--bridges", help="optional reviewed bridges JSON bound to this dump and root")
 
     p = sub.add_parser("dump", help="save the live tree to a JSON file (.gz to compress)")
     p.add_argument("out")

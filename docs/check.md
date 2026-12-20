@@ -573,6 +573,47 @@ share, edit or delete anything. With no manifest, no existing reviews are assume
 Save and reconcile the manifest separately from tree data, and inspect the original references
 before any separately authorized action.
 
+### Audit separate branches with reviewed bridges
+
+`gwt check component-review DUMP --root I1 --bridge-audit` lists every component,
+including singletons, without turning shared references or names into evidence.
+Thus a whole-tree inventory does not mean that all genealogical documents were
+reviewed. The number reached by explicit reciprocal `Birth` links includes the
+root and counts people, not repeated pedigree positions. Structural reachability
+and that narrower ancestry count are distinct. Neither proves the documentary
+quality of a link. The historical figure follows every explicit reciprocal
+`Birth` link, even competing ones. A separate conservative count and the queue
+stop only on a side with distinct competing `Birth` parents; one clear side is
+still traversable if the other competes. An `Adopted` or `Unknown` family does
+not itself disqualify a separate reciprocal `Birth` link. Repeated references to
+the same parent do not multiply people. Competing sides are listed for review,
+not treated as loss or fixed automatically. This counts people rather than pairs
+of people and pedigree numbers. Unilateral links are not Birth routes.
+Families with no link to any resolved person are separately listed as anomalies,
+not invented person components; a family with a resolved unilateral link is
+still represented and its unilateral reference is counted separately.
+
+`--bridges REVIEWS.json` adds an optional private reviewer manifest, never a file
+for public output. Use format `gwt-bridge-reviews/1`, the matching `tree_sha256`
+and `root` from the report, and a `reviews` list. Each row has a unique `id`, an
+`outside_person` and `inside_person` as unique Gramps IDs in the named components,
+`finding` (`literal_relationship` or `bridge_to_verify`), a unique existing
+`citation` ID, a `reviewer` label, `next_document` (specific local reference or
+null), and `access` (`available`, `blocked`, `unknown`, `not_needed`). A literal
+relationship is a reviewed assertion about the document, not a structural link.
+An identified candidate bridge needs an actual next reference. Only `available`
+review items without a hold on either endpoint component enter the queue, with
+root-ancestry cases first. Held components keep their `review_hold` flag and their
+review items are listed separately as `manual_hold_reviews`, even if the document
+is available; availability does not clear a hold. A listed item still
+requires the ordinary admission and deduplication checks; it is not an assignment.
+
+Without a reviewed item a separate component remains `no_reviewed_proof`, never
+"unrelated". All rows and reviewer states stay local/private. The CLI verifies the
+references against the dump, not the reviewer or document contents, and never
+writes to the tree, suggests a merge or changes an established branch. The
+normal `component-review` output is unchanged unless `--bridge-audit` is given.
+
 ## Same-act person candidates
 
 `same-act-person` reports distinct people whose compatible primary names are
