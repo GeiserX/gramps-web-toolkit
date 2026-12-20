@@ -80,11 +80,7 @@ Some viewers serve a IIIF Image API (`.../info.json`) and no Presentation manife
 gwt-fetch iiif --image-base 'https://archives.example.fr/iiif/ark:/00000/abc/f{page}/info.json' --pages 10-12 --out /tmp/reg
 ```
 
-Where the archive pads its page numbers (`f_0007`), write `{page:04}` (or `{page:04d}`), or give `--pad 4` with a plain `{page}`; an explicit width in the URL wins over `--pad`. The effective padding must be between 0 and 32 digits; out-of-range widths fail before any request or output. Do not fix the zeros in the URL (`f00{page}`): that only works up to page 99. `--pages` without `{page}` in the URL, a range that selects nothing, and `--labels` stop with a message. A padded recipe checked in the field (Archives départementales de Loir-et-Cher):
-
-```
-gwt-fetch --delay 4 --stop-on-refusal iiif --image-base 'https://www.archives41.fr/iiif/FRAD041_REGPAROI/MONTOIRE_SUR_LE_LOIR/FRAD041_4_E_149_012//FRAD041_4_E_149_012_{page:04}.jpg/info.json' --pages 81 --out DIR
-```
+Where the archive pads its page numbers (`f_0007`), write `{page:04}` (or `{page:04d}`), or give `--pad 4` with a plain `{page}`; an explicit width in the URL wins over `--pad`. The effective padding must be between 0 and 32 digits; out-of-range widths fail before any request or output. Do not fix the zeros in the URL (`f00{page}`): that only works up to page 99. `--pages` without `{page}` in the URL, a range that selects nothing, and `--labels` stop with a message.
 
 Each file is `NNNN_<last path part>.jpg` (`0010_f10.jpg`), and its row has the `info.json` URL as `manifest_url`. A page whose `info.json` fails is reported and the rest still download. Passing an `info.json` as the plain URL stops with a message that points here.
 
@@ -110,9 +106,8 @@ These archives serve plain manifests that `gwt-fetch iiif` reads as they are; bu
 | Bayerische Staatsbibliothek (digitale-sammlungen) | `https://api.digitale-sammlungen.de/iiif/presentation/v2/{bsb_id}/manifest` |
 | National Diet Library (Japan) | `https://dl.ndl.go.jp/api/iiif/{pid}/manifest.json` |
 | Internet Archive | `https://iiif.archive.org/iiif/{identifier}/manifest.json` |
-| Archives départementales de Loir-et-Cher (AD41, France) | `https://www.archives41.fr/ark:/57457/{ark}/manifest` |
 
-AD41's viewer sits behind an anti-bot page but its manifest answers directly. `--list` gives the canvas table of a register and `--region` cuts a column out of each view, so a separate AD41 tool is not needed; its E dépôt images also work through `--image-base` (recipe above). For AD41, use `--stop-on-refusal` before `iiif`: a 403 or 429 stops the whole batch without trying another URL or page. Files already verified and their manifest rows remain.
+For Loir-et-Cher (AD41), use [the dedicated single-view reader](film.md#gwt-ad41-a-single-public-iiif-view-from-loir-et-cher). It checks that the archive permits this manifest and this exact view, and verifies the JPEG before writing it. The existence of a manifest or an Image API endpoint is not a substitute for those checks. If the reader reports a refusal, a challenge or a pause, stop. Do not switch to `iiif` or `--image-base` to obtain that view.
 
 Antenati traps from real downloads (two Italian birth registers of the 1850s and 1860s):
 
