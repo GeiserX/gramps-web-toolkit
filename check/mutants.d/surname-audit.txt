@@ -1,0 +1,19 @@
+gwt_check/surname_audit.py | or text == 'N' or words in PLACEHOLDERS | or words in PLACEHOLDERS | the observed N is a placeholder, not a surname
+gwt_check/surname_audit.py | QUESTION.search(text) | False | distinct bucket for an explicitly questioned surname
+gwt_check/surname_audit.py | birth_conservative=True | birth_conservative=False | no adoptive, unilateral or competing parent gets a position
+gwt_check/surname_audit.py | if hidden(person): | if False: | no private person details in cases
+gwt_check/surname_audit.py | _hidden(r) or (field == 'event_ref_list' and _role(r) is None) | field == 'event_ref_list' and _role(r) is None | a private reference suppresses an event even when shared with a visible carrier
+gwt_check/surname_audit.py | 'ramas_sosa': sorted({_branch(n) for n in nums}) | 'ramas_sosa': [_branch(nums[0])] | preserve every distinct branch of a collapsed ancestor
+gwt_check/surname_audit.py | 'estado': 'cita_por_cotejar' if cited else 'acto_en_ficha_por_buscar' | 'estado': 'original_probado' | an attached citation is a candidate not proof
+gwt_check/surname_audit.py | hidden = (lambda x: not D._eligible(x, True)) if private_counts else _hidden | hidden = _hidden | private authorized counts include valid private marks
+gwt_check/surname_audit.py | if args.estadisticas_privadas != args.volcado_autorizado: | if False: | taking an aggregate including private items requires both flags
+gwt_check/surname_audit.py | result.update(modo='estadisticas_privadas', autorizacion_verificada_por_comando=False, | result.update(modo='estadisticas_privadas', raiz=root, autorizacion_verificada_por_comando=False, | root identity is absent from private aggregate output
+gwt_check/surname_audit.py | admitted = _visible_positions(tree, mapping, shown_people) | admitted = mapping | a private or malformed kinship edge cannot reveal its ancestors
+gwt_check/surname_audit.py | for r in links if not _hidden(r) | for r in links | the child reference itself must be visible
+gwt_check/surname_audit.py | if not _hidden(family) and isinstance(links, list): | if isinstance(links, list): | the family itself must be visible
+gwt_check/surname_audit.py | if h not in held}, citations | if True}, citations | a shared event attached to a private carrier or reference is held everywhere
+gwt_check/surname_audit.py | 'family_list': _family_links(p, 'family_list'), | 'family_list': p.get('family_list', []), | the parent's reciprocal backlinks must be a valid list
+gwt_check/surname_audit.py | 'parent_family_list': _family_links(p, 'parent_family_list') | 'parent_family_list': p.get('parent_family_list', []) | the child's reciprocal backlinks must be a valid list
+gwt_check/surname_audit.py | _hidden(r) or (field == 'event_ref_list' and _role(r) is None) | _hidden(r) | an unknown or private role suppresses an event even on its alternate link
+gwt_check/surname_audit.py | if key not in ('frel', 'mrel') or not isinstance(value, dict) or not _hidden(value) | if True | privacy on the Birth type itself withholds only that side
+gwt_check/surname_audit.py | and handle in _family_links(people[p], 'family_list') for p in (father, mother) | for p in (father, mother) | a family act needs both partners to confirm their family references

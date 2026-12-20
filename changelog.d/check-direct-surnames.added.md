@@ -1,0 +1,1 @@
+Check incorpora `apellidos-directos`, un informe local que separa apellidos vacíos, marcadores y dudas explícitas en la Sosa Birth recíproca y propone una pieza documental por caso, sin modificar el árbol.
