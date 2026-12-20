@@ -341,10 +341,77 @@ def _continuation_main(argv):
     return 0
 
 
+NOTICE_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}')
+NOTICE_DAY = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+NOTICE_SCOPE = ('periodical', 'series', 'edition', 'issue', 'publication_day', 'page', 'notice')
+
+
+def _erratum_locator(row):
+    if (not isinstance(row, dict) or any(not isinstance(row.get(k), str) or not NOTICE_ID.fullmatch(row[k])
+                                        for k in ('periodical', 'series', 'edition', 'issue', 'notice'))
+            or type(row.get('page')) is not int or row['page'] < 1
+            or not isinstance(row.get('publication_day'), str) or not NOTICE_DAY.fullmatch(row['publication_day'])):
+        raise ValueError('expected an exact issue date, edition, page and opaque notice locator')
+    datetime.date.fromisoformat(row['publication_day'])
+    return tuple(row[k] for k in NOTICE_SCOPE)
+
+
+def erratum(raw):
+    if not isinstance(raw, dict) or type(raw.get('schema_version')) is not int or raw['schema_version'] != 1:
+        raise ValueError('expected erratum schema_version 1')
+    notice = _erratum_locator(raw.get('notice'))
+    rows = raw.get('corrections')
+    if not isinstance(rows, list) or len(rows) > 10000:
+        raise ValueError('expected correction rows')
+    known, matches = {}, set()
+    for row in rows:
+        if not isinstance(row, dict) or type(row.get('reference_verified')) is not bool or type(row.get('correction_verified')) is not bool:
+            raise ValueError('expected explicit reference and correction verification flags')
+        location = _erratum_locator(row.get('location'))
+        printed = _erratum_locator(row.get('printed_reference'))
+        checked = (printed, row['reference_verified'], row['correction_verified'])
+        if location in known and known[location] != checked:
+            raise ValueError('conflicting claims for one correction location')
+        known[location] = checked
+        if (printed != notice or not row['reference_verified'] or not row['correction_verified']
+                or location[:3] != notice[:3] or location[4] <= notice[4]):
+            continue
+        matches.add(location)
+    status = 'insufficient' if not matches else 'review-erratum' if len(matches) == 1 else 'review-multiple'
+    return dict(schema_version=1, status=status, notice=dict(zip(NOTICE_SCOPE, notice)),
+                corrections=[dict(zip(NOTICE_SCOPE, row)) for row in sorted(matches)],
+                scope='cross-reference only; no corrected fact adopted')
+
+
+def _erratum_json(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('duplicate erratum JSON key')
+        obj[key] = value
+    return obj
+
+
+def _erratum_main(argv):
+    ap = argparse.ArgumentParser(prog='gwt-acts erratum', description='Compare an exact printed erratum reference.')
+    ap.add_argument('manifest', metavar='JSON')
+    args = ap.parse_args(argv)
+    try:
+        with open(args.manifest, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            report = erratum(json.load(fh, object_pairs_hook=_erratum_json))
+    except (OSError, ValueError) as exc:
+        print(f'gwt-acts erratum: {exc}', file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ['continuation']:
         return _continuation_main(argv[1:])
+    if argv[:1] == ['erratum']:
+        return _erratum_main(argv[1:])
     if argv[:1] == ['who']:
         import gwt_who
         return gwt_who.main(argv[1:])

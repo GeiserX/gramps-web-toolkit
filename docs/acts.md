@@ -120,3 +120,11 @@ The result lists the least image work among those single-field checks, keeping t
 For a known `spread`, the left side can continue on the right side of the same view, and the right side on the left side of the next view. For a checked `single`-page layout require the next view and `single` on both sides. `unknown` never yields a packet. A closed ending, new act, unseen view between fragments, different section or edition, duplicate fragment key, unreadable continuity cue or transcription-only input keeps the fragments separate. `evidence` names the checked shared cue; the CLI does not establish its truth.
 
 A valid manifest returns `review-together` with two fragment references or `keep-separate` without them. Treat these as local review aids only. Exit 0 with JSON or 2 for invalid input, with no JSON.
+
+## Locate a printed erratum and the notice it cites
+
+`gwt-acts erratum JSON` checks the exact printed reference in an already read correction. Use this when a later issue says which earlier notice it corrects. The tool does not search a newspaper, apply the corrected fact or infer a person match from similar names or wording.
+
+Supply `schema_version: 1`, the `notice` to check and a `corrections` list. The notice uses `periodical`, `series`, `edition`, `issue`, `publication_day` (`YYYY-MM-DD`), `page` (positive integer) and `notice` (opaque local notice key). Each correction has a `location` with that same schema, a `printed_reference` with the exact original location it really cites, and `reference_verified` and `correction_verified` booleans. Don't fill a missing printed discriminator by guessing. The current comparison requires the same periodical, series and edition, with a later publication day; if two issues have the same day, this tool cannot settle their order.
+
+A single checked match gives `review-erratum` with the two locations. More than one gives `review-multiple`, without selecting the latest as true; no exact match gives `insufficient`. The JSON contains only locations, never the notice's prose or the proposed replacement fact. The command reads only the supplied file. Valid input returns JSON and exits 0; malformed input exits 2 with no JSON.

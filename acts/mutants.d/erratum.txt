@@ -1,0 +1,6 @@
+gwt_acts.py | printed != notice or not row['reference_verified'] or not row['correction_verified'] | not row['reference_verified'] or not row['correction_verified'] | sin cota literal exacta no se enlaza el aviso
+gwt_acts.py | printed != notice or not row['reference_verified'] or not row['correction_verified'] | printed != notice or not row['correction_verified'] | una referencia sin cotejar no elige aviso
+gwt_acts.py | printed != notice or not row['reference_verified'] or not row['correction_verified'] | printed != notice or not row['reference_verified'] | sin fe de erratas verificada no se acusa correccion
+gwt_acts.py | or location[:3] != notice[:3] or location[4] <= notice[4] | or location[4] <= notice[4] | no prestar una rectificacion de otra serie
+gwt_acts.py | location[4] <= notice[4] | location[4] < notice[4] | dos impresiones del mismo dia no acreditan orden
+gwt_acts.py | if location in known and known[location] != checked: | if False: | una localizacion con dos referencias incompatibles no se resuelve por orden
