@@ -80,6 +80,7 @@ def jwt_claims(token: str) -> dict:
 REF_DEFAULTS = {
     "event_ref_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False},
     "child_ref_list": {"citation_list": [], "note_list": [], "private": False},
+    "media_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False, "rect": []},
 }
 
 class Client:
@@ -505,11 +506,16 @@ class Client:
 
     @staticmethod
     def _with_ref_defaults(obj: dict) -> dict:
-        """The server fills the empty lists and the private flag of an event reference or a child reference we
-        wrote without them; the same reference with and without those defaults is the same reference."""
+        """Fill only known defaults on event, child and media references for comparison."""
         for key, defaults in REF_DEFAULTS.items():
             if isinstance(obj.get(key), list):
                 obj[key] = [{**defaults, **r} if isinstance(r, dict) else r for r in obj[key]]
+        media_refs = obj.get("media_list")
+        if isinstance(media_refs, list):
+            for ref in media_refs:
+                if isinstance(ref, dict) and type(ref.get("private", False)) is not bool:
+                    # Python considers 0 equal to False; a malformed flag is not a default.
+                    ref["private"] = ("invalid-media-private", ref["private"])
         return obj
 
     def update(self, obj: dict) -> None:

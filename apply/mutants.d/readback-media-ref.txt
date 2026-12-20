@@ -1,0 +1,2 @@
+gwt_apply/client.py | "media_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False, "rect": []}, | "media_list": {"attribute_list": [], "citation_list": [], "note_list": [], "private": False}, | Gramps materializes an empty crop on the uncut media link
+gwt_apply/client.py | if isinstance(ref, dict) and type(ref.get("private", False)) is not bool: | if False: | an invalid zero privacy flag cannot stand for the explicit boolean default

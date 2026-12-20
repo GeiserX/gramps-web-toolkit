@@ -1,0 +1,1 @@
+Apply confirma los enlaces a medios cuando Gramps solo añade los campos vacíos del enlace y su marca de privacidad por defecto. Un cambio en la privacidad, el medio enlazado, el recorte o sus referencias sigue deteniendo la operación.
