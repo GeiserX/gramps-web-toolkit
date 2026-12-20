@@ -56,7 +56,8 @@ def withheld_vitals(T, person, include_private):
 
 
 def report_view(T, include_private=False):
-    """Use visible, non-conflicting evidence, preserving private Birth blockers for the batch."""
+    """Use visible, non-conflicting evidence and family links both sides record, preserving private Birth blockers
+    for the batch."""
     view = dict(T) if include_private else R.public_tree(T)
     events = view['events']
     view['events'] = {}
@@ -69,6 +70,9 @@ def report_view(T, include_private=False):
         cleaned = dict(family)
         for key in ('child_ref_list', 'event_ref_list'):
             cleaned[key] = [ref for ref in family.get(key) or [] if not P.conflicted(T, ref)]
+        # A child counts only when it names this family as a parent family too.
+        cleaned['child_ref_list'] = [ref for ref in cleaned['child_ref_list'] if isinstance(ref.get('ref'), str)
+                                     and h in (view['people'].get(ref['ref'], {}).get('parent_family_list') or ())]
         view['families'][h] = cleaned
     for h, event in events.items():
         if P.conflicted(T, event):
@@ -81,9 +85,13 @@ def report_view(T, include_private=False):
         # The person's own child link must be visible before consulting parents or siblings.
         visible = [fh for fh in links if any(c.get('ref') == h for c in
                    view['families'].get(fh, {}).get('child_ref_list') or [])]
+        # A partner family counts only when the family names the person as its father or mother.
+        partner = [fh for fh in person.get('family_list') or [] if isinstance(fh, str) and fh in view['families']
+                   and h in (view['families'][fh].get('father_handle'), view['families'][fh].get('mother_handle'))]
         refs = [ref for ref in person.get('event_ref_list') or [] if not P.conflicted(T, ref)]
         hidden = withheld_vitals(T, T['people'][h], include_private)
-        view['people'][h] = dict(person, parent_family_list=visible, event_ref_list=refs, _withheld_vitals=hidden)
+        view['people'][h] = dict(person, parent_family_list=visible, family_list=partner, event_ref_list=refs,
+                                 _withheld_vitals=hidden)
     return view
 
 

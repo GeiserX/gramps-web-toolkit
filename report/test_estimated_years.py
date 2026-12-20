@@ -342,5 +342,55 @@ class NotByBirth(unittest.TestCase):
         self.assertEqual([c['handle'] for c in E.children(t.T, t.T['people']['f'])], ['r'])
 
 
+def both_modes(t):
+    """The estimated-years report without and with --include-private-deceased."""
+    return [E.report(t.T, 'r', 3, private) for private in (False, True)]
+
+
+def birth_of(report, person):
+    birth = next(p for p in report['people'] if p['person'] == person)['birth']
+    return birth.get('rule'), birth.get('year')
+
+
+class OneSidedLinks(unittest.TestCase):
+    """A family link is evidence for an estimate only when both the person and the family record it."""
+
+    def test_another_couples_marriage_is_ignored_and_a_mother_keeps_her_own(self):
+        t = base(marriage='mar')
+        t.ev('mar', 'Marriage', 1880)
+        clean = both_modes(t)
+        for report in clean:
+            self.assertEqual((birth_of(report, 'F'), birth_of(report, 'M')), (('marriage-25', 1855),) * 2)
+        t.ev('mo', 'Marriage', 1850)
+        t.person('x', families=['other'])
+        t.person('y', families=['other'])
+        t.family('other', 'x', 'y', events=['mo'])
+        t.T['people']['f']['family_list'].append('other')
+        self.assertEqual(both_modes(t), clean)
+
+    def test_a_child_without_a_reverse_link_is_ignored(self):
+        t = base()
+        clean = both_modes(t)
+        t.ev('xb', 'Birth', 1860)
+        t.person('x', ['xb'])
+        t.T['families']['fr']['child_ref_list'].append({'ref': 'x', 'frel': 'Birth'})
+        self.assertEqual(both_modes(t), clean)
+        t.T['people']['x']['parent_family_list'] = ['fr']
+        for report in both_modes(t):
+            self.assertEqual(birth_of(report, 'F'), ('child-25', 1835))
+
+    def test_a_sibling_without_a_reverse_link_is_ignored(self):
+        t = base()
+        t.family('fd', None, None, ['f'])
+        clean = both_modes(t)
+        t.ev('sb', 'Birth', 1868)
+        t.person('s', ['sb'])
+        t.T['families']['fd']['child_ref_list'].append({'ref': 's', 'frel': 'Birth'})
+        self.assertEqual(both_modes(t), clean)
+        t.T['people']['s']['parent_family_list'] = ['fd']
+        for report in both_modes(t):
+            self.assertEqual(birth_of(report, 'F'), ('siblings', 1868))
+
+
 if __name__ == '__main__':
     unittest.main()

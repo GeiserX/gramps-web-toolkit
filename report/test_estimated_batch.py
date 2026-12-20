@@ -230,5 +230,39 @@ class NewConflicts(unittest.TestCase):
         self.assertEqual((r['confidence'], r['conflict']), ('conflict', 'too-old-at-burial'))
 
 
+def x_rows(t):
+    """The batch rows of person x, read through the whole-dump report."""
+    return [r for r in B.report(t.T)['rows'] if r['person'] == 'X']
+
+
+class OneSidedLinks(unittest.TestCase):
+    """The batch reads the same two-sided family links as estimated-years."""
+
+    def test_another_couples_marriage_is_ignored_and_a_mother_keeps_her_own(self):
+        t = tree()
+        t.T['families']['f'].update(father_handle=None, mother_handle='x')
+        t.ev('mk', 'Marriage', 1820, True)
+        t.T['families']['f']['event_ref_list'] = [{'ref': 'mk', 'role': 'Family'}]
+        clean = x_rows(t)
+        self.assertEqual([(r['rule'], r['birth_year'], r['sources']) for r in clean], [('marriage-25', 1795, ['mk'])])
+        t.ev('mo', 'Marriage', 1780, True)
+        t.person('a', families=['other'])
+        t.person('b', families=['other'])
+        t.family('other', 'a', 'b', events=['mo'])
+        t.T['people']['x']['family_list'].append('other')
+        self.assertEqual(x_rows(t), clean)
+
+    def test_a_child_without_a_reverse_link_is_ignored(self):
+        t = tree()
+        clean = x_rows(t)
+        t.ev('cb', 'Birth', 1810, True)
+        t.person('c', ['cb'])
+        t.T['families']['f']['child_ref_list'].append({'ref': 'c', 'frel': 'Birth'})
+        self.assertEqual(x_rows(t), clean)
+        t.T['people']['c']['parent_family_list'] = ['f']
+        r = row_of(t)
+        self.assertEqual((r['rule'], r['birth_year'], r['sources']), ('child-25', 1785, ['cb', 'kb']))
+
+
 if __name__ == '__main__':
     unittest.main()
