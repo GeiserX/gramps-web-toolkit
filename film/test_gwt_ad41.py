@@ -12,7 +12,8 @@ from urllib.parse import urlencode
 from urllib.error import HTTPError
 
 # CI runs this package from film/ without installing the wheel.
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'gate'))
+for sibling in ('gate', 'fetch'):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / sibling))
 
 import gwt_ad41 as a
 
@@ -247,3 +248,11 @@ class ArchiveTest(unittest.TestCase):
             code,_,err,calls,_ = cli(args,[payload(), Reply(real,target,'image/jpeg')],actual_decoder=True)
             self.assertEqual((code,len(calls)),(0,2),err)
             self.assertEqual(p.read_bytes(),real)
+
+    def test_ad41_rejects_v3_and_multiple_sequences_without_a_jpeg(self):
+        original = synthetic()
+        for manifest in ({**original, 'sequences': original['sequences'] * 2},
+                         {k: v for k, v in {**original, 'items': original['sequences'][0]['canvases']}.items()
+                          if k != 'sequences'}):
+            code, out, _, calls, _ = cli(['manifest', MANIFEST], [payload(manifest)])
+            self.assertEqual((code, out, len(calls)), (2, None, 1))

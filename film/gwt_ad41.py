@@ -14,6 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qsl, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
+from gwt_fetch.iiif_manifest import ordered_canvases
 from gwt_gate import Gate, Paused, challenge
 
 HOST = 'https://www.archives41.fr'
@@ -81,8 +82,8 @@ def parse_manifest(raw, url):
     if (m.get('@context') not in PRESENTATION or m.get('@type') != 'sc:Manifest'
             or m.get('@id') != url or reuse.get('manifestDownloadable') is not True):
         raise Invalid('manifiesto AD41 público o formato Presentation 2 no confirmado')
-    canvases = _only(m.get('sequences')).get('canvases')
-    if not isinstance(canvases, list):
+    major, canvases = ordered_canvases(m, require_one_sequence=True)
+    if major != 2 or not isinstance(canvases, list):
         raise Invalid('la secuencia no contiene vistas')
     _count(len(canvases), CANVAS_LIMIT)
     return canvases

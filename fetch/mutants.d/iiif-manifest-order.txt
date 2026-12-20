@@ -1,0 +1,1 @@
+gwt_fetch/iiif_manifest.py | if require_one_sequence and (not isinstance(sequences, list) or len(sequences) != 1 | if require_one_sequence and (not isinstance(sequences, list) or not sequences | strict readers cannot take the first of several sequences

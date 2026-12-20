@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .iiif_manifest import ordered_canvases
 from .net import ArchiveRefused
 from .store import Store, slug
 
@@ -140,14 +141,14 @@ def _locator_fields(canvas, id_field):
 
 def canvases(manifest: dict) -> list[Canvas]:
     out: list[Canvas] = []
-    if "sequences" in manifest:  # v2
-        items = (manifest["sequences"] or [{}])[0].get("canvases", [])
+    major, items = ordered_canvases(manifest)
+    if major == 2:
         for i, c in enumerate(items, 1):
             res = ((c.get("images") or [{}])[0]).get("resource", {}) or {}
             sid, v3 = _service(res)
             out.append(Canvas(i, _label(c.get("label")), sid, v3, res.get("@id", ""), *_locator_fields(c, "@id")))
     else:  # v3
-        for i, c in enumerate(manifest.get("items", []), 1):
+        for i, c in enumerate(items, 1):
             body = {}
             for page in c.get("items", []):
                 for anno in page.get("items", []):
