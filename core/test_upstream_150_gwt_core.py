@@ -8,7 +8,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-for sub in ("apply", "check", "fetch", "ledger", "gate", "fscache", "queue", "leads", "rank", "importxl",
+for sub in ("apply", "check", "fetch", "film", "ledger", "gate", "fscache", "queue", "leads", "rank", "importxl",
             "rawstore", "myheritage", "read", "report", "geocode", "gedcom", "dna", "lint", "corpus", "run", "hypothesis", "padron", "fsindex"):
     sys.path.insert(0, os.path.join(ROOT, sub))
 
