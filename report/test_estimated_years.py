@@ -375,6 +375,8 @@ class OneSidedLinks(unittest.TestCase):
         t.person('x', ['xb'])
         t.T['families']['fr']['child_ref_list'].append({'ref': 'x', 'frel': 'Birth'})
         self.assertEqual(both_modes(t), clean)
+        t.T['people']['x']['parent_family_list'] = 'fr2'  # malformed: one string that contains the handle
+        self.assertEqual(both_modes(t), clean)
         t.T['people']['x']['parent_family_list'] = ['fr']
         for report in both_modes(t):
             self.assertEqual(birth_of(report, 'F'), ('child-25', 1835))

@@ -1,3 +1,4 @@
-gwt_estimated_years.py | and h in (view['people'].get(ref['ref'], {}).get('parent_family_list') or ())] | ] | a child or sibling who does not name the family back is no evidence of an age
+gwt_estimated_years.py | and h in linked.get(ref['ref'], ())] | ] | a child or sibling who does not name the family back is no evidence of an age
 gwt_estimated_years.py | and h in (view['families'][fh].get('father_handle'), view['families'][fh].get('mother_handle'))] | ] | another couple's marriage is no evidence of the person's age
 gwt_estimated_years.py | view['families'][fh].get('mother_handle'))] | None)] | a mother keeps her own marriage as evidence
+gwt_estimated_years.py | {fh for fh in p.get('parent_family_list') or () if isinstance(fh, str)} | (p.get('parent_family_list') or ()) | a parent family list stored as one string is not read as a substring match

@@ -64,6 +64,7 @@ def report_view(T, include_private=False):
     view['people'] = dict(view['people'])
     families = view['families']
     view['families'] = {}
+    linked = {h: {fh for fh in p.get('parent_family_list') or () if isinstance(fh, str)} for h, p in view['people'].items()}
     for h, family in families.items():
         if P.conflicted(T, family):
             continue
@@ -72,7 +73,7 @@ def report_view(T, include_private=False):
             cleaned[key] = [ref for ref in family.get(key) or [] if not P.conflicted(T, ref)]
         # A child counts only when it names this family as a parent family too.
         cleaned['child_ref_list'] = [ref for ref in cleaned['child_ref_list'] if isinstance(ref.get('ref'), str)
-                                     and h in (view['people'].get(ref['ref'], {}).get('parent_family_list') or ())]
+                                     and h in linked.get(ref['ref'], ())]
         view['families'][h] = cleaned
     for h, event in events.items():
         if P.conflicted(T, event):
