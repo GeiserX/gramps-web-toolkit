@@ -1,0 +1,1 @@
+Check incorpora un selector interno de próximos documentos para casos ya admitidos. Prioriza la línea Birth recíproca sin competencia y los actos propios; deja fuera retenciones, puentes sin objetivo revisado y accesos no verificados. No añade un comando ni inicia lecturas.

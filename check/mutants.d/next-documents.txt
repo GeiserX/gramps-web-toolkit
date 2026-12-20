@@ -1,0 +1,11 @@
+gwt_check/next_documents.py | if case.privacy_cleared is not True: | if False: | no admission from an uncleared case
+gwt_check/next_documents.py | if case.disposition == 'hold': | if False: | preserve a documentary hold
+gwt_check/next_documents.py | if case.kind == 'reviewed_bridge' and case.bridge_basis != 'specific_reviewed_target': | if False: | shared evidence is not an admitted bridge
+gwt_check/next_documents.py | conservative=True | conservative=False | keep competing parents outside the priority queue
+gwt_check/next_documents.py | ranked.append((ROLES.index(role), act, role)) | ranked.append((-ROLES.index(role), act, role)) | inspect own record before sibling
+gwt_check/next_documents.py | len({access for access, _ in versions}) != 1 | False | conflicting access does not verify access
+gwt_check/next_documents.py | if access == 'open_verified': | if True: | unavailable documents do not enter the active queue
+gwt_check/next_documents.py | 'firm_negative' in statuses[act] | bool(statuses[act]) | only adjudicated scoped negatives remove a route
+gwt_check/next_documents.py | rec.status not in READINGS | False | never accept a raw none
+gwt_check/next_documents.py | if case.bridge_basis == 'shared_evidence_only': | if case.kind == 'reviewed_bridge' and case.bridge_basis == 'shared_evidence_only': | shared evidence is not probatory in any category
+gwt_check/next_documents.py | if case.kind != 'reviewed_bridge' and case.bridge_basis is not None: | if False: | do not route a reviewed bridge basis under a different category
