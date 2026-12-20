@@ -58,6 +58,22 @@ Objects read again this way that come back unchanged do not count as moved, so t
 
 It trusts the stamps for everything else. A change that reaches the database without moving its object's stamp, outside the two cases above, stays invisible to it. Keep a periodic full read (`gwt-check check` with no `--from`) as the safety net, and start the chain again from its `--save-dump`.
 
+### Optional biological Sosa comparison
+
+`gwt-check check DUMP --root ID --birth-conservative [--since OLD]` is an
+explicit alternative to the historical first-parent-family policy. It requires
+complete saved JSON cuts and an exact unique root. A correctly linked Birth
+parent remains eligible even if an adoptive or unknown family appears first.
+A parent without the corresponding reciprocal link is not assigned a number.
+With two different Birth candidates on one side, the other side can still be
+followed. The report names the policy and includes the blocked Sosa numbers.
+On a comparison, any number below a blocked side in either cut is not reported
+lost, changed or newly assigned solely because it could not be compared. Counts
+are assigned numbers and distinct people, not a claim that a relationship is
+proved. The text report flags a partial comparison, even when no new finding
+is detected; the existing exit code still counts actionable new findings. Without
+the option, no policy or output changes.
+
 ## Options of `check`
 
 | Option | What it does |

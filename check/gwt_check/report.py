@@ -30,18 +30,21 @@ def _scope(tree, since, tag):
     return scope, tagged
 
 
-def _comparison(tree, since, tagged, root, findings, report):
+def _comparison(tree, since, tagged, root, findings, report, *, birth_conservative=False):
     if since is not None:
         f, report["diff"] = diff(since, tree, tagged)
         findings += f
         if root:
-            f, report["ahnentafel"] = compare_ahnentafel(since, tree, root)
+            f, report["ahnentafel"] = compare_ahnentafel(since, tree, root, birth_conservative=birth_conservative)
             findings += f
     elif root:
-        a = ahnentafel(tree, root)
+        a = ahnentafel(tree, root, birth_conservative=birth_conservative)
         if not a:
             raise BadInput(f"--root {root}: no such person")
         report["ahnentafel"] = {"numbers": len(a), "people": len(set(a.values()))}
+        if birth_conservative:
+            report['ahnentafel']['policy'] = 'explicit_reciprocal_birth_unique_per_side'
+            report['ahnentafel']['blocked_sosa_due_to_competing_birth'] = sorted(a.blocked_sides)
         if a.complete_depth is not None:
             report["ahnentafel"]["truncated"] = f"over {compare.MAX_POSITIONS} positions; walked up to generation {a.complete_depth}"
             findings.append({"check": "ahnentafel-truncated", "key": f"root {root}",
@@ -65,11 +68,13 @@ def _classify(findings, report, known, ignore):
 
 
 def check(tree: Tree, *, since: Tree | None = None, tag: str | None = None, root: str | None = None,
-          known: dict | set | None = None, ignore: set | None = None) -> dict:
+          known: dict | set | None = None, ignore: set | None = None, birth_conservative: bool = False) -> dict:
     """Every check on one tree. Returns the report; report["new"] are the findings not in `known`."""
+    if birth_conservative and not root:
+        raise BadInput("biological Sosa needs an explicit root")
     scope, tagged = _scope(tree, since, tag)
     findings, info = run_checks(tree, scope, root)
     report = {"counts": tree.counts(), "scope": None if scope is None else len(scope), "info": info}
-    _comparison(tree, since, tagged, root, findings, report)
+    _comparison(tree, since, tagged, root, findings, report, birth_conservative=birth_conservative)
     _classify(findings, report, known, ignore)
     return report

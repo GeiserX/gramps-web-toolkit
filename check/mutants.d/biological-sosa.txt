@@ -1,0 +1,3 @@
+gwt_check/compare.py | if len(candidates) == 1: | if candidates: | do not choose among competing Birth parents
+gwt_check/compare.py | a.blocked_sides.union(b.blocked_sides) | set() | do not claim loss or gain below a withheld side
+gwt_check/cli.py | status = 'FAIL' if n else 'PARTIAL' if sosa_partial else 'OK' | status = 'FAIL' if n else 'OK' | do not label a withheld comparison as clean
