@@ -1,0 +1,8 @@
+gwt_core/historic_street.py | if (row.locality_id, row.street_id) != (observation.locality_id, observation.street_id): | if row.street_id != observation.street_id: | do not let a street ID in a different locality introduce another route
+gwt_core/historic_street.py | row.valid_to < bounds[0] or row.valid_from > bounds[1] | row.valid_to <= bounds[0] or row.valid_from >= bounds[1] | retain a boundary on the exact observed date
+gwt_core/historic_street.py | if row.extent != 'whole-street': | if False: | a partial street record cannot certify the entire street
+gwt_core/historic_street.py | row.valid_from.toordinal() > cursor | row.valid_from.toordinal() > cursor + 1 | a one-day hole is still unverified
+gwt_core/historic_street.py | sorted(groups) | sorted(groups)[:1] | do not choose a parish in a crossed street
+gwt_core/historic_street.py | observation.linked_to_target) | True) | a known boundary must not replace proof linking a street to the target
+gwt_core/historic_street.py | bounds[0] <= sought[0] <= sought[1] <= bounds[1] | True | a street observation must not certify an unrelated event search period
+gwt_core/historic_street.py | time_verified = (same_period and bounds is not None | time_verified = (same_period and bounds is not None and len(groups) == 1 | a fully time-backed multi-parish signal must be able to veto a separate singleton

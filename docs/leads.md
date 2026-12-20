@@ -216,3 +216,38 @@ Without `--archives` every format prints exactly what it printed before. The hin
 The listed target acts are `birth`, `baptism`, `marriage`, `death`, and `burial`. Target, place and evidence keys are exact opaque identifiers (1–96 characters; word characters, with `.`, `:`, `+` and `-` also allowed after the first character). No URL, name or street address belongs there. `prior_places` is ordered with no duplicates; each `place_ids` list is nonempty and has distinct IDs. `observed_on` preserves the original Gregorian `YYYY`, `YYYY-MM` or `YYYY-MM-DD` precision, or is `null` if the source did not date the observation. `direct_status` and `identity_status` are `confirmed` or `unresolved`; `linked_to_target` is a boolean. The reader or adapter supplies these attestations. `time_fit` is `verified` only when the proof applies to the full retained time precision, otherwise `unverified`.
 
 Ordinary candidates are `alternative`. Only an unambiguous `bride-parish` or `historic-street-parish` signal with confirmed time fit can return `may-prioritise`, and only when every such confirmed contemporary signal shares that one place: a second confirmed contemporary hint that points elsewhere, even as alternatives, leaves every candidate as `alternative` until the reader resolves the conflict, while witness, nature and institution hints never have that veto. Conflicting possible priorities do not receive the label. The tool reports `held` for an unresolved direct line, identity, link, date or incompatible source. It emits only IDs, reasons and observation dates, never source prose. Invalid JSON, malformed IDs or conflicting claims for one rule and evidence ID exit 2 with no output. All previous places remain in their initial order. The command does not write queue entries or clear any prior route.
+
+### From a dated street to parish leads
+
+The offline Core adapter takes an observation and documented boundary rows. Resolve the locality and street to exact IDs before calling it. For example, with an invented same-day observation and a documented whole-street boundary for that day:
+
+```python
+from datetime import date
+import json
+from pathlib import Path
+
+from gwt_core.historic_street import Demarcation, StreetObservation, street_parish_clues
+
+observation = StreetObservation(
+    target_key="CASE-DEMO", act_kind="baptism", direct_status="confirmed",
+    identity_status="confirmed", locality_id="LOC-DEMO", street_id="STREET-DEMO",
+    observed_on="1840-02-19", evidence_id="OBS-DEMO", linked_to_target=True,
+    search_on="1840-02-19", prior_places=("PREVIOUS-DEMO",),
+)
+boundary = Demarcation(
+    locality_id="LOC-DEMO", street_id="STREET-DEMO", parish_id="PARISH-DEMO",
+    valid_from=date(1840, 2, 1), valid_to=date(1840, 2, 29),
+    extent="whole-street", evidence_id="MAP-DEMO",
+)
+result = street_parish_clues(observation, [boundary])
+Path("example-place-hints.json").write_text(json.dumps(result["l_input"]), encoding="utf-8")
+```
+
+```sh
+gwt-leads place-hints example-place-hints.json
+```
+
+- `observed_on` is when the source places the street observation, not when the boundary document was produced. `search_on` is the period to search, not a new event date. Both keep their original year, month or day precision; boundary `valid_from` and `valid_to` are inclusive dates supported by the source, not guessed from the cover date.
+- The sought period must fit within the observation's retained time precision. `time_fit: verified` requires documented whole-street intervals covering that entire observed period without a gap. A segment alone, or several segments without evidence of full coverage, cannot supply that proof. If complete coverage nonetheless points to several parishes, they remain alternatives and can block another signal's preference. Verified time fit is not proof of a unique parish, a person's origin or the place of an act.
+- If the dates do not fit, documented options can still appear as unverified alternatives, even if their boundary periods are later than the search. Do not use those as jurisdiction for the sought date or direct the search there without a separate dated check. An unresolved identity, missing observation date or unconfirmed target link cannot add a route through `place-hints`.
+- Keep the adapter result's `candidates[].evidence_ids` by parish with the local audit record: it contains the observation and relevant boundary or map IDs. The `l_input` and the CLI output carry only the observation ID, so passing the manifest alone does not retain those map references. Use real opaque IDs only in the authorized local workflow; none of these outputs establish provenance, alter the tree or authorize disclosure.
