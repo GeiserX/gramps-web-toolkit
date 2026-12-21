@@ -1,0 +1,2 @@
+gwt_queue.py | return (rows if recovered else None), 1 | return rows, 1 | reclamar sin trabajo vuelve a escribir toda la cola
+gwt_queue.py | return (rows if recovered else None), 1 | return None, 1 | una recuperación sin tareas elegibles no se guarda

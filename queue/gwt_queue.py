@@ -180,6 +180,7 @@ def check_seed_files(path, source):
 def with_queue(path, fn, write=True, *, seed_source=None):
     """Run fn(rows) under an exclusive lock on <queue>.lock (a file that is never replaced, so the lock
     survives the atomic rename) and save the rows; fn returns (rows, exit_code).
+    An ordinary callback may return (None, status) to certify it did not change the queue.
     A refused command (exit 2) leaves the queue file unchanged or absent. The
     parent directory and sidecar lock may still be created to coordinate access."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -195,7 +196,8 @@ def with_queue(path, fn, write=True, *, seed_source=None):
             else:
                 rows, code = fn(read_file(path))
                 if write and code != 2:
-                    write_rows(path, rows)
+                    if rows is not None:
+                        write_rows(path, rows)
             return code
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
@@ -867,11 +869,11 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
 
     if args.cmd == 'claim':
         def claim_fn(rows):
-            reopen_stale(rows, args.max_tries)
+            recovered = reopen_stale(rows, args.max_tries)
             now = datetime.datetime.now(datetime.timezone.utc)
             due = sorted((r for r in rows if claimable(r, now, args.kind, args.source)), key=by_priority)
             if not due:
-                return rows, 1
+                return (rows if recovered else None), 1
             r = due[0]
             r['status'], r['lane'], r['claimed_at'] = 'claimed', clean(args.lane), utc_iso(now)
             r['lease_until'] = utc_iso(now + datetime.timedelta(minutes=args.lease_minutes))
