@@ -377,13 +377,14 @@ CHALLENGES = (
     ('imperva', ('_incapsula_resource', 'incapsula incident')),
     # not /cdn-cgi/challenge-platform: Cloudflare loads that script on ordinary pages too
     ('cloudflare', ('cf-chl', 'cf_chl_opt', '<title>just a moment...</title>')),
+    ('anubis', ('id="anubis_challenge"', '/.within.website/x/cmd/anubis/')),
     ('hcaptcha', ('hcaptcha.com', 'class="h-captcha"')),
     ('recaptcha', ('google.com/recaptcha', 'class="g-recaptcha"')),
 )
 
 
 def challenge(body, url=''):
-    """The vendor of the bot wall in an answer ('perfdrive', 'imperva', 'cloudflare', 'hcaptcha', 'recaptcha'),
+    """The vendor of the bot wall in an answer ('perfdrive', 'imperva', 'cloudflare', 'anubis', 'hcaptcha', 'recaptcha'),
     or None. A page that only mentions the word captcha is not a wall."""
     if isinstance(body, bytes):
         body = body[:65536].decode('utf-8', 'replace')

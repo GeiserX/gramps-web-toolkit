@@ -27,6 +27,8 @@ class Canvas:
     image: str          # the static image URL from the manifest (fallback)
     canvas_id: str = ""
     permalink: str = ""
+    call_number: str = ""
+    refused: str = ""
 
 
 # ---------------------------------------------------------------- viewer URL -> manifest
@@ -139,14 +141,51 @@ def _locator_fields(canvas, id_field):
     return identifier, permalink
 
 
-def canvases(manifest: dict) -> list[Canvas]:
+AD41_MANIFEST_HOSTS = {"www.archives41.fr", "archives41.fr"}
+MAX_CALL_NUMBER = 120
+
+
+def _is_ligeo_object(value):
+    return isinstance(value, dict) and any(isinstance(key, str) and key.startswith("ligeo") for key in value)
+
+
+def _has_ligeo_terms(manifest, major, items):
+    if _is_ligeo_object(manifest):
+        return True
+    if major == 2:
+        # Even a marker in an unselected sequence tells us the manifest has access terms.
+        return any(_is_ligeo_object(seq) or (isinstance(seq, dict)
+                   and isinstance(seq.get("canvases"), list) and any(map(_is_ligeo_object, seq["canvases"])))
+                   for seq in manifest.get("sequences") or [])
+    return any(map(_is_ligeo_object, items))
+
+
+def _ligeo_fields(manifest, canvas, required):
+    if not required:
+        return "", ""
+    box = canvas.get("ligeoClasseur")
+    value = box.get("unitid") if isinstance(box, dict) else None
+    mark = value.strip(" ") if isinstance(value, str) and value.isprintable() else ""
+    if len(mark) > MAX_CALL_NUMBER:
+        mark = ""
+    reuse = manifest.get("ligeoReUseProfil")
+    if not isinstance(reuse, dict) or reuse.get("manifestDownloadable") is not True:
+        return mark, "the archive does not mark this manifest downloadable"
+    if canvas.get("ligeoRestrictedAccess") is not False:
+        return mark, "the archive marks this view restricted, or does not state public access"
+    return mark, ""
+
+
+def canvases(manifest: dict, *, manifest_url="") -> list[Canvas]:
     out: list[Canvas] = []
     major, items = ordered_canvases(manifest)
+    ligeo = urlsplit(manifest_url).hostname in AD41_MANIFEST_HOSTS or _has_ligeo_terms(manifest, major, items)
     if major == 2:
         for i, c in enumerate(items, 1):
             res = ((c.get("images") or [{}])[0]).get("resource", {}) or {}
             sid, v3 = _service(res)
-            out.append(Canvas(i, _label(c.get("label")), sid, v3, res.get("@id", ""), *_locator_fields(c, "@id")))
+            out.append(Canvas(i, _label(c.get("label")), sid, v3, res.get("@id", ""), *_locator_fields(c, "@id"),
+                              *_ligeo_fields(manifest, c, ligeo)))
     else:  # v3
         for i, c in enumerate(items, 1):
             body = {}
@@ -158,7 +197,8 @@ def canvases(manifest: dict) -> list[Canvas]:
                     break
                 break
             sid, v3 = _service(body)
-            out.append(Canvas(i, _label(c.get("label")), sid, v3, body.get("id", ""), *_locator_fields(c, "id")))
+            out.append(Canvas(i, _label(c.get("label")), sid, v3, body.get("id", ""), *_locator_fields(c, "id"),
+                              *_ligeo_fields(manifest, c, ligeo)))
     return out
 
 
@@ -263,6 +303,30 @@ def _unwrap_thumbnail(url: str) -> str:
 
 # ---------------------------------------------------------------- command
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON member")
+        result[key] = value
+    return result
+
+
+def _reject_json_constant(_value):
+    raise ValueError("nonstandard JSON constant")
+
+
+def _read_manifest(client, manifest_url, referer):
+    answer = client.get(manifest_url, referer=referer,
+                        headers={"Accept": "application/json, application/ld+json"})
+    answer.raise_for_status()
+    manifest = json.loads(answer.content, object_pairs_hook=_unique_json_object,
+                          parse_constant=_reject_json_constant)
+    if not isinstance(manifest, dict):
+        raise ValueError("a manifest must be a JSON object")
+    return manifest
+
+
 def run(args, client) -> int:
     locators = getattr(args, "locators", False)
     if locators and (not args.list or getattr(args, "image_base", None)):
@@ -277,20 +341,29 @@ def run(args, client) -> int:
         print(f"gwt-fetch: Canadiana asks for {CANADIANA_DELAY:.0f} s between requests; waiting that long",
               file=sys.stderr)
         client.delay = CANADIANA_DELAY
-    manifest = client.json(manifest_url, referer=referer)
+    try:
+        manifest = _read_manifest(client, manifest_url, referer)
+    except (ValueError, RecursionError):
+        print("gwt-fetch: manifest refused: invalid or ambiguous JSON", file=sys.stderr)
+        return 1
     if _is_image_info(manifest):
         raise SystemExit(f"gwt-fetch: {manifest_url} is a IIIF Image API info.json, not a manifest; "
                          f"use --image-base {manifest_url}")
-    cs = select(canvases(manifest), args.pages, args.labels)
+    cs = select(canvases(manifest, manifest_url=manifest_url), args.pages, args.labels)
     title = _label(manifest.get("label"))
     print(f"gwt-fetch: {title or manifest_url}: {len(cs)} canvas(es) selected", file=sys.stderr)
     if locators:
-        print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.canvas_id, permalink=c.permalink)
+        print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.canvas_id, permalink=c.permalink,
+                               **({"call_number": c.call_number} if c.call_number else {}))
                           for c in cs], ensure_ascii=False))
         return 0
     if args.list:
         _list_canvases(args, cs, region)
         return 0
+    if cs and all(c.refused for c in cs):
+        for c in cs:
+            _report_refused(c)
+        return 1
     store = Store(args.out)
     failed = sum(not _fetch_canvas(args, client, store, c, manifest_url, referer, region) for c in cs)
     if store.manifest.exists():
@@ -300,12 +373,22 @@ def run(args, client) -> int:
 
 def _list_canvases(args, cs, region=None):
     for c in cs:
+        if c.refused:
+            print(f"{c.index}\t{c.label}\t")
+            continue
         url = f"{c.service}/info.json" if getattr(args, "native", False) and c.service else \
             (candidates(c, region) or [""])[0]
         print(f"{c.index}\t{c.label}\t{url}")
 
 
+def _report_refused(canvas):
+    print(f"gwt-fetch: canvas {canvas.index} not fetched: {canvas.refused}", file=sys.stderr)
+
+
 def _fetch_canvas(args, client, store, c, manifest_url, referer, region=None):
+    if c.refused:
+        _report_refused(c)
+        return False
     stem = f"{c.index:04d}_{slug(c.label, 40)}"
     if region and c.service:
         stem += "_" + slug(region)  # a cut is a different file from the whole page of the same stem

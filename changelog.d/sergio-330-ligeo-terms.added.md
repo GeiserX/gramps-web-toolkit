@@ -1,0 +1,1 @@
+Trae GeiserX #330: el lector IIIF general respeta las marcas de descarga y restricción de Ligeo, conserva la cota cuando consta y no ofrece una URL de imagen restringida. El control de acceso reconoce Anubis sin resolver ni reintentar el bloqueo. Los manifiestos Presentation con JSON ambiguo se rechazan antes de listar o descargar.

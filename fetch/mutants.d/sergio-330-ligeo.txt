@@ -1,0 +1,9 @@
+gwt_fetch/iiif.py | reuse.get("manifestDownloadable") is not True | not reuse.get("manifestDownloadable") | la política de descarga admite indicadores no booleanos
+gwt_fetch/iiif.py | canvas.get("ligeoRestrictedAccess") is not False | bool(canvas.get("ligeoRestrictedAccess")) | un indicador de acceso nulo o numérico se toma por permiso
+gwt_fetch/iiif.py | urlsplit(manifest_url).hostname in AD41_MANIFEST_HOSTS or _has_ligeo_terms(manifest, major, items) | _has_ligeo_terms(manifest, major, items) | la sede conocida sin metadatos de acceso queda como descarga genérica
+gwt_fetch/iiif.py | for seq in manifest.get("sequences") or []) | for seq in (manifest.get("sequences") or [])[:1]) | no se detectan términos de una secuencia posterior
+gwt_fetch/iiif.py | print(f"{c.index}\t{c.label}\t") | print(f"{c.index}\t{c.label}\t{c.image}") | el listado proporciona la ruta de una imagen restringida
+gwt_fetch/iiif.py | isinstance(value, str) and value.isprintable() else "" | isinstance(value, str) else "" | una cota con caracteres de control se anuncia como referencia
+gwt_fetch/iiif.py | if key in result: | if False: | se acepta JSON ambiguo con claves duplicadas
+gwt_fetch/iiif.py | parse_constant=_reject_json_constant) | parse_constant=float) | se aceptan constantes que no pertenecen a JSON
+gwt_fetch/iiif.py | if not isinstance(manifest, dict): | if False: | no se detiene un manifiesto cuya raíz no es un objeto

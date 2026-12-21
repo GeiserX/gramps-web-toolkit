@@ -96,11 +96,23 @@ See the [official Gallica IIIF documentation](https://api.bnf.fr/fr/api-iiif-de-
 
 ## `iiif`: any IIIF manifest, or a viewer URL it knows
 
-Use `gwt-fetch iiif URL --pages 2-5 --list --locators` to print a JSON array of the selected manifest canvases. Each item has `index` (one-based), `label`, `canvas_id` and `permalink`. A canvas ID without an explicit scheme or path (`canvas-a`, `libro.7`) is kept as written. An ID with URL or path syntax, or an HTTP(S) `ligeoPermalink`, is kept only when it is absolute HTTP(S) without credentials. URLs and values with credentials, an unsupported scheme or controls are emptied, not followed or repaired. This check is not general secret detection and a URL may still carry access parameters. Confirm links before sharing them; some AD41 manifests supply `ligeoPermalink`. The command does not construct or open permalinks, download images or create an output folder. It does not change the usual `--list` TSV. It requires a Presentation manifest or supported viewer, not `--image-base`.
+Use `gwt-fetch iiif URL --pages 2-5 --list --locators` to print a JSON array of the selected manifest canvases. Each item has `index` (one-based), `label`, `canvas_id` and `permalink`. A canvas ID without an explicit scheme or path (`canvas-a`, `libro.7`) is kept as written. An ID with URL or path syntax, or an HTTP(S) `ligeoPermalink`, is kept only when it is absolute HTTP(S) without credentials. URLs and values with credentials, an unsupported scheme or controls are emptied, not followed or repaired. This check is not general secret detection and a URL may still carry access parameters. Confirm links before sharing them; some AD41 manifests supply `ligeoPermalink`. The command does not construct or open permalinks, download images or create an output folder. It does not change the three-column `--list` TSV. It requires a Presentation manifest or supported viewer, not `--image-base`.
 
 Give it a IIIF Presentation manifest URL (v2 or v3), or a viewer URL from a portal below. It downloads each selected canvas through the Image API at `full/max` (the largest size the server allows), falling back to `full/full` on v2 servers and then to the static image named in the manifest.
 
 `--pages` takes 1-based canvas positions (`1-5,9,12-`); `--labels` takes a regular expression matched against the canvas label (`--labels '^pag\. (1|2)$'`). `--list` prints position, label and URL and downloads nothing.
+
+Presentation JSON must be an object with unique member names within each object.
+Ambiguous or malformed JSON is refused before any list or image request.
+
+For Loir-et-Cher (AD41) or a Presentation manifest with Ligeo metadata, a download
+requires both `ligeoReUseProfil.manifestDownloadable: true` and the selected view's
+`ligeoRestrictedAccess: false`, as literal booleans. Missing, unclear or restricted
+views stop before any image, region, native-size metadata or fallback request.
+The regular list leaves the download URL empty for refused views; the locator
+list may show `call_number` from a short, printable `ligeoClasseur.unitid`. A
+locator or call number is metadata, not a grant of access. A mixed selection
+returns exit 1 if any selected view was refused, even when public views were saved.
 
 `full/max` is not always the native size: Antenati caps it at 10 megapixels. `--native` reads each canvas's `info.json` and asks for `full/<width>,/0/default.jpg` at the width it gives. The run checks the width of the image that comes back, and when the server sent another width (rescaled up or down) it saves nothing for that canvas, prints both widths and exits 1. Read names and dates at native width: a preview is for finding the act, not for reading it. A canvas already saved from `full/max` in the same `--out` folder is kept, and the native file goes beside it as `NNNN_<label>_native.jpg`; a canvas already saved at native width is skipped without a request. With `--list`, `--native` prints each canvas's `info.json` URL.
 

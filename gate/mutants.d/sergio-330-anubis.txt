@@ -1,0 +1,2 @@
+gwt_gate.py | ('anubis', ('id="anubis_challenge"', '/.within.website/x/cmd/anubis/')), | ('anubis', ('__disabled_anubis_fixture__',)), | no se reconoce el bloqueo de Anubis
+gwt_gate.py | ('anubis', ('id="anubis_challenge"', '/.within.website/x/cmd/anubis/')), | ('anubis', ('anubis',)), | al mencionar Anubis en texto corriente se declara un bloqueo
