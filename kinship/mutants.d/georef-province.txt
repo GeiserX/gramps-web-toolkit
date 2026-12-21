@@ -1,0 +1,3 @@
+gwt_georef.py | provinces = province_context(place, by_handle) if found else set() | provinces = set() | known provinces disambiguate register hits
+gwt_georef.py | len(provinces) > 1 or not scoped | not scoped | do not guess between multiple explicitly typed provinces
+gwt_georef.py | fold(r.get('provincia')) in provinces | any(p in fold(r.get('provincia')) for p in provinces) | a province whose name only contains the expected name is different

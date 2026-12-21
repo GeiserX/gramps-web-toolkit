@@ -73,14 +73,42 @@ def source_of(row):
     return (row.get('koha') or '').strip() or (row.get('pueblo') or '').strip()
 
 
+def province_context(place, by_handle):
+    """Folded names of ancestors explicitly typed Province, not the nearest place name."""
+    names, seen = set(), set()
+    pending = [place]
+    while pending:
+        current = pending.pop()
+        handle = current.get('handle')
+        if handle in seen:
+            continue
+        seen.add(handle)
+        kind = current.get('place_type') or current.get('type')
+        if isinstance(kind, dict):
+            kind = kind.get('string') or kind.get('value')
+        if kind == 'Province' and name_of(current):
+            names.add(fold(name_of(current)))
+        pending.extend(by_handle[r['ref']] for r in current.get('placeref_list') or []
+                       if isinstance(r, dict) and isinstance(r.get('ref'), str) and r['ref'] in by_handle)
+    return names
+
+
 def proposals(places, rows):
     """One row per place with no coordinates: propuesta, ambiguo or sin-pista."""
     out = []
+    by_handle = {place['handle']: place for place in places if isinstance(place.get('handle'), str)}
     for place in sorted(places, key=lambda p: fold(name_of(p))):
         name = name_of(place)
         if not name or has_coords(place):
             continue
         found = matches(rows, name)
+        provinces = province_context(place, by_handle) if found else set()
+        scoped = [r for r in found if fold(r.get('provincia')) in provinces] if provinces else found
+        if found and (len(provinces) > 1 or not scoped):
+            out.append(dict(lugar=name, handle=place.get('handle', ''), lat='', lon='', calidad='',
+                            fuente=';'.join(sorted({label_of(r) for r in found})), estado='ambiguo'))
+            continue
+        found = scoped
         coords = {(r['lat'], r['lon']) for r in found}
         if len(coords) > 1:
             out.append(dict(lugar=name, handle=place.get('handle', ''), lat='', lon='', calidad='',

@@ -31,6 +31,31 @@ def dump():
     return {'objects': {'people': [{'gramps_id': 'P000001', 'handle': 'hP'}], 'places': places}}
 
 
+class ProvinceContext(unittest.TestCase):
+    def test_explicit_ancestry_filters_namesakes_and_requires_the_same_province(self):
+        p = {'handle': 'p', 'name': {'value': 'Província Ficticia'}, 'place_type': {'string': 'Province'},
+             'lat': '40.1', 'long': '2.2'}
+        v = {'handle': 'v', 'name': {'value': 'Villa Ficticia'}, 'placeref_list': [{'ref': 'i'}]}
+        intermediate = {'handle': 'i', 'name': {'value': 'Concejo Ficticio'}, 'place_type': 'Municipality',
+                        'placeref_list': [{'ref': 'p'}], 'lat': '40.1', 'long': '2.2'}
+        actual = dict(pueblo='Villa Ficticia', provincia='Provincia Ficticia', parroquia='', lat=40, lon=2,
+                      calidad='exacta', koha='local')
+        foreign = dict(actual, provincia='Provincia Ficticia del Norte', lat=48, koha='foreign')
+        unknown = dict(actual, provincia='', lat=51, koha='unknown')
+        for bad in (foreign, unknown):
+            with self.subTest(province=bad['provincia']):
+                [out] = G.proposals([v, intermediate, p], [bad])
+                self.assertEqual((out['estado'], out['lat'], out['lon']), ('ambiguo', '', ''))
+        [out] = G.proposals([v, intermediate, p], [foreign, unknown, actual])
+        self.assertEqual((out['estado'], out['lat'], out['fuente']), ('propuesta', '40.00000', 'local'))
+        other = dict(p, handle='q', name={'value': 'Provincia Ficticia del Norte'})
+        two = dict(v, placeref_list=[{'ref': 'i'}, {'ref': 'q'}])
+        [out] = G.proposals([two, intermediate, p, other], [actual])
+        self.assertEqual((out['estado'], out['lat']), ('ambiguo', ''))
+        [out] = G.proposals([dict(v, placeref_list=[])], [actual])
+        self.assertEqual(out['estado'], 'propuesta')
+
+
 class Georef(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()

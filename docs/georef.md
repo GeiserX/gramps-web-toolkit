@@ -18,7 +18,7 @@ Quarvan,Vexa,Santa Quarvan,38.10001,-1.10001,exacta,,tejado
 Ostrel,Vexa,Zorvel,38.10002,-1.10002,aproximada,koha:999999,centro
 ```
 
-`calidad` is `exacta` or `aproximada`; `provincia`, `koha` and `nota` may be empty. `--registro` defaults to `$GWT_GEOREF` or `./georef.csv`; a register that does not exist yet is an empty one. A register row whose coordinates do not parse, or fall out of range, is skipped with a count on stderr. A place matches a row on the parish name or on the village name.
+`calidad` is `exacta` or `aproximada`; `provincia`, `koha` and `nota` may be empty. `--registro` defaults to `$GWT_GEOREF` or `./georef.csv`; a register that does not exist yet is an empty one. A register row whose coordinates do not parse, or fall out of range, is skipped with a count on stderr. A place matches a row on the parish name or on the village name. If Gramps gives a single explicitly typed `Province` in its hierarchy, only register rows for that exact province (ignoring case and accents) can propose a point. Different, blank or multiple provinces that prevent a match are reported as `ambiguo`, with no coordinates. With no province supplied by the tree, the ordinary name and ambiguity rules still apply.
 
 ## What it prints
 
