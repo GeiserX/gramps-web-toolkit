@@ -58,6 +58,12 @@ Genae is `indice` for supported public index links. Proyecto Carmesí, Loire-Atl
 
 An unsupported link returns `modo: sin_ruta` (exit 3). It does not invoke `iiif`, guess another URL, or recommend an alternate route through a restriction. It does not say there is no record. Use the archive's ordinary viewer or contact process where allowed. A malformed URL exits 2. No URL, image or credentials are written to disk.
 
+## `archive-meta`: one public Gallica or Memòria Digital de Catalunya manifest
+
+Pass the exact public manifest link to `gwt-fetch archive-meta URL --vista 1`. The selector recognizes the documented Gallica API on `openapi.bnf.fr` (Presentation 3) and the CSUC service on `mdc.csuc.cat` (Presentation 2). The command requests at most one manifest and reports the number of canvases and the selected canvas's advertised size. The ordinal is its position in the manifest, not a printed folio. References to an image service or to the observed CONTENTdm identifier are not followed. A refusal, challenge or redirect stops access. No download, image URL, credentials, automatic alternate route or permission to reuse an image.
+
+See the [official Gallica IIIF documentation](https://api.bnf.fr/fr/api-iiif-de-recuperation-des-images-de-gallica) and the [CSUC digital collections](https://www.csuc.cat/ca/serveis/mdc). A matching link does not guarantee that every document or format is available.
+
 ## `iiif`: any IIIF manifest, or a viewer URL it knows
 
 Use `gwt-fetch iiif URL --pages 2-5 --list --locators` to print a JSON array of the selected manifest canvases. Each item has `index` (one-based), `label`, `canvas_id` and `permalink`. A canvas ID without an explicit scheme or path (`canvas-a`, `libro.7`) is kept as written. An ID with URL or path syntax, or an HTTP(S) `ligeoPermalink`, is kept only when it is absolute HTTP(S) without credentials. URLs and values with credentials, an unsupported scheme or controls are emptied, not followed or repaired. This check is not general secret detection and a URL may still carry access parameters. Confirm links before sharing them; some AD41 manifests supply `ligeoPermalink`. The command does not construct or open permalinks, download images or create an output folder. It does not change the usual `--list` TSV. It requires a Presentation manifest or supported viewer, not `--image-base`.

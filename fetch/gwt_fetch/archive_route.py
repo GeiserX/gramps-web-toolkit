@@ -4,7 +4,7 @@ import re
 import sys
 from urllib.parse import parse_qsl, urlsplit
 
-from . import iiif_ad37, murcia_cite
+from . import iiif_ad37, murcia_cite, public_iiif_meta
 
 # Routing is advisory. AD41 independently checks the manifest and each individual image.
 AD41_MANIFEST = re.compile(r'https://www\.archives41\.fr/ark:/57457/vta[A-Za-z0-9]{4,80}/manifest\Z')
@@ -59,6 +59,8 @@ def choose(url):
         result.update(perfil='ad41', modo='lector_con_control_de_acceso', comando='gwt ad41 view')
     elif iiif_ad37.MANIFEST.fullmatch(url):
         result.update(perfil='ad37', modo='solo_metadatos', comando='gwt-fetch ad37-iiif')
+    elif (profile := public_iiif_meta.profile(url)[0]) is not None:
+        result.update(perfil=profile, modo='solo_metadatos', comando='gwt-fetch archive-meta')
     elif u.netloc == murcia_cite.HOST and u.path == murcia_cite.VIEWER:
         murcia_cite.check_viewer_url(url)
         result.update(perfil='murcia', modo='cita_manual', comando='gwt-fetch murcia cite')

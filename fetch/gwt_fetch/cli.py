@@ -35,6 +35,10 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("--list", action="store_true", help="print what would be fetched, download nothing")
         sp.add_argument("--rawstore", action="store_true", help=RAWSTORE_HELP)
 
+    s = sub.add_parser("archive-meta", help="read one Gallica or MDC IIIF manifest; no images", allow_abbrev=False)
+    s.add_argument("manifest", help="exact official manifest URL")
+    s.add_argument("--vista", type=int, required=True, help="one-based position in the manifest")
+
     s = sub.add_parser("archive-route", help="identify a supported archive route offline", allow_abbrev=False)
     s.add_argument("url", help="exact official viewer or manifest URL")
 
@@ -253,6 +257,9 @@ def main(argv=None, bucket=None) -> int:
     args = p.parse_args(argv)
     if args.stop_on_refusal and args.cmd != "iiif":
         p.error("--stop-on-refusal is only supported for iiif")
+    if args.cmd == "archive-meta":
+        from . import public_iiif_meta
+        return public_iiif_meta.run(args.manifest, args.vista)
     if args.cmd == "archive-route":
         from . import archive_route
         return archive_route.run(args.url)
