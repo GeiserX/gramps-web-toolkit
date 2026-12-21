@@ -307,15 +307,49 @@ class HouseFitTest(unittest.TestCase):
             a.image_request(IMAGE,(30000,1),None)
 
     def test_a_filesystem_without_hard_links_still_saves_a_new_private_file(self):
-        unsupported = OSError(errno.ENOTSUP, 'Operation not supported')
-        with TemporaryDirectory() as root, patch.object(a.os, 'link', side_effect=unsupported):
+        for code in (errno.ENOTSUP, errno.EPERM, errno.EXDEV):
+            unsupported = OSError(code, 'no hard links here')
+            with TemporaryDirectory() as root, patch.object(a.os, 'link', side_effect=unsupported):
+                p = Path(root)/'x.jpg'
+                a._save_new(p, b'data')
+                self.assertEqual((p.read_bytes(), p.stat().st_mode & 0o777), (b'data', 0o600), code)
+                with self.assertRaises(FileExistsError):
+                    a._save_new(p, b'other')
+                self.assertEqual(p.read_bytes(), b'data')
+                self.assertEqual([x.name for x in Path(root).iterdir()], ['x.jpg'])
+
+    def test_a_failed_fallback_write_leaves_no_partial_file(self):
+        class Full:
+            def __enter__(self):
+                return self
+            def __exit__(self, *exc):
+                return False
+            def write(self, data):
+                raise OSError(errno.ENOSPC, 'No space left on device')
+        unsupported = OSError(errno.ENOTSUP, 'no hard links here')
+        with TemporaryDirectory() as root, patch.object(a.os, 'link', side_effect=unsupported), \
+                patch.object(a.os, 'fdopen', return_value=Full()):
             p = Path(root)/'x.jpg'
-            a._save_new(p, b'data')
-            self.assertEqual((p.read_bytes(), p.stat().st_mode & 0o777), (b'data', 0o600))
-            with self.assertRaises(FileExistsError):
-                a._save_new(p, b'other')
-            self.assertEqual(p.read_bytes(), b'data')
-            self.assertEqual([x.name for x in Path(root).iterdir()], ['x.jpg'])
+            with self.assertRaises(OSError):
+                a._save_new(p, b'data')
+            self.assertEqual(list(Path(root).iterdir()), [])
+
+    def test_out_must_be_a_jpeg_name_before_any_request(self):
+        with TemporaryDirectory() as root:
+            code,_,err,calls,_ = cli(['image',MANIFEST,'--view','1','--out',str(Path(root)/'x.png')],[payload()])
+            self.assertEqual((code,len(calls)),(2,0))
+            self.assertIn('must end in .jpg', err)
+
+    def test_a_local_write_failure_is_exit_4_and_names_it(self):
+        refused = OSError(errno.EACCES, 'Permission denied')
+        with TemporaryDirectory() as root, patch.object(a.os, 'link', side_effect=refused):
+            p = Path(root)/'x.jpg'
+            argv = ['image',MANIFEST,'--view','1','--out',str(p),'--crop','17,19,32,48']
+            reply = Reply(jpeg(32,48),IMAGE+'/17,19,32,48/full/0/default.jpg','image/jpeg')
+            code,out,err,calls,_ = cli(argv,[payload(), reply])
+            self.assertEqual((code,out,len(calls)),(4,None,2))
+            self.assertIn('could not write the local file: Permission denied', err)
+            self.assertEqual(list(Path(root).iterdir()), [])
 
     def test_a_pause_says_why_and_how_to_clear_it(self):
         out, err = StringIO(), StringIO()

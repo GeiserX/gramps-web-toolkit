@@ -17,3 +17,7 @@ gwt_ad41.py | if exc.errno not in (errno.ENOTSUP, errno.EPERM, errno.EXDEV): | i
 gwt_ad41.py | os.O_EXCL, 0o600 | os.O_TRUNC, 0o600 | the fallback never overwrites an existing file
 gwt_ad41.py | print(f'gwt-ad41: {exc}. To end it early: gwt-gate --dir {where} clear <reason>', file=sys.stderr) | print('gwt-ad41: paused', file=sys.stderr) | a pause says why and how to end it
 gwt_ad41.py | gate = Gate(a.gate_dir or GATE_DIR, | gate = Gate(GATE_DIR, | --gate-dir moves the gate state
+gwt_ad41.py | if a.out.suffix.lower() not in ('.jpg', '.jpeg'): | if False: | only a .jpg or .jpeg name is written, refused before any request
+gwt_ad41.py | (errno.ENOTSUP, errno.EPERM, errno.EXDEV) | (errno.ENOTSUP,) | every no-hard-link errno falls back to an exclusive write
+gwt_ad41.py | os.unlink(path) | pass | a failed fallback write leaves no partial file under the output name
+gwt_ad41.py | print(f'gwt-ad41: could not write the local file: {exc.strerror or exc}', file=sys.stderr) | print('gwt-ad41: error', file=sys.stderr) | a local write failure names itself
