@@ -115,6 +115,73 @@ resultados y devuelve 2. Con un corte válido devuelve 0 aunque no haya selecci�
 La salida solo incluye IDs de tareas, estado del corte y recuentos. Conserva
 los cortes y salidas reales en privado.
 
+## Reservar la tarea y el recurso juntos
+
+Para el lote coordinado, quien mantiene el reparto indica una tarea exacta, su
+unidad y **todos** sus recursos compartidos en un JSON privado. Usa la misma
+clave opaca para la misma unidad, y la misma clave de recurso para una cuenta,
+un turno o cualquier otra exclusión que no se debe duplicar. No escribas
+nombres, credenciales, localizadores ni URL. Ejemplo ficticio:
+
+```json
+{"id":"q8","unit_key":"unit-a","resource_keys":["account-x","desk-y"],"complete":true,
+ "request_id":"00112233445566778899aabbccddeeff"}
+```
+
+Para cada intento independiente usa un `request_id` aleatorio distinto de 32
+dígitos hexadecimales. Conserva el mismo archivo privado y el carril hasta
+obtener el recibo; no cambies el identificador al comprobar un resultado dudoso.
+
+```sh
+gwt-queue claim --lane research-a --lease-minutes 8 --reserve-file reserva-privada.json
+```
+
+Bajo el lock habitual del TSV se confirma que la tarea exacta siga abierta y
+que ni la unidad ni los recursos estén ya reservados; se asignan juntos en una
+sola sustitución del archivo. No hace falta un registro nuevo. El token de la
+columna 17 es opaco y vincula la reserva a la reclamación. Pásalo íntegro a
+`renew`, `done`, `fail` o `release`. El turno dura entre uno y diez minutos;
+para renovar una reserva viva indica de nuevo `--lease-minutes` en ese intervalo.
+Un `release` devuelve el intento solo si nada se ejecutó. La caducidad recupera
+recursos y tarea juntos, pero conserva el intento consumido y niega el token
+vencido. Deja de usar el recurso antes del vencimiento si no tienes renovación.
+
+Salida 1: la tarea exacta no está disponible o algún recurso está ocupado; no se
+adjudica otra tarea, no se toma parte de la reserva ni se cobra un intento al
+solicitante. Salida 2: declaración incompleta o estado incompatible (por
+ejemplo, una reclamación viva sin ámbito de recursos conocido). Un `claim`
+normal tampoco abre una tarea nueva mientras haya reclamaciones reservadas.
+Los cambios de recuperación de reclamaciones ya vencidas son independientes.
+
+Salida 3: el resultado de guardado es incierto o esa petición ya tiene una
+reserva viva sin reconciliar. No abras el recurso ni reintentes la adjudicación
+hasta saber qué quedó guardado. Relee la misma petición y el mismo carril:
+
+```sh
+gwt-queue claim --lane research-a --reserve-file reserva-privada.json --reconcile-reservation
+```
+
+Reconciliar no toma ni renueva nada. Devuelve 0 y el mismo recibo solo si la
+fila sigue viva, coinciden la tarea, el carril, la petición y los recursos, y
+se confirma la sincronización del directorio. Devuelve 1 si puede constatar
+que esa petición no tiene reserva viva, 2 si no coincide con lo guardado, o 3
+si no puede comprobarlo. Con 2 o 3 no uses el recurso ni vuelvas a reclamar por
+otra vía; requiere revisión o esperar su caducidad. Un fallo antes del reemplazo
+no da un recibo. Si el reemplazo ya ocurrió y falla la sincronización, el programa
+compara el estado esperado bajo lock antes de intentar confirmarla otra vez;
+si no puede acreditarlo no presupone que no hubo cambios. El recibo y su TSV
+siguen siendo privados.
+
+
+No usar con lectores anteriores, rutas de cola distintas, otros hosts o actores
+que actúen sin esta cola. La exclusión solo vale para participantes coordinados
+que usen la misma cola local y el mismo inventario de claves. Este comando no
+abre navegador ni constituye permiso. Se mantienen la reserva operativa del
+lector cuando proceda y las comprobaciones de `gwt-gate` antes de reclamar y
+antes de una solicitud no cacheada; si hay pausa o no se obtiene el turno,
+no abras el recurso. La sugerencia `ready-pair` y su piloto no llaman a este
+comando automáticamente.
+
 ## Seeding
 
 `add` one task (`--person`, `--label`, `--kind`, `--source`, `--query`, `--priority`, `--note`, `--next-at` for a task not claimable before that instant, `--dedupe-key`), or many with `--jsonl FILE` (`-` for stdin): one JSON object per line with `person` and any of `label`, `kind`, `source`, `query`, `priority`, `note`, `next_at` and `dedupe_key`. A batch runs under one lock and one write, and a bad line stops it before any queue row is written. JSONL priorities reject floats (including `2.0`), booleans and empty strings rather than truncating or coercing them. Integers and integer strings such as `"+5"` are accepted, as with `--priority`. Input read from `--jsonl -` leaves the caller's stdin open.

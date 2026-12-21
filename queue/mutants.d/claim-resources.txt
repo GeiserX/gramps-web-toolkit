@@ -1,0 +1,14 @@
+gwt_queue.py | or not claimable(task, now, args.kind, args.source) or keys & held: | or not claimable(task, now, args.kind, args.source): | reserva un recurso que ya está ocupado
+gwt_queue.py | ['unit:' + request['unit_key'], *('resource:' + key for key in keys)] | ['unit:' + request['id'], *('resource:' + key for key in keys)] | reserva dos tareas para la misma unidad con cuentas distintas
+gwt_queue.py | if held & active or request in requests: | if False: | acepta declaraciones activas incompatibles
+gwt_queue.py | if _live_reservation(rows, ready_pair_clock()): | if False: | permite una reclamación no coordinada con recursos vivos
+gwt_queue.py | or request['complete'] is not True | or False | interpreta como completa una declaración parcial
+gwt_queue.py | if end is None or end <= ready_pair_clock(): | if end is None: | permite terminar o renovar con token vencido
+gwt_queue.py | if until or r.get('token', '').startswith(RESERVED_CLAIM_PREFIX): | if until: | vuelve a la fecha antigua cuando caduca de forma ambigua una reserva coordinada
+gwt_queue.py | print_row(result)  # a receipt is only printed after the queue commit | pass | no devuelve el recibo al trabajador tras confirmar el estado
+gwt_queue.py | if read_seed_queue(path) != expected: | if False: | confirma una reserva pese a que releerla dio otro estado
+gwt_queue.py | if not reconcile(path, rows): | if False: | entrega un turno tras fallo de sincronización sin comprobarlo
+gwt_queue.py | or _held_resources(task['token']) != (request, keys) | or False | reconcilia una reserva con recursos distintos a la solicitud privada
+gwt_queue.py | message = 'claim: invalid reservation arguments' | pass | la salida de argumentos expone valores privados
+gwt_queue.py | if request in live_requests: | if False: | reintentar a ciegas no devuelve la incertidumbre de una solicitud aún viva
+gwt_queue.py | claim_args = 'claim' in argv | claim_args = '--reserve-file' in argv or '--reconcile-reservation' in argv | un alias abreviado de reserva deja pasar errores con datos privados

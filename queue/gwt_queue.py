@@ -34,6 +34,12 @@ STATUS = ('open', 'claimed', 'done', 'failed', 'parked')
 DEFAULT_LEASE_MINUTES = 120
 DEFAULT_MAX_TRIES = 5
 DEFAULT_BACKOFF_MINUTES = 60
+MAX_RESERVED_MINUTES = 10
+MAX_RESERVED_KEYS = 8
+RESERVED_CLAIM_PREFIX = 'r1.'
+RESERVATION_DIGEST = re.compile(r'[0-9a-f]{64}')
+RESERVATION_REQUEST_ID = re.compile(r'[0-9a-f]{32}')
+RESERVATION_UNCERTAIN = 3
 
 
 def normalize(text):
@@ -130,6 +136,18 @@ def read_seed_queue(path):
         return []
 
 
+class QueueReplaceUncertain(OSError):
+    """The queue replacement returned, but syncing its directory did not."""
+
+
+def sync_queue_directory(path):
+    fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def write_rows(path, rows, *, strict=False):
     """Atomically replace the queue after writing and syncing an exclusive private temporary."""
     if strict:
@@ -161,11 +179,10 @@ def write_rows(path, rows, *, strict=False):
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
-    fd = os.open(directory, os.O_RDONLY)
     try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+        sync_queue_directory(path)
+    except OSError as error:
+        raise QueueReplaceUncertain() from error
 
 
 def check_seed_files(path, source):
@@ -177,7 +194,7 @@ def check_seed_files(path, source):
         return
 
 
-def with_queue(path, fn, write=True, *, seed_source=None):
+def with_queue(path, fn, write=True, *, seed_source=None, reconcile=None):
     """Run fn(rows) under an exclusive lock on <queue>.lock (a file that is never replaced, so the lock
     survives the atomic rename) and save the rows; fn returns (rows, exit_code).
     An ordinary callback may return (None, status) to certify it did not change the queue.
@@ -192,7 +209,13 @@ def with_queue(path, fn, write=True, *, seed_source=None):
                 before = read_seed_queue(path)
                 rows, code = fn([r.copy() for r in before])
                 if write and code != 2 and rows != before:
-                    write_rows(path, rows, strict=True)
+                    try:
+                        write_rows(path, rows, strict=True)
+                    except QueueReplaceUncertain:
+                        if reconcile is None:
+                            raise
+                        if not reconcile(path, rows):
+                            return RESERVATION_UNCERTAIN
             else:
                 rows, code = fn(read_file(path))
                 if write and code != 2:
@@ -220,7 +243,7 @@ def new_id(rows):
 def lease_end(r):
     """When the claim on r runs out: its own lease_until, else claimed_at plus the default lease."""
     until = parse_iso(r['lease_until'])
-    if until:
+    if until or r.get('token', '').startswith(RESERVED_CLAIM_PREFIX):
         return until
     claimed = parse_iso(r['claimed_at'])
     return claimed + datetime.timedelta(minutes=DEFAULT_LEASE_MINUTES) if claimed else None
@@ -274,6 +297,10 @@ def owned(rows, task_id, token, action):
         return None, f"{task_id} is {r['status']}, not claimed: cannot {action}"
     if not token or r['token'] != token:
         return None, f'{task_id} is held under another claim (stale or wrong token): cannot {action}'
+    if token.startswith(RESERVED_CLAIM_PREFIX):
+        end = parse_iso(r['lease_until'])
+        if end is None or end <= ready_pair_clock():
+            return None, f'{task_id} reservation expired: cannot {action}'
     return r, ''
 
 
@@ -706,15 +733,189 @@ def run_ready_pair(path):
     return 0
 
 
+def _invalid_reservation_constant(_value):
+    raise ValueError('invalid reservation JSON constant')
+
+
+def _reservation_keys(reservation_file):
+    with open(reservation_file, 'rb') as stream:
+        raw = stream.read(4097)
+    if len(raw) > 4096:
+        raise ValueError('reservation input too large')
+    request = json.loads(raw.decode('utf-8'), object_pairs_hook=ready_pair_keyed,
+                         parse_constant=_invalid_reservation_constant)
+    if (not isinstance(request, dict) or set(request) != {'id', 'unit_key', 'resource_keys', 'complete', 'request_id'}
+            or not isinstance(request['id'], str) or not READY_ID.fullmatch(request['id'])
+            or not ready_pair_token(request['unit_key']) or request['complete'] is not True
+            or not isinstance(request['request_id'], str) or not RESERVATION_REQUEST_ID.fullmatch(request['request_id'])):
+        raise ValueError('invalid reservation request')
+    keys = request['resource_keys']
+    if (not isinstance(keys, list) or not 1 <= len(keys) < MAX_RESERVED_KEYS
+            or not all(map(ready_pair_token, keys)) or len(set(keys)) != len(keys)):
+        raise ValueError('invalid resource keys')
+    scoped = ['unit:' + request['unit_key'], *('resource:' + key for key in keys)]
+    bound = hashlib.sha256(request['request_id'].encode('ascii')).hexdigest()
+    return request['id'], bound, frozenset(hashlib.sha256(key.encode('ascii')).hexdigest() for key in scoped)
+
+
+def _held_resources(token):
+    if not token.startswith(RESERVED_CLAIM_PREFIX):
+        raise ValueError('active claim has no resource reservation')
+    parts = token.split('.')
+    keys = parts[3:]
+    if (len(parts) < 5 or not RESERVATION_REQUEST_ID.fullmatch(parts[1])
+            or not RESERVATION_DIGEST.fullmatch(parts[2]) or not 2 <= len(keys) <= MAX_RESERVED_KEYS
+            or not all(RESERVATION_DIGEST.fullmatch(b) for b in keys) or len(set(keys)) != len(keys)):
+        raise ValueError('active reservation is invalid')
+    return parts[2], frozenset(keys)
+
+
+def _reservation_occupancy(rows, now):
+    """Never infer that a malformed paired token or lease has expired."""
+    held, requests = set(), set()
+    for row in rows:
+        if row['status'] not in STATUS or (row['status'] != 'claimed' and row['token']):
+            raise ValueError('resource occupancy is ambiguous')
+        if row['status'] != 'claimed':
+            continue
+        paired = row['token'].startswith(RESERVED_CLAIM_PREFIX)
+        end = parse_iso(row['lease_until']) if paired else lease_end(row)
+        if end is None:
+            raise ValueError('unverifiable claim expiry')
+        if end < now:
+            continue
+        request, active = _held_resources(row['token'])
+        if held & active or request in requests:
+            raise ValueError('resource occupancy is ambiguous')
+        held.update(active)
+        requests.add(request)
+    return held, requests
+
+
+def _live_reservation(rows, now):
+    for row in rows:
+        if row['status'] == 'claimed' and row['token'].startswith(RESERVED_CLAIM_PREFIX):
+            end = parse_iso(row['lease_until'])
+            if end is None or end >= now:
+                return True
+    return False
+
+
+def guard_unscoped_claim(rows, callback):
+    if _live_reservation(rows, ready_pair_clock()):
+        print('gwt-queue: unscoped claim refused while resources are reserved', file=sys.stderr)
+        return rows, 2
+    return callback(rows)
+
+
+def reconcile_queue_replace(path, expected):
+    """Still under the queue lock: never acknowledge a different or unsynced state."""
+    try:
+        if read_seed_queue(path) != expected:
+            return False
+        sync_queue_directory(path)
+    except (ValueError, OSError):
+        return False
+    return True
+
+
+def _reservation_uncertain():
+    print('gwt-queue: reservation outcome uncertain; reconcile before retry or use', file=sys.stderr)
+    return RESERVATION_UNCERTAIN
+
+
+def reconcile_reservation(args):
+    """Read back the very same private request without issuing or renewing any claim."""
+    found = None
+
+    def check(rows):
+        nonlocal found
+        os.stat(args.queue)  # a missing queue cannot establish that the pending claim is absent
+        task_id, request, keys = _reservation_keys(args.reserve_file)
+        now = ready_pair_clock()
+        _, live_requests = _reservation_occupancy(rows, now)
+        if request not in live_requests:
+            return rows, 1
+        task = find_row(rows, task_id)
+        if (task is None or task['status'] != 'claimed' or task['lane'] != clean(args.lane)
+                or not task['token'].startswith(RESERVED_CLAIM_PREFIX)
+                or _held_resources(task['token']) != (request, keys)
+                or parse_iso(task['lease_until']) <= now):
+            return rows, 2
+        if not reconcile_queue_replace(args.queue, rows):
+            return rows, RESERVATION_UNCERTAIN
+        found = task
+        return rows, 0
+
+    try:
+        code = with_queue(args.queue, check, write=False, seed_source=args.reserve_file)
+    except (OSError, ValueError, RecursionError):
+        # A failed read cannot establish absence. Preserve the pending decision.
+        return _reservation_uncertain()
+    if code == RESERVATION_UNCERTAIN:
+        return _reservation_uncertain()
+    if code == 2:
+        print('gwt-queue: reservation does not match the live claim', file=sys.stderr)
+    if code == 0:
+        if parse_iso(found['lease_until']) <= ready_pair_clock():
+            return _reservation_uncertain()
+        print_row(found)
+    return code
+
+
+def claim_with_resources(args):
+    """Reserve the exact due task and all declared resources in its existing fenced claim row."""
+    if args.lease_minutes > MAX_RESERVED_MINUTES or not clean(args.lane):
+        print('gwt-queue: reserved claim needs a lane and a lease of 1 to 10 minutes', file=sys.stderr)
+        return 2
+    result = None
+
+    def reserve(rows):
+        nonlocal result
+        task_id, request, keys = _reservation_keys(args.reserve_file)
+        now = ready_pair_clock()
+        held, live_requests = _reservation_occupancy(rows, now)
+        if request in live_requests:
+            return rows, RESERVATION_UNCERTAIN
+        reopen_stale(rows, args.max_tries)
+        task = find_row(rows, task_id)
+        if task is None or not claimable(task, now, args.kind, args.source) or keys & held:
+            return rows, 1
+        task['status'], task['lane'], task['claimed_at'] = 'claimed', clean(args.lane), utc_iso(now)
+        task['lease_until'] = utc_iso(now + datetime.timedelta(minutes=args.lease_minutes))
+        task['token'] = RESERVED_CLAIM_PREFIX + '.'.join((uuid.uuid4().hex, request, *sorted(keys)))
+        task['tries'] = str(as_int(task['tries']) + 1)
+        result = task
+        return rows, 0
+
+    try:
+        # The existing strict reader/writer keeps exact row structure and rejects queue/input aliases.
+        code = with_queue(args.queue, reserve, seed_source=args.reserve_file, reconcile=reconcile_queue_replace)
+    except (OSError, ValueError, RecursionError):
+        print('gwt-queue: invalid or incomplete reservation state', file=sys.stderr)
+        return 2
+    if code == RESERVATION_UNCERTAIN:
+        return _reservation_uncertain()
+    if code == 0:
+        if parse_iso(result['lease_until']) <= ready_pair_clock():
+            return _reservation_uncertain()
+        print_row(result)  # a receipt is only printed after the queue commit
+    return code
+
+
 def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is the count of subcommands
     argv = sys.argv[1:] if argv is None else argv
-    sanitize_arguments = 'seed-books' in argv or 'ready-pair' in argv
+    # Parse failures can occur before argparse resolves an abbreviated option.
+    claim_args = 'claim' in argv
+    sanitize_arguments = 'seed-books' in argv or 'ready-pair' in argv or claim_args
     parsing = True
 
     class QueueParser(argparse.ArgumentParser):
         def error(self, message):
             if parsing and sanitize_arguments:
-                if 'ready-pair' in argv:
+                if claim_args:
+                    message = 'claim: invalid reservation arguments'
+                elif 'ready-pair' in argv:
                     message = 'ready-pair: invalid arguments'
                 else:
                     message = 'seed-books: invalid arguments'
@@ -757,6 +958,8 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
     c = sub.add_parser('claim', help='take the best due task for a lane; exit 1 if none is due')
     c.add_argument('--lane', required=True, help='lane name; recorded on the row')
     c.add_argument('--kind', choices=KINDS); c.add_argument('--source')
+    c.add_argument('--reserve-file', metavar='FILE', help='joint reservation for the exact task in private JSON')
+    c.add_argument('--reconcile-reservation', action='store_true', help='read back a matching live reservation')
     c.add_argument('--lease-minutes', type=at_least_one, default=DEFAULT_LEASE_MINUTES,
                    help='the claim reopens if neither renewed nor finished by then (default %(default)s)')
 
@@ -867,6 +1070,15 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
         print('seed-books: ' + ', '.join(f'{status}={counts[status]}' for status in STATUS))
         return code
 
+    if args.cmd == 'claim' and args.reconcile_reservation:
+        if not args.reserve_file or not clean(args.lane):
+            print('gwt-queue: invalid reservation arguments', file=sys.stderr)
+            return 2
+        return reconcile_reservation(args)
+
+    if args.cmd == 'claim' and args.reserve_file is not None:
+        return claim_with_resources(args)
+
     if args.cmd == 'claim':
         def claim_fn(rows):
             recovered = reopen_stale(rows, args.max_tries)
@@ -881,13 +1093,15 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
             r['tries'] = str(as_int(r['tries']) + 1)
             print_row(r)
             return rows, 0
-        return with_queue(args.queue, claim_fn)
+        return with_queue(args.queue, lambda rows: guard_unscoped_claim(rows, claim_fn))
 
     if args.cmd == 'renew':
         def renew_fn(rows):
             r, why = owned(rows, args.id, args.token, 'renew')
             if r is None:
                 return refuse(rows, why)
+            if r['token'].startswith(RESERVED_CLAIM_PREFIX) and args.lease_minutes > MAX_RESERVED_MINUTES:
+                return refuse(rows, 'reserved claim renewal needs a lease of 1 to 10 minutes')
             r['lease_until'] = utc_iso(datetime.datetime.now(datetime.timezone.utc)
                                        + datetime.timedelta(minutes=args.lease_minutes))
             print_row(r)
