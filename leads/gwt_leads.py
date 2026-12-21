@@ -1482,10 +1482,63 @@ def chile_marriage_main(argv):
     return 0
 
 
+CHILE_ANCUD_MUNICIPAL = 'https://www.ancud.cl/historia-de-ancud/'
+CHILE_ANCUD_ATTESTATION = 'https://coleccion.bcentral.cl/contenido/-/detalle/plaza-de-san-carlos-de-chilo-c3-a9'
+CHILE_DECREE_8582 = 'https://www.bcn.cl/leychile/navegar?idNorma=5656'
+
+
+def chile_historical_places_reference():
+    return {
+        'rewrites_places': False, 'manual_only': True,
+        'online': False, 'names': [
+            {
+                'label': 'San Carlos de Chiloé', 'place': 'Ancud', 'kind': 'renaming',
+                'date_kind': 'renamed_on', 'date': '1834-07-04',
+                'note': 'La fecha del cambio no acota todos los usos del rótulo anterior.',
+                'sources': [CHILE_ANCUD_MUNICIPAL, CHILE_ANCUD_ATTESTATION],
+            },
+            {
+                'label': 'Magallanes (Punta Arenas)', 'place': 'Punta Arenas', 'kind': 'decree_city_label',
+                'date_kind': 'decree_effective_from', 'date': '1928-02-01',
+                'note': 'Cabecera y capital en el decreto 8582. No se indica el fin de vigencia.',
+                'sources': [CHILE_DECREE_8582],
+            },
+            {
+                'label': 'Magallanes', 'place': None, 'kind': 'ambiguous',
+                'note': 'Puede designar territorio o departamento, entre otros usos. No basta para identificar una ciudad.',
+                'sources': [CHILE_DECREE_8582],
+            },
+        ],
+        'jurisdictions': [
+            {
+                'label': 'Provincia de Chiloé', 'capital': 'Puerto Montt',
+                'departments': ['Llanquihue', 'Ancud', 'Castro'],
+                'date_kind': 'decree_effective_from', 'date': '1928-02-01', 'end_date': None,
+                'note': 'División administrativa del decreto 8582, no jurisdicción parroquial ni cobertura de un archivo.',
+                'sources': [CHILE_DECREE_8582],
+            },
+        ],
+    }
+
+
+def chile_historical_places_main(argv):
+    parser = argparse.ArgumentParser(
+        prog='gwt-leads archives chile-historical-places', allow_abbrev=False,
+        description='Muestra referencias fechadas de topónimos chilenos sin buscar ni modificar lugares.')
+    if argv not in ([], ['-h'], ['--help']):
+        print('gwt-leads archives chile-historical-places: no acepta argumentos', file=sys.stderr)
+        return 2
+    parser.parse_args(argv)
+    print(json.dumps(chile_historical_places_reference(), ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
     if argv[:2] == ['archives', 'chile-marriage']:
         return chile_marriage_main(argv[2:])
+    if argv[:2] == ['archives', 'chile-historical-places']:
+        return chile_historical_places_main(argv[2:])
     if argv[:2] == ['archives', 'probe']:
         return probe_main(argv[2:])
     if argv[:1] == ['place-hints']:

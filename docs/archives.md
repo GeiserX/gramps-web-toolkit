@@ -25,6 +25,22 @@ solicitud ni prueba de que exista un certificado histórico. Si falta la referen
 aparece más de una o el destino no coincide, no emite una ruta y devuelve código 2.
 No cambia las sugerencias automáticas de nacimientos, defunciones ni matrimonios.
 
+## Topónimos y jurisdicciones históricas de Chile
+
+```bash
+gwt-leads archives chile-historical-places
+```
+
+Repertorio manual en JSON, sin argumentos, sin árbol y sin conexión. Conserva el
+rótulo de cada fuente. No cambia los lugares de Gramps, ni alimenta el geocodificador,
+las sugerencias automáticas del catálogo o `place-hints`.
+
+| Rótulo | Qué acredita la referencia | Qué deja abierto |
+| --- | --- | --- |
+| San Carlos de Chiloé | Ancud por el cambio de nombre del 4 de julio de 1834, documentado por la [Municipalidad de Ancud](https://www.ancud.cl/historia-de-ancud/) y el [Banco Central](https://coleccion.bcentral.cl/contenido/-/detalle/plaza-de-san-carlos-de-chilo-c3-a9). | No se fija un último uso del rótulo. La ficha actual del Banco Central lleva ese título para una obra basada en un dibujo de 1835. |
+| Magallanes (Punta Arenas) | El [decreto 8582](https://www.bcn.cl/leychile/navegar?idNorma=5656) lo usa para la ciudad, capital y cabecera. El decreto rige desde el 1 de febrero de 1928 (arts. 1, 2 y 6). | No fija aquí cuándo terminó esa denominación. `Magallanes` solo queda ambiguo: el decreto también nombra así al territorio y al departamento. |
+| Provincia de Chiloé | El mismo decreto lista Puerto Montt como capital y Llanquihue, Ancud y Castro como departamentos. | Es una división administrativa del decreto, no una circunscripción civil o parroquial verificada para un tomo, ni prueba de custodia. |
+
 ## What a gap gets
 
 The record a gap asks for is the same one as with your own file: the birth or baptism for a branch end, a birth gap or an unsupported link, and the death or burial for a death gap. A marriage gap gets no hint. Neither does an event with no place, nor a private event.

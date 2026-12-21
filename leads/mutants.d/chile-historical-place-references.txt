@@ -1,0 +1,6 @@
+gwt_leads.py | 'label': 'San Carlos de Chiloé', 'place': 'Ancud' | 'label': 'Ancud', 'place': 'Ancud' | se pierde el rótulo original de la fuente
+gwt_leads.py | 'date_kind': 'renamed_on', 'date': '1834-07-04', | 'date_kind': 'renamed_on', 'date': '1834-07-14', | fecha incorrecta del cambio a Ancud
+gwt_leads.py | 'label': 'Magallanes', 'place': None, 'kind': 'ambiguous', | 'label': 'Magallanes', 'place': 'Punta Arenas', 'kind': 'ambiguous', | se inventa una resolución de Magallanes sin contexto
+gwt_leads.py | 'decree_effective_from', 'date': '1928-02-01', 'end_date': None | 'decree_effective_from', 'date': '1928-02-01', 'end_date': '1928-12-31' | se inventa el fin de vigencia de la división
+gwt_leads.py | 'online': False, 'names': [ | 'online': True, 'names': [ | se anuncia una consulta automática en línea
+gwt_leads.py | gwt-leads archives chile-historical-places: no acepta argumentos', file=sys.stderr) | gwt-leads archives chile-historical-places: no acepta argumentos ' + repr(argv), file=sys.stderr) | se exponen argumentos no admitidos en los logs
