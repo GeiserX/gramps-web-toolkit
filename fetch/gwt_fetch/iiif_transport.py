@@ -1,0 +1,64 @@
+"""One explicitly matched IIIF manifest, with no redirects, image requests or retry."""
+from dataclasses import dataclass
+import re
+from typing import Callable
+from urllib.error import HTTPError, URLError
+from urllib.request import HTTPRedirectHandler, Request
+
+
+@dataclass(frozen=True)
+class ManifestPolicy:
+    accepts: Callable[[str], object]
+    limit: int
+    accept: str
+    agent: str
+    name: str
+    challenge_note: str
+
+
+class Refused(RuntimeError):
+    pass
+
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def read_manifest(policy, opener, gate, lane, url):
+    """Fetch one JSON document. The archive adapter supplies its matcher and its own gate."""
+    if not policy.accepts(url):
+        raise Refused('manifest URL outside this profile')
+    from gwt_gate import challenge
+
+    gate.wait(lane)
+    try:
+        req = Request(url, method='GET', headers={'Accept': policy.accept, 'Accept-Encoding': 'identity',
+                                                 'User-Agent': policy.agent})
+        with opener.open(req, timeout=20) as response:
+            if response.status != 200 or response.geturl() != url:
+                raise Refused('redirect or unexpected status')
+            mime = response.headers.get_content_type()
+            if mime not in ('application/json', 'application/ld+json'):
+                if mime == 'text/html' and challenge(response.read(65536), url):
+                    gate.hit(lane, policy.challenge_note)
+                raise Refused('not JSON')
+            if response.headers.get('Content-Encoding', 'identity').lower() != 'identity':
+                raise Refused('unsupported content encoding')
+            length = response.headers.get('Content-Length')
+            if length is not None and (not re.fullmatch(r'[0-9]{1,12}', length) or int(length) > policy.limit):
+                raise Refused('invalid content length')
+            raw = response.read(policy.limit + 1)
+            if len(raw) > policy.limit or (length is not None and len(raw) != int(length)):
+                raise Refused('truncated or oversized manifest')
+            return raw
+    except HTTPError as exc:
+        with exc:
+            note = f'{policy.name} HTTP {exc.code}'
+            if exc.code in (401, 403):
+                gate.block(24, note)
+            elif exc.code == 429 or (exc.code == 503 and exc.headers.get('Retry-After')):
+                gate.hit(lane, note, retry_after=exc.headers.get('Retry-After'), server_date=exc.headers.get('Date'))
+            raise Refused(f'HTTP {exc.code}') from None
+    except (URLError, TimeoutError):
+        raise Refused('no response') from None

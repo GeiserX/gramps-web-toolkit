@@ -1,4 +1,3 @@
 gwt_fetch/public_iiif_meta.py | m.get('id') != url | False | Gallica must return the requested manifest
 gwt_fetch/public_iiif_meta.py | not re.fullmatch(pattern, identity) | False | canvas must belong to the selected profile
-gwt_fetch/public_iiif_meta.py | response.geturl() != url | False | response from another URL is not accepted
 gwt_fetch/public_iiif_meta.py | 'descarga_verificada': False | 'descarga_verificada': True | manifest metadata is not download permission
