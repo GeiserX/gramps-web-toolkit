@@ -1,2 +1,3 @@
 gwt_fetch/archive_route.py | return CATALOGUE_PAGES[key], 'catalogo' | return CATALOGUE_PAGES[key], 'indice' | a finding aid is not a personal-name index
 gwt_fetch/archive_route.py | if not u.query: | if True: | do not accept unsupported queries on the new public references
+gwt_fetch/archive_route.py | u.netloc in {'pares.mcu.es', 'pares.cultura.gob.es'} | u.netloc == 'pares.mcu.es' | recognize both official domains for PARES descriptions

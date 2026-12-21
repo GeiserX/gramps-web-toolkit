@@ -28,7 +28,7 @@ def _catalogue(u):
     if not u.query:
         if key in CATALOGUE_PAGES:
             return CATALOGUE_PAGES[key], 'catalogo'
-        if (u.netloc == 'pares.mcu.es' and
+        if (u.netloc in {'pares.mcu.es', 'pares.cultura.gob.es'} and
                 re.fullmatch(r'/ParesBusquedas20/catalogo/description/[1-9][0-9]{0,11}', u.path)):
             return 'pares', 'catalogo'
     if u.netloc == 'genae.org' and not u.query and (u.path in ('/', '', '/buscar', '/cobertura') or

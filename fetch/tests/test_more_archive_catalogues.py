@@ -9,6 +9,7 @@ class MoreCatalogues(unittest.TestCase):
     def test_exact_catalogues_are_advisory_offline(self):
         cases = (
             ('https://pares.mcu.es/ParesBusquedas20/catalogo/description/12345678', 'pares'),
+            ('https://pares.cultura.gob.es/ParesBusquedas20/catalogo/description/12345678', 'pares'),
             ('https://archivodiocesano.com/servicios-de-documentacion/archivo-digital/', 'orihuela'),
             ('https://arxiudigital.maioricasacra.org/', 'mallorca'),
             ('https://www.archivonacional.gob.cl/servicios/consulta-nuestros-catalogos-en-linea', 'archivo-nacional-chile'),
@@ -25,6 +26,9 @@ class MoreCatalogues(unittest.TestCase):
         urls = (
             'https://pares.mcu.es/ParesBusquedas20/catalogo/description/12345678?token=dummy',
             'https://pares.mcu.es/ParesBusquedas20/ViewImage.do?accion=42',
+            'https://pares.cultura.gob.es/ParesBusquedas20/catalogo/show/12345678',
+            'https://pares.cultura.gob.es/ParesBusquedas20/catalogo/description/12345678?token=dummy',
+            'https://pares.cultura.gob.es.example/ParesBusquedas20/catalogo/description/12345678',
             'https://pares.mcu.es.example/ParesBusquedas20/catalogo/description/12345678',
             'https://arxiudigital.maioricasacra.org/login',
             'https://archivodiocesano.com/servicios-de-documentacion/archivo-digital/payment',
