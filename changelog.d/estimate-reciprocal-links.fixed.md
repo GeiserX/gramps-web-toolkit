@@ -1,0 +1,1 @@
+`gwt report estimated-years` and `gwt report estimated-batch` no longer take a birth year, a bound or a source event from another couple's marriage, or from a child or sibling whose family link is one-sided. `gwt report missing-acts` now reads the same shared rule.

@@ -1,2 +1,0 @@
-gwt_missing_acts.py | and h in parent_links.get(ref['ref'], ())]) | and ref['ref'] in parent_links]) | a child who does not link back cannot supply a year hint
-gwt_missing_acts.py | and h in (families[f].get('father_handle'), families[f].get('mother_handle'))]) | ]) | another couple's marriage cannot supply a year hint
