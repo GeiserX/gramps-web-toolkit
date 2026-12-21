@@ -516,7 +516,8 @@ class OddAnswers(unittest.TestCase):
             if 'nominatim' in url:
                 return {'error': 'Unable to geocode'}
             if 'api-adresse' in url:
-                return {'features': [{'properties': {'name': 'x'}, 'geometry': None}]}
+                return {'features': [{'properties': {'name': 'x', 'context': '98, Département Exemple, Région Exemple'},
+                                      'geometry': None}]}
             return None  # CartoCiudad
 
     def test_every_provider(self):
@@ -563,6 +564,70 @@ class Choices(unittest.TestCase):
                       countries={'France': 'fr'})
         g.run()
         self.assertEqual(http.calls[0][1]['q'], 'Villexemple Provence Exemple')
+
+    def test_ban_never_proposes_a_namesake_in_an_unverified_departement(self):
+        def feature(context, lat=47):
+            props = {'name': 'Villexemple', 'score': 0.99}
+            if context is not None:
+                props['context'] = context
+            return {'properties': props, 'geometry': {'coordinates': [2, lat]}}
+
+        class BanReply:
+            def __init__(self, features):
+                self.features = features
+
+            def get_json(self, url, params):
+                return {'features': self.features}
+
+        places = [('c', 'X1', 'FR', 'Country', None, '', ''),
+                  ('d', 'X2', 'Département Exemple', 'Department', 'c', '', ''),
+                  ('v', 'X3', 'Villexemple', 'Town', 'd', '', '')]
+        for context in ('97, Autre Département, Région Exemple',
+                        '97, Département Exemple du Nord, Région Exemple',
+                        '97, Autre Département, Département Exemple', None, 37):
+            with self.subTest(context=context):
+                g = in_memory(places, ['v'], [G.Ban(BanReply([feature(context)]))])
+                rows, ops = g.run()
+                self.assertEqual(rows[0]['match'], 'unresolved')
+                self.assertEqual(ops, [])
+
+        fallback = Spot([G.cand(48, 2, 'settlement', ['Villexemple'], 'fake', cc='fr')])
+        g = in_memory(places, ['v'], [G.Ban(BanReply([feature(None)])), fallback])
+        self.assertEqual(g.run()[0][0]['provider'], 'fake')
+
+        features = [feature('97, Autre Département, Région Exemple'),
+                    feature('98, departement exemple, Région Exemple', 48)]
+        g = in_memory(places, ['v'], [G.Ban(BanReply(features))])
+        self.assertEqual(g.run()[1][0]['set'], {'lat': 48.0, 'long': 2.0})
+
+        by_code = dict(name='Villexemple', department='98')
+        self.assertEqual([p['lat'] for p in G.Ban(BanReply(features)).search(by_code)], [48.0])
+        no_department = dict(name='Villexemple', department=None)
+        self.assertEqual([p['lat'] for p in G.Ban(BanReply(features)).search(no_department)], [47.0, 48.0])
+
+    def test_ban_uses_a_historical_province_only_as_a_query_hint(self):
+        class HistoricalReply(FakeHttp):
+            def get_json(self, url, params=None):
+                self.calls.append((url, dict(params or {})))
+                return {'features': [{'properties': {'name': 'Villexemple', 'score': .9,
+                                                     'context': '98, Département Moderne, Région Exemple'},
+                                      'geometry': {'coordinates': [2, 48]}}]}
+
+        http = HistoricalReply()
+        places = [('c', 'X1', 'FR', 'Country', None, '', ''),
+                  ('p', 'X2', 'Province Historique', 'Province', 'c', '', ''),
+                  ('v', 'X3', 'Villexemple', 'Town', 'p', '', '')]
+        _, ops = in_memory(places, ['v'], [G.Ban(http)]).run()
+        self.assertEqual(http.calls[0][1]['q'], 'Villexemple Province Historique')
+        self.assertEqual(ops[0]['set'], {'lat': 48.0, 'long': 2.0})
+
+        http = HistoricalReply()
+        places[1] = ('p', 'X2', 'Province Historique', 'Province', 'd', '', '')
+        places.append(('d', 'X4', 'Département Attribué', 'Department', 'c', '', ''))
+        rows, ops = in_memory(places, ['v'], [G.Ban(http)]).run()
+        self.assertEqual(http.calls[0][1]['q'], 'Villexemple Département Attribué')
+        self.assertEqual(rows[0]['match'], 'unresolved')
+        self.assertEqual(ops, [])
 
     def test_the_note_names_the_nearest_of_several_refused_answers(self):
         near = G.cand(40.0045, -3.0, 'spot', ['Ermita Cercana'], 'fake')  # 0.5 km, listed first

@@ -1,0 +1,5 @@
+# Each mutant is valid Python and resurrects a distinct wrong proposal.
+gwt_geocode.py | parts = context.split(',', 2) if isinstance(context, str) else [] | parts = context.split(',', 2) if isinstance(context, str) else ['0', expected] | absent BAN context does not prove the department
+gwt_geocode.py | expected not in {rules.fold(part) for part in parts[:2]} | not any(expected in rules.fold(part) for part in parts[:2]) | a department name contained inside another name is not equivalent
+gwt_geocode.py | expected not in {rules.fold(part) for part in parts[:2]} | expected not in {rules.fold(part) for part in parts} | the region component never proves the department
+gwt_geocode.py | expected = rules.fold(ctx.get('department')) | expected = rules.fold(dept) | a historical Province may guide the query but never excludes a valid BAN result

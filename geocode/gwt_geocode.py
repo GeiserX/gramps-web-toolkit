@@ -292,7 +292,7 @@ class Nominatim:
 class Ban:
     """France's national address base: one municipality per commune, with its INSEE code. Many communes share a
     name (Sainte-Marie is in at least eight départements), so the département goes into the question, and when an
-    answer's context names it, only those answers are kept."""
+    department is known, only answers that confirm its code or name are kept."""
     name = 'ban'
     URL = 'https://api-adresse.data.gouv.fr/search/'
 
@@ -303,13 +303,21 @@ class Ban:
         return ctx['cc'] == 'fr' and ctx['kind'] == 'settlement'
 
     def search(self, ctx):
-        dept = ctx.get('department') or ''
+        dept = ctx.get('department') or ctx.get('department_hint') or ''
         q = ('%s %s' % (ctx['name'], dept)).strip()
         feats = (self.http.get_json(self.URL, {'q': q, 'type': 'municipality', 'limit': '5'}) or {}).get('features') or []
-        mine = [f for f in feats if dept and rules.fold(dept) in rules.fold((f.get('properties') or {}).get('context'))]
+        expected = rules.fold(ctx.get('department'))
         out = []
-        for f in mine or feats:
-            pr, (lon, lat) = f.get('properties') or {}, f['geometry']['coordinates'][:2]
+        for f in feats:
+            pr = f.get('properties') or {}
+            if expected:
+                context = pr.get('context')
+                parts = context.split(',', 2) if isinstance(context, str) else []
+                # BAN's context is "department code, department name, region". A substring or a
+                # matching region does not establish the department, and an absent context cannot either.
+                if len(parts) < 2 or expected not in {rules.fold(part) for part in parts[:2]}:
+                    continue
+            lon, lat = f['geometry']['coordinates'][:2]
             out.append(cand(lat, lon, 'settlement', [pr.get('name'), pr.get('city')], self.name,
                             '%.2f' % (pr.get('score') or 0), 'fr'))
         return out
@@ -551,7 +559,9 @@ class Geocoder:
                'town': self.pname(town) if town else '',
                'province': next((self.pname(a) for a in self.chain(h)[1:] if self.ptype(a) == 'Province'), None),
                'department': next((self.pname(a) for a in self.chain(h)[1:]
-                                   if self.ptype(a) in ('Department', 'Province')), None)}
+                                   if self.ptype(a) == 'Department' and self.pname(a).strip()), None),
+               'department_hint': next((self.pname(a) for a in self.chain(h)[1:]
+                                        if self.ptype(a) == 'Province'), None)}
         ref = self.point(town) if town else None
         ref = (ref['lat'], ref['lon']) if ref and 'lat' in ref else None
         if kind in ('spot', 'street') and not ref:
