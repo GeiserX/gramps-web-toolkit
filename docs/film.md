@@ -218,6 +218,12 @@ Only attest the same original when the archivist or reader has checked the physi
 
 This example gives `review-alternative-capture` with `CAP-B` and `parents` to reread. If nothing is missing, provenance fails, or no checked alternative helps, the tool abstains. Only opaque capture IDs and field names are returned; no transcript, path, digest or URL. Valid input returns JSON and exits 0; malformed input exits 2 with no JSON.
 
+## AD37 Touraine: identify one public IIIF view
+
+In the official viewer, select **Partager le média**, then **Copier le lien IIIF**. Pass that manifest URL to `gwt-fetch ad37-iiif URL --vista 1`. The command asks for one public Presentation 3 manifest, validates that the painting and Image Service 3 identify the selected canvas, and prints the viewer link and advertised dimensions. The ordinal is one-based, not a manuscript folio. Keep the archive's notice and call number with your citation.
+
+This is metadata only: no JPEG, crop, login, redirect, retry or fallback. An advertised painting is not a grant to download or republish it. Use the ordinary viewer if the archive offers the download control for that view. A refusal is not proof of an absent record. The public test case was 6NUM6/261/313, Tours Saint-Hilaire, 1724, view 1, with an 18-view manifest. It does not authorize other views or collections.
+
 ## gwt-ad41: a single public IIIF view from Loir-et-Cher
 
 Pass the exact `https://www.archives41.fr/ark:/57457/.../manifest` link from the archive's ordinary viewer. `gwt-ad41 manifest URL` reports the number of canvases; `gwt-ad41 view URL --vista 92` gives the archive, call number, one-based view and the official permalink, without requesting the image. A view number is not a printed folio. The installed dispatcher also accepts `gwt ad41`.

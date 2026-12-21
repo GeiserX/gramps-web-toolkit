@@ -35,6 +35,11 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("--list", action="store_true", help="print what would be fetched, download nothing")
         sp.add_argument("--rawstore", action="store_true", help=RAWSTORE_HELP)
 
+    s = sub.add_parser("ad37-iiif", help="identify one public AD37 IIIF view; no image download",
+                       allow_abbrev=False)
+    s.add_argument("manifest", help="exact manifest URL copied from the official viewer")
+    s.add_argument("--vista", type=int, required=True, help="one-based position in the manifest")
+
     s = sub.add_parser("iiif", help="download canvases from a IIIF manifest or a known viewer URL")
     s.add_argument("url", nargs="?", help="manifest URL or viewer URL (omit with --image-base)")
     s.add_argument("--image-base", metavar="URL",
@@ -240,6 +245,9 @@ def main(argv=None, bucket=None) -> int:
     args = p.parse_args(argv)
     if args.stop_on_refusal and args.cmd != "iiif":
         p.error("--stop-on-refusal is only supported for iiif")
+    if args.cmd == "ad37-iiif":
+        from . import iiif_ad37
+        return iiif_ad37.run(args.manifest, args.vista)
     if args.cmd == "archive-map":
         return catalogo_fuentes.run(args)
     if args.cmd == "iiif" and args.locators and (not args.list or args.image_base):

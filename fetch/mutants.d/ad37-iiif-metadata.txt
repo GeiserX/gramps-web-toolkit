@@ -1,0 +1,3 @@
+gwt_fetch/iiif_ad37.py | or ann.get('target') != cid | or False | the selected annotation must target its canvas
+gwt_fetch/iiif_ad37.py | resp.geturl() != url | False | reject a response from any other address
+gwt_fetch/iiif_ad37.py | 'descarga_verificada': False | 'descarga_verificada': True | metadata is never download authorization
