@@ -44,6 +44,7 @@ nav = [
       { gwt-blog = "blog.md" },
       { "Archives catalogue" = "archives.md" },
       { "Chile: fondos parroquiales de Santiago" = "chile-parish-holdings.md" },
+      { "Chile: acceso a archivos y colecciones" = "chile-institutional-access.md" },
       { gwt-report = "report.md" },
       { gwt-geocode = "geocode.md" },
       { gwt-run = "run.md" },
