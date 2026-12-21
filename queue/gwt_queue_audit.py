@@ -21,7 +21,7 @@ or its source starts with `private`.
 Exit status: 0 no findings, 1 findings, 2 unusable input. Standard library only.
 """
 from pathlib import Path
-import argparse, collections, datetime, json, math, os, re, sys, tempfile
+import argparse, collections, datetime, hashlib, json, math, os, re, sys, tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_queue as Q
@@ -38,6 +38,12 @@ PREREQ_KEY_RE = re.compile(r'\b(?:needs|after|prereq):\s*', re.I)
 PREREQ_TOKEN_RE = re.compile(r'[A-Za-z0-9_.-]+')
 PREREQ_COMMA_RE = re.compile(r'\s*,\s*')
 MAX_LISTED_LINES = 5
+CITED_EVENTS_MAX_BYTES = 1024 * 1024
+CITED_EVENTS_MAX_ROWS = 4096
+CITED_EVENT_TYPES = {'birth', 'baptism', 'marriage', 'death', 'burial'}
+CITED_TASK_GOALS = {'locate-original', 'verify-original', 'other'}
+CITED_EVENT_PHASES = {'original-read', 'index-only', 'unverified', 'disputed'}
+CITED_DIGEST = re.compile(r'[0-9a-f]{64}')
 PRIVATE_RE = re.compile(r'\bprivate\b', re.I)
 ID_RE = re.compile(r'q\d+')
 TSV_COLUMNS = ('finding', 'severity', 'code', 'task_id', 'line', 'status', 'source', 'private',
@@ -561,7 +567,128 @@ def write_all(items):
                 pass
 
 
+def _cited_rows(value):
+    if not isinstance(value, list) or len(value) > CITED_EVENTS_MAX_ROWS:
+        raise ValueError('invalid cited-event rows')
+    return value
+
+
+def _cited_key(row, event_types):
+    event, kind = row['event_id'], row['event_type']
+    if not Q.ready_pair_token(event) or not isinstance(kind, str) or kind not in CITED_EVENT_TYPES:
+        raise ValueError('invalid cited-event identity')
+    if event_types.setdefault(event, kind) != kind:
+        raise ValueError('a cited-event id declares conflicting types')
+    return event, kind
+
+
+def _cited_digest(value):
+    return isinstance(value, str) and CITED_DIGEST.fullmatch(value) is not None
+
+
+def _cited_assignment_rows(value, event_types):
+    result = {}
+    for row in _cited_rows(value):
+        if not isinstance(row, dict) or set(row) != {'id', 'event_id', 'event_type', 'goal'}:
+            raise ValueError('invalid cited-event assignment')
+        task, goal = row['id'], row['goal']
+        if (not isinstance(task, str) or not Q.READY_ID.fullmatch(task) or task in result
+                or not isinstance(goal, str) or goal not in CITED_TASK_GOALS):
+            raise ValueError('invalid cited-event assignment')
+        result[task] = (_cited_key(row, event_types), goal)
+    return result
+
+
+def _cited_original_events(value, event_types):
+    originals, disputed = set(), set()
+    for row in _cited_rows(value):
+        if not isinstance(row, dict) or set(row) != {'event_id', 'event_type', 'phase', 'original_sha256'}:
+            raise ValueError('invalid cited-event evidence')
+        key = _cited_key(row, event_types)
+        phase, digest = row['phase'], row['original_sha256']
+        if not isinstance(phase, str) or phase not in CITED_EVENT_PHASES:
+            raise ValueError('invalid cited-event phase')
+        if phase == 'original-read':
+            if not _cited_digest(digest):
+                raise ValueError('unbound original')
+            originals.add(key)
+        elif digest is not None:
+            raise ValueError('digest does not attest a non-original phase')
+        if phase == 'disputed':
+            disputed.add(key)
+    return originals - disputed
+
+
+def _cited_read_bytes(path, size):
+    with Path(path).open('rb') as stream:
+        data = stream.read(size + 1)
+    if len(data) > size:
+        raise ValueError('cited-event input too large')
+    return data
+
+
+def cited_event_report(queue_path, cut_path, now=None):
+    """Find review candidates only from a current cut pinned to the exact local queue bytes."""
+    raw = _cited_read_bytes(cut_path, CITED_EVENTS_MAX_BYTES)
+    cut = json.loads(raw.decode('utf-8'), object_pairs_hook=Q.ready_pair_keyed)
+    if (not isinstance(cut, dict) or set(cut) != {'version', 'observed_at', 'valid_until', 'queue_sha256',
+                                                  'assignments', 'citations'}
+            or type(cut['version']) is not int or cut['version'] != 1 or not _cited_digest(cut['queue_sha256'])):
+        raise ValueError('invalid cited-event cut')
+    observed = Q.ready_pair_timestamp(cut['observed_at'])
+    valid_until = Q.ready_pair_timestamp(cut['valid_until'])
+    if not datetime.timedelta(0) < valid_until - observed <= datetime.timedelta(hours=1):
+        raise ValueError('invalid cited-event validity')
+    now = Q.ready_pair_clock() if now is None else now
+    if not observed <= now < valid_until:
+        return {'state': 'expired-or-future', 'review_only': True, 'counts': None, 'task_ids': []}
+    event_types = {}
+    assignments = _cited_assignment_rows(cut['assignments'], event_types)
+    known_originals = _cited_original_events(cut['citations'], event_types)
+    queue_raw = _cited_read_bytes(queue_path, MAX_QUEUE_BYTES)
+    if hashlib.sha256(queue_raw).hexdigest() != cut['queue_sha256']:
+        return {'state': 'queue-changed', 'review_only': True, 'counts': None, 'task_ids': []}
+    rows = Q.strict_rows(queue_raw.decode('utf-8'))
+    open_searches = [row for row in rows if row['status'] == 'open' and row['kind'] == 'search']
+    missing, other_goal, unmatched, matches = 0, 0, 0, []
+    for row in open_searches:
+        task = row['id']
+        assignment = assignments.get(task)
+        if assignment is None:
+            missing += 1
+        elif assignment[1] != 'locate-original':
+            other_goal += 1
+        elif assignment[0] in known_originals:
+            matches.append(task)
+        else:
+            unmatched += 1
+    return {'state': 'current', 'review_only': True, 'task_ids': matches,
+            'counts': {'open_searches': len(open_searches), 'unmapped': missing, 'different_goal': other_goal,
+                       'without_match': unmatched, 'possibly_already_cited': len(matches)}}
+
+
+def cited_event_main(argv):
+    class ReviewParser(argparse.ArgumentParser):
+        def error(self, _message):
+            self.exit(2, 'gwt-queue-audit cited-events: invalid arguments\n')
+
+    parser = ReviewParser(prog='gwt-queue-audit cited-events', allow_abbrev=False)
+    parser.add_argument('--queue', default=os.environ.get('GWT_QUEUE', 'cola.tsv'))
+    parser.add_argument('--cut', required=True, help='local private JSON cut of task events and reviewed citations')
+    args = parser.parse_args(argv)
+    try:
+        result = cited_event_report(args.queue, args.cut)
+    except (OSError, ValueError, RecursionError):
+        print('gwt-queue-audit cited-events: invalid or unreadable input', file=sys.stderr)
+        return 2
+    sys.stdout.write(render_json(result))
+    return 0 if result['state'] == 'current' and not result['task_ids'] else 1
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['cited-events']:
+        return cited_event_main(argv[1:])
     p = argparse.ArgumentParser(prog='gwt-queue-audit', description=__doc__.split('\n')[0])
     p.add_argument('--queue', default=os.environ.get('GWT_QUEUE', 'cola.tsv'))
     p.add_argument('--stale-days', type=stale_days_arg, default=DEFAULT_STALE_DAYS,

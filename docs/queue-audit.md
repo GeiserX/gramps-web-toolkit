@@ -66,3 +66,58 @@ renames, or a restore itself fails, one report may be new and the other old.
 ## Tests
 
 `python3 -m unittest queue/test_queue_audit.py` — synthetic rows only, written to temporary files.
+
+## Revisar búsquedas de un original que ya podría estar citado
+
+`gwt-queue-audit cited-events --queue cola.tsv --cut corte-privado.json` compara
+la cola local con un corte de **un solo árbol** que preparó quien revisó sus
+citas. Solo propone revisar tareas abiertas de tipo `search` cuyo objetivo
+explícito sea localizar el original. Exige que coincidan exactamente el ID opaco
+del evento y su tipo, y que el corte declare una cita del original ya leído con
+su SHA-256. Que alguien figure con el mismo nombre o que haya una pista de índice
+no basta. Si el encuentro se marcó `disputed`, no se sugiere aunque haya una
+mención de original leído. Nunca reasigna, aparca ni cierra la tarea.
+
+El corte se refiere a los bytes exactos de un TSV local, no a una cola que podría
+haber cambiado. Usa `observed_at` y `valid_until` en UTC, en formato
+`YYYY-MM-DDTHH:MM:SSZ`, con una duración positiva de hasta una hora. Si la cola
+cambia, o el corte está vencido o viene del futuro, no devuelve sugerencias.
+Revisa de nuevo el estado y la evidencia antes de decidir por tu cuenta.
+
+Ejemplo sintético de estructura. Las dos huellas son marcadores de ejemplo;
+para un uso real conserva las huellas de los bytes efectivamente cotejados.
+
+```json
+{
+  "version": 1,
+  "observed_at": "2031-02-03T10:10:00Z",
+  "valid_until": "2031-02-03T10:20:00Z",
+  "queue_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "assignments": [{"id":"q1","event_id":"event-a","event_type":"marriage","goal":"locate-original"}],
+  "citations": [{"event_id":"event-a","event_type":"marriage","phase":"original-read",
+                 "original_sha256":"1111111111111111111111111111111111111111111111111111111111111111"}]
+}
+```
+
+- Los identificadores de tarea tienen el formato `q` y hasta 9 cifras; los de
+  evento son claves opacas de hasta 64 caracteres ASCII en minúscula,
+  incluyendo letras, números, guiones y guiones bajos. Conserva la misma clave
+  solo para el mismo evento. Si cualquier ID declara tipos contradictorios
+  entre las asignaciones o las citas, se rechaza todo el corte. Tipos: `birth`, `baptism`, `marriage`, `death`, `burial`.
+- `goal` distingue `locate-original`, `verify-original` y `other`. Una nueva
+  lectura o una comprobación distinta no se marcan como duplicadas.
+- `phase` distingue `original-read`, `index-only`, `unverified` y `disputed`.
+  Solo `original-read` lleva huella, las demás usan `null`. La declaración
+  la hace quien cotejó la cita; el programa no obtiene ni verifica los bytes
+  del original ni lee Gramps. No infiere coincidencias por nombres.
+- Admite hasta 4.096 asignaciones y 4.096 citas y un JSON de hasta 1 MiB. No
+  admite nombres duplicados dentro de objetos JSON ni dos asignaciones para
+  la misma tarea. Una entrada inválida o ilegible devuelve 2 sin resultados.
+
+Salida 1 significa que hay candidatos a revisar o que el corte no corresponde
+al TSV o al instante; el campo `state` distingue el caso. Salida 0 significa
+corte vigente sin candidatos, no que no exista el original. Los recuentos
+separan búsqueda sin asignación, objetivo distinto y evento sin coincidencia.
+La salida solo muestra los IDs de tareas candidatas, el estado y los recuentos,
+sin rutas, fuentes ni huellas. Conserva la entrada y la salida reales en privado.
+La auditoría no crea lock, escribe la cola, hace consultas ni cambia Gramps.

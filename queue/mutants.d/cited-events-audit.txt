@@ -1,0 +1,9 @@
+gwt_queue_audit.py | return event, kind | return '', kind | confunde eventos distintos que solo comparten tipo
+gwt_queue_audit.py | return originals - disputed | return originals | sugiere tareas ante una cita disputada
+gwt_queue_audit.py | elif assignment[1] != 'locate-original': | elif False: | retrata una verificación distinta como búsqueda duplicada
+gwt_queue_audit.py | if hashlib.sha256(queue_raw).hexdigest() != cut['queue_sha256']: | if False: | reutiliza el corte tras cambiar la cola
+gwt_queue_audit.py | if not observed <= now < valid_until: | if not observed <= now <= valid_until: | sugiere resultados en el instante exacto del vencimiento
+gwt_queue_audit.py | if not _cited_digest(digest): | if False: | sugiere una búsqueda con una afirmación de original sin huella
+gwt_queue_audit.py | or task in result | or False | se permite que una asignación posterior oscurezca la primera
+gwt_queue_audit.py | self.exit(2, 'gwt-queue-audit cited-events: invalid arguments\n') | super().error(_message) | la salida con argumentos inválidos muestra valores recibidos
+gwt_queue_audit.py | if event_types.setdefault(event, kind) != kind: | if False: | sugiere una tarea cuando el mismo ID tiene tipos contradictorios
