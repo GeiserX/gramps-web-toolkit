@@ -166,6 +166,11 @@ def parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("murcia", help="page images of the Murcia city archive demographic registers (archivo.murcia.es)")
     m = s.add_subparsers(dest="action", required=True)
+    mc = m.add_parser("cite", help="record the official book viewer and one page, offline", allow_abbrev=False)
+    mc.add_argument("--visor", required=True, help="exact official viewer URL copied from the catalogue")
+    mc.add_argument("--cota", required=True, help="call number displayed by the catalogue, e.g. RD 123")
+    mc.add_argument("--pagina", type=int, required=True, help="one-based ordinal shown in the viewer")
+    mc.add_argument("--total", type=int, required=True, help="total pages shown in the viewer")
     mp = m.add_parser("pages", help="download page images of one book")
     mp.add_argument("id", help="book id, e.g. 0001417464")
     mp.add_argument("--pages", required=True, help="1-based pages, e.g. 55-60,70")
@@ -248,6 +253,9 @@ def main(argv=None, bucket=None) -> int:
     if args.cmd == "ad37-iiif":
         from . import iiif_ad37
         return iiif_ad37.run(args.manifest, args.vista)
+    if args.cmd == "murcia" and args.action == "cite":
+        from . import murcia_cite
+        return murcia_cite.run(args)
     if args.cmd == "archive-map":
         return catalogo_fuentes.run(args)
     if args.cmd == "iiif" and args.locators and (not args.list or args.image_base):
