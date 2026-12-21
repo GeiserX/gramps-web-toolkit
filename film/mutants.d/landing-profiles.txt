@@ -1,0 +1,4 @@
+gwt_landing.py | and parsed.username is None and parsed.password is None and | and True and | admite un identificador URL que contiene credenciales
+gwt_landing.py | not (OPAQUE_ID.fullmatch(view) or _absolute_id(view)) | False | admite un camino relativo como identificador de canvas
+gwt_landing.py | return unit, view | return unit, view.casefold() | supone que dos identificadores de canvas con distinta grafía son iguales
+gwt_landing.py | self.exit(2, 'gwt-landing: invalid arguments\n') | super().error(_message) | repite en errores un valor privado introducido

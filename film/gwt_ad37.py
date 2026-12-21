@@ -18,6 +18,8 @@ import json
 import re
 import sys
 
+from gwt_landing import SOURCES, compare_landing, landing_objects
+
 HOST = 'https://archives.touraine.fr'
 ARK = re.compile(r'[A-Za-z0-9]{12}')
 UUID = re.compile(r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}')
@@ -247,15 +249,6 @@ def cmd_halves(args):
     return 0
 
 
-def _landing_objects(pairs):
-    out = {}
-    for key, value in pairs:
-        if key in out:
-            raise ValueError('duplicate landing field')
-        out[key] = value
-    return out
-
-
 def _landing_locator(row):
     if (not isinstance(row, dict) or set(row) != {'register', 'view'}
             or not isinstance(row['register'], str) or not ARK.fullmatch(row['register'])
@@ -267,19 +260,14 @@ def _landing_locator(row):
 def landing_report(document):
     """Check a declared observation of the bookmark's initial landing, never open the bookmark."""
     if (not isinstance(document, dict) or set(document) != {'expected', 'observed', 'observation'}
-            or document['observation'] not in ('direct-link', 'manual-jump', 'catalogue-only')):
+            or document['observation'] not in SOURCES):
         raise ValueError('invalid landing observation')
     expected = _landing_locator(document['expected'])
     observed = document['observed']
     if observed is not None:
         observed = _landing_locator(observed)
-    if document['observation'] != 'direct-link' or observed is None:
-        return 'landing-unverified'
-    if observed[0] != expected[0]:
-        return 'different-register'
-    if observed[1] != expected[1]:
-        return 'different-view'
-    return 'same-view'
+    return compare_landing(expected, observed, document['observation'])
+
 
 
 def landing_main(argv):
@@ -295,7 +283,7 @@ def landing_main(argv):
             content = stream.read(4097)
         if len(content) > 4096:
             raise ValueError('landing observation too large')
-        status = landing_report(json.loads(content.decode('utf-8'), object_pairs_hook=_landing_objects))
+        status = landing_report(json.loads(content.decode('utf-8'), object_pairs_hook=landing_objects))
     except (OSError, ValueError, RecursionError):
         print('gwt-ad37 check-landing: invalid or unreadable input', file=sys.stderr)
         return 2

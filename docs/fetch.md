@@ -712,3 +712,29 @@ its content, not to authenticate the claims it contains. The CLI does not open U
 The established output format without `--agent-json` is unchanged for valid snapshots.
 An explicit class outside the four values makes the snapshot invalid, even if the row
 would fall outside the query.
+
+## Comprobar el destino inicial de un enlace IIIF
+
+`gwt-landing iiif observacion-privada.json` comprueba localmente si quien
+abrió el enlace anotó el mismo manifiesto y canvas que se esperaban. Ejemplo
+ficticio:
+
+```json
+{"expected":{"manifest_id":"https://archive.example.invalid/iiif/book-a","canvas_id":"canvas-a"},
+ "observed":{"manifest_id":"https://archive.example.invalid/iiif/book-a","canvas_id":"canvas-b"},
+ "observation":"direct-link"}
+```
+
+Devuelve `same-view` (0), `different-register` o `different-view` (1), o
+`landing-unverified` (1) si solo se vio una ficha (`catalogue-only`), se saltó
+a mano (`manual-jump`), o falta la observación (`observed: null`). Entrada
+inválida: 2. En este perfil `register` significa el manifiesto, no su URL de
+catálogo; los IDs se comparan exactamente y se conserva su grafía. Usa un ID
+de manifiesto HTTP(S) y un `canvas_id` opaco o una URL HTTP(S) sin credenciales.
+No conviertas una posición del listado ni un folio en `canvas_id`.
+
+El [perfil de Touraine](ad37.md) usa
+el ARK del tomo y un ordinal del visor que empieza en 1. No se comparan datos
+de un perfil con los del otro. `gwt-landing` no abre un destino, verifica un
+permiso, descarga ni deduce un folio: coteja observaciones declaradas, sin
+imprimir sus identificadores. Mantén los cortes reales en privado.

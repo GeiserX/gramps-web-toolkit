@@ -1,6 +1,6 @@
-gwt_ad37.py | if observed[1] != expected[1]: | if False: | acepta otra vista del mismo tomo
-gwt_ad37.py | if observed[0] != expected[0]: | if False: | acepta la misma vista pero de otro tomo
-gwt_ad37.py | if document['observation'] != 'direct-link' or observed is None: | if observed is None: | considera un salto manual como apertura inicial verificada
+gwt_landing.py | if observed[1] != expected[1]: | if False: | acepta otra vista del mismo tomo
+gwt_landing.py | if observed[0] != expected[0]: | if False: | acepta la misma vista pero de otro tomo
+gwt_landing.py | if observation != 'direct-link' or observed is None: | if observed is None: | considera un salto manual como apertura inicial verificada
 gwt_ad37.py | or type(row['view']) is not int or not 1 <= row['view'] <= 100000): | or not isinstance(row['view'], int) or not 1 <= row['view'] <= 100000): | admite un booleano como número de vista
-gwt_ad37.py | if key in out: | if False: | admite un ordinal ambiguo duplicado
+gwt_landing.py | if key in out: | if False: | admite un ordinal ambiguo duplicado
 gwt_ad37.py | self.exit(2, 'gwt-ad37 check-landing: invalid arguments\n') | super().error(_message) | repite valores recibidos al rechazar argumentos
