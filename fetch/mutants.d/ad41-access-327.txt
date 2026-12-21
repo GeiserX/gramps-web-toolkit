@@ -8,3 +8,4 @@ gwt_fetch/iiif.py | call_number=c.call_number | call_number="" | --locators carr
 gwt_fetch/iiif.py | return mark if 1 <= len(mark) <= MAX_CALL_NUMBER and mark.isprintable() else "" | return mark | a long, blank or unprintable call number is emptied
 gwt_fetch/iiif.py | mark = mark.strip() | pass | the call number is shown without surrounding spaces
 gwt_fetch/iiif.py | ligeo = _is_ligeo(manifest, every) | ligeo = _is_ligeo(manifest, items) | a ligeo view in a later sequence still marks the manifest
+gwt_fetch/iiif.py | for seq in (manifest["sequences"] or []) if | for seq in manifest["sequences"] if | a null sequences list still gives no views, not a crash

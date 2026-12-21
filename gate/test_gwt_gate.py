@@ -604,13 +604,15 @@ class HumanAuthProfileTest(unittest.TestCase):
                          'anubis')
         self.assertEqual(G.challenge('<script src="/.within.website/x/cmd/anubis/static/js/main.mjs"></script>'),
                          'anubis')
-        self.assertEqual(G.challenge('', 'https://www.archives41.fr/.within.website/x/cmd/anubis/api/pass-challenge'),
+        self.assertEqual(G.challenge('', 'https://archive.example.invalid/.within.website/x/cmd/anubis/api/pass-challenge'),
                          'anubis')
         # an Anubis wall that embeds a captcha widget keeps its own name
         self.assertEqual(G.challenge('<script id="anubis_challenge"></script><div class="h-captcha"></div>'
                                      '<script src="https://www.google.com/recaptcha/api.js"></script>'), 'anubis')
         # a register entry or a museum page that names the god is not a wall
         self.assertIsNone(G.challenge('<p>Statuette of Anubis, the jackal god</p>'))
+        # a page whose text names the script id, with no challenge script, is not a wall either
+        self.assertIsNone(G.challenge('<p>Configure anubis_challenge here</p>'))
 
     def test_the_shipped_profiles_load_and_cite_a_source(self):
         rows = G.load_profiles()

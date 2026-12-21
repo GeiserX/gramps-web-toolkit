@@ -7,7 +7,7 @@ import pytest
 from gwt_fetch import iiif
 from test_fetch import FakeClient, Resp, ns, rows
 
-HOST = "https://www.archives41.fr"
+HOST = "https://archive.example.invalid"
 BASE = HOST + "/ark:/57457/vtaSyntheticOnly"
 MANIFEST = BASE + "/manifest"
 
@@ -148,3 +148,7 @@ def test_a_ligeo_view_in_a_later_sequence_marks_the_manifest(tmp_path):
     client = client_for(plain)
     assert iiif.run(ns(url=MANIFEST, out=str(tmp_path)), client) == 1
     assert [c[0] for c in client.calls] == [MANIFEST]
+
+
+def test_a_null_sequences_list_gives_no_views():
+    assert iiif.canvases({"sequences": None}) == []

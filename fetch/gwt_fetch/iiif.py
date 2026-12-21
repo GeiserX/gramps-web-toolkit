@@ -173,7 +173,7 @@ def canvases(manifest: dict) -> list[Canvas]:
     out: list[Canvas] = []
     if "sequences" in manifest:  # v2
         items = (manifest["sequences"] or [{}])[0].get("canvases", [])
-        every = [c for seq in manifest["sequences"] if isinstance(seq, dict)
+        every = [c for seq in (manifest["sequences"] or []) if isinstance(seq, dict)
                  for c in (seq.get("canvases") if isinstance(seq.get("canvases"), list) else [])]
         ligeo = _is_ligeo(manifest, every)  # a ligeo view in any sequence marks the manifest, not just the first
         for i, c in enumerate(items, 1):
