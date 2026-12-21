@@ -1,0 +1,3 @@
+gwt_fetch/archive_route.py | 'fallback': False | 'fallback': True | archive navigation does not offer a fallback
+gwt_fetch/archive_route.py | 'acceso_verificado': False | 'acceso_verificado': True | routing never confirms permission
+gwt_fetch/archive_route.py | return 3 if result['modo'] == 'sin_ruta' else 0 | return 0 | unsupported route is visible to command callers

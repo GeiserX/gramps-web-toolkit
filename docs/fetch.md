@@ -50,6 +50,12 @@ For an agent that needs a next step, add `--orientation --municipality INE` to o
 
 Keep downloads out of the repo. Point `--out` at your research folder or `/tmp`.
 
+## `archive-route`: choose the documented reader without network access
+
+Run `gwt-fetch archive-route URL` with the exact link supplied by the archive. For an AD41 manifest, it points to `gwt ad41 view`; that reader still checks the exact manifest and view separately. For an AD37 manifest, it points to `gwt-fetch ad37-iiif` for metadata only. For the Murcia book viewer, it points to `gwt-fetch murcia cite` for a manual citation. These are route suggestions, not proof that an image is available or permitted. The command neither opens the link nor runs the suggested reader.
+
+An unsupported link returns `modo: sin_ruta` (exit 3). It does not invoke `iiif`, guess another URL, or recommend an alternate route through a restriction. It does not say there is no record. Use the archive's ordinary viewer or contact process where allowed. A malformed URL exits 2. No URL, image or credentials are written to disk.
+
 ## `iiif`: any IIIF manifest, or a viewer URL it knows
 
 Use `gwt-fetch iiif URL --pages 2-5 --list --locators` to print a JSON array of the selected manifest canvases. Each item has `index` (one-based), `label`, `canvas_id` and `permalink`. A canvas ID without an explicit scheme or path (`canvas-a`, `libro.7`) is kept as written. An ID with URL or path syntax, or an HTTP(S) `ligeoPermalink`, is kept only when it is absolute HTTP(S) without credentials. URLs and values with credentials, an unsupported scheme or controls are emptied, not followed or repaired. This check is not general secret detection and a URL may still carry access parameters. Confirm links before sharing them; some AD41 manifests supply `ligeoPermalink`. The command does not construct or open permalinks, download images or create an output folder. It does not change the usual `--list` TSV. It requires a Presentation manifest or supported viewer, not `--image-base`.

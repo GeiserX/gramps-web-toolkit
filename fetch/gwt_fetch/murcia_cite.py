@@ -8,8 +8,8 @@ HOST = 'archivo.murcia.es'
 VIEWER = '/fondos/viewer.vm'
 
 
-def citation(url, signature, page, total):
-    """Keep the official book link and entered page separate; do not invent a deep link or folio."""
+def check_viewer_url(url):
+    """Accept only an observed book-viewer URL shape; this does not check access."""
     if len(url) > 512 or not url.isascii() or any(ord(c) < 33 for c in url) or '#' in url:
         raise ValueError('invalid viewer URL')
     u = urlsplit(url)
@@ -21,6 +21,11 @@ def citation(url, signature, page, total):
             or not re.fullmatch(r'[0-9]{4,10}', fields.get('id', ''), re.ASCII)
             or fields.get('view', 'archivo') != 'archivo' or fields.get('lang', 'es') not in {'es', 'en'}):
         raise ValueError('unrecognized viewer parameters')
+
+
+def citation(url, signature, page, total):
+    """Keep the official book link and entered page separate; do not invent a deep link or folio."""
+    check_viewer_url(url)
     if not re.fullmatch(r'RD [1-9][0-9]{0,5}', signature, re.ASCII):
         raise ValueError('expected the catalogue signature, for example RD 123')
     if type(page) is not int or type(total) is not int or not 1 <= page <= total <= 10000:

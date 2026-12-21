@@ -35,6 +35,9 @@ def parser() -> argparse.ArgumentParser:
         sp.add_argument("--list", action="store_true", help="print what would be fetched, download nothing")
         sp.add_argument("--rawstore", action="store_true", help=RAWSTORE_HELP)
 
+    s = sub.add_parser("archive-route", help="identify a supported archive route offline", allow_abbrev=False)
+    s.add_argument("url", help="exact official viewer or manifest URL")
+
     s = sub.add_parser("ad37-iiif", help="identify one public AD37 IIIF view; no image download",
                        allow_abbrev=False)
     s.add_argument("manifest", help="exact manifest URL copied from the official viewer")
@@ -250,6 +253,9 @@ def main(argv=None, bucket=None) -> int:
     args = p.parse_args(argv)
     if args.stop_on_refusal and args.cmd != "iiif":
         p.error("--stop-on-refusal is only supported for iiif")
+    if args.cmd == "archive-route":
+        from . import archive_route
+        return archive_route.run(args.url)
     if args.cmd == "ad37-iiif":
         from . import iiif_ad37
         return iiif_ad37.run(args.manifest, args.vista)
