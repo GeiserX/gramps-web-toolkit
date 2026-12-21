@@ -366,8 +366,98 @@ def _parallel_columns_main(argv):
     return 0
 
 
+_RESOLUTION_STATUSES = frozenset({'respaldada-por-lector', 'hipotesis', 'no-resuelto'})
+_MENTION = re.compile(r'[a-z][a-z0-9_-]{0,31}')
+
+
+def _resolution_shape(obj, fields, label):
+    if not isinstance(obj, dict) or obj.keys() != fields:
+        raise ReviewError(f'campos incorrectos en {label}')
+
+
+def _resolution_text(value, limit, *, multiline=False):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise ReviewError('texto ausente, inválido o demasiado largo')
+    for char in value:
+        if (unicodedata.category(char) in {'Cc', 'Cf', 'Cs', 'Zl', 'Zp'}
+                and not (multiline and char == '\n')):
+            raise ReviewError('carácter de control no admitido')
+    return value
+
+
+def _resolution_rows(value):
+    if not isinstance(value, list) or len(value) > 64:
+        raise ReviewError('se requiere una lista de hasta 64 filas')
+    return value
+
+
+def resolution_card(doc):
+    """Organize a reader's evidence without deciding any identity or family relation."""
+    _resolution_shape(doc, {'schema_version', 'acta', 'roles', 'inferencias'}, 'ficha')
+    if type(doc['schema_version']) is not int or doc['schema_version'] != 1:
+        raise ReviewError('versión de ficha no admitida')
+    acta = doc['acta']
+    _resolution_shape(acta, {'cita', 'tipo_fuente', 'texto_literal'}, 'acta')
+    if acta['tipo_fuente'] != 'cuerpo-acta':
+        raise ReviewError('se requiere el cuerpo del acta, no un índice o margen')
+    _resolution_text(acta['cita'], 500)
+    literal = _resolution_text(acta['texto_literal'], 16000, multiline=True)
+
+    roles = _resolution_rows(doc['roles'])
+    used_ids, spans = set(), []
+    for row in roles:
+        _resolution_shape(row, {'mencion', 'cita_literal', 'rol_anotado'}, 'rol')
+        mention = row['mencion']
+        if not isinstance(mention, str) or not _MENTION.fullmatch(mention) or mention in used_ids:
+            raise ReviewError('identificador de mención no válido o repetido')
+        quote = _resolution_text(row['cita_literal'], 1000, multiline=True)
+        _resolution_text(row['rol_anotado'], 100)
+        start = literal.find(quote)
+        end = start + len(quote)
+        if start < 0 or literal.find(quote, start + 1) != -1:
+            raise ReviewError('use un pasaje literal inequívoco por mención')
+        if any(start < right and left < end for left, right in spans):
+            raise ReviewError('los pasajes de dos menciones no deben solaparse')
+        used_ids.add(mention)
+        spans.append((start, end))
+
+    inferences = _resolution_rows(doc['inferencias'])
+    for row in inferences:
+        _resolution_shape(row, {'propuesta', 'estado', 'menciones', 'motivo'}, 'inferencia')
+        _resolution_text(row['propuesta'], 500)
+        _resolution_text(row['motivo'], 1000)
+        status = row['estado']
+        if not isinstance(status, str) or status not in _RESOLUTION_STATUSES:
+            raise ReviewError('estado de inferencia no admitido')
+        refs = _resolution_rows(row['menciones'])
+        if any(not isinstance(ref, str) or ref not in used_ids for ref in refs) or len(set(refs)) != len(refs):
+            raise ReviewError('la inferencia debe remitir a menciones distintas del acta')
+        if status != 'no-resuelto' and not refs:
+            raise ReviewError('una inferencia que no queda abierta necesita al menos una mención')
+
+    return {'esquema': 'gwt.acta-resolucion/1', 'estado': 'revision-humana',
+            'identidades_verificadas': False, 'acta': dict(acta),
+            'roles_anotados_por_lector': [dict(row) for row in roles],
+            'inferencias_del_lector': [{**row, 'menciones': list(row['menciones'])} for row in inferences]}
+
+
+def _resolution_main(argv):
+    parser = argparse.ArgumentParser(prog='gwt-transcription-review resolution')
+    parser.add_argument('input', metavar='JSON', help='ficha local de lectura')
+    args = parser.parse_args(argv)
+    try:
+        out = json.dumps(resolution_card(_load(args.input)), ensure_ascii=True, indent=2)
+    except (OSError, ValueError, LookupError, RecursionError):
+        print('ficha no válida o no legible; no se ha emitido salida', file=sys.stderr)
+        return 2
+    print(out)
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ['resolution'] and len(argv) > 1:
+        return _resolution_main(argv[1:])
     if argv[:1] == ['signature-check']:
         return _signature_main(argv[1:])
     if argv[:1] == ['parallel-columns']:

@@ -149,3 +149,47 @@ The result is `proxy-only`, not a signature or literacy finding for `SUB-DEMO`. 
 For example, the keys of `fields` may be `act-date`, `father`, `mother`, `spouse`, `birth-place`, `residence`, `occupation` or `margin`. For each role enter `{ "state": "present", "value_id": "DEMO-VALUE" }` only after assigning an opaque comparable key to that reading. Assign the same key only when a human has verified equivalence. Use `not-stated`, `unreadable` or `unchecked` with no value otherwise. A blank or unreadable clause is not an omission unless the relevant column was fully checked and the reader attests `not-stated`.
 
 A checked pair returns each role's comparison cue, such as `only-left`, `review-unread` or `review-difference`, without clause text or person/value identifiers. Unverified pairing, differing scope or repeated sides are `keep-separate`; never join based on matching headings alone. The program reads only the provided file. Valid input returns JSON, exit 0; malformed input exits 2 without JSON.
+
+## Ficha local de resolución de un acta
+
+`gwt-transcription-review resolution FICHA.json` organiza una lectura del cuerpo del
+acta. Separa el texto literal y los roles anotados por el lector de sus propuestas
+sobre identidad o parentesco. No compara con un árbol, no autentica la lectura y no
+convierte una propuesta en hecho. Solo imprime JSON en la salida estándar; no abre
+imágenes ni enlaces, no modifica archivos y no publica la ficha. El resultado puede
+contener datos privados: guárdalo localmente y no lo incorpores a una exportación pública.
+
+Ejemplo sintético:
+
+```json
+{
+  "schema_version": 1,
+  "acta": {
+    "tipo_fuente": "cuerpo-acta",
+    "cita": "Libro ficticio de Villazul, vista 3",
+    "texto_literal": "Asiste Hugo Zorvalo, padre del novio. Firma Hugo Zorvalo, testigo."
+  },
+  "roles": [
+    {"mencion": "padre", "rol_anotado": "padre del novio", "cita_literal": "Hugo Zorvalo, padre del novio"},
+    {"mencion": "testigo", "rol_anotado": "testigo", "cita_literal": "Hugo Zorvalo, testigo"}
+  ],
+  "inferencias": [
+    {
+      "propuesta": "El testigo es hermano del novio.",
+      "estado": "no-resuelto",
+      "menciones": ["testigo"],
+      "motivo": "El acta no dice que sea su hermano."
+    }
+  ]
+}
+```
+
+Cada mención tiene su propio identificador. La cita literal debe aparecer una sola
+vez en el texto y no puede solaparse con otra cita; si el nombre se repite, incluye
+palabras cercanas para señalar el pasaje. La validación comprueba la coincidencia del
+texto, no si el lector interpretó bien el rol. Cada propuesta lleva un motivo y su
+estado: `no-resuelto`, `hipotesis` o `respaldada-por-lector`. Las dos últimas deben
+referirse al menos a una mención del acta. El estado de la ficha completa siempre es
+`revision-humana` y `identidades_verificadas` siempre es `false`, aunque el lector haya
+marcado una propuesta como respaldada. Un índice o una nota marginal no puede entrar
+como cuerpo del acta. Una ficha inválida no produce JSON y devuelve código 2.

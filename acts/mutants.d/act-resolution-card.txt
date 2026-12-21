@@ -1,0 +1,5 @@
+gwt_transcription_review.py | if acta['tipo_fuente'] != 'cuerpo-acta': | if False: | acepta un índice como cuerpo del acta
+gwt_transcription_review.py | if any(start < right and left < end for left, right in spans): | if False: | una sola aparición se cuenta como dos menciones
+gwt_transcription_review.py | if start < 0 or literal.find(quote, start + 1) != -1: | if start < 0: | acepta el nombre literal ambiguo que se repite
+gwt_transcription_review.py | if status != 'no-resuelto' and not refs: | if False: | acepta una hipótesis sin referencia literal
+gwt_transcription_review.py | 'identidades_verificadas': False, | 'identidades_verificadas': True, | un lector produce identidades marcadas como verificadas
