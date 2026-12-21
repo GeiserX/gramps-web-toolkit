@@ -11,6 +11,10 @@ AD41 = 'https://www.archives41.fr/ark:/57457/vta1234abcd/manifest'
 AD37 = 'https://archives.touraine.fr/iiif/ark:/37621/AB12CD34EF56/manifest.json'
 MURCIA = 'https://archivo.murcia.es/fondos/viewer.vm?id=1234567&view=archivo&lang=es'
 
+ANCUD_MARRIAGES = 'https://www.familysearch.org/ark:/61903/3:1:939K-GG99-L7?wc=MLKF-4WP%3A125168501%2C125340301%2C125176701%26cc%3D1630787&cc=1630787&lang=en&i=0&groupId=1630787'
+CHACAO_CIVIL = 'https://www.familysearch.org/ark:/61903/3:1:939K-K698-QH?wc=MLVL-L23%3A125168501%2C125930501%2C125323701%26cc%3D1630787&cc=1630787&lang=en&i=0&groupId=1630787'
+MAGALLANES_DEATHS = 'https://www.familysearch.org/en/search/image/index?owc=MLKN-166%3A125168401%2C125168402%2C125204401%3Fcc%3D1630787&cc=MLKQ-HZQ:125168401,125168402?cc=1630787'
+
 
 class ArchiveRoute(unittest.TestCase):
     def invoke(self, url):
@@ -117,6 +121,50 @@ class ArchiveRoute(unittest.TestCase):
                         code, result = self.invoke(variant)
                         self.assertEqual((code, result['modo'], result['comando']), (3, 'sin_ruta', None))
                         self.assertNotIn('tipo_referencia', result)
+
+    def test_chile_civil_units_preserve_exact_access_observations(self):
+        for url, town, label, count in ((ANCUD_MARRIAGES, 'Ancud', 'Matrimonios 1885–1886', 54),
+                                        (CHACAO_CIVIL, 'Chacao', 'Nacimientos, Matrimonios, Defunciones 1885–1894', 413)):
+            with self.subTest(town=town):
+                code, result = self.invoke(url)
+                self.assertEqual((code, result['modo'], result['perfil']), (0, 'referencia_cubierta', 'familysearch-chile-civil'))
+                unit = result['unidad_civil']
+                self.assertEqual((unit['localidad_rotulada'], unit['unidad_rotulada'], unit['imagenes_anunciadas']),
+                                 (town, label, count))
+                self.assertEqual((unit['observacion'], unit['acceso_anonimo'], unit['texto_completo']),
+                                 ('cubierta_en_sesion_ordinaria', 'no_verificado', 'no_habilitado'))
+                self.assertIs(unit['asientos_comprobados'], False)
+                self.assertIsNone(result['comando'])
+                self.assertIs(result['acceso_verificado'], False)
+                self.assertIs(result['fallback'], False)
+        self.assertEqual(self.invoke(CHACAO_CIVIL)[1]['unidad_civil']['film'], '004697159')
+        self.assertNotIn('film', self.invoke(ANCUD_MARRIAGES)[1]['unidad_civil'])
+
+    def test_magallanes_deaths_is_catalogue_only_and_needs_a_separate_access_check(self):
+        code, result = self.invoke(MAGALLANES_DEATHS)
+        self.assertEqual((code, result['modo'], result['comando']), (0, 'catalogo', None))
+        self.assertIs(result['acceso_verificado'], False)
+        self.assertIs(result['fallback'], False)
+        self.assertEqual(result['unidad_civil'], {
+            'localidad_rotulada': 'Magallanes', 'zona_de_busqueda': 'Punta Arenas / Magallanes',
+            'unidad_rotulada': 'Defunciones 1901–1903', 'coleccion': '1630787', 'waypoint': 'MLKN-166',
+            'observacion': 'catalogo_publico_visor_pide_iniciar_sesion', 'acceso_con_cuenta': 'no_verificado',
+            'circunscripcion_en_cubierta': 'no_verificada', 'asientos_comprobados': False,
+        })
+
+    def test_chile_civil_profiles_do_not_expand_to_other_pages_or_queries(self):
+        for exact in (ANCUD_MARRIAGES, CHACAO_CIVIL, MAGALLANES_DEATHS):
+            for changed in (exact + '&token=Inventado', exact + '?', exact.split('?')[0],
+                            exact.replace('www.', 'other.', 1), exact.replace('1630787', '1630788')):
+                with self.subTest(changed=changed):
+                    code, result = self.invoke(changed)
+                    self.assertEqual((code, result['modo'], result['comando']), (3, 'sin_ruta', None))
+                    self.assertNotIn('unidad_civil', result)
+
+    def test_chile_civil_observation_is_not_mutable_through_a_result(self):
+        result = route.choose(CHACAO_CIVIL)
+        result['unidad_civil']['film'] = 'alterado'
+        self.assertEqual(route.choose(CHACAO_CIVIL)['unidad_civil']['film'], '004697159')
 
     def test_catalogue_shape_is_not_extended_to_host_lookalikes_or_ambiguous_links(self):
         urls = (

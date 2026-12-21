@@ -40,6 +40,43 @@ CHILE_SOUTH_REFERENCES = {
         'patbrit-st-james', 'transcripcion', 'transcripcion_de_terceros', None, None),
 }
 
+# Public FamilySearch locators attested on 2026-12-21. A cover checked with an
+# ordinary account does not establish anonymous access or access to an entry.
+CHILE_CIVIL_UNITS = {
+    'https://www.familysearch.org/ark:/61903/3:1:939K-GG99-L7?wc=MLKF-4WP%3A125168501%2C125340301%2C125176701%26cc%3D1630787&cc=1630787&lang=en&i=0&groupId=1630787': ('referencia_cubierta', {
+        'localidad_rotulada': 'Ancud',
+        'unidad_rotulada': 'Matrimonios 1885–1886',
+        'coleccion': '1630787',
+        'imagenes_anunciadas': 54,
+        'observacion': 'cubierta_en_sesion_ordinaria',
+        'acceso_anonimo': 'no_verificado',
+        'texto_completo': 'no_habilitado',
+        'asientos_comprobados': False,
+    }),
+    'https://www.familysearch.org/ark:/61903/3:1:939K-K698-QH?wc=MLVL-L23%3A125168501%2C125930501%2C125323701%26cc%3D1630787&cc=1630787&lang=en&i=0&groupId=1630787': ('referencia_cubierta', {
+        'localidad_rotulada': 'Chacao',
+        'unidad_rotulada': 'Nacimientos, Matrimonios, Defunciones 1885–1894',
+        'coleccion': '1630787',
+        'film': '004697159',
+        'imagenes_anunciadas': 413,
+        'observacion': 'cubierta_en_sesion_ordinaria',
+        'acceso_anonimo': 'no_verificado',
+        'texto_completo': 'no_habilitado',
+        'asientos_comprobados': False,
+    }),
+    'https://www.familysearch.org/en/search/image/index?owc=MLKN-166%3A125168401%2C125168402%2C125204401%3Fcc%3D1630787&cc=MLKQ-HZQ:125168401,125168402?cc=1630787': ('catalogo', {
+        'localidad_rotulada': 'Magallanes',
+        'zona_de_busqueda': 'Punta Arenas / Magallanes',
+        'unidad_rotulada': 'Defunciones 1901–1903',
+        'coleccion': '1630787',
+        'waypoint': 'MLKN-166',
+        'observacion': 'catalogo_publico_visor_pide_iniciar_sesion',
+        'acceso_con_cuenta': 'no_verificado',
+        'circunscripcion_en_cubierta': 'no_verificada',
+        'asientos_comprobados': False,
+    }),
+}
+
 
 def _catalogue(u):
     key = (u.netloc, u.path)
@@ -93,6 +130,9 @@ def choose(url):
             'signatura': 'CL ANH AD-04-FGLVCT-S27-V000196', 'anio_catalogado': 1907,
             'soporte': 'papel', 'indice_nominal': False,
         })
+    elif (civil := CHILE_CIVIL_UNITS.get(url)) is not None:
+        mode, unit = civil
+        result.update(perfil='familysearch-chile-civil', modo=mode, unidad_civil=dict(unit))
     elif (reference := CHILE_SOUTH_REFERENCES.get(url)) is not None:
         profile, mode, kind, mark, dates = reference
         result.update(perfil=profile, modo=mode, tipo_referencia=kind)

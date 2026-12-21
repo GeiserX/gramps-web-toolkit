@@ -1,0 +1,5 @@
+gwt_fetch/archive_route.py | CHILE_CIVIL_UNITS.get(url) | CHILE_CIVIL_UNITS.get(url.rstrip('?')) | una consulta añadida deja de invalidar el localizador civil
+gwt_fetch/archive_route.py | modo=mode, unidad_civil=dict(unit) | modo='referencia_cubierta', unidad_civil=dict(unit) | Magallanes se confunde con una cubierta observada
+gwt_fetch/archive_route.py | modo=mode, unidad_civil=dict(unit) | modo=mode, unidad_civil=unit | una salida permite modificar futuros resultados
+gwt_fetch/archive_route.py | 'film': '004697159', | 'film': '4697159', | se pierde el identificador exacto del film de Chacao
+gwt_fetch/archive_route.py | 'acceso_con_cuenta': 'no_verificado', | 'acceso_con_cuenta': 'verificado', | se promete acceso no observado

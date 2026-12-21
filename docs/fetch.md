@@ -76,6 +76,14 @@ Chiloé and Punta Arenas have exact public references, not provider-wide routes:
 These known links return no command, fallback or access verification. A known notarial fonds or series
 date does not prove continuous coverage; confirm the unit and access with the custodian before requesting a copy.
 
+Three exact FamilySearch civil locators from Chile record what was observed on 21 December 2026:
+
+- [Ancud, marriages 1885–1886](https://www.familysearch.org/ark:/61903/3:1:939K-GG99-L7?wc=MLKF-4WP%3A125168501%2C125340301%2C125176701%26cc%3D1630787&cc=1630787&lang=en&i=0&groupId=1630787): the cover loaded in an ordinary signed-in session, 54 images listed and full-text search not enabled for this film.
+- [Chacao, births, marriages and deaths 1885–1894](https://www.familysearch.org/ark:/61903/3:1:939K-K698-QH?wc=MLVL-L23%3A125168501%2C125930501%2C125323701%26cc%3D1630787&cc=1630787&lang=en&i=0&groupId=1630787): the cover loaded in the same conditions; film `004697159`, 413 images listed and no full-text search.
+- [Magallanes, deaths 1901–1903](https://www.familysearch.org/en/search/image/index?owc=MLKN-166%3A125168401%2C125168402%2C125204401%3Fcc%3D1630787&cc=MLKQ-HZQ:125168401,125168402?cc=1630787): the selector for the Punta Arenas / Magallanes search labels it under Magallanes, collection `1630787`, waypoint `MLKN-166`. It asked for sign-in before the book. The cover and exact registry jurisdiction were not checked.
+
+The first two return `referencia_cubierta`, and the last returns `catalogo`. No entries were read and anonymous access was not checked for either cover. The classifier does not go online, use an account, grant a slot, or offer an automatic reader. Use only with a specific, separately checked target and the authorised access route.
+
 Known municipal links can also be classified as a `ficha`, a `buscador_manual`, `metadatos_repositorio` (Cartagena OAI-PMH identification and formats), a `catalogo`, or a `referencia_pdf`. Alicante's provincial PDF references are not IIIF, and some files are hundreds of megabytes. The selector does not check their size, open the PDF, identify manuscript pages, send a search, or harvest OAI-PMH records. A PDF link does not establish that an original has been viewed; even an official label such as “Transcripción” can describe a facsimile, as in Cartagena's 1621 tax register. Elche's public catalogue is recognized; its linked files are not evaluated. No new command or fallback is offered for these reference types.
 
 An unsupported link returns `modo: sin_ruta` (exit 3). It does not invoke `iiif`, guess another URL, or recommend an alternate route through a restriction. It does not say there is no record. Use the archive's ordinary viewer or contact process where allowed. A malformed URL exits 2. No URL, image or credentials are written to disk.
