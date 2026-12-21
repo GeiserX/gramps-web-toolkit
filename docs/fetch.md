@@ -58,6 +58,8 @@ Genae is `indice` for supported public index links. Proyecto Carmesí, Loire-Atl
 
 Other public catalogue routes include descriptions in PARES, the public service pages of the diocesan archives of Orihuela and Mallorca, the online catalogues of Chile's Archivo Nacional, and selected finding aids for Meuse (AD55) and Landes (AD40). The selector does not open accounts, request a certificate or an image, or confirm that a collection covers a given parish. Keep the archive, collection and call number from the official notice; check its access and reuse terms separately.
 
+Known municipal links can also be classified as a `ficha`, a `buscador_manual`, `metadatos_repositorio` (Cartagena OAI-PMH identification and formats), a `catalogo`, or a `referencia_pdf`. Alicante's provincial PDF references are not IIIF, and some files are hundreds of megabytes. The selector does not check their size, open the PDF, identify manuscript pages, send a search, or harvest OAI-PMH records. A PDF link does not establish that an original has been viewed; even an official label such as “Transcripción” can describe a facsimile, as in Cartagena's 1621 tax register. Elche's public catalogue is recognized; its linked files are not evaluated. No new command or fallback is offered for these reference types.
+
 An unsupported link returns `modo: sin_ruta` (exit 3). It does not invoke `iiif`, guess another URL, or recommend an alternate route through a restriction. It does not say there is no record. Use the archive's ordinary viewer or contact process where allowed. A malformed URL exits 2. No URL, image or credentials are written to disk.
 
 ## `archive-meta`: one public Gallica or Memòria Digital de Catalunya manifest

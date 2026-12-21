@@ -1,0 +1,3 @@
+gwt_fetch/municipal_refs.py | return 'alicante-diputacion', 'referencia_pdf' | return 'alicante-diputacion', 'catalogo' | a file reference is not a catalogue
+gwt_fetch/municipal_refs.py | url.query in ('verb=Identify', 'verb=ListMetadataFormats') | True | the selector does not recognize harvest or record requests
+gwt_fetch/municipal_refs.py | if url.query: | if False: | unexpected queries do not receive a municipal route
