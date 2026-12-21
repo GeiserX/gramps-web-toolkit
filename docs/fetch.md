@@ -56,6 +56,8 @@ Run `gwt-fetch archive-route URL` with the exact link supplied by the archive. F
 
 Genae is `indice` for supported public index links. Proyecto Carmesí, Loire-Atlantique (AD44), and Maine-et-Loire (AD49) are `catalogo` for their known catalogue links. These results have no command to run: consult the linked catalogue normally. An index excerpt is a lead, never the original record. A catalogue listing does not certify complete coverage or the ability to view or download a page. No index or archive account is accessed.
 
+Other public catalogue routes include descriptions in PARES, the public service pages of the diocesan archives of Orihuela and Mallorca, the online catalogues of Chile's Archivo Nacional, and selected finding aids for Meuse (AD55) and Landes (AD40). The selector does not open accounts, request a certificate or an image, or confirm that a collection covers a given parish. Keep the archive, collection and call number from the official notice; check its access and reuse terms separately.
+
 An unsupported link returns `modo: sin_ruta` (exit 3). It does not invoke `iiif`, guess another URL, or recommend an alternate route through a restriction. It does not say there is no record. Use the archive's ordinary viewer or contact process where allowed. A malformed URL exits 2. No URL, image or credentials are written to disk.
 
 ## `archive-meta`: one public Gallica or Memòria Digital de Catalunya manifest

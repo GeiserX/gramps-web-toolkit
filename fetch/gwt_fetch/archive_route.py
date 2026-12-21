@@ -13,10 +13,24 @@ AD41_MANIFEST = re.compile(r'https://www\.archives41\.fr/ark:/57457/vta[A-Za-z0-
 AD44 = ('archives-numerisees.loire-atlantique.fr', '/chercher/etat-civil-et-registres-paroissiaux')
 AD49 = ('archives.maine-et-loire.fr', '/recherche-et-consulter/archives-numerisees')
 CARMESI = ('www.regmurcia.com', '/servlet/s.Sl')
+# Public catalogue entry points, not provider-wide permissions.
+CATALOGUE_PAGES = {
+    ('archivodiocesano.com', '/servicios-de-documentacion/archivo-digital/'): 'orihuela',
+    ('arxiudigital.maioricasacra.org', '/'): 'mallorca',
+    ('www.archivonacional.gob.cl', '/servicios/consulta-nuestros-catalogos-en-linea'): 'archivo-nacional-chile',
+    ('archives.meuse.fr', '/ark:/52669/3f8mgv2xcjd5'): 'ad55',
+    ('archives.landes.fr', '/faire-une-recherche/archives-numerisees/etat-civil'): 'ad40',
+}
 
 
 def _catalogue(u):
     key = (u.netloc, u.path)
+    if not u.query:
+        if key in CATALOGUE_PAGES:
+            return CATALOGUE_PAGES[key], 'catalogo'
+        if (u.netloc == 'pares.mcu.es' and
+                re.fullmatch(r'/ParesBusquedas20/catalogo/description/[1-9][0-9]{0,11}', u.path)):
+            return 'pares', 'catalogo'
     if u.netloc == 'genae.org' and not u.query and (u.path in ('/', '', '/buscar', '/cobertura') or
             re.fullmatch(r'/registro/matrimonio/[1-9][0-9]{0,11}', u.path)):
         return 'genae', 'indice'
