@@ -304,7 +304,148 @@ def coverage_command(a):
     return 0
 
 
+RECEIPT_INDEX_STATES = ('not-checked', 'blocked', 'zero', 'hits')
+RECEIPT_CONTROLS = ('unverified', 'same-scope-verified')
+RECEIPT_ORIGINAL_STATES = ('not-opened', 'located', 'blocked', 'opened', 'read')
+
+
+def _receipt_fields(obj, fields):
+    if not isinstance(obj, dict) or set(obj) != set(fields.split()):
+        raise ValueError('invalid receipt fields')
+
+
+def _receipt_ident(value):
+    return isinstance(value, str) and 0 < len(value) <= 120 and value.isprintable() and value == value.strip()
+
+
+def _receipt_coverage(path, scope):
+    _receipt_fields(scope, 'archive dataset version parish record_type year_from year_to')
+    if (not all(_receipt_ident(scope[k]) for k in ('archive', 'dataset', 'parish', 'record_type'))
+            or (scope['version'] is not None and not _receipt_ident(scope['version']))):
+        raise ValueError('invalid receipt scope')
+    result = coverage_report(path, scope['parish'], scope['record_type'], scope['year_from'], scope['year_to'])
+    years = []
+    for row in result['years']:
+        own = [source for source in row['sources'] if source['archive'] == scope['archive']]
+        statuses = sorted({source['status'] for source in own})
+        dates = sorted({source['checked'] for source in own})
+        years.append({'year': row['year'], 'status': coverage_status(statuses), 'checked_dates': dates})
+    return years
+
+
+def _receipt_index(source):
+    _receipt_fields(source, 'state control')
+    state, control = source['state'], source['control']
+    if state not in RECEIPT_INDEX_STATES or control not in RECEIPT_CONTROLS:
+        raise ValueError('invalid index receipt')
+    if state in ('blocked', 'not-checked') and control != 'unverified':
+        raise ValueError('unverified index cannot assert scope')
+    if state == 'zero':
+        return 'zero-index-only' if control == 'same-scope-verified' else 'zero-coverage-unverified'
+    return state
+
+
+def _receipt_date(checked):
+    if not isinstance(checked, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', checked):
+        raise ValueError('invalid receipt date')
+    return datetime.date.fromisoformat(checked)
+
+
+def _receipt_negative(source, scope, checked):
+    _receipt_fields(source, 'state location reading_date negative')
+    state, location, negative = source['state'], source['location'], source['negative']
+    if state not in RECEIPT_ORIGINAL_STATES or (negative is not None and state != 'read'):
+        raise ValueError('negative cannot be attributed to unopened or unread evidence')
+    if state in ('located', 'opened', 'read') and location is None:
+        raise ValueError('located evidence needs its own scope')
+    if location is not None:
+        if state == 'not-opened':
+            raise ValueError('use located for an identified original not yet opened')
+        _receipt_fields(location, 'archive parish record_type year_from year_to register')
+        if any(location[k] != scope[k] for k in ('parish', 'record_type')):
+            raise ValueError('original belongs to another scope')
+        lo, hi = location['year_from'], location['year_to']
+        if (type(lo) is not int or type(hi) is not int
+                or not scope['year_from'] <= lo <= hi <= scope['year_to']
+                or not _receipt_ident(location['archive']) or not _receipt_ident(location['register'])):
+            raise ValueError('invalid original span or identity')
+    reading_date = source['reading_date']
+    if state == 'read':
+        if _receipt_date(reading_date) > checked:
+            raise ValueError('the reading cannot follow the receipt')
+    elif reading_date is not None:
+        raise ValueError('a reading date needs a reading')
+    if negative is None:
+        return None
+    _receipt_fields(negative, 'location row')
+    bound, row = negative['location'], negative['row']
+    if bound != location or any(type(bound[k]) is not int for k in ('year_from', 'year_to')):
+        raise ValueError('reading assessment belongs to another original')
+    try:
+        import gwt_negative
+    except ImportError:
+        raise ValueError('the installed gwt-negative assessment is required') from None
+    if (not isinstance(row, dict) or set(row) != {*gwt_negative.COLUMNS, gwt_negative.READ_RANGE}
+            or not all(isinstance(value, str) and len(value) <= 1024 for value in row.values())):
+        raise ValueError('invalid original-reading assessment')
+    if row['registro'] != location['register'] or row['fecha'] != reading_date:
+        raise ValueError('reading date or register does not match the receipt')
+    grade, _reasons = gwt_negative.judge(row, require_read_range=True)
+    return 'firm-for-declared-range' if grade == 'firme' else 'partial-for-declared-range'
+
+
+def search_receipt_report(coverage_path, data):
+    """Read a named local coverage source plus declared observations; never infer one stage from another."""
+    _receipt_fields(data, 'schema_version checked scope index original')
+    if type(data['schema_version']) is not int or data['schema_version'] != 1:
+        raise ValueError('invalid receipt schema')
+    checked = _receipt_date(data['checked'])
+    years = _receipt_coverage(coverage_path, data['scope'])
+    index_quality = _receipt_index(data['index'])
+    negative = _receipt_negative(data['original'], data['scope'], checked)
+    return {'schema_version': 1, 'review_only': True, 'checked': checked.isoformat(),
+            'source_version_known': data['scope']['version'] is not None, 'coverage_years': years,
+            'index_state': data['index']['state'], 'index_control': data['index']['control'],
+            'index_assessment': index_quality, 'original_state': data['original']['state'],
+            'original_negative_quality': negative, 'record_absent': None}
+
+
+def _receipt_json(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError('duplicate receipt field')
+        result[name] = value
+    return result
+
+
+def receipt_main(argv):
+    class ReceiptParser(argparse.ArgumentParser):
+        def error(self, _message):
+            self.exit(2, 'gwt-access search-receipt: invalid arguments\n')
+
+    parser = ReceiptParser(prog='gwt-access search-receipt', allow_abbrev=False)
+    parser.add_argument('--coverage', required=True, metavar='TSV')
+    parser.add_argument('--observation', required=True, metavar='JSON')
+    args = parser.parse_args(argv)
+    try:
+        with open(args.observation, 'rb') as stream:
+            raw = stream.read(16385)
+        if len(raw) > 16384:
+            raise ValueError('receipt too large')
+        data = json.loads(raw.decode('utf-8'), object_pairs_hook=_receipt_json)
+        report = search_receipt_report(args.coverage, data)
+    except (OSError, ValueError, RecursionError, csv.Error):
+        print('gwt-access search-receipt: invalid or unreadable input', file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2))
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:1] == ['search-receipt']:
+        return receipt_main(argv[1:])
     p, a = parse_arguments(argv)
     if a.cmd == "shelfmark":
         return shelfmark_command(a)

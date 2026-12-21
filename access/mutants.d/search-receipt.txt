@@ -1,0 +1,11 @@
+gwt_access.py | if source['archive'] == scope['archive'] | if True | presta una afirmación de cobertura a otro archivo
+gwt_access.py | return 'zero-index-only' if control == 'same-scope-verified' else 'zero-coverage-unverified' | return 'zero-index-only' | trata un cero sin control como consulta con cobertura comprobada
+gwt_access.py | elif reading_date is not None: | elif False: | acepta fecha de lectura para un original solo localizado
+gwt_access.py | judge(row, require_read_range=True) | judge({k: v for k, v in row.items() if k != gwt_negative.READ_RANGE}) | acepta un rango leído que no corresponde con el declarado
+gwt_access.py | self.exit(2, 'gwt-access search-receipt: invalid arguments\n') | super().error(_message) | revela valores introducidos al rechazar argumentos
+gwt_access.py | if state in ('located', 'opened', 'read') and location is None: | if False: | declara localizado un original sin referencia
+gwt_access.py | if any(location[k] != scope[k] for k in ('parish', 'record_type')): | if False: | acepta un original ajeno al lugar o tipo
+gwt_access.py | or not scope['year_from'] <= lo <= hi <= scope['year_to'] | or False | acepta un original de otros años
+gwt_access.py | if bound != location or any(type(bound[k]) is not int for k in ('year_from', 'year_to')): | if False: | pega la evaluación de un original ajeno
+gwt_access.py | if row['registro'] != location['register'] or row['fecha'] != reading_date: | if False: | pega otro registro o el examen de otra fecha
+gwt_access.py | if any(location[k] != scope[k] for k in ('parish', 'record_type')): | if any(location[k] != scope[k] for k in ('archive', 'parish', 'record_type')): | rechaza erróneamente una pista y su original de fuentes distintas
