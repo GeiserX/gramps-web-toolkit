@@ -1,1 +1,0 @@
-- `gwt-fetch iiif` no longer downloads a view that a Ligeo manifest (AD41 and others) marks restricted or not downloadable, and `--list --locators` adds each view's `call_number`. `gwt-gate challenge` now names the Anubis challenge page. Based on #327 by Marco Tevar (HALCONDEORO).

@@ -6,6 +6,22 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-21
+
+### Change lists
+
+None.
+
+### Added
+
+- `gwt-fetch iiif` no longer downloads a view that a Ligeo manifest (AD41 and others) marks restricted or not downloadable, and `--list --locators` adds each view's `call_number`. `gwt-gate challenge` now names the Anubis challenge page. Based on #327 by Marco Tevar (HALCONDEORO).
+
+### Fixed
+
+- `gwt report estimated-years` and `gwt report estimated-batch` no longer take a birth year, a bound or a source event from another couple's marriage, or from a child or sibling whose family link is one-sided. `gwt report missing-acts` now reads the same shared rule.
+- `gwt report missing-acts` no longer takes a year hint from another couple's marriage, or from a child or sibling whose family link is one-sided. Ported from Marco Tevar's fork.
+- `gwt-request-plan` refuses a `--sent` sent-history file with exit 2 and no plan when a message ID contains whitespace or control characters inside it, and trims outer spaces around an ID so a padded spreadsheet cell still loads and counts as the same message. Ported from Marco Tevar's fork.
+
 ## [1.9.0] - 2026-12-15
 
 ### Change lists
