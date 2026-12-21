@@ -93,6 +93,7 @@ FINDING_COLUMNS = ('id', 'person_key', 'source', 'finding', 'source_type', 'crea
 FINDING_STATE_COLUMNS = ('id', 'state', 'date', 'agent', 'reason', 'evidence')
 FINDING_STATES = ('indicio', 'confirmado', 'descartado')  # every finding is born an indicio
 FINDING_SOURCE_TYPES = ('acta', 'indice', 'arbol', 'texto')
+ORIENTATION_FINDING_SOURCES = frozenset(('registro-civil-cl-orientacion', 'cementerio-sara-braun-orientacion'))
 FINDING_LIST_COLUMNS = ('id', 'person_key', 'source', 'source_type', 'state', 'state_date', 'finding',
                         'evidence')
 
@@ -218,23 +219,26 @@ class Registry:
             self.alias[a] = sid
         return None
 
-    def lookup(self, source):
-        """The canonical id of a source, alias or `<source>-verify|sweep|followup`; None when unknown."""
-        s = key(source)
-        if not s:
-            return None
-        if s == ANY:
-            return ANY
-        if s in self.alias:
-            return self.alias[s]
-        for prefix, _ in self.prefixes:
-            if s.startswith(prefix) and len(s) > len(prefix):
-                return s
-        base, _, suffix = s.rpartition('-')
-        if base and suffix in SUFFIXES:
-            canon = self.lookup(base)
-            if canon:
-                return canon + '-' + suffix
+    def lookup(self, source, *, base_only=False):
+        """Resolve the ID; base_only omits task suffixes recognized during the same lookup."""
+        s, variants = key(source), []
+        while s:
+            if s == ANY:
+                canonical = ANY
+            elif s in self.alias:
+                canonical = self.alias[s]
+            elif any(s.startswith(prefix) and len(s) > len(prefix) for prefix, _ in self.prefixes):
+                canonical = s
+            else:
+                base, _, suffix = s.rpartition('-')
+                if not base or suffix not in SUFFIXES:
+                    return None
+                variants.append(suffix)
+                s = base
+                continue
+            if base_only:
+                return canonical
+            return '-'.join([canonical, *reversed(variants)])
         return None
 
     def near(self, source):
@@ -756,7 +760,13 @@ def last_states(rows):
     return last
 
 
-def finding_command(args, err, path):
+def orientation_finding_source(reg, source):
+    """Return the dedicated orientation ID, including registered aliases and task variants."""
+    canonical = reg.lookup(source, base_only=True)
+    return canonical if canonical in ORIENTATION_FINDING_SOURCES else None
+
+
+def finding_command(args, err, path, reg):
     """finding add|set-estado|list: leads with a stable id and append-only states; the tree is never written."""
     root, _ = os.path.splitext(path)
     states_path = root + '-states.tsv'
@@ -767,21 +777,37 @@ def finding_command(args, err, path):
         return err('cannot read the findings: %s' % exc)
     try:
         if args.fcmd == 'add':
-            fid = finding_id(key(args.person), key(args.source), clean(args.finding))
+            orient = orientation_finding_source(reg, args.source)
+            kind = args.source_type
+            if orient and kind not in ('', 'texto'):
+                return err('orientation sources only accept --source-type texto; record a primary act separately')
+            source, kind = (orient, 'texto') if orient else (key(args.source), kind)
+            person, description = key(args.person), clean(args.finding)
+            fid = finding_id(person, source, description)
             if any(r['id'] == fid for r in findings):
                 return err('already recorded as ' + fid)
+            if orient:
+                duplicate = next((r['id'] for r in findings if key(r['person_key']) == person
+                                  and orientation_finding_source(reg, r['source']) == orient
+                                  and r['finding'] == description), None)
+                if duplicate:
+                    return err('already recorded as ' + duplicate)
             append_finding(path, FINDING_COLUMNS,
-                           dict(id=fid, person_key=key(args.person), source=key(args.source),
-                                finding=clean(args.finding), source_type=args.source_type,
+                           dict(id=fid, person_key=person, source=source,
+                                finding=description, source_type=kind,
                                 created=args.date, agent=args.agent))
             append_finding(states_path, FINDING_STATE_COLUMNS,
                            finding_state_row(fid, 'indicio', '', args.evidence, args.date, args.agent))
             print(fid)
             return 0
+        orientation_ids = {r['id'] for r in findings if orientation_finding_source(reg, r['source'])}
+        states = [r for r in states if r['id'] not in orientation_ids or r['state'] != 'confirmado']
         current = last_states(states)
         if args.fcmd == 'set-estado':
             fid = resolve_finding(findings, args.id)
             row = next(r for r in findings if r['id'] == fid)
+            if args.estado == 'confirmado' and orientation_finding_source(reg, row['source']):
+                return err('orientation findings cannot be confirmed; record a primary act separately')
             if args.estado == 'confirmado' and row['source_type'] != 'acta':
                 return err('confirmado needs a primary acta; source_type ' + (row['source_type'] or '(none)') +
                            ' stays an indicio')
@@ -792,6 +818,8 @@ def finding_command(args, err, path):
         out = []
         for r in findings:
             cur = current.get(r['id'], {'state': 'indicio'})
+            if (orient := orientation_finding_source(reg, r['source'])):
+                r = dict(r, source=orient, source_type='texto')
             if args.estado and cur.get('state') != args.estado:
                 continue
             if args.sin_evidencia and any(s['evidence'] for s in states if s['id'] == r['id']):
@@ -1667,7 +1695,7 @@ def main(argv=None):
         print_rows([(1.0, r) for r in sel], columns=REQUEST_COLUMNS)
         return 0
     if args.cmd == 'finding':
-        return finding_command(args, err, findings_path)
+        return finding_command(args, err, findings_path, reg)
     batch = None
     if args.cmd == 'check' and args.jsonl:
         if args.person is not None or args.source is not None or args.query is not None:

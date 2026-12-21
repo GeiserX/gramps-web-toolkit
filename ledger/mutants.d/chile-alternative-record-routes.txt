@@ -1,0 +1,13 @@
+gwt_request_plan.py | route.update(estado_del_caso='no_verificado', tipo_hallazgo_ledger='texto', | route.update(estado_del_caso='verificado', tipo_hallazgo_ledger='texto', | el respaldo público se confunde con verificación del caso
+gwt_request_plan.py | acredita_parentesco=False, abre_tramite=False) | acredita_parentesco=True, abre_tramite=False) | el localizador se promueve a prueba de parentesco
+gwt_request_plan.py | acredita_parentesco=False, abre_tramite=False) | acredita_parentesco=False, abre_tramite=True) | mostrar la vía se presenta como apertura de trámite
+gwt_request_plan.py | tipo_hallazgo_ledger='texto', | tipo_hallazgo_ledger='acta', | se registra un indicio como fuente primaria
+gwt_request_plan.py | if len(argv) != 1: | if False: | se admite mezclar datos del caso con la referencia pública
+gwt_request_plan.py | 'respaldo_publico': 'existencia_descrita_en_sentencia', | 'respaldo_publico': 'tramite_publicado_por_prestador', | la existencia descrita en sentencia se convierte en procedimiento verificado
+gwt_ledger.py | if orient and kind not in ('', 'texto'): | if False: | se registra orientación bajo tipo acta
+gwt_ledger.py | source, kind = (orient, 'texto') if orient else (key(args.source), kind) | source, kind = key(args.source), kind | un alias de orientación pierde el tipo texto canónico
+gwt_ledger.py | if args.estado == 'confirmado' and orientation_finding_source(reg, row['source']): | if False: | el tipo editado permite confirmar orientación
+gwt_ledger.py | if r['id'] not in orientation_ids or r['state'] != 'confirmado' | if True | un TSV editado se muestra como confirmación válida
+gwt_ledger.py | canonical = reg.lookup(source, base_only=True) | canonical = reg.lookup(source) | una variante de seguimiento se acepta como fuente primaria
+gwt_ledger.py | if duplicate: | if False: | una fila previa con alias no evita un duplicado
+gwt_ledger.py | variants.append(suffix) | if not variants: variants.append(suffix) | se modifica la identidad canónica ordinaria de variantes anidadas

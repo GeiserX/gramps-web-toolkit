@@ -59,3 +59,46 @@ Use `topic`/`tema` equal to `acta/<key>` **only after opening the real sent mess
 Add `--counts-only` to print the same report's total and counts by status without keys, references, custodians or mail IDs. It still checks every input: a malformed history gives exit 2 and no counts or rows. The counts are from the supplied snapshot and are not permission to share private results or send requests.
 
 Negative control with invented data: take the valid sent-table example above and add an extra tab before `acta/birth:I0042` without adding a header column. With that file, rerun the same command (with or without `--counts-only`). Expect exit 2 and no stdout. Do not modify the live sent-mail export to run this check.
+
+## Vías alternativas para actas de Chile
+
+```sh
+gwt-request-plan --chile-routes
+```
+
+Esta consulta sin conexión no admite otros argumentos. No lee un volcado ni abre
+un trámite. Las fichas separan el respaldo público (`respaldo_publico`) del estado
+de un caso concreto (`no_verificado`). Una norma histórica, la mención en una
+sentencia y un trámite publicado por su prestador son evidencias diferentes.
+
+| Vía | Qué comprobar primero | Qué no prueba |
+|---|---|---|
+| Otro ejemplar de la inscripción | La [ley de 1884, arts. 2, 6 y 12](https://www.bcn.cl/leychile/navegar?idNorma=266290) estableció tres ejemplares. Comprueba tipo de acta, año, circunscripción histórica, libro y número de inscripción; no confundir el número con folio o imagen. Luego confirma si sobrevive otro ejemplar, signatura, custodio actual y canal de acceso. El [fondo histórico del Registro Civil](https://www.monumentos.gob.cl/monumentos/monumentos-historicos/documentos-emitidos-entre-los-anos-1885-y-1981-contenidos-en-el) orienta, no identifica un tomo particular. | No des por hecha la custodia de hoy ni traslades la convención A/B del [reglamento de 1930, art. 65](https://www.bcn.cl/leychile/Navegar?idNorma=5627&idParte=8499677&idVersion=1993-06-01) a libros sujetos a la ley de 1884. Otro ejemplar no es una inscripción independiente. |
+| Certificado de primera filiación | La [sentencia, considerando cuarto](https://www.pjud.cl/prensa-y-comunicaciones/getRulingNew/68909) describe un certificado basado en el primer documento de identificación, que puede orientar hacia la inscripción de nacimiento si hay expediente. Comprueba con el Registro Civil quién puede solicitarlo, qué acreditación necesita, coste vigente y canal. | No garantiza que exista expediente, que lo pueda pedir un descendiente o que se expida desde el extranjero. No sustituye el acta literal. No usar Transparencia como atajo para obtenerlo. |
+| Localizador de sepultación | El [Cementerio Municipal Sara Braun (Punta Arenas)](https://cementeriosarabraun.cl/certificados/) publica un certificado de sepultación. Partir de un indicio de entierro allí, y comprobar requisitos y forma de solicitar y retirar. | La ficha no acredita cobertura individual ni atención a distancia. El documento acredita el entierro que identifica, no la fecha de defunción ni la filiación. |
+
+**Registrar y seguir sin duplicar.** Guarda estas vías como `finding` de tipo `texto`,
+es decir, `indicio`. El ledger reserva `registro-civil-cl-orientacion` y
+`cementerio-sara-braun-orientacion` para esto: solo admiten `texto` y no se pueden
+confirmar con un localizador introducido a mano. Los alias y las variantes de
+seguimiento que reconoce el registro apuntan al mismo indicio. Si obtienes un acta real, regístrala
+a partir de su fuente primaria en una fila aparte. No marques
+`hit`, `none`, `reference_kind: act` ni etiquetes un correo `acta/<key>` por descubrir
+una vía. Usa el ID de la vía dentro del texto y conserva el localizador y fundamento
+concretos en tus notas privadas. Ejemplo sintético; sustituye el ID y la referencia
+solo en tu propio ledger privado:
+
+```sh
+gwt-ledger --ledger research/privado.tsv finding add --person I9188 --source registro-civil-cl-orientacion \
+  --finding 'otro-ejemplar: revisar la referencia privada ejemplo-01' --source-type texto
+gwt-ledger --ledger research/privado.tsv finding list --person I9188 --estado indicio
+```
+
+Si corresponde una consulta concreta, primero revisa los envíos y el ledger de ese
+caso. Usa [orientación oficial](https://www.chileatiende.gob.cl/fichas/110439-consultas-reclamos-felicitaciones-o-sugerencias-ante-el-servicio-de-registro-civil-e-identificacion) para comprobar la vía cuando no esté
+clara y aplica las autorizaciones que correspondan fuera de esta herramienta. Para
+registrar una consulta efectivamente enviada, usa [`gwt-ledger request`](ledger.md#requests-to-archives)
+con su hilo y, si procede, una fecha de seguimiento confirmada; `request due` muestra
+lo que toca revisar. Distingue la consulta de orientación de la solicitud de la
+inscripción. Si obtienes el acta, registra y coteja esa pieza aparte; no conviertas
+el indicio previo en prueba de parentesco.

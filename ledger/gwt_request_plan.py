@@ -305,8 +305,64 @@ def plan(gaps, cases, history, hints, as_of):
     return list(rows.values())
 
 
+def chile_alternative_routes():
+    """Public route references, not a plan for a named case."""
+    routes = [
+        {
+            'id': 'otro-ejemplar', 'fuente_ledger': 'registro-civil-cl-orientacion', 'respaldo_publico': 'marco_historico',
+            'referencias': [
+                {'tipo': 'ley_historica_articulos_2_6_12', 'url': 'https://www.bcn.cl/leychile/navegar?idNorma=266290'},
+                {'tipo': 'descripcion_del_fondo_historico', 'url': 'https://www.monumentos.gob.cl/monumentos/monumentos-historicos/documentos-emitidos-entre-los-anos-1885-y-1981-contenidos-en-el'},
+                {'tipo': 'orientacion_institucional', 'url': 'https://www.chileatiende.gob.cl/fichas/110439-consultas-reclamos-felicitaciones-o-sugerencias-ante-el-servicio-de-registro-civil-e-identificacion'},
+            ],
+            'que_aporta': 'Posible localizador de otro ejemplar de la misma inscripción. La ley de 1884 preveía tres ejemplares.',
+            'comprobar_antes': ['tipo, año y circunscripción del libro', 'inscripción, no confundir con libro, folio o imagen',
+                                'supervivencia del ejemplar, custodia y signatura actuales', 'consulta previa, acceso y autorización'],
+            'limites': ['la distribución histórica no demuestra conservación ni custodia actuales',
+                        'no asignar A/B a un tomo regido por la ley de 1884',
+                        'otro ejemplar no constituye una inscripción independiente'],
+        },
+        {
+            'id': 'primera-filiacion', 'fuente_ledger': 'registro-civil-cl-orientacion',
+            'respaldo_publico': 'existencia_descrita_en_sentencia',
+            'referencias': [
+                {'tipo': 'sentencia_considerando_cuarto', 'url': 'https://www.pjud.cl/prensa-y-comunicaciones/getRulingNew/68909'},
+                {'tipo': 'orientacion_institucional', 'url': 'https://www.chileatiende.gob.cl/fichas/110439-consultas-reclamos-felicitaciones-o-sugerencias-ante-el-servicio-de-registro-civil-e-identificacion'},
+            ],
+            'que_aporta': 'Si hay expediente de identificación, puede orientar hacia la inscripción de nacimiento.',
+            'comprobar_antes': ['si podría existir expediente de identificación', 'quién puede pedirlo y con qué acreditación',
+                                'canal, coste vigente y si es posible desde el extranjero'],
+            'limites': ['la sentencia no es un formulario ni confirma elegibilidad o acceso remoto',
+                        'no sustituye la inscripción literal ni prueba por sí solo parentesco',
+                        'no usar Transparencia como vía alternativa para obtener el documento'],
+        },
+        {
+            'id': 'sepultacion-sara-braun', 'fuente_ledger': 'cementerio-sara-braun-orientacion',
+            'respaldo_publico': 'tramite_publicado_por_prestador',
+            'referencias': [{'tipo': 'ficha_del_certificado_de_sepultacion', 'url': 'https://cementeriosarabraun.cl/certificados/'}],
+            'que_aporta': 'Si corresponde al caso, documenta fecha y lugar de entierro y orienta la búsqueda de defunción.',
+            'comprobar_antes': ['indicio de entierro en ese cementerio', 'identidad y requisitos de quien solicita o retira',
+                                'canal permitido y si admite solicitud y entrega a distancia'],
+            'limites': ['no confirma que el entierro conste', 'fecha de entierro no es fecha de defunción',
+                        'no proporciona por sí solo acta de defunción ni filiación'],
+        },
+    ]
+    for route in routes:
+        route.update(estado_del_caso='no_verificado', tipo_hallazgo_ledger='texto',
+                     acredita_parentesco=False, abre_tramite=False)
+    return {'schema_version': 1, 'scope': 'referencias publicas; planificacion local sin envio', 'vias': routes}
+
+
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ['--chile-routes']:
+        if len(argv) != 1:
+            print('gwt-request-plan --chile-routes: no acepta otros argumentos', file=sys.stderr)
+            return 2
+        print(json.dumps(chile_alternative_routes(), ensure_ascii=False, indent=2))
+        return 0
     parser = argparse.ArgumentParser(description=__doc__, prog='gwt-request-plan')
+    parser.epilog = '--chile-routes: lista las referencias públicas de Chile sin leer un volcado.'
     parser.add_argument('missing_acts', type=Path, help='JSON from gwt report missing-acts (keep private)')
     parser.add_argument('--leads', type=Path, help='optional catalogue hints from gwt-leads --format json')
     parser.add_argument('--cases', type=Path, help='local reviewed cases TSV; never put it in the repository')

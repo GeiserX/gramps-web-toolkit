@@ -1,0 +1,1 @@
+Añade tres vías chilenas al planificador local: otro ejemplar de una inscripción, primera filiación y certificado de sepultación. Se registran como indicios en el ledger, sin convertirlas en actas, trámites iniciados ni prueba de parentesco.

@@ -12,6 +12,8 @@ The [ledger source registry](ledger.md#sources) gives each site one canonical id
 | `ad37` | image | [Archives d'Indre-et-Loire, chercher en ligne](https://archives.touraine.fr/page/chercher-en-ligne) | 2026-12-10 |
 | `ad59` | image | [Archives départementales du Nord, archives en ligne](https://archivesdepartementales.lenord.fr/page/archives-en-ligne) | 2026-12-10 |
 | `genealog-cl` | catalogue | [Chile index](https://www.genealog.cl/Chile/) and [civil registry offices](https://www.genealog.cl/Chile/instituciones/estado/RC/) | 2026-12-10 |
+| `registro-civil-cl-orientacion` | catalogue | [Canal de orientación del Registro Civil](https://www.chileatiende.gob.cl/fichas/110439-consultas-reclamos-felicitaciones-o-sugerencias-ante-el-servicio-de-registro-civil-e-identificacion) | 2026-12-21 |
+| `cementerio-sara-braun-orientacion` | catalogue | [Ficha de certificados del cementerio](https://cementeriosarabraun.cl/certificados/) | 2026-12-21 |
 
 Kinds are not interchangeable: an **index** gives transcribed entries (a lead to an act), an **image** source gives the scan itself (the original to read), a **catalogue** gives finding aids (which book or office, never a fact about a person). A search miss means different things per kind, and the sheets say which.
 
@@ -49,3 +51,18 @@ The [archives en ligne](https://archivesdepartementales.lenord.fr/page/archives-
 
 - The **family pages** are compiled genealogies, including unverified royal-descent lines: leads only, never a record source. A hit is a hint to go and find the acts; a miss proves nothing, the site promises no coverage of any family.
 - The **civil registry office directory**, [Oficinas del Registro Civil](https://www.genealog.cl/Chile/instituciones/estado/RC/), lists per comuna the offices, their creation dates and which office holds older registers. It is a finding aid for ordering certificates: confirm the office with the official Registro Civil before writing.
+
+## registro-civil-cl-orientacion
+
+El [canal oficial de orientación](https://www.chileatiende.gob.cl/fichas/110439-consultas-reclamos-felicitaciones-o-sugerencias-ante-el-servicio-de-registro-civil-e-identificacion) permite comprobar a quién dirigir
+una consulta. No acredita custodia actual, cobertura de personas, acceso desde el
+extranjero ni un trámite disponible de primera filiación. En `finding`, este ID y
+sus alias solo admiten `texto` y no se confirman. Si se obtiene un acta cotejada,
+regístrala por separado con su fuente primaria. Véanse las [vías alternativas de Chile](request-plan.md#vias-alternativas-para-actas-de-chile).
+
+## cementerio-sara-braun-orientacion
+
+La [ficha de certificados del cementerio](https://cementeriosarabraun.cl/certificados/) orienta sobre sepultación
+en Punta Arenas. No es un índice nominal, ni acredita defunción, filiación o
+atención a distancia. En `finding`, este ID y sus alias solo admiten `texto` y no se
+confirman. Registra un acta cotejada aparte con su fuente primaria.
