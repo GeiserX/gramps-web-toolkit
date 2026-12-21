@@ -13,6 +13,7 @@ AD41_MANIFEST = re.compile(r'https://www\.archives41\.fr/ark:/57457/vta[A-Za-z0-
 AD44 = ('archives-numerisees.loire-atlantique.fr', '/chercher/etat-civil-et-registres-paroissiaux')
 AD49 = ('archives.maine-et-loire.fr', '/recherche-et-consulter/archives-numerisees')
 CARMESI = ('www.regmurcia.com', '/servlet/s.Sl')
+SINAR_CENSUS_1907 = 'https://sinarchile.archivonacional.gob.cl/index.php/censo-de-poblacion-4'
 # Public catalogue entry points, not provider-wide permissions.
 CATALOGUE_PAGES = {
     ('archivodiocesano.com', '/servicios-de-documentacion/archivo-digital/'): 'orihuela',
@@ -69,7 +70,13 @@ def choose(url):
         raise ValueError('expected one official HTTPS URL without credentials or port')
     result = {'perfil': None, 'modo': 'sin_ruta', 'comando': None,
               'acceso_verificado': False, 'fallback': False}
-    if AD41_MANIFEST.fullmatch(url):
+    if url == SINAR_CENSUS_1907:
+        result.update(perfil='archivo-nacional-chile', modo='catalogo', descripcion_catalogada={
+            'tipo': 'unidad_censal_catalogada', 'custodio': 'Archivo Nacional Histórico de Chile',
+            'signatura': 'CL ANH AD-04-FGLVCT-S27-V000196', 'anio_catalogado': 1907,
+            'soporte': 'papel', 'indice_nominal': False,
+        })
+    elif AD41_MANIFEST.fullmatch(url):
         result.update(perfil='ad41', modo='lector_con_control_de_acceso', comando='gwt ad41 view')
     elif iiif_ad37.MANIFEST.fullmatch(url):
         result.update(perfil='ad37', modo='solo_metadatos', comando='gwt-fetch ad37-iiif')

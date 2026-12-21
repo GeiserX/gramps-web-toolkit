@@ -66,6 +66,26 @@ class ArchiveRoute(unittest.TestCase):
                 self.assertEqual(result, {'perfil': profile, 'modo': mode, 'comando': None,
                                           'acceso_verificado': False, 'fallback': False})
 
+    def test_sinar_census_is_one_catalogued_unit_not_an_index(self):
+        url = 'https://sinarchile.archivonacional.gob.cl/index.php/censo-de-poblacion-4'
+        code, result = self.invoke(url)
+        self.assertEqual(code, 0)
+        self.assertEqual(result, {
+            'perfil': 'archivo-nacional-chile', 'modo': 'catalogo', 'comando': None,
+            'acceso_verificado': False, 'fallback': False,
+            'descripcion_catalogada': {
+                'tipo': 'unidad_censal_catalogada', 'custodio': 'Archivo Nacional Histórico de Chile',
+                'signatura': 'CL ANH AD-04-FGLVCT-S27-V000196', 'anio_catalogado': 1907,
+                'soporte': 'papel', 'indice_nominal': False,
+            },
+        })
+        for other in (url + '?', url + '?q=Example', url.replace('-4', '-5'),
+                      url.replace('.gob.cl', '.gob.cl.example'), url + '/'):
+            with self.subTest(other=other):
+                code, result = self.invoke(other)
+                self.assertEqual((code, result['modo'], result['comando']), (3, 'sin_ruta', None))
+                self.assertNotIn('descripcion_catalogada', result)
+
     def test_catalogue_shape_is_not_extended_to_host_lookalikes_or_ambiguous_links(self):
         urls = (
             'https://genae.org/registro/matrimonio/123?token=dummy',

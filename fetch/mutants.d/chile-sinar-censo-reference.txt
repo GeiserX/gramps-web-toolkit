@@ -1,0 +1,3 @@
+gwt_fetch/archive_route.py | if url == SINAR_CENSUS_1907: | if url.rstrip('?') == SINAR_CENSUS_1907: | se reconoce un enlace no canónico
+gwt_fetch/archive_route.py | 'indice_nominal': False | 'indice_nominal': True | una unidad de instalación se anuncia como índice nominal
+gwt_fetch/archive_route.py | 'signatura': 'CL ANH AD-04-FGLVCT-S27-V000196' | 'signatura': 'CL ANH AD-04-FGLVCT-S27-V000195' | se confunde la cota del censo
