@@ -41,3 +41,50 @@ Exit 0 when it printed, 2 on bad input or a file it cannot read.
 ```
 
 The identifiers are local opaque tokens and the query value is a SHA-256 fingerprint of a comparable search description, not the query text. An operator must check the common dataset, exact version, scope, filter and match behavior in both portals. Equal query hashes don't prove equal search semantics. Require evidence that the previous lookup actually completed in that scope. The result is `review-reuse` only for two verified, distinct portal views of that same index search, or `insufficient` otherwise. It does not copy the outcome, skip the next search automatically or close the images. No portal ID, digest or query text is returned. Valid input returns JSON and exits 0; malformed input exits 2 without JSON.
+
+## Distinguir las menciones de sus raíces documentales
+
+`gwt-independent reference-roots expediente-privado.json` es una revisión
+local de afirmaciones, no un veredicto genealógico. Un acta que dice que se
+presentó otra acta prueba la mención, pero no que quien revisa haya leído ese
+original ni que el original diga quiénes eran los padres. El recuento por
+raíces no equivale a independencia entre testigos o documentos.
+
+Ejemplo inventado: dos bodas hacen referencia a una misma defunción. La
+identidad tiene dos menciones, una raíz enlazada y cero originales leídos que
+formulan la afirmación. La filiación es una afirmación distinta con su propio
+recuento: no hereda las menciones de identidad.
+
+```json
+{"schema_version":1,"assertions":[
+ {"id":"identity-demo","type":"identity","mentions":[
+    {"item_id":"wedding-a","role":"refers-to","root_ids":["death-demo"]},
+    {"item_id":"wedding-b","role":"refers-to","root_ids":["death-demo"]}]},
+ {"id":"parentage-demo","type":"parentage","mentions":[]}
+]}
+```
+
+Usa claves locales opacas con el mismo formato que `original_id`; no incluyas
+nombres, citas literales, folios ni direcciones. Asigna una raíz solo después
+de identificar el documento exacto. Una fila por pieza y afirmación; si
+refiere a varias raíces verificables, se declaran en la misma lista, hasta
+ocho. Los tipos (`identity`, `parentage`, `spelling`) se tratan por separado:
+
+- `original-states`: quien revisa leyó el original y confirma que este enuncia
+  explícitamente **esa afirmación**. Su única raíz es la propia pieza.
+- `refers-to`: quien revisa identificó la raíz referida; no cuenta como una
+  declaración directa del original, aunque la referencia se haya leído.
+- `index-only` y `unverified`: conservan el recuento de menciones, pero la
+  lista de raíces debe estar vacía.
+
+Si una pieza del mismo expediente aparece solo como índice, intermediaria o
+no comprobada para esa afirmación, no puede declararse también su raíz: revisa
+el corte y nombra la pieza de origen sin encadenar intermediarios.
+
+La salida usa la posición y tipo de la afirmación, no sus claves ni texto.
+`linked_roots` incluye raíces identificadas; `direct_roots` cuenta únicamente
+las que el expediente declara leídas y explícitas para esa afirmación. La
+herramienta no ve imágenes, no verifica las relaciones declaradas y no concede
+una filiación, una independencia o una escritura en Gramps. No modifica el
+expediente ni el recuento de hipótesis del modo TSV anterior. Entrada ambigua o
+inválida: salida 2 sin resultados. Guarda expediente y salida real en privado.

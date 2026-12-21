@@ -1,0 +1,7 @@
+gwt_independent.py | 'linked_roots': len(roots) | 'linked_roots': references | cuenta cada mención como una raíz distinta
+gwt_independent.py | 'direct_roots': len(direct) | 'direct_roots': len(roots) | trata como lectura directa una mención al original
+gwt_independent.py | if role == 'original-states' and known != {item}: | if False: | una afirmación directa puede atribuirse a una pieza distinta
+gwt_independent.py | if role in ('index-only', 'unverified') and known: | if False: | un índice o una duda establece una raíz documental
+gwt_independent.py | if claim in claims or not isinstance(typ, str) | if not isinstance(typ, str) | dos tipos de afirmación comparten un mismo identificador sin aviso
+gwt_independent.py | if roots & non_roots: | if False: | un intermediario o una referencia circular cuenta como raíz
+gwt_independent.py | self.exit(2, 'gwt-independent reference-roots: invalid arguments\n') | super().error(_message) | expone valores recibidos en un error de sintaxis
