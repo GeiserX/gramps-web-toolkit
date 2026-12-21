@@ -145,6 +145,7 @@ Reading the archives themselves:
 - `gwt-rank`: orders record-search results by how well they fit a person, and never hides a row
 - `gwt-mh`: MyHeritage records through a signed-in browser
 - `gwt-ad37`: the addresses and double-page crop boxes for the Indre-et-Loire viewer, with the method and its limits
+- `gwt-ad41`: cite one public Loir-et-Cher IIIF view, or save it or one crop of it as a local JPEG
 - `gwt-geneanet`: reads saved Geneanet pages as records and compares them with the tree
 - `gwt-corpus`: one offline full-text index of every page already downloaded, so an agent searches its own copies first
 - `gwt-fscache`: an on-disk HTTP cache for rate-limited APIs that never stores a block or an auth header

@@ -17,7 +17,7 @@ page goes into the `zensical.toml` nav and `docs/index.md`, and `python -m zensi
 | `fetch/` | `gwt-fetch`, archive downloads | Python 3.11+, `requests` |
 | `ledger/` | `gwt-ledger`, shared search ledger | Python standard library |
 | `fscache/` | `gwt-fscache`, HTTP cache | Python standard library |
-| `film/` (`gwt_fulltext.py`, `gwt_ad37.py`) | `gwt-film`, `gwt-ad37` and `gwt-fulltext`, image numbers from verified anchors, Indre-et-Loire archive addresses, FamilySearch full-text addresses and transcript checks | Python standard library |
+| `film/` (`gwt_fulltext.py`, `gwt_ad37.py`, `gwt_ad41.py`) | `gwt-film`, `gwt-ad37`, `gwt-ad41` and `gwt-fulltext`, image numbers from verified anchors, Indre-et-Loire archive addresses, one public Loir-et-Cher IIIF view, FamilySearch full-text addresses and transcript checks | Python standard library (`gwt-ad41 image`: the `crop` extra, Pillow) |
 | `gate/` | `gwt-gate`, shared request pace | Python standard library |
 | `rank/` | `gwt-rank`, orders search results | Python standard library |
 | `myheritage/` | `gwt-mh`, MyHeritage through a signed-in browser | Python 3.11+, `playwright` (tests: standard library) |
