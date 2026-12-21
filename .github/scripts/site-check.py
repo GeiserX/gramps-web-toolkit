@@ -62,6 +62,7 @@ Stdlib only (tomllib needs Python 3.11+), so it runs under `python -I` on any ru
 import re
 import sys
 import tomllib
+import unicodedata
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -71,6 +72,30 @@ SWALLOW = {"title", "textarea", "xmp", "plaintext", "noembed", "noframes"}
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 TOKEN = re.compile(r"<!--\s*n:(?:proyectos|categorias|retirados)\s*-->")
 STUB = "Redirecting..."  # the <title> of a Zensical redirect stub
+# Opt in the guides whose labels contain an access decision, not ordinary data tables.
+# Per configured H2 anchor, keep the specified H3 anchors and fields in article prose.
+GUIDE_CRITICAL_FIELDS = {
+    "chile-institutional-access": {
+        "consulta-presencial-y-copias": (
+            (
+                "archivo-nacional-de-la-administracion-arnad-santiago",
+                "sistema-de-atencion-digital-sad-del-archivo-nacional",
+                "salon-de-investigadores-de-la-biblioteca-nacional-santiago",
+            ),
+            ("Qué permite:", "Qué se puede hacer desde casa:"),
+        ),
+        "chiloe-y-magallanes-disponibilidad-institucional": (
+            (
+                "archivo-regional-de-los-lagos-arll",
+                "archivo-regional-de-magallanes-y-la-antartica-chilena-arma",
+                "archivo-y-biblioteca-patrimonial-del-museo-regional-de-magallanes",
+                "museo-maggiorino-borgatello",
+                "archivo-del-obispado-de-ancud-y-fundacion-iglesias-patrimoniales-de-chiloe",
+            ),
+            ("Qué acredita la página:", "Qué no acredita:"),
+        ),
+    },
+}
 
 # Keys of _PLUGIN_UNSUPPORTED_OPTIONS in zensical/config.py (0.1.3): every other name is
 # dropped by `_convert_plugins` without a message. `material/` prefixes and `social/<x>`,
@@ -207,6 +232,114 @@ class Page(HTMLParser):
         """An awesome list's count token is a comment: report one left in an article."""
         if self.article and TOKEN.fullmatch(f"<!--{data}-->"):
             self.tokens.append(f"<!--{data}-->")
+
+
+def guide_text(raw: str) -> str:
+    """Normalize markup whitespace and the heading permalink glyph, not the meaning."""
+    return " ".join(raw.split()).removesuffix("¶").strip()
+
+
+class GuideSections(HTMLParser):
+    """Find H2/H3 groups and real paragraphs, never text in a table or hidden subtree."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []
+        self.article = False
+        self.current_section = None
+        self.current_entry = None
+        self.capture = None
+        self.sections = {}
+
+    def handle_starttag(self, tag, attrs):
+        attrib = dict(attrs)
+        obscured = (tag in {"table", "template", "script", "style", "details", "pre", "code", "svg", "math"}
+                    or "hidden" in attrib or str(attrib.get("aria-hidden")).lower() == "true")
+        if tag not in VOID:
+            self.stack.append((tag, obscured or bool(self.stack and self.stack[-1][1])))
+        if tag == "article" and not obscured:
+            self.article = True
+        if self.article and not (self.stack and self.stack[-1][1]) and tag in {"h2", "h3", "p"}:
+            self.capture = (tag, [], attrib.get("id") or "")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag, attrs)
+        if tag not in VOID:
+            self.handle_endtag(tag)
+
+    def handle_data(self, data):
+        if self.capture and not (self.stack and self.stack[-1][1]):
+            self.capture[1].append(data)
+
+    def handle_endtag(self, tag):
+        if self.capture and self.capture[0] == tag:
+            content = guide_text("".join(self.capture[1]))
+            anchor = self.capture[2]
+            self.capture = None
+            if tag == "h2":
+                self.current_section, self.current_entry = [], None
+                self.sections.setdefault(anchor, []).append(self.current_section)
+            elif tag == "h3" and self.current_section is not None:
+                self.current_entry = []
+                self.current_section.append((anchor, content, self.current_entry))
+            elif tag == "p" and self.current_entry is not None:
+                self.current_entry.append(content)
+        if tag == "article":
+            self.article = False
+            self.current_section = self.current_entry = self.capture = None
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+
+
+def check_guide_fields(text, requirements):
+    parser = GuideSections()
+    parser.feed(text)
+    parser.close()
+    problems = []
+    for group, (expected, labels) in requirements.items():
+        groups = parser.sections.get(group, [])
+        if len(groups) != 1:
+            problems.append(f"section #{group} must appear exactly once outside tables")
+            continue
+        seen_anchors, seen_titles = set(), set()
+        for index, (anchor, title, paragraphs) in enumerate(groups[0], 1):
+            normalized = " ".join(unicodedata.normalize("NFKC", title).casefold().split())
+            if not anchor or not normalized or anchor in seen_anchors or normalized in seen_titles:
+                problems.append(f"section #{group} entry {index} needs a distinct nonempty heading and anchor")
+            seen_anchors.add(anchor)
+            seen_titles.add(normalized)
+            for label in labels:
+                if not any(p.startswith(label) and p[len(label):].strip() for p in paragraphs):
+                    problems.append(f"section #{group} entry {index} needs {label!r} and its value in article prose")
+        for missing in sorted(set(expected) - seen_anchors):
+            problems.append(f"section #{group} is missing the configured entry #{missing}")
+    return problems
+
+
+def nav_contains_doc(nav, document):
+    if isinstance(nav, str):
+        return nav == document
+    if isinstance(nav, dict):
+        nav = nav.values()
+    elif not isinstance(nav, list):
+        return False
+    return any(nav_contains_doc(entry, document) for entry in nav)
+
+
+def check_configured_guides(site, directory_urls, nav, errors):
+    for slug, requirements in GUIDE_CRITICAL_FIELDS.items():
+        if not nav_contains_doc(nav, slug + ".md"):
+            continue
+        page = site / (slug + ("/index.html" if directory_urls else ".html"))
+        try:
+            text = page.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            errors.add(f"{page.relative_to(site)}: cannot read the guide with required access fields")
+            continue
+        for issue in check_guide_fields(text, requirements):
+            errors.add(f"{page.relative_to(site)}: {issue}")
 
 
 def url_path(url: str) -> str:
@@ -452,6 +585,8 @@ def main(site_dir: str, config_path: str) -> int:
                 errors.add(f"redirect_maps {src!r}: no redirect stub at {shown}")
         if plugin_on(plugins, "llmstxt") and not (site / "llms.txt").is_file():
             errors.add("llmstxt plugin is configured but site/llms.txt was not written")
+
+    check_configured_guides(site, directory_urls, cfg.get("nav", []), errors)
 
     for e in sorted(errors):
         print("ERROR", e)

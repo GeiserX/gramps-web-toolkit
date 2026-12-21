@@ -1,0 +1,1 @@
+Comprueba en Docs que cada entrada de la guía institucional de Chile conserva en la prosa del artículo sus condiciones de acceso y límites, sin que dependan de una tabla; no modifica el contenido de la guía.

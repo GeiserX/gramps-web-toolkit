@@ -101,3 +101,20 @@ separate from console entry points. A rule without a corresponding planted fixtu
 functional case fails this job. The self-test must exit zero and emit exactly
 one final successful summary with the exact fixture count and zero problems. The other help probes are not functional tests.
 The report records that live Gramps audits, real writes and emails do not run here.
+
+### Preserve critical guide prose
+
+`site-check.py` also checks the Toolkit guide sections listed in its
+`GUIDE_CRITICAL_FIELDS` contract when the guide appears in the configured nav.
+Each named heading anchor must still occur in its declared section. Entries
+need nonempty distinct titles and anchors and each required access label needs
+a value in article prose. A label that appears only in a table, template or collapsed
+section does not satisfy that check. Ordinary tables remain allowed. If a configured entry moves, is renamed or removed intentionally, update the
+anchor contract with the guide so reviewers can see the change. The check inspects structure, not CSS or font
+size; it does not replace a mobile viewport review when changing a layout.
+
+Run the independent local structural tests with Python 3.11 or later:
+
+```sh
+python3 .github/scripts/test_site_check_guide_fields.py
+```
