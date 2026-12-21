@@ -26,6 +26,8 @@ class Canvas:
     image: str          # the static image URL from the manifest (fallback)
     canvas_id: str = ""  # the canvas's own id, only when safe to show (see _locator_fields)
     permalink: str = ""  # an archive permalink the manifest gives (ligeoPermalink), only when safe to show
+    call_number: str = ""  # the archive's call number (Ligeo `ligeoClasseur.unitid`), only when printable
+    refused: str = ""  # why the archive does not allow a download of this view; "" when it does
 
 
 # ---------------------------------------------------------------- viewer URL -> manifest
@@ -137,16 +139,50 @@ def _locator_fields(canvas: dict, id_field: str) -> tuple[str, str]:
     return identifier, permalink
 
 
+MAX_CALL_NUMBER = 120
+
+
+def _call_number(canvas: dict) -> str:
+    """The call number a Ligeo viewer (AD41 and others) gives in `ligeoClasseur.unitid`; "" when absent or odd."""
+    box = canvas.get("ligeoClasseur")
+    mark = box.get("unitid") if isinstance(box, dict) else None
+    if not isinstance(mark, str):
+        return ""
+    mark = mark.strip()
+    return mark if 1 <= len(mark) <= MAX_CALL_NUMBER and mark.isprintable() else ""
+
+
+def _is_ligeo(manifest: dict, items: list) -> bool:
+    """A Ligeo manifest (AD41 and others) states its reuse terms; any `ligeo*` key marks one."""
+    return "ligeoReUseProfil" in manifest or any(
+        isinstance(c, dict) and any(str(k).startswith("ligeo") for k in c) for c in items)
+
+
+def _ligeo_refusal(manifest: dict, canvas: dict) -> str:
+    """Why a Ligeo archive does not allow this view's download, or "". Missing or malformed terms are not
+    permission: the manifest must say `manifestDownloadable: true` and the view `ligeoRestrictedAccess: false`."""
+    reuse = manifest.get("ligeoReUseProfil")
+    if not isinstance(reuse, dict) or reuse.get("manifestDownloadable") is not True:
+        return "the archive does not mark this manifest downloadable"
+    if canvas.get("ligeoRestrictedAccess") is not False:
+        return "the archive marks this view restricted, or does not state public access"
+    return ""
+
+
 def canvases(manifest: dict) -> list[Canvas]:
     out: list[Canvas] = []
     if "sequences" in manifest:  # v2
         items = (manifest["sequences"] or [{}])[0].get("canvases", [])
+        ligeo = _is_ligeo(manifest, items)
         for i, c in enumerate(items, 1):
             res = ((c.get("images") or [{}])[0]).get("resource", {}) or {}
             sid, v3 = _service(res)
-            out.append(Canvas(i, _label(c.get("label")), sid, v3, res.get("@id", ""), *_locator_fields(c, "@id")))
+            out.append(Canvas(i, _label(c.get("label")), sid, v3, res.get("@id", ""), *_locator_fields(c, "@id"),
+                              _call_number(c), _ligeo_refusal(manifest, c) if ligeo else ""))
     else:  # v3
-        for i, c in enumerate(manifest.get("items", []), 1):
+        items = manifest.get("items", [])
+        ligeo = _is_ligeo(manifest, items)
+        for i, c in enumerate(items, 1):
             body = {}
             for page in c.get("items", []):
                 for anno in page.get("items", []):
@@ -156,7 +192,8 @@ def canvases(manifest: dict) -> list[Canvas]:
                     break
                 break
             sid, v3 = _service(body)
-            out.append(Canvas(i, _label(c.get("label")), sid, v3, body.get("id", ""), *_locator_fields(c, "id")))
+            out.append(Canvas(i, _label(c.get("label")), sid, v3, body.get("id", ""), *_locator_fields(c, "id"),
+                              _call_number(c), _ligeo_refusal(manifest, c) if ligeo else ""))
     return out
 
 
@@ -309,8 +346,8 @@ def _run(args, client) -> int:
     title = _label(manifest.get("label"))
     print(f"gwt-fetch: {title or manifest_url}: {len(cs)} canvas(es) selected", file=sys.stderr)
     if locators:
-        print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.canvas_id, permalink=c.permalink)
-                          for c in cs], ensure_ascii=False))
+        print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.canvas_id, permalink=c.permalink,
+                               call_number=c.call_number) for c in cs], ensure_ascii=False))
         return 0
     if args.list:
         _list_canvases(args, cs, region)
@@ -343,6 +380,9 @@ def region_tag(region: str) -> str:
 
 
 def _fetch_canvas(args, client, store, c, manifest_url, referer, region=None):
+    if c.refused:  # the archive said so in the manifest: no image request, not even for a cut
+        print(f"gwt-fetch: canvas {c.index} ({c.label}) not fetched: {c.refused}", file=sys.stderr)
+        return False
     stem = f"{c.index:04d}_{slug(c.label, 40)}"
     if region and c.service:
         stem += "_" + region_tag(region)  # a cut is a different file from the whole page of the same stem

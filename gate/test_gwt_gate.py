@@ -598,6 +598,17 @@ class HumanAuthProfileTest(unittest.TestCase):
         self.assertIsNone(G.challenge('<p>Fill in the captcha field of our contact form.</p>'))
         self.assertIsNone(G.challenge(b''))
 
+    def test_challenge_names_the_anubis_page(self):
+        # the page AD41 answers with in place of a manifest or image (from #327's fixture)
+        self.assertEqual(G.challenge(b'<title>Access verification</title><script id="anubis_challenge">{}</script>'),
+                         'anubis')
+        self.assertEqual(G.challenge('<script src="/.within.website/x/cmd/anubis/static/js/main.mjs"></script>'),
+                         'anubis')
+        self.assertEqual(G.challenge('', 'https://www.archives41.fr/.within.website/x/cmd/anubis/api/pass-challenge'),
+                         'anubis')
+        # a register entry or a museum page that names the god is not a wall
+        self.assertIsNone(G.challenge('<p>Statuette of Anubis, the jackal god</p>'))
+
     def test_the_shipped_profiles_load_and_cite_a_source(self):
         rows = G.load_profiles()
         self.assertGreater(len(rows), 0)

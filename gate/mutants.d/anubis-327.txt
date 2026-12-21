@@ -1,0 +1,2 @@
+gwt_gate.py | ('anubis', ('anubis_challenge', '/.within.website/x/cmd/anubis/')), | ('anubis', ('/.within.website/x/cmd/anubis/',)), | the anubis_challenge script id alone names the Anubis wall
+gwt_gate.py | ('anubis', ('anubis_challenge', '/.within.website/x/cmd/anubis/')), | ('anubis', ('anubis_challenge',)), | the Anubis script path alone names the wall, in the body or the URL

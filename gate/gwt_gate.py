@@ -389,12 +389,13 @@ CHALLENGES = (
     ('cloudflare', ('cf-chl', 'cf_chl_opt', '<title>just a moment...</title>')),
     ('hcaptcha', ('hcaptcha.com', 'class="h-captcha"')),
     ('recaptcha', ('google.com/recaptcha', 'class="g-recaptcha"')),
+    ('anubis', ('anubis_challenge', '/.within.website/x/cmd/anubis/')),
 )
 
 
 def challenge(body, url=''):
-    """The vendor of the bot wall in an answer ('perfdrive', 'imperva', 'cloudflare', 'hcaptcha', 'recaptcha'),
-    or None. A page that only mentions the word captcha is not a wall."""
+    """The vendor of the bot wall in an answer ('perfdrive', 'imperva', 'cloudflare', 'hcaptcha', 'recaptcha',
+    'anubis'), or None. A page that only mentions the word captcha is not a wall."""
     if isinstance(body, bytes):
         body = body[:65536].decode('utf-8', 'replace')
     text = ((url or '') + '\n' + (body or '')[:65536]).lower()
