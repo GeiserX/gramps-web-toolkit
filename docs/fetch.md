@@ -60,6 +60,22 @@ Other public catalogue routes include descriptions in PARES, the public service 
 
 SINAR's [1907 census entry](https://sinarchile.archivonacional.gob.cl/index.php/censo-de-poblacion-4) is a catalogue description of a paper unit in the Archivo Nacional Histórico (`CL ANH AD-04-FGLVCT-S27-V000196`). Only that exact URL returns `modo: catalogo` with `descripcion_catalogada.tipo: unidad_censal_catalogada`. The description includes the call number and catalogue year. It is not a name index, a claim that all census sheets survive, or confirmation that an image can be opened. No command or fallback is offered.
 
+Chiloé and Punta Arenas have exact public references, not provider-wide routes:
+
+- [Notarios de Ancud](https://sinarchile.archivonacional.gob.cl/index.php/notarios-de-ancud)
+  is a paper fonds description, not a digital copy. The [Obispado de Ancud directory](https://www.obispadodeancud.cl/parroquias/)
+  lists parishes, not their record coverage.
+- In Magallanes, SINAR describes [public deeds of 1887](https://sinarchile.archivonacional.gob.cl/index.php/escrituras-publicas-de-magallanes-9)
+  and [protocolised and mining documents of 1908](https://sinarchile.archivonacional.gob.cl/index.php/documentos-protocolizados-y-documentos-de-minas-de-magallanes-2).
+  Those two results identify paper units and give their catalogue call numbers.
+- The [Anglican St. James marriage index](https://www.patbrit.org/eng/pastj/mar/main.htm) and
+  [first table of Volume 1 baptisms](https://www.patbrit.org/bil/pastj/bap/regv1s1.htm)
+  in Punta Arenas are third-party references: `indice` and `transcripcion`, respectively.
+  They are not Catholic registers or images of the original. A name in either is a lead to verify.
+
+These known links return no command, fallback or access verification. A known notarial fonds or series
+date does not prove continuous coverage; confirm the unit and access with the custodian before requesting a copy.
+
 Known municipal links can also be classified as a `ficha`, a `buscador_manual`, `metadatos_repositorio` (Cartagena OAI-PMH identification and formats), a `catalogo`, or a `referencia_pdf`. Alicante's provincial PDF references are not IIIF, and some files are hundreds of megabytes. The selector does not check their size, open the PDF, identify manuscript pages, send a search, or harvest OAI-PMH records. A PDF link does not establish that an original has been viewed; even an official label such as “Transcripción” can describe a facsimile, as in Cartagena's 1621 tax register. Elche's public catalogue is recognized; its linked files are not evaluated. No new command or fallback is offered for these reference types.
 
 An unsupported link returns `modo: sin_ruta` (exit 3). It does not invoke `iiif`, guess another URL, or recommend an alternate route through a restriction. It does not say there is no record. Use the archive's ordinary viewer or contact process where allowed. A malformed URL exits 2. No URL, image or credentials are written to disk.

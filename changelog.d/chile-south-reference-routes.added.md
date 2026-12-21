@@ -1,0 +1,1 @@
+Distingue seis referencias documentales de Chiloé y Punta Arenas: fondos y volúmenes notariales en papel, directorio parroquial, índice y transcripción de terceros. No las trata como actas ni abre imágenes.

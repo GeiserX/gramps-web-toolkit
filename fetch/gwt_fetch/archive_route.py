@@ -23,6 +23,23 @@ CATALOGUE_PAGES = {
     ('archives.landes.fr', '/faire-une-recherche/archives-numerisees/etat-civil'): 'ad40',
 }
 
+# Exact public references only. A catalogue describes the original medium;
+# a third-party transcription or index is not the original register.
+CHILE_SOUTH_REFERENCES = {
+    'https://sinarchile.archivonacional.gob.cl/index.php/notarios-de-ancud': (
+        'archivo-nacional-chile', 'catalogo', 'fondo_notarial', 'CL ARNAD AD-08-FNANC', '1859–1934'),
+    'https://www.obispadodeancud.cl/parroquias/': (
+        'obispado-ancud', 'directorio', 'directorio_parroquial', None, None),
+    'https://sinarchile.archivonacional.gob.cl/index.php/escrituras-publicas-de-magallanes-9': (
+        'archivo-nacional-chile', 'catalogo', 'unidad_notarial', 'CL ARNAD AD-08-FNMAG-S59-V000016', '1887'),
+    'https://sinarchile.archivonacional.gob.cl/index.php/documentos-protocolizados-y-documentos-de-minas-de-magallanes-2': (
+        'archivo-nacional-chile', 'catalogo', 'unidad_notarial_minas', 'CL ARNAD AD-08-FNMAG-S59-V000106', '1908'),
+    'https://www.patbrit.org/eng/pastj/mar/main.htm': (
+        'patbrit-st-james', 'indice', 'indice_de_terceros', None, None),
+    'https://www.patbrit.org/bil/pastj/bap/regv1s1.htm': (
+        'patbrit-st-james', 'transcripcion', 'transcripcion_de_terceros', None, None),
+}
+
 
 def _catalogue(u):
     key = (u.netloc, u.path)
@@ -76,6 +93,14 @@ def choose(url):
             'signatura': 'CL ANH AD-04-FGLVCT-S27-V000196', 'anio_catalogado': 1907,
             'soporte': 'papel', 'indice_nominal': False,
         })
+    elif (reference := CHILE_SOUTH_REFERENCES.get(url)) is not None:
+        profile, mode, kind, mark, dates = reference
+        result.update(perfil=profile, modo=mode, tipo_referencia=kind)
+        if mark is not None:
+            result['descripcion_catalogada'] = {
+                'custodio': 'Archivo Nacional de la Administración de Chile', 'signatura': mark,
+                'fechas_extremas': dates, 'soporte': 'papel',
+            }
     elif AD41_MANIFEST.fullmatch(url):
         result.update(perfil='ad41', modo='lector_con_control_de_acceso', comando='gwt ad41 view')
     elif iiif_ad37.MANIFEST.fullmatch(url):

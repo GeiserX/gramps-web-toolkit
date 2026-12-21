@@ -1,0 +1,4 @@
+gwt_fetch/archive_route.py | CHILE_SOUTH_REFERENCES.get(url) | CHILE_SOUTH_REFERENCES.get(url.rstrip('?')) | una URL alterada se toma por la referencia exacta
+gwt_fetch/archive_route.py | modo=mode, tipo_referencia=kind | modo='catalogo', tipo_referencia=kind | un directorio, un índice y una transcripción quedan indistinguibles
+gwt_fetch/archive_route.py | 'fechas_extremas': dates, 'soporte': 'papel' | 'fechas_extremas': dates, 'soporte': 'digital' | una ficha de papel se presenta como copia digital
+gwt_fetch/archive_route.py | 'signatura': mark, | 'signatura': None, | se pierde la signatura comprobada del fondo o volumen

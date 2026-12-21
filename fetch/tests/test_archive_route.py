@@ -86,6 +86,38 @@ class ArchiveRoute(unittest.TestCase):
                 self.assertEqual((code, result['modo'], result['comando']), (3, 'sin_ruta', None))
                 self.assertNotIn('descripcion_catalogada', result)
 
+    def test_chiloe_magallanes_catalogues_and_transcriptions_stay_distinct(self):
+        cases = (
+            ('https://sinarchile.archivonacional.gob.cl/index.php/notarios-de-ancud',
+             'archivo-nacional-chile', 'catalogo', 'fondo_notarial', 'CL ARNAD AD-08-FNANC', '1859–1934'),
+            ('https://www.obispadodeancud.cl/parroquias/',
+             'obispado-ancud', 'directorio', 'directorio_parroquial', None, None),
+            ('https://sinarchile.archivonacional.gob.cl/index.php/escrituras-publicas-de-magallanes-9',
+             'archivo-nacional-chile', 'catalogo', 'unidad_notarial', 'CL ARNAD AD-08-FNMAG-S59-V000016', '1887'),
+            ('https://sinarchile.archivonacional.gob.cl/index.php/documentos-protocolizados-y-documentos-de-minas-de-magallanes-2',
+             'archivo-nacional-chile', 'catalogo', 'unidad_notarial_minas', 'CL ARNAD AD-08-FNMAG-S59-V000106', '1908'),
+            ('https://www.patbrit.org/eng/pastj/mar/main.htm',
+             'patbrit-st-james', 'indice', 'indice_de_terceros', None, None),
+            ('https://www.patbrit.org/bil/pastj/bap/regv1s1.htm',
+             'patbrit-st-james', 'transcripcion', 'transcripcion_de_terceros', None, None),
+        )
+        for url, profile, mode, kind, mark, dates in cases:
+            with self.subTest(url=url):
+                expected = {'perfil': profile, 'modo': mode, 'tipo_referencia': kind,
+                            'comando': None, 'acceso_verificado': False, 'fallback': False}
+                if mark is not None:
+                    expected['descripcion_catalogada'] = {
+                        'custodio': 'Archivo Nacional de la Administración de Chile', 'signatura': mark,
+                        'fechas_extremas': dates, 'soporte': 'papel',
+                    }
+                self.assertEqual(self.invoke(url), (0, expected))
+                for variant in (url + '?', url + '?name=Invented', url + '/inventado',
+                                url.replace('https://', 'https://other.', 1)):
+                    with self.subTest(variant=variant):
+                        code, result = self.invoke(variant)
+                        self.assertEqual((code, result['modo'], result['comando']), (3, 'sin_ruta', None))
+                        self.assertNotIn('tipo_referencia', result)
+
     def test_catalogue_shape_is_not_extended_to_host_lookalikes_or_ambiguous_links(self):
         urls = (
             'https://genae.org/registro/matrimonio/123?token=dummy',
