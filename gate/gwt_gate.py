@@ -387,9 +387,9 @@ CHALLENGES = (
     ('imperva', ('_incapsula_resource', 'incapsula incident')),
     # not /cdn-cgi/challenge-platform: Cloudflare loads that script on ordinary pages too
     ('cloudflare', ('cf-chl', 'cf_chl_opt', '<title>just a moment...</title>')),
+    ('anubis', ('anubis_challenge', '/.within.website/x/cmd/anubis/')),
     ('hcaptcha', ('hcaptcha.com', 'class="h-captcha"')),
     ('recaptcha', ('google.com/recaptcha', 'class="g-recaptcha"')),
-    ('anubis', ('anubis_challenge', '/.within.website/x/cmd/anubis/')),
 )
 
 

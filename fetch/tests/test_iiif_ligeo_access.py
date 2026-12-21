@@ -138,3 +138,13 @@ def test_a_reuse_profile_alone_marks_a_ligeo_manifest(tmp_path):
     client = client_for(doc)
     assert iiif.run(ns(url=MANIFEST, out=str(tmp_path)), client) == 1
     assert [c[0] for c in client.calls] == [MANIFEST]
+
+
+def test_a_ligeo_view_in_a_later_sequence_marks_the_manifest(tmp_path):
+    plain = manifest(view(1), downloadable=None)
+    for key in [k for k in plain["sequences"][0]["canvases"][0] if k.startswith("ligeo")]:
+        del plain["sequences"][0]["canvases"][0][key]
+    plain["sequences"].append({"canvases": [view(2, restricted=True)]})
+    client = client_for(plain)
+    assert iiif.run(ns(url=MANIFEST, out=str(tmp_path)), client) == 1
+    assert [c[0] for c in client.calls] == [MANIFEST]

@@ -606,6 +606,9 @@ class HumanAuthProfileTest(unittest.TestCase):
                          'anubis')
         self.assertEqual(G.challenge('', 'https://www.archives41.fr/.within.website/x/cmd/anubis/api/pass-challenge'),
                          'anubis')
+        # an Anubis wall that embeds a captcha widget keeps its own name
+        self.assertEqual(G.challenge('<script id="anubis_challenge"></script><div class="h-captcha"></div>'
+                                     '<script src="https://www.google.com/recaptcha/api.js"></script>'), 'anubis')
         # a register entry or a museum page that names the god is not a wall
         self.assertIsNone(G.challenge('<p>Statuette of Anubis, the jackal god</p>'))
 

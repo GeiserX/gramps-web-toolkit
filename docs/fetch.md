@@ -112,7 +112,7 @@ These archives serve plain manifests that `gwt-fetch iiif` reads as they are; bu
 
 For public AD41 manifests, `--list` gives the canvas table and `--region` selects a column. The optional `--stop-on-refusal` flag before `iiif` preserves the default behavior. A refusal or an HTML response in place of an image stops the batch. Files already verified and their manifest rows remain.
 
-AD41 runs on Ligeo, which writes its reuse terms into the manifest. When a manifest carries any `ligeo` field, `gwt-fetch iiif` downloads a view only when the manifest says `"ligeoReUseProfil": {"manifestDownloadable": true}` and the view says `"ligeoRestrictedAccess": false`. A missing or malformed term counts as no permission. Each refused view gets a line on stderr and no request, not even for a `--region` cut. The other views still download, and the run exits 1. `--list` and `--locators` still show every view. `--image-base` reads no manifest, so it cannot check these terms: use it only for a view the manifest allows.
+AD41 runs on Ligeo, which writes its reuse terms into the manifest. When a manifest has a `ligeoReUseProfil`, or any view has a `ligeo` field, `gwt-fetch iiif` downloads a view only when the manifest says `"ligeoReUseProfil": {"manifestDownloadable": true}` and the view says `"ligeoRestrictedAccess": false`. A missing or malformed term counts as no permission. Each refused view gets a line on stderr and no request, not even for a `--region` cut. Unlike an HTTP refusal, which stops the batch, the other views still download, and the run exits 1. `--list` and `--locators` still show every view. `--image-base` reads no manifest, so it cannot check these terms: use it only for a view the manifest allows.
 
 ### Selecting pages in an Italian register
 
