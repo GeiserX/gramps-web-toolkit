@@ -23,6 +23,7 @@ import unicodedata
 REQUIRED = ['person', 'date', 'type', 'image', 'crop',
             'reading_1', 'reader_1', 'reading_2', 'reader_2']
 OPTIONAL = ['review', 'reviewer']
+HANDOFF_OPTIONAL = ['folio']
 TYPES = {'birth', 'baptism', 'marriage', 'death', 'burial'}
 PERSON_RE = re.compile(r'[A-Za-z][A-Za-z0-9_-]{0,31}')
 DATE_RE = re.compile(r'([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?')  # ASCII digits only; use fullmatch
@@ -35,6 +36,11 @@ UNCERTAIN_RE = re.compile(r'\?|\.\.\.|…|？|unclear|illegible|ilegible', re.I)
 CTRL_RE = re.compile('[\x00-\x08\x0b-\x1f\x7f-\x9f؜‎‏  '
                      '‪-‮⁦-⁩]')
 IMAGE_EXT = {'.jpg', '.jpeg', '.png', '.tif', '.tiff'}
+
+HANDOFF_DIGEST = re.compile(r'[0-9a-f]{64}')
+HANDOFF_PACKET_LIMIT = 8 * 1024 * 1024
+HANDOFF_SIGNATURES = {'.jpg': 'jpeg-signature', '.jpeg': 'jpeg-signature', '.png': 'png-signature',
+                      '.tif': 'tiff-signature', '.tiff': 'tiff-signature'}
 
 STATUS = 'pending_review'  # the only status this tool ever emits
 FORMULA_START = ('=', '+', '-', '@')
@@ -170,6 +176,12 @@ def _evidence_facts(img, crop):
     return img_sig, crop_sig, img_hash, crop_hash
 
 
+def valid_folio(value):
+    # Literal archive label, not a view ordinal, URL or path. No normalization.
+    return (isinstance(value, str) and 0 < len(value) <= 120
+            and value == value.strip() and value.isprintable() and not CTRL_RE.search(value))
+
+
 def check_row(row, root, seen=None):
     """Validate one row; return the packet record. Raises PacketError.
 
@@ -195,8 +207,12 @@ def check_row(row, root, seen=None):
     warnings = evidence_warnings(img_sig, crop_sig, img_hash, crop_hash)
     if review == 'approved' and (agreement != 'agree' or uncertain):
         warnings.append('approval_ignored_conflict_or_uncertain')
+    folio = row.get('folio', '')
+    if folio and not valid_folio(folio):
+        raise PacketError('invalid literal folio')
     return {
         'person': person, 'date': date, 'type': typ,
+        **({'folio': folio} if folio else {}),
         'image': row['image'].strip(), 'image_sha256': img_hash, 'image_signature': img_sig,
         'crop': row['crop'].strip(), 'crop_sha256': crop_hash, 'crop_signature': crop_sig,
         'reading_1': reading_1, 'reader_1': r1, 'reading_2': reading_2, 'reader_2': r2,
@@ -252,7 +268,7 @@ def _check_header(raw):
     missing = [c for c in REQUIRED if c not in header]
     if missing:
         raise PacketError('missing columns: ' + ', '.join(missing))
-    unknown = [c for c in header if c not in REQUIRED + OPTIONAL]
+    unknown = [c for c in header if c not in REQUIRED + OPTIONAL + HANDOFF_OPTIONAL]
     if unknown:
         raise PacketError('unknown columns: ' + ', '.join(unknown))
     if len(set(header)) != len(header):
@@ -415,7 +431,112 @@ def write_outputs(records, tsv_path, json_path):
             _discard(t)
 
 
+def _handoff_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON member")
+        result[key] = value
+    return result
+
+
+def _handoff_non_json(_value):
+    raise ValueError("nonstandard JSON constant")
+
+
+def _handoff_read(path, limit):
+    with open(path, 'rb') as stream:
+        raw = stream.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError('handoff input too large')
+    return raw
+
+
+def _handoff_json(raw):
+    return json.loads(raw.decode('utf-8'), object_pairs_hook=_handoff_object,
+                      parse_constant=_handoff_non_json)
+
+
+def _handoff_attestation(path):
+    proof = _handoff_json(_handoff_read(path, 4096))
+    if (not isinstance(proof, dict) or set(proof) != {'packet_sha256', 'act_index', 'observed_folio',
+                                                      'opened_original', 'opened_crop', 'crop_checked'}
+            or not isinstance(proof['packet_sha256'], str) or not HANDOFF_DIGEST.fullmatch(proof['packet_sha256'])
+            or type(proof['act_index']) is not int or proof['act_index'] < 1
+            or not valid_folio(proof['observed_folio'])
+            or any(type(proof[k]) is not bool for k in ('opened_original', 'opened_crop', 'crop_checked'))):
+        raise ValueError('invalid receiver attestation')
+    return proof
+
+
+def verify_handoff(packet_path, root, receiver_path):
+    """Read only; confirm reopened bytes against a pinned packet and a receiver's explicit observation."""
+    proof = _handoff_attestation(receiver_path)
+    raw = _handoff_read(packet_path, HANDOFF_PACKET_LIMIT)
+    if hashlib.sha256(raw).hexdigest() != proof['packet_sha256']:
+        return 'packet_changed'
+    packet = _handoff_json(raw)
+    acts = packet.get('acts') if isinstance(packet, dict) else None
+    if (not isinstance(acts, list) or type(packet.get('version')) is not int or packet['version'] != 2
+            or packet.get('mode') != 'writer_review_only' or packet.get('count') != len(acts)):
+        raise ValueError('invalid writer packet')
+    if proof['act_index'] > len(acts):
+        return 'act_missing'
+    record = acts[proof['act_index'] - 1]
+    if not isinstance(record, dict):
+        raise ValueError('invalid writer packet record')
+    if not valid_folio(record.get('folio')):
+        return 'folio_unrecorded'
+    if not all(proof[k] for k in ('opened_original', 'opened_crop', 'crop_checked')):
+        return 'reopen_unconfirmed'
+    if record['folio'] != proof['observed_folio']:
+        return 'folio_mismatch'
+    for field in ('image', 'crop'):
+        if (not isinstance(record.get(field), str) or not isinstance(record.get(field + '_sha256'), str)
+                or not HANDOFF_DIGEST.fullmatch(record[field + '_sha256'])):
+            raise ValueError('invalid evidence in writer packet')
+    try:
+        original = resolve_evidence(root, record['image'], 'image')
+        crop = resolve_evidence(root, record['crop'], 'crop')
+        if os.path.samefile(original, crop):
+            return 'evidence_not_distinct'
+        image_sig, crop_sig, image_sha, crop_sha = _evidence_facts(original, crop)
+    except (PacketError, OSError):
+        return 'evidence_unavailable'
+    if (image_sha, crop_sha) != (record['image_sha256'], record['crop_sha256']):
+        return 'evidence_changed'
+    if image_sha == crop_sha:
+        return 'evidence_not_distinct'
+    for field, signature in (('image', image_sig), ('crop', crop_sig)):
+        expected = HANDOFF_SIGNATURES.get(Path(record[field]).suffix.lower())
+        if expected is None or signature != expected or record.get(field + '_signature') != signature:
+            return 'evidence_format_unconfirmed'
+    return 'reopen_confirmed'
+
+
+def handoff_main(argv):
+    class HandoffParser(argparse.ArgumentParser):
+        def error(self, _message):
+            self.exit(2, 'handoff: invalid arguments\n')
+
+    parser = HandoffParser(prog='gwt-act-packet verify-handoff')
+    parser.add_argument('packet', help='existing private writer packet JSON')
+    parser.add_argument('--root', required=True, help='local evidence directory of the recipient')
+    parser.add_argument('--receiver', required=True, help='private JSON attestation of the recipient')
+    args = parser.parse_args(argv)
+    try:
+        status = verify_handoff(args.packet, args.root, args.receiver)
+    except (OSError, ValueError, RecursionError):
+        print('handoff: invalid or unreadable input', file=sys.stderr)
+        return 2
+    print(status)
+    return 0 if status == 'reopen_confirmed' else 1
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['verify-handoff']:
+        return handoff_main(argv[1:])
     ap = argparse.ArgumentParser(prog='gwt-act-packet', description=__doc__.split('\n')[0])
     ap.add_argument('input', help='input TSV')
     ap.add_argument('--root', required=True, help='directory holding the image and crop files')

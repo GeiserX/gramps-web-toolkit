@@ -1,0 +1,8 @@
+gwt_act_packet.py | if hashlib.sha256(raw).hexdigest() != proof['packet_sha256']: | if False: | acepta el paquete privado tras cambiarlo
+gwt_act_packet.py | if not all(proof[k] for k in ('opened_original', 'opened_crop', 'crop_checked')): | if not any(proof[k] for k in ('opened_original', 'opened_crop', 'crop_checked')): | basta con una pieza o con omitir el cotejo de legibilidad y correspondencia
+gwt_act_packet.py | if record['folio'] != proof['observed_folio']: | if False: | confirma un folio distinto del observado
+gwt_act_packet.py | if (image_sha, crop_sha) != (record['image_sha256'], record['crop_sha256']): | if image_sha != record['image_sha256']: | confirma un recorte cuyos bytes cambiaron
+gwt_act_packet.py | if image_sha == crop_sha: | if False: | la copia del original cuenta como recorte
+gwt_act_packet.py | if key in result: | if False: | una clave JSON duplicada se acepta en el cotejo
+gwt_act_packet.py | if expected is None or signature != expected or record.get(field + '_signature') != signature: | if False: | confirma bytes con cabecera no compatible con el formato de la pieza
+gwt_act_packet.py | self.exit(2, 'handoff: invalid arguments\n') | super().error(_message) | un argumento inválido expone el valor recibido

@@ -103,3 +103,43 @@ last recorded run passed 6 scenarios and 130 checks. Passing shows only that the
 specified. It says nothing about real records or real images.
 
 On systems without symlink support, that variant is skipped and the check count is lower.
+
+## Confirmar la reapertura en el traspaso
+
+Si el folio está identificado, el emisor puede añadir la columna opcional
+`folio` al TSV de entrada. Se conserva en el JSON privado del paquete, no en
+el TSV de revisión. Es la etiqueta literal del original, no el número de
+imagen del visor. No inventes una equivalencia si el original no la muestra.
+
+El receptor recupera ambos archivos por la vía de custodia habitual y abre el
+original y el recorte en un visor. Solo entonces registra la etiqueta que vio
+él mismo, si logró abrir cada archivo, y si el recorte es legible y corresponde
+al original (`crop_checked`), en un JSON privado. El índice es la
+posición del acta en el paquete (empieza en 1). La huella SHA-256 debe ser la
+del paquete exacto recibido del traspaso, no la de una copia que el receptor
+haya modificado. Sintaxis con datos inventados (la huella ficticia no valida
+ningún paquete real):
+
+```json
+{"packet_sha256":"0000000000000000000000000000000000000000000000000000000000000000",
+ "act_index":1,"observed_folio":"004v","opened_original":true,"opened_crop":true,"crop_checked":true}
+```
+
+```sh
+gwt-act-packet verify-handoff paquete.json --root evidencia-local/ --receiver cotejo-privado.json
+```
+
+Solo `reopen_confirmed` (salida 0) confirma el cotejo: es el paquete indicado,
+el receptor declara que abrió ambos archivos y cotejó el recorte, sus bytes
+coinciden con los del paquete, el indicio de formato coincide con la extensión
+y el paquete, y el folio coincide literalmente. Si falta el
+folio, un archivo no abre, cambian los bytes o hay discordancia, devuelve 1:
+el traspaso sigue pendiente. Una entrada inválida devuelve 2. El resultado
+no imprime nombres, rutas, huellas ni folios, no mueve ni descarga archivos y
+no cambia el estado de revisión ni Gramps. Un indicio de formato identifica
+la cabecera, no valida la imagen completa. El programa no ve píxeles ni prueba
+que un recorte sea fiel al original: lo comprueba el receptor. Conserva las
+entradas, el resultado y la evidencia real solo en la custodia privada. No
+marques la entrega como completada antes del cotejo. Reabrir una guarda
+en Gramps mediante `gwt-apply --verify` es un control distinto: no sustituye
+la reapertura del original en el traspaso.
