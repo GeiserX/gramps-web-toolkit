@@ -434,3 +434,39 @@ def test_sent_history_accepts_opaque_message_ids_and_rejects_missing_or_non_stri
         bad_path.write_text(json.dumps(bad), encoding='utf-8')
         with pytest.raises(ValueError):
             P.load_history([bad_path])
+
+
+def test_sent_history_trims_padded_message_ids_so_one_message_counts_once(tmp_path):
+    tsv = tmp_path / 'sent.tsv'
+    tsv.write_text('destino\tasunto\tid_gmail\tfecha\ttema\n'
+                   f'{ADDRESS}\tSolicitud\t<Request.A+42@example.org> \t2026-12-12\tacta/{BIRTH}\n', encoding='utf-8')
+    csv_file = tmp_path / 'sent.csv'
+    csv_file.write_text('destino,asunto,id_gmail,fecha,tema\n'
+                        f'{ADDRESS},Solicitud, <Request.A+42@example.org>,2026-12-12,acta/{BIRTH}\n', encoding='utf-8')
+    history = P.load_history([tsv, csv_file])
+    assert [mail['id'] for mail in history] == ['<Request.A+42@example.org>'] * 2
+    rows = build(cases={BIRTH: CASE}, mail=history)
+    assert rows[BIRTH]['status'] == 'already-requested'
+    assert rows[BIRTH]['sent'] == [{'id': '<Request.A+42@example.org>', 'date': '2026-12-12'}]
+    assert rows[BIRTH]['related_count'] == 1
+
+
+@pytest.mark.parametrize('delimiter', [',', '\t'])
+@pytest.mark.parametrize('bad', ['\tm1', 'm1\t', '\nm1', 'm1\r', '\vm1', 'm1\x1f',
+                                 ' \fm1 ', '\x00m1', 'm1\x85', 'm1\u200b', '\u00a0m1',
+                                 'm 1', '  '])
+def test_sent_table_rejects_controls_at_the_raw_cell_edges(tmp_path, delimiter, bad):
+    path = tmp_path / 'bad-table'
+    header = delimiter.join(('destino', 'asunto', 'id_gmail', 'fecha', 'tema'))
+    row = delimiter.join((ADDRESS, 'Solicitud', f'"{bad}"', '2026-12-12', f'acta/{BIRTH}'))
+    path.write_bytes(f'{header}\n{row}\n'.encode('utf-8'))
+    with pytest.raises(ValueError, match='unreadable or malformed sent-mail file'):
+        P.load_history([path])
+
+
+@pytest.mark.parametrize('bad', [' m1', 'm1 ', '\tm1', 'm1\n', 'm1\x00'])
+def test_sent_json_does_not_normalize_raw_ids(tmp_path, bad):
+    path = tmp_path / 'bad.json'
+    path.write_text(json.dumps([sent(BIRTH, id=bad)]), encoding='utf-8')
+    with pytest.raises(ValueError, match='unreadable or malformed sent-mail file'):
+        P.load_history([path])

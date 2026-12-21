@@ -1,0 +1,1 @@
+Recorta los espacios ASCII exteriores de celdas CSV/TSV de identificadores de correo en el plan de solicitudes para no perder el historial ni contar dos veces el mismo mensaje. Rechaza controles incluso en los extremos. Adaptado de GeiserX #326.

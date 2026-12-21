@@ -167,7 +167,11 @@ def table_history(data):
             continue
         if len(row) != len(fields):
             raise ValueError(f'sent-mail row width differs from header at line {reader.line_num}')
-        yield dict(zip(fields, row))
+        entry = dict(zip(fields, row))
+        # Only visible ASCII cell padding is allowed. Never strip tabs, line
+        # breaks or other control characters before validating the identifier.
+        entry['id'] = entry['id'].strip(' ')
+        yield entry
 
 
 def json_history_object(pairs):
