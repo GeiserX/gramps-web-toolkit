@@ -43,6 +43,7 @@ nav = [
       { gwt-sponsors = "sponsors.md" },
       { gwt-blog = "blog.md" },
       { "Archives catalogue" = "archives.md" },
+      { "Chile: fondos parroquiales de Santiago" = "chile-parish-holdings.md" },
       { gwt-report = "report.md" },
       { gwt-geocode = "geocode.md" },
       { gwt-run = "run.md" },
