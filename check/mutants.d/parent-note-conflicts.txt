@@ -1,0 +1,12 @@
+gwt_check/parent_note_conflicts.py | kind(value) == "birth" | kind(value) in ("birth", "unknown") | un lado desconocido se trata como biológico
+gwt_check/parent_note_conflicts.py | RULING.fullmatch(note) or PAIR_HYPOTHESIS.fullmatch(note) | RULING.match(note) or PAIR_HYPOTHESIS.match(note) | la parte condicional de una línea queda fuera del cotejo
+gwt_check/parent_note_conflicts.py | if set(named) <= set(parents.values()): | if set(named) & set(parents.values()): | se toma por válido un descarte que incluye a un progenitor ajeno
+gwt_check/parent_note_conflicts.py | if not n or not _visible(n): | if not n: | una nota privada provoca una discordancia visible
+gwt_check/parent_note_conflicts.py | and gids[g] == 1 | and gids[g] >= 1 | un identificador duplicado de progenitor se usa para resolver una nota
+gwt_check/parent_note_conflicts.py | if sides or wrong_link: | if sides: | la marca de descarte en el vínculo se omite
+gwt_check/parent_note_conflicts.py | and _visible(o["citations"][c]) | and True | una cita privada se toma por referencia visible
+gwt_check/cli.py | raise BadInput("parent-note-conflicts necesita un volcado JSON con notas") | pass | una copia parcial sin notas se toma por volcado apto
+gwt_check/parent_note_conflicts.py | return record.get("private", False) is False | return not record.get("private") | se toman marcas de privacidad indeterminadas por visibles
+gwt_check/parent_note_conflicts.py | if any(isinstance(v, dict) and not _visible(v) for v in relations.values()): | if False: | un atributo de relación oculto no elimina su fila ni su recuento
+gwt_check/parent_note_conflicts.py | note = text.strip() | note = text.strip().splitlines()[-1] if text.strip() else "" | se acepta la última línea citada en una nota de borrador
+gwt_check/parent_note_conflicts.py | t = t.get("string") if _visible(t) else None | t = t.get("string") | el contenido de nota interno puede ser indeterminado o privado

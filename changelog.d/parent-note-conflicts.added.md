@@ -1,0 +1,1 @@
+Añade un control local de solo lectura para contrastar vínculos marcados como biológicos con notas inequívocas de descarte. Separa la discordancia de la falta de una cita directa visible y no cambia parentescos.

@@ -164,6 +164,40 @@ These are words in text. A record can name two people as parents of someone else
 
 The output holds IDs, levels and flags only, no record text.
 
+## Filiación registrada frente a una nota de descarte
+
+```bash
+gwt-check parent-note-conflicts dump.json.gz [--json]
+```
+
+Solo lee un volcado JSON local con notas. Se fija en vínculos que tienen al menos
+un lado marcado literalmente `Birth`. `Unknown`, vacío y las relaciones no biológicas
+no cuentan como `Birth`. No cambia los niveles de `links`, no contacta con Gramps y
+no propone operaciones para corregir el árbol.
+
+- `descarte_explicito`: hay una marca `[wrong link]` al inicio de una nota del vínculo
+  hijo–familia, o una nota independiente de esa familia cuyo texto completo sea `Filiación I9001
+  con I9002: descartada.` o `La hipótesis I9002 y I9003 como padres de I9001 queda
+  descartada.` (IDs sintéticos; no se acepta una cita dentro de otra nota). Los IDs deben
+  ser inequívocos y pertenecer al mismo hijo y a sus progenitores en esa familia.
+  Una marca del vínculo no atribuye el descarte a un lado determinado. Si también
+  hay `[confirmed]` en el vínculo, se muestran ambas marcas sin elegir una.
+- `con_cita_directa_visible`: no se detectó un descarte explícito y hay una cita visible
+  enlazada al vínculo. Es una referencia, no prueba de filiación.
+- `sin_cita_directa_visible`: no se detectó un descarte explícito ni se encontró una
+  cita visible enlazada al vínculo en este volcado. No descarta que haya documentos
+  en eventos, en notas distintas, fuera del volcado o pendientes de lectura.
+
+No toma una discusión, una pregunta, la palabra «descartada» aislada ni el descarte
+sobre otro hijo como un fallo. No resuelve texto libre fuera de las formas anteriores.
+Omite familias, personas, vínculos, notas y citas privados o con privacidad
+indeterminada. Si un atributo de relación es privado o su privacidad no está determinada,
+omite la fila entera, también del recuento. Omite además vínculos duplicados y familias
+con progenitores registrados que no se pueden identificar sin ambigüedad.
+Solo devuelve IDs, estados y lados, nunca nombres ni texto de notas o citas. Incluso así,
+la salida de un volcado real no queda autorizada para compartir. El código de salida
+es 0 tanto con discordancias como sin ellas; un volcado no apto da 2.
+
 ## One act beside the tree (`act`)
 
 `gwt-check act ACT.json DUMP [--person GRAMPS_ID]` sets one transcribed act beside the tree and says, field by field, what agrees. It reads a dump (`gwt-check dump`, or `check --save-dump`) and writes nothing; one act is not worth a whole live read, and one dump serves every act you check that day. It never sets the exit code: a disagreement is something to read, not a failure.
