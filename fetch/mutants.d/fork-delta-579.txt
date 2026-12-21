@@ -5,7 +5,7 @@ gwt_fetch/iiif.py | if not 0 <= width <= MAX_PAGE_PAD: | if width > MAX_PAGE_PAD
 gwt_fetch/iiif.py | raise SystemExit(padding_error) from None | raise | a width past the int digit limit gets the padding message, not a traceback
 gwt_fetch/iiif.py | if NEGATIVE_PAGE_PAD.search(base): | if False: | an explicit negative width beside a valid marker is refused before any request
 gwt_fetch/iiif.py | if locators and (not args.list or getattr(args, "image_base", None)): | if False: | --locators never downloads images or reads an --image-base
-gwt_fetch/iiif.py | print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.canvas_id, permalink=c.permalink) | print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.image, permalink=c.permalink) | the listed id is the canvas's own, not its image URL
+gwt_fetch/iiif.py | print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.canvas_id, permalink=c.permalink, | print(json.dumps([dict(index=c.index, label=c.label, canvas_id=c.image, permalink=c.permalink, | the listed id is the canvas's own, not its image URL
 gwt_fetch/iiif.py | and "@" not in url.netloc else "" | else "" | a locator with credentials, even a password alone, is never listed
 gwt_fetch/iiif.py | if not isinstance(text, str) or any(ord(c) < 33 or ord(c) == 127 for c in text): | if not isinstance(text, str): | a locator with a space or control character is emptied
 gwt_fetch/iiif.py | if not isinstance(identifier, str) or any(ord(c) < 32 or ord(c) == 127 for c in identifier): | if not isinstance(identifier, str): | an id with a control character is emptied, and the other rows still list

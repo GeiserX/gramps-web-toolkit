@@ -644,7 +644,7 @@ def test_list_locators_reuses_selected_manifest_without_requests_or_output_files
     assert iiif.run(parser().parse_args(argv + ['--locators']), client) == 0
     got = json.loads(capsys.readouterr().out)
     assert got == [{'index': 1, 'label': ordinary.split('\t')[1], 'canvas_id': c['@id'],
-                    'permalink': c['ligeoPermalink']}]
+                    'permalink': c['ligeoPermalink'], 'call_number': ''}]
     assert [x[0] for x in client.calls] == [url]
     assert not out.exists()
 
@@ -703,7 +703,7 @@ def test_neither_locator_field_leaks_credentials(capsys, bad, version):
     out = capsys.readouterr()
     assert bad not in out.out + out.err
     got = json.loads(out.out)
-    assert got == [{'index': 1, 'label': '', 'canvas_id': '', 'permalink': ''}]
+    assert got == [{'index': 1, 'label': '', 'canvas_id': '', 'permalink': '', 'call_number': ''}]
     assert [x[0] for x in client.calls] == [url]
 
 
@@ -727,8 +727,8 @@ def test_nonstring_locator_values_become_empty_and_other_rows_continue(capsys):
         client = FakeClient({url: Resp(json.dumps(manifest).encode(), 'application/json')})
         assert iiif.run(ns(url=url, list=True, locators=True), client) == 0
         assert json.loads(capsys.readouterr().out) == [
-            {'index': 1, 'label': 'View one', 'canvas_id': '', 'permalink': ''},
-            {'index': 2, 'label': 'View one', 'canvas_id': '', 'permalink': ''}]
+            {'index': 1, 'label': 'View one', 'canvas_id': '', 'permalink': '', 'call_number': ''},
+            {'index': 2, 'label': 'View one', 'canvas_id': '', 'permalink': '', 'call_number': ''}]
         assert [x[0] for x in client.calls] == [url]
 
 
@@ -748,9 +748,9 @@ def test_locator_identifiers_with_controls_do_not_stop_valid_rows(capsys):
     client = FakeClient({url: Resp(json.dumps(manifest).encode(), 'application/json')})
     assert iiif.run(ns(url=url, list=True, locators=True), client) == 0
     got = json.loads(capsys.readouterr().out)
-    assert got == [{'index': 1, 'label': 'View one', 'canvas_id': '', 'permalink': ''},
+    assert got == [{'index': 1, 'label': 'View one', 'canvas_id': '', 'permalink': '', 'call_number': ''},
                    {'index': 2, 'label': 'View two', 'canvas_id': 'canvas-b',
-                    'permalink': 'https://archive.example.invalid/view/2'}]
+                    'permalink': 'https://archive.example.invalid/view/2', 'call_number': ''}]
     assert [x[0] for x in client.calls] == [url]
 
 

@@ -1,0 +1,11 @@
+gwt_fetch/iiif.py | if canvas.get("ligeoRestrictedAccess") is not False: | if canvas.get("ligeoRestrictedAccess") is True: | a view with no stated public access is refused, not only one marked restricted
+gwt_fetch/iiif.py | reuse.get("manifestDownloadable") is not True | not reuse.get("manifestDownloadable") | only a literal true marks the manifest downloadable
+gwt_fetch/iiif.py | if not isinstance(reuse, dict) or | if | a reuse profile that is not an object is no permission and no crash
+gwt_fetch/iiif.py | if c.refused: | if False: | a view the archive does not allow gets no image, info.json or cut request
+gwt_fetch/iiif.py | return "ligeoReUseProfil" in manifest or any( | return any( | a reuse profile alone marks a Ligeo manifest
+gwt_fetch/iiif.py | str(k).startswith("ligeo") | str(k).startswith("ligeo-none") | any ligeo field on a view marks a Ligeo manifest, so a missing reuse profile is no permission
+gwt_fetch/iiif.py | call_number=c.call_number | call_number="" | --locators carries each view's call number
+gwt_fetch/iiif.py | return mark if 1 <= len(mark) <= MAX_CALL_NUMBER and mark.isprintable() else "" | return mark | a long, blank or unprintable call number is emptied
+gwt_fetch/iiif.py | mark = mark.strip() | pass | the call number is shown without surrounding spaces
+gwt_fetch/iiif.py | ligeo = _is_ligeo(manifest, every) | ligeo = _is_ligeo(manifest, items) | a ligeo view in a later sequence still marks the manifest
+gwt_fetch/iiif.py | for seq in (manifest["sequences"] or []) if | for seq in manifest["sequences"] if | a null sequences list still gives no views, not a crash
