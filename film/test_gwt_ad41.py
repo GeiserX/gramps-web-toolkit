@@ -1,3 +1,4 @@
+from copy import deepcopy
 from contextlib import redirect_stderr, redirect_stdout
 from email.message import Message
 from importlib.util import find_spec
@@ -34,6 +35,30 @@ def synthetic():
                                 'service':{'@id':IMAGE,'@context':a.IMAGE_CONTEXT[0],'profile':a.LEVELS[0]}}}]}
     return {'@id':MANIFEST,'@type':'sc:Manifest','@context':a.PRESENTATION[0],
             'ligeoReUseProfil':{'manifestDownloadable':True},'sequences':[{'canvases':[c]}]}
+
+
+def synthetic_bound_book():
+    doc = synthetic()
+    sequence = doc['sequences'][0]
+    template = sequence['canvases'][0]
+    rows = []
+    for number, label in enumerate(('Cubierta', 'Sin foliar', '8v'), start=1):
+        row = deepcopy(template)
+        filename = f'SYNTHETIC_{number:04d}'
+        canvas = f'{BASE}/canvas/0/{number}'
+        media = MEDIA.replace('SYNTHETIC_0001', filename)
+        row.update({'@id': canvas, 'label': label,
+                    'ligeoPermalink': f'{BASE}/img:{filename}', 'ligeoMediaPath': media})
+        row['ligeoClasseur']['strImageBase'] = filename
+        row['rendering'][0]['@id'] = a.HOST + '/archive/download?' + urlencode({'file': a.HOST + media})
+        row['images'][0]['on'] = canvas
+        row['images'][0]['resource']['service']['@id'] = IMAGE.replace('SYNTHETIC_0001', filename)
+        rows.append(row)
+    sequence['canvases'] = rows
+    sequence['startCanvas'] = rows[2]['@id']
+    doc['structures'] = [{'@id': f'{BASE}/ranges/chap1', '@type': 'sc:Range',
+                          'canvases': [row['@id'] for row in reversed(rows)]}]
+    return doc
 
 
 def jpeg(w, h):
@@ -127,6 +152,31 @@ class ArchiveTest(unittest.TestCase):
             if mode == 'view':
                 self.assertEqual((out['cota'], out['vista'], out['permalink']), ('Exemple 7/3',1,BASE+'/img:SYNTHETIC_0001'))
                 self.assertEqual(out['dimensiones_imagen'], [2700,1900])
+
+    def test_cover_and_unnumbered_view_count_but_folio_label_is_not_a_citation(self):
+        book = synthetic_bound_book()
+        for number in (1, 3):
+            with self.subTest(number=number):
+                code, out, err, calls, _ = cli(['view', MANIFEST, '--vista', str(number)], [payload(book)])
+                self.assertEqual(code, 0, err)
+                self.assertEqual((out['vista'], out['total_vistas'], out['permalink'], out['cota']),
+                                 (number, 3, f'{BASE}/img:SYNTHETIC_{number:04d}', 'Exemple 7/3'))
+                self.assertNotIn('folio', out)
+                self.assertEqual([call.full_url for call in calls], [MANIFEST])
+
+    def test_crop_stays_with_cited_view_and_uses_resource_pixels_only(self):
+        book = synthetic_bound_book()
+        # The hypothetical canvas is 20x25; the resource is 2700x1900.
+        expected = IMAGE.replace('SYNTHETIC_0001', 'SYNTHETIC_0003') + '/217,119,32,48/full/0/default.jpg'
+        body = jpeg(32, 48)
+        with TemporaryDirectory() as root:
+            path = Path(root) / 'synthetic-crop.jpg'
+            args = ['image', MANIFEST, '--vista', '3', '--salida', str(path), '--recorte', '217,119,32,48']
+            code, out, err, calls, _ = cli(args, [payload(book), Reply(body, expected, 'image/jpeg')])
+            self.assertEqual(code, 0, err)
+            self.assertEqual([call.full_url for call in calls], [MANIFEST, expected])
+            self.assertEqual((out['vista'], out['permalink']), (3, f'{BASE}/img:SYNTHETIC_0003'))
+            self.assertEqual(path.read_bytes(), body)
 
     def test_exact_crop_and_new_file_only(self):
         with TemporaryDirectory() as root:
