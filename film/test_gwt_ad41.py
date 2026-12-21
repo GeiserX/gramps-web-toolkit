@@ -1,8 +1,11 @@
 from contextlib import redirect_stderr, redirect_stdout
+import errno
+import http.client
 from email.message import Message
 from importlib.util import find_spec
 from io import BytesIO, StringIO
 import json
+import math
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -118,25 +121,25 @@ def payload(doc=None):
 
 class ArchiveTest(unittest.TestCase):
     def test_manifest_and_view_never_download_images(self):
-        for mode, flags in [('manifest', []), ('view', ['--vista','1'])]:
+        for mode, flags in [('manifest', []), ('view', ['--view','1'])]:
             code, out, err, calls, g = cli([mode,MANIFEST,*flags], [payload()])
             self.assertEqual(code,0, err)
             self.assertEqual(len(calls),1)
-            self.assertEqual(out['total_vistas'],1)
+            self.assertEqual(out['total_views'],1)
             if mode == 'view':
-                self.assertEqual((out['cota'], out['vista'], out['permalink']), ('Exemple 7/3',1,BASE+'/img:SYNTHETIC_0001'))
-                self.assertEqual(out['dimensiones_imagen'], [2700,1900])
+                self.assertEqual((out['call_number'], out['view'], out['permalink']), ('Exemple 7/3',1,BASE+'/img:SYNTHETIC_0001'))
+                self.assertEqual(out['image_size'], [2700,1900])
 
     def test_exact_crop_and_new_file_only(self):
         with TemporaryDirectory() as root:
             p = Path(root)/'sample.jpg'
             expected = IMAGE+'/17,19,32,48/full/0/default.jpg'
             body = jpeg(32,48)
-            argv = ['image',MANIFEST,'--vista','1','--salida',str(p),'--recorte','17,19,32,48']
+            argv = ['image',MANIFEST,'--view','1','--out',str(p),'--crop','17,19,32,48']
             code,out,err,calls,g = cli(argv,[payload(), Reply(body,expected,'image/jpeg')])
             self.assertEqual(code,0,err)
             self.assertEqual(calls[1].full_url, expected)
-            self.assertEqual(out['cota'], 'Exemple 7/3')
+            self.assertEqual(out['call_number'], 'Exemple 7/3')
             self.assertEqual(out['bytes'], len(body))
             self.assertEqual(p.read_bytes(), body)
             self.assertEqual(p.stat().st_mode & 0o777, 0o600)
@@ -158,12 +161,15 @@ class ArchiveTest(unittest.TestCase):
     def test_restricted_malformed_missing_permission_and_no_render_stay_closed(self):
         for flag in (True,1,0,None,'false',[]):
             doc = synthetic(); c = doc['sequences'][0]['canvases'][0]; c['ligeoRestrictedAccess'] = flag
-            self.assertEqual(cli(['view',MANIFEST,'--vista','1'],[payload(doc)])[0],3)
+            self.assertEqual(cli(['view',MANIFEST,'--view','1'],[payload(doc)])[0],3)
         del c['ligeoRestrictedAccess']
-        self.assertEqual(cli(['view',MANIFEST,'--vista','1'],[payload(doc)])[0],3)
+        self.assertEqual(cli(['view',MANIFEST,'--view','1'],[payload(doc)])[0],3)
         c['ligeoRestrictedAccess'] = False
         c.pop('rendering')
-        self.assertEqual(cli(['view',MANIFEST,'--vista','1'],[payload(doc)])[0],3)
+        with TemporaryDirectory() as root:
+            argv = ['image',MANIFEST,'--view','1','--out',str(Path(root)/'x.jpg')]
+            code,_,_,calls,_ = cli(argv,[payload(doc)])
+            self.assertEqual((code,len(calls)),(3,1))
 
     def test_untrusted_service_or_reference_never_fetches(self):
         for mutate in (
@@ -174,13 +180,13 @@ class ArchiveTest(unittest.TestCase):
             lambda c: c.update(ligeoPermalink=BASE+'/img:SYNTHETIC_0002'),
         ):
             doc=synthetic(); mutate(doc['sequences'][0]['canvases'][0])
-            code,_,_,calls,_=cli(['view',MANIFEST,'--vista','1'],[payload(doc)])
+            code,_,_,calls,_=cli(['view',MANIFEST,'--view','1'],[payload(doc)])
             self.assertEqual((code,len(calls)),(2,1))
 
     def test_bad_crop_wrong_jpeg_and_over_limit_save_nothing(self):
         with TemporaryDirectory() as root:
             p = Path(root)/'sample.jpg'
-            args=['image',MANIFEST,'--vista','1','--salida',str(p),'--recorte']
+            args=['image',MANIFEST,'--view','1','--out',str(p),'--crop']
             for region in ('2699,1,2,8','9,9,0,8','0,0,2700,1900','1,1,2%,1'):
                 code,_,_,calls,_=cli(args+[region],[payload(), Reply(b'not an image', MANIFEST, 'image/jpeg')])
                 self.assertEqual((code,len(calls),p.exists()),(2,1,False))
@@ -192,14 +198,14 @@ class ArchiveTest(unittest.TestCase):
     def test_rate_refusal_redirect_and_wall_do_not_retry_or_switch_route(self):
         for status in (302,401,403,429,503):
             headers=Message();headers['Retry-After']='9000';headers['Location']='https://fixture.invalid/'
-            code,out,_,calls,g=cli(['view',MANIFEST,'--vista','1'],[HTTPError(MANIFEST,status,'test',headers,BytesIO())])
+            code,out,_,calls,g=cli(['view',MANIFEST,'--view','1'],[HTTPError(MANIFEST,status,'test',headers,BytesIO())])
             self.assertEqual((code,out,len(calls)),(3,None,1))
             if status in (429,503):
                 self.assertEqual(g.hits[0][1]['retry_after'],'9000')
             elif status in (401,403):
                 self.assertEqual(g.blocks[0][0],24)
         reply=Reply(b'<title>just a moment...</title>',MANIFEST,'text/html')
-        code,_,_,calls,g=cli(['view',MANIFEST,'--vista','1'],[reply])
+        code,_,_,calls,g=cli(['view',MANIFEST,'--view','1'],[reply])
         self.assertEqual((code,len(calls)),(3,1))
         self.assertTrue(g.hits)
         self.assertIsNone(a.NoRedirect().redirect_request(None,None,302,'',{},MANIFEST))
@@ -211,7 +217,7 @@ class ArchiveTest(unittest.TestCase):
 
     def test_render_must_advertise_the_exact_original_even_on_same_host(self):
         with TemporaryDirectory() as root:
-            argv = ['image',MANIFEST,'--vista','1','--salida',str(Path(root)/'proof.jpg')]
+            argv = ['image',MANIFEST,'--view','1','--out',str(Path(root)/'proof.jpg')]
             other = a.HOST+'/archive/download?'+urlencode({'file':a.HOST+MEDIA.replace('0001','0002')})
             for wrong in (other, RENDER+'&file=x', RENDER+'#different', a.HOST+'/archive/download'):
                 doc = synthetic(); canvas = doc['sequences'][0]['canvases'][0]
@@ -228,7 +234,7 @@ class ArchiveTest(unittest.TestCase):
 
     def test_missing_decoder_stops_before_manifest(self):
         with TemporaryDirectory() as root, patch.object(a, '_decoder', side_effect=a.Unavailable('extra crop')):
-            code,_,err,calls,_=cli(['image',MANIFEST,'--vista','1','--salida',str(Path(root)/'out.jpg')],[],actual_decoder=True)
+            code,_,err,calls,_=cli(['image',MANIFEST,'--view','1','--out',str(Path(root)/'out.jpg')],[],actual_decoder=True)
             self.assertEqual((code,len(calls)),(3,0))
             self.assertIn('extra crop',err)
 
@@ -237,7 +243,7 @@ class ArchiveTest(unittest.TestCase):
         with TemporaryDirectory() as root:
             p = Path(root)/'proof.jpg'
             target = IMAGE+'/0,0,32,48/full/0/default.jpg'
-            args = ['image',MANIFEST,'--vista','1','--salida',str(p),'--recorte','0,0,32,48']
+            args = ['image',MANIFEST,'--view','1','--out',str(p),'--crop','0,0,32,48']
             real = jpeg(32,48)
             self.assertEqual(a._decoder()(real), (32,48))
             missing_scan = real[:real.index(b'\xff\xda')] + b'\xff\xd9'
@@ -247,3 +253,81 @@ class ArchiveTest(unittest.TestCase):
             code,_,err,calls,_ = cli(args,[payload(), Reply(real,target,'image/jpeg')],actual_decoder=True)
             self.assertEqual((code,len(calls)),(0,2),err)
             self.assertEqual(p.read_bytes(),real)
+
+
+class Broken(Reply):
+    """A reply whose body read fails the way a cut or reset connection does."""
+    def __init__(self, exc):
+        super().__init__(b'', MANIFEST)
+        self.exc = exc
+
+    def read(self, *args):
+        raise self.exc
+
+
+class PausedGate(Gate):
+    def wait(self, lane):
+        raise a.Paused(3600, 'AD41 HTTP 403')
+
+
+class HouseFitTest(unittest.TestCase):
+    def test_a_refusal_names_its_reason(self):
+        code,_,err,calls,_ = cli(['view',MANIFEST,'--view','2'],[payload()])
+        self.assertEqual((code,len(calls)),(2,1))
+        self.assertIn('out of range', err)
+        code,_,err,_,_ = cli(['view',MANIFEST,'--view','1'],[Reply(b'{',MANIFEST)])
+        self.assertEqual(code,2)
+        self.assertIn('not readable JSON', err)
+
+    def test_a_cut_or_reset_body_is_an_archive_failure_not_a_local_one(self):
+        for exc in (http.client.IncompleteRead(b'abc', 9), ConnectionResetError(errno.ECONNRESET, 'reset')):
+            code,_,err,calls,_ = cli(['manifest',MANIFEST],[Broken(exc)])
+            self.assertEqual((code,len(calls)),(3,1), err)
+            self.assertIn('did not answer in full', err)
+
+    def test_view_cites_without_a_download_announcement_but_image_refuses(self):
+        doc = synthetic(); doc['sequences'][0]['canvases'][0].pop('rendering')
+        code,out,err,calls,_ = cli(['view',MANIFEST,'--view','1'],[payload(doc)])
+        self.assertEqual((code,len(calls)),(0,1), err)
+        self.assertEqual((out['call_number'], out['download_announced']), ('Exemple 7/3', False))
+        self.assertTrue(cli(['view',MANIFEST,'--view','1'],[payload()])[1]['download_announced'])
+
+    def test_a_missing_output_folder_spends_no_request(self):
+        with TemporaryDirectory() as root:
+            argv = ['image',MANIFEST,'--view','1','--out',str(Path(root)/'missing'/'x.jpg')]
+            code,_,err,calls,_ = cli(argv,[payload()])
+            self.assertEqual((code,len(calls)),(2,0))
+            self.assertIn('not a writable folder', err)
+
+    def test_preview_stays_in_the_pixel_limit_when_the_server_rounds_the_height_up(self):
+        for size in ((1500,2784),(1000,2000),(2700,1900)):
+            route,(width,height) = a.image_request(IMAGE,size,None)
+            self.assertLessEqual(width*math.ceil(height), a.PIXEL_LIMIT, size)
+        with self.assertRaises(a.Invalid):
+            a.image_request(IMAGE,(30000,1),None)
+
+    def test_a_filesystem_without_hard_links_still_saves_a_new_private_file(self):
+        unsupported = OSError(errno.ENOTSUP, 'Operation not supported')
+        with TemporaryDirectory() as root, patch.object(a.os, 'link', side_effect=unsupported):
+            p = Path(root)/'x.jpg'
+            a._save_new(p, b'data')
+            self.assertEqual((p.read_bytes(), p.stat().st_mode & 0o777), (b'data', 0o600))
+            with self.assertRaises(FileExistsError):
+                a._save_new(p, b'other')
+            self.assertEqual(p.read_bytes(), b'data')
+            self.assertEqual([x.name for x in Path(root).iterdir()], ['x.jpg'])
+
+    def test_a_pause_says_why_and_how_to_clear_it(self):
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = a.main(['manifest',MANIFEST,'--gate-dir','/fixture/gate'], opener=Opener([]), gate=PausedGate())
+        self.assertEqual(code,3)
+        self.assertIn('AD41 HTTP 403', err.getvalue())
+        self.assertIn('gwt-gate --dir /fixture/gate clear', err.getvalue())
+
+    def test_the_gate_lives_in_its_own_dir_and_can_be_moved(self):
+        for flags, expected in (([], a.GATE_DIR), (['--gate-dir','/fixture/gate'], '/fixture/gate')):
+            with patch.object(a, 'Gate') as made, redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+                a.main(['manifest',MANIFEST,*flags], opener=Opener([payload()]))
+            self.assertEqual(made.call_args.args[0], expected)
+        self.assertEqual(a.GATE_DIR, '~/.cache/gwt-gate-ad41')

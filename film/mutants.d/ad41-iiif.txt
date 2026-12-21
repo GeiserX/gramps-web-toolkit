@@ -5,6 +5,15 @@ gwt_ad41.py | or permalink != f'{base}/img:{filename}' | or False | the citation
 gwt_ad41.py | or x + rw > w or y + rh > h or rw * rh > PIXEL_LIMIT | or False | do not request out-of-bounds or overly large crops
 gwt_ad41.py | or abs(h - expected[1]) > height_error | and False | refuse a different returned crop size
 gwt_ad41.py | gate.hit(LANE, 'AD41 HTTP 429', retry_after=exc.headers.get('Retry-After'), | gate.hit(LANE, 'AD41 HTTP 429', retry_after=None, | carry the server pause request forward
-gwt_ad41.py | if not _download_announced(row, sid): | if False: | do not request a JPEG without its own original-download announcement
+gwt_ad41.py | if not result['download_announced']: | if False: | do not request a JPEG without its own original-download announcement
 gwt_ad41.py | and not parts.fragment and args == [('file', HOST + resource_path)] | and not parts.fragment | a same-host download for another view is not permission for this view
 gwt_ad41.py | return b'anubis_challenge' in page or b'/.within.website/x/cmd/anubis/' in page | return False | an Anubis challenge pauses the shared gate without retry
+gwt_ad41.py | except Invalid as exc: | except ArithmeticError as exc: | a refusal names its own reason, not one generic line
+gwt_ad41.py | except (URLError, TimeoutError, http.client.HTTPException, OSError): | except (URLError, TimeoutError): | a cut or reset body is an archive failure (exit 3), not a local one
+gwt_ad41.py | if not a.out.parent.is_dir() or not os.access(a.out.parent, os.W_OK): | if False: | a missing output folder is refused before any archive request
+gwt_ad41.py | while width > 1 and width * math.ceil(h * width / w) > PIXEL_LIMIT: | while False: | a server that rounds the height up stays inside the pixel limit
+gwt_ad41.py | if h * width / w < 1: | if False: | never request a preview less than one pixel high
+gwt_ad41.py | if exc.errno not in (errno.ENOTSUP, errno.EPERM, errno.EXDEV): | if True: | a filesystem without hard links still gets the file
+gwt_ad41.py | os.O_EXCL, 0o600 | os.O_TRUNC, 0o600 | the fallback never overwrites an existing file
+gwt_ad41.py | print(f'gwt-ad41: {exc}. To end it early: gwt-gate --dir {where} clear <reason>', file=sys.stderr) | print('gwt-ad41: paused', file=sys.stderr) | a pause says why and how to end it
+gwt_ad41.py | gate = Gate(a.gate_dir or GATE_DIR, | gate = Gate(GATE_DIR, | --gate-dir moves the gate state
