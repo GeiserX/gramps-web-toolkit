@@ -117,13 +117,17 @@ class ChileRowsTest(unittest.TestCase):
     """Chiloé: the diocesan archive of Ancud holds 1700-1953, the civil registration starts in 1885."""
 
     @staticmethod
-    def archives_for(year):
+    def chile_hints(year, event_type):
         T = {'places': {'a': {'handle': 'a', 'name': {'value': 'Ancud'}, 'placeref_list': [{'ref': 'c'}]},
                         'c': {'handle': 'c', 'name': {'value': 'Chiloé'}, 'placeref_list': [{'ref': 'k'}]},
                         'k': {'handle': 'k', 'name': {'value': 'Chile'}}}}
         p = {'primary_name': {'first_name': 'Ana', 'surname_list': [{'surname': 'Test'}]}}
-        ev = {'type': {'string': 'Birth'}, 'date': {'dateval': [0, 0, year, False]}, 'place': 'a'}
-        hints, outside = L.catalogue_hints(T, ev, p, L.load_catalogue('builtin:cl'))
+        ev = {'type': {'string': event_type}, 'date': {'dateval': [0, 0, year, False]}, 'place': 'a'}
+        return L.catalogue_hints(T, ev, p, L.load_catalogue('builtin:cl'))
+
+    @staticmethod
+    def archives_for(year):
+        hints, outside = ChileRowsTest.chile_hints(year, 'Birth')
         return [h['archive'] for h in hints], [o['archive'] for o in outside]
 
     def test_a_birth_in_ancud_is_asked_where_its_years_are_kept(self):
@@ -131,6 +135,22 @@ class ChileRowsTest(unittest.TestCase):
         self.assertEqual(self.archives_for(1850), ([diocese], [civil]))
         self.assertEqual(self.archives_for(1900), ([diocese, civil], []))
         self.assertEqual(self.archives_for(1960), ([civil], [diocese]))
+
+    def test_chilean_civil_certificate_routes_match_the_requested_act(self):
+        civil = 'Registro Civil e Identificación'
+        birth = 'https://www.registrocivil.cl/principal/servicios-en-linea/certificado-de-nacimiento'
+        death = 'https://www.chileatiende.gob.cl/fichas/4680-certificado-de-defuncion-para-todo-tramite'
+        for event_type, url in (('Birth', birth), ('Death', death)):
+            with self.subTest(event_type=event_type):
+                hints, _ = self.chile_hints(1900, event_type)
+                self.assertEqual([h['url'] for h in hints if h['archive'] == civil], [url])
+
+    def test_chilean_civil_marriage_catalogue_row_has_its_own_route(self):
+        rows = L.read_catalogue(os.path.join(DIR, 'CL.tsv'))
+        marriage = [r for r in rows if r['archive'] == 'Registro Civil e Identificación'
+                    and 'marriage' in r['record_types']]
+        self.assertEqual([(r['record_types'], r['url']) for r in marriage],
+                         [({'marriage'}, 'https://www.chileatiende.gob.cl/fichas/4682')])
 
 
 if __name__ == '__main__':
