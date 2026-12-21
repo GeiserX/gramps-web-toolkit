@@ -25,8 +25,8 @@ título profesional ni da permiso general de acceso a todos los fondos.
 
 **Qué se puede hacer desde casa:** Las páginas del [Salón](https://www.bibliotecanacional.gob.cl/salon-de-investigadores) y del [catálogo de la Biblioteca](https://www.bibliotecanacional.gob.cl/informacion-para-investigadores) orientan. La inscripción de socio por internet no equivale a acreditación del Salón ni convierte sus originales en material remoto.
 
-La [ficha anterior de ChileAtiende](https://www.chileatiende.gob.cl/fichas/1114/1/pdf), fechada el 6 de mayo de 2025,
-aún describe una acreditación de investigador. Para la entrada al **ARNAD**,
+Como referencia histórica, una ficha de ChileAtiende del 6 de mayo de 2025
+describía una acreditación de investigador. Para la entrada al **ARNAD**,
 prevalecen las páginas actuales del propio Archivo Nacional: no uses esa ficha
 anterior para mandar identificación por correo o preparar una supuesta alta remota.
 Antes de un viaje, vuelve a comprobar horario, eventuales reservas y disponibilidad.
