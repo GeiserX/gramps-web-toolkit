@@ -46,3 +46,37 @@ class ArchiveRoute(unittest.TestCase):
                     MURCIA.replace('view=archivo', 'id=8888')):
             with self.subTest(url=url):
                 self.assertEqual(self.invoke(url), (2, None))
+
+    def test_index_and_catalogues_never_offer_a_reader_or_download(self):
+        cases = (
+            ('https://genae.org/cobertura', 'genae', 'indice'),
+            ('https://genae.org/registro/matrimonio/123456', 'genae', 'indice'),
+            ('https://www.regmurcia.com/servlet/s.Sl?METHOD=LSTMENUS&id=123&sit=c%2C373%2Cm%2C139%2Cserv%2CCarmesi&v=',
+             'carmesi', 'catalogo'),
+            ('https://archives-numerisees.loire-atlantique.fr/chercher/etat-civil-et-registres-paroissiaux',
+             'ad44', 'catalogo'),
+            ('https://archives-numerisees.loire-atlantique.fr/chercher/etat-civil-et-registres-paroissiaux?arko_default_6a6b4ac0309a5--modeRestit=arko_default_6a6b4d95b8dc8&detail=123456',
+             'ad44', 'catalogo'),
+            ('https://archives.maine-et-loire.fr/recherche-et-consulter/archives-numerisees', 'ad49', 'catalogo'),
+        )
+        for url, profile, mode in cases:
+            with self.subTest(profile=profile):
+                code, result = self.invoke(url)
+                self.assertEqual(code, 0)
+                self.assertEqual(result, {'perfil': profile, 'modo': mode, 'comando': None,
+                                          'acceso_verificado': False, 'fallback': False})
+
+    def test_catalogue_shape_is_not_extended_to_host_lookalikes_or_ambiguous_links(self):
+        urls = (
+            'https://genae.org/registro/matrimonio/123?token=dummy',
+            'https://genae.org.example/buscar',
+            'https://www.regmurcia.com/servlet/s.Sl?METHOD=LSTMENUS&id=123&id=124&sit=c,373,m,139,serv,Carmesi',
+            'https://www.regmurcia.com/servlet/s.Sl?METHOD=LSTMENUS&id=123&sit=other',
+            'https://archives.maine-et-loire.fr/arbitrary',
+            'https://archives-numerisees.loire-atlantique.fr/chercher/etat-civil-et-registres-paroissiaux?detail=123',
+            'https://archives-numerisees.loire-atlantique.fr/chercher/etat-civil-et-registres-paroissiaux?arko_default_6a6b4ac0309a5--modeRestit=arko_default_6a6b4d95b8dc8&detail=123&token=dummy',
+        )
+        for url in urls:
+            with self.subTest(url=url):
+                code, result = self.invoke(url)
+                self.assertEqual((code, result['modo'], result['comando']), (3, 'sin_ruta', None))

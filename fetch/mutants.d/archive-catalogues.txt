@@ -1,0 +1,3 @@
+gwt_fetch/archive_route.py | return 'genae', 'indice' | return 'genae', 'catalogo' | an index is not a catalogue or act
+gwt_fetch/archive_route.py | len(q) != len(pairs) | False | ambiguous catalogue parameters do not route
+gwt_fetch/archive_route.py | q.keys() == {mode, 'detail'} | {mode, 'detail'} <= q.keys() | an AD44 detail id must come with the documented viewer mode

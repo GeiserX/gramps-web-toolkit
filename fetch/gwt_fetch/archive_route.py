@@ -2,12 +2,49 @@
 import json
 import re
 import sys
-from urllib.parse import urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
 from . import iiif_ad37, murcia_cite
 
 # Routing is advisory. AD41 independently checks the manifest and each individual image.
 AD41_MANIFEST = re.compile(r'https://www\.archives41\.fr/ark:/57457/vta[A-Za-z0-9]{4,80}/manifest\Z')
+
+
+AD44 = ('archives-numerisees.loire-atlantique.fr', '/chercher/etat-civil-et-registres-paroissiaux')
+AD49 = ('archives.maine-et-loire.fr', '/recherche-et-consulter/archives-numerisees')
+CARMESI = ('www.regmurcia.com', '/servlet/s.Sl')
+
+
+def _catalogue(u):
+    key = (u.netloc, u.path)
+    if u.netloc == 'genae.org' and not u.query and (u.path in ('/', '', '/buscar', '/cobertura') or
+            re.fullmatch(r'/registro/matrimonio/[1-9][0-9]{0,11}', u.path)):
+        return 'genae', 'indice'
+    if key == AD49 and not u.query:
+        return 'ad49', 'catalogo'
+    if key not in (CARMESI, AD44):
+        return None
+    if key == AD44 and not u.query:
+        return 'ad44', 'catalogo'
+    try:
+        pairs = parse_qsl(u.query, keep_blank_values=True, strict_parsing=True, max_num_fields=5)
+    except ValueError:
+        return None
+    q = dict(pairs)
+    if len(q) != len(pairs):
+        return None
+    if key == AD44:
+        mode = 'arko_default_6a6b4ac0309a5--modeRestit'
+        if (q.keys() == {mode, 'detail'} and q[mode] == 'arko_default_6a6b4d95b8dc8'
+                and re.fullmatch(r'[1-9][0-9]{0,11}', q['detail'])):
+            return 'ad44', 'catalogo'
+    elif (q.get('sit') == 'c,373,m,139,serv,Carmesi' and not q.keys() - {'sit', 'METHOD', 'id', 'v'}
+            and q.get('v', '') == ''):
+        method = q.get('METHOD')
+        if (method in (None, 'VOLVERSENCILLO') and 'id' not in q) or (
+                method == 'LSTMENUS' and re.fullmatch(r'[1-9][0-9]{0,9}', q.get('id', ''))):
+            return 'carmesi', 'catalogo'
+    return None
 
 
 def choose(url):
@@ -25,6 +62,10 @@ def choose(url):
     elif u.netloc == murcia_cite.HOST and u.path == murcia_cite.VIEWER:
         murcia_cite.check_viewer_url(url)
         result.update(perfil='murcia', modo='cita_manual', comando='gwt-fetch murcia cite')
+    else:
+        target = _catalogue(u)
+        if target is not None:
+            result.update(perfil=target[0], modo=target[1])
     return result
 
 

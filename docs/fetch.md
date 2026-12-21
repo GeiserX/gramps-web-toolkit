@@ -54,6 +54,8 @@ Keep downloads out of the repo. Point `--out` at your research folder or `/tmp`.
 
 Run `gwt-fetch archive-route URL` with the exact link supplied by the archive. For an AD41 manifest, it points to `gwt ad41 view`; that reader still checks the exact manifest and view separately. For an AD37 manifest, it points to `gwt-fetch ad37-iiif` for metadata only. For the Murcia book viewer, it points to `gwt-fetch murcia cite` for a manual citation. These are route suggestions, not proof that an image is available or permitted. The command neither opens the link nor runs the suggested reader.
 
+Genae is `indice` for supported public index links. Proyecto Carmesí, Loire-Atlantique (AD44), and Maine-et-Loire (AD49) are `catalogo` for their known catalogue links. These results have no command to run: consult the linked catalogue normally. An index excerpt is a lead, never the original record. A catalogue listing does not certify complete coverage or the ability to view or download a page. No index or archive account is accessed.
+
 An unsupported link returns `modo: sin_ruta` (exit 3). It does not invoke `iiif`, guess another URL, or recommend an alternate route through a restriction. It does not say there is no record. Use the archive's ordinary viewer or contact process where allowed. A malformed URL exits 2. No URL, image or credentials are written to disk.
 
 ## `iiif`: any IIIF manifest, or a viewer URL it knows
