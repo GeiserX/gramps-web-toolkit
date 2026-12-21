@@ -1,0 +1,5 @@
+gwt_leads.py | if len(candidates) != 1: | if not candidates: | dos referencias de matrimonio dejan de ser ambiguas
+gwt_leads.py | or row['url'] != _CL_MARRIAGE_REFERENCE): | ): | se permite un destino distinto o con parámetros
+gwt_leads.py | or row['access'] != 'browser' | or False | se permite acceso no manual
+gwt_leads.py | 'manual_only': True, 'online': False, | 'manual_only': False, 'online': True, | la ficha se anuncia como búsqueda
+gwt_leads.py | if argv and argv not in (['-h'], ['--help']): | if False: | se deja a argparse exponer argumentos privados

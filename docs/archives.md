@@ -12,6 +12,19 @@ gwt-leads --archives builtin:all --format queue --root I0001 tree.json.gz > seed
 
 `builtin:` takes country codes (ISO 3166, any case, comma-separated) or `all`. `xx` holds the sources that cover several countries: FamilySearch, Find a Grave, Open Archives outside the Netherlands, Matricula outside its home dioceses, and the paid tree sites. An unknown code exits `2` and lists the codes there are. A path that does not start with `builtin:` is read as your own file, exactly as before.
 
+## Orientación manual: matrimonio civil en Chile
+
+```bash
+gwt-leads archives chile-marriage
+```
+
+No requiere un árbol ni admite nombres, fechas o identificadores. Lee únicamente el
+catálogo incluido y devuelve en JSON la ficha oficial de ChileAtiende. Es una guía
+para una consulta manual (`manual_only: true`, `online: false`), no una búsqueda, una
+solicitud ni prueba de que exista un certificado histórico. Si falta la referencia,
+aparece más de una o el destino no coincide, no emite una ruta y devuelve código 2.
+No cambia las sugerencias automáticas de nacimientos, defunciones ni matrimonios.
+
 ## What a gap gets
 
 The record a gap asks for is the same one as with your own file: the birth or baptism for a branch end, a birth gap or an unsupported link, and the death or burial for a death gap. A marriage gap gets no hint. Neither does an event with no place, nor a private event.

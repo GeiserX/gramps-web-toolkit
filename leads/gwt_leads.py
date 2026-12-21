@@ -1443,8 +1443,49 @@ def place_hints_main(argv):
     return 0
 
 
+_CL_CIVIL_ARCHIVE = 'Registro Civil e Identificación'
+_CL_MARRIAGE_REFERENCE = 'https://www.chileatiende.gob.cl/fichas/4682'
+
+
+def chile_marriage_reference(rows):
+    """Return one checked catalogue reference, without opening it or looking up a person."""
+    candidates = [row for row in rows if row['archive'] == _CL_CIVIL_ARCHIVE
+                  and 'marriage' in row['record_types']]
+    if len(candidates) != 1:
+        raise BadInput('se requiere una única referencia civil de matrimonio')
+    row = candidates[0]
+    if (row['match_level'] != 'country' or 'chile' not in row['names']
+            or row['record_types'] != {'marriage'} or row['access'] != 'browser'
+            or row['url'] != _CL_MARRIAGE_REFERENCE):
+        raise BadInput('la fila no coincide con la ficha oficial de matrimonio de Chile')
+    return {'country': 'CL', 'record_type': 'marriage', 'archive': row['archive'],
+            'kind': 'official_reference', 'access': row['access'], 'url': row['url'],
+            'manual_only': True, 'online': False, 'historical_availability': 'unverified'}
+
+
+def chile_marriage_main(argv):
+    parser = argparse.ArgumentParser(prog='gwt-leads archives chile-marriage', allow_abbrev=False,
+                                     description='Muestra una ficha de orientación. No busca ni pide certificados.')
+    if argv and argv not in (['-h'], ['--help']):
+        # Do not echo unsupported arguments, which could contain a name or identifier.
+        print('gwt-leads archives chile-marriage: no acepta argumentos', file=sys.stderr)
+        return 2
+    parser.parse_args(argv)
+    try:
+        rows = read_catalogue(os.path.join(catalogue_dir(), 'CL.tsv'))
+        result = chile_marriage_reference(rows)
+    except BadInput:
+        print('gwt-leads archives chile-marriage: referencia oficial no verificable en el catálogo instalado',
+              file=sys.stderr)
+        return 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else list(argv)
+    if argv[:2] == ['archives', 'chile-marriage']:
+        return chile_marriage_main(argv[2:])
     if argv[:2] == ['archives', 'probe']:
         return probe_main(argv[2:])
     if argv[:1] == ['place-hints']:
