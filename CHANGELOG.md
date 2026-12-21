@@ -20,7 +20,7 @@ None.
 
 - `gwt report estimated-years` and `gwt report estimated-batch` no longer take a birth year, a bound or a source event from another couple's marriage, or from a child or sibling whose family link is one-sided. `gwt report missing-acts` now reads the same shared rule.
 - `gwt report missing-acts` no longer takes a year hint from another couple's marriage, or from a child or sibling whose family link is one-sided. Ported from Marco Tevar's fork.
-- `gwt-request-plan` no longer counts a `--sent` message ID with whitespace or control characters inside it as a prior request, and trims spaces around an ID so a padded spreadsheet cell still loads and counts as the same message. Ported from Marco Tevar's fork.
+- `gwt-request-plan` refuses a `--sent` sent-history file with exit 2 and no plan when a message ID contains whitespace or control characters inside it, and trims outer spaces around an ID so a padded spreadsheet cell still loads and counts as the same message. Ported from Marco Tevar's fork.
 
 ## [1.9.0] - 2026-12-15
 
