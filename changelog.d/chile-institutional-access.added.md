@@ -1,1 +1,0 @@
-Documenta el registro de entrada al ARNAD, el Salón de Investigadores, las copias y las colecciones públicas de Chile. Incluye el cambio presencial del ARNAD y los límites de acceso de Chiloé y Magallanes.

@@ -1,6 +1,6 @@
 # Finding church and civil registers
 
-Where to look for a baptism, marriage or burial act before 1870 (church) or a civil act (France, Spain), and how to record what you find. This page lists public sources and the order to try them. It copies no data from any of them.
+Where to look for a baptism, marriage or burial act from before civil registration (church) or a civil act (France, Spain, Chile), and how to record what you find. This page lists public sources and the order to try them. It copies no data from any of them.
 
 ## Spain: parish registers
 
@@ -26,6 +26,26 @@ Civil registers (état civil) are put online by each departmental archive on its
 For which books are online and which indexes cover them in the departments this project has worked in, see [France: indexed registers](france-registers-indexed.md).
 
 For a wider view there is a dataset on data.gouv.fr, [Principaux corpus d'archives numérisés et mis en ligne par les Archives départementales](https://www.data.gouv.fr/datasets/principaux-corpus-darchives-numerises-et-mis-en-ligne-par-les-archives-departementales). It is not an official or governmental source and is not exhaustive: a contributor published it (Maïwenn Bourdic, updated 15 October 2025). Use it to find leads and confirm on the archive's own site. Record each archive's viewer, captcha and index with [gwt-access](access.md).
+
+## Chile: church, civil and notarial records
+
+Parish priests recorded births, marriages and deaths until the Registro Civil was created in 1885 ([Archivo Nacional magazine, PDF](https://www.archivonacional.gob.cl/sites/www.archivonacional.gob.cl/files/images/articles-8380_archivo_01.pdf), article on building a family tree). The pages in this section were checked on 22 December 2026. Check them again before you travel or pay.
+
+**Ancud and nearby Chiloé.** The [historical archive of the diocese of Ancud](https://www.cncr.gob.cl/galeria/rescate-del-archivo-del-obispado-de-ancud) covers 1700 to 1953 and records births, marriages and deaths. The page shows one parish book, baptisms of Achao 1760-1789, and gives no list of books. Its 2020 photo captions say that the archive was being prepared for a move to the Museo Regional de Ancud. Ask who holds the books now, and whether your parish is among them.
+
+**Archivo Nacional, Santiago.** It has [two reading rooms](https://www.archivonacional.gob.cl/servicios/consulta-nuestros-documentos-de-modo-presencial-archivo-nacional):
+
+- [Archivo Nacional Histórico (ANH)](https://www.archivonacional.gob.cl/archivo-nacional-historico-anh), Miraflores 50: colonial administration, the state in the 19th century, and court files from the 17th century to the first decades of the 20th.
+- [Archivo Nacional de la Administración (ARNAD)](https://www.archivonacional.gob.cl/archivo-nacional-de-la-administracion-arnad), Matucana 151: notaries and property registrars (conservadores) from 1600, and central government from 1901. Since May 2026 it has no "researcher" category. Every visitor registers at the kiosk by the entrance and can see up to 16 volumes a day.
+
+**Copies from home.** The [copies page](https://www.archivonacional.gob.cl/servicios/solicita-copia-de-documentos-yo-certificados-archivo-nacional) links two routes. Both send signed copies by email.
+
+- Property, commerce and mining registers that are already digitised: find the entry in the [online catalogues](https://documentos.archivonacional.cl/) and order the copy there.
+- Documents that are not digitised: fill in the Sistema de Atención Digital (SAD) form of the archive that holds them, [ANH](https://atenciondigital.anh.archivonacional.cl/) or [ARNAD](https://atenciondigital.archivonacional.cl/). The form needs a Clave Única, the Chilean state login. If you have none, ask archivo.nacional@archivonacional.gob.cl how to apply. The [SAD guide (PDF)](https://www.archivonacional.gob.cl/sites/www.archivonacional.gob.cl/files/2026-11/SAD_2026-%20Actualizados_4.pdf) says that the archive first confirms by email that it holds the document and what the copy costs. You then have 2 working days to pay.
+
+An entry in the [Archivo Nacional catalogues](https://www.archivonacional.gob.cl/catalogos-en-linea) describes a document, and only some entries have an image. The regional archives of [Los Lagos](https://www.archivonacional.gob.cl/archivo-regional-de-los-lagos-arll) and [Magallanes](https://www.archivonacional.gob.cl/archivo-regional-de-magallanes-y-la-antartica-chilena-arma) are still being set up and hold no records yet.
+
+**Magallanes newspapers.** Newspapers can give leads, but they are not registers. [Aike](https://bibliotecadigital.umag.cl), the digital library of the Universidad de Magallanes, has [regional newspapers and magazines from 1893 to 1959](https://institutodelapatagonia.umag.cl/?page_id=223). The Biblioteca Nacional Digital has [El Comercio of Punta Arenas](https://www.bibliotecanacionaldigital.gob.cl/bnd/635/w3-article-331551.html), published from 1900 to 1921. Neither range proves that every issue is online. Both sites come from one digitisation project, so the same issue can be on both.
 
 ## Recording what you find
 

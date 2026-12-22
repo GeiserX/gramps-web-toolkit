@@ -132,7 +132,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [FamilySearch viewer notes](familysearch-viewer.md) cover image references and partial readings.
 - [gwt-acts](acts.md): checks act cards before anything is written and says whether the person is already in the tree. Offline.
 - [gwt-sheet](acts.md#checking-a-whole-marriage-sheet-gwt-sheet): checks a marriage transcription sheet for missing cells, bad dates and repeated acts. Offline.
-- [Finding church and civil registers](finding-registers.md): public sources for Spanish parish and French civil registers, and how to record what you find.
+- [Finding church and civil registers](finding-registers.md): public sources for Spanish parish registers, French civil registers and Chilean church, civil and notarial records, and how to record what you find.
 - [Research method for Spanish registers](spain-research-method.md): the order of work, reading by image, and what to record.
 - [France: indexed registers](france-registers-indexed.md): which French parish and civil registers are online and which indexes cover them, with the spellings to search them under.
 - [gwt-rank](rank.md): orders record-search results by how well they fit a person, and never hides a row.
@@ -154,7 +154,6 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [Ledger source sheets](source-sheets.md) describe how to record a search at each source.
 - [gwt-batch](batch.md) plans lookups for tasks that are due.
 - [Archive requests](archive-requests.md) covers preparing a request and recording the reply.
-- [Chile: acceso a archivos y colecciones](chile-institutional-access.md): reading rooms, copies, and online access, with limits for Chiloé and Magallanes.
 - [gwt-ruta](ruta.md) selects an archive from your directory and checks when to contact it.
 
 - [Hard-won lessons](hard-won.md): the failures behind the rules, and the rules.
