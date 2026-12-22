@@ -1,0 +1,30 @@
+# The département check on BAN answers.
+gwt_geocode.py | if known and not self.in_department(known, pr.get('context')): | if False: | a known département is checked before a BAN point is proposed, so a namesake commune elsewhere is refused
+gwt_geocode.py | % (ctx['name'], known or ctx.get('department_hint') or '')).strip() | % (ctx['name'], '')).strip() | the BAN is asked with the département, so the right commune is among its five answers
+gwt_geocode.py | known or ctx.get('department_hint') or '' | known or '' | an old province still goes into the question to the BAN
+gwt_geocode.py | if isinstance(context, str) else [] | if isinstance(context, str) else ['86', rules.fold(label)] | an answer with no context proves no département
+gwt_geocode.py | if len(parts) < 2: | if not parts: | a context with only a number is not a département
+gwt_geocode.py | return parts[0] in codes if codes is not None else | return any(c in parts for c in map(rules.fold, name_forms(label))) if codes is not None else | a former name or a label with a number is compared by today's number, not by its text
+gwt_geocode.py | else parts[1] in name_forms(label) | else any(n in parts[1] for n in name_forms(label)) | a département name inside a longer one is another département
+gwt_geocode.py | else parts[1] in name_forms(label) | else bool(set(parts[1:]) & name_forms(label)) | a region of the same name never proves the département
+gwt_geocode.py | else parts[1] in name_forms(label) | else bool(set(parts[:2]) & name_forms(label)) | a number beside an unknown name does not prove the département
+gwt_geocode.py | if words and words[end].zfill(2) in FR_NUMBERS: | if False: | Loir-et-Cher (41) and 41 - Loir-et-Cher name one département
+gwt_geocode.py | for end in (0, -1): | for end in (-1,): | a number written before the name is read as its number
+gwt_geocode.py | while words and words[0] in ( | while False and words[0] in ( | Département du Loir-et-Cher is Loir-et-Cher
+gwt_geocode.py | return codes if numbers <= codes else frozenset() | return codes | a name and a number that disagree confirm no answer
+gwt_geocode.py | codes = frozenset.intersection(*named) | codes = frozenset().union(*named) | a label that names two départements confirms neither
+gwt_geocode.py | if len(numbers) == 1 and not other else None | if len(numbers) == 1 else None | a number beside a name that is no French département is not enough
+gwt_geocode.py | *FR_CODES.values(), ['20']) | *FR_CODES.values()) | 20, the number of Corse until 1976, is read as its number
+gwt_geocode.py | FR_CODES['corse'] if numbers == {'20'} else frozenset(numbers) | frozenset(numbers) | bare historical code 20 expands to Corse's successor codes 2a and 2b
+gwt_geocode.py | 'Côtes-du-Nord': '22', |  | Côtes-du-Nord is today's Côtes-d'Armor
+gwt_geocode.py | 'Basses-Pyrénées': '64', |  | Basses-Pyrénées is today's Pyrénées-Atlantiques
+gwt_geocode.py | 'Basses-Alpes': '04', |  | Basses-Alpes is today's Alpes-de-Haute-Provence
+gwt_geocode.py | 'Seine-Inférieure': '76', |  | Seine-Inférieure is today's Seine-Maritime
+gwt_geocode.py | 'Charente-Inférieure': '17', |  | Charente-Inférieure is today's Charente-Maritime
+gwt_geocode.py | 'Loire-Inférieure': '44', |  | Loire-Inférieure is today's Loire-Atlantique
+gwt_geocode.py | 'Seine': '75 92 93 94' | 'Seine': '75' | a commune of the former Seine may be in any of the départements that replaced it
+gwt_geocode.py | [n for n in provinces if department_codes(n) is not None] | [] | a French département typed as Province is checked like a Department
+gwt_geocode.py | [n for n in provinces if department_codes(n) is not None] | provinces | an old province is a hint and never refuses an answer
+gwt_geocode.py | departments = [n for t, n in above if t == 'Department'] + | departments = [n for t, n in above if t == 'Department' and False] + | a Department above the place is what the BAN answers are checked against
+gwt_geocode.py | departments = [n for t, n in above if t == 'Department'] + | departments = [n for t, n in above if t == 'Department' or (t == 'Province' and department_codes(n))] + | a Department decides over a nearer Province
+gwt_geocode.py | in self.chain(h)[1:] if self.pname(a).strip()] | in self.chain(h)[1:]] | a Department with a blank name does not hide the Province above it
