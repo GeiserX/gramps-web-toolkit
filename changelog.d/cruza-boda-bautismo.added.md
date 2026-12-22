@@ -1,0 +1,1 @@
+`gwt check cruza-boda-bautismo` agrupa las fichas de un mismo asiento matrimonial y compara localmente cónyuge, parroquia de origen, padres y cronología con fichas bautismales aportadas. Distingue candidatos, datos pendientes y discrepancias, sin abrir ni dar por cotejado el original.
