@@ -69,6 +69,8 @@ class FakeGrampsWeb:
         self.busy_status = 500  # the HTTP status of that answer; some servers send it as a 4xx
         self.edit_after_read: tuple | None = None  # (handle, fn): another writer edits it once, right after a read
         self.drop_after: tuple | None = None  # (method, path prefix[, n to let through]): fail once, after doing it
+        self.api_version: str | None = "3.27.2"  # decides what a GET ETag is and which If-Match a PUT takes
+        self.etag_suffix = ""  # ":gzip" or ":br": what a compressed response adds inside the ETag's quotes
         self.clock = 1_700_000_000  # the server's `change` stamp, one tick per write
 
     def tick(self) -> int:
@@ -159,11 +161,29 @@ class FakeGrampsWeb:
                 raise requests.ConnectionError("connection dropped after the server did the work")
         return resp
 
-    def _etag(self, obj):
-        return hashlib.md5(repr(sorted(obj.items())).encode()).hexdigest()
+    def _api(self) -> tuple[int, ...]:
+        return tuple(int(n) for n in (self.api_version or "3.25.3").split("."))
+
+    @staticmethod
+    def _hash(obj):
+        return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
+
+    def _etag(self, obj, params):
+        """A plain GET answers the stored object's hash from 3.26.0. Before it, or with any query parameter, the ETag
+        is the hash of something else."""
+        plain = self._api() >= (3, 26, 0) and not params
+        return f'"{self._hash(obj if plain else [obj, params])}{self.etag_suffix}"'
+
+    def _matches(self, if_match, obj):
+        etag = if_match.strip('"')
+        if self._api() >= (3, 27, 1):  # only from here does PUT drop the suffix itself
+            etag = etag.partition(":")[0]
+        return etag == self._hash(obj)
 
     def _route(self, method, path, headers, params, body, data):
         parts = [p for p in path.split("/") if p][1:]  # drop "api"
+        if parts == ["metadata"] and method == "GET":
+            return Resp(200, {"gramps_webapi": {"version": self.api_version}} if self.api_version else {})
         if parts == ["backups"] and method == "GET":
             if getattr(self, "backup_get_failures", 0):
                 self.backup_get_failures -= 1
@@ -238,7 +258,7 @@ class FakeGrampsWeb:
                 body = copy.deepcopy(obj)
                 if params.get("backlinks") in (True, "true", "1"):  # like the server: {class: [handles]}, lower case
                     body["backlinks"] = self.backlinks(parts[1])
-                resp = Resp(200, body, {"ETag": self._etag(obj)})
+                resp = Resp(200, body, {"ETag": self._etag(obj, params)})
                 if self.edit_after_read and self.edit_after_read[0] == parts[1]:
                     self.edit_after_read, (_, fn) = None, self.edit_after_read
                     fn(obj)
@@ -247,7 +267,7 @@ class FakeGrampsWeb:
                 del store[parts[1]]
                 return Resp(200, [{"type": "delete", "handle": parts[1]}])
             if method == "PUT":
-                if headers.get("If-Match"):  # like the server before Gramps Web API 3.26.0: a GET ETag never matches
+                if headers.get("If-Match") and not self._matches(headers["If-Match"], obj):
                     return Resp(412, "Resource does not match provided ETag")
                 new = drop_class(body)
                 new["change"] = self.tick()
