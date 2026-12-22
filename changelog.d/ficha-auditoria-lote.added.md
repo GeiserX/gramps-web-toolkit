@@ -1,0 +1,2 @@
+`gwt-check ficha --auditoria` criba en una pasada una selección local y privada ligada al volcado. Separa estados documentales y fichas no disponibles, agrupa lecturas por asiento cotejado conservando sus preguntas y mantiene aparte las evidencias externas por conciliar. No lee originales ni modifica el árbol.
+Separa los recuentos del padrón de la vista de fichas y permite una cola privada de preguntas con doble cotejo y corte explícitos. Los recuentos no exponen IDs y la cola no abre, asigna ni reserva un asiento.
