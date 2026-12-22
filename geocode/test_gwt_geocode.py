@@ -516,7 +516,8 @@ class OddAnswers(unittest.TestCase):
             if 'nominatim' in url:
                 return {'error': 'Unable to geocode'}
             if 'api-adresse' in url:
-                return {'features': [{'properties': {'name': 'x'}, 'geometry': None}]}
+                return {'features': [{'properties': {'name': 'x', 'context': '98, Département Exemple, Région Exemple'},
+                                      'geometry': None}]}
             return None  # CartoCiudad
 
     def test_every_provider(self):
@@ -573,6 +574,106 @@ class Choices(unittest.TestCase):
         rows, _ = g.run()
         note = next(r['note'] for r in rows if r['gramps_id'] == 'X3')
         self.assertIn('«Ermita Cercana», 0.5 km', note)
+
+
+class BanDepartment(unittest.TestCase):
+    """A commune the BAN puts in another département, or in none, is never the place's point."""
+
+    @staticmethod
+    def ask(contexts, *above, extra=()):
+        """(lat of the point or None, the BAN question) for Villexemple under `above`, (type, name) from the nearest
+        up. Answer i of the BAN has context i and latitude 41 + i, so each one is a far namesake of the others."""
+        http = FakeHttp()
+        feats = [{'properties': {'name': 'Villexemple', 'score': 0.9, 'context': c},
+                  'geometry': {'coordinates': [2, 41 + i]}} for i, c in enumerate(contexts)]
+        http.get_json = lambda url, params=None: http.calls.append(params) or {'features': feats}
+        chain = [('Town', 'Villexemple'), *above, ('Country', 'FR')]
+        places = [('h%d' % i, 'X%d' % i, n, t, 'h%d' % (i + 1) if i + 1 < len(chain) else None, '', '')
+                  for i, (t, n) in enumerate(chain)]
+        rows, ops = in_memory(places, ['h0'], [G.Ban(http), *extra]).run()
+        return (ops[0]['set']['lat'] if ops else None), http.calls[0]['q']
+
+    def lat(self, contexts, *above, **kw):
+        return self.ask(contexts, *above, **kw)[0]
+
+    VIENNE = '86, Vienne, Nouvelle-Aquitaine'
+    HAUTE_VIENNE = '87, Haute-Vienne, Nouvelle-Aquitaine'
+
+    def test_vienne_is_not_haute_vienne(self):
+        for typ in ('Department', 'Province'):
+            with self.subTest(type=typ):
+                self.assertEqual(self.lat([self.HAUTE_VIENNE, self.VIENNE], (typ, 'Vienne')), 42)
+                self.assertEqual(self.lat([self.HAUTE_VIENNE, self.VIENNE], (typ, 'Haute-Vienne')), 41)
+                self.assertIsNone(self.lat([self.HAUTE_VIENNE], (typ, 'Vienne')))
+
+    def test_no_context_and_the_region_prove_nothing(self):
+        for name in ('Vienne', 'Département Exemple'):
+            for context in (None, 86, '', '86', 'Vienne', '98, Autre, Vienne', '98, Autre, Département Exemple'):
+                with self.subTest(name=name, context=context):
+                    self.assertIsNone(self.lat([context], ('Department', name)))
+
+    def test_the_next_provider_is_asked_when_the_ban_confirms_nothing(self):
+        other = Spot([G.cand(48, 2, 'settlement', ['Villexemple'], 'fake', cc='fr')])
+        self.assertEqual(self.lat([self.HAUTE_VIENNE], ('Department', 'Vienne'), extra=[other]), 48)
+
+    def test_former_names(self):
+        for old, now in (('Côtes-du-Nord', "22, Côtes-d'Armor, Bretagne"),
+                         ('Basses-Pyrénées', '64, Pyrénées-Atlantiques, Nouvelle-Aquitaine'),
+                         ('Basses-Alpes', "04, Alpes-de-Haute-Provence, Provence-Alpes-Côte d'Azur"),
+                         ('Seine-Inférieure', '76, Seine-Maritime, Normandie'),
+                         ('Charente-Inférieure', '17, Charente-Maritime, Nouvelle-Aquitaine'),
+                         ('Loire-Inférieure', '44, Loire-Atlantique, Pays de la Loire'),
+                         ('Mayenne-et-Loire', '49, Maine-et-Loire, Pays de la Loire'),
+                         ('Seine', '93, Seine-Saint-Denis, Île-de-France'), ('Seine (75)', '92, Hauts-de-Seine, IDF'),
+                         ('Seine-et-Oise', "95, Val-d'Oise, Île-de-France"), ('Meurthe', '57, Moselle, Grand Est'),
+                         ('Corse', '2B, Haute-Corse, Corse'), ('Corse (20)', '2A, Corse-du-Sud, Corse'),
+                         ('Corse 20', '2A, Corse-du-Sud, Corse')):
+            for typ in ('Department', 'Province'):
+                with self.subTest(name=old, type=typ):
+                    self.assertEqual(self.lat([self.VIENNE, now], (typ, old)), 42)
+                    self.assertIsNone(self.lat([self.VIENNE], (typ, old)))
+
+    def test_ways_of_writing_a_department(self):
+        here, away = '41, Loir-et-Cher, Centre-Val de Loire', '37, Indre-et-Loire, Centre-Val de Loire'
+        for label in ('Loir-et-Cher (41)', '41 - Loir-et-Cher', 'LOIR ET CHER', '41', 'Loir-et-Cher (Centre)',
+                      'Département du Loir-et-Cher'):
+            for typ in ('Department', 'Province'):
+                with self.subTest(label=label, type=typ):
+                    self.assertEqual(self.lat([away, here], (typ, label)), 42)
+        self.assertEqual(self.lat([away, "01, Ain, Auvergne-Rhône-Alpes"], ('Department', "L'Ain (1)")), 42)
+        self.assertEqual(self.lat([away, '974, La Réunion'], ('Department', 'La Réunion')), 42)
+
+    def test_a_label_that_contradicts_itself_confirms_nothing(self):
+        both = ['41, Loir-et-Cher, Centre-Val de Loire', '37, Indre-et-Loire, Centre-Val de Loire']
+        for typ in ('Department', 'Province'):
+            self.assertIsNone(self.lat(both[:1], (typ, 'Loir-et-Cher (37)')))
+            self.assertIsNone(self.lat(both[1:], (typ, 'Loir-et-Cher (37)')))
+        self.assertIsNone(self.lat([self.VIENNE], ('Department', 'Vienne (Haute-Vienne)')))
+
+    def test_a_department_the_table_does_not_know_must_match_whole(self):
+        exact = '98, Departement exemple, Région Exemple'
+        longer = '97, Département Exemple du Nord, Région Exemple'
+        self.assertEqual(self.lat([longer, exact], ('Department', 'Département Exemple')), 42)
+        self.assertIsNone(self.lat([longer], ('Department', 'Département Exemple')))
+        # a number beside an unknown name is not enough: départements outside France once had today's numbers
+        self.assertIsNone(self.lat(['91, Essonne, Île-de-France'], ('Department', 'Territoire Exemple (91)')))
+
+    def test_an_old_province_is_only_a_hint(self):
+        self.assertEqual(self.ask([self.VIENNE], ('Province', 'Province Exemple')), (41, 'Villexemple Province Exemple'))
+
+    def test_which_name_above_decides(self):
+        typed = ('Department', 'Vienne')
+        self.assertEqual(self.ask([self.HAUTE_VIENNE, self.VIENNE], ('Province', 'Haute-Vienne'), typed),
+                         (42, 'Villexemple Vienne'))
+        self.assertEqual(self.ask([self.HAUTE_VIENNE, self.VIENNE], ('Province', 'Province Exemple'),
+                                  ('Province', 'Vienne')), (42, 'Villexemple Vienne'))
+        self.assertEqual(self.lat([self.HAUTE_VIENNE, self.VIENNE], ('Department', ' '), ('Province', 'Vienne')), 42)
+
+    def test_every_department_of_today_has_its_own_number(self):
+        today = [d.strip().split(' ', 1) for d in G.FR_DEPARTMENTS.split(',')]
+        self.assertEqual((len(today), len({c for c, _ in today}), len({n for _, n in today})), (101, 101, 101))
+        for code, name in today:
+            self.assertEqual(G.department_codes('%s (%s)' % (name, code)), {code.lower()})
 
 
 class BadInputs(unittest.TestCase):
