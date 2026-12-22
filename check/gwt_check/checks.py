@@ -1039,6 +1039,22 @@ def named_places(T: dict) -> dict[str, str]:
     return place_words
 
 
+def places_by_name(T: dict) -> tuple[dict[str, list[str]], set[int]]:
+    """The places under each folded name, and how many words those names have, so a description looks up its own
+    words instead of trying every place of the tree."""
+    by_name: dict[str, list[str]] = defaultdict(list)
+    for h, n in named_places(T).items():
+        by_name[n].append(h)
+    return by_name, {len(n.split()) for n in by_name}
+
+
+def described_places(by_name: dict[str, list[str]], lengths: set[int], words: list) -> dict[str, str]:
+    """The folded name of every place that the description names, as whole words in a row."""
+    folded = [w for w, _ in words]
+    runs = {" ".join(folded[i:i + k]) for k in lengths for i in range(len(folded) - k + 1)}
+    return {h: n for n in runs if n in by_name for h in by_name[n]}
+
+
 def place_label(T: dict, h: str) -> str:
     """The place as the tree writes it, with its ID, so a person can find it (norm folds the name)."""
     return f"{(T['places'][h].get('name') or {}).get('value')} ({_label(T, 'places', h)})"
@@ -1110,17 +1126,18 @@ def _description_words(e: dict) -> tuple[list[str], list, str]:
     return raw, words, desc
 
 
-def _place_hits(place_words: dict, own: set, people: set, padded: str, words: list, raw: list[str],
+def _place_hits(place_words: dict, own: set, people: set, words: list, raw: list[str],
                 residence: bool) -> dict[str, str]:
     # a name that is a given name or surname of someone on the event is that person, not a place
     hits = {oh: n for oh, n in place_words.items()
-            if n not in own and n not in people and f" {n} " in padded and as_event_place(n, words, raw, residence)}
+            if n not in own and n not in people and as_event_place(n, words, raw, residence)}
     # a name inside a longer one that also matched («Otropueblo» in «Parroquia de Otropueblo») adds nothing
     hits = {oh: n for oh, n in hits.items() if not any(f" {n} " in f" {m} " and n != m for m in hits.values())}
     return hits
 
 
-def _event_place_check(T: dict, out: Findings, in_scope, place_words: dict, on_event: dict, e: dict) -> None:
+def _event_place_check(T: dict, out: Findings, in_scope, by_name: dict, lengths: set, on_event: dict,
+                       e: dict) -> None:
     h = e.get("place")
     raw, words, desc = _description_words(e)
     if h not in T["places"] or not desc or not in_scope("events", e["handle"]):
@@ -1132,17 +1149,17 @@ def _event_place_check(T: dict, out: Findings, in_scope, place_words: dict, on_e
     people = own_names(on_event, e["handle"])
     # on a residence, where someone lives («vecino de X») is the event's own place
     residence = type_label(e.get("type")) == "Residence"
-    hits = _place_hits(place_words, own, people, padded, words, raw, residence)
+    hits = _place_hits(described_places(by_name, lengths, words), own, people, words, raw, residence)
     if hits:
         out.add("place-vs-description", e["gramps_id"],
                 f"place {place_label(T, h)}, description names {', '.join(sorted(place_label(T, oh) for oh in hits))}")
 
 
 def place_vs_description_checks(T: dict, out: Findings, in_scope) -> None:
-    place_words = named_places(T)
+    by_name, lengths = places_by_name(T)
     on_event = event_holders(T)
     for e in T["events"].values():
-        _event_place_check(T, out, in_scope, place_words, on_event, e)
+        _event_place_check(T, out, in_scope, by_name, lengths, on_event, e)
 
 
 def event_place_info(T: dict, info: dict, scope, in_scope) -> None:

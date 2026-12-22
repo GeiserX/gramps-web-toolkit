@@ -1,0 +1,9 @@
+# place-vs-description: the index of place names reports what a scan of every place reported.
+gwt_check/checks.py | by_name[n].append(h) | by_name[n] = [h] | every place that shares a name is reported, not only the last one
+gwt_check/checks.py | return by_name, {len(n.split()) for n in by_name} | return by_name, {1} | a name of several words is looked up too
+gwt_check/checks.py | return by_name, {len(n.split()) for n in by_name} | return by_name, {max((len(n.split()) for n in by_name), default=0)} | names shorter than the longest one are looked up too
+gwt_check/checks.py | for i in range(len(folded) - k + 1)} | for i in range(len(folded) - k)} | a place named by the last words of a description is found
+gwt_check/checks.py | for i in range(len(folded) - k + 1)} | for i in range(1, len(folded) - k + 1)} | a place named by the first words of a description is found
+gwt_check/checks.py | return {h: n for n in runs if n in by_name for h in by_name[n]} | return {h: n for n in by_name for h in by_name[n]} | a description is compared only with the places it names, not with every place of the tree
+gwt_check/checks.py | return {h: n for n in runs if n in by_name for h in by_name[n]} | return {h: n for n in by_name if any(n in r for r in runs) for h in by_name[n]} | a name inside a longer word is not looked up as a place
+gwt_check/checks.py | {', '.join(sorted(place_label(T, oh) for oh in hits))} | {', '.join(place_label(T, oh) for oh in hits)} | the places of one finding go in the order of their labels, whatever the order of the lookup
