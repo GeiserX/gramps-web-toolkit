@@ -154,6 +154,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [Ledger source sheets](source-sheets.md) describe how to record a search at each source.
 - [gwt-batch](batch.md) plans lookups for tasks that are due.
 - [Archive requests](archive-requests.md) covers preparing a request and recording the reply.
+- [Chile: acceso a archivos y colecciones](chile-institutional-access.md): reading rooms, copies, and online access, with limits for Chiloé and Magallanes.
 - [gwt-ruta](ruta.md) selects an archive from your directory and checks when to contact it.
 
 - [Hard-won lessons](hard-won.md): the failures behind the rules, and the rules.
