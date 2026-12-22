@@ -716,5 +716,168 @@ class CliHumanProfileTest(unittest.TestCase):
         self.assertEqual(run('challenge', os.path.join(FIXTURES, 'catalog.html')).returncode, 1)
 
 
+class FailClosedStateTest(unittest.TestCase):
+    """A state.json that cannot be trusted may hide a running pause: no call is allowed until someone runs clear."""
+    setUp, tearDown, cli = CliTest.setUp, CliTest.tearDown, CliTest.cli
+
+    def path(self, name):
+        return os.path.join(self.tmp.name, name)
+
+    def write(self, name, data):
+        with open(self.path(name), 'wb') as f:
+            f.write(data)
+
+    def read(self, name):
+        with open(self.path(name), 'rb') as f:
+            return f.read()
+
+    def assert_closed(self, *said):
+        code, out, err = self.cli('wait', 'b')
+        self.assertEqual((code, out), (2, ''))
+        for text in ('no call is allowed', 'calls.log', 'clear "<reason>"', *said):
+            self.assertIn(text, err)
+        with self.assertRaises(G.StateError):
+            G.Gate(self.tmp.name).wait('b')
+        if os.path.exists(self.path('calls.log')):
+            self.assertNotIn(b' call b ', self.read('calls.log'))
+
+    def test_a_truncated_or_corrupt_state_never_ends_a_block(self):
+        self.cli('block', '2', 'account suspended')
+        whole = self.read('state.json')
+        for data in (b'', whole[:len(whole) // 2], b'not json', b'\xff\xfe\x00'):
+            with self.subTest(data=data):
+                self.write('state.json', data)
+                self.assert_closed('cannot read')
+                self.assertEqual(self.read('state.json'), data)  # left as it was, to look at
+        self.write('state.json', whole)  # the file comes back from a copy: the block still runs
+        self.assertEqual(self.cli('wait', 'b')[0], 3)
+
+    def test_a_truncated_state_never_ends_a_parking_for_a_person(self):
+        self.cli('human', 'a', 'captcha')
+        self.write('state.json', self.read('state.json')[:-1])
+        self.assert_closed()
+
+    def test_valid_json_that_is_not_a_state_the_gate_saved_is_refused(self):
+        self.cli('block', '2', 'account suspended')
+        whole = json.loads(self.read('state.json'))
+        cases = [None, [], {}, 7]
+        for key in ('gap', 'last', 'pause_until', 'last_hit', 'last_step'):
+            cases += [{k: v for k, v in whole.items() if k != key}, {**whole, key: 'x'}, {**whole, key: True},
+                      {**whole, key: None}, {**whole, key: float('nan')}]
+        for state in cases:
+            with self.subTest(state=state):
+                self.write('state.json', json.dumps(state).encode())
+                self.assert_closed('has no valid')
+
+    @unittest.skipIf(os.geteuid() == 0, 'root reads every file')
+    def test_a_state_it_may_not_read_is_refused_and_clear_recovers(self):
+        self.cli('block', '2', 'account suspended')
+        os.chmod(self.path('state.json'), 0)
+        self.assert_closed('PermissionError')
+        self.assertEqual(self.cli('clear', 'the block is over')[0], 0)
+        self.assertEqual(self.cli('wait', 'b')[0], 0)
+
+    def test_a_deleted_state_is_refused_when_the_dir_shows_earlier_use(self):
+        for left in ('calls.log', 'state.json.tmp', 'state.json.bad'):
+            with self.subTest(left=left), tempfile.TemporaryDirectory() as root:
+                open(os.path.join(root, left), 'w').close()
+                with self.assertRaises(G.StateError) as cm:
+                    G.Gate(root).wait('b')
+                self.assertIn(left, str(cm.exception))
+        self.cli('block', '2', 'account suspended')
+        os.remove(self.path('state.json'))
+        self.assert_closed('is missing')
+
+    def test_the_first_use_starts_fresh_even_beside_a_lone_lock_file(self):
+        self.assertEqual(self.cli('wait', 'a')[0], 0)
+        with tempfile.TemporaryDirectory() as root:
+            open(os.path.join(root, 'lock'), 'w').close()  # another process is about to save the first state
+            G.Gate(root).wait('a')
+            self.assertEqual(sorted(os.listdir(root)), ['calls.log', 'lock', 'state.json'])
+
+    def test_every_verb_but_clear_refuses_and_changes_nothing(self):
+        self.cli('hit', 'a', 'HTTP 429')
+        self.write('state.json', b'{')
+        log = self.read('calls.log')
+        for argv in (('hit', 'a', 'x'), ('denied', 'a', 'x'), ('dead', 'a', 'x'), ('block', '1', 'x'), ('status',),
+                     ('human', 'a', 'x'), ('eta', '3'), ('wait-clear', '--probe', 'true'),
+                     ('auth-expired', 'a', '--account', 'x', '--session', self.path('tok'))):
+            with self.subTest(argv=argv):
+                code, out, err = self.cli(*argv)
+                self.assertEqual((code, out), (2, ''))
+                self.assertIn('no call is allowed', err)
+        self.assertEqual((self.read('state.json'), self.read('calls.log')), (b'{', log))
+        self.assertEqual(self.cli('challenge', self.path('calls.log'))[0], 1)  # needs no state
+
+    def test_clear_recovers_keeps_the_damaged_file_and_says_so_in_the_log(self):
+        self.cli('block', '2', 'account suspended')
+        self.write('state.json', b'{"gap": 1')
+        self.assertEqual(self.cli('clear', 'read the log')[0], 0)
+        self.assertEqual(self.read('state.json.bad'), b'{"gap": 1')
+        self.assertIn(b'CLEAR read the log (was: state.json missing or unreadable)', self.read('calls.log'))
+        self.assertEqual(self.cli('wait', 'b')[0], 0)
+        os.remove(self.path('state.json'))
+        self.assertEqual(self.cli('wait', 'b')[0], 2)
+        self.assertEqual(self.cli('clear', 'read the log')[0], 0)  # nothing to keep this time
+        self.assertEqual(self.cli('wait', 'b')[0], 0)
+
+    def test_a_passing_probe_never_recovers_a_state(self):
+        self.cli('human', 'a', 'captcha')
+        self.write('state.json', b'')
+        with self.assertRaises(G.StateError):
+            G.Gate(self.tmp.name).clear('probe passed', human_only=True)
+        self.assertEqual(self.read('state.json'), b'')
+
+    def test_a_caller_that_handles_a_parking_stops_on_a_bad_state_too(self):
+        self.write('state.json', b'')
+        with self.assertRaises(G.Paused) as cm:
+            G.Gate(self.tmp.name).wait('a')
+        self.assertEqual(cm.exception.left, G.PARKED)
+
+    def test_the_command_in_the_message_runs_as_written(self):
+        with tempfile.TemporaryDirectory(prefix='gate dir ') as root:
+            with open(os.path.join(root, 'state.json'), 'w'):
+                pass
+            with self.assertRaises(G.StateError) as cm:
+                G.Gate(root).wait('a')
+            argv = G.shlex.split(re.search(r'run: gwt-gate (.*? clear "<reason>")', str(cm.exception)).group(1))
+            self.assertEqual(G.main(argv), 0)
+            G.Gate(root).wait('a')
+
+    def test_a_save_syncs_the_file_before_the_rename_and_the_folder_after(self):
+        done, sync, replace = [], os.fsync, os.replace
+        g = G.Gate(self.tmp.name)
+
+        def fsync(fd):
+            st = os.fstat(fd)
+            tmp = self.path('state.json.tmp')
+            if os.path.exists(tmp) and st.st_ino == os.stat(tmp).st_ino:
+                json.loads(self.read('state.json.tmp'))  # the whole state is in the file, not in a buffer
+                done.append('file')
+            elif st.st_ino == os.stat(self.tmp.name).st_ino:
+                done.append('folder')
+            sync(fd)
+        with mock.patch.object(G.os, 'fsync', fsync), \
+                mock.patch.object(G.os, 'replace', lambda a, b: (done.append('rename'), replace(a, b))):
+            g.block(2, 'account suspended')
+        self.assertEqual(done, ['file', 'rename', 'folder'])
+
+    def test_a_file_that_cannot_be_synced_never_replaces_the_state(self):
+        g = G.Gate(self.tmp.name)
+        g.block(2, 'account suspended')
+        before = self.read('state.json')
+        with mock.patch.object(G.os, 'fsync', side_effect=OSError(5, 'I/O error')), self.assertRaises(OSError):
+            g.clear('x')
+        self.assertEqual(self.read('state.json'), before)
+
+    def test_only_a_file_system_without_folder_sync_is_let_be(self):
+        for code, raises in ((G.errno.EINVAL, False), (G.errno.ENOTSUP, False), (G.errno.EIO, True)):
+            with self.subTest(code=code), mock.patch.object(G.os, 'fsync', side_effect=OSError(code, 'x')):
+                if raises:
+                    self.assertRaises(OSError, G._sync_dir, self.tmp.name)
+                else:
+                    G._sync_dir(self.tmp.name)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,0 +1,21 @@
+gwt_gate.py | raise StateError(self.root, f'cannot read {self.state} ({type(exc).__name__}: {exc})') from exc | return {} | a truncated, corrupt or unreadable state.json never allows a call
+gwt_gate.py | if used: | if False: | a deleted state.json is refused once the dir shows earlier use
+gwt_gate.py | for p in (self.log_path, self.state + '.tmp', self.state + '.bad') | for p in (self.state + '.tmp', self.state + '.bad') | calls.log alone proves the gate was used
+gwt_gate.py | for p in (self.log_path, self.state + '.tmp', self.state + '.bad') | for p in (self.log_path, self.state + '.bad') | a half-written state.json.tmp alone proves the gate was used
+gwt_gate.py | for p in (self.log_path, self.state + '.tmp', self.state + '.bad') | for p in (self.log_path, self.state + '.tmp') | a damaged file set aside proves the gate was used, so a clear cut short stays closed
+gwt_gate.py | for p in (self.log_path, self.state + '.tmp', self.state + '.bad') | for p in (self.log_path, self.state + '.tmp', self.state + '.bad', self.lock) | the first use still starts fresh: the lock file is no proof of earlier use
+gwt_gate.py | if bad:  # every save | if False:  # every save | valid JSON that lacks the pause or the pace is refused, never filled with defaults
+gwt_gate.py | if isinstance(s, dict) else ['a JSON object'] | if isinstance(s, dict) else [] | a state.json that holds a list or null is refused with the way out, not a traceback
+gwt_gate.py | and not isinstance(v, bool) and v == v | and v == v | true is not a time or a gap
+gwt_gate.py | and not isinstance(v, bool) and v == v | and not isinstance(v, bool) | a NaN pause_until, which no comparison catches, is refused
+gwt_gate.py | if not recover: | if False: | only clear recovers a state that cannot be trusted
+gwt_gate.py | self._locked(h, recover=not human_only) | self._locked(h, recover=True) | a passing probe never recovers a state that cannot be trusted
+gwt_gate.py | self._locked(h, recover=not human_only) | self._locked(h) | clear is the way out of a state that cannot be trusted
+gwt_gate.py | os.replace(self.state, self.state + '.bad') | os.remove(self.state) | clear keeps the damaged file to look at
+gwt_gate.py | except StateError:  # exit 2, not 3 | except ZeroDivisionError:  # exit 2, not 3 | wait on a bad state exits 2, not 3: waiting does not end it
+gwt_gate.py | {shlex.quote(root)} | {root} | the recovery command in the message runs as written, spaces included
+gwt_gate.py | os.fsync(f.fileno()) | pass | the new state is on disk before the rename, so a power cut never leaves an empty state.json
+gwt_gate.py | f.flush() | pass | the buffered state reaches the file before the sync
+gwt_gate.py | _sync_dir(self.root) | pass | the rename itself is synced
+gwt_gate.py | if exc.errno not in (errno.EINVAL, errno.ENOTSUP): | if False: | a folder sync that fails with an I/O error is not hidden
+gwt_gate.py | if exc.errno not in (errno.EINVAL, errno.ENOTSUP): | if True: | a file system without folder sync still works
