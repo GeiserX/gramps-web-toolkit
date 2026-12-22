@@ -139,8 +139,50 @@ def test_an_op_refused_with_412_is_not_tried_again():
     edit_right_before_put(f)  # only the first PUT meets another writer: a second try would go through
     op = {"op": "update_event", "key": "e", "ruling": "R-1", "event": "E0001", "set": {"description": "Ours"}}
     res = Applier(c, retries=3, retry_wait=0).run([op])[0]
-    assert res.status == "error" and "someone else changed it" in res.actions[-1], res.actions
+    assert res.status == "conflict" and "someone else changed it" in res.actions[-1], res.actions
     assert len(puts(f)) == 1 and f.store["events"]["event"]["description"] == "another writer"
+
+
+def test_a_412_refusal_ends_until_done_without_overwriting_other_writer(tmp_path, monkeypatch, capsys):
+    from gwt_apply import cli
+
+    f = FakeGrampsWeb()
+    f.api_version = "3.27.2"
+    f.add("events", {"handle": "ev1", "gramps_id": "E0001", "type": "Birth", "description": "First"})
+    f.add("events", {"handle": "ev2", "gramps_id": "E0002", "type": "Death", "description": "Second"})
+    real, left = f.request, [1]
+
+    def request(method, url, **kw):
+        if method == "PUT" and url.endswith("/api/events/ev2") and left[0]:
+            left[0] -= 1
+            f.store["events"]["ev2"]["description"] = "another writer"
+        return real(method, url, **kw)
+
+    f.request = request
+    monkeypatch.setenv("GWT_URL", "https://gw.example")
+    monkeypatch.setenv("GWT_USERNAME", "u")
+    monkeypatch.setenv("GWT_PASSWORD", "pw")
+    monkeypatch.setenv("GWT_TREE", "tree-test")
+    real_init = Client.__init__
+    monkeypatch.setattr(cli.Client, "__init__", lambda self, url, user, pw, tree=None, dry_run=True, **kw:
+                        real_init(self, url, user, pw, tree=tree, dry_run=dry_run, **{**kw, "session": f}))
+    lst = tmp_path / "list.jsonl"
+    out_json = tmp_path / "out.json"
+    lst.write_text("\n".join(json.dumps(op) for op in [
+        {"op": "update_event", "key": "e1", "ruling": "R-1", "event": "E0001", "set": {"description": "Updated 1"}},
+        {"op": "update_event", "key": "e2", "ruling": "R-1", "event": "E0002", "set": {"description": "Ours 2"}},
+    ]) + "\n")
+    code = cli.main([str(lst), "--apply", "--retry-wait", "0", "--until-done", "--json", str(out_json),
+                     "--log", str(tmp_path / "apply.jsonl")])
+    out = capsys.readouterr().out
+    assert code == 1, out
+    assert "pass 2 of at most" not in out
+    assert f.store["events"]["ev1"]["description"] == "Updated 1"
+    assert f.store["events"]["ev2"]["description"] == "another writer"
+    ev2_puts = [h for (m, p), h in zip(f.calls, f.headers) if (m, p) == ("PUT", "/api/events/ev2")]
+    assert len(ev2_puts) == 1
+    rows = json.loads(out_json.read_text())
+    assert [r["status"] for r in rows] == ["done", "conflict"]
 
 
 def test_the_readback_still_checks_a_conditional_put():

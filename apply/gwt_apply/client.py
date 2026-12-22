@@ -656,6 +656,7 @@ class Client:
         if r.status_code != 200:
             self.unconfirmed.pop((cls, obj["handle"]), None)  # refused: nothing was written
             if etag and r.status_code == 412:
+                self.diverged.add((cls, obj["handle"]))  # 412: stop --until-done
                 raise Stale(f"update {cls} {obj.get('gramps_id') or obj['handle']}: someone else changed it between the "
                             "read and the write (HTTP 412); their change was kept and this one was not written, "
                             "check the object and run the list again", 412)
