@@ -151,9 +151,11 @@ def _read_started(meta: dict) -> tuple[int | None, bool]:
 
 
 def save(data: dict, path: str) -> None:
+    # json.dumps, not json.dump: only the first uses the C encoder, several times faster on a whole tree
+    raw = json.dumps(data, ensure_ascii=False).encode()
     opener = gzip.open if path.endswith(".gz") else open
-    with opener(path, "wt", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False)
+    with opener(path, "wb") as fh:
+        fh.write(raw)
 
 
 def load_xml(path: str) -> Tree:

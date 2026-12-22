@@ -441,7 +441,7 @@ gwt-apply changes.jsonl --snapshot tree-0412.json.gz            # dry run, offli
 gwt-apply changes.jsonl --snapshot tree-0412.json.gz --apply    # checks the snapshot is current, then writes
 ```
 
-`--save-snapshot` pages through every object of every class and writes them, as the API returns them, to a new gzip JSON file; it never overwrites one. The dry run on a snapshot plans exactly as against the server, op by op, and never opens a connection.
+`--save-snapshot` pages through every object of every class and writes them, as the API returns them, to a new gzip JSON file; it never overwrites one. A write during the read shifts the pages, so before it writes the file it lists the `change` stamps of every class, reads again what is missing or moved, and repeats until nothing moves. If the tree is still changing after 10 rounds it writes no file and says so. The dry run on a snapshot plans exactly as against the server, op by op, and never opens a connection.
 
 `--save-snapshot` only reads: with `--apply` it exits 2 before logging in. Save the snapshot, then apply the list in a second command.
 
@@ -481,7 +481,7 @@ gwt-apply changes.jsonl --verify --snapshot post.json.gz       # exit 0: every o
 
 The header line dates a dump by when its read began (`read_started`), or by when it was written (`dumped_at`) if it has no `read_started`; that time is only shown, never compared. A dump that records no tree or lacks a type is refused with exit `2`: take a new one. A dump `gwt-check` marked `settled` stopped reading again while other writes went on, so it is not one moment's view of the whole tree: verify on it only when nothing else writes to that tree.
 
-`--since` reads one list of `change` stamps per class, then only the objects whose stamp moved and the new ones, and leaves out the deleted ones. The new file holds what a full `--save-snapshot` would, so the check is as strong as `--verify` against the server: an object the list touched and someone changed afterwards, or one that went away, makes its op come out `done` or `conflict` instead of `skip`. That holds for any change since the older snapshot, not only the ones the list made, so the new snapshot is also the one to plan and apply the next list on. Gramps' `change` stamp counts seconds, so take the older snapshot while nothing writes to the tree, as an apply's lock guarantees.
+`--since` reads one list of `change` stamps per class, then only the objects whose stamp moved and the new ones, and leaves out the deleted ones; it repeats this until nothing moves. It also reads again two kinds of object whose stamp may not have moved: those stamped at or after the moment the older snapshot's read began, minus 2 s, and the father, mother and children of every family that changed or went away. The new file holds what a full `--save-snapshot` would, so the check is as strong as `--verify` against the server: an object the list touched and someone changed afterwards, or one that went away, makes its op come out `done` or `conflict` instead of `skip`. That holds for any change since the older snapshot, not only the ones the list made, so the new snapshot is also the one to plan and apply the next list on. The older file's `read_started` comes from the clock of the machine that read it and stamps from the server's clock, so keep both in step (NTP). A file without it is taken to have begun its read an hour before its `taken` or `dumped_at`; one with no time at all is read again whole.
 
 ## Safety rules
 
