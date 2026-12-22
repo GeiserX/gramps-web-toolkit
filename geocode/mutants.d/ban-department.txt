@@ -15,6 +15,7 @@ gwt_geocode.py | return codes if numbers <= codes else frozenset() | return code
 gwt_geocode.py | codes = frozenset.intersection(*named) | codes = frozenset().union(*named) | a label that names two départements confirms neither
 gwt_geocode.py | if len(numbers) == 1 and not other else None | if len(numbers) == 1 else None | a number beside a name that is no French département is not enough
 gwt_geocode.py | *FR_CODES.values(), ['20']) | *FR_CODES.values()) | 20, the number of Corse until 1976, is read as its number
+gwt_geocode.py | FR_CODES['corse'] if numbers == {'20'} else frozenset(numbers) | frozenset(numbers) | bare historical code 20 expands to Corse's successor codes 2a and 2b
 gwt_geocode.py | 'Côtes-du-Nord': '22', |  | Côtes-du-Nord is today's Côtes-d'Armor
 gwt_geocode.py | 'Basses-Pyrénées': '64', |  | Basses-Pyrénées is today's Pyrénées-Atlantiques
 gwt_geocode.py | 'Basses-Alpes': '04', |  | Basses-Alpes is today's Alpes-de-Haute-Provence

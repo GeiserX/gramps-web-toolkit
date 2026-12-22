@@ -627,7 +627,8 @@ class BanDepartment(unittest.TestCase):
                          ('Seine', '93, Seine-Saint-Denis, Île-de-France'), ('Seine (75)', '92, Hauts-de-Seine, IDF'),
                          ('Seine-et-Oise', "95, Val-d'Oise, Île-de-France"), ('Meurthe', '57, Moselle, Grand Est'),
                          ('Corse', '2B, Haute-Corse, Corse'), ('Corse (20)', '2A, Corse-du-Sud, Corse'),
-                         ('Corse 20', '2A, Corse-du-Sud, Corse')):
+                         ('Corse 20', '2A, Corse-du-Sud, Corse'), ('20', '2A, Corse-du-Sud, Corse'),
+                         ('20', '2B, Haute-Corse, Corse')):
             for typ in ('Department', 'Province'):
                 with self.subTest(name=old, type=typ):
                     self.assertEqual(self.lat([self.VIENNE, now], (typ, old)), 42)

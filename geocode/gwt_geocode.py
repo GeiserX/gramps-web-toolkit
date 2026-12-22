@@ -148,7 +148,7 @@ def department_codes(label):
     if named:
         codes = frozenset.intersection(*named)
         return codes if numbers <= codes else frozenset()
-    return frozenset(numbers) if len(numbers) == 1 and not other else None
+    return (FR_CODES['corse'] if numbers == {'20'} else frozenset(numbers)) if len(numbers) == 1 and not other else None
 
 
 # ---- input -------------------------------------------------------------------------------------------------------
