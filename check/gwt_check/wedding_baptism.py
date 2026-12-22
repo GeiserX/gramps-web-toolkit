@@ -274,18 +274,23 @@ def _match(objective, weddings, baptisms, baptism_index, families):
         names = wedding[1]
         subject = _compare({adult_name}, names.get(role+'.nombre'))
         partner = _compare({spouse_name}, names.get(spouse+'.nombre'))
-        if subject != IGUAL and not (partner in (IGUAL, DUDOSO) and (
-                subject == DUDOSO or any(
-                    _competes(wedding, role, source, part, subject != DISTINTO)
-                    and (part == role or _chronology(_span(source), _span(wedding)) in (IGUAL, DUDOSO))
-                    for source, part in sources))):
+        # Another name needs the spouse's; a doubtful or missing one competes even when the spouse is not named.
+        accepted = (IGUAL, DUDOSO) if subject == DISTINTO else (IGUAL, DUDOSO, FALTA)
+        kin = [(source, part) for source, part in sources
+               if _competes(wedding, role, source, part, subject != DISTINTO)
+               and (part == role or _chronology(_span(source), _span(wedding)) in (IGUAL, DUDOSO))
+               ] if subject != IGUAL and partner in accepted else []
+        if subject != IGUAL and not kin and (subject != DUDOSO or partner == DISTINTO):
             continue
         row = {'boda_indice': _ref(wkey,wedding), 'bautismos': []}
         if _collisions(wedding):
             row.update(estado='caras_de_boda_en_conflicto', campos=_collisions(wedding))
         elif subject == FALTA:
-            row.update(estado='nombre_contrayente_no_transcrito',
-                       campos_coinciden=['conyuge', *CORROBORATION], campos_faltan=['nombre'])
+            agree = ['conyuge'] * (partner == IGUAL) + [
+                f for f in CORROBORATION if any(_mark(wedding, role, source, part, f) == IGUAL for source, part in kin)]
+            missing = ['nombre'] + ['conyuge'] * (partner == FALTA)
+            row.update(estado='nombre_contrayente_no_transcrito', campos_coinciden=agree, campos_faltan=missing,
+                       campos_dudosos=[f for f in ('conyuge', *CORROBORATION) if f not in agree + missing])
         elif subject != IGUAL:
             row.update(estado='nombre_contrayente_distinto')
         elif partner != IGUAL:

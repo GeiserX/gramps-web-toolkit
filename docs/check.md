@@ -724,7 +724,7 @@ Privacy: private records, private links, records with a duplicate or malformed I
 | `cruce_realizado` | compared with the baptisms listed |
 | `bautismo_no_aportado` | no baptism in the batch may be this one; it does not say that none exists |
 | `conyuge_incompatible`, `conyuge_dudoso`, `falta_conyuge` | the spouse is another name, a doubtful one, or missing |
-| `nombre_contrayente_distinto`, `nombre_contrayente_no_transcrito` | the adult has another name or none in this row, but the rest points to the same marriage |
+| `nombre_contrayente_distinto`, `nombre_contrayente_no_transcrito` | the adult has a doubtful name, another name or none in this row, and nothing rules out the same marriage. Another name needs the same family and a spouse who may agree; no name needs the same family. Without a name, `campos_coinciden`, `campos_faltan` and `campos_dudosos` say how the other fields compare |
 | `caras_de_boda_en_conflicto` | cards of this act disagree in `campos` |
 
 | Baptism state | Meaning |

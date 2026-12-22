@@ -304,11 +304,55 @@ def test_a_close_name_in_another_marriage_stays_visible_and_competes():
     assert len(first(data)['bodas'])==1
 
 
+def second_marriage(data, adult, spouse, **changes):
+    other=copy.deepcopy(data['bodas'][0]); other['id']='M2'; other['asiento']['asiento']='3'
+    other['novio'].update(nombre=adult,**changes); other['novia']['nombre']=spouse
+    data['bodas'].append(other)
+    return first(data)
+
+
+def test_a_doubtful_or_missing_adult_competes_even_when_the_spouse_is_not_named():
+    for adult,state in [('Z. Almarzo','nombre_contrayente_distinto'),(None,'nombre_contrayente_no_transcrito')]:
+        hit=second_marriage(fixture(),adult,None)
+        assert hit['estado']=='ambiguo' and hit['bodas'][1]['estado']==state
+    assert hit['bodas'][1]['campos_faltan']==['nombre','conyuge']
+    for adult,spouse,changes in [('Quinto Almarzo',None,{}),(None,None,dict(padre='Otro')),('Z. Almarzo','Otra Mas',{})]:
+        hit=second_marriage(fixture(),adult,spouse,**changes)
+        assert hit['estado']=='candidato_pendiente_de_original' and len(hit['bodas'])==1
+
+
+def test_an_unnamed_adult_never_lists_a_doubtful_field_as_agreeing():
+    row=second_marriage(fixture(),None,'Quirell',padre='Padre')['bodas'][1]
+    assert (row['campos_coinciden'],row['campos_faltan'],row['campos_dudosos'])==(
+        ['origen','madre'],['nombre'],['conyuge','padre'])
+
+
+def test_cards_in_conflict_compete():
+    data=rival(fixture()); third=copy.deepcopy(data['bautismos'][1]); third['id']='B3'
+    third['persona']['madre']='Otra Madre'; data['bautismos'].append(third)
+    assert first(data)['estado']=='ambiguo' and first(data)['cruces_compatibles']==1
+    data=fixture(); second_marriage(data,'Zorvalo Almarzo','Quirell Brineda')
+    data['bodas'].append(copy.deepcopy(data['bodas'][-1])); data['bodas'][-1]['id']='M3'
+    data['bodas'][-1]['novio']['madre']='Otra Madre'
+    assert first(data)['estado']=='ambiguo' and first(data)['cruces_compatibles']==1
+
+
+def test_a_baptism_in_conflict_does_not_vouch_for_another_marriage():
+    data=rival(fixture(),padre='Otro Padre'); third=copy.deepcopy(data['bautismos'][1]); third['id']='B3'
+    third['persona']['padre']='Tercer Padre'; data['bautismos'].append(third)
+    assert len(second_marriage(data,'Quinto','Quirell Brineda',padre='Otro Padre')['bodas'])==1
+
+
+def test_an_abbreviation_starts_with_the_letter_of_the_full_word():
+    data=fixture(); data['bautismos'][0]['persona']['madre']='Dre. Ejemplo'
+    assert baptism_state(data)['diferencias']==['madre']
+
+
 def test_a_partial_date_is_accepted_and_never_passes_for_a_known_order():
     for baptism,wedding,missing,different in [
             ('1798','1827-06-12',[],[]),('1798-09','1827',[],[]),(None,'1827-06-12',['fecha'],[]),('1798',None,['fecha'],[]),
             ('1828','1827',[],['cronologia']),('1827','1827',[],['edad_inverosimil']),('1827-07','1827-06-12',[],['cronologia']),
-            ('1813','1827-06-12',[],[]),('1814','1827',[],['edad_inverosimil'])]:
+            ('1813','1827-06-12',[],[]),('1736','1827-06-12',[],[]),('1814','1827',[],['edad_inverosimil'])]:
         data=fixture(); data['bautismos'][0]['fecha']=baptism
         for row in data['bodas']:
             row['fecha']=wedding
@@ -421,6 +465,12 @@ def test_documented_limits_are_the_last_accepted_size():
     data=fixture(); base=data['bautismos'][0]
     data['bautismos']=[dict(base,id=f'B{i}',asiento=dict(base['asiento'],asiento=str(i))) for i in range(601)]
     assert 'demasiadas alternativas' in refusal(data)
+    def marriages(n):
+        data=fixture(); base=data['bodas'][0]; data['bautismos']=[]
+        data['bodas']=[dict(base,id=f'M{i}',asiento=dict(base['asiento'],asiento=str(i))) for i in range(n)]
+        return data
+    assert len(first(marriages(300))['bodas'])==300
+    assert 'demasiadas alternativas' in refusal(marriages(301))
 
 
 def test_file_problems_are_told_apart_and_a_bom_is_accepted(tmp_path, capsys):
