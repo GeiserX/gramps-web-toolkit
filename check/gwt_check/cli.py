@@ -632,7 +632,7 @@ def _print_check_report(args, report):
 
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    from . import documents, dossier, surname_audit
+    from . import documents, dossier, surname_audit, wedding_baptism
     if argv[:1] == ["documentos"] and documents.private_requested(argv[1:]):
         return documents.private_main(argv[1:])
     if argv[:1] == ["apellidos-directos"] and documents.private_requested(argv[1:]):
@@ -650,6 +650,7 @@ def main(argv: list[str] | None = None) -> int:
     documents.arguments(sub.add_parser("documentos", help="offline inventory of vital document gaps",
                                        description=documents.__doc__))
     dossier.arguments(sub.add_parser("ficha", help="private offline profiles, relationships and vital act status"))
+    wedding_baptism.arguments(sub.add_parser("cruza-boda-bautismo", help="private offline marriage and baptism index comparison"))
 
     surname_audit.arguments(sub.add_parser("apellidos-directos", allow_abbrev=False,
                                            help="private offline direct surname audit"))
@@ -829,6 +830,8 @@ def main(argv: list[str] | None = None) -> int:
         return documents.run(args)
     if args.cmd == "ficha":
         return dossier.run(args)
+    if args.cmd == "cruza-boda-bautismo":
+        return wedding_baptism.run(args)
     if args.cmd == "apellidos-directos":
         return surname_audit.command(args)
     try:

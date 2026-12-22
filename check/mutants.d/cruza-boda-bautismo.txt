@@ -1,0 +1,11 @@
+gwt_check/wedding_baptism.py | return tuple(_token(_shape(row, LOC)[k]) for k in LOC) | return tuple(_token(_shape(row, LOC)[k]) for k in LOC[:-1]) | distingue dos asientos numerados en el mismo folio
+gwt_check/wedding_baptism.py | if _collisions(wedding): | if False: | no acepta caras de boda contradictorias
+gwt_check/wedding_baptism.py | elif spouse_name not in spouses: | elif False: | exige distinguir homónimos por el cónyuge
+gwt_check/wedding_baptism.py | if _field(baptism,'fecha') >= _field(wedding,'fecha'): | if False: | no acepta un bautismo en la fecha de la boda o posterior
+gwt_check/wedding_baptism.py | if conflicts: | if False: | no acepta transcripciones bautismales contradictorias
+gwt_check/wedding_baptism.py | 'ambiguo' if close>1 or (close and uncertain) else | 'ambiguo' if False else | no privilegia un bautismo entre varias alternativas
+gwt_check/wedding_baptism.py | 'confirma_filiacion': False | 'confirma_filiacion': True | el cruce no acredita por sí solo la filiación
+gwt_check/wedding_baptism.py | if len(obj) != len(pairs): | if False: | no sobreescribe claves JSON duplicadas
+gwt_check/wedding_baptism.py | if adult_name not in subject_names and not unnamed: | if adult_name not in subject_names: | una posible boda sin nombre no desaparece antes de comprobar sus otros datos
+gwt_check/wedding_baptism.py | for bkey in sorted(hits): | for bkey in sorted(named_baptisms): | queda visible un posible bautismo anterior sin nombre si coincide el resto
+gwt_check/wedding_baptism.py | and _has_profile(baptisms[b], 'persona', (profile,)) | and True | no convierte bautismos anónimos no relacionados en competidores
