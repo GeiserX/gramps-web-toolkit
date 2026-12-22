@@ -1,0 +1,23 @@
+# A snapshot holds the whole tree whatever is written during the read, and --since misses no write
+gwt_apply/snapshot.py | _settle(client, objects, since, since) | pass | the pages of a save are compared with the tree, so a delete during the read loses no live object
+gwt_apply/snapshot.py | since = int(started.timestamp()) - STAMP_SLACK | since = 1 << 60 | a save reads again what was written a second time in the second it was read
+gwt_apply/snapshot.py | if h not in have or have[h].get("change") != change or (change or 0) >= since] | if h in have and have[h].get("change") != change or (change or 0) >= since] | an object the pages skipped is read
+gwt_apply/snapshot.py | if h not in have or have[h].get("change") != change or (change or 0) >= since] | if h not in have or (change or 0) >= since] | an object whose stamp moved is read again
+gwt_apply/snapshot.py | if h not in have or have[h].get("change") != change or (change or 0) >= since] | if h not in have or have[h].get("change") != change] | a second write in the same second keeps the stamp, so recent stamps are read again
+gwt_apply/snapshot.py | return int(began.timestamp()) - STAMP_SLACK | return int(began.timestamp()) | stamps from just before the old read began are read again too
+gwt_apply/snapshot.py | return int(datetime.fromisoformat(old["taken"]).timestamp()) - READ_MARGIN | return int(datetime.fromisoformat(old["taken"]).timestamp()) | a snapshot without read_started may have been taken at the end of a long read
+gwt_apply/snapshot.py | return 0 | return 1 << 60 | a snapshot that says no time at all is read again whole
+gwt_apply/snapshot.py | "read_started": dump.get("read_started"), | "read_started": None, | a gwt-check dump keeps the moment its read began, so --since does not read an hour of writes again
+gwt_apply/snapshot.py | moved += len(gone) + _reread(client, cls, stale, have, read) | moved += 0 * _reread(client, cls, stale, have, read) | a pass that found something moved is followed by another one
+gwt_apply/snapshot.py | if not moved: | if True: | the passes go on until nothing moves
+gwt_apply/snapshot.py | raise ApiError(f"the tree kept changing: | return read; (f"the tree kept changing: | a tree that never stops changing is never saved half read
+gwt_apply/snapshot.py | families = {*gone, *stale} | families = set() | the members of a changed family are read again, whatever their stamps say
+gwt_apply/snapshot.py | if any(f in families or f not in objects["Family"] for f in named): | if False: | people paged before their family changed or went away are read again, though the family no longer names them
+gwt_apply/snapshot.py | if any(f in families or f not in objects["Family"] for f in named): | if any(f in families for f in named): | people who name a family deleted before it was paged are read again
+gwt_apply/snapshot.py | with gzip.open(path, "xb") as fh: | with gzip.open(path, "wb") as fh: | a snapshot is never written over another file
+gwt_apply/snapshot.py | raw = json.dumps(data, ensure_ascii=False).encode() | raw = json.dumps(data).encode() | the file is byte for byte what it was before the fast encoder
+gwt_apply/snapshot.py | out |= {fam.get("father_handle"), fam.get("mother_handle")} | pass | the father and mother of a changed family are read again
+gwt_apply/snapshot.py | out |= {ref.get("ref") for ref in fam.get("child_ref_list") or []} | pass | the children of a changed family are read again
+gwt_apply/snapshot.py | members |= _members(have, families) | pass | the people the family named before it changed are read again
+gwt_apply/snapshot.py | members |= _members(objects[cls], families) | pass | the people the family names now are read again
+gwt_apply/snapshot.py | for h in now if h in have} | for h in have} | an object that went away is left out of the snapshot

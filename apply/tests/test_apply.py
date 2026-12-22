@@ -2954,7 +2954,9 @@ def test_a_snapshot_since_an_older_one_reads_only_what_changed(fake, scan, tmp_p
     assert main(["--save-snapshot", str(after), "--since", str(before)]) == 0
     calls = fake.calls[start:]
     assert not [c for c in calls if c[0] != "GET" and c[1] != "/api/token/"]
-    assert len([c for c in calls if c[0] == "GET"]) <= 9 * 2  # per class: the stamps, and the changed objects at most
+    # per class: the stamps twice (the second time nothing moved) and the changed objects at most; then the members
+    # of the changed families
+    assert len([c for c in calls if c[0] == "GET"]) <= 10 * 3 + 1
     assert main(["--save-snapshot", str(full)]) == 0
     from gwt_apply import snapshot
     by_handle = lambda p: {cls: {o["handle"]: o for o in rows} for cls, rows in snapshot.load(str(p))["objects"].items()}

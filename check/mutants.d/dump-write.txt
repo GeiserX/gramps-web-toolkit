@@ -1,0 +1,1 @@
+gwt_check/tree.py | raw = json.dumps(data, ensure_ascii=False).encode() | raw = json.dumps(data).encode() | a dump is byte for byte what it was before the fast encoder
