@@ -763,3 +763,22 @@ La vista visible exige que cada posición listada tenga una ruta visible desde l
 Un vínculo recíproco visible requiere listas de familias válidas a ambos extremos; una clave de un objeto JSON, una cadena suelta o una lista con referencias mal formadas no lo acreditan. Un rol de evento ausente, mal formado o privado basta para retener el acto si se detecta esa asociación, incluso cuando otro vínculo al mismo acto sea visible.
 
 Si el propio valor tipado de la relación Birth tiene privacidad privada o mal formada, se oculta ese lado, no el otro. Y un matrimonio no sirve como pieza familiar visible si no se verifican ambos contrayentes y sus referencias recíprocas de pareja en listas válidas.
+
+## Cruzar el índice de una boda con un bautismo
+
+```sh
+gwt check cruza-boda-bautismo LOTE.json
+```
+
+El comando compara fichas ya recogidas en un JSON local y privado. No abre el buscador, el visor, el registro original ni Gramps. No guarda nada, no asigna lecturas ni confirma una filiación. Una ejecución correcta devuelve JSON y sale 0 aunque no encuentre candidatos; un lote inválido sale 2, sin salida parcial.
+
+El lote versión 1 tiene tres listas: `objetivos`, `bodas` y `bautismos`, además de `schema_version: 1`.
+
+- Objetivo: `id` local, `adulto`, `conyuge`, `rol` (`novio` o `novia`) y `nombres_bautismales_cotejados` (lista, vacía si no se ha comprobado otra forma). Introduce un matrimonio distinto como objetivo separado. Un nombre bautismal corto debe haberse cotejado; no se infieren apellidos ni equivalencias fonéticas.
+- Ficha matrimonial: `id` de ficha, `asiento`, `fecha` ISO (`AAAA-MM-DD`), `novio` y `novia`. En cada cara admite `null` para los campos que no constan. Ficha bautismal: `id`, `asiento`, `fecha`, `persona`. Cada persona lleva `nombre`, `origen`, `padre` y `madre`.
+- Asiento exacto: `archivo`, `parroquia`, `libro`, `folio` y `asiento`. Usa claves locales sin espacios (ASCII, hasta 80 caracteres) que conserven el ordinal y la signatura; no uses un número de imagen en lugar del folio. Las dos caras del mismo asiento comparten esa clave exacta y llevan IDs de ficha distintos. Una discrepancia en campos aportados se conserva como conflicto, sin elegir una cara. Otra partida del mismo folio conserva una clave distinta.
+- `origen` es una clave local cotejada para la parroquia de origen explícitamente acreditada en el registro pertinente. No la rellenes a partir del filtro de búsqueda, del nombre del tomo o de la parroquia de celebración si no acredita origen. Dos fuentes pueden usar la misma clave solo si la equivalencia ya se ha comprobado. Los nombres se comparan por las palabras completas, con normalización de mayúsculas, espacios y tildes vocálicas; no convierte, por ejemplo, b en v ni ñ en n. Si el índice solo tiene un dato parcial, conserva ese límite al preparar el lote.
+
+Primero identifica la boda por adulto y cónyuge. Después busca entre las fichas aportadas el bautismo de ese adulto: compara parroquia de origen, padre, madre y que la fecha bautismal preceda a la boda. Expone ausencias, discrepancias y alternativas. `candidato_pendiente_de_original` no es una confirmación; `ambiguo` no elige entre alternativas. Tampoco desaparece un asiento competidor por no haberse transcrito su nombre: una boda sin el nombre del contrayente se conserva como incompleta si coinciden cónyuge, origen y ambos padres con un perfil respaldado por una ficha con nombre; un bautismo sin nombre se conserva como incompleto si es anterior a la boda y coinciden origen y ambos padres. Ninguno cuenta como cruce compatible ni se incluyen fichas anónimas sin esos indicios. `bautismo_no_aportado` no dice que no exista. Un localizador de índice no acredita que el tomo esté accesible; usa el folio para pedir o localizar el original por la vía ordinaria y comprueba qué dice antes de registrar parentescos. El resultado omite nombres, pero incluye IDs y localizadores privados y no debe compartirse automáticamente. Límites por lote: 512 KiB, 50 objetivos y 1.200 filas por tipo; divide lotes con demasiadas alternativas.
+
+Los resultados guardados de [Genae y FamilySearch](read.md) sirven para preparar fichas si contienen esos campos. Hace falta validar y trasladar su procedencia, roles y localizador; esta orden no convierte automáticamente sus ficheros ni lanza búsquedas. [La guía de rutas](fetch.md) puede clasificar un enlace de visor o catálogo ya conocido, sin afirmar acceso al original ni sustituir su lectura.
