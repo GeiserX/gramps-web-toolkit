@@ -55,6 +55,65 @@ done
 
 Two lanes never receive the same task: writing commands run under an exclusive lock on `<queue>.lock`, and successful queue updates replace the queue file atomically (temp file, fsync, rename), so a crash leaves the old queue or the new one, never a half-written file. Keep the `.lock` file next to the queue; do not delete it while lanes run. A lane that dies holding a claim loses it when the claim's own lease runs out: the next `claim`, `report` or `stats` reopens the task. The lease is stored on the row, so no caller can revoke a live claim early. The dead attempt keeps its try, so a task that kills every lane that takes it parks as `failed` after `--max-tries`, like one that keeps failing, and shows up in `report` and `stats`.
 
+## Antes de repartir una lectura: principal y suplente
+
+`gwt-queue ready-pair corte.json` lee un corte JSON local preparado por quien
+coordina. No lee ni escribe la cola TSV. Tampoco comprueba accesos, reserva
+turnos ni reintenta tareas. Ejemplo enteramente ficticio:
+
+```json
+{
+  "schema_version": 1,
+  "observed_at": "2031-01-10T10:00:00Z",
+  "valid_until": "2031-01-10T10:10:00Z",
+  "candidates": [
+    {"id": "q11", "priority": 110, "state": "blocked", "unit_key": "unit-a", "dependencies": ["access-a"], "dependencies_complete": true},
+    {"id": "q12", "priority": 90, "state": "ready", "unit_key": "unit-b", "dependencies": ["access-b", "venue-b"], "dependencies_complete": true},
+    {"id": "q13", "priority": 80, "state": "ready", "unit_key": "unit-c", "dependencies": ["access-b"], "dependencies_complete": true},
+    {"id": "q14", "priority": 70, "state": "ready", "unit_key": "unit-d", "dependencies": ["access-d"], "dependencies_complete": true}
+  ]
+}
+```
+
+Dentro de la ventana del ejemplo sugiere `q12` y un solo suplente, `q14`. `q13` depende del mismo acceso que
+`q12`. El orden del corte desempata prioridades. Una unidad marcada `blocked`
+o `claimed` no vuelve a sugerirse aunque otra fila la marque `ready`; una fila
+`claimed` también excluye candidatas que comparten sus dependencias. Las filas
+`unverified` o `closed` no se sugieren. Los recuentos reflejan las anotaciones
+recibidas por fila antes de aplicar estos filtros; bloqueo no significa búsqueda
+negativa. Sin candidatas compatibles, el identificador correspondiente es `null`.
+
+Marca `ready` solo tras comprobar el localizador, el acceso y las reservas
+pertinentes. Usa la misma clave de unidad para todo localizador que lleve al
+mismo material y una clave opaca por dependencia real compartida (cuenta,
+sede, colección u otro recurso). Anota aparte qué permitiría retomar una
+unidad bloqueada y actualiza el corte solo con esa evidencia. Etiquetas
+distintas no prueban independencia si omitiste un recurso compartido. La
+sugerencia no concede acceso ni equivale a `claim`.
+
+Registra en `observed_at` la hora UTC en que cotejaste el acceso y las reservas,
+y en `valid_until` su vencimiento, como `YYYY-MM-DDTHH:MM:SSZ`. El plazo es
+positivo y no puede exceder una hora. El vencimiento es excluyente. Sin horas
+válidas el comando devuelve 2; si el corte está vencido o es futuro, devuelve
+su estado y los dos IDs como `null`. No recalcula permisos. Revalida acceso y
+reserva justo antes de usar `claim`, también con un corte vigente.
+
+Una fila `ready` requiere `dependencies_complete: true` y una lista no vacía
+para ser elegible. Una lista parcial, vacía o sin confirmación explícita se
+cuenta en `incomplete_ready` sin quitar de la selección a las otras filas
+completas. Si existe una fila `claimed` incompleta, el comando no propone ningún
+turno: no puede excluir interferencias desconocidas (`incomplete_claimed`).
+
+El corte admite hasta 4.096 filas, 512 KiB de JSON UTF-8 y prioridades enteras
+de 0 a 1000. Usa IDs `q` + entero positivo de hasta 9 cifras y claves opacas de
+hasta 64 caracteres en minúsculas, con letras ASCII, números, guiones o guiones
+bajos, sin valores como `unknown`. El máximo es 64 dependencias distintas por
+fila. No se permiten campos o IDs duplicados, ni dos declaraciones completas
+con ámbitos de acceso distintos para la misma unidad. Ante un corte inválido o ilegible, no imprime
+resultados y devuelve 2. Con un corte válido devuelve 0 aunque no haya selección.
+La salida solo incluye IDs de tareas, estado del corte y recuentos. Conserva
+los cortes y salidas reales en privado.
+
 ## Seeding
 
 `add` one task (`--person`, `--label`, `--kind`, `--source`, `--query`, `--priority`, `--note`, `--next-at` for a task not claimable before that instant, `--dedupe-key`), or many with `--jsonl FILE` (`-` for stdin): one JSON object per line with `person` and any of `label`, `kind`, `source`, `query`, `priority`, `note`, `next_at`, `dedupe_key` and `fs` (carried into `note` as `fs: <mark>` so lanes see it on `claim`). A batch runs under one lock and one write, and a bad line stops it before anything is written: the queue file is not touched, and not created if it did not exist. It reads the queue once, not once per line, so a batch of tens of thousands of tasks takes about a second. Input read from `--jsonl -` leaves the caller's stdin open.

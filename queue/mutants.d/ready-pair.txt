@@ -1,0 +1,18 @@
+gwt_queue.py | type(priority) is not int or not 0 <= priority <= 1000 | not isinstance(priority, int) or not 0 <= priority <= 1000 | se acepta un booleano como prioridad
+gwt_queue.py | len(deps) > 64 | False | se acepta una lista de dependencias que supera el límite
+gwt_queue.py | and value not in READY_RESERVED | and True | unknown parece una dependencia comprobada
+gwt_queue.py | scopes.setdefault(unit, shared) != shared | False | se aceptan dos ámbitos de acceso inconsistentes para una unidad
+gwt_queue.py | or qid in ids | or False | los IDs duplicados se cuentan dos veces
+gwt_queue.py | r[4].isdisjoint(primary[4]) | True | se propone suplente con dependencia común
+gwt_queue.py | r[3] not in held_units | True | se vuelve a sugerir una unidad ya bloqueada
+gwt_queue.py | r[4].isdisjoint(claimed_deps) | True | se propone un acceso que ya está en uso
+gwt_queue.py | eligible = sorted(r for r in ready if r[3] not in held_units and r[4].isdisjoint(claimed_deps)) | eligible = sorted((r for r in ready if r[3] not in held_units and r[4].isdisjoint(claimed_deps)), key=lambda x: (x[0], x[2])) | se ignora el orden de entrada al empatar
+gwt_queue.py | json.loads(raw.decode('utf-8'), object_pairs_hook=ready_pair_keyed) | json.loads(raw.decode('utf-8')) | una clave JSON repetida reemplaza silenciosamente la primera
+gwt_queue.py | if len(raw) > READY_MAX_BYTES: | if False: | se procesa un corte que supera el límite de bytes
+gwt_queue.py | if state == 'ready' and complete: | if state == 'ready': | se selecciona un suplente de dependencias incompletas
+gwt_queue.py | complete = disclosed and bool(shared) | complete = disclosed | se considera completa una lista vacía
+gwt_queue.py | row.get('dependencies_complete', False) | row.get('dependencies_complete', True) | confirmar dependencias deja de ser explícito
+gwt_queue.py | now >= expiry | now > expiry | se recomienda en el instante exacto del vencimiento
+gwt_queue.py | if freshness != 'current' or incomplete_claimed: | if incomplete_claimed: | un corte futuro o vencido todavía sugiere turnos
+gwt_queue.py | if freshness != 'current' or incomplete_claimed: | if freshness != 'current': | se sugieren turnos con una reserva incompleta
+gwt_queue.py | not datetime.timedelta(0) < expiry - observed <= datetime.timedelta(hours=1) | not datetime.timedelta(0) < expiry - observed | se acepta cualquier plazo aunque exceda una hora

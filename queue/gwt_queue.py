@@ -741,15 +741,127 @@ def _subcommand(argv):
     return None
 
 
+READY_STATES = ('ready', 'blocked', 'unverified', 'claimed', 'closed')
+READY_FIELDS = {'id', 'priority', 'state', 'unit_key'}
+READY_OPTIONAL = {'dependencies', 'dependencies_complete'}
+READY_TIME = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z')
+READY_TOKEN = re.compile(r'[a-z0-9][a-z0-9_-]{0,63}')
+READY_ID = re.compile(r'q[1-9][0-9]{0,8}')
+READY_RESERVED = {'unknown', 'none', 'null', 'any', 'all', 'na', 'n-a', 'tbd', 'unverified'}
+READY_MAX_BYTES = 512 * 1024
+
+
+def ready_pair_error():
+    return ValueError('invalid or unreadable readiness snapshot')
+
+
+def ready_pair_keyed(pairs):
+    """Do not let JSON silently overwrite an earlier declaration."""
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ready_pair_error()
+        result[name] = value
+    return result
+
+
+def ready_pair_token(value):
+    return isinstance(value, str) and READY_TOKEN.fullmatch(value) is not None and value not in READY_RESERVED
+
+
+def ready_pair_timestamp(value):
+    if not isinstance(value, str) or not READY_TIME.fullmatch(value):
+        raise ready_pair_error()
+    try:
+        return datetime.datetime.fromisoformat(value.replace('Z', '+00:00'))
+    except ValueError:
+        raise ready_pair_error() from None
+
+
+def ready_pair_clock():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def ready_pair_report(snapshot):
+    """Rank a declared snapshot, without checking archives, claiming tasks or reading a queue."""
+    if (not isinstance(snapshot, dict) or set(snapshot) != {'schema_version', 'observed_at', 'valid_until', 'candidates'}
+            or type(snapshot['schema_version']) is not int or snapshot['schema_version'] != 1
+            or not isinstance(snapshot['candidates'], list) or len(snapshot['candidates']) > 4096):
+        raise ready_pair_error()
+    observed = ready_pair_timestamp(snapshot['observed_at'])
+    expiry = ready_pair_timestamp(snapshot['valid_until'])
+    if not datetime.timedelta(0) < expiry - observed <= datetime.timedelta(hours=1):
+        raise ready_pair_error()
+    now = ready_pair_clock()
+    freshness = 'future' if now < observed else 'expired' if now >= expiry else 'current'
+    incomplete_ready, incomplete_claimed = 0, 0
+    counts = dict.fromkeys(READY_STATES, 0)
+    ids, scopes, held_units, claimed_deps, ready = set(), {}, set(), set(), []
+    for index, row in enumerate(snapshot['candidates']):
+        if not isinstance(row, dict) or not READY_FIELDS <= row.keys() <= READY_FIELDS | READY_OPTIONAL:
+            raise ready_pair_error()
+        qid, priority, state, unit = (row[k] for k in ('id', 'priority', 'state', 'unit_key'))
+        deps, disclosed = row.get('dependencies', []), row.get('dependencies_complete', False)
+        if (not isinstance(qid, str) or not READY_ID.fullmatch(qid) or qid in ids
+                or type(priority) is not int or not 0 <= priority <= 1000
+                or not isinstance(state, str) or state not in counts or not ready_pair_token(unit)
+                or type(disclosed) is not bool or not isinstance(deps, list) or len(deps) > 64
+                or not all(map(ready_pair_token, deps))):
+            raise ready_pair_error()
+        shared = frozenset(deps)
+        complete = disclosed and bool(shared)
+        if len(shared) != len(deps) or (complete and scopes.setdefault(unit, shared) != shared):
+            raise ready_pair_error()
+        ids.add(qid)
+        counts[state] += 1
+        if state == 'ready' and complete:
+            ready.append((-priority, index, qid, unit, shared))
+        elif state == 'ready':
+            incomplete_ready += 1
+        if state in ('blocked', 'claimed'):
+            held_units.add(unit)
+        if state == 'claimed':
+            claimed_deps.update(shared)
+            if not complete:
+                incomplete_claimed += 1
+    result = {'primary': None, 'backup': None, 'snapshot_status': freshness, 'counts': counts,
+              'incomplete_ready': incomplete_ready, 'incomplete_claimed': incomplete_claimed}
+    if freshness != 'current' or incomplete_claimed:
+        return result
+    eligible = sorted(r for r in ready if r[3] not in held_units and r[4].isdisjoint(claimed_deps))
+    primary = eligible[0] if eligible else None
+    backup = next((r for r in eligible[1:] if r[3] != primary[3] and r[4].isdisjoint(primary[4])), None)
+    result.update(primary=primary[2] if primary else None, backup=backup[2] if backup else None)
+    return result
+
+
+def run_ready_pair(path):
+    try:
+        with open(path, 'rb') as stream:
+            raw = stream.read(READY_MAX_BYTES + 1)
+        if len(raw) > READY_MAX_BYTES:
+            raise ready_pair_error()
+        snapshot = json.loads(raw.decode('utf-8'), object_pairs_hook=ready_pair_keyed)
+        report = ready_pair_report(snapshot)
+    except (OSError, ValueError, RecursionError):
+        print('gwt-queue ready-pair: invalid or unreadable readiness snapshot', file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=True))
+    return 0
+
+
 def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is the count of subcommands
     argv = sys.argv[1:] if argv is None else argv
     sanitize_arguments = _subcommand(argv) == 'seed-books'
+    sanitize_ready_pair = _subcommand(argv) == 'ready-pair'
     parsing = True
 
     class QueueParser(argparse.ArgumentParser):
         def error(self, message):
             if parsing and sanitize_arguments:
                 message = 'seed-books: invalid arguments'
+            elif parsing and sanitize_ready_pair:
+                message = 'ready-pair: invalid arguments'
             super().error(message)
 
     p = QueueParser(prog='gwt-queue', description=__doc__.split('\n')[0])
@@ -820,8 +932,12 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
     rep.add_argument('--limit', type=int, default=20)
 
     sub.add_parser('stats', help='counts by status, kind, source and lane')
+    pair = sub.add_parser('ready-pair', help='rank a local readiness snapshot, without claiming or changing the queue')
+    pair.add_argument('snapshot', help='local JSON snapshot, not a queue file')
     args = p.parse_args(argv)
     parsing = False
+    if args.cmd == 'ready-pair':
+        return run_ready_pair(args.snapshot)
 
     def refuse(rows, why):
         sys.stderr.write(f'gwt-queue: {why}\n')
