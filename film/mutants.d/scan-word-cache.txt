@@ -1,0 +1,2 @@
+gwt_fulltext.py | @functools.lru_cache(maxsize=4096) | @functools.lru_cache(maxsize=0) | a repeated word is scored once
+gwt_fulltext.py | hits.extend((number, kind, word, name) for | hits.extend((number, kind, word.lower(), name) for | a hit keeps the transcript's own spelling

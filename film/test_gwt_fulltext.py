@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_fulltext as F
@@ -1705,6 +1706,19 @@ class Review302Test(unittest.TestCase):
         self.assertEqual((rows[1][0], rows[1][4], rows[1][8]), ('revisar', '1853', 'I2'), 'an end wins a tie')
         code, rows, _ = t.rows([t.person('Ana Zorvalo', '1850-1852')], ya('I1', 'Ana Zorvalo Quella', 'Birth', '1849'))
         self.assertEqual(rows[1][0], 'nuevo')
+
+
+class ScanWordCacheTest(unittest.TestCase):
+    def test_a_repeated_word_is_scored_once_and_every_hit_keeps_its_line_and_spelling(self):
+        lines = ['DZORVALO Zorvalo', 'dzorvalo ZORVALO', 'otro otro']
+        names = ['Zorvalo', 'Zorvalo', 'Quirell']
+        expected = [hit for number, line in enumerate(lines, 1) for word in F.WORD.findall(line)
+                    for hit in F.match_word(number, word, names, 0.75)]
+        self.assertEqual([h[:3] for h in expected[::2]], [(1, 'check on the image', 'DZORVALO'), (1, 'exact', 'Zorvalo'),
+                                                          (2, 'check on the image', 'dzorvalo'), (2, 'exact', 'ZORVALO')])
+        with mock.patch.object(F, 'match_word', wraps=F.match_word) as scored:
+            self.assertEqual(F.scan(lines, names, 0.75), expected)
+        self.assertEqual([c.args[1] for c in scored.call_args_list], ['dzorvalo', 'zorvalo', 'otro'])
 
 
 if __name__ == '__main__':

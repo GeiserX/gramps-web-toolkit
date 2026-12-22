@@ -302,18 +302,21 @@ def _kept_apart(live, surname, p):
     return bool(near) and all(_quarantined(live.quarantine, surname, w) for w in near)
 
 
-def _judge(live, cand, surname):
+def _namesakes(live, name, surname, lookup):
+    """The people stored under `name`, in tree order: (those that match, those the quarantine list keeps apart)."""
+    kept, apart = [], []
+    for p in lookup(nov._cand_keys(name)):  # skipcq: PYL-W0212 - gwt-novelty's own name keys
+        (apart if _kept_apart(live, surname, p) else kept).append(p)
+    return kept, apart
+
+
+def _judge(live, cand, surname, lookup):
     """gwt-novelty's verdict for one person of a record, then the relax. A namesake whose surname is only a
     spelling the quarantine list keeps apart from the record's is no match: when nobody else matches, the verdict
     is `different_surname`, never `new` and never a confirmation."""
-    apart = [p for p in live.tree.people if _kept_apart(live, surname, p)]
-    tree = live.tree
-    if apart:
-        tree = copy.copy(live.tree)
-        tree.people = [p for p in live.tree.people if p not in apart]
-    res = _relax(live, cand, nov.judge(tree, cand), surname)
-    keys = nov._cand_keys(cand['name'])  # skipcq: PYL-W0212 - gwt-novelty's own name keys
-    named = [p['gramps_id'] for p in apart if keys & nov._full_keys(p)]  # skipcq: PYL-W0212
+    kept, apart = _namesakes(live, cand['name'], surname, lookup)
+    res = _relax(live, cand, nov.judge(live.tree, cand, lookup=lambda _keys: kept), surname)
+    named = [p['gramps_id'] for p in apart]
     if res['verdict'] == 'new' and named:
         return dict(res, verdict='different_surname', refs=named,
                     why=f"{', '.join(named)} carries the name only under a spelling the quarantine list keeps apart from {surname}")
@@ -412,7 +415,7 @@ def _family_verdict(live, cands, people, fams):
     return verdict, why, vs, ids
 
 
-def _judge_person(live, rec):
+def _judge_person(live, rec, lookup):
     """A birth, baptism, death or burial record: one person, judged by gwt-novelty, plus a death-year check."""
     per, year = rec['person'], int((rec.get('date') or '0000')[:4]) or None
     cand = {'name': per['name']}
@@ -423,7 +426,7 @@ def _judge_person(live, rec):
         cand['year'] = year
         if rec['event'] == 'baptism':
             cand['year_kind'] = 'baptism'  # a baptism is not the birth: gwt-novelty reads it as an approximation
-    v = _judge(live, cand, per.get('surname', ''))
+    v = _judge(live, cand, per.get('surname', ''), lookup)
     verdict, why, refs = {'present': 'confirms'}.get(v['verdict'], v['verdict']), v['why'], v.get('refs', [])
     if year and rec['event'] in ('death', 'burial') and verdict in ('confirms', 'possible'):
         verdict, why, refs = _death_check(live, year, verdict, why, refs)
@@ -452,7 +455,7 @@ def _death_check(live, year, verdict, why, refs):
     return verdict, why, keep
 
 
-def _judge_marriage(live, rec):
+def _judge_marriage(live, rec, lookup):
     """A marriage record: each spouse judged by gwt-novelty plus the relax, then the couple verdict,
     (verdict, why, per-spouse verdicts, refs)."""
     people, hits, cands = {}, {}, {}
@@ -464,10 +467,8 @@ def _judge_marriage(live, rec):
         if s.get('mother'):
             cand['mother'] = s['mother']
         cands[role] = cand
-        people[role] = _judge(live, dict(cand), s.get('surname', ''))
-        keys = nov._cand_keys(s['name'])  # skipcq: PYL-W0212 - gwt-novelty's own name keys
-        hits[role] = [p for p in live.tree.people
-                      if keys & nov._full_keys(p) and not _kept_apart(live, s.get('surname', ''), p)]  # skipcq: PYL-W0212
+        people[role] = _judge(live, dict(cand), s.get('surname', ''), lookup)
+        hits[role], _ = _namesakes(live, s['name'], s.get('surname', ''), lookup)
     family = _family_verdict(live, cands, people, _couples(live, hits['husband'], hits['wife']))
     if family:
         return family
@@ -486,8 +487,9 @@ def _judge_marriage(live, rec):
     return verdict, why, vs, refs
 
 
-def judge_record(live, rec):
-    """confirms / conflict / possible / new, per record; the per-person verdicts come from gwt-novelty."""
+def judge_record(live, rec, *, lookup=None):
+    """confirms / conflict / possible / new, per record; the per-person verdicts come from gwt-novelty. A batch passes
+    one `nov.name_lookup(live.tree)` for all its records."""
     out = {'record_id': rec.get('record_id', ''), 'url': rec.get('url', '')}
     if rec.get('file'):
         out['file'] = rec['file']  # ties the verdict to its record in `export` when there is no Cercles id
@@ -498,9 +500,10 @@ def judge_record(live, rec):
     cited = live.cited.get(rec['record_id'])
     if cited:
         return dict(out, verdict='confirms', why=f'record already cited ({cited[0]} {cited[1]})', refs=[cited[1]], people={})
+    lookup = lookup or nov.name_lookup(live.tree)
     if rec.get('person'):
-        return dict(out, **_judge_person(live, rec))
-    verdict, why, vs, refs = _judge_marriage(live, rec)
+        return dict(out, **_judge_person(live, rec, lookup))
+    verdict, why, vs, refs = _judge_marriage(live, rec, lookup)
     return dict(out, verdict=verdict, why=why, people=vs, refs=refs)
 
 
@@ -1186,7 +1189,8 @@ def snapshot_age(live, max_hours, now=None):
 
 def _print_match(a):
     live = Live(a.dump, a.quarantine)
-    res = [judge_record(live, r) for r in _jsonl(a.records)]
+    lookup = nov.name_lookup(live.tree)
+    res = [judge_record(live, r, lookup=lookup) for r in _jsonl(a.records)]
     vis = {'people_seen': len(live.tree.people), 'private_flagged_seen': live.tree.private,
            'warning': 'a dump holds only what the downloading account can see; "new" is not proof the writer tree lacks it'}
     vis.update(snapshot_age(live, a.max_age_hours))
