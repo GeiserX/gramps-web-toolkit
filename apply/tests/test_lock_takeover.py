@@ -1,0 +1,250 @@
+"""Taking over an expired lock: invented runs on an in-memory server, exactly one of them may win."""
+
+import json
+
+import pytest
+from fake_api import FakeGrampsWeb
+
+from gwt_apply import lock as lockmod
+from gwt_apply.client import Client, Retryable
+from gwt_apply.lock import LOCK_HANDLE, LockHeld, TreeLock, read_lock
+
+NOTE = f"/api/notes/{LOCK_HANDLE}"
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    now = [1_800_000_000.0]
+    monkeypatch.setattr(lockmod, "_now", lambda: now[0])
+    return now
+
+
+def server(version="3.27.2"):
+    f = FakeGrampsWeb()
+    f.api_version = version
+    return f
+
+
+def lock(f, run, **kw):
+    c = Client("https://gw.example", "u", "pw", tree="tree-test", dry_run=False, session=f)
+    c.login()
+    return TreeLock(c, run, retry_wait=0, **kw)
+
+
+def expired(f, clock):
+    """A holder that died: its note is in the tree and its lease is over."""
+    lock(f, "run-dead").acquire()
+    clock[0] += 901
+    f.calls.clear()
+
+
+def holder(f):
+    return json.loads(f.store["notes"][LOCK_HANDLE]["text"]["string"])["run"]
+
+
+def before_request(f, when, act):
+    """Run `act` once, right before the first request for which when(n, method, path) holds."""
+    real, state = f.request, {"n": 0, "armed": True}
+
+    def request(method, url, **kw):
+        if state["armed"]:
+            state["n"] += 1
+            if when(state["n"], method, url.removeprefix("https://gw.example")):
+                state["armed"] = False
+                act()
+        return real(method, url, **kw)
+    f.request = request
+    return state
+
+
+def attempt(tree_lock, **kw):
+    try:
+        tree_lock.acquire(**kw)
+        return True
+    except LockHeld:
+        return False
+
+
+def test_two_applies_that_saw_the_same_expired_lock_have_exactly_one_winner(clock):
+    f = server()
+    expired(f, clock)
+    a, b = lock(f, "run-a"), lock(f, "run-b")
+    # B has read the expired note twice and is about to write; A takes the lock over right there
+    before_request(f, lambda n, method, path: method == "PUT", a.acquire)
+    with pytest.raises(LockHeld, match="another apply took or renewed the lock first: run run-a"):
+        b.acquire()
+    assert holder(f) == "run-a"
+    assert [m for m, p in f.calls if p == NOTE and m != "GET"] == ["PUT", "PUT"], "A's PUT, then B's refused one"
+    b.release()  # what the CLI does on the way out
+    assert holder(f) == "run-a"
+    a.refresh()
+    a.release()
+    assert LOCK_HANDLE not in f.store["notes"]
+
+
+def test_exactly_one_apply_wins_wherever_the_other_one_comes_in(clock):
+    asked = 0
+    for k in range(1, 100):
+        f = server()
+        expired(f, clock)
+        a, b = lock(f, "run-a"), lock(f, "run-b")
+        won = {}
+        state = before_request(f, lambda n, method, path, k=k: n == k, lambda: won.update(a=attempt(a)))
+        won["b"] = attempt(b)
+        if state["armed"]:
+            break  # B is done in fewer than k requests
+        asked = k
+        assert sorted(won.values()) == [False, True], f"A came in before request {k} of B: {won}"
+        assert holder(f) == ("run-a" if won["a"] else "run-b")
+        assert not [c for c in f.calls if c[0] == "DELETE"], "a takeover never deletes the note"
+    assert asked >= 5  # read, version, read, PUT, readback
+
+
+def test_a_takeover_updates_the_note_in_place_with_the_etag_it_read(clock):
+    f = server()
+    expired(f, clock)
+    want = f'"{f._hash(f.store["notes"][LOCK_HANDLE])}"'
+    mine = lock(f, "run-mine")
+    f.calls.clear(), f.headers.clear()
+    assert "took over the lock of run run-dead" in mine.acquire()
+    writes = [(m, h.get("If-Match")) for (m, p), h in zip(f.calls, f.headers) if m != "GET"]
+    assert writes == [("PUT", want)]
+    note = f.store["notes"][LOCK_HANDLE]
+    assert (note["private"], note["gramps_id"]) == (True, "GWTLOCK")
+    assert read_lock(mine.c)["expires_ts"] == mine.expires == clock[0] + 900
+
+
+@pytest.mark.parametrize("version", ["3.25.3", "3.23.1", None])
+def test_an_older_server_refuses_an_expired_lock_without_break_lock(clock, version):
+    f = server(version)
+    expired(f, clock)
+    before = json.dumps(f.store)
+    for run in ("run-a", "run-b"):
+        with pytest.raises(LockHeld, match=r"run run-dead .*has expired.*3\.26\.0 or later.*--break-lock"):
+            lock(f, run).acquire()
+    assert f.writes() == [] and json.dumps(f.store) == before
+    mine = lock(f, "run-mine")
+    assert "took over the lock of run run-dead" in mine.acquire(break_lock=True)
+    assert holder(f) == "run-mine"
+    mine.release()
+    assert LOCK_HANDLE not in f.store["notes"]
+    assert lock(f, "run-next").acquire() is None  # a free tree is taken as before
+
+
+@pytest.mark.parametrize("etag", [None, 'W/"abc"'])
+def test_a_new_server_without_a_strong_etag_is_treated_like_an_older_one(clock, etag):
+    f = server()
+    expired(f, clock)
+    real = f.request
+
+    def request(method, url, **kw):
+        r = real(method, url, **kw)
+        r.headers = {"ETag": etag} if etag else {}
+        return r
+    f.request = request
+    with pytest.raises(LockHeld, match="a strong ETag"):
+        lock(f, "run-a").acquire()
+    assert f.writes() == [] and holder(f) == "run-dead"
+    lock(f, "run-a").acquire(break_lock=True)
+    assert holder(f) == "run-a"
+
+
+def test_break_lock_takes_a_live_lock_and_two_of_them_have_one_winner(clock):
+    f = server()
+    lock(f, "run-live").acquire()
+    a, b = lock(f, "run-a"), lock(f, "run-b")
+    assert not attempt(a)
+    before_request(f, lambda n, method, path: method == "PUT", lambda: a.acquire(break_lock=True))
+    with pytest.raises(LockHeld, match="run-a"):
+        b.acquire(break_lock=True)
+    assert holder(f) == "run-a"
+
+
+def test_a_holder_that_renews_during_the_takeover_keeps_its_lock(clock):
+    f = server()
+    slow, b = lock(f, "run-slow"), lock(f, "run-b")
+    slow.acquire()
+    clock[0] += 901
+    before_request(f, lambda n, method, path: method == "PUT", slow.refresh)
+    with pytest.raises(LockHeld, match="took or renewed the lock first: run run-slow"):
+        b.acquire()
+    assert holder(f) == "run-slow"
+
+
+def test_a_refresh_that_loses_to_a_takeover_says_the_lock_is_lost(clock):
+    f = server()
+    slow, b = lock(f, "run-slow"), lock(f, "run-b")
+    slow.acquire()
+    clock[0] += 901
+    ended = slow.expires
+    before_request(f, lambda n, method, path: method == "PUT", b.acquire)
+    with pytest.raises(LockHeld, match="lost the lock"):
+        slow.refresh()
+    assert holder(f) == "run-b"
+    assert slow.expires == ended, "a lease that was not renewed never counts as renewed"
+
+
+def test_a_late_release_never_deletes_the_lock_of_the_run_that_took_over(clock):
+    f = server()
+    slow, b = lock(f, "run-slow"), lock(f, "run-b")
+    slow.acquire()
+    clock[0] += 901
+    won = []
+    # B comes in after `slow` has read its own expired note, right before it writes or deletes
+    before_request(f, lambda n, method, path: method in ("PUT", "DELETE"), lambda: won.append(attempt(b)))
+    slow.release()
+    assert won == [True] and holder(f) == "run-b"
+
+
+def test_a_takeover_whose_answer_was_lost_is_ours(clock):
+    f = server()
+    expired(f, clock)
+    f.drop_after = ("PUT", NOTE)
+    assert "took over the lock of run run-dead" in lock(f, "run-mine").acquire()
+    assert holder(f) == "run-mine"
+    assert f.calls.count(("PUT", NOTE)) == 1
+
+
+def test_a_busy_server_is_tried_again_and_gives_up_with_its_own_error(clock):
+    f = server()
+    expired(f, clock)
+    f.busy = 2
+    lock(f, "run-mine").acquire()
+    assert holder(f) == "run-mine"
+    clock[0] += 901
+    f.busy = 99
+    with pytest.raises(Retryable, match="HTTP 500"):
+        lock(f, "run-next", retries=2).acquire()
+    assert holder(f) == "run-mine"
+
+
+def test_a_lock_deleted_during_the_takeover_leaves_a_free_tree(clock):
+    f = server()
+    expired(f, clock)
+    mine = lock(f, "run-mine")
+    f.calls.clear()
+    state = before_request(f, lambda n, method, path: n > 1 and path == NOTE, lambda: f.store["notes"].pop(LOCK_HANDLE))
+    mine.acquire()
+    assert not state["armed"] and f.calls[0] == ("GET", NOTE), "the note went after it was read as expired"
+    assert holder(f) == "run-mine"
+
+
+def test_cli_on_an_older_server_stops_before_writing_and_break_lock_goes_on(clock, tmp_path, monkeypatch, capsys):
+    import gwt_apply.client as clientmod
+    from gwt_apply.cli import main
+    f = server("3.25.3")
+    f.add("people", {"handle": "p1", "gramps_id": "I0001", "gender": 0,
+                     "primary_name": {"first_name": "Anna", "surname_list": [{"surname": "Example"}]}})
+    expired(f, clock)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(clientmod.requests, "Session", lambda: f)
+    for k, v in {"GWT_URL": "https://gw.example", "GWT_USERNAME": "u", "GWT_PASSWORD": "pw", "GWT_TREE": "tree-test"}.items():
+        monkeypatch.setenv(k, v)
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": "R-1", "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    assert main([str(p), "--apply"]) == 1
+    assert "then run one apply with --break-lock" in capsys.readouterr().err
+    assert f.writes() == [] and holder(f) == "run-dead"
+    assert main([str(p), "--apply", "--break-lock"]) == 0
+    assert "took over the lock of run run-dead" in capsys.readouterr().out
+    assert LOCK_HANDLE not in f.store["notes"] and len(f.store["notes"]) == 1
