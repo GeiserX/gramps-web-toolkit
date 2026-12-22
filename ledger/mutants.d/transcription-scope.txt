@@ -1,0 +1,11 @@
+gwt_ledger.py | if text in ('crop', 'transcription'): | if text == 'crop': | a text-only search is a valid scope of its own
+gwt_ledger.py | if mark['scope'] != 'full': | if mark['scope'] not in ('full', 'transcription'): | a text-only search never covers or double-reads an image
+gwt_ledger.py | transcriptions = [m for m in marks if m['scope'] == 'transcription'] | transcriptions = [] | text-only ranges stay visible in the query
+gwt_ledger.py | transcriptions = [m for m in marks if m['scope'] == 'transcription'] | transcriptions = [m for m in marks if m['scope'] != 'full'] | crops and targeted readings are not text searches
+gwt_ledger.py | if transcriptions: | if True: | a source without transcription marks keeps its earlier JSON shape
+gwt_ledger.py | if unread_count: | if True: | an image read in full appears in neither resume list
+gwt_ledger.py | append_range(pending if text_count else unmarked, lo, end - 1) | append_range(unmarked, lo, end - 1) | a text search decides which resume list a range belongs to
+gwt_ledger.py | append_range(pending if text_count else unmarked, lo, end - 1) | append_range(pending if text_count else unmarked, lo, end) | resume ranges are inclusive and never overlap
+gwt_ledger.py | events[mark['image_to'] + 1][1] -= 1 | events[mark['image_to']][1] -= 1 | the last image of a text search counts as searched
+gwt_ledger.py | if resume: | if True: | the default output has no resume key
+gwt_ledger.py | resume=args.resume) | resume=False) | the --resume flag reaches the query
