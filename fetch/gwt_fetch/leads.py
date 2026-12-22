@@ -37,17 +37,24 @@ def _phrase_rx(phrase, *, space=r'\s+', accents=True):
     return ''.join(parts)
 
 
-def _require(key, table=None, locale='fr'):
+# A table entry written «{role} word {name}» counts only between a role marker and a name.
+ROLE_BOUND = re.compile(r'\{role\} (.+) \{name\}')
+
+
+def _require(key, table=None, locale='fr', role_bound=False):
     if table is None:
         table = load_locale(locale)['leads']
-    words = table[key]
+    if role_bound:
+        words = [m.group(1) for m in map(ROLE_BOUND.fullmatch, table[key]) if m]
+    else:
+        words = [w for w in table[key] if not ROLE_BOUND.fullmatch(w)]
     if not words:
         raise ValueError(f'locale {locale!r} has empty leads.{key}')
     return words
 
 
-def _alt(key, *, space=r'\s+', accents=True, table=None, locale='fr'):
-    words = _require(key, table, locale)
+def _alt(key, *, space=r'\s+', accents=True, table=None, locale='fr', role_bound=False):
+    words = _require(key, table, locale, role_bound)
     return '|'.join(_phrase_rx(p, space=space, accents=accents) for p in sorted(words, key=lambda s: (-len(s), s)))
 
 
@@ -84,6 +91,8 @@ def _build_patterns(_loader):
     doubt = re.compile(
         rf"(?<!\w)(?:{_alt('doubt_elided')})|"
         rf"(?<!\w)(?:{_alt('doubt_words', space=' ')}|{doubt_stems})(?!\w)|\?", re.I)
+    # Case matters here: a capitalised «Présumé» can be part of the name.
+    role_doubt = re.compile(rf"\s+(?:{_alt('doubt_words', role_bound=True)})\s+(?={name.pattern})")
     gap = re.compile(rf"\s*(?:,\s*)?(?:(?:{_alt('gap_join')})\s+(?:(?:{_alt('gap_of')})\s+)?)?")
     return {
         'NAME': name,
@@ -92,6 +101,7 @@ def _build_patterns(_loader):
         'PRINCIPAL': principal,
         'FRIENDS': friends,
         'DOUBT': doubt,
+        'ROLE_DOUBT': role_doubt,
         'GAP_BETWEEN_NAMES': gap,
     }
 
@@ -100,7 +110,7 @@ def _patterns():
     return _build_patterns(load_locale)
 
 
-_LAZY_ATTRS = ('NAME', 'RELATION', 'MARKER', 'PRINCIPAL', 'FRIENDS', 'DOUBT', 'GAP_BETWEEN_NAMES')
+_LAZY_ATTRS = ('NAME', 'RELATION', 'MARKER', 'PRINCIPAL', 'FRIENDS', 'DOUBT', 'ROLE_DOUBT', 'GAP_BETWEEN_NAMES')
 
 
 def __getattr__(name):
@@ -114,8 +124,11 @@ def __dir__():
 
 
 def _doubtful(clause):
-    DOUBT = _patterns()['DOUBT']
+    p = _patterns()
+    DOUBT = p['DOUBT']
     wording = CLAUSE_TOKEN.sub(_mask_valid_entity, clause)
+    if any(p['ROLE_DOUBT'].match(wording, role.end()) for role in p['MARKER'].finditer(wording)):
+        return True
     return bool(DOUBT.search(wording.replace('(?)', ' ')))
 
 

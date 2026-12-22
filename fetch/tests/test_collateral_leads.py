@@ -246,6 +246,58 @@ def test_doubt_is_scoped_to_its_clause_and_literal_stays_verbatim(leads):
     assert rows[1]['literal'] == 'marraine Anne Delta'
 
 
+@pytest.mark.parametrize('clause, name', [
+    ('témoin présumé Léon Zifron', 'Léon Zifron'),
+    ('témoins présumés Léon Zifron', 'Léon Zifron'),
+    ('marraine présumée Nora Mexil', 'Nora Mexil'),
+    ('marraine presumee Nora Mexil', 'Nora Mexil'),
+    ('présence de présumées Nora Mexil', 'Nora Mexil'),
+    ("témoin de l'époux présumé Léon Zifron", 'Léon Zifron'),
+    ('témoin\nprésumé\nLéon Zifron', 'Léon Zifron'),
+    ('le témoin serait Léon Zifron', 'Léon Zifron'),
+    ('les témoins seraient Léon Zifron', 'Léon Zifron'),
+    ('parrain Éloi Vernac, sous réserve de confirmation', 'Éloi Vernac'),
+    ('parrain Éloi Vernac, sous reserve\nde confirmation', 'Éloi Vernac'),
+    ('Sous réserve de confirmation, parrain Éloi Vernac', 'Éloi Vernac'),
+])
+def test_editorial_uncertainty_keeps_the_literal_and_stops_at_the_clause(leads, clause, name):
+    rows = leads.extract(block(clause + '; témoin déclaré Luc Tivrel. parrain supposé Marc Dovir'))
+    assert [(r['name'], r['role'], r['confidence'], r['literal']) for r in rows] == [
+        (name, 'other', 'low', clause),
+        ('Luc Tivrel', 'witness', 'high', 'témoin déclaré Luc Tivrel'),
+        ('Marc Dovir', 'other', 'low', 'parrain supposé Marc Dovir'),
+    ]
+
+
+def test_a_presumed_role_withdraws_every_name_in_its_list(leads):
+    rows = leads.extract(block('témoins présumés Léon Zifron et Luc Tivrel'))
+    assert [(r['name'], r['role'], r['confidence']) for r in rows] == [
+        ('Léon Zifron', 'other', 'low'), ('Luc Tivrel', 'other', 'low')]
+
+
+@pytest.mark.parametrize('clause, name', [
+    ('témoin Léon Présumé', 'Léon Présumé'),
+    ('témoin Présumé Zifron', 'Présumé Zifron'),
+    ('témoin Serait Zifron', 'Serait Zifron'),
+    ('témoin Léon Zifron, qui serait du hameau voisin', 'Léon Zifron'),
+    ('selon la note il serait du hameau voisin, témoin Léon Zifron', 'Léon Zifron'),
+    ('témoin Léon Zifron, le témoin serait du hameau voisin', 'Léon Zifron'),
+    ("témoin Léon Zifron, présumé absent l'an passé", 'Léon Zifron'),
+    ('témoin  Léon Zifron', 'Léon Zifron'),
+    ('témoin Léon Zifron, sous réserve de ses droits', 'Léon Zifron'),
+    ('témoin Léon Zifron, après confirmation du curé', 'Léon Zifron'),
+])
+def test_unrelated_wording_and_names_do_not_lower_a_declared_role(leads, clause, name):
+    row, = leads.extract(block(clause))
+    assert (row['name'], row['role'], row['confidence']) == (name, 'witness', 'high')
+
+
+def test_conditional_about_a_separate_name_does_not_withdraw_the_witness(leads):
+    rows = leads.extract(block('témoin Léon Zifron, son voisin serait Nora Mexil'))
+    assert [(r['name'], r['role'], r['confidence']) for r in rows] == [
+        ('Léon Zifron', 'witness', 'high'), ('Nora Mexil', 'other', 'low')]
+
+
 def test_uncertainty_mark_alone_keeps_its_role_but_low(leads):
     row, = leads.extract(block('parrain Paul Beta (?)'))
     assert (row['role'], row['confidence']) == ('godparent', 'low')

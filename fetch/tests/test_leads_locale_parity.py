@@ -44,8 +44,11 @@ MAIN_FR_LEADS = {
     "doubt_words": [
         "ne", "pas", "jamais", "sans", "non", "ni", "aucun", "aucune",
         "peut-être", "peut être", "peutêtre", "ou", "soit",
+        "{role} présumé {name}", "{role} présumée {name}", "{role} présumés {name}",
+        "{role} présumées {name}", "{role} serait {name}", "{role} seraient {name}",
     ],
-    "doubt_stems": ["probabl", "vraisemblabl", "possibl", "suppos", "semble", "incertain", "douteu"],
+    "doubt_stems": ["probabl", "vraisemblabl", "possibl", "suppos", "semble", "incertain", "douteu",
+                    "sous réserve de confirmation"],
 }
 
 MAIN_WORD = r"[A-ZÀ-ÖØ-Þ][a-zA-ZÀ-ÖØ-öø-ÿ]*(?:[-'’][A-Za-zÀ-ÖØ-öø-ÿ]+)*"
@@ -71,9 +74,11 @@ MAIN_DOUBT = re.compile(
     r"(?<!\w)(?:ne|pas|jamais|sans|non|ni|aucune?|"
     r"probabl\w*|peut[- ]?[eê]tre|vraisemblabl\w*|possibl\w*|suppos\w*|semble\w*|"
     r"incertain\w*|douteu\w*|"
+    r"sous\s+r[eé]serve\s+de\s+confirmation\w*|"
     r"ou|soit)(?!\w)|\?",
     re.I,
 )
+MAIN_ROLE_DOUBT = re.compile(rf"\s+(?:pr[eé]sum[eé]e?s?|serai(?:t|ent))\s+(?={MAIN_NAME.pattern})")
 MAIN_GAP_BETWEEN_NAMES = re.compile(r"\s*(?:,\s*)?(?:et\s+(?:de\s+)?)?")
 
 WHITESPACE_VARIANTS = (" ", "  ", "\t", "\n", "-", "")
@@ -132,6 +137,11 @@ def _build_corpus() -> list[str]:
             for ws in WHITESPACE_VARIANTS:
                 lines.append(f"{stem}{ws}{tail}")
                 lines.append(f"parrain Louis Dupont {stem}{ws}{tail} son oncle")
+    for word in ("présumé", "presume", "présumée", "presumee", "présumés", "présumées", "Présumé", "serait", "Serait",
+                 "seraient", "serai", "sera"):
+        for ws in WHITESPACE_VARIANTS:
+            lines.append(f"témoin{ws}{word}{ws}Louis Dupont")
+            lines.append(f"témoin{ws}{word}{ws}du hameau")
     for sep in ("", " ", ",", ", ", " et ", " et de ", "  et\tde\n", ", et de ", " ou ", " et  de "):
         lines.append(sep)
     return lines
@@ -152,7 +162,7 @@ class LeadsLocaleParityTest(unittest.TestCase):
                 )
 
     def test_lazy_module_discoverability_and_wildcard_import(self):
-        expected = ("NAME", "RELATION", "MARKER", "PRINCIPAL", "FRIENDS", "DOUBT", "GAP_BETWEEN_NAMES")
+        expected = ("NAME", "RELATION", "MARKER", "PRINCIPAL", "FRIENDS", "DOUBT", "ROLE_DOUBT", "GAP_BETWEEN_NAMES")
         d = dir(leads)
         member_names = {k for k, _ in inspect.getmembers(leads)}
         self.assertTrue(hasattr(leads, "__all__"))
@@ -192,6 +202,7 @@ class LeadsLocaleParityTest(unittest.TestCase):
             ("PRINCIPAL", MAIN_PRINCIPAL, leads.PRINCIPAL),
             ("FRIENDS", MAIN_FRIENDS, leads.FRIENDS),
             ("DOUBT", MAIN_DOUBT, leads.DOUBT),
+            ("ROLE_DOUBT", MAIN_ROLE_DOUBT, leads.ROLE_DOUBT),
             ("GAP_BETWEEN_NAMES", MAIN_GAP_BETWEEN_NAMES, leads.GAP_BETWEEN_NAMES),
         )
         for name, main_rx, pr_rx in pairs:
@@ -264,6 +275,13 @@ class LeadsLocaleParityTest(unittest.TestCase):
                     leads._stems(key, table=broken)
                 else:
                     leads._alt(key, table=broken)
+
+    def test_doubt_words_need_both_free_and_role_bound_entries(self):
+        # an empty half would match any text, or any double space after a role
+        fr = load_locale("fr")["leads"]
+        for words, role_bound in ((["ne", "ou"], True), (["{role} serait {name}"], False)):
+            with self.assertRaisesRegex(ValueError, "empty leads.doubt_words"):
+                leads._alt("doubt_words", table=dict(fr, doubt_words=words), role_bound=role_bound)
 
     def test_empty_leads_list_is_lazy_for_unrelated_cli_and_raises_on_use(self):
         repo = Path(__file__).resolve().parents[2]
