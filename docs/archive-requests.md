@@ -101,10 +101,29 @@ they never open a mailbox or a sheet and never send. Export the sent mail and th
    warns (`topic?`, one domain may group several archives) and the same reference still refuses.
 3. **Send** by the owner's rules for approval, recipients and cost. Nothing here replaces them.
 4. **Record.** Add the row `row` printed to the sent-mail sheet, with the message id. Its follow-up date is 10 days
-   later unless `--days` says otherwise.
+   later unless `--days` says otherwise. Add a `hilo` (`thread`) column with the thread id when you have it: it
+   tells a reminder from a second request in step 6.
 5. **Chase.** First run `replies` (step 6) and fill `respuesta` in the sheet: `due` sees a reply only when the
    sheet records it. Then `gwt-mailcheck due --sent SHEET` lists follow-ups that have come and have no reply (`--group` puts them under each archive; `--all --ics` writes every pending follow-up as a calendar file to import). Chase in the same
    thread, and set a new follow-up date.
 6. **Close.** `gwt-mailcheck replies --sent SHEET --inbox INBOX` lists sent mail that already has an answer. Read
    the answer, then fill `respuesta`. A reply is not the certificate: keep the decision and the document receipt
    separate, as above.
+
+A received mail that fits several requests is not given to any of them. `replies` prints one line for each candidate:
+`ambiguous`, the sent id, recipient, subject, date and id of the received mail, and the day the candidate was sent.
+Read the mail and fill `respuesta` only for the request it answers. The others stay in `due`.
+
+```text
+ambiguous   s1   archivo@example.org   Solicitud   2026-12-08   r1   2026-12-01
+ambiguous   s2   archivo@example.org   Solicitud   2026-12-08   r1   2026-12-04
+```
+
+- A request and its reminders in one thread count as one request, so the answer is listed for each of those rows. They
+  must repeat the subject, the topic or the reference, and must not carry two different topics or references.
+- A different subject in the same thread, with no shared topic or reference, may be a second request: `ambiguous`.
+- The thread decides before the subject. A request recorded in another thread is not a candidate. A request with the
+  same subject and no recorded thread still is.
+- An answer from the sending day counts. An answer from before that day never does.
+- A request that already has a `respuesta` can still be a candidate, because the mail may be the answer it had. When every
+  candidate has one, nothing is printed.
