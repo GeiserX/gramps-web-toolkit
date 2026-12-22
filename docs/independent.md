@@ -28,3 +28,50 @@ An optional `original_id` column names the original you have verified: the act i
 - With the column, only read acts (`nivel` `acta`) with an ID count, once per ID, even when the copies have different ARKs and folios. An index card never supplies an ID, and a read act without one does not count. An ID counts for nothing, and prints `identidad en conflicto, revisar a mano`, when its copies disagree on place, day or tipo anywhere in the file, under any hypothesis, or when another ID claims the same ARK and folio. A folio written without a side, `12`, is the same folio as `12r` and as `12v`, so two different IDs at `12` and `12r` of one ARK conflict and both count for nothing. One exception: when an ID also has a copy on exactly one side of that folio on the same ARK, and all its copies agree on a readable place, day and tipo, its unsided `12` is pinned to that side. So `12` with `id-a`, `12v` with `id-a` and `12r` with `id-b` count 2. An ID with copies on both sides, or whose copies disagree or have an unreadable date, pins nothing, and its unsided copy still conflicts with any other ID on either side. If several acts share a folio, write a locator that names the entry too (`folio 12r acta 4`, `folio 12r acta 5`). Sharing only a book's ARK is not a conflict. A copy with an unreadable date stops its ID from counting.
 
 Exit 0 when it printed, 2 on a file it cannot read or a malformed row: a column named twice, an invalid `original_id`, or, with that column, a row with too few or too many cells.
+
+## Distinguir las menciones de sus raíces documentales
+
+`gwt-independent reference-roots expediente-privado.json` es una revisión
+local de afirmaciones, no un veredicto genealógico. Un acta que dice que se
+presentó otra acta prueba la mención, pero no que quien revisa haya leído ese
+original ni que el original diga quiénes eran los padres. El recuento por
+raíces no equivale a independencia entre testigos o documentos.
+
+Ejemplo inventado: dos bodas hacen referencia a una misma defunción. La
+identidad tiene dos menciones, una raíz enlazada y cero originales leídos que
+formulan la afirmación. La filiación es una afirmación distinta con su propio
+recuento: no hereda las menciones de identidad.
+
+```json
+{"schema_version":1,"assertions":[
+ {"id":"identity-demo","type":"identity","mentions":[
+    {"item_id":"wedding-a","role":"refers-to","root_ids":["death-demo"]},
+    {"item_id":"wedding-b","role":"refers-to","root_ids":["death-demo"]}]},
+ {"id":"parentage-demo","type":"parentage","mentions":[]}
+]}
+```
+
+Usa claves locales opacas con el mismo formato que `original_id`; no incluyas
+nombres, citas literales, folios ni direcciones. Asigna una raíz solo después
+de identificar el documento exacto. Una fila por pieza y afirmación; si
+refiere a varias raíces verificables, se declaran en la misma lista, hasta
+ocho. Los tipos (`identity`, `parentage`, `spelling`) se tratan por separado:
+
+- `original-states`: quien revisa leyó el original y confirma que este enuncia
+  explícitamente **esa afirmación**. Su única raíz es la propia pieza.
+- `refers-to`: quien revisa identificó la raíz referida; no cuenta como una
+  declaración directa del original, aunque la referencia se haya leído.
+- `index-only` y `unverified`: conservan el recuento de menciones, pero la
+  lista de raíces debe estar vacía.
+
+Si una pieza del mismo expediente aparece solo como índice, intermediaria o
+no comprobada para esa afirmación, no puede declararse también su raíz: revisa
+el corte y nombra la pieza de origen sin encadenar intermediarios.
+
+La salida usa la posición y tipo de la afirmación, no sus claves ni texto.
+`linked_roots` incluye raíces identificadas; `direct_roots` cuenta únicamente
+las que el expediente declara leídas y explícitas para esa afirmación. La
+herramienta no ve imágenes, no verifica las relaciones declaradas y no concede
+una filiación, una independencia o una escritura en Gramps. No modifica el
+expediente ni el recuento de hipótesis del modo TSV anterior. Entrada ambigua o
+inválida: salida 2 sin resultados. Guarda expediente y salida real en privado.

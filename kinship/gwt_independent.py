@@ -229,7 +229,122 @@ def judge(rows):
     return out
 
 
+def _reference_json(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError('duplicate key in reference-roots JSON')
+        obj[key] = value
+    return obj
+
+
+REFERENCE_LIMIT = 512 * 1024
+REFERENCE_MAX_ASSERTIONS = 512
+REFERENCE_MAX_MENTIONS = 4096
+REFERENCE_TYPES = {'identity', 'parentage', 'spelling'}
+REFERENCE_ROLES = {'original-states', 'refers-to', 'index-only', 'unverified'}
+REFERENCE_PLACEHOLDERS = {'unknown', 'none', 'null', 'tbd', 'n-a', 'na', 'unverified'}
+
+
+def _reference_id(value):
+    if not isinstance(value, str) or not ORIGINAL_ID.fullmatch(value) or value.lower() in REFERENCE_PLACEHOLDERS:
+        raise ValueError('invalid documentary key')
+    return value.lower()
+
+
+def _reference_mention(raw):
+    if not isinstance(raw, dict) or set(raw) != {'item_id', 'role', 'root_ids'}:
+        raise ValueError('invalid documentary mention')
+    item, role, roots = _reference_id(raw['item_id']), raw['role'], raw['root_ids']
+    if not isinstance(role, str) or role not in REFERENCE_ROLES or not isinstance(roots, list) or len(roots) > 8:
+        raise ValueError('invalid documentary mention role')
+    known = {_reference_id(root) for root in roots}
+    if len(known) != len(roots):
+        raise ValueError('duplicate documentary root')
+    if role == 'original-states' and known != {item}:
+        raise ValueError('a direct statement must name its own original')
+    if role == 'refers-to' and (not known or item in known):
+        raise ValueError('a reference must name a different root')
+    if role in ('index-only', 'unverified') and known:
+        raise ValueError('index or unverified evidence cannot establish a root')
+    return item, role, known
+
+
+def _reference_counts(mentions):
+    seen, roots, direct, non_roots = set(), set(), set(), set()
+    references = pending = indexes = 0
+    for raw in mentions:
+        item, role, declared = _reference_mention(raw)
+        if item in seen:
+            raise ValueError('ambiguous mention of the same item for one assertion')
+        seen.add(item)
+        roots.update(declared)
+        if role == 'original-states':
+            direct.update(declared)
+        elif role == 'refers-to':
+            non_roots.add(item)
+            references += 1
+        elif role == 'index-only':
+            non_roots.add(item)
+            indexes += 1
+        else:
+            non_roots.add(item)
+            pending += 1
+    if roots & non_roots:
+        raise ValueError('an intermediary or unverified item cannot be a declared root')
+    return {'mentions': len(seen), 'references': references, 'index_only': indexes, 'uncertain': pending,
+            'linked_roots': len(roots), 'direct_roots': len(direct)}
+
+
+def reference_roots(raw):
+    """Summarize documentary roots by assertion, without judging or establishing a relationship."""
+    if (not isinstance(raw, dict) or set(raw) != {'schema_version', 'assertions'}
+            or type(raw['schema_version']) is not int or raw['schema_version'] != 1
+            or not isinstance(raw['assertions'], list) or not 1 <= len(raw['assertions']) <= REFERENCE_MAX_ASSERTIONS):
+        raise ValueError('invalid documentary summary')
+    assertions, claims, count = [], set(), 0
+    for index, row in enumerate(raw['assertions'], 1):
+        if not isinstance(row, dict) or set(row) != {'id', 'type', 'mentions'}:
+            raise ValueError('invalid documentary assertion')
+        claim, typ, mentions = _reference_id(row['id']), row['type'], row['mentions']
+        if claim in claims or not isinstance(typ, str) or typ not in REFERENCE_TYPES or not isinstance(mentions, list):
+            raise ValueError('invalid documentary assertion type or identity')
+        claims.add(claim)
+        count += len(mentions)
+        if count > REFERENCE_MAX_MENTIONS:
+            raise ValueError('too many documentary mentions')
+        assertions.append({'index': index, 'type': typ, **_reference_counts(mentions)})
+    return {'schema_version': 1, 'review_only': True, 'genealogical_verdict': None, 'assertions': assertions}
+
+
+def _reference_main(argv):
+    class ReferenceParser(argparse.ArgumentParser):
+        def error(self, _message):
+            self.exit(2, 'gwt-independent reference-roots: invalid arguments\n')
+
+    parser = ReferenceParser(prog='gwt-independent reference-roots', allow_abbrev=False)
+    parser.add_argument('manifest', metavar='JSON')
+    args = parser.parse_args(argv)
+    try:
+        with open(args.manifest, 'rb') as stream:
+            raw = stream.read(REFERENCE_LIMIT + 1)
+        if len(raw) > REFERENCE_LIMIT:
+            raise ValueError('documentary file too large')
+        document = json.loads(
+            raw.decode('utf-8'), object_pairs_hook=_reference_json,
+        )
+        report = reference_roots(document)
+    except (OSError, ValueError, RecursionError):
+        print('gwt-independent reference-roots: invalid or unreadable input', file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
+
+
 def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['reference-roots']:
+        return _reference_main(argv[1:])
     ap = argparse.ArgumentParser(prog='gwt-independent', description=__doc__.split('\n')[0])
     ap.add_argument('--clues', required=True)
     ap.add_argument('--json', action='store_true')
