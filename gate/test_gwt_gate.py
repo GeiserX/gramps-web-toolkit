@@ -843,6 +843,61 @@ class FailClosedStateTest(unittest.TestCase):
             argv = G.shlex.split(re.search(r'run: gwt-gate (.*? clear "<reason>")', str(cm.exception)).group(1))
             self.assertEqual(G.main(argv), 0)
             G.Gate(root).wait('a')
+        with tempfile.TemporaryDirectory() as parent:
+            old = os.getcwd()
+            os.chdir(parent)
+            try:
+                os.mkdir('-gate')
+                open(os.path.join('-gate', 'state.json'), 'w').close()
+                with self.assertRaises(G.StateError) as cm:
+                    G.Gate('-gate').wait('a')
+                argv = G.shlex.split(re.search(r'run: gwt-gate (.*? clear "<reason>")', str(cm.exception)).group(1))
+                self.assertEqual(G.main(argv), 0)
+                G.Gate('-gate').wait('a')
+            finally:
+                os.chdir(old)
+
+    def test_malformed_human_values_are_refused_and_clear_recovers(self):
+        self.cli('block', '2', 'account suspended')
+        whole = json.loads(self.read('state.json'))
+        whole['why'] = ''
+        bad_humans = [True, [], {}, {'lane': 'a', 'what': 'captcha'},
+                      {'lane': 'a', 'what': 'captcha', 'url': '', 'at': 123}]
+        for bad in bad_humans:
+            with self.subTest(human=bad):
+                self.write('state.json', json.dumps({**whole, 'human': bad}).encode())
+                self.assert_closed('human')
+        self.write('state.json', json.dumps({**whole, 'human': True}).encode())
+        self.assertEqual(self.cli('clear', 'recovered')[0], 0)
+        self.assertEqual(self.cli('wait', 'b')[0], 0)
+
+    def test_human_retries_unsent_notice_after_folder_sync_error(self):
+        out = os.path.join(self.tmp.name, 'notices.txt')
+        script = os.path.join(self.tmp.name, 'note.py')
+        with open(script, 'w') as f:
+            f.write(NOTE)
+        notify_cmd = f'{sys.executable} -I {script} {out} {{site}} {{lane}} {{url}} {{what}}'
+        g = G.Gate(self.tmp.name, notify=notify_cmd)
+        with mock.patch.object(G, '_sync_dir', side_effect=OSError(G.errno.EIO, 'sync boom')):
+            with self.assertRaises(G.DurabilityError):
+                g.human('lane-a', 'hCaptcha', 'https://example.org/c')
+        self.assertFalse(os.path.exists(out))
+        self.assertFalse(g.human('lane-b', 'hCaptcha again'))
+        self.assertEqual(len(open(out).read().splitlines()), 1)
+        # a state saved before `notified` existed defaults to already notified
+        state = json.loads(self.read('state.json'))
+        state['human'].pop('notified', None)
+        self.write('state.json', json.dumps(state).encode())
+        self.assertFalse(g.human('lane-c', 'hCaptcha again'))
+        self.assertEqual(len(open(out).read().splitlines()), 1)
+
+    def test_folder_sync_failure_reports_visible_update_distinctly(self):
+        self.cli('human', 'a', 'captcha')
+        with mock.patch.object(G, '_sync_dir', side_effect=OSError(G.errno.EIO, 'sync boom')):
+            code, _out, err = self.cli('wait-clear', '--probe', 'true')
+        self.assertEqual(code, 1)
+        self.assertIn('state.json was updated and is visible', err)
+        self.assertNotIn('the probe cannot run', err)
 
     def test_a_save_syncs_the_file_before_the_rename_and_the_folder_after(self):
         done, sync, replace = [], os.fsync, os.replace

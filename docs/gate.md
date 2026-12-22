@@ -180,8 +180,9 @@ Every command that needs the state then exits 2, changes nothing and prints the 
 
 1. Read the end of the log: `tail -n 50 ~/.cache/gwt-gate/calls.log`. Look for a `HIT`, `BLOCK`, `HUMAN` or `DEAD` line that still applies.
 2. If you have a good copy of `state.json`, put it back and stop here.
-3. Otherwise, run `gate/gwt-gate clear '<reason>'`. It keeps a damaged file as `state.json.bad` (replacing an older one) and starts a fresh state at the `start` gap.
-4. If a block still applies, set it again for the hours that are left, in the same line so no lane gets a slot in between: `gate/gwt-gate clear '<reason>' && gate/gwt-gate block <hours> '<why>'`.
+3. Stop every running lane on this gate directory before clearing, so no lane can grab a slot before you restore a block.
+4. Run `gate/gwt-gate clear '<reason>'`. It keeps a damaged file as `state.json.bad` (replacing an older one) and starts a fresh state at the `start` gap.
+5. If a block still applies, set it again for the hours that are left (`gate/gwt-gate block <hours> '<why>'`) before restarting the lanes.
 
 A probe that passes in `wait-clear` never recovers a damaged state. Deleting the whole directory also deletes the evidence, so the gate then starts fresh: do not do that while a block may be running.
 

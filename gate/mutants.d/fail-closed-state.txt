@@ -19,3 +19,8 @@ gwt_gate.py | f.flush() | pass | the buffered state reaches the file before the 
 gwt_gate.py | _sync_dir(self.root) | pass | the rename itself is synced
 gwt_gate.py | if exc.errno not in (errno.EINVAL, errno.ENOTSUP): | if False: | a folder sync that fails with an I/O error is not hidden
 gwt_gate.py | if exc.errno not in (errno.EINVAL, errno.ENOTSUP): | if True: | a file system without folder sync still works
+gwt_gate.py | --dir={shlex.quote(root)} | --dir {shlex.quote(root)} | recovery command uses --dir=... so leading-dash directories parse cleanly
+gwt_gate.py | if isinstance(s, dict) and not _valid_human(s.get('human')): | if False: | malformed human values are refused in _load instead of crashing wait or clear
+gwt_gate.py | if already.get('notified', True) is False: | if False: | a parking whose first notice was skipped still notifies on retry
+gwt_gate.py | if already.get('notified', True) is False: | if already.get('notified', False) is False: | pre-existing parked states without a notified flag do not re-notify
+gwt_gate.py | except DurabilityError: | except ZeroDivisionError: | wait-clear does not misreport a post-replace folder sync error as a broken probe

@@ -78,8 +78,13 @@ class StateError(Paused):
         super().__init__(PARKED, (
             f'{problem}. A pause, a block or a captcha parking may still be running, so no call is allowed. '
             f'Read the last lines of {os.path.join(root, "calls.log")} (HIT, BLOCK, HUMAN, DEAD); once none of them '
-            f'still applies, run: gwt-gate --dir {shlex.quote(root)} clear "<reason>" (it starts a fresh state and '
+            f'still applies, run: gwt-gate --dir={shlex.quote(root)} clear "<reason>" (it starts a fresh state and '
             'keeps a damaged file as state.json.bad)'))
+
+
+class DurabilityError(OSError):
+    """state.json was replaced and is already visible to other lanes, but syncing the folder failed, so
+    durability across a crash or power cut is not confirmed."""
 
 
 class AuthDead(Exception):
@@ -123,6 +128,8 @@ class Gate:
         except (OSError, ValueError, RecursionError) as exc:
             raise StateError(self.root, f'cannot read {self.state} ({type(exc).__name__}: {exc})') from exc
         bad = [k for k in STATE_NUMBERS if not _is_number(s.get(k))] if isinstance(s, dict) else ['a JSON object']
+        if isinstance(s, dict) and not _valid_human(s.get('human')):
+            bad.append('human')
         if bad:  # every save writes them all, so this file is not one the gate left
             raise StateError(self.root, f'{self.state} has no valid {", ".join(bad)}')
         return s
@@ -134,7 +141,10 @@ class Gate:
             f.flush()
             os.fsync(f.fileno())
         os.replace(self.state + '.tmp', self.state)
-        _sync_dir(self.root)
+        try:
+            _sync_dir(self.root)
+        except OSError as exc:
+            raise DurabilityError(exc.errno, f'{self.root}: {exc.strerror or exc}') from exc
 
     def _locked(self, fn, recover=False):
         """Run fn(state) under the lock and save what it left in state. `recover` (clear only) starts a fresh
@@ -289,23 +299,31 @@ class Gate:
 
     def human(self, lane, what, url=''):
         """A captcha or check only a person can pass: every lane parks until it is cleared, the gap triples as on
-        a hit, and the notify command runs. Once per parking: a second report while parked only logs a line.
-        Returns True when this call started the parking."""
+        a hit, and the notify command runs. Once per parking: a second report while parked only logs a line,
+        unless the first parking's notice has not been sent yet. Returns True when this call started the parking."""
         def h(s):
             now = self.clock()
             already = s.get('human')
             if already:
+                if already.get('notified', True) is False:
+                    self.log(f'HUMAN {lane} {what} -> already parked since {already["at"]}, retrying notice')
+                    return False, (already['lane'], already['what'], already['url'])
                 self.log(f'HUMAN {lane} {what} -> already parked since {already["at"]}, no new notice')
-                return False
+                return False, None
             s['gap'] = min(self.ceil, s['gap'] * 3); s['last_hit'] = now
             stamp = time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(now))
-            s['human'] = {'lane': lane, 'what': what, 'url': url, 'at': stamp}
+            s['human'] = {'lane': lane, 'what': what, 'url': url, 'at': stamp, 'notified': False}
             s['hit'] = f'{stamp} {lane} {what} (needs a person)'
             self.log(f'HUMAN {lane} {what} {url} -> parked until cleared, gap={round(s["gap"], 2)}s')
-            return True
-        first = self._locked(h)
-        if first:
-            self.notice = self.notify(lane, what, url)
+            return True, (lane, what, url)
+        first, to_notify = self._locked(h)
+        if to_notify:
+            self.notice = self.notify(*to_notify)
+            if self.notice in (None, 0):
+                def mark(s):
+                    if isinstance(s.get('human'), dict):
+                        s['human']['notified'] = True
+                self._locked(mark)
         return first
 
     def notify(self, lane, what, url, again=False):
@@ -427,6 +445,11 @@ def _is_number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v  # NaN would beat every comparison
 
 
+def _valid_human(h):
+    """None, or the parking dict human() writes (missing keys or wrong types would crash wait or clear)."""
+    return h is None or (isinstance(h, dict) and all(isinstance(h.get(k), str) for k in ('lane', 'what', 'url', 'at')))
+
+
 def _sync_dir(path):
     """fsync a folder, so a rename in it survives a power cut. A file system that cannot do that is let be."""
     fd = os.open(path, os.O_RDONLY)
@@ -530,6 +553,10 @@ def main(argv=None):
     except StateError as exc:
         print(f'gwt-gate: {exc}', file=sys.stderr)
         return EXIT_STATE
+    except DurabilityError as exc:
+        print(f'gwt-gate: state.json was updated and is visible to other lanes, but syncing the folder failed '
+              f'({exc}); durability after a crash is not confirmed', file=sys.stderr)
+        return 1
 
 
 def _main(argv):
@@ -650,6 +677,8 @@ def _main(argv):
     elif a.cmd == 'wait-clear':
         try:
             passed = gate.wait_clear(a.probe, every=a.every, timeout=a.timeout)
+        except DurabilityError:
+            raise
         except OSError as exc:
             print(f'gwt-gate: the probe cannot run: {exc}; the gate is still parked', file=sys.stderr)
             return 2
