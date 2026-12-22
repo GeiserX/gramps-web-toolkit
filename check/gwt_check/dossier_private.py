@@ -44,6 +44,11 @@ def _coverage(tree, ids, root, reviewed):
     return out, {p['gramps_id'] for p in selected.values()}
 
 
+def _bridge_admitted(case):
+    return (case.bridge_basis != 'shared_evidence_only'
+            and (case.kind == 'reviewed_bridge') == (case.bridge_basis == 'specific_reviewed_target'))
+
+
 def _certified(cases, receipts, eligible, visible, external, passes, historical, cut):
     if passes is None:
         if cut is not None:
@@ -85,6 +90,16 @@ def _certified(cases, receipts, eligible, visible, external, passes, historical,
                 if review['reserva'] != 'libre_cotejada'}
     uncertain = {N.Act(**x['acta']) for x in external if 'acta' in x}
     people_uncertain = {p for x in external if 'acta' not in x for p in x['personas']}
+    # A personal issue can hold the selected exact act across verified links,
+    # but cannot spread through an alternate route or an unverified association.
+    for key, review in verified.items():
+        case = by_key[key]
+        if (case.subject in people_uncertain and case.subject in eligible and case.subject in visible
+                and case.disposition == 'admitted' and case.privacy_cleared
+                and review['ambito'] == 'directo_cotejado' and _bridge_admitted(case)):
+            uncertain.add(case.options[review['opcion']-1].act)
+    pending_history = {key for key, review in verified.items()
+                       if set(review.get('historial_sin_solape', ())) != historical}
     unresolved_global = global_uncertainty(external)
     conflicts = access_conflicts(cases)
     def rank(key):
@@ -104,7 +119,7 @@ def _certified(cases, receipts, eligible, visible, external, passes, historical,
             reason = 'alcance_no_cotejado_como_directo'
         elif review['reserva'] != 'libre_cotejada':
             reason = 'reserva_no_disponible'
-        elif c.bridge_basis == 'shared_evidence_only' or ((c.kind == 'reviewed_bridge') != (c.bridge_basis == 'specific_reviewed_target')):
+        elif not _bridge_admitted(c):
             reason = 'puente_no_cotejado'
         else:
             route = c.options[review['opcion']-1]
@@ -118,18 +133,19 @@ def _certified(cases, receipts, eligible, visible, external, passes, historical,
                 reason = 'conciliar_lectura_previa'
             elif route.act in uncertain or c.subject in people_uncertain or unresolved_global:
                 reason = 'conciliar_evidencia_fuera_del_volcado'
-            elif set(review.get('historial_sin_solape', ())) != historical:
+            elif key in pending_history:
                 reason = 'historial_sin_cotejar_para_asiento'
             else:
                 jobs.setdefault(route.act, []).append({'caso': key, 'opcion': review['opcion']})
         if reason:
             held.append({'caso': key, 'motivo': reason})
     status = ('bloqueada_por_incertidumbre_global' if unresolved_global else
-              'pendiente_cotejo_historial' if any(h['motivo'] == 'historial_sin_cotejar_para_asiento' for h in held) else
+              'pendiente_cotejo_historial' if pending_history else
               'vacia_sin_preguntas_certificadas' if not verified else 'cotejada_en_corte_declarado')
     counts = {'estado':status,
               'corte_utc': cut, 'preguntas_recibidas': len(cases), 'con_doble_cotejo': len(verified),
               'preguntas_en_cola': sum(map(len,jobs.values())), 'asientos_en_cola': len(jobs),
+              'preguntas_con_historial_pendiente': len(pending_history),
               'preguntas_retenidas': len(held), 'retenidas_por_motivo': dict(Counter(h['motivo'] for h in held))}
     return counts, [{'preguntas': group} for group in jobs.values()], held
 

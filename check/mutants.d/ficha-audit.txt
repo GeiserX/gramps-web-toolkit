@@ -9,7 +9,7 @@ gwt_check/dossier_private.py | elif review['ambito'] != 'directo_cotejado': | el
 gwt_check/dossier_private.py | elif route.act in reserved: | elif False: | una reserva sobre el mismo asiento retiene otras preguntas
 gwt_check/dossier_private.py | elif reads[route.act] & {'found','firm_negative'}: | elif False: | una lectura revisada del mismo asiento requiere conciliación
 gwt_check/dossier_private.py | or c.subject in people_uncertain or unresolved_global | or c.subject in people_uncertain | la incertidumbre sin alcance acotado detiene incluso casos con doble pase
-gwt_check/dossier_private.py | elif set(review.get('historial_sin_solape', ())) != historical: | elif False: | el historial informativo no exime de cotejar el asiento concreto
+gwt_check/dossier_private.py | elif key in pending_history: | elif False: | el historial informativo no exime de cotejar el asiento concreto
 gwt_check/dossier_private.py | jobs.setdefault(route.act, []).append | jobs.setdefault((route.act, key), []).append | dos fichas sobre un asiento no originan dos lecturas
 gwt_check/dossier_private.py | return (c.kind != 'missing_parent', key) | return (c.kind == 'missing_parent', key) | las preguntas sobre progenitores se muestran antes que avisos
 gwt_check/dossier_private.py | or cut != passes['corte_utc'] | or False | no se reutiliza un pase para un corte distinto
@@ -18,3 +18,8 @@ gwt_check/dossier_audit.py | if act in conflicts: | if False: | la criba tampoco
 gwt_check/dossier_audit.py | or by_case[key].subject in uncertain_people or unresolved_global: | or by_case[key].subject in uncertain_people: | una incidencia global vacía también la lista de criba
 gwt_check/dossier_audit.py | 'cola_no_operativa': True | 'cola_no_operativa': False | una lista de criba no acredita búsquedas utilizables
 gwt_check/dossier_private.py | if route.act in conflicts: | if False: | el doble pase no puede levantar un conflicto de acceso entre preguntas
+gwt_check/dossier_private.py | uncertain.add(case.options[review['opcion']-1].act) | pass | una incidencia personal retiene el asiento exacto de ambas preguntas cotejadas
+gwt_check/dossier_private.py | uncertain.add(case.options[review['opcion']-1].act) | uncertain.update(r.act for r in case.options) | una opción no seleccionada no transmite la retención
+gwt_check/dossier_private.py | and case.subject in eligible and case.subject in visible | and True | una ficha no disponible no transmite una retención a otras preguntas
+gwt_check/dossier_private.py | 'pendiente_cotejo_historial' if pending_history else | 'pendiente_cotejo_historial' if any(h['motivo'] == 'historial_sin_cotejar_para_asiento' for h in held) else | una reserva no oculta el historial sin comprobar
+gwt_check/dossier_private.py | and _bridge_admitted(case)) | and True) | un puente no cotejado no transmite la retención
