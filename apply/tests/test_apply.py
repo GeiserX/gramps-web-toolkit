@@ -1277,7 +1277,8 @@ def test_apply_on_a_current_snapshot_reads_almost_nothing(fake, scan, tmp_path, 
     assert main([str(changes), "--snapshot", str(snap), "--apply"]) == 0, capsys.readouterr()
     calls = fake.calls[start:]
     gets = [c for c in calls if c[0] == "GET"]
-    lists = [c for c in gets if c[1].endswith("/")]
+    assert gets.count(("GET", "/api/metadata/")) == 1  # the server version, once, for If-Match
+    lists = [c for c in gets if c[1].endswith("/") and c[1] != "/api/metadata/"]
     assert len(lists) == 6  # the check: one read of handles and stamps per class the plan touched
     # single reads: the stamp check before each PUT, and objects this run wrote, which the snapshot does not have
     # (Anna changed when her new family was written, so the update of her name reads her and checks her again)
