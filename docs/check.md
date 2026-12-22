@@ -704,11 +704,11 @@ Privacy: private records, private links, records with a duplicate or malformed I
 | `nombre`, `padre`, `madre` | the person, the father and the mother, given name first |
 | `origen` | your own key for the place of origin, a parish or a town |
 
-- IDs, `origen` and the parts of `asiento` are keys: 1 to 80 ASCII letters, digits or `_.:-`, with no spaces (`188v`, not `188 v`). Do not use an image number as the folio.
+- IDs, `origen` and the parts of `asiento` are keys: 1 to 80 ASCII letters, digits or `_.:-`, starting with a letter or digit, with no spaces (`188v`, not `188 v`). Do not use an image number as the folio.
 - Rows with the same five parts of `asiento` are cards of one act. Two cards that disagree are reported as a conflict, and neither is chosen. A row with a part missing is never joined to another, so two such cards of one act count as two.
 - Fill `origen` only from what the act says, never from the search filter, the title of the book or the parish of the ceremony. Use the same key in both records only when you know it is the same place, and the same kind of place in both. An index with no origin column can reach `faltan_datos` with `origen` in `faltan`, and no further.
 
-**How names compare.** Case, spaces, punctuation and accents do not count, but `ñ` is not `n`. A name is doubtful (`dudosos`), neither equal nor different, when one text can be a shorter form of the other (`Tirso` and `Tirso Almarzo`), has an abbreviation (`M.`, `Mª`, `Fco.`), a `?`, square brackets or an ellipsis, or differs in each word by at most `ñ`/`n` or one letter in words of five or more. Any other difference is a difference, such as `Vela` and `Bela`, which have fewer than five letters. No equivalence is guessed: a doubtful name never makes a match, and it never rules a record out.
+**How names compare.** Case, spaces, punctuation and accents do not count, but `ñ` is not `n`. A name is doubtful (`dudosos`), neither equal nor different, when one text can be a shorter form of the other (`Tirso` and `Tirso Almarzo`), has an abbreviation (`M.`, `Mª`, `Fco.`, even when both texts have it), joins two words of the other (`Jeanpierre` and `Jean-Pierre`), has a `?`, square brackets or an ellipsis, or differs in each word by at most `ñ`/`n` or one letter in words of five or more. Any other difference is a difference, such as `Vela` and `Bela`, which have fewer than five letters. No equivalence is guessed: a doubtful name never makes a match, and it never rules a record out.
 
 **How dates compare.** The baptism must come before the wedding. Without one of the dates, `fecha` is in `faltan`. A baptism less than 14 or more than 90 years before the wedding, whatever day a partial date means, gets `edad_inverosimil` in `diferencias`: it stays visible, for example for an adult baptism, but does not count.
 
@@ -733,7 +733,7 @@ Privacy: private records, private links, records with a duplicate or malformed I
 | `faltan_datos` | nothing contradicts it, but something is missing or doubtful |
 | `discrepancia` | at least one field in `diferencias` contradicts it |
 | `nombre_bautismal_dudoso`, `nombre_bautismal_no_transcrito` | same origin, both parents present with none contradicted, and the name is close to the adult's (or starts with the same given name) or is missing: it competes |
-| `nombre_bautismal_distinto` | same origin and parents, another name: often a sibling, so it is listed and does not compete |
+| `nombre_bautismal_distinto` | same origin and parents, another name: often a sibling, so it is listed and does not compete. Rows found only by their family are left out when they are not earlier than the wedding |
 | `fichas_bautismales_en_conflicto` | cards of this act disagree in `campos` |
 
 `diana_bautismo` is what to look for next: the origin the marriage states and `anterior_a`, the last day the wedding can have been. It does not say that the book exists or is open.
@@ -742,4 +742,4 @@ No state confirms a parent: read the original before you record one. The output 
 
 Rows saved by [Genae](read.md#genae) are not ready to use. They have no field for book, folio, entry number or origin, and a marriage row does not say which parent is the father. Find the act first, or leave those keys `null`.
 
-Limits: 512 KiB, 50 targets, 20 checked names per target, 1,200 rows per list, and 300 marriages or 600 baptisms listed per target. Exits: 0 report printed, even with no candidate; 2 unusable batch, with no output and a message that gives the list, row number and field, never the value.
+Limits: 512 KiB, 50 targets, 20 checked names per target, 1,200 rows per list, and 300 marriages or 600 baptisms listed per target. A result speaks only for the rows in its batch, so when you split one, keep every possible row for a target together. Exits: 0 report printed, even with no candidate; 2 unusable batch, with no output and a message that gives the list, row number and field, never the value.

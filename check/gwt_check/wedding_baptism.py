@@ -45,7 +45,13 @@ class Name(NamedTuple):
     doubt: bool    # the transcriber marked it with ?, [ ] or an ellipsis
 
 
+class Repeated(dict):
+    """A JSON object with a key written twice; _shape refuses it where it stands."""
+
+
 def _shape(row, fields):
+    if type(row) is Repeated:
+        raise BatchError('clave JSON repetida')
     if type(row) is not dict or set(row) != set(fields):
         raise BatchError('se esperan exactamente estos campos: ' + ', '.join(fields))
     return row
@@ -54,7 +60,7 @@ def _shape(row, fields):
 def _pairs(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
-        raise BatchError('clave JSON repetida')
+        return Repeated(obj)
     return obj
 
 
@@ -95,13 +101,21 @@ def _word(a, b):
     return False
 
 
+def _abbreviated(name):
+    """An initial, or a word with a full stop. The stop after a longer last word only ends the text."""
+    return len(name.words[0]) == 1 or any(w[-1] == '.' and (n < len(name.words) or len(w) <= 4)
+                                          for n, w in enumerate(name.words, 1))
+
+
 @lru_cache(maxsize=65536)
 def _same(a, b):
     """IGUAL, DISTINTO, or DUDOSO when one text could be a shorter, abbreviated or misspelt form of the other."""
     if a.doubt or b.doubt:
         return DUDOSO
     if _plain(a) == _plain(b):
-        return DUDOSO if any(len(w) == 2 and w[1] == '.' for w in a.words + b.words) else IGUAL
+        return DUDOSO if _abbreviated(a) or _abbreviated(b) else IGUAL
+    if _plain(a).replace(' ', '') == _plain(b).replace(' ', ''):
+        return DUDOSO
     short, full = sorted((a.words, b.words), key=len)
     rest = iter(full)
     return DUDOSO if all(any(_word(w, v) for v in rest) for w in short) else DISTINTO
@@ -130,9 +144,10 @@ def _date(value):
         return None
     m = DAY.fullmatch(value) if isinstance(value, str) else None
     try:
-        y, month, day = (int(g) if g else None for g in m.groups())
-        return (date(y, month or 1, day or 1),
-                date(y, month or 12, day or monthrange(y, month or 12)[1]))
+        y, month, day = m.groups()
+        y, first, last = int(y), int(month or 1), int(month or 12)
+        return (date(y, first, int(day or 1)),
+                date(y, last, int(day or monthrange(y, last)[1])))
     except (AttributeError, ValueError):
         raise BatchError('se espera null o una fecha AAAA, AAAA-MM o AAAA-MM-DD') from None
 
@@ -260,8 +275,10 @@ def _match(objective, weddings, baptisms, baptism_index, families):
         subject = _compare({adult_name}, names.get(role+'.nombre'))
         partner = _compare({spouse_name}, names.get(spouse+'.nombre'))
         if subject != IGUAL and not (partner in (IGUAL, DUDOSO) and (
-                (subject == DUDOSO and partner == IGUAL)
-                or any(_competes(wedding, role, *s, subject != DISTINTO) for s in sources))):
+                subject == DUDOSO or any(
+                    _competes(wedding, role, source, part, subject != DISTINTO)
+                    and (part == role or _chronology(_span(source), _span(wedding)) in (IGUAL, DUDOSO))
+                    for source, part in sources))):
             continue
         row = {'boda_indice': _ref(wkey,wedding), 'bautismos': []}
         if _collisions(wedding):
@@ -285,7 +302,7 @@ def _match(objective, weddings, baptisms, baptism_index, families):
                 b_names = baptism[1].get('persona.nombre', ())
                 near = not b_names or any(_near(alias, b_names) for alias in aliases)
                 if bkey not in named_baptisms and not ((near or all(m == IGUAL for m in marks.values())) and any(
-                        _chronology(d, wedding_span) in (IGUAL, DUDOSO) for d in baptism[1].get('fecha') or (None,))):
+                        _chronology(d, wedding_span) != 'cronologia' for d in baptism[1].get('fecha') or (None,))):
                     continue
                 b_row = _ref(bkey,baptism)
                 conflicts = _collisions(baptism)
@@ -303,13 +320,13 @@ def _match(objective, weddings, baptisms, baptism_index, families):
                     missing.append('fecha')
                 elif order != IGUAL:
                     different.append(order)
-                if bkey not in named_baptisms:
-                    state = ('nombre_bautismal_distinto' if not near else 'nombre_bautismal_dudoso' if b_names
-                             else 'nombre_bautismal_no_transcrito')
-                    missing += [] if b_names else ['nombre']
-                else:
-                    state = ('discrepancia' if different else 'faltan_datos' if missing or doubtful
-                             else 'compatible_pendiente_de_original')
+                state = ('discrepancia' if different else
+                         ('faltan_datos' if missing or doubtful else 'compatible_pendiente_de_original')
+                         if bkey in named_baptisms else
+                         'nombre_bautismal_distinto' if not near else
+                         'nombre_bautismal_dudoso' if b_names else 'nombre_bautismal_no_transcrito')
+                if not b_names:
+                    missing.append('nombre')
                 b_row.update(estado=state, diferencias=different, faltan=missing, dudosos=doubtful,
                              coinciden=[k for k in CORROBORATION if marks[k] == IGUAL])
                 row['bautismos'].append(b_row)

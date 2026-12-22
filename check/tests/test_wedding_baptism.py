@@ -224,7 +224,7 @@ def baptism_state(data, ref='B1'):
 
 
 @pytest.mark.parametrize('madre', ['M. Ejemplo','Mª Ejemplo','Mdre. Ejemplo','Madre','Ejemplo','Madre de la Ejemplo','Madre? Ejemplo',
-                                   'Mad[re] Ejemplo','Madre Ej...','Madre Ejenplo','M Ejemplo'])
+                                   'Mad[re] Ejemplo','Madre Ej...','Madre Ejenplo','M Ejemplo','Madreejemplo'])
 def test_a_shorter_or_doubtful_parent_name_never_rules_out_a_competitor(madre):
     data=rival(fixture(),madre=madre)
     hit=first(data); b=baptism_state(data,'B2')
@@ -241,10 +241,18 @@ def test_accents_and_punctuation_do_not_make_another_name(madre):
     assert first(data)['estado']=='candidato_pendiente_de_original', 'two cards of one act are not in conflict'
 
 
-def test_the_same_initial_twice_is_not_a_match():
+@pytest.mark.parametrize('madre', ['M. Ejemplo','M Ejemplo','Mª Ejemplo','Fca. Ejemplo','Madre E.','Mª'])
+def test_the_same_abbreviation_twice_is_not_a_match(madre):
     data=fixture()
-    data['bodas'][0]['novio']['madre']=data['bautismos'][0]['persona']['madre']='M. Ejemplo'
+    data['bodas'][0]['novio']['madre']=data['bautismos'][0]['persona']['madre']=madre
     assert first(data)['cruces_compatibles']==0 and baptism_state(data)['dudosos']==['madre']
+
+
+def test_the_same_full_name_twice_matches_with_a_conjunction_or_a_final_stop():
+    for madre in ('Madre Ejemplo y Brineda','Madre Ejemplo.'):
+        data=fixture()
+        data['bodas'][0]['novio']['madre']=data['bautismos'][0]['persona']['madre']=madre
+        assert first(data)['cruces_compatibles']==1
 
 
 def test_enye_is_not_n_but_does_not_prove_another_family():
@@ -289,6 +297,9 @@ def test_a_close_name_in_another_marriage_stays_visible_and_competes():
         assert hit['estado']=='ambiguo' and [w['estado'] for w in hit['bodas']]==['cruce_realizado',state]
     other['novio']=person('Zorvalo'); other['novia']['nombre']='Quirell Brineda'
     assert first(data)['estado']=='ambiguo', 'a close name beside the same spouse needs no parents'
+    other['novia']['nombre']='Q. Brineda'
+    assert first(data)['estado']=='ambiguo', 'two doubtful names are not another marriage'
+    other['novia']['nombre']='Quirell Brineda'
     other['novio']=person('Quinto Almarzo','ORIGEN-A','Otro','Madre Ejemplo')
     assert len(first(data)['bodas'])==1
 
@@ -331,6 +342,29 @@ def test_an_implausible_age_is_shown_and_never_counts_or_competes(fecha,counts):
     assert first(rival(fixture(),fecha=fecha))['estado']==('ambiguo' if counts else 'candidato_pendiente_de_original')
 
 
+def test_an_implausible_age_with_a_close_name_is_shown_without_competing():
+    for nombre in ('Zorbalo',None):
+        data=rival(fixture(),nombre=nombre,fecha='1813-06-13')
+        assert first(data)['estado']=='candidato_pendiente_de_original'
+        b=baptism_state(data,'B2')
+        assert b['estado']=='discrepancia' and b['diferencias']==['edad_inverosimil']
+
+
+def test_an_impossible_baptism_does_not_make_another_marriage_compete():
+    data=rival(fixture(),fecha='1677-01-01',padre='Otro Padre')
+    other=copy.deepcopy(data['bodas'][0]); other['id']='M2'; other['asiento']['asiento']='3'
+    other['novio']=person('Quinto','ORIGEN-A','Otro Padre','Madre Ejemplo'); data['bodas'].append(other)
+    assert first(data)['estado']=='candidato_pendiente_de_original'
+    data['bautismos'][1]['fecha']='1797'
+    assert first(data)['estado']=='ambiguo'
+
+
+def test_a_repeated_key_is_refused_where_it_stands():
+    raw=json.dumps(fixture()).replace('"fecha": "1798-09-14"','"fecha": "1798-09-14", "fecha": "1798"')
+    with pytest.raises(W.BatchError,match='^bautismos, fila 1: clave JSON repetida$'):
+        W.cross(json.loads(raw,object_pairs_hook=W._pairs))
+
+
 def test_rows_without_a_full_locator_are_accepted_and_never_joined():
     for field in ('libro','folio','asiento'):
         data=fixture()
@@ -353,6 +387,8 @@ def refusal(data):
 def test_a_refusal_says_where_and_never_shows_the_value():
     for path,value,where in [(('bautismos',0,'fecha'),'14-9-1798','bautismos, fila 1, fecha: '),
                              (('bautismos',0,'fecha'),'1798-02-30','bautismos, fila 1, fecha: '),
+                             (('bautismos',0,'fecha'),'1798-00-14','bautismos, fila 1, fecha: '),
+                             (('bautismos',0,'fecha'),'1798-09-00','bautismos, fila 1, fecha: '),
                              (('bodas',1,'asiento','folio'),'188 V','bodas, fila 2, asiento, folio: '),
                              (('bodas',1,'asiento','archivo'),None,'bodas, fila 2, asiento, archivo: '),
                              (('bodas',0,'novia','madre'),'Zz\x07','bodas, fila 1, novia, madre: '),
