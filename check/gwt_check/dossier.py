@@ -7,7 +7,7 @@ import sys
 import unicodedata
 import zlib
 
-from . import documents as D
+from . import documents as D, dossier_audit, dossier_private
 from .person import _hidden, _locator_rows, name_of
 from .tree import BadInput
 
@@ -16,9 +16,17 @@ DOUBT_TAGS = ('hipotesis', 'hypothes', 'weak', 'debil', 'faible', 'conflict', 'c
 
 
 def arguments(parser):
+    parser.allow_abbrev = False
     parser.add_argument('volcado', help='one authorised private Gramps JSON dump or snapshot, optionally gzip')
     parser.add_argument('--raiz', required=True, metavar='ID', help='measure recorded relationships from this person')
-    parser.add_argument('--persona', required=True, action='append', metavar='ID', help='selected person; repeat up to 100 times')
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument('--persona', action='append', metavar='ID', help='selected person; repeat up to 100 times')
+    selection.add_argument('--auditoria', metavar='ARCHIVO', help='private dump-bound review batch, up to 10000 people')
+    projection = parser.add_mutually_exclusive_group()
+    projection.add_argument('--auditoria-agregada', action='store_true', help='roster counts only, no personal rows')
+    projection.add_argument('--cola-cotejada', action='store_true', help='reviewed-case queue using opaque case keys only')
+    parser.add_argument('--volcado-autorizado', action='store_true', help='operator scope declaration for private aggregate or queue')
+    parser.add_argument('--corte-utc', help='exact countersigned queue cut (YYYY-MM-DDTHH:MM:SSZ)')
     parser.add_argument('--evidencia', metavar='ARCHIVO', help='optional reviewed-act manifest bound to this exact dump')
 
 
@@ -223,13 +231,22 @@ def _single_subject_proof(tree, events):
     return {h: event for h, event in events.items() if links[h] == 1}
 
 
-def report(tree, root_id, ids, reviewed):
-    root = _person_lookup(tree, root_id)
+def _visible_profiles(tree, reviewed):
     eligible, all_families, all_events, attached = D._catalog(tree, reviewed, native_event_ids=True)
     eligible.update(D._visible(tree.objs['people'], 'P'))
-    people, families, events = D._historical_view(
-        tree, eligible, all_families, all_events, date_reader=_visible_date,
-        proof_events=_single_subject_proof(tree, all_events))
+    historical = D._historical_view(tree, eligible, all_families, all_events, date_reader=_visible_date,
+                                    proof_events=_single_subject_proof(tree, all_events))
+    return eligible, all_families, attached, historical
+
+
+def _visible_ids(tree):
+    _, _, _, (people, _, _) = _visible_profiles(tree, {})
+    return {p['gramps_id'] for p in people.values()}
+
+
+def report(tree, root_id, ids, reviewed):
+    root = _person_lookup(tree, root_id)
+    eligible, all_families, attached, (people, families, events) = _visible_profiles(tree, reviewed)
     # A possibly living root is usable as an anchor, never as an exception to profile redaction.
     graph = _parents({**eligible, root: tree.objs['people'][root]}, all_families, tree.objs['tags'])
     ancestors = _ancestors(graph, root)
@@ -254,18 +271,39 @@ def report(tree, root_id, ids, reviewed):
 
 def run(args):
     try:
-        if not _pid(args.raiz) or not 1 <= len(args.persona) <= MAX_PEOPLE or not all(map(_pid, args.persona)):
+        audit = getattr(args, 'auditoria', None)
+        aggregate = getattr(args, 'auditoria_agregada', False)
+        certified = getattr(args, 'cola_cotejada', False)
+        private = aggregate or certified
+        cut = getattr(args, 'corte_utc', None)
+        if private != bool(getattr(args, 'volcado_autorizado', False)) or (private and not audit) or (cut and not private):
+            raise ValueError('invalid private audit mode')
+        if not _pid(args.raiz) or (not audit and (
+                not 1 <= len(args.persona) <= MAX_PEOPLE or not all(map(_pid, args.persona)))):
             raise ValueError('invalid selection')
-        ids = list(dict.fromkeys(args.persona))
         raw = D._bounded_input(args.volcado, D.DUMP_LIMIT)
+        digest = hashlib.sha256(raw).hexdigest()
+        if audit:
+            ids, cases, receipts, external, passes, historical = dossier_audit.load(audit, digest, args.raiz, _pid, allow_passes=private)
+        else:
+            ids = list(dict.fromkeys(args.persona))
         payload = D._unpack(raw, D.DUMP_LIMIT).decode('utf-8')
         D._check_depth(payload)
         tree = D._document_tree(payload)
-        reviewed = D.evidence(args.evidencia, hashlib.sha256(raw).hexdigest(), private_counts=True)
-        out = report(tree, args.raiz, ids, reviewed)
+        reviewed = D.evidence(args.evidencia, digest, private_counts=True)
+        if private:
+            out = dossier_private.run(tree, ids, args.raiz, reviewed, cases, receipts, external, passes, historical,
+                                      cut=cut, counts_only=aggregate, evidence_supplied=bool(args.evidencia),
+                                      visible_ids=_visible_ids)
+        else:
+            out = report(tree, args.raiz, ids, reviewed)
+            if audit:
+                out = dossier_audit.project(out, tree, cases, receipts, external, evidence_supplied=bool(args.evidencia))
     except (OSError, ValueError, EOFError, zlib.error, BadInput, AttributeError, KeyError, TypeError,
             RecursionError, MemoryError, OverflowError, IndexError):
         print('gwt-check ficha: selección, volcado o evidencia no válidos', file=sys.stderr)
         return 2
     print(json.dumps(out, ensure_ascii=False))
+    if private:
+        return 0
     return 0 if any(row['estado'] == 'disponible' for row in out['personas']) else 1

@@ -1,0 +1,15 @@
+gwt_check/dossier.py | if private != bool(getattr(args, 'volcado_autorizado', False)) or (private and not audit) or (cut and not private): | if (private and not audit) or (cut and not private): | el agregado privado exige declaración exacta del operador
+gwt_check/dossier_audit.py | data['dump_sha256'] != digest or data['raiz'] != root | data['raiz'] != root | el padrón no se aplica a otro volcado
+gwt_check/dossier_audit.py | data['dump_sha256'] != digest or data['raiz'] != root | data['dump_sha256'] != digest | el padrón tampoco se aplica con otra raíz
+gwt_check/dossier_audit.py | or len(set(ids)) != len(ids) | or False | no se pierde una selección duplicada sin advertencia
+gwt_check/dossier_audit.py | or rec.act not in known.get(rec.case, ()) | or False | una lectura no se asocia a una pregunta o asiento distintos
+gwt_check/dossier_private.py | or {r.access for r in c.options if r.act == route.act} != {'open_verified'} | or False | se retienen permisos de acceso contradictorios para el mismo asiento
+gwt_check/dossier_private.py | elif c.subject not in visible: | elif False: | el doble pase no levanta la visibilidad de una ficha
+gwt_check/dossier_private.py | elif review['ambito'] != 'directo_cotejado': | elif False: | una filiación por comprobar no acredita alcance directo
+gwt_check/dossier_private.py | elif route.act in reserved: | elif False: | una reserva sobre el mismo asiento retiene otras preguntas
+gwt_check/dossier_private.py | elif reads[route.act] & {'found','firm_negative'}: | elif False: | una lectura revisada del mismo asiento requiere conciliación
+gwt_check/dossier_private.py | or c.subject in people_uncertain or unresolved_global | or c.subject in people_uncertain | la incertidumbre sin alcance acotado detiene incluso casos con doble pase
+gwt_check/dossier_private.py | elif set(review.get('historial_sin_solape', ())) != historical: | elif False: | el historial informativo no exime de cotejar el asiento concreto
+gwt_check/dossier_private.py | jobs.setdefault(route.act, []).append | jobs.setdefault((route.act, key), []).append | dos fichas sobre un asiento no originan dos lecturas
+gwt_check/dossier_private.py | return (c.kind != 'missing_parent', key) | return (c.kind == 'missing_parent', key) | las preguntas sobre progenitores se muestran antes que avisos
+gwt_check/dossier_private.py | or cut != passes['corte_utc'] | or False | no se reutiliza un pase para un corte distinto
