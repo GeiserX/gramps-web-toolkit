@@ -1,0 +1,16 @@
+# --recheck --min-move: a short move is reported, not written.
+gwt_geocode.py | MOVE_KM = 2.0 | MOVE_KM = 1.8 | a move of 1.9 km gets no op by default
+gwt_geocode.py | MOVE_KM = 2.0 | MOVE_KM = 2.2 | a move of 2.1 km is written by default
+gwt_geocode.py | if self.short_move(h, r): | if False: | a move under --min-move never gets an op
+gwt_geocode.py | (r['lat'], r['lon'])) < self.min_move | (r['lat'], r['lon'])) < MOVE_KM | --min-move sets the limit, not the default
+gwt_geocode.py | countries, a.lang, a.min_move) | countries, a.lang) | the number given to --min-move reaches the geocoder
+gwt_geocode.py | r['match'] != 'override' and km( | km( | an override is written however short its move is
+gwt_geocode.py | rows[-1]['match'] = 'below-min-move' | pass | a move left out has its own match, so the report and the summary show it
+gwt_geocode.py | self.add_note(rows[-1], "%.3f km from the tree's point | str("%.3f km from the tree's point | the note says how short the move was and where the tree's point is
+gwt_geocode.py | else SAME_KM): | else -1.0): | an answer at the tree's own point is no move, even with --min-move 0
+gwt_geocode.py | else SAME_KM): | else 0.05): | --min-move 0 writes a move of a few metres
+gwt_geocode.py | return self.tree_point(h) if self.short_move(h, r) else (r['lat'], r['lon']) | return r['lat'], r['lon'] | a place under a town that stays is checked against the tree's point, not the one left out
+gwt_geocode.py | return self.tree_point(h) if self.short_move(h, r) else (r['lat'], r['lon']) | return self.tree_point(h) or (r['lat'], r['lon']) | a place under a town that moves is checked against its new point
+gwt_geocode.py | if not 0 <= value < math.inf: | if not value < math.inf: | a negative --min-move exits 2
+gwt_geocode.py | if not 0 <= value < math.inf: | if value < 0 or value == math.inf: | NaN is no distance: every comparison with it is false, so every move would be written
+gwt_geocode.py | if not 0 <= value < math.inf: | if not 0 <= value: | an infinite --min-move exits 2
