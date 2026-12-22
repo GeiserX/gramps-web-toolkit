@@ -127,9 +127,13 @@ Who may be living comes from `possibly_living()` in the [shared rules](rules.md)
 |---|---|
 | `living-date` | an event of someone who may be living gets a date with a day; a year, or a year and month, passes |
 | `living-place` | an event of someone who may be living gets a place |
-| `living-quote` | a quotation of four words or more (`«…»`, `“…”`, `"…"`; a shorter quoted span reads as a title or a name), a `Transcript` note or a transcript attached to someone who may be living, or an `update_note` putting one in a note they carry |
+| `living-quote` | a quotation of four words or more (`«…»`, `“…”`, `"…"`; a shorter quoted span reads as a title or a name), a `Transcript` note or a transcript attached to someone who may be living, or an `update_note` putting one in a note they carry. Also one on a citation or source that reaches them (below) |
 | `living-marriage` | a marriage event of someone who may be living |
 | `living-id` | new text holds an identity number (DNI, NIE, NIR, codice fiscale, SSN with a valid check). The message shows its first three characters only. Leave it out; if it must stay, mark the note private |
+
+`living-quote` follows citations and sources. A citation reaches what it hangs on: a person, the people of an event, the spouses of a family, or the child and spouses of a child link. A source reaches everything its citations reach. Both the snapshot and the list count, including an existing citation the list attaches to someone (`attach_existing`) or moves to another source. The message names the route: `a quotation attached to citation key:c-letter, which reaches I10 (Nora Ruiz Vega) (...)`. A citation or source that reaches only people who died is clean. A source cited for many people reaches all of them, so put a transcript on the citation it belongs to, not on the source.
+
+Not followed: a citation on a place or a media object, a note on a media object, and the links a merge in the same list would move. `living-id` needs no route: it reads every new text, whatever it hangs on.
 
 Nothing to check: a snapshot with no people.
 

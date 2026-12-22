@@ -3,8 +3,8 @@
     scope    every person and family an op touches is a blood relative of a root, or the spouse of one
     protect  no new events, dates, places, links or attachments on protected people, and no new text that
              names one of them near a life-event word
-    living   no exact date, place, quote or marriage on a person who may be living; no identity number in
-             any new text
+    living   no exact date, place, quote or marriage on a person who may be living, and no quote on a citation
+             or source that reaches one; no identity number in any new text
     overlap  no object another open list touches; no update repeated from an applied list
     weak     an op that makes a weak claim carries the weak tag; a tag on an op that makes nothing is inert
     quarantine  a new person who shares a name with one already known, and a new couple already in a family,
@@ -316,11 +316,76 @@ class Protect(Rule):
         return Mutant(ctx.ops + [op], "protect-event")
 
 
+def _stored_or_made(view, cls, ref):
+    """view.resolve, and also an object an earlier list made: gwt-apply finds that one by its key too."""
+    h = view.resolve(ref, cls)
+    if h is None and isinstance(ref, str) and ref.startswith("key:"):
+        made = stable_handle(ref[4:])
+        h = made if made in view.tree.handles[cls] else None
+    return h
+
+
+def _cited(obj) -> set[str]:
+    """Every citation handle in an object, at any depth: its own, and those on its names, attributes and links."""
+    out, todo = set(), [obj]
+    while todo:
+        x = todo.pop()
+        if isinstance(x, dict):
+            out |= {h for h in x.get("citation_list") or [] if isinstance(h, str)}
+            todo += x.values()
+        elif isinstance(x, list):
+            todo += x
+    return out
+
+
+class _Citers:
+    """What each citation and source hangs on, in the snapshot and through the links the list adds."""
+
+    def __init__(self, view, ops):
+        self.view = view
+        self.on = {}  # citation handle -> [(class, ref)] of what cites it
+        self.of = {}  # source handle -> the citations of it
+        for cls, objs in (("Person", view.people), ("Family", view.families), ("Event", view.events)):
+            for h, o in objs.items():
+                for c in _cited(o):
+                    self.on.setdefault(c, []).append((cls, view.gid(h)))
+        for f in view.families.values():
+            for cr in f.get("child_ref_list") or []:
+                for c in _cited(cr):
+                    self.on.setdefault(c, []).append(("Person", view.gid(cr.get("ref"))))
+        for h, c in view.tree.handles["Citation"].items():
+            self.of.setdefault(c.get("source_handle"), []).append(h)
+        for op in ops:
+            kind, s = op["op"], op.get("set") if isinstance(op.get("set"), dict) else {}
+            if kind == "add_citation":
+                self._add(f"key:{op.get('key')}", attach_targets(op), op.get("source"))
+            elif kind == "attach_existing" and isinstance(op.get("object"), dict):
+                self._add(op["object"].get("citation"), attach_targets(op))
+            elif kind == "update_citation":
+                self._add(op.get("citation"), [], s.get("source"))
+            elif kind == "repair_child_backlink":
+                self._add(op.get("citation"), [("ChildRef", (op.get("family"), op.get("child")))])
+
+    def _add(self, citation, targets, source=None):
+        c, src = _stored_or_made(self.view, "Citation", citation), _stored_or_made(self.view, "Source", source)
+        if c:
+            self.on.setdefault(c, []).extend(targets)
+            if src:
+                self.of.setdefault(src, []).append(c)
+
+    def reach(self, cls, ref) -> list:
+        """(class, ref) of what a citation, or any citation of a source, hangs on."""
+        h = _stored_or_made(self.view, cls, ref)
+        cits = [] if h is None else [h] if cls == "Citation" else self.of.get(h, [])
+        return [t for c in cits for t in self.on.get(c, [])]
+
+
 class Living(Rule):
     name = "living"
     codes = {"living-date": "an exact date (with a day) on an event of someone who may be living",
              "living-place": "a place on an event of someone who may be living",
-             "living-quote": "a quotation or transcript attached to someone who may be living",
+             "living-quote": "a quotation or transcript attached to someone who may be living, or to a citation or source "
+                             "that reaches one",
              "living-marriage": "a marriage of someone who may be living",
              "living-id": "an identity number (DNI, NIE, NIR, codice fiscale, SSN) in new text"}
 
@@ -344,7 +409,7 @@ class Living(Rule):
                 out += [f"{view.label(h)} ({living(h)[1]})" for h in people if living(h)[0]]
             return list(dict.fromkeys(out))
 
-        out = []
+        out, citers, reached = [], None, {}
         for op in ctx.ops:
             kind = op["op"]
             s = op.get("set") if isinstance(op.get("set"), dict) else {}
@@ -376,9 +441,21 @@ class Living(Rule):
                 text = op.get("text") if kind != "update_note" else s.get("text")
                 if isinstance(text, str) and (kind == "add_transcription" or op.get("type") == "Transcript" or _quotes(text)):
                     targets = attach_targets(op) if kind != "update_note" else self._note_owners(view, op.get("note"))
-                    for w in alive(targets):
+                    direct = alive(targets)
+                    for w in direct:
                         out.append(self.finding("living-quote", op, f"a quotation attached to {w}",
                                                 "summarise it without the quotation"))
+                    for cls, ref in targets:
+                        if cls not in ("Citation", "Source"):
+                            continue
+                        citers = citers or _Citers(view, ctx.ops)  # reads the whole tree: only when a list needs it
+                        if (cls, ref) not in reached:
+                            reached[cls, ref] = alive(citers.reach(cls, ref))
+                        for w in reached[cls, ref]:
+                            if w not in direct:
+                                out.append(self.finding("living-quote", op, f"a quotation attached to {cls.lower()} "
+                                                        f"{ref}, which reaches {w}",
+                                                        "summarise it without the quotation"))
             for t in texts(op):
                 for kind_, number in find_ids(t):
                     out.append(self.finding("living-id", op, f"a {kind_} number ({number[:3]}...) in new text",
@@ -387,12 +464,13 @@ class Living(Rule):
 
     @staticmethod
     def _note_owners(view, ref):
-        h = view.tree.gids["Note"].get(ref) if isinstance(ref, str) else None
+        h = _stored_or_made(view, "Note", ref)
         if not h:
             return []
-        out = [("Person", p.get("gramps_id")) for p in view.people.values() if h in (p.get("note_list") or [])]
-        out += [("Event", e.get("gramps_id")) for e in view.events.values() if h in (e.get("note_list") or [])]
-        return out
+        held = {"Person": view.people, "Family": view.families, "Event": view.events,
+                "Citation": view.tree.handles["Citation"], "Source": view.tree.handles["Source"]}
+        return [(cls, o.get("gramps_id")) for cls, objs in held.items() for o in objs.values()
+                if h in (o.get("note_list") or [])]
 
     def mutate(self, ctx):
         person = {"op": "add_person", "key": "lint-prove-living", "ruling": "prove", "first_name": "Prove",
