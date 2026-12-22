@@ -1,0 +1,1 @@
+La auditoría de fichas retiene un asiento cuando distintas preguntas discrepan sobre su acceso. Una incidencia sin asiento ni persona también vacía la lista de criba; la salida de criba se marca como no operativa y conserva el recuento de cobertura.

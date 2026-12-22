@@ -13,3 +13,8 @@ gwt_check/dossier_private.py | elif set(review.get('historial_sin_solape', ())) 
 gwt_check/dossier_private.py | jobs.setdefault(route.act, []).append | jobs.setdefault((route.act, key), []).append | dos fichas sobre un asiento no originan dos lecturas
 gwt_check/dossier_private.py | return (c.kind != 'missing_parent', key) | return (c.kind == 'missing_parent', key) | las preguntas sobre progenitores se muestran antes que avisos
 gwt_check/dossier_private.py | or cut != passes['corte_utc'] | or False | no se reutiliza un pase para un corte distinto
+gwt_check/dossier_audit.py | if len(keys) > 1 and len(states) > 1} | if len(keys) > 1 and False} | dos preguntas con acceso incompatible no ofrecen el asiento
+gwt_check/dossier_audit.py | if act in conflicts: | if False: | la criba tampoco propone un asiento con acceso incompatible
+gwt_check/dossier_audit.py | or by_case[key].subject in uncertain_people or unresolved_global: | or by_case[key].subject in uncertain_people: | una incidencia global vacía también la lista de criba
+gwt_check/dossier_audit.py | 'cola_no_operativa': True | 'cola_no_operativa': False | una lista de criba no acredita búsquedas utilizables
+gwt_check/dossier_private.py | if route.act in conflicts: | if False: | el doble pase no puede levantar un conflicto de acceso entre preguntas

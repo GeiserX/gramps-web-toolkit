@@ -61,7 +61,7 @@ def main(benchmark=False):
         m=dict(dump_sha256=digest,raiz='I0001',personas=ids,casos=cases,
                lecturas=[dict(case='anterior',act=prior,status='found')],
                evidencias_por_conciliar=[dict(clave='r-post',personas=['I0003'],motivo='posterior_al_volcado',acta=c),
-                   dict(clave='r-deshash',personas=[],motivo='manifiesto_de_otro_volcado')])
+                   dict(clave='r-deshash',personas=[],motivo='manifiesto_de_otro_volcado',acta=c)])
         manifest.write_text(json.dumps(m))
         for p in (dump,evidence,manifest): p.chmod(0o444)
         base=[sys.executable,'-m','gwt_check','ficha',str(dump),'--raiz','I0001','--evidencia',str(evidence)]
@@ -91,7 +91,7 @@ def main(benchmark=False):
         groups=[[c['caso'] for c in r['preguntas']] for r in out['cola']]
         assert groups==[['a1','a2'],['b'],['aviso']]
         assert {h['caso']:h['motivo'] for h in out['retenidas']}=={
-              'anterior':'review_existing_reading','bloqueada':'no_verified_open_unread_document',
+              'anterior':'review_existing_reading','bloqueada':'acceso_en_conflicto_entre_preguntas',
               'colateral':'sin_alcance_directo_confirmado','opaca':'ficha_no_disponible',
               'pendiente_cotejo':'cotejar_lectura_previa_del_mismo_asiento','sin_prueba':'insufficient_evidence'}
         assert sorted(k for g in groups for k in g)==sorted(['a1','a2','b','aviso'])

@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import re
 
 from . import documents as D, next_documents as N
+from .dossier_audit import access_conflicts, global_uncertainty
 
 
 def _utc(value):
@@ -84,7 +85,8 @@ def _certified(cases, receipts, eligible, visible, external, passes, historical,
                 if review['reserva'] != 'libre_cotejada'}
     uncertain = {N.Act(**x['acta']) for x in external if 'acta' in x}
     people_uncertain = {p for x in external if 'acta' not in x for p in x['personas']}
-    unresolved_global = any('acta' not in x and not x['personas'] for x in external)
+    unresolved_global = global_uncertainty(external)
+    conflicts = access_conflicts(cases)
     def rank(key):
         c = by_key[key]
         return (c.kind != 'missing_parent', key)
@@ -106,7 +108,9 @@ def _certified(cases, receipts, eligible, visible, external, passes, historical,
             reason = 'puente_no_cotejado'
         else:
             route = c.options[review['opcion']-1]
-            if route.access != 'open_verified' or {r.access for r in c.options if r.act == route.act} != {'open_verified'}:
+            if route.act in conflicts:
+                reason = 'acceso_en_conflicto_entre_preguntas'
+            elif route.access != 'open_verified' or {r.access for r in c.options if r.act == route.act} != {'open_verified'}:
                 reason = 'acceso_no_cotejado'
             elif route.act in reserved:
                 reason = 'reserva_no_disponible'

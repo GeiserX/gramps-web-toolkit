@@ -1,5 +1,5 @@
 """Private review projection of ficha, without querying or scheduling archival work."""
-from collections import Counter
+from collections import Counter, defaultdict
 import json
 import re
 
@@ -90,7 +90,25 @@ def load(path, digest, root, valid_id, *, allow_passes=False):
     return ids, tuple(cases), tuple(reads), external, passes, historical_hashes
 
 
-def _queue(tree, root, visibility, cases, receipts, external):
+def access_conflicts(cases):
+    # An access status is scoped to an exact, normalized Act, not to its question
+    # or genealogical role. The current schema cannot prove a distinct access scope.
+    by_act = defaultdict(lambda: (set(), set()))
+    for case in cases:
+        if case.disposition != 'admitted' or not case.privacy_cleared:
+            continue
+        for route in case.options:
+            keys, states = by_act[route.act]
+            keys.add(case.key)
+            states.add(route.access)
+    return {act for act, (keys, states) in by_act.items() if len(keys) > 1 and len(states) > 1}
+
+
+def global_uncertainty(external):
+    return any('acta' not in row and not row['personas'] for row in external)
+
+
+def _queue(tree, root, visibility, cases, receipts, external, *, unresolved_global):
     visible, held = [], {}
     by_case = {c.key: c for c in cases}
     for c in cases:
@@ -100,9 +118,13 @@ def _queue(tree, root, visibility, cases, receipts, external):
             held[c.key] = 'sin_alcance_directo_confirmado'
         else:
             visible.append(c)
+    conflicts = access_conflicts(cases)
     if visible:
         active, deferred = N.select(tree, root, tuple(visible), receipts)
-        held.update(deferred)
+        for key, reason in deferred:
+            if reason == 'no_verified_open_unread_document' and any(r.act in conflicts for r in by_case[key].options):
+                reason = 'acceso_en_conflicto_entre_preguntas'
+            held[key] = reason
     else:
         active = []
     # A prior read of this exact entry elsewhere is a reconciliation case, not a new opening.
@@ -116,8 +138,11 @@ def _queue(tree, root, visibility, cases, receipts, external):
         if act in done:
             held[key] = 'cotejar_lectura_previa_del_mismo_asiento'
             continue
-        if act in uncertain_acts or by_case[key].subject in uncertain_people:
+        if act in uncertain_acts or by_case[key].subject in uncertain_people or unresolved_global:
             held[key] = 'conciliar_evidencia_fuera_del_volcado'
+            continue
+        if act in conflicts:
+            held[key] = 'acceso_en_conflicto_entre_preguntas'
             continue
         options = by_case[key].options
         route_number = next(n for n, r in enumerate(options, 1)
@@ -147,7 +172,8 @@ def project(ficha, tree, cases, receipts, external, *, evidence_supplied):
         counts = Counter(item['estado'] for group in (*personal.values(), *(slots[f] for f in families)) for item in group)
         cards.append({'id': pid, 'estado': row['estado'], 'parentesco_registrado': visibility[pid],
                       'estados': dict(counts), 'documentos_propios': personal, 'parejas': families})
-    jobs, held = _queue(tree, ficha['raiz'], visibility, cases, receipts, external)
+    unresolved_global = global_uncertainty(external)
+    jobs, held = _queue(tree, ficha['raiz'], visibility, cases, receipts, external, unresolved_global=unresolved_global)
     overall = Counter(item['estado'] for card in cards for entries in card.get('documentos_propios', {}).values()
                       for item in entries)
     overall.update(item['estado'] for entries in slots.values() for item in entries)
@@ -164,4 +190,6 @@ def project(ficha, tree, cases, receipts, external, *, evidence_supplied):
                                          'por_motivo': dict(Counter(r['motivo'] for r in external)),
                                          'pendientes': [{k: v for k, v in r.items() if k != 'acta'} for r in external]},
             'personas': cards, 'parejas': [{'id': f, 'fichas': owners[f], 'matrimonio': s} for f,s in slots.items()],
+            'cola_no_operativa': True,
+            'cola_estado': 'bloqueada_por_incertidumbre_global' if unresolved_global else 'criba_no_cotejada',
             'cola': [{'preguntas': group} for group in jobs], 'retenidas': held}

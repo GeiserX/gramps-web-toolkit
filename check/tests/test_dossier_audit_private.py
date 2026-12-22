@@ -123,9 +123,9 @@ def main(benchmark=False):
         blocked=run(queue+stamp)
         assert blocked['resumen']['estado']=='bloqueada_por_incertidumbre_global' and not blocked['cola']
         contradiction=copy.deepcopy(m)
-        contradiction['casos'][0]['options'].append(dict(contradiction['casos'][0]['options'][0],access='blocked'))
+        contradiction['casos'][2]['options'].append(dict(contradiction['casos'][2]['options'][0],access='blocked'))
         manifest.write_text(json.dumps(dict(contradiction,pase_doble=pass_data)))
-        assert {r['caso']:r['motivo'] for r in run(queue+stamp)['retenidas']}.get('Q1')=='acceso_no_cotejado'
+        assert {r['caso']:r['motivo'] for r in run(queue+stamp)['retenidas']}.get('Q3')=='acceso_no_cotejado'
         for bad in (dict(decoupled,pase_doble=dict(scoped,casos=[dict(scoped['casos'][0],historial_sin_solape=['c'*64])])),
                     dict(decoupled,pase_doble=scoped,desfases_cobertura=[dict(manifiesto_sha256=historical,volcado_historico_sha256=digest)])):
             manifest.write_text(json.dumps(bad))
