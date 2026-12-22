@@ -9,6 +9,8 @@ import sys
 import tempfile
 from types import SimpleNamespace
 
+import pytest
+
 from gwt_check import wedding_baptism as W
 
 
@@ -119,11 +121,11 @@ def test_earlier_generation_is_a_separate_target_not_a_parent_assignment():
 
 def test_no_name_variant_guessed_while_explicit_baptism_name_is_accepted():
     data=fixture(); data['objetivos'][0]['nombres_bautismales_cotejados']=[]
-    assert first(data)['bodas'][0]['estado']=='bautismo_no_aportado'
+    assert first(data)['cruces_compatibles']==0
     data['objetivos'][0]['nombres_bautismales_cotejados']=['Zorvalo']
     assert first(data)['cruces_compatibles']==1
     data['bautismos'][0]['persona']['nombre']='Zorbalo'
-    assert first(data)['bodas'][0]['estado']=='bautismo_no_aportado'
+    assert first(data)['cruces_compatibles']==0
 
 
 def test_duplicate_invalid_json_never_emits_partial_results():
@@ -136,7 +138,8 @@ def test_duplicate_invalid_json_never_emits_partial_results():
             out,err=io.StringIO(),io.StringIO()
             with redirect_stdout(out),redirect_stderr(err):
                 assert W.run(SimpleNamespace(lote=p))==2
-            assert out.getvalue()=='' and err.getvalue()=='gwt-check cruza-boda-bautismo: lote privado no válido\n'
+            assert out.getvalue()=='' and err.getvalue().startswith('gwt-check cruza-boda-bautismo: lote no válido: ')
+            assert 'privado' not in err.getvalue() and 'campo_no_admitido' not in err.getvalue()
 
 
 def test_cli_read_only_input():
@@ -207,3 +210,199 @@ def test_unnamed_earlier_baptism_with_corroborating_origin_and_parents_is_compet
         assert len(first(edited)['bodas'][0]['bautismos'])==1
     data['bautismos'][-1]['fecha']='1827-06-12'
     assert first(data)['estado']=='candidato_pendiente_de_original'
+
+
+def rival(data, folio='033r', fecha='1801-02-03', **changes):
+    """A second baptism of the same family: a child given the name of an earlier one."""
+    new=copy.deepcopy(data['bautismos'][0]); new.update(id='B2',fecha=fecha); new['asiento']['folio']=folio
+    new['persona'].update(changes); data['bautismos'].append(new)
+    return data
+
+
+def baptism_state(data, ref='B1'):
+    return next(b for w in first(data)['bodas'] for b in w['bautismos'] if b['fichas']==[ref])
+
+
+@pytest.mark.parametrize('madre', ['M. Ejemplo','Mª Ejemplo','Mdre. Ejemplo','Madre','Ejemplo','Madre de la Ejemplo','Madre? Ejemplo',
+                                   'Mad[re] Ejemplo','Madre Ej...','Madre Ejenplo','M Ejemplo'])
+def test_a_shorter_or_doubtful_parent_name_never_rules_out_a_competitor(madre):
+    data=rival(fixture(),madre=madre)
+    hit=first(data); b=baptism_state(data,'B2')
+    assert hit['estado']=='ambiguo' and hit['cruces_compatibles']==1
+    assert b['estado']=='faltan_datos' and b['dudosos']==['madre'] and b['diferencias']==[]
+    data=fixture(); data['bodas'][0]['novio']['madre']=madre
+    assert first(data)['cruces_compatibles']==0 and baptism_state(data)['dudosos']==['madre']
+
+
+@pytest.mark.parametrize('madre', ['Madre Ejemplo.','Màdrê  Ejemplö','MADRE-EJEMPLO','Madre’Ejemplo',"Madre'Ejemplo"])
+def test_accents_and_punctuation_do_not_make_another_name(madre):
+    assert first(rival(fixture(),madre=madre))['cruces_compatibles']==2
+    data=rival(fixture(),folio='032r',fecha='1798-09-14',madre=madre)
+    assert first(data)['estado']=='candidato_pendiente_de_original', 'two cards of one act are not in conflict'
+
+
+def test_the_same_initial_twice_is_not_a_match():
+    data=fixture()
+    data['bodas'][0]['novio']['madre']=data['bautismos'][0]['persona']['madre']='M. Ejemplo'
+    assert first(data)['cruces_compatibles']==0 and baptism_state(data)['dudosos']==['madre']
+
+
+def test_enye_is_not_n_but_does_not_prove_another_family():
+    data=fixture(); data['bodas'][0]['novio']['madre']='Madre Peña'
+    assert W._name('Peña')!=W._name('Pena') and W._name('Pen\u0303a')==W._name('peña')
+    data['bautismos'][0]['persona']['madre']='Madre Pena'
+    assert baptism_state(data)['dudosos']==['madre']
+
+
+def test_a_doubtful_baptism_name_is_not_a_match():
+    data=fixture(); data['bautismos'][0]['persona']['nombre']='Zorvalo?'
+    b=baptism_state(data)
+    assert b['estado']=='faltan_datos' and b['dudosos']==['nombre']
+
+
+@pytest.mark.parametrize('nombre', ['Zorvalo José','Zorbalo','Zorvalo Almarzo Ejemplo','Z.'])
+def test_a_close_baptism_name_in_the_same_family_stays_visible_and_competes(nombre):
+    data=fixture(); data['bautismos'][0]['persona']['nombre']=nombre
+    assert first(data)['estado']=='sin_cruce_suficiente' and baptism_state(data)['estado']=='nombre_bautismal_dudoso'
+    data=rival(fixture(),nombre=nombre,padre='Padre')
+    assert first(data)['estado']=='ambiguo' and baptism_state(data,'B2')['dudosos']==['padre']
+    for changes in (dict(origen='ORIGEN-X'),dict(padre='Otro'),dict(madre=None)):
+        assert len(first(rival(fixture(),nombre=nombre,**changes))['bodas'][0]['bautismos'])==1
+    assert len(first(rival(fixture(),nombre=nombre,fecha='1827-06-12'))['bodas'][0]['bautismos'])==1
+
+
+def test_a_sibling_is_listed_without_competing():
+    data=rival(fixture(),nombre='Quintila')
+    assert first(data)['estado']=='candidato_pendiente_de_original'
+    assert baptism_state(data,'B2')['estado']=='nombre_bautismal_distinto'
+    data['bautismos'][1]['persona']['padre']='Padre'
+    assert len(first(data)['bodas'][0]['bautismos'])==1, 'another name needs both parents in full'
+
+
+def test_a_close_name_in_another_marriage_stays_visible_and_competes():
+    for side,value,state in [('novio','Zorvalo','nombre_contrayente_distinto'),
+                             ('novio','Quinto Almarzo','nombre_contrayente_distinto'),
+                             ('novia','Quirell','conyuge_dudoso')]:
+        data=fixture(); other=copy.deepcopy(data['bodas'][0]); other['id']='M2'; other['asiento']['asiento']='3'
+        other[side]['nombre']=value; data['bodas'].append(other)
+        hit=first(data)
+        assert hit['estado']=='ambiguo' and [w['estado'] for w in hit['bodas']]==['cruce_realizado',state]
+    other['novio']=person('Zorvalo'); other['novia']['nombre']='Quirell Brineda'
+    assert first(data)['estado']=='ambiguo', 'a close name beside the same spouse needs no parents'
+    other['novio']=person('Quinto Almarzo','ORIGEN-A','Otro','Madre Ejemplo')
+    assert len(first(data)['bodas'])==1
+
+
+def test_a_partial_date_is_accepted_and_never_passes_for_a_known_order():
+    for baptism,wedding,missing,different in [
+            ('1798','1827-06-12',[],[]),('1798-09','1827',[],[]),(None,'1827-06-12',['fecha'],[]),('1798',None,['fecha'],[]),
+            ('1828','1827',[],['cronologia']),('1827','1827',[],['edad_inverosimil']),('1827-07','1827-06-12',[],['cronologia']),
+            ('1813','1827-06-12',[],[]),('1814','1827',[],['edad_inverosimil'])]:
+        data=fixture(); data['bautismos'][0]['fecha']=baptism
+        for row in data['bodas']:
+            row['fecha']=wedding
+        b=baptism_state(data)
+        assert (b['faltan'],b['diferencias'])==(missing,different), (baptism,wedding)
+        assert first(data)['cruces_compatibles']==(not missing and not different)
+
+
+def test_the_target_bound_is_the_last_day_a_partial_wedding_date_allows():
+    data=fixture()
+    for written,bound in [('1827','1827-12-31'),('1828-02','1828-02-29'),(None,None)]:
+        for row in data['bodas']:
+            row['fecha']=written
+        assert first(data)['bodas'][0]['diana_bautismo']['anterior_a']==bound
+
+
+def test_two_faces_conflict_only_when_no_day_fits_both_dates():
+    data=fixture(); data['bodas'][1]['fecha']='1827'
+    assert first(data)['bodas'][0]['diana_bautismo']['anterior_a']=='1827-06-12'
+    data['bodas'][1]['fecha']=None
+    assert first(data)['cruces_compatibles']==1
+    data['bodas'][1]['fecha']='1828'
+    assert first(data)['bodas'][0]['campos']==['fecha']
+
+
+@pytest.mark.parametrize('fecha,counts', [('1813-06-12',1),('1813-06-13',0),('1736-06-13',1),('1736-06-12',0),('1677-01-01',0)])
+def test_an_implausible_age_is_shown_and_never_counts_or_competes(fecha,counts):
+    data=fixture(); data['bautismos'][0]['fecha']=fecha
+    assert first(data)['cruces_compatibles']==counts
+    assert baptism_state(data)['diferencias']==([] if counts else ['edad_inverosimil'])
+    assert first(rival(fixture(),fecha=fecha))['estado']==('ambiguo' if counts else 'candidato_pendiente_de_original')
+
+
+def test_rows_without_a_full_locator_are_accepted_and_never_joined():
+    for field in ('libro','folio','asiento'):
+        data=fixture()
+        for row in data['bodas']:
+            row['asiento'][field]=None
+        weddings=first(data)['bodas']
+        assert [w['boda_indice']['fichas'] for w in weddings]==[['M1-A'],['M1-B']]
+        assert weddings[0]['boda_indice']['asiento'][field] is None
+    data=fixture(); data['bautismos'][0]['asiento'].update(libro=None,folio=None,asiento=None)
+    assert first(data)['estado']=='candidato_pendiente_de_original'
+    assert first(rival(data,folio=None))['cruces_compatibles']==2
+
+
+def refusal(data):
+    with pytest.raises(W.BatchError) as e:
+        W.cross(data)
+    return str(e.value)
+
+
+def test_a_refusal_says_where_and_never_shows_the_value():
+    for path,value,where in [(('bautismos',0,'fecha'),'14-9-1798','bautismos, fila 1, fecha: '),
+                             (('bautismos',0,'fecha'),'1798-02-30','bautismos, fila 1, fecha: '),
+                             (('bodas',1,'asiento','folio'),'188 V','bodas, fila 2, asiento, folio: '),
+                             (('bodas',1,'asiento','archivo'),None,'bodas, fila 2, asiento, archivo: '),
+                             (('bodas',0,'novia','madre'),'Zz\x07','bodas, fila 1, novia, madre: '),
+                             (('bodas',1,'id'),'M1-A','bodas, fila 2: '),
+                             (('objetivos',0,'conyuge'),None,'objetivos, fila 1, conyuge: '),
+                             (('objetivos',0,'rol'),'padrino','objetivos, fila 1, rol: ')]:
+        data=fixture(); spot=data
+        for step in path[:-1]:
+            spot=spot[step]
+        spot[path[-1]]=value
+        said=refusal(data)
+        assert said.startswith(where), said
+        assert value is None or value not in said
+    data=fixture(); data['objetivos']*=2
+    assert refusal(data).startswith('objetivos, fila 2')
+
+
+def test_documented_limits_are_the_last_accepted_size():
+    def sized(name,n):
+        data=fixture(); rows=data[name]
+        data[name]=[dict(copy.deepcopy(rows[0]),id=f'R{i}') for i in range(n)]
+        return data
+    for name,limit in [('bodas',1200),('bautismos',1200),('objetivos',50)]:
+        W.cross(sized(name,limit))
+        assert refusal(sized(name,limit+1))==f'{name}: se espera una lista de {limit} filas como máximo'
+    data=fixture(); data['objetivos'][0]['nombres_bautismales_cotejados']=['Zorvalo']*20
+    W.cross(data)
+    data['objetivos'][0]['nombres_bautismales_cotejados'].append('Zorvalo')
+    assert 'nombres_bautismales_cotejados' in refusal(data)
+    data=fixture(); base=data['bautismos'][0]
+    data['bautismos']=[dict(base,id=f'B{i}',asiento=dict(base['asiento'],asiento=str(i))) for i in range(601)]
+    assert 'demasiadas alternativas' in refusal(data)
+
+
+def test_file_problems_are_told_apart_and_a_bom_is_accepted(tmp_path, capsys):
+    good=json.dumps(fixture(),ensure_ascii=False)
+    padded=good+' '*(W.LIMIT-len(good.encode()))
+    p=tmp_path/'lote.json'
+    for raw,said in [(good.encode('utf-8-sig'),None),(padded.encode(),None),(padded.encode()+b' ','512 KiB'),
+                     (good.encode('latin-1'),'UTF-8'),(b'{\n"a":}','línea 2'),(b'['*200000,'JSON'),(None,'leer')]:
+        p.unlink(missing_ok=True)
+        if raw is not None:
+            p.write_bytes(raw)
+        assert W.run(SimpleNamespace(lote=p))==(2 if said else 0)
+        out,err=capsys.readouterr()
+        assert (said in err and not out) if said else (out and not err)
+
+
+def test_the_example_in_the_manual_gives_the_documented_result():
+    page=(Path(__file__).resolve().parents[2]/'docs'/'check.md').read_text(encoding='utf-8')
+    section=page.split('(`cruza-boda-bautismo`)',1)[1]
+    batch,result=(json.loads(block.split('```',1)[0]) for block in section.split('```json\n')[1:3])
+    assert W.cross(batch)['resultados']==[result]

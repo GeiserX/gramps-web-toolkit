@@ -1,84 +1,177 @@
 """Cruce privado y reproducible de registros ya transcritos de boda y bautismo."""
+from calendar import monthrange
 from collections import defaultdict
+from contextlib import contextmanager
 from datetime import date
+from functools import lru_cache
 import json
 from pathlib import Path
 import re
 import sys
+from typing import NamedTuple
 import unicodedata
+
+from .act_duplicates import _one_edit
 
 LIMIT = 512 * 1024
 LOC = ('archivo', 'parroquia', 'libro', 'folio', 'asiento')
 CORROBORATION = ('origen', 'padre', 'madre')
 PERSON = ('nombre', *CORROBORATION)
 TOKEN = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}')
-VOWELS = str.maketrans('áéíóú', 'aeiou')
+DAY = re.compile(r'([0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?')
+DOUBT = re.compile(r'[?¿\[\]…]|\.\.')
+TILDE = '\u0303'
+MARRIAGE_AGE = (14, 90)  # years from baptism to wedding; outside it the row is shown, never counted
+IGUAL, DUDOSO, DISTINTO, FALTA = 'igual', 'dudoso', 'distinto', 'falta'
+
+
+class BatchError(ValueError):
+    """Where the batch is wrong and what was expected there. Never the value: batches are private."""
+    def __init__(self, reason, where=()):
+        super().__init__(', '.join(where) + ': ' * bool(where) + reason)
+        self.reason, self.where = reason, where
+
+
+@contextmanager
+def _at(step):
+    try:
+        yield
+    except BatchError as e:
+        raise BatchError(e.reason, (step, *e.where)) from None
+
+
+class Name(NamedTuple):
+    words: tuple   # folded; an abbreviation keeps its full stop
+    doubt: bool    # the transcriber marked it with ?, [ ] or an ellipsis
 
 
 def _shape(row, fields):
     if type(row) is not dict or set(row) != set(fields):
-        raise ValueError('estructura')
+        raise BatchError('se esperan exactamente estos campos: ' + ', '.join(fields))
     return row
 
 
 def _pairs(pairs):
     obj = dict(pairs)
     if len(obj) != len(pairs):
-        raise ValueError('duplicado')
+        raise BatchError('clave JSON repetida')
     return obj
 
 
 def _token(value):
     if not isinstance(value, str) or not TOKEN.fullmatch(value):
-        raise ValueError('identificador')
+        raise BatchError('se espera una clave de 1 a 80 letras ASCII, cifras o _.:- sin espacios')
     return value
 
 
 def _name(value):
     if value is None:
         return None
-    if not isinstance(value, str) or not 0 < len(value) <= 140 or any(unicodedata.category(c)[0] == 'C' for c in value):
-        raise ValueError('nombre')
-    normalized = ' '.join(unicodedata.normalize('NFC', value).casefold().translate(VOWELS).split())
-    if not normalized or not any(c.isalpha() for c in normalized):
-        raise ValueError('nombre')
-    return normalized
+    if (not isinstance(value, str) or not 0 < len(value) <= 140 or not any(c.isalpha() for c in value)
+            or any(unicodedata.category(c)[0] == 'C' for c in value)):
+        raise BatchError('se espera null o un nombre de 1 a 140 caracteres')
+    # Every accent goes except the tilde of ñ, as in cross/variantes.py: gwt_core.rules.fold would merge ñ and n.
+    letters = []
+    for c in unicodedata.normalize('NFKD', value.replace('ª','a.').replace('º','o.').casefold()):
+        if not unicodedata.combining(c) or (c == TILDE and letters and letters[-1] == 'n'):
+            letters.append(c)
+    text = unicodedata.normalize('NFC', ''.join(letters))
+    return Name(tuple(re.findall(r'[^\W_]+\.?', text)), bool(DOUBT.search(value)))
+
+
+def _plain(value):
+    return ' '.join(w.rstrip('.') for w in value.words) if isinstance(value, Name) else value
+
+
+def _word(a, b):
+    """The same word, an abbreviation of it, or a spelling too close to call it another word."""
+    x, y = a.rstrip('.'), b.rstrip('.')
+    if x == y or x.replace('ñ','n') == y.replace('ñ','n') or _one_edit(x, y):
+        return True
+    for short, abbreviated, full in ((x, a != x or len(x) == 1, y), (y, b != y or len(y) == 1, x)):
+        rest = iter(full)
+        if abbreviated and short[0] == full[0] and all(c in rest for c in short):
+            return True
+    return False
+
+
+@lru_cache(maxsize=65536)
+def _same(a, b):
+    """IGUAL, DISTINTO, or DUDOSO when one text could be a shorter, abbreviated or misspelt form of the other."""
+    if a.doubt or b.doubt:
+        return DUDOSO
+    if _plain(a) == _plain(b):
+        return DUDOSO if any(len(w) == 2 and w[1] == '.' for w in a.words + b.words) else IGUAL
+    short, full = sorted((a.words, b.words), key=len)
+    rest = iter(full)
+    return DUDOSO if all(any(_word(w, v) for v in rest) for w in short) else DISTINTO
+
+
+def _compare(left, right):
+    """The best result over two sets of readings: in a disputed field, one compatible value is enough to compete."""
+    if not left or not right:
+        return FALTA
+    if len(left) == len(right) == 1:
+        (a,), (b,) = left, right
+        return _same(a, b) if isinstance(a, Name) else IGUAL if a == b else DISTINTO
+    marks = {_same(a, b) if isinstance(a, Name) else IGUAL if a == b else DISTINTO for a in left for b in right}
+    return next(m for m in (IGUAL, DUDOSO, DISTINTO) if m in marks)
 
 
 def _rows(value, limit):
     if type(value) is not list or len(value) > limit:
-        raise ValueError('lista')
+        raise BatchError(f'se espera una lista de {limit} filas como máximo')
     return value
 
 
 def _date(value):
-    if not isinstance(value, str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', value):
-        raise ValueError('fecha')
-    return date.fromisoformat(value)
+    """The first and last day a written date can mean, or None."""
+    if value is None:
+        return None
+    m = DAY.fullmatch(value) if isinstance(value, str) else None
+    try:
+        y, month, day = (int(g) if g else None for g in m.groups())
+        return (date(y, month or 1, day or 1),
+                date(y, month or 12, day or monthrange(y, month or 12)[1]))
+    except (AttributeError, ValueError):
+        raise BatchError('se espera null o una fecha AAAA, AAAA-MM o AAAA-MM-DD') from None
 
 
-def _key(row):
-    return tuple(_token(_shape(row, LOC)[k]) for k in LOC)
+def _key(row, ref):
+    _shape(row, LOC)
+    key = []
+    for k in LOC:
+        with _at(k):
+            key.append('' if row[k] is None and k in LOC[2:] else _token(row[k]))
+    # Without the whole locator nothing says that two rows are one act, so each row stays alone.
+    return (*key, '' if all(key) else ref)
 
 
 def _record(row, wedding):
     fields = ('id','asiento','fecha','novio','novia') if wedding else ('id','asiento','fecha','persona')
     _shape(row, fields)
     parts = ('novio','novia') if wedding else ('persona',)
-    values = {'fecha': _date(row['fecha'])}
+    with _at('id'):
+        ref = _token(row['id'])
+    with _at('fecha'):
+        values = {'fecha': _date(row['fecha'])}
     for part in parts:
-        person = _shape(row[part], PERSON)
-        for f in PERSON:
-            values[part+'.'+f] = _token(person[f]) if f == 'origen' and person[f] is not None else _name(person[f])
-    return _key(row['asiento']), _token(row['id']), values
+        with _at(part):
+            person = _shape(row[part], PERSON)
+            for f in PERSON:
+                with _at(f):
+                    values[part+'.'+f] = _token(person[f]) if f == 'origen' and person[f] is not None else _name(person[f])
+    with _at('asiento'):
+        return _key(row['asiento'], ref), ref, values
 
 
 def _group(rows, wedding):
     groups, used = {}, set()
-    for row in _rows(rows, 1200):
-        key, ref, values = _record(row, wedding)
-        if ref in used:
-            raise ValueError('ficha repetida')
+    for n, row in enumerate(_rows(rows, 1200), 1):
+        with _at(f'fila {n}'):
+            key, ref, values = _record(row, wedding)
+            if ref in used:
+                raise BatchError('id de ficha repetido')
         used.add(ref)
         refs, fields = groups.setdefault(key, ([], defaultdict(set)))
         refs.append(ref)
@@ -89,104 +182,151 @@ def _group(rows, wedding):
 
 
 def _ref(key, group):
-    return {'asiento': dict(zip(LOC,key)), 'fichas': sorted(group[0])}
+    return {'asiento': {k: v or None for k, v in zip(LOC, key)}, 'fichas': sorted(group[0])}
 
 
-def _field(group, key):
-    values = group[1].get(key, ())
-    return next(iter(values)) if len(values) == 1 else None
+def _span(group):
+    """The days that every date of the act allows: (first, last), or None without a date."""
+    spans = group[1].get('fecha')
+    return (max(a for a, _ in spans), min(b for _, b in spans)) if spans else None
 
 
 def _collisions(group):
-    return sorted(k for k, vs in group[1].items() if len(vs) > 1)
+    out = [k for k, vs in group[1].items() if k != 'fecha' and len({_plain(v) for v in vs}) > 1]
+    span = _span(group)
+    return sorted(out + ['fecha'] * bool(span and span[0] > span[1]))
 
 
-def _profile(group, part):
-    values = tuple(_field(group, part+'.'+f) for f in CORROBORATION)
-    return values if None not in values else None
+def _mark(a, part_a, b, part_b, field):
+    return _compare(a[1].get(part_a+'.'+field), b[1].get(part_b+'.'+field))
 
 
-def _has_profile(group, part, profiles):
-    # A compatible value within a disputed field can still block uniqueness.
-    # It cannot make this incomplete or internally conflicting row a positive hit.
-    return any(all(v in group[1].get(part+'.'+f, ()) for f, v in zip(CORROBORATION, profile))
-               for profile in profiles)
+def _competes(a, part_a, b, part_b, near):
+    """An act under another name, or none, still competes when origin and both parents agree. Parents that only
+    may agree are enough when the name itself is missing or close."""
+    accepted = (IGUAL, DUDOSO) if near else (IGUAL,)
+    return all(_mark(a, part_a, b, part_b, f) in accepted for f in CORROBORATION)
 
 
-def _match(objective, weddings, baptisms, baptism_index, unnamed_baptisms):
+def _near(name, names):
+    return any(_same(name, n) != DISTINTO or _word(name.words[0], n.words[0]) for n in names)
+
+
+def _years(a, b):
+    return b.year - a.year - ((b.month, b.day) < (a.month, a.day))
+
+
+def _chronology(b, w):
+    """IGUAL when the baptism is earlier, at an age the dates allow; DUDOSO without a date; else the difference."""
+    if b is None or w is None:
+        return DUDOSO
+    if b[0] >= w[1]:
+        return 'cronologia'
+    if _years(b[0], w[1]) < MARRIAGE_AGE[0] or _years(b[1], w[0]) > MARRIAGE_AGE[1]:
+        return 'edad_inverosimil'
+    return IGUAL
+
+
+def _match(objective, weddings, baptisms, baptism_index, families):
     _shape(objective, ('id','adulto','conyuge','rol','nombres_bautismales_cotejados'))
-    key, role = _token(objective['id']), objective['rol']
+    with _at('id'):
+        key = _token(objective['id'])
+    role = objective['rol']
     if role not in ('novio','novia'):
-        raise ValueError('rol')
+        raise BatchError('se espera novio o novia', ('rol',))
     spouse = 'novia' if role == 'novio' else 'novio'
-    adult_name, spouse_name = (_name(objective[f]) for f in ('adulto','conyuge'))
-    aliases = {_name(v) for v in _rows(objective['nombres_bautismales_cotejados'],20)} | {adult_name}
-    if None in aliases or spouse_name is None:
-        raise ValueError('contrayentes')
-    named_baptisms = set().union(*(baptism_index.get(alias, ()) for alias in aliases))
-    profiles = {_profile(baptisms[b], 'persona') for b in named_baptisms if not _collisions(baptisms[b])}
-    profiles.update(_profile(w, role) for w in weddings.values()
-                    if adult_name in w[1].get(role+'.nombre', ()) and spouse_name in w[1].get(spouse+'.nombre', ())
-                    and not _collisions(w))
-    profiles.discard(None)
+    given = {}
+    for f in ('adulto','conyuge'):
+        with _at(f):
+            given[f] = _name(objective[f])
+            if given[f] is None:
+                raise BatchError('hace falta un nombre')
+    adult_name, spouse_name = given['adulto'], given['conyuge']
+    aliases = {adult_name}
+    with _at('nombres_bautismales_cotejados'):
+        for v in _rows(objective['nombres_bautismales_cotejados'],20):
+            aliases.add(_name(v))
+        if None in aliases:
+            raise BatchError('hace falta un nombre')
+    named_baptisms = set().union(*(baptism_index.get(_plain(alias), ()) for alias in aliases))
+    sources = [(baptisms[b], 'persona') for b in named_baptisms]
+    sources += [(w, role) for w in weddings.values()
+                if _compare({adult_name}, w[1].get(role+'.nombre')) == IGUAL
+                and _compare({spouse_name}, w[1].get(spouse+'.nombre')) == IGUAL]
+    sources = [s for s in sources if not _collisions(s[0])]
     output = []
     for wkey, wedding in weddings.items():
         names = wedding[1]
-        subject_names = names.get(role+'.nombre', ())
-        spouses = names.get(spouse+'.nombre', ())
-        unnamed = not subject_names and spouse_name in spouses and _has_profile(wedding, role, profiles)
-        if adult_name not in subject_names and not unnamed:
+        subject = _compare({adult_name}, names.get(role+'.nombre'))
+        partner = _compare({spouse_name}, names.get(spouse+'.nombre'))
+        if subject != IGUAL and not (partner in (IGUAL, DUDOSO) and (
+                (subject == DUDOSO and partner == IGUAL)
+                or any(_competes(wedding, role, *s, subject != DISTINTO) for s in sources))):
             continue
         row = {'boda_indice': _ref(wkey,wedding), 'bautismos': []}
         if _collisions(wedding):
             row.update(estado='caras_de_boda_en_conflicto', campos=_collisions(wedding))
-        elif unnamed:
+        elif subject == FALTA:
             row.update(estado='nombre_contrayente_no_transcrito',
                        campos_coinciden=['conyuge', *CORROBORATION], campos_faltan=['nombre'])
-        elif spouse_name not in spouses:
-            row.update(estado='conyuge_incompatible' if spouses else 'falta_conyuge')
+        elif subject != IGUAL:
+            row.update(estado='nombre_contrayente_distinto')
+        elif partner != IGUAL:
+            row.update(estado={DISTINTO: 'conyuge_incompatible', DUDOSO: 'conyuge_dudoso', FALTA: 'falta_conyuge'}[partner])
         else:
             row['conyuge_coincide'] = True
-            comparable = {f: _field(wedding,role+'.'+f) for f in CORROBORATION}
-            profile = _profile(wedding, role)
-            wedding_date = _field(wedding,'fecha')
-            possible_unnamed = {b for b in unnamed_baptisms if profile is not None
-                                and _has_profile(baptisms[b], 'persona', (profile,))
-                                and any(d < wedding_date for d in baptisms[b][1]['fecha'])}
-            hits = named_baptisms | possible_unnamed
-            for bkey in sorted(hits):
+            wedding_span = _span(wedding)
+            if (wkey, role) not in families:
+                families[wkey, role] = {b for b, baptism in baptisms.items()
+                                        if _competes(wedding, role, baptism, 'persona', True)}
+            for bkey in sorted(named_baptisms | families[wkey, role]):
                 baptism = baptisms[bkey]
+                marks = {f: _mark(wedding, role, baptism, 'persona', f) for f in CORROBORATION}
+                b_names = baptism[1].get('persona.nombre', ())
+                near = not b_names or any(_near(alias, b_names) for alias in aliases)
+                if bkey not in named_baptisms and not ((near or all(m == IGUAL for m in marks.values())) and any(
+                        _chronology(d, wedding_span) in (IGUAL, DUDOSO) for d in baptism[1].get('fecha') or (None,))):
+                    continue
                 b_row = _ref(bkey,baptism)
                 conflicts = _collisions(baptism)
                 if conflicts:
                     b_row.update(estado='fichas_bautismales_en_conflicto', campos=conflicts)
-                elif bkey in possible_unnamed:
-                    b_row.update(estado='nombre_bautismal_no_transcrito', diferencias=[],
-                                 faltan=['nombre'], coinciden=list(CORROBORATION))
+                    row['bautismos'].append(b_row)
+                    continue
+                if bkey in named_baptisms:
+                    marks['nombre'] = _compare(aliases, b_names)
+                order = _chronology(_span(baptism), wedding_span)
+                different = [k for k, m in marks.items() if m == DISTINTO]
+                missing = [k for k, m in marks.items() if m == FALTA]
+                doubtful = [k for k, m in marks.items() if m == DUDOSO]
+                if order == DUDOSO:
+                    missing.append('fecha')
+                elif order != IGUAL:
+                    different.append(order)
+                if bkey not in named_baptisms:
+                    state = ('nombre_bautismal_distinto' if not near else 'nombre_bautismal_dudoso' if b_names
+                             else 'nombre_bautismal_no_transcrito')
+                    missing += [] if b_names else ['nombre']
                 else:
-                    other = {k: _field(baptism,'persona.'+k) for k in comparable}
-                    different = [k for k in comparable if comparable[k] is not None and other[k] is not None and comparable[k] != other[k]]
-                    missing = [k for k in comparable if comparable[k] is None or other[k] is None]
-                    if _field(baptism,'fecha') >= _field(wedding,'fecha'):
-                        different.append('cronologia')
-                    state = 'discrepancia' if different else 'faltan_datos' if missing else 'compatible_pendiente_de_original'
-                    b_row.update(estado=state, diferencias=different, faltan=missing,
-                                 coinciden=[k for k in comparable if k not in different and k not in missing])
+                    state = ('discrepancia' if different else 'faltan_datos' if missing or doubtful
+                             else 'compatible_pendiente_de_original')
+                b_row.update(estado=state, diferencias=different, faltan=missing, dudosos=doubtful,
+                             coinciden=[k for k in CORROBORATION if marks[k] == IGUAL])
                 row['bautismos'].append(b_row)
             row['estado'] = 'cruce_realizado' if row['bautismos'] else 'bautismo_no_aportado'
-            if not any(v is None for v in comparable.values()):
+            if all(names.get(role+'.'+f) for f in CORROBORATION):
                 # A local lead, not evidence of catalogue coverage or access.
-                row['diana_bautismo'] = {'origen_declarado': comparable['origen'],
-                                        'anterior_a': _field(wedding,'fecha').isoformat(),
+                row['diana_bautismo'] = {'origen_declarado': next(iter(names[role+'.origen'])),
+                                        'anterior_a': wedding_span and wedding_span[1].isoformat(),
                                         'requiere_localizar_fuente': True}
         output.append(row)
         if len(output) > 300 or sum(len(r['bautismos']) for r in output) > 600:
-            raise ValueError('demasiadas alternativas; dividir la selección')
+            raise BatchError('demasiadas alternativas; divide el lote')
     close = sum(b['estado']=='compatible_pendiente_de_original' for r in output for b in r['bautismos'])
-    uncertain = any(r['estado'] in ('caras_de_boda_en_conflicto','falta_conyuge','bautismo_no_aportado',
-                                   'nombre_contrayente_no_transcrito')
+    uncertain = any(r['estado'] in ('caras_de_boda_en_conflicto','falta_conyuge','conyuge_dudoso','bautismo_no_aportado',
+                                   'nombre_contrayente_no_transcrito','nombre_contrayente_distinto')
                     or any(b['estado'] in ('faltan_datos','fichas_bautismales_en_conflicto',
-                                          'nombre_bautismal_no_transcrito') for b in r['bautismos'])
+                                          'nombre_bautismal_no_transcrito','nombre_bautismal_dudoso') for b in r['bautismos'])
                     for r in output)
     state = ('ambiguo' if close>1 or (close and uncertain) else 'candidato_pendiente_de_original' if close==1 else
              'falta_boda' if not output else 'sin_cruce_suficiente')
@@ -196,23 +336,24 @@ def _match(objective, weddings, baptisms, baptism_index, unnamed_baptisms):
 def cross(data):
     _shape(data, ('schema_version','objetivos','bodas','bautismos'))
     if type(data['schema_version']) is not int or data['schema_version'] != 1:
-        raise ValueError('versión')
-    weddings, baptisms = _group(data['bodas'], True), _group(data['bautismos'], False)
-    b_idx = defaultdict(set)
-    unnamed_baptisms = set()
+        raise BatchError('se espera 1', ('schema_version',))
+    with _at('bodas'):
+        weddings = _group(data['bodas'], True)
+    with _at('bautismos'):
+        baptisms = _group(data['bautismos'], False)
+    b_idx, families = defaultdict(set), {}
     for key, group in baptisms.items():
-        names = group[1].get('persona.nombre', ())
-        if not names:
-            unnamed_baptisms.add(key)
-        for value in names:
-            b_idx[value].add(key)
+        for value in group[1].get('persona.nombre', ()):
+            b_idx[_plain(value)].add(key)
     out, seen = [], set()
-    for objective in _rows(data['objetivos'],50):
-        hit = _match(objective, weddings, baptisms, b_idx, unnamed_baptisms)
-        if hit['objetivo'] in seen:
-            raise ValueError('objetivo repetido')
-        seen.add(hit['objetivo'])
-        out.append(hit)
+    with _at('objetivos'):
+        for n, objective in enumerate(_rows(data['objetivos'],50), 1):
+            with _at(f'fila {n}'):
+                hit = _match(objective, weddings, baptisms, b_idx, families)
+                if hit['objetivo'] in seen:
+                    raise BatchError('id de objetivo repetido')
+            seen.add(hit['objetivo'])
+            out.append(hit)
     return {'schema_version': 1, 'solo_uso_privado': True, 'requiere_cotejo_del_original': True,
             'confirma_filiacion': False, 'resultados': out}
 
@@ -227,10 +368,22 @@ def run(args):
         with Path(args.lote).open('rb') as f:
             raw = f.read(LIMIT+1)
         if len(raw) > LIMIT:
-            raise ValueError('tamaño')
-        report = cross(json.loads(raw.decode('utf-8'),object_pairs_hook=_pairs))
-    except (OSError, ValueError, TypeError, RecursionError):
-        print('gwt-check cruza-boda-bautismo: lote privado no válido',file=sys.stderr)
+            raise BatchError(f'el fichero pasa de {LIMIT // 1024} KiB; divide el lote')
+        report = cross(json.loads(raw.decode('utf-8-sig'),object_pairs_hook=_pairs))
+    except OSError:
+        problem = 'no se puede leer el fichero'
+    except BatchError as e:
+        problem = str(e)
+    except UnicodeDecodeError:
+        problem = 'el fichero no está en UTF-8'
+    except json.JSONDecodeError as e:
+        problem = f'JSON no válido en la línea {e.lineno}, columna {e.colno}'
+    except (ValueError, RecursionError):
+        problem = 'JSON no válido'
+    else:
+        problem = None
+    if problem:
+        print('gwt-check cruza-boda-bautismo: lote no válido: '+problem,file=sys.stderr)
         return 2
     print(json.dumps(report,ensure_ascii=False))
     return 0

@@ -661,21 +661,85 @@ A citation or an attached image never counts as proof on its own. The review lev
 
 Privacy: private records, private links, records with a duplicate or malformed ID, and anything with a private mark other than exactly `false` stay out. A person who may still be living, by `gwt-check`'s living rule (no visible death or burial of their own and a visible birth or baptism less than 110 years ago, or no dated birth or baptism at all), gets no row, and neither does a couple with such a partner. The dates of the person's own vital events can also withhold the row: a birth or baptism that may fall less than 110 years ago (`after 1850` may), two births one of them recent, a death or burial that may still be ahead, dates that cannot be in the order birth, baptism, death, burial, or a date the command cannot read. An undated death or burial does not prove a death. Without a dated death or burial, an undated birth or baptism also withholds the row, even beside an old dated one, so adding an undated event can remove a row. The walk up `--directos` still passes through a withheld person, so the historical ancestors above them keep their rows. A couple with a private partner gets no row either. An event that a withheld person or couple also links keeps its ID out of every row and reads as `no_verificada`. `omitidas_posiblemente_vivas` counts the withheld people and couples. A repeated JSON key or a repeated handle refuses the whole file. An unreadable event type or role counts as `no_verificada`, never as a missing event. The output holds IDs and states only, no names, citations, URLs or notes, but it is still private: do not publish it or paste it into an outside search. A state describes the dump and the review you supplied; it does not say a document does not exist. Exits: 0 report printed, 2 unusable dump or review file.
 
-## Cruzar el índice de una boda con un bautismo
+## Compare a marriage with baptisms from index entries (`cruza-boda-bautismo`)
 
-```sh
-gwt check cruza-boda-bautismo LOTE.json
+`gwt check cruza-boda-bautismo BATCH.json` takes marriage and baptism entries you already transcribed and says which baptism may belong to an adult who married. It opens no site, image or tree, and it writes nothing. The keys and states are in Spanish; the comparison works for records of any country. You prepare the batch by hand or with your own script:
+
+```json
+{"schema_version": 1,
+ "objetivos": [{"id": "Q1", "adulto": "Zorvalo Almarzo", "conyuge": "Quirell Brineda", "rol": "novio",
+                "nombres_bautismales_cotejados": ["Zorvalo"]}],
+ "bodas": [{"id": "M1", "fecha": "1827-06-12",
+            "asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LM-1", "folio": "059v", "asiento": "2"},
+            "novio": {"nombre": "Zorvalo Almarzo", "origen": "VILLAZUL", "padre": "Tirso Almarzo", "madre": "Liria Quemada"},
+            "novia": {"nombre": "Quirell Brineda", "origen": null, "padre": null, "madre": null}}],
+ "bautismos": [{"id": "B1", "fecha": "1798",
+                "asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LB-1", "folio": null, "asiento": null},
+                "persona": {"nombre": "Zorvalo", "origen": "VILLAZUL", "padre": "Tirso", "madre": "Liria Quemada"}}]}
 ```
 
-El comando compara fichas ya recogidas en un JSON local y privado. No abre el buscador, el visor, el registro original ni Gramps. No guarda nada, no asigna lecturas ni confirma una filiación. Una ejecución correcta devuelve JSON y sale 0 aunque no encuentre candidatos; un lote inválido sale 2, sin salida parcial.
+`resultados` in the output then holds one entry per target. Here the father has no surname in the baptism, so nothing is confirmed or ruled out:
 
-El lote versión 1 tiene tres listas: `objetivos`, `bodas` y `bautismos`, además de `schema_version: 1`.
+```json
+{"objetivo": "Q1", "estado": "sin_cruce_suficiente", "cruces_compatibles": 0,
+ "bodas": [{"boda_indice": {"asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LM-1", "folio": "059v", "asiento": "2"},
+                            "fichas": ["M1"]},
+            "bautismos": [{"asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LB-1", "folio": null, "asiento": null},
+                           "fichas": ["B1"], "estado": "faltan_datos", "diferencias": [],
+                           "faltan": [], "dudosos": ["padre"], "coinciden": ["origen", "madre"]}],
+            "conyuge_coincide": true, "estado": "cruce_realizado",
+            "diana_bautismo": {"origen_declarado": "VILLAZUL", "anterior_a": "1827-06-12", "requiere_localizar_fuente": true}}]}
+```
 
-- Objetivo: `id` local, `adulto`, `conyuge`, `rol` (`novio` o `novia`) y `nombres_bautismales_cotejados` (lista, vacía si no se ha comprobado otra forma). Introduce un matrimonio distinto como objetivo separado. Un nombre bautismal corto debe haberse cotejado; no se infieren apellidos ni equivalencias fonéticas.
-- Ficha matrimonial: `id` de ficha, `asiento`, `fecha` ISO (`AAAA-MM-DD`), `novio` y `novia`. En cada cara admite `null` para los campos que no constan. Ficha bautismal: `id`, `asiento`, `fecha`, `persona`. Cada persona lleva `nombre`, `origen`, `padre` y `madre`.
-- Asiento exacto: `archivo`, `parroquia`, `libro`, `folio` y `asiento`. Usa claves locales sin espacios (ASCII, hasta 80 caracteres) que conserven el ordinal y la signatura; no uses un número de imagen en lugar del folio. Las dos caras del mismo asiento comparten esa clave exacta y llevan IDs de ficha distintos. Una discrepancia en campos aportados se conserva como conflicto, sin elegir una cara. Otra partida del mismo folio conserva una clave distinta.
-- `origen` es una clave local cotejada para la parroquia de origen explícitamente acreditada en el registro pertinente. No la rellenes a partir del filtro de búsqueda, del nombre del tomo o de la parroquia de celebración si no acredita origen. Dos fuentes pueden usar la misma clave solo si la equivalencia ya se ha comprobado. Los nombres se comparan por las palabras completas, con normalización de mayúsculas, espacios y tildes vocálicas; no convierte, por ejemplo, b en v ni ñ en n. Si el índice solo tiene un dato parcial, conserva ese límite al preparar el lote.
+**Input.** Every key must be there; write `null` where the record says nothing.
 
-Primero identifica la boda por adulto y cónyuge. Después busca entre las fichas aportadas el bautismo de ese adulto: compara parroquia de origen, padre, madre y que la fecha bautismal preceda a la boda. Expone ausencias, discrepancias y alternativas. `candidato_pendiente_de_original` no es una confirmación; `ambiguo` no elige entre alternativas. Tampoco desaparece un asiento competidor por no haberse transcrito su nombre: una boda sin el nombre del contrayente se conserva como incompleta si coinciden cónyuge, origen y ambos padres con un perfil respaldado por una ficha con nombre; un bautismo sin nombre se conserva como incompleto si es anterior a la boda y coinciden origen y ambos padres. Ninguno cuenta como cruce compatible ni se incluyen fichas anónimas sin esos indicios. `bautismo_no_aportado` no dice que no exista. Un localizador de índice no acredita que el tomo esté accesible; usa el folio para pedir o localizar el original por la vía ordinaria y comprueba qué dice antes de registrar parentescos. El resultado omite nombres, pero incluye IDs y localizadores privados y no debe compartirse automáticamente. Límites por lote: 512 KiB, 50 objetivos y 1.200 filas por tipo; divide lotes con demasiadas alternativas.
+| Key | Meaning |
+| --- | --- |
+| `objetivos` | the targets: `adulto` (the adult), `conyuge` (the spouse), `rol` (`novio` for the groom, `novia` for the bride) and `nombres_bautismales_cotejados`, other baptismal names you already checked, or an empty list. Another marriage of the same person is another target |
+| `bodas` | marriage rows with `novio` and `novia` |
+| `bautismos` | baptism rows with `persona` |
+| `id` | your own ID for the row or target, never repeated in its list |
+| `asiento` | where the act is: `archivo` (archive), `parroquia` (parish), `libro` (book), `folio` and `asiento` (entry number). The last three can be `null` |
+| `fecha` | `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `null` |
+| `nombre`, `padre`, `madre` | the person, the father and the mother, given name first |
+| `origen` | your own key for the place of origin, a parish or a town |
 
-Los resultados guardados de [Genae y FamilySearch](read.md) sirven para preparar fichas si contienen esos campos. Hace falta validar y trasladar su procedencia, roles y localizador; esta orden no convierte automáticamente sus ficheros ni lanza búsquedas. [La guía de rutas](fetch.md) puede clasificar un enlace de visor o catálogo ya conocido, sin afirmar acceso al original ni sustituir su lectura.
+- IDs, `origen` and the parts of `asiento` are keys: 1 to 80 ASCII letters, digits or `_.:-`, with no spaces (`188v`, not `188 v`). Do not use an image number as the folio.
+- Rows with the same five parts of `asiento` are cards of one act. Two cards that disagree are reported as a conflict, and neither is chosen. A row with a part missing is never joined to another, so two such cards of one act count as two.
+- Fill `origen` only from what the act says, never from the search filter, the title of the book or the parish of the ceremony. Use the same key in both records only when you know it is the same place, and the same kind of place in both. An index with no origin column can reach `faltan_datos` with `origen` in `faltan`, and no further.
+
+**How names compare.** Case, spaces, punctuation and accents do not count, but `ñ` is not `n`. A name is doubtful (`dudosos`), neither equal nor different, when one text can be a shorter form of the other (`Tirso` and `Tirso Almarzo`), has an abbreviation (`M.`, `Mª`, `Fco.`), a `?`, square brackets or an ellipsis, or differs in each word by at most `ñ`/`n` or one letter in words of five or more. Any other difference is a difference, such as `Vela` and `Bela`, which have fewer than five letters. No equivalence is guessed: a doubtful name never makes a match, and it never rules a record out.
+
+**How dates compare.** The baptism must come before the wedding. Without one of the dates, `fecha` is in `faltan`. A baptism less than 14 or more than 90 years before the wedding, whatever day a partial date means, gets `edad_inverosimil` in `diferencias`: it stays visible, for example for an adult baptism, but does not count.
+
+| Target state | Meaning | Next step |
+| --- | --- | --- |
+| `candidato_pendiente_de_original` | one baptism agrees in name, origin, both parents and date, and no other row competes | read both originals |
+| `ambiguo` | more than one agrees, or one agrees and another row cannot be ruled out | compare the listed rows |
+| `sin_cruce_suficiente` | a marriage was found and no baptism agrees in everything | look at `faltan`, `dudosos` and `diferencias` |
+| `falta_boda` | no marriage row for this adult | check `rol` and the spelling of `adulto` and `conyuge` |
+
+| Marriage state | Meaning |
+| --- | --- |
+| `cruce_realizado` | compared with the baptisms listed |
+| `bautismo_no_aportado` | no baptism in the batch may be this one; it does not say that none exists |
+| `conyuge_incompatible`, `conyuge_dudoso`, `falta_conyuge` | the spouse is another name, a doubtful one, or missing |
+| `nombre_contrayente_distinto`, `nombre_contrayente_no_transcrito` | the adult has another name or none in this row, but the rest points to the same marriage |
+| `caras_de_boda_en_conflicto` | cards of this act disagree in `campos` |
+
+| Baptism state | Meaning |
+| --- | --- |
+| `compatible_pendiente_de_original` | name, origin, both parents and date agree |
+| `faltan_datos` | nothing contradicts it, but something is missing or doubtful |
+| `discrepancia` | at least one field in `diferencias` contradicts it |
+| `nombre_bautismal_dudoso`, `nombre_bautismal_no_transcrito` | same origin, both parents present with none contradicted, and the name is close to the adult's (or starts with the same given name) or is missing: it competes |
+| `nombre_bautismal_distinto` | same origin and parents, another name: often a sibling, so it is listed and does not compete |
+| `fichas_bautismales_en_conflicto` | cards of this act disagree in `campos` |
+
+`diana_bautismo` is what to look for next: the origin the marriage states and `anterior_a`, the last day the wedding can have been. It does not say that the book exists or is open.
+
+No state confirms a parent: read the original before you record one. The output has no names, but it has your IDs and locators, so keep it as private as the batch.
+
+Rows saved by [Genae](read.md#genae) are not ready to use. They have no field for book, folio, entry number or origin, and a marriage row does not say which parent is the father. Find the act first, or leave those keys `null`.
+
+Limits: 512 KiB, 50 targets, 20 checked names per target, 1,200 rows per list, and 300 marriages or 600 baptisms listed per target. Exits: 0 report printed, even with no candidate; 2 unusable batch, with no output and a message that gives the list, row number and field, never the value.
