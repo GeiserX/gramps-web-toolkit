@@ -1,0 +1,2 @@
+# Marco Tevar's fork #653: a report path that is a directory is refused first.
+gwt_gedcom/cli.py | if report and os.path.isdir(report): | if False: | a directory as --report exits 2 before the change list or GEDCOM is written, even with --force
