@@ -1,7 +1,8 @@
-gwt_apply/lock.py | if self._can_replace(): | if False: | a server with If-Match takes an expired lock over in one conditional PUT, never by delete and create
+gwt_apply/lock.py | if self.c._sends_if_match(): | if False: | a server with If-Match takes an expired lock over in one conditional PUT, never by delete and create
 gwt_apply/lock.py | if not break_lock: | if False: | a server without If-Match never takes an expired lock over unless --break-lock says so
-gwt_apply/lock.py | .startswith('"') and self.c._sends_if_match() | .startswith('"') | an older server's ETag does not count as a conditional write
-gwt_apply/lock.py | return (self.c._etags.get(("Note", LOCK_HANDLE)) or "W/").startswith('"') and self.c._sends_if_match() | return self.c._sends_if_match() | a missing or weak ETag guards nothing, so it is not used for a takeover
+gwt_apply/client.py | if require_strong_etag and not (etag or "").startswith('"'): | if False: | a conditional write refuses to send a PUT when the final pre-write read has no strong ETag
+gwt_apply/client.py | not (etag or "").startswith('"') | not etag | a weak ETag does not count as a strong ETag for a conditional write
+gwt_apply/lock.py | self._write_over(held, expires, require_strong_etag=True) | self._write_over(held, expires, require_strong_etag=False) | a lock takeover insists on a strong ETag on the final pre-write read
 gwt_apply/lock.py | if (now.get("run"), now.get("expires_ts")) == (held.get("run"), held.get("expires_ts")): | if True: | the loser of a takeover is told who holds the lock
 gwt_apply/lock.py | if (now.get("run"), now.get("expires_ts")) == (held.get("run"), held.get("expires_ts")): | if now.get("run") == held.get("run"): | a holder that renewed its lease during the takeover keeps the lock and is named
 gwt_apply/lock.py | if (now.get("run"), now.get("expires_ts")) == (held.get("run"), held.get("expires_ts")): | if False: | a busy server during a takeover is tried again, not taken for another apply
@@ -9,4 +10,7 @@ gwt_apply/lock.py | return  # our PUT landed, but its answer was lost | pass | a
 gwt_apply/lock.py | raise Retryable("the lock note was deleted during the takeover") from exc  # free now: try again | raise | a lock released during the takeover leaves the tree free to take
 gwt_apply/lock.py | except Stale as exc: | except ZeroDivisionError as exc: | a refresh refused with 412 says the lock is lost
 gwt_apply/lock.py | self._write_over(held, expires) | self.expires = expires; self._write_over(held, expires) | a refused refresh does not count as a renewed lease
-gwt_apply/lock.py | self.refresh()  # a lease about to end could be taken over between go()'s read and its delete | pass | a late release never deletes the lock of the run that took over
+gwt_apply/lock.py | if left <= margin and self.c._sends_if_match(): | if False: | a late or near-expiry release never sends an unfenced DELETE on a conditional-takeover server
+gwt_apply/lock.py | if left > 0: | if False: | a near-expiry release expires its lock with a fenced PUT instead of waiting out the lease
+gwt_apply/lock.py | except (LockHeld, ApiError): | except LockHeld: | cleanup errors during release never mask the CLI result or skip restoring signal handlers
+gwt_apply/cli.py | if isinstance(exc, LockHeld) and lock is not None and not lock.expires: | if False: | a lock acquisition refusal writes the pre-write refusal reason so gwt-run keeps --snapshot

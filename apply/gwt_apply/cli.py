@@ -319,10 +319,12 @@ def _revert_run(args, argv, client: Client, run_id: str, entries, snap, pre, out
                   file=sys.stderr)
         return 1
     finally:
-        if lock is not None and lock.expires:
-            lock.release()
-        for sig, handler in handlers.items():
-            signal.signal(sig, handler)
+        try:
+            if lock is not None and lock.expires:
+                lock.release()
+        finally:
+            for sig, handler in handlers.items():
+                signal.signal(sig, handler)
 
 
 def _at_least_one(text: str) -> int:
@@ -780,13 +782,19 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     except (LockHeld, ApiError) as exc:
         outcome["error"] = str(exc)
         print(exc, file=sys.stderr)
-        _write_json(args.json, ops, [], f"not run: {exc}")
+        if isinstance(exc, LockHeld) and lock is not None and not lock.expires:
+            client.log(event="refused", reason="lock", problems=[str(exc)])
+            _write_json(args.json, ops, [], "not run: the tree lock was refused")
+        else:
+            _write_json(args.json, ops, [], f"not run: {exc}")
         return 1
     finally:
-        if lock is not None and lock.expires:
-            lock.release()
-        for sig, handler in handlers.items():
-            signal.signal(sig, handler)
+        try:
+            if lock is not None and lock.expires:
+                lock.release()
+        finally:
+            for sig, handler in handlers.items():
+                signal.signal(sig, handler)
     if args.save_overlay:
         try:
             made = snapshot.save_overlay(args.save_overlay, snap, client.pending, client.deleted, client.merges)

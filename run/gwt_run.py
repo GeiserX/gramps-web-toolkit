@@ -48,6 +48,7 @@ BEFORE_WRITE = {
     "not run: the snapshot check refused the list": "the tree changed since the backup (or it is another tree)",
     "not run: the server backup was refused": "the server did not store the backup --server-backup asks for",
     "not run: the list stopped on likely duplicates": "the list stopped on likely duplicates",
+    "not run: the tree lock was refused": "another apply holds the tree lock (or an expired lock needs --break-lock)",
 }
 EXIT = {"done": 0, "failed": 1, "input": 2, "refused": 3, "apply": 4, "stalled": 5, "verify": 6, "gate": 7}
 

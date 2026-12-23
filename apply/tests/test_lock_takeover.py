@@ -16,6 +16,7 @@ NOTE = f"/api/notes/{LOCK_HANDLE}"
 def clock(monkeypatch):
     now = [1_800_000_000.0]
     monkeypatch.setattr(lockmod, "_now", lambda: now[0])
+    monkeypatch.setattr(lockmod.socket, "gethostname", lambda: "host-test")
     return now
 
 
@@ -190,10 +191,141 @@ def test_a_late_release_never_deletes_the_lock_of_the_run_that_took_over(clock):
     slow.acquire()
     clock[0] += 901
     won = []
-    # B comes in after `slow` has read its own expired note, right before it writes or deletes
-    before_request(f, lambda n, method, path: method in ("PUT", "DELETE"), lambda: won.append(attempt(b)))
+    # B comes in after `slow` has read its own expired note, right before any write or delete
+    f.calls.clear()
+    before_request(f, lambda n, method, path: n > 1, lambda: won.append(attempt(b)))
     slow.release()
     assert won == [True] and holder(f) == "run-b"
+    assert not [c for c in f.calls if c[0] == "DELETE"]
+
+
+def test_near_expiry_release_expires_with_fenced_put_and_never_deletes_successor(clock):
+    # Without a race: near-expiry release uses a conditional PUT to expire the note immediately
+    f = server()
+    slow, b = lock(f, "run-slow"), lock(f, "run-b")
+    slow.acquire()
+    clock[0] += 890  # 10s left, inside the 60s margin
+    f.calls.clear()
+    slow.release()
+    assert [m for m, p in f.calls if p == NOTE and m != "GET"] == ["PUT"]
+    assert read_lock(slow.c)["expires_ts"] <= clock[0]
+    assert b.acquire() is not None and holder(f) == "run-b"
+
+    # With a race between the pre-write read and the release PUT: B takes over after expiry; A's PUT gets 412 Stale
+    f2 = server()
+    slow2, b2 = lock(f2, "run-slow"), lock(f2, "run-b")
+    slow2.acquire()
+    clock[0] += 890
+    f2.calls.clear()
+
+    def expire_and_takeover():
+        clock[0] += 15  # slow2's lease expires during the stall
+        assert attempt(b2) is True
+
+    before_request(f2, lambda n, method, path: method == "PUT", expire_and_takeover)
+    slow2.release()  # Stale is caught cleanly; never raises and never deletes B's lock
+    assert holder(f2) == "run-b"
+    assert not [c for c in f2.calls if c[0] == "DELETE"]
+
+
+@pytest.mark.parametrize("second_etag", [None, 'W/"weak"'])
+def test_second_get_without_strong_etag_refuses_takeover_without_writing(clock, second_etag):
+    f = server()
+    expired(f, clock)
+    real, note_gets = f.request, [0]
+
+    def drop_second_etag(method, url, **kw):
+        r = real(method, url, **kw)
+        if method == "GET" and url.endswith(NOTE):
+            note_gets[0] += 1
+            if note_gets[0] >= 2:
+                r.headers = {"ETag": second_etag} if second_etag else {}
+        return r
+
+    f.request = drop_second_etag
+    a = lock(f, "run-a")
+    with pytest.raises(LockHeld, match="a strong ETag"):
+        a.acquire()
+    assert a.expires == 0.0
+    assert f.writes() == [] and holder(f) == "run-dead"
+    # With --break-lock it falls through to delete + create and succeeds
+    note_gets[0] = 0
+    assert "took over the lock of run run-dead" in lock(f, "run-b").acquire(break_lock=True)
+    assert holder(f) == "run-b"
+
+
+def test_semantic_preimage_check_still_detects_concurrent_takeover_even_if_second_get_drops_etag(clock):
+    f = server()
+    expired(f, clock)
+    a, b = lock(f, "run-a"), lock(f, "run-b")
+    real, note_gets = f.request, [0]
+
+    def swap_and_drop_etag(method, url, **kw):
+        if method == "GET" and url.endswith(NOTE):
+            note_gets[0] += 1
+            if note_gets[0] == 2:
+                f.request = real
+                a.acquire()
+                r = real(method, url, **kw)
+                r.headers = {}
+                return r
+        return real(method, url, **kw)
+
+    f.request = swap_and_drop_etag
+    with pytest.raises(LockHeld, match="another apply took or renewed the lock first: run run-a"):
+        b.acquire()
+    assert holder(f) == "run-a"
+
+
+def test_release_contains_cleanup_errors_and_legacy_server_deletes_without_put(clock, tmp_path, monkeypatch):
+    import signal
+    import gwt_apply.client as clientmod
+    from gwt_apply.cli import main
+
+    # 1. Legacy server (< 3.26.0): late release still deletes via GET + DELETE even when PUT fails
+    f_old = server("3.25.3")
+    slow_old = lock(f_old, "run-slow")
+    slow_old.acquire()
+    clock[0] += 901
+    real_old = f_old.request
+
+    def fail_puts(method, url, **kw):
+        if method == "PUT":
+            from fake_api import Resp
+            return Resp(403, {"error": "put forbidden"})
+        return real_old(method, url, **kw)
+
+    f_old.request = fail_puts
+    slow_old.release()
+    assert LOCK_HANDLE not in f_old.store["notes"]
+
+    # 2. Modern server (3.27.2): a failed release PUT never masks the CLI result or skips signal restoration
+    f_new = server("3.27.2")
+    f_new.add("people", {"handle": "p1", "gramps_id": "I0001", "gender": 0,
+                         "primary_name": {"first_name": "Anna", "surname_list": [{"surname": "Example"}]}})
+    real_new = f_new.request
+
+    def fail_lock_put(method, url, **kw):
+        if method == "PUT" and url.endswith(NOTE):
+            from fake_api import Resp
+            return Resp(403, {"error": "put forbidden"})
+        if method == "PUT" and url.endswith("/api/people/p1"):
+            r = real_new(method, url, **kw)
+            # advance clock after the op finishes so release() enters the near-expiry PUT path
+            clock[0] += 890
+            return r
+        return real_new(method, url, **kw)
+
+    f_new.request = fail_lock_put
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(clientmod.requests, "Session", lambda: f_new)
+    for k, v in {"GWT_URL": "https://gw.example", "GWT_USERNAME": "u", "GWT_PASSWORD": "pw", "GWT_TREE": "tree-test"}.items():
+        monkeypatch.setenv(k, v)
+    orig_term = signal.getsignal(signal.SIGTERM)
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": "R-1", "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    assert main([str(p), "--apply"]) == 0
+    assert signal.getsignal(signal.SIGTERM) is orig_term
 
 
 def test_a_takeover_whose_answer_was_lost_is_ours(clock):
@@ -242,8 +374,10 @@ def test_cli_on_an_older_server_stops_before_writing_and_break_lock_goes_on(cloc
         monkeypatch.setenv(k, v)
     p = tmp_path / "changes.jsonl"
     p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": "R-1", "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
-    assert main([str(p), "--apply"]) == 1
+    report = tmp_path / "out.json"
+    assert main([str(p), "--apply", "--json", str(report)]) == 1
     assert "then run one apply with --break-lock" in capsys.readouterr().err
+    assert json.loads(report.read_text())[0]["reason"] == "not run: the tree lock was refused"
     assert f.writes() == [] and holder(f) == "run-dead"
     assert main([str(p), "--apply", "--break-lock"]) == 0
     assert "took over the lock of run run-dead" in capsys.readouterr().out

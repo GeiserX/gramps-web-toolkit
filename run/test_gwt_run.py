@@ -763,3 +763,31 @@ def test_a_step_that_ignores_sigterm_is_killed():
         [sys.executable, "-c", "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
                                "print('up', flush=True); time.sleep(60)"], out=Path("/dev/null"), stall=1)
     assert why == "stall" and time.monotonic() - t0 < 30
+
+
+def test_lock_refusal_stops_as_refused_and_never_retries_without_snapshot(tmp_path, server):
+    from gwt_apply.lock import LOCK_HANDLE
+    lst, conf = setup(tmp_path, server, [JOHN])
+    server.fake.api_version = "3.25.3"
+    # Pre-seed an expired lock note on a legacy server: gwt-apply refuses without --break-lock
+    server.fake.add("notes", {
+        "handle": LOCK_HANDLE,
+        "gramps_id": "GWTLOCK",
+        "type": "General",
+        "private": True,
+        "format": 0,
+        "text": {"_class": "StyledText", "string": json.dumps({
+            "tool": "gwt-apply", "run": "run-dead", "host": "host-test", "pid": 1,
+            "user": "u", "expires": "2020-01-01T00:00:00+00:00", "expires_ts": 1.0,
+        }), "tags": []},
+    })
+    assert gwt_run_main(lst, conf, "--apply-tries", "3") == 4
+    st = state(lst)
+    assert st["steps"]["apply"]["status"] == "refused"
+    assert st["steps"]["apply"]["tries"] == 1  # never retried without --snapshot
+    # Clear the lock and change the tree: a rerun starts over from backup instead of skipping --snapshot
+    server.fake.store["notes"].pop(LOCK_HANDLE)
+    server.fake.store["people"]["anna"]["gender"] = 1
+    server.fake.store["people"]["anna"]["change"] = server.fake.tick()
+    assert gwt_run_main(lst, conf) == 0
+    assert state(lst).get("restarts") == 1

@@ -2,11 +2,13 @@
 
 The lock is a private note with a fixed handle. Creating it is the test-and-set: the server refuses
 a second object with the same handle. It says who holds it and until when; the holder pushes that
-time forward while it works and deletes the note when it stops. A holder that died leaves a note
-that expires. From Gramps Web API 3.26.0 the next run then takes it over in one step: a PUT that puts its
-own name in the note, with If-Match, so of two runs that saw the same expired note the server lets one
-through. An older server has no such step, and a delete followed by a create would let the second run
-delete the first one's new lock, so there an expired lock needs --break-lock.
+time forward while it works and deletes the note when it stops while its lease still has margin. A
+holder that died leaves a note that expires. From Gramps Web API 3.26.0 the next run then takes it
+over in one step: a PUT that puts its own name in the note, with If-Match, so of two runs that saw
+the same expired note the server lets one through; and a release whose lease is expired or near
+expiry never calls DELETE there (it leaves an expired note for takeover or expires a nearly-expired
+one with a fenced PUT). An older server has no such step, and a delete followed by a create would
+let the second run delete the first one's new lock, so there an expired lock needs --break-lock.
 """
 
 from __future__ import annotations
@@ -18,11 +20,13 @@ import socket
 import time
 from datetime import datetime, timezone
 
-from .client import ApiError, Client, Retryable, Stale
+from .client import ApiError, Client, NoStrongEtag, Retryable, Stale
 from .ops import stable_handle
 
 LOCK_HANDLE = stable_handle("gwt-apply-lock")
 LOCK_ID = "GWTLOCK"
+# Below this remaining lease on a conditional-takeover server, release() never calls unconditional DELETE.
+_DELETE_MARGIN = 60.0
 
 
 class LockHeld(Exception):
@@ -115,6 +119,7 @@ class TreeLock:
         taken_over = None
         held = read_lock(self.c)
         if held is not None and held.get("run") == self.run_id:
+            self.expires = float(held.get("expires_ts") or 0)
             return None  # an earlier try made it, but its answer was lost
         if held is not None:
             now = _now()
@@ -126,24 +131,28 @@ class TreeLock:
                                f"or pass --break-lock once you have checked on {held.get('host')} that it stopped "
                                "(a PID alone proves nothing)")
             taken_over = f"took over the lock of {who}"
-            if self._can_replace():
-                self._replace(held)
-                return taken_over
+            if self.c._sends_if_match():
+                try:
+                    self._replace(held)
+                    return taken_over
+                except NoStrongEtag:
+                    pass  # final pre-write read lacked a strong ETag: follow the refusal / --break-lock path
             if not break_lock:
                 raise LockHeld(f"the lock of {who} has expired, but this server cannot hand it over in one step (that "
                                "needs Gramps Web API 3.26.0 or later and a strong ETag), so two applies could both take "
                                f"it; check on {held.get('host')} that the run stopped (a PID alone proves nothing), then "
                                "run one apply with --break-lock")
             self.c.delete("Note", LOCK_HANDLE)
-        self.expires = _now() + self.ttl
+        expires = _now() + self.ttl
         try:
-            self.c.create(self._note(self.expires))
+            self.c.create(self._note(expires))
         except Retryable:
             raise
         except ApiError as exc:
             held = read_lock(self.c)
             raise LockHeld(f"another apply took the lock first: run {held and held.get('run')}") from exc
         self._check_mine()
+        self.expires = expires
         return taken_over
 
     def _check_mine(self) -> None:
@@ -151,31 +160,31 @@ class TreeLock:
         if mine is None or mine.get("run") != self.run_id:
             raise LockHeld(f"another apply took the lock first: run {mine and mine.get('run')}")
 
-    def _can_replace(self) -> bool:
-        """Whether a PUT of the note just read is refused when someone else wrote it since. The server does not check
-        a weak ETag, and without one there is no If-Match."""
-        return (self.c._etags.get(("Note", LOCK_HANDLE)) or "W/").startswith('"') and self.c._sends_if_match()
-
-    def _write_over(self, held: dict, expires: float) -> None:
-        """Put our name and `expires` in the note as it was read; Stale or Retryable if it changed since."""
-        self.c.update({**held["_note"], "_class": "Note", "text": self._note(expires)["text"]})
+    def _write_over(self, held: dict, expires: float, *, require_strong_etag: bool = False) -> None:
+        """Put our name and `expires` in the note as it was read; Stale, NoStrongEtag or Retryable on refusal."""
+        self.c.update({**held["_note"], "_class": "Note", "text": self._note(expires)["text"]},
+                      require_strong_etag=require_strong_etag)
 
     def _replace(self, held: dict) -> None:
         """Take over the note `held` in one conditional PUT. Raises LockHeld if another apply was first; the note is
         never deleted here, so the loser cannot remove the winner's lock."""
-        self.expires = _now() + self.ttl
+        expires = _now() + self.ttl
         try:
-            self._write_over(held, self.expires)
+            self._write_over(held, expires, require_strong_etag=True)
+        except NoStrongEtag:
+            raise
         except ApiError as exc:
             now = read_lock(self.c)
             if now is None:
                 raise Retryable("the lock note was deleted during the takeover") from exc  # free now: try again
             if now.get("run") == self.run_id:
+                self.expires = expires
                 return  # our PUT landed, but its answer was lost
             if (now.get("run"), now.get("expires_ts")) == (held.get("run"), held.get("expires_ts")):
                 raise  # nobody took it: the server was busy or refused the write
             raise LockHeld(f"another apply took or renewed the lock first: run {now.get('run')}") from exc
         self._check_mine()
+        self.expires = expires
 
     def refresh(self) -> None:
         """Push the expiry forward when half of it is gone. Raises LockHeld if the lock is no longer ours."""
@@ -197,11 +206,18 @@ class TreeLock:
     def release(self) -> None:
         def go():
             held = read_lock(self.c)
-            if held is not None and held.get("run") == self.run_id:
-                self.c.delete("Note", LOCK_HANDLE)
+            if held is None or held.get("run") != self.run_id:
+                return
+            left = float(held.get("expires_ts") or 0) - _now()
+            margin = min(_DELETE_MARGIN, self.ttl / 2)
+            if left <= margin and self.c._sends_if_match():
+                if left > 0:
+                    # fenced by If-Match on the final pre-write read: a successor's lock stays on 412 (Stale)
+                    self._write_over(held, _now(), require_strong_etag=True)
+                return  # expired or near expiry on a conditional-takeover server: never send an unfenced DELETE
+            self.c.delete("Note", LOCK_HANDLE)
 
         try:
-            self.refresh()  # a lease about to end could be taken over between go()'s read and its delete
-        except LockHeld:
-            return
-        self._busy(go)
+            self._busy(go)
+        except (LockHeld, ApiError):
+            return  # cleanup never masks the run's result or skips restoring signal handlers
