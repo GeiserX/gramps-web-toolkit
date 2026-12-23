@@ -1,9 +1,33 @@
 gwt_changes.py | changed = sum(1 for h in a & b if old[kind][h] != new[kind][h]) | changed = sum(1 for h in a & b if old[kind][h] == new[kind][h]) | a changed object is counted when it differs
-gwt_changes.py | if not before or not E.known_deceased(new, person, dict(birth={})): | if not before: | living people never get their years listed
+gwt_changes.py | if not before or public_id(before) != key or key not in allowed: | if not before or public_id(before) != key: | sensitive year moves never receive a row
 gwt_changes.py | if was != now: | if was == now: | only moved years are listed
-gwt_changes.py | return [h for h in handles if E.known_deceased(T, T['people'][h], dict(birth={}))] | return list(handles) | possibly living people are only counted, added or removed
-gwt_changes.py | people_removed=ids(old, removed), | people_removed=ids(new, removed), | removed people come from the old dump
+gwt_changes.py | if (key := public_id(T['people'][h])) in allowed | if (key := public_id(T['people'][h])) is not None | sensitive people are only counted, added or removed
+gwt_changes.py | added, removed = ids(new, b - a, allowed), ids(old, a - b, allowed) | added, removed = ids(new, b - a, allowed), ids(new, a - b, allowed) | removed people are taken from the old dump
 gwt_changes.py | for kind in ('Birth', 'Death'): | for kind in ('Birth',): | death years are also compared
 gwt_changes.py | people_added_other=len(b - a) - len(added) | people_added_other=len(b - a) | the other count excludes the listed ones
-gwt_changes.py | added, removed = deceased(new, b - a), deceased(old, a - b) | added, removed = deceased(new, b - a), deceased(new, a - b) | removed people are judged by the old dump
 gwt_changes.py | people_removed_other=len(a - b) - len(removed) | people_removed_other=len(a - b) | the other-removed count excludes the listed ones
+gwt_changes.py | {key for key, permitted in old_flags.items() if not permitted} | set() | old dump can block the identifier
+gwt_changes.py | {key for key, permitted in new_flags.items() if not permitted} | set() | new dump can block the identifier
+gwt_changes.py | not E.visible(person, False) or |  | private or malformed privacy on a person blocks listing
+gwt_changes.py | or person.get('living', False) is not False |  | living or unusable life-status marks block listing
+gwt_changes.py | or conflicting(T, person): | : | person conflict marks block listing
+gwt_changes.py | not isinstance(tags, list) | False | malformed tag lists are not presumed clear
+gwt_changes.py | or t in ambiguous or not isinstance(T['tags'].get(t), dict) | or t in ambiguous |  unresolved status tags are not presumed clear
+gwt_changes.py | not (E.visible(ref, False) and E.visible(event, False)) | not E.visible(event, False) | a private vital reference blocks listing
+gwt_changes.py | not (E.visible(ref, False) and E.visible(event, False)) | not E.visible(ref, False) | a private vital event blocks listing
+gwt_changes.py | or conflicting(T, event) or conflicting(T, ref): | or conflicting(T, ref): | a conflict tag on a vital fact blocks listing
+gwt_changes.py | or conflicting(T, ref): | : | a conflict tag on a vital reference blocks listing
+gwt_changes.py | len(deaths) > 1 or |  | conflicting death years do not establish status
+gwt_changes.py | or (births and ends and max(births) > min(ends)) |  | an inverted chronology does not establish status
+gwt_changes.py | key = person.get('gramps_id') | key = person.get('gramps_id', person.get('handle')) | never return a fallback internal handle
+gwt_changes.py | ids[key] = key not in ids and eligible(T, person) | ids[key] = eligible(T, person) | a duplicate public id cannot be assigned to one person
+gwt_changes.py | if len(obj) != len(pairs): | if False: | duplicate JSON fields cannot rewrite privacy
+gwt_changes.py | duplicates.add(h) | pass | repeated handles must remain ambiguous before reduction
+gwt_changes.py | if key not in blocked |  | conflicting IDs are blocked across both views
+gwt_changes.py | if row['handle'] in duplicates | if False | retain every ID seen on a duplicate person handle
+gwt_changes.py | or ref['ref'] in T.get('_ambiguous', {}).get('events', ()) |  | an ambiguous own event is not usable evidence
+gwt_changes.py | or t in ambiguous or not isinstance(T['tags'].get(t), dict) | or not isinstance(T['tags'].get(t), dict) | an ambiguous tag cannot erase a privacy mark
+gwt_changes.py | blocked = linked_private_ids(old, new, blocked) | pass | propagate privacy across a conflict between stable handle and changing public ID
+gwt_changes.py | if not eligible(tree, person): | if False: | a private record still vetoes a linked public ID when its own ID was missing
+gwt_changes.py | links[k].add(h) | pass | a withheld ID reaches every handle tied to it
+gwt_changes.py | links[h].add(k) | pass | a withheld handle reaches each ID it had in either dump

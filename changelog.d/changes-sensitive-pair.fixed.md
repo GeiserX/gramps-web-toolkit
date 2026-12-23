@@ -1,0 +1,1 @@
+- `gwt-report changes` solo cuenta las fichas privadas, con estados o enlaces dudosos o con identificadores ambiguos en cualquiera de los dos volcados. Un cambio de ID o handle no elimina la protección de las fichas enlazadas. El informe mantiene el recuento sin publicar sus identificadores ni años.
