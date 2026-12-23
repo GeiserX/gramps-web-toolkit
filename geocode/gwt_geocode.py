@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """gwt-geocode: coordinates for the places a tree's events use, as a gwt-apply change list.
 
-  gwt-geocode --snapshot DUMP --out changes.jsonl [--recheck] [--providers LIST] [--overrides FILE]
-              [--geonames FILE ...] [--country NAME=CC ...] [--contact EMAIL] [--cache DIR | --no-cache]
-              [--ruling ID] [--lang CODE] > report.tsv
+  gwt-geocode --snapshot DUMP --out changes.jsonl [--recheck [--min-move KM]] [--providers LIST]
+              [--overrides FILE] [--geonames FILE ...] [--country NAME=CC ...] [--contact EMAIL]
+              [--cache DIR | --no-cache] [--ruling ID] [--lang CODE] > report.tsv
 
 Reads an offline `gwt-check dump` or `gwt-apply` snapshot and never writes to the tree. A point already in the tree is
-kept unless --recheck asks again. Only places that some event uses get a point: a country, a province or a town that only holds other places gets none, so the Gramps Web map shows
-one marker per event place. Parents are still looked up in memory, as the reference a child is checked against.
+kept unless --recheck asks again; even then a move shorter than --min-move (2 km) is only reported, with no op. Only
+places that some event uses get a point: a country, a province or a town that only holds other places gets none, so the
+Gramps Web map shows one marker per event place. Parents are still looked up in memory, as the reference a child is checked against.
 
 Each place is looked up by its own name and the names above it, through a chain of providers (--providers, in order):
 cartociudad (Spain), ban (France), geonames-dump (a GeoNames dump file you downloaded, any country), nominatim
@@ -38,7 +39,8 @@ SPOT_KM = 5.0       # a church, building or cemetery: at most this far from its 
 STREET_KM = 2.0     # a street or a house number
 LOCALITY_KM = 30.0  # a town under another town (a hamlet in a municipality)
 AMBIGUOUS_KM = 10.0  # two answers of the same name further apart than this, and nothing to choose by: no answer
-MOVE_KM = 0.05      # with --recheck, a point already in the tree is moved only when the answer is further than this
+MOVE_KM = 2.0       # --min-move: with --recheck, a point in the tree is not moved when the answer is nearer than this
+SAME_KM = 0.0001    # nearer than this is the same point, written with six decimals
 AREA = {'Country', 'State', 'Province', 'Region', 'Department', 'County'}
 SETTLEMENT = {'City', 'Town', 'Village', 'Hamlet', 'Municipality', 'Locality', 'Neighborhood', 'Borough', 'District',
               'Unknown', ''}
@@ -483,10 +485,11 @@ class GeonamesDump:
 # ---- the geocoder ------------------------------------------------------------------------------------------------
 
 class Geocoder:
-    def __init__(self, places, events, providers, overrides=None, recheck=False, countries=None, lang=None):
+    def __init__(self, places, events, providers, overrides=None, recheck=False, countries=None, lang=None,
+                 min_move=MOVE_KM):
         self.P, self.providers = places, providers
         self.overrides = overrides or {}
-        self.recheck, self.lang = recheck, lang
+        self.recheck, self.lang, self.min_move = recheck, lang, min_move
         self.countries = {rules.fold(k): v.lower() for k, v in (countries or {}).items()}
         self.used = {e.get('place') for e in events if e.get('place') in places}
         self.memo = {}
@@ -575,6 +578,18 @@ class Geocoder:
     def town_above(self, h):
         return next((a for a in self.chain(h)[1:] if self.kind(a) == 'settlement'), None)
 
+    def short_move(self, h, r):
+        """The tree's point of h stays: resolution r is nearer to it than --min-move, and no override asks for it."""
+        have = self.tree_point(h)
+        return bool(have) and r['match'] != 'override' and km(have, (r['lat'], r['lon'])) < self.min_move
+
+    def reference(self, h):
+        """The point the places under town h are checked against: the tree's own when its move is too short to make."""
+        r = self.point(h)
+        if 'lat' not in r:
+            return None
+        return self.tree_point(h) if self.short_move(h, r) else (r['lat'], r['lon'])
+
     # resolution
     def point(self, h):
         """The resolution of place h: a dict with match, lat, lon and the rest of the report row (memoised)."""
@@ -615,8 +630,7 @@ class Geocoder:
                'province': next((self.pname(a) for a in self.chain(h)[1:] if self.ptype(a) == 'Province'), None),
                'department': next(iter(departments), None),
                'department_hint': next(iter(provinces), None)}
-        ref = self.point(town) if town else None
-        ref = (ref['lat'], ref['lon']) if ref and 'lat' in ref else None
+        ref = self.reference(town) if town else None
         if kind in ('spot', 'street') and not ref:
             return {'match': 'unresolved', 'note': 'no town above it with a point to check the distance against'}
         notes = []
@@ -701,7 +715,12 @@ class Geocoder:
                     self.add_note(rows[-1], "keeps the tree's point; no op")
                     continue
                 moved = km(have, (r['lat'], r['lon']))
-                if moved < (1e-6 if r['match'] == 'override' else MOVE_KM):
+                if moved < (1e-6 if r['match'] == 'override' else SAME_KM):
+                    continue
+                if self.short_move(h, r):
+                    rows[-1]['match'] = 'below-min-move'
+                    self.add_note(rows[-1], "%.3f km from the tree's point %.6f, %.6f, under --min-move %g km; no op"
+                                  % (moved, have[0], have[1], self.min_move))
                     continue
                 self.add_note(rows[-1], "moves the tree's point %.1f km, from %.6f, %.6f" % (moved, have[0], have[1]))
             if not gid:
@@ -734,6 +753,17 @@ def build_providers(names, http, geonames):
     return [made[n]() for n in names]
 
 
+def distance(text):
+    """argparse type: kilometres, 0 or more."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = -1.0
+    if not 0 <= value < math.inf:  # NaN fails this too
+        raise argparse.ArgumentTypeError('wants a distance in km, 0 or more, got %r' % text)
+    return value
+
+
 def main(argv=None, http=None):
     ap = argparse.ArgumentParser(prog='gwt-geocode', description=__doc__.split('\n')[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -742,8 +772,12 @@ def main(argv=None, http=None):
     ap.add_argument('--out', required=True, help='write the update_place change list here (JSON Lines)')
     keep = ap.add_mutually_exclusive_group()
     keep.add_argument('--recheck', action='store_true',
-                      help='look up places that already have a point too, and move them when the answer differs')
+                      help='look up places that already have a point too, and move them when the answer is at least '
+                           '--min-move away')
     keep.add_argument('--only-missing', action='store_true', help='leave places that have a point alone (the default)')
+    ap.add_argument('--min-move', type=distance, default=MOVE_KM, metavar='KM',
+                    help='with --recheck, report a move shorter than this but write no op (default: %(default)s); '
+                         'an --overrides row is always written')
     ap.add_argument('--providers', default=','.join(PROVIDERS), help='comma-separated, in order (default: %(default)s)')
     ap.add_argument('--overrides', help='TSV of gramps_id, lat, long, note: points that always win')
     ap.add_argument('--geonames', action='append', default=[], metavar='FILE',
@@ -778,7 +812,7 @@ def main(argv=None, http=None):
             raise BadInput('--out: %s' % exc)
         http = http or Http(None if a.no_cache else a.cache, a.contact)
         g = Geocoder(places, events, build_providers(names, http, a.geonames), overrides, a.recheck,
-                     countries, a.lang)
+                     countries, a.lang, a.min_move)
         rows, ops = g.run()
     except BadInput as exc:
         print('gwt-geocode: %s' % exc, file=sys.stderr)

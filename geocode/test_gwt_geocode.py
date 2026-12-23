@@ -35,12 +35,12 @@ class FakeHttp:
         raise AssertionError('unexpected url ' + url)
 
 
-def run(*extra, overrides=None):
-    """(exit code, report rows by gramps_id, ops by place, fake http)."""
+def run(*extra, overrides=None, snapshot=TREE):
+    """(exit code, report rows by gramps_id, ops by place, fake http, stderr)."""
     http = FakeHttp()
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, 'changes.jsonl')
-        argv = ['--snapshot', TREE, '--out', out, '--geonames', DUMP, '--no-cache'] + list(extra)
+        argv = ['--snapshot', snapshot, '--out', out, '--geonames', DUMP, '--no-cache'] + list(extra)
         if overrides is not None:
             ov = os.path.join(d, 'overrides.tsv')
             with open(ov, 'w', encoding='utf-8') as f:
@@ -255,22 +255,23 @@ class KeepPoints(unittest.TestCase):
             self.assertFalse(any(c[1].get('q') == 'Villa Movida' for c in http.calls))
 
     def test_recheck_moves_a_point_and_says_from_where(self):
-        _, rows, ops, _, _ = run('--recheck')
+        _, rows, ops, _, _ = run('--recheck', '--min-move', '1')
         self.assertEqual(ops['P9013']['set'], {'lat': 40.61, 'long': -3.61})
         self.assertIn("moves the tree's point 1.4 km, from 40.600000, -3.600000", rows['P9013']['note'])
 
     def test_recheck_ignores_a_move_of_a_few_metres(self):
         _, rows, ops, _, _ = run('--recheck')
-        self.assertEqual(rows['P9012']['match'], 'settlement')
+        self.assertEqual(rows['P9012']['match'], 'below-min-move')
         self.assertNotIn('P9012', ops)
 
     def test_recheck_never_puts_the_town_over_a_spot_of_the_tree(self):
         # the old convent is in no gazetteer: its hand-placed point must not become the town's
-        _, rows, ops, _, _ = run('--recheck')
-        self.assertEqual(rows['P9016']['match'], 'town-centroid')
-        self.assertNotIn('P9016', ops)
-        self.assertEqual((rows['P9016']['lat'], rows['P9016']['long']), ('40.004000', '-3.004000'))
-        self.assertIn("keeps the tree's point", rows['P9016']['note'])
+        for extra in ((), ('--min-move', '0')):
+            _, rows, ops, _, _ = run('--recheck', *extra)
+            self.assertEqual(rows['P9016']['match'], 'town-centroid')
+            self.assertNotIn('P9016', ops)
+            self.assertEqual((rows['P9016']['lat'], rows['P9016']['long']), ('40.004000', '-3.004000'))
+            self.assertIn("keeps the tree's point", rows['P9016']['note'])
 
     def test_a_point_in_degrees_and_minutes_is_kept_as_it_is(self):
         # Gramps also stores 40°10'00"N; the tool cannot read it, so it must never overwrite it
@@ -287,6 +288,87 @@ class KeepPoints(unittest.TestCase):
     def test_an_override_wins_over_a_kept_point(self):
         _, rows, ops, _, _ = run(overrides='P9013\t40.7\t-3.7\n')
         self.assertEqual(ops['P9013']['set'], {'lat': 40.7, 'long': -3.7})
+
+
+class MinMove(unittest.TestCase):
+    """Villa Movida (P9013): the gazetteer says 40.61, -3.61, and each test puts the tree's point some km south of it."""
+    ANSWER = (40.61, -3.61)
+
+    def recheck(self, off, *extra, **kw):
+        """run() on the invented tree with P9013's point `off` km from the answer: (row, op or None, tree lat, stderr)."""
+        lat = round(self.ANSWER[0] - off / 111.195, 6)
+        self.assertAlmostEqual(G.km((lat, self.ANSWER[1]), self.ANSWER), off, places=3)
+        with open(TREE, encoding='utf-8') as f:
+            tree = json.load(f)
+        place = next(p for p in tree['objects']['places'] if p['gramps_id'] == 'P9013')
+        place.update(lat=str(lat), long=str(self.ANSWER[1]))
+        with tempfile.TemporaryDirectory() as d:
+            snapshot = os.path.join(d, 'tree.json')
+            with open(snapshot, 'w', encoding='utf-8') as f:
+                json.dump(tree, f)
+            code, rows, ops, _, err = run(*extra, snapshot=snapshot, **kw)
+        self.assertEqual(code, 0)
+        return rows['P9013'], ops.get('P9013'), '%.6f' % lat, err
+
+    def test_a_move_of_1_9_km_is_reported_without_an_op(self):
+        row, op, lat, err = self.recheck(1.9, '--recheck')
+        self.assertIsNone(op)
+        self.assertEqual(row['match'], 'below-min-move')
+        self.assertEqual((row['lat'], row['long'], row['provider']), ('40.610000', '-3.610000', 'cartociudad'))
+        self.assertIn("1.900 km from the tree's point %s, -3.610000, under --min-move 2 km; no op" % lat, row['note'])
+        self.assertIn('below-min-move 2', err)  # with P9012, a few metres off
+
+    def test_a_move_of_2_1_km_is_written(self):
+        row, op, lat, _ = self.recheck(2.1, '--recheck')
+        self.assertEqual(op['set'], {'lat': 40.61, 'long': -3.61})
+        self.assertEqual(row['match'], 'settlement')
+        self.assertIn("moves the tree's point 2.1 km, from %s, -3.610000" % lat, row['note'])
+
+    def test_min_move_sets_the_limit(self):
+        for off, extra, written in ((0.6, '0.5', True), (0.4, '0.5', False), (2.1, '3', False), (0.01, '0', True)):
+            with self.subTest(off=off, min_move=extra):
+                row, op, _, _ = self.recheck(off, '--recheck', '--min-move', extra)
+                self.assertEqual(op is not None, written)
+                self.assertEqual(row['match'], 'settlement' if written else 'below-min-move')
+
+    def test_an_answer_at_the_tree_point_is_no_move(self):
+        for extra in ((), ('--min-move', '0')):
+            row, op, _, _ = self.recheck(0, '--recheck', *extra)
+            self.assertIsNone(op)
+            self.assertEqual((row['match'], row['note']), ('settlement', ''))
+
+    def test_an_override_is_written_however_short_its_move(self):
+        for extra in (('--recheck',), ('--recheck', '--min-move', '50'), ()):
+            row, op, _, _ = self.recheck(1.9, *extra, overrides='P9013\t40.6\t-3.61\tthe old centre\n')
+            self.assertEqual(op['set'], {'lat': 40.6, 'long': -3.61})
+            self.assertEqual(row['match'], 'override')
+
+    def test_without_recheck_it_changes_nothing(self):
+        self.assertEqual(run()[1:3], run('--min-move', '50')[1:3])
+        row, op, _, _ = self.recheck(2.1, '--min-move', '0')
+        self.assertIsNone(op)
+        self.assertEqual(row['match'], 'kept')
+
+    def test_a_limit_that_is_no_distance_exits_2(self):
+        for bad in ('-1', '-0.5', 'nan', 'inf', 'far'):
+            with self.subTest(bad), contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stop:
+                    G.main(['--snapshot', TREE, '--out', os.devnull, '--recheck', '--min-move', bad], http=FakeHttp())
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn('wants a distance in km, 0 or more', err.getvalue())
+
+    def test_a_chapel_is_checked_against_the_town_point_that_stays(self):
+        # the chapel is in no gazetteer, so it takes its town's point
+        def chapel(town_lat, overrides=None):
+            g = in_memory([('c', 'X1', 'ES', 'Country', None, '', ''),
+                           ('v', 'X2', 'Villaejemplo', 'Town', 'c', town_lat, '-3.0'),
+                           ('k', 'X3', 'Ermita de San Foo', 'Chapel', 'v', '', '')], ['v', 'k'],
+                          [Spot([G.cand(40.0, -3.0, 'settlement', ['Villaejemplo'], 'fake')])], recheck=True,
+                          overrides=overrides)
+            return {op['place']: op['set']['lat'] for op in g.run()[1]}
+        self.assertEqual(chapel('40.01'), {'X3': 40.01})            # 1.1 km: the town stays, the chapel joins it
+        self.assertEqual(chapel('40.03'), {'X2': 40.0, 'X3': 40.0})  # 3.3 km: the town moves, the chapel follows
+        self.assertEqual(chapel('40.01', {'X2': (40.005, -3.0, '')}), {'X2': 40.005, 'X3': 40.005})
 
 
 class Names(unittest.TestCase):
