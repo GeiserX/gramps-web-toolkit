@@ -51,3 +51,7 @@ gwt_check/wedding_baptism.py | sources = [s for s in sources if not _collisions(
 gwt_check/wedding_baptism.py | _years(b[1], w[0]) > MARRIAGE_AGE[1] | _years(b[0], w[0]) > MARRIAGE_AGE[1] | a partial date is over the limit only when every day in it is
 gwt_check/wedding_baptism.py | short[0] == full[0] and all | all | an abbreviation starts with the letter of the full word
 gwt_check/wedding_baptism.py | len(output) > 300 or sum | sum | the documented cap on marriages holds
+gwt_check/wedding_baptism.py | if not words: | if False: | names that normalize to no words are rejected as bad input
+gwt_check/wedding_baptism.py | (len(w) == 1 and not (1 < n < len(name.words) and w in ('y', 'e', 'i'))) | (n == 1 and len(w) == 1) | an unpunctuated initial after the first word stays doubtful
+gwt_check/wedding_baptism.py | not (1 < n < len(name.words) and w in ('y', 'e', 'i')) | True | conjunctions y/e/i between full words are not treated as initials
+gwt_check/wedding_baptism.py | and id(b) not in non_competing | and True | conflicting baptism cards with impossible ages stay reported without competing

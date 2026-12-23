@@ -54,13 +54,17 @@ def _line_parents(tree: Tree, h: str, relations: Tree) -> tuple[str | None, str 
     Sponsored, a custom one) is never followed, even when it is the only family.
     """
     P, F = tree.objs["people"], tree.objs["families"]
-    # a backup is loaded without relations; a link the other tree no longer has counts as birth, so its loss is seen
+    # Gramps XML omits frel/mrel only when they are Birth, so a backup link absent from the newer dump defaults to Birth
     missing = {} if relations is tree else {"frel": "Birth", "mrel": "Birth"}
     families = []  # one {side: (parent, relation)} per parent family, with the links that may be followed
     for fh in P[h].get("parent_family_list") or []:
         f = F.get(fh) or {}
-        stated = relations.objs["families"].get(fh) or {}
-        ref = next((c for c in stated.get("child_ref_list") or [] if c.get("ref") == h), missing)
+        own = next((c for c in f.get("child_ref_list") or [] if c.get("ref") == h), {})
+        if "frel" in own or "mrel" in own or relations is tree:
+            ref = own
+        else:
+            stated = relations.objs["families"].get(fh) or {}
+            ref = next((c for c in stated.get("child_ref_list") or [] if c.get("ref") == h), missing)
         links = {side: (f.get(side), kind(ref.get(rel)))
                  for side, rel in (("father_handle", "frel"), ("mother_handle", "mrel"))}
         families.append({side: x for side, x in links.items() if x[0] in P and x[1] in BIOLOGICAL})

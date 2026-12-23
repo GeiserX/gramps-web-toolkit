@@ -140,3 +140,18 @@ def test_a_birth_link_gone_since_the_backup_is_a_lost_number(tmp_path):
     rows = ("f1", "pa", "ma", "Birth", "Birth"), ("f2", "", "ma", "Birth", "Birth")
     findings, _ = compare_ahnentafel(_backup(tmp_path, _data(*rows)), Tree(_data(rows[1])), "KID")
     assert [(f["check"], f["key"]) for f in findings] == [("ahnentafel-lost", "2 PA")]
+
+
+def test_removing_an_adoptive_family_never_invents_a_changed_ancestor(tmp_path):
+    # Gramps XML writes non-Birth frel/mrel on <childref>; removing adoptive f2 must not replace Unknown f1
+    rows = ("f1", "pa", "ma", "Unknown", "Unknown"), ("f2", "other_pa", "other_ma", "Adopted", "Adopted")
+    old_xml = _backup(tmp_path, _data(*rows))
+    findings, _ = compare_ahnentafel(old_xml, Tree(_data(rows[0])), "KID")
+    assert findings == []
+    # A backup without relation attributes still falls back to the newer dump's relations
+    stripped = _data(("f_adopt", "other_pa", "other_ma", "Birth", "Birth"),
+                     ("f_birth", "pa", "ma", "Birth", "Birth"))
+    real = _data(("f_adopt", "other_pa", "other_ma", "Adopted", "Adopted"),
+                 ("f_birth", "pa", "ma", "Birth", "Birth"))
+    findings2, _ = compare_ahnentafel(_backup(tmp_path, stripped), Tree(real), "KID")
+    assert findings2 == []

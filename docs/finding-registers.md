@@ -29,7 +29,7 @@ For a wider view there is a dataset on data.gouv.fr, [Principaux corpus d'archiv
 
 ## Chile: church, civil and notarial records
 
-Parish priests recorded births, marriages and deaths until the Registro Civil was created in 1885 ([Archivo Nacional magazine, PDF](https://www.archivonacional.gob.cl/sites/www.archivonacional.gob.cl/files/images/articles-8380_archivo_01.pdf), article on building a family tree). For acts from 1885 on, ask the [Registro Civil e Identificación](https://www.registrocivil.cl/). The pages in this section were checked on 22 December 2026. Check them again before you travel or pay.
+Parish priests recorded births, marriages and deaths until the Registro Civil was created in 1885, and continued keeping sacramental parish registers afterwards ([Archivo Nacional magazine, PDF](https://www.archivonacional.gob.cl/sites/www.archivonacional.gob.cl/files/images/articles-8380_archivo_01.pdf), article on building a family tree). For civil acts from 1885 on, ask the [Registro Civil e Identificación](https://www.registrocivil.cl/); for sacramental baptisms, marriages and burials after 1885, search parish registers as well. The pages in this section were checked on 22 December 2026. Check them again before you travel or pay.
 
 **Ancud and nearby Chiloé.** The [historical archive of the diocese of Ancud](https://www.cncr.gob.cl/galeria/rescate-del-archivo-del-obispado-de-ancud) covers 1700 to 1953 and records births, marriages and deaths. The page shows one parish book, baptisms of Achao 1760-1789, and gives no list of books. Its 2020 photo captions say that the archive was being prepared for a move to the Museo Regional de Ancud. Ask who holds the books now, and whether your parish is among them.
 

@@ -122,8 +122,10 @@ ambiguous   s2   archivo@example.org   Solicitud   2026-12-08   r1   2026-12-04
 - A request and its reminders in one thread count as one request, so the answer is listed for each of those rows. They
   must repeat the subject, the topic or the reference, and must not carry two different topics or references.
 - A different subject in the same thread, with no shared topic or reference, may be a second request: `ambiguous`.
-- The thread decides before the subject. A request recorded in another thread is not a candidate. A request with the
-  same subject and no recorded thread still is.
+- The thread decides before the subject when at least one candidate shares the incoming thread: in that case, requests
+  recorded in other threads are excluded, while a request with the same subject and no recorded thread still competes.
+  When no candidate shares the incoming thread, `replies` falls back to matching by sender and subject across recorded
+  threads as well.
 - An answer from the sending day counts. An answer from before that day never does.
 - A request that already has a `respuesta` can still be a candidate, because the mail may be the answer it had. When every
   candidate has one, nothing is printed.

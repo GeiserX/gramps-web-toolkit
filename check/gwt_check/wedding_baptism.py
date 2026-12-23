@@ -82,7 +82,10 @@ def _name(value):
         if not unicodedata.combining(c) or (c == TILDE and letters and letters[-1] == 'n'):
             letters.append(c)
     text = unicodedata.normalize('NFC', ''.join(letters))
-    return Name(tuple(re.findall(r'[^\W_]+\.?', text)), bool(DOUBT.search(value)))
+    words = tuple(re.findall(r'[^\W_]+\.?', text))
+    if not words:
+        raise BatchError('se espera null o un nombre de 1 a 140 caracteres')
+    return Name(words, bool(DOUBT.search(value)))
 
 
 def _plain(value):
@@ -102,9 +105,12 @@ def _word(a, b):
 
 
 def _abbreviated(name):
-    """An initial, or a word with a full stop. The stop after a longer last word only ends the text."""
-    return len(name.words[0]) == 1 or any(w[-1] == '.' and (n < len(name.words) or len(w) <= 4)
-                                          for n, w in enumerate(name.words, 1))
+    """An initial, or a word with a full stop. Conjunctions y/e/i between words stay full; a trailing stop on a longer word only ends the text."""
+    return any(
+        (len(w) == 1 and not (1 < n < len(name.words) and w in ('y', 'e', 'i')))
+        or (w[-1] == '.' and (n < len(name.words) or len(w) <= 4))
+        for n, w in enumerate(name.words, 1)
+    )
 
 
 @lru_cache(maxsize=65536)
@@ -269,7 +275,7 @@ def _match(objective, weddings, baptisms, baptism_index, families):
                 if _compare({adult_name}, w[1].get(role+'.nombre')) == IGUAL
                 and _compare({spouse_name}, w[1].get(spouse+'.nombre')) == IGUAL]
     sources = [s for s in sources if not _collisions(s[0])]
-    output = []
+    output, non_competing = [], set()
     for wkey, wedding in weddings.items():
         names = wedding[1]
         subject = _compare({adult_name}, names.get(role+'.nombre'))
@@ -314,6 +320,9 @@ def _match(objective, weddings, baptisms, baptism_index, families):
                 if conflicts:
                     b_row.update(estado='fichas_bautismales_en_conflicto', campos=conflicts)
                     row['bautismos'].append(b_row)
+                    if not any(_chronology(d, wedding_span) in (IGUAL, DUDOSO)
+                               for d in (baptism[1].get('fecha') or (None,))):
+                        non_competing.add(id(b_row))
                     continue
                 if bkey in named_baptisms:
                     marks['nombre'] = _compare(aliases, b_names)
@@ -348,7 +357,8 @@ def _match(objective, weddings, baptisms, baptism_index, families):
     uncertain = any(r['estado'] in ('caras_de_boda_en_conflicto','falta_conyuge','conyuge_dudoso','bautismo_no_aportado',
                                    'nombre_contrayente_no_transcrito','nombre_contrayente_distinto')
                     or any(b['estado'] in ('faltan_datos','fichas_bautismales_en_conflicto',
-                                          'nombre_bautismal_no_transcrito','nombre_bautismal_dudoso') for b in r['bautismos'])
+                                          'nombre_bautismal_no_transcrito','nombre_bautismal_dudoso')
+                           and id(b) not in non_competing for b in r['bautismos'])
                     for r in output)
     state = ('ambiguo' if close>1 or (close and uncertain) else 'candidato_pendiente_de_original' if close==1 else
              'falta_boda' if not output else 'sin_cruce_suficiente')

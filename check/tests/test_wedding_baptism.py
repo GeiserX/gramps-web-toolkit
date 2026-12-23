@@ -492,3 +492,40 @@ def test_the_example_in_the_manual_gives_the_documented_result():
     section=page.split('(`cruza-boda-bautismo`)',1)[1]
     batch,result=(json.loads(block.split('```',1)[0]) for block in section.split('```json\n')[1:3])
     assert W.cross(batch)['resultados']==[result]
+
+
+def test_name_normalizing_to_no_words_is_refused():
+    data=fixture()
+    data['objetivos'][0]['adulto']='\uff9e'
+    assert refusal(data).startswith('objetivos, fila 1, adulto: ')
+    data2=fixture()
+    data2['bodas'][0]['novio']['nombre']='\uff9e'
+    assert refusal(data2).startswith('bodas, fila 1, novio, nombre: ')
+
+
+def test_unpunctuated_initial_after_first_word_stays_doubtful_while_conjunction_stays_full():
+    data=fixture()
+    for b in data['bodas']:
+        b['novio']['madre']='Madre E'
+    data['bautismos'][0]['persona']['madre']='Madre E'
+    assert baptism_state(data)['estado']=='faltan_datos'
+    assert 'madre' in baptism_state(data)['dudosos']
+    # Conjunction y/e/i between full words stays full (compatible)
+    data2=fixture()
+    for b in data2['bodas']:
+        b['novio']['madre']='Madre Ejemplo y Brineda'
+    data2['bautismos'][0]['persona']['madre']='Madre Ejemplo y Brineda'
+    assert baptism_state(data2)['estado']=='compatible_pendiente_de_original'
+
+
+def test_conflicting_baptism_cards_with_impossible_age_do_not_compete():
+    data=rival(fixture(), fecha='1677-01-01', madre='Madre Ejemplo')
+    card2=copy.deepcopy(data['bautismos'][1])
+    card2['id']='B2-B'; card2['persona']['madre']='Otra Madre'
+    data['bautismos'].append(card2)
+    res=first(data)
+    assert res['estado']=='candidato_pendiente_de_original'
+    assert any(b['estado']=='fichas_bautismales_en_conflicto' for b in res['bodas'][0]['bautismos'])
+    # When a conflicting card has a plausible date, it still competes (ambiguo)
+    data['bautismos'][1]['fecha']='1805-01-01'; data['bautismos'][2]['fecha']='1805-01-01'
+    assert first(data)['estado']=='ambiguo'
