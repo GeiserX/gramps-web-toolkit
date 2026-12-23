@@ -73,4 +73,8 @@ jobs:
         with:
           node-version: "22"
       - name: spanish-poller
-        run: cd spanish-poller && node --test
+        working-directory: spanish-poller
+        run: node --test --test-reporter=./ci-test-reporter.mjs
+      - name: Spanish poller CI reporter contract
+        working-directory: spanish-poller
+        run: node ci-reporter-contract.mjs
