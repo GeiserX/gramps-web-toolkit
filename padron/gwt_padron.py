@@ -13,7 +13,7 @@ PADRON.tsv has a header. Two layouts: the simple one (columns hogar, nombre, rol
 the member with no window) and the Murcia census one (distrito, seccion_pedania, paraje, num_familia,
 num_almas, rol, nombre, apellido1, apellido2, fecha_dia, fecha_mes, fecha_anio, edad, ...): the household is
 paraje + num_familia (the number restarts per hamlet), the name is nombre + both surnames, and the birth year
-comes from edad or, when empty, from fecha_anio. Lines starting with # are skipped.
+keeps the written date and uses the age as a separate estimate. Lines starting with # are skipped.
 
 Optional place columns, in either layout: residencia (street and number or the house as the census states it),
 parcela (the plot or estate) and jurisdiccion (the parish, district or municipality that counted the household).
@@ -34,16 +34,21 @@ card, its date and its parents, so the filiation can be checked; no match prints
 gwt-sheet file (columns imagen, acta, fecha, novio, padres_novio, novia, padres_novia) for the marriage
 window of each couple the same way. Names match without case or accents, on the first given name.
 
-Offline: it reads the three files and nothing else. Exit 0 on success, 2 on input it cannot use. No living
-people: a padron this old holds none, and the tool writes nothing anywhere.
+Offline: reads the supplied files and writes nothing. Does not route recent or unnamed entries into a search.
+Exit 0 on success, 2 on unusable input.
 """
-import argparse, csv, datetime, itertools, json, os, sys, unicodedata
+import argparse, csv, datetime, itertools, json, os, re, sys, unicodedata
 
 COLUMNS = ('hogar', 'nombre', 'rol', 'edad')
 HEADS = ('cabeza', 'marido', 'jefe')
 SPOUSES = ('esposa', 'mujer')
 CHILDREN = ('hijo', 'hija')
 BIRTH_TYPES = ('bautismo', 'nacimiento')
+BIRTH_FIELDS = ('fecha_dia', 'fecha_mes', 'fecha_anio', 'lugar_nacimiento')
+MONTHS = {name: i for i, name in enumerate((
+    'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+    'septiembre', 'octubre', 'noviembre', 'diciembre'), 1)}
+MONTHS['setiembre'] = 9
 PLACE_FIELDS = ('residencia', 'parcela', 'jurisdiccion')  # optional columns; an old file without them reads the same
 
 def norm(text):
@@ -72,9 +77,7 @@ def from_murcia(row):
                                   (row.get('apellido2') or '').strip()) if x)
     out = {'hogar': hogar, 'nombre': nombre, 'rol': row.get('rol'), 'edad': row.get('edad'),
            'contexto': (row.get('paraje') or '').strip()}
-    if not (out['edad'] or '').strip() and (row.get('fecha_anio') or '').strip():
-        out['nacido'] = row['fecha_anio'].strip()
-    for field in PLACE_FIELDS:
+    for field in PLACE_FIELDS + BIRTH_FIELDS:
         out[field] = row.get(field) or ''
     return out
 
@@ -84,7 +87,15 @@ def read_tsv(path, needed):
         return None
     with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
         lines = [l for l in fh if not l.startswith('#')]
-    rows = list(csv.DictReader(lines, delimiter='\t'))
+    try:
+        reader = csv.DictReader(lines, delimiter='\t', strict=True)
+        fields = reader.fieldnames or []
+        if len(fields) != len(set(fields)):
+            raise ValueError('duplicate TSV column')
+        rows = list(reader)
+    except (ValueError, csv.Error):
+        print('gwt-padron: invalid TSV', file=sys.stderr)
+        return None
     if rows and all(c in rows[0] for c in MURCIA):
         rows = [from_murcia(r) for r in rows]
     if not rows:
@@ -104,7 +115,10 @@ def year_of(date_iso):
 
 def birth_window(anio, edad):
     try:
-        born = anio - int(str(edad).strip())
+        age = int(str(edad).strip())
+        if age < 0 or age > 130:
+            return None
+        born = anio - age
     except (TypeError, ValueError):
         return None
     return (born - 1, born + 1)
@@ -127,16 +141,96 @@ def household_places(members):
             out[field] = value
     return out
 
+def census_birth(row, census_year):
+    """Parse written fields without completing missing day/month or lifting a damaged date to exact."""
+    day, month, year = ((row.get(k) or '').strip() for k in BIRTH_FIELDS[:3])
+    if not (day or month or year):
+        year = (row.get('nacido') or '').strip()
+        if not year:
+            return None, None
+    if not re.fullmatch('[0-9]{4}', year) or not 1000 <= int(year) <= census_year:
+        return None, 'fecha-escrita-invalida'
+    y = int(year)
+    precision = 'anio'
+    value = year
+    if month or day:
+        m = int(month) if re.fullmatch('[0-9]{1,2}', month) else MONTHS.get(norm(month))
+        if m is None or not 1 <= m <= 12:
+            return None, 'fecha-escrita-invalida'
+        precision, value = 'mes', f'{y:04d}-{m:02d}'
+        if day:
+            if not re.fullmatch('[0-9]{1,2}', day):
+                return None, 'fecha-escrita-invalida'
+            try:
+                value = datetime.date(y, m, int(day)).isoformat()
+            except ValueError:
+                return None, 'fecha-escrita-invalida'
+            precision = 'dia'
+    return {'valor': value, 'precision': precision, 'anio': y}, None
+
+
+BIRTHPLACE_MARKERS = {
+    'no consta', 'no se lee', 'sin dato', 'sin datos', 'sin lugar', 'sin indicar',
+    'desconocido', 'desconocida', 'indeterminado', 'indeterminada', 'ignorado', 'ignorada',
+    'ilegible', 'ileg', 's d', 'sd', 'n c', 'nc', 'n a', 'na', 's l', 'sl',
+}
+
+
+def stated_birthplace(row):
+    """No inference from a ditto, editorial placeholder or uncertain reading."""
+    value = (row.get('lugar_nacimiento') or '').strip()
+    words = re.findall(r'[^\W\d_]+', norm(value))
+    if not words or '?' in value or '¿' in value:
+        return ''
+    if ' '.join(words) in BIRTHPLACE_MARKERS or words[0] == 'idem' or words[:2] == ['igual', 'que']:
+        return ''
+    return value
+
+
+def birth_search(row, census_year, today=None):
+    """Local search brief, not an act finding, claim, confirmed identity or outbound search."""
+    stated, warning = census_birth(row, census_year)
+    age_window = birth_window(census_year, row.get('edad'))
+    windows = []
+    if stated:
+        y = stated['anio']
+        windows.append({'base': 'fecha-escrita', 'anios': (y-1, y+1), 'fecha': stated['valor'],
+                        'precision': stated['precision']})
+    if age_window and (not stated or not in_window(age_window, stated['anio'])):
+        windows.append({'base': 'edad-estimada', 'anios': age_window})
+    if len(windows) > 1:
+        warning = 'fecha-y-edad-discrepan'
+    plan = {}
+    if warning:
+        plan['aviso'] = warning
+    if not windows:
+        return None, plan or None
+    window = windows[0]['anios']
+    if any(not 1000 <= part['anios'][0] <= part['anios'][1] <= census_year + 1 for part in windows):
+        return None, {'aviso': 'ventana-fuera-de-rango'}
+    today = today or datetime.date.today()
+    if not (row.get('nombre') or '').strip() or any(part['anios'][1] >= today.year - 100 for part in windows):
+        # Do not emit actionable targets for unnamed or possibly living people.
+        plan['estado'] = 'requiere-cotejo-previo'
+        if stated:
+            plan['fecha_escrita'] = {k: stated[k] for k in ('valor','precision')}
+        return window, plan
+    place = stated_birthplace(row)
+    plan.update(estado='buscar-y-cotejar' if place else 'confirmar-lugar-de-busqueda',
+                ventanas=windows, tipos=['nacimiento', 'bautismo'])
+    if place:
+        plan['lugar_nacimiento'] = place
+    return window, plan
+
+
 def member_report(row, anio):
-    window = birth_window(anio, row.get('edad'))
-    if not window and row.get('nacido'):
-        try:
-            born = int(row['nacido'])
-            window = (born - 1, born + 1)
-        except ValueError:
-            pass
-    return {'nombre': (row.get('nombre') or '').strip(), 'rol': role_of(row.get('rol')),
-            'edad': (row.get('edad') or '').strip(), 'nacimiento': window}
+    window, plan = birth_search(row, anio)
+    result = {'nombre': (row.get('nombre') or '').strip(), 'rol': role_of(row.get('rol')),
+              'edad': (row.get('edad') or '').strip(), 'nacimiento': window}
+    if plan:
+        result['busqueda_actas'] = plan
+    return result
+
 
 def marriage_window(children):
     years = [w[0] for w in (c['nacimiento'] for c in children) if w]
@@ -148,13 +242,14 @@ def marriage_window(children):
 def in_window(window, year):
     return bool(window) and year is not None and window[0] <= year <= window[1]
 
-def card_candidates(cards, name, window):
+def card_candidates(cards, name, window, *, extra_windows=()):
     first = first_name(name)
     out = []
     for card in cards:
         if norm(card.get('type')) not in BIRTH_TYPES:
             continue
-        if not in_window(window, year_of(card.get('date_iso'))):
+        year = year_of(card.get('date_iso'))
+        if not any(in_window(w, year) for w in (window, *extra_windows)):
             continue
         if first_name(card.get('given')) == first:
             out.append(card)
@@ -179,7 +274,11 @@ def report(rows, anio, cards, hojas):
         children = [m for m in rep if m['rol'] == 'hijo']
         entry = {'hogar': hogar, **household_places(members), 'miembros': []}
         for m in rep:
-            found = card_candidates(cards, m['nombre'], m['nacimiento']) if cards else []
+            plan = m.get('busqueda_actas', {})
+            windows = [w['anios'] for w in plan.get('ventanas', [])]
+            found = card_candidates(cards, m['nombre'], windows[0], extra_windows=windows[1:]) if windows else []
+            if plan.get('ventanas'):
+                plan['cruce_local'] = ('pistas-por-cotejar' if found else 'sin-pistas-en-el-fichero') if cards else 'sin-fichero-de-actas'
             entry['miembros'].append({**m, 'candidatos': [
                 {'card': c.get('card', ''), 'fecha': c.get('date_iso', ''),
                  'padres': f"{c.get('father', '')} y {c.get('mother', '')}".strip(' y')}
@@ -199,16 +298,38 @@ def print_report(entries):
         places = ''.join(f" | {f}: {e[f]}" for f in PLACE_FIELDS if f in e)
         print(f"hogar {e['hogar']}{places}")
         for m in e['miembros']:
-            if m['nacimiento']:
+            plan = m.get('busqueda_actas', {})
+            hints = plan.get('ventanas', [])
+            if hints and 'fecha' in hints[0]:
+                lo, hi = hints[0]['anios']
+                age = f", edad declarada {m['edad']}" if m['edad'] else ''
+                line = (f"  {m['nombre']} ({m['rol']}{age}) -> fecha escrita: {hints[0]['fecha']}"
+                        f" | ventana de búsqueda: {lo}-{hi}")
+            elif 'fecha_escrita' in plan:
+                line = f"  {m['nombre']} ({m['rol']}) -> fecha escrita: {plan['fecha_escrita']['valor']}"
+            elif m['nacimiento']:
                 line = f"  {m['nombre']} ({m['rol']}, {m['edad']}) -> nac. {m['nacimiento'][0]}-{m['nacimiento'][1]}"
             else:
                 line = f"  {m['nombre']} ({m['rol']}) -> sin edad, sin ventana"
+            if plan.get('aviso'):
+                line += ' | ' + plan['aviso']
             if m['candidatos']:
                 for c in m['candidatos']:
                     print(f"{line} | candidato: card {c['card']} {c['fecha']} padres {c['padres']}")
                     line = ' ' * 2
             else:
-                print(line + (' | buscar' if m['nacimiento'] else ''))
+                print(line + (' | buscar' if plan.get('estado') == 'buscar-y-cotejar' else ''))
+            if hints:
+                if len(hints) > 1:
+                    lo, hi = hints[1]['anios']
+                    print(f'    alternativa por edad: {lo}-{hi}')
+                place = plan.get('lugar_nacimiento')
+                if place:
+                    print(f'    siguiente: buscar y cotejar nacimiento y bautismo en {place}')
+                else:
+                    print('    siguiente: confirmar lugar de nacimiento antes de buscar nacimiento o bautismo')
+            elif plan.get('estado') == 'requiere-cotejo-previo':
+                print('    siguiente: cotejo previo; no se emite una búsqueda')
         if 'matrimonio' in e:
             mt = e['matrimonio']
             if mt['ventana']:
@@ -237,11 +358,23 @@ def cmd_seguir(args):
         if args.apellido and norm(row.get('nombre', '')).find(norm(args.apellido)) < 0:
             continue
         m = member_report(row, args.anio)
-        if not in_window(m['nacimiento'], esperado):
+        plan = m.get('busqueda_actas', {})
+        windows = plan.get('ventanas', [])
+        literal = windows[0].get('fecha') if windows else plan.get('fecha_escrita', {}).get('valor')
+        if not windows and m['nacimiento']:
+            windows = [{'anios': m['nacimiento'], 'base': 'fecha-escrita' if literal else 'edad-estimada'}]
+        match = next((w for w in windows if in_window(w['anios'], esperado)), None)
+        if match is None:
             continue
-        found.append((row.get('hogar', ''), m))
-    for hogar, m in found:
-        print(f"hogar {hogar}\t{m['nombre']} ({m['rol']}, {m['edad']}) -> nac. {m['nacimiento'][0]}-{m['nacimiento'][1]}")
+        found.append((row.get('hogar', ''), m, match, literal))
+    for hogar, m, match, literal in found:
+        lo, hi = match['anios']
+        base = 'fecha escrita' if match['base'] == 'fecha-escrita' else 'edad estimada'
+        line = (f"hogar {hogar}\t{m['nombre']} ({m['rol']}, {m['edad']})"
+                f" -> ventana compatible: {lo}-{hi} (base: {base})")
+        if literal:
+            line += f" | fecha escrita: {literal}"
+        print(line)
     return 0 if found else 1
 
 FOLIO_FIELDS = ('unidad', 'seccion', 'sistema', 'mapa', 'criterio', 'inicial', 'desde', 'hasta')

@@ -1,0 +1,1 @@
+Al leer una transcripción de padrón, `gwt-padron` conserva el día, mes y año escritos, separa las edades en conflicto y prepara en la misma lectura el cotejo local de nacimientos y bautismos. No deduce el lugar de nacimiento de la residencia ni da una pista por acta encontrada.

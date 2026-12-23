@@ -48,9 +48,9 @@ class Padron(unittest.TestCase):
         self.assertNotIn('card 11', out)  # defuncion is not a birth
         self.assertIn('Tibo Arnal (cabeza, 45) -> nac. 1704-1706 | candidato: card 13', out)
 
-    def test_missing_cross_marks_buscar(self):
+    def test_missing_cross_without_birthplace_requires_confirmation(self):
         code, out, _ = run([self.padron, '--anio', '1750', '--cards', self.cards])
-        self.assertIn('Rosa Miral (esposa, 40) -> nac. 1709-1711 | buscar', out)
+        self.assertIn('Rosa Miral (esposa, 40) -> nac. 1709-1711\n    siguiente: confirmar lugar de nacimiento', out)
 
     def test_hojas_cross_finds_the_marriage_in_window_only(self):
         code, out, _ = run([self.padron, '--anio', '1750', '--hojas', self.hojas])
@@ -107,13 +107,13 @@ class Murcia(unittest.TestCase):
     def test_murcia_layout_reads_households_names_and_ages(self):
         code, out, _ = run([self.path, '--anio', '1901'])
         self.assertEqual(code, 0)
-        self.assertIn('Tibo Arnal Vinol (cabeza, 51) -> nac. 1849-1851', out)
+        self.assertIn('Tibo Arnal Vinol (cabeza, edad declarada 51) -> fecha escrita: 1850-03-12 | ventana de búsqueda: 1849-1851', out)
         self.assertIn('hogar Caserio Alto 1', out)
         self.assertIn('hogar Caserio Bajo 2', out)
 
     def test_birth_year_comes_from_fecha_anio_when_age_is_empty(self):
         code, out, _ = run([self.path, '--anio', '1901'])
-        self.assertIn('Pere Arnal Pliego (hijo, ) -> nac. 1893-1895', out)
+        self.assertIn('Pere Arnal Pliego (hijo) -> fecha escrita: 1894 | ventana de búsqueda: 1893-1895', out)
 
     def test_seguir_finds_the_same_child_in_another_census(self):
         code, out, _ = run(['seguir', self.path, '--anio', '1901', '--nombre', 'Pere', '--nacido-esperado', '1894'])

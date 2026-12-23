@@ -6,16 +6,17 @@ A census page (padron) gives each household member a name, a role and an age. Re
 gwt-padron PADRON.tsv --anio 1750 [--cards CARDS.tsv] [--hojas HOJAS.tsv] [--json]
 ```
 
-The padron TSV has a header and the columns `hogar`, `nombre`, `rol`, `edad`; an empty `edad` lists the member with no window. Roles map without case or accents: `cabeza`/`marido`/`jefe` is the head, `esposa`/`mujer` the spouse, `hijo`/`hija` a child, anything else stays `otro`.
+The padron TSV has a header and the columns `hogar`, `nombre`, `rol`, `edad`; an empty `edad` leaves no age estimate. An optional date can still provide a window. Roles map without case or accents: `cabeza`/`marido`/`jefe` is the head, `esposa`/`mujer` the spouse, `hijo`/`hija` a child, anything else stays `otro`.
 
-A birth window is `anio - edad` plus one year each side, edges included (ages on a census are often off by one). For a head with a spouse and children, the marriage window runs from six years before the eldest child's earliest birth year to one year before it. That window is a guess to aim a search, never a fact: a couple can marry earlier or later.
+For age alone, the birth window is `anio - edad` plus one year each side, edges included (ages on a census are often off by one). For a head with a spouse and children, the marriage window runs from six years before the eldest child's earliest birth year to one year before it. That window is a guess to aim a search, never a fact: a couple can marry earlier or later.
 
-`--cards` crosses a gwt-acts cards file (columns `card`, `type`, `given`, `surname`, `date_iso`, `father`, `mother`): a member whose first given name matches a `bautismo` or `nacimiento` card inside the birth window is printed with that card, its date and its parents, so the filiation can be checked. No match prints `buscar`: that act is still to be found. `--hojas` crosses a gwt-sheet file (`imagen`, `acta`, `fecha`, `novio`, `padres_novio`, `novia`, `padres_novia`) against each couple's marriage window the same way. Names match without case or accents, on the first given name only, so a candidate is a lead to verify, not a match.
+`--cards` crosses a gwt-acts cards file (columns `card`, `type`, `given`, `surname`, `date_iso`, `father`, `mother`): a member whose first given name matches a `bautismo` or `nacimiento` card inside the birth window is printed with that card, its date and its parents, so the filiation can be checked. `buscar` indicates an open local lead, not proof that no act exists or that a search ran. `--hojas` crosses a gwt-sheet file (`imagen`, `acta`, `fecha`, `novio`, `padres_novio`, `novia`, `padres_novia`) against each couple's marriage window the same way. Names match without case or accents, on the first given name only, so a candidate is a lead to verify, not a match.
 
 ```
 hogar 1
   Tibo Arnal (cabeza, 45) -> nac. 1704-1706 | candidato: card 13 1704-11-20 padres Guillem Arnal y Agnes Vinol
-  Rosa Miral (esposa, 40) -> nac. 1709-1711 | buscar
+  Rosa Miral (esposa, 40) -> nac. 1709-1711
+    siguiente: confirmar lugar de nacimiento antes de buscar nacimiento o bautismo
   Pere Arnal (hijo, 12) -> nac. 1737-1739 | candidato: card 7 1739-03-02 padres Tibo Arnal y Rosa Miral
   matrimonio de Tibo Arnal: ventana 1731-1736 | candidato: acta 4 1733-05-10 con Rosa Miral (padres Guillem Arnal y Agnes / Pere Miral y Joana)
 ```
@@ -26,7 +27,7 @@ To locate a Murcia census register before transcribing it, see [the Carmesí cat
 
 ## The Murcia census layout and `seguir`
 
-A modern census export (the 1901 layout, PH62/PH80) has its own columns: `distrito`, `seccion_pedania`, `paraje`, `num_familia`, `num_almas`, `rol`, `nombre`, `apellido1`, `apellido2`, `fecha_dia`, `fecha_mes`, `fecha_anio`, `edad`, plus origin, civil state and trade. `gwt-padron` reads it directly: the household is `paraje` + `num_familia` (the number restarts per hamlet), the name is `nombre` + both surnames, and the birth year comes from `edad` or, when the age is empty, from `fecha_anio`. Lines starting with `#` are skipped, so an annotated export reads as-is.
+A modern census export (the 1901 layout, PH62/PH80) has its own columns: `distrito`, `seccion_pedania`, `paraje`, `num_familia`, `num_almas`, `rol`, `nombre`, `apellido1`, `apellido2`, `fecha_dia`, `fecha_mes`, `fecha_anio`, `edad`, plus origin, civil state and trade. `gwt-padron` reads it directly: the household is `paraje` + `num_familia` (the number restarts per hamlet), the name is `nombre` + both surnames, and the written date and age are handled as described below. Lines starting with `#` are skipped, so an annotated export reads as-is.
 
 `seguir` follows one person into another census to confirm or discard that they are the same one counted before:
 
@@ -34,7 +35,15 @@ A modern census export (the 1901 layout, PH62/PH80) has its own columns: `distri
 gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Gadro] --nacido-esperado 1894
 ```
 
-It prints every member whose first given name matches `--nombre` (and, when `--apellido` is given, whose full name contains that surname), with a birth window holding `--nacido-esperado`, one year each side, edges included. Exit 0 with candidates, 1 when nobody fits, 2 on unusable input. The expected year usually comes from an earlier census (`anio - edad` there); a candidate is a lead to verify against an act, never a match.
+It prints every member whose first given name matches `--nombre` (and, when `--apellido` is given, whose full name contains that surname), with at least one retained birth window holding `--nacido-esperado`, including its edges. The output shows the actual matching window and whether its basis was the written date or estimated age. The written date, when known, stays separate. Exit 0 with candidates, 1 when nobody fits, 2 on unusable input. The expected year usually comes from an earlier census (`anio - edad` there); a candidate is a lead to verify against an act, never a match.
+
+## From transcription to birth and baptism work
+
+Run the normal command as soon as the transcription is read. Both TSV layouts accept optional `fecha_dia`, `fecha_mes`, `fecha_anio` and `lugar_nacimiento` columns. Each member's `busqueda_actas` (in `--json`) records the next action. It keeps a written year, month or full day at the supplied precision and puts its year window first. An implausible value is flagged; if the age gives a usable estimate the command does not discard it. When age and date disagree, check the two windows separately, not the years between them. The age estimate is not a correction to the source. The text puts `fecha escrita` first and labels the range `ventana de búsqueda`. In automation, carry the same literal from `busqueda_actas.ventanas[0].fecha` with its `precision`. `nacimiento` is a legacy pair of search years, not the transcribed date. Unnamed and possibly living entries (including windows touching the last 100 years) require prior review and have no actionable target.
+
+1. Save the transcription locally and run `gwt-padron PADRON.tsv --anio YEAR --json` with `--cards` if local act transcriptions are available. Check the written date first and any age-based alternative separately. First-name card matches still need verification.
+2. For `confirmar-lugar-de-busqueda`, confirm the birthplace before choosing a record series. A blank, punctuation-only or question-marked entry still needs confirmation, as do editorial markers such as `no consta`, `[ilegible]`, unresolved `ídem` and `s/d`. The source transcription stays unchanged. Residence, plot and census jurisdiction are not substitutes. For `buscar-y-cotejar`, take the independently verified place, birth and baptism windows to the authorized lane. Check the permitted catalogue or inventory and the queue and ledger for coverage and existing work before opening an original. Schedule only the missing work; if there is no checked route or no authority to use it, leave the case pending.
+3. Log what was actually inspected, including blocked access, in [gwt-ledger](ledger.md). The padron command produces neither queue entries nor search receipts. It does not read images, open a browser, query a provider or write to the tree.
 
 ## Place columns (residencia, parcela, jurisdiccion)
 

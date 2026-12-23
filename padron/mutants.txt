@@ -4,10 +4,23 @@ gwt_padron.py |     return (eldest - 6, eldest - 1) |     return (eldest - 5, el
 gwt_padron.py |         if norm(card.get('type')) not in BIRTH_TYPES: |         if norm(card.get('type')) in BIRTH_TYPES: | only baptism and birth cards cross a birth window
 gwt_padron.py |     return bool(window) and year is not None and window[0] <= year <= window[1] |     return bool(window) and year is not None and window[0] < year < window[1] | the window edges count
 gwt_padron.py |         if first_name(card.get('given')) == first: |         if first_name(card.get('given')) != first: | a candidate matches on the first given name
-gwt_padron.py |             window = (born - 1, born + 1) |             window = (born, born) | the explicit birth year window reaches one year each side
+gwt_padron.py |         windows.append({'base': 'fecha-escrita', 'anios': (y-1, y+1), 'fecha': stated['valor'], |         windows.append({'base': 'fecha-escrita', 'anios': (y, y), 'fecha': stated['valor'], | stated birth year window reaches one year each side
 gwt_padron.py |         if first_name(row.get('nombre')) != first_name(args.nombre or ''): |         if first_name(row.get('nombre')) == first_name(args.nombre or ''): | seguir keeps only members with that first given name
-gwt_padron.py |         if not in_window(m['nacimiento'], esperado): |         if in_window(m['nacimiento'], esperado): | seguir keeps only members whose birth window holds the expected year
+gwt_padron.py |         if match is None: |         if match is not None: | seguir keeps only members whose birth window holds the expected year
 gwt_padron.py |     return 0 if found else 1 |     return 0 | seguir exits 1 when nobody fits
 gwt_padron.py |         value = next(((m.get(field) or '').strip() for m in members if (m.get(field) or '').strip()), '') |         value = next(((m.get(field) or '').strip() for m in members), '') | a household shows the first non-empty place value, not the first member's
 gwt_padron.py |         if value: |         if not value: | empty place fields are left out of the household
 gwt_padron.py | for f in PLACE_FIELDS if f in e) | for f in PLACE_FIELDS if f not in e) | the text report prints only the places a household has
+gwt_padron.py |     if len(windows) > 1: |     if len(windows) < 1: | a written date and discordant age are flagged
+gwt_padron.py |     if age_window and (not stated or not in_window(age_window, stated['anio'])): |     if age_window and not stated: | a discordant age remains a separate branch
+gwt_padron.py |     value = (row.get('lugar_nacimiento') or '').strip() |     value = (row.get('lugar_nacimiento') or row.get('jurisdiccion') or '').strip() | census jurisdiction is not a birthplace
+gwt_padron.py |     if not (row.get('nombre') or '').strip() or any(part['anios'][1] >= today.year - 100 for part in windows): |     if not (row.get('nombre') or '').strip(): | recent members are not emitted as search targets
+gwt_padron.py |     if not (row.get('nombre') or '').strip() or any(part['anios'][1] >= today.year - 100 for part in windows): |     if any(part['anios'][1] >= today.year - 100 for part in windows): | unnamed members are not emitted as search targets
+gwt_padron.py |         if len(fields) != len(set(fields)): |         if False: | ambiguous duplicate date columns fail before output
+gwt_padron.py |     if not re.fullmatch('[0-9]{4}', year) or not 1000 <= int(year) <= census_year: |     if not re.fullmatch('[0-9]{4}', year): | the written birth year cannot postdate the census year
+gwt_padron.py |         if not any(in_window(w, year) for w in (window, *extra_windows)): |         if not in_window(window, year): | the card cross checks both retained windows
+gwt_padron.py |     if not words or '?' in value or '¿' in value: |     if False: | placeholder or questioned birthplace requires manual confirmation
+gwt_padron.py |         lo, hi = match['anios'] |         lo, hi = m['nacimiento'] | follow-up displays the interval that actually matched
+gwt_padron.py |         base = 'fecha escrita' if match['base'] == 'fecha-escrita' else 'edad estimada' |         base = 'fecha escrita' | follow-up distinguishes a match by age from the written date
+gwt_padron.py | print(line + (' | buscar' if plan.get('estado') == 'buscar-y-cotejar' else '')) | print(line + (' | buscar' if hints else '')) | no ready-to-search label when the birthplace still needs confirmation
+gwt_padron.py |     if ' '.join(words) in BIRTHPLACE_MARKERS or words[0] == 'idem' or words[:2] == ['igual', 'que']: |     if False: | unknown birthplace and unresolved ditto markers cannot become destinations
