@@ -18,6 +18,63 @@ def test_history_is_newest_first_and_keeps_no_contents():
     assert server.history(c, 1) == [{"id": 7, "timestamp": 9, "description": "Edit person", "user": "u", "changes": 2}]
 
 
+class HistoryServer:
+    """Answers the history as Gramps Web API 3.26 and 3.27 do: `page` turns paging on, a size below 1 is refused."""
+
+    def __init__(self, rows):
+        self.rows, self.calls, self.sent = rows, [], 0
+
+    def get(self, path, params):
+        assert path == "/transactions/history/"
+        self.calls.append(params)
+        assert params.get("page", 1) >= 1 and params.get("pagesize", 1) >= 1, "HTTP 422"
+        rows = sorted(self.rows, key=lambda r: r["id"], reverse=params.get("sort") == "-id")
+        if "page" in params:
+            size = params.get("pagesize", 20)
+            rows = rows[(params["page"] - 1) * size:params["page"] * size]
+        self.sent += len(rows)
+        return {}, rows
+
+
+def _transactions(n):
+    return [{"id": i, "timestamp": 1000.0 + i, "description": f"Edit {i}", "changes": [i]} for i in range(1, n + 1)]
+
+
+def test_history_asks_for_one_page_of_the_newest_rows_only():
+    c = HistoryServer(_transactions(50))
+    assert [r["id"] for r in server.history(c, 3)] == [50, 49, 48]
+    assert c.calls == [{"page": 1, "pagesize": 3, "sort": "-id"}]
+    assert c.sent == 3  # not the 50 of the whole history
+
+
+def test_history_limit_reaches_past_the_default_page_of_the_server():
+    c = HistoryServer(_transactions(50))
+    assert [r["id"] for r in server.history(c, 30)] == list(range(50, 20, -1))
+    assert len(server.history(c)) == 20
+    assert len(server.history(c, 80)) == 50
+
+
+def test_history_of_a_server_that_ignores_paging_and_sort_is_the_same():
+    rows = _transactions(50)
+    ignores = Fake({"/transactions/history/": rows})
+    assert server.history(ignores, 3) == server.history(HistoryServer(rows), 3)
+    shuffled = Fake({"/transactions/history/": [rows[4], rows[49], rows[0], rows[48]]})
+    assert [r["id"] for r in server.history(shuffled, 3)] == [50, 49, 5]
+
+
+def test_history_puts_the_higher_id_first_when_two_transactions_share_a_time():
+    rows = [{"id": i, "timestamp": 5.0} for i in (1, 2, 3)]
+    for c in (Fake({"/transactions/history/": rows}), HistoryServer(rows)):
+        assert [r["id"] for r in server.history(c, 2)] == [3, 2]
+
+
+def test_history_limit_below_1_never_asks_for_a_page_the_server_refuses():
+    c = HistoryServer(_transactions(5))
+    assert server.history(c, 0) == []
+    assert [r["id"] for r in server.history(c, -2)] == [5, 4, 3]  # a slice, as before
+    assert all("page" not in params and "pagesize" not in params for params in c.calls)
+
+
 def test_can_undo_only_asks():
     c = Fake({"/transactions/history/7/undo": {"conflicts": []}})
     assert server.can_undo(c, 7) == {"conflicts": []}
