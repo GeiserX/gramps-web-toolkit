@@ -217,6 +217,39 @@ The listed target acts are `birth`, `baptism`, `marriage`, `death`, and `burial`
 
 Ordinary candidates are `alternative`. Only an unambiguous `bride-parish` or `historic-street-parish` signal with confirmed time fit can return `may-prioritise`, and only when every such confirmed contemporary signal shares that one place: a second confirmed contemporary hint that points elsewhere, even as alternatives, leaves every candidate as `alternative` until the reader resolves the conflict, while witness, nature and institution hints never have that veto. Conflicting possible priorities do not receive the label. The tool reports `held` for an unresolved direct line, identity, link, date or incompatible source. It emits only IDs, reasons and observation dates, never source prose. Invalid JSON, malformed IDs or conflicting claims for one rule and evidence ID exit 2 with no output. All previous places remain in their initial order. The command does not write queue entries or clear any prior route.
 
+### From one reviewed place hint to a queue task
+
+Use this only to route a dated, open `birth-place` or `death-place` gap when a reader has checked the source's jurisdiction, coverage and access for that date. The actual event must be a Birth, Baptism, Death or Burial; match the exact `act_kind`, not a neighbouring type. Marriage and every other gap remain review-only in this first route. The queue never proves identity, opens an archive, or qualifies an original as checked.
+
+Start with the original `place-hints` manifest, not the printed report. Set `target.target_key` to the exact `act_kind:GrampsID`, for example `birth:I1`. A `may-prioritise` place must match the exact Gramps place ID in `signals[].place_ids` and must not already be in `prior_places`. Confirm the appropriate source slug from the [ledger registry](ledger.md#sources) and add this separately checked binding, using invented IDs below:
+
+```json
+"queue_review": {
+  "gap": "birth-place",
+  "place_id": "P1",
+  "search_on": "1840-02-19",
+  "source": "archivo-inventado",
+  "route_checked": true
+}
+```
+
+`route_checked` records the reader's work; the command does not check a provider or grant access. Pass the same source on the command line. The dump must contain that exact person in the root's direct line (or the visible root), with a coherent, visible historical timeline, the still-open place gap, and that place's public label. The manifest's `direct_status` is not enough: every parent step must be an explicit, reciprocal `Birth` link between visible, unambiguous people and families in the dump. Hypothetical, private or one-sided links do not count, even when they would make a shorter route. An occupied parent slot that cannot be checked holds that family instead of skipping the uncertain side. If the manifest carries any `private` mark other than an explicit boolean `false`, the queue mode refuses it before selecting a route. The reviewed date must fit the event's date. Sources, notes and evidence IDs from the manifest do not enter the queue. Alternatives, held, conflicting, previously known and filtered routes produce no row. A malformed input or inconsistent command exits 2. The existing `place-hints` report remains unchanged and does not write anything.
+
+```bash
+# Only writes the reviewed candidate file, never the tree or the queue.
+gwt-leads tree.json.gz --root I1 --format queue --per-gap \
+  --source archivo-inventado --place-hints review.json > reviewed-seed.jsonl
+```
+
+On exit 0 and with a non-empty seed, check the exact person, source and query against the ledger and existing queue first. If the same search has already run, is reserved, or exists under an older grouped task, do not enqueue it. Use the following with the established private per-gap queue only after those checks:
+
+```bash
+test -s reviewed-seed.jsonl && \
+  gwt-queue --queue research/cola.tsv add --jsonl reviewed-seed.jsonl --dedupe --keep-existing
+```
+
+Re-seeding cannot add a duplicate for the same key or normalized query, and an existing grouped task for that person, kind and source stays as it is. Admission returns the existing row if there is a match; it does not claim the new route was added. A lane still claims through `gwt-queue claim`; the claim has the exact reviewed ISO date in its note even though the queue normalizes punctuation in the search query. Check the ledger again before opening the source, and log the result only after a search actually occurred.
+
 ### From a dated street to parish leads
 
 The offline Core adapter takes an observation and documented boundary rows. Resolve the locality and street to exact IDs before calling it. For example, with an invented same-day observation and a documented whole-street boundary for that day:

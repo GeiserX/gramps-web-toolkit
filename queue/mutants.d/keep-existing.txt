@@ -1,0 +1,4 @@
+gwt_queue.py | if hit['status'] == 'open' and not keep_existing: | if hit['status'] == 'open': | opt out of refreshing open matched rows for a place review
+gwt_queue.py | if args.keep_existing and not args.dedupe: | if False: | keep-existing is refused without dedupe
+gwt_queue.py | hit = by_key.get(group) | hit = None | a pre-existing grouped task can own the reviewed gap
+gwt_queue.py | hit = by_review_query.get(review_key(row)) | hit = None | an identical lookup is not duplicated under a different key

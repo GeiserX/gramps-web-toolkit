@@ -358,9 +358,9 @@ def new_row(rows, person, label='', kind='search', source='', query='', priority
             'dedupe_key': clean(dedupe_key)}
 
 
-def add_rows(rows, wanted, dedupe, retry_failed):  # skipcq: PY-R1000 - pre-existing complexity, not this change's
+def add_rows(rows, wanted, dedupe, retry_failed, *, keep_existing=False):  # skipcq: PY-R1000 - pre-existing complexity, not this change's
     """Append each wanted row unless dedupe finds it already queued. A hit on an open row refreshes its label,
-    query, note and priority, so a re-seed carries the latest gaps instead of the first seed's. Returns the rows
+    query, note and priority unless keep_existing, so a re-seed normally carries the latest gaps. Returns the rows
     to print, one per wanted row.
 
     With dedupe, a row matches the first existing row that stands for the same task: on its dedupe_key when
@@ -368,13 +368,18 @@ def add_rows(rows, wanted, dedupe, retry_failed):  # skipcq: PY-R1000 - pre-exis
     hit, none or partial); a done row that was blocked or denied does not stop a re-seed. Failed rows match too
     unless retry_failed. The rows that can match are indexed once, so a batch costs one pass over the queue,
     not one pass per wanted row."""
-    by_key, by_task = {}, {}
+    by_key, by_task, by_review_query = {}, {}, {}
+
+    def review_key(r):
+        return r['person_key'], r['kind'], r['source'], normalize(r['query'])
 
     def index(r):
         if r['dedupe_key']:
             by_key.setdefault(r['dedupe_key'], r)
         else:
             by_task.setdefault((r['person_key'], r['kind'], r['source']), []).append(r)
+        if keep_existing and r['query']:
+            by_review_query.setdefault(review_key(r), r)
 
     if dedupe:
         statuses = ('open', 'claimed', 'done') if retry_failed else ('open', 'claimed', 'done', 'failed')
@@ -391,6 +396,13 @@ def add_rows(rows, wanted, dedupe, retry_failed):  # skipcq: PY-R1000 - pre-exis
             # The query is compared at lookup time, as stored now: an open hit's query can change below.
             hit = next((r for r in by_task.get((row['person_key'], row['kind'], row['source']), ())
                         if normalize(r['query']) == row['query']), None)
+        if hit is None and keep_existing:
+            # An older grouped Leads task may already own this gap. Do not inspect or replace its note.
+            group = ':'.join((row['person_key'], row['kind'], row['source']))
+            if row['dedupe_key'].startswith(group + ':'):
+                hit = by_key.get(group)
+            if hit is None and row['query']:
+                hit = by_review_query.get(review_key(row))
         if hit is None:
             top = top_id(rows) if top is None else top
             top += 1
@@ -401,7 +413,7 @@ def add_rows(rows, wanted, dedupe, retry_failed):  # skipcq: PY-R1000 - pre-exis
             if dedupe:
                 index(row)
             continue
-        if hit['status'] == 'open':
+        if hit['status'] == 'open' and not keep_existing:
             for col in ('person_label', 'query', 'priority', 'note'):
                 if row[col]:
                     hit[col] = row[col]
@@ -945,6 +957,8 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
                    help='skip a task already queued, running or done (same dedupe key, else same '
                         'person+kind+source+query); an open match gets the new label, query, note and priority')
     a.add_argument('--retry-failed', action='store_true', help='with --dedupe, queue again a task that parked as failed')
+    a.add_argument('--keep-existing', action='store_true',
+                   help='with --dedupe, return an existing open task without replacing its query, note or priority')
 
     sd = sub.add_parser('seed', help='queue the ancestors of a person who have no parents yet, nearest generation first')
     sd.add_argument('dump', help='gwt-check dump (JSON)'); sd.add_argument('--root', required=True, help='Gramps ID of the person to count from')
@@ -1007,6 +1021,8 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
             p.error('add needs exactly one of --person and --jsonl')
         if args.retry_failed and not args.dedupe:
             p.error('--retry-failed only means something with --dedupe')
+        if args.keep_existing and not args.dedupe:
+            p.error('--keep-existing requires --dedupe')
         batch = None
         if args.jsonl:
             try:
@@ -1027,7 +1043,7 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
                                       args.priority, args.note, args.next_at, args.dedupe_key)]
             except ValueError as e:
                 return refuse(rows, str(e))
-            for row in add_rows(rows, wanted, args.dedupe, args.retry_failed):
+            for row in add_rows(rows, wanted, args.dedupe, args.retry_failed, keep_existing=args.keep_existing):
                 print_row(row)
             return rows, 0
         return with_queue(args.queue, add_fn)

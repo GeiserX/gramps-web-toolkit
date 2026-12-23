@@ -1,0 +1,17 @@
+gwt_leads.py | or review['route_checked'] is not True or review['source'] != source | or review['source'] != source | queue route approval must be an explicit boolean
+gwt_leads.py | or review['route_checked'] is not True or review['source'] != source | or review['route_checked'] is not True | a reviewed source may not become a different source
+gwt_leads.py | if prefix != act or not PUNTAS_ID.fullmatch(gid): | if not PUNTAS_ID.fullmatch(gid): | an exact place gap is bound to the requested kind of act
+gwt_leads.py | if place in report['prior_places'] or not any(r['place_id'] == place and r['status'] == 'may-prioritise' | if not any(r['place_id'] == place and r['status'] == 'may-prioritise' | prior places are not fresh queue targets
+gwt_leads.py | r['place_id'] == place and r['status'] == 'may-prioritise' | r['place_id'] == place | alternatives may not seed queue work
+gwt_leads.py | r['place_id'] == place and r['status'] == 'may-prioritise' | r['status'] == 'may-prioritise' | verified priority must belong to the reviewed place
+gwt_leads.py | return bounds[0][:len(requested)] <= requested <= bounds[1][:len(requested)] | return True | conflicting exact date cannot seed the search
+gwt_leads.py | if not events or not puntas_historical(events, cutoff): | if False: | a private primary link or inconsistent vital timeline fails closed
+gwt_leads.py | if not place or not puntas_public(place): | if not place: | a private place may not seed searches
+gwt_leads.py | if not puntas_public_value(value): | if False: | a private place label may not seed searches
+gwt_leads.py | cutoff = min(args.living_after, default_living_after()) | cutoff = args.living_after | CLI may not weaken historical cutoff for a reviewed route
+gwt_leads.py | if not puntas_public(value): | if False: | private and malformed manifest visibility cannot be ignored
+gwt_leads.py | counts[gid.casefold()] == 1 and puntas_public(people[h]) | puntas_public(people[h]) | an ambiguous person ID cannot supply an intermediate step
+gwt_leads.py | counts[gid.casefold()] == 1 and puntas_public(people[h]) | counts[gid.casefold()] == 1 | no private root, intermediate or parent can anchor a queue lookup
+gwt_leads.py | if slots and all(h is None or h in visible for h in slots): | if slots: | do not traverse a verified family slot whose parent cannot itself supply a public link
+gwt_leads.py | if person is None or person['handle'] not in direct: | if person is None: | the manifest may not route an unverified lineage
+gwt_leads.py | task = queue_task(dict(row, priority=max(40, 100 - generation)), source) | task = queue_task(row, source) | a shorter unconfirmed branch cannot raise a queue priority

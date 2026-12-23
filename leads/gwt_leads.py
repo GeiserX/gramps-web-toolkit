@@ -152,6 +152,8 @@ def load(path, *, unique_handles=False, object_pairs_hook=None):
         raise BadInput(f'{path}: places must be a list of objects with a handle')
     if object_pairs_hook is not None and any(not isinstance(o['handle'], str) or not o['handle'] for o in places):
         raise BadInput('malformed place handle in the dump')
+    if unique_handles and len({o['handle'] for o in places}) != len(places):
+        raise BadInput('duplicate place handle in the dump')
     out['places'] = {o['handle']: o for o in places}
     if unique_handles:  # the puntas review needs citation/source visibility, never their contents
         for bucket in ('citations', 'sources'):
@@ -1733,6 +1735,8 @@ def build_parser():
                    help='do not hold back the possibly living and the private: only for a local, private review')
     p.add_argument('--source', default='', help='queue format: the source of every task, part of its dedupe key')
     p.add_argument('--per-gap', action='store_true', help='queue format: one task per gap instead of one per person')
+    p.add_argument('--place-hints', metavar='JSON',
+                   help='queue format only: emit at most the reviewed archival lead for one exact open place gap')
     p.add_argument('--skip-weak', action='store_true',
                    help='queue format: leave out people with no given name or no surname, unless they are '
                         'the root or one of its ancestors; their ids go to stderr (default since 2026-10: kept for compatibility)')
@@ -1948,6 +1952,152 @@ def place_json_object(pairs):
     return out
 
 
+QUEUE_PLACE_ACTS = {'birth': ('birth-place', 'Birth'), 'baptism': ('birth-place', 'Baptism'),
+                    'death': ('death-place', 'Death'), 'burial': ('death-place', 'Burial')}
+QUEUE_PLACE_SOURCE = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
+
+
+def check_reviewed_place_privacy(raw):
+    """Never promote a route after ignoring a private or malformed mark, even on a competing signal."""
+    pending = [raw]
+    while pending:
+        value = pending.pop()
+        if isinstance(value, dict):
+            if not puntas_public(value):
+                raise ValueError('reviewed place input has a private or invalid visibility mark')
+            pending.extend(value.values())
+        elif isinstance(value, list):
+            pending.extend(value)
+
+
+def reviewed_place_target(raw, source, living_after):
+    """Require separately checked scope, destination and date; never consume a printed report as input."""
+    check_reviewed_place_privacy(raw)
+    report = place_hints(raw)
+    review = raw.get('queue_review')
+    if (not isinstance(review, dict) or set(review) - {'private'} != {'gap', 'place_id', 'search_on', 'source', 'route_checked'}
+            or review['route_checked'] is not True or review['source'] != source):
+        raise ValueError('a matching reviewed queue route is required')
+    place = place_id(review['place_id'])
+    when = place_date(review['search_on'])
+    if when is None or int(when[:4]) > living_after:
+        raise ValueError('an historical search date is required')
+    act = report['act_kind']
+    prefix, _, gid = report['target_key'].partition(':')
+    if prefix != act or not PUNTAS_ID.fullmatch(gid):
+        raise ValueError('queue target_key must be the exact act:GrampsID')
+    expected = QUEUE_PLACE_ACTS.get(act)
+    if expected is None or review['gap'] != expected[0]:
+        raise ValueError('this target is not a supported exact place gap')
+    if place in report['prior_places'] or not any(r['place_id'] == place and r['status'] == 'may-prioritise'
+                                                  for r in report['routes']):
+        return None
+    return gid, expected[0], expected[1], place, when
+
+
+def exact_queue_object(bucket, gid):
+    # Queue person keys case-fold. A duplicate spelling or casing in the dump is ambiguous, not a second task.
+    matches = [o for o in bucket.values() if isinstance(o.get('gramps_id'), str)
+               and o['gramps_id'].casefold() == gid.casefold()]
+    return matches[0] if len(matches) == 1 and matches[0]['gramps_id'] == gid else None
+
+
+def reviewed_public_directs(T, root):
+    """Use only visible, unique reciprocal Birth links, never Leads' broader ancestry ranking."""
+    people = T['people']
+    gids = {h: p.get('gramps_id') for h, p in people.items()}
+    counts = collections.Counter(gid.casefold() for gid in gids.values() if isinstance(gid, str))
+    visible = {h for h, gid in gids.items() if isinstance(gid, str) and PUNTAS_ID.fullmatch(gid)
+               and counts[gid.casefold()] == 1 and puntas_public(people[h])}
+    if root['handle'] not in visible:
+        return {}
+    listed = puntas_memberships(T)  # count all competing claims; never filter before checking ambiguity
+    verified = {}
+    for handle in visible:
+        slots = puntas_parent_slots(T, people[handle], listed)
+        if slots and all(h is None or h in visible for h in slots):
+            verified[handle] = slots
+    return puntas_direct_generations(root['handle'], verified)
+
+
+def reviewed_place_name(place):
+    if not place or not puntas_public(place):
+        return ''
+    value = place.get('name')
+    if not puntas_public_value(value):
+        return ''
+    name = value.get('value') if isinstance(value, dict) else value
+    return name.strip() if isinstance(name, str) and not any(c in name for c in '\r\n\t') else ''
+
+
+def reviewed_event_fits(event, event_type, when):
+    if not event or not puntas_public(event) or etype(event) != event_type or event.get('place'):
+        return False
+    bounds = puntas_date_bounds(event)
+    if bounds is None:
+        return False
+    requested = tuple(int(part) for part in when.split('-'))
+    return bounds[0][:len(requested)] <= requested <= bounds[1][:len(requested)]
+
+
+def reviewed_place_task(T, rows, target, source, cutoff, p, generation):
+    gid, gap, event_type, place, when = target
+    row = next((r for r in rows if r['person'] == gid and r['gap'] == gap and r['kind'] == 'missing-vital'), None)
+    if not row or row['weak'] or row.get('fs'):
+        return None
+    if (p.get('living', False) is not False
+            or not puntas_public_value(p.get('primary_name'))):
+        return None
+    if any(not puntas_public_value(s) for s in (p.get('primary_name') or {}).get('surname_list', [])):
+        return None
+    events = puntas_own_events(T, p)
+    if not events or not puntas_historical(events, cutoff):
+        return None
+    event = birth(T, p) if gap == 'birth-place' else death(T, p)
+    if not reviewed_event_fits(event, event_type, when):
+        return None
+    name = reviewed_place_name(exact_queue_object(T.get('places', {}), place))
+    if not name:
+        return None
+    # Use the standard single-gap identifier; repeated admissions match the same task. Do not spread source evidence.
+    task = queue_task(dict(row, priority=max(40, 100 - generation)), source)
+    task.update(query=' '.join((row['label'], event_type, when, name)),
+                note=f'gap={gap} act={event_type.lower()} search_on={when} place_id={place} | reviewed place route')
+    return task
+
+
+def place_queue_main(p, args, kinds):
+    if (args.format != 'queue' or not args.per_gap or not args.root or args.include_living or args.keep_weak
+            or not QUEUE_PLACE_SOURCE.fullmatch(args.source) or len(args.source) > 64):
+        p.error('--place-hints requires --root, --format queue, --per-gap and a source slug; privacy holds stay on')
+    if any((args.archives, args.links, args.online_first, args.parent_hints, args.held_out)):
+        p.error('--place-hints is a single reviewed route, not a general lead or archive report')
+    cutoff = min(args.living_after, default_living_after())
+    try:
+        with open(args.place_hints, encoding='utf-8') as fh:  # skipcq: PTC-W6004
+            target = reviewed_place_target(json.load(fh, object_pairs_hook=place_json_object),
+                                           args.source, cutoff)
+        if target is None:
+            return 0
+        T = load(args.dump, unique_handles=True, object_pairs_hook=puntas_unique_keys)
+        root = exact_queue_object(T['people'], args.root)
+        if root is None:
+            raise ValueError('root missing or ambiguous')
+        person = exact_queue_object(T['people'], target[0])
+        direct = reviewed_public_directs(T, root)
+        if person is None or person['handle'] not in direct:
+            return 0
+        register = load_fs_register(args.fs_registro) if args.fs_registro else None
+        rows, _ = leads(T, args.root, kinds, cutoff, fs_register=register)
+        task = reviewed_place_task(T, rows, target, args.source, cutoff, person, direct[person['handle']])
+    except (BadInput, OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError):
+        print('gwt-leads: invalid or unreadable reviewed place input; no queue rows produced', file=sys.stderr)
+        return 2
+    if task is not None:
+        print(json.dumps(task, ensure_ascii=False))
+    return 0
+
+
 def place_hints_main(argv):
     parser = argparse.ArgumentParser(prog='gwt-leads place-hints', description='Add local place leads from checked evidence.')
     parser.add_argument('manifest', metavar='JSON')
@@ -2069,6 +2219,8 @@ def main(argv=None):
     p = build_parser()
     args = p.parse_args(argv)
     kinds = resolve_kinds(p, args)
+    if args.place_hints:
+        return place_queue_main(p, args, kinds)
     try:
         links = load_links(args.links) if args.links else None
         builtin = (args.archives or '').startswith(BUILTIN)

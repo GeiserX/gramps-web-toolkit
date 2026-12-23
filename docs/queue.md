@@ -56,6 +56,8 @@ done
 
 Two lanes never receive the same task: writing commands run under an exclusive lock on `<queue>.lock`, and successful queue updates replace the queue file atomically (temp file, fsync, rename), so a crash leaves the old queue or the new one, never a half-written file. Keep the `.lock` file next to the queue; do not delete it while lanes run. A lane that dies holding a claim loses it when the claim's own lease runs out: the next `claim`, `report` or `stats` reopens the task. The lease is stored on the row, so no caller can revoke a live claim early. The dead attempt keeps its try, so a task that kills every lane that takes it parks as `failed` after `--max-tries`, like one that keeps failing, and shows up in `report` and `stats`.
 
+For a narrowly reviewed lead, `add --dedupe --keep-existing` admits a new task but leaves a match's existing query, note, label, priority and status intact, including on an open row. For a normal per-gap key, a legacy grouped task for the same person, task kind and source also keeps its place. The same normalized query for that person, kind and source is not added under a new key. These checks run under the queue lock. This option does not read the search ledger. By itself `--keep-existing` is refused.
+
 ## Antes de repartir una lectura: principal y suplente
 
 `gwt-queue ready-pair corte.json` lee un corte JSON local preparado por quien
