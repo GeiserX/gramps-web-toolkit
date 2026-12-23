@@ -413,7 +413,7 @@ def test_failed_ownership_check_still_releases_lock_and_records_pre_write_refusa
     report = tmp_path / "out.json"
     assert main([str(p), "--apply", "--retries", "1", "--retry-wait", "0", "--json", str(report)]) == 1
     assert LOCK_HANDLE not in f.store["notes"], "cleanup must still release the lock created before _check_mine() failed"
-    assert json.loads(report.read_text())[0]["reason"] == "not run: the tree lock was refused"
+    assert json.loads(report.read_text())[0]["reason"].startswith("not run: GET ") and "HTTP 503" in json.loads(report.read_text())[0]["reason"]
 
 
 def test_api_error_during_takeover_keeps_pre_write_refusal_reason(clock, tmp_path, monkeypatch):

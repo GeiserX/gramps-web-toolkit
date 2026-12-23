@@ -15,5 +15,6 @@ gwt_apply/lock.py | if left <= self.ttl / 2 and self.c._sends_if_match(): | if l
 gwt_apply/lock.py | if left > 0: | if False: | a second-half release expires its lock with a fenced PUT instead of waiting out the lease
 gwt_apply/lock.py | except (LockHeld, ApiError): | except LockHeld: | cleanup errors during release never mask the CLI result or skip restoring signal handlers
 gwt_apply/lock.py | self.may_hold = True  # lock POST may have landed | pass | cleanup still runs release() if ownership verification fails after lock POST
-gwt_apply/cli.py | if lock is not None and not lock.expires: | if False: | a lock acquisition failure writes the pre-write refusal reason so gwt-run keeps --snapshot
-gwt_apply/cli.py | if lock is not None and not lock.expires: | if isinstance(exc, LockHeld) and lock is not None and not lock.expires: | an API error during lock takeover also writes the pre-write refusal reason for gwt-run
+gwt_apply/cli.py | if lock is not None and not lock.expires and not isinstance(exc, Retryable): | if False: | a lock acquisition failure writes the pre-write refusal reason so gwt-run keeps --snapshot
+gwt_apply/cli.py | if lock is not None and not lock.expires and not isinstance(exc, Retryable): | if isinstance(exc, LockHeld) and lock is not None and not lock.expires: | an API error during lock takeover also writes the pre-write refusal reason for gwt-run
+gwt_apply/cli.py | if lock is not None and not lock.expires and not isinstance(exc, Retryable): | if lock is not None and not lock.expires: | a transient Retryable during lock acquisition stays retryable for gwt-run

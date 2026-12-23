@@ -782,7 +782,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     except (LockHeld, ApiError) as exc:
         outcome["error"] = str(exc)
         print(exc, file=sys.stderr)
-        if lock is not None and not lock.expires:
+        if lock is not None and not lock.expires and not isinstance(exc, Retryable):
             client.log(event="refused", reason="lock", problems=[str(exc)])
             _write_json(args.json, ops, [], "not run: the tree lock was refused")
         else:
