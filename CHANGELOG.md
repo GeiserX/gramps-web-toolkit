@@ -6,6 +6,42 @@ Every release has a **Change lists** heading. It names each change that makes a 
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-23
+
+### Change lists
+
+- `gwt-lint` (`living-quote`): a quotation or transcript on a citation or source that reaches someone who may be living — directly or through their events or families — or an `update_note` on a note attached to a family, citation, or source, is now refused where it passed before.
+- `gwt-apply` (`If-Match` on Gramps Web API 3.26.0 and later): an update whose target object changed on the server after `gwt-apply` read it now ends with status `conflict` (HTTP 412) and is not retried across `--until-done` or `gwt-run` passes, instead of overwriting the concurrent edit.
+- `gwt-apply` (expired lock on servers older than Gramps Web API 3.26.0): an expired tree lock is no longer taken over automatically; the run stops and asks for `--break-lock` after verifying the previous holder has stopped.
+- `gwt-geocode --recheck`: the minimum move before emitting an `update_place` op changed from 50 m to 2 km (`--min-move KM` overrides it; `--overrides` rows still emit at any distance).
+
+### Added
+
+- `docs/finding-registers.md` has a Chile section: where church, civil and notarial records are kept, how to visit the Archivo Nacional since May 2026, and how to order copies from home. Based on #334 by Marco Tevar (HALCONDEORO).
+- `gwt check cruza-boda-bautismo` compares transcribed marriage and baptism index entries offline: it joins the cards of one act, checks spouse, origin, both parents and dates, and lists what agrees, what is missing or doubtful and what differs. It never confirms a parent. By Marco Tevar (HALCONDEORO), #333.
+- `gwt-ledger mark --scope transcription` records images whose text was searched while the original image is still unread. These marks never count as coverage or a second reading, and `query` lists them under `transcriptions`. `gwt-ledger query --resume` splits the unread ranges into those with a text search and those with neither mark. Ported from Marco Tevar's fork (HALCONDEORO).
+
+### Changed
+
+- `gwt-check check` compares descriptions with place names about ten times faster on a large tree (`place-vs-description`, measured on 20,000 people and 4,000 places). It looks up the words of each description in an index of place names instead of trying every place against every event. The findings are the same.
+- `gwt-geocode --recheck` no longer writes an op for a move shorter than 2 km; before, the limit was 50 m. Short moves are mostly two gazetteers placing the same town differently, and they replaced good points with municipal centroids. They stay in the report as `below-min-move`, with the distance and the tree's point. `--min-move KM` sets another limit, and an `--overrides` row is written however short its move is.
+- `gwt-novelty --candidates`, `gwt-geneanet match`, `gwt-fulltext scan` and `gwt-cross` run several times faster on large inputs, with the same output: a batch folds each stored name once, a scan scores each repeated word once, and `gwt-cross` skips the full comparison for names too different to match. Ported from Marco Tevar's (HALCONDEORO) fork.
+- `gwt-check server history` downloads only the transactions it prints. It used to download the whole history of the tree and drop the rest: for 3 rows, 340 KB instead of 6.9 KB on one tree. The request now asks for one page, newest first (`page=1`, `pagesize`, `sort=-id`; checked on Gramps Web API 3.26.0 and 3.27.2). A server that ignores these parameters still gives the same rows. Two transactions with the same time are now listed with the higher id first.
+
+### Fixed
+
+- On Gramps Web API 3.26.0 and later (Gramps Web 26.11.3), `gwt-apply` sends the `ETag` of its last read of an object as `If-Match` on the `PUT`, so the server refuses the write when someone else changed the object in between. Their change used to be overwritten without a word. The op now ends as a `conflict` naming the object, and it is not tried again. The server version is read once per run; an older server gets the same `PUT` as before, because its `ETag` never matches.
+- Two `gwt-apply --apply` runs that find the same expired tree lock can no longer both take it. The second one used to delete the lock the first had just made, and both wrote. On Gramps Web API 3.26.0 and later (Gramps Web 26.11.3) the takeover is one conditional `PUT` on the lock note, so one run wins and the other stops. An older server cannot do that: there an expired lock is no longer taken over by itself, and the run asks for `--break-lock` after you have checked that the holder stopped. A run whose own lease ran out no longer deletes the lock of the run that took over when it ends.
+- `gwt-check --root` numbers ancestors by birth. It used to follow the first parent family listed, so a person whose adoptive family came first got the adoptive parents' line. Now each side takes the first parent linked as `Birth`, and the mother and the father may come from two families. A link that is `Unknown` or empty is still followed when no `Birth` link decides that side, but not when it belongs to another family than the birth one. Adoptive, step, foster and sponsored parents get no number, even when they are the only family. A `.gramps` backup given to `--since` reads each `<childref>`'s `frel` and `mrel` attributes directly, falling back to the newer dump only when the backup omits them. Surfaced by Marco Tevar (HALCONDEORO) in his fork.
+- `gwt-dispensas` reads the older Spanish spelling `quarto` as fourth degree without changing the quoted text.
+- `gwt-gate` no longer allows a call when `state.json` is corrupt, cut short, unreadable, or missing from a directory that was used before. Such a file used to be replaced by a fresh state, which ended a running pause, block or captcha parking in silence. Every command that needs the state now exits 2 (`StateError`, a kind of `Paused`, in Python) until someone checks `calls.log` and runs `clear`, which keeps the damaged file as `state.json.bad`. State writes are synced to disk before and after the rename.
+- `gwt-import-gedcom` and `gwt-import-gedcom export` refuse a directory as `--report` with exit 2 before they write `--out`, even with `--force`. Before, the change list or GEDCOM file was written or overwritten first, and then the command failed. Ported from #653 in the fork of Marco Tevar (HALCONDEORO).
+- `gwt-geocode` no longer proposes a French commune of the same name in another département. A BAN answer is kept only when its own département is the one in the tree, so `Vienne` no longer matches `Haute-Vienne`. Former names (`Côtes-du-Nord`), labels with a number (`Loir-et-Cher (41)`) and départements typed as `Province` are checked too. Based on work by Marco Tevar (HALCONDEORO).
+- `gwt-fetch leads` keeps French roles marked `présumé`, `serait` or `sous réserve de confirmation` as low-confidence clues with the whole clause, instead of declaring them with high confidence. Ported from a fix by Marco Tevar (HALCONDEORO).
+- `gwt-lint`'s `living` rule follows citations and sources: a quotation or transcript on a citation or source that reaches someone who may be living, directly or through their events or families, is now `living-quote`. Before, only a note on the person, family or event itself was judged, so such a list passed. An `update_note` is also judged by the families, citations and sources that carry the note.
+- `gwt-mailcheck replies` no longer gives one received mail to several requests. A mail that fits more than one is reported with one `ambiguous` line per candidate request, and a request with no answer stays in `due`. An answer from the sending day, or after a reminder in the same thread, is still matched. Inspired by #702 in Marco Tevar's fork (HALCONDEORO).
+- `gwt-apply --save-snapshot` no longer loses a live object when something is deleted while it pages through the tree: it compares what it read with the tree and reads again until nothing moves, and writes no file if the tree never stops changing. `--since` now also reads again objects written twice in the same second and the members of every family that changed, so the new snapshot holds no stale copy, and it no longer slows down with the square of the number of changes. Snapshots and `gwt-check` dumps are written several times faster, with the same content.
+
 ## [1.10.0] - 2026-12-21
 
 ### Change lists
