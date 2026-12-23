@@ -25,8 +25,6 @@ from .ops import stable_handle
 
 LOCK_HANDLE = stable_handle("gwt-apply-lock")
 LOCK_ID = "GWTLOCK"
-# Below this remaining lease on a conditional-takeover server, release() never calls unconditional DELETE.
-_DELETE_MARGIN = 60.0
 
 
 class LockHeld(Exception):
@@ -59,6 +57,7 @@ class TreeLock:
         self.run_id = run_id
         self.ttl = ttl
         self.expires = 0.0
+        self.may_hold = False
         self.retries = retries
         self.retry_wait = retry_wait
 
@@ -144,6 +143,7 @@ class TreeLock:
                                "run one apply with --break-lock")
             self.c.delete("Note", LOCK_HANDLE)
         expires = _now() + self.ttl
+        self.may_hold = True  # lock POST may have landed
         try:
             self.c.create(self._note(expires))
         except Retryable:
@@ -169,6 +169,7 @@ class TreeLock:
         """Take over the note `held` in one conditional PUT. Raises LockHeld if another apply was first; the note is
         never deleted here, so the loser cannot remove the winner's lock."""
         expires = _now() + self.ttl
+        self.may_hold = True
         try:
             self._write_over(held, expires, require_strong_etag=True)
         except NoStrongEtag:
@@ -209,12 +210,11 @@ class TreeLock:
             if held is None or held.get("run") != self.run_id:
                 return
             left = float(held.get("expires_ts") or 0) - _now()
-            margin = min(_DELETE_MARGIN, self.ttl / 2)
-            if left <= margin and self.c._sends_if_match():
+            if left <= self.ttl / 2 and self.c._sends_if_match():
                 if left > 0:
                     # fenced by If-Match on the final pre-write read: a successor's lock stays on 412 (Stale)
                     self._write_over(held, _now(), require_strong_etag=True)
-                return  # expired or near expiry on a conditional-takeover server: never send an unfenced DELETE
+                return  # expired or in the second half of its lease on a conditional-takeover server: never DELETE
             self.c.delete("Note", LOCK_HANDLE)
 
         try:

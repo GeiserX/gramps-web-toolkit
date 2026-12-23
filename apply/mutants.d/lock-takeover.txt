@@ -10,7 +10,10 @@ gwt_apply/lock.py | return  # our PUT landed, but its answer was lost | pass | a
 gwt_apply/lock.py | raise Retryable("the lock note was deleted during the takeover") from exc  # free now: try again | raise | a lock released during the takeover leaves the tree free to take
 gwt_apply/lock.py | except Stale as exc: | except ZeroDivisionError as exc: | a refresh refused with 412 says the lock is lost
 gwt_apply/lock.py | self._write_over(held, expires) | self.expires = expires; self._write_over(held, expires) | a refused refresh does not count as a renewed lease
-gwt_apply/lock.py | if left <= margin and self.c._sends_if_match(): | if False: | a late or near-expiry release never sends an unfenced DELETE on a conditional-takeover server
-gwt_apply/lock.py | if left > 0: | if False: | a near-expiry release expires its lock with a fenced PUT instead of waiting out the lease
+gwt_apply/lock.py | if left <= self.ttl / 2 and self.c._sends_if_match(): | if False: | a late or second-half release never sends an unfenced DELETE on a conditional-takeover server
+gwt_apply/lock.py | if left <= self.ttl / 2 and self.c._sends_if_match(): | if left <= 60.0 and self.c._sends_if_match(): | the fenced-release threshold matches the half-TTL refresh threshold
+gwt_apply/lock.py | if left > 0: | if False: | a second-half release expires its lock with a fenced PUT instead of waiting out the lease
 gwt_apply/lock.py | except (LockHeld, ApiError): | except LockHeld: | cleanup errors during release never mask the CLI result or skip restoring signal handlers
-gwt_apply/cli.py | if isinstance(exc, LockHeld) and lock is not None and not lock.expires: | if False: | a lock acquisition refusal writes the pre-write refusal reason so gwt-run keeps --snapshot
+gwt_apply/lock.py | self.may_hold = True  # lock POST may have landed | pass | cleanup still runs release() if ownership verification fails after lock POST
+gwt_apply/cli.py | if lock is not None and not lock.expires: | if False: | a lock acquisition failure writes the pre-write refusal reason so gwt-run keeps --snapshot
+gwt_apply/cli.py | if lock is not None and not lock.expires: | if isinstance(exc, LockHeld) and lock is not None and not lock.expires: | an API error during lock takeover also writes the pre-write refusal reason for gwt-run

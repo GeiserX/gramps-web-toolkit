@@ -200,11 +200,11 @@ def test_a_late_release_never_deletes_the_lock_of_the_run_that_took_over(clock):
 
 
 def test_near_expiry_release_expires_with_fenced_put_and_never_deletes_successor(clock):
-    # Without a race: near-expiry release uses a conditional PUT to expire the note immediately
+    # Without a race: in the second half of its lease (400s left <= 450s), release uses a fenced PUT, not DELETE
     f = server()
     slow, b = lock(f, "run-slow"), lock(f, "run-b")
     slow.acquire()
-    clock[0] += 890  # 10s left, inside the 60s margin
+    clock[0] += 500  # 400s left, inside the half-TTL (450s) margin
     f.calls.clear()
     slow.release()
     assert [m for m, p in f.calls if p == NOTE and m != "GET"] == ["PUT"]
@@ -382,3 +382,58 @@ def test_cli_on_an_older_server_stops_before_writing_and_break_lock_goes_on(cloc
     assert main([str(p), "--apply", "--break-lock"]) == 0
     assert "took over the lock of run run-dead" in capsys.readouterr().out
     assert LOCK_HANDLE not in f.store["notes"] and len(f.store["notes"]) == 1
+
+
+def test_failed_ownership_check_still_releases_lock_and_records_pre_write_refusal(clock, tmp_path, monkeypatch):
+    import gwt_apply.client as clientmod
+    from fake_api import Resp
+    from gwt_apply.cli import main
+
+    f = server("3.27.2")
+    f.add("people", {"handle": "p1", "gramps_id": "I0001", "gender": 0,
+                     "primary_name": {"first_name": "Anna", "surname_list": [{"surname": "Example"}]}})
+    real, state = f.request, {"posted": False, "failed": False}
+
+    def fail_check_mine_once(method, url, **kw):
+        if method == "GET" and url.endswith(NOTE) and state["posted"] and not state["failed"]:
+            state["failed"] = True
+            return Resp(503, {"error": "temporary"})
+        r = real(method, url, **kw)
+        if method == "POST" and url.endswith("/api/objects/"):
+            state["posted"] = True
+        return r
+
+    f.request = fail_check_mine_once
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(clientmod.requests, "Session", lambda: f)
+    for k, v in {"GWT_URL": "https://gw.example", "GWT_USERNAME": "u", "GWT_PASSWORD": "pw", "GWT_TREE": "tree-test"}.items():
+        monkeypatch.setenv(k, v)
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": "R-1", "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    report = tmp_path / "out.json"
+    assert main([str(p), "--apply", "--retries", "1", "--retry-wait", "0", "--json", str(report)]) == 1
+    assert LOCK_HANDLE not in f.store["notes"], "cleanup must still release the lock created before _check_mine() failed"
+    assert json.loads(report.read_text())[0]["reason"] == "not run: the tree lock was refused"
+
+
+def test_api_error_during_takeover_keeps_pre_write_refusal_reason(clock, tmp_path, monkeypatch):
+    import gwt_apply.client as clientmod
+    from fake_api import Resp
+    from gwt_apply.cli import main
+
+    f = server("3.27.2")
+    f.add("people", {"handle": "p1", "gramps_id": "I0001", "gender": 0,
+                     "primary_name": {"first_name": "Anna", "surname_list": [{"surname": "Example"}]}})
+    expired(f, clock)
+    real = f.request
+    f.request = lambda m, u, **kw: Resp(403, {"error": "forbidden"}) if m == "PUT" and u.endswith(NOTE) else real(m, u, **kw)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(clientmod.requests, "Session", lambda: f)
+    for k, v in {"GWT_URL": "https://gw.example", "GWT_USERNAME": "u", "GWT_PASSWORD": "pw", "GWT_TREE": "tree-test"}.items():
+        monkeypatch.setenv(k, v)
+    p = tmp_path / "changes.jsonl"
+    p.write_text(json.dumps({"op": "add_note", "key": "n", "ruling": "R-1", "text": "x", "attach": [{"person": "I0001"}]}) + "\n")
+    report = tmp_path / "out.json"
+    assert main([str(p), "--apply", "--retries", "1", "--retry-wait", "0", "--json", str(report)]) == 1
+    assert json.loads(report.read_text())[0]["reason"] == "not run: the tree lock was refused"
+    assert holder(f) == "run-dead"

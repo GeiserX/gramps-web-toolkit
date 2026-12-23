@@ -320,7 +320,7 @@ def _revert_run(args, argv, client: Client, run_id: str, entries, snap, pre, out
         return 1
     finally:
         try:
-            if lock is not None and lock.expires:
+            if lock is not None and (lock.expires or lock.may_hold):
                 lock.release()
         finally:
             for sig, handler in handlers.items():
@@ -782,7 +782,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
     except (LockHeld, ApiError) as exc:
         outcome["error"] = str(exc)
         print(exc, file=sys.stderr)
-        if isinstance(exc, LockHeld) and lock is not None and not lock.expires:
+        if lock is not None and not lock.expires:
             client.log(event="refused", reason="lock", problems=[str(exc)])
             _write_json(args.json, ops, [], "not run: the tree lock was refused")
         else:
@@ -790,7 +790,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
         return 1
     finally:
         try:
-            if lock is not None and lock.expires:
+            if lock is not None and (lock.expires or lock.may_hold):
                 lock.release()
         finally:
             for sig, handler in handlers.items():
