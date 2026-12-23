@@ -406,7 +406,8 @@ def test_a_list_fixed_before_any_write_runs_again_from_a_cheap_backup(tmp_path, 
     assert gwt_run_main(lst, conf) == 0
     st = state(lst)
     assert st["restarts"] == 1 and st["steps"]["dry_run"]["status"] == "ok"
-    assert "change stamps" in Path(f"{lst}.run/backup.out").read_text()  # read only what changed
+    backup_out = Path(f"{lst}.run/backup.out").read_text()
+    assert "change stamps" in backup_out and "page 1" not in backup_out  # read only what changed
     assert not Path(f"{lst}.run/pre.prev.json.gz").exists()
 
 
