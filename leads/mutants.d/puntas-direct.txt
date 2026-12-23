@@ -1,0 +1,21 @@
+gwt_leads.py | or row['access'] != 'original-checked' or (gid, citation) in checked): | or (gid, citation) in checked): | a catalogue or index cannot attest access to an original
+gwt_leads.py | or row['access'] != 'original-checked' or (gid, citation) in checked): | or row['access'] != 'original-checked'): | duplicate local access attestations do not normalise silently
+gwt_leads.py | if not puntas_public_value(role) or value not in ('', 'Birth'): | if value not in ('', 'Birth'): | a private role cannot describe an open parent slot
+gwt_leads.py | if not puntas_public_value(role) or value not in ('', 'Birth'): | if not puntas_public_value(role): | a malformed or conflicting empty side relationship is not proof of an open slot
+gwt_leads.py | and puntas_date_bounds(e)[1] < cutoff) | and puntas_date_bounds(e)[1] <= cutoff) | exactly 100 years old does not meet the age rule
+gwt_leads.py | and puntas_date_bounds(e)[1] < cutoff) | and puntas_date_bounds(e)[0] < cutoff) | uncertainty uses the latest possible birthday
+gwt_leads.py | etype(e) in DEATH_LIKE and (person_handle, e['handle']) in checked_deaths | etype(e) in DEATH_LIKE | a recent person requires cited death evidence
+gwt_leads.py | if scope.get(gid) != 'eligible' or p.get('living', False) is not False: | if p.get('living', False) is not False: | only positive scope permits output
+gwt_leads.py | if scope.get(gid) != 'eligible' or p.get('living', False) is not False: | if scope.get(gid) != 'eligible': | an explicitly living person cannot become a row
+gwt_leads.py | or parents_found is None or all(parents_found): | or parents_found is None: | a person with both birth parents is not a review row
+gwt_leads.py | any((gid, cite) in originals for e in evs | any(any(c == cite for _, c in originals) for e in evs | original access must be checked for this person
+gwt_leads.py | any((gid, cite) in originals for e in evs | any(True for e in evs | a citation does not itself establish access to the original
+gwt_leads.py | if ref in citations) | if True) | a nonpublic citation cannot raise priority or establish a death
+gwt_leads.py | (r['access'] != 'original-checked', r['generation'], id_order(r['person'])) | (r['generation'], id_order(r['person'])) | verified original access ranks before generation
+gwt_leads.py | dump = load(args.dump, unique_handles=True, object_pairs_hook=puntas_unique_keys) | dump = load(args.dump, unique_handles=True) | duplicate privacy flags must not be normalised
+gwt_leads.py | and PUNTAS_ID.fullmatch(gid) and ids[gid] == 1} | and PUNTAS_ID.fullmatch(gid)} | duplicate person IDs cannot create a path into direct ancestry
+gwt_leads.py | users = people_by_event[h] | users = {min(people_by_event[h])} if people_by_event[h] else set() | a death event shared by two people cannot be evidence of a specific death
+gwt_leads.py | ref in citations and events_by_citation[ref] == {h} | ref in citations | a baptism citation used by a different event cannot be evidence of death
+gwt_leads.py | and (gid, event['gramps_id'], citations[ref]) in deaths for ref in refs)): | for ref in refs)): | a death attestation must match person exact event and citation
+gwt_leads.py | or row['evidence'] != 'own-death-checked' or (gid, event, cite) in checked): | or (gid, event, cite) in checked): | only checked evidence of the documented death is accepted
+gwt_leads.py | or row['evidence'] != 'own-death-checked' or (gid, event, cite) in checked): | or row['evidence'] != 'own-death-checked'): | duplicate death attestations are rejected

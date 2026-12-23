@@ -1,0 +1,1 @@
+`gwt-leads puntas direct` permite revisar ascendientes directos de forma local, sin inferir filiación y con prioridad solo si hay un original comprobado. Separa un progenitor inscrito de un hueco explícito y omite vivas y privadas.

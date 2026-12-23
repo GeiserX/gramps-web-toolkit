@@ -42,3 +42,27 @@ The scope file contains only IDs and review dispositions. Example with invented 
 Only `eligible` rows can enter the result. `reserved`, `protected`, and omitted IDs stay out. This file records the review scope, not a work reservation; check the current register and custody before assigning any row. The dump and the output stay private.
 
 The birth family must agree on both sides of the link, with explicit `Birth` for every occupied slot and one reciprocal parent link per occupied slot, in a well-formed list. A missing slot is an empty field, not a second named record with an unresolved link. An explicitly private child–family link cannot establish an anchor or a candidate. Competing families, dangling links and ambiguous relations are not promoted to candidates. Only an omitted privacy flag or the boolean `false` is public, on an object, link or typed value. The birth relation, vital role, event type and structured date must also pass this check when wrapped. A private primary event reference holds the row, even when its target is public. A missing role on a native event reference is Primary; a selected birth or death reference that is not usable holds the person rather than falling back to another old event. The chosen root and other private people can connect paths inside the local review through otherwise public, reciprocal birth links. Their IDs, vital evidence and parent roles never appear in a result. A malformed privacy flag cannot be used as an anchor. The report omits rows with a private recorded parent and anyone without a consistent, historical set of their own vital events. A recent birth or baptism, contradictory dates, private vital evidence or a date it cannot compare safely holds the row. `--living-after YEAR` can make the default cutoff (this year minus 100) stricter, never more permissive. Only exact or partial Gregorian dates contribute in this report. A link from the person's own birth or baptism to a unique visible citation with a unique visible source is a cue to reconcile existing reading evidence (`review-own-cited-act`), not proof of what the text says. `own-citation-not-verified` is neutral: the structural row remains when citation or source metadata is unresolvable or private, without exposing which case occurred. IDs duplicated anywhere in the input cannot establish this cue, even if a duplicate row has an unusable handle. That is not an instruction to search, nor a claim that an act is missing. This report neither checks images nor establishes the second parent's identity. It has no write, portal, or queue-import step.
+
+## Reviewing direct ancestors offline
+
+`gwt-leads puntas direct` lists direct ancestors from a local dump or snapshot. It does not select collateral relatives, touch the tree, or infer any parents. A private root can anchor the traversal but never appears in the report. Every traversed parent link must be a public reciprocal birth link; a hidden, missing, ambiguous or malformed link cannot count as an empty slot.
+
+```sh
+gwt-leads puntas direct tree-dump.json --root I900 --scope direct-scope.json --originals checked-originals.json
+```
+
+The scope is the same local positive list as for collateral review. The report lists only eligible, public ancestors with either one documented birth link (`single-recorded-birth-parent`) or a reciprocal family in the dump with two explicitly empty slots (`explicitly-open-filiation`). No recorded family is not evidence of an open filiation. A person must have an own birth or baptism whose latest possible date was more than 100 years ago, or a dated, documented death, burial or cremation verified against the actual act of that person. A public citation alone is not death evidence. Private, conflicting or unclear vital evidence cannot justify inclusion.
+
+`--originals` is optional. In this local file, attest access only after checking the actual original (for example, the exact baptism image), not a search result, index or catalogue. Example with invented IDs:
+
+```json
+{"schema_version": 1, "originals": [{"person": "I901", "citation": "C901", "access": "original-checked"}]}
+```
+
+The command does not open or certify the original independently. It checks that the entry resolves to a unique public citation and source on the person's own birth, baptism or christening. Only then does it put that candidate first; otherwise it marks access `not-verified`. Within each level of access, candidates are ordered by closest generation, then ID. JSON and `--format tsv` rows show only public ID, generation, reason and access status. No root ID, names, notes, sources, citations, extracts or routes are printed. Keep the input and report local, subject to the usual sharing rules.
+
+For the documented-death exception, use `--deaths FILE`. The local reviewer must check that the act names the same person and actually establishes death, before writing an attestation. The event and citation must both be unique and public and bound to that person; shared event handles and citations used on another event cannot establish the exception. Without that file, only the age rule is applied. Example with invented IDs:
+
+```json
+{"schema_version": 1, "deaths": [{"person": "I901", "event": "E901", "citation": "C910", "evidence": "own-death-checked"}]}
+```
