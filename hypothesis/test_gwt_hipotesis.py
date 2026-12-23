@@ -75,6 +75,67 @@ class Hipotesis(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('missing column', err)
 
+    def test_cargar_rejects_blank_evidence_or_act_before_any_output(self):
+        header = 'first_name\tsurname\tgender\tevidencia\tacta_que_confirma\n'
+        good = ['Zorvalo', 'Brineda', 'M', 'censo inventado', 'bautismo inventado']
+        blanks = {'missing': None, 'empty': '', 'spaces': '   ', 'unicode': '\u00a0\u2003\u3000'}
+        for column, field in ((3, 'evidencia'), (4, 'acta_que_confirma')):
+            for kind, blank in blanks.items():
+                bad = ['Quirell', 'Brineda', 'F', 'censo inventado', 'bautismo inventado']
+                if blank is None:
+                    del bad[column:]
+                else:
+                    bad[column] = blank
+                for number, rows in ((2, [good, bad]), (1, [bad, good])):
+                    with self.subTest(field=field, kind=kind, row=number):
+                        path = self._write('blank.tsv', header + ''.join('\t'.join(r) + '\n' for r in rows))
+                        code, out, err = run(['cargar', path, '--ruling', 'r99'])
+                        self.assertEqual((code, out), (2, ''))
+                        self.assertEqual(err, f'gwt-hipotesis: row {number}: blank {field}\n')
+
+    def test_cargar_rejects_repeated_headers_even_with_valid_values(self):
+        fields = ['first_name','surname','gender','evidencia','acta_que_confirma','optional']
+        row = ['Zorvalo','Brineda','M','fictional census','fictional act','text']
+        for column in (0,3,4,5):
+            with self.subTest(column=column):
+                path = self._write('repeated.tsv','\t'.join(fields+[fields[column]])+'\n'
+                                   +'\t'.join(row+['not the same value'])+'\n')
+                code, out, err = run(['cargar',path,'--ruling','r99'])
+                self.assertEqual((code,out,err),(2,'','gwt-hipotesis: duplicate TSV headers\n'))
+
+    def test_cargar_bad_shape_or_invalid_quote_cannot_emit_partial_plan(self):
+        header = 'first_name\tsurname\tgender\tevidencia\tacta_que_confirma\toptional\n'
+        good = 'Zorvalo\tBrineda\tM\tcensus\tbaptism\t\n'
+        for label,bad,diagnostic in (
+            ('truncated','Quirell\tBrineda\tF\tcensus\tbaptism\n','wrong number of fields'),
+            ('surplus','Quirell\tBrineda\tF\tcensus\tbaptism\t\textra\n','wrong number of fields'),
+            ('unclosed','Quirell\tBrineda\tF\tcensus\tbaptism\t"first line\n','invalid or unreadable TSV'),
+        ):
+            for pos,rows in ((1,bad+good),(2,good+bad)):
+                with self.subTest(label=label,pos=pos):
+                    path = self._write('bad-shape.tsv',header+rows)
+                    code,out,err = run(['cargar',path,'--ruling','r99'])
+                    expected = diagnostic if label == 'unclosed' else f'row {pos}: {diagnostic}'
+                    self.assertEqual((code,out,err),(2,'',f'gwt-hipotesis: {expected}\n'))
+
+    def test_cargar_valid_rows_keep_the_exact_plan(self):
+        path = self._write('ok.tsv', 'first_name\tsurname\tgender\tevidencia\tacta_que_confirma\n'
+                                     'Zorvalo\tBrineda\tM\t padrón inventado \tbautismo inventado\n'
+                                     'Quirell\tBrineda\t\tmisma hoja\tmatrimonio inventado\n')
+        code, out, err = run(['cargar', path, '--ruling', 'r99', '--etiqueta', 'Duda'])
+        self.assertEqual((code, err), (0, ''))
+        expected = []
+        for key, first, gender, text in (
+                ('hipotesis-1-zorvalo-brineda', 'Zorvalo', 'M',
+                 'HIPÓTESIS. Evidencia: padrón inventado\nActa que confirmaría: bautismo inventado'),
+                ('hipotesis-2-quirell-brineda', 'Quirell', 'U',
+                 'HIPÓTESIS. Evidencia: misma hoja\nActa que confirmaría: matrimonio inventado')):
+            expected.append({'op': 'add_person', 'key': key, 'ruling': 'r99', 'tag': 'Duda',
+                             'first_name': first, 'surname': 'Brineda', 'gender': gender})
+            expected.append({'op': 'add_note', 'key': f'{key}-nota', 'ruling': 'r99', 'type': 'Research',
+                             'text': text, 'attach': [{'person': f'key:{key}'}]})
+        self.assertEqual(out, ''.join(json.dumps(o, ensure_ascii=False) + '\n' for o in expected))
+
     def test_cargar_needs_ruling(self):
         code, _, err = run(['cargar', self.tsv])
         self.assertEqual(code, 2)

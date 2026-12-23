@@ -1,0 +1,1 @@
+- `gwt-hipotesis cargar` rechaza encabezados repetidos, filas truncadas o con campos de más, y filas sin evidencia o acta de confirmación, sin emitir un plan parcial.

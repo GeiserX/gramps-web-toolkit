@@ -117,8 +117,17 @@ def cmd_cargar(args):
     if not os.path.exists(args.candidatos):
         print(f'gwt-hipotesis: {args.candidatos}: no such file', file=sys.stderr)
         return 2
-    with open(args.candidatos, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
-        rows = list(csv.DictReader(fh, delimiter='\t'))
+    try:
+        with open(args.candidatos, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
+            reader = csv.DictReader(fh, delimiter='\t', strict=True)
+            fields = reader.fieldnames or []
+            if len(set(fields)) != len(fields):
+                print('gwt-hipotesis: duplicate TSV headers', file=sys.stderr)
+                return 2
+            rows = list(reader)
+    except (UnicodeError, OSError, csv.Error):
+        print('gwt-hipotesis: invalid or unreadable TSV', file=sys.stderr)
+        return 2
     if not rows:
         print(f'gwt-hipotesis: {args.candidatos}: header without rows', file=sys.stderr)
         return 2
@@ -127,6 +136,14 @@ def cmd_cargar(args):
     if missing:
         print(f'gwt-hipotesis: {args.candidatos}: missing column(s): {", ".join(missing)}', file=sys.stderr)
         return 2
+    for i, row in enumerate(rows, 1):
+        for field in ('evidencia', 'acta_que_confirma'):
+            if not (row[field] or '').strip():
+                print(f'gwt-hipotesis: row {i}: blank {field}', file=sys.stderr)
+                return 2
+        if None in row or any(value is None for value in row.values()):
+            print(f'gwt-hipotesis: row {i}: wrong number of fields', file=sys.stderr)
+            return 2
     ops = []
     for i, row in enumerate(rows, 1):
         key = f'hipotesis-{i}-{norm(row["first_name"])}-{norm(row["surname"])}'.replace(' ', '-')
