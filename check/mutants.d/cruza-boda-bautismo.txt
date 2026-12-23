@@ -1,0 +1,53 @@
+gwt_check/wedding_baptism.py | return (*key, '' if all(key) else ref) | return (*key[:-1], '' if all(key) else ref) | distingue dos asientos numerados en el mismo folio
+gwt_check/wedding_baptism.py |         if _collisions(wedding): |         if False: | no acepta caras de boda contradictorias
+gwt_check/wedding_baptism.py |         elif partner != IGUAL: |         elif False: | exige distinguir homónimos por el cónyuge
+gwt_check/wedding_baptism.py |     if b[0] >= w[1]: |     if False: | no acepta un bautismo en la fecha de la boda o posterior
+gwt_check/wedding_baptism.py |                 if conflicts: |                 if False: | no acepta transcripciones bautismales contradictorias
+gwt_check/wedding_baptism.py | 'ambiguo' if close>1 or (close and uncertain) else | 'ambiguo' if False else | no privilegia un bautismo entre varias alternativas
+gwt_check/wedding_baptism.py | 'confirma_filiacion': False | 'confirma_filiacion': True | el cruce no acredita por sí solo la filiación
+gwt_check/wedding_baptism.py | if len(obj) != len(pairs): | if False: | no sobreescribe claves JSON duplicadas
+gwt_check/wedding_baptism.py | kin = [(source, part) for source, part in sources | kin = [(source, part) for source, part in () | una posible boda sin nombre no desaparece antes de comprobar sus otros datos
+gwt_check/wedding_baptism.py | families[wkey, role]): | set()): | queda visible un posible bautismo anterior sin nombre si coincide el resto
+gwt_check/wedding_baptism.py | return all(_mark(a, part_a, b, part_b, f) in accepted for f in CORROBORATION) | return True | no convierte bautismos anónimos no relacionados en competidores
+gwt_check/wedding_baptism.py |     return DUDOSO if all(any(_word(w, v) for v in rest) for w in short) else DISTINTO |     return DISTINTO | a shorter or abbreviated parent name never rules out a competing baptism
+gwt_check/wedding_baptism.py |     if a.doubt or b.doubt: |     if False: | a name the transcriber marked as doubtful never matches or rules out
+gwt_check/wedding_baptism.py | return DUDOSO if _abbreviated(a) or _abbreviated(b) else IGUAL | return IGUAL | the same abbreviation twice is not the same name
+gwt_check/wedding_baptism.py | (n < len(name.words) or len(w) <= 4) | True | a full stop at the end of a name is not an abbreviation
+gwt_check/wedding_baptism.py | if _plain(a).replace(' ', '') == _plain(b).replace(' ', ''): | if False: | a name written as one word does not rule out the same name in two
+gwt_check/wedding_baptism.py | (part == role or _chronology(_span(source), _span(wedding)) in (IGUAL, DUDOSO)) | True | an impossible baptism does not make another marriage compete
+gwt_check/wedding_baptism.py | != 'cronologia' for | in (IGUAL, DUDOSO) for | an implausible age with a close name stays visible
+gwt_check/wedding_baptism.py | state = ('discrepancia' if different else | state = ( | an implausible age with a close name does not compete
+gwt_check/wedding_baptism.py | int(month or 1), int(month or 12) | int(month or 1) or 1, int(month or 12) or 12 | month 00 is not a missing month
+gwt_check/wedding_baptism.py | x.replace('ñ','n') == y.replace('ñ','n') or _one_edit(x, y) | False | one letter or a lost tilde never proves another family
+gwt_check/wedding_baptism.py | if not unicodedata.combining(c) or (c == TILDE and letters and letters[-1] == 'n'): | if True: | any other accent does not make another name
+gwt_check/wedding_baptism.py | or (c == TILDE and letters and letters[-1] == 'n') | or False | ñ is not n
+gwt_check/wedding_baptism.py | 'faltan_datos' if missing or doubtful | 'faltan_datos' if missing | a doubtful field never counts as compatible
+gwt_check/wedding_baptism.py | marks['nombre'] = _compare(aliases, b_names) | pass | a doubtful baptism name never counts as compatible
+gwt_check/wedding_baptism.py | 'nombre_bautismal_no_transcrito','nombre_bautismal_dudoso') | 'nombre_bautismal_no_transcrito') | a close baptism name in the same family competes
+gwt_check/wedding_baptism.py | 'nombre_bautismal_distinto' if not near else | 'nombre_bautismal_dudoso' if not near else | a sibling with another name does not compete
+gwt_check/wedding_baptism.py | if bkey not in named_baptisms and not ((near or all(m == IGUAL for m in marks.values())) and any( | if bkey not in named_baptisms and not (any( | another name is listed only when both parents agree in full
+gwt_check/wedding_baptism.py | (subject != DUDOSO or partner == DISTINTO) | True | a close name beside the same spouse stays visible
+gwt_check/wedding_baptism.py | 'falta_conyuge','conyuge_dudoso', | 'falta_conyuge', | a marriage with a doubtful spouse competes
+gwt_check/wedding_baptism.py | 'nombre_contrayente_no_transcrito','nombre_contrayente_distinto') | 'nombre_contrayente_no_transcrito') | a marriage under another name with the same family competes
+gwt_check/wedding_baptism.py | if b is None or w is None: | if False: | a missing date is not a known order
+gwt_check/wedding_baptism.py | if _years(b[0], w[1]) < MARRIAGE_AGE[0] or _years(b[1], w[0]) > MARRIAGE_AGE[1]: | if False: | an implausible age never counts
+gwt_check/wedding_baptism.py | MARRIAGE_AGE = (14, 90) | MARRIAGE_AGE = (13, 91) | the documented ages are the ones applied
+gwt_check/wedding_baptism.py | ['fecha'] * bool(span and span[0] > span[1]) | ['fecha'] * bool(span and span[0] != span[1]) | a year and a day inside it do not conflict
+gwt_check/wedding_baptism.py | k in LOC[2:] | k in LOC | archive and parish are always required
+gwt_check/wedding_baptism.py | (step, *e.where) | e.where | a refusal says in which list, row and field
+gwt_check/wedding_baptism.py | raw.decode('utf-8-sig') | raw.decode('utf-8') | a file saved with a BOM is read
+gwt_check/wedding_baptism.py | if len(raw) > LIMIT: | if False: | the documented file limit holds
+gwt_check/wedding_baptism.py | if type(value) is not list or len(value) > limit: | if type(value) is not list: | the documented row limits hold
+gwt_check/wedding_baptism.py | if len(output) > 300 or sum(len(r['bautismos']) for r in output) > 600: | if False: | the documented cap on alternatives holds
+gwt_check/wedding_baptism.py | raise BatchError('id de ficha repetido') | pass | a row ID is never repeated
+gwt_check/wedding_baptism.py | raise BatchError('id de objetivo repetido') | pass | a target ID is never repeated
+gwt_check/wedding_baptism.py | raise BatchError('se espera novio o novia', ('rol',)) | pass | only the two documented roles are accepted
+gwt_check/wedding_baptism.py | (IGUAL, DUDOSO) if subject == DISTINTO else (IGUAL, DUDOSO, FALTA) | (IGUAL, DUDOSO) | an unnamed adult and spouse with the same family compete
+gwt_check/wedding_baptism.py | (subject != DUDOSO or partner == DISTINTO) | (subject != DUDOSO or partner != IGUAL) | a doubtful adult competes beside a spouse with no name
+gwt_check/wedding_baptism.py | ['conyuge'] * (partner == IGUAL) + [ | ['conyuge'] + [ | a doubtful spouse is not reported as agreeing
+gwt_check/wedding_baptism.py | 'faltan_datos','fichas_bautismales_en_conflicto', | 'faltan_datos', | a baptism whose cards disagree competes
+gwt_check/wedding_baptism.py | ('caras_de_boda_en_conflicto','falta_conyuge', | ('falta_conyuge', | a marriage whose cards disagree competes
+gwt_check/wedding_baptism.py | sources = [s for s in sources if not _collisions(s[0])] | pass | a baptism whose cards disagree does not vouch for another marriage
+gwt_check/wedding_baptism.py | _years(b[1], w[0]) > MARRIAGE_AGE[1] | _years(b[0], w[0]) > MARRIAGE_AGE[1] | a partial date is over the limit only when every day in it is
+gwt_check/wedding_baptism.py | short[0] == full[0] and all | all | an abbreviation starts with the letter of the full word
+gwt_check/wedding_baptism.py | len(output) > 300 or sum | sum | the documented cap on marriages holds

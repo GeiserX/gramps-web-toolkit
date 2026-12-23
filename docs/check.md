@@ -660,3 +660,86 @@ A citation or an attached image never counts as proof on its own. The review lev
 `--directos ID` limits the rows to that person, their ancestors through `Birth` parent links, and the parent families on that path. Without it, every eligible person and family in the file is read, so split a dump that holds other trees or branches you may not use first.
 
 Privacy: private records, private links, records with a duplicate or malformed ID, and anything with a private mark other than exactly `false` stay out. A person who may still be living, by `gwt-check`'s living rule (no visible death or burial of their own and a visible birth or baptism less than 110 years ago, or no dated birth or baptism at all), gets no row, and neither does a couple with such a partner. The dates of the person's own vital events can also withhold the row: a birth or baptism that may fall less than 110 years ago (`after 1850` may), two births one of them recent, a death or burial that may still be ahead, dates that cannot be in the order birth, baptism, death, burial, or a date the command cannot read. An undated death or burial does not prove a death. Without a dated death or burial, an undated birth or baptism also withholds the row, even beside an old dated one, so adding an undated event can remove a row. The walk up `--directos` still passes through a withheld person, so the historical ancestors above them keep their rows. A couple with a private partner gets no row either. An event that a withheld person or couple also links keeps its ID out of every row and reads as `no_verificada`. `omitidas_posiblemente_vivas` counts the withheld people and couples. A repeated JSON key or a repeated handle refuses the whole file. An unreadable event type or role counts as `no_verificada`, never as a missing event. The output holds IDs and states only, no names, citations, URLs or notes, but it is still private: do not publish it or paste it into an outside search. A state describes the dump and the review you supplied; it does not say a document does not exist. Exits: 0 report printed, 2 unusable dump or review file.
+
+## Compare a marriage with baptisms from index entries (`cruza-boda-bautismo`)
+
+`gwt check cruza-boda-bautismo BATCH.json` takes marriage and baptism entries you already transcribed and says which baptism may belong to an adult who married. It opens no site, image or tree, and it writes nothing. The keys and states are in Spanish; the comparison works for records of any country. You prepare the batch by hand or with your own script:
+
+```json
+{"schema_version": 1,
+ "objetivos": [{"id": "Q1", "adulto": "Zorvalo Almarzo", "conyuge": "Quirell Brineda", "rol": "novio",
+                "nombres_bautismales_cotejados": ["Zorvalo"]}],
+ "bodas": [{"id": "M1", "fecha": "1827-06-12",
+            "asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LM-1", "folio": "059v", "asiento": "2"},
+            "novio": {"nombre": "Zorvalo Almarzo", "origen": "VILLAZUL", "padre": "Tirso Almarzo", "madre": "Liria Quemada"},
+            "novia": {"nombre": "Quirell Brineda", "origen": null, "padre": null, "madre": null}}],
+ "bautismos": [{"id": "B1", "fecha": "1798",
+                "asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LB-1", "folio": null, "asiento": null},
+                "persona": {"nombre": "Zorvalo", "origen": "VILLAZUL", "padre": "Tirso", "madre": "Liria Quemada"}}]}
+```
+
+`resultados` in the output then holds one entry per target. Here the father has no surname in the baptism, so nothing is confirmed or ruled out:
+
+```json
+{"objetivo": "Q1", "estado": "sin_cruce_suficiente", "cruces_compatibles": 0,
+ "bodas": [{"boda_indice": {"asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LM-1", "folio": "059v", "asiento": "2"},
+                            "fichas": ["M1"]},
+            "bautismos": [{"asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LB-1", "folio": null, "asiento": null},
+                           "fichas": ["B1"], "estado": "faltan_datos", "diferencias": [],
+                           "faltan": [], "dudosos": ["padre"], "coinciden": ["origen", "madre"]}],
+            "conyuge_coincide": true, "estado": "cruce_realizado",
+            "diana_bautismo": {"origen_declarado": "VILLAZUL", "anterior_a": "1827-06-12", "requiere_localizar_fuente": true}}]}
+```
+
+**Input.** Every key must be there; write `null` where the record says nothing.
+
+| Key | Meaning |
+| --- | --- |
+| `objetivos` | the targets: `adulto` (the adult), `conyuge` (the spouse), `rol` (`novio` for the groom, `novia` for the bride) and `nombres_bautismales_cotejados`, other baptismal names you already checked, or an empty list. Another marriage of the same person is another target |
+| `bodas` | marriage rows with `novio` and `novia` |
+| `bautismos` | baptism rows with `persona` |
+| `id` | your own ID for the row or target, never repeated in its list |
+| `asiento` | where the act is: `archivo` (archive), `parroquia` (parish), `libro` (book), `folio` and `asiento` (entry number). The last three can be `null` |
+| `fecha` | `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `null` |
+| `nombre`, `padre`, `madre` | the person, the father and the mother, given name first |
+| `origen` | your own key for the place of origin, a parish or a town |
+
+- IDs, `origen` and the parts of `asiento` are keys: 1 to 80 ASCII letters, digits or `_.:-`, starting with a letter or digit, with no spaces (`188v`, not `188 v`). Do not use an image number as the folio.
+- Rows with the same five parts of `asiento` are cards of one act. Two cards that disagree are reported as a conflict, and neither is chosen. A row with a part missing is never joined to another, so two such cards of one act count as two.
+- Fill `origen` only from what the act says, never from the search filter, the title of the book or the parish of the ceremony. Use the same key in both records only when you know it is the same place, and the same kind of place in both. An index with no origin column can reach `faltan_datos` with `origen` in `faltan`, and no further.
+
+**How names compare.** Case, spaces, punctuation and accents do not count, but `ñ` is not `n`. A name is doubtful (`dudosos`), neither equal nor different, when one text can be a shorter form of the other (`Tirso` and `Tirso Almarzo`), has an abbreviation (`M.`, `Mª`, `Fco.`, even when both texts have it), joins two words of the other (`Jeanpierre` and `Jean-Pierre`), has a `?`, square brackets or an ellipsis, or differs in each word by at most `ñ`/`n` or one letter in words of five or more. Any other difference is a difference, such as `Vela` and `Bela`, which have fewer than five letters. No equivalence is guessed: a doubtful name never makes a match, and it never rules a record out.
+
+**How dates compare.** The baptism must come before the wedding. Without one of the dates, `fecha` is in `faltan`. A baptism less than 14 or more than 90 years before the wedding, whatever day a partial date means, gets `edad_inverosimil` in `diferencias`: it stays visible, for example for an adult baptism, but does not count.
+
+| Target state | Meaning | Next step |
+| --- | --- | --- |
+| `candidato_pendiente_de_original` | one baptism agrees in name, origin, both parents and date, and no other row competes | read both originals |
+| `ambiguo` | more than one agrees, or one agrees and another row cannot be ruled out | compare the listed rows |
+| `sin_cruce_suficiente` | a marriage was found and no baptism agrees in everything | look at `faltan`, `dudosos` and `diferencias` |
+| `falta_boda` | no marriage row for this adult | check `rol` and the spelling of `adulto` and `conyuge` |
+
+| Marriage state | Meaning |
+| --- | --- |
+| `cruce_realizado` | compared with the baptisms listed |
+| `bautismo_no_aportado` | no baptism in the batch may be this one; it does not say that none exists |
+| `conyuge_incompatible`, `conyuge_dudoso`, `falta_conyuge` | the spouse is another name, a doubtful one, or missing |
+| `nombre_contrayente_distinto`, `nombre_contrayente_no_transcrito` | the adult has a doubtful name, another name or none in this row, and nothing rules out the same marriage. Another name needs the same family and a spouse who may agree; no name needs the same family. Without a name, `campos_coinciden`, `campos_faltan` and `campos_dudosos` say how the other fields compare |
+| `caras_de_boda_en_conflicto` | cards of this act disagree in `campos` |
+
+| Baptism state | Meaning |
+| --- | --- |
+| `compatible_pendiente_de_original` | name, origin, both parents and date agree |
+| `faltan_datos` | nothing contradicts it, but something is missing or doubtful |
+| `discrepancia` | at least one field in `diferencias` contradicts it |
+| `nombre_bautismal_dudoso`, `nombre_bautismal_no_transcrito` | same origin, both parents present with none contradicted, and the name is close to the adult's (or starts with the same given name) or is missing: it competes |
+| `nombre_bautismal_distinto` | same origin and parents, another name: often a sibling, so it is listed and does not compete. Rows found only by their family are left out when they are not earlier than the wedding |
+| `fichas_bautismales_en_conflicto` | cards of this act disagree in `campos` |
+
+`diana_bautismo` is what to look for next: the origin the marriage states and `anterior_a`, the last day the wedding can have been. It does not say that the book exists or is open.
+
+No state confirms a parent: read the original before you record one. The output has no names, but it has your IDs and locators, so keep it as private as the batch.
+
+Rows saved by [Genae](read.md#genae) are not ready to use. They have no field for book, folio, entry number or origin, and a marriage row does not say which parent is the father. Find the act first, or leave those keys `null`.
+
+Limits: 512 KiB, 50 targets, 20 checked names per target, 1,200 rows per list, and 300 marriages or 600 baptisms listed per target. A result speaks only for the rows in its batch, so when you split one, keep every possible row for a target together. Exits: 0 report printed, even with no candidate; 2 unusable batch, with no output and a message that gives the list, row number and field, never the value.
