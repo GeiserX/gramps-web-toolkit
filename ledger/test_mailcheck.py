@@ -295,7 +295,7 @@ class MailCheckTest(unittest.TestCase):
 
     def test_replies_ignores_older_mail_answered_rows_other_subjects_other_senders_and_empty_threads(self):
         sent = [{'id': 's1', 'to': TO, 'subject': 'Solicitud', 'date': '2026-12-04'},
-                {'id': 's2', 'to': TO, 'subject': 'Solicitud', 'date': '2026-12-04', 'reply': 'Recibida'},
+                {'id': 's2', 'to': 'f@example.org', 'subject': 'Sexta', 'date': '2026-12-04', 'reply': 'Recibida'},
                 {'id': '', 'to': 'z@example.org', 'subject': 'Z', 'date': '2026-12-04'},
                 {'id': 's4', 'to': 'b@example.org', 'subject': 'Otra', 'date': '2026-12-04'},
                 {'id': 's5', 'to': 'd@example.org', 'subject': 'Quinta', 'date': '2026-12-04'}]
@@ -303,6 +303,7 @@ class MailCheckTest(unittest.TestCase):
                  {'id': 'x', 'from': 'q@example.org', 'subject': 'Q', 'date': '2026-12-06', 'thread': ''},
                  {'id': 'subj', 'from': 'b@example.org', 'subject': 'Distinto', 'date': '2026-12-06'},
                  {'id': 'who', 'from': 'e@example.org', 'subject': 'Quinta', 'date': '2026-12-06'},
+                 {'id': 'again', 'from': 'f@example.org', 'subject': 'Sexta', 'date': '2026-12-06'},
                  {'id': 'ok', 'from': TO, 'subject': 'Solicitud', 'date': '2026-12-05'}]
         code, rows = self.replies(sent, inbox)
         self.assertEqual((code, [(r[0], r[4]) for r in rows]), (0, [('s1', 'ok')]))
@@ -330,6 +331,108 @@ class MailCheckTest(unittest.TestCase):
                  {'id': 'r2', 'from': TO, 'subject': '', 'date': '2026-12-05', 'thread': 's1'}]
         code, rows = self.replies(sent, inbox)
         self.assertEqual((code, [(r[0], r[4]) for r in rows]), (0, [('s1', 'r2')]))  # only the thread matches
+
+    @staticmethod
+    def mail(mail_id, date, subject='Solicitud', **extra):
+        return {'id': mail_id, 'to': TO, 'subject': subject, 'date': date, **extra}
+
+    @staticmethod
+    def answer(mail_id, date, subject='Re: Solicitud', **extra):
+        return {'id': mail_id, 'from': TO, 'subject': subject, 'date': date, **extra}
+
+    def test_a_reply_that_fits_two_requests_is_ambiguous_and_names_both(self):
+        sent = [self.mail('s1', '2026-12-01'), self.mail('s2', '2026-12-04')]
+        code, rows = self.replies(sent, [self.answer('r1', '2026-12-08')])
+        self.assertEqual((code, rows), (0, [
+            ['ambiguous', 's1', TO, 'Solicitud', '2026-12-08', 'r1', '2026-12-01'],
+            ['ambiguous', 's2', TO, 'Solicitud', '2026-12-08', 'r1', '2026-12-04']]))
+
+    def test_an_ambiguous_reply_is_explained_on_stderr_and_a_clear_one_is_not(self):
+        inbox = self.write('i.json', json.dumps([self.answer('r1', '2026-12-08')]))
+        both = [self.mail('s1', '2026-12-01'), self.mail('s2', '2026-12-04')]
+        for sent, said in ((both, True), (both[:1], False)):
+            err = io.StringIO()
+            with redirect_stderr(err), redirect_stdout(io.StringIO()):
+                M.main(['replies', '--sent', self.sent(sent), '--inbox', inbox])
+            self.assertEqual('fit more than one request' in err.getvalue(), said)
+
+    def test_an_addition_in_the_same_thread_is_another_request(self):
+        sent = [self.mail('s1', '2026-12-01', thread='t1'), self.mail('s2', '2026-12-04', 'Otra partida', thread='t1')]
+        inbox = [self.answer('r1', '2026-12-02', thread='t1'), self.answer('r2', '2026-12-08', thread='t1')]
+        _, rows = self.replies(sent, inbox)
+        self.assertEqual([r[0] for r in rows], ['s1', 'ambiguous', 'ambiguous'])
+        self.assertEqual((rows[0][4], [(r[1], r[5]) for r in rows[1:]]), ('r1', [('s1', 'r2'), ('s2', 'r2')]))
+
+    def test_an_answered_request_still_competes_for_the_reply(self):
+        sent = [self.mail('s1', '2026-12-01', reply='Recibida'), self.mail('s2', '2026-12-04')]
+        inbox = [self.answer('r1', '2026-12-08')]
+        self.assertEqual([r[:2] for r in self.replies(sent, inbox)[1]], [['ambiguous', 's1'], ['ambiguous', 's2']])
+        sent[1]['reply'] = 'Recibida'  # nothing left open: nothing to read
+        self.assertEqual(self.replies(sent, inbox), (0, []))
+
+    def test_a_same_day_reply_in_the_thread_or_on_the_subject_is_a_match(self):
+        for extra in ({'thread': 't1'}, {}):
+            with self.subTest(extra=extra):
+                sent = [self.mail('s1', '2026-12-04', thread='t1')]
+                _, rows = self.replies(sent, [self.answer('r1', '04/12/2026', **extra)])
+                self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1')])
+
+    def test_a_reply_after_a_reminder_in_the_same_thread_answers_the_request_and_its_reminder(self):
+        for first, reminder in (({'thread': 't1'}, {'thread': 't1'}), ({}, {'thread': 's1'})):
+            for day in ('2026-12-14', '2026-12-15'):  # the day of the reminder, and the day after
+                with self.subTest(first=first, day=day):
+                    sent = [self.mail('s1', '2026-12-04', **first), self.mail('s2', '2026-12-14', 'Re: Solicitud', **reminder)]
+                    _, rows = self.replies(sent, [self.answer('r1', day, thread=reminder['thread'])])
+                    self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1'), ('s2', 'r1')])
+
+    def test_a_single_request_with_no_id_and_no_thread_is_still_answered(self):
+        _, rows = self.replies([self.mail('', '2026-12-04')], [self.answer('r1', '2026-12-05')])
+        self.assertEqual([(r[0], r[4]) for r in rows], [('', 'r1')])
+
+    def test_the_first_answer_in_the_inbox_is_the_one_listed(self):
+        inbox = [self.answer('r1', '2026-12-05'), self.answer('r2', '2026-12-08')]
+        self.assertEqual([r[4] for r in self.replies([self.mail('s1', '2026-12-04')], inbox)[1]], ['r1'])
+
+    def test_a_reply_between_a_request_and_its_reminder_leaves_the_reminder_open(self):
+        sent = [self.mail('s1', '2026-12-04', thread='t1'), self.mail('s2', '2026-12-14', thread='t1')]
+        _, rows = self.replies(sent, [self.answer('r1', '2026-12-10', thread='t1')])
+        self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1')])
+
+    def test_the_topic_or_the_reference_tells_a_reminder_from_another_request(self):
+        for label in ('topic', 'ref'):
+            for one, two, subject, clear in (('Alfa', 'alfa', 'Recordatorio', True),  # same label, another subject
+                                             ('Alfa', 'Beta', 'Solicitud', False),    # same subject, another label
+                                             ('Alfa', '', 'Solicitud', True),         # a reminder with no label
+                                             ('Alfa', '', 'Otra partida', False)):
+                with self.subTest(label=label, one=one, two=two, subject=subject):
+                    sent = [self.mail('s1', '2026-12-01', thread='t1', **{label: one}),
+                            self.mail('s2', '2026-12-04', subject, thread='t1', **{label: two})]
+                    _, rows = self.replies(sent, [self.answer('r1', '2026-12-08', thread='t1')])
+                    self.assertEqual([r[0] for r in rows], ['s1', 's2'] if clear else ['ambiguous'] * 2)
+
+    def test_the_thread_decides_between_requests_with_the_same_subject(self):
+        sent = [self.mail('s1', '2026-12-01', thread='t1'), self.mail('s2', '2026-12-04', thread='t2')]
+        _, rows = self.replies(sent, [self.answer('r1', '2026-12-08', thread='t1')])
+        self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1')])
+        del sent[1]['thread']  # its thread is not recorded: it may be a reminder in t1 or another request
+        _, rows = self.replies(sent, [self.answer('r1', '2026-12-08', thread='t1')])
+        self.assertEqual([r[:2] for r in rows], [['ambiguous', 's1'], ['ambiguous', 's2']])
+
+    def test_a_reply_older_than_one_request_belongs_to_the_other(self):
+        sent = [self.mail('s1', '2026-12-01'), self.mail('s2', '2026-12-04')]
+        _, rows = self.replies(sent, [self.answer('r0', '2026-11-30'), self.answer('r1', '2026-12-03')])
+        self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1')])
+        _, rows = self.replies([self.mail('s1', '2026-12-04', thread='t1')], [self.answer('r0', '2026-12-03', thread='t1')])
+        self.assertEqual(rows, [])  # nor in its own thread
+
+    def test_empty_or_null_threads_link_no_requests_and_no_replies(self):
+        for empty in ('', ' ', None):
+            with self.subTest(empty=empty):
+                sent = [self.mail(empty, '2026-12-01', thread=empty), self.mail(empty, '2026-12-04', thread=empty)]
+                other = {'id': 'x', 'from': 'q@example.org', 'subject': 'Q', 'date': '2026-12-08', 'thread': empty}
+                self.assertEqual(self.replies(sent, [other]), (0, []))
+                _, rows = self.replies(sent, [self.answer('r1', '2026-12-08', thread=empty)])
+                self.assertEqual([(r[0], r[6]) for r in rows], [('ambiguous', '2026-12-01'), ('ambiguous', '2026-12-04')])
 
     def render(self, text, *sets, fields=False):
         path = self.write('plantilla.txt', text)
