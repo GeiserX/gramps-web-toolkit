@@ -85,7 +85,7 @@ def read_tsv(path, needed):
     if not os.path.exists(path):
         print(f'gwt-padron: {path}: no such file', file=sys.stderr)
         return None
-    with open(path, encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
+    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
         lines = [l for l in fh if not l.startswith('#')]
     try:
         reader = csv.DictReader(lines, delimiter='\t', strict=True)
