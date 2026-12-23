@@ -1,0 +1,1 @@
+`gwt check cruza-boda-bautismo` adds a derived `veredicto` (`candidato`, `competir` or `insuficiente`) with its `anclas`, reads `AAAA/AAAA` and French Republican dates (`rep:AN:mes:DD`) as derived days, and accepts an optional `depende_de` that can only hold a verdict back. The existing states are unchanged and nothing confirms a parent.

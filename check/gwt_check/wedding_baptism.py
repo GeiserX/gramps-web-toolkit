@@ -12,6 +12,7 @@ from typing import NamedTuple
 import unicodedata
 
 from .act_duplicates import _one_edit
+from .derived_dates import derived as _derived_days
 
 LIMIT = 512 * 1024
 LOC = ('archivo', 'parroquia', 'libro', 'folio', 'asiento')
@@ -142,6 +143,12 @@ def _date(value):
     """The first and last day a written date can mean, or None."""
     if value is None:
         return None
+    try:
+        days = _derived_days(value)
+    except ValueError:
+        raise BatchError('se espera null, una fecha AAAA, AAAA-MM, AAAA-MM-DD, AAAA/AAAA consecutivos o rep:AN[:mes[:DD]]') from None
+    if days:
+        return days
     m = DAY.fullmatch(value) if isinstance(value, str) else None
     try:
         y, month, day = m.groups()
@@ -149,7 +156,7 @@ def _date(value):
         return (date(y, first, int(day or 1)),
                 date(y, last, int(day or monthrange(y, last)[1])))
     except (AttributeError, ValueError):
-        raise BatchError('se espera null o una fecha AAAA, AAAA-MM o AAAA-MM-DD') from None
+        raise BatchError('se espera null, una fecha AAAA, AAAA-MM, AAAA-MM-DD, AAAA/AAAA consecutivos o rep:AN[:mes[:DD]]') from None
 
 
 def _key(row, ref):
@@ -164,12 +171,15 @@ def _key(row, ref):
 
 def _record(row, wedding):
     fields = ('id','asiento','fecha','novio','novia') if wedding else ('id','asiento','fecha','persona')
-    _shape(row, fields)
+    _shape(row if type(row) is not dict else {k: v for k, v in row.items() if k != 'depende_de'}, fields)
     parts = ('novio','novia') if wedding else ('persona',)
     with _at('id'):
         ref = _token(row['id'])
     with _at('fecha'):
-        values = {'fecha': _date(row['fecha'])}
+        values = {'fecha': _date(row['fecha']),
+                  'fecha_derivada': True if _derived_days(row['fecha']) else None}
+    with _at('depende_de'):
+        values['depende_de'] = _token(row['depende_de']) if row.get('depende_de') is not None else None
     for part in parts:
         with _at(part):
             person = _shape(row[part], PERSON)
@@ -207,7 +217,7 @@ def _span(group):
 
 
 def _collisions(group):
-    out = [k for k, vs in group[1].items() if k != 'fecha' and len({_plain(v) for v in vs}) > 1]
+    out = [k for k, vs in group[1].items() if k not in ('fecha','fecha_derivada','depende_de') and len({_plain(v) for v in vs}) > 1]
     span = _span(group)
     return sorted(out + ['fecha'] * bool(span and span[0] > span[1]))
 
@@ -240,6 +250,36 @@ def _chronology(b, w):
     if _years(b[0], w[1]) < MARRIAGE_AGE[0] or _years(b[1], w[0]) > MARRIAGE_AGE[1]:
         return 'edad_inverosimil'
     return IGUAL
+
+
+CANDIDATO, COMPETIR, INSUFICIENTE = 'candidato', 'competir', 'insuficiente'
+# How each existing state reads as a verdict. A new state is insufficient until it is placed here.
+_BAPTISM_VERDICT = {'compatible_pendiente_de_original': CANDIDATO,
+                    'faltan_datos': COMPETIR, 'fichas_bautismales_en_conflicto': COMPETIR,
+                    'nombre_bautismal_no_transcrito': COMPETIR, 'nombre_bautismal_dudoso': COMPETIR,
+                    'discrepancia': INSUFICIENTE, 'nombre_bautismal_distinto': INSUFICIENTE}
+_WEDDING_VERDICT = {'caras_de_boda_en_conflicto': COMPETIR, 'falta_conyuge': COMPETIR, 'conyuge_dudoso': COMPETIR,
+                    'nombre_contrayente_no_transcrito': COMPETIR,
+                    'nombre_contrayente_distinto': INSUFICIENTE, 'conyuge_incompatible': INSUFICIENTE,
+                    'bautismo_no_aportado': INSUFICIENTE}
+
+
+# The field a marriage state is about, for the states that name no list of their own.
+_WEDDING_FIELD = {'falta_conyuge': {'faltan': ['conyuge']}, 'conyuge_dudoso': {'dudosos': ['conyuge']},
+                  'conyuge_incompatible': {'diferencias': ['conyuge']},
+                  'nombre_contrayente_distinto': {'diferencias': ['nombre']}}
+
+
+def _verdict(base, dependent):
+    """A record that depends on another act can only be held back: never promoted to candidate."""
+    return COMPETIR if base == CANDIDATO and dependent else base
+
+
+def _anchors(row, derived, dependent):
+    out = {k: row.get(k) or [] for k in ('coinciden', 'diferencias', 'faltan', 'dudosos')}
+    out['fechas_derivadas'] = derived
+    out['depende_de_otra_acta'] = dependent
+    return out
 
 
 def _match(objective, weddings, baptisms, baptism_index, families):
@@ -312,7 +352,10 @@ def _match(objective, weddings, baptisms, baptism_index, families):
                 b_row = _ref(bkey,baptism)
                 conflicts = _collisions(baptism)
                 if conflicts:
-                    b_row.update(estado='fichas_bautismales_en_conflicto', campos=conflicts)
+                    b_row.update(estado='fichas_bautismales_en_conflicto', campos=conflicts, veredicto=COMPETIR,
+                                 diferencias=conflicts)
+                    b_row['anclas'] = _anchors(b_row, bool(baptism[1].get('fecha_derivada') or wedding[1].get('fecha_derivada')),
+                                               bool(baptism[1].get('depende_de') or wedding[1].get('depende_de')))
                     row['bautismos'].append(b_row)
                     continue
                 if bkey in named_baptisms:
@@ -334,6 +377,10 @@ def _match(objective, weddings, baptisms, baptism_index, families):
                     missing.append('nombre')
                 b_row.update(estado=state, diferencias=different, faltan=missing, dudosos=doubtful,
                              coinciden=[k for k in CORROBORATION if marks[k] == IGUAL])
+                derived = bool(baptism[1].get('fecha_derivada') or wedding[1].get('fecha_derivada'))
+                dependent = bool(baptism[1].get('depende_de') or wedding[1].get('depende_de'))
+                b_row.update(veredicto=_verdict(_BAPTISM_VERDICT.get(state, INSUFICIENTE), dependent),
+                             anclas=_anchors(b_row, derived, dependent))
                 row['bautismos'].append(b_row)
             row['estado'] = 'cruce_realizado' if row['bautismos'] else 'bautismo_no_aportado'
             if all(names.get(role+'.'+f) for f in CORROBORATION):
@@ -341,6 +388,13 @@ def _match(objective, weddings, baptisms, baptism_index, families):
                 row['diana_bautismo'] = {'origen_declarado': next(iter(names[role+'.origen'])),
                                         'anterior_a': wedding_span and wedding_span[1].isoformat(),
                                         'requiere_localizar_fuente': True}
+        if row['estado'] != 'cruce_realizado':
+            row['veredicto'] = _WEDDING_VERDICT.get(row['estado'], INSUFICIENTE)
+        row['anclas'] = _anchors({'coinciden': row.get('campos_coinciden'),
+                                  'diferencias': row.get('campos') or _WEDDING_FIELD.get(row.get('estado'), {}).get('diferencias'),
+                                  'faltan': row.get('campos_faltan') or _WEDDING_FIELD.get(row.get('estado'), {}).get('faltan'),
+                                  'dudosos': row.get('campos_dudosos') or _WEDDING_FIELD.get(row.get('estado'), {}).get('dudosos')},
+                                 bool(wedding[1].get('fecha_derivada')), bool(wedding[1].get('depende_de')))
         output.append(row)
         if len(output) > 300 or sum(len(r['bautismos']) for r in output) > 600:
             raise BatchError('demasiadas alternativas; divide el lote')
@@ -352,7 +406,19 @@ def _match(objective, weddings, baptisms, baptism_index, families):
                     for r in output)
     state = ('ambiguo' if close>1 or (close and uncertain) else 'candidato_pendiente_de_original' if close==1 else
              'falta_boda' if not output else 'sin_cruce_suficiente')
-    return {'objetivo':key, 'estado':state, 'cruces_compatibles':close, 'bodas':output}
+    candidates = sum(b.get('veredicto') == CANDIDATO for r in output for b in r['bautismos'])
+    competing = any(r.get('veredicto') == COMPETIR or any(b.get('veredicto') == COMPETIR for b in r['bautismos'])
+                    for r in output)
+    verdict = (CANDIDATO if state == 'candidato_pendiente_de_original' and candidates == 1 else
+               COMPETIR if state in ('ambiguo', 'candidato_pendiente_de_original') or competing else INSUFICIENTE)
+    anchors = {'bodas': len(output), 'bautismos_candidatos': candidates,
+               'bautismos_que_compiten': sum(b.get('veredicto') == COMPETIR for r in output for b in r['bautismos']),
+               'fechas_derivadas': any(r['anclas']['fechas_derivadas'] or any(
+                   b['anclas']['fechas_derivadas'] for b in r['bautismos']) for r in output),
+               'depende_de_otra_acta': any(r['anclas']['depende_de_otra_acta'] or any(
+                   b['anclas']['depende_de_otra_acta'] for b in r['bautismos']) for r in output)}
+    return {'objetivo':key, 'estado':state, 'veredicto':verdict, 'anclas':anchors, 'cruces_compatibles':close,
+            'bodas':output}
 
 
 def cross(data):
@@ -363,6 +429,18 @@ def cross(data):
         weddings = _group(data['bodas'], True)
     with _at('bautismos'):
         baptisms = _group(data['bautismos'], False)
+    wedding_ids = {i for g in weddings.values() for i in g[0]}
+    baptism_ids = {i for g in baptisms.values() for i in g[0]}
+    for part, groups in (('bodas', weddings), ('bautismos', baptisms)):
+        for group in groups.values():
+            for d in group[1].get('depende_de', ()):
+                if d not in wedding_ids | baptism_ids:
+                    raise BatchError('depende_de no corresponde a ningún id del lote', (part, 'depende_de'))
+                if d in group[0]:
+                    raise BatchError('depende_de apunta al propio acta; debe ser otra', (part, 'depende_de'))
+                if d in wedding_ids and d in baptism_ids:
+                    raise BatchError('depende_de no es inequívoco: el id está en bodas y en bautismos',
+                                     (part, 'depende_de'))
     b_idx, families = defaultdict(set), {}
     for key, group in baptisms.items():
         for value in group[1].get('persona.nombre', ()):

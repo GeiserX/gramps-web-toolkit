@@ -809,17 +809,12 @@ Si el propio valor tipado de la relación Birth tiene privacidad privada o mal f
 `resultados` in the output then holds one entry per target. Here the father has no surname in the baptism, so nothing is confirmed or ruled out:
 
 ```json
-{"objetivo": "Q1", "estado": "sin_cruce_suficiente", "cruces_compatibles": 0,
- "bodas": [{"boda_indice": {"asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LM-1", "folio": "059v", "asiento": "2"},
-                            "fichas": ["M1"]},
-            "bautismos": [{"asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LB-1", "folio": null, "asiento": null},
-                           "fichas": ["B1"], "estado": "faltan_datos", "diferencias": [],
-                           "faltan": [], "dudosos": ["padre"], "coinciden": ["origen", "madre"]}],
-            "conyuge_coincide": true, "estado": "cruce_realizado",
-            "diana_bautismo": {"origen_declarado": "VILLAZUL", "anterior_a": "1827-06-12", "requiere_localizar_fuente": true}}]}
+{"objetivo": "Q1", "estado": "sin_cruce_suficiente", "veredicto": "competir", "anclas": {"bodas": 1, "bautismos_candidatos": 0, "bautismos_que_compiten": 1, "fechas_derivadas": false, "depende_de_otra_acta": false}, "cruces_compatibles": 0, "bodas": [{"boda_indice": {"asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LM-1", "folio": "059v", "asiento": "2"}, "fichas": ["M1"]}, "bautismos": [{"asiento": {"archivo": "ARCH-1", "parroquia": "VILLAZUL", "libro": "LB-1", "folio": null, "asiento": null}, "fichas": ["B1"], "estado": "faltan_datos", "diferencias": [], "faltan": [], "dudosos": ["padre"], "coinciden": ["origen", "madre"], "veredicto": "competir", "anclas": {"coinciden": ["origen", "madre"], "diferencias": [], "faltan": [], "dudosos": ["padre"], "fechas_derivadas": false, "depende_de_otra_acta": false}}], "conyuge_coincide": true, "estado": "cruce_realizado", "diana_bautismo": {"origen_declarado": "VILLAZUL", "anterior_a": "1827-06-12", "requiere_localizar_fuente": true}, "anclas": {"coinciden": [], "diferencias": [], "faltan": [], "dudosos": [], "fechas_derivadas": false, "depende_de_otra_acta": false}}]}
 ```
 
-**Input.** Every key must be there; write `null` where the record says nothing.
+**Verdict.** Besides `estado`, each target and each baptism carries `veredicto`, derived from the states and never replacing them: `candidato` (one baptism fits and nothing competes), `competir` (it fits but something holds it back: a missing or doubtful field, a rival, conflicting cards, or an act that depends on another) and `insuficiente` (it does not fit or there is nothing to compare). A marriage row has its own `veredicto` only when no baptism comparison was made. When `estado` is `cruce_realizado`, read the individual baptism verdicts and the target verdict. `anclas` is on every target, marriage row and baptism row: for a baptism or a marriage it lists the fields that agree, differ, are missing or doubtful, and whether a date was derived or an act depends on another; for the target it counts the marriages, the candidates and the competitors. No verdict confirms parentage; the original still decides.
+
+**Input.** Every key must be there except `depende_de`; write `null` where the record says nothing.
 
 | Key | Meaning |
 | --- | --- |
@@ -828,7 +823,8 @@ Si el propio valor tipado de la relación Birth tiene privacidad privada o mal f
 | `bautismos` | baptism rows with `persona` |
 | `id` | your own ID for the row or target, never repeated in its list |
 | `asiento` | where the act is: `archivo` (archive), `parroquia` (parish), `libro` (book), `folio` and `asiento` (entry number). The last three can be `null` |
-| `fecha` | `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `null` |
+| `fecha` | `YYYY`, `YYYY-MM`, `YYYY-MM-DD` or `null`. Two derived forms are also read: `AAAA/AAAA` for an act dated between two consecutive years, and `rep:AN`, `rep:AN:mes` or `rep:AN:mes:DD` for the French Republican calendar (years 1 to 14, months without accents, such as `rep:4:brumaire:12`; the calendar ended after 10 nivôse of year 14, 31 December 1805, and the Gregorian calendar returned on 1 January 1806 ([FranceArchives](https://francearchives.gouv.fr/pages_histoire/38811)), so a later day or month is refused and a part month is cut there). A derived date is widened to the days it may mean and shows in `anclas.fechas_derivadas`; it never passes for the date written on the act |
+| `depende_de` | optional. The `id` of another row of the batch that this act refers to, such as a marginal note, a dispensation or an act copied from another. It can only hold a verdict back, never raise it. It cannot name its own act or its other cards, and an id that exists in both `bodas` and `bautismos` is refused as ambiguous |
 | `nombre`, `padre`, `madre` | the person, the father and the mother, given name first |
 | `origen` | your own key for the place of origin, a parish or a town |
 

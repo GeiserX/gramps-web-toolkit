@@ -51,3 +51,22 @@ gwt_check/wedding_baptism.py | sources = [s for s in sources if not _collisions(
 gwt_check/wedding_baptism.py | _years(b[1], w[0]) > MARRIAGE_AGE[1] | _years(b[0], w[0]) > MARRIAGE_AGE[1] | a partial date is over the limit only when every day in it is
 gwt_check/wedding_baptism.py | short[0] == full[0] and all | all | an abbreviation starts with the letter of the full word
 gwt_check/wedding_baptism.py | len(output) > 300 or sum | sum | the documented cap on marriages holds
+gwt_check/wedding_baptism.py | return COMPETIR if base == CANDIDATO and dependent else base | return base | un acta que depende de otra nunca queda como candidata
+gwt_check/wedding_baptism.py | 'discrepancia': INSUFICIENTE, | 'discrepancia': CANDIDATO, | un bautismo con una diferencia nunca es candidato
+gwt_check/wedding_baptism.py | 'faltan_datos': COMPETIR, | 'faltan_datos': CANDIDATO, | un bautismo con datos que faltan compite, no es candidato
+gwt_check/wedding_baptism.py | k not in ('fecha','fecha_derivada','depende_de') and | k != 'fecha' and | la dependencia y la marca de fecha derivada no cuentan como conflicto entre caras
+gwt_check/wedding_baptism.py | if d not in wedding_ids | baptism_ids: | if False: | una dependencia de un id inexistente se rechaza
+gwt_check/wedding_baptism.py | or competing else INSUFICIENTE) | else INSUFICIENTE) | un competidor visible no se resume como insuficiente
+gwt_check/derived_dates.py | if not (0 < b - a <= 1): | if False: | solo dos años consecutivos forman un intervalo
+gwt_check/derived_dates.py | if not 1 <= d <= size: | if False: | un día fuera del mes republicano se rechaza
+gwt_check/derived_dates.py | size = 30 if index < 12 else (6 if (year in (3, 7, 11)) else 5) | size = 30 if index < 12 else 6 | solo los años III, VII y XI tienen sexto día complementario
+gwt_check/derived_dates.py | return first - TOLERANCE, last + TOLERANCE | return first, last | una fecha republicana se ensancha un día por cada lado
+gwt_check/derived_dates.py | if first > _YEAR_END_14: | if False: | un día o mes republicano posterior al 10 de nivoso del año XIV se rechaza
+gwt_check/derived_dates.py | last = min(last, _YEAR_END_14) | last = last | un mes parcial del año XIV se corta antes de aplicar la tolerancia
+gwt_check/wedding_baptism.py | if d in group[0]: | if False: | un acta no puede depender de sí misma ni de otra cara de su acto
+gwt_check/wedding_baptism.py | if d in wedding_ids and d in baptism_ids: | if False: | un id repetido en bodas y bautismos no sirve de dependencia
+gwt_check/wedding_baptism.py | diferencias=conflicts) | diferencias=[]) | un bautismo con fichas en conflicto muestra dónde difieren
+gwt_check/wedding_baptism.py | 'conyuge_incompatible': {'diferencias': ['conyuge']}, | 'conyuge_incompatible': {}, | las anclas de un cónyuge incompatible nombran el cónyuge
+gwt_check/wedding_baptism.py | _WEDDING_FIELD = {'falta_conyuge': {'faltan': ['conyuge']}, | _WEDDING_FIELD = {'falta_conyuge': {}, | las anclas de un cónyuge ausente nombran el cónyuge
+gwt_check/wedding_baptism.py | 'conyuge_dudoso': {'dudosos': ['conyuge']}, | 'conyuge_dudoso': {}, | las anclas de un cónyuge dudoso nombran el cónyuge
+gwt_check/wedding_baptism.py | if row['estado'] != 'cruce_realizado': | if True: | una boda cruzada no presenta un veredicto adicional
