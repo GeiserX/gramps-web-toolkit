@@ -1,0 +1,13 @@
+gwt_check/register_reconcile.py | by_act.get(notice.act, ()) | tuple(r for a, rows in by_act.items() if a.locator == notice.act.locator for r in rows) | another act sharing a view is not a duplicate
+gwt_check/register_reconcile.py | r.level != 'retraido' | True | a retracted receipt is not active evidence
+gwt_check/register_reconcile.py | r.evidence_at <= as_of | True | a later receipt must not reconcile a historical cut
+gwt_check/register_reconcile.py | r.scope == notice.scope | True | a different question on the same act is not the same scope
+gwt_check/register_reconcile.py | if any(r.level == 'identidad_en_conflicto' for r in scoped): | if False: | an explicit identity conflict blocks an exact match
+gwt_check/register_reconcile.py | if len(identities) > 1 or (notice.identity is not None and identities - {notice.identity}): | if False: | competing identities block even an otherwise exact receipt
+gwt_check/register_reconcile.py | r.level == 'original_cotejado' | True | a lead or index is not an original
+gwt_check/register_reconcile.py | r.identity == notice.identity and r.link == notice.link | r.identity == notice.identity and (r.link is None or r.link.person == notice.link.person) | a shared person does not prove that the citation and media match
+gwt_check/register_reconcile.py | if len(exact) != len(originals): | if not exact: | one exact match does not hide conflicting links on another original
+gwt_check/register_reconcile.py | r.evidence_at > notice.evidence_cut | r.evidence_at >= notice.evidence_cut | evidence already in the notice's cut is not newer
+gwt_check/register_reconcile.py | if row.key in keys or row.level not in LEVELS: | if row.level not in LEVELS: | a repeated receipt identifier is not silently accepted
+gwt_check/register_reconcile.py | if notice.identity is None or notice.link is None: | if False: | evidence must not match on missing attribution or links
+gwt_check/register_reconcile.py | return value.astimezone(timezone.utc) | return value | compare instants even when the local wall clock repeats

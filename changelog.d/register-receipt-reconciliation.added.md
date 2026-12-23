@@ -1,0 +1,1 @@
+Add an offline search-register reconciliation prototype. It flags stale notices only against an exact act, scope, identity and person/citation/media link, and keeps ambiguous matches visible for review.
