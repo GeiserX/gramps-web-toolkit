@@ -347,17 +347,19 @@ export GWT_LEDGER=research/buscado.tsv GWT_LEDGER_DIR=research/ledger.d GWT_AGEN
 
 ```sh
 gwt-ledger mark --ark 'ark:/fake/register-A' --image-from 1 --image-to 120 --reader lane-7 \
-  --result negative --ref notes/register-A.md [--date YYYY-MM-DD] [--scope full|crop|targeted:NAME]
-gwt-ledger query --ark 'ark:/fake/register-A' [--total 300] [--name NAME]
+  --result negative --ref notes/register-A.md [--date YYYY-MM-DD] [--scope full|crop|transcription|targeted:NAME]
+gwt-ledger query --ark 'ark:/fake/register-A' [--total 300] [--name NAME] [--resume]
 ```
 
 `--ark` is the source's exact identifier, never fetched or normalized. Image numbers are positive and the range is inclusive. `--result` is `negative`, `found` or `partial`; all three record images read, and none says the search of the source is complete. `--date` defaults to today. A reversed range, an image below 1, an invalid result or date, or a blank required value exits 2 before any file changes.
 
 The first mark adds the columns `ark`, `image_from`, `image_to`, `reader` and `ref` to the TSV header, and reuses `date` and `result`. Search rows have empty reading cells and reading rows have empty search cells. Search `check`, `list`, `due`, `stats` and the `find` API leave reading marks out; `query` leaves search rows out.
 
-`--scope` says how much of each image was read: `full` (the default) reads the whole image; `crop` reads part of one, such as a screenshot or part of the page in the viewer; `targeted:NAME` looked for one name only. The TSV gets a last column, `scope`, the first time a non-full mark is written; its cell is empty for a full reading. An invalid scope exits 2 before any file changes. Only `full` readings cover an image or count as a second reading. A later full reading covers the image and keeps the earlier crop. Put the part read in the `--ref` note.
+`--scope` says how much of each image was read: `full` (the default) reads the whole image; `crop` reads part of one, such as a screenshot or part of the page in the viewer; `transcription` searched only the text of the images, such as a viewer's automatic transcription, not the original images; `targeted:NAME` looked for one name only. The TSV gets a last column, `scope`, the first time a non-full mark is written; its cell is empty for a full reading. An invalid scope exits 2 before any file changes. Only `full` readings cover an image or count as a second reading. A later full reading covers the image and keeps the earlier crop or transcription mark. Put the part read in the `--ref` note.
 
-`query` prints one JSON object: the exact `ark`, every reading in `rows` (each with its `scope`), `covered`, `unread` and `double_read` as merged image ranges, `targeted` and `crops` listed apart, `total`, and `unknown_tail`. All identifiers in this example are invented:
+For a `transcription` mark, put any exceptions in the `--ref` note, and log one mark per run if you skipped images. A `negative` transcription mark does not prove that the original image lacks the entry.
+
+`query` prints one JSON object: the exact `ark`, every reading in `rows` (each with its `scope`), `covered`, `unread` and `double_read` as merged image ranges, `targeted` and `crops` listed apart, `transcriptions` when the source has any such mark, `total`, and `unknown_tail`. All identifiers in this example are invented:
 
 ```sh
 gwt-ledger --ledger research/shared.tsv mark --ark ark:/fake/register-A \
@@ -371,7 +373,14 @@ gwt-ledger --ledger research/shared.tsv query --ark ark:/fake/register-A --total
 
 The example gives `covered: [[1,15],[17,19]]` and `unread: [[16,16],[20,30]]`. ReaderA on 5–10 and ReaderB on 8–12 stay separate rows, with `double_read: [[8,10]]`. Two spellings of one reader that fold to the same lane key (`Reader A` and `reader-a`) are one reader, so they never make a double reading; repeated marks by one reader stay recorded but count once. A `--reader` with no lane key (`---`, `...`) exits 2 in the shared ledger as in a lane, and a stored mark whose reader has no lane key makes `query` exit 2 (`invalid stored reading row`) instead of counting as a reader.
 
-A targeted name is folded like a person key: `targeted:Quarvan Delmor` is stored as `targeted:quarvan-delmor`. `query --name NAME` lists under `targeted` only the readings of that name, folded the same way; a name nobody read gives an empty list, and a name with nothing left after folding exits 2. Crops stay under `crops`, with or without `--name`. `--name` does not touch `rows`, `covered`, `unread` or `double_read`.
+A targeted name is folded like a person key: `targeted:Quarvan Delmor` is stored as `targeted:quarvan-delmor`. `query --name NAME` lists under `targeted` only the readings of that name, folded the same way; a name nobody read gives an empty list, and a name with nothing left after folding exits 2. Crops stay under `crops` and transcription marks under `transcriptions`, with or without `--name`. `--name` does not touch `rows`, `covered`, `unread` or `double_read`.
+
+`query --resume` adds a `resume` object that splits `unread` into two lists with no image in both:
+
+- `pending_visual_after_transcription`: the text was searched, the original image was not read.
+- `no_full_read_or_transcription`: neither a full reading nor a transcription mark exists.
+
+For example, a transcription mark on 3–8 and a full reading of 3–6, with `--total 10`, give `[[7,8]]` in the first list and `[[1,2],[9,10]]` in the second. Crops and targeted readings do not move an image to the first list. Without `--resume` the JSON has no `resume` key.
 
 With no `--total`, `total` is null and `unknown_tail` is true: only the gaps from image 1 up to the highest logged image are listed. The example would then report image 16 unread and the tail after 19 unknown. An empty index has no known gaps and an unknown tail; `--total 30` reports 1–30 unread. A total below a logged image exits 2, so it cannot hide coverage. A query exits 0 even when gaps remain.
 
