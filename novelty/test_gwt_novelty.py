@@ -1,4 +1,5 @@
 import unittest, gwt_novelty as g
+from unittest.mock import patch
 
 def person(i, given, sur, handle, birth=None, death=None, parents=()):
     p = {'gramps_id': i, 'handle': handle, 'name_given': given, 'name_surname': sur}
@@ -332,6 +333,33 @@ class Persons(unittest.TestCase):
         out = io.StringIO()
         g.write_persons([{'name': 'a\tb\nc', 'answer': 'new'}], out)
         self.assertEqual({len(l.split('\t')) for l in out.getvalue().splitlines()}, {8})
+
+
+class BatchNameLookup(unittest.TestCase):
+    CANDS = [{'name': 'Otro Nombre', 'ark': 'https://x/ark:/61903/1:1:ABCD-1234'}, {'name': ''}, {'name': 'Luis Fota'},
+             {'name': 'Fota, Ana', 'father': 'Luis Fota', 'mother': 'Rosa Tolle'}, {'name': 'Desconocida'}]
+
+    def test_a_batch_folds_each_stored_name_once_and_answers_as_one_by_one(self):
+        t = tree()
+        expected = [g.judge(t, c) for c in self.CANDS]
+        self.assertEqual([r['verdict'] for r in expected], ['present', 'possible', 'possible', 'present', 'new'])
+        with patch.object(g, '_full_keys', wraps=g._full_keys) as keys:
+            self.assertEqual(g.run(t, self.CANDS[:2])['results'], expected[:2])
+            self.assertEqual(keys.call_count, 0, 'no candidate needed a name comparison')
+            self.assertEqual(g.run(t, self.CANDS)['results'], expected)
+            self.assertEqual(keys.call_count, len(t.people))
+
+    def test_a_new_batch_sees_a_changed_tree(self):
+        t = g.Tree([dict(p) for p in PEOPLE], FAMS, CITS)
+        self.assertEqual(g.run(t, [{'name': 'Luis Fota'}])['results'][0]['refs'], ['I2', 'I5'])
+        t.people[1]['name_given'] = 'Otro'
+        self.assertEqual(g.run(t, [{'name': 'Luis Fota'}])['results'][0]['refs'], ['I5'])
+
+    def test_people_come_once_each_and_in_tree_order(self):
+        both = dict(person('I7', 'Ana', 'Fota', 'h7'), alternate_names=[{'first_name': 'Fota', 'surname_list': [{'surname': 'Ana'}]}])
+        people = [person('I9', 'Fota', 'Ana', 'h9'), both, person('I8', 'Ana', 'Fota', 'h8'), person('I6', 'Fota', 'Ana', 'h6')]
+        hits = g.name_lookup(g.Tree(people))(g._cand_keys('Fota, Ana'))
+        self.assertEqual([p['gramps_id'] for p in hits], ['I9', 'I7', 'I8', 'I6'])
 
 
 if __name__ == '__main__':

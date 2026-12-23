@@ -1,0 +1,4 @@
+gwt_cross.py | if 2.0 * min(len(a), len(b)) / (len(a) + len(b)) < threshold: | if False: | impossible length should not invoke the matcher
+gwt_cross.py | return matcher.quick_ratio() >= threshold and matcher.ratio() >= threshold | return matcher.ratio() >= threshold | disjoint letter counts should not invoke the full score
+gwt_cross.py | return matcher.quick_ratio() >= threshold and matcher.ratio() >= threshold | return matcher.quick_ratio() >= threshold | a bound cannot replace the original similarity
+gwt_cross.py | return matcher.quick_ratio() >= threshold and matcher.ratio() >= threshold | return matcher.quick_ratio() >= threshold and matcher.ratio() > threshold | exact threshold stays inclusive

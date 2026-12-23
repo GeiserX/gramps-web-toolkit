@@ -25,6 +25,7 @@ import argparse
 import csv
 import datetime
 import difflib
+import functools
 import json
 import os
 import re
@@ -167,9 +168,14 @@ def scan(lines, names, cutoff):
     compared in composed form (NFC), so an accent stored as a separate mark does not split a word."""
     hits = []
     names = [unicodedata.normalize('NFC', n) for n in names]
+
+    @functools.lru_cache(maxsize=4096)
+    def kinds_for(lowered):  # a transcript repeats its words, and matching ignores case: score each word once
+        return [(kind, name) for _, kind, _, name in match_word(0, lowered, names, cutoff)]
+
     for number, line in enumerate(lines, 1):
         for word in WORD.findall(unicodedata.normalize('NFC', line)):
-            hits.extend(match_word(number, word, names, cutoff))
+            hits.extend((number, kind, word, name) for kind, name in kinds_for(word.lower()))
     return hits
 
 

@@ -68,7 +68,15 @@ def stem(text):
 
 
 def close(a, b):
-    return bool(a and b) and difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
+    if not a or not b:
+        return False
+    threshold = 0.85
+    # Maximum possible ratio before building a matcher; the float formula is the same as difflib's.
+    if 2.0 * min(len(a), len(b)) / (len(a) + len(b)) < threshold:
+        return False
+    matcher = difflib.SequenceMatcher(None, a, b)
+    # quick_ratio is an upper bound, not a score: close pairs still need the original ratio.
+    return matcher.quick_ratio() >= threshold and matcher.ratio() >= threshold
 
 
 def year_of(text):
