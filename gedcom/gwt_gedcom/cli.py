@@ -92,6 +92,12 @@ def _pairs(values: list[str], flag: str, check_value) -> dict[str, str]:
     return out
 
 
+def _check_report_destination(report):
+    """--force overwrites a file, never a directory: refuse one before the main output is written."""
+    if report and os.path.isdir(report):
+        raise ValueError(f"cannot write {report}: destination is a directory")
+
+
 def _prepare(a):
     """Everything an import needs before a line is written: the batch checks, the decisions, the file and the
     tree, then the built ops and report. The errors it raises are ValueError or OSError; run_import turns one
@@ -106,6 +112,7 @@ def _prepare(a):
             raise ImportError_(f"{p} exists; pass --force to overwrite it")
         if not os.path.isdir(os.path.dirname(os.path.abspath(p))):
             raise ImportError_(f"{p}: the folder {os.path.dirname(os.path.abspath(p))} does not exist")
+    _check_report_destination(a.report)
     more_same, more_different = _decisions(a.decisions) if a.decisions else ([], [])
     same = _pairs(a.same + more_same, "--same", GRAMPS_ID.match)
     different = _pairs(a.different + more_different, "--different", lambda v: True)
@@ -270,6 +277,7 @@ def run_export(argv: list[str]) -> int:
             folder = os.path.dirname(os.path.abspath(p))
             if not os.path.isdir(folder):
                 raise export_mod.ExportError(f"{p}: the folder {folder} does not exist")
+        _check_report_destination(a.report)
         lines, rep = export_mod.build(export_mod.load(a.file), submitter=a.submitter)
     except (OSError, ValueError) as e:  # ExportError is a ValueError
         print(f"gwt-import-gedcom: {e}", file=sys.stderr)

@@ -162,7 +162,7 @@ MAIN_NOVELTY_ES = {
     'impediment': ['impedimento'],
     'banns': ['amonestación', 'proclama'],
     'banns_exact': [],
-    'ordinals': [['primer', 'primero'], ['segundo'], ['tercer', 'tercero'], ['cuarto'], ['quinto']],
+    'ordinals': [['primer', 'primero'], ['segundo'], ['tercer', 'tercero'], ['cuarto', 'quarto'], ['quinto']],
     'degree': ['grado', 'grados'],
     'link': ['con', 'y'],
     'date_units': ['día', 'mes'],
@@ -368,7 +368,7 @@ class NoveltyLocaleParityTest(unittest.TestCase):
         self.assertEqual(gwt_vocab.IMAGES, MAIN_VOCAB_IMAGES)
         self.assertEqual(gwt_vocab.STOP, MAIN_VOCAB_STOP)
         # gwt_dispensas
-        self.assertEqual(gwt_dispensas.ORDINALS, MAIN_DISP_ORDINALS)
+        self.assertEqual(gwt_dispensas.ORDINALS, {**MAIN_DISP_ORDINALS, "quarto": 4})
         self.assertEqual(list(gwt_dispensas.ALIASES.items()), list(MAIN_DISP_ALIASES.items()))
         # gwt_clues
         self.assertEqual(list(gwt_clues._ALIAS.items()), list(MAIN_CLUES_ALIAS.items()))

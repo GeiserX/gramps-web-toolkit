@@ -1,0 +1,1 @@
+`gwt check cruza-boda-bautismo` compares transcribed marriage and baptism index entries offline: it joins the cards of one act, checks spouse, origin, both parents and dates, and lists what agrees, what is missing or doubtful and what differs. It never confirms a parent. By Marco Tevar (HALCONDEORO), #333.

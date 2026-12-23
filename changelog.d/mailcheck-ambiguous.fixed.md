@@ -1,0 +1,1 @@
+- `gwt-mailcheck replies` no longer gives one received mail to several requests. A mail that fits more than one is reported with one `ambiguous` line per candidate request, and a request with no answer stays in `due`. An answer from the sending day, or after a reminder in the same thread, is still matched. Inspired by #702 in Marco Tevar's fork (HALCONDEORO).

@@ -245,7 +245,25 @@ def age_conflict(birth_year, death_year, age, slack=1):
     return gap > slack and {'expected_age': death_year - birth_year, 'stated_age': age, 'gap': gap} or None
 
 
-def judge(tree, c):
+def name_lookup(tree):
+    """A function from name keys to the people stored under any of them, in tree order. The people are indexed once,
+    on the first call, so a batch folds each stored name once instead of once per candidate. Make a new lookup for
+    each batch: it does not see a later change to the tree."""
+    index = None
+
+    def matching(keys):
+        nonlocal index
+        if index is None:
+            index = {}
+            for i, p in enumerate(tree.people):
+                for key in _full_keys(p):
+                    index.setdefault(key, []).append(i)
+        return [tree.people[i] for i in sorted({i for key in keys for i in index.get(key, ())})]
+
+    return matching
+
+
+def judge(tree, c, *, lookup=None):
     out = {'name': c.get('name', ''), 'ark': c.get('ark', '')}
     aid = _ark_id(c.get('ark', ''))
     if aid and aid in tree.arks:
@@ -256,7 +274,7 @@ def judge(tree, c):
         out.update(verdict='possible', why='the record has no usable name', refs=[])
         return out
     keys = _cand_keys(c.get('name'))
-    hits = [p for p in tree.people if keys & _full_keys(p)]
+    hits = (lookup or name_lookup(tree))(keys)
     if not hits:
         out.update(verdict='new', why='no person with this name or spelling variant', refs=[])
         return out
@@ -315,7 +333,8 @@ def judge(tree, c):
 
 
 def run(tree, cands):
-    res = [judge(tree, c) for c in cands]
+    lookup = name_lookup(tree)
+    res = [judge(tree, c, lookup=lookup) for c in cands]
     return {'visibility': {'people_seen': len(tree.people), 'private_flagged_seen': tree.private,
                            'warning': 'a dump holds only what the downloading account can see; a "new" verdict '
                                       'is not proof the writer tree lacks it'},

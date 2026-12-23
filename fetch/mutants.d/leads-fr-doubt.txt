@@ -1,0 +1,11 @@
+../core/gwt_core/locales/fr.toml | "{role} présumé {name}" | "{role} zzz {name}" | a role qualified by «présumé» stays a low-confidence clue
+../core/gwt_core/locales/fr.toml | "{role} présumée {name}" | "{role} zzz {name}" | a role qualified by «présumée» stays a low-confidence clue
+../core/gwt_core/locales/fr.toml | "{role} présumés {name}" | "{role} zzz {name}" | a role qualified by «présumés» stays a low-confidence clue
+../core/gwt_core/locales/fr.toml | "{role} présumées {name}" | "{role} zzz {name}" | a role qualified by «présumées» stays a low-confidence clue
+../core/gwt_core/locales/fr.toml | "{role} serait {name}" | "{role} zzz {name}" | a role qualified by «serait» stays a low-confidence clue
+../core/gwt_core/locales/fr.toml | "{role} seraient {name}" | "{role} zzz {name}" | a role qualified by «seraient» stays a low-confidence clue
+../core/gwt_core/locales/fr.toml | "sous réserve de confirmation" | "zzz" | a role pending confirmation stays a low-confidence clue
+gwt_fetch/leads.py | if any(p['ROLE_DOUBT'].match(wording, role.end()) | if any(p['ROLE_DOUBT'].search(wording) | a conditional away from a role marker does not lower the declared role
+gwt_fetch/leads.py | \s+(?={name.pattern})") | \s+") | the qualifier must stand right before a name, not before other wording
+gwt_fetch/leads.py | \s+(?={name.pattern})") | \s+(?={name.pattern})", re.I) | a capitalised Présumé is part of the name, not doubt
+gwt_fetch/leads.py | words = [w for w in table[key] if not ROLE_BOUND.fullmatch(w)] | words = list(table[key]) | a role-bound entry never counts as doubt anywhere in the clause

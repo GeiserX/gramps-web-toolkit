@@ -5,9 +5,9 @@ The Gramps Web map shows a marker only for places that have coordinates, and mos
 Standard library only. It reads a `gwt-check dump` or a `gwt-apply` snapshot, gzipped or not, and never touches the tree.
 
 ```sh
-gwt geocode --snapshot DUMP --out changes.jsonl [--recheck] [--providers LIST] [--overrides FILE]
-            [--geonames FILE ...] [--country NAME=CC ...] [--contact EMAIL] [--cache DIR | --no-cache]
-            [--ruling ID] [--lang CODE] > report.tsv
+gwt geocode --snapshot DUMP --out changes.jsonl [--recheck [--min-move KM]] [--providers LIST]
+            [--overrides FILE] [--geonames FILE ...] [--country NAME=CC ...] [--contact EMAIL]
+            [--cache DIR | --no-cache] [--ruling ID] [--lang CODE] > report.tsv
 ```
 
 A typical run:
@@ -24,7 +24,9 @@ Only places that some event uses. A country, a province or a town that only hold
 
 A place no event uses that already has a point is listed in the report as `container`, so you can clear it with a [`gwt-apply`](apply.md) `update_place` op that sets `"lat": ""` and `"long": ""`. `gwt-geocode` never clears coordinates itself.
 
-A place that already has a point keeps it, and no provider is asked about it: a point placed by hand is usually better than a gazetteer's. `--recheck` looks those places up again. It moves a point only when the answer is more than 50 m away, and the note says how far and from where. It never replaces a church's or a street's own point with its town's point. `--only-missing` names the default and is kept for older scripts. A point is any place whose latitude and longitude are both filled in, as `gwt-check` counts them; one written in degrees and minutes (`40°10'00"N`) is kept as it is, even with `--recheck`, and the note says so.
+A place that already has a point keeps it, and no provider is asked about it: a point placed by hand is usually better than a gazetteer's. `--recheck` looks those places up again. It moves a point only when the answer is at least `--min-move` away (2 km by default), and the note says how far and from where. It never replaces a church's or a street's own point with its town's point. `--only-missing` names the default and is kept for older scripts. A point is any place whose latitude and longitude are both filled in, as `gwt-check` counts them; one written in degrees and minutes (`40°10'00"N`) is kept as it is, even with `--recheck`, and the note says so.
+
+`--min-move KM` sets the shortest move `--recheck` writes. Two gazetteers often put the same town a kilometre or more apart, one at its centre and one at the middle of its municipality, so a short move is more often noise than a correction. A shorter move is still in the report, with the match `below-min-move`, the point the provider gave, and a note with the distance and the tree's own point. It gets no op, and the places under that town are checked against the tree's point, the one that stays. To accept one of these moves, put its point in the `--overrides` file: an override is written however short its move is. For a finer pass, use a smaller number, such as `--min-move 0.5`; `--min-move 0` leaves out no move for being short. A negative number is refused with exit 2. Without `--recheck` the option changes nothing.
 
 ## Providers
 
@@ -77,12 +79,12 @@ The report on stdout has one row per event place, then the containers that have 
 | Column | Meaning |
 |---|---|
 | `gramps_id`, `place`, `type` | The place, with its hierarchy (`Chapel > Village > Province > Country`) |
-| `match` | `settlement`, `area` or `own-point` (found), `town-centroid` (the town's point, see the note), `override`, `kept` (already had a point), `unresolved` (no point; the note says why), `container` |
+| `match` | `settlement`, `area` or `own-point` (found), `town-centroid` (the town's point, see the note), `override`, `kept` (already had a point), `below-min-move` (`--recheck` found a point nearer than `--min-move`; `lat` and `long` are that point, and the tree keeps its own), `unresolved` (no point; the note says why), `container` |
 | `provider`, `confidence` | Who answered, and its own score when it gives one (Nominatim's importance, the BAN score) |
 | `distance_km` | For a spot, how far its point is from its town |
 | `lat`, `long`, `note` | The point, and what was refused on the way |
 
-A line on stderr counts the ops and each kind of match. The exit code is 0; 2 for a snapshot or overrides file in the wrong shape, or an `--out` that cannot be written (checked before any request); 3 when no provider answered a single request (an answer from the cache counts).
+A line on stderr counts the ops and each kind of match. The exit code is 0; 2 for a bad option, a snapshot or overrides file in the wrong shape, or an `--out` that cannot be written (checked before any request); 3 when no provider answered a single request (an answer from the cache counts).
 
 ## Related tools
 

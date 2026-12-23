@@ -1,0 +1,14 @@
+# Ahnentafel: the direct line goes through parents by birth, not through the first family listed.
+gwt_check/compare.py | if rel == "birth"} | if True} | a Birth link wins over a link with no stated relation, whatever the order
+gwt_check/compare.py | and x[1] in BIOLOGICAL}) | }) | adoptive, step, foster and sponsored parents are never followed, even alone
+gwt_check/compare.py | and x[1] in BIOLOGICAL}) | and x[1] == "birth"}) | an Unknown or empty relation is still followed
+gwt_check/compare.py | if x[0] in P and | if | a side with no parent recorded does not make a birth family
+gwt_check/compare.py | ("mother_handle", "mrel") | ("mother_handle", "frel") | the mother's link reads her own relation
+gwt_check/compare.py | ("father_handle", "frel") | ("father_handle", "mrel") | the father's link reads his own relation
+gwt_check/compare.py | next((b[side] for b in born if side in b), None) or main.get(side, (None,))[0] | main.get(side, (None,))[0] | the birth father and the birth mother may come from two families
+gwt_check/compare.py | next((links for links, b in zip(families, born) if b), None) or next( | next( | an unstated link is read only in the birth family when there is one
+gwt_check/compare.py | next(filter(None, families), {}) | next(iter(families), {}) | an adoptive family listed first does not hide a later family with no stated relation
+gwt_check/compare.py | new if old.partial else None | None | a backup without relation attributes reads them from the newer dump
+gwt_check/tree.py | ("frel", c.get("frel")), ("mrel", c.get("mrel")) | ("frel", None), ("mrel", None) | a .gramps backup preserves frel and mrel attributes on childref
+gwt_check/compare.py | if "frel" in own or "mrel" in own or relations is tree: | if relations is tree: | a backup with its own relation attributes uses them directly
+gwt_check/compare.py | {} if relations is tree else {"frel": "Birth", "mrel": "Birth"} | {} | a birth link gone since the backup is reported as lost

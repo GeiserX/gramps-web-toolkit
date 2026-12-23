@@ -56,7 +56,7 @@ COLUMNS = ('person_key', 'person_label', 'source', 'query', 'date', 'result', 'e
            'control')
 READING_COLUMNS = ('ark', 'image_from', 'image_to', 'reader', 'ref')
 READING_RESULTS = ('negative', 'found', 'partial')
-SCOPE_COLUMNS = ('scope',)  # empty means full; crop and targeted:<name> never close an image
+SCOPE_COLUMNS = ('scope',)  # empty means full; other scopes never close an image
 LEGACY_COLUMNS = COLUMNS[:-1]
 RESULTS = ('hit', 'none', 'partial', 'blocked', 'denied', 'restricted', 'paid', 'in-person', 'out-of-coverage',
            'unproven')
@@ -1346,7 +1346,7 @@ def reading_events(rows, ark):
         mark.update(image_from=start, image_to=end, scope=row.get('scope') or 'full')
         marks.append(mark)
         if mark['scope'] != 'full':
-            continue  # targeted readings and crops cannot establish full-image coverage
+            continue  # only a full reading establishes full-image coverage
         reader = key(row['reader'])  # the reader's lane key: two spellings of one reader are one reader
         events[start][reader] += 1
         events[end + 1][reader] -= 1
@@ -1375,7 +1375,27 @@ def sweep_ranges(events):
             append_range(double, lo, hi)
     return covered, unread, double
 
-def reading_coverage(rows, ark, total=None, name=''):
+def resume_ranges(unread, transcriptions):
+    """Split unread intervals by text screening, without allocating per image."""
+    events = collections.defaultdict(lambda: [0, 0])
+    for lo, hi in unread:
+        events[lo][0] += 1
+        events[hi + 1][0] -= 1
+    for mark in transcriptions:
+        events[mark['image_from']][1] += 1
+        events[mark['image_to'] + 1][1] -= 1
+    pending, unmarked = [], []
+    unread_count = text_count = 0
+    points = sorted(events)
+    for lo, end in zip(points, points[1:]):
+        missing, screened = events[lo]
+        unread_count += missing
+        text_count += screened
+        if unread_count:
+            append_range(pending if text_count else unmarked, lo, end - 1)
+    return {'pending_visual_after_transcription': pending, 'no_full_read_or_transcription': unmarked}
+
+def reading_coverage(rows, ark, total=None, name='', *, resume=False):
     """Sweep interval endpoints, retaining independent readers without expanding images."""
     marks, events = reading_events(rows, ark)
     upper = max((r['image_to'] for r in marks), default=0)
@@ -1388,8 +1408,14 @@ def reading_coverage(rows, ark, total=None, name=''):
     covered, unread, double = sweep_ranges(events)
     targeted = [m for m in marks if m['scope'].startswith('targeted:') and (not name or m['scope'] == 'targeted:' + name)]
     crops = [m for m in marks if m['scope'] == 'crop']
-    return dict(ark=ark, rows=marks, targeted=targeted, crops=crops, covered=covered, unread=unread, double_read=double,
-                total=total, unknown_tail=total is None)
+    summary = dict(ark=ark, rows=marks, targeted=targeted, crops=crops, covered=covered, unread=unread, double_read=double,
+                   total=total, unknown_tail=total is None)
+    transcriptions = [m for m in marks if m['scope'] == 'transcription']
+    if transcriptions:
+        summary['transcriptions'] = transcriptions
+    if resume:
+        summary['resume'] = resume_ranges(unread, transcriptions)
+    return summary
 
 def lane_path(p, args, lane, message):
     """The main ledger, or this lane's file inside --ledger-dir."""
@@ -1400,14 +1426,14 @@ def lane_path(p, args, lane, message):
     return os.path.join(args.ledger_dir, key(lane) + '.tsv')
 
 def scope_value(text):
-    """The stored scope: empty for a full reading, crop for part of an image, or targeted:<name>."""
+    """The stored scope: empty for full, crop, transcription, or targeted:<name>."""
     if text == 'full':
         return ''
-    if text == 'crop':
-        return 'crop'
+    if text in ('crop', 'transcription'):
+        return text
     name = key(text[len('targeted:'):]) if text.startswith('targeted:') else ''
     if not name:
-        raise ValueError('--scope is full, crop or targeted:NAME')
+        raise ValueError('--scope is full, crop, transcription or targeted:NAME')
     return 'targeted:' + name
 
 
@@ -1431,7 +1457,8 @@ def run_reading(p, args):
             add_row(path, row)
         else:
             rows = [r for path in ledger_paths(args.ledger, args.ledger_dir) for r in read_rows(path)]
-            print(json.dumps(reading_coverage(rows, args.ark, args.total, key(args.name)), ensure_ascii=False))
+            summary = reading_coverage(rows, args.ark, args.total, key(args.name), resume=args.resume)
+            print(json.dumps(summary, ensure_ascii=False))
     except (OSError, UnicodeDecodeError) as exc:  # before ValueError: UnicodeDecodeError is a ValueError
         sys.stderr.write(f'gwt-ledger: cannot read/write the ledger: {exc}\n')
         return 2
@@ -1645,11 +1672,12 @@ def main(argv=None):
     m.add_argument('--date', default=datetime.date.today().isoformat(), type=iso_date)
     m.add_argument('--result', required=True, choices=READING_RESULTS)
     m.add_argument('--ref', required=True, help='local evidence reference, stored without opening it')
-    m.add_argument('--scope', default='full', help='full (default), crop (part of an image) or targeted:NAME')
+    m.add_argument('--scope', default='full', help='full (default), crop (fragment), transcription (text only), or targeted:NAME')
     q = sub.add_parser('query', help='offline JSON: covered, unread, distinct-reader double_read ranges and rows')
     q.add_argument('--ark', required=True, help='exact source identifier')
     q.add_argument('--name', default='',
                    help='list only the targeted readings of this name; the rows and the coverage are not touched')
+    q.add_argument('--resume', action='store_true', help='split unread ranges by whether their text was screened')
     q.add_argument('--total', type=positive_image,
                    help='known final image; without it the tail after known coverage stays unknown')
     args = p.parse_args(argv)

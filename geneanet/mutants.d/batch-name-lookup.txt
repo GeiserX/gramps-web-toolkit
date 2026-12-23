@@ -1,0 +1,4 @@
+gwt_geneanet.py | lookup = lookup or nov.name_lookup(live.tree) | lookup = nov.name_lookup(live.tree) | a record uses the lookup its batch prepared
+gwt_geneanet.py | judge_record(live, r, lookup=lookup) for | judge_record(live, r) for | one lookup serves every record of a match run
+gwt_geneanet.py | (apart if _kept_apart(live, surname, p) else kept).append(p) | kept.append(p) | a quarantined spelling is not a namesake
+gwt_geneanet.py | lookup=lambda _keys: kept | lookup=lookup | the verdict never rests on a person the quarantine list keeps apart

@@ -1,0 +1,1 @@
+../core/gwt_core/locales/es.toml | ["cuarto", "quarto"] | ["cuarto"] | the older Spanish spelling also reads as fourth degree

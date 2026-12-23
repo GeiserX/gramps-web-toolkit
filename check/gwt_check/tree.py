@@ -182,7 +182,10 @@ def load_xml(path: str) -> Tree:
                 elif t == "families":
                     o["father_handle"] = next((h(c) for k, c in kids if k == "father"), "")
                     o["mother_handle"] = next((h(c) for k, c in kids if k == "mother"), "")
-                    o["child_ref_list"] = [{"ref": h(c)} for k, c in kids if k == "childref"]
+                    o["child_ref_list"] = [
+                        {k_: v_ for k_, v_ in (("ref", h(c)), ("frel", c.get("frel")), ("mrel", c.get("mrel"))) if v_ is not None}
+                        for k, c in kids if k == "childref"
+                    ]
                 elif t == "tags":
                     o["name"] = el.get("name") or ""
                 data[t].append(o)

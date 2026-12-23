@@ -1,0 +1,1 @@
+`docs/finding-registers.md` has a Chile section: where church, civil and notarial records are kept, how to visit the Archivo Nacional since May 2026, and how to order copies from home. Based on #334 by Marco Tevar (HALCONDEORO).
