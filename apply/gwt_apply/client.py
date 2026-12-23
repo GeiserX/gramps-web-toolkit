@@ -49,6 +49,10 @@ class Stale(ApiError):
     """An object changed on the server since it was read, from the snapshot or right before its PUT."""
 
 
+class NoStrongEtag(ApiError):
+    """A conditional write asked for a strong ETag, and the pre-write read had none."""
+
+
 def _if_match(etag: str | None) -> str | None:
     """A GET's ETag as `If-Match` wants it: without the ":gzip" (or ":br"...) a compressed response adds inside the
     quotes, which PUT refuses before Gramps Web API 3.27.1. The quotes and a weak "W/" stay. None without an ETag."""
@@ -591,7 +595,7 @@ class Client:
             self.log(event="if-match", api_version=found, sent=self._conditional)
         return self._conditional
 
-    def update(self, obj: dict) -> None:
+    def update(self, obj: dict, *, require_strong_etag: bool = False) -> None:
         """Recheck, persist preimage, PUT with If-Match, read back.
 
         The recheck is a plain GET. From Gramps Web API 3.26.0 (Gramps Web 26.11.3)
@@ -625,6 +629,8 @@ class Client:
         if "_read" in obj and self._update_state(fresh) != self._update_state(json.loads(obj["_read"])):
             raise Retryable(f"update {cls} {obj['handle']}: changed since read")
         etag = self._etags.get((cls, obj["handle"])) if conditional else None
+        if require_strong_etag and not (etag or "").startswith('"'):
+            raise NoStrongEtag(f"update {cls} {obj['handle']}: server gave no strong ETag for a conditional write")
         before = {k: v for k, v in fresh.items() if k != "_read"}
         self.log(event="update-preimage", path=path, before=before, intended=body,
                  before_sha256=hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest())
