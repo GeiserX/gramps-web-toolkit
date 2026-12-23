@@ -1,0 +1,1 @@
+`gwt-fetch leads` keeps French roles marked `présumé`, `serait` or `sous réserve de confirmation` as low-confidence clues with the whole clause, instead of declaring them with high confidence. Ported from a fix by Marco Tevar (HALCONDEORO).
