@@ -9,7 +9,7 @@ título profesional ni da permiso general de acceso a todos los fondos.
 
 ### [Archivo Nacional de la Administración (ARNAD)](https://www.archivonacional.gob.cl/archivo-nacional-de-la-administracion-arnad), Santiago
 
-**Qué permite:** Desde mayo de 2026 no existe allí la categoría de investigador. El [servicio presencial](https://www.archivonacional.gob.cl/servicios/consulta-nuestros-documentos-de-modo-presencial-archivo-nacional) indica que toda persona se registra como usuaria al llegar al tótem en el acceso. El registro no acredita disponibilidad de un volumen.
+**Qué permite:** Desde mayo de 2026 no existe allí la categoría de investigador. El [servicio presencial](https://www.archivonacional.gob.cl/servicios/consulta-nuestros-documentos-de-modo-presencial-archivo-nacional) indica que toda persona se registra como usuaria al llegar al tótem en el acceso. El registro no acredita disponibilidad de un volumen. El servicio presencial indica un máximo de 16 volúmenes al día en ARNAD, en entregas de cuatro unidades a la vez. Para no confundir sedes, ANH figura en Miraflores 50 y ARNAD en Matucana 151, ambas en Santiago.
 
 **Qué se puede hacer desde casa:** Consultar las fichas de catálogo y los objetos digitales cuando los haya. No se completa desde casa el registro de entrada ni se ven en línea los volúmenes en papel por registrarse.
 
@@ -17,7 +17,7 @@ título profesional ni da permiso general de acceso a todos los fondos.
 
 **Qué permite:** Es un servicio separado de solicitud de copias. El portal institucional describe solicitudes de documentación no digitalizada y publica aranceles de reproducción; no es un visor ni una acreditación.
 
-**Qué se puede hacer desde casa:** Comprobar, antes de solicitar, si la pieza admite este canal, qué identificación o autorización pide y qué arancel se aplica. No dar por hecha la entrega, el permiso o la gratuidad.
+**Qué se puede hacer desde casa:** Comprobar, antes de solicitar, si la pieza admite este canal, qué identificación o autorización pide y qué arancel se aplica. El [manual del SAD](https://www.archivonacional.gob.cl/sites/www.archivonacional.gob.cl/files/2026-11/SAD_2026-%20Actualizados_4.pdf) distingue los formularios de ANH y ARNAD y explica el acceso con Clave Única. Si la búsqueda localiza el documento, el aviso de pago da dos días hábiles para pagar; el plazo no empieza al presentar el formulario. Para documentación ya digitalizada, la página de copias enlaza el canal correspondiente, aparte del SAD. No dar por hecha la entrega, el permiso o la gratuidad.
 
 ### [Salón de Investigadores de la Biblioteca Nacional](https://www.bibliotecanacional.gob.cl/salon-de-investigadores), Santiago
 

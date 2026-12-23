@@ -27,6 +27,10 @@ For which books are online and which indexes cover them in the departments this 
 
 For a wider view there is a dataset on data.gouv.fr, [Principaux corpus d'archives numérisés et mis en ligne par les Archives départementales](https://www.data.gouv.fr/datasets/principaux-corpus-darchives-numerises-et-mis-en-ligne-par-les-archives-departementales). It is not an official or governmental source and is not exhaustive: a contributor published it (Maïwenn Bourdic, updated 15 October 2025). Use it to find leads and confirm on the archive's own site. Record each archive's viewer, captcha and index with [gwt-access](access.md).
 
+## Chile: holdings and archive access
+
+See [Chile: archive access and collections](chile-institutional-access.md) to check who holds the material, whether a catalogue entry has images, and how to consult the original or request a copy. For named parish holdings in the capital, see [Chile: parish archives in Santiago](chile-parish-holdings.md).
+
 ## Recording what you find
 
 - Keep the act as a source with a citation (archive, book, page or image, act number). Put what the act says in the tree only when the act names the person.
