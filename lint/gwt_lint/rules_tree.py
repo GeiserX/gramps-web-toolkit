@@ -46,20 +46,20 @@ def _first_gid(ctx):
     return min(ctx.tree.gids["Person"]) if ctx.tree.gids["Person"] else None
 
 
-def _people(view, cls, ref, families_as_spouses=True):
+def _people(view, cls, ref, families_as_spouses=True, stored_keys=False):
     """(person handles, family handles, unknown) one reference touches. An event touches its owners; a
     child_ref its child and family; an association its person. Places, sources, notes, citations and media
     are not people: they touch nobody. `unknown` is the ref when neither the tree nor the list has it."""
     if cls == "ChildRef":
         fam, child = ref
-        p, f, u = _people(view, "Person", child)
-        p2, f2, u2 = _people(view, "Family", fam, families_as_spouses)
+        p, f, u = _people(view, "Person", child, stored_keys=stored_keys)
+        p2, f2, u2 = _people(view, "Family", fam, families_as_spouses, stored_keys=stored_keys)
         return p + p2, f + f2, u or u2
     if cls == "Association":
-        return _people(view, "Person", ref[0])
+        return _people(view, "Person", ref[0], stored_keys=stored_keys)
     if cls not in ("Person", "Family", "Event"):
         return [], [], None
-    h = view.resolve(ref, cls)
+    h = _stored_or_made(view, cls, ref) if stored_keys else view.resolve(ref, cls)
     if h is None:
         return [], [], ref
     if cls == "Person":
@@ -316,12 +316,17 @@ class Protect(Rule):
         return Mutant(ctx.ops + [op], "protect-event")
 
 
-def _stored_or_made(view, cls, ref):
-    """view.resolve, and also an object an earlier list made: gwt-apply finds that one by its key too."""
+def _stored_or_made(view, cls, ref, aliases=None):
+    """view.resolve, and also an object an earlier list made or a snapshot object reused by this list."""
+    if aliases and (cls, ref) in aliases:
+        return aliases[cls, ref]
     h = view.resolve(ref, cls)
-    if h is None and isinstance(ref, str) and ref.startswith("key:"):
+    if isinstance(ref, str) and ref.startswith("key:"):
         made = stable_handle(ref[4:])
-        h = made if made in view.tree.handles[cls] else None
+        if made in view.tree.handles[cls]:
+            return made
+    if h is None and isinstance(ref, str) and ref in view.tree.handles[cls]:
+        return ref
     return h
 
 
@@ -343,8 +348,10 @@ class _Citers:
 
     def __init__(self, view, ops):
         self.view = view
+        self.aliases = self._build_aliases(view, ops)
         self.on = {}  # citation handle -> [(class, ref)] of what cites it
         self.of = {}  # source handle -> the citations of it
+        self.extra_owners = {}  # event handle -> [(class, ref)] added by link_event or move_event
         for cls, objs in (("Person", view.people), ("Family", view.families), ("Event", view.events)):
             for h, o in objs.items():
                 for c in _cited(o):
@@ -365,9 +372,70 @@ class _Citers:
                 self._add(op.get("citation"), [], s.get("source"))
             elif kind == "repair_child_backlink":
                 self._add(op.get("citation"), [("ChildRef", (op.get("family"), op.get("child")))])
+            elif kind == "link_event":
+                eh = _stored_or_made(view, "Event", op.get("event"))
+                if eh and op.get("person"):
+                    self.extra_owners.setdefault(eh, []).append(("Person", op["person"]))
+            elif kind == "move_event":
+                eh = _stored_or_made(view, "Event", op.get("event"))
+                dsts = attach_targets({"to": op.get("to")})
+                if eh and dsts:
+                    self.extra_owners.setdefault(eh, []).extend(dsts)
+                    for scls, sref in attach_targets({"to": op.get("from")}):
+                        sh = _stored_or_made(view, scls, sref)
+                        src = (view.people if scls == "Person" else view.families).get(sh)
+                        for r in (src or {}).get("event_ref_list") or []:
+                            if r.get("ref") == eh:
+                                for c in _cited(r):
+                                    self.on.setdefault(c, []).extend(dsts)
+
+    @staticmethod
+    def _build_aliases(view, ops) -> dict[tuple[str, str], str]:
+        """Map keys of add_source / add_citation ops that gwt-apply reuses to their snapshot handles."""
+        aliases: dict[tuple[str, str], str] = {}
+        for op in ops:
+            if op["op"] == "add_source" and op.get("key"):
+                k = f"key:{op['key']}"
+                made = stable_handle(op["key"])
+                if made in view.tree.handles["Source"]:
+                    aliases[("Source", k)] = made
+                    continue
+                title = (op.get("title") or "").strip()
+                matches = [
+                    h for h, row in view.tree.handles["Source"].items()
+                    if (row.get("title") or "").strip() == title
+                    and all((row.get(f) or "").strip() == op[f].strip() for f in ("author", "pubinfo") if op.get(f))
+                ]
+                if len(matches) == 1:
+                    aliases[("Source", k)] = matches[0]
+        for op in ops:
+            if op["op"] == "add_citation" and op.get("key"):
+                k = f"key:{op['key']}"
+                made = stable_handle(op["key"])
+                if made in view.tree.handles["Citation"]:
+                    aliases[("Citation", k)] = made
+                    continue
+                src = _stored_or_made(view, "Source", op.get("source"), aliases)
+                page = (op.get("page") or "").strip()
+                want_date = None
+                if op.get("date"):
+                    try:
+                        want_date = dates.date_key(dates.parse_date(op["date"]))
+                    except dates.DateError:
+                        want_date = None
+                matches = [
+                    h for h, row in view.tree.handles["Citation"].items()
+                    if row.get("source_handle") == src and (row.get("page") or "").strip() == page
+                    and (op.get("confidence") is None or int(row.get("confidence", 2)) == int(op["confidence"]))
+                    and (want_date is None or dates.date_key(row.get("date")) == want_date)
+                ]
+                if len(matches) == 1:
+                    aliases[("Citation", k)] = matches[0]
+        return aliases
 
     def _add(self, citation, targets, source=None):
-        c, src = _stored_or_made(self.view, "Citation", citation), _stored_or_made(self.view, "Source", source)
+        c = _stored_or_made(self.view, "Citation", citation, self.aliases)
+        src = _stored_or_made(self.view, "Source", source, self.aliases)
         if c:
             self.on.setdefault(c, []).extend(targets)
             if src:
@@ -375,9 +443,16 @@ class _Citers:
 
     def reach(self, cls, ref) -> list:
         """(class, ref) of what a citation, or any citation of a source, hangs on."""
-        h = _stored_or_made(self.view, cls, ref)
+        h = _stored_or_made(self.view, cls, ref, self.aliases)
         cits = [] if h is None else [h] if cls == "Citation" else self.of.get(h, [])
-        return [t for c in cits for t in self.on.get(c, [])]
+        targets = [t for c in cits for t in self.on.get(c, [])]
+        extra = []
+        for tcls, tref in targets:
+            if tcls == "Event":
+                eh = _stored_or_made(self.view, "Event", tref)
+                if eh in self.extra_owners:
+                    extra.extend(self.extra_owners[eh])
+        return targets + extra
 
 
 class Living(Rule):
@@ -405,7 +480,7 @@ class Living(Rule):
         def alive(pairs):
             out = []
             for cls, ref in pairs:
-                people, _, _ = _people(view, cls, ref)
+                people, _, _ = _people(view, cls, ref, stored_keys=True)
                 out += [f"{view.label(h)} ({living(h)[1]})" for h in people if living(h)[0]]
             return list(dict.fromkeys(out))
 
@@ -439,8 +514,12 @@ class Living(Rule):
                         out.append(self.finding("living-marriage", op, f"a marriage of {w}"))
             if kind in ("add_note", "add_transcription", "update_note"):
                 text = op.get("text") if kind != "update_note" else s.get("text")
-                if isinstance(text, str) and (kind == "add_transcription" or op.get("type") == "Transcript" or _quotes(text)):
+                ntype = op.get("type") if kind != "update_note" else self._note_type(view, ctx.ops, op)
+                if (isinstance(text, str) and (kind == "add_transcription" or ntype == "Transcript" or _quotes(text))) \
+                        or (kind == "update_note" and ntype == "Transcript" and "type" in s):
                     targets = attach_targets(op) if kind != "update_note" else self._note_owners(view, op.get("note"))
+                    if kind == "update_note":
+                        targets = targets + self._list_note_owners(view, ctx.ops, op.get("note"))
                     direct = alive(targets)
                     for w in direct:
                         out.append(self.finding("living-quote", op, f"a quotation attached to {w}",
@@ -471,6 +550,43 @@ class Living(Rule):
                 "Citation": view.tree.handles["Citation"], "Source": view.tree.handles["Source"]}
         return [(cls, o.get("gramps_id")) for cls, objs in held.items() for o in objs.values()
                 if h in (o.get("note_list") or [])]
+
+    @staticmethod
+    def _list_note_owners(view, ops, ref):
+        """Owners a note is attached to by add_note, add_transcription or attach_existing in this list."""
+        h = _stored_or_made(view, "Note", ref)
+        if not h:
+            return []
+        out = []
+        for op in ops:
+            kind = op["op"]
+            if kind in ("add_note", "add_transcription") and _stored_or_made(view, "Note", f"key:{op.get('key')}") == h:
+                out.extend(attach_targets(op))
+            elif kind == "attach_existing" and isinstance(op.get("object"), dict) \
+                    and _stored_or_made(view, "Note", op["object"].get("note")) == h:
+                out.extend(attach_targets(op))
+        return out
+
+    @staticmethod
+    def _note_type(view, ops, op) -> str:
+        """Effective note type for update_note: set.type if given, else stored or earlier same-list type."""
+        s = op.get("set") if isinstance(op.get("set"), dict) else {}
+        if "type" in s and isinstance(s["type"], str):
+            return s["type"]
+        h = _stored_or_made(view, "Note", op.get("note"))
+        stored = view.tree.handles["Note"].get(h) if h else None
+        ntype = text_of(stored.get("type")) if stored else ""
+        for prior in ops:
+            if prior is op:
+                break
+            pkind = prior["op"]
+            if pkind in ("add_note", "add_transcription") and _stored_or_made(view, "Note", f"key:{prior.get('key')}") == h:
+                ntype = "Transcript" if pkind == "add_transcription" else (prior.get("type") or "")
+            elif pkind == "update_note" and _stored_or_made(view, "Note", prior.get("note")) == h:
+                ps = prior.get("set") if isinstance(prior.get("set"), dict) else {}
+                if isinstance(ps.get("type"), str):
+                    ntype = ps["type"]
+        return ntype
 
     def mutate(self, ctx):
         person = {"op": "add_person", "key": "lint-prove-living", "ruling": "prove", "first_name": "Prove",

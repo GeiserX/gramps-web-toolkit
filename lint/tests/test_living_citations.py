@@ -179,3 +179,126 @@ def test_the_command_exits_1_only_for_the_living(tmp_path, capsys, person, code)
     cfg.write_text("[living]\nthis_year = 2026\n")
     assert cli.main([str(lst), "--snapshot", TREE, "--config", str(cfg), "--rules", "living"]) == code
     assert ("citation key:c, which reaches I10" in capsys.readouterr().out) == bool(code)
+
+
+def test_reused_snapshot_source_and_citation_keys_reach_existing_targets():
+    t = tree()
+    on_person(t)  # C1 (folio 3, source S1 "Parish book of Villaejemplo") cites living I10
+    # add_source with S1's exact title reuses S1 -> transcript on key:s reaches I10 through C1
+    ops_src = [{"op": "add_source", "key": "s", "title": "Parish book of Villaejemplo"},
+               transcript({"source": "key:s"})]
+    assert_reached(found(ops_src, t), "source key:s")
+    # add_citation with S1 + "folio 3" reuses C1 -> transcript on key:c reaches I10 through C1
+    ops_cit = [citation({"person": "I4"}, key="c", source="S1") | {"page": "folio 3"},
+               transcript({"citation": "key:c"})]
+    assert_reached(found(ops_cit, t), "citation key:c")
+    # rerun of a previously-applied add_source / add_citation whose stable_handle is in the snapshot
+    h_src, h_cit = stable_handle("old-s"), stable_handle("old-c")
+    t.handles["Source"][h_src] = {"handle": h_src, "gramps_id": "S9", "title": "Old rerun source"}
+    t.handles["Citation"][h_cit] = {"handle": h_cit, "gramps_id": "C9", "source_handle": h_src, "page": "p1"}
+    t.handles["Person"]["hI10"]["citation_list"] = [h_cit]
+    ops_rerun = [{"op": "add_source", "key": "old-s", "title": "Renamed title"},
+                 transcript({"source": "key:old-s"})]
+    assert_reached(found(ops_rerun, t), "source key:old-s")
+
+
+def test_update_family_adding_living_parent_reaches_family_citations():
+    t = tree()
+    t.handles["Family"]["hF4"]["citation_list"] = ["hC1"]  # F4 has empty mother_handle in fixture
+    upd = {"op": "update_family", "key": "uf", "family": "F4", "set": {"mother": "I10"}}
+    assert_reached(found([upd, transcript({"citation": "C1"})], t), "citation C1")
+    # Direct transcript on F4 also catches the added living parent
+    got = found([upd, transcript({"family": "F4"})], t)
+    assert [(c, k) for c, k, _ in got] == [("living-quote", "t")] and "I10 (Nora" in got[0][2]
+
+
+def test_link_event_and_move_event_owners_reach_citation_quotes():
+    # link_event: link living I10 to E41 (originally dead I4's event) as Witness
+    ops_link = [{"op": "link_event", "key": "le", "person": "I10", "event": "E41", "role": "Witness"},
+                citation({"event": "E41"}), transcript({"citation": "key:c"})]
+    assert_reached(found(ops_link), "citation key:c")
+
+    # move_event: citation on E41 itself reaches new living owner I10
+    t = tree()
+    t.handles["Event"]["hE41"]["citation_list"] = ["hC1"]
+    mv = {"op": "move_event", "key": "mv", "event": "E41", "from": {"person": "I4"}, "to": {"person": "I10"}}
+    got = found([mv, transcript({"citation": "C1"})], t)
+    assert any(c == "living-quote" and k == "t" and "citation C1, which reaches I10" in m for c, k, m in got)
+
+    # move_event: citation carried on the moved EventRef itself reaches new living owner I10
+    t2 = tree()
+    t2.handles["Person"]["hI4"]["event_ref_list"][0]["citation_list"] = ["hC1"]  # ref to hE41
+    got2 = found([mv, transcript({"citation": "C1"})], t2)
+    assert any(c == "living-quote" and k == "t" and "citation C1, which reaches I10" in m for c, k, m in got2)
+
+
+def test_update_note_checks_effective_transcript_type():
+    t = tree()
+    on_person(t)
+    t.handles["Citation"]["hC1"]["note_list"] = ["hN2"]
+    # 1. Plain-text update that sets set.type = "Transcript"
+    op_set = {"op": "update_note", "key": "t", "note": "N2", "expect": "Ana kept the family bible.",
+              "set": {"text": "Plain summary without quotation marks.", "type": "Transcript"}}
+    assert_reached(found([op_set], t), "citation C1")
+
+    # 2. Type-only update changing an existing note to Transcript
+    op_type_only = {"op": "update_note", "key": "t", "note": "N2", "set": {"type": "Transcript"}}
+    assert_reached(found([op_type_only], t), "citation C1")
+
+    # 3. Plain-text edit to an existing stored Transcript note (without set.type)
+    t_tr = tree()
+    on_person(t_tr)
+    t_tr.handles["Citation"]["hC1"]["note_list"] = ["hN2"]
+    t_tr.handles["Note"]["hN2"]["type"] = "Transcript"
+    op_keep = {"op": "update_note", "key": "t", "note": "N2", "expect": "Ana kept the family bible.",
+               "set": {"text": "Plain summary without quotation marks."}}
+    assert_reached(found([op_keep], t_tr), "citation C1")
+
+    # 4. Explicit change away from Transcript clears the transcript trigger (when text has no quote)
+    op_clear = {"op": "update_note", "key": "t", "note": "N2", "expect": "Ana kept the family bible.",
+                "set": {"text": "Plain summary without quotation marks.", "type": "General"}}
+    assert found([op_clear], t_tr) == []
+
+
+def test_earlier_list_keys_on_citation_owners_reach_living_people():
+    t = tree()
+    h_p = stable_handle("old-person")
+    t.handles["Person"][h_p] = {
+        "handle": h_p, "gramps_id": "I99", "event_ref_list": [], "family_list": [],
+        "parent_family_list": [], "person_ref_list": [], "tag_list": [],
+        "primary_name": {"first_name": "Clara", "surname_list": [{"surname": "Example"}]},
+    }
+    t.gids["Person"]["I99"] = h_p
+    got = found([citation({"person": "key:old-person"}), transcript({"citation": "key:c"})], t)
+    assert [(c, k) for c, k, _ in got] == [("living-quote", "t")]
+    assert "which reaches I99 (Clara Example)" in got[0][2]
+
+    # Also through an earlier-list child_ref owner
+    h_f = stable_handle("old-fam")
+    t.handles["Family"][h_f] = {"handle": h_f, "gramps_id": "F99", "father_handle": "hI4", "mother_handle": None,
+                                "child_ref_list": [{"ref": h_p, "frel": "Birth", "mrel": "Birth"}],
+                                "event_ref_list": [], "tag_list": []}
+    t.gids["Family"]["F99"] = h_f
+    got_cr = found([citation({"child_ref": {"family": "key:old-fam", "child": "key:old-person"}}),
+                    transcript({"citation": "key:c"})], t)
+    assert [(c, k) for c, k, _ in got_cr] == [("living-quote", "t")]
+
+
+def test_update_note_follows_attachments_added_by_the_same_list():
+    t = tree()
+    on_person(t)
+    # 1. attach_existing puts N2 on C1, then update_note puts a quotation in N2
+    ops_att = [
+        {"op": "attach_existing", "key": "a", "object": {"note": "N2"}, "attach": [{"citation": "C1"}]},
+        {"op": "update_note", "key": "t", "note": "N2", "expect": "Ana kept the family bible.",
+         "set": {"text": "She says «I was born at home»."}},
+    ]
+    assert_reached(found(ops_att, t), "citation C1")
+
+    # 2. add_note creates a plain note on C1, then update_note changes it into a quotation
+    ops_new = [
+        {"op": "add_note", "key": "n", "text": "Plain summary.", "attach": [{"citation": "C1"}]},
+        {"op": "update_note", "key": "t", "note": "key:n", "expect": "Plain summary.",
+         "set": {"text": "She says «I was born at home»."}},
+    ]
+    assert_reached(found(ops_new, t), "citation C1")
