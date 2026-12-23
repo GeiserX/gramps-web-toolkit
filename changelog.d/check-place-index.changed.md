@@ -1,1 +1,0 @@
-- `gwt-check check` compares descriptions with place names about ten times faster on a large tree (`place-vs-description`, measured on 20,000 people and 4,000 places). It looks up the words of each description in an index of place names instead of trying every place against every event. The findings are the same.

@@ -1,1 +1,0 @@
-`gwt-import-gedcom` and `gwt-import-gedcom export` refuse a directory as `--report` with exit 2 before they write `--out`, even with `--force`. Before, the change list or GEDCOM file was written or overwritten first, and then the command failed. Ported from #653 in the fork of Marco Tevar (HALCONDEORO).

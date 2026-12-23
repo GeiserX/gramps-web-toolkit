@@ -1,1 +1,0 @@
-`gwt-novelty --candidates`, `gwt-geneanet match`, `gwt-fulltext scan` and `gwt-cross` run several times faster on large inputs, with the same output: a batch folds each stored name once, a scan scores each repeated word once, and `gwt-cross` skips the full comparison for names too different to match. Ported from Marco Tevar's (HALCONDEORO) fork.
