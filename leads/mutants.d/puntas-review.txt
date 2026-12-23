@@ -1,0 +1,44 @@
+gwt_leads.py | if len(refs) != 1 or recorded != [refs[0][0]]: | if len(refs) != 1: | a missing child to family backlink cannot anchor scope
+gwt_leads.py | or backlinks.count(fh) != 1 or text_of(link_kind) != 'Birth'): | or text_of(link_kind) != 'Birth'): | a missing parent to family backlink cannot anchor scope
+gwt_leads.py | or backlinks.count(fh) != 1 or text_of(link_kind) != 'Birth'): | or backlinks.count(fh) != 1): | adoptive and unknown relations do not become birth links
+gwt_leads.py | if field not in f: | if False: | omitted slot fields do not prove a missing parent
+gwt_leads.py | return tuple(slots) if slots[0] is None or slots[0] != slots[1] else None | return tuple(slots) | the same person in two slots cannot become a valid intermediate family
+gwt_leads.py | for distance in (1, 2): | for distance in (1, 2, 3): | the third descendant generation must never enter
+gwt_leads.py | if (father is None) == (mother is None): | if False: | a second registered parent must not turn into a missing slot
+gwt_leads.py | and id_counts[gid] == 1 and scope.get(gid) == 'eligible'): | and id_counts[gid] == 1): | reserved protected and unspecified people cannot enter the list
+gwt_leads.py | and id_counts[gid] == 1 and scope.get(gid) == 'eligible'): | and scope.get(gid) == 'eligible'): | duplicate person ids cannot be reported as a unique person
+gwt_leads.py | if events is None or not puntas_historical(events, cutoff): | if events is None: | potentially living people stay out
+gwt_leads.py | if acyclic != len(direct): | if False: | cycles prevent a report rather than appear as valid direct paths
+gwt_leads.py | if key in scope_fields: | if False: | a duplicate scope field cannot turn a reservation into an approval
+gwt_leads.py | cutoff = min(living_after, default_living_after()) | cutoff = living_after | a caller cannot widen the conservative privacy cutoff
+gwt_leads.py | if kind in BIRTH_LIKE and bounds[1][0] > cutoff: | if False: | a recent birth cannot be hidden by an old baptism
+gwt_leads.py | if same_act and max(x[0] for x in same_act) > min(x[1] for x in same_act): | if False: | disjoint dates for a single vital event cannot make a review row
+gwt_leads.py | if earlier is not None and earlier > min(x[1] for x in sequence): | if False: | impossible birth baptism or death chronology must hold
+gwt_leads.py | if not puntas_public(event): | if False: | a private vital is not used to prove safety even with a dated public birth
+gwt_leads.py | if bounds is None or bounds[0] > today: | if bounds is None: | an impossible future death is not a date that supports review
+gwt_leads.py | if explicit not in (None, 0, year): | if False: | a contradictory structured year cannot override another vital year
+gwt_leads.py | or any(d.get(k, 0) not in (0, None) for k in ('calendar', 'modifier', 'newyear', 'quality')): | : | uncomparable date modifiers or calendars must not attest age
+gwt_leads.py | if not puntas_public(child_ref): | if False: | a private child-family link cannot anchor or qualify a candidate
+gwt_leads.py | if not puntas_public(ref): | if False: | a private primary reference cannot supply age or cited act evidence
+gwt_leads.py | return obj.get('private', False) is False | return obj.get('private', False) is not True | malformed privacy is not absent or false
+gwt_leads.py | raw = ref.get('role', '') | raw = ref.get('role', 'Witness') | absent role in a native vital ref is primary
+gwt_leads.py | if type(index) is not int or not -1 <= index < len(refs): | if False: | a malformed or dangling selected vital pointer cannot fall back
+gwt_leads.py | if index in selected and any(etype(event) not in kinds for kinds in selected[index]): | if False: | a selected death must point to death evidence
+gwt_leads.py | if role not in ('', 'Primary'): | if role != 'Primary': | an empty role is primary rather than a way to skip conflicts
+gwt_leads.py | and c in citations for c in e['citation_list']) for e in events) | and c for c in e['citation_list']) for e in events) | a citation handle alone cannot attest a public citation
+gwt_leads.py | if counts[gid] == 1 and puntas_public(records[h])} | if puntas_public(records[h])} | duplicate metadata IDs cannot establish unique evidence
+gwt_leads.py | if counts[gid] == 1 and puntas_public(records[h])} | if counts[gid] == 1} | private source and citation metadata give no cue
+gwt_leads.py | and o['source_handle'] in sources} | } | a source must resolve as public before the citation gives a cue
+gwt_leads.py | and isinstance(o.get('gramps_id'), str) and ids[o['gramps_id']] == 1} | and isinstance(o.get('gramps_id'), str)} | count IDs even if a collision row will be dropped for its handle
+gwt_leads.py | not isinstance(backlinks, list) or any(not isinstance(link, str) or not link for link in backlinks) | False | reject malformed reciprocal family containers and handles without crashing
+gwt_leads.py | or backlinks.count(fh) != 1 or text_of(link_kind) != 'Birth' | or fh not in backlinks or text_of(link_kind) != 'Birth' | repeated reciprocal family links do not prove an unambiguous parent
+gwt_leads.py | slots = {h: v for h, p in people.items() if puntas_structural_person(p) | slots = {h: v for h, p in people.items() if puntas_public(p) | a selected private root and a private descendant can carry approved structural paths
+gwt_leads.py | or not puntas_structural_person(parent): | or not puntas_public(parent): | a private intermediate parent does not sever upstream traversal on otherwise public edges
+gwt_leads.py | if not puntas_public(p): | if False: | a private structural person must never become a candidate
+gwt_leads.py | if not puntas_public(people[father or mother]): | if False: | a row cannot describe an occupied parent slot that belongs to a private person
+gwt_leads.py | return person.get('private') is True or puntas_public(person) | return True | only a genuine boolean privacy value permits traversal through a private person
+gwt_leads.py | p['gramps_id'] for p in people.values() if isinstance(p.get('gramps_id'), str) | p.get('gramps_id') for p in people.values() | malformed non-string person IDs never crash duplicate checking
+gwt_leads.py | if not puntas_public_value(link_kind): | if False: | a private typed relation does not become a public birth edge
+gwt_leads.py | if not puntas_public_value(raw): | if False: | a private typed event role cannot establish vital evidence
+gwt_leads.py | if not puntas_public_value(event.get('type')): | if False: | a private typed event kind cannot establish vital evidence
+gwt_leads.py | if not puntas_public_value(d): | if False: | a private structured date cannot prove historical age
