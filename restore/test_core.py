@@ -1,5 +1,6 @@
 import unittest,tempfile,pathlib,hashlib
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+import core
 from core import *  # skipcq: PYL-W0614
 A='11111111-1111-4111-8111-111111111111';B='22222222-2222-4222-8222-222222222222'
 class Tests(unittest.TestCase):
@@ -52,4 +53,61 @@ class Tests(unittest.TestCase):
   with tempfile.TemporaryDirectory()as d:
    Once(Journal(d)).call('owner-login',lambda:True,lambda x:{'private':'PRIVATE_SENTINEL_NOT_A_CREDENTIAL'})
    for p in pathlib.Path(d).iterdir():self.assertNotIn('PRIVATE_SENTINEL',p.read_text())
+class OfflineInventory(unittest.TestCase):
+ def setUp(self):
+  directory=tempfile.TemporaryDirectory()
+  self.addCleanup(directory.cleanup)
+  self.root=pathlib.Path(directory.name).resolve()
+  self.rows=[]
+  for name,data in [('zorvalo.txt',b'one'),('quirell.txt',b'two!')]:
+   (self.root/name).write_bytes(data)
+   self.rows.append({'relative':name,'bytes':len(data),'sha256':hashlib.sha256(data).hexdigest()})
+  self.expected=digest(self.rows)
+
+ def verify(self,rows,expected):
+  # Legacy comparison makes the same assertion exercise real pre-change behavior.
+  function=getattr(core,'inventory_verify',lambda root,manifest,_: media_verify(root,manifest))
+  return function(self.root,rows,expected)
+
+ def assert_rejected(self,rows,expected):
+  with self.assertRaisesRegex(Hold,r'^INVENTORY_REJECTED$'):
+   self.verify(rows,expected)
+
+ def test_valid_prefix_empty_and_reordered_hold_before_row_reads(self):
+  for rows in (self.rows[:1],[],self.rows[::-1]):
+   with self.subTest(rows=len(rows)), patch.object(core,'media_verify',wraps=media_verify) as reader:
+    self.assert_rejected(rows,self.expected)
+    reader.assert_not_called()
+
+ def test_missing_or_wrong_expected_does_not_verify(self):
+  for expected in (None,'','0'*64,True):
+   with self.subTest(kind=type(expected).__name__):
+    self.assert_rejected(self.rows,expected)
+
+ def test_caller_cannot_replace_saved_digest_with_non_string_value(self):
+  class Comparison:
+   def __eq__(self,other): return True
+  self.assert_rejected(self.rows[:1],Comparison())
+
+ def test_matching_complete_and_sealed_empty_work_without_writes(self):
+  before={p.name:p.read_bytes() for p in self.root.iterdir()}
+  self.assertEqual(self.verify(self.rows,self.expected),{'entries':2,'logicalBytes':7,
+                   'manifestSHA256':self.expected,'allVerified':True})
+  self.assertEqual(self.verify([],digest([]))['entries'],0)
+  self.assertEqual(before,{p.name:p.read_bytes() for p in self.root.iterdir()})
+
+ def test_wrong_container_and_unserializable_inventory_have_same_error(self):
+  self.assert_rejected(tuple(self.rows),self.expected)
+  self.assert_rejected([object()],self.expected)
+
+ def test_malformed_even_when_sealed_and_missing_bytes_use_same_error(self):
+  missing={'relative':'not-there-quirell.txt','bytes':1,'sha256':'0'*64}
+  for rows in ([{'relative':'private-sentinel'}],[missing],self.rows+[self.rows[0]], [None]):
+   with self.subTest(format=type(rows[0]).__name__):
+    self.assert_rejected(rows,digest(rows))
+
+ def test_wrong_bytes_in_unchanged_inventory_reject_with_same_error(self):
+  (self.root/'zorvalo.txt').write_bytes(b'ten')
+  self.assert_rejected(self.rows,self.expected)
+
 if __name__=='__main__':unittest.main()

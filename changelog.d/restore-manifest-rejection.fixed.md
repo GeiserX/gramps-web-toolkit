@@ -1,0 +1,1 @@
+- La comprobación offline del inventario exige la huella guardada del listado completo. Un listado truncado o inválido devuelve un único error sin rutas ni detalles del contenido.

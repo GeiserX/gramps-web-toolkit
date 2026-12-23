@@ -46,6 +46,14 @@ private channel, or use a verified secure prompt/file interface.
 
 ## The custody core (`restore/core.py`)
 
+`inventory_verify(root, manifest, expected_sha256)` is an offline check. The caller
+provides the SHA-256 of the full canonical list, recorded independently before
+verification. Do not calculate the expected value from the submitted list. A valid
+prefix (including an empty list) cannot pass in place of the confirmed complete
+inventory. An explicitly confirmed empty inventory is allowed. The gate reports
+`INVENTORY_REJECTED` for invalid input and does not provide a live restore path.
+
+
 Import-only, standard library only, no network or subprocess:
 
 - **Journal** writes a durable, fsynced INTENT record before any side effect

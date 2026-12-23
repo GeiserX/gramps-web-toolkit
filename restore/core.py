@@ -76,6 +76,19 @@ def media_verify(root,manifest):
   need(h.hexdigest()==row['sha256'],'MEDIA_DIGEST');need(p.stat().st_size==st.st_size and p.stat().st_mtime_ns==st.st_mtime_ns,'MEDIA_CHANGED_DURING_READ');total+=st.st_size
  return {'entries':len(seen),'logicalBytes':total,'manifestSHA256':digest(manifest),'allVerified':True}
 
+def inventory_verify(root,manifest,expected_sha256=None):
+ """Verify an offline inventory against a trusted digest of the full canonical list.
+ The caller supplies the independently recorded digest, never one computed from
+ the submitted list at verification time. A sealed empty list is allowed.
+ The row reader is unchanged; this boundary deliberately hides all failure details.
+ """
+ try:
+  need(type(expected_sha256)is str,'INVENTORY_REJECTED')
+  need(type(manifest)is list and digest(manifest)==expected_sha256,'INVENTORY_REJECTED')
+  return media_verify(root,manifest)
+ except (Hold,OSError,ValueError,TypeError,AttributeError,KeyError,OverflowError,RecursionError):
+  raise Hold('INVENTORY_REJECTED')from None
+
 class Runner:
  """Future native adapter method names, not invented HTTP endpoint strings.
  Adapter must retain secrets/tokens privately and implement safe deadline custody.

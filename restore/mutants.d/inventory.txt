@@ -1,0 +1,5 @@
+core.py | need(type(expected_sha256)is str,'INVENTORY_REJECTED') | pass | an independently stored expected digest is a string
+core.py | type(manifest)is list and digest(manifest)==expected_sha256 | type(manifest)is list | reject valid prefixes and reordered manifests
+core.py | type(manifest)is list and digest(manifest)==expected_sha256 | digest(manifest)==expected_sha256 | reject a non-list inventory
+core.py | except (Hold,OSError,ValueError,TypeError,AttributeError,KeyError,OverflowError,RecursionError): | except (OSError,ValueError,TypeError,AttributeError,KeyError,OverflowError,RecursionError): | normalize errors from invalid rows or bytes
+core.py | raise Hold('INVENTORY_REJECTED')from None | raise | no detail from malformed or absent rows leaves the gate
