@@ -1,0 +1,1 @@
+Añade una vista local del relevo de lectura para un tramo de imágenes de un libro. Distingue vistas leídas, revisiones solo de texto y pendientes, y señala la primera vista pendiente sin volver a imprimir las notas de terceros.

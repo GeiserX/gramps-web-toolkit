@@ -1302,6 +1302,23 @@ def reading_coverage(rows, ark, total=None, name='', *, resume=False):
         summary['resume'] = resume_ranges(unread, transcriptions)
     return summary
 
+def bounded_resume(summary, start, end):
+    """Project only coverage and pending image intervals for the exact requested tranche."""
+    known_last = summary['total']
+    if known_last is None:
+        known_last = max((r['image_to'] for r in summary['rows']), default=0)
+    if end > known_last:
+        raise ValueError('--resume-range exceeds known images; confirm the total before continuing')
+
+    def clip(ranges):
+        return [[max(start, lo), min(end, hi)] for lo, hi in ranges if lo <= end and hi >= start]
+
+    pending = {scope: clip(ranges) for scope, ranges in summary['resume'].items()}
+    firsts = [ranges[0][0] for ranges in pending.values() if ranges]
+    return dict(range=[start, end], covered=clip(summary['covered']),
+                **pending, next_visual_image=min(firsts, default=None))
+
+
 def lane_path(p, args, lane, message):
     """The main ledger, or this lane's file inside --ledger-dir."""
     if not args.ledger_dir:
@@ -1330,6 +1347,11 @@ def run_reading(p, args):
             p.error(f'--{name} must be non-empty with no tabs, newlines or edge spaces')
     if args.cmd == 'mark' and args.image_from > args.image_to:
         p.error('--image-from must not exceed --image-to')
+    if args.cmd == 'query' and args.resume_range:
+        if args.resume_range[0] > args.resume_range[1]:
+            p.error('--resume-range first image must not exceed last image')
+        if args.name:
+            p.error('--resume-range cannot be combined with --name')
     if args.cmd == 'query' and args.name and not key(args.name):
         p.error('--name %r: nothing left to match after folding' % args.name)
     try:
@@ -1340,7 +1362,10 @@ def run_reading(p, args):
             add_row(path, row)
         else:
             rows = [r for path in ledger_paths(args.ledger, args.ledger_dir) for r in read_rows(path)]
-            summary = reading_coverage(rows, args.ark, args.total, key(args.name), resume=args.resume)
+            summary = reading_coverage(rows, args.ark, args.total, key(args.name),
+                                       resume=args.resume or args.resume_range is not None)
+            if args.resume_range:
+                summary = bounded_resume(summary, *args.resume_range)
             print(json.dumps(summary, ensure_ascii=False))
     except (OSError, UnicodeDecodeError) as exc:  # before ValueError: UnicodeDecodeError is a ValueError
         sys.stderr.write(f'gwt-ledger: cannot read/write the ledger: {exc}\n')
@@ -1560,7 +1585,10 @@ def main(argv=None):
     q.add_argument('--ark', required=True, help='exact source identifier')
     q.add_argument('--name', default='',
                    help='list only the targeted readings of this name; the rows and the coverage are not touched')
-    q.add_argument('--resume', action='store_true', help='split unread ranges by whether their text was screened')
+    reading_view = q.add_mutually_exclusive_group()
+    reading_view.add_argument('--resume', action='store_true', help='split unread ranges by whether their text was screened')
+    reading_view.add_argument('--resume-range', nargs=2, metavar=('FIRST', 'LAST'), type=positive_image,
+                              help='show only full and pending visual coverage of a known inclusive image range')
     q.add_argument('--total', type=positive_image,
                    help='known final image; without it the tail after known coverage stays unknown')
     args = p.parse_args(argv)

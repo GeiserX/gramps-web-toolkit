@@ -1,0 +1,7 @@
+gwt_ledger.py | if end > known_last: | if False: | el relevo propone imágenes fuera del tramo conocido
+gwt_ledger.py | known_last = max((r['image_to'] for r in summary['rows']), default=0) | known_last = 99999 | se deduce un final no probado ni por el total ni por las marcas
+gwt_ledger.py | [[max(start, lo), min(end, hi)] for lo, hi in ranges if lo <= end and hi >= start] | [[lo, hi] for lo, hi in ranges if lo <= end and hi >= start] | se reparten vistas fuera de la acotación
+gwt_ledger.py | if lo <= end and hi >= start] | if True] | aparecen intervalos ajenos al relevo
+gwt_ledger.py | next_visual_image=min(firsts, default=None) | next_visual_image=max(firsts, default=None) | se omite el primer hueco para lectura visual
+gwt_ledger.py | if args.resume_range[0] > args.resume_range[1]: | if False: | se acepta un rango cronológicamente invertido
+gwt_ledger.py | p.error('--resume-range cannot be combined with --name') | pass | parece que un filtro de nombre limita cobertura compartida

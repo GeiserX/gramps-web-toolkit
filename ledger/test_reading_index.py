@@ -144,6 +144,48 @@ class ReadingScopeTest(unittest.TestCase):
         self.assertFalse(q['unknown_tail'])
         self.assertEqual(q['resume']['no_full_read_or_transcription'], [[1, n - 4], [n + 1, n + 5]])
 
+    def handoff(self, first, last, *flags, ark='ark:/fake/register-A'):
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(L.main(['--ledger', str(self.path), 'query', '--ark', ark,
+                                     '--resume-range', str(first), str(last), *flags]), 0)
+        return json.loads(out.getvalue())
+
+    def test_bounded_handoff_clips_every_group_and_uses_first_unread(self):
+        self.mark(1, 6)
+        self.mark(9, 10)
+        self.mark(8, 13, '--scope', 'transcription')
+        self.mark(7, 7, '--scope', 'crop')
+        before = self.path.read_bytes()
+        self.assertEqual(self.handoff(5, 12), {
+            'range': [5, 12], 'covered': [[5, 6], [9, 10]],
+            'pending_visual_after_transcription': [[8, 8], [11, 12]],
+            'no_full_read_or_transcription': [[7, 7]], 'next_visual_image': 7,
+        })
+        self.assertEqual(self.handoff(9, 10)['next_visual_image'], None)
+        self.assertEqual(self.handoff(8, 8)['next_visual_image'], 8)
+        self.assertEqual(self.path.read_bytes(), before)
+
+    def test_bounded_handoff_never_guesses_tail_or_uses_other_ark(self):
+        self.mark(1, 4)
+        for args in (['--ark', 'ark:/fake/register-A', '--resume-range', '3', '5'],
+                     ['--ark', 'ark:/fake/register-A', '--resume-range', '4', '3'],
+                     ['--ark', 'ark:/fake/register-A', '--resume-range', '0', '4'],
+                     ['--ark', 'ark:/fake/register-A', '--resume-range', '3', '5', '--total', '4'],
+                     ['--ark', 'ark:/fake/register-A', '--resume', '--resume-range', '3', '4'],
+                     ['--ark', 'ark:/fake/register-A', '--name', 'Inventado', '--resume-range', '3', '4'],
+                     ['--ark', 'ark:/fake/register-B', '--resume-range', '3', '4']):
+            with self.subTest(args=args), redirect_stdout(io.StringIO()) as out, \
+                 redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as exc:
+                L.main(['--ledger', str(self.path), 'query', *args])
+            self.assertEqual(exc.exception.code, 2)
+            self.assertEqual(out.getvalue(), '')
+            self.assertNotIn('ark:/fake', err.getvalue())
+        other = self.handoff(3, 4, '--total', '6', ark='ark:/fake/register-B')
+        self.assertEqual(other['covered'], [])
+        self.assertEqual(other['no_full_read_or_transcription'], [[3, 4]])
+        self.assertEqual(other['next_visual_image'], 3)
+        self.assertEqual(self.handoff(3, 5, '--total', '5')['no_full_read_or_transcription'], [[5, 5]])
+
     def test_a_reading_with_no_scope_is_full(self):
         self.mark(1, 10)
         self.mark(11, 20, '--scope', 'full')

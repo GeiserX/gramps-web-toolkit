@@ -361,6 +361,25 @@ Use `--scope transcription` to log an image range screened through text only, fo
 
 Add `--resume` to `gwt-ledger query` to split `unread` into two disjoint lists under `resume`: `pending_visual_after_transcription` (text screened, original image not fully read) and `no_full_read_or_transcription` (neither mark is recorded). For example, text screening of images 3–8 and a full-image reading of 3–6 leave 7–8 to check visually; the other known unread images have no full reading or transcription mark. Crops and name searches remain in their own lists and do not place an image in the text-screened group. The view describes the marks in this ledger, not what people might have read elsewhere. It keeps `total` and `unknown_tail`: without a known total it lists only up to the last logged image and does not guess how many images follow. Without `--resume`, the JSON is unchanged.
 
+For a handoff limited to an already verified inclusive image range in one
+book, use `gwt-ledger query --ark ID-LOCAL --resume-range 5 12` (invented
+example). The compact result gives that range, the fully read intervals within
+it, the two pending categories and `next_visual_image` (the earliest still
+pending image in the range, or `null` when every requested image has a full
+mark). It never prints the original marks, evidence notes, reader names or
+source identifier. Keep the result paired privately with the exact book and
+view numbering passed to the command; a range does not identify a book.
+The endpoints must be in the known image range for this exact `--ark`. Pass
+`--total` only if the final view number for that book is confirmed; the
+command refuses a range beyond the logged or declared end rather than
+silently shortening it. A crop can show that a view number exists, but never
+marks that view as fully read or text-screened. The range does not prove that
+the archive is accessible now. This option does not interpret years or align copy
+numbering. If using Atlas or Viewmap, check the same book, section and
+numbering before passing the range. The next image is a reading plan, not a
+new mark, a reader reservation or a completed search. It cannot be combined
+with `--resume` or `--name`.
+
 With no `--total`, `total` is null and `unknown_tail` is true. Only gaps from image 1 through the highest logged image can be listed: the example then reports image 16 unread, with the tail after 19 unknown. An empty index has no known gaps and an unknown tail. Supply `--total 30` to report 1–30 unread on an empty index. A total below a logged image is an error (exit 2), so it cannot hide coverage. A successful query exits 0 even when gaps remain; usage and read/write errors exit 2.
 
 With `--ledger-dir`, marks write `<dir>/<key(reader)>.tsv` using the existing lane slug helper and query reads the shared ledger plus all lane TSV files. Read commands include each resolved path once, even when the shared ledger is inside the lane directory or reached through a directory alias. Identical rows in separate files remain separate records. Separate reading rows and overlapping readers are preserved even if their names select the same lane filename. Each file is atomic; querying several lane files is not a single transaction across them. Locks coordinate processes on one host, as for search rows.
