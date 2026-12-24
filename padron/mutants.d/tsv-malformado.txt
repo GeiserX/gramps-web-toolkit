@@ -1,0 +1,6 @@
+gwt_padron.py |     except (OSError, ValueError, csv.Error): |     except (OSError, csv.Error): | invalid UTF-8 exits 2 without a traceback
+gwt_padron.py | if any('\n' in cell or '\r' in cell for cell in (*row.values(), *extras) if isinstance(cell, str)): | if False: | a field must not swallow the next row
+gwt_padron.py | if needed == COLUMNS and any(cell.strip() for cell in extras): | if False: | rejects surplus nonempty census cells
+gwt_padron.py | reader = csv.DictReader(lines, delimiter='\t', strict=True) | reader = csv.DictReader(lines, delimiter='\t') | an unclosed quote refuses even the last row
+gwt_padron.py | if any('\n' in field or '\r' in field for field in fields): | if False: | optional headers cannot mask a physical line
+gwt_padron.py | in (*row.values(), *extras) if isinstance(cell, str) | in row.values() if isinstance(cell, str) | extra cells in a companion sheet can also mask a physical line

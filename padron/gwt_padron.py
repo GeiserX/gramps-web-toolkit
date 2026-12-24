@@ -85,15 +85,24 @@ def read_tsv(path, needed):
     if not os.path.exists(path):
         print(f'gwt-padron: {path}: no such file', file=sys.stderr)
         return None
-    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
-        lines = [l for l in fh if not l.startswith('#')]
     try:
-        reader = csv.DictReader(lines, delimiter='\t', strict=True)
-        fields = reader.fieldnames or []
-        if len(fields) != len(set(fields)):
-            raise ValueError('duplicate TSV column')
-        rows = list(reader)
-    except (ValueError, csv.Error):
+        with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
+            lines = (line for line in fh if not line.startswith('#'))
+            reader = csv.DictReader(lines, delimiter='\t', strict=True)
+            fields = reader.fieldnames or []
+            if len(fields) != len(set(fields)):
+                raise ValueError('duplicate TSV column')
+            if any('\n' in field or '\r' in field for field in fields):
+                raise ValueError('multiline TSV header')
+            rows = []
+            for row in reader:
+                extras = row.get(None, ())
+                if any('\n' in cell or '\r' in cell for cell in (*row.values(), *extras) if isinstance(cell, str)):
+                    raise ValueError('multiline TSV field')
+                if needed == COLUMNS and any(cell.strip() for cell in extras):
+                    raise ValueError('surplus TSV cells')
+                rows.append(row)
+    except (OSError, ValueError, csv.Error):
         print('gwt-padron: invalid TSV', file=sys.stderr)
         return None
     if rows and all(c in rows[0] for c in MURCIA):

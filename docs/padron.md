@@ -55,6 +55,8 @@ A census row may carry three optional columns, in the simple layout and in the M
 | `parcela` | the plot or estate |
 | `jurisdiccion` | the parish, district or municipality that counted the household |
 
+An unclosed quote, a header or cell spanning lines (including extra cells in companion files), a census row with extra non-empty fields or a file that is not UTF-8 is refused with exit 2 before any report. UTF-8 BOM, CRLF, ordinary quoted cells and trailing empty cells are accepted.
+
 Rules:
 
 - The columns are optional. A file without them reads and prints exactly as before.
