@@ -130,6 +130,60 @@ class ReadyPairTest(unittest.TestCase):
             self.assertEqual((snapshot.read_bytes(), queue.read_bytes()), before)
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['cola.tsv', 'private-fixture.json'])
 
+    def test_parallel_preserves_priority_and_checks_all_selected_dependencies(self):
+        data = cut(row(1, 100, deps=['access-a']), row(2, 95, deps=['access-b', 'venue-b']),
+                   row(3, 90, deps=['venue-b']), row(10, 85, deps=['access-a']), row(9, 80, deps=['access-c']),
+                   row(4, 80, deps=['access-d']), row(5, 75, deps=['access-e']),
+                   row(6, 70, deps=['access-f']))
+        before = deepcopy(data)
+        report = ready_pair_report(data, parallel=5)
+        self.assertEqual(report['suggested'], ['q1', 'q2', 'q9', 'q4', 'q5'])
+        self.assertEqual(report['requested'], 5)
+        self.assertNotIn('primary', report)
+        self.assertNotIn('backup', report)
+        self.assertEqual(data, before)
+        self.assertEqual(ready_pair_report(data, parallel=1)['suggested'], ['q1'])
+
+    def test_parallel_leaves_slots_empty_and_never_suggests_blocked_or_busy_access(self):
+        data = cut(row(1, 100, unit='unit-a', deps=['access-a']),
+                   row(2, 99, unit='unit-a', deps=['access-a']),
+                   row(3, 98, deps=['access-b', 'access-c']), row(4, 97, 'claimed', deps=['access-c']),
+                   row(5, 96, unit='unit-x', deps=['access-x']), row(6, 1, 'blocked', unit='unit-x', deps=['access-x']),
+                   row(7, 95, deps=['access-y'], complete=False), row(8, 94, 'unverified'), row(9, 93))
+        self.assertEqual(ready_pair_report(data, parallel=5)['suggested'], ['q1', 'q9'])
+        data['candidates'].append(row(10, state='claimed', complete=False))
+        self.assertEqual(ready_pair_report(data, parallel=5)['suggested'], [])
+        for snapshot in (dict(cut(row(9)), valid_until='2031-01-10T10:05:00Z'),
+                         dict(cut(row(9)), observed_at='2031-01-10T10:06:00Z')):
+            self.assertEqual(ready_pair_report(snapshot, parallel=5)['suggested'], [])
+
+    def test_parallel_cli_uses_only_declared_snapshot_no_network_or_queue(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            snapshot, queue = (Path(tmp) / name for name in ('synthetic.json', 'cola.tsv'))
+            snapshot.write_text(json.dumps(cut(*(row(i) for i in range(1, 8)))))
+            queue.write_text('synthetic queue must not be read')
+            before = snapshot.read_bytes(), queue.read_bytes()
+            with patch('gwt_queue.with_queue', side_effect=AssertionError('queue')), \
+                 patch('socket.create_connection', side_effect=AssertionError('network')), \
+                 redirect_stdout(StringIO()) as out:
+                self.assertEqual(main(['--queue', str(queue), 'ready-pair', str(snapshot), '--parallel', '5']), 0)
+            self.assertEqual(json.loads(out.getvalue())['suggested'], ['q1', 'q2', 'q3', 'q4', 'q5'])
+            self.assertNotIn('access-', out.getvalue())
+            self.assertNotIn('unit-', out.getvalue())
+            self.assertEqual((snapshot.read_bytes(), queue.read_bytes()), before)
+            self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()), ['cola.tsv', 'synthetic.json'])
+            for invalid in ('0', '6', 'invalid-secret'):
+                with self.subTest(invalid=invalid), redirect_stderr(StringIO()) as err, \
+                     redirect_stdout(StringIO()) as out, self.assertRaises(SystemExit) as exc:
+                    main(['ready-pair', str(snapshot), '--parallel', invalid])
+                self.assertEqual(exc.exception.code, 2)
+                self.assertEqual(out.getvalue(), '')
+                self.assertNotIn('invalid-secret', err.getvalue())
+                self.assertNotIn(str(snapshot), err.getvalue())
+        for invalid in (0, 6, True, '5'):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                ready_pair_report(cut(row(1)), parallel=invalid)
+
     def test_cli_rejects_duplicate_json_keys_and_unreadable_inputs_without_echo(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'private-fixture.json'

@@ -94,6 +94,17 @@ unidad bloqueada y actualiza el corte solo con esa evidencia. Etiquetas
 distintas no prueban independencia si omitiste un recurso compartido. La
 sugerencia no concede acceso ni equivale a `claim`.
 
+Para planificar varias lecturas a la vez, usa `gwt-queue ready-pair corte.json
+--parallel 5`. El tamaño permitido es de 1 a 5. En este modo, la salida cambia
+`primary` y `backup` por `requested` y `suggested`: un máximo de N IDs, sin
+repetir unidades ni dependencias entre las lecturas sugeridas. Se mantienen los
+filtros de vigencia, reservas y dependencias completas. El comando prioriza de
+mayor a menor y conserva el orden del corte cuando hay empate. No cambia una
+sugerencia de mayor prioridad para llenar más puestos. Una lista corta no
+significa que falten navegadores ni demuestra que otra combinación sea
+imposible. Son sugerencias para revalidar, no ocupación, reserva ni lectura
+iniciada. Sin `--parallel` la salida de principal y suplente no cambia.
+
 Registra en `observed_at` la hora UTC en que cotejaste el acceso y las reservas,
 y en `valid_until` su vencimiento, como `YYYY-MM-DDTHH:MM:SSZ`. El plazo es
 positivo y no puede exceder una hora. El vencimiento es excluyente. Sin horas

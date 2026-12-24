@@ -677,8 +677,10 @@ def ready_pair_clock():
     return datetime.datetime.now(datetime.timezone.utc)
 
 
-def ready_pair_report(snapshot):
+def ready_pair_report(snapshot, *, parallel=None):
     """Rank a declared snapshot, without checking archives, claiming tasks or reading a queue."""
+    if parallel is not None and (type(parallel) is not int or not 1 <= parallel <= 5):
+        raise ready_pair_error()
     if (not isinstance(snapshot, dict) or set(snapshot) != {'schema_version', 'observed_at', 'valid_until', 'candidates'}
             or type(snapshot['schema_version']) is not int or snapshot['schema_version'] != 1
             or not isinstance(snapshot['candidates'], list) or len(snapshot['candidates']) > 4096):
@@ -719,25 +721,38 @@ def ready_pair_report(snapshot):
             claimed_deps.update(shared)
             if not complete:
                 incomplete_claimed += 1
-    result = {'primary': None, 'backup': None, 'snapshot_status': freshness, 'counts': counts,
-              'incomplete_ready': incomplete_ready, 'incomplete_claimed': incomplete_claimed}
+    result = ({'primary': None, 'backup': None} if parallel is None else
+              {'requested': parallel, 'suggested': []})
+    result.update(snapshot_status=freshness, counts=counts,
+                  incomplete_ready=incomplete_ready, incomplete_claimed=incomplete_claimed)
     if freshness != 'current' or incomplete_claimed:
         return result
     eligible = sorted(r for r in ready if r[3] not in held_units and r[4].isdisjoint(claimed_deps))
-    primary = eligible[0] if eligible else None
-    backup = next((r for r in eligible[1:] if r[3] != primary[3] and r[4].isdisjoint(primary[4])), None)
-    result.update(primary=primary[2] if primary else None, backup=backup[2] if backup else None)
+    limit = 2 if parallel is None else parallel
+    selected, used_units, used_deps = [], set(), set()
+    for _, _, qid, unit, deps in eligible:
+        if unit in used_units or not deps.isdisjoint(used_deps):
+            continue
+        selected.append(qid)
+        used_units.add(unit)
+        used_deps.update(deps)
+        if len(selected) == limit:
+            break
+    if parallel is None:
+        result['primary'], result['backup'] = (selected + [None, None])[:2]
+    else:
+        result['suggested'] = selected
     return result
 
 
-def run_ready_pair(path):
+def run_ready_pair(path, *, parallel=None):
     try:
         with open(path, 'rb') as stream:
             raw = stream.read(READY_MAX_BYTES + 1)
         if len(raw) > READY_MAX_BYTES:
             raise ready_pair_error()
         snapshot = json.loads(raw.decode('utf-8'), object_pairs_hook=ready_pair_keyed)
-        report = ready_pair_report(snapshot)
+        report = ready_pair_report(snapshot, parallel=parallel)
     except (OSError, ValueError, RecursionError):
         print('gwt-queue ready-pair: invalid or unreadable readiness snapshot', file=sys.stderr)
         return 2
@@ -1007,10 +1022,12 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
     sub.add_parser('stats', help='counts by status, kind, source and lane')
     pair = sub.add_parser('ready-pair', help='rank a local readiness snapshot, without claiming or changing the queue')
     pair.add_argument('snapshot', help='local JSON snapshot, not a queue file')
+    pair.add_argument('--parallel', type=int, choices=range(1, 6), metavar='N',
+                      help='suggest up to N compatible tasks (1 to 5) instead of a primary and backup')
     args = p.parse_args(argv)
     parsing = False
     if args.cmd == 'ready-pair':
-        return run_ready_pair(args.snapshot)
+        return run_ready_pair(args.snapshot, parallel=args.parallel)
 
     def refuse(rows, why):
         sys.stderr.write(f'gwt-queue: {why}\n')
