@@ -114,6 +114,25 @@ When a town has several parishes, the town report merges their ranges. Add an op
 
 For automation that must tell an empty inventory from a known covered range, add `--require-match` with a specific `--place`, `--kind`, `--from` and `--to`. Without `--parish` this checks the whole town. It returns one result with `status`: `covered` (exit 0), `gap` (exit 1) or `unknown` (exit 1, no matching books); `unknown` is not an empty register or a partial reading. For unknown coverage it prints no map. With `--require-match`, a blank or malformed header is an input error (exit 2, no coverage JSON), not `unknown`. The header needs `book`, `place`, `first_year` and `last_year` exactly once after normalization; if present, `tipo`, legacy `kind` and `parish` cannot be duplicated. A valid header without rows still returns `unknown`. Without the option, the old town listing, JSON shape and exit codes stay the same. Named parish mode already reports unknown coverage. Neither mode verifies an original or claims that any image was read.
 
+### Exact date, by copy
+
+```sh
+gwt-book-gaps --books books.tsv --place Zorvalo --parish Quirell --kind burials --on 1669-12-30 --copy-evidence evidence.json --json
+```
+
+`--on` is separate from the annual report. It requires an exact day, named parish, place and kind, and does not accept the annual bounds, `--map` or `--require-match`. Each `book` is a distinct ID for a physical copy, not a portal or viewer URL: use one catalogue row per copy in this scope, and include `parish`. The catalogue's first/last years are the title span only.
+
+The optional JSON is a local list of reviewed observations. For example, with the invented catalogue IDs `demo-greffe` and `demo-communal`:
+
+```json
+[
+  {"book":"demo-greffe","type":"observed-jump","from":"1669-11-12","to":"1670-01-14","left":"v12r line 3","right":"v12r line 4"},
+  {"book":"demo-communal","type":"detail-rubric","from":"1645-01-01","to":"1671-12-31","left":"detail-demo","right":"detail-demo"}
+]
+```
+
+For `observed-jump`, a reader must already have checked the two adjacent date anchors and that the jump belongs to this copy and register type. Do not enter dates from separate calas, an index, uncertain rubric, or nonchronological entries as an observed jump. The dates strictly between the anchors get `observed-gap` in that copy only, with both locators preserved. This does not say pages are missing or that an act is absent. `detail-rubric` is the inclusive scope described by a checked detail rubric, even beyond the title span. Use the same locator twice for one rubric. If another copy has the observed jump, an in-range rubric here yields `candidate-other-copy`; otherwise it yields `rubric-candidate`. It proves neither the exact date nor the original is present. If the same copy has both a rubric and a jump, both are shown, with the jump as its status. `catalogued` means the title alone lists the year. `unknown` means the available observations and title do not locate the date. No rows means an unknown scope, and no output status declares an act absent. Exit 0 means the day report was produced, not that anything was found; 2 means invalid input. The tool does not open an image or make a reservation.
+
 ## gwt-fsrestrict: which books FamilySearch will not show
 
 Some FamilySearch microfilms are restricted: the images open only from the microfilm in Salt Lake, not at a centre or an affiliate library. Finding that out after planning a search wastes the trip. Agents that catalogue parish books keep one shared CSV, and `gwt-fsrestrict` reads it and says whether the book you are about to need is one of them.

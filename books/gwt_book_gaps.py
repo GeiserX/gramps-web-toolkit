@@ -8,9 +8,11 @@ cover and lists the gaps between them, inside --from and --to when given; --map 
 
     gwt-book-gaps --books books.tsv [--kind baptisms] [--place Beniel] [--from 1700] [--to 1900] [--map] [--json]
 
-Standard library only. Exit 1 when it lists a gap, 0 when there is none, 2 on bad input.
+Standard library only. Exit 1 when the annual report lists a gap, 0 when there is none, 2 on bad input.
+Use --on with a named place, parish and kind for per-copy evidence, not an annual coverage claim.
 """
 import argparse, json, sys
+from datetime import date
 
 import gwt_book_queue as Q
 
@@ -178,6 +180,109 @@ def text(item):
     return f"{head}\tcovered {', '.join(f'{a}-{b}' for a, b in item['covered'])}\tgaps {gaps}"
 
 
+def exact_day(value):
+    if not isinstance(value, str):
+        raise ValueError('expected a YYYY-MM-DD date')
+    try:
+        day = date.fromisoformat(value)
+    except ValueError:
+        raise ValueError('expected a YYYY-MM-DD date') from None
+    if day.isoformat() != value:
+        raise ValueError('expected a YYYY-MM-DD date')
+    return day
+
+
+def named(value):
+    return (isinstance(value, str) and value == value.strip() and 0 < len(value) <= 500
+            and value.isprintable())
+
+
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('duplicate field in copy evidence')
+    return result
+
+
+def load_copy_evidence(path, books):
+    """Read attested metadata only; never infer a missing page from two arbitrary dates."""
+    if path is None:
+        return {}
+    with open(path, encoding='utf-8') as stream:  # skipcq: PTC-W6004
+        data = json.load(stream, object_pairs_hook=unique_object)
+    if not isinstance(data, list):
+        raise ValueError('copy evidence must be a JSON list')
+    counts, result = {}, {}
+    for b in books:
+        counts[b['book']] = counts.get(b['book'], 0) + 1
+    for n, event in enumerate(data, 1):
+        if not isinstance(event, dict) or event.keys() != {'book', 'type', 'from', 'to', 'left', 'right'}:
+            raise ValueError(f'copy evidence row {n}: expected book, type, from, to, left, right')
+        book, kind = event['book'], event['type']
+        if not named(book) or counts.get(book, 0) != 1:
+            raise ValueError(f'copy evidence row {n}: book must identify one catalogue row exactly')
+        if not named(event['left']) or not named(event['right']):
+            raise ValueError(f'copy evidence row {n}: both locators must be named')
+        start, end = exact_day(event['from']), exact_day(event['to'])
+        if kind == 'observed-jump':
+            if start >= end or event['left'] == event['right']:
+                raise ValueError(f'copy evidence row {n}: a jump needs ordered dates and distinct locators')
+        elif kind != 'detail-rubric' or start > end:
+            raise ValueError(f'copy evidence row {n}: invalid detail rubric or observed jump')
+        result.setdefault(book, []).append((kind, start, end, event))
+    return result
+
+
+def day_report(books, evidence, day, place, parish, kind):
+    scoped = [b for b in books if Q.fold(b['parish']) == Q.fold(parish)]
+    rows = [b for group in groups(scoped, place, kind).values() for b in group]
+    out = []
+    seen = set()
+    for b in rows:
+        book = b['book']
+        if not named(book) or book in seen:
+            raise ValueError('each scoped copy needs a distinct, nonempty book identifier')
+        seen.add(book)
+        title = b['first_year'] <= day.year <= b['last_year']
+        rubric, gaps = [], []
+        for tag, start, end, raw in evidence.get(book, ()):
+            if tag == 'detail-rubric' and start <= day <= end:
+                rubric.append(raw)
+            if tag == 'observed-jump' and start < day < end:
+                gaps.append(raw)
+        status = 'observed-gap' if gaps else 'rubric-candidate' if rubric else 'catalogued' if title else 'unknown'
+        out.append(dict(book=book, status=status, title_years=[b['first_year'], b['last_year']],
+                        title_lists_year=title, detail_rubrics=rubric, observed_jumps=gaps))
+    if any(c['status'] == 'observed-gap' for c in out):
+        for c in out:
+            if c['status'] == 'rubric-candidate':
+                c['status'] = 'candidate-other-copy'
+    return dict(date=day.isoformat(), place=place, parish=parish, kind=kind, copies=out,
+                proves_target_exists=False, proves_target_absent=False)
+
+
+def run_day(a):
+    try:
+        day = exact_day(a.on)
+        books = read_sheet(a.books, require_header=True)
+        evidence = load_copy_evidence(a.copy_evidence, books)
+        result = day_report(books, evidence, day, a.place, a.parish, a.kind)
+    except (OSError, ValueError, SystemExit) as e:
+        print(f'gwt-book-gaps: {e}', file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(result, ensure_ascii=False, indent=1))
+    else:
+        print(f'{a.on}\t{a.place}\t{a.parish}\t{a.kind}\tnot proof of act presence or absence')
+        for row in result['copies']:
+            print(f"{row['book']}\t{row['status']}\ttitle lists year: {row['title_lists_year']}")
+            for mark in row['detail_rubrics'] + row['observed_jumps']:
+                print(f"  {mark['type']}\t{mark['from']} to {mark['to']}\t{mark['left']} -> {mark['right']}")
+        if not result['copies']:
+            print('No matching catalogue rows; evidence unknown')
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='gwt-book-gaps', description=__doc__.split('\n\n')[0])
     ap.add_argument('--books', required=True)
@@ -185,12 +290,21 @@ def main(argv=None):
     ap.add_argument('--require-match', action='store_true',
                     help='report unknown for a scoped town with no matching books; requires place, kind and years')
     ap.add_argument('--place')
-    ap.add_argument('--parish', help='coverage for one named parish; needs --place, --kind, --from and --to')
+    ap.add_argument('--parish', help='named parish for an ordered annual range or an exact-day query')
+    ap.add_argument('--on', help='classify evidence per physical copy at this YYYY-MM-DD (not act coverage)')
+    ap.add_argument('--copy-evidence', help='local JSON of reviewed detail rubrics and observed jumps, with --on')
     ap.add_argument('--from', dest='lo', type=int)
     ap.add_argument('--to', dest='hi', type=int)
     ap.add_argument('--map', action='store_true')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
+    if a.on is not None:
+        if not (Q.fold(a.place) and Q.fold(a.parish) and Q.fold(a.kind)) or any(
+                x is not None for x in (a.lo, a.hi)) or a.map or a.require_match:
+            ap.error('--on needs --place, --parish and --kind; cannot combine with annual options')
+        return run_day(a)
+    if a.copy_evidence is not None:
+        ap.error('--copy-evidence needs --on')
     if a.parish is not None and (not a.parish.strip() or not a.place or not a.kind or
                                  a.lo is None or a.hi is None or a.lo > a.hi):
         ap.error('--parish needs a named parish, --place, --kind and an ordered --from/--to range')

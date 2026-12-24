@@ -319,3 +319,95 @@ def test_strict_catalogue_accepts_bom_and_tipo_precedence(capsys):
     code, result = run(capsys, '--books', path, '--place', 'Villazul', '--kind', 'baptisms',
                        '--from', '1800', '--to', '1801', '--require-match', '--json')
     assert code == 0 and json.loads(result.out)[0]['books'] == ['Z1']
+
+
+@pytest.fixture
+def copy_query(tmp_path):
+    import json
+
+    catalogue = sheet([
+        ('test-greffe', 'Zorvalo', '1645', '1671', '300', 'burials', 'Quirell'),
+        ('test-communal', 'Zorvalo', '1645', '1668', '300', 'entierros', 'Quirell'),
+        ('test-other-parish', 'Zorvalo', '1645', '1671', '300', 'burials', 'Brineda'),
+        ('test-other-kind', 'Zorvalo', '1645', '1671', '300', 'baptisms', 'Quirell'),
+    ], header=HEADER.rstrip('\n') + '\tparish\n')
+    path = tmp_path / 'copy-evidence.json'
+    observations = [
+        {'book': 'test-greffe', 'type': 'observed-jump', 'from': '1669-11-12', 'to': '1670-01-14',
+         'left': 'v12r line 3', 'right': 'v12r line 4'},
+        {'book': 'test-communal', 'type': 'detail-rubric', 'from': '1645-01-01', 'to': '1671-12-31',
+         'left': 'detail-demo', 'right': 'detail-demo'},
+    ]
+    path.write_text(json.dumps(observations), encoding='utf-8')
+    query = ('--books', catalogue, '--place', 'Zorvalo', '--parish', 'Quirell', '--kind', 'burials')
+    return query, path, observations
+
+
+def test_exact_day_keeps_title_rubric_and_internal_jump_separate(copy_query, capsys):
+    import json
+
+    query, path, _ = copy_query
+    plain, out = run(capsys, *query, '--on', '1669-12-30', '--json')
+    assert plain == 0
+    assert [(row['book'], row['status']) for row in json.loads(out.out)['copies']] == [
+        ('test-greffe', 'catalogued'), ('test-communal', 'unknown')]
+    code, streams = run(capsys, *query, '--on', '1669-12-30', '--copy-evidence', str(path), '--json')
+    assert code == 0 and not streams.err
+    result = json.loads(streams.out)
+    assert result['proves_target_absent'] is result['proves_target_exists'] is False
+    greffe, communal = result['copies']
+    assert greffe['book'] == 'test-greffe' and greffe['status'] == 'observed-gap' and greffe['title_lists_year']
+    assert greffe['observed_jumps'][0]['left'] == 'v12r line 3' and not greffe['detail_rubrics']
+    assert communal['book'] == 'test-communal' and communal['status'] == 'candidate-other-copy'
+    assert not communal['title_lists_year'] and not communal['observed_jumps'] and communal['detail_rubrics']
+    _, text_output = run(capsys, *query, '--on', '1669-12-30', '--copy-evidence', str(path))
+    assert 'not proof of act presence or absence' in text_output.out
+    assert 'v12r line 3 -> v12r line 4' in text_output.out
+
+
+@pytest.mark.parametrize('day', ('1669-11-12', '1670-01-14'))
+def test_neither_observed_endpoint_is_in_the_jump(copy_query, capsys, day):
+    import json
+
+    query, path, _ = copy_query
+    code, streams = run(capsys, *query, '--on', day, '--copy-evidence', str(path), '--json')
+    assert code == 0
+    assert [c['status'] for c in json.loads(streams.out)['copies']] == ['catalogued', 'rubric-candidate']
+
+
+def test_rubric_and_gap_can_both_apply_to_one_copy_without_erasing_either(copy_query, capsys):
+    import json
+
+    query, path, marks = copy_query
+    marks.append(dict(marks[1], book='test-greffe', **{'from': '1669-12-30', 'to': '1669-12-30'}))
+    path.write_text(json.dumps(marks), encoding='utf-8')
+    code, streams = run(capsys, *query, '--on', '1669-12-30', '--copy-evidence', str(path), '--json')
+    assert code == 0
+    greffe = json.loads(streams.out)['copies'][0]
+    assert greffe['status'] == 'observed-gap' and greffe['observed_jumps'] and greffe['detail_rubrics']
+
+
+@pytest.mark.parametrize('change', [dict(book='unknown-book'), dict(right='v12r line 3'), dict(left=''),
+                                    {'from': '1689-01-01'}, {'from': '16691112'}, dict(type='candidate')])
+def test_rejects_unbound_or_impossible_observation(copy_query, capsys, change):
+    import json
+
+    query, path, marks = copy_query
+    marks[0].update(change)
+    path.write_text(json.dumps(marks), encoding='utf-8')
+    code, streams = run(capsys, *query, '--on', '1669-12-30', '--copy-evidence', str(path), '--json')
+    assert code == 2 and not streams.out and 'gwt-book-gaps:' in streams.err
+
+
+def test_exact_day_cannot_change_the_annual_report_or_use_ambiguous_scope(copy_query, capsys):
+    import json
+
+    query, path, _ = copy_query
+    code, streams = run(capsys, *query, '--from', '1669', '--to', '1669', '--json')
+    assert code == 0 and json.loads(streams.out)[0]['gaps'] == []
+    for args in ((*query, '--copy-evidence', str(path)), (*query, '--on', '1669-12-30', '--map'),
+                 (*query[:4], '--kind', 'burials', '--on', '1669-12-30')):
+        with pytest.raises(SystemExit) as err:
+            G.main(args)
+        assert err.value.code == 2
+        assert not capsys.readouterr().out

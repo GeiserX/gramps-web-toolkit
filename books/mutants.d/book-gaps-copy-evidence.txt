@@ -1,0 +1,7 @@
+gwt_book_gaps.py | and start < day < end: | and start <= day <= end: | an anchor point is not inside the reported jump
+gwt_book_gaps.py | and start <= day <= end: | and start < day < end: | a single-day detail rubric still counts as a lead
+gwt_book_gaps.py | status = 'observed-gap' if gaps else | status = 'observed-gap' if False else | retains the copy-local observed gap despite title and rubric
+gwt_book_gaps.py | c['status'] = 'candidate-other-copy' | c['status'] = 'catalogued' | detail rubric on another copy must remain a candidate
+gwt_book_gaps.py | proves_target_exists=False, proves_target_absent=False | proves_target_exists=False, proves_target_absent=True | a jump does not imply absence of the target act
+gwt_book_gaps.py | counts.get(book, 0) != 1 | False | refuses observations for unknown catalogue copies
+gwt_book_gaps.py | or event['left'] == event['right'] | or False | requires two distinct attested jump locators
