@@ -5,6 +5,8 @@ are research habits, not legal rules or evidence that an office holds a record.
 All examples below are invented. This page sends nothing and grants no permission
 to disclose personal information or contact an institution.
 
+For paid help with a lookup or a copy, see the [guide to external document retrieval services](document-retrieval-services.md).
+
 ## Read before editing
 
 Open the current draft and the existing conversation before changing either.

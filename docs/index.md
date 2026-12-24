@@ -99,6 +99,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-contradict](sponsors.md#gwt-contradict-where-two-readings-disagree-about-the-same-grandparent): the readings of the same grandparent that differ between the baptisms of siblings, with the words that differ and the images to read again.
 - [gwt-dispensas](sponsors.md#gwt-dispensas-find-dispensations-and-kinship-impediments): the dispensations and kinship impediments written in a sheet of acts, with their degrees.
 - [Archives catalogue](archives.md): where records are kept in about 80 countries, for `gwt-leads --archives builtin:CC`.
+- [Servicios de búsqueda documental](document-retrieval-services.md): cómo acotar un encargo de búsqueda o copia a un profesional y comparar sus tarifas públicas.
 - [Chile: acceso a archivos y colecciones](chile-institutional-access.md): sala, copias y consulta pública; límites para Chiloé y Magallanes.
 - [gwt-report](report.md): how two people are related, in English, Spanish and French, and what is new since the family was last told.
 - [gwt-geocode](geocode.md): coordinates for the places events use, in any country, as a change list for gwt-apply.

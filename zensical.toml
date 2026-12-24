@@ -122,6 +122,7 @@ nav = [
       { "FamilySearch viewer notes" = "familysearch-viewer.md" },
       { "Book sheet: Santomera baptisms 1835-1844" = "book-santomera-bautismos-1835-1844.md" },
       { "Archive requests" = "archive-requests.md" },
+      { "Servicios de búsqueda documental" = "document-retrieval-services.md" },
       { "gwt-sosa" = "sosa.md" },
       { "gwt-fan" = "fan.md" },
       { "gwt-warn" = "warn.md" },
