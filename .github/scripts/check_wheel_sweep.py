@@ -40,6 +40,12 @@ EXEMPT_MODULES = {
     ('kinship', 'gwt_kinship.py'): KINSHIP,
     ('kinship', 'gwt_connections.py'): KINSHIP,
     ('kinship', 'gwt_kinship_gramps.py'): KINSHIP,
+    ('ledger', 'gwt_handoff_point.py'): (
+        'checkout-only preview of a reviewed, exact handoff cursor; no installed entry point '
+        'until a separate release decision'),
+    ('ledger', 'gwt_round_reconcile.py'): (
+        'checkout-only preview of counts from a private reviewed projection; no installed entry '
+        'point until a separate release decision'),
 }
 EXEMPT_LAUNCHERS = {
     ('kinship', 'gwt-kinship'): KINSHIP,

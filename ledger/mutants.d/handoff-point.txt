@@ -1,0 +1,10 @@
+gwt_handoff_point.py | or data['ledger_sha256'] != hashlib.sha256(raw).hexdigest() | or False | accepts a stale digest
+gwt_handoff_point.py | hashlib.sha256(r['ref'].encode()).hexdigest() == receipt['ref_sha256'] | True | attaches the wrong reference
+gwt_handoff_point.py | len(matches) != 1 | len(matches) < 1 | accepts a duplicate receipt
+gwt_handoff_point.py | last['view'] not in (first, first - 1) | False | accepts an irrelevant older point
+gwt_handoff_point.py | if nxt['view'] != first: | if False: | skips the actual pending view
+gwt_handoff_point.py | nxt['entry'] != last['entry'] + 1 | False | point can repeat a read entry
+gwt_handoff_point.py | same_side != same_leaf | False | confuses literal leaf face with viewer side
+gwt_handoff_point.py | elif mark['next'] is not None: | elif False: | guesses a cursor for blocked access
+gwt_handoff_point.py | if k != 'receipt' | if True | leaks the reviewed receipt reference
+gwt_handoff_point.py | if reading_day > reviewed_day: | if False: | permits an approval earlier than the receipt UTC day
