@@ -1,0 +1,9 @@
+gwt_arxparr.py | u.netloc not in ('www.arxparrvalencia.org', 'arxparrvalencia.org') or u.fragment | u.fragment | only the official host can be a catalogue source
+gwt_arxparr.py | u.path in index_paths and not u.query | u.path in index_paths | a nominal search query cannot enter the catalogue output
+gwt_arxparr.py | return (lo, hi) if 0 < lo <= hi else None | return (min(lo, hi), max(lo, hi)) | inverted catalogue dates are not silently reordered
+gwt_arxparr.py | if len(scopes) > 1: | if False: | a year or a type cannot disambiguate identical parish names
+gwt_arxparr.py | if bool(r['galeria']) != bool(r['imagen_verificada']) or (r['galeria'] and ( | if False or (r['galeria'] and ( | a claimed open image needs its gallery and checked view
+gwt_arxparr.py | if 'listado_categoria_nou.php' in urlsplit(r['fuente']).path and r['fuente'] != r['galeria']: | if False: | a gallery alone is not an independently checked inventory
+gwt_arxparr.py | if not identity[-1] or identity in seen: | if not identity[-1]: | one book key cannot silently resolve to the last row
+gwt_arxparr.py | if r['galeria'] else 'solo-indice' if r['indice'] else 'solo-inventario' | if r['fuente'] else 'solo-indice' if r['indice'] else 'solo-inventario' | presence in the catalogue is not evidence of an open image
+gwt_arxparr.py | r['anios'][0] <= args.anio <= r['anios'][1] | r['anios'][0] < args.anio < r['anios'][1] | both years at the ends of the published range match

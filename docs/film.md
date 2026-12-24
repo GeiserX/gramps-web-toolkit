@@ -181,6 +181,37 @@ gwt-atlas REGISTROS.tsv --parroquia "Saint-Test" [--tipo BMS] [--acceso legible]
 A second list answers "what registers does this parish have, and where": a TSV with a header and the columns `parroquia`, `tipo` (BMS, état civil, table décennale), `anios_desde`, `anios_hasta`, `cote`, `ark`, `vistas` (number of views). It prints one line per register, oldest first: `tipo`, years, `cote`, `ark`, `vistas`. The parish and type match ignoring case, accents and hyphens (`Saint-Étienne` and `saint etienne` are the same). `--anio` keeps the registers whose years hold it, edges included. `--parroquia` and `--film` are exclusive, and `--tipo` goes with `--parroquia`. Exit codes as above. The file lists images by view count only: the image range of each register comes from its manifest, not from this list. Three optional columns may follow: `acceso` (`legible`, `restringida` or `bloqueada`), `dgs` (the film number, nine digits) and `fecha` (the day the row was checked). When the file has one, it is printed after `vistas`, in that order; a file without them prints as before. `--acceso legible` keeps only the registers with that access, and exits 2 when the file has no `acceso` column. Keep the real list outside the repository: references, arks and parish lists of a person's research do not belong in it.
 
 
+### Libros de ArxParrValencia
+
+Consulta una lista de libros comprobados de València u Orihuela-Alicante por parroquia, tipo y año. El comando no se conecta al portal, no busca personas ni originales, no crea cuentas ni escribe en Gramps.
+
+```bash
+gwt-atlas builtin:arxparr --arxparr --parroquia Alzira --tipo visita-pastoral --anio 1817 --json
+gwt-atlas builtin:arxparr --arxparr --parroquia "San Jerónimo" --localidad Benferri --diocesis orihuela-alicante --tipo bautismo --anio 1740 --acceso solo-inventario
+```
+
+`builtin:arxparr` es una muestra pública de dos libros, no un censo de todos los fondos. Sustitúyela por tu TSV revisado para consultar otras parroquias. `--parroquia` compara el nombre completo, sin distinguir mayúsculas, tildes ni separadores. Si hay homónimas, indica `--diocesis` (`valencia` u `orihuela-alicante`) o `--localidad`. El año incluye los extremos publicados. Al filtrar por año, un rótulo con años dudosos o invertidos se conserva como `fechas_sin_confirmar` en JSON; no se corrige ni se usa para confirmar o descartar un año. Sale `0` con libros compatibles, `1` sin coincidencias en el catálogo local (no significa que no exista el acta), `2` ante datos inválidos o parroquia ambigua. Las rutas oficiales se mantienen en JSON aun sin resultados.
+
+| Acceso | Qué se comprobó |
+| --- | --- |
+| `imagen-abierta` | Una imagen del libro abrió sin sesión en su galería oficial. Que abra una no certifica que estén todos los folios ni que el acta buscada esté ahí. |
+| `solo-indice` | Un resultado de índice se cotejó con ese libro y no se comprobó imagen abierta. El índice puede ser parcial y no sustituye el acta. |
+| `solo-inventario` | Hay descripción o signatura en la fuente, pero no se ha comprobado ni un índice de ese libro ni una imagen abierta. `Fotografiado` no significa visible en la web. |
+
+Empieza por el [buscador de fondos de València](https://www.arxparrvalencia.org/dio_fondos_buscar.html), con su filtro **Imágenes visibles en la Web**, o el [buscador de Orihuela-Alicante](https://www.arxparrvalencia.org/oriola_alacant/dio_fondos_buscar_nou.php). Abre el enlace de la clasificación de ese libro, si existe, y comprueba una imagen sin iniciar sesión. La [lista de galerías](https://www.arxparrvalencia.org/listados_categorias_nou.php) es una entrada por parroquia, no prueba de que un volumen concreto tenga imágenes. El [buscador genealógico](https://www.arxparrvalencia.org/genealogiac_nou.php) y el [formulario de Orihuela-Alicante](https://www.arxparrvalencia.org/oriola_alacant/formulario_nou.php) sirven para cotejar índices: una estadística por parroquia no demuestra que se indexó un libro. No publiques enlaces a búsquedas con nombres.
+
+**TSV de entrada.** Una fila por libro, UTF-8 con la cabecera en este orden:
+
+```text
+diocesis  localidad  parroquia  tipos  clasificacion  signatura  rotulo  fechas  fuente  galeria  imagen_verificada  indice  rotulo_indice  folio_indice  cotejado
+```
+
+- Usa tabulaciones, no espacios, y conserva las columnas vacías. Guarda la clasificación o signatura, el rótulo y las fechas tal como los publica el catálogo. Si el índice y el catálogo rotulan el mismo libro de forma distinta, guarda el rótulo del índice aparte en `rotulo_indice`. No enlaces fichas por años parecidos: coteja antes parroquia, clase, volumen y folio. El comando nunca une filas por parecido.
+- En `tipos` separa por comas los tipos comprobados: `bautismo`, `matrimonio`, `defuncion`, `confirmacion`, `quinque-libri`, `visita-pastoral` u `otro`. Añade un tipo sacramental a un libro mixto solo si consta que contiene esa serie. `cotejado` es el día de la comprobación (`AAAA-MM-DD`). `fuente` enlaza a la ficha oficial de inventario con `codic` o a la ficha de galería exacta que se cotejó.
+- Rellena `galeria` y `imagen_verificada` juntas, con la galería concreta y la vista o folio comprobado (`5`, `003r`). Rellena `indice`, `rotulo_indice` y `folio_indice` juntos solo con evidencia del libro. `indice` apunta al formulario público sin consulta nominal, no a una ficha de persona. No metas nombres, parentescos, datos del árbol, fotos ni transcripciones en este TSV.
+
+Si solo queda el inventario, reúne parroquia y localidad, tipo de acta, año aproximado, clasificación o signatura y, si consta, folio o número de asiento. Para leer el tenor original interesa una imagen o copia íntegra, no un certificado resumido; un certificado puede ser lo adecuado si el trámite lo exige. No pagues por un certificado ni por una búsqueda mientras la imagen abierta o una consulta gratuita cubran tu necesidad. Comprueba con el archivo el alcance, la tarifa y las condiciones antes de encargar nada. La guía no es un aval de un proveedor ni un presupuesto. Para preparar un encargo, consulta la [guía de búsqueda documental](archive-requests.md).
+
 ### Private handoff when the catalogue and the images disagree
 
 Keep one short note per item in the private research workspace. Use it to pass on what was checked and choose the next offline check, rather than reopening the viewer to reconstruct someone else's work. The note is not an atlas entry or a claim of coverage.

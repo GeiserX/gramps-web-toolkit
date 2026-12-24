@@ -1,0 +1,1 @@
+`gwt-atlas` consulta catálogos de libros de ArxParrValencia por parroquia, tipo y año. Separa imagen abierta, índice cotejado e inventario, y conserva los rótulos originales sin convertir una falta de coincidencia en un resultado negativo de actas.

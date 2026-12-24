@@ -7,6 +7,7 @@ anio_hasta, nota (a header line; both bounds included).
 
   gwt-atlas ATLAS.tsv --film 4E131/1 [--anio 1703] [--json]
   gwt-atlas REGISTROS.tsv --parroquia "Saint-Test" [--tipo BMS] [--acceso legible] [--anio 1703] [--json]
+  gwt-atlas builtin:arxparr --arxparr --parroquia "Alzira" [--tipo visita-pastoral] [--anio 1817] [--json]
 
 With only --film it prints every stretch of that film, in image order. With --anio it prints the stretch whose
 year range holds it. A note saying "por confirmar" prints with the row: an unverified bound is a clue, not a
@@ -14,6 +15,8 @@ wall. Exit 0 when at least one row prints, 1 when nothing matches, 2 on input it
 a missing column, a header without rows). Offline: it reads the atlas and nothing else, and writes nothing.
 """
 import argparse, csv, os, sys, unicodedata
+
+import gwt_arxparr
 
 REGISTROS = ('parroquia', 'tipo', 'anios_desde', 'anios_hasta', 'cote', 'ark', 'vistas')
 
@@ -130,7 +133,10 @@ def main(argv=None):
     p.add_argument('--parroquia', help='list the registers of this parish from a register-list TSV '
                    '(parroquia, tipo, anios_desde, anios_hasta, cote, ark, vistas); accents and hyphens ignored')
     p.add_argument('--tipo', help='with --parroquia: only this type of register (BMS, etat civil, ...)')
-    p.add_argument('--acceso', choices=ACCESO, help='with --parroquia: only registers with this access (legible, restringida, bloqueada)')
+    p.add_argument('--arxparr', action='store_true', help='query a reviewed ArxParrValencia book catalogue; no network')
+    p.add_argument('--diocesis', choices=gwt_arxparr.DIOCESES, help='with --arxparr: disambiguate the parish')
+    p.add_argument('--localidad', help='with --arxparr: disambiguate the parish')
+    p.add_argument('--acceso', choices=(*ACCESO, *gwt_arxparr.ACCESS), help='with --parroquia: filter by access for the selected catalogue')
     p.add_argument('--anio', type=int, help='the year to locate inside the film')
     p.add_argument('--json', action='store_true')
     args = p.parse_args(argv)
@@ -140,6 +146,12 @@ def main(argv=None):
         p.error('--tipo goes with --parroquia')
     if args.acceso and not args.parroquia:
         p.error('--acceso goes with --parroquia')
+    if args.arxparr:
+        if not args.parroquia or (args.acceso and args.acceso not in gwt_arxparr.ACCESS):
+            p.error('--arxparr needs --parroquia and an ArxParr access filter if present')
+        return gwt_arxparr.query(args)
+    if args.diocesis or args.localidad or args.acceso in gwt_arxparr.ACCESS:
+        p.error('ArxParr filters require --arxparr')
     if args.parroquia:
         return registros(args)
     rows = read_atlas(args.atlas)
