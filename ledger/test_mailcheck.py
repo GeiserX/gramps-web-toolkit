@@ -238,7 +238,7 @@ class MailCheckTest(unittest.TestCase):
 
     def test_replies_ignores_older_mail_answered_rows_other_subjects_other_senders_and_empty_threads(self):
         sent = [{'id': 's1', 'to': TO, 'subject': 'Solicitud', 'date': '2026-12-04'},
-                {'id': 's2', 'to': TO, 'subject': 'Solicitud', 'date': '2026-12-04', 'reply': 'Recibida'},
+                {'id': 's2', 'to': TO, 'subject': 'Otra ya contestada', 'date': '2026-12-04', 'reply': 'Recibida'},
                 {'id': '', 'to': 'z@example.org', 'subject': 'Z', 'date': '2026-12-04'},
                 {'id': 's4', 'to': 'b@example.org', 'subject': 'Otra', 'date': '2026-12-04'},
                 {'id': 's5', 'to': 'd@example.org', 'subject': 'Quinta', 'date': '2026-12-04'}]
@@ -246,9 +246,56 @@ class MailCheckTest(unittest.TestCase):
                  {'id': 'x', 'from': 'q@example.org', 'subject': 'Q', 'date': '2026-12-06', 'thread': ''},
                  {'id': 'subj', 'from': 'b@example.org', 'subject': 'Distinto', 'date': '2026-12-06'},
                  {'id': 'who', 'from': 'e@example.org', 'subject': 'Quinta', 'date': '2026-12-06'},
+                 {'id': 'answered', 'from': TO, 'subject': 'Re: Otra ya contestada', 'date': '2026-12-06'},
                  {'id': 'ok', 'from': TO, 'subject': 'Solicitud', 'date': '2026-12-05'}]
         code, rows = self.replies(sent, inbox)
         self.assertEqual((code, [(r[0], r[4]) for r in rows]), (0, [('s1', 'ok')]))
+
+    def test_replies_treats_json_null_identifiers_as_missing(self):
+        for fields in ({'thread': None}, {'id': None}, {'id': None, 'thread': None}):
+            with self.subTest(fields=fields):
+                sent = {'id': 's1', 'to': TO, 'subject': 'Solicitud', 'date': '2026-12-04', **fields}
+                incoming = {'id': 'r1', 'from': 'unrelated@example.org', 'subject': 'Other',
+                            'date': '2026-12-05', 'thread': None}
+                self.assertEqual(self.replies([sent], [incoming]), (0, []))
+                incoming.update({'from': TO, 'subject': 'Re: Solicitud'})
+                code, rows = self.replies([sent], [incoming])
+                self.assertEqual((code, [row[4] for row in rows]), (0, ['r1']))
+
+    def test_replies_does_not_reuse_an_older_answer_for_a_later_addendum(self):
+        sent = [{'id': 's1', 'to': TO, 'subject': 'Request', 'date': '2026-01-10', 'thread': 't1'},
+                {'id': 's2', 'to': TO, 'subject': 'Re: Request with addition', 'date': '2026-01-20', 'thread': 't1'}]
+        inbox = [{'id': 'r1', 'from': TO, 'subject': 'Re: Request', 'date': '2026-01-12', 'thread': 't1'}]
+        for export in (sent, sent[::-1]):
+            code, rows = self.replies(export, inbox)
+            self.assertEqual((code, [(r[0], r[4]) for r in rows]), (0, [('s1', 'r1')]))
+
+    def test_replies_leaves_unknown_or_equal_day_order_pending_for_both_match_paths(self):
+        for via_thread in (False, True):
+            for sent_date, incoming_date in (('2026-01-20', '20/01/2026'), ('', '2026-01-21'),
+                                            ('2026-01-20', ''), ('2026-01-20', 'invalid')):
+                with self.subTest(via_thread=via_thread, sent_date=sent_date, incoming_date=incoming_date):
+                    sent = [{'id': 's2', 'to': TO, 'subject': 'Added record', 'date': sent_date, 'thread': 't1'}]
+                    inbox = [{'id': 'r1', 'from': TO, 'subject': 'Re: Added record', 'date': incoming_date,
+                              'thread': 't1' if via_thread else ''}]
+                    self.assertEqual(self.replies(sent, inbox), (0, []))
+
+    def test_replies_does_not_attribute_one_mail_to_two_eligible_sends(self):
+        sent = [{'id': 's1', 'to': TO, 'subject': 'Request', 'date': '2026-01-10', 'thread': 't1'},
+                {'id': 's2', 'to': TO, 'subject': 'Added record', 'date': '2026-01-20', 'thread': 't1'}]
+        inbox = [{'id': 'r1', 'from': TO, 'subject': 'Re: Request', 'date': '2026-01-21', 'thread': 't1'}]
+        self.assertEqual(self.replies(sent, inbox), (0, []))
+        # An older already-answered send is still a plausible owner of this inbound mail.
+        sent[0]['reply'] = 'Previously reviewed'
+        self.assertEqual(self.replies(sent, inbox), (0, []))
+
+    def test_replies_defers_when_another_send_has_uncertain_order(self):
+        first = {'id': 's1', 'to': TO, 'subject': 'Request', 'date': '2026-01-10', 'thread': 't1'}
+        inbox = [{'id': 'r1', 'from': TO, 'subject': 'Re: Request', 'date': '2026-01-20', 'thread': 't1'}]
+        for unknown in ('2026-01-20', '', 'invalid'):
+            with self.subTest(unknown=unknown):
+                added = {'id': 's2', 'to': TO, 'subject': 'Added record', 'date': unknown, 'thread': 't1'}
+                self.assertEqual(self.replies([first, added], inbox), (0, []))
 
     def test_replies_reads_an_inbox_sheet_with_de_and_asunto_columns(self):
         sent = self.write('s.csv', f'destino,asunto,id_gmail,fecha\n{TO},Solicitud,s1,2026-12-04\n')

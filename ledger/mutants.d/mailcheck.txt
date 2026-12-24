@@ -20,12 +20,14 @@ gwt_mailcheck.py | not 1 <= int(value) <= 3650 | not 0 <= int(value) <= 3650 | z
 gwt_mailcheck.py | return ' '.join(str(value or '').split()) | return str(value or '') | tabs and newlines never break the row
 gwt_mailcheck.py | args.to, args.subject, args.id_gmail | args.subject, args.to, args.id_gmail | the row keeps the sheet's column order
 gwt_mailcheck.py | day = parse_day(args.on) if args.on else datetime.date.today() | day = datetime.date.today() | --on sets the sending day
-gwt_mailcheck.py | if str(mail.get('reply', '')).strip(): | if False: | a row with a reply is not matched again
-gwt_mailcheck.py | if str(mail.get('thread', '')).strip() in ids: | if str(mail.get('thread', '')).strip() not in ids: | the same thread is a reply
+gwt_mailcheck.py | and not str(sent[i].get('reply', '')).strip(): | and True: | a row with a reply is not matched again
+gwt_mailcheck.py | if mail_identifier(mail.get('thread')) in ids: | if mail_identifier(mail.get('thread')) not in ids: | the same thread is a reply
 gwt_mailcheck.py | for k in ('thread', 'id')} - {''} | for k in ('thread', 'id')} | an empty thread never matches
 gwt_mailcheck.py | for k in ('thread', 'id')} - {''} | for k in ('thread',)} - {''} | a thread equal to the sent id is a reply
 gwt_mailcheck.py | if not wanted or subject_key(mail.get('subject', '')) != wanted: | if False: | another subject is not a reply
-gwt_mailcheck.py | return not (sent_day and mail_day and mail_day < sent_day) | return True | mail from before sending is not a reply
+gwt_mailcheck.py | if sent_day is not None and mail_day < sent_day: | if False: | an earlier mail cannot compete with the real answer
+gwt_mailcheck.py | mail_day > sent_days[i] | mail_day >= sent_days[i] | a same-day answer has unknown order
+gwt_mailcheck.py | if len(possible) != 1: | if not possible: | an answer for several sends is ambiguous
 gwt_mailcheck.py | if not addresses(sent.get('to', '')) & addresses(mail.get('from', '')): | if False: | another sender is not a reply
 gwt_mailcheck.py | not 1 <= int(value) <= 3650 | not 1 <= int(value) <= 3651 | a follow-up more than 3650 days away is refused
 gwt_mailcheck.py | except (OSError, ValueError, OverflowError) as exc: | except (OSError, ValueError) as exc: | a date past the calendar is a clean error
@@ -61,3 +63,4 @@ gwt_mailcheck.py | kind = 'ref' if want_ref and fold(mail.get('ref', '')) == wan
 gwt_mailcheck.py | if kind and rows.get(key) != 'same': | if kind: | a topic line hides a same-mail line
 gwt_mailcheck.py | return bool(found) and found[0][0] in ('same', 'ref', 'topic') | return bool(found) and found[0][0] in ('same',) | a repeated topic or reference does not block
 gwt_mailcheck.py | if args.topic or args.ref: | if False: | the row lacks the tema and referencia columns
+gwt_mailcheck.py | return '' if value is None else str(value).strip() | return str(value).strip() | JSON null identifiers cannot create a false thread match

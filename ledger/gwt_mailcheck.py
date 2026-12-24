@@ -26,10 +26,11 @@ id, account, follow-up date (10 days later unless --days), empty reply, note, ta
 order. When the same mail was already sent it prints nothing, says so on stderr and exits 1. Nothing is sent or
 written by the tool.
 
-`replies` crosses the sent-mail sheet with an export of the inbox and prints, for every sent row with no reply yet,
-the sent id, recipient, subject and the date and id of the answer: the same thread (`hilo`/`thread`, or the sent
-id), or the recipient writing back on the same subject on or after the sending day. Fill `respuesta` from it and
-the row leaves `due`. A match is a lead to read, never proof the archive answered the request.
+`replies` crosses a sent-mail sheet with an inbox export and prints the sent id, recipient, subject, and the
+answer's date and id. It requires a known later day and a unique candidate send: the same thread (`hilo`/`thread`,
+or the sent id), or the recipient writing back on the same subject. An earlier, same-day, undated or ambiguous
+answer never closes a row. Read both messages before filling `respuesta`; this is a lead, not proof the archive
+answered the request.
 
 `render` fills a letter template (ledger/mail-templates/): a first line `Asunto: ...`, a blank line, the body, with
 `{fields}`. A field left unfilled, empty, or a --set the template has no place for exits 2 and prints nothing, so
@@ -319,32 +320,47 @@ def run_row(args):
     return 0
 
 
-def is_reply(sent, mail):
-    """Is `mail` (from the inbox) an answer to `sent`? The same thread, or the recipient writing back on the same
-    subject on or after the day of sending (when both days can be read)."""
-    ids = {str(sent.get(k, '')).strip() for k in ('thread', 'id')} - {''}
-    if str(mail.get('thread', '')).strip() in ids:
+def mail_identifier(value):
+    """JSON null is missing, not the conversation identifier 'None'."""
+    return '' if value is None else str(value).strip()
+
+
+def same_conversation(sent, mail):
+    """Same thread, or the recipient writing back on the same non-empty subject."""
+    ids = {mail_identifier(sent.get(k)) for k in ('thread', 'id')} - {''}
+    if mail_identifier(mail.get('thread')) in ids:
         return True
     if not addresses(sent.get('to', '')) & addresses(mail.get('from', '')):
         return False
     wanted = subject_key(sent.get('subject', ''))
-    if not wanted or subject_key(mail.get('subject', '')) != wanted:  # no subject on both sides is no match
+    if not wanted or subject_key(mail.get('subject', '')) != wanted:
         return False
-    sent_day, mail_day = parse_day(sent.get('date')), parse_day(mail.get('date'))
-    return not (sent_day and mail_day and mail_day < sent_day)
+    return True
 
 
 def replies(sent, inbox):
-    """(sent mail, first matching inbox mail) for every sent row with no reply recorded yet."""
-    found = []
-    for mail in sent:
-        if str(mail.get('reply', '')).strip():
+    """First unambiguous, later-day inbox lead per sent row; output stays in sent-sheet order."""
+    sent_days = [parse_day(mail.get('date')) for mail in sent]
+    found = {}
+    for incoming in inbox:
+        mail_day = parse_day(incoming.get('date'))
+        if mail_day is None:
             continue
-        for incoming in inbox:
-            if is_reply(mail, incoming):
-                found.append((mail, incoming))
-                break
-    return found
+        possible = []
+        for i, (mail, sent_day) in enumerate(zip(sent, sent_days)):
+            if sent_day is not None and mail_day < sent_day:
+                continue
+            if same_conversation(mail, incoming):
+                # Already-answered rows and rows with uncertain order still compete for attribution.
+                possible.append(i)
+                if len(possible) == 2:
+                    break
+        if len(possible) != 1:
+            continue
+        i = possible[0]
+        if sent_days[i] is not None and mail_day > sent_days[i] and not str(sent[i].get('reply', '')).strip():
+            found.setdefault(i, incoming)
+    return [(sent[i], found[i]) for i in sorted(found)]
 
 
 def run_replies(args):
