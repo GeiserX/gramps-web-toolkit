@@ -12,6 +12,13 @@ AD41_MANIFEST = re.compile(r'https://www\.archives41\.fr/ark:/57457/vta[A-Za-z0-
 
 AD44 = ('archives-numerisees.loire-atlantique.fr', '/chercher/etat-civil-et-registres-paroissiaux')
 AD49 = ('archives.maine-et-loire.fr', '/recherche-et-consulter/archives-numerisees')
+AD72 = ('archives.sarthe.fr', '/archives-en-ligne/registres-paroissiaux-etat-civil')
+AD72_MOTEUR = r'arko_default_[0-9a-f]{13}'
+AD72_VISIONNEUSE = re.compile(
+    rf'visionneuse-manual\|/_recherche-api/visionneuse-infos/({AD72_MOTEUR})/'
+    rf'arko_fiche_[0-9a-f]{{13}}/{AD72_MOTEUR}/image/[1-9][0-9]{{0,11}}/'
+    r'[0-9]{1,8}\|[0-9]{1,8}\|[0-9]{1,8}'
+)
 CARMESI = ('www.regmurcia.com', '/servlet/s.Sl')
 SINAR_CENSUS_1907 = 'https://sinarchile.archivonacional.gob.cl/index.php/censo-de-poblacion-4'
 # Public catalogue entry points, not provider-wide permissions.
@@ -116,14 +123,35 @@ def _catalogue(u):
     return None
 
 
+def _ad72_viewer(u):
+    # The fragment is navigation state for the official browser page, not a
+    # fetch target. Never dispatch its API path or infer the viewed folio.
+    if (u.netloc, u.path) != AD72:
+        return False
+    if not (fragment := AD72_VISIONNEUSE.fullmatch(u.fragment)):
+        return False
+    query = u.query.split('&')
+    mode = fragment[1] + '--modeRestit'
+    return len(query) == 2 and any(
+        re.fullmatch(r'detail=[1-9][0-9]{0,11}', part) and
+        re.fullmatch(rf'{mode}={AD72_MOTEUR}', query[1 - i])
+        for i, part in enumerate(query)
+    )
+
+
 def choose(url):
-    if not url or len(url) > 1024 or not url.isascii() or any(ord(c) < 33 for c in url) or '#' in url:
+    if not url or len(url) > 1024 or not url.isascii() or any(not 33 <= ord(c) <= 126 for c in url):
         raise ValueError('expected one unmodified official HTTPS URL')
     u = urlsplit(url)
     if u.scheme != 'https' or not u.hostname or u.username is not None or u.password is not None or u.port is not None:
         raise ValueError('expected one official HTTPS URL without credentials or port')
     result = {'perfil': None, 'modo': 'sin_ruta', 'comando': None,
               'acceso_verificado': False, 'fallback': False}
+    if '#' in url:
+        if not _ad72_viewer(u):
+            raise ValueError('expected one unmodified official HTTPS URL')
+        result.update(perfil='ad72', modo='navegador', url_visor=url)
+        return result
     if url == SINAR_CENSUS_1907:
         result.update(perfil='archivo-nacional-chile', modo='catalogo', descripcion_catalogada={
             'tipo': 'unidad_censal_catalogada', 'custodio': 'Archivo Nacional Histórico de Chile',

@@ -11,6 +11,11 @@ AD41 = 'https://www.archives41.fr/ark:/57457/vta1234abcd/manifest'
 AD37 = 'https://archives.touraine.fr/iiif/ark:/37621/AB12CD34EF56/manifest.json'
 MURCIA = 'https://archivo.murcia.es/fondos/viewer.vm?id=1234567&view=archivo&lang=es'
 
+AD72 = ('https://archives.sarthe.fr/archives-en-ligne/registres-paroissiaux-etat-civil'
+        '?detail=12345&arko_default_aaaaaaaaaaaaa--modeRestit=arko_default_bbbbbbbbbbbbb'
+        '#visionneuse-manual|/_recherche-api/visionneuse-infos/arko_default_aaaaaaaaaaaaa/'
+        'arko_fiche_ccccccccccccc/arko_default_ddddddddddddd/image/45678/12|0|13')
+
 ANCUD_MARRIAGES = 'https://www.familysearch.org/ark:/61903/3:1:939K-GG99-L7?wc=MLKF-4WP%3A125168501%2C125340301%2C125176701%26cc%3D1630787&cc=1630787&lang=en&i=0&groupId=1630787'
 CHACAO_CIVIL = 'https://www.familysearch.org/ark:/61903/3:1:939K-K698-QH?wc=MLVL-L23%3A125168501%2C125930501%2C125323701%26cc%3D1630787&cc=1630787&lang=en&i=0&groupId=1630787'
 MAGALLANES_DEATHS = 'https://www.familysearch.org/en/search/image/index?owc=MLKN-166%3A125168401%2C125168402%2C125204401%3Fcc%3D1630787&cc=MLKQ-HZQ:125168401,125168402?cc=1630787'
@@ -48,6 +53,32 @@ class ArchiveRoute(unittest.TestCase):
         for url in (AD41.replace('https', 'http'), AD41.replace('www.', 'name@www.'), AD41+'#',
                     AD37.replace('.fr/', '.fr:443/'), '\n'+AD37, '', 'https://[bad',
                     MURCIA.replace('view=archivo', 'id=8888')):
+            with self.subTest(url=url):
+                self.assertEqual(self.invoke(url), (2, None))
+
+    def test_ad72_exact_view_is_advisory_and_preserved_unchanged(self):
+        reordered = AD72.replace('?detail=12345&arko_default_aaaaaaaaaaaaa--modeRestit=arko_default_bbbbbbbbbbbbb',
+                                 '?arko_default_aaaaaaaaaaaaa--modeRestit=arko_default_bbbbbbbbbbbbb&detail=12345')
+        for url in (AD72, reordered):
+            with self.subTest(url=url):
+                self.assertEqual(self.invoke(url), (0, {
+                    'perfil': 'ad72', 'modo': 'navegador', 'comando': None,
+                    'acceso_verificado': False, 'fallback': False, 'url_visor': url,
+                }))
+
+    def test_ad72_rejects_unverified_shapes_without_echoing_them(self):
+        for url in (AD72.replace('sarthe.fr/', 'sarthe.fr.example/'),
+                    AD72.replace('sarthe.fr/', 'sarthe.fr:443/'),
+                    AD72.replace('sarthe.fr/', 'sarthe.fr@other.test/'),
+                    AD72.replace('registres-paroissiaux-etat-civil', 'other'),
+                    AD72.replace('detail=12345&', ''), AD72.replace('detail=12345&', 'detail=12345&detail=12&'),
+                    AD72.replace('detail=12345&', 'detail=12345&name=Example&'),
+                    AD72.replace('detail=12345', 'detail=%31'),
+                    AD72.replace('--modeRestit=arko_default_b', '--modeRestit=arko_fiche_b'),
+                    AD72.replace('infos/arko_default_a', 'infos/arko_default_0'),
+                    AD72.replace('/image/', '/document/'), AD72.replace('/45678/', '/0/'),
+                    AD72.replace('|0|13', '|0|13|x'), AD72.replace('|0|13', '|0|13?name=Example'),
+                    AD72.replace('https:', 'http:'), AD72 + '#other'):
             with self.subTest(url=url):
                 self.assertEqual(self.invoke(url), (2, None))
 

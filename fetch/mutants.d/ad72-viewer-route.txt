@@ -1,0 +1,5 @@
+gwt_fetch/archive_route.py | if (u.netloc, u.path) != AD72: | if False: | restrict exact host and path
+gwt_fetch/archive_route.py | if not (fragment := AD72_VISIONNEUSE.fullmatch(u.fragment)): | if not (fragment := re.match(r'.*?infos/(arko_default_[0-9a-f]{13})/', u.fragment)): | validate the full fragment not only its prefix
+gwt_fetch/archive_route.py | re.fullmatch(r'detail=[1-9][0-9]{0,11}', part) and | part.startswith('detail=') and | viewer detail is a bounded unencoded number
+gwt_fetch/archive_route.py | re.fullmatch(rf'{mode}={AD72_MOTEUR}', query[1 - i]) | re.fullmatch(rf'{AD72_MOTEUR}--modeRestit={AD72_MOTEUR}', query[1 - i]) | tie fragment motor to query
+gwt_fetch/archive_route.py | result.update(perfil='ad72', modo='navegador', url_visor=url) | result.update(perfil='ad72', modo='navegador', url_visor=u.geturl().split(chr(35))[0]) | preserve the exact fragment and view
