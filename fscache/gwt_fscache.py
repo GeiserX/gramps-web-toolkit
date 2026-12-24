@@ -22,7 +22,7 @@ As a CLI:
 The CLI sends no credential of its own and reads no token. The cache dir comes from $GWT_FSCACHE_DIR
 (default ~/.cache/gwt-fscache). Standard library only.
 """
-import argparse, hashlib, json, os, re, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import argparse, hashlib, json, math, os, re, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 DAY = 86400
 # First match wins; None = never expires. Defaults fit FamilySearch: records, persons-in-records and
@@ -89,29 +89,51 @@ class FSCache:
         ttl = self.ttl(url)
         if ttl == 0:
             return None
-        _, meta_path, body_path = self._paths(self.key(method, url, headers, data))
+        key = self.key(method, url, headers, data)
+        _, meta_path, body_path = self._paths(key)
         try:
-            with open(meta_path) as f:
+            with open(meta_path, encoding='utf-8') as f:
                 meta = json.load(f)
+            if not isinstance(meta, dict) or meta.get('entry_key') != key:
+                return None
+            if meta.get('method') != method.upper() or meta.get('url') != url:
+                return None
+            status, resp_headers = meta.get('status'), meta.get('headers')
+            fetched = meta.get('fetched')
+            if type(status) is not int or status not in STORE_STATUSES:
+                return None
+            if not isinstance(resp_headers, dict) or any(
+                    k.lower() in PRIVATE_HEADERS or not isinstance(v, str) for k, v in resp_headers.items()):
+                return None
+            if type(fetched) not in (int, float) or not math.isfinite(fetched):
+                return None
+            now = self.clock()
+            if fetched > now or (ttl is not None and now - fetched > ttl):
+                return None
+            size = meta.get('body_size')
+            if type(size) is not int or size < 0:
+                return None
             with open(body_path, 'rb') as f:
                 body = f.read()
-        except (OSError, ValueError):
+            if len(body) != size or hashlib.sha256(body).hexdigest() != meta.get('body_sha256'):
+                return None
+        except (OSError, ValueError, OverflowError):
             return None
-        if ttl is not None and self.clock() - meta['fetched'] > ttl:
-            return None
-        return meta['status'], meta['headers'], body
+        return status, resp_headers, body
 
     def store(self, method, url, headers, data, status, resp_headers, body):
         if status not in STORE_STATUSES or self.ttl(url) == 0:
             return False
-        d, meta_path, body_path = self._paths(self.key(method, url, headers, data))
+        key = self.key(method, url, headers, data)
+        d, meta_path, body_path = self._paths(key)
         os.makedirs(d, mode=0o700, exist_ok=True)
         now = self.clock()
         kept = {k: v for k, v in (resp_headers or {}).items() if k.lower() not in PRIVATE_HEADERS}
         meta = {'method': method.upper(), 'url': url, 'status': status, 'headers': kept,
                 'fetched': now, 'date': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now)),
+                'entry_key': key, 'body_size': len(body), 'body_sha256': hashlib.sha256(body).hexdigest(),
                 'vary': {n: v for n, v in ((k.lower(), v) for k, v in (headers or {}).items()) if n in self.vary}}
-        # Body first, then metadata: a reader that finds the metadata always finds a complete body.
+        # Renames are atomic individually, not as a pair. Lookup rejects a mixed pair.
         for path, payload in ((body_path, body), (meta_path, json.dumps(meta).encode())):
             fd, tmp = tempfile.mkstemp(dir=d)
             with os.fdopen(fd, 'wb') as f:

@@ -7,7 +7,7 @@ Standard library only, Python 3.8 or newer.
 ## What it stores
 
 - **Key:** SHA-256 of method + URL + the request headers named in `vary` (default `accept`), plus a hash of the body for a POST. `authorization` is never part of the key, so a rotated token still hits.
-- **Entry:** `<dir>/<2 hex>/<key>.body` (the raw bytes) and `<key>.json` (method, URL, status, response headers, fetch time). The body is written first, then the metadata, each by atomic rename, so a reader never sees half an entry. Directories are created mode `0700`.
+- **Entry:** `<dir>/<2 hex>/<key>.body` (the raw bytes) and `<key>.json` (method, URL, status, response headers, fetch time). The body is written first, then the metadata, each by atomic rename. A read checks the request key, response metadata, byte count and SHA-256 body digest: overlapping writes, missing files and corrupt or old entries without these fields are local misses. A fetch time later than the current clock is also a miss, even during a backwards clock adjustment. `--offline` never fetches on a miss; a normal fetch can refresh an old entry under the existing limits. Upgrading does not prefetch or remove files. Directories are created mode `0700`.
 - **Only 2xx answers.** A 403, 429, 5xx or a failed connection (status 0) is returned to the caller and never stored. A block is never replayed as if it were the answer.
 - **No secrets on disk.** Request auth headers are not stored; `set-cookie`, `authorization` and `www-authenticate` are dropped from the stored response headers. The bodies are still the user's own authenticated data: keep the cache directory private.
 

@@ -1,0 +1,12 @@
+gwt_fscache.py | or meta.get('entry_key') != key | or False | envelope from another request cannot be reused
+gwt_fscache.py | meta.get('method') != method.upper() | False | method in the envelope must agree with the request
+gwt_fscache.py | or meta.get('url') != url | or False | URL in the envelope must agree with the request
+gwt_fscache.py | or status not in STORE_STATUSES | or False | a response outside 2xx is not an eligible hit
+gwt_fscache.py | type(status) is not int or | False or | a JSON float does not represent an HTTP status
+gwt_fscache.py | k.lower() in PRIVATE_HEADERS or not isinstance(v, str) | not isinstance(v, str) | do not return sensitive response headers from damaged metadata
+gwt_fscache.py | or not isinstance(v, str) for k, v in resp_headers.items() | or False for k, v in resp_headers.items() | only actual text header values can be replayed
+gwt_fscache.py | or not math.isfinite(fetched) | or False | refuses a nonfinite fetched time
+gwt_fscache.py | type(fetched) not in (int, float) or | False or | a flag is not a fetched time
+gwt_fscache.py | if len(body) != size or | if False or | stored byte count has to agree with the body
+gwt_fscache.py | hashlib.sha256(body).hexdigest() != meta.get('body_sha256') | False | refuses a replacement body of the same length
+gwt_fscache.py | fetched > now or (ttl is not None and now - fetched > ttl) | ttl is not None and now - fetched > ttl | a future timestamp cannot keep an expired answer reusable

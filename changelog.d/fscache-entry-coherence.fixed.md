@@ -1,0 +1,1 @@
+`gwt-fscache` solo reutiliza cuerpos que coinciden con la solicitud, el tamaño y la huella de sus metadatos; una entrada antigua sin esas comprobaciones, truncada o mezclada cuenta como fallo de caché.
