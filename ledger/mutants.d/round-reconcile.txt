@@ -1,0 +1,17 @@
+gwt_round_reconcile.py | opened >= end | opened > end | opening at final boundary counted in both cuts
+gwt_round_reconcile.py | closed > start | closed >= start | closing at opening boundary appears twice as reader
+gwt_round_reconcile.py | and actual >= closed | and False | a receipt beyond the active session is admitted
+gwt_round_reconcile.py | witness[0] != route | False | an observation carries a different route
+gwt_round_reconcile.py | quality not in ('full-body', 'full-copy') | False | promotes a mere index to an original
+gwt_round_reconcile.py | act != physical_key(witness) | False | treats a different folio as same leaf
+gwt_round_reconcile.py | witnesses.setdefault(physical, act) != act | False | lets one physical entry have two identities
+gwt_round_reconcile.py | or row['tree_scope'] != scope | or False | permits a reopen from a different tree scope
+gwt_round_reconcile.py | seen.setdefault(key, signature) != signature | False | accepts conflicting reopened package
+gwt_round_reconcile.py | originals = sum(during(at) for _, at in first.values()) | originals = sum(during(at) for at, _, _, _ in accepted.values()) | counts two manifestations as two originals
+gwt_round_reconcile.py | corrections = sum(at < start and during(review) for review, at in first.values()) | corrections = 0 | drops a late finding's historical correction marker
+gwt_round_reconcile.py | sum(during(at) for at in direct_first.values()) | sum(during(at) and all(flags) for at, _, _, _, flags, _ in saved.values()) | counts same person again when a later link is also reopened
+gwt_round_reconcile.py | earliest = min(at, valid[key][0]) if key in valid else at | earliest = at | a later reopen shifts the original package timestamp on input reorder
+gwt_round_reconcile.py | first[act] = min((review, at), first.get(act, (review, at))) | first[act] = min((review, at), first.get(act, (review, at)), key=lambda pair: (pair[1], pair[0])) | late check of an earlier exemplar is treated as correcting totals
+gwt_round_reconcile.py | admission.setdefault(key, when) | admission[key] = when | a no-change reconfirmation moves the first admission to its receipt time
+gwt_round_reconcile.py | admission.pop(key, None) | pass | withdrawal does not terminate the admission period
+gwt_round_reconcile.py | in sorted(decisions): | in decisions: | incoming row order substitutes for review chronology
