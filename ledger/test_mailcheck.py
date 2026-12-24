@@ -407,5 +407,93 @@ class TopicTest(unittest.TestCase):
         self.assertEqual((code, out.split('\t')[0]), (0, 'topic?'))
 
 
+class MailCheckExplanationTest(unittest.TestCase):
+    setUp = MailCheckTest.setUp
+    tearDown = MailCheckTest.tearDown
+    sent = MailCheckTest.sent
+    write = MailCheckTest.write
+    def explained(self, items, ref='EXP-17', to=TO):
+        path = self.sent(items)
+        code, stdout = run('check', '--to', to, '--subject', 'Solicitud',
+                           '--ref', ref, '--sent', path, '--explain')
+        return code, json.loads(stdout)
+
+    def test_subject_and_literal_reference_get_separate_reasons_without_unblocking(self):
+        a = dict(id='test001', to=TO, subject='RE: Solicitud', ref='EXP-17')
+        b = dict(id='test002', to=TO, subject='Solicitud', ref='EXP-71')
+        code, report = self.explained([a, b])
+        self.assertEqual(code, 1)
+        self.assertTrue(report['blocks_new_send'])
+        self.assertEqual([(m['id'], m['kind'], m['reasons']) for m in report['matches']], [
+            ('test001', 'same', ['exact-reference', 'same-address', 'same-normalized-subject']),
+            ('test002', 'same', ['same-address', 'same-normalized-subject'])])
+        self.assertEqual(report['followup'], dict(candidate_sent_id='test001', existing_thread_only=True,
+                                                  requires_live_reference_and_thread_verification=True,
+                                                  requires_authorization=True, sends_automatically=False))
+        path = self.sent([a, b])
+        self.assertEqual(run('row', '--to', TO, '--subject', 'Solicitud', '--ref', 'EXP-17', '--sent', path), (1, ''))
+        _, legacy = run('check', '--to', TO, '--subject', 'Solicitud', '--ref', 'EXP-17', '--sent', path)
+        self.assertEqual([line.split('\t')[:2] for line in legacy.splitlines()], [['same', 'test001'], ['same', 'test002']])
+
+    def test_normalized_or_domain_only_reference_blocks_but_cannot_suggest_a_thread(self):
+        base = dict(id='test001', to=TO, subject='Un asunto diferente')
+        for variant, reason in [(dict(ref='Exp 17'), 'normalized-reference'),
+                                (dict(ref='EXP-17', to='dep@example.org'), 'same-domain-exact-reference')]:
+            with self.subTest(variant=variant):
+                code, report = self.explained([dict(base, **variant)])
+                self.assertEqual(code, 1)
+                self.assertIsNone(report['followup']['candidate_sent_id'])
+                self.assertIn(reason, report['matches'][0]['reasons'])
+        # A domain-only duplicate blocks a new send, but is not a second eligible same-address hint.
+        _, mixed = self.explained([dict(base, ref='EXP-17'),
+                                    dict(base, id='test002', to='dep@example.org', ref='EXP-17')])
+        self.assertEqual(mixed['followup']['candidate_sent_id'], 'test001')
+
+    def test_conflicting_mailboxes_in_two_csv_exports_suppress_the_hint(self):
+        header = 'id_gmail,destino,asunto,referencia,cuenta_origen\n'
+        a = self.write('a.csv', header + f'test001,{TO},Solicitud,EXP-17,a@example.org\n')
+        b = self.write('b.csv', header + f'test001,{TO},Solicitud,EXP-17,b@example.org\n')
+        code, payload = run('check', '--to', TO, '--subject', 'Solicitud', '--ref', 'EXP-17',
+                            '--sent', a, '--sent', b, '--explain')
+        self.assertEqual(code, 1)
+        self.assertIsNone(json.loads(payload)['followup']['candidate_sent_id'])
+
+    def test_ambiguity_recipient_expansion_missing_id_or_id_conflict_hold_the_followup_hint(self):
+        a = dict(id='test001', to=TO, subject='Solicitud', ref='EXP-17')
+        for items in ([a, dict(a, id='test002')], [dict(a, id='')], [dict(a, to=[TO, 'extra@example.org'])],
+                      [a, dict(a, ref='EXP-19')], [a, dict(a, account='another@example.org')]):
+            with self.subTest(items=items):
+                code, report = self.explained(items)
+                self.assertEqual(code, 1)
+                self.assertIsNone(report['followup']['candidate_sent_id'])
+        code, repeated = self.explained([a, a])
+        self.assertEqual(code, 1)
+        self.assertEqual(repeated['followup']['candidate_sent_id'], 'test001')
+
+    def test_null_nontext_and_blank_ids_remain_duplicates_but_never_become_followup_hints(self):
+        base = dict(to=TO, subject='Solicitud', ref='EXP-17')
+        for malformed in (None, False, {}, [], 42, '   '):
+            with self.subTest(malformed=malformed):
+                mail = dict(base, id=malformed)
+                code, report = self.explained([mail])
+                self.assertEqual(code, 1)
+                self.assertTrue(report['blocks_new_send'])
+                self.assertEqual(report['matches'][0]['kind'], 'same')
+                self.assertIn('exact-reference', report['matches'][0]['reasons'])
+                self.assertEqual(report['matches'][0]['id'], str(malformed))  # retain historical rendering
+                self.assertIsNone(report['followup']['candidate_sent_id'])
+        code, report = self.explained([dict(base, id=None), dict(base, id='None')])
+        self.assertEqual(code, 1)
+        self.assertIsNone(report['followup']['candidate_sent_id'])
+
+    def test_explanation_nonmatches_do_not_authorize_or_send(self):
+        code, report = self.explained([dict(id='a', to='different@example.net', subject='Solicitud', ref='EXP-17')])
+        self.assertEqual(code, 0)
+        self.assertFalse(report['blocks_new_send'])
+        self.assertEqual(report['matches'], [])
+        self.assertIsNone(report['followup']['candidate_sent_id'])
+        self.assertFalse(report['followup']['sends_automatically'])
+
+
 if __name__ == '__main__':
     unittest.main()

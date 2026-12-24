@@ -251,17 +251,22 @@ Statuses: `planned`, `sent` (the default), `answered`, `paid`, `closed`, `refuse
 
 ## Before sending: gwt-mailcheck
 
-`gwt-mailcheck` answers two questions about email to archives, offline. It never opens a mailbox or a sheet: export them and pass the files. A sent-mail file is a JSON list, one JSON object per line, or a sheet exported as CSV (commas) or TSV (tabs; a semicolon-separated file is refused, exit 2), with columns `destino`/`to`, `asunto`/`subject`, `id_gmail`/`id`, `fecha`/`date`, `seguimiento`/`followup` and `respuesta`/`reply`, and optionally `tema`/`topic` and `referencia`/`ref` (others are ignored).
+`gwt-mailcheck` answers two questions about email to archives, offline. It never opens a mailbox or a sheet: export them and pass the files. A sent-mail file is a JSON list, one JSON object per line, or a sheet exported as CSV (commas) or TSV (tabs; a semicolon-separated file is refused, exit 2), with columns `destino`/`to`, `asunto`/`subject`, `id_gmail`/`id`, `fecha`/`date`, `seguimiento`/`followup` and `respuesta`/`reply`, and optionally `tema`/`topic` and `referencia`/`ref` (also `cuenta_origen`/`account` and `hilo`/`thread` for conflicting exports in `--explain`).
 
 ```sh
 gwt-mailcheck check --to archivo@example.org --subject "Solicitud de partida" --sent sent.json --sent envios.csv
-# same        m7    2026-12-04   Solicitud de partida   (exit 1: do not send, reply in that thread)
+# same        m7    2026-12-04   Solicitud de partida   (exit 1: do not send again; verify the existing thread)
 # recipient   m3    2026-11-20   Otra consulta          (same address, other subject: read it first; exit 0)
 gwt-mailcheck check --to fondos@example.org --subject "Otra consulta" --topic "testamentos 1795-1860" --sent envios.csv
+gwt-mailcheck check --to archivo@example.org --subject "Solicitud de partida" --ref EXP-17 --sent envios.csv --explain
 gwt-mailcheck due --sent envios.csv [--on 2026-12-14]  # follow-ups that have come and have no reply
 gwt-mailcheck due --sent envios.csv --group           # the same, under each recipient
 gwt-mailcheck due --sent envios.csv --all --ics > seguimientos.ics  # every follow-up with no reply, as a calendar file to import
 ```
+
+With `check --explain`, stdout is JSON rather than the usual four columns; the duplicate exit code stays 1. `matches` lists the existing match kind and its reasons: for example, two rows can both have `same-normalized-subject` but only one has `exact-reference`. The literal comparison trims surrounding whitespace and preserves case and punctuation; a normalized-only reference or a shared domain is still handled by the existing duplicate rules, not used to select a thread. `blocks_new_send` reports the existing check, not permission to send when false.
+
+A non-null `followup.candidate_sent_id` is only an exported sent-message ID to look up. It requires one literal match for exactly the same single recipient and no conflicting copy of that ID. Open the original mailbox and verify the recipient, exact reference and existing thread; only a separately authorized person can follow up there. A subject match alone, an ambiguous reference or a missing ID is not a reply target. No new-send bypass, no automatic reply and no mailbox access are provided.
 
 `row` is the whole step before sending: it runs `check` and, when the same mail was not sent, prints the line to add to the sent-mail sheet afterwards (date, recipient, subject, id, account, follow-up date 10 days later, empty reply, note; `--days N` changes the 10). When the same mail was already sent it prints nothing and exits 1.
 

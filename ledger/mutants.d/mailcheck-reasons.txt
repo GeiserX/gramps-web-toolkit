@@ -1,0 +1,8 @@
+gwt_mailcheck.py | is_literal = seen_ref == ref.strip() | is_literal = True | normalized reference does not justify a thread hint
+gwt_mailcheck.py | if is_literal and how == 'address': | if is_literal: | domain coincidence cannot select a thread
+gwt_mailcheck.py | if blocked and len(exact) == 1: | if blocked and exact: | several literal matches do not select a thread
+gwt_mailcheck.py | if len(ident) == 1: | if ident: | contradictory copies of a sent record stop thread selection
+gwt_mailcheck.py | if usable_id and dest == addresses(to) and len(dest) == 1: | if usable_id and dest: | do not widen the original recipient list
+gwt_mailcheck.py | 'requires_authorization': True, 'sends_automatically': False | 'requires_authorization': False, 'sends_automatically': True | the hint only points at a manual authorized follow-up
+gwt_mailcheck.py | isinstance(raw_id, str) and bool(raw_id.strip()) | bool(str(raw_id).strip()) | a null, boolean, number or object must not become a message id
+gwt_mailcheck.py | and bool(raw_id.strip()) | and bool(raw_id) | a whitespace-only exported id cannot be a thread hint
