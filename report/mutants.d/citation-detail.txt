@@ -1,0 +1,12 @@
+gwt_citation_detail.py | if row['scope'] == 'protected' or protected(event) or protected(cite): | if row['scope'] == 'protected': | a private citation or event must not become a detail candidate
+gwt_citation_detail.py | if protected(source): | if False: | a private source still holds its citation
+gwt_citation_detail.py | if confidential: | if False: | protected notes take priority over incomplete detail
+gwt_citation_detail.py | or cite['handle'] not in covers or source is None | or source is None | another citation is not the exact original's citation
+gwt_citation_detail.py | return 'covered-attested-text' | return 'review-text-match' | exact attestation is distinct from an unreviewed mention
+gwt_citation_detail.py | {norm(s) for s in carriers.get((p['carrier'], p.get('note', '')), '').splitlines()} | {norm(p['clause'])} | a stale or negated clause must not count as covered
+gwt_citation_detail.py | norm(row['value'])) | row['value']) | normalized literal repeats collapse without losing role
+gwt_citation_detail.py | identity[2] in SINGLE and variants[identity[:-1]] > 1 | False | incompatible values of a single field are held
+gwt_citation_detail.py | return 'covered-structured' if place['gramps_id'] == value else 'held-stored-conflict' | return 'covered-structured' if place['gramps_id'].casefold() == value.casefold() else 'held-stored-conflict' | exact Gramps identifiers are not case-folded
+gwt_citation_detail.py | all(proof[k] == row[k] for k in ('field', 'role', 'value')) | True | changing field, role or value invalidates the reviewed binding
+gwt_citation_detail.py | span(row['value'], proof['clause']) | True | an unrelated line cannot attest the proposed detail
+gwt_citation_detail.py | row['field'] not in {'fecha', 'lugar'} | True | event date and place are not promoted out of free text

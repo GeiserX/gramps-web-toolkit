@@ -1,0 +1,1 @@
+`gwt report citation-detail-review` coteja datos secundarios con el acto y su cita exacta antes de volver a proponerlos. Separa protección, detalle ya cubierto y revisión pendiente; agrupa duplicados sin producir escrituras.

@@ -1007,6 +1007,12 @@ def build_parser():
     occ.add_argument('--private-local', action='store_true', required=True, help='acknowledge private-local handling; nothing applied')
     occ.add_argument('--counts-only', action='store_true', help='omit document rows and review candidates')
     occ.set_defaults(weak_tag=None)
+    detail = sub.add_parser('citation-detail-review', help='compare secondary proposals to current citation and act detail, locally')
+    detail.add_argument('dump', help='private local dump, snapshot or targeted native object export')
+    detail.add_argument('--proposals', required=True, help='private JSON of exact citation/event/field/role proposals')
+    detail.add_argument('--private-local', action='store_true', required=True, help='acknowledge private-local review; writes nothing')
+    detail.add_argument('--counts-only', action='store_true', help='omit case IDs as well as all texts and object identifiers')
+    detail.set_defaults(weak_tag=None)
     o.set_defaults(weak_tag=None)
     for command in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'missing-acts', 'naming-pattern']:
         a = sub.add_parser(command, help='offline deceased direct ancestor report')
@@ -1099,6 +1105,12 @@ def main(argv=None):
             run = import_module({'estimated-years': 'gwt_estimated_years', 'estimated-batch': 'gwt_estimated_batch', 'changes': 'gwt_changes', 'missing-acts': 'gwt_missing_acts', 'naming-pattern': 'gwt_naming'}.get(args.cmd, 'gwt_pedigree_reports')).run
             try:return run(args)
             except (OSError, ValueError) as exc:raise BadInput('invalid report input') from exc
+        if args.cmd == 'citation-detail-review':
+            from gwt_citation_detail import run
+            try:
+                return run(args)
+            except (OSError, ValueError, TypeError, BadInput):
+                raise BadInput('invalid citation-detail-review input; no report produced') from None
         if args.cmd == 'occupation-review':
             from gwt_occupation_review import run
             try:

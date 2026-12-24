@@ -407,7 +407,41 @@ Only deceased ancestors are listed: a person with a Death, Burial or Cremation e
 
 With `--review-birth-years`, `birth_year_review` lists review cues for direct ancestors already in the report. It checks a recorded civil Gregorian birth year without month or day (1900 or earlier) against a full civil Gregorian death date and a whole-number age on the death event. Both events must each have the same single visible citation. A cue says the dates are compatible and the visible citation is shared. It does not say the birth year was calculated, the date is wrong, or anybody read the original. A separate visible citation, a recorded birth day, a visible conflict, or malformed civil dates or visible tag metadata do not produce the cue. Hidden tag content does not affect the cue. The optional list does not include citation IDs or change the main rows, totals or dates. It is for local review and cannot be combined with `--include-private-deceased`.
 
-### Estimated birth batch
+### Detalle de una cita antes de proponer un cambio
+
+```sh
+gwt report citation-detail-review corte.json.gz \
+  --proposals propuestas.json --private-local --counts-only
+```
+
+Compara propuestas de datos secundarios contra una cita y su acto exactos en un corte privado y local. Lee la fecha y el lugar del acto, el localizador de la cita, la descripción del acto y las notas enlazadas. No consulta el servidor, abre originales, cambia registros ni produce operaciones de escritura. Sirve también un corte dirigido con listas de `events`, `citations`, `sources`, `notes` y `places`, usando los objetos nativos. Incluye las listas de enlaces y todas las notas referenciadas. Un objeto omitido, un índice o un campo que la exportación no trae no demuestran que falte el dato.
+
+Ejemplo inventado, guardado fuera del repositorio:
+
+```json
+{
+  "schema_version": 1,
+  "proposals": [
+    {
+      "case": "demo-1", "event": "E901", "citation": "C901",
+      "field": "testigo", "role": "testigo", "value": "Alba Quirell",
+      "scope": "checked",
+      "attested": {
+        "carrier": "citation-note", "note": "N901",
+        "field": "testigo", "role": "testigo", "value": "Alba Quirell",
+        "clause": "Testigo: Alba Quirell"
+      }
+    }
+  ]
+}
+```
+
+- Usa un `case` opaco; los IDs de Gramps van solo en `event`, `citation` y, si corresponde, en `note`. Los campos admitidos son `testigo`, `padrino`, `naturaleza`, `feligresia`, `nota`, `asiento`, `fecha` (`AAAA-MM-DD`) y `lugar` (ID exacto del lugar). Distingue las personas por su rol, por ejemplo `contrayente-1` y `contrayente-2`.
+- `scope: checked` afirma que la revisión local tiene el alcance necesario; no libera una ficha ni un enlace. Usa `unverified` si falta esa comprobación o `protected` si hay una restricción confirmada. Una cita, acto, fuente o nota protegidos retienen el caso; el informe no devuelve sus detalles ni propone rellenar nada. No uses un localizador público para levantar una protección.
+- Una atestación es opcional. Para texto libre, el lector confirma que una línea completa del soporte exacto afirma ese valor para ese campo y rol. `carrier` admite `citation-page`, `event-description`, `citation-note` y `event-note`; solo los dos últimos requieren `note`. La atestación debe repetir exactamente `field`, `role` y `value` de la propuesta, y el valor debe aparecer en esa línea. Para `fecha` y `lugar` no se aceptan atestaciones de texto: se coteja el campo estructurado o se deja el caso en revisión. El comando comprueba que la línea sigue en ese soporte enlazado, no decide su significado ni acepta por sí sola la mención de un apellido. Una cita atestada no acredita parentesco ni el acceso al original.
+- `covered-structured` y `covered-attested-text` evitan reproponer lo comprobado. `held-protected` no quiere decir ausente. `review-text-match`, `review-not-matched`, los conflictos y las atestaciones desactualizadas requieren revisión; ninguno es un delta autorizado. Se agrupan duplicados exactos dentro de la misma cita, acto, campo y rol; las variantes se conservan para revisión. Otra cita no se fusiona por parecido. La salida normal solo lleva claves de caso y estados; `--counts-only` quita también las claves de caso. Las entradas inválidas devuelven 2 sin informe.
+
+## Estimated birth batch
 
 `gwt report estimated-batch DUMP [--min-confidence low|medium|high] [--csv-dir DIR]`
 
