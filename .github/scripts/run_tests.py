@@ -17,9 +17,10 @@ why`; the text must occur exactly once.
 
 Usage:
   python3 .github/scripts/run_tests.py [--only PKG[,PKG...]]
-  python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]]
+  python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]] [--shard I/N]
   python3 .github/scripts/run_tests.py --rows [--only PKG[,PKG...]]
 
+--shard I/N runs every Nth mutant from the Ith on, so N machines share one run and each row runs once.
 --rows checks the targets without running tests. A timeout during mutation testing fails the run.
 Standard library only.
 """
@@ -186,8 +187,16 @@ def _run_limited(cmd, cwd, env, limit):
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
-def run_mutants(pkgs):
-    total = killed = 0
+def shard(text):
+    """'2/4' -> (2, 4); argparse reports the ValueError."""
+    i, n = map(int, text.split("/"))
+    if not 1 <= i <= n:
+        raise ValueError(text)
+    return i, n
+
+
+def run_mutants(pkgs, part=(1, 1)):
+    total = killed = seen = 0
     problems = row_problems(pkgs)
     if problems:  # a row that cannot apply fails the run now, not after the 20 minutes of mutants before it
         for p in problems:
@@ -203,14 +212,16 @@ def run_mutants(pkgs):
         except ValueError as exc:
             problems.append(str(exc))
             continue
-        if not rows:
+        mine = [row for k, row in enumerate(rows, seen) if k % part[1] == part[0] - 1]
+        seen += len(rows)
+        if not mine:
             continue
         control = _control(name)
         if control.returncode != 0:
             problems.append(f"{name}: the tests fail on an unmutated copy, so no mutant can be counted as killed:\n"
                             f"{summary(control.stdout + control.stderr)}")
             continue
-        for listing, n, file, text, repl, why in rows:
+        for listing, n, file, text, repl, why in mine:
             where = f"{listing.relative_to(ROOT)}:{n} ({file})"
             with tempfile.TemporaryDirectory() as tmp:
                 copy = _copy_repo(tmp) / name
@@ -248,7 +259,10 @@ def main(argv=None):
     mode.add_argument("--mutants", action="store_true", help="apply each <pkg>/mutants.txt row and fail if tests still pass")
     mode.add_argument("--rows", action="store_true",
                     help="only check that every mutants row can apply (file exists, text occurs once); runs no test")
+    ap.add_argument("--shard", type=shard, metavar="I/N", help="with --mutants: run only part I of N")
     args = ap.parse_args(argv)
+    if args.shard and not args.mutants:
+        ap.error("--shard needs --mutants")
     if sys.version_info < MIN_PYTHON:  # below it, tests fail with errors that look like bugs in the repo
         print("FAIL: Python %d.%d or newer is needed (this is %d.%d); on an older Python some tests fail or cannot be collected"
               % (MIN_PYTHON + sys.version_info[:2]))
@@ -261,7 +275,7 @@ def main(argv=None):
     selected = [p for p in tested if not only or p in only]
     if args.mutants:
         # CI obtains this filter from all changed paths, including docs and other non-package folders.
-        return 1 if run_mutants(selected) else 0
+        return 1 if run_mutants(selected, args.shard or (1, 1)) else 0
     unknown = sorted(set(only) - set(tested))
     if unknown:
         print(f"FAIL: no tested package named {', '.join(unknown)}; packages: {', '.join(tested)}")

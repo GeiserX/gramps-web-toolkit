@@ -118,3 +118,30 @@ def test_runner_matches_package_minimum():
     with (runner.ROOT / "pyproject.toml").open("rb") as config:
         required = tomllib.load(config)["project"]["requires-python"]
     assert required == ">=" + ".".join(map(str, runner.MIN_PYTHON))
+
+
+def test_shards_run_every_row_exactly_once(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    monkeypatch.setattr(runner, "_control", lambda name: SimpleNamespace(returncode=0))
+    monkeypatch.setattr(runner, "_run_limited", lambda *a: SimpleNamespace(returncode=1))
+    monkeypatch.setattr(runner, "scan", lambda: (["a", "b", "c"], []))
+    rows = {"a": 1, "b": 1, "c": 5}
+    for name, count in rows.items():
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "v.py").write_text("".join(f"V{i} = 1\n" for i in range(count)))
+        (tmp_path / name / "mutants.txt").write_text("".join(f"v.py | V{i} = 1 | V{i} = 2 | w\n" for i in range(count)))
+    ran = []
+    for part in ("1/3", "2/3", "3/3"):
+        assert runner.main(["--mutants", "--shard", part]) == 0
+        killed = [line for line in capsys.readouterr().out.splitlines() if line.startswith("killed")]
+        assert 2 <= len(killed) <= 3  # 7 rows over 3 shards
+        ran += killed
+    assert len(ran) == len(set(ran)) == sum(rows.values())
+
+
+@pytest.mark.parametrize("args", [["--mutants", "--shard", bad] for bad in ("0/4", "5/4", "1", "x/4")] + [["--shard", "1/4"]])
+def test_a_wrong_shard_is_refused(monkeypatch, args):
+    monkeypatch.setattr(runner, "scan", lambda: ([], []))
+    with pytest.raises(SystemExit) as stop:
+        runner.main(args)
+    assert stop.value.code == 2
