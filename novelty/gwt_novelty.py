@@ -26,15 +26,11 @@ _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
     sys.path.insert(0, _core)
 from gwt_core.rules import load_locale
+from gwt_novelty_common import required_words
+
+_req = required_words(lambda code: load_locale(code))
 
 # Spelling variants that are the same name in old Spanish registers. The written form is always kept.
-def _req(code, key):
-    words = load_locale(code)['novelty'][key]
-    if not words:
-        raise ValueError(f'locale {code!r} has empty novelty.{key}')
-    return words
-
-
 @functools.lru_cache(maxsize=8)
 def _build_rules(_loader):
     fold_pairs = tuple((a, b) for a, b in _req('es', 'name_fold'))

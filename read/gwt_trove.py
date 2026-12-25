@@ -13,9 +13,11 @@ or the evidence files. Without it the command exits 4 with a message; a 401 (a w
 A row is one article, never a person. "None" is the API's own count, `total` 0, in a well-shaped answer; any other
 shape is a STOP. Standard library only.
 """
-import html, json, os, re, sys, urllib.parse
+import json, os, re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import count as _number
+from gwt_reader import strip_tags as plain
 
 API = 'https://api.trove.nla.gov.au/v3/result'
 SOURCE = 'trove'
@@ -27,13 +29,12 @@ DAY = 86400
 
 def build(src, a, urlopen, gate):
     """The source's Reader, with the key added inside the fetcher; exit 4 when there is no key."""
-    import gwt_read
     key = os.environ.get(KEY_ENV, '').strip()
     if not key:
         print('gwt-read: trove: no API key: set %s to your own Trove API key (free for non-commercial use, from your '
               'Trove account under API keys); the tool never makes one' % KEY_ENV, file=sys.stderr, flush=True)
         return gwt_reader.EXIT_DEAD
-    R = gwt_read._default_build(src, a, urlopen, gate)
+    R = gwt_reader._default_build(src, a, urlopen, gate)
     inner = R.fetcher
     R.fetcher = lambda method, url, headers, data: inner(method, url, dict(headers or {}, **{KEY_HEADER: key}), data)
     return R
@@ -67,10 +68,6 @@ def search_url(query, year_from='', year_to='', category='', state='', count=20,
     return API + '?' + urllib.parse.urlencode(params)
 
 
-def _number(x):
-    return isinstance(x, int) and not isinstance(x, bool)
-
-
 def records(doc):
     """The newspaper category's `records`, or None when the answer has no such part."""
     if not isinstance(doc, dict) or not isinstance(doc.get('category'), list):
@@ -98,10 +95,6 @@ def verdict(doc, start='*'):
     if arts and all(isinstance(x, dict) and x.get('id') for x in arts):
         return 'hits'
     return 'unknown'
-
-
-def plain(fragment):
-    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', fragment or ''))).strip()
 
 
 def candidates(doc):

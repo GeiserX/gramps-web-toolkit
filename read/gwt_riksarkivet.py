@@ -16,6 +16,7 @@ The API sends its facets with every answer, so an answer is large; a page is 20 
 import json, re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import count as _count
 
 API = 'https://data.riksarkivet.se/api/records'
 SOURCE = 'riksarkivet'
@@ -45,10 +46,6 @@ def search_url(query, kind='Volume', scanned=True, count=20, page=1):
         p.append(('only_digitised_materials', 'true'))
     p += [('offset', (max(1, int(page)) - 1) * n), ('limit', n)]
     return API + '?' + urllib.parse.urlencode(p)
-
-
-def _count(n):
-    return isinstance(n, int) and not isinstance(n, bool)
 
 
 def verdict(doc, offset=0):

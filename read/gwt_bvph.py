@@ -25,6 +25,7 @@ Every results page is walked while the pager links the next one. Standard librar
 import html, re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import strip_tags as text
 
 HOST = 'https://prensahistorica.mcu.es'
 SOURCE = 'bvph'
@@ -58,10 +59,6 @@ MONTHS = {m: i + 1 for i, m in enumerate(('enero', 'febrero', 'marzo', 'abril', 
 MONTHS['setiembre'] = 9
 _TITLE_DMY = re.compile(r'(?<!\d)(\d{1,2})/(\d{1,2})/(1[5-9]\d\d)(?!\d)')
 _TITLE_YMD = re.compile(r'(?<!\d)(1[5-9]\d\d)\s+(%s)\s+(\d{1,2})(?!\d)' % '|'.join(MONTHS), re.I)
-
-
-def text(fragment):
-    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', fragment or ''))).strip()
 
 
 def quoted(phrase):

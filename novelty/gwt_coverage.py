@@ -15,13 +15,9 @@ _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
     sys.path.insert(0, _core)
 from gwt_core.rules import load_locale
+from gwt_novelty_common import required_words
 
-
-def _req(code, key):
-    words = load_locale(code)['novelty'][key]
-    if not words:
-        raise ValueError(f'locale {code!r} has empty novelty.{key}')
-    return words
+_req = required_words(lambda code: load_locale(code))
 
 
 # The columns of the shared coverage log: branch, book, ark or item, image or vue, years, commune, finding or empty,

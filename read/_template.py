@@ -29,9 +29,10 @@ never "no results". A JSON API passes expect=<a function that checks the answer'
 gwt_read.is_search), leaves result_markers and negative_markers empty (with empty markers every page is
 'unknown'), and tells "none" by the answer's own count field. Standard library only.
 """
-import html, re, urllib.parse
+import re, urllib.parse
 
 import gwt_reader
+from gwt_reader import strip_tags as text
 
 HOST = 'https://records.example.org'
 SOURCE = 'example'
@@ -47,10 +48,6 @@ SPEC = {
 ACCEPT = 'text/html'
 
 _HIT = re.compile(r'<li class="hit" data-id="(\w+)">(.*?)</li>', re.S)
-
-
-def text(fragment):
-    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', fragment or ''))).strip()
 
 
 def search_url(given='', surname=''):

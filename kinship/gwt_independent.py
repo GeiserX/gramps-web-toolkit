@@ -18,16 +18,13 @@ place, day and tipo counts once. original_id names an original the reader has ve
 card: copies with one ID count once, an ID whose copies disagree anywhere in the file, or two IDs at one ARK and
 folio, count for nothing. A hypothesis is `corroborada` with two or more counted originals and `hipotesis` otherwise:
 duplicates never lift a hypothesis to a certainty. Exit 0 when it printed, 2 on bad input."""
-import argparse, csv, datetime, json, re, sys, unicodedata
+import argparse, csv, datetime, json, re, sys
+
+from gwt_siblings import fold
 
 COLUMNS = ('hypothesis', 'ark', 'place', 'date', 'tipo', 'folio', 'nivel')
 NEED = 2
 ORIGINAL_ID = re.compile(r'[a-z0-9][a-z0-9._:-]{0,127}', re.ASCII | re.IGNORECASE)
-
-
-def fold(text):
-    text = unicodedata.normalize('NFD', str(text or '').casefold())
-    return ' '.join(''.join(c for c in text if not unicodedata.combining(c)).split())
 
 
 def read_clues(path):

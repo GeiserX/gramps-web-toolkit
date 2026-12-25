@@ -12,8 +12,15 @@ import argparse
 import datetime
 import json
 import sys
-import unicodedata
+from pathlib import Path
+
 import gwt_books as B
+
+try:
+    from gwt_folding import casefold_spaces as fold
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from gwt_folding import casefold_spaces as fold
 
 COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind')
 KINDS = {'': 'image', 'imagen': 'image', 'image': 'image', 'indice': 'index', 'index': 'index',
@@ -21,11 +28,6 @@ KINDS = {'': 'image', 'imagen': 'image', 'image': 'image', 'indice': 'index', 'i
 KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2}
 SPAN = 5
 ORDER = {'link-unproven': 0, 'dead-end': 1, 'other-act': 2}
-
-
-def fold(text):
-    text = unicodedata.normalize('NFD', (text or '').casefold())
-    return ' '.join(''.join(c for c in text if not unicodedata.combining(c)).split())
 
 
 def read_books(path):

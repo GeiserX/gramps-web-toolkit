@@ -21,6 +21,7 @@ only the answer's `response` part, so that never reaches the evidence files. Sta
 import json, re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import count as _count
 
 HOST = 'https://archive.org'
 SOURCE = 'archiveorg'
@@ -61,10 +62,6 @@ def manifest_url(ident):
 def ocr_url(ident):
     i = urllib.parse.quote(ident)
     return '%s/download/%s/%s_djvu.txt' % (HOST, i, i)
-
-
-def _count(n):
-    return isinstance(n, int) and not isinstance(n, bool)
 
 
 def verdict(doc, offset=0):

@@ -20,6 +20,8 @@ import json
 import sys
 import unicodedata
 
+from gwt_reader import count as _is_int
+
 EXIT_COMPLETE, EXIT_BAD_INPUT, EXIT_STOP = 0, 1, 2
 
 
@@ -30,10 +32,6 @@ def _stop(code, detail, page=None):
 
 def _pid(page):
     return page.get("page_id")
-
-
-def _is_int(v):
-    return isinstance(v, int) and not isinstance(v, bool)
 
 
 _INVISIBLE_FILLERS = frozenset("\u115f\u1160\u3164\uffa0")

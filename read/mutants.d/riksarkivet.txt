@@ -3,7 +3,7 @@ gwt_riksarkivet.py | PACE = {'start': 3.0, 'floor': 2.0, 'ceil': 120.0} | PACE =
 gwt_riksarkivet.py | return 'unknown'    # the result container renamed: a STOP | return 'none' | a Riksarkivet answer whose container changed is unknown, a STOP, never "none"
 gwt_riksarkivet.py | if n == 0 and not items: | if not items: | a count above zero with no rows is unknown, never "none"
 gwt_riksarkivet.py | not _count(doc.get('totalHits')) or | False or | an answer with no count is unknown, never "none"
-gwt_riksarkivet.py | return isinstance(n, int) and not isinstance(n, bool) | return isinstance(n, int) | a count that is true or false is not a count
+gwt_reader.py | return isinstance(n, int) and not isinstance(n, bool) | return isinstance(n, int) | a count that is true or false is not a count
 gwt_riksarkivet.py | if not items and offset >= n: | if False: | a Riksarkivet page past the last row is the end of the results (exit 2), never a STOP
 gwt_riksarkivet.py | i.get('id') and isinstance(i.get('metadata'), dict) | i.get('id') | a row whose metadata is no longer an object is unknown, a STOP
 gwt_riksarkivet.py |         p.append(('only_digitised_materials', 'true')) |         pass | a search asks for scanned volumes only unless --all

@@ -12,22 +12,17 @@ alerts when a person reaches the threshold, or when a marriage or a child of the
 """
 import argparse, csv, datetime, fcntl, functools, io, json, os, sys
 
-from gwt_novelty_common import fold
+from gwt_novelty_common import fold, required_words
 
 _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
     sys.path.insert(0, _core)
 from gwt_core.rules import load_locale
 
+_req = required_words(lambda code: load_locale(code))
+
 COLS = ['person', 'kind', 'book', 'ark', 'image', 'year', 'state', 'note', 'date', 'agent']
 STATES = ('clue', 'fact')
-
-
-def _req(code, key):
-    words = load_locale(code)['novelty'][key]
-    if not words:
-        raise ValueError(f'locale {code!r} has empty novelty.{key}')
-    return words
 
 
 @functools.lru_cache(maxsize=8)

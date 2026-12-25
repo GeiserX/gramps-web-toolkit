@@ -6,13 +6,15 @@ Reports, never edits:
   homonyms   unlinked people sharing a normalised name with another person
   gaps       direct ancestors with a missing parent, by generation
 Counts first, names only on request. No deletion, no write."""
-import collections, unicodedata
+import collections
+import sys
+from pathlib import Path
 
-
-def _norm(s):
-    # drop the accent marks only: 'Ángel' matches 'Angel', and a Cyrillic or Greek name keeps its letters
-    s = ''.join(c for c in unicodedata.normalize('NFKD', s or '') if not unicodedata.combining(c)).lower()
-    return ' '.join(s.split())
+try:
+    from gwt_folding import lower_spaces as _norm
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from gwt_folding import lower_spaces as _norm
 
 
 def _name(p):

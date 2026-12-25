@@ -16,6 +16,7 @@ A row is an article, never a person: role `article`, never principal. "none" is 
 import json, re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import count as _count
 
 API = 'https://api.digitalnz.org/records.json'
 SOURCE = 'digitalnz'
@@ -45,10 +46,6 @@ def search_url(query, year='', count=20, page=1):
         p.append(('and[year][]', str(int(year))))
     p += [('per_page', max(1, min(int(count), 100))), ('page', max(1, int(page))), ('fields', ','.join(FIELDS))]
     return API + '?' + urllib.parse.urlencode(p)
-
-
-def _count(n):
-    return isinstance(n, int) and not isinstance(n, bool)
 
 
 def verdict(doc, offset=0):
