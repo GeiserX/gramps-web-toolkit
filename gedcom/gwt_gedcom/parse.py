@@ -150,11 +150,22 @@ def ansel_decode(raw: bytes) -> tuple[str, list[int]]:
     return unicodedata.normalize("NFC", "".join(out)), unknown
 
 
-def _declared(raw: bytes) -> str:
-    """The CHAR the header declares, upper case, or "" (a GEDCOM 7 file has none and is UTF-8)."""
+def _declared(raw: bytes) -> tuple[str, int]:
+    """The header's nonempty level-one CHAR and its line number, or ("", 0)."""
     head = raw[:8192].decode("latin-1")
-    m = re.search(r"(?m)^\s*1\s+CHAR\s+([^\r\n]+?)\s*$", head)
-    return m.group(1).strip().upper() if m else ""
+    in_head = False
+    # Split on GEDCOM line endings, including CR-only files from older Macs.
+    for number, line in enumerate(re.split(r"\r\n|\r|\n", head), 1):
+        if re.match(r"^[ \t]*0(?:[ \t]|$)", line):
+            if in_head:
+                break  # The next level-zero record ends HEAD.
+            in_head = bool(re.fullmatch(r"[ \t]*0[ \t]+HEAD[ \t]*", line))
+        elif in_head:
+            match = re.match(r"^[ \t]*1[ \t]+CHAR[ \t]+(.*)$", line)
+            value = match.group(1).strip().upper() if match else ""
+            if value:
+                return value, number
+    return "", 0
 
 
 def _not_ansel(raw: bytes) -> bool:
@@ -260,15 +271,16 @@ def decode(raw: bytes) -> tuple[list[tuple[int, str]], str, str, list[dict]]:
         codec = "utf-16-le" if raw[1:2] == b"\x00" else "utf-16-be"
         text = raw.decode(codec, errors="replace")
         lines = list(enumerate(re.split(r"\r\n|\r|\n", text), 1))
-        said = _declared(text.encode("utf-8")) or "(none)"
+        said = _declared(text.encode("utf-8"))[0] or "(none)"
         return lines, codec, said, ([] if said == "UNICODE" else [
             {"line": 1, "declared": said, "read_as": codec, "text": "no byte-order mark; UTF-16 by its NUL bytes"}])
-    declared = declared or _declared(raw)
+    at = 0
+    if not declared:
+        declared, at = _declared(raw)
     codec = CHARSETS.get(declared, "utf-8")
     repairs: list[dict] = []
     if codec == "utf-16":  # UNICODE, yet no NUL byte: not UTF-16, whatever the header says
         codec = "utf-8"
-        at = next((n for n, c in enumerate(re.split(rb"\r\n|\r|\n", raw), 1) if re.match(rb"\s*1\s+CHAR", c)), 1)
         repairs.append({"line": at, "declared": declared, "read_as": "utf-8",
                         "text": "the file says UNICODE (UTF-16) but has no NUL bytes; read as UTF-8"})
     lines = []

@@ -1,0 +1,5 @@
+gwt_gedcom/parse.py | re.split(r"\r\n|\r|\n", head) | re.split(r"\r\n|\n", head) | CR-only headers still declare the encoding
+gwt_gedcom/parse.py |             if value: |             if match: | blank CHAR lines cannot hide a later valid declaration
+gwt_gedcom/parse.py |         elif in_head: |         else: | a CHAR line outside HEAD is not a declaration
+gwt_gedcom/parse.py | ^[ \t]*1[ \t]+CHAR | ^[ \t]*[12][ \t]+CHAR | a nested CHAR cannot choose the file encoding
+gwt_gedcom/parse.py | break  # The next level-zero record ends HEAD. | continue | the next record cannot provide the charset
