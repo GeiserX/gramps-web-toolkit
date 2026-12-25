@@ -122,7 +122,7 @@ def tree():
             "notes": [], "media": [], "repositories": [], "tags": []}
 
 
-def cite(key, ark, target, tag=None):
+def cite(key, ark, target):
     return {"op": "add_citation", "key": key, "ruling": "R-1", "source": "S1", "page": FS + ark, "attach": [target]}
 
 

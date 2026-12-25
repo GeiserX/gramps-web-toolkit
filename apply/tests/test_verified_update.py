@@ -1,7 +1,7 @@
 """Readback and durable preimage of invented objects, no remote API."""
 import copy,json,os
 import pytest,requests
-from fake_api import FakeGrampsWeb,Resp
+from fake_api import FakeGrampsWeb
 from gwt_apply.client import Client,ApiError,Retryable
 
 def setup(tmp_path):

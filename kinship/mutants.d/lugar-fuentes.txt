@@ -24,7 +24,7 @@ gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.()\u00bb
 gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.()\u00bb\u00ab'" | a double quote ends the place
 gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.()\u00bb\u00ab\"" | a single quote ends the place
 gwt_lugar_fuentes.py | STOP = r"\s,;.()\u00bb\u00ab\"'" | STOP = r"\s,;.\u00bb\u00ab\"'" | a bracket ends the place
-gwt_lugar_fuentes.py | return relative_rows(tree, tables, pid, pid) | return [] | the birth sources of the ancestor himself give a propio row
+gwt_lugar_fuentes.py | return relative_rows(tree, tables, pid) | return [] | the birth sources of the ancestor himself give a propio row
 gwt_lugar_fuentes.py | for name, via, kind in own_rows(tree, tables, pid) + | for name, via, kind in [] + | the propio rows are printed
 gwt_lugar_fuentes.py | out.append(row_dict(pid, gen, pid, 'propio', name, via, known, kind)) | out.append(row_dict(pid, gen, pid, 'hermano', name, via, known, kind)) | a propio row says propio
 gwt_lugar_fuentes.py | return 'si' if fold(name) in {fold(k) for k in known} else 'no' | return 'si' | a propio row says si only when the tree has the place
@@ -41,4 +41,4 @@ gwt_lugar_fuentes.py | if verb.startswith('vecin'): | if False: | a vecino phras
 gwt_lugar_fuentes.py | return 'natural' | return 'vecino' | a natural, nacido or oriundo phrase says natural
 gwt_lugar_fuentes.py | return 'mencion' | return 'natural' | a place named without a birth phrase is a mencion
 gwt_lugar_fuentes.py | natural(?:es)? | naturales | a natural phrase says natural, also after another verb
-gwt_lugar_fuentes.py |         if not old_direct(tree, person, gen) or birth_place(tree, places, person): |         if True: | an old punta with no events and no place is a subject; the living and the placed are not
+gwt_lugar_fuentes.py |         if not old_direct(person, gen) or birth_place(tree, places, person): |         if True: | an old punta with no events and no place is a subject; the living and the placed are not

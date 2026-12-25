@@ -16,11 +16,8 @@ reviews:
     - "**/*.toml"
     - "**/*.json"
     - ".github/**"
-    - "fetch/gwt-fetch"
-    - "ledger/gwt-ledger"
-    - "fscache/gwt-fscache"
-    - "rawstore/gwt-rawstore"
-    - "spanish-poller/gwt-spanish-poller"
+    - "**/gwt-*"
+    - "rawstore/pre-commit"
   path_instructions:
     - path: "apply/**"
       instructions: >-

@@ -196,3 +196,12 @@ def test_a_range_that_comes_out_backwards_from_one_bound_is_refused(capsys):
     assert code == 2 and out.out == '' and 'backwards' in out.err
     code, out = run(capsys, '--books', sheet(), '--place', 'Orihuela', '--to', '1700')
     assert code == 2 and 'backwards' in out.err
+
+
+def test_a_place_or_kind_no_book_has_is_not_a_place_without_gaps(capsys):
+    p = sheet()
+    for args, named in ((['--place', 'Beneil'], "--place 'Beneil'"), (['--kind', 'burials'], "--kind 'burials'"),
+                        (['--place', 'Beneil', '--json'], "--place 'Beneil'")):
+        assert G.main(['--books', p, *args]) == 2
+        out, err = capsys.readouterr()
+        assert out == '' and named in err and 'coverage unknown' in err

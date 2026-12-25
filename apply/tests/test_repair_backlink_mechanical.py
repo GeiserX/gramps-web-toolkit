@@ -1,9 +1,6 @@
 """repair_child_backlink without a citation: a note that starts with the mechanical mark says where the link comes from.
 Invented names."""
-import copy
-
 from test_repair_backlink import sample, state, run, _client  # noqa: F401
-from gwt_apply import revert
 from gwt_apply.ops import validate
 
 

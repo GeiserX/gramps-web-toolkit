@@ -55,6 +55,8 @@ def read_log(path):
     rows = []
     with open(path, encoding='utf-8') as fh:
         for line in fh.read().splitlines()[1:]:
+            if not line.strip():
+                continue
             cells = line.split('\t') + [''] * len(COLUMNS)
             rows.append(dict(zip(COLUMNS, cells)))
     return rows

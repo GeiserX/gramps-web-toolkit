@@ -7,7 +7,7 @@ gwt_gedcom/mapping.py | twins = [w.ref for w in made.get(who.loose, []) if _alik
 gwt_gedcom/mapping.py | if living: | if False: | people who may be living are held unless --allow-living
 gwt_gedcom/mapping.py | p.held = "no given name" | pass | a person with no given name is held, not written with an empty name
 gwt_gedcom/mapping.py | if "person" in owner and etype in SINGLE and etype in seen: | if False: | a second birth or death goes in a note, not a second vital event gwt-apply would refuse
-gwt_gedcom/mapping.py | if (src, page) in used_pages: | if False: | one page cited with two qualities gets two pages, as gwt-apply requires
+gwt_gedcom/mapping.py | if (src, page) in self.used_pages: | if False: | one page cited with two qualities gets two pages, as gwt-apply requires
 gwt_gedcom/mapping.py | if _is_familysearch(system) and not re.fullmatch( | if False and not re.fullmatch( | a FamilySearch id that is not one is refused and reported
 gwt_gedcom/mapping.py | if len(found) == 1 and found[0].get("gramps_id"): | if False: | a place already in the tree under the same parent is reused, not made again
 gwt_gedcom/mapping.py | return None, plac.value | pass | a place the tree has twice is kept as text, never guessed
@@ -16,9 +16,9 @@ gwt_gedcom/parse.py | if _latin_line_is_utf8(chunk, codec): | if False: | a UTF-
 gwt_gedcom/parse.py | if any(ord(c) > 0x7F for c in text): | if False: | a UTF-8 line in an ANSEL file is read as UTF-8
 gwt_gedcom/parse.py | out.append(chr(b) + "".join(marks)) | out.append("".join(marks) + chr(b)) | ANSEL accents go after the letter they mark
 gwt_gedcom/parse.py | parent.value += ("\n" if tag == "CONT" else "") + value | parent.value += "\n" + value | CONC joins without a line break, CONT with one
-gwt_gedcom/parse.py | parsed = parse_date(out)  # the real calendar check | parsed = {"sortval": 0}  # | an impossible date such as 31 FEB is kept as text and flagged
+gwt_gedcom/parse.py | parse_date(out)  # the real calendar check | pass  # | an impossible date such as 31 FEB is kept as text and flagged
 gwt_gedcom/split.py | todo += members[f][0] | pass | a root's tree reaches up through every ancestor
-gwt_gedcom/audit.py | if why and all(w.full) and not | if False and not | audit lists records that look like the same person
+gwt_gedcom/audit.py | if why and not (w.parents | if False and not (w.parents | audit lists records that look like the same person
 gwt_gedcom/audit.py | if pd and kb and kb > pd + (0 if mother else 280): | if False: | audit flags a child born after a parent died
 gwt_gedcom/cli.py | return 1 | return 0 | the command fails when gwt-apply's preflight would still refuse the list
 gwt_gedcom/parse.py | if _not_ansel(raw): | if False: | a Windows-1252 line labelled ANSEL is read as Windows-1252 and reported, not turned into stray accents
@@ -30,7 +30,7 @@ gwt_gedcom/parse.py | raise DateError("the range ends before it starts") | pass 
 gwt_gedcom/mapping.py | raise ImportError_(f"--same {x}={gid}: the tree has no person {gid}") | pass | --same with an ID the tree does not have is refused before anything is written
 gwt_gedcom/mapping.py | alike += [(w, "same _UID") for u in uids(p.rec) for w in by_uid.get(u, [])] | pass | a file person whose _UID is on a tree person is held, whatever the name is now
 gwt_gedcom/mapping.py | for u in uids(p.rec)[:1]: | for u in []: | a new person gets their _UID, so the next import finds them
-gwt_gedcom/mapping.py | twins = [c.ref for c, pair in couples if | twins = [c.ref for c, pair in [] if | look-alike couples inside the file get allow_new_couple, so preflight lets them through
+gwt_gedcom/mapping.py | twins = [c.ref for c in couples.near(mine) if | twins = [c.ref for c in [] if | look-alike couples inside the file get allow_new_couple, so preflight lets them through
 gwt_gedcom/mapping.py | found = self.place_names.get(fold(name), []) | found = [] | a one-level place is found at any level of the tree when it is there once
 gwt_gedcom/mapping.py | p.alt_names.append((mg or given, ms, "Married Name")) | pass | a _MARNM becomes a Married Name alternate name, not dropped
 gwt_gedcom/mapping.py | if re.search(r"/.*/", m.value): | if False: | a _MARNM written as «María /Gil/» keeps its given name and surname apart
@@ -38,7 +38,7 @@ gwt_gedcom/parse.py | and value.strip() and not line.pointer else None | and val
 gwt_gedcom/parse.py | text_of = line if tag in TEXT_TAGS else None | text_of = None | a bare line inside a shared NOTE record is kept as a new line of it
 gwt_gedcom/parse.py | return lines, codec, said, ([] if said == "UNICODE" else [ | return lines, codec, said, ([] if True else [ | UTF-16 with no byte-order mark under another CHAR is reported
 gwt_gedcom/mapping.py | made.get(who.loose, []) | [x for v in made.values() for x in v] | people of the file are compared only within their loose name, not with everyone before them
-gwt_gedcom/audit.py | for o in seen.get(w.loose, []): | for o in [x for v in seen.values() for x in v]: | audit compares people only within their loose name, not every pair
+gwt_gedcom/audit.py | for o in seen.get(w.loose, []) if all(w.full) else (): | for o in [x for v in seen.values() for x in v]: | audit compares people only within their loose name, not every pair
 gwt_gedcom/audit.py | low, high = PARENT_AGE.get(sex, PARENT_AGE_UNKNOWN) | low, high = PARENT_AGE_UNKNOWN | audit uses gwt-check's parent ages by sex: a mother over 52 is flagged
 gwt_gedcom/cli.py | if not os.path.isdir(os.path.dirname(os.path.abspath(p))): | if False: | an output in a folder that does not exist exits 2 before any work, not 1 with a traceback
 gwt_gedcom/cli.py | raise ImportError_("--out, --report and --write-decisions must be different files") | pass | the report never overwrites the change list

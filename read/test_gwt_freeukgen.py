@@ -42,7 +42,7 @@ class Shape(unittest.TestCase):
         self.assertEqual(gwt_reader.classify(fx('maintenance.html').decode(), spec), 'unknown')
 
     def test_the_form_fields(self):
-        f = gwt_freeukgen.search_fields('freereg', 'Wexcombe', '', 1800, '', 'baptisms', ['DEV', 'CON'])
+        f = gwt_freeukgen.search_fields('Wexcombe', '', 1800, '', 'baptisms', ['DEV', 'CON'])
         self.assertEqual(f, [('search_query[last_name]', 'Wexcombe'), ('search_query[start_year]', '1800'),
                              ('search_query[chapman_codes][]', 'DEV'), ('search_query[chapman_codes][]', 'CON'),
                              ('search_query[record_type]', 'ba'), ('search_query[region]', '')])

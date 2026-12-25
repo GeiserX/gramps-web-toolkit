@@ -43,10 +43,10 @@ class Shape(unittest.TestCase):
     def test_cloudflares_beacon_is_not_a_wall_and_its_challenge_is(self):
         ok = gwt_reader.page_check(gwt_hiski.SPEC)
         self.assertIn(b'/cdn-cgi/challenge-platform/scripts/jsd/main.js', fx('results.html'))
-        self.assertEqual(gwt_reader.classify_answer(200, {}, fx('results.html'), page=ok), 'ok')
-        self.assertEqual(gwt_reader.classify_answer(200, {}, CHALLENGE, page=ok), 'wall')
+        self.assertEqual(gwt_reader.classify_answer(200, fx('results.html'), page=ok), 'ok')
+        self.assertEqual(gwt_reader.classify_answer(200, CHALLENGE, page=ok), 'wall')
         both = fx('results.html').replace(b'</BODY>', CHALLENGE + b'</BODY>')
-        self.assertEqual(gwt_reader.classify_answer(200, {}, both, page=ok), 'wall', 'a challenge beside a beacon')
+        self.assertEqual(gwt_reader.classify_answer(200, both, page=ok), 'wall', 'a challenge beside a beacon')
 
     def test_the_pace(self):
         self.assertGreaterEqual(gwt_hiski.SPEC['pace']['floor'], 5.0)
@@ -56,13 +56,13 @@ class Shape(unittest.TestCase):
         import time
         hostile = (b'<script>' * 8000)[:65536]
         t = time.monotonic()
-        self.assertEqual(gwt_reader.classify_answer(200, {}, hostile), 'empty')
+        self.assertEqual(gwt_reader.classify_answer(200, hostile), 'empty')
         self.assertLess(time.monotonic() - t, 0.5, 'the beacon check is quadratic on unclosed <script> tags')
         beacon = b'<script>x="/cdn-cgi/challenge-platform/scripts/jsd/main.js"</script>'
-        self.assertEqual(gwt_reader.classify_answer(200, {}, b'<script>' * 3000 + beacon + b'<p>ok</p>',
+        self.assertEqual(gwt_reader.classify_answer(200, b'<script>' * 3000 + beacon + b'<p>ok</p>',
                                                     page=lambda p: 'ok' in p), 'ok')
         outside = b'<script>a</script><p>/cdn-cgi/challenge-platform/scripts/jsd/main.js</p><script>b</script>'
-        self.assertEqual(gwt_reader.classify_answer(200, {}, outside), 'wall',
+        self.assertEqual(gwt_reader.classify_answer(200, outside), 'wall',
                          'the beacon path outside a <script> element is not left out')
 
 

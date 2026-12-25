@@ -188,10 +188,13 @@ def phrase_hits(text, phrase):
         raise ValueError('the phrase needs at least one word')
     pat = re.compile(r'\b' + r'(\s+)'.join(re.escape(w) for w in words) + r'\b', re.IGNORECASE)
     hits = []
+    line, counted = 1, 0  # the line of each hit, counted on from the hit before it
     for m in pat.finditer(text):
+        line += text.count('\n', counted, m.start())
+        counted = m.start()
         gaps = m.groups()
         why = '+'.join(dict.fromkeys('line break' if '\n' in g else 'wide gap' for g in gaps if g != ' '))
-        hits.append((text.count('\n', 0, m.start()) + 1, 'doubtful' if why else 'exact', ' '.join(words), why))
+        hits.append((line, 'doubtful' if why else 'exact', ' '.join(words), why))
     return hits
 
 
