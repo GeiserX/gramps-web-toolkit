@@ -11,17 +11,20 @@ from __future__ import annotations
 import re
 import sys
 import unicodedata
+from pathlib import Path
 from types import SimpleNamespace
 
 from . import boe, gazeta
 from .store import Store
 
+try:
+    from gwt_folding import lower_name as fold
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "core"))
+    from gwt_folding import lower_name as fold
+
 COLUMNS = ["person", "ref", "date", "source", "query", "context"]
 SOURCES = {"gazeta": gazeta, "boe": boe}
-
-
-def fold(s: str) -> str:
-    return "".join(c for c in unicodedata.normalize("NFKD", s.lower()) if not unicodedata.combining(c))
 
 
 def parse_person(spec: str) -> tuple[str, str]:

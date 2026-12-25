@@ -11,7 +11,9 @@ negatives.tsv has a header and the columns registro, rango, metodo, variantes, a
 sin_error (images or pages read without error), fecha, no_cubierto and resultado. `no_cubierto` lists what the
 search did not cover; empty means nothing was left out. A margin-only or OCR-only search has actos_leidos no, so it is
 never firme. Exit 0 when it printed, 2 on bad input."""
-import argparse, csv, datetime, json, re, sys, unicodedata
+import argparse, csv, datetime, json, re, sys
+
+from gwt_siblings import fold
 
 COLUMNS = ('registro', 'rango', 'metodo', 'variantes', 'actos_leidos', 'sin_error', 'fecha', 'no_cubierto', 'resultado')
 EMPTY = {'', '-', '--', 'n/a', 'na', '0', 'no', 'ninguno', 'ninguna', 'none', 'nada', '?', 'tbd'}
@@ -21,11 +23,6 @@ METHODS = {'lectura manual': 'read', 'manual reading': 'read', 'ocr': 'ocr', 'oc
 PREFIX = r'(?:ims?|imgs?|imagenes|imagen|images?|pags?|paginas?|pages?|p)\.?'
 READ_RANGE = 'rango_leido'
 EXACT_SPAN = re.compile(r'(' + PREFIX + r')\s*([0-9]+)(?:\s*(?:-|a|to)\s*([0-9]+))?')
-
-
-def fold(text):
-    text = unicodedata.normalize('NFD', str(text or '').casefold())
-    return ' '.join(''.join(c for c in text if not unicodedata.combining(c)).split())
 
 
 def read_rows(path):

@@ -34,6 +34,13 @@ import sys
 import tempfile
 import unicodedata
 import urllib.parse
+from pathlib import Path
+
+try:
+    from gwt_folding import lower_plain as plain
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from gwt_folding import lower_plain as plain
 
 try:
     import fcntl
@@ -314,11 +321,6 @@ def cmd_log(args):
 
 
 YEAR = re.compile(r'\b(1[4-9]\d\d)\b')
-
-
-def plain(text):
-    text = unicodedata.normalize('NFD', (text or '').lower())
-    return ''.join(c for c in text if unicodedata.category(c) != 'Mn')
 
 
 def cmd_ingest(args):

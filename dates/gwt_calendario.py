@@ -13,13 +13,11 @@ Easter is computed by the Gregorian computus for 1583 on. With --juliana the Jul
 for older registers: the date comes out in the Julian calendar, as the scribe wrote it. Exit 0 when a feast
 matches, 1 when `dia` finds none, 2 on input it cannot read.
 """
-import argparse, datetime, re, sys, unicodedata
+import argparse, datetime, re, sys
 from typing import NamedTuple
 
-def fold(text):
-    """Lower case, no accents, single spaces."""
-    text = unicodedata.normalize('NFD', text.lower())
-    return re.sub(r'\s+', ' ', ''.join(c for c in text if unicodedata.category(c) != 'Mn')).strip()
+from gwt_dates import fold
+
 
 def easter_gregorian(year):
     a = year % 19
