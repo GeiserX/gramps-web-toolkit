@@ -1,0 +1,10 @@
+gwt_cross.py | if not isinstance(ref, dict) or not own_event(ref): | if not isinstance(ref, dict): | fechas y lugares de testigos no son propios
+gwt_cross.py | if not isinstance(ref, dict) or not own_event(ref): | if not own_event(ref): | una referencia nula o de texto no aborta el cruce
+gwt_cross.py | if not isinstance(handle, str) or not handle: | if not handle and isinstance(handle, str): | un handle de lista o diccionario no aborta la lectura
+gwt_cross.py | if not isinstance(refs, list): | if refs is None: | un contenedor de referencias inválido se omite
+gwt_cross.py | if kind: | if event: | el tipo de evento inválido tampoco aporta lugar
+gwt_cross.py | value = value.get('string') if isinstance(value, dict) else value | value = value if isinstance(value, str) else '' | admite los tipos estructurados de Gramps
+gwt_cross.py | return value in (None, '', 'Primary') | return value == 'Primary' | conserva las referencias históricas sin rol
+gwt_cross.py | if no_death and any(kind == "Death" for kind, _ in personal): | if False: | una defunción propia sigue filtrando con --no-death
+gwt_cross.py | if not isinstance(items, list): | if items is None: | una colección de eventos inválida no se indexa
+gwt_cross.py | and isinstance(e.get('handle'), str) and e['handle']} | and e.get('handle') is not None} | no indexa handles mal formados o vacíos

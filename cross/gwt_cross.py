@@ -99,29 +99,66 @@ def by_plural(objects):
     return out
 
 
+def event_type(event):
+    """Canonical type text from either an API string or a typed export."""
+    value = event.get('type')
+    value = value.get('string') if isinstance(value, dict) else value
+    return value if isinstance(value, str) else ''
+
+
+def own_event(ref):
+    """A missing role is the old format; a malformed role is not evidence of ownership."""
+    value = ref.get('role')
+    if isinstance(value, dict):
+        return value.get('string') == 'Primary'
+    return value in (None, '', 'Primary')
+
+
+def events_by_handle(items):
+    """Index only well-shaped event objects; JSON handles are nonempty strings."""
+    if not isinstance(items, list):
+        return {}
+    return {e['handle']: e for e in items if isinstance(e, dict)
+            and isinstance(e.get('handle'), str) and e['handle']}
+
+
+def own_events(person, events):
+    refs = person.get('event_ref_list')
+    if not isinstance(refs, list):
+        return
+    for ref in refs:
+        if not isinstance(ref, dict) or not own_event(ref):
+            continue
+        handle = ref.get('ref')
+        if not isinstance(handle, str) or not handle:
+            continue
+        event = events.get(handle)
+        kind = event_type(event) if event else ''
+        if kind:
+            yield kind, event
+
+
 def tree_people(dump, only_parentless=False, no_death=False):
     objs = by_plural(dump.get("objects", dump))
-    events = {e["handle"]: e for e in objs.get("events", [])}  # a dump need not carry events: years and places are then empty
+    events = events_by_handle(objs.get("events", []))  # a dump need not carry events: years and places are then empty
     places = {x["handle"]: ((x.get("name") or {}).get("value", "")) for x in objs.get("places", [])}
     out = []
     for p in objs.get("people", []):
         if only_parentless and p.get("parent_family_list"):
             continue
-        if no_death and any((events.get(r.get("ref")) or {}).get("type") == "Death" for r in p.get("event_ref_list") or []):
+        personal = list(own_events(p, events))
+        if no_death and any(kind == "Death" for kind, _ in personal):
             continue
         n = p.get("primary_name") or {}
         surs = [norm(s.get("surname")) for s in n.get("surname_list") or [] if s.get("surname")]
         if not surs:
             continue
         years, births, deaths, pl = [], [], [], set()
-        for r in p.get("event_ref_list") or []:
-            e = events.get(r.get("ref"))
-            if not e:
-                continue
+        for kind, e in personal:
             v = (e.get("date") or {}).get("dateval") or []
-            if e.get("type") in ("Birth", "Baptism", "Death") and len(v) > 2 and v[2]:
+            if kind in ("Birth", "Baptism", "Death") and len(v) > 2 and v[2]:
                 years.append(v[2])
-                (deaths if e["type"] == "Death" else births).append(v[2])
+                (deaths if kind == "Death" else births).append(v[2])
             if e.get("place") and places.get(e["place"]):
                 pl.add(norm(places[e["place"]]))
         out.append({"id": p.get("gramps_id"), "given": norm(n.get("first_name")), "surnames": surs, "years": years, "births": births, "deaths": deaths, "places": pl})

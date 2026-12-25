@@ -266,3 +266,51 @@ class CloseBoundsTest(unittest.TestCase):
         for a, b in [*product(small, repeat=2), *long]:
             expected = bool(a and b) and SequenceMatcher(None, a, b).ratio() >= 0.85
             self.assertEqual(C.close(a, b), expected, (a, b))
+
+
+class OwnEventTest(unittest.TestCase):
+    def test_own_dates_and_places_only_and_witness_death_does_not_hide_person(self):
+        dump = {'people': [{'gramps_id': 'IZ1', 'primary_name': {'surname_list': [{'surname': 'Zorvalo'}]}, 'event_ref_list': [
+            {'ref': 'a', 'role': {'string': 'Primary'}}, {'ref': 'b', 'role': 'Witness'},
+            {'ref': 'c', 'role': {'string': 'Godparent'}}, {'ref': 'd', 'role': {}}, {'ref': 'm'}]}],
+            'events': [{'handle': handle, 'type': kind, 'place': handle, 'date': {'dateval': [1, 1, year, False]}}
+                       for handle, kind, year in [('a', {'string': 'Birth'}, 1750), ('b', 'Death', 1780),
+                                                  ('c', 'Baptism', 1781), ('d', 'Birth', 1782),
+                                                  ('m', 'Marriage', 1775)]],
+            'places': [{'handle': h, 'name': {'value': 'Villazul ' + h}} for h in 'abcdm']}
+        person, = C.tree_people(dump, no_death=True)
+        self.assertEqual(person['births'], [1750])
+        self.assertEqual(person['deaths'], [])
+        self.assertEqual(person['places'], {'villazul a', 'villazul m'})
+        dump['people'][0]['event_ref_list'][1]['role'] = {'string': 'Primary'}
+        self.assertEqual(C.tree_people(dump, no_death=True), [])
+
+    def test_bad_event_references_and_malformed_types_provide_no_place_evidence(self):
+        dump = {'people': [{'gramps_id': 'IZ1', 'primary_name': {'surname_list': [{'surname': 'Zorvalo'}]},
+                            'event_ref_list': [None, 'evt', {'ref': []}, {'ref': {}}, {'ref': 'evt'},
+                                               {'role': 'Primary', 'ref': 'bad'}]}],
+                'events': [{'handle': 'evt', 'type': 'Birth', 'place': 'p1', 'date': {'dateval': [1, 1, 1751, False]}},
+                           {'handle': 'bad', 'type': {'string': []}, 'place': 'p2'}],
+                'places': [{'handle': 'p1', 'name': {'value': 'Villazul'}},
+                           {'handle': 'p2', 'name': {'value': 'Sierra Quirell'}}]}
+        person, = C.tree_people(dump, no_death=True)
+        self.assertEqual(person['places'], {'villazul'})
+        self.assertEqual(person['births'], [1751])
+        dump['people'][0]['event_ref_list'] = True
+        person, = C.tree_people(dump, no_death=True)
+        self.assertEqual(person['places'], set())
+
+    def test_malformed_type_without_bad_refs_does_not_add_place(self):
+        dump = {'people': [{'gramps_id': 'IZ1', 'primary_name': {'surname_list': [{'surname': 'Zorvalo'}]},
+                            'event_ref_list': [{'role': 'Primary', 'ref': 'bad'}]}],
+                'events': [{'handle': 'bad', 'type': {'string': []}, 'place': 'p2'}],
+                'places': [{'handle': 'p2', 'name': {'value': 'Sierra Quirell'}}]}
+        person, = C.tree_people(dump)
+        self.assertEqual(person['places'], set())
+
+    def test_non_event_objects_and_bad_event_handles_are_not_indexed(self):
+        good = {'handle': 'event-1', 'type': 'Birth'}
+        self.assertEqual(C.events_by_handle([None, 'event-1', {}, {'handle': []}, {'handle': ''}, good]),
+                         {'event-1': good})
+        self.assertEqual(C.events_by_handle({'event-1': good}), {})
+        self.assertEqual(C.events_by_handle(True), {})

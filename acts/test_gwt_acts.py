@@ -368,3 +368,29 @@ def test_cli_require_act_body_does_not_promote_unverified_cards(tmp_path, capsys
     assert A.main(['check', str(path), '--require-act-body']) == 0
     assert 'read-only: the parents are not to be written' in capsys.readouterr().out
     assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize('kind,role,own', [
+    ({'string': 'Birth'}, {'string': 'Primary'}, True),
+    ('Birth', None, True),
+    ('Birth', '', True),
+    ('Birth', {'string': 'Witness'}, False),
+    ('Birth', 'Godparent', False),
+    ('Birth', {}, False),
+    ('Birth', {'string': []}, False),
+    ({'string': []}, 'Primary', False),
+])
+def test_tree_dates_respects_typed_event_and_own_role(kind, role, own):
+    dump = {'people': [{'gramps_id': 'IZ1', 'event_ref_list': [{'ref': 'ev', 'role': role}]}],
+            'events': [{'handle': 'ev', 'type': kind, 'date': {'dateval': [2, 1, 1751, False]}}]}
+    assert A.tree_dates(dump) == ({'IZ1': {'Birth': ['1751-01-02']}} if own else {})
+
+
+def test_bad_event_references_do_not_erase_valid_own_date():
+    dump = {'people': [{'gramps_id': 'IZ1', 'event_ref_list': [
+        None, 'evt', {'ref': []}, {'ref': {}}, {'ref': 'evt'}, {'ref': 'blank'}]}],
+        'events': [{'handle': 'evt', 'type': {'string': 'Birth'}, 'date': {'dateval': [2, 1, 1751, False]}},
+                   {'handle': 'blank', 'type': {}, 'date': {'dateval': [1, 2, 1752, False]}}]}
+    assert A.tree_dates(dump) == {'IZ1': {'Birth': ['1751-01-02']}}
+    dump['people'][0]['event_ref_list'] = 'not a reference list'
+    assert A.tree_dates(dump) == {}

@@ -17,7 +17,7 @@ Output (tab separated): `score`, Gramps ID, what agreed, the index reference, th
 | `--format json` | the same rows as JSON |
 | `--compare` | for a row that fits one person, say what it adds field by field (see below) |
 | `--common N` | a surname borne by N people of the tree or more is common (Dorgas, Vargas): a row whose only agreement is names, with no place and no year, is marked as a probable namesake (see below). Default 0: off |
-| `--no-death` | only people with no death event in the tree: who in the index is their death? |
+| `--no-death` | only people with no death event of their own in the tree: who in the index is their death? |
 | `--encoding E` | force the encoding; by default UTF-8 (with or without BOM), UTF-16 or Windows-1252, whichever decodes |
 
 The index needs a header. Column names are matched in Spanish, French and English: surname (`apellido`, `nom`), given (`nombre`, `prenom`), year (`ano`, `annee`, a full date is fine), place (`lugar`, `lieu`, `commune`), reference (`ref`, `cote`, `url`). The delimiter (tab, semicolon, comma or bar) is detected.
@@ -46,3 +46,5 @@ In a tree with many Dorgas or Vargas, a row that agrees only on surname and give
 ## The INSEE file of deceased people
 
 `gwt-cross` also reads the INSEE "fichier des personnes décédées" (data.gouv.fr, one file per year from 1970, fixed columns) without conversion, and several files at once: `gwt-cross deces-1974.txt deces-1975.txt --dump tree.json --no-death --min-score 11`. Only rows whose surname sounds like one in the tree are kept while streaming, so a 100 MB file takes about 15 seconds and no memory. The reference shows the file, the act number and the death date and commune. The file only lists people who died, so a hit with the first name and the exact birth year (score 11 or more) is a strong lead for the act, never an identification.
+
+Only the person's own events contribute dates and places to a match. A birth, death or place from an act they only witnessed is not theirs. Both plain and structured Gramps event types are read.

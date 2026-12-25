@@ -1,0 +1,1 @@
+gwt_acts.py | for kind, e in cross.own_events(p, events): | for kind, e in (): | las fichas conservan fechas primarias de tipos estructurados

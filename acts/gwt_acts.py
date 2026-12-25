@@ -190,14 +190,13 @@ def event_date(e):
 def tree_dates(dump):
     """gramps id -> {event type: [dates as event_date gives them]} for the events that carry a year."""
     objs = dump.get('objects', dump)
-    events = {e['handle']: e for e in objs['events']}
+    events = cross.events_by_handle(objs.get('events'))
     out = {}
     for p in objs['people']:
-        for ref in p.get('event_ref_list') or []:
-            e = events.get(ref.get('ref')) or {}
+        for kind, e in cross.own_events(p, events):
             iso = event_date(e)
             if iso:
-                out.setdefault(p.get('gramps_id'), {}).setdefault(e.get('type'), []).append(iso)
+                out.setdefault(p.get('gramps_id'), {}).setdefault(kind, []).append(iso)
     return out
 
 
