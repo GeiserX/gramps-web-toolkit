@@ -1,4 +1,4 @@
 ../.github/scripts/run_tests.py | seen += len(rows) | pass | the split counts rows across packages, so small packages do not all land on the first shard
 ../.github/scripts/run_tests.py | if k % part[1] == part[0] - 1] | if k % part[1] == 0] | each shard runs its own rows, so together they run every row
 ../.github/scripts/run_tests.py | if not 1 <= i <= n: | if False: | a shard outside 1..N is refused, not run as an empty pass
-../.github/scripts/run_tests.py | run_mutants(selected, args.shard or (1, 1)) | run_mutants(selected) | --shard reaches the mutation run
+../.github/scripts/run_tests.py | run_mutants(selected, args.shard or (1, 1), args.base) | run_mutants(selected, (1, 1), args.base) | --shard reaches the mutation run
