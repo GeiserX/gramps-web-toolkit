@@ -7,12 +7,18 @@ gwt_run.py | ("/token/", "/backups/", LOCK_HANDLE)) | ("/token/", "/backups/")) 
 gwt_run.py | and LOCK_HANDLE not in json.dumps(e.get("body"))) | ) | making the lock note is no write
 gwt_run.py | except ValueError:  # a line cut off by a crash | except KeyError:  # a line cut off by a crash | a log line cut off by a crash is passed over
 gwt_run.py | if isinstance(entry, dict): | if True: | a log line that is no entry is passed over
-gwt_run.py |             if doubt: |             if False: | a write that may be on the tree is never sent again over a person's edit
-gwt_run.py | fh.seek((since or {}).get(log, 0)) | pass | only what this try logged stops the next one
-gwt_run.py | return os.open(path, flags, 0o600) | return os.open(path, flags, 0o644) | the files of a run are readable by their owner only
+gwt_run.py |        if doubt: |         if False: | a write that may be on the tree is never sent again over a person's edit
+gwt_run.py | fh.seek((since or {}).get(log, 0)) | pass | only what nobody was told about stops the next try
+gwt_run.py | fd = os.open(path, flags, 0o600) | fd = os.open(path, flags, 0o644) | a new file is not open to others, not even for a moment
+gwt_run.py | os.fchmod(fd, 0o600) | pass | a file already there loses its open mode
+gwt_run.py | if stat.S_ISREG(os.fstat(fd).st_mode): | if True: | a device keeps its mode
+gwt_run.py | with open(self.dir / "gate.out", "a", encoding="utf-8", opener=_private) as fh: | with open(self.dir / "gate.out", "a", encoding="utf-8") as fh: | the geocode note leaves gate.out to its owner
+gwt_run.py | extra = ["--apply", "--retry-guard", | extra = ["--apply", | a try knows what the one before it was writing when it was ended
+gwt_run.py | CARRY = ("tries", "told") | CARRY = ("tries",) | a person is told once about an object
+gwt_run.py | self.step("apply")["told"] = self._log_sizes() | pass | a run that starts over forgets what its older tries met
+gwt_run.py | self._stop_on_doubt()  # left by | pass  # left by | a gwt-run killed before it could tell anyone does not write over the edit
 gwt_run.py | with open(out, "a", encoding="utf-8", opener=_private) as fh: | with open(out, "a", encoding="utf-8") as fh: | the output of a step is readable by its owner only
 gwt_run.py | with open(tmp, "w", encoding="utf-8", opener=_private) as fh: | with open(tmp, "w", encoding="utf-8") as fh: | run.json is readable by its owner only
-gwt_run.py | tmp.unlink(missing_ok=True)  # one left | pass  # one left | run.json does not take the open mode of a file left by a crash
 gwt_run.py | run.dir.mkdir(parents=True, exist_ok=True, mode=0o700) | run.dir.mkdir(parents=True, exist_ok=True) | the folder of a run is closed to others
 gwt_run.py | [sys.executable, "-P", "-m", "gwt_apply", str(self.list), *extra] | [sys.executable, "-m", "gwt_apply", str(self.list), *extra] | the apply never runs a module from the current folder
 gwt_run.py | [sys.executable, "-P", "-m", "gwt_apply", "--save-snapshot" | [sys.executable, "-m", "gwt_apply", "--save-snapshot" | the backup never runs a module from the current folder

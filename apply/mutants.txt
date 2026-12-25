@@ -67,7 +67,7 @@ gwt_apply/ops.py | if fam in (child.get("parent_family_list") or []): | if False
 gwt_apply/ops.py | retry = op["key"] in self._unlink_notes  # | retry = False  # | unlink_child whose answer was lost still deletes the link's mark on the retry
 gwt_apply/ops.py | if entry is not None and not (family.get("father_handle") or family.get("mother_handle") | if False and not (family.get("father_handle") or family.get("mother_handle") | unlink_child warns when it leaves a family with nobody in it
 gwt_apply/revert.py | elif m == "DELETE" and _cls_of_path(path)[0] is not None: | elif False: | --revert makes an object the run deleted (a note, or what the delete op removed) again
-gwt_apply/ops.py | held = self._referrers("Note", handle) | held = set() | unlink_child keeps a link mark another writer took up between its tries
+gwt_apply/ops.py | held = self._referrers("Note", handle, live) | held = set() | unlink_child keeps a link mark another writer took up between its tries
 gwt_apply/ops.py | if not self.c.exists("Note", handle): | if False: | unlink_child whose mark delete lost its answer finds the mark gone and is done
 gwt_apply/ops.py | self._referrers("Note", h) == {("family", fam)}: | self._referrers("Note", h) <= {("family", fam)}: | unlink_child never deletes a mark when the server names no holder for it
 gwt_apply/revert.py | if client.get_live(s["cls"], s["handle"]) is None: | if True: | --revert recreating a note whose answer was lost does not post it twice

@@ -34,6 +34,7 @@ import json
 import os
 import queue
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -82,9 +83,12 @@ def _sha256(path: Path) -> str:
 
 
 def _private(path, flags: int) -> int:
-    """An opener for what the run keeps: the backup, the logs and the reasons hold the tree's private records, so a
-    new file is readable by its owner only, whatever the umask."""
-    return os.open(path, flags, 0o600)
+    """An opener for what the run keeps: the backup, the logs and the reasons hold the tree's private records, so the
+    file is readable by its owner only, whatever the umask and whatever mode a file already there has."""
+    fd = os.open(path, flags, 0o600)
+    if stat.S_ISREG(os.fstat(fd).st_mode):  # never the mode of a device or a pipe
+        os.fchmod(fd, 0o600)
+    return fd
 
 
 def _child_env(tree: str | None) -> dict:
@@ -210,7 +214,6 @@ class Run:
 
     def save(self) -> None:
         tmp = self.state_path.with_suffix(".tmp")
-        tmp.unlink(missing_ok=True)  # one left by a crash would keep its old mode
         with open(tmp, "w", encoding="utf-8", opener=_private) as fh:
             fh.write(json.dumps(self.state, ensure_ascii=False, indent=1) + "\n")
         os.replace(tmp, self.state_path)  # never half a file after a crash
@@ -257,14 +260,16 @@ class Run:
             self.state.pop(k, None)
         self.state.update(list_sha256=sha, restarts=self.state.get("restarts", 0) + 1,
                           steps={s: {"status": "todo"} for s in STEPS})
+        self.step("apply")["told"] = self._log_sizes()  # about the tree and the list as they were
         print("nothing was written yet: every step runs again"
               + (", the backup from the last one" if self.prev.exists() else ""), flush=True)
 
     def step(self, name: str) -> dict:
         return self.state["steps"][name]
 
-    # what a step keeps from one mark to the next: the apply's tries count across runs (--apply-tries needs it)
-    CARRY = ("tries",)
+    # what a step keeps from one mark to the next: the apply's tries count across runs (--apply-tries needs it), and
+    # how far into each apply log a person was told which objects to look at
+    CARRY = ("tries", "told")
 
     def mark(self, name: str, status: str, **info) -> None:
         """The step's outcome is replaced, not merged: an ok after a failure must not keep its exit or findings."""
@@ -395,19 +400,37 @@ class Run:
                        and LOCK_HANDLE not in json.dumps(e.get("body")))
                    for e in self._apply_events())
 
+    def _log_sizes(self) -> dict[str, int]:
+        return {p.name: p.stat().st_size for p in self.dir.glob("apply.*.jsonl")}
+
+    def _stop_on_doubt(self, **info) -> None:
+        """Stop when a write may be on the tree and someone else may have changed the object since: another try could
+        write the list's value over theirs. Read from the logs, which are there even when the try, or gwt-run itself,
+        was killed. A person is told once: the run they start after that goes on."""
+        told = self.step("apply").get("told") or {}
+        doubt = [e for e in self._apply_events({self.dir / name: size for name, size in told.items()})
+                 if e.get("event") == "no-retry"]
+        if doubt:
+            self.mark("apply", "failed", **info, no_retry=[e.get("path") for e in doubt],
+                      told=self._log_sizes())
+            raise Stop(EXIT["apply"], "apply: not tried again, look at these objects first:\n"
+                       + "\n".join(f"  {e.get('path')}: {e.get('why')}" for e in doubt)
+                       + "\nrunning the same gwt-run again writes the list's values over what they hold now; "
+                         f"see {self.dir / 'apply.out'}")
+
     def apply(self) -> None:
         step = self.step("apply")
+        self._stop_on_doubt()  # left by a gwt-run that was killed before it could say so
         for this in range(1, self.args.apply_tries + 1):  # --apply-tries counts the tries of this invocation
             tries = step.get("tries", 0) + 1
             out = self.dir / f"apply-{tries}.json"
-            extra = ["--apply", "--log", str(self.dir / "apply.jsonl"), "--json", str(out),
+            extra = ["--apply", "--retry-guard", "--log", str(self.dir / "apply.jsonl"), "--json", str(out),
                      "--retries", str(self.args.retries), "--retry-wait", str(self.args.retry_wait)]
             if not self._wrote():  # nothing written yet: refuse a tree that is not the one backed up
                 extra += ["--snapshot", str(self.pre)]
             if self.args.server_backup and not self._server_backup_stored():
                 extra.append("--server-backup")  # until the server confirms one; gwt-apply writes nothing without it
             out.unlink(missing_ok=True)  # one from a run that started over says nothing about this try
-            sizes = {p: p.stat().st_size for p in self.dir.glob("apply.*.jsonl")}
             self.mark("apply", "running", tries=tries)
             code, why, last = self.watch("apply", self.apply_cmd(*extra), log_glob="apply.*.jsonl")
             rows = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
@@ -423,18 +446,10 @@ class Run:
                 self.mark("apply", "refused" if not self._wrote() else "failed", exit=code)
                 raise Stop(EXIT["input"] if code == 2 else EXIT["apply"],
                            f"apply: {why_not}; nothing was written; see {self.dir / 'apply.out'}")
+            self._stop_on_doubt(exit=code, counts=counts)
             if counts["conflict"]:  # the tree changed under the list: another try finds the same
                 self.mark("apply", "failed", exit=code, counts=counts)
                 raise Stop(EXIT["apply"], f"apply: {counts['conflict']} conflict(s); see {self.dir / 'apply.out'}")
-            # a write that may have gone through, on an object someone else may have changed since: another try would
-            # write the list's value over theirs. Read from the log, which is there even when the try was killed
-            doubt = [e for e in self._apply_events(sizes) if e.get("event") == "no-retry"]
-            if doubt:
-                self.mark("apply", "failed", exit=code, counts=counts, no_retry=[e.get("path") for e in doubt])
-                raise Stop(EXIT["apply"], "apply: not tried again, look at these objects first:\n"
-                           + "\n".join(f"  {e.get('path')}: {e.get('why')}" for e in doubt)
-                           + "\nrunning the same gwt-run again writes the list's values over what they hold now; "
-                             f"see {self.dir / 'apply.out'}")
             if this == self.args.apply_tries:
                 if why:
                     raise self.stalled("apply", why, last)
@@ -522,7 +537,7 @@ class Run:
             note = (f"gate: {len(geocode)} place(s) this list added have no coordinates yet, so their place-no-coords "
                     f"does not count here; geocode them next (gwt-geocode, then apply its list): {', '.join(geocode)}")
             print(note, flush=True)
-            with open(self.dir / "gate.out", "a", encoding="utf-8") as fh:  # the file a reader opens says it too
+            with open(self.dir / "gate.out", "a", encoding="utf-8", opener=_private) as fh:  # the file a reader opens says it too
                 fh.write(note + "\n")
         if code == 1 and not new and geocode:
             self.mark("gate", "ok", geocode=geocode)

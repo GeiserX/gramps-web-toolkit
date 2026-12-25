@@ -160,11 +160,13 @@ def _any_same(live: dict, bodies: list[dict]) -> bool:
     return any(_same(live, b) for b in bodies)
 
 
-def _as_made(live: dict, bodies: list[dict]) -> bool:
+def _as_made(live: dict, bodies: list[dict], made_id: str | None) -> bool:
     """Is an object the run made still what the run left? Besides every field it sent, that asks for the Gramps ID it
-    had, and for nothing in a field the run did not send: a citation, a photo or a private flag someone added since
+    was made with, and for nothing in a field the run did not send: a citation, a photo or a private flag someone added since
     would be lost with the object."""
-    return any(_same(live, b) and (not b.get("gramps_id") or live.get("gramps_id") == b["gramps_id"])
+    if made_id and live.get("gramps_id") != made_id:
+        return False
+    return any(_same(live, b)
                and not any(live.get(k) for k in ADDED - set(b)) for b in bodies)
 
 
@@ -292,14 +294,19 @@ def plan(entries: list[dict], pre: dict, live, links=None) -> list[dict]:
                               "why": f"a {cls} made by the run; the server also edits what it links to, restore the backup"})
                 continue
             now = live(cls, h)
+            made_id = next((b["gramps_id"] for b in created[(cls, h)] if b.get("gramps_id")), None)
             written = created[(cls, h)] + puts.get((cls, h), [])  # a later op of the run may have updated it
             if now is None:
                 steps.append({"action": "skip", "cls": cls, "handle": h, "why": "already gone"})
-            elif not _as_made(now, written):
+            elif made_id is None and cls != "Tag":  # a tag has no Gramps ID
+                steps.append({"action": "manual", "cls": cls, "handle": h,
+                              "why": f"made by the run, but the answer was lost, so the log does not say with which Gramps ID; "
+                                     f"it is {now.get('gramps_id')} now: delete it by hand if nobody changed it"})
+            elif not _as_made(now, written, made_id):
                 steps.append({"action": "skip", "cls": cls, "handle": h, "changed": True,
                               "why": "changed since the run; not deleted"})
             else:
-                steps.append({"action": "delete", "cls": cls, "handle": h, "written": written,
+                steps.append({"action": "delete", "cls": cls, "handle": h, "written": written, "made_id": made_id,
                               "why": "made by the run"})
     # an object left alone because it changed since the run may still point at something the run made: keep that too
     held = [json.dumps(puts[(s["cls"], s["handle"])]) for s in steps
@@ -462,25 +469,34 @@ def execute(client: Client, steps: list[dict], pre: dict, *, lock=None, retries:
                            "read both objects before any retry") from exc
         client.log(event="repair-reversal-compensation", family=s["family"], child=s["handle"], state="sent")
 
+    def drop(s) -> set | None:
+        """Delete it, or make it a skip. What still points at it, when that is why it stays for now. One read and one
+        DELETE: a busy answer starts over with the read, because someone may have changed the object meanwhile."""
+        now = client.get_live(s["cls"], s["handle"], backlinks=True)
+        state = client._update_state(now or {})
+        refs = None if now is None else _referrers(now.get("backlinks"))
+        if now is None:
+            pass  # already gone
+        elif not _as_made(now, s["written"], s.get("made_id")) or s.setdefault("state", state) != state:
+            s["action"], s["why"], s["changed"] = "skip", "changed since the plan; not deleted", True
+        elif refs is None:
+            s["action"], s["why"] = "skip", "the server did not say what points at it; not deleted"
+        elif refs - {(s["cls"], s["handle"])}:
+            return refs  # maybe a later delete frees it
+        else:
+            client.delete(s["cls"], s["handle"])
+        return None
+
     pending = [s for s in steps if s["action"] == "delete"]
     blocked: dict[int, set] = {}
     while pending:
         moved = False
         for s in list(pending):
             refresh()
-            now = _busy(lambda: client.get_live(s["cls"], s["handle"], backlinks=True), retries, retry_wait)
-            refs = None if now is None else _referrers(now.get("backlinks"))
-            if now is None:
-                pass  # already gone
-            elif not _as_made(now, s["written"]):
-                s["action"], s["why"], s["changed"] = "skip", "changed since the plan; not deleted", True
-            elif refs is None:
-                s["action"], s["why"] = "skip", "the server did not say what points at it; not deleted"
-            elif refs - {(s["cls"], s["handle"])}:
+            refs = _busy(lambda: drop(s), retries, retry_wait)
+            if refs is not None:
                 blocked[id(s)] = refs
-                continue  # maybe a later delete frees it
-            else:
-                _busy(lambda: client.delete(s["cls"], s["handle"]), retries, retry_wait)
+                continue
             pending.remove(s)
             moved = True
         if not moved:

@@ -12,7 +12,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .client import ApiError, Client, Retryable, Stale
+from .client import NAMESPACE, ApiError, Client, Retryable, Stale
 from .dates import DateError, date_key, parse_date
 from .merge_guard import same_day_review_required
 
@@ -176,6 +176,11 @@ def _event_fact(event: dict, field: str):
     if key[2] == (0, 0, 0):
         return (key, text) if text else None
     return key
+
+
+def _stored(obj: dict) -> dict:
+    """The object as the server keeps it, without what a read adds."""
+    return {k: v for k, v in obj.items() if k not in ("_read", "_snap", "backlinks", "extended", "profile")}
 
 
 def _same_part(has: str | None, asked: str) -> bool:
@@ -1373,6 +1378,8 @@ class Applier:
                 self._held[self._holding]["results"].append(res)
                 continue
             self.c.log(event="op", status=res.status, actions=res.actions)
+            if res.status in ("done", "skip"):
+                self.c.settle(op["key"])
             if res.status in ("conflict", "error"):
                 if self.continue_on_conflict:
                     self._failed.add(op["key"])
@@ -1440,6 +1447,8 @@ class Applier:
                                            f"Person {held['label']} failed: {error}")
                     self.c.context = {"key": res.key, "op": res.op, "ruling": res.ruling}
                     self.c.log(event="op", status=res.status, actions=res.actions)
+                if error is None:
+                    self.c.settle(*(r.key for r in results))
                 if error is not None and failed is None:
                     failed = f"the held associations of Person {held['label']} were not written: {error}"
         finally:
@@ -1808,9 +1817,13 @@ class Applier:
             event = {"handle": h}
         # link (also finishes a run that crashed between create and link)
         refs = target.get("event_ref_list") or []
-        if any(r["ref"] == event["handle"] for r in refs):
+        roles = [r.get("role") for r in refs if r["ref"] == event["handle"]]
+        if any(_same_part(r, role) for r in roles):
             self.actions.append(f"skip: {target_cls} {self.label(target)} already links it")
             return
+        if roles:  # as a witness, say: the event is there, and it is not the one this op means
+            raise Conflict(f"{target_cls} {self.label(target)} already lists this {etype} in the role {roles[0]!r}, not "
+                           f"{role!r}; unlink_event it first if that is wrong, or give this op another key")
         before = copy.deepcopy(target)
         target["event_ref_list"] = [*refs, {"_class": "EventRef", "ref": event["handle"], "role": role}]
         index_key = SINGLE_VITAL.get(etype)
@@ -2195,16 +2208,24 @@ class Applier:
     def _live_before_delete(self, cls: str, obj: dict) -> dict | None:
         """The object as the server has it right before the run deletes it, with its backlinks, or None when it is
         gone. The plan may have read it from a snapshot: an edit made since then would go with the object, and the
-        log would keep the old text, so that is a Conflict. After a live read the op starts over from the edit."""
+        log would keep the old text, so that is a Conflict. After a live read the op starts over from the edit, but not
+        once a DELETE was sent: what the first try meant to delete is what any later try may delete."""
         live = self.c.get_live(cls, obj["handle"], backlinks=True)
         if live is None:
             return None
+        key, state = (cls, obj["handle"]), self.c.tried_state(cls, live)
+        if key in self.c.doomed and state != self.c.doomed[key][0]:  # a lost DELETE is sent again for the same object only
+            self.c._no_retry(f"/{NAMESPACE[cls]}/{obj['handle']}", "someone changed the object after an earlier try to delete it")
+            self.c.diverged.add(key)
+            raise Conflict(f"{cls} {self.label(live)}: someone changed it after an earlier try to delete it; their change "
+                           "was kept and it was not deleted, look at it before you run the list again")
         if self.c._update_state(live) != self.c._update_state(json.loads(obj["_read"])):
             if "_snap" in obj:
                 raise Conflict(f"{cls} {self.label(live)} changed since the snapshot, nothing was deleted; "
                                "look at it and take a new snapshot")
             raise Retryable(f"delete {cls} {obj['handle']}: changed since read")
         live.setdefault("_class", cls)
+        self.c.checked[key] = state
         return live
 
     def _referrers(self, cls: str, handle: str, live: dict | None = None) -> set[tuple[str, str]]:
@@ -2231,15 +2252,20 @@ class Applier:
         if not self.c.exists("Note", handle):
             return
         note = self.c.get("Note", handle)
+        kept = None
         if not self.c.dry_run:  # a dry run's family write is only planned, so the server still names the family
-            held = self._referrers("Note", handle)
+            live = self._live_before_delete("Note", note)
+            if live is None:
+                return
+            kept = _stored(live)
+            held = self._referrers("Note", handle, live)
             if held:
                 self.actions.append(f"kept Note {self.label(note)}: still held by "
                                     + ", ".join(f"{c} {h}" for c, h in sorted(held)))
                 return
         self.actions.append(f"delete Note {self.label(note)}: {((note.get('text') or {}).get('string') or '')!r}")
         self.reasons.append(f"missing: delete Note {self.label(note)}")
-        self.tallied([("delete", "Note", handle)], lambda: self.c.remove("Note", handle))
+        self.tallied([("delete", "Note", handle)], lambda: self.c.remove("Note", handle, record=kept))
         self.wrote = True
 
     def update_note(self, op):
@@ -2640,8 +2666,10 @@ class Applier:
                     twin["note_list"] = notes + [n for n in r.get("note_list") or [] if n not in notes]
             src["reporef_list"] = out
             self.save(b, src)
+        gone = None  # the loser as it is deleted, for the log
         if not self.c.dry_run:
             live = self._live_before_delete("Repository", loser)
+            gone = _stored(live) if live else None
             left = self._referrers("Repository", loser["handle"], live) if live else set()
             left -= {("note", self.merge_note_handle(op))}
             if left:  # someone cited it while its sources moved
@@ -2649,7 +2677,7 @@ class Applier:
                                + ", ".join(f"{c} {h}" for c, h in sorted(left)) + "; it was not deleted, run the list again")
         self.actions.append(f"delete Repository {self.label(loser)}")
         self.reasons.append(f"missing: merge Repository {self.label(loser)} into {self.label(winner)}")
-        self.tallied([("delete", "Repository", loser["handle"])], lambda: self.c.remove("Repository", loser["handle"]))
+        self.tallied([("delete", "Repository", loser["handle"])], lambda: self.c.remove("Repository", loser["handle"], record=gone))
         self.wrote = True
 
     def add_citation(self, op):
@@ -3357,7 +3385,7 @@ class Applier:
             shown = ", ".join(names) + (f" and {len(held) - 5} more" if len(held) > 5 else "")
             raise Conflict(f"{cls} {self.label(obj)} is still referenced by {shown}; {UNREFERENCE[cls]}, nothing was "
                            "deleted")
-        kept = {k: v for k, v in obj.items() if k not in ("_read", "_snap", "backlinks", "extended", "profile")}
+        kept = _stored(obj)
         self.actions.append(f"delete {cls} {self.label(obj)}: {json.dumps(kept, ensure_ascii=False)}")
         self.reasons.append(f"missing: delete {cls} {self.label(obj)}")
         self.tallied([("delete", cls, handle)], lambda: self.c.remove(cls, handle, record=kept))

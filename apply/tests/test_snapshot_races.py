@@ -4,6 +4,7 @@ Every name and id here is invented."""
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import stat
@@ -15,10 +16,12 @@ import requests
 
 from fake_api import FakeGrampsWeb, Resp
 from gwt_apply import client as client_mod
-from gwt_apply import revert, snapshot
+from gwt_apply import attempts, revert, snapshot
+from gwt_apply import ops as ops_mod
 from gwt_apply.cli import _plan_on_snapshot, _write_json, main
 from gwt_apply.client import NAMESPACE, ApiError, Client
 from gwt_apply.dates import parse_date
+from gwt_apply.lock import LOCK_HANDLE
 from gwt_apply.ops import Applier, stable_handle, validate
 
 R = "ruling-0001"
@@ -93,6 +96,23 @@ def test_a_named_object_with_another_gramps_id_refuses_the_list(fake):
     taken = snap(fake)
     change(fake, "people", "p2", gramps_id="I0777")
     assert _plan_on_snapshot([ASSOCIATE], taken, client(fake))[:-1] == ["Person I0002 has another Gramps ID since the snapshot"]
+
+
+@pytest.mark.parametrize("ops,handle,old", [([ASSOCIATE, {**RENAME, "set": {"first_name": "Test1"}}], "p1", "I0001"),
+                                            ([RENAME], "p1", "I0001"), ([ASSOCIATE], "p2", "I0002")])
+def test_another_gramps_id_in_the_same_second_refuses_the_list_once(fake, ops, handle, old):
+    taken = snap(fake)
+    fake.store["people"][handle]["gramps_id"] = "I0777"  # `change` counts seconds: it can stay the same
+    problems = _plan_on_snapshot(ops, taken, client(fake))
+    assert problems[:-1] == [f"Person {old} has another Gramps ID since the snapshot"]
+
+
+def test_an_object_read_by_its_handle_with_another_gramps_id_refuses_the_list(fake):
+    taken, planner = snap(fake), client(fake, dry_run=True)
+    planner.use_snapshot(taken)
+    planner.get("Note", "n1")
+    fake.store["notes"]["n1"]["gramps_id"] = "N0777"
+    assert snapshot.check(client(fake), taken, planner) == ["Note N0001 has another Gramps ID since the snapshot"]
 
 
 def test_an_object_the_list_writes_and_names_is_reported_once(fake):
@@ -223,6 +243,31 @@ def test_a_witness_of_a_birth_has_no_birth_of_their_own(fake, role, status, even
     assert fake.store["people"]["p1"]["birth_ref_index"] == (1 if role == "Witness" else -1 if status == "skip" else 0)
 
 
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize("role,status", [("Witness", "conflict"), ("Primary", "skip"), (None, "skip")])
+def test_an_event_already_made_under_the_key_must_be_the_persons_own(fake, role, status, dry_run):
+    op = {"op": "add_event", "key": "b", "ruling": R, "person": "I0001", "type": "Birth", "date": "1890"}
+    assert run(client(fake), op)[0].status == "done"
+    ref = fake.store["people"]["p1"]["event_ref_list"][0]
+    ref.pop("role", None)
+    if role:
+        ref["role"] = role
+    before = copy.deepcopy(fake.store["people"]["p1"])
+    res = run(client(fake, dry_run=dry_run), op)[0]
+    assert res.status == status, res.actions
+    if status == "conflict":
+        assert "already lists this Birth in the role 'Witness', not 'Primary'" in res.actions[-1]
+    assert fake.store["people"]["p1"] == before
+
+
+def test_an_event_listed_as_a_witness_and_as_ones_own_is_there(fake):
+    op = {"op": "add_event", "key": "b", "ruling": R, "person": "I0001", "type": "Birth", "date": "1890"}
+    run(client(fake), op)
+    refs = fake.store["people"]["p1"]["event_ref_list"]
+    refs.insert(0, {**refs[0], "role": "Witness"})
+    assert run(client(fake), op)[0].status == "skip"
+
+
 def test_a_family_event_is_the_familys_in_either_own_role(fake):
     fake.add("events", {"handle": "ev", "type": "Marriage", "date": parse_date("1890")})
     fake.add("families", {"handle": "f1", "father_handle": "p1", "mother_handle": "p2",
@@ -248,7 +293,7 @@ def reverted(fake, tmp_path, edit):
 
 
 @pytest.mark.parametrize("fields", [{"citation_list": ["c9"]}, {"media_list": [{"ref": "m9"}]}, {"note_list": ["n1"]},
-                                    {"private": True}, {"gramps_id": "E0999"}])
+                                    {"private": True}, {"gramps_id": "E0999"}, {"description": "theirs"}, {"place": "pl1"}])
 def test_revert_keeps_an_event_a_person_added_to(fake, tmp_path, fields):
     h, _, _, steps = reverted(fake, tmp_path, lambda h: change(fake, "events", h, **fields))
     step = next(s for s in steps if s["handle"] == h)
@@ -262,6 +307,257 @@ def test_revert_deletes_an_event_nobody_touched_unless_it_changes_after_the_plan
     change(fake, "events", h, citation_list=["c9"])
     revert.execute(c, todo, pre, retry_wait=0)
     assert h in fake.store["events"]
+
+
+@pytest.mark.parametrize("fields", [{}, {"gramps_id": "E0999"}])
+def test_revert_leaves_an_event_whose_first_gramps_id_nobody_knows_to_a_person(fake, tmp_path, fields):
+    fake.drop_after = ("POST", "/api/objects/")  # made, but the answer with its Gramps ID never came
+    h, c, pre, steps = reverted(fake, tmp_path, lambda h: change(fake, "events", h, **fields))
+    step = next(s for s in steps if s["handle"] == h)
+    assert step["action"] == "manual" and "the log does not say with which Gramps ID" in step["why"]
+    assert fake.store["events"][h]["gramps_id"] in step["why"]
+    revert.execute(c, steps, pre, retry_wait=0)
+    assert h in fake.store["events"]
+
+
+def test_revert_deletes_a_tag_whose_answer_was_lost_as_it_has_no_gramps_id(fake):
+    fake.add("tags", {"handle": "t1", "name": "x", "color": "#000000", "priority": 0})
+    fake.store["tags"]["t1"].pop("gramps_id", None)
+    body = {"_class": "Tag", "handle": "t1", "name": "x", "color": "#000000", "priority": 0}
+    log = [{"method": "POST", "path": "/objects/", "status": None, "body": [body]}]
+    assert [s["action"] for s in revert.plan(log, {}, client(fake).get_live)] == ["delete"]
+
+
+@pytest.mark.parametrize("fields", [{"private": True}, {"gramps_id": "E0999"}, {"citation_list": ["c9"]}, {"place": "pl1"},
+                                    {"date": parse_date("1901")}, {"a_field_of_a_later_gramps": "theirs"}, {}])
+def test_revert_looks_again_before_it_repeats_a_delete(fake, tmp_path, fields):
+    h, c, pre, steps = reverted(fake, tmp_path, lambda h: None)
+    sent = busy_delete(fake, f"/events/{h}", lambda: fields and change(fake, "events", h, **fields))
+    assert revert.execute(c, steps, pre, retry_wait=0) == []
+    step = next(s for s in steps if s["handle"] == h)
+    if fields:
+        assert (step["action"], step.get("changed"), h in fake.store["events"], len(sent)) == ("skip", True, True, 1)
+    else:
+        assert (step["action"], h in fake.store["events"], len(sent)) == ("delete", False, 2)
+
+
+def test_revert_looks_again_at_what_points_at_an_object_before_it_repeats_a_delete(fake, tmp_path):
+    h, c, pre, steps = reverted(fake, tmp_path, lambda h: None)
+    sent = busy_delete(fake, f"/events/{h}", lambda: change(fake, "people", "p2", event_ref_list=[{"ref": h, "role": "Witness"}]))
+    revert.execute(c, steps, pre, retry_wait=0)
+    assert h in fake.store["events"] and len(sent) == 1
+
+
+# --- a delete without an answer is sent again for the same object only ------------------------------------------
+
+def busy_delete(fake, path, then=lambda: None):
+    """The first DELETE of `path` is answered 503 and does nothing; `then()` runs before anything else is read."""
+    real, sent = fake.request, []
+
+    def request(method, url, **kw):
+        if method == "DELETE" and url.endswith(path):
+            sent.append(url)
+            if len(sent) == 1:
+                then()
+                return Resp(503, "busy")
+        return real(method, url, **kw)
+    fake.request = request
+    return sent
+
+
+DELETE_PLACE = {"op": "delete_place", "key": "dp", "ruling": R, "place": "P0001", "reason": "a duplicate",
+                "expect_unreferenced": True}
+DELETES = [(DELETE_NOTE, "notes", "n1", {"text": {"string": "a person's new text"}}),
+           (DELETE_PLACE, "places", "pl1", {"code": "theirs"}), (MERGE_REPO, "repositories", "r2", {"type": "Library"})]
+
+
+@pytest.mark.parametrize("live", [True, False])
+@pytest.mark.parametrize("op,ns,handle,fields", DELETES)
+def test_a_delete_is_not_repeated_on_an_object_a_person_edited_meanwhile(fake, tmp_path, op, ns, handle, fields, live):
+    c = client(fake, log_path=str(tmp_path / "log.jsonl"))
+    if not live:
+        c.use_snapshot(snap(fake))
+    sent = busy_delete(fake, f"/{ns}/{handle}", lambda: change(fake, ns, handle, **fields))
+    res = run(c, op, retries=4)[0]
+    assert res.status == "conflict" and "after an earlier try to delete it" in res.actions[-1], res.actions
+    assert len(sent) == 1 and fields.items() <= fake.store[ns][handle].items()
+    assert no_retry(tmp_path) == ["someone changed the object after an earlier try to delete it"]
+    assert [k for k in c.diverged] == [({"notes": "Note", "places": "Place", "repositories": "Repository"}[ns], handle)]
+
+
+@pytest.mark.parametrize("op,ns,handle,fields", DELETES)
+def test_a_delete_is_repeated_on_an_object_nobody_touched(fake, tmp_path, op, ns, handle, fields):
+    c = client(fake, log_path=str(tmp_path / "log.jsonl"))
+    sent = busy_delete(fake, f"/{ns}/{handle}")
+    assert run(c, op)[0].status == "done"
+    assert len(sent) == 2 and handle not in fake.store[ns] and not c.doomed and no_retry(tmp_path) == []
+    kept = [e["object"] for e in entries(tmp_path / "log.jsonl") if e.get("event") == "delete-preimage"]
+    assert [o["handle"] for o in kept] == [handle, handle] and not {"backlinks", "_read", "_snap"} & set(kept[0])
+
+
+def test_unlink_child_keeps_a_mark_a_person_edited_after_its_delete_got_no_answer(fake, tmp_path):
+    fake.add("notes", {"handle": "m1", "type": "Link", "text": {"string": "as it was"}})
+    c = client(fake, log_path=str(tmp_path / "log.jsonl"))
+    a = Applier(c, retries=2, retry_wait=0)
+    busy_delete(fake, "/notes/m1", lambda: change(fake, "notes", "m1", text={"string": "theirs"}))
+    with pytest.raises(client_mod.Retryable):
+        a._drop_mark("m1")
+    with pytest.raises(ops_mod.Conflict, match="after an earlier try to delete it"):
+        a._drop_mark("m1")
+    assert fake.store["notes"]["m1"]["text"]["string"] == "theirs"
+    kept = [e["object"]["text"]["string"] for e in entries(tmp_path / "log.jsonl") if e.get("event") == "delete-preimage"]
+    assert kept == ["as it was"]
+
+
+# --- what an earlier run of the list left in doubt --------------------------------------------------------------
+
+def killed_run(fake, tmp_path, op, method, edit):
+    """Run `op` until its first `method` request, which kills the run; `edit()` is what a person does then. What the
+    next run reads from the log."""
+    log, real = tmp_path / "first.jsonl", fake.request
+
+    def request(m, url, **kw):
+        if m == method and "/token/" not in url:
+            raise KeyboardInterrupt
+        return real(m, url, **kw)
+    fake.request = request
+    with pytest.raises(KeyboardInterrupt):
+        run(client(fake, log_path=str(log)), op)
+    fake.request = real
+    edit()
+    c = client(fake, log_path=str(tmp_path / "log.jsonl"))
+    c.tried, c.doomed = attempts.unsettled(entries(log))
+    return c
+
+
+def rename_by_hand(fake):
+    fake.store["people"]["p1"]["primary_name"]["first_name"] = "Theirs"
+    fake.store["people"]["p1"]["change"] = fake.tick()
+
+
+def test_a_write_a_killed_run_began_is_not_sent_over_a_persons_edit(fake, tmp_path):
+    c = killed_run(fake, tmp_path, RENAME, "PUT", lambda: rename_by_hand(fake))
+    res = run(c, RENAME, retries=4)[0]
+    assert res.status == "error" and "their change was kept" in res.actions[-1], res.actions
+    assert fake.store["people"]["p1"]["primary_name"]["first_name"] == "Theirs"
+    assert no_retry(tmp_path) == ["someone changed the object after an earlier try of this write"]
+    assert c.diverged == {("Person", "p1")}
+
+
+def test_a_write_a_killed_run_began_is_sent_when_nobody_touched_the_object(fake, tmp_path):
+    # the server edits a person's family lists with every family write: that is nobody's edit
+    c = killed_run(fake, tmp_path, RENAME, "PUT", lambda: change(fake, "people", "p1", family_list=["f9"]))
+    assert c.tried and run(c, RENAME)[0].status == "done"
+    assert not c.tried and fake.store["people"]["p1"]["primary_name"]["first_name"] == "Zoe"
+
+
+@pytest.mark.parametrize("edited", [True, False])
+def test_a_delete_a_killed_run_began_is_not_sent_for_an_edited_object(fake, tmp_path, edited):
+    c = killed_run(fake, tmp_path, DELETE_NOTE, "DELETE",
+                   lambda: edited and change(fake, "notes", "n1", text={"string": "theirs"}))
+    assert run(c, DELETE_NOTE)[0].status == ("conflict" if edited else "done")
+    assert ("n1" in fake.store["notes"]) is edited
+
+
+def test_a_busy_answer_and_an_edit_before_the_next_look_keep_the_edit(fake, tmp_path):
+    """503, nothing written, and the op starts over: the person's edit falls between the two tries."""
+    c, real, n = client(fake, log_path=str(tmp_path / "log.jsonl")), fake.request, {"puts": 0, "gets": 0}
+
+    def request(method, url, **kw):
+        if method == "PUT":
+            n["puts"] += 1
+            if n["puts"] == 1:
+                return Resp(503, "busy")
+        elif method == "GET" and n["puts"] == 1 and url.endswith("/people/p1"):
+            n["gets"] += 1
+            if n["gets"] == 2:  # the first read after the 503 found it unchanged
+                rename_by_hand(fake)
+        return real(method, url, **kw)
+    fake.request = request
+    assert run(c, RENAME, retries=4)[0].status == "error"
+    assert n["puts"] == 1 and fake.store["people"]["p1"]["primary_name"]["first_name"] == "Theirs"
+
+
+def test_a_refused_write_is_forgotten(fake):
+    c = client(fake)
+    real = fake.request
+    fake.request = lambda method, url, **kw: Resp(400, "no") if method == "PUT" else real(method, url, **kw)
+    assert run(c, RENAME)[0].status == "error"
+    assert not c.tried
+
+
+PUT = {"event": "update-preimage", "path": "/people/p1", "before": {"gender": 0}, "intended": {"gender": 1}, "key": "u"}
+DEL = {"event": "delete-preimage", "path": "/notes/n1", "object": {"type": "Research"}, "key": "d"}
+
+
+@pytest.mark.parametrize("first,then,left", [
+    (PUT, [], 1), (DEL, [], 1), (PUT, [{"event": "op", "key": "u", "status": "done"}], 0),
+    (PUT, [{"event": "op", "key": "u", "status": "error"}], 1), (PUT, [{"event": "op", "key": "x", "status": "done"}], 1),
+    (DEL, [{"event": "op", "key": "d", "status": "skip"}], 0),
+    (PUT, [{"event": "no-retry", "path": "/people/p1"}], 0), (DEL, [{"event": "no-retry", "path": "/notes/n1"}], 0),
+    (PUT, [{"event": "update-readback", "path": "/people/p1", "state": "verified"}], 0),
+    (PUT, [{"event": "update-readback", "path": "/people/p1", "state": "mismatch"}], 1),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 200}], 1),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 400, "error": "no"}], 0),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 400, "error": "Database is locked"}], 1),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": None, "error": "timeout"}], 1),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 503}], 1),
+    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 503}], 1),
+    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 200}], 0),
+    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 404}], 0),
+    ({**PUT, "dry_run": True}, [], 0), ({**PUT, "path": "/people/"}, [], 0), ({**PUT, "path": "/backups/x"}, [], 0),
+    ({**PUT, "path": f"/notes/{LOCK_HANDLE}"}, [], 0), ({**PUT, "key": None, "keys": ["a", "b"]}, [], 1),
+    ({**PUT, "keys": ["a", "b"]}, [{"event": "op", "key": "b", "status": "done"}], 0)])
+def test_what_a_log_leaves_in_doubt(first, then, left):
+    tried, doomed = attempts.unsettled([first, *then])
+    assert len(tried) + len(doomed) == left
+
+
+def test_the_last_write_and_the_first_delete_of_an_object_count():
+    tried, doomed = attempts.unsettled([PUT, {**PUT, "intended": {"gender": 2}}, DEL, {**DEL, "object": {"type": "To Do"}}])
+    assert tried[("Person", "p1")] == ([{"gender": 0}, {"gender": 2}], {"u"})
+    assert doomed[("Note", "n1")] == ({"type": "Research"}, {"d"})
+
+
+def cli(tmp_path, monkeypatch, fake, *extra):
+    monkeypatch.setattr("gwt_apply.client.requests.Session", lambda: fake)
+    conf, lst = tmp_path / "gw.env", tmp_path / "list.jsonl"
+    conf.write_text("GWT_URL=https://gw.example\nGWT_USERNAME=u\nGWT_PASSWORD=pw\nGWT_TREE=tree-test\n")
+    lst.write_text(json.dumps(RENAME) + "\n")
+    return main([str(lst), "--config", str(conf), "--retry-wait", "0", *extra])
+
+
+def write_log(tmp_path, name, mtime, start=(), torn=True, **put):
+    c = Client("https://gw.example", "u", "pw", tree="tree-test", dry_run=False, session=None)
+    p1 = {"handle": "p1", "gramps_id": "I0001", "gender": 0}
+    lines = [{"event": "start", "dry_run": False, "tree": "tree-test", **dict(start),
+              "list_sha256": dict(start).get("list_sha256") or hashlib.sha256((json.dumps(RENAME) + "\n").encode()).hexdigest()},
+             5, {"event": "update-preimage", "path": "/people/p1", "key": "u", "before": p1, "intended": p1, **put}]
+    p = tmp_path / f"apply.{name}.jsonl"
+    p.write_text("".join(json.dumps(x) + "\n" for x in lines) + ('{"event": "op", "ke' if torn else ""))
+    os.utime(p, ns=(mtime, mtime))
+
+
+@pytest.mark.parametrize("start,guard,code", [({}, True, 1), ({}, False, 0), ({"tree": "other"}, True, 0),
+                                              ({"dry_run": True}, True, 0), ({"list_sha256": "0" * 64}, True, 0)])
+def test_retry_guard_reads_the_logs_of_this_list(fake, tmp_path, monkeypatch, start, guard, code):
+    write_log(tmp_path, "1", 10**18, start)
+    args = ["--apply", "--log", str(tmp_path / "apply.jsonl"), *(["--retry-guard"] if guard else [])]
+    assert cli(tmp_path, monkeypatch, fake, *args) == code
+    assert fake.store["people"]["p1"]["primary_name"]["first_name"] == ("Test1" if code else "Zoe")
+
+
+def test_retry_guard_reads_the_logs_in_the_order_they_were_written(fake, tmp_path, monkeypatch):
+    write_log(tmp_path, "b", 10**18)
+    write_log(tmp_path, "a", 2 * 10**18, before=copy.deepcopy(fake.store["people"]["p1"]))
+    assert cli(tmp_path, monkeypatch, fake, "--apply", "--retry-guard", "--log", str(tmp_path / "apply.jsonl")) == 0
+
+
+@pytest.mark.parametrize("extra", [["--retry-guard"], ["--retry-guard", "--apply"], ["--retry-guard", "--log", "x.jsonl"]])
+def test_retry_guard_goes_with_apply_and_log(fake, tmp_path, monkeypatch, extra, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli(tmp_path, monkeypatch, fake, *extra)
+    assert exc.value.code == 2 and "--retry-guard goes with" in capsys.readouterr().err
 
 
 # --- the log says when a write begins, and when it must not be tried again -------------------------------------
@@ -390,7 +686,11 @@ def test_a_lost_write_that_never_arrived_may_be_tried_again(fake, tmp_path):
 
 @pytest.mark.parametrize("url,target,ok", [
     ("https://gw.example/api/x", "https://gw.example/y", True), ("http://gw.example/x", "https://gw.example/x", True),
-    ("http://gw.example:80/x", "https://gw.example:443/x", True), ("https://gw.example/x", "http://gw.example/x", False),
+    ("http://gw.example:80/x", "https://gw.example:443/x", True), ("https://gw.example/x", "https://gw.example:443/x", True),
+    ("https://gw.example:443/x", "https://gw.example/x", True), ("http://gw.example/x", "http://gw.example:80/x", True),
+    ("http://gw.example:80/x", "http://gw.example/x", True), ("http://gw.example/x", "https://gw.example:80/x", False),
+    ("http://gw.example/x", "http://gw.example:443/x", False), ("ftp://gw.example/x", "ftp://gw.example:21/x", False),
+    ("https://gw.example/x", "http://gw.example/x", False),
     ("https://gw.example/x", "https://evil.example/x", False), ("https://gw.example/x", "https://gw.example:8443/x", False),
     ("http://gw.example:5000/x", "https://gw.example/x", False), ("https://gw.example/x", "https://gw.example:bad/x", False)])
 def test_a_write_follows_a_redirect_on_its_own_server_only(url, target, ok):

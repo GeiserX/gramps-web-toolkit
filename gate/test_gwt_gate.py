@@ -890,6 +890,7 @@ class FailClosedStateTest(unittest.TestCase):
         self.write('state.json', json.dumps(state).encode())
         self.assertFalse(g.human('lane-c', 'hCaptcha again'))
         self.assertEqual(len(open(out).read().splitlines()), 1)
+        self.assertIn('no new notice', self.read('calls.log').decode().splitlines()[-1])
 
     def test_folder_sync_failure_reports_visible_update_distinctly(self):
         self.cli('human', 'a', 'captcha')
@@ -953,7 +954,7 @@ class OneNoticeTest(unittest.TestCase):
         """A parking whose notice never went out, as a lane that died in between leaves it."""
         with mock.patch.object(self.g, '_tell'):
             self.assertTrue(self.g.human('lane-a', 'captcha'))
-        return self.g.status()['human']['at']
+        return self.g.status()['human']['id']
 
     def held(self):
         lk = open(os.path.join(self.tmp.name, 'notify.lock'), 'w')
@@ -985,15 +986,15 @@ class OneNoticeTest(unittest.TestCase):
         self.assertIn('no new notice', err)
 
     def test_the_first_lane_says_the_notice_went_out_when_another_lane_sent_it(self):
-        at = self.unsent()
+        parking = self.unsent()
         self.assertFalse(self.g.human('lane-b', 'captcha'))
         self.g.notice = None
-        self.g._tell(at, wait=True)
+        self.g._tell(parking, wait=True)
         self.assertEqual((self.g.notice, len(self.notices())), (0, 1))
 
     def test_a_parking_that_ended_gets_no_notice(self):
         self.unsent()
-        self.g._tell('2001-01-01T00:00:00', wait=True)  # the parking it was for ended and another began
+        self.g._tell('0' * 32, wait=True)  # the parking it was for ended and another began
         self.assertEqual(self.notices(), [])
 
     def test_a_parking_cleared_while_the_notice_is_sent_stays_cleared(self):
@@ -1003,6 +1004,31 @@ class OneNoticeTest(unittest.TestCase):
         with mock.patch.object(self.g, 'notify', side_effect=solved):
             self.assertTrue(self.g.human('lane-a', 'captcha'))
         self.assertIsNone(self.g.status().get('human'))
+
+    def test_a_parking_that_begins_in_the_second_the_last_one_ended_gets_its_own_notice(self):
+        told = []
+
+        def solved_and_parked_again(lane, *a):
+            told.append(lane)
+            if len(told) == 1:
+                self.g.clear('solved')
+                with mock.patch.object(self.g, '_tell'):
+                    self.g.human('lane-b', 'captcha')
+            return 0
+        with mock.patch.object(self.g, 'clock', return_value=1.8e9), \
+                mock.patch.object(self.g, 'notify', side_effect=solved_and_parked_again):
+            self.g.human('lane-a', 'captcha')
+            self.assertIs(self.g.status()['human']['notified'], False)
+            self.g.human('lane-c', 'captcha')
+            self.assertIs(self.g.status()['human']['notified'], True)
+        self.assertEqual(told, ['lane-a', 'lane-b'])
+
+    def test_a_parking_an_older_version_saved_still_gets_its_notice(self):
+        self.unsent()
+        self.g._locked(lambda s: s['human'].pop('id'))
+        self.g.human('lane-b', 'captcha')
+        self.assertEqual(len(self.notices()), 1)
+        self.assertIs(self.g.status()['human']['notified'], True)
 
     def test_a_retried_notice_reports_its_own_outcome(self):
         self.unsent()

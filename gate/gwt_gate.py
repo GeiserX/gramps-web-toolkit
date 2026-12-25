@@ -49,7 +49,7 @@ someone checks the log and runs clear.
 
 Settings come from flags, then GWT_GATE_* variables, then the defaults below. Standard library only.
 """
-import argparse, errno, fcntl, json, math, os, shlex, subprocess, sys, time, urllib.parse
+import argparse, errno, fcntl, json, math, os, shlex, subprocess, sys, time, urllib.parse, uuid
 
 import gwt_retry_after
 
@@ -307,27 +307,28 @@ class Gate:
             if already:
                 if already.get('notified', True) is False:
                     self.log(f'HUMAN {lane} {what} -> already parked since {already["at"]}, its notice is still due')
-                    return False, already['at']
+                    return False, already.setdefault('id', uuid.uuid4().hex)  # none in a state saved before parkings had one
                 self.log(f'HUMAN {lane} {what} -> already parked since {already["at"]}, no new notice')
                 return False, None
             s['gap'] = min(self.ceil, s['gap'] * 3); s['last_hit'] = now
             stamp = time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(now))
-            s['human'] = {'lane': lane, 'what': what, 'url': url, 'at': stamp, 'notified': False}
+            s['human'] = {'lane': lane, 'what': what, 'url': url, 'at': stamp, 'id': uuid.uuid4().hex,
+                          'notified': False}
             s['hit'] = f'{stamp} {lane} {what} (needs a person)'
             self.log(f'HUMAN {lane} {what} {url} -> parked until cleared, gap={round(s["gap"], 2)}s')
-            return True, stamp
+            return True, s['human']['id']
         first, untold = self._locked(h)
         if untold:
             self._tell(untold, wait=first)
         return first
 
-    def _tell(self, at, wait):
-        """Send the notice of the parking that began `at`, once for all the lanes that report it together: one lane
+    def _tell(self, parking, wait):
+        """Send the notice of the parking with this id, once for all the lanes that report it together: one lane
         at a time holds notify.lock and looks again whether the notice is still due. The lane that began the parking
         waits for its turn, so it can say how the notice went; the others leave it to the lane that holds the lock."""
         def due(s):
             h = s.get('human')
-            return h if h and h['at'] == at and h.get('notified', True) is False else None
+            return h if h and h.get('id') == parking and h.get('notified', True) is False else None
 
         def mark(s):
             if due(s):

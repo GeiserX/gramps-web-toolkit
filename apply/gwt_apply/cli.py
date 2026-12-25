@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import revert, snapshot, version
+from .attempts import unsettled
 from .client import ApiError, Client, Retryable, url_problem
 from .dupes import preflight
 from .lock import LockHeld, TreeLock, read_lock
@@ -163,6 +164,33 @@ def _log_dir(tree: str | None) -> Path:
     return state_dir() / "gwt-apply" / folder
 
 
+def _earlier_logs(args, tree: str | None):
+    """The logs of earlier runs, where this run would keep its own."""
+    if args.log:
+        p = Path(args.log)
+        return p.parent.glob(f"{p.stem}.*{p.suffix or '.jsonl'}")
+    return _log_dir(tree).glob("gwt-apply-*.jsonl")
+
+
+def _unsettled(args, tree: str | None) -> tuple[dict, dict]:
+    """The writes earlier --apply runs of this same list tried and never saw confirmed (`attempts.unsettled`). A line
+    cut off by a kill is passed over: the lines before it are what a killed run leaves behind."""
+    sha, entries = _sha256(args.change_list), []
+    for log in sorted(_earlier_logs(args, tree), key=lambda p: p.stat().st_mtime_ns):
+        run = []
+        for line in log.read_bytes().splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict):
+                run.append(entry)
+        if run and run[0].get("event") == "start" and run[0].get("list_sha256") == sha and not run[0].get("dry_run") \
+                and (not tree or run[0].get("tree") == tree):
+            entries += run
+    return unsettled(entries)
+
+
 def _landed(args, tree: str | None) -> frozenset:
     """The op keys an earlier --apply of this same list (same sha256) logged as done, from the logs where this run
     would keep its own. A removal of theirs that finds nothing has landed: a rerun after a crash skips it, while on a
@@ -170,13 +198,8 @@ def _landed(args, tree: str | None) -> frozenset:
     if not args.change_list:
         return frozenset()
     sha = _sha256(args.change_list)
-    if args.log:
-        p = Path(args.log)
-        logs = p.parent.glob(f"{p.stem}.*{p.suffix or '.jsonl'}")
-    else:
-        logs = _log_dir(tree).glob("gwt-apply-*.jsonl")
     keys: set[str] = set()
-    for log in logs:
+    for log in _earlier_logs(args, tree):
         try:
             lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
         except (OSError, ValueError):
@@ -379,6 +402,9 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     ap.add_argument("--retries", type=_at_least_one, default=5,
                     help="tries per op, and for the login and reads before the first op (at least 1)")
     ap.add_argument("--retry-wait", type=float, default=30.0, help="seconds after a busy server")
+    ap.add_argument("--retry-guard", action="store_true",
+                    help="with --apply and --log: this run tries the same list again, so stop at an object someone changed "
+                         "after an earlier run tried to write or delete it and got no confirmation (gwt-run passes it)")
     ap.add_argument("--until-done", action="store_true",
                     help="with --apply: repeat the whole pass until one writes nothing (\"0 done\"), then verify the "
                          "whole list; at most --until-done-max passes")
@@ -437,6 +463,8 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         ap.error("--server-backup goes with --apply: a dry run writes nothing, so it needs no backup")
     if args.verify and (args.apply or args.save_snapshot):
         ap.error("--verify is a dry run: no --apply or --save-snapshot")
+    if args.retry_guard and not (args.change_list and args.apply and args.log):
+        ap.error("--retry-guard goes with a change list, --apply and the --log of the earlier runs")
     if args.reloop and not args.apply:
         ap.error("--reloop goes with --apply: it reads again what an apply could not confirm")
     if args.continue_on_conflict and not args.apply:
@@ -509,6 +537,8 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     _first_line(run_id, log)
     outcome: dict = {}
     landed = _landed(args, conf.get("GWT_TREE") or (snap or {}).get("tree"))
+    if args.retry_guard:
+        client.tried, client.doomed = _unsettled(args, conf.get("GWT_TREE"))
     return _ended(client, lambda: _run(args, argv, client, run_id, ops, snap, old, offline, outcome, landed,
                                                   backup_conf), outcome)
 

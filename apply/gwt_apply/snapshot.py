@@ -310,20 +310,28 @@ def check(client: Client, snap: dict, planner: Client) -> list[str]:
         # the apply's own lock note is not a change to the tree
         now = {row["handle"]: row for row in r.json() if row["handle"] != LOCK_HANDLE}
         then = {o["handle"]: o for o in objects.get(cls, []) if o["handle"] != LOCK_HANDLE}
+        said = set()  # one line per object, whatever the plan did with it
         for h in sorted(touched.get(cls, ())):
             a, b = then.get(h), now.get(h)
-            label = f"{cls} {(b or a or {}).get('gramps_id') or h}"
-            if a is None and b is not None:
+            if a is None and b is None:
+                continue
+            label = f"{cls} {(b or a).get('gramps_id') or h}"
+            if a is None:
                 problems.append(f"{label} was made after the snapshot")
-            elif a is not None and b is None:
+            elif b is None:
                 problems.append(f"{label} was deleted after the snapshot")
-            elif a is not None and a.get("change") != b.get("change"):
+            elif a.get("gramps_id") != b.get("gramps_id"):  # `change` counts seconds, so the same stamp proves nothing
+                problems.append(f"{cls} {a.get('gramps_id') or h} has another Gramps ID since the snapshot")
+            elif a.get("change") != b.get("change"):
                 problems.append(f"{label} changed after the snapshot")
+            else:
+                continue
+            said.add(h)
         # an object the plan only named by its Gramps ID: the ID must still mean the same object, or still be free
         holders = {row.get("gramps_id"): h for h, row in now.items()}
         for gid, h in sorted(named.get(cls, {}).items()):
-            if h in touched.get(cls, ()):
-                continue  # said above
+            if h in said:
+                continue
             if h is None and gid in holders:
                 problems.append(f"{cls} {gid} was made after the snapshot")
             elif h is not None and h not in now:

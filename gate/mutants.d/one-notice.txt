@@ -2,8 +2,10 @@
 gwt_gate.py | with open(os.path.join(self.root, 'notify.lock'), 'w') as lk: | with open(os.path.join(self.root, f'notify{os.getpid()}.lock'), 'w') as lk: | lanes that report a captcha together send one notice
 gwt_gate.py | (0 if wait else fcntl.LOCK_NB) | 0 | a second lane does not wait for the notice of the first
 gwt_gate.py | h = self._locked(due) | h = self._locked(lambda s: s.get('human')) | a notice that went out is not sent again
-gwt_gate.py | h['at'] == at and |  | a notice is for its own parking only
+gwt_gate.py | h.get('id') == parking and |  | a notice is for its own parking only
 gwt_gate.py |             if due(s): |             if True: | a parking cleared while its notice is sent stays cleared
 gwt_gate.py | self.notice = 0  # another lane sent it | pass | the first lane says the notice went out when another lane sent it
 gwt_gate.py | if not first and gate.notice is None: | if not first: | a retried notice that fails is said with exit 1
 gwt_gate.py | print('already parked for a person; its first notice had not gone out, this one did', file=sys.stderr) | pass | a retried notice that went out is said
+gwt_gate.py | 'at': stamp, 'id': uuid.uuid4().hex, | 'at': stamp, 'id': stamp, | two parkings in the same second are two notices
+gwt_gate.py | already.setdefault('id', uuid.uuid4().hex) | already.get('id', uuid.uuid4().hex) | a parking an older version saved still gets its notice
