@@ -46,7 +46,7 @@ level, not a block; the gate is not told), 6 the account's gate is paused (nothi
 gate only logs it), 8 the site is down or did not answer (a 500, 502, 503 or 504, or no connection; nothing
 saved or retried), 64 usage (no token).
 """
-import argparse, contextlib, hashlib, io, json, os, re, shutil, sys, tempfile, urllib.error, urllib.parse, urllib.request
+import argparse, contextlib, hashlib, http.client, io, json, os, re, shutil, sys, tempfile, urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:                     # installed: the other tools are modules beside this one
@@ -235,9 +235,32 @@ def access_of(body):
 FINAL_URL_HEADER = 'x-gwt-final-url'
 
 
-def urllib_fetcher(token, user_agent, urlopen=urllib.request.urlopen):
+def _origin(request):
+    # A proxy can change request.host. Compare the actual URLs.
+    parts = urllib.parse.urlsplit(request.full_url)
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    if port is None:
+        port = {"http": 80, "https": 443}.get(parts.scheme)
+    return parts.scheme, parts.hostname, port
+
+
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if target and _origin(req) != _origin(target):
+            target.remove_header('Authorization')
+            target.remove_header('X-api-key')
+        return target
+
+
+def urllib_fetcher(token, user_agent, urlopen=None):
     """A gwt-fscache fetcher that adds the token itself (when there is one), so the headers the cache sees
     never carry it. HTTP errors come back as their status, never raised."""
+    urlopen = urlopen or urllib.request.build_opener(_Redirect()).open
+
     def fetch(method, url, headers, data):
         h = dict(headers or {})
         if token:
@@ -245,15 +268,18 @@ def urllib_fetcher(token, user_agent, urlopen=urllib.request.urlopen):
         h['user-agent'] = user_agent
         req = urllib.request.Request(url, data=data, headers=h, method=method)
         try:
-            with urlopen(req, timeout=60) as r:
+            try:
+                response = urlopen(req, timeout=60)
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, dict(e.headers or {}), e.read()
+            with response as r:
                 rh, body = dict(r.headers), r.read()
                 final = r.geturl()
                 if final and final != url:
                     rh[FINAL_URL_HEADER] = final    # a redirect; the cache keeps it with the answer
                 return r.status, rh, body
-        except urllib.error.HTTPError as e:
-            return e.code, dict(e.headers or {}), e.read()
-        except (urllib.error.URLError, OSError) as e:
+        except (OSError, http.client.HTTPException) as e:
             return 0, {}, str(e).encode()
     return fetch
 
@@ -1051,7 +1077,6 @@ def _saved_collections_args(c):
 
 def _default_build(src, a, urlopen, gate):
     """The Reader of a public source: its own gate and cache rules, no token."""
-    urlopen = urlopen or urllib.request.urlopen
     gate = gate or Gate(a.gate_dir or '~/.cache/gwt-gate-%s' % src['id'], **src['pace'])
     return gwt_reader.Reader(FSCache(a.cache_dir, rules=src['cache_rules']), gate, a.lane,
                              urllib_fetcher(None, a.user_agent, urlopen), log=err)
@@ -1059,12 +1084,11 @@ def _default_build(src, a, urlopen, gate):
 
 def _pares_build(src, a, urlopen, gate):
     # cookies live in memory for this run only: the session cookie never reaches the cache or a file
-    urlopen = urlopen or urllib.request.build_opener(urllib.request.HTTPCookieProcessor()).open
+    urlopen = urlopen or urllib.request.build_opener(_Redirect(), urllib.request.HTTPCookieProcessor()).open
     return _default_build(src, a, urlopen, gate)
 
 
 def _fs_build(src, a, urlopen, gate):
-    urlopen = urlopen or urllib.request.urlopen
     token = token_from_env()
     if not token:
         err('no session token: set GWT_FS_TOKEN, or GWT_FS_TOKEN_FILE to a file holding it (mode 600)')
@@ -1259,40 +1283,51 @@ def main(argv=None, urlopen=None, gate=None, srcs=None):
             c = run_controls(src, src['_search_parser'], a, R, 'before')
             if c:
                 return c
-        files, stored = _listing(a.out), []
+        if when == 'before':
+            return cmd(a, R)
+        stored = []
         store = R.cache.store
-        R.cache.store = lambda *s: stored.append(s[:4]) or store(*s)
+
+        def track_store(*args):
+            saved = store(*args)
+            if saved:
+                stored.append(args[:4])
+            return saved
+
+        R.cache.store = track_store
         try:
-            code = cmd(a, R)
+            with gwt_reader.stage_writes() as files:
+                code = cmd(a, R)
         finally:
             R.cache.store = store
         if when in ('after', 'both') and code in (EXIT_OK, EXIT_EMPTY):
-            undo = lambda: _undo(a.out, files, R.cache, stored)
+            undo = lambda: _undo(files, R.cache, stored)
             try:
                 c = run_controls(src, src['_search_parser'], a, R, 'after', undo)
-            except (gwt_reader.Stop, Paused):
+            except BaseException:
                 undo()      # a canary that was stopped proved nothing either: the run is void all the same
                 raise
             if c:
                 return c
+        try:
+            for tmp, path in files:
+                os.replace(tmp, path)
+        finally:
+            for tmp, _ in files:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(tmp)
         return code
     return _run(R, bracketed, a)
 
 
-def _listing(folder):
-    """{file name: mtime} of a folder, empty when it does not exist yet."""
-    try:
-        return {e.name: e.stat().st_mtime_ns for e in os.scandir(folder) if e.is_file()}
-    except OSError:
-        return {}
-
-
-def _undo(folder, before, cache, stored):
-    """A void run leaves nothing that reads as "none": the files the search wrote and the answers it cached go."""
-    for name, mtime in _listing(folder).items():
-        if before.get(name) != mtime:
-            os.remove(os.path.join(folder, name))
-            out('removed\t%s' % os.path.join(folder, name))
+def _undo(files, cache, stored):
+    """Discard only this run's staged files, even if another lane wrote the same final path."""
+    for tmp, path in files:
+        try:
+            os.remove(tmp)
+        except FileNotFoundError:
+            continue
+        out('removed\t%s' % path)
     for method, url, headers, data in stored:
         cache.forget(method, url, headers, data)
 

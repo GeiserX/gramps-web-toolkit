@@ -1,0 +1,15 @@
+gwt_check/checks.py | return max(first or 0, values[6]) | return first | a birth range can end inside the living window
+gwt_check/checks.py | if date.get("modifier") in (2, 7) and first: | if False: | after and from give no upper birth bound
+gwt_check/checks.py | return None if first else 0 | return first | an incomplete birth range cannot prove an old age
+gwt_check/client.py | target.remove_header("Authorization") | pass | a redirect to another host drops the bearer token
+gwt_check/client.py | delay = when.timestamp() - time.time() | return default | both login and GET accept an HTTP date
+gwt_check/tree.py | os.fchmod(fd, 0o600) | pass | an overwritten dump becomes private
+gwt_check/cli.py | encoding="utf-8", opener=private_opener | encoding="utf-8" | the JSON report is private
+gwt_check/tree.py | except (OSError, EOFError, zlib.error) as exc: | except OSError as exc: | invalid gzip input stops at the initial read
+gwt_check/tree.py | raise BadInput(f"{path}: expected an objects map") | pass | a malformed objects map is bad input
+gwt_check/cli.py | except (OSError, UnicodeError) as exc: | except UnicodeError as exc: | a missing config names the bad option
+gwt_check/cli.py | if not isinstance(findings, list) or any( | if False and any( | mark-known rejects a report without a findings list
+gwt_check/cli.py | if args.pagesize < 1 or args.workers < 1: | if False: | invalid page settings stop before any requests
+gwt_check/cli.py | except (AttributeError, TypeError, LookupError, RecursionError): | except RecursionError: | a malformed nested record is bad input
+gwt_check/tree.py | and stat.S_ISREG(os.fstat(fd).st_mode) | and True | a JSON report directed to a device never changes its mode
+gwt_check/client.py | if port is None: | if False: | an explicit default port preserves same-origin authorization

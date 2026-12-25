@@ -205,6 +205,19 @@ def norm(s: str) -> str:
     return " ".join(s.split())
 
 
+def _birth_bound(date: dict) -> int | None:
+    """Latest possible year, 0 for undated and None for a dated birth with no upper bound."""
+    values = date.get("dateval") or []
+    first = values[2] if len(values) >= 3 else 0
+    if date.get("modifier") in (2, 7) and first:  # after, from
+        return None
+    if date.get("modifier") in (4, 5):  # range, span
+        if len(values) < 7 or not values[6]:
+            return None if first else 0
+        return max(first or 0, values[6])
+    return first or 0
+
+
 def possibly_living(p: dict, events: dict, this_year: int, *, undated: bool = True) -> bool:
     """No death or burial of their own, and a birth or baptism of their own at most LIVING_YEARS calendar years ago. A person
     with no dated birth or baptism counts only when `undated` is true. Their own events only: a godparent at a
@@ -212,12 +225,14 @@ def possibly_living(p: dict, events: dict, this_year: int, *, undated: bool = Tr
     own = [events.get(r.get("ref")) for r in p.get("event_ref_list", []) if type_label(r.get("role")) == "Primary"]
     if any(e and type_label(e.get("type")) in ("Death", "Burial") for e in own):
         return False
-    years = [((e.get("date") or {}).get("dateval") or [0, 0, 0])[2] for e in own
+    years = [_birth_bound(e.get("date") or {}) for e in own
              if e and type_label(e.get("type")) in ("Birth", "Baptism")]
-    years = [y for y in years if y]
-    if not years:
-        return undated
-    return min(years) >= this_year - LIVING_YEARS
+    bounds = [y for y in years if y]
+    if bounds:
+        return min(bounds) >= this_year - LIVING_YEARS
+    if None in years:
+        return True
+    return undated
 
 
 def person_name(p: dict) -> str:

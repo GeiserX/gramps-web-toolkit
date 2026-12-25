@@ -21,7 +21,8 @@ raised with a non-zero exit code, so nothing is ever saved as if it were a resul
 Session secrets never reach disk: write_search() scrubs every envelope, and the fetcher keeps the token out
 of the headers the cache sees. Standard library only.
 """
-import datetime, hashlib, json, os, re, struct, unicodedata
+import contextlib, datetime, hashlib, json, os, re, struct, tempfile, unicodedata
+from contextvars import ContextVar
 
 EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_WALL, EXIT_DEAD, EXIT_PAUSED = 0, 1, 2, 3, 4, 6
 EXIT_UNREADABLE = 7    # a query-specific unreadable answer whose live control succeeds
@@ -45,14 +46,50 @@ def now_iso():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+_pending = ContextVar('pending_writes', default=None)
+
+
+@contextlib.contextmanager
+def stage_writes():
+    """Keep the search files beside their destinations until its after-control passes."""
+    files = []
+    token = _pending.set(files)
+    try:
+        yield files
+    except BaseException:
+        for tmp, _ in files:
+            os.remove(tmp)
+        raise
+    finally:
+        _pending.reset(token)
+
+
+def _output_mode(tmp):
+    """Read the normal creation mode without changing the process-wide umask during concurrent writes."""
+    probe = tmp + '.mode'
+    with open(probe, 'xb') as f:
+        os.unlink(probe)
+        return os.fstat(f.fileno()).st_mode & 0o666
+
+
 def write_atomic(path, data):
-    """Write to path.part, then rename: a reader never sees half a file."""
+    """Each writer gets a unique temporary file on the destination filesystem."""
     d = os.path.dirname(os.path.abspath(path))
     os.makedirs(d, exist_ok=True)
-    tmp = path + '.part'
-    with open(tmp, 'wb') as f:
-        f.write(data if isinstance(data, bytes) else data.encode('utf-8'))
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=d, suffix='.part')
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data if isinstance(data, bytes) else data.encode('utf-8'))
+            if hasattr(os, 'fchmod'):
+                os.fchmod(fd, _output_mode(tmp))
+        pending = _pending.get()
+        if pending is None:
+            os.replace(tmp, path)
+        else:
+            pending.append((tmp, path))
+    except BaseException:
+        os.remove(tmp)
+        raise
 
 
 def write_json(path, obj):
@@ -177,6 +214,19 @@ def read_manifest(path):
 
 def write_manifest(path, rows):
     """Merge by file name (a re-fetch replaces its row) and write sorted, so the file diffs cleanly."""
+    # Lock the directory, since the manifest inode changes with each replacement.
+    import fcntl
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        _merge_manifest(path, rows)
+    finally:
+        os.close(fd)
+
+
+def _merge_manifest(path, rows):
     by_file = {r['file']: r for r in read_manifest(path)}
     for r in rows:
         by_file[r['file']] = r
@@ -198,7 +248,7 @@ class Stop(Exception):
 
 
 # Bot walls, rate pages and captchas (Imperva/Incapsula, Cloudflare, Akamai, hCaptcha, reCAPTCHA), and the
-# signs of a sign-in page. Matched case-insensitively on the first 64 KB of an answer that is not JSON.
+# signs of a sign-in page. Matched case-insensitively on the first 64 KB of a page, even when its body happens to be JSON.
 WALL_MARKERS = ('_incapsula_resource', 'incapsula incident', 'captcha', 'cf-chl', 'challenge-platform',
                 'access denied', 'too many requests', 'unusual traffic', 'unusual activity', 'are you a robot',
                 'request unsuccessful', 'security check')
@@ -266,22 +316,25 @@ def classify_answer(status, headers, body, expect=None, page=None, parse_error=F
     data = body or b''
     if not data.strip():
         return 'empty'
-    try:
-        doc = json.loads(data)
-    except ValueError:
-        low = _drop_beacon(data[:65536].decode('utf-8', 'replace').lower())
-        if any(m in low for m in WALL_MARKERS):
-            return 'wall'
-        if page is not None and page(data.decode('utf-8', 'replace')):
+    if page is None or expect is not None:
+        try:
+            doc = json.loads(data)
+        except ValueError:
+            pass
+        else:
+            if expect is not None and not expect(doc):
+                return 'unexpected'
             return 'ok'
-        if any(m in low for m in LOGIN_MARKERS):
-            return 'dead'
-        html = data.decode('utf-8', 'replace')
-        real = parse_error(html) if callable(parse_error) else parse_error
-        return 'parse' if real else 'empty'
-    if expect is not None and not expect(doc):
-        return 'unexpected'
-    return 'ok'
+    html = data.decode('utf-8', 'replace')
+    low = _drop_beacon(data[:65536].decode('utf-8', 'replace').lower())
+    if any(m in low for m in WALL_MARKERS):
+        return 'wall'
+    if page is not None and page(html):
+        return 'ok'
+    if any(m in low for m in LOGIN_MARKERS):
+        return 'dead'
+    real = parse_error(html) if callable(parse_error) else parse_error
+    return 'parse' if real else 'empty'
 
 
 STOP_FOR = {  # verdict: (exit code, what the lane reads, what the gate hears: block, hit, dead or nothing)
@@ -347,8 +400,14 @@ class Reader:
             self.log('%s %s -> HTTP %s %s' % (method, u, st, verdict))
             return (st if verdict == 'ok' or not 200 <= st < 300 else NOT_STORED), rh, body
 
-        status, rh, body = self.cache.fetch('GET' if data is None else 'POST', url, headers or {}, data, gated,
-                                            refresh=refresh)
+        method = 'GET' if data is None else 'POST'
+        status, rh, body = self.cache.fetch(method, url, headers or {}, data, gated, refresh=refresh)
+        cached = not state
+        if cached and page is not None and expect is None:
+            verdict = classify_answer(status, rh, body, page=page, parse_error=parse_error)
+            if verdict != 'ok':
+                self.cache.forget(method, url, headers or {}, data)
+                state.update(status=status, headers=rh, body=body, verdict=verdict)
         verdict = state.get('verdict', 'ok')
         if verdict == 'blocked' and on_403 is not None and on_403(state['body']) == 'restricted':
             self.gate.denied(self.lane, 'HTTP 403 %s' % url[:120])     # logged; no pause, no block
@@ -375,7 +434,7 @@ class Reader:
                 self.gate.dead(self.lane, what)
             raise Stop('%s (HTTP %s at %s)' % (why, state['status'], url), code, verdict, state['status'],
                        state['body'])
-        return status, rh, body, 'status' not in state
+        return status, rh, body, cached
 
 
 # ---------------------------------------------------------------- the source registry and its contract
