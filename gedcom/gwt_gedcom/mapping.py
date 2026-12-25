@@ -20,7 +20,7 @@ import re
 from dataclasses import dataclass, field
 
 from gwt_apply.dates import DateError, parse_date
-from gwt_apply.dupes import Couple, Who, _alike, _same_couple, preflight, tree_people
+from gwt_apply.dupes import Couple, CoupleIndex, Who, _alike, _same_couple, preflight, tree_people
 from gwt_apply.ops import _is_familysearch, fold, stable_handle, validate
 from gwt_core.rules import Index, possibly_living
 
@@ -154,6 +154,7 @@ class Builder:
         self.people: dict[str, Person] = {}
         self.sources: dict[str, str] = {}  # source xref, or inline text hash -> key
         self.citations: dict[tuple, dict] = {}
+        self.used_pages: set[tuple[str, str]] = set()  # (source, page) of each of them
         self.notes: dict[tuple, dict] = {}
         self.places: dict[tuple, tuple[str, str | None]] = {}  # folded path -> (ref, tree handle or None)
         self.ambiguous: set[str] = set()
@@ -497,15 +498,15 @@ class Builder:
             ident = (src, page, conf, date)
             cit = self.citations.get(ident)
             if cit is None:
-                used_pages = {(c["source"], c["page"]) for c in self.citations.values()}
                 shown = page
-                if (src, page) in used_pages:  # gwt-apply wants one confidence and date per source and page
+                if (src, page) in self.used_pages:  # gwt-apply wants one confidence and date per source and page
                     shown = f"{page} [quality {s.val('QUAY') or 'none'}{', ' + date if date else ''}]".strip()
                 cit = {"op": "add_citation", "key": f"{self.prefix}-cit-{_h(*ident)}", "source": src, "page": shown,
                        "attach": [], "confidence": conf}
                 if date:
                     cit["date"] = date
                 self.citations[ident] = cit
+                self.used_pages.add((src, shown))
                 self.report["citations"] += 1
             if target not in cit["attach"]:
                 cit["attach"].append(target)
@@ -604,7 +605,7 @@ class Builder:
 
     # --- families ------------------------------------------------------------------------------------------
     def add_families(self) -> None:
-        couples: list[tuple[Couple, tuple[str, str]]] = []  # families with both parents this list makes
+        couples = CoupleIndex()  # families with both parents this list makes
         for f in self.ged.families:
             def usable(x):
                 p = self.people.get(x or "")
@@ -641,14 +642,14 @@ class Builder:
             if father and mother:
                 # two look-alike couples the file keeps apart, as with look-alike people: preflight wants that said
                 hw = [self.people[x] for x in (husb[0], wife[0])]
-                mine = Couple("key:" + key, *(Who(q.ref, q.first, q.surname) for q in hw))
-                twins = [c.ref for c, pair in couples if pair != (father, mother) and _same_couple(mine, c)]
+                mine = Couple("key:" + key, *(Who(q.ref, q.first, q.surname) for q in hw), handles=(father, mother))
+                twins = [c.ref for c in couples.near(mine) if c.handles != mine.handles and _same_couple(mine, c)]
                 if twins:
                     op["allow_new_couple"] = True
                     op["new_couple_reason"] = f"a separate family record of the GEDCOM file ({f.xref})"
                     op["new_couple_of"] = twins
                     self.report["file_couples"].append({"xref": f.xref, "of": [t[4:] for t in twins]})
-                couples.append((mine, (father, mother)))
+                couples.add(mine)
             if not self.emit(op)[1]:
                 continue
             self.report["families"] += 1

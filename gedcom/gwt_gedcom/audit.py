@@ -110,9 +110,10 @@ def audit(ged: Gedcom) -> dict:
         w = Who(r.xref, first, sur, years={born[r.xref][1]} - {0})
         w.parents = {p for f in famc.get(r.xref, []) for p in members[f][0]}
         w.spouses = {p for f in fams.get(r.xref, []) for p in members[f][0]} - {r.xref}
-        for o in seen.get(w.loose, []):
+        # a name with no first name or no surname is never reported: a private file calls thousands of people "Living"
+        for o in seen.get(w.loose, []) if all(w.full) else ():
             why = _alike(w, o)
-            if why and all(w.full) and not (w.parents & {o.ref} or o.parents & {w.ref}):
+            if why and not (w.parents & {o.ref} or o.parents & {w.ref}):
                 out["duplicates"].append({"a": o.label(), "b": w.label(), "why": why})
         seen.setdefault(w.loose, []).append(w)
     # people linked to nobody, pointers to nothing, records nothing points at
