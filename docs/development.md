@@ -31,7 +31,13 @@ The four fields are the file (relative to the package), the exact text to replac
 
 Check the listings without running tests with `python3 .github/scripts/run_tests.py --rows`. Add `--only apply` to check one package. A mutation run checks all selected rows before it starts. Each mutation gets 120 seconds to run its tests. A timeout fails the run and names the row.
 
-Rows can also go in `<pkg>/mutants.d/*.txt`, same format, read after `mutants.txt` in name order; a new gwt-read source puts its rows in `read/mutants.d/<id>.txt`, so changes made at the same time never edit one file. When you add a guard, add its row and a test that fails with the row applied. CI runs the mutants of every package a pull request touches, and those of `core` when it changes `.github/`. Every package's mutants run weekly and on a manual run of the `CI` workflow. The rows are split over several runners with `--shard I/N`, which runs part I of N.
+Rows can also go in `<pkg>/mutants.d/*.txt`, same format, read after `mutants.txt` in name order; a new gwt-read source puts its rows in `read/mutants.d/<id>.txt`, so changes made at the same time never edit one file. When you add a guard, add its row and a test that fails with the row applied. A pull request runs only the rows it can affect, with `--base origin/main`:
+
+- every new or edited row;
+- every row whose target file changed, whichever package lists it;
+- when a test file lost or changed lines, the rows of its package whose target file that test names.
+
+It runs every new row and at most 600 rows in all, unless the new rows alone are more. Past that limit the other rows are a sample spread over the changed files, and the log says how many were left out. Every row runs weekly and on a manual run of the `CI` workflow. Start a manual run on the branch when a pull request goes past the limit and needs the full check. The rows are split over several runners with `--shard I/N`, which runs part I of N.
 
 ## Releases and the changelog
 

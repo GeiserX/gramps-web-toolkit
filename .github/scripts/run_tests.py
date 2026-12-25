@@ -17,10 +17,12 @@ why`; the text must occur exactly once.
 
 Usage:
   python3 .github/scripts/run_tests.py [--only PKG[,PKG...]]
-  python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]] [--shard I/N]
+  python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]] [--shard I/N] [--base REF]
   python3 .github/scripts/run_tests.py --rows [--only PKG[,PKG...]]
 
 --shard I/N runs every Nth mutant from the Ith on, so N machines share one run and each row runs once.
+--base REF runs only the rows that the changes since REF can affect (see changed_rows), at most CHANGED_CAP of them;
+new rows always run. Without it every row runs.
 --rows checks the targets without running tests. A timeout during mutation testing fails the run.
 Standard library only.
 """
@@ -45,6 +47,8 @@ UNTESTED = {
 
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 MUTANT_TIMEOUT = 120  # seconds the tests may take on one mutant; a mutant that stops the tests from ending is named, not waited for
+
+CHANGED_CAP = 600  # rows --base runs at most, though every new row always runs; CI splits them over 4 runners
 
 
 def _skip(p):
@@ -195,7 +199,50 @@ def shard(text):
     return i, n
 
 
-def run_mutants(pkgs, part=(1, 1)):
+def _git(*args):
+    """git's output; a git error stops the run, because an empty answer would read as "nothing changed"."""
+    return subprocess.run(["git", "-C", str(ROOT), *args], stdout=subprocess.PIPE, text=True, check=True).stdout
+
+
+def _is_test(path):
+    return path.endswith(".py") and (Path(path).name.startswith("test_") or Path(path).name == "conftest.py"
+                                     or "tests" in Path(path).parts)
+
+
+def changed_rows(pkgs, base):
+    """The {(listing, line number)} of the rows that the changes since `base` left the common history can affect:
+    a new or edited row; a row whose target file changed, whichever package lists it; and, when a test file lost or
+    changed lines, the rows of its package whose target that test named, because the test may guard less now."""
+    fork = _git("merge-base", base, "HEAD").strip()
+    changed = {}  # path -> True when lines were removed; --no-renames gives a moved file as one removed and one added
+    for entry in _git("diff", "--numstat", "--no-renames", "-z", fork).split("\0"):
+        if entry:
+            _added, removed, path = entry.split("\t", 2)
+            changed[path] = removed != "0"
+    weaker = [(path.split("/")[0], _git("show", f"{fork}:{path}")) for path, lost in changed.items() if lost and _is_test(path)]
+    new, near = [], []
+    for name in pkgs:
+        old_tests = "\n".join(text for pkg, text in weaker if pkg == name)
+        for listing in mutant_listings(ROOT / name):
+            rel = listing.relative_to(ROOT).as_posix()
+            lines = listing.read_text().splitlines()
+            before = set(lines)
+            if rel in changed:
+                before = set(_git("show", f"{fork}:{rel}").splitlines()) if _git("ls-tree", fork, "--", rel) else set()
+            for n, file, _text, _repl, _why in read_mutants(listing):
+                target = (ROOT / name / file).resolve().relative_to(ROOT.resolve())
+                if lines[n - 1] not in before:
+                    new.append((listing, n))
+                elif target.as_posix() in changed or re.search(rf"\b{re.escape(target.stem)}\b", old_tests):
+                    near.append((listing, n))
+    room = max(CHANGED_CAP - len(new), 0)
+    kept = near if len(near) <= room else [near[i * len(near) // room] for i in range(room)]  # spread over every file
+    print(f"{len(changed)} files changed since {base}: {len(new)} new rows and {len(kept)} of {len(near)} rows near the "
+          "change" + ("" if len(kept) == len(near) else f"; the other {len(near) - len(kept)} run in the weekly run"), flush=True)
+    return {*new, *kept}
+
+
+def run_mutants(pkgs, part=(1, 1), base=None):
     total = killed = seen = 0
     problems = row_problems(pkgs)
     if problems:  # a row that cannot apply fails the run now, not after the 20 minutes of mutants before it
@@ -203,6 +250,7 @@ def run_mutants(pkgs, part=(1, 1)):
             print(f"FAIL {p}", flush=True)
         print(f"{len(problems)} mutants rows cannot apply; no mutant was run")
         return len(problems)
+    wanted = changed_rows(pkgs, base) if base is not None else None
     for name in pkgs:
         listings = mutant_listings(ROOT / name)
         if not listings:
@@ -212,6 +260,8 @@ def run_mutants(pkgs, part=(1, 1)):
         except ValueError as exc:
             problems.append(str(exc))
             continue
+        if wanted is not None:
+            rows = [row for row in rows if row[:2] in wanted]
         mine = [row for k, row in enumerate(rows, seen) if k % part[1] == part[0] - 1]
         seen += len(rows)
         if not mine:
@@ -260,9 +310,12 @@ def main(argv=None):
     mode.add_argument("--rows", action="store_true",
                     help="only check that every mutants row can apply (file exists, text occurs once); runs no test")
     ap.add_argument("--shard", type=shard, metavar="I/N", help="with --mutants: run only part I of N")
+    ap.add_argument("--base", metavar="REF", help="with --mutants: run only the rows the changes since REF can affect")
     args = ap.parse_args(argv)
     if args.shard and not args.mutants:
         ap.error("--shard needs --mutants")
+    if args.base is not None and not args.mutants:
+        ap.error("--base needs --mutants")
     if sys.version_info < MIN_PYTHON:  # below it, tests fail with errors that look like bugs in the repo
         print("FAIL: Python %d.%d or newer is needed (this is %d.%d); on an older Python some tests fail or cannot be collected"
               % (MIN_PYTHON + sys.version_info[:2]))
@@ -274,8 +327,7 @@ def main(argv=None):
     only = [p for arg in args.only for p in arg.split(",") if p.strip()]
     selected = [p for p in tested if not only or p in only]
     if args.mutants:
-        # CI obtains this filter from all changed paths, including docs and other non-package folders.
-        return 1 if run_mutants(selected, args.shard or (1, 1)) else 0
+        return 1 if run_mutants(selected, args.shard or (1, 1), args.base) else 0
     unknown = sorted(set(only) - set(tested))
     if unknown:
         print(f"FAIL: no tested package named {', '.join(unknown)}; packages: {', '.join(tested)}")

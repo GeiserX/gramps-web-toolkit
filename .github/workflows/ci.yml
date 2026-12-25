@@ -32,7 +32,7 @@ jobs:
       - name: every package's tests
         run: python .github/scripts/run_tests.py
 
-  # The packages a pull request touches; every package on the weekly and manual runs. All of them take
+  # The rows a pull request can affect; every row on the weekly and manual runs. All of them take
   # about 10 hours one after another, past GitHub's 6-hour job limit, so the rows are split over
   # runners. Not over processes on one runner: some tests assert a time limit, and a busy CPU would
   # fail them and count a mutant as killed. A push to main skips this: its pull request ran it.
@@ -57,14 +57,11 @@ jobs:
           BASE: ${{ github.base_ref }}
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            python .github/scripts/run_tests.py --mutants --shard "$SHARD" --base "origin/$BASE"
+          else
             python .github/scripts/run_tests.py --mutants --shard "$SHARD"
-            exit 0
           fi
-          changed=$(git diff --name-only "origin/$BASE...HEAD")
-          # core holds the tests and the mutants of .github/scripts
-          pkgs=$(printf '%s\n' "$changed" | { grep / || true; } | cut -d/ -f1 | sed 's/^\.github$/core/' | sort -u | paste -sd, -)
-          python .github/scripts/run_tests.py --mutants --shard "$SHARD" --only "${pkgs:-none}"
 
   # The required check. It always runs, because a skipped required check would count as passed.
   python:

@@ -1,0 +1,12 @@
+# --base: a pull request runs the rows its changes can affect, and no others.
+../.github/scripts/run_tests.py | args.shard or (1, 1), args.base) | args.shard or (1, 1)) | --base reaches the mutation run
+../.github/scripts/run_tests.py | rows = [row for row in rows if row[:2] in wanted] | pass | rows the change cannot affect are left out
+../.github/scripts/run_tests.py | if lines[n - 1] not in before: | if False: | a new or edited row runs, though its target did not change
+../.github/scripts/run_tests.py | target.as_posix() in changed or | False or | the rows of a changed file run
+../.github/scripts/run_tests.py | if lost and _is_test(path)] | if False] | a test that lost lines brings back the rows it guards
+../.github/scripts/run_tests.py | if lost and _is_test(path)] | if _is_test(path)] | a test file with only added lines brings back no rows
+../.github/scripts/run_tests.py | room = max(CHANGED_CAP - len(new), 0) | room = len(near) | a very large change is capped
+../.github/scripts/run_tests.py | return {*new, *kept} | return {*kept} | the cap never drops a new row
+../.github/scripts/run_tests.py | stdout=subprocess.PIPE, text=True, check=True).stdout | stdout=subprocess.PIPE, text=True).stdout | a git error stops the run instead of reading as no changes
+../.github/scripts/run_tests.py | fork = _git("merge-base", base, "HEAD").strip() | fork = base | commits that reached the base later are not part of the change
+../.github/scripts/run_tests.py | "--numstat", "--no-renames", "-z" | "--numstat", "-M", "-z" | a moved test counts as one that lost its lines
