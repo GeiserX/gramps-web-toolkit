@@ -1,4 +1,23 @@
-gwt_mailcheck.py | if mail_time <= sent_time: | if mail_time < sent_time: | timestamps that name the same instant do not establish an order
-gwt_mailcheck.py | if mail_time <= sent_time: | if False: | a reply cannot be attributed to a send that has not happened yet
-gwt_mailcheck.py | elif thread and reply_instant(incoming.get('date')) is not None and any( | elif False and any( | rejecting the time of a mapped thread cannot reattribute the reply by subject
-gwt_mailcheck.py | thread & thread_ids(m) and reply_instant(m.get('date')) is not None for m in sent | reply_instant(m.get('date')) is not None for m in sent | an unrecognized thread retains the subject fallback
+gwt_mailcheck.py | return mail_time[:shared] < sent_time[:shared] | return mail_time[:shared] <= sent_time[:shared] | an answer from the same minute or second is dropped
+gwt_mailcheck.py | return mail_time[:shared] < sent_time[:shared] | return mail_time < sent_time | an answer dated to the minute is dropped when the sending has seconds
+gwt_mailcheck.py | return mail_time[:shared] < sent_time[:shared] | return False | a reply is given to a request sent later the same day
+gwt_mailcheck.py | if mail_time and sent_time: | if False: | two times are compared by day only
+gwt_mailcheck.py | if not second: | if False: | a time without seconds reads as second zero
+gwt_mailcheck.py | (f'.{fraction}' if fraction else '') | (f'.{fraction[:6]}' if fraction else '') | nanoseconds lose their order
+gwt_mailcheck.py | margin = 0 if parse_day(mail_date) and parse_day(sent_date) else 1 | margin = 0 | a time zone can drop an answer dated one day before
+gwt_mailcheck.py | margin = 0 if parse_day(mail_date) and parse_day(sent_date) else 1 | margin = 1 | a mail from the day before a plain sending day counts
+gwt_mailcheck.py | margin = 0 if parse_day(mail_date) and parse_day(sent_date) else 1 | margin = 0 if parse_day(mail_date) and parse_day(sent_date) else 2 | a mail from two days before the sending counts
+gwt_mailcheck.py | return when.date(), '' | return None, '' | a time without an offset gives no day to compare
+gwt_mailcheck.py | return when.date(), instant + | return None, instant + | a time with an offset gives no day to compare
+gwt_mailcheck.py | if when.tzinfo is None: | if False: | a time without an offset is read in the zone of the computer
+gwt_mailcheck.py | elif header: | elif False: | the Date header of a mail is not read
+gwt_mailcheck.py | (zone or '').upper() | (zone or '') | a lower-case z is not read as UTC
+gwt_mailcheck.py | [+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])?') | [+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?') | an offset without a colon is not read
+gwt_mailcheck.py | except (ValueError, OverflowError): | except ValueError: | a time at the edge of the calendar stops the run
+gwt_mailcheck.py | if any(thread & thread_ids(m) for m in sent): | if any(thread & thread_ids(m) for m in found): | a reply of a thread whose request was sent later goes to another thread
+gwt_mailcheck.py | == str(sent.get('id') or '').strip() and not from_recipient: | == str(sent.get('id') or '').strip() and False: | the sent mail counts as its own answer
+gwt_mailcheck.py | == str(sent.get('id') or '').strip() and not from_recipient: | == str(sent.get('id') or '').strip(): | an answer that repeats the id of the sent mail is dropped
+gwt_mailcheck.py | if incoming_id and incoming_id == | if incoming_id == | two mails without an id count as the same mail
+gwt_request_plan.py | day = M.moment(row['date'])[0] if | day = M.parse_day(row['date']) if | a sent-mail sheet with times is refused
+gwt_request_plan.py | or day is None \ | or False \ | a sent mail without a readable date is accepted
+gwt_request_plan.py | row['date'] = day.isoformat() | pass | a date with a time reaches the plan unread

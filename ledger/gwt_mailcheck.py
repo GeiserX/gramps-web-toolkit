@@ -28,10 +28,11 @@ written by the tool.
 
 `replies` crosses the sent-mail sheet with an export of the inbox and prints, for every sent row with no reply yet,
 the sent id, recipient, subject and the date and id of the answer: the same thread (`hilo`/`thread`, or the sent
-id), or the recipient writing back on the same subject. With two offset-qualified timestamps, the answer must be
-strictly later. If this rules out the known thread, its reply is not assigned to another request by subject.
-Two day-only rows still use the existing day comparison. A mixed day-only and time row cannot establish order. Fill `respuesta`
-from it and the row leaves `due`. A match is a lead to read, never proof the archive answered the request.
+id), or the recipient writing back on the same subject; never a mail from before the sending. Two times with an
+offset compare to the minute or second both have, two plain dates by day, any other pair by day with one day of
+margin for the time zone. A reply in the thread of a sent row never goes to a request recorded in another thread.
+Fill `respuesta` from it and the row leaves `due`. A match is a lead to read, never proof the archive answered the
+request.
 An answer that fits several requests is given to none of them: each candidate gets a line that starts with
 `ambiguous`, then the same five columns and the sending day. A request and its reminders in one thread count as one
 request: same subject, or same topic or reference, and no other topic or reference.
@@ -58,6 +59,7 @@ import json
 import re
 import sys
 import unicodedata
+from email.utils import parsedate_to_datetime
 
 COLUMNS = {'destino': 'to', 'to': 'to', 'asunto': 'subject', 'subject': 'subject', 'id_gmail': 'id', 'id': 'id',
            'fecha': 'date', 'date': 'date', 'seguimiento': 'followup', 'followup': 'followup',
@@ -292,31 +294,68 @@ def thread_ids(sent):
     return {str(sent.get(k) or '').strip() for k in ('thread', 'id')} - {''}
 
 
-def reply_instant(value):
-    """An explicit offset makes the order of two timestamps comparable."""
+ISO_STAMP = re.compile(r'([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt ]((?:[01][0-9]|2[0-3]):[0-5][0-9])'
+                       r'(?::([0-5][0-9])(?:\.([0-9]+))?)? ?([Zz]|[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])?')
+MAIL_STAMP = re.compile(r'(?:[A-Z]{3}, *)?[0-9]{1,2} +[A-Z]{3} +[0-9]{4} +[0-9]{2}:[0-9]{2}(:[0-9]{2})?'
+                        r'(?: +(?:[+-](?:[01][0-9]|2[0-3])[0-5][0-9]|[A-Z]{1,5}))?(?: *\([^()]*\))?', re.I | re.A)
+
+
+def moment(value):
+    """(day, instant) of a date cell. The day is the one written. The instant is UTC text as precise as the cell,
+    `2026-12-04T16:00` or `2026-12-04T16:00:30.125`, and '' without an offset. (None, '') when it is no date."""
     text = str(value or '').strip()
-    if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}[T ](?:[01][0-9]|2[0-3]):[0-5][0-9]'
-                        r'(?::[0-5][0-9](?:\.[0-9]{1,6})?)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])', text):
-        return None
+    day = parse_day(text)
+    if day:
+        return day, ''
+    iso, header = ISO_STAMP.fullmatch(text), MAIL_STAMP.fullmatch(text)
     try:
-        return datetime.datetime.fromisoformat(text.replace('Z', '+00:00'))
-    except ValueError:
-        return None
+        if iso:
+            date, minute, second, fraction, zone = iso.groups()
+            offset = (zone or '').upper().replace('Z', '+00:00')
+            when = datetime.datetime.fromisoformat(f"{date}T{minute}:{second or '00'}{offset}")
+        elif header:  # the Date header of a mail: Fri, 4 Dec 2026 16:00:00 +0000
+            second, fraction = header.group(1), None
+            when = parsedate_to_datetime(text)
+        else:
+            return None, ''
+        if when.tzinfo is None:
+            return when.date(), ''
+        instant = when.astimezone(datetime.timezone.utc).replace(tzinfo=None).isoformat()
+    except (ValueError, OverflowError):
+        return None, ''
+    if not second:
+        instant = instant[:-3]
+    return when.date(), instant + (f'.{fraction}' if fraction else '')
+
+
+def predates(mail_date, sent_date):
+    """Was a mail with this date written before the sending? False when the two dates cannot tell."""
+    (mail_day, mail_time), (sent_day, sent_time) = moment(mail_date), moment(sent_date)
+    if mail_time and sent_time:  # compared at the precision both have: 14:43 may be after 14:43:54
+        shared = min(len(mail_time), len(sent_time))
+        return mail_time[:shared] < sent_time[:shared]
+    if not mail_day or not sent_day:
+        return False
+    # Two plain dates compare as written. A time with no offset, or beside a plain date, may be in another time
+    # zone, where the same moment can fall on the next day.
+    margin = 0 if parse_day(mail_date) and parse_day(sent_date) else 1
+    return (sent_day - mail_day).days > margin
 
 
 def is_reply(sent, mail):
-    """Match shared thread or sender and subject, without reversing any known chronology."""
+    """Is `mail` (from the inbox) an answer to `sent`? The same thread, or the recipient writing back on the same
+    subject; never the sent mail itself, nor a mail from before the sending."""
     ids = thread_ids(sent)
-    sent_time, mail_time = reply_instant(sent.get('date')), reply_instant(mail.get('date'))
-    sent_day, mail_day = parse_day(sent.get('date')), parse_day(mail.get('date'))
-    if sent_time is not None and mail_time is not None:
-        if mail_time <= sent_time:
-            return False
-    elif sent_day and mail_day and mail_day < sent_day:
+    from_recipient = bool(addresses(sent.get('to', '')) & addresses(mail.get('from', '')))
+    incoming_id = str(mail.get('id') or '').strip()
+    # A thread export also holds the mail we sent. Folders that number their mail can repeat an id: the sender decides.
+    if incoming_id and incoming_id == str(sent.get('id') or '').strip() and not from_recipient:
+        return False
+    if predates(mail.get('date'), sent.get('date')):
         return False
     if str(mail.get('thread') or '').strip() in ids:
         return True
-    if not addresses(sent.get('to', '')) & addresses(mail.get('from', '')):
+    if not from_recipient:
         return False
     wanted = subject_key(sent.get('subject', ''))
     if not wanted or subject_key(mail.get('subject', '')) != wanted:  # no subject on both sides is no match
@@ -326,15 +365,12 @@ def is_reply(sent, mail):
 
 def candidates(sent, incoming):
     """The sent rows `incoming` may answer. Rows already answered count too: the mail may be the answer they had.
-    When its thread names a row, a row recorded in another thread is out, whatever its subject."""
+    When its thread names a sent row, even one sent after it, a row recorded in another thread is out, whatever its
+    subject."""
     found = [m for m in sent if is_reply(m, incoming)]
     thread = thread_ids({'thread': incoming.get('thread')})
-    if any(thread & thread_ids(m) for m in found):
+    if any(thread & thread_ids(m) for m in sent):
         found = [m for m in found if thread & thread_ids(m) or not str(m.get('thread') or '').strip()]
-    elif thread and reply_instant(incoming.get('date')) is not None and any(
-            thread & thread_ids(m) and reply_instant(m.get('date')) is not None for m in sent):
-        # Precision ruled out the known thread; it did not turn its reply into another request's.
-        return []
     return found
 
 
