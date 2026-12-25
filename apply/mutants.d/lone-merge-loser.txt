@@ -5,7 +5,7 @@ gwt_apply/ops.py | line = next((x for x in reversed(lines) if x.startswith(_LOSE
 gwt_apply/ops.py | line = next((x for x in reversed(lines) if x.startswith(_LOSER_LINE)), None) | line = lines[-1] if lines and lines[-1].startswith(_LOSER_LINE) else None | a line a person added after the loser handle never hides it, so a rerun never merges an unrelated object that got the loser's Gramps ID
 gwt_apply/ops.py | return recorded != handle | return False | a lone merge skips when the object with its loser's Gramps ID is not the loser its note records
 gwt_apply/ops.py | return merge["key"] in self.landed | return False | with a merge note of an earlier version, a log that shows the merge landed means the object with the loser's ID is another one
-gwt_apply/ops.py | replaced = handle is not None and self._loser_replaced(cls, op, handle) | replaced = False | the merge itself compares the object with its loser's Gramps ID with the loser its note records
+gwt_apply/ops.py | replaced = handle is not None and self._loser_replaced(op, handle) | replaced = False | the merge itself compares the object with its loser's Gramps ID with the loser its note records
 gwt_apply/ops.py | if replaced: | if False: | a merge whose loser's ID names another object while no object holds its note stops, saying so
 gwt_apply/ops.py | self._read_merges_lost_by(cls, ref, handle) | pass | an op before a lone merge that names its reused loser ID stops instead of writing to the unrelated object
 gwt_apply/ops.py | if holder is None or stable_handle(merge["key"] + "#merge") not in (holder.get("note_list") or []): | if holder is None: | an op that names a reused loser ID stops when no object holds the merge note, and --verify never reads it on a winner without the note

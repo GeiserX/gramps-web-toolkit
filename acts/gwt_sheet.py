@@ -33,8 +33,6 @@ none of the required columns.
 import argparse, csv, json, re, sys, unicodedata
 
 REQUIRED = ('imagen', 'novio', 'novia', 'fecha')
-KNOWN = REQUIRED + ('acta', 'padres_novio', 'padres_novia', 'difunto', 'dispensa', 'notas', 'confianza',
-                    'tipo', 'origen')
 LEVELS = ('alta', 'media', 'baja')
 YEAR = re.compile(r'(?<!\d)(1[5-9]\d\d|20\d\d)(?!\d)')
 

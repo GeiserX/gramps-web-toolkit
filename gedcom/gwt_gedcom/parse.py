@@ -451,7 +451,7 @@ def ged_date(text: str | None) -> tuple[str | None, str | None]:
             out = (f"{word} " if word else "") + read[0][1]
         if cal != "gregorian":
             out = f"{cal} {out}"
-        parsed = parse_date(out)  # the real calendar check: 31 FEB is refused here
+        parse_date(out)  # the real calendar check: 31 FEB is refused here
         if word in ("bet", "from"):  # compared at the precision both ends have: «BET 12 MAR 1850 AND MAR 1850» is fine
             ends = [parse_date(e if cal == "gregorian" else f"{cal} {e}")["dateval"] for _, e, _ in read]
             (d1, m1, y1), (d2, m2, y2) = (v[:3] for v in ends)

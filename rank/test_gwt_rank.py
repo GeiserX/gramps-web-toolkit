@@ -1,5 +1,5 @@
 from pathlib import Path
-import io, json, os, subprocess, sys, tempfile, unittest
+import json, os, subprocess, sys, tempfile, unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_rank as R
 

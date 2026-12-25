@@ -17,7 +17,6 @@ Rules:
 import argparse, copy, csv, datetime, io, json, os, posixpath, re, sys, tempfile, urllib.parse
 from collections import Counter
 
-STAGES = ('indexed-lead', 'image-located', 'readings-agree')
 LOCATORS = ('locality', 'parish', 'book', 'page', 'cote', 'ark', 'image_url')
 TEXT_KEYS = LOCATORS + ('date_iso', 'filiation')
 READ_FIELDS = ('given', 'surname', 'date_iso')

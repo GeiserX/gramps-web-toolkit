@@ -10,8 +10,6 @@ import json
 import subprocess
 import sys
 
-import pytest
-
 import gwt_kinship as k
 import gwt_kinship_gramps as g
 

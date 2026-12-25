@@ -18,8 +18,6 @@ Exit 0 when a row is printed, 1 when none, 2 on bad input (an unreadable dump, a
 import argparse, json, sys
 from gwt_siblings import Tree, load_dump, _s
 
-STATES = ('sin-familia', 'sin-acta', 'completo', 'inconsistente')
-
 
 def has_marriage(tree, family):
     """True when the family holds a Marriage event."""

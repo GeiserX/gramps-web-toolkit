@@ -447,7 +447,7 @@ def build(data: dict, *, submitter: str = "Gramps Web Toolkit", this_year: int |
         _text(out, 0, f"{xref[('N', nh)]} NOTE", _note_text(kept_notes[nh]))
         texts.append(("notes", kept_notes[nh].get("gramps_id") or nh, _note_text(kept_notes[nh])))
     report["text_naming_living"] = _naming_living(texts, [people[h] for h in living])
-    out.append(f"0 @SUBM@ SUBM")
+    out.append("0 @SUBM@ SUBM")
     out.append(f"1 NAME {_inline(submitter)}")
     out.append("0 TRLR")
 

@@ -305,8 +305,6 @@ def _dispensas_corpus():
         'publication', 'publications', 'grado', 'grados', 'degre', 'degres',
     ]
     ords = list(MAIN_DISP_ORDINALS) + ['1o', '2o', '2.o', '2\u00ba', '3e', '3.eme', '1er', '6o', '12o']
-    preps = ['de', 'en', 'del', 'au', 'du', 'de la']
-    links = ['con', 'y', 'et', 'avec']
     units = ['dia', 'jour', 'mes', 'mois', 'enero', 'janvier', 'sept.']
     for w in words:
         lines.extend([w, f'con {w} aqui', f'x{w}y', f'{w}  doble', f'{w}\ttab', f'{w}\nnl'])

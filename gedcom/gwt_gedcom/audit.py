@@ -93,7 +93,7 @@ def audit(ged: Gedcom) -> dict:
             low, high = PARENT_AGE.get(sex, PARENT_AGE_UNKNOWN)
             mother = sex == "F"
             for k in kids:
-                (pb, py), (kb, ky) = born.get(p, (0, 0)), born.get(k, (0, 0))
+                (_, py), (kb, ky) = born.get(p, (0, 0)), born.get(k, (0, 0))
                 if py and ky and not low <= ky - py <= high:
                     out["dates"].append({"who": k, "family": fam, "parent": p,
                                          "problem": f"born when the parent was {ky - py}"})

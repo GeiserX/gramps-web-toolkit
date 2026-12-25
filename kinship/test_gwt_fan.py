@@ -113,7 +113,7 @@ class Ancestors(Base):
         tree = sib.Tree(data['objects'])
         with open(self.path('n.txt'), 'w') as fh:
             fh.write('I4')
-        self.assertEqual(F.read_new(self.path('n.txt'), tree, F.ancestors(tree, 'I1', 12)), {4, 6})
+        self.assertEqual(F.read_new(self.path('n.txt'), F.ancestors(tree, 'I1', 12)), {4, 6})
 
     def test_no_repeat_no_mark(self):
         self.assertEqual(self.run_fan(), 0)

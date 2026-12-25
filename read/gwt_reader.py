@@ -244,7 +244,7 @@ def _is_transient(status, body):
     return status in (500, 502, 503, 504)
 
 
-def classify_answer(status, headers, body, expect=None, page=None, parse_error=False):
+def classify_answer(status, body, expect=None, page=None, parse_error=False):
     """'ok', 'blocked' (HTTP 403: the site refused the account or the IP), 'wall' (HTTP 429, a rate page or a
     captcha), 'dead' (signed out), 'empty' (an empty frame: no body or a page with no readable answer, read as
     a block), 'parse' (when `parse_error` is true, or a predicate `parse_error(html)` that holds for the page,
@@ -341,7 +341,7 @@ class Reader:
         def gated(method, u, h, data):
             self.gate.wait(self.lane)       # raises gwt_gate.Paused: the caller exits without a request
             st, rh, body = self.fetcher(method, u, h, data)
-            verdict = classify_answer(st, rh, body, expect, page, parse_error=parse_error)
+            verdict = classify_answer(st, body, expect, page, parse_error=parse_error)
             state.update(status=st, verdict=verdict, body=body)
             state['headers'] = rh
             self.log('%s %s -> HTTP %s %s' % (method, u, st, verdict))
