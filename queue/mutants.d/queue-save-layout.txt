@@ -1,0 +1,4 @@
+gwt_queue.py | rows, code = fn(queue_save_rows(path) if write else read_file(path)) | rows, code = fn(read_file(path)) | validate an ordinary queue before its write callback
+gwt_queue.py | if tuple(fields[:len(COLUMNS)]) != COLUMNS or padded: | if padded: | a short header or unrelated table is refused
+gwt_queue.py | elif padded: | elif False: | a nonempty extra cell is not lost when a queue is saved
+gwt_queue.py | with open(path, encoding='utf-8-sig') as source: | with open(path, encoding='utf-8') as source: | a byte order mark is not a header column

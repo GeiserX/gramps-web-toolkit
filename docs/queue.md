@@ -29,7 +29,7 @@ One row per task, tab-separated, with a header line:
 
 The queue path comes from `--queue`, else `$GWT_QUEUE`, else `./cola.tsv` in the current directory. Times are UTC; a value with no zone is read as UTC.
 
-Keep the file untracked, and on one host. Successful writing commands replace it whole under a local `flock`, which does not hold across git clones or across machines. A refused command (exit 2) leaves an existing queue file unchanged and does not create a new queue TSV; it may still create the parent directory and sidecar lock.
+Keep the file untracked, and on one host. Successful writing commands replace it whole under a local `flock`, which does not hold across git clones or across machines. A refused command (exit 2) leaves an existing queue file unchanged and does not create a new queue TSV; it may still create the parent directory and sidecar lock. Before an ordinary save, the existing file must have the queue header and no non-empty extra cells. An unreadable file, a different header, or data beyond the declared columns is refused before a task changes. Blank padding and a UTF-8 byte order mark do not prevent a save.
 
 ## The loop
 

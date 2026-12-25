@@ -110,6 +110,34 @@ def read_file(path):
         return []
 
 
+class QueueSaveRefused(ValueError):
+    """An ordinary queue write would replace an unreadable or incompatible file."""
+
+
+def queue_save_rows(path):
+    """Read an ordinary queue once under the lock before a callback can change it."""
+    try:
+        with open(path, encoding='utf-8-sig') as source:
+            text = source.read()
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeError):
+        raise QueueSaveRefused('cannot read the queue for saving') from None
+    header = False
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        fields = line.split('\t')
+        padded = any(cell.strip() for cell in fields[len(COLUMNS):])
+        if not header:
+            if tuple(fields[:len(COLUMNS)]) != COLUMNS or padded:
+                raise QueueSaveRefused('not the declared queue header')
+            header = True
+        elif padded:
+            raise QueueSaveRefused('a row would lose data from more columns than the queue header')
+    return parse_rows(text)
+
+
 def strict_rows(text):
     lines = text.splitlines()
     if not lines or lines[0] != '\t'.join(COLUMNS):
@@ -217,7 +245,7 @@ def with_queue(path, fn, write=True, *, seed_source=None, reconcile=None):
                         if not reconcile(path, rows):
                             return RESERVATION_UNCERTAIN
             else:
-                rows, code = fn(read_file(path))
+                rows, code = fn(queue_save_rows(path) if write else read_file(path))
                 if write and code != 2:
                     if rows is not None:
                         write_rows(path, rows)
@@ -930,7 +958,15 @@ def claim_with_resources(args):
     return code
 
 
-def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is the count of subcommands
+def main(argv=None):
+    try:
+        return run(argv)
+    except QueueSaveRefused as error:
+        print(f'gwt-queue: {error}', file=sys.stderr)
+        return 2
+
+
+def run(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is the count of subcommands
     argv = sys.argv[1:] if argv is None else argv
     # Parse failures can occur before argparse resolves an abbreviated option.
     claim_args = 'claim' in argv
