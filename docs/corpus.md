@@ -20,7 +20,7 @@ gwt corpus search "Ana Olmedo Quiroga"                  # before any site
 gwt read familysearch search --given Ana --surname Olmedo --surname Quiroga ...   # only if the corpus had nothing
 ```
 
-Exit codes, for every command: 0 hits, 1 none, 2 bad input (no index yet, a bad file, a PDF without `pdftotext`, a PDF `pdftotext` cannot read or with no text layer), 3 void (a control found nothing, so no answer can be trusted).
+Exit codes, for every command: 0 hits, 1 none, 2 bad input (no index yet, a `--db` that is not an index, a bad file, a PDF without `pdftotext`, a PDF `pdftotext` cannot read or with no text layer), 3 void (a control found nothing, so no answer can be trusted).
 
 ## update
 

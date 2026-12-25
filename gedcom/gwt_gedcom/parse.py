@@ -153,7 +153,8 @@ def ansel_decode(raw: bytes) -> tuple[str, list[int]]:
 def _declared(raw: bytes) -> str:
     """The CHAR the header declares, upper case, or "" (a GEDCOM 7 file has none and is UTF-8)."""
     head = raw[:8192].decode("latin-1")
-    m = re.search(r"(?m)^\s*1\s+CHAR\s+([^\r\n]+?)\s*$", head)
+    # a line may end in CR alone (old Mac exports), and `^` in multiline mode only knows LF
+    m = re.search(r"(?:^|[\r\n])[ \t]*1\s+CHAR\s+([^\r\n]+)", head)
     return m.group(1).strip().upper() if m else ""
 
 

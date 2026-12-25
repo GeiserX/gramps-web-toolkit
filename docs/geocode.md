@@ -84,7 +84,7 @@ The report on stdout has one row per event place, then the containers that have 
 | `distance_km` | For a spot, how far its point is from its town |
 | `lat`, `long`, `note` | The point, and what was refused on the way |
 
-A line on stderr counts the ops and each kind of match. The exit code is 0; 2 for a bad option, a snapshot or overrides file in the wrong shape, or an `--out` that cannot be written (checked before any request); 3 when no provider answered a single request (an answer from the cache counts).
+A line on stderr counts the ops and each kind of match. The exit code is 0; 2 for a bad option, a snapshot or overrides file in the wrong shape, or an `--out` that cannot be written (checked before any request, and again when the list is put in place; the change list is written beside `--out` and put in its place only when the run ends well, so a run that stops leaves an earlier file as it was); 3 when no provider answered a single request (an answer from the cache counts, and so does a place found in a `--geonames` dump). With exit 3 nothing is written to `--out`, and an earlier file stays as it was. When `--out` is a link, the file it names is replaced and the link stays. An `--out` that ends in a path separator (`changes.jsonl/`) names a folder: it is refused with exit 2, and a file of that name stays as it was. So is an `--out` through a folder that does not exist (`missing/../changes.jsonl`). The file beside `--out` is private (mode 600) until it is put in place; it then has the mode of the earlier file, or the mode a new file gets in that folder (your umask, or the default ACL of the folder).
 
 ## Related tools
 

@@ -4,6 +4,7 @@
                     [--root @I1@] [--same @I3@=I0042 ...] [--different "@I7@=why another person" ...]
                     [--decisions FILE] [--write-decisions FILE] [--ruling TEXT] [--allow-living] [--force]
   gwt-import-gedcom audit FILE [--json]
+  gwt-import-gedcom count FILE [--compare FILE2] [--born-after YEAR] [--this-year YEAR] [--json]
   gwt-import-gedcom split FILE --root @I1@ [--root @I40@ ...] --out-dir DIR [--force]
   gwt-import-gedcom export TREE_FILE --out tree.ged [--report report.json] [--submitter NAME] [--force]
 

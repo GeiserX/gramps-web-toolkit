@@ -1,0 +1,1 @@
+gwt_corpus.py | except sqlite3.DatabaseError as e:  # --db names a file | except KeyError as e:  # --db names a file | an index that is not a SQLite database is bad input, not a traceback

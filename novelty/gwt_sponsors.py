@@ -83,7 +83,15 @@ def year_of(text):
 
 
 def read_rows(path):
-    """The rows file as canonical dicts. A header with no known column is refused."""
+    """The rows file as canonical dicts. A header with no known column is refused, and so is a table the csv
+    module cannot read (a cell over its size limit)."""
+    try:
+        return _read_rows(path)
+    except csv.Error as e:
+        raise ValueError(f'{path}: {e}') from None
+
+
+def _read_rows(path):
     with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
         rd = csv.DictReader(f, delimiter='\t')
         if not rd.fieldnames:

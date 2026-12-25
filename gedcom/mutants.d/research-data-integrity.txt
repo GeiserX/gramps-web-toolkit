@@ -1,0 +1,23 @@
+gwt_gedcom/parse.py | m = re.search(r"(?:^|[\r\n])[ \t]*1\s+CHAR\s+([^\r\n]+)", head) | m = re.search(r"(?m)^\s*1\s+CHAR\s+([^\r\n]+?)\s*$", head) | a file whose lines end in CR alone keeps its declared character set
+gwt_gedcom/export.py | while cut > start + 1 and (cut in bad or " " in text[cut - 1:cut + 1]): | while cut > start + 1 and cut in bad: | a CONC cut falls inside a word, never beside a space
+gwt_gedcom/export.py | if cut in bad or " " in text[cut - 1:cut + 1]:  # no place inside a word: keep the line full | if False: | a run of spaces is still cut into full lines
+gwt_gedcom/export.py | bad.update(range(i + 1, escape.end())) | pass | a calendar escape stays on one line
+gwt_gedcom/export.py | bad.add(i + 1) | pass | an @@ pair is never cut in two
+gwt_gedcom/split.py | chunks = [para] if seven or line.pointer is not None else _wrap_escaped(para, first=room) | chunks = [para] | split cuts a long GEDCOM 5 value again, so no line passes 255 characters
+gwt_gedcom/split.py | chunks = [para] if seven or | chunks = [para] if False or | a GEDCOM 7 file gets no CONC line
+gwt_gedcom/split.py | room = None if out else max(1, min(_LIMIT, 250 - len(head) - 1)) | room = None | the first line of a value leaves room for its level and tag
+gwt_gedcom/mapping.py | value = float(m.group(2)) * (-1 if m.group(1).upper() == negative else 1) if m.group(1) else float(m.group(3)) | value = float(text.strip()[1:]) * (-1 if text.strip()[0].upper() == negative else 1) | a plain signed decimal keeps its first digit and its sign
+gwt_gedcom/mapping.py | return value if abs(value) <= limit else None | return value | a coordinate off the globe is reported, not imported
+gwt_gedcom/mapping.py | if lat is None or lon is None:  # never a guess | if False:  # never a guess | a coordinate that cannot be read is reported and the place has none
+gwt_gedcom/mapping.py | clash = _same_key(ged.by_xref) | clash = "" | two xrefs that would share a key are named before anything is built
+gwt_gedcom/mapping.py | if other != x: | if False: | two xrefs that differ only in case or punctuation are a collision
+gwt_gedcom/cli.py | gwt-import-gedcom count FILE [--compare FILE2] [--born-after YEAR] [--this-year YEAR] [--json] | gwt-import-gedcom FILE --count | the help names the count subcommand
+gwt_gedcom/mapping.py | elif self.note_makers[ident] != maker: | elif False: | a note xref that reads like the text note of a source is refused, never merged into it
+gwt_gedcom/mapping.py | self.note_makers[ident] = maker | self.note_makers[ident] = "" | the refusal names both makers of the note key
+gwt_gedcom/mapping.py | f"the TEXT of {x}") | "") | the text note of a source is named by its source
+gwt_gedcom/mapping.py | self.note_text(rec.value, target, f"{self.prefix}-{_slug(x)}", f"the record {x}") | self.note_text(rec.value, target, f"{self.prefix}-{_slug(x)}", "") | a note record is named by its xref
+gwt_gedcom/mapping.py | if op["key"] in self.key_ops: | if False: | an xref that reads like a key made for another record is refused by name
+gwt_gedcom/mapping.py | for t in (*(data.all("TEXT") if data else ()), *s.all("TEXT")): | for t in (*(data.all("TEXT")[:1] if data else ()), *s.all("TEXT")[:1]): | every TEXT line of one citation is read
+gwt_gedcom/mapping.py | for t in (*(data.all("TEXT") if data else ()), *s.all("TEXT")): | for t in (data.all("TEXT") if data else ()): | direct TEXT lines under an inline SOUR citation are kept as notes
+gwt_gedcom/mapping.py | more = "" if text == texts[0] else "-" + _h(text) | more = "" | a second reading of a citation gets its own note
+gwt_gedcom/mapping.py | more = "" if text == texts[0] else "-" + _h(text) | more = "-" + _h(text) | the first reading of a citation keeps the note key it always had

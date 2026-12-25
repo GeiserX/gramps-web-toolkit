@@ -47,4 +47,4 @@ Libro A    0042       0.83        bautice, hija, padrinos       sepulte, cuerpo,
 
 - 0: vocabulary found / a boundary flagged
 - 1: nothing distinctive at these thresholds / no boundary flagged
-- 2: the sheet is missing or lacks the columns
+- 2: the sheet is missing, lacks the columns or has a cell over 131,072 characters

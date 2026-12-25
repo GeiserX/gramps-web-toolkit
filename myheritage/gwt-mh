@@ -126,6 +126,11 @@ def cmd_record(S, a):
     if not cid or not item:
         err('need a showRecord URL or --collection and --item')
         return 64
+    try:  # before any request: the ids of a link must not move the record out of --out
+        d = mh.record_dir(a.out, cid, item)
+    except ValueError as e:
+        err(str(e))
+        return 64
     try:
         env = S.capture(url)
     except Paywall as e:
@@ -137,7 +142,6 @@ def cmd_record(S, a):
         return mh.EXIT_EMPTY
     S.plan.add(mh.record_observations(env['final_url'], parsed=parsed, url=mh.normalize_url(url)))
     cand = mh.record_candidate(parsed, cid, item)
-    d = os.path.join(a.out, str(cid), item)
     _record_files(d, env, parsed, cand, cid, item, env['final_url'])
     out('source\t%s' % cand['source'])
     out('evidence\t%s' % os.path.join(d, 'record.txt'))
@@ -155,7 +159,11 @@ def _ext(ctype, url):
 def cmd_fetch(S, a):
     from gwt_mh_browser import Paywall
     cid, item = str(a.collection), a.item
-    d = os.path.join(a.out, cid, item)
+    try:
+        d = mh.record_dir(a.out, a.collection, a.item)
+    except ValueError as e:
+        err(str(e))
+        return 64
     os.makedirs(d, exist_ok=True)
     sitem = _search_item(a.search, cid, item)
     if a.search and sitem is None:

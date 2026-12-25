@@ -10,5 +10,5 @@ gwt_siblings.py | if args.blocked == bool(args.person): | if False: | --person a
 gwt_siblings.py | start = args.root if args.blocked else args.person | start = args.person | a --root missing from the dump would not be refused
 gwt_siblings.py | if args.blocked: | if False: | --blocked would run the --person path
 gwt_siblings.py | if parent and parent not in gen: | if parent not in gen: | a missing parent would crash the walk
-gwt_siblings.py | for key in ('father_handle', 'mother_handle'): | for key in ('father_handle',): | the mother line is never walked
+gwt_siblings.py | for key, rel in (('father_handle', 'frel'), ('mother_handle', 'mrel')): | for key, rel in (('father_handle', 'frel'),): | the mother line is never walked
 gwt_siblings.py | if args.blocked and not args.root: | if False: | require an explicit root for a blocked search

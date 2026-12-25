@@ -828,6 +828,9 @@ def main(argv=None):
     except BadInput as e:
         print('gwt-corpus: %s' % e, file=sys.stderr)
         return EXIT_BAD
+    except sqlite3.DatabaseError as e:  # --db names a file that is not an index, or one damaged or locked
+        print('gwt-corpus: %s: the index cannot be read (%s)' % (getattr(a, 'db', ''), e), file=sys.stderr)
+        return EXIT_BAD
 
 
 if __name__ == '__main__':

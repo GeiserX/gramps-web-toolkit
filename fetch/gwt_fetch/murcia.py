@@ -93,8 +93,11 @@ def _fetch_round(client, store, book, pending, selected=(), gaps=None):
 
     A page is checked against the page before it. When that page is in this run and has not arrived yet
     (it failed, and is not a known gap), the page waits for a later round: saved now, it could be the
-    archive's copy of a predecessor that arrives later."""
-    gaps = set() if gaps is None else gaps
+    archive's copy of a predecessor that arrives later.
+
+    `gaps` maps each page found to be a copy to the digest it repeated. Two missing scans in a row both
+    repeat the last real page, so the page after a gap is compared with what that gap served."""
+    gaps = {} if gaps is None else gaps
     failed = []
     for n in pending:
         url = page_url(book, n)
@@ -113,11 +116,13 @@ def _fetch_round(client, store, book, pending, selected=(), gaps=None):
             continue
         previous = store.find(f"{book}_{n - 1:04d}")
         previous_sha = store.rows.get(previous.name, {}).get("sha256") if previous else None
+        if previous is None:
+            previous_sha = gaps.get(n - 1)
         why = _suspect(data, previous_sha)
         if why:
             failed.append(n)
             if _suspect(data, None) is None:
-                gaps.add(n)  # a copy of the page before: a known gap, so the page after it need not wait for it
+                gaps[n] = previous_sha  # a copy of the page before: a known gap, so the page after it need not wait for it
             print(f"gwt-fetch: page {n}: {why}", file=sys.stderr)
             continue
         print(store.write(stem, [data], ctype, f"{book} p. {n}", url, url), file=sys.stderr)
@@ -141,7 +146,7 @@ def run_pages(args, client) -> int:
     store = Store(args.out)
     client.retries = 0  # stop on a transient failure and resume from the saved pages later
     rounds = 1 + getattr(args, "page_retries", 2)
-    pending, selected, gaps = sorted(pages), set(pages), set()
+    pending, selected, gaps = sorted(pages), set(pages), {}
     for round_no in range(rounds):
         if round_no and pending:
             # the archive answers 504 at random; wait the burst out and try the failed pages again

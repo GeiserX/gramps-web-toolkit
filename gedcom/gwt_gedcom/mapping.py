@@ -81,6 +81,28 @@ def _slug(xref: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", xref.strip("@").lower()).strip("-") or "x"
 
 
+def _same_key(xrefs) -> str:
+    """The first two xrefs that would get the same op key (they differ only in case or punctuation, such as
+    @I_1@ and @I-1@), as a sentence, or "". Two records under one key would be one object in the tree."""
+    seen: dict[str, str] = {}
+    for x in xrefs:
+        other = seen.setdefault(_slug(x), x)
+        if other != x:
+            return (f"{other} and {x} differ only in case or punctuation, so both would get the key {_slug(x)}: "
+                    "rename one of them in the GEDCOM file")
+    return ""
+
+
+def _coordinate(text: str, negative: str, positive: str, limit: int) -> float | None:
+    """A GEDCOM coordinate: a direction letter and a decimal (N18.15, W3.7), or a plain signed decimal as some
+    programs write it (-3.7). None when the text is neither, or the value lies off the globe."""
+    m = re.fullmatch(rf"([{negative}{positive}])\s*(\d+(?:\.\d+)?)|([+-]?\d+(?:\.\d+)?)", text.strip(), re.I)
+    if not m:
+        return None
+    value = float(m.group(2)) * (-1 if m.group(1).upper() == negative else 1) if m.group(1) else float(m.group(3))
+    return value if abs(value) <= limit else None
+
+
 def _h(*parts) -> str:
     return hashlib.sha256("\x1f".join(map(str, parts)).encode("utf-8")).hexdigest()[:10]
 
@@ -135,6 +157,8 @@ class Builder:
         self.check_tree = check_tree
         self.ops: list[dict] = []
         self.payloads: dict[str, str] = {}
+        self.key_ops: dict[str, str] = {}  # key -> the op that has it
+        self.note_makers: dict[str, str] = {}  # note key -> what in the file made that note
         self.report: dict = {"file": {"version": ged.version, "encoding": ged.encoding, "declared": ged.declared,
                                       "sha256": ged.sha256, "repaired_lines": len(ged.repairs),
                                       "joined_lines": len(ged.joined)},
@@ -146,6 +170,9 @@ class Builder:
         for x in list(self.same) + list(self.different):
             if x not in ged.by_xref or ged.by_xref[x].tag != "INDI":
                 raise ImportError_(f"{x} is not a person in the file")
+        clash = _same_key(ged.by_xref)
+        if clash:
+            raise ImportError_(clash)
         if check_tree:
             ids = {o.get("gramps_id") for o in self.client.objects.get("Person") or []}
             for x, gid in self.same.items():
@@ -154,6 +181,7 @@ class Builder:
         self.people: dict[str, Person] = {}
         self.sources: dict[str, str] = {}  # source xref, or inline text hash -> key
         self.citations: dict[tuple, dict] = {}
+        self.cit_texts: dict[str, list[str]] = {}  # citation key -> its TEXT readings, in the order of the file
         self.used_pages: set[tuple[str, str]] = set()  # (source, page) of each of them
         self.notes: dict[tuple, dict] = {}
         self.places: dict[tuple, tuple[str, str | None]] = {}  # folded path -> (ref, tree handle or None)
@@ -177,6 +205,11 @@ class Builder:
         payload = repr(sorted((k, repr(v)) for k, v in op.items() if k not in ("key", "ruling")))
         if payload in self.payloads:
             return self.payloads[payload], False
+        if op["key"] in self.key_ops:  # an xref that reads like a key made here, such as @I1-EV0@ beside @I1@
+            raise ImportError_(f"two different changes ({self.key_ops[op['key']]} and {op['op']}) would get the key "
+                               f"{op['key']}: an xref in the GEDCOM file reads like a key made for another record; "
+                               "rename that xref")
+        self.key_ops[op["key"]] = op["op"]
         self.payloads[payload] = op["key"]
         self.ops.append(op)
         return op["key"], True
@@ -390,12 +423,12 @@ class Builder:
         coords = None
         m = plac.first("MAP")
         if m and m.val("LATI") and m.val("LONG"):
-            try:
-                lat = float(m.val("LATI")[1:]) * (-1 if m.val("LATI")[0].upper() == "S" else 1)
-                lon = float(m.val("LONG")[1:]) * (-1 if m.val("LONG")[0].upper() == "W" else 1)
+            lat, lon = _coordinate(m.val("LATI"), "S", "N", 90), _coordinate(m.val("LONG"), "W", "E", 180)
+            if lat is None or lon is None:  # never a guess: the first character is not always a direction
+                self.report["problems"].append(f"line {m.lineno}: MAP {m.val('LATI')} / {m.val('LONG')} is not a "
+                                               "coordinate; the place is imported without one")
+            else:
                 coords = (lat, lon)
-            except (ValueError, IndexError):
-                pass
         parent, handle, path, matching = None, None, (), self.check_tree
         for i, (name, ptype) in enumerate(levels):
             path = path + (fold(name),)
@@ -452,7 +485,8 @@ class Builder:
             for r in rec.all("REPO"):
                 self.repository(r, key)
             if rec.val("TEXT"):
-                self.note_text(rec.val("TEXT"), {"source": "key:" + key}, f"{self.prefix}-{_slug(x)}-text")
+                self.note_text(rec.val("TEXT"), {"source": "key:" + key}, f"{self.prefix}-{_slug(x)}-text",
+                               f"the TEXT of {x}")
             for n in rec.all("NOTE", "SNOTE"):
                 self.note(n, {"source": "key:" + key})
             self.unused(rec, {"TITL", "ABBR", "AUTH", "PUBL", "REPO", "TEXT", "NOTE", "SNOTE", "CHAN"})
@@ -467,7 +501,7 @@ class Builder:
             self.report["sources"] += new
             self.sources[hid] = "key:" + made
             if "\n" in text or len(text) > 200:
-                self.note_text(text, {"source": "key:" + made}, f"{key}-text")
+                self.note_text(text, {"source": "key:" + made}, f"{key}-text", "the text of an inline source")
         return self.sources[hid]
 
     def repository(self, line: Line, source_key: str) -> None:
@@ -510,9 +544,15 @@ class Builder:
                 self.report["citations"] += 1
             if target not in cit["attach"]:
                 cit["attach"].append(target)
-            text = data.val("TEXT") if data else ""
-            if text:
-                self.note_text(text, {"citation": "key:" + cit["key"]}, f"{cit['key']}-text")
+            texts = self.cit_texts.setdefault(cit["key"], [])
+            for t in (*(data.all("TEXT") if data else ()), *s.all("TEXT")):  # every DATA/TEXT and direct SOUR/TEXT
+                text = t.value.strip()
+                if not text:
+                    continue
+                if text not in texts:
+                    texts.append(text)
+                more = "" if text == texts[0] else "-" + _h(text)  # the first reading keeps the key it always had
+                self.note_text(text, {"citation": "key:" + cit["key"]}, f"{cit['key']}-text{more}", "the TEXT of a citation")
             for n in s.all("NOTE", "SNOTE"):
                 self.note(n, {"citation": "key:" + cit["key"]})
 
@@ -523,11 +563,13 @@ class Builder:
             if rec is None:
                 self.report["problems"].append(f"line {line.lineno}: NOTE points at {x}, which is not in the file")
                 return
-            self.note_text(rec.value, target, f"{self.prefix}-{_slug(x)}")
+            self.note_text(rec.value, target, f"{self.prefix}-{_slug(x)}", f"the record {x}")
         else:
             self.note_text(line.value, target, None)
 
-    def note_text(self, text: str, target: dict, key: str | None) -> None:
+    def note_text(self, text: str, target: dict, key: str | None, maker: str = "") -> None:
+        """One note per key. `maker` says what in the file the key was made for: two makers under one key would be
+        one note in the tree, with the text of the first and the links of both."""
         text = text.strip()
         if not text:
             return
@@ -536,7 +578,11 @@ class Builder:
         if n is None:
             n = self.notes[ident] = {"op": "add_note", "key": key or f"{self.prefix}-note-{_h(text, repr(target))}",
                                      "text": text, "attach": []}
+            self.note_makers[ident] = maker
             self.report["notes"] += 1
+        elif self.note_makers[ident] != maker:
+            raise ImportError_(f"{self.note_makers[ident]} and {maker} would both get the note key {n['key']}: "
+                               "rename the note's xref in the GEDCOM file")
         if target not in n["attach"]:
             n["attach"].append(target)
 

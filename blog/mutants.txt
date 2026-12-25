@@ -2,7 +2,7 @@ gwt_blog.py |     return ' '.join(''.join(c for c in flat if not unicodedata.com
 gwt_blog.py |         late = [y for y in years_in(text) if y > threshold] |         late = [y for y in years_in(text) if y < threshold] | a date past the threshold in a reading's date or free text would pass the filter
 gwt_blog.py |         late_p = [y for y in years_in(date) if y > threshold] |         late_p = [y for y in years_in(date) if y < threshold] | a person born past the threshold would pass the filter
 gwt_blog.py | if mentions_living(name, living): | if False: | a living person listed only in personas must block a draft
-gwt_blog.py | elif (crops / crop).is_symlink() or not (crops / crop).is_file(): | elif not (crops / crop).is_file(): | a symlink is not a local crop
+gwt_blog.py | return stat.S_ISREG(os.lstat(path).st_mode) | return stat.S_ISREG(os.stat(path).st_mode) | a symlink is not a local crop
 gwt_blog.py | BANNER, '', | '', '', | a new draft carries the no-publication banner
 gwt_blog.py | if link not in images: | if False: | a file name alone is not a crop in an edited draft
 gwt_blog.py |     if len(ids) != len(set(ids)): |     if len(ids) == len(set(ids)): | two readings sharing an id would pass, and clean sheets would be blocked

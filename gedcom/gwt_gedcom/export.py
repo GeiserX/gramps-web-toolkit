@@ -109,20 +109,46 @@ def _cap(line: str, limit: int = 255) -> str:
     return cut[:-1] if run % 2 == 1 else cut
 
 
+_CALENDAR = re.compile(r"@#D[A-Z ]+@")  # a calendar escape such as @#DJULIAN@, which a 5.x file keeps as written
+
+
+def _no_cut(text: str) -> set:
+    """The positions where a line must not be cut: inside an @@ pair, or inside a calendar escape."""
+    bad, i = set(), 0
+    while i < len(text):
+        escape = _CALENDAR.match(text, i) if text[i] == "@" else None
+        if escape:
+            bad.update(range(i + 1, escape.end()))
+            i = escape.end()
+        elif text.startswith("@@", i):
+            bad.add(i + 1)
+            i += 2
+        else:
+            i += 1
+    return bad
+
+
 def _wrap_escaped(text: str, limit: int = _LIMIT, first: int | None = None) -> list:
     """Chunks of an escaped value, each within the line limit (`first` for the first one) and never splitting
-    an @@ pair."""
-    chunks = []
+    an @@ pair. A cut falls inside a word, as GEDCOM 5.5.1 asks: a reader may trim the space a line ends or a
+    CONC value starts with, and would then join two words. Only where a whole line has no such place (a run of
+    spaces, single letters) does a cut stand next to a space."""
+    chunks, start = [], 0
     limit, rest = (first if first is not None else limit), limit
-    while len(text) > limit:
-        run = 0
-        while run < limit and text[limit - run - 1] == "@":
-            run += 1
-        cut = limit - 1 if run % 2 == 1 else limit
-        chunks.append(text[:cut])
-        text = text[cut:]
+    bad = _no_cut(text) if len(text) > limit else set()
+    while len(text) - start > limit:
+        end = start + max(limit, 1)
+        cut = end
+        while cut > start + 1 and (cut in bad or " " in text[cut - 1:cut + 1]):
+            cut -= 1
+        if cut in bad or " " in text[cut - 1:cut + 1]:  # no place inside a word: keep the line full
+            cut = end
+            while cut in bad and cut > start + 1:
+                cut -= 1
+        chunks.append(text[start:cut])
+        start = cut
         limit = rest
-    chunks.append(text)
+    chunks.append(text[start:])
     return chunks
 
 

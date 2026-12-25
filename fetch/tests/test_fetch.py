@@ -1090,13 +1090,13 @@ def test_touraine_resumes_its_own_download_cut_off_before_the_row(tmp_path, monk
     from gwt_fetch.store import Store
     routes = {touraine.BASE + "/visualizer/api": visualizer(3),
               touraine.BASE + "/images/*": Resp(b"\xff\xd8jpeg", "image/jpeg")}
-    real_record = Store.record
-    monkeypatch.setattr(Store, "record", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
+    real_append = Store._append  # the row of a new file is written here, in the lock that put the file in place
+    monkeypatch.setattr(Store, "_append", lambda *a: (_ for _ in ()).throw(KeyboardInterrupt()))
     with pytest.raises(KeyboardInterrupt):  # killed between the rename and the manifest row
         touraine._download(_targs(tmp_path, pages="1"), FakeClient(routes),
                            touraine.list_pages(FakeClient(routes), "abc123def"), [1])
     assert (tmp_path / "abc123def_p0001.jpg").exists() and not (tmp_path / "manifest.tsv").exists()
-    monkeypatch.setattr(Store, "record", real_record)
+    monkeypatch.setattr(Store, "_append", real_append)
     c = FakeClient(routes)
     assert touraine.run(_targs(tmp_path, pages="1"), c) == 0
     assert not _images(c)                                      # recognised as its own, not fetched again

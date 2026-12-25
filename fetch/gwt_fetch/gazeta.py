@@ -68,8 +68,11 @@ def parse_results(page: str) -> list[dict]:
 
 
 def search(client, **kw) -> list[dict]:
+    from . import boe  # here, not at the top: boe imports this module
     page = client.get(SEARCH, params=search_params(**kw))
     page.raise_for_status()
+    if boe.REFUSED.search(htmllib.unescape(htmllib.unescape(page.text))):  # the same form and error box as boe.es
+        raise boe.SearchRefused("boe.es refused the search values (its error box), so this is not a result of 0")
     return parse_results(page.text)[: kw.get("limit") or None]
 
 
@@ -125,8 +128,17 @@ def run(args, client) -> int:
             return 2
         if not (args.text or args.title):
             raise SystemExit("gwt-fetch: gazeta search needs --text or --title")
-        rows = search(client, text=args.text, title=args.title, date_from=args.date_from,
-                      date_to=args.date_to, gazette=args.gazette, limit=args.limit)
+        from . import boe  # here, not at the top: boe imports this module
+        bad = boe.date_problem(args)  # the form quietly returns nothing for a date that is not YYYY-MM-DD
+        if bad:
+            print(f"gwt-fetch: {bad}", file=sys.stderr)
+            return 2
+        try:
+            rows = search(client, text=args.text, title=args.title, date_from=args.date_from,
+                          date_to=args.date_to, gazette=args.gazette, limit=args.limit)
+        except boe.SearchRefused as e:
+            print(f"gwt-fetch: {e}", file=sys.stderr)
+            return 2
         print("\t".join(COLUMNS))
         for r in rows:
             print("\t".join(r[c].replace("\t", " ") for c in COLUMNS))

@@ -22,6 +22,7 @@ import html
 import json
 import os
 import re
+import stat
 import sys
 import unicodedata
 from pathlib import Path
@@ -129,6 +130,16 @@ def privacy_problems(rid, texts, personas, living, threshold):
     return out
 
 
+def regular_file(path):
+    """True for a regular file that is not a symlink, False when nothing is there. Any other answer of the
+    filesystem (a name too long, no permission) is raised as OSError: `Path.is_file` hides it from Python 3.14
+    on, and a crop the tool could not look at is a fatal error, not a missing crop."""
+    try:
+        return stat.S_ISREG(os.lstat(path).st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        return False
+
+
 def crop_problems(rid, item, keys, crops):
     """The problems of one reading or of the index crop: missing keys, a crop file that is not there."""
     out = [f'{rid}: lacks {key}' for key in keys
@@ -136,7 +147,7 @@ def crop_problems(rid, item, keys, crops):
     crop = str(item.get('recorte', ''))
     if not isinstance(item.get('recorte'), str) or Path(crop).name != crop or '\\' in crop or '\x00' in crop:
         out.append(f'{rid}: the crop must be a file name')
-    elif (crops / crop).is_symlink() or not (crops / crop).is_file():
+    elif not regular_file(crops / crop):
         out.append(f'{rid}: the crop is not a regular file in the crops directory')
     return out
 

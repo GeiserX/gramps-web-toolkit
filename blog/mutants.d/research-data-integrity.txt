@@ -1,0 +1,4 @@
+gwt_blog.py | except (FileNotFoundError, NotADirectoryError): | except OSError: | a crop name the filesystem refuses is a fatal error, not a missing crop, on every Python version
+gwt_blog.py | except (FileNotFoundError, NotADirectoryError): | except NotADirectoryError: | a crop that is not there is a finding, not a fatal error
+gwt_blog.py | except (FileNotFoundError, NotADirectoryError): | except FileNotFoundError: | a crop path below a file is only missing
+gwt_blog.py | elif not regular_file(crops / crop): | elif False: | a crop that is not a regular file is a finding

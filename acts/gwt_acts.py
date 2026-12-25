@@ -194,6 +194,11 @@ def event_date(e):
     return '?' + iso if inexact else iso  # before/after/about, a span, another calendar or a doubtful date: not compared
 
 
+def text_of(value):
+    """A Gramps type or role as text: the API gives a string, some exports a {"string": ...} object."""
+    return (value.get('string') or '') if isinstance(value, dict) else (value or '')
+
+
 def own_role(ref):
     """True for a reference to the person's own event: role Primary, or no role given.
 
@@ -216,7 +221,7 @@ def tree_dates(dump):
             e = events.get(ref.get('ref')) or {}
             iso = event_date(e)
             if iso:
-                out.setdefault(p.get('gramps_id'), {}).setdefault(e.get('type'), []).append(iso)
+                out.setdefault(p.get('gramps_id'), {}).setdefault(text_of(e.get('type')), []).append(iso)
     return out
 
 

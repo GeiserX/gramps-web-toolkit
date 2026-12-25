@@ -12,7 +12,7 @@ From a checkout, without installing: `python3 kinship/gwt_fan.py --help`.
 
 ## What the image shows
 
-- The root is always in the centre. Ring 1 holds the parents, ring 2 the grandparents, ring 3 the great-grandparents, and so on.
+- The root is always in the centre. Ring 1 holds the parents, ring 2 the grandparents, ring 3 the great-grandparents, and so on. The parents drawn are parents by descent: a family whose link to the child is `Stepchild`, `Foster` or `Sponsored` is passed over, so the birth parents recorded after it are drawn. An adoptive family counts.
 - Each cell is one place of the Sosa numbering (the father of n is 2n and the mother is 2n+1). The number is not written in the cell: hover over a cell for its Sosa number, or read it in `--table`. Rings 1 to 3 write the tree id first, then the name and the years; from ring 4 a cell writes the name and the years only, so the type can be larger. A cell that does not fit drops the years, then the name.
 - The four lines of the grandparents have four colours, lighter ring by ring (the father in blue, the mother in violet at ring 1). The centre is grey.
 - Amber: an ancestor named in `--new` (a text file of tree ids or Sosa numbers, one per line or separated by commas or spaces). A gap, a parent that is not in the tree while the child is, is dark grey with diagonal lines, so it is never read as a person.

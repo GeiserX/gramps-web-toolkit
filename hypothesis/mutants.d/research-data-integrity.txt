@@ -1,0 +1,2 @@
+gwt_hipotesis.py | if text_of(e.get('type')) in ('Birth', 'Baptism', 'Death') and len(v) > 2 and v[2]: | if e.get('type') in ('Birth', 'Baptism', 'Death') and len(v) > 2 and v[2]: | an event type written as an object still gives its year
+gwt_hipotesis.py | return (value.get('string') or '') if isinstance(value, dict) else (value or '') | return 'Birth' if isinstance(value, dict) else (value or '') | an object type is read by its text, not taken for a birth
