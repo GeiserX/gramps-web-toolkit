@@ -2,7 +2,7 @@
 
 A research repo that commits every scanned page grows to gigabytes of packs. Clones get slow, and a partial clone fetches blobs one at a time and can hang the machine. `gwt-rawstore` keeps the bytes in an S3-compatible bucket (Garage, MinIO, AWS) and keeps only a small text manifest in git.
 
-Standard library only, Python 3.9 or newer. Requests are signed with AWS SigV4 and use path-style addressing (`<endpoint>/<bucket>/<key>`), which Garage and MinIO need.
+Standard library only, Python 3.11 or newer. Requests are signed with AWS SigV4 and use path-style addressing (`<endpoint>/<bucket>/<key>`), which Garage and MinIO need.
 
 ## What it stores
 
@@ -67,9 +67,9 @@ gwt-rawstore migrate raw --evict --dry-run
 
 To keep a folder of source images (say `raw/`) out of git for good:
 
-1. Download new ones with `gwt-fetch ... --out raw/<folder> --rawstore`: each file goes to the bucket and is deleted locally once confirmed, and `gwt-fetch` reads `rawstore.tsv` so it never downloads it again ([gwt-fetch](fetch.md)).
+1. Download new ones with `gwt-fetch iiif URL --out raw/<folder> --rawstore` (or the equivalent `digibib` / `gazeta fetch` subcommand): each file goes to the bucket and is deleted locally once confirmed, and `gwt-fetch` reads `rawstore.tsv` so it never downloads it again ([gwt-fetch](fetch.md)).
 2. Move the ones already committed with `gwt-rawstore migrate raw --evict` on a full clone, then commit.
-3. Pull that commit on the laptop. Git deletes the untracked images from its working tree and keeps the `rawstore.tsv` and `manifest.tsv` files, which `gwt-fetch --rawstore` reads to skip what is in the bucket. `gwt-rawstore get <path|sha256>` brings back one image when you need it.
+3. Pull that commit on the laptop. Git deletes the untracked images from its working tree and keeps the `rawstore.tsv` and `manifest.tsv` files, which `gwt-fetch iiif --rawstore` (and the other `--rawstore` subcommands) read to skip what is in the bucket. `gwt-rawstore get <path|sha256>` brings back one image when you need it.
 
 After `--remove` or `--evict`, git ignores every file under `dir` with a migrated extension, including scans saved there later without `--rawstore`: they never show in `git status` and are in no bucket. Store them with `gwt-rawstore put --remove <dir>`; it is safe to repeat, since files already in the bucket come back as `have`. Migrate prints the same reminder.
 

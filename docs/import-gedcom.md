@@ -12,7 +12,7 @@ gwt import-gedcom cousin.ged --tree tree.json.gz --batch cousin-ana \
 gwt apply changes.jsonl --snapshot tree.json.gz         # dry run, as always
 ```
 
-`--batch` names the import. It is part of every key, with the first eight characters of the file's SHA-256 and the record's own id: `ged-cousin-ana-1a2b3c4d-i12`. The same file under the same batch gives the same keys, so a rerun after an apply is a skip. An edited file gives new keys, and its people go through the duplicate check again; they are never merged by key. `--out`, `--report` and `--write-decisions` are never overwritten without `--force`, must be three different files, and their folder must exist: the command checks that before it reads anything and exits 2. A directory given as `--report` is refused the same way, even with `--force`, in an import and in an `export`.
+`--batch` names the import. It is part of every key, with the first eight characters of the file's SHA-256 and the record's own id: `ged-cousin-ana-1a2b3c4d-i12`. The same file under the same batch gives the same keys, so a rerun after an apply is a skip. An edited file gives new keys, and its people go through the duplicate check again; they are never merged by key. `--ruling` sets the decision string every generated op records (default: the file name and its SHA-256). `--out`, `--report` and `--write-decisions` are never overwritten without `--force`, must be three different files, and their folder must exist: the command checks that before it reads anything and exits 2. A directory given as `--report` is refused the same way, even with `--force`, in an import and in an `export`.
 
 ## People already in the tree
 

@@ -300,7 +300,25 @@ command writes, merges, publishes or authorizes any tree change.
 
 Offline and read-only: it reads a dump and prints JSON, and writes nothing to the tree. For each direct ancestor it says, for the birth and for the death, which of four classes the date is in: `acta` (a dated Birth or Death event with a citation), `no-citation` (dated, no citation), `estimated` (derived by a named rule, with the year) and `no-date` (nothing to derive from). A chart can paint the four classes in four tones, so a derived year is never shown as if an act gave it.
 
-Birth rules, first that applies wins: `baptism` (the baptism or christening year), `age-in-act` (the death or burial year minus the one whole-number age in an "Edad en acta" attribute; two numbers, zero, over 109, a negative age or an age in months, weeks, days or hours is ignored), `siblings` (the median birth or baptism year of the dated siblings, each sibling once even when two parent families list them), `marriage-25` (the earliest own marriage year minus 25), `child-25` (the earliest child birth or baptism year minus 25), `parents-30` (the mean of the parents' birth years plus 30), `padrino` (the earliest baptism where the person stands as godparent, Padrino or Madrina, minus 15; born before), `event-25` (the earliest own dated event minus 25). Death rules: `burial` (the burial or cremation year), `last-event` (the latest own dated event or marriage year, died after), `children-born` (the latest child birth or baptism year, died after), `padrino-alive` (the latest baptism as godparent, died after). Only birth links count as evidence of age: an adopted, step, foster or sponsored child, and the parents and siblings through such a link, are left out of every rule and bound. A marriage counts only when the person links to the family and is its recorded father or mother. A child or sibling, and the bound a child sets, counts only when the family and that person link to each other. Every rule is a guess: the year is a colour or a search hint, never a fact.
+Birth rules (first that applies wins):
+
+- `baptism`: the baptism or christening year.
+- `age-in-act`: the death or burial year minus the single whole-number age in an `"Edad en acta"` attribute (two numbers, zero, over 109, a negative age or an age in months, weeks, days or hours is ignored).
+- `siblings`: the median birth or baptism year of the dated siblings (each sibling counted once even when two parent families list them).
+- `marriage-25`: the earliest own marriage year minus 25.
+- `child-25`: the earliest child birth or baptism year minus 25.
+- `parents-30`: the mean of the parents' birth years plus 30.
+- `padrino`: the earliest baptism where the person stands as godparent (`Padrino` or `Madrina`) minus 15 (born before).
+- `event-25`: the earliest own dated event minus 25.
+
+Death rules:
+
+- `burial`: the burial or cremation year.
+- `last-event`: the latest own dated event or marriage year (died after).
+- `children-born`: the latest child birth or baptism year (died after).
+- `padrino-alive`: the latest baptism as godparent (died after).
+
+Only birth links count as evidence of age: an adopted, step, foster or sponsored child, and the parents and siblings through such a link, are left out of every rule and bound. A marriage counts only when the person links to the family and is its recorded father or mother. A child or sibling, and the bound a child sets, counts only when the family and that person link to each other. Every rule is a guess: the year is a colour or a search hint, never a fact.
 
 Every birth rule answer must fit the bounds of the rest of the tree, or it is dropped and listed under `dropped` with the reason: a birth leaves at least 14 years before the earliest dated child (`after a child`), comes at most a year after the father's death or burial (`after the father's death`), never passes the person's own death or burial (`after own death or burial`), and stays within 110 years before the burial (`more than 110 before the burial`). When one rule is dropped the next one that fits is used; `estimated-batch` marks the same situations as conflicts (`after-father-death`, `after-child-birth`, `too-old-at-burial`) instead of dropping.
 

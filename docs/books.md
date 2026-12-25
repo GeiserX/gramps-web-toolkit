@@ -68,7 +68,7 @@ It reads three local files and writes nothing. It never fetches an image and nev
 For a sweep of every image of a book, `gwt-sweep` keeps a local checkpoint so a stopped sweep resumes where it was, and a pause lock for when the site warns. It fetches nothing; request a batch of local images, review them and mark them done.
 
 ```
-gwt-sweep start  --book register-1 --total 250
+gwt-sweep start  --book register-1 --total 250 [--first 1]
 gwt-sweep next   --book register-1 --size 10        # refused while paused
 gwt-sweep done   --book register-1 --images 1-10
 gwt-sweep pause  --hours 6 --reason "site warning"   # no batch until then
@@ -76,7 +76,7 @@ gwt-sweep resume
 gwt-sweep status
 ```
 
-The state file is JSON: `--state`, else `$GWT_SWEEP`, else `./barrido.json`.
+`start` accepts `--first N` (default `1`) when the sweep starts at a later image number rather than image 1. The state file is JSON: `--state`, else `$GWT_SWEEP`, else `./barrido.json`.
 
 ## gwt-book-gaps: the years no book covers
 
@@ -108,7 +108,6 @@ The `apuntar` subcommand adds a row. It writes a header for a missing or empty r
 gwt-fsrestrict apuntar --registro fs.csv --pueblo Villaverde --parroquia 'San Julian' --tipo Bautismos --anos 1683-1781 --pelicula 111 --dgs 000000042 --acceso restringido --tipo-restriccion 'solo microfilm en Salt Lake'
 ```
 
-`--pelicula` is optional and defaults to `--catalogo-fs`, the number the FS catalog search already gives, so registering a book found through the catalog takes one lookup less. Without either, `apuntar` refuses with exit 2.
-
+`--pelicula` is optional and defaults to `--catalogo-fs`, the number the FS catalog search already gives, so registering a book found through the catalog takes one lookup less. Without either, `apuntar` refuses with exit 2. Optional `--ubicacion-fisica` records the physical archive or shelf location (`ubicacion_fisica` column) when that column is present in the register.
 
 `--comprobado-fecha` defaults to today. The default register path is `$GWT_FSRESTRICT`, or `fs-restringidos.csv` in the working directory, and the warning about a missing register names the path being read.
