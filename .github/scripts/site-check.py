@@ -42,9 +42,9 @@ Exit 1 on any of these, each printed as one ERROR line:
   - a site_url, or the canonical link standing in for it, that is not an absolute http(s) URL.
 And, from zensical.toml (Zensical drops what it does not know without a word; under MkDocs
 strict an unknown plugin aborted the build):
-  - a plugin name Zensical 0.1.3 does not know (`redirect` for `redirects`, `llmstxtt`): the
+  - a plugin name Zensical 0.1.7 does not know (`redirect` for `redirects`, `llmstxtt`): the
     plugin's whole output silently vanishes otherwise;
-  - a theme feature name the Zensical UI 0.0.43 does not know (the list below is what its
+  - a theme feature name the Zensical UI 0.0.46 does not know (the list below is what its
     templates and bundle test for; `search.suggest` and `search.share` are not in it);
   - `theme.variant` other than "modern" or "classic" (anything else is classic, silently),
     and a modern config (the default) whose index.html does not load the modern stylesheet;
@@ -72,18 +72,18 @@ VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "met
 TOKEN = re.compile(r"<!--\s*n:(?:proyectos|categorias|retirados)\s*-->")
 STUB = "Redirecting..."  # the <title> of a Zensical redirect stub
 
-# Keys of _PLUGIN_UNSUPPORTED_OPTIONS in zensical/config.py (0.1.3): every other name is
+# Keys of _PLUGIN_UNSUPPORTED_OPTIONS in zensical/config.py (0.1.7): every other name is
 # dropped by `_convert_plugins` without a message. `material/` prefixes and `social/<x>`,
 # `privacy/<x>`, `optimize/<x>` instance names canonicalise the same way Zensical does.
 KNOWN_PLUGINS = {
     "api-autonav", "autorefs", "awesome-nav", "blog", "callouts", "exclude", "gh-admonitions",
-    "git-revision-date-localized", "glightbox", "include-markdown", "literate-nav", "llmstxt",
+    "git-authors", "git-revision-date-localized", "glightbox", "include-markdown", "literate-nav", "llmstxt",
     "macros", "markdown-exec", "markdownextradata", "meta", "meta-descriptions", "mike",
-    "minify", "mkdocs-audio", "mkdocs-autoapi", "mkdocs-nav-weight", "mkdocs-video",
+    "minify", "mkdocs-audio", "mkdocs-autoapi", "mkdocs-jupyter", "mkdocs-nav-weight", "mkdocs-video",
     "mkdocstrings", "offline", "optimize", "privacy", "redirects", "rss", "search", "social",
     "table-reader", "tags",
 }
-# Feature names the shipped UI tests for (zensical_ui 0.0.43, read from its templates and
+# Feature names the shipped UI tests for (zensical_ui 0.0.46, read from its templates and
 # bundle.*.min.js). Regenerate after a bump with:
 #   grep -rhoE '"[a-z]+(\.[a-z]+)+" in features' <site-packages>/zensical_ui/templates | sort -u
 #   grep -oE '"(navigation|content|search|toc|header|announce)\.[a-z.]+"' .../bundle.*.min.js | sort -u
@@ -277,52 +277,44 @@ def read_config(path: Path, errors: set[str]) -> dict:
     return project
 
 
-def main(site_dir: str, config_path: str) -> int:
-    """Run every check over the built site and config; print one ERROR line each, return 1 if any."""
-    site = Path(site_dir).resolve()
-    index = site / "index.html"
-    if not index.is_file():
-        print(f"ERROR {site_dir}: no index.html (did the build run?)")
-        return 1
-    errors: set[str] = set()
-    cfg = read_config(Path(config_path), errors)
-    plugins = plugin_table(cfg.get("plugins"), errors)
-    theme = cfg.get("theme")
-    theme = {"name": theme} if isinstance(theme, str) else theme if isinstance(theme, dict) else {}
-    # The offline plugin turns directory URLs off (zensical/config.py, _apply_offline_plugin).
-    directory_urls = cfg.get("use_directory_urls", True) is not False and not plugin_on(plugins, "offline")
+class Site:
+    """The built files, their URL prefix and the pages already parsed for link checks."""
 
-    parsed: dict[Path, Page] = {}
+    def __init__(self, root: Path, configured_url, errors: set[str]):
+        self.root = root
+        self.index = root / "index.html"
+        self.parsed: dict[Path, Page] = {}
+        from_canonical = not configured_url
+        site_url = str(configured_url or self.parse(self.index).canonical or "")
+        try:
+            origin = urlparse(site_url)
+            origin_port = origin.port
+        except ValueError:
+            errors.add(f"site_url {site_url!r} is not a valid URL")
+            origin, origin_port, site_url = urlparse(""), None, ""
+        if site_url and (origin.scheme not in ("http", "https") or not origin.hostname):
+            errors.add(f"site_url {site_url!r} is not an absolute http(s) URL")
+        self.origin_port = origin_port
+        self.host = (origin.hostname or "").lower()
+        prefix = unquote(origin.path or "")
+        if from_canonical and prefix.endswith(".html"):  # canonical .../index.html: its directory
+            prefix = prefix.rsplit("/", 1)[0]
+        if not site_url:
+            errors.add("no site_url in zensical.toml and no canonical link in index.html: the "
+                       "root-absolute link check has no prefix to check against")
+            prefix = "/"
+        self.prefix = prefix if prefix.endswith("/") else prefix + "/"
 
-    def parse(path: Path) -> Page:
+    def parse(self, path: Path) -> Page:
         """Each file is parsed once: fragment checks read target pages again."""
-        if path not in parsed:
-            parsed[path] = Page(path.read_text(encoding="utf-8", errors="replace"))
-        return parsed[path]
+        if path not in self.parsed:
+            self.parsed[path] = Page(path.read_text(encoding="utf-8", errors="replace"))
+        return self.parsed[path]
 
-    from_canonical = not cfg.get("site_url")
-    site_url = str(cfg.get("site_url") or parse(index).canonical or "")
-    try:
-        origin = urlparse(site_url)
-        origin_port = origin.port
-    except ValueError:
-        errors.add(f"site_url {site_url!r} is not a valid URL")
-        origin, origin_port, site_url = urlparse(""), None, ""
-    if site_url and (origin.scheme not in ("http", "https") or not origin.hostname):
-        errors.add(f"site_url {site_url!r} is not an absolute http(s) URL")
-    host = (origin.hostname or "").lower()
-    prefix = unquote(origin.path or "")
-    if from_canonical and prefix.endswith(".html"):  # canonical .../index.html: its directory
-        prefix = prefix.rsplit("/", 1)[0]
-    if not site_url:
-        errors.add("no site_url in zensical.toml and no canonical link in index.html: the "
-                   "root-absolute link check has no prefix to check against")
-        prefix = "/"
-    prefix = prefix if prefix.endswith("/") else prefix + "/"
-
-    def resolve(page: Path, url: str):
+    def resolve(self, page: Path, url: str):
         """None for a URL outside this site, "ABS" for a rooted path outside the prefix,
         "BAD" for a URL that cannot be parsed, else the file the URL lands on."""
+        prefix = self.prefix
         url = url.strip()
         try:
             u = urlparse(url)
@@ -332,7 +324,7 @@ def main(site_dir: str, config_path: str) -> int:
         if u.scheme not in ("", "http", "https"):
             return None  # mailto:, data:, javascript:
         if u.netloc:  # https://host/... or //host/...: in this site only on its own host and prefix
-            if (u.hostname or "").lower() != host or port not in (origin_port, None, 80, 443):
+            if (u.hostname or "").lower() != self.host or port not in (self.origin_port, None, 80, 443):
                 return None
             path = unquote(u.path) or "/"
             if not path.startswith(prefix) and path + "/" != prefix:
@@ -348,7 +340,7 @@ def main(site_dir: str, config_path: str) -> int:
         if path.startswith("/"):
             if not path.startswith(prefix) and path + "/" != prefix:
                 return "ABS"
-            target = site / path[len(prefix):]
+            target = self.root / path[len(prefix):]
         else:
             target = page.parent / path
         try:
@@ -358,36 +350,17 @@ def main(site_dir: str, config_path: str) -> int:
         except (OSError, ValueError):
             return "BAD"
 
-    for p in site.rglob("*"):
-        if p.suffix in (".py", ".pyc") or "__pycache__" in p.relative_to(site).parts:
-            errors.add(f"{p.relative_to(site)}: source file published (add its directory to exclude_docs)")
-
-    nav_targets: set[Path] = set()
-    pages: list[Path] = []
-    features = theme.get("features") or []
-    if not isinstance(features, list) or not all(isinstance(f, str) for f in features):
-        errors.add(f"zensical.toml: theme.features must be a list of strings, got {features!r}")
-        features = []
-    copy_on = "content.action.copy" in features
-    for page in sorted(site.rglob("*.html")):
+    def check_links(self, page: Path, doc: Page, errors: set[str]):
+        site = self.root
         rel = page.relative_to(site)
-        doc = parse(page)
-        named = rel.name == "index.html" if directory_urls else rel.as_posix() != "404.html"
-        is_page = named and doc.content and not doc.stub
-        if is_page:
-            pages.append(page)
-        for tag in doc.swallowed:
-            errors.add(f"{rel}: raw <{tag}> in the page body hides everything after it in a browser")
-        for tok in doc.tokens:
-            errors.add(f"{rel}: build token {tok} was not filled in (extension not loaded?)")
         for tag, url, in_head in doc.urls:
-            t = resolve(page, url)
+            t = self.resolve(page, url)
             if t is None:
                 continue
             if t == "BAD":
                 errors.add(f"{rel}: {url!r} is not a valid URL")
             elif t == "ABS":
-                errors.add(f"{rel}: absolute link {url} (outside {prefix})")
+                errors.add(f"{rel}: absolute link {url} (outside {self.prefix})")
             elif not t.is_relative_to(site):
                 # ../LICENSE from the top page: the file exists in the checkout, not on Pages.
                 errors.add(f"{rel}: {url} leaves the built site (resolves to {t})")
@@ -402,26 +375,50 @@ def main(site_dir: str, config_path: str) -> int:
                 # redirect stub's ids are not checked: the browser lands on the stub's target.
                 frag = unquote(urlparse(url.strip()).fragment).split(":~:", 1)[0]
                 if tag in ("a", "area") and frag and frag.lower() != "top" and t.suffix == ".html" \
-                        and not parse(t).stub and frag not in parse(t).ids:
+                        and not self.parse(t).stub and frag not in self.parse(t).ids:
                     errors.add(f"{rel}: {url} -> no id {frag!r} on {t.relative_to(site)}")
-        for url in doc.copies:
-            t = resolve(page, url)
-            if not isinstance(t, Path) or not t.is_relative_to(site) or t.suffix != ".md" or not t.is_file():
-                errors.add(f"{rel}: Copy as Markdown points at {url!r}, which is not a Markdown copy in the site (llmstxt sections?)")
-        if is_page and copy_on and not doc.copies:
-            errors.add(f"{rel}: content.action.copy is on but the page has no Copy as Markdown button")
-        for url in doc.nav:
-            t = resolve(page, url)
-            if isinstance(t, Path):
-                nav_targets.add(t)
 
-    if index not in pages:
-        errors.add("index.html is not a content page (no md-content block, or a redirect stub)")
-    for page in pages:
-        if page.resolve() not in nav_targets:
-            errors.add(f"{page.relative_to(site)}: page is in no navigation entry (stray page)")
+    def check_pages(self, directory_urls, features, errors: set[str]) -> int:
+        site = self.root
+        for p in site.rglob("*"):
+            if p.suffix in (".py", ".pyc") or "__pycache__" in p.relative_to(site).parts:
+                errors.add(f"{p.relative_to(site)}: source file published (add its directory to exclude_docs)")
 
-    if cfg:
+        nav_targets: set[Path] = set()
+        pages: list[Path] = []
+        copy_on = "content.action.copy" in features
+        for page in sorted(site.rglob("*.html")):
+            rel = page.relative_to(site)
+            doc = self.parse(page)
+            named = rel.name == "index.html" if directory_urls else rel.as_posix() != "404.html"
+            is_page = named and doc.content and not doc.stub
+            if is_page:
+                pages.append(page)
+            for tag in doc.swallowed:
+                errors.add(f"{rel}: raw <{tag}> in the page body hides everything after it in a browser")
+            for tok in doc.tokens:
+                errors.add(f"{rel}: build token {tok} was not filled in (extension not loaded?)")
+            self.check_links(page, doc, errors)
+            for url in doc.copies:
+                t = self.resolve(page, url)
+                if not isinstance(t, Path) or not t.is_relative_to(site) or t.suffix != ".md" or not t.is_file():
+                    errors.add(f"{rel}: Copy as Markdown points at {url!r}, which is not a Markdown copy in the site (llmstxt sections?)")
+            if is_page and copy_on and not doc.copies:
+                errors.add(f"{rel}: content.action.copy is on but the page has no Copy as Markdown button")
+            for url in doc.nav:
+                t = self.resolve(page, url)
+                if isinstance(t, Path):
+                    nav_targets.add(t)
+
+        if self.index not in pages:
+            errors.add("index.html is not a content page (no md-content block, or a redirect stub)")
+        for page in pages:
+            if page.resolve() not in nav_targets:
+                errors.add(f"{page.relative_to(site)}: page is in no navigation entry (stray page)")
+        return len(pages)
+
+    def check_config(self, plugins, theme, features, directory_urls, errors: set[str]):
+        site = self.root
         for name in plugins:
             if not isinstance(name, str) or canonical_plugin(name) not in KNOWN_PLUGINS:
                 errors.add(f"zensical.toml: plugin {name!r} is unknown to Zensical and silently ignored")
@@ -431,7 +428,7 @@ def main(site_dir: str, config_path: str) -> int:
         variant = theme.get("variant", "modern")  # Zensical's default (config.py, set_default)
         if variant not in ("modern", "classic"):
             errors.add(f"zensical.toml: theme.variant {variant!r} is not modern or classic (Zensical falls back to classic silently)")
-        elif variant == "modern" and not any("assets/stylesheets/modern/" in h for h in parse(index).styles):
+        elif variant == "modern" and not any("assets/stylesheets/modern/" in h for h in self.parse(self.index).styles):
             errors.add("index.html does not load the modern stylesheet although theme.variant is modern")
         redirects = plugin_opts(plugins, "redirects") if plugin_on(plugins, "redirects") else {}
         maps = redirects.get("redirect_maps") or {}
@@ -448,14 +445,39 @@ def main(site_dir: str, config_path: str) -> int:
             else:
                 stub = (site / s / "index.html").resolve()
             shown = stub.relative_to(site) if stub.is_relative_to(site) else stub
-            if not stub.is_file() or not parse(stub).stub:
+            if not stub.is_file() or not self.parse(stub).stub:
                 errors.add(f"redirect_maps {src!r}: no redirect stub at {shown}")
         if plugin_on(plugins, "llmstxt") and not (site / "llms.txt").is_file():
             errors.add("llmstxt plugin is configured but site/llms.txt was not written")
 
+
+def main(site_dir: str, config_path: str) -> int:
+    """Run every check over the built site and config; print one ERROR line each, return 1 if any."""
+    site = Path(site_dir).resolve()
+    index = site / "index.html"
+    if not index.is_file():
+        print(f"ERROR {site_dir}: no index.html (did the build run?)")
+        return 1
+    errors: set[str] = set()
+    cfg = read_config(Path(config_path), errors)
+    plugins = plugin_table(cfg.get("plugins"), errors)
+    theme = cfg.get("theme")
+    theme = {"name": theme} if isinstance(theme, str) else theme if isinstance(theme, dict) else {}
+    # The offline plugin turns directory URLs off (zensical/config.py, _apply_offline_plugin).
+    directory_urls = cfg.get("use_directory_urls", True) is not False and not plugin_on(plugins, "offline")
+    features = theme.get("features") or []
+    if not isinstance(features, list) or not all(isinstance(f, str) for f in features):
+        errors.add(f"zensical.toml: theme.features must be a list of strings, got {features!r}")
+        features = []
+
+    built = Site(site, cfg.get("site_url"), errors)
+    count = built.check_pages(directory_urls, features, errors)
+    if cfg:
+        built.check_config(plugins, theme, features, directory_urls, errors)
+
     for e in sorted(errors):
         print("ERROR", e)
-    print(f"site-check: {len(pages)} pages, {len(errors)} errors, prefix {prefix}")
+    print(f"site-check: {count} pages, {len(errors)} errors, prefix {built.prefix}")
     return 1 if errors else 0
 
 
