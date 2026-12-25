@@ -1,0 +1,1 @@
+`gwt-import-excel` rechaza hojas, filas o celdas repetidas y referencias de celda que contradicen su fila antes de escribir la lista de cambios o el informe. Conserva las posiciones implícitas y las hojas dispersas.

@@ -167,6 +167,30 @@ def read_workbook(path, meta=None):
         raise MappingError('%s: not an .xlsx workbook (not a zip file)' % path)
 
 
+def _sheet_name_identity(name):
+    def single_character_case(char):
+        folded = char.casefold()
+        if len(folded) == 1:
+            return folded
+        lower = char.lower()
+        return lower if len(lower) == 1 else char
+
+    return ''.join(single_character_case(c) for c in (name or ''))
+
+
+def _sheet_id_identity(value):
+    """An unsignedInt ID in canonical decimal form, without unbounded integer conversion."""
+    if value is None:
+        return None
+    token = value.strip(' \t\r\n')
+    if not re.fullmatch(r'[+-]?[0-9]+', token):
+        raise MappingError('invalid sheetId %r' % value)
+    digits = token.lstrip('+-').lstrip('0') or '0'
+    if (token.startswith('-') and digits != '0') or len(digits) > 10 or (len(digits) == 10 and digits > '4294967295'):
+        raise MappingError('invalid sheetId %r' % value)
+    return digits
+
+
 def _read_workbook(z, meta):
     if sum(i.file_size for i in z.infolist()) > MAX_TOTAL:
         raise MappingError('the workbook unpacks to more than %d MB' % (MAX_TOTAL // 2 ** 20))
@@ -178,11 +202,16 @@ def _read_workbook(z, meta):
     if 'xl/sharedStrings.xml' in z.namelist():
         for si in _xml_member(z, 'xl/sharedStrings.xml').findall('m:si', NS):
             shared.append(''.join(t.text or '' for t in si.iter('{%s}t' % NS['m'])))
-    rels = {r.get('Id'): r.get('Target') for r in _xml_member(z, 'xl/_rels/workbook.xml.rels').iter(RELNS + 'Relationship')}
+    rels = {}
+    for relation in _xml_member(z, 'xl/_rels/workbook.xml.rels').iter(RELNS + 'Relationship'):
+        rid = relation.get('Id')
+        if rid in rels:
+            raise MappingError('repeated workbook relationship id %r' % rid)
+        rels[rid] = relation.get('Target')
     sheets = wbroot.find('m:sheets', NS)
     if sheets is None:
         raise MappingError('the workbook lists no sheets')
-    out = {}
+    out, sheet_names, sheet_ids, sheet_parts = {}, set(), set(), set()
     for sh in sheets:
         rid = sh.get('{%s}id' % NS['r'])
         target = rels.get(rid) if rid else None
@@ -191,18 +220,39 @@ def _read_workbook(z, meta):
         target = target.lstrip('/')
         name = target if target.startswith('xl/') else 'xl/' + target
         sheet = sh.get('name')
-        rows = {}
+        sheet_id = _sheet_id_identity(sh.get('sheetId'))
+        folded = _sheet_name_identity(sheet)
+        if folded in sheet_names or name in sheet_parts or (sheet_id and sheet_id in sheet_ids):
+            raise MappingError('repeated sheet name, id or worksheet part: %r' % sheet)
+        sheet_names.add(folded)
+        sheet_parts.add(name)
+        if sheet_id:
+            sheet_ids.add(sheet_id)
+        rows, row_positions = {}, set()
         n = 0
         for row in ET.fromstring(read_member(z, name)).iter('{%s}row' % NS['m']):
             n = int(row.get('r')) if row.get('r') else n + 1
             if not 1 <= n <= MAX_ROW:
                 raise MappingError('sheet %r has a row numbered %d (Excel stops at %d)' % (sheet, n, MAX_ROW))
-            cells = {}
+            if n in row_positions:
+                raise MappingError('sheet %r has repeated row %d' % (sheet, n))
+            row_positions.add(n)
+            cells, cell_positions = {}, set()
             col = -1
             for c in row.findall('m:c', NS):
-                col = col_index(c.get('r')) if c.get('r') else col + 1
+                ref = c.get('r')
+                if ref:
+                    coord = re.fullmatch(r'([A-Z]+)([0-9]{1,7})', ref)
+                    if not coord or int(coord[2]) != n:
+                        raise MappingError('sheet %r row %d has conflicting cell reference %r' % (sheet, n, ref))
+                    col = col_index(ref)
+                else:
+                    col += 1
                 if col >= MAX_COL:
                     raise MappingError('sheet %r row %d goes past column %d' % (sheet, n, MAX_COL))
+                if col in cell_positions:
+                    raise MappingError('sheet %r row %d has repeated column %d' % (sheet, n, col + 1))
+                cell_positions.add(col)
                 where = (sheet, n, col)
                 t = c.get('t')
                 v = c.find('m:v', NS)
