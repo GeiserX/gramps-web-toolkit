@@ -119,3 +119,14 @@ def test_graves_trees_geneanet_are_registered_and_answer_help():
         code, out, _ = run([name, '--help'])
         assert code == 0, name
         assert 'usage: gwt-' + name in out.replace('\n', ' '), name
+
+
+def test_unified_access_ready_help_matches_direct_launcher(capsys):
+    import gwt_access
+    import pytest
+    code, unified, error = run(["access", "ready", "--help"])
+    with pytest.raises(SystemExit) as direct_status:
+        gwt_access.main(["ready", "--help"])
+    direct = capsys.readouterr()
+    assert (code, error, direct_status.value.code, direct.err) == (0, "", 0, "")
+    assert "gwt-access ready" in unified and unified == direct.out
