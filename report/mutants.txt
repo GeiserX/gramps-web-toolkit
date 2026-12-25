@@ -32,7 +32,7 @@ gwt_report.py | 'both sides' if {'father', 'mother'} <= roles | 'both sides' if 
 gwt_report.py | add(r.get('ref'), spouses) | add(r.get('ref'), spouses[:1]) | a family event belongs to both spouses
 gwt_report.py | add(h, [c.get('ref')]) | add(h, spouses) | a citation on a parent link belongs to the child, not the parents
 gwt_report.py | u = u.rstrip('.,;') | u = u | a web address at the end of a sentence loses the full stop
-gwt_report.py | year = d.get('year') or ( | year = ( | an event date with only a year still shows the year
+gwt_report.py | return d.get('year') or ( | year = ( | an event date with only a year still shows the year
 gwt_report.py | if len(path) >= max_gen: | if len(path) > max_gen: | kin and implex look 30 generations up, no further
 gwt_report.py | if old['_tree'] and new['_tree'] and old['_tree'] != new['_tree']: | if old['_tree'] != new['_tree']: | a dump that names no tree is still compared, never refused as another tree
 gwt_report.py | return DIGEST_I18N[lang][key] | return DIGEST_I18N['en'][key] | --lang es/fr must translate the digest's own strings, not only the kin names

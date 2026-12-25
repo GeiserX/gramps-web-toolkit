@@ -56,6 +56,15 @@ class RepublicanYear(unittest.TestCase):
         t.person('x', ['d'])
         self.assertIsNone(B.person_entry(t.T, t.T['people']['x']))
 
+    def test_a_republican_birth_with_no_serial_day_is_dated_and_gets_no_estimate(self):
+        t = Tree()
+        t.ev('b', 'Birth')
+        t.ev('d', 'Death', 1860, True, age='60 ans')
+        t.person('x', ['b', 'd'])
+        self.assertEqual(B.person_entry(t.T, t.T['people']['x'])['action'], 'fill-date')  # no date at all: fill it
+        t.T['events']['b']['date'] = republican(None)
+        self.assertIsNone(B.person_entry(t.T, t.T['people']['x']))
+
     def test_the_digest_names_the_gregorian_birth_year(self):
         T = {name: {} for name in R.CLASSES.values()}
         T['events']['b'] = {'handle': 'b', 'type': 'Birth', 'date': republican()}

@@ -177,6 +177,62 @@ class StagedOut(unittest.TestCase):
         with open(os.path.join(self.dir, 'changes.jsonl'), encoding='utf-8') as f:
             self.assertEqual(f.read(), OLD)
 
+    def test_a_path_through_a_folder_that_is_not_there_is_refused_and_keeps_the_file(self):
+        self.old_list()
+        for name in ('changes.jsonl', 'new.jsonl'):
+            with self.subTest(name=name):
+                self.out = os.path.join(self.dir, 'missing', '..', name)
+                http = FakeHttp()
+                code, err = self.run_('--geonames', DUMP, http=http)
+                self.assertEqual((code, http.calls), (2, []), err)
+                self.assertIn('--out', err)
+                with open(os.path.join(self.dir, 'changes.jsonl'), encoding='utf-8') as f:
+                    self.assertEqual(f.read(), OLD)
+                self.assertEqual(self.files(), ['changes.jsonl'])
+
+    def test_a_path_back_through_a_folder_that_is_there_names_the_file(self):
+        self.old_list()
+        os.mkdir(os.path.join(self.dir, 'present'))
+        self.out = os.path.join(self.dir, 'present', '..', 'changes.jsonl')
+        code, err = self.run_('--geonames', DUMP)
+        self.assertEqual(code, 0, err)
+        with open(os.path.join(self.dir, 'changes.jsonl'), encoding='utf-8') as f:
+            self.assertNotEqual(f.read(), OLD)
+
+    def test_a_new_list_may_be_named_without_a_folder(self):
+        before = os.getcwd()
+        os.chdir(self.dir)
+        try:
+            self.out = 'new.jsonl'
+            code, err = self.run_('--geonames', DUMP, snapshot=os.path.join(before, TREE))
+        finally:
+            os.chdir(before)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.files(), ['new.jsonl'])
+
+    def test_a_pipe_is_written_by_the_path_given(self):
+        # Linux names the target of /dev/fd/N 'pipe:[123]', a path that is not there
+        read, write = os.pipe()
+        real = os.path.realpath
+        self.out = '/dev/fd/%d' % write
+        try:
+            with mock.patch.object(G.os.path, 'realpath',
+                                   lambda p, **kw: '/dev/fd/pipe:[123]' if p == self.out else real(p, **kw)):
+                code, err = self.run_('--geonames', DUMP)
+        finally:
+            os.close(write)
+        with os.fdopen(read, encoding='utf-8') as f:
+            ops = [json.loads(line) for line in f]
+        self.assertEqual(code, 0, err)
+        self.assertTrue(ops)
+
+    def test_a_list_with_the_longest_name_the_disk_takes_can_be_written(self):
+        name = 'a' * 249 + '.jsonl'  # 255 bytes
+        self.out = os.path.join(self.dir, name)
+        code, err = self.run_('--geonames', DUMP)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.files(), [name])
+
     def test_the_staged_file_is_private_while_the_run_lasts(self):
         seen = []
 

@@ -5,3 +5,5 @@ gwt_film.py | fcntl.flock(fd, fcntl.LOCK_EX) | pass | a second writer of the anc
 gwt_film.py | with log_lock(path): | if True: | the read and the replace of an add are one locked step
 gwt_viewmap.py | fcntl.flock(fh.fileno(), fcntl.LOCK_EX)  # two writers | pass  # two writers | a second writer of the readings waits, so one header is written
 gwt_viewmap.py | except (OSError, UnicodeDecodeError, csv.Error): | except (OSError, UnicodeDecodeError): | a readings file the csv module refuses is bad input
+gwt_film.py | fd = os.open(path + '.lock', | fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY) if path else os.open(path + '.lock', | an anchor is added in a folder that may be written but not listed
+gwt_film.py | os.O_NOFOLLOW, 0o666) | 0, 0o666) | a lock that is a link is refused

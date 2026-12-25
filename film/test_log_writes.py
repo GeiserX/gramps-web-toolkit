@@ -49,14 +49,14 @@ def test_a_failed_log_write_keeps_the_old_log_and_leaves_no_temp_file(tmp_path, 
     with pytest.raises(OSError):
         gf.write_log(str(log), [{'film': 'FILM-1', 'image': '41', 'folio': '13', 'side': 'r', 'note': '', 'seen': ''}])
     assert log.read_bytes() == before
-    assert sorted(p.name for p in tmp_path.iterdir()) == ['films.tsv']
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['films.tsv', 'films.tsv.lock']
 
 
-def test_a_log_write_leaves_only_the_log(tmp_path):
+def test_a_log_write_leaves_only_the_log_and_its_lock(tmp_path):
     log = tmp_path / 'films.tsv'
     assert add(log, 40) == 0
     assert add(log, 41, folio='13') == 0
-    assert sorted(p.name for p in tmp_path.iterdir()) == ['films.tsv']
+    assert sorted(p.name for p in tmp_path.iterdir()) == ['films.tsv', 'films.tsv.lock']
     assert [line.split('\t')[1] for line in log.read_text(encoding='utf-8').splitlines()[1:]] == ['40', '41']
 
 
@@ -71,7 +71,7 @@ def test_a_second_writer_of_the_anchor_log_waits_for_the_first(tmp_path):
     log = tmp_path / 'films.tsv'
     assert add(log, 40) == 0
     before = log.read_bytes()
-    fd = held(tmp_path)
+    fd = held(tmp_path / 'films.tsv.lock')
     try:
         writer = threading.Thread(target=add, args=(log, 41, '13'), daemon=True)
         writer.start()
@@ -83,6 +83,27 @@ def test_a_second_writer_of_the_anchor_log_waits_for_the_first(tmp_path):
     writer.join(10)
     assert not writer.is_alive()
     assert [line.split('\t')[1] for line in log.read_text(encoding='utf-8').splitlines()[1:]] == ['40', '41']
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason='root lists any folder')
+def test_an_anchor_is_added_in_a_folder_that_may_be_written_but_not_listed(tmp_path):
+    folder = tmp_path / 'shared'
+    folder.mkdir()
+    log = folder / 'films.tsv'
+    folder.chmod(0o300)
+    try:
+        assert add(log, 40) == 0
+        assert add(log, 41, folio='13') == 0
+        assert [line.split('\t')[1] for line in log.read_text(encoding='utf-8').splitlines()[1:]] == ['40', '41']
+    finally:
+        folder.chmod(0o700)
+
+
+def test_a_lock_that_is_a_link_is_refused(tmp_path):
+    log, elsewhere = tmp_path / 'films.tsv', tmp_path / 'elsewhere'
+    os.symlink(elsewhere, str(log) + '.lock')
+    assert add(log, 40) == 2
+    assert not elsewhere.exists() and not log.exists()
 
 
 def test_eight_writers_at_once_keep_eight_anchors(tmp_path):

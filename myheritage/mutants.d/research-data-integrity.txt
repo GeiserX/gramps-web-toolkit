@@ -8,3 +8,5 @@ gwt-mh | d = mh.record_dir(a.out, a.collection, a.item) | d = os.path.join(a.out
 gwt_mh.py | if os.path.commonpath([root, os.path.realpath(d)]) != root: | if False: | a folder link under the output folder cannot move a record out of it
 gwt_mh.py | root = os.path.realpath(out) | root = os.path.abspath(out) | the output folder may itself be a link
 gwt_mh.py | links = sorted(e.name for e in os.scandir(d) if e.is_symlink()) if os.path.isdir(d) else [] | links = [] | a record is never written through a link in its folder
+gwt_mh.py | except OSError as e:  # a folder that may be written but not listed | except UnicodeError as e:  # a folder that may be written but not listed | a record folder that cannot be listed is one line and exit 64
+gwt_mh.py | raise ValueError('%s cannot be checked for links (%s): no record is written there' % (d, e.strerror or e)) from None | links = [] | a folder that cannot be checked for links takes no record

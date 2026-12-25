@@ -50,8 +50,8 @@ R_YEARS = re.compile(r"([a-z][a-z .'\-]{0,79}?)[\s,]*\(?(\d{1,3})\s*(?:anos|ans)
 R_COMMA = re.compile(r"([a-z][a-z .'\-]{0,79}?),\s*(\d{1,3})\s*,")
 R_EDAD = re.compile(r"\bedad\s*(?:de\s*)?(\d{1,3})")
 R_AGE = re.compile(r"\bage\s+de\s+(\d{1,3})")
-# an age in months, weeks, days or hours is not an age in years (the list gwt-report estimated-years uses)
-SHORT_UNIT = re.compile(r"\s*(?:mes|month|mois|seman|semain|week|dia|day|jour|hora|hour|heure)")
+# an age in months, weeks, days or hours is not an age in years. Whole words: a "mesonero" is no month
+SHORT_UNIT = re.compile(r"\s*(?:mes(?:es)?|months?|mois|semanas?|semaines?|weeks?|dias?|days?|jours?|horas?|hours?|heures?)\b")
 BEFORE = re.compile(r"([a-z][a-z .'\-]{0,79}?)(?:\s+de)?\s*$")  # the words before an "edad N" or "age de N"
 CLAUSE_END = re.compile(r";|\b(?:declaro|declarante|compareci\w*|presente|testigos?|padrinos?|madrinas?)\b")
 REL_WORDS = re.compile(

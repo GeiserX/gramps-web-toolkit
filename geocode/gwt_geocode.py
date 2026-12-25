@@ -778,21 +778,23 @@ def staged_out(path):
     stream is a new file beside it, named `part`, that the run puts in the place of `target` only when it ends
     well: a run that stops on a bad --geonames file, on a crash or with no provider answering leaves an earlier
     change list as it was. `part` is private (0600) until it gets the mode of the list. A target that is not a
-    regular file (/dev/null, a pipe, a folder) is opened as it is, with `part` None; a regular file that may
-    not be written is refused here and now, and never emptied. A path that ends in a separator names a folder:
+    regular file (/dev/null, a pipe, a folder) is opened as it is, by the path given, with `part` None; a regular
+    file that may not be written is refused here and now, and never emptied. So is a path through a folder that is
+    not there: `missing/../list.jsonl` must not become `list.jsonl`. A path that ends in a separator names a folder:
     it is refused before the separator is dropped, so `list.jsonl/` never replaces `list.jsonl`."""
     if path.endswith(SEPARATORS):
         raise NotADirectoryError('%s ends in a path separator, so it names a folder and not a file' % path)
-    try:
-        os.lstat(path)  # catch ENOTDIR such as existing.jsonl/. before realpath strips /.
+    try:  # asked of the path as given, before realpath: it drops a last /. and makes up a name for a pipe
+        found = os.stat(path).st_mode
     except FileNotFoundError:
-        pass
+        os.stat(os.path.dirname(path) or os.curdir)  # a new list is fine, a missing folder on the way is not
+        found = None
+    if found and not stat.S_ISREG(found):
+        return open(path, 'w', encoding='utf-8'), None, path
     target = os.path.realpath(path)  # --out is a link: the file it names is replaced and the link stays
-    if os.path.lexists(target) and not os.path.isfile(target):
-        return open(target, 'w', encoding='utf-8'), None, target
-    if os.path.isfile(target):
+    if found:
         open(target, 'a', encoding='utf-8').close()  # may it be written? Asked without emptying it
-    part = '%s.%s.part' % (target, uuid.uuid4().hex)
+    part = os.path.join(os.path.dirname(target), '.%s.part' % uuid.uuid4().hex)  # short: any list name fits
     fd = os.open(part, NEW_FILE, 0o600)
     return os.fdopen(fd, 'w', encoding='utf-8'), part, target
 

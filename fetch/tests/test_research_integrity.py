@@ -244,11 +244,12 @@ def test_a_file_another_store_recorded_meanwhile_keeps_its_one_row(tmp_path):
     assert len(rows(tmp_path / "manifest.tsv")) == 1
 
 
-def test_two_stores_that_find_one_unrecorded_file_give_it_one_row(tmp_path):
+@pytest.mark.parametrize("label", ["a", "b"])
+def test_two_stores_that_find_one_unrecorded_file_give_it_one_row(tmp_path, label):
     (tmp_path / "one.jpg").write_bytes(b"1")  # a run died between the rename and the row
     first, second = Store(tmp_path), Store(tmp_path)
     first.done("one", "a", "http://i/1", "http://m")
-    second.done("one", "b", "http://i/1", "http://m")
+    second.done("one", label, "http://i/1", "http://m")
     assert [(r["file"], r["label"]) for r in rows(tmp_path / "manifest.tsv")] == [("one.jpg", "a")]
 
 
@@ -279,11 +280,107 @@ def test_done_repairs_stale_checksum_when_redownload_died_before_append(tmp_path
     one.unlink()
     monkeypatch.setattr(store, "_append", lambda _row: (_ for _ in ()).throw(OSError("killed after rename")))
     with pytest.raises(OSError):
-        store.write("scan", [b"two"], "image/jpeg", "b", "http://i/2", "http://m")
+        store.write("scan", [b"two"], "image/jpeg", "a", "http://i/1", "http://m")
     reopened = Store(tmp_path)
-    assert reopened.done("scan", "b", "http://i/2", "http://m") == one
+    assert reopened.done("scan", "a", "http://i/1", "http://m") == one
     assert reopened.rows["scan.jpg"]["sha256"] == hashlib.sha256(b"two").hexdigest()
     assert len(rows(tmp_path / "manifest.tsv")) == 2
+
+
+@pytest.mark.parametrize("asked", [("b", "http://i/1", "http://m"), ("a", "http://i/2", "http://m"),
+                                   ("a", "http://i/1", "http://n")], ids=["label", "image", "manifest"])
+def test_done_never_puts_the_callers_source_on_bytes_another_download_left(tmp_path, asked):
+    store = Store(tmp_path)
+    store.write("scan", [b"one"], "image/jpeg", "a", "http://i/1", "http://m").write_bytes(b"two")
+    before = (tmp_path / "manifest.tsv").read_bytes()
+    assert Store(tmp_path).done("scan", *asked) == tmp_path / "scan.jpg"
+    assert (tmp_path / "manifest.tsv").read_bytes() == before  # the old checksum still shows that the bytes changed
+
+
+def test_a_repair_row_describes_the_file_that_is_there_when_the_lock_is_held(tmp_path, monkeypatch):
+    import contextlib
+    import hashlib
+    source = ("a", "http://i/1", "http://m")
+    repair, other = Store(tmp_path), Store(tmp_path)
+    scan = other.write("scan", [b"one"], "image/jpeg", *source)
+    scan.write_bytes(b"two")  # a redownload that died before its row
+    real = repair._lock
+
+    @contextlib.contextmanager
+    def late():
+        scan.unlink()
+        other.write("scan", [b"three"], "image/jpeg", *source)  # another run gets the folder first
+        with real():
+            yield
+
+    monkeypatch.setattr(repair, "_lock", late)
+    repair.done("scan", *source)
+    assert rows(tmp_path / "manifest.tsv")[-1]["sha256"] == hashlib.sha256(b"three").hexdigest()
+
+
+@pytest.mark.parametrize("during", [True, False], ids=["while it streams", "before it starts"])
+def test_a_run_that_finds_the_file_already_published_learns_its_row(tmp_path, during):
+    ours, theirs = Store(tmp_path), Store(tmp_path)
+
+    def publish():
+        theirs.write("0001_a", [b"theirs"], "image/jpeg", "a", "http://i/1", "http://m")
+
+    def chunks():
+        yield b"ours"
+        if during:
+            publish()
+
+    if not during:
+        publish()
+    ours.write("0001_a", chunks(), "image/jpeg", "a", "http://i/1", "http://m")
+    assert ours.rows["0001_a.jpg"] == theirs.rows["0001_a.jpg"]
+
+
+def test_a_long_scan_name_that_the_disk_takes_can_be_written(tmp_path):
+    stem = "a" * 251  # with .jpg, the 255 bytes a file name may have
+    assert Store(tmp_path).write(stem, [b"1"], "image/jpeg", "a", "http://i/1", "http://m").read_bytes() == b"1"
+    assert parts(tmp_path) == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root lists any folder")
+def test_a_folder_that_may_be_written_but_not_listed_still_takes_a_file(tmp_path):
+    out = tmp_path / "out"
+    store = Store(out)
+    out.chmod(0o300)
+    try:
+        store.write("one", [b"1"], "image/jpeg", "a", "http://i/1", "http://m")
+        assert (out / "one.jpg").read_bytes() == b"1"
+        assert [r["file"] for r in rows(out / "manifest.tsv")] == ["one.jpg"]
+    finally:
+        out.chmod(0o700)
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["died before its row", "wrote its row"])
+def test_touraine_keeps_its_note_until_the_row_of_the_file_is_there(tmp_path, monkeypatch, committed):
+    from gwt_fetch import touraine
+    pages = {1: {"url": "https://archives.example/ark:/1/a/00000000-0000-4000-8000-000000000001"}}
+    monkeypatch.setattr(touraine, "uuid_of", lambda _page: "u1")
+    image, manifest = f"{touraine.BASE}/images/u1.jpg", f"{touraine.BASE}/ark:/{touraine.NAAN}/abc"
+    note = tmp_path / ".abc_p0001.provenance"
+
+    class Late(Resp):
+        """An image that another run finishes first, while this one streams it."""
+
+        def iter_content(self, size):
+            yield b"ours"
+            if committed:
+                Store(tmp_path).write("abc_p0001", [b"theirs"], "image/jpeg", "page 1", image, manifest)
+                note.unlink()  # that run is done with the note both share
+            else:
+                (tmp_path / "abc_p0001.jpg").write_bytes(b"theirs")
+
+    args = argparse.Namespace(out=str(tmp_path), ark="abc")
+    monkeypatch.setattr(touraine, "_get", lambda *_a, **_kw: Late(b"", "image/jpeg"))
+    assert touraine._download(args, None, pages, [1]) == 0
+    assert note.exists() is not committed
+    assert touraine._download(args, None, pages, [1]) == 0  # the next run knows the file and gives it its row
+    assert [r["image_url"] for r in rows(tmp_path / "manifest.tsv")] == [image]
+    assert (tmp_path / "abc_p0001.jpg").read_bytes() == b"theirs" and not note.exists()
 
 
 def test_a_new_file_gets_its_row_in_the_lock_that_put_it_in_place(tmp_path, monkeypatch):

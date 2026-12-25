@@ -203,8 +203,30 @@ class BatchBoundaryTest(unittest.TestCase):
             code, _out, err = self.run_("--adopt", hand, "--out", self.raw)
         self.assertEqual(code, 2)
         self.assertIn("outcomes.tsv is a link that leaves", err)
-        with open(secret) as f:
-            self.assertEqual(f.read(), "mine")
+        self.assert_untouched(secret, [("done", "blocked")])  # still closed, so the same command can be run again
+        os.remove(os.path.join(self.raw, "outcomes.tsv"))
+        self.assertEqual(self.run_("--adopt", hand, "--out", self.raw)[0], 0)
+        self.assertEqual(Q.read_file(self.q)[0]["status"], "open")
+        self.assertEqual(B._resume_ids(self.raw)["q1"][0], "adopted")
+
+    def test_resume_hands_over_a_blocked_task_the_earlier_run_only_logged(self):
+        self.queue("q1", "q2", "q3")
+        self.old_logs()
+        url = "https://x.example/query%d"
+        blocked = "q%d\ta\tblocked (captcha)\tblocked\t" + url + "\t\n"
+        with open(os.path.join(self.raw, "outcomes.tsv"), "w") as f:
+            f.write("id\tsource\tstatus\tresult\turl\tpaused_hosts\n" + "".join(blocked % (n, n) for n in (1, 2)))
+        with open(os.path.join(self.raw, "manual.tsv"), "a") as f:
+            f.write('q2\t"Ana 2\ta\tblocked\tblocked (captcha)\t' + url % 2 + "\n")  # handed over; a quote in a name
+        want = ["q8", "q2", "q1"]
+        for _again in range(2):  # the second time there is nothing left to hand over
+            with patch.object(B.Polite, "fetch", return_value=("error x", b"")):
+                code, _out, err = self.run_("--templates", self.t, "--fetch", "--out", self.raw, "--resume")
+            self.assertEqual(code, 0, err)
+            with open(os.path.join(self.raw, "manual.tsv")) as f:
+                lines = f.read().splitlines()[1:]
+            self.assertEqual([line.split("\t")[0] for line in lines], want)
+            self.assertEqual(lines[-1].split("\t"), ["q1", "Ana 1", "a", "blocked", "blocked (captcha)", url % 1])
 
     def test_out_may_itself_be_a_link_and_a_link_may_stay_inside_out(self):
         self.queue("q1", "q2")

@@ -125,18 +125,20 @@ class Store:
         ext = EXT.get((content_type or "").split(";")[0].strip().lower(), ".bin")
         final = self.out / (stem + ext)
         if final.exists():  # never overwrite
+            with self._lock():
+                self._read_rows()  # another run put it there since done() looked: the caller sees its row
             return final
-        part = self.out / f".{final.name}.{uuid.uuid4().hex}.part"  # its own name: no other writer shares it
+        part = self.out / f".{uuid.uuid4().hex}.part"  # no other writer shares it, and a long scan name still fits
         try:
             with open(part, "xb") as f:
                 for c in chunks:
                     f.write(c)
             with self._lock():
+                self._read_rows()  # in the lock that puts the file in place: no other run can give it a row first
                 mine = not final.exists()  # another run may have finished this file meanwhile: never overwrite
                 if mine:
                     os.replace(part, final)
                     _WRITES[self._key] = _WRITES.get(self._key, 0) + 1  # a coarse disk clock may give the folder the same stat again
-                    self._read_rows()  # in the lock that put the file in place: no other run can give it a row first
                     self._append(self._row(final, label, image_url, manifest_url))  # a new file: always its own row
         finally:
             with contextlib.suppress(FileNotFoundError):
@@ -146,12 +148,13 @@ class Store:
     @contextlib.contextmanager
     def _lock(self):
         """An exclusive lock on the output folder itself, held until the block ends: no lock file appears beside
-        the scans. Where the folder cannot be locked (no flock, or a file system that refuses it), the block runs
-        unlocked, as every write did before."""
-        fd = os.open(self.out, os.O_RDONLY) if fcntl else None
+        the scans. Where the folder cannot be locked (no flock, a file system that refuses it, or a folder that
+        may be written but not listed), the block runs unlocked, as every write did before."""
+        fd = None
         try:
-            if fd is not None:
+            if fcntl:
                 with contextlib.suppress(OSError):
+                    fd = os.open(self.out, os.O_RDONLY)
                     fcntl.flock(fd, fcntl.LOCK_EX)
             yield
         finally:
@@ -163,13 +166,17 @@ class Store:
                 "manifest_url": manifest_url, "sha256": sha256_file(path), "fetched_at": now()}
 
     def record(self, path: Path, label: str, image_url: str, manifest_url: str) -> None:
-        """Give a file that was found on disk its row, unless the manifest already holds its sha256."""
-        row = self._row(path, label, image_url, manifest_url)
-        with self._lock():
+        """Give a file that was found on disk its row, unless the manifest already holds its sha256. A row with
+        another sha256 is brought up to date only by the download it names: a caller with another address or label
+        did not write these bytes, so it must not put its own source on them, and the old row stands."""
+        with self._lock():  # held before the bytes are hashed
             self._read_rows()  # under the lock: a row another run added since this store was made
+            row = self._row(path, label, image_url, manifest_url)  # in the lock too: the bytes that are there now
             have = self.rows.get(path.name)
             if have is not None and have.get("sha256") == row["sha256"]:
                 return  # one row per file, whoever wrote it
+            if have is not None and any(have.get(k) != row[k] for k in ("label", "image_url", "manifest_url")):
+                return  # the row names another source than this caller's
             self._append(row)
 
     def _append(self, row: dict) -> None:

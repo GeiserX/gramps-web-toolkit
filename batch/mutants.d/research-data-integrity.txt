@@ -17,3 +17,7 @@ gwt_batch.py | inside(a.out, name)  # first of all: before a log is deleted or r
 gwt_batch.py | for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" | for name in ["outcomes.tsv"] + [f"{r['id']}.html" | manual.tsv is never written through a link that leaves --out
 gwt_batch.py | for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" | for name in ["manual.tsv"] + [f"{r['id']}.html" | outcomes.tsv is never written through a link that leaves --out
 gwt_batch.py | path = inside(out, name)  # at every append, not only when the run starts | path = os.path.join(out, name)  # at every append, not only when the run starts | a log link made while the run lasts is not appended through
+gwt_batch.py | if adopted_rows:  # before the queue is saved | if adopted_rows and Q.write_rows(queue, rows) is None:  # after the queue is saved | a log that refuses the adoption leaves the task closed, to adopt again
+gwt_batch.py | missing = [row for row in finals if (row[0], row[3], row[5]) not in there] | missing = [] | resume hands over a blocked task the earlier run only logged
+gwt_batch.py | missing = [row for row in finals if (row[0], row[3], row[5]) not in there] | missing = finals | a task already handed over is not handed over again
+gwt_batch.py | cells = [line.rstrip("\n").split("\t") for line in fh] | cells = list(csv.reader(fh, delimiter="\t")) | a quote in a name hides no row of the manual log

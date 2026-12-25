@@ -1,5 +1,6 @@
 """A ledger that starts with a byte order mark (a spreadsheet saved it) is read as the same ledger. Every person
 and source below is invented."""
+import hashlib
 import io
 import tempfile
 import unittest
@@ -48,6 +49,20 @@ class ByteOrderMarkTest(unittest.TestCase):
         self.assertEqual((code, out, err), self.cli('check', '--person', 'xp-301', '--source', 'archivo-quarvan',
                                                     '--query', 'quarvan bautismo 1850'))
         self.assertEqual(err, '')
+
+    def test_the_first_row_of_a_ledger_with_a_mark_and_no_header_keeps_its_id_and_its_void(self):
+        line = BOM + ROW.replace('\tnone\t', '\thit\t')
+        self.path.write_text(line + '\n', encoding='utf-8')
+        row_id = hashlib.sha1((line + '\t1').encode('utf-8')).hexdigest()[:12]  # the id a void written earlier names
+        lanes = self.path.parent / 'lanes'
+        lanes.mkdir()
+        (lanes / 'lane-a.tsv').write_text(
+            '\t'.join(L.COLUMNS) + '\n' + 'xp-301\tXP\tarchivo-quarvan\tquarvan bautismo 1850\t2026-01-02\tvoid\tvoids '
+            + row_id + '; misread\tlane-a\t\t\n', encoding='utf-8')
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rows = L.live([r for p in L.ledger_paths(str(self.path), str(lanes)) for r in L.read_rows(p)])
+        self.assertEqual((rows, err.getvalue()), ([], ''))
 
     def test_an_add_keeps_one_header_and_every_row(self):
         self.write()

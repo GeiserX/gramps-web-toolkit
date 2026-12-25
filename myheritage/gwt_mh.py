@@ -126,8 +126,8 @@ def record_dir(out, cid, item):
     """DIR/<collection>/<item>, the folder of one record. The two ids come from a link or the command line and
     are opaque (digits, letters, a trailing dash), but each must be one plain folder name, so that no link
     can put a record outside DIR. A folder link under DIR cannot either: the folder must be inside DIR once
-    every link is followed, and it must hold no link, because a file is written through one. Raises
-    ValueError otherwise."""
+    every link is followed, and it must hold no link, because a file is written through one. A folder that
+    cannot be listed is refused too. Raises ValueError otherwise."""
     for what, part in (('collection', str(cid)), ('item', str(item))):
         if part in ('', '.', '..') or part != os.path.basename(part) or '\\' in part or '\x00' in part:
             raise ValueError('the %s id %r is not a plain folder name' % (what, part))
@@ -135,7 +135,10 @@ def record_dir(out, cid, item):
     root = os.path.realpath(out)
     if os.path.commonpath([root, os.path.realpath(d)]) != root:
         raise ValueError('%s is a link that leaves %s: no record is written there' % (d, out))
-    links = sorted(e.name for e in os.scandir(d) if e.is_symlink()) if os.path.isdir(d) else []
+    try:
+        links = sorted(e.name for e in os.scandir(d) if e.is_symlink()) if os.path.isdir(d) else []
+    except OSError as e:  # a folder that may be written but not listed: a link in it would not be seen
+        raise ValueError('%s cannot be checked for links (%s): no record is written there' % (d, e.strerror or e)) from None
     if links:
         raise ValueError('%s holds a link (%s): no record is written through one' % (d, links[0]))
     return d

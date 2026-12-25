@@ -99,6 +99,10 @@ def shape_problem(objects):
         parts = person.get('primary_name', {}).get('surname_list') or []  # a name with no surnames is read as one
         if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts):
             return 'the surname_list of one of the people is not a list of objects'
+    for event in objects.get('events', []):
+        written = event.get('date', {}).get('dateval') or []  # an undated event may have none
+        if not isinstance(written, list) or 0 < len(written) < 3:
+            return 'the dateval of one of the events is not a day, a month and a year'
     return ''
 
 

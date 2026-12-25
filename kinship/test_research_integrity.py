@@ -276,6 +276,17 @@ class ShortAgeTest(unittest.TestCase):
         self.assertEqual(self.ages('Nilo Zorvalo, age de 41 ans'), [41])
         self.assertEqual(self.ages('Nilo Zorvalo, edad de 30, mesonero'), [30])
 
+    def test_a_word_that_only_starts_like_a_unit_is_no_unit(self):
+        for text in ('Nilo Zorvalo, edad de 40 mesonero', 'Nilo Zorvalo, edad de 40 diacono',
+                     'Nilo Zorvalo, age de 40 journalier', 'Nilo Zorvalo, edad de 40 semanero'):
+            with self.subTest(text=text):
+                self.assertEqual(self.ages(text), [40])
+
+    def test_one_of_a_unit_is_a_unit_too(self):
+        for unit in ('mes', 'month', 'dia', 'day', 'jour', 'hora', 'hour', 'heure', 'week', 'days', 'hours'):
+            with self.subTest(unit=unit):
+                self.assertEqual(self.ages('Nilo Zorvalo, edad de 1 ' + unit), [])
+
 
 def talk(main, argv):
     out, err = io.StringIO(), io.StringIO()
@@ -356,6 +367,8 @@ class BrokenDumpTest(unittest.TestCase):
                   changed(lambda o: o['families'][0].update(child_ref_list=None)),
                   changed(lambda o: o['families'][0].update(child_ref_list=[{'frel': 'Birth'}])),
                   changed(lambda o: o.update(events=[{'handle': 'e1', 'date': None}])),
+                  changed(lambda o: o.update(events=[{'handle': 'e1', 'date': {'dateval': 5}}])),
+                  changed(lambda o: o.update(events=[{'handle': 'e1', 'date': {'dateval': [1, 1]}}])),
                   changed(lambda o: o.update(events=[{'date': {}}]))]
         for number, data in enumerate(shapes):
             path = os.path.join(self.dir.name, f'shape{number}.json')
@@ -384,6 +397,8 @@ class BrokenDumpTest(unittest.TestCase):
             for row in data['objects']['people']:
                 row['primary_name'] = {'first_name': 'Ana', 'surname_list': surnames}
             data['objects']['people'][0]['primary_name'] = {}
+            data['objects']['events'] = [{'handle': 'e%d' % n, 'date': date}
+                                         for n, date in enumerate(({}, {'dateval': None}, {'dateval': []}))]
             self.assertEqual(C.shape_problem(data['objects']), '')
             path = os.path.join(self.dir.name, f'names{number}.json')
             with open(path, 'w', encoding='utf-8') as out:

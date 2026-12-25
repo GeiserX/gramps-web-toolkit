@@ -326,8 +326,10 @@ def _download(args, client, pages, chosen) -> int:
         # Say where the image comes from before it is published: a run cut off between the rename and the
         # manifest row leaves this note, and the retry knows the file is its own, not an unrecorded stranger.
         intent.write_text(f"{image_url}\t{manifest_url}\n", encoding="utf-8")
-        print(store.write(stem, r.iter_content(1 << 16), ctype, f"page {n}", image_url, manifest_url), file=sys.stderr)
-        intent.unlink()
+        saved = store.write(stem, r.iter_content(1 << 16), ctype, f"page {n}", image_url, manifest_url)
+        print(saved, file=sys.stderr)
+        if saved.name in store.rows:  # another run may have put the file there and died before its row: keep the note
+            intent.unlink(missing_ok=True)  # that run may also have removed the note
     return 0
 
 

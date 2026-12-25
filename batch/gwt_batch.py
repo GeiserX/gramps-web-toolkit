@@ -375,6 +375,22 @@ def mark(queue, results):
     Q.with_queue(queue, fn)
 
 
+def _hand_over(out, finals):
+    """Give manual.tsv the blocked and denied rows an earlier run logged in outcomes.tsv but was stopped before it
+    handed to a person. `finals` are manual rows; an id that already has the same result and url there is left."""
+    if not finals:
+        return
+    try:
+        with open(inside(out, "manual.tsv"), encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a command line tool reads the log its user names
+            cells = [line.rstrip("\n").split("\t") for line in fh]  # as written: a quote in a name is only a quote
+    except FileNotFoundError:  # no manual log yet
+        cells = []
+    there = {(row[0], row[3], row[5]) for row in cells if len(row) >= 6}
+    missing = [row for row in finals if (row[0], row[3], row[5]) not in there]
+    if missing:
+        _append_rows(out, "manual.tsv", "id\tperson\tsource\tresult\tstatus\turl", missing)
+
+
 def _last_urls(out_dir):
     """Last recorded URL per task id in out_dir/outcomes.tsv, or {} when no log exists yet."""
     urls = {}
@@ -437,10 +453,10 @@ def adopt(queue, src, out):
                 r["note"] = Q.clean("pagina guardada a mano (%s); antes: %s" % (name, r["note"]))
                 reopened.append(r["id"])
                 adopted_rows.append((r["id"], r["source"], f"adopted ({name})", "adopted", prev_urls.get(r["id"], ""), ""))
+        if adopted_rows:  # before the queue is saved: a log that refuses the row leaves the tasks closed, to adopt again
+            _append_rows(out, "outcomes.tsv", "id\tsource\tstatus\tresult\turl\tpaused_hosts", adopted_rows)
         return rows, 0
     Q.with_queue(queue, fn)
-    if adopted_rows:
-        _append_rows(out, "outcomes.tsv", "id\tsource\tstatus\tresult\turl\tpaused_hosts", adopted_rows)
     return sorted(reopened)
 
 
@@ -536,6 +552,9 @@ def run(p, a):
         try:
             skip = _prepare_out(a)
             polite.blocked |= _paused_hosts(a.out) if a.resume else set()
+            _hand_over(a.out, [(r["id"], r["person_label"], r["source"], skip[r["id"]][0], skip[r["id"]][2], url)
+                               for r, _t, url in todo if r["id"] in skip and skip[r["id"]][1] == url
+                               and skip[r["id"]][0] in ("blocked", "denied")])
         except (OSError, ValueError) as e:
             print("gwt-batch: %s" % e, file=sys.stderr)
             return 2

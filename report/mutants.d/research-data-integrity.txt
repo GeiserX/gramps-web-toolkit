@@ -4,3 +4,4 @@ gwt_report.py | if not year or not d.get('calendar'): | if not year: | a Gregori
 gwt_report.py | if isinstance(serial, int) and serial > DAY_ONE: | if serial > DAY_ONE: | a serial day that is not a number gives no year, not a crash
 gwt_report.py | return year if d.get('calendar') == JULIAN else None | return year | a Republican year with no serial day is not a Gregorian year
 gwt_report.py | return year if d.get('calendar') == JULIAN else None | return None | a Julian year with no serial day stands
+gwt_estimated_batch.py | return any(kind_of(e) == 'Birth' and R.written_year(e) for e, _ in E.own_events(T, person)) | return any(kind_of(e) == 'Birth' and y for e, y in E.own_events(T, person)) | a Birth dated in a year nobody can convert gets no estimate

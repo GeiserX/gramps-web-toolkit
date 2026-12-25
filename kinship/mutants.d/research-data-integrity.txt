@@ -21,9 +21,6 @@ gwt_siblings.py | ref = next((c for c in family.get('child_ref_list') or [] if c
 gwt_fan.py | f, m = sib.lineage_parents(tree, pid, h) | f, m = (tree.by_handle.get((tree.families.get(h) or {}).get(k) or '') for k in ('father_handle', 'mother_handle')) | the fan passes over a foster family and draws the birth parents
 gwt_consulta.py | for parent in lineage_parents(self.tree, pid, handle):  # a step or foster parent is no ancestor | for parent in (self.tree.by_handle.get(family.get(k) or '') for k in ('father_handle', 'mother_handle')): | the ancestor chain does not go up through a step father
 gwt_ventanas.py | if SHORT_UNIT.match(flat, num_end): | if False: | an age in months is not an age in years
-gwt_ventanas.py | SHORT_UNIT = re.compile(r"\s*(?:mes|month|mois|seman|semain|week|dia|day|jour|hora|hour|heure)") | SHORT_UNIT = re.compile(r"\s*(?:mes|month|seman|semain|week|dia|day|jour|hora|hour|heure)") | a French age in months is not an age in years
-gwt_ventanas.py | SHORT_UNIT = re.compile(r"\s*(?:mes|month|mois|seman|semain|week|dia|day|jour|hora|hour|heure)") | SHORT_UNIT = re.compile(r"\s*(?:mes|month|mois|seman|semain|week|jour|hora|hour|heure)") | an age in days is not an age in years
-gwt_ventanas.py | SHORT_UNIT = re.compile(r"\s*(?:mes|month|mois|seman|semain|week|dia|day|jour|hora|hour|heure)") | SHORT_UNIT = re.compile(r"\s*(?:mes|month|mois|seman|week|dia|day|jour|hora|hour|heure)") | an age in French weeks is not an age in years
 gwt_siblings.py | if other and other != pid and other not in out and shares_parent(mine, child): | if other and other != pid and other not in out: | a step, foster or sponsored child of the family is no sibling to read
 gwt_siblings.py | mine = next((c for c in refs if c.get('ref') == own), {}) | mine = {} | every child of a family the person was only fostered in is left out
 gwt_siblings.py | return any(_s(one.get(rel)) not in NOT_DESCENT and _s(other.get(rel)) not in NOT_DESCENT for rel in ('frel', 'mrel')) | return any(_s(one.get(rel)) not in NOT_DESCENT and _s(other.get(rel)) not in NOT_DESCENT for rel in ('frel',)) | two children who share only the mother are siblings
@@ -42,3 +39,10 @@ gwt_collapse.py | if not all(isinstance(item, dict) and isinstance(item.get('ref
 gwt_collapse.py | if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts): | if not isinstance(parts, list): | a surname that is not an object is refused in one line
 gwt_collapse.py | if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts): | if isinstance(parts, list) and not all(isinstance(part, dict) for part in parts): | a surname_list that is not a list is refused in one line
 gwt_collapse.py | parts = person.get('primary_name', {}).get('surname_list') or [] | parts = [] | the surnames of every person are looked at
+gwt_ventanas.py | |mois|semanas?| | |semanas?| | a French age in months is not an age in years
+gwt_ventanas.py | |dias?|days?|jours?| | |jours?| | an age in days is not an age in years
+gwt_ventanas.py | |semaines?|weeks?| | |weeks?| | an age in French weeks is not an age in years
+gwt_ventanas.py | |hours?|heures?)\b") | |hours?|heures?)") | a word that only starts like a unit (journalier, mesonero) is no unit
+gwt_collapse.py | if not isinstance(written, list) or 0 < len(written) < 3: | if isinstance(written, list) and 0 < len(written) < 3: | a dateval that is a number is refused in one line
+gwt_collapse.py | if not isinstance(written, list) or 0 < len(written) < 3: | if not isinstance(written, list): | a dateval with no year is refused in one line
+gwt_collapse.py | if not isinstance(written, list) or 0 < len(written) < 3: | if not isinstance(written, list) or len(written) < 3: | an event with an empty dateval is only undated

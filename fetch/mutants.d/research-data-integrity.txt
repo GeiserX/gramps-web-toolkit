@@ -8,7 +8,7 @@ gwt_fetch/gazeta.py | except boe.SearchRefused as e: | except KeyError as e: | a
 gwt_fetch/iiif.py | manifest = q[key][0]  # parse_qs | manifest = __import__("urllib.parse").parse.unquote(q[key][0])  # parse_qs | a manifest address in a viewer link is decoded once, not twice
 gwt_fetch/murcia.py | previous_sha = gaps.get(n - 1) | previous_sha = None | the second of two missing scans in a row is a gap too
 gwt_fetch/store.py | mine = not final.exists()  # another run | mine = True  # another run | a file another run finished meanwhile is never replaced
-gwt_fetch/store.py | part = self.out / f".{final.name}.{uuid.uuid4().hex}.part" | part = final.with_suffix(final.suffix + ".part") | every write has its own part file
+gwt_fetch/store.py | part = self.out / f".{uuid.uuid4().hex}.part" | part = final.with_suffix(final.suffix + ".part") | every write has its own part file
 gwt_fetch/store.py | os.unlink(part) | pass | a write that fails leaves no part file
 gwt_fetch/store.py | fcntl.flock(fd, fcntl.LOCK_EX) | pass | publishing a file and appending its row hold the folder lock
 gwt_fetch/store.py | if os.fstat(f.fileno()).st_size == 0:  # read under the lock | if not self.rows:  # read under the lock | the header is written to an empty manifest only, whatever rows the store knows
@@ -23,6 +23,15 @@ gwt_fetch/store.py | if size == self._size: | if False: | a store alone reads th
 gwt_fetch/store.py | self._size = os.stat(self.manifest).st_size | pass | a store's own rows do not send it back to the manifest
 gwt_fetch/store.py | self._size = size | pass | a manifest that did not change is not read again
 gwt_fetch/store.py | self._append(self._row(final, label, image_url, manifest_url))  # a new file | self.rows.get(final.name) or self._append(self._row(final, label, image_url, manifest_url))  # a new file | a name downloaded again after its file was deleted gets a row with the new checksum
-gwt_fetch/store.py | self._read_rows()  # in the lock that put the file in place | pass  # in the lock that put the file in place | a store that writes reads the rows other stores added first
+gwt_fetch/store.py | self._read_rows()  # in the lock that puts the file in place | pass  # in the lock that puts the file in place | a store that writes reads the rows other stores added first
 gwt_fetch/store.py | if have is None or have.get("sha256") != sha256_file(p): | if have is None: | done repairs a stale checksum left by a redownload killed before append
 gwt_fetch/store.py | if have is not None and have.get("sha256") == row["sha256"]: | if have is not None: | record appends a new row when the manifest holds a stale checksum for the file
+gwt_fetch/store.py | part = self.out / f".{uuid.uuid4().hex}.part" | part = self.out / f".{final.name}.{uuid.uuid4().hex}.part" | a scan name near the limit of the disk can be written
+gwt_fetch/store.py | self._read_rows()  # another run put it there since done() looked: the caller sees its row | pass | a run that finds the file already there learns its row
+gwt_fetch/store.py | with contextlib.suppress(OSError): | with contextlib.suppress(BlockingIOError): | a folder that may be written but not listed still takes a file
+gwt_fetch/store.py | ("label", "image_url", "manifest_url")): | ("image_url", "manifest_url")): | a caller with another label does not relabel bytes it did not write
+gwt_fetch/store.py | ("label", "image_url", "manifest_url")): | ("label", "manifest_url")): | a caller with another image address does not put it on bytes it did not write
+gwt_fetch/store.py | ("label", "image_url", "manifest_url")): | ("label", "image_url")): | a caller with another manifest address does not put it on bytes it did not write
+gwt_fetch/touraine.py | if saved.name in store.rows: | if True: | the provenance note stays until the row of the file is there
+gwt_fetch/touraine.py | intent.unlink(missing_ok=True)  # that run may also have removed the note | intent.unlink() | a note another run removed first is no error
+gwt_fetch/store.py | with self._lock():  # held before the bytes are hashed | with setattr(self, "_row", lambda *_a, early=self._row(path, label, image_url, manifest_url): early) or self._lock(): | a repair row describes the bytes that are there when the lock is held

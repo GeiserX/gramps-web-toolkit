@@ -125,6 +125,24 @@ class CommandsStayInside(unittest.TestCase):
         code, shown, err = quiet(CLI.cmd_fetch, self.session, a)
         self.assert_refused(code, shown, err, outside, 'is a link that leaves')
 
+    @unittest.skipIf(os.geteuid() == 0, 'root lists any folder')
+    def test_a_record_folder_that_cannot_be_listed_is_refused_in_one_line(self):
+        a = fetch_args(self.dir)
+        for command, args, cid, item in ((CLI.cmd_record, self.record_args(a.out), '40001', '800001-'),
+                                         (CLI.cmd_fetch, a, str(a.collection), a.item)):
+            with self.subTest(command=command.__name__):
+                folder = os.path.join(a.out, cid, item)
+                os.makedirs(folder, exist_ok=True)
+                os.chmod(folder, 0o300)
+                try:
+                    code, shown, err = quiet(command, self.session, args)
+                finally:
+                    os.chmod(folder, 0o700)
+                self.assertEqual((code, shown), (64, ''))
+                self.assertIn('cannot be checked for links', err)
+                self.assertEqual(self.session.loaded, [])
+                self.assertEqual(os.listdir(folder), [])
+
     def test_the_output_folder_may_be_a_link_and_a_link_may_stay_inside_it(self):
         real, out = os.path.join(self.dir, 'disk'), os.path.join(self.dir, 'out')
         os.makedirs(os.path.join(real, 'kept'))

@@ -100,12 +100,13 @@ def keep_mode(fh, path):
 
 @contextlib.contextmanager
 def log_lock(path):
-    """Hold the folder of the log for one read-and-replace, so a second writer waits and no anchor is lost. The
-    lock is on the folder because each write replaces the log file itself; it leaves no file behind."""
+    """Hold <log>.lock for one read-and-replace, so a second writer waits and no anchor is lost. The lock is on a
+    file of its own, which stays, because each write replaces the log itself; it is opened by name, so the folder
+    only has to be writable, not listable."""
     if not fcntl:
         yield
         return
-    fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
+    fd = os.open(path + '.lock', os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW, 0o666)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
