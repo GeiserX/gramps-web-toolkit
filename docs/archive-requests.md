@@ -101,7 +101,7 @@ they never open a mailbox or a sheet and never send. Export the sent mail and th
    read it first. Add `--topic LABEL` (and `--ref` when the archive gave a reference): mail to the same address on the
    same topic is refused too, even with another subject; under another address of the same domain the same topic only
    warns (`topic?`, one domain may group several archives) and the same reference still refuses.
-3. **Send** by the owner's rules for approval, recipients and cost. Nothing here replaces them.
+3. **Verify the route and send.** For archives or parishes, use the [reviewed route preflight](ledger.md#verified-archive-mail-routes-and-follow-ups) with the official office directory and checked mailbox. Then send by the owner's rules for approval, recipients and cost. Nothing here replaces them.
 4. **Record.** Add the row `row` printed to the sent-mail sheet, with the message id. Its follow-up date is 10 days
    later unless `--days` says otherwise.
 5. **Chase.** `gwt-mailcheck due --sent SHEET` lists follow-ups that have come and have no reply (`--group` puts them under each archive; `--all --ics` writes every pending follow-up as a calendar file to import). Chase in the same

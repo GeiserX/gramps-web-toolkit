@@ -1,0 +1,28 @@
+gwt_mailcheck.py | configure_preflight(sub) | pass | el preflight forma parte de MailCheck
+gwt_ledger.py | args.cmd == 'request' and args.rcmd == 'mail-followup' | False | el informe usa el ledger de solicitudes real
+gwt_archive_mail.py | if route['disposition'] != 'verified-direct' or route_day != as_of | if route_day != as_of | la evidencia caducada o excluida no abre una ruta
+gwt_archive_mail.py | or route_day != as_of | or False | el cotejo antiguo no acredita la ruta actual
+gwt_archive_mail.py | (literal(route['institution']), literal(route['locality']), address(route['to'])) != ( | (intent['institution'], intent['locality'], to) != ( | no sustituye buzones ni localidades incluso bajo el mismo dominio
+gwt_archive_mail.py | review['complete'] is not True | not review['complete'] | solo una revisión explícitamente completa pasa
+gwt_archive_mail.py | or literal(review['scope']) != intent['scope'] | or False | la revisión de otro caso no acredita este
+gwt_archive_mail.py | or mail.parse_day(row['date']) > as_of | or False | no permite un historial con datos posteriores al corte
+gwt_archive_mail.py | if key in seen and seen[key] != row: | if False: | exportaciones contradictorias no confirman historial
+gwt_archive_mail.py | if any(r.get('topic', '').strip() == tag or ( | if any(False or ( | el alcance exacto deduplica incluso tras cambiar de destinatario
+gwt_archive_mail.py | and r.get('ref', '').strip() == intent['reference'] | and False | una referencia literal al mismo destino detiene otro envío
+gwt_archive_mail.py | if any(kind != 'recipient' for kind, *_ in matches): | if False: | una coincidencia ambigua bloquea el preflight
+gwt_archive_mail.py | if len(cells) != len(columns): | if False: | no acepta filas truncadas del ledger
+gwt_archive_mail.py | (k != 'sent' or not entry[k]) | True | un seguimiento no reemplaza la fecha inicial
+gwt_archive_mail.py | day(row['sent']) < day(entry['sent']) | False | una actualización no puede retroceder el primer envío
+gwt_archive_mail.py | literal(check['thread']) != r['thread'] | False | el mismo ID local no legitima una respuesta de otro hilo
+gwt_archive_mail.py | and review == as_of | and review is not None | un aviso exige revisar el buzón hoy
+gwt_archive_mail.py | and due.isoformat() not in notified.get(rid, []) | and True | no vuelve a avisar de la misma revisión
+gwt_archive_mail.py | denominator = numerator + g['no_answer_within_window'] | denominator = g['sent'] | no llama negativas a las observaciones censuradas o rebotes
+gwt_archive_mail.py | return local + '@' + domain.casefold() | return value.casefold() | conserva la escritura exacta de la parte local publicada
+gwt_archive_mail.py | if any(to.casefold() in mail.addresses(r['to']) and not distinguishes_request(r, current_span) for r in rows): | if False: | el asunto no distingue un envío anterior sin metadatos de la misma oficina
+gwt_archive_mail.py | and SCOPE.fullmatch(topic[4:]) | and True | un prefijo reservado sin alcance no acredita otro caso
+gwt_archive_mail.py | if recorded > as_of: | if False: | un cierre futuro no borra un aviso del corte anterior
+gwt_archive_mail.py | if not row['date']: | if False: | un historial sin fecha de cambio no produce un falso corte
+gwt_archive_mail.py | if prior is None or current is None: | if False: | marcadores y folios sin libro en el historial no distinguen una petición
+gwt_archive_mail.py | return book != want_book or high < want_low or want_high < low | return True | un folio superpuesto con otra grafía no prueba una petición distinta
+gwt_archive_mail.py | r'([0-9]+)[ ,;:]+' | r'([A-Za-z]*[0-9]+[A-Za-z0-9./-]*)[ ,;:]+' | los identificadores compuestos requieren un alcance cotejado, no inferencia
+gwt_archive_mail.py | if number <= 0: | if False: | cero no identifica un libro en el cotejo automático

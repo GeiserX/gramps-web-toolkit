@@ -286,6 +286,91 @@ gwt-mailcheck render ledger/mail-templates/parroquia-bautismo.txt --set persona=
 
 `check` compares the address (`Name <a@b.es>` and a list in To count) and the subject with `Re:`, `Fwd:`, case and accents ignored. A file it cannot read, or an empty `--to`, exits 2, never "nothing sent". `due` takes the date as `YYYY-MM-DD` or `DD/MM/YYYY` and lists rows whose `seguimiento` date has come and whose `respuesta` is empty, oldest first; a follow-up date it cannot read is named on stderr and left out. Run `check` before every send and record the send in your sent-mail sheet with its follow-up date. For letters, costs and `request due`, see Requests to archives above.
 
+### Verified archive-mail routes and follow-ups
+
+Use `preflight` when the intended recipient is an archive or parish. It checks a
+private, reviewed record against the proposed institution, municipality, exact
+single address and sending account. The person preparing the request must first
+read the official directory and check that the listed address is the actual office,
+not just on the same domain. Record that date and a source URL. Check any barred
+routes first. Old correspondence does not verify a new mailbox. The tool checks
+what you attest offline; it does not visit the directory, prove who controls the
+mailbox or guess which office holds a particular volume.
+
+```sh
+gwt-mailcheck preflight --institution 'Parroquia Zorvalo' --locality Villazul \
+  --to office@example.org --account researcher@example.net \
+  --scope archive-4/book-7/folio-5 --reference 'L7 f.5r-5v' --kind index \
+  --subject 'Solicitud de copia L7' --as-of 2026-03-15 \
+  --evidence reviewed.json --sent sent.tsv
+```
+
+`reviewed.json` (invented example):
+
+```json
+{
+  "route": {"institution":"Parroquia Zorvalo","locality":"Villazul",
+    "to":"office@example.org","date":"2026-03-15",
+    "official_url":"https://example.org/official/directory","disposition":"verified-direct"},
+  "mailbox_review": {"account":"researcher@example.net","date":"2026-03-15",
+    "scope":"archive-4/book-7/folio-5","complete":true}
+}
+```
+
+Read the sending account's existing messages and the request ledger for this
+scope before entering `complete: true`. The export must include the sending
+account per row, exact sent ID and date. Use `topic` equal to `req/` plus the same
+stable scope for a reviewed exact request, across addressees and follow-ups. Use
+a reference that identifies a unit and act in context, not a bare folio number.
+An explicit empty export means there are no rows supplied, not that the account
+has no past messages. A same-address exact reference or a verified scope already
+in the history stops a new send; loose subject or reference matches go to review.
+A prior send to the same mailbox must have a complete checked numeric-book + folio
+reference (such as `L6 f.5r-5v`) or a valid reviewed request scope before it can
+count as distinct. Other reference formats should be mapped to a reviewed scope.
+A different subject, a placeholder or a folio on its own does not distinguish it.
+Different spellings of the same book with overlapping folios go to review. Books
+with identifiers such as `7A` or `7-A` require a reviewed scope, even if both
+rows also have folio numbers.
+A directory attestation and history review must both match the date of use.
+`candidate-for-review` is **not** authority to send. `index` and `unit` retain their
+meaning, not a read act. `preflight` never touches a mailbox, sends a message,
+or overrides `gwt-request-plan`. Exit 1 means hold; exit 2 means bad input.
+
+After an authorized send, confirm it in the mailbox before using the existing
+`request add` with the verified thread, actual sent date and `review_on` from
+the report (14 calendar days by default; `--review-days` changes it). Reconcile
+before adding so that a known request or a follow-up is recorded against its
+existing ID, not as another first send. Keep the export, evidence and output private.
+
+`gwt-ledger request mail-followup --evidence checked.json --since 2026-03-01 --on 2026-03-15`
+reads the same requests TSV and a private reconciliation input from the operator.
+It reconstructs the ledger as of `--on`, using the date on each change row.
+Undated or out-of-order changes cannot support an as-of result.
+The input has `checks` (request ID to `{thread,reviewed,outcome,first_date}`) and
+`notified` (request ID to already delivered review dates). Outcomes are `no-reply`,
+`automatic`, `bounce`, `procedural`, `substantive` and `document`. For `no-reply`,
+leave `first_date` as an empty string. For `substantive` or `document`, enter the
+first verified substantive reply about that specific request, not the most
+recent message or the day a later attachment arrived. Examine the actual reply,
+not just a thread match; do not infer delivery or custodian from silence.
+
+Response rate is the fraction of measured requests with a substantive response
+within the same fixed window from sending (`--window-days`, default 14); requests
+with unverified or insufficient follow-up time and confirmed bounces are reported
+separately. A procedural message or automated acknowledgment is not a substantive
+reply. The output is private and groups by the exact archive and channel labels
+from the ledger; it never chooses another route. Reuse stable labels for the same
+institution and record one initial send per request. Rates from small samples
+should not be treated as predictions.
+
+An external private scheduler can use `notices`, only after the current day's
+mail review. It contains no person name, message ID or text. Use request ID and
+review date as the notice key; add it to `notified` only after confirming the
+notice was delivered, leave the notice off when review cannot be verified, and
+stop on a reply or changed plan. The toolkit never runs a schedule or resends an
+email. The existing `request due` and calendar import still work unchanged.
+
 ### Calendar
 
 `due --ics` prints an iCalendar file with one all-day event per pending date: every ledger row with a `next_date`, and every open request with one. Import it into any calendar, or subscribe to a file you regenerate. `--on` limits it to dates up to that day. A request's event keeps the request id as its UID, so importing a newer file updates the event instead of adding a second one.

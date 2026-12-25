@@ -504,6 +504,8 @@ def main(argv=None):
     check.add_argument('--topic', default='', help='what the mail asks about (e.g. testamentos-1795-1860)')
     check.add_argument('--ref', default='', help='the reference the archive gave (e.g. an expediente number)')
     check.add_argument('--explain', action='store_true', help='print JSON match reasons and a manual follow-up hint')
+    from gwt_archive_mail import configure_preflight, run_preflight
+    configure_preflight(sub)
     pending = sub.add_parser('due', help='follow-ups that have come due and have no reply')
     pending.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
     pending.add_argument('--on', default='', help='the day to check, YYYY-MM-DD (default: today)')
@@ -530,7 +532,7 @@ def main(argv=None):
     row.add_argument('--topic', default='', help='what the mail asks about; a repeat to the same archive is refused')
     row.add_argument('--ref', default='', help='the reference the archive gave')
     args = parser.parse_args(argv)
-    runners = {'check': run_check, 'due': run_due, 'row': run_row, 'replies': run_replies, 'render': run_render}
+    runners = {'preflight': run_preflight, 'check': run_check, 'due': run_due, 'row': run_row, 'replies': run_replies, 'render': run_render}
     try:
         return runners[args.cmd](args)
     except (OSError, ValueError, OverflowError) as exc:  # an unreadable file is never "nothing sent"
