@@ -347,11 +347,6 @@ def _is_familysearch(system: str) -> bool:
     return re.sub(r"[\s._-]", "", fold(system)) == "familysearch"
 
 
-def _tag_names(value) -> list:
-    """A per-op `tag`: one name or a list of names."""
-    return value if isinstance(value, list) else [value]
-
-
 def _ref_list(value) -> list:
     return value if isinstance(value, list) else [value]
 
@@ -368,11 +363,6 @@ def _check_coords(f: dict) -> None:
         raise ValueError("lat and long are numbers") from None
     if not (-90 <= lat <= 90 and -180 <= long <= 180):
         raise ValueError("lat/long out of range")
-
-
-def _place_intent(name, op):
-    if name == "delete_place" and op.get("expect_unreferenced") is not True:
-        raise ValueError("delete_place needs expect_unreferenced: true")
 
 
 def _check_expect(op: dict) -> None:
@@ -427,8 +417,10 @@ def validate(ops: list[dict]) -> list[str]:
             keys.add(key)
         required, optional = SPECS[name]
         allowed = required | optional | {"op", "key", "ruling", "tag"}
-        if "tag" in op and not (_tag_names(op["tag"]) and all(isinstance(t, str) and t.strip() for t in _tag_names(op["tag"]))):
-            errors.append(f"{where}: tag is a non-empty name, or a list of them")
+        if "tag" in op:
+            tags = _ref_list(op["tag"])
+            if not tags or not all(isinstance(t, str) and t.strip() for t in tags):
+                errors.append(f"{where}: tag is a non-empty name, or a list of them")
         missing = [f for f in required if op.get(f) in (None, "", [])]
         if name == "add_citation" and op.get("page") == "":
             missing.remove("page")  # an empty page is a real value
@@ -531,7 +523,8 @@ def validate(ops: list[dict]) -> list[str]:
                     raise ValueError("person and target are the same")
                 if not isinstance(op.get("relation"), str) or not op["relation"].strip():
                     raise ValueError("relation is a non-empty text, e.g. DNA")
-            _place_intent(name, op)
+            if name == "delete_place" and op.get("expect_unreferenced") is not True:
+                raise ValueError("delete_place needs expect_unreferenced: true")
             if name.startswith("merge_") and op.get("winner") == op.get("loser"):
                 raise ValueError("winner and loser are the same")
             if name == "merge_person" and set(op.get("use_loser") or []) - set(USE_LOSER):
@@ -1197,6 +1190,12 @@ class Applier:
         """Gramps merges into the winner and deletes the loser: one merge and one delete in the TALLY."""
         self.tallied([("merge", cls, loser), ("delete", cls, loser)], lambda: self.c.merge(cls, winner, loser, body))
 
+    def _save_or_skip(self, cls, before, after, *, file_written=False):
+        if after != before:
+            self.save(before, after)
+        elif not file_written:
+            self.skip_noop(f"skip: {cls} {self.label(after)} already has those values")
+
     def save(self, before: dict, after: dict) -> None:
         changes = []
         for k in sorted(set(before) | set(after)):
@@ -1298,7 +1297,7 @@ class Applier:
                 self.c.log(event="op", status=held_back.status, actions=held_back.actions)
                 continue
             res = Result(op["key"], op["op"], op["ruling"])
-            self._op_tags = list(dict.fromkeys(t for t in [self.run_tag, *_tag_names(op.get("tag"))] if t))
+            self._op_tags = list(dict.fromkeys(t for t in [self.run_tag, *_ref_list(op.get("tag"))] if t))
             self.c.context = {"key": op["key"], "op": op["op"], "ruling": op["ruling"]}
             lost: list[str] = []  # "answer lost on try N: METHOD path", across every try of this op
             self._maybe = set()
@@ -1634,10 +1633,7 @@ class Applier:
         if ("first_name" in s or "surname" in s) and not any(x.strip() for x in _stored_name(person)):
             raise Conflict(f"Person {self.label(before)} would be left with no first name and no surname; keep one of them")
         self._private(person, s)
-        if person == before:
-            self.skip_noop(f"skip: Person {self.label(person)} already has those values")
-            return
-        self.save(before, person)
+        self._save_or_skip("Person", before, person)
 
     def update_event(self, op):
         event = self.obj("Event", op["event"])
@@ -1654,10 +1650,7 @@ class Applier:
         if "description" in s:
             event["description"] = s["description"]
         self._private(event, s)
-        if event == before:
-            self.skip_noop(f"skip: Event {self.label(event)} already has those values")
-            return
-        self.save(before, event)
+        self._save_or_skip("Event", before, event)
 
     def update_place(self, op):
         place = self.obj("Place", op["place"])
@@ -1684,10 +1677,7 @@ class Applier:
                 self._refuse_place_namesake(place, name)
                 place["name"] = {**current, "_class": "PlaceName", "value": name}
         self._private(place, s)
-        if place == before:
-            self.skip_noop(f"skip: Place {self.label(place)} already has those values")
-            return
-        self.save(before, place)
+        self._save_or_skip("Place", before, place)
 
     def _refuse_place_namesake(self, place: dict, name: str) -> None:
         """A conflict when another place of the same type under the same parent already has that name, as add_place
@@ -2231,10 +2221,7 @@ class Applier:
         if "type" in s:
             note["type"] = s["type"]
         self._private(note, s)
-        if note == before:
-            self.skip_noop(f"skip: Note {self.label(note)} already has those values")
-            return
-        self.save(before, note)
+        self._save_or_skip("Note", before, note)
 
     def update_citation(self, op):
         cit = self.obj("Citation", op["citation"])
@@ -2258,10 +2245,7 @@ class Applier:
                                    f"{now.get('gramps_id') or cit.get('source_handle')}); read it again")
                 cit["source_handle"] = new
         self._private(cit, s)
-        if cit == before:
-            self.skip_noop(f"skip: Citation {self.label(cit)} already has those values")
-            return
-        self.save(before, cit)
+        self._save_or_skip("Citation", before, cit)
 
     def update_source(self, op):
         """Correct a source's title. `expect` is the title it has now: a source renamed since you read it is a
@@ -2284,10 +2268,7 @@ class Applier:
                     raise Conflict(f"Source {row.get('gramps_id') or row['handle']} already has the title {new!r} with "
                                    "the same author and publication info; they may be one source")
             source["title"] = new
-        if source == before:
-            self.skip_noop(f"skip: Source {self.label(source)} already has those values")
-            return
-        self.save(before, source)
+        self._save_or_skip("Source", before, source)
 
     def update_family(self, op):
         """Type, private, and a father or mother for a family that has none: a parent it already has is never
@@ -2320,10 +2301,7 @@ class Applier:
                     raise Conflict(f"Family {self.label(fam)} already has these parents; merge the two families with "
                                    "merge_family instead")
         self._private(family, s)
-        if family == before:
-            self.skip_noop(f"skip: Family {self.label(family)} already has those values")
-            return
-        self.save(before, family)
+        self._save_or_skip("Family", before, family)
 
     def update_child_ref(self, op):
         """Change a parent link's relation (frel, mrel), and/or settle a [probable] link: its mark becomes
@@ -2524,10 +2502,7 @@ class Applier:
             repo["type"] = s["type"]
         self._repo_fields(repo, s)
         self._private(repo, s)
-        if repo == before:
-            self.skip_noop(f"skip: Repository {self.label(repo)} already has those values")
-            return
-        self.save(before, repo)
+        self._save_or_skip("Repository", before, repo)
 
     def link_repository(self, op):
         source = self.obj("Source", op["source"])
@@ -3187,22 +3162,7 @@ class Applier:
         The winner keeps its title, author and publication info. The note records the loser's title.
         The dry run names every citation that will move.
         """
-        if self._merge_done("Source", op):
-            return
-        winner, loser = self.obj("Source", op["winner"]), self.obj("Source", op["loser"])
-        for o in (winner, loser):
-            o.setdefault("_class", "Source")
-        if winner["handle"] == loser["handle"]:
-            raise Conflict("winner and loser are the same source")
-        holders = self._citations_moving(winner, loser)
-        self._merge_note(op, "Source", f"Source {self.label(loser)} ({loser.get('title') or ''})", loser["handle"])
-        winner = self.obj("Source", op["winner"])
-        winner.setdefault("_class", "Source")
-        self._show_merge(winner, loser)
-        delete = self.actions.pop()
-        self.actions += holders + [delete]
-        self.merge("Source", winner["handle"], loser["handle"])
-        self.wrote = True
+        self._merge_simple("Source", op, lambda o: f" ({o.get('title') or ''})", self._citations_moving)
 
     def merge_family(self, op):
         if self._merge_done("Family", op):
@@ -3229,10 +3189,9 @@ class Applier:
         self.merge("Family", winner["handle"], loser["handle"], body)
         self.wrote = True
 
-    def _merge_simple(self, cls: str, op, describe=lambda o: "", refuse=lambda w, l_: None) -> None:
-        """Gramps' own merge of two places, sources or citations: everything that points at the loser points at
-        the winner, the loser's lists join the winner's, and the loser is deleted. The winner keeps its own fields,
-        so `refuse` stops a merge that would lose a fact; `describe` adds the loser's name to the merge note."""
+    def _merge_simple(self, cls: str, op, describe, prepare) -> None:
+        """Merge sources or citations. Before writing the note, prepare may refuse a
+        lossy merge or return the references to show before the deletion."""
         if self._merge_done(cls, op):
             return
         winner, loser = self.obj(cls, op["winner"]), self.obj(cls, op["loser"])
@@ -3240,11 +3199,13 @@ class Applier:
             o.setdefault("_class", cls)
         if winner["handle"] == loser["handle"]:
             raise Conflict(f"winner and loser are the same {cls.lower()}")
-        refuse(winner, loser)
+        holders = prepare(winner, loser)
         self._merge_note(op, cls, f"{cls} {self.label(loser)}{describe(loser)}", loser["handle"])
         winner = self.obj(cls, op["winner"])
         winner.setdefault("_class", cls)
         self._show_merge(winner, loser)
+        if holders:
+            self.actions[-1:-1] = holders  # The delete line stays last.
         self.merge(cls, winner["handle"], loser["handle"])
         self.wrote = True
 
@@ -3464,10 +3425,7 @@ class Applier:
         if "date" in s and date_key(media.get("date")) != date_key(parse_date(s["date"])):
             media["date"] = parse_date(s["date"])
         self._private(media, s)
-        if media != before:
-            self.save(before, media)
-        elif not self.wrote:
-            self.skip_noop(f"skip: Media {label} already has those values")
+        self._save_or_skip("Media", before, media, file_written=self.wrote)
 
 
 NAMESPACE_CLASSES = ("Person", "Family", "Event", "Place", "Citation", "Source", "Repository", "Media", "Note", "Tag")
