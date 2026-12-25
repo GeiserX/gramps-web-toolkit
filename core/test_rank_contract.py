@@ -8,7 +8,6 @@ import sys
 
 import pytest
 
-import ratchet
 import toolrun
 
 for folder in toolrun.FOLDERS:
@@ -125,8 +124,8 @@ EVENTS = {
     ("trove", "search"): [{}, {}],
     ("kramerius", "search"): [{}, {}],
 }
-# The dates as each source writes them, for the sources that write one. They must stay, year or no year: until the source
-# also gives a `year`, the date is the only place that says when.
+# The dates as each source writes them, for the sources that write one. They must stay, year or no year: the source gives
+# no `year`, so the date is the only place that says when, and gwt-rank reads the year from it.
 DATES = {
     ("dokuklik", "baptism"): [{"baptism": "1810-03-04"}, {"baptism": "1812-11-20"}],
     ("dokuklik", "marriage"): [{"marriage": "1815-05-02"}],
@@ -136,11 +135,10 @@ DATES = {
 }
 RANKED = ("birth", "baptism", "christening", "death", "burial", "cremation")  # the events gwt-rank keeps
 
-# Sources gwt-rank still refuses (exit 2): they write the year as text.
-KNOWN_REFUSED = [("freeukgen", "freecen"), ("geneteka", "births")]
-# Sources whose event has a date and no `year`, so the date never scores.
-KNOWN_UNDATED = [("digitalarkivet", "search"), ("dokuklik", "baptism"), ("dokuklik", "marriage"),
-                 ("freeukgen", "freereg"), ("hiski", "search")]
+# These write the year as text. gwt-rank reads it, but a source that writes a number must not turn to text.
+TEXT_YEARS = {("freeukgen", "freecen"), ("geneteka", "births")}
+# What gwt-rank reads besides the events: the birth year a source prints beside the name.
+BORN = {("digitalarkivet", "search"): [1871, 1874]}
 
 
 def refused(candidates):
@@ -163,13 +161,6 @@ def said(event):
     return int(found[0]) if found else None
 
 
-def undated(key, candidates):
-    """True when an event of the fixture has a year and the candidate does not say it in `year`, the only place
-    gwt-rank looks."""
-    return any(want[kind] is not None and c["events"].get(kind, {}).get("year") is None
-               for c, want in zip(candidates, EVENTS[key]) for kind in want)
-
-
 @pytest.fixture(scope="module")
 def built():
     return {key: json.loads(json.dumps(build())) for key, build in SOURCES.items()}  # as the candidates file holds them
@@ -186,13 +177,12 @@ def test_every_fixture_gives_candidates(built):
 
 def test_rank_reads_the_candidates_of_every_source(built):
     why = {key: refused(candidates) for key, candidates in built.items()}
-    diff = ratchet.compare([key for key in why if why[key]], KNOWN_REFUSED, "KNOWN_REFUSED")
-    assert not diff, f"{diff}\n{ {k: v for k, v in why.items() if v} }"
+    assert {key: reason for key, reason in why.items() if reason} == {}
 
 
-def test_rank_gets_the_year_of_every_dated_event(built):
-    diff = ratchet.compare([key for key, candidates in built.items() if undated(key, candidates)], KNOWN_UNDATED, "KNOWN_UNDATED")
-    assert not diff, diff
+@pytest.mark.parametrize("year", [True, 1851.5, [1851]])
+def test_a_year_rank_cannot_read_is_refused(year):
+    assert refused([{"name": "Ana Zorvalo", "events": {"birth": {"year": year}}}])
 
 
 @pytest.mark.parametrize("key", SOURCES, ids="-".join)
@@ -203,9 +193,18 @@ def test_a_source_names_every_event_of_its_fixture_with_its_year(key, built):
     assert dates == DATES.get(key, [{}] * len(dates))
 
 
-@pytest.mark.parametrize("key", [k for k in SOURCES if k not in KNOWN_REFUSED + KNOWN_UNDATED], ids="-".join)
-def test_a_source_and_gwt_rank_give_every_year_as_a_number(key, built):
-    want = [{kind: (year, year) for kind, year in events.items()} for events in EVENTS[key]]
-    assert [years(c["events"]) for c in built[key]] == want
+def test_every_source_writes_its_years_as_numbers_except_the_listed_ones(built):
+    # A listed source that starts to write numbers fails too: take it off TEXT_YEARS or DATES.
+    other = {key for key, candidates in built.items() if [years(c["events"]) for c in candidates]
+             != [{kind: (year, year) for kind, year in events.items()} for events in EVENTS[key]]}
+    assert other == TEXT_YEARS | set(DATES)
+
+
+@pytest.mark.parametrize("key", SOURCES, ids="-".join)
+def test_rank_gets_the_year_of_every_event_it_scores(key, built):
+    # Every source, text years and dates included. FreeREG writes its events with a capital.
+    want = [{kind.lower(): (year, year) for kind, year in events.items() if kind.lower() in RANKED} for events in EVENTS[key]]
+    for events, born in zip(want, BORN.get(key, [])):
+        events["birth"] = (born, born)
     rows = gwt_rank.normalized_rows({"candidates": built[key]})
-    assert [years(r["events"]) for r in rows] == [{k: y for k, y in w.items() if k in RANKED} for w in want]
+    assert [years(r["events"]) for r in rows] == want

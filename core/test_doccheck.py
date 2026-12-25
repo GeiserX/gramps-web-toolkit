@@ -12,7 +12,6 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 from gwt_core import doccheck  # noqa: E402
-import ratchet  # noqa: E402
 import toolrun  # noqa: E402
 
 
@@ -55,15 +54,6 @@ class MissingCommandsTest(unittest.TestCase):
             self.assertEqual(doccheck.known_commands(['gwt-script'], d), {'gwt-script', 'gwt-wrapped'})
 
 
-# Examples that name an option the tool does not have, by page. Shorthand in a sentence, not commands to paste.
-KNOWN_EXAMPLES = [
-    ('fsindex.md', '--table is not an option of `gwt-fulltext`'),
-    ('negative.md', '--variants-basic is not an option of `gwt-fulltext`'),
-    ('rawstore.md', '--out is not an option of `gwt-fetch`'),
-    ('rawstore.md', '--rawstore is not an option of `gwt-fetch`'),
-    ('rawstore.md', '--rawstore is not an option of `gwt-fetch`'),
-    ('vocab.md', '--acts is not an option of `gwt-books`'),
-]
 # Subcommands no usage line lists: `archives probe` answers only as the pair, and the rest are named in the description.
 EXTRA_PATHS = {'gwt-leads': [['archives', 'probe']], 'gwt-import-gedcom': [['audit'], ['count'], ['split'], ['export']]}
 
@@ -98,9 +88,7 @@ class RealDocsTest(unittest.TestCase):
         self.assertGreater(sum(len(path) > 1 for path in flags), 200, 'the walk lost the subcommands')
         docs = os.path.join(ROOT, 'docs')
         problems = doccheck.example_problems(docs, doccheck.known_commands(toolrun.SCRIPTS, ROOT), flags, values)
-        found = [(page, p.split(': ', 1)[1].split(' :: ')[0]) for page, ps in problems.items() for p in ps]
-        diff = ratchet.compare(found, KNOWN_EXAMPLES, 'KNOWN_EXAMPLES')
-        self.assertFalse(diff, f'{diff}\n{problems}')
+        self.assertEqual(problems, {})
 
     def test_every_command_the_docs_name_exists(self):
         with open(os.path.join(ROOT, 'pyproject.toml'), 'rb') as fh:
