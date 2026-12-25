@@ -1,0 +1,14 @@
+gwt_mh_browser.py | if self.rest_every and n % self.rest_every == 0: | if False: | the account rests every N page loads, so a long run does not look like a robot
+gwt_mh_browser.py | pause = random.uniform(120, 240) | pause = random.uniform(1, 2) | a rest lasts two to four minutes
+gwt_mh_browser.py | n = json.load(f).get('n', 0) + 1 | n = 1 | the count of loads goes on in the next run
+gwt_mh_browser.py | time.sleep(random.uniform(0, self.jitter)) | pass | every load waits a random time after its slot
+gwt_mh_browser.py | rest_every=45, | rest_every=0, | a session rests by default
+gwt_mh_browser.py | if st == 'paywall': | if False: | a paywall is raised and recorded as plan evidence, never returned as a record
+gwt_mh_browser.py | 'paywall': 402} | 'paywall': 200} | a paywall answer is never cached
+gwt_mh_browser.py | if any(x in url for x in exclude): | if False: | a blurred preview is never taken for the image
+gwt_mh_browser.py | if w and h and w * h > area: | if w and h: | the image with the most pixels wins
+gwt_mh_browser.py | kw['storage_state'] = self.storage_state | pass | the session opens with the account's saved login
+gwt_mh_browser.py | self._ctx.storage_state(path=self.storage_state) | pass | the refreshed cookies are kept, so the next run needs no new login
+gwt_mh_browser.py | os.chmod(self.storage_state, 0o600) | pass | only the owner can read the saved login
+gwt_mh_browser.py | if GRAPHQL in url and resp.request.method == 'POST': | if GRAPHQL in url: | only the search's own answer is captured
+gwt_mh_browser.py | if ctype.startswith('image/'): | if True: | an answer that is not an image is not kept as one

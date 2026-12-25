@@ -129,7 +129,7 @@ def _check_stage(tokens, known, help_flags, value_flags):
     consumed_sub, first_bare, blocked_from, problems = False, None, None, []
     i = 1
     while i < len(tokens):
-        tok = tokens[i]
+        tok = tokens[i].lstrip('[').rstrip(']')  # a usage line writes an optional part as `[--out FILE]`
         if tok == '--':
             break  # everything after is positional
         if tok.startswith('-'):

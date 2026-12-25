@@ -1,7 +1,8 @@
 """Tests for gwt_core.doccheck on an invented docs folder, and on the real docs. Run: cd core && python3 -m pytest -q"""
+from concurrent.futures import ThreadPoolExecutor
 import os
+import re
 import sys
-import subprocess
 import tempfile
 import tomllib
 import unittest
@@ -11,6 +12,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 from gwt_core import doccheck  # noqa: E402
+import ratchet  # noqa: E402
+import toolrun  # noqa: E402
 
 
 class MissingCommandsTest(unittest.TestCase):
@@ -52,18 +55,52 @@ class MissingCommandsTest(unittest.TestCase):
             self.assertEqual(doccheck.known_commands(['gwt-script'], d), {'gwt-script', 'gwt-wrapped'})
 
 
+# Examples that name an option the tool does not have, by page. Shorthand in a sentence, not commands to paste.
+KNOWN_EXAMPLES = [
+    ('fsindex.md', '--table is not an option of `gwt-fulltext`'),
+    ('negative.md', '--variants-basic is not an option of `gwt-fulltext`'),
+    ('rawstore.md', '--out is not an option of `gwt-fetch`'),
+    ('rawstore.md', '--rawstore is not an option of `gwt-fetch`'),
+    ('rawstore.md', '--rawstore is not an option of `gwt-fetch`'),
+    ('vocab.md', '--acts is not an option of `gwt-books`'),
+]
+# Subcommands no usage line lists: `archives probe` answers only as the pair, and the rest are named in the description.
+EXTRA_PATHS = {'gwt-leads': [['archives', 'probe']], 'gwt-import-gedcom': [['audit'], ['count'], ['split'], ['export']]}
+
+
+def poller_options(source):
+    """What toolrun.options gives, for the one command that is not Python: read from the code of its parseArgs."""
+    parser = re.search(r'^function parseArgs\(.*?^}', source, re.S | re.M)[0]
+    flags = set(re.findall(r"k === '--([\w-]+)'", parser))
+    values = set(re.findall(r"k === '--([\w-]+)'\) a\.\w+ = argv\[\+\+i\]", parser))
+    return {'gwt-spanish-poller': {'flags': flags, 'values': values}}
+
+
+def help_map():
+    """(flags, value flags) of every tool and subcommand, keyed (tool, *subcommand), from their own parsers."""
+    with tempfile.TemporaryDirectory() as home, ThreadPoolExecutor(8) as pool:
+        pages = {}
+        for tool in pool.map(lambda name: toolrun.options(name, home, EXTRA_PATHS.get(name, ())), toolrun.SCRIPTS):
+            pages.update(tool)
+    with open(os.path.join(ROOT, 'spanish-poller', 'gwt_spanish_poller.js'), encoding='utf-8') as fh:
+        pages.update(poller_options(fh.read()))
+    return tuple({tuple(k.split()): set(v[part]) for k, v in pages.items()} for part in ('flags', 'values'))
+
+
 class RealDocsTest(unittest.TestCase):
-    def test_write_examples_use_supported_flags(self):
+    def test_examples_use_real_flags_for_every_tool(self):
         # Ask the tools for help only. Never execute a command copied from a page.
-        flags = {}
-        for name in ("apply", "run"):
-            help_text = subprocess.check_output(
-                [sys.executable, "-m", "gwt_" + name, "--help"], cwd=os.path.join(ROOT, name), text=True)
-            flags[("gwt-" + name,)] = set(doccheck.FLAG.findall(help_text))
-            self.assertIn("help", flags[("gwt-" + name,)])
-        docs = os.path.join(ROOT, "docs")
-        known = {tool for tool, in flags}
-        self.assertEqual(doccheck.example_problems(docs, known, flags), {})
+        flags, values = help_map()
+        # A wrapper with no Python behind it counts too: a new one fails here until its options are read.
+        self.assertEqual({path[0] for path in flags}, doccheck.known_commands(toolrun.SCRIPTS, ROOT))
+        self.assertEqual(flags[('gwt-spanish-poller',)], {'config', 'only', 'dump', 'help'})
+        self.assertEqual(values[('gwt-spanish-poller',)], {'config', 'only', 'dump'})
+        self.assertGreater(sum(len(path) > 1 for path in flags), 200, 'the walk lost the subcommands')
+        docs = os.path.join(ROOT, 'docs')
+        problems = doccheck.example_problems(docs, doccheck.known_commands(toolrun.SCRIPTS, ROOT), flags, values)
+        found = [(page, p.split(': ', 1)[1].split(' :: ')[0]) for page, ps in problems.items() for p in ps]
+        diff = ratchet.compare(found, KNOWN_EXAMPLES, 'KNOWN_EXAMPLES')
+        self.assertFalse(diff, f'{diff}\n{problems}')
 
     def test_every_command_the_docs_name_exists(self):
         with open(os.path.join(ROOT, 'pyproject.toml'), 'rb') as fh:
@@ -146,6 +183,11 @@ class ExampleProblems(unittest.TestCase):
 
     def test_a_command_after_double_dash_is_positional(self):
         self.assertEqual(self.problems('`gwt-leads --json -- --kinds`'), {})
+
+    def test_an_optional_part_of_a_usage_line_is_checked(self):
+        self.assertEqual(self.problems('`gwt-access [--map FILE] set [--user NAME]`'), {})
+        got = self.problems('`gwt-access [--map FILE] set [--user NAME] [--bogus]`')
+        self.assertIn('--bogus is not an option of `gwt-access set`', got['guia.md'][0])
 
     def test_placeholders_and_log_lines_are_skipped(self):
         self.assertEqual(self.problems('`gwt-* --json`\n`gwt-run: done`'), {})
