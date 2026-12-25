@@ -13,3 +13,5 @@ gwt_geocode.py | os.fchmod(f.fileno(), list_mode(target)) | pass | the change li
 gwt_geocode.py | os.replace(part, target) | pass | a good run puts the change list in place
 gwt_geocode.py | if not unanswered:  # with no provider answering, the list would say only what is not known | if True: | no provider answering leaves the earlier change list as it was
 gwt_geocode.py | wrote = 'nothing written to %s' % a.out if unanswered else '%d ops to %s' % (len(ops), a.out) | wrote = '%d ops to %s' % (len(ops), a.out) | exit 3 says that nothing was written
+gwt_geocode.py | if path.endswith(SEPARATORS): | if False: | an --out that ends in a separator is refused, and the list of that name is kept
+gwt_geocode.py | SEPARATORS = tuple({'/', os.sep, os.altsep or os.sep}) | SEPARATORS = ('\\',) | the separator of this system is one of the refused endings

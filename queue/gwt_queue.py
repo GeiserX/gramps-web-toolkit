@@ -236,7 +236,10 @@ def with_queue(path, fn, write=True, *, seed_source=None):
     except OSError as err:  # <queue>.lock is a folder, or the queue's folder cannot be made or written
         raise QueueFileError(f'cannot lock the queue {path}: {err}') from None
     with lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except OSError as err:  # the file system has no lock to give (ENOLCK), or does not lock at all
+            raise QueueFileError(f'cannot lock the queue {path}, so nothing was read or written: {err}') from None
         try:
             if seed_source is not None:
                 check_seed_files(path, seed_source)

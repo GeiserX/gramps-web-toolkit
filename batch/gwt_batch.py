@@ -335,8 +335,10 @@ def _paused_hosts(out_dir):
     return paused
 
 
-def _append_rows(path, head, rows):
-    """Append rows to a run log, writing the header first when the file is new or empty."""
+def _append_rows(out, name, head, rows):
+    """Append rows to the run log OUT/name, writing the header first when the file is new or empty. The log is
+    looked at again at every append: a link put there while the run lasts must not take the rows out of OUT."""
+    path = inside(out, name)  # at every append, not only when the run starts
     fresh = not os.path.exists(path) or os.path.getsize(path) == 0
     with open(path, "a", encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a command line tool writes the log its user names
         if fresh:
@@ -438,7 +440,7 @@ def adopt(queue, src, out):
         return rows, 0
     Q.with_queue(queue, fn)
     if adopted_rows:
-        _append_rows(os.path.join(out, "outcomes.tsv"), "id\tsource\tstatus\tresult\turl\tpaused_hosts", adopted_rows)
+        _append_rows(out, "outcomes.tsv", "id\tsource\tstatus\tresult\turl\tpaused_hosts", adopted_rows)
     return sorted(reopened)
 
 
@@ -458,13 +460,13 @@ def _fetch_all(a, todo, polite):
                 fh.write(body)
         print(f"{r['id']}\t{r['source']}\t{status}\t{len(body)} bytes\t{url}")
         res = outcome(status)
-        _append_rows(out_path, "id\tsource\tstatus\tresult\turl\tpaused_hosts",
+        _append_rows(a.out, "outcomes.tsv", "id\tsource\tstatus\tresult\turl\tpaused_hosts",
                      [(r["id"], r["source"], status, res or ("ok" if body else "error"), url, paused_hosts)])
         if not res and not body:
             failed += 1
         if res:
             mrow = (r["id"], r["person_label"], r["source"], res, status, url)
-            _append_rows(man_path, "id\tperson\tsource\tresult\tstatus\turl", [mrow])
+            _append_rows(a.out, "manual.tsv", "id\tperson\tsource\tresult\tstatus\turl", [mrow])
             manual.append(mrow)
             entry = (res, f"{res}: {status} ({url})", _task_identity(r))
             marks[r["id"]] = entry
@@ -529,6 +531,8 @@ def run(p, a):
         return 1
     polite = Polite(a.delay)
     if a.fetch:
+        for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" for r, _t, _url in todo if Q.id_is_file_name(r["id"])]:
+            inside(a.out, name)  # first of all: before a log is deleted or read, a task is marked or a page is asked for
         try:
             skip = _prepare_out(a)
             polite.blocked |= _paused_hosts(a.out) if a.resume else set()
@@ -548,8 +552,6 @@ def run(p, a):
             print(f"gwt-batch: {before - len(todo)} task(s) already finished in {a.out}: skipped", file=sys.stderr)
         if a.limit:
             todo = todo[:a.limit]
-        for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" for r, _t, _url in todo if Q.id_is_file_name(r["id"])]:
-            inside(a.out, name)  # before any request: a link under --out must not take a page or a log elsewhere
         _fetch_all(a, todo, polite)
     else:
         for r, t, url in todo:

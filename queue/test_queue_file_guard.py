@@ -1,6 +1,7 @@
 """A command that saves the queue never touches a file that is not a queue, and an unreadable queue is exit 2."""
-import io, json, os, sys, tempfile, unittest
+import errno, io, json, os, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_queue as Q
@@ -159,6 +160,21 @@ class QueueFileGuardTest(unittest.TestCase):
                 self.assertEqual(len(err.splitlines()), 1)
         self.assertEqual(self.data(), before)
         self.assertEqual(os.listdir(self.path + '.lock'), [])
+
+    def test_a_file_system_that_gives_no_lock_is_exit_2_and_the_queue_is_neither_read_nor_saved(self):
+        self.write(HEADER + '\n' + row() + '\n')
+        before = self.data()
+        no_lock = OSError(errno.ENOLCK, 'No locks available')
+        for argv in (('claim', '--lane', 'l1'), ('list',), ('stats',), ('add', '--person', 'Ana Velande')):
+            with self.subTest(argv=argv), mock.patch.object(Q.fcntl, 'flock', side_effect=no_lock) as flock, \
+                    mock.patch.object(Q, 'read_text', side_effect=AssertionError('read with no lock')):
+                code, out, err = run('--queue', self.path, *argv)
+                self.assertEqual((code, out), (2, ''))
+                self.assertTrue(err.startswith('gwt-queue: cannot lock the queue ' + self.path), err)
+                self.assertIn('No locks available', err)
+                self.assertEqual(len(err.splitlines()), 1)
+                self.assertEqual(flock.call_count, 1)  # no lock was taken, so none is given back
+        self.assertEqual(self.data(), before)
 
     def test_a_queue_under_a_file_cannot_be_locked(self):
         self.write('not a folder')

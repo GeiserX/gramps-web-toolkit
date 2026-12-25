@@ -252,6 +252,54 @@ def test_two_stores_that_find_one_unrecorded_file_give_it_one_row(tmp_path):
     assert [(r["file"], r["label"]) for r in rows(tmp_path / "manifest.tsv")] == [("one.jpg", "a")]
 
 
+def test_a_name_downloaded_again_after_its_file_was_deleted_gets_the_new_checksum(tmp_path):
+    import hashlib
+    for other in (False, True):  # the same store, then a store made after the first file had its row
+        folder = tmp_path / str(other)
+        store = Store(folder)
+        one = store.write("scan", [b"one"], "image/jpeg", "a", "http://i/1", "http://m")
+        one.unlink()
+        if other:
+            store = Store(folder)
+        two = store.write("scan", [b"two"], "image/jpeg", "b", "http://i/2", "http://m")
+        assert two == one and two.read_bytes() == b"two"
+        written = rows(folder / "manifest.tsv")
+        assert [(r["file"], r["sha256"]) for r in written] == [
+            ("scan.jpg", hashlib.sha256(b"one").hexdigest()), ("scan.jpg", hashlib.sha256(b"two").hexdigest())]
+        for seen in (store.rows, Store(folder).rows):  # the last row for a name is the one a reader takes
+            assert (seen["scan.jpg"]["sha256"], seen["scan.jpg"]["label"]) == (hashlib.sha256(b"two").hexdigest(), "b")
+        assert store.done("scan", "c", "http://i/3", "http://m") == two  # a file that is there adds no row
+        assert len(rows(folder / "manifest.tsv")) == 2
+
+
+def test_a_new_file_gets_its_row_in_the_lock_that_put_it_in_place(tmp_path, monkeypatch):
+    fcntl = pytest.importorskip("fcntl")
+    store, held = Store(tmp_path), []
+
+    def probe(row, real=store._append):
+        other = os.open(tmp_path, os.O_RDONLY)
+        try:
+            fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held.append(False)
+        except BlockingIOError:
+            held.append(True)
+        finally:
+            os.close(other)
+        real(row)
+    monkeypatch.setattr(store, "_append", probe)
+    store.write("one", [b"1"], "image/jpeg", "a", "http://i/1", "http://m")
+    assert held == [True] and [r["file"] for r in rows(tmp_path / "manifest.tsv")] == ["one.jpg"]
+
+
+def test_a_store_that_writes_reads_the_rows_other_stores_added_first(tmp_path):
+    (tmp_path / "found.jpg").write_bytes(b"f")  # a run died between the rename and the row
+    first, second = Store(tmp_path), Store(tmp_path)
+    second.done("found", "a", "http://i/f", "http://m")
+    first.write("new", [b"n"], "image/jpeg", "n", "http://i/n", "http://m")
+    first.done("found", "b", "http://i/f", "http://m")  # it has a row: the write above read it
+    assert [(r["file"], r["label"]) for r in rows(tmp_path / "manifest.tsv")] == [("found.jpg", "a"), ("new.jpg", "n")]
+
+
 def test_a_store_alone_reads_the_manifest_once(tmp_path, monkeypatch):
     from gwt_fetch import store as store_module
     Store(tmp_path).write("zero", [b"0"], "image/jpeg", "z", "http://i/0", "http://m")

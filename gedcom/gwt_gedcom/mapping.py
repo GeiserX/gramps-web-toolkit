@@ -181,6 +181,7 @@ class Builder:
         self.people: dict[str, Person] = {}
         self.sources: dict[str, str] = {}  # source xref, or inline text hash -> key
         self.citations: dict[tuple, dict] = {}
+        self.cit_texts: dict[str, list[str]] = {}  # citation key -> its TEXT readings, in the order of the file
         self.notes: dict[tuple, dict] = {}
         self.places: dict[tuple, tuple[str, str | None]] = {}  # folded path -> (ref, tree handle or None)
         self.ambiguous: set[str] = set()
@@ -542,9 +543,15 @@ class Builder:
                 self.report["citations"] += 1
             if target not in cit["attach"]:
                 cit["attach"].append(target)
-            text = data.val("TEXT") if data else ""
-            if text:
-                self.note_text(text, {"citation": "key:" + cit["key"]}, f"{cit['key']}-text", "the TEXT of a citation")
+            texts = self.cit_texts.setdefault(cit["key"], [])
+            for t in data.all("TEXT") if data else []:  # every TEXT, and every reading of a citation the file repeats
+                text = t.value.strip()
+                if not text:
+                    continue
+                if text not in texts:
+                    texts.append(text)
+                more = "" if text == texts[0] else "-" + _h(text)  # the first reading keeps the key it always had
+                self.note_text(text, {"citation": "key:" + cit["key"]}, f"{cit['key']}-text{more}", "the TEXT of a citation")
             for n in s.all("NOTE", "SNOTE"):
                 self.note(n, {"citation": "key:" + cit["key"]})
 

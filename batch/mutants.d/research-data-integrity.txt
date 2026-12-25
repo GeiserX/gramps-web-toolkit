@@ -13,6 +13,7 @@ gwt_batch.py | inside(out, name)  # before the queue changes and before any page
 gwt_batch.py | for name in ["outcomes.tsv"] + [os.path.basename(f) for f in got.values()]: | for name in [os.path.basename(f) for f in got.values()]: | adopt never writes its log through a link that leaves --out
 gwt_batch.py | target = inside(out, name) | target = os.path.join(out, name) | adopt checks the page again when it copies it
 gwt_batch.py | with open(inside(a.out, f"{r['id']}.html"), "wb") as fh: | with open(os.path.join(a.out, f"{r['id']}.html"), "wb") as fh: | a link made while the run lasts is not written through
-gwt_batch.py | inside(a.out, name)  # before any request: a link under --out must not take a page or a log elsewhere | pass | fetch refuses the link before any request
+gwt_batch.py | inside(a.out, name)  # first of all: before a log is deleted or read, a task is marked or a page is asked for | pass | fetch refuses the link before it deletes a log, marks a task or asks for a page
 gwt_batch.py | for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" | for name in ["outcomes.tsv"] + [f"{r['id']}.html" | manual.tsv is never written through a link that leaves --out
 gwt_batch.py | for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" | for name in ["manual.tsv"] + [f"{r['id']}.html" | outcomes.tsv is never written through a link that leaves --out
+gwt_batch.py | path = inside(out, name)  # at every append, not only when the run starts | path = os.path.join(out, name)  # at every append, not only when the run starts | a log link made while the run lasts is not appended through

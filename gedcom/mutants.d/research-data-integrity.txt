@@ -17,3 +17,6 @@ gwt_gedcom/mapping.py | self.note_makers[ident] = maker | self.note_makers[ident
 gwt_gedcom/mapping.py | f"the TEXT of {x}") | "") | the text note of a source is named by its source
 gwt_gedcom/mapping.py | self.note_text(rec.value, target, f"{self.prefix}-{_slug(x)}", f"the record {x}") | self.note_text(rec.value, target, f"{self.prefix}-{_slug(x)}", "") | a note record is named by its xref
 gwt_gedcom/mapping.py | if op["key"] in self.key_ops: | if False: | an xref that reads like a key made for another record is refused by name
+gwt_gedcom/mapping.py | for t in data.all("TEXT") if data else []: | for t in data.all("TEXT")[:1] if data else []: | every TEXT line of one citation is read
+gwt_gedcom/mapping.py | more = "" if text == texts[0] else "-" + _h(text) | more = "" | a second reading of a citation gets its own note
+gwt_gedcom/mapping.py | more = "" if text == texts[0] else "-" + _h(text) | more = "-" + _h(text) | the first reading of a citation keeps the note key it always had

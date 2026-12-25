@@ -134,6 +134,78 @@ class BatchBoundaryTest(unittest.TestCase):
         self.assertIn("is a link that leaves", err)
         self.assert_untouched(secret, [("open", "")])
 
+    def old_logs(self):
+        """The logs an earlier run left in --out, as bytes by name."""
+        os.makedirs(self.raw, exist_ok=True)
+        logs = {"outcomes.tsv": "id\tsource\tstatus\tresult\turl\tpaused_hosts\nq9\ta\tok\tok\thttps://x.example/q9\t\n",
+                "manual.tsv": "id\tperson\tsource\tresult\tstatus\turl\nq8\tAna\ta\tblocked\tcaptcha\thttps://x.example/q8\n"}
+        for name, text in logs.items():
+            with open(os.path.join(self.raw, name), "w") as f:
+                f.write(text)
+        return logs
+
+    def test_a_page_link_that_leaves_out_stops_the_run_before_the_earlier_logs_are_deleted(self):
+        self.queue("q1", "q2")
+        logs, secret = self.old_logs(), self.secret()
+        os.symlink(secret, os.path.join(self.raw, "q2.html"))
+        with patch.object(B.Polite, "fetch", return_value=("ok", b"page")) as fetch:
+            code, out, err = self.run_("--templates", self.t, "--fetch", "--out", self.raw)
+        self.assertEqual((code, out, fetch.call_count), (2, "", 0))
+        self.assertIn("q2.html is a link that leaves", err)
+        for name, text in logs.items():
+            with open(os.path.join(self.raw, name)) as f:
+                self.assertEqual(f.read(), text)
+        self.assert_untouched(secret, [("open", ""), ("open", "")])
+
+    def test_resume_marks_no_task_from_outcomes_that_a_link_brings_from_outside_out(self):
+        self.queue("q1")
+        os.makedirs(self.raw)
+        outside = os.path.join(self.root, "outside.tsv")
+        text = "id\tsource\tstatus\tresult\turl\tpaused_hosts\nq1\ta\tblocked (captcha)\tblocked\thttps://x.example/query1\t\n"
+        with open(outside, "w") as f:
+            f.write(text)
+        os.symlink(outside, os.path.join(self.raw, "outcomes.tsv"))
+        with patch.object(B.Polite, "fetch", return_value=("captcha", b"")) as fetch:
+            code, out, err = self.run_("--templates", self.t, "--fetch", "--out", self.raw, "--resume", "--mark")
+        self.assertEqual((code, out, fetch.call_count), (2, "", 0))
+        self.assertIn("outcomes.tsv is a link that leaves", err)
+        self.assertEqual([(r["status"], r["result"]) for r in Q.read_file(self.q)], [("open", "")])
+        with open(outside) as f:
+            self.assertEqual(f.read(), text)
+
+    def test_a_log_link_made_while_the_run_lasts_is_not_appended_through(self):
+        for log in ("outcomes.tsv", "manual.tsv"):
+            with self.subTest(log=log):
+                self.queue("q1")
+                secret, link = self.secret(), os.path.join(self.raw, log)
+
+                def fetch(_polite, _url, _delay, link=link, secret=secret):
+                    os.symlink(secret, link)  # after the run looked at its logs, before it writes one
+                    return "blocked (captcha)", b""
+
+                with patch.object(B.Polite, "fetch", fetch):
+                    code, _out, err = self.run_("--templates", self.t, "--fetch", "--out", self.raw, "--mark")
+                self.assertEqual(code, 2)
+                self.assertIn(log + " is a link that leaves", err)
+                self.assertEqual(len(err.splitlines()), 1)
+                self.assert_untouched(secret, [("open", "")])  # and no task is marked once a log cannot be written
+                os.remove(link)
+
+    def test_adopt_never_appends_its_log_through_a_link_made_while_it_runs(self):
+        hand, secret = self.adoptable()
+        real = Q.with_queue
+
+        def late_link(queue, fn):
+            os.symlink(secret, os.path.join(self.raw, "outcomes.tsv"))
+            return real(queue, fn)
+
+        with patch.object(Q, "with_queue", late_link):
+            code, _out, err = self.run_("--adopt", hand, "--out", self.raw)
+        self.assertEqual(code, 2)
+        self.assertIn("outcomes.tsv is a link that leaves", err)
+        with open(secret) as f:
+            self.assertEqual(f.read(), "mine")
+
     def test_out_may_itself_be_a_link_and_a_link_may_stay_inside_out(self):
         self.queue("q1", "q2")
         real = os.path.join(self.root, "disk")

@@ -770,6 +770,7 @@ def distance(text):
 
 
 NEW_FILE = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+SEPARATORS = tuple({'/', os.sep, os.altsep or os.sep})
 
 
 def staged_out(path):
@@ -778,7 +779,10 @@ def staged_out(path):
     well: a run that stops on a bad --geonames file, on a crash or with no provider answering leaves an earlier
     change list as it was. `part` is private (0600) until it gets the mode of the list. A target that is not a
     regular file (/dev/null, a pipe, a folder) is opened as it is, with `part` None; a regular file that may
-    not be written is refused here and now, and never emptied."""
+    not be written is refused here and now, and never emptied. A path that ends in a separator names a folder:
+    it is refused before the separator is dropped, so `list.jsonl/` never replaces `list.jsonl`."""
+    if path.endswith(SEPARATORS):
+        raise NotADirectoryError('%s ends in a path separator, so it names a folder and not a file' % path)
     target = os.path.realpath(path)  # --out is a link: the file it names is replaced and the link stays
     if os.path.lexists(target) and not os.path.isfile(target):
         return open(target, 'w', encoding='utf-8'), None, target

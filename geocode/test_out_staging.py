@@ -100,6 +100,21 @@ class StagedOut(unittest.TestCase):
         opener, _calls = scripted(urllib.error.URLError('no route'))
         return quiet_http(opener)
 
+    def test_an_out_that_ends_in_a_separator_is_refused_and_the_list_of_that_name_is_kept(self):
+        self.old_list()
+        for name in ('changes.jsonl', 'new.jsonl'):  # a list that is there, and one that is not
+            with self.subTest(name=name):
+                self.out = os.path.join(self.dir, name) + os.sep
+                http = FakeHttp()
+                code, err = self.run_('--geonames', DUMP, http=http)
+                self.assertEqual(code, 2, err)
+                self.assertIn('--out: %s ends in a path separator' % self.out, err)
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertEqual(http.calls, [])
+                with open(os.path.join(self.dir, 'changes.jsonl'), encoding='utf-8') as f:
+                    self.assertEqual(f.read(), OLD)
+                self.assertEqual(self.files(), ['changes.jsonl'])
+
     def test_no_provider_answering_leaves_the_earlier_change_list_as_it_was(self):
         self.old_list()
         code, err = self.run_(http=self.unanswered())

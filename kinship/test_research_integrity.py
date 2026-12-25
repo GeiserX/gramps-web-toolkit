@@ -347,6 +347,11 @@ class BrokenDumpTest(unittest.TestCase):
                   changed(lambda o: o['people'][0].update(event_ref_list=[None])),
                   changed(lambda o: o['people'][0].update(event_ref_list=[{'ref': None}])),
                   changed(lambda o: o['people'][0].update(primary_name=None)),
+                  changed(lambda o: o['people'][0].update(primary_name={'surname_list': [None]})),
+                  changed(lambda o: o['people'][0].update(primary_name={'first_name': 'Ana', 'surname_list': ['Vega']})),
+                  changed(lambda o: o['people'][-1]['primary_name'].update(surname_list=[{'surname': 'Vega'}, 7])),
+                  changed(lambda o: o['people'][0].update(primary_name={'surname_list': 7})),
+                  changed(lambda o: o['people'][0].update(primary_name={'surname_list': {'surname': 'Vega'}})),
                   changed(lambda o: o['families'][0].update(handle=5)),
                   changed(lambda o: o['families'][0].update(child_ref_list=None)),
                   changed(lambda o: o['families'][0].update(child_ref_list=[{'frel': 'Birth'}])),
@@ -372,6 +377,22 @@ class BrokenDumpTest(unittest.TestCase):
             json.dump(data, out)
         code, out, err = talk(C.main, ['ancestors', path, 'I1'])
         self.assertEqual(code, 0, err)
+
+    def test_a_name_with_no_surnames_is_still_read_by_every_command(self):
+        for number, surnames in enumerate(([], None, [{}], [{'surname': None}])):
+            data = copy.deepcopy(COUSINS)
+            for row in data['objects']['people']:
+                row['primary_name'] = {'first_name': 'Ana', 'surname_list': surnames}
+            data['objects']['people'][0]['primary_name'] = {}
+            self.assertEqual(C.shape_problem(data['objects']), '')
+            path = os.path.join(self.dir.name, f'names{number}.json')
+            with open(path, 'w', encoding='utf-8') as out:
+                json.dump(data, out)
+            for name, main, argv in self.commands(path):
+                with self.subTest(surnames=surnames, command=name, argv=argv[0]):
+                    code, _out, err = talk(main, argv)
+                    self.assertIn(code, (0, 1), err)  # read: 1 is a finding, 2 would be a refusal
+                    self.assertNotIn('not a gwt-check dump', err)
 
     def test_a_whole_gzip_dump_is_still_read(self):
         path = os.path.join(self.dir.name, 'dump.json.gz')

@@ -10,3 +10,4 @@ gwt_queue.py | if not isinstance(obj['person'], str): | if False: | a JSONL pers
 gwt_queue.py | except (OSError, UnicodeDecodeError) as e: | except OSError as e: | a JSONL file that is not UTF-8 is a usage error
 gwt_queue.py | task_id not in ('.', '..') | task_id not in ('.',) | the parent folder is not a file name
 gwt_queue.py | raise QueueFileError(f'cannot lock the queue {path}: {err}') from None | raise | a lock that cannot be taken is one line and exit 2
+gwt_queue.py | raise QueueFileError(f'cannot lock the queue {path}, so nothing was read or written: {err}') from None | raise | a file system that gives no lock is exit 2, not a traceback

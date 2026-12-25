@@ -217,10 +217,23 @@ def test_one_note_record_used_twice_is_still_one_note_with_both_links():
     assert len(made["attach"]) == 2 and validate(ops) == []
 
 
-def test_one_citation_with_two_texts_is_still_read():
-    cited = "1 SOUR @S1@\n2 PAGE f. 3\n2 DATA\n3 TEXT first reading\n"
-    ops, _ = run(notes_file(cited + cited.replace("first", "second"), "0 @S1@ SOUR\n1 TITL Parish book\n"))
-    assert len(by_op(ops, "add_citation")) == 1 and validate(ops) == []
+CITED = "1 SOUR @S1@\n2 PAGE f. 3\n2 DATA\n3 TEXT first reading\n"
+
+
+@pytest.mark.parametrize("cited", [
+    CITED + CITED.replace("first", "second"),  # the same citation twice, each with its own reading
+    CITED + "3 TEXT second reading\n",  # one citation with two TEXT lines
+    CITED + CITED.replace("first", "second") + CITED + "3 TEXT second reading\n",  # and each reading again
+], ids=["two citations", "two TEXT lines", "repeated"])
+def test_every_reading_of_one_citation_is_kept_as_its_own_note(cited):
+    ops, report = run(notes_file(cited, "0 @S1@ SOUR\n1 TITL Parish book\n"))
+    (cit,) = by_op(ops, "add_citation")
+    first, second = by_op(ops, "add_note")
+    assert (first["text"], second["text"]) == ("first reading", "second reading")
+    assert first["key"] == cit["key"] + "-text"  # the key a citation with one reading has always had
+    assert second["key"].startswith(cit["key"] + "-text-") and len(second["key"]) == len(first["key"]) + 11
+    assert first["attach"] == second["attach"] == [{"citation": "key:" + cit["key"]}]
+    assert report["notes"] == 2 and report["problems"] == [] and validate(ops) == []
 
 
 def test_a_person_xref_that_reads_like_an_event_key_is_refused_by_name():

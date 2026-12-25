@@ -39,3 +39,6 @@ gwt_collapse.py | if not isinstance(row.get(key), str): | if False: | a person, 
 gwt_collapse.py | if key in row and not isinstance(row[key], list): | if False: | a list of families or references is a list
 gwt_collapse.py | if key in row and not isinstance(row[key], dict): | if False: | a name or a date is an object
 gwt_collapse.py | if not all(isinstance(item, dict) and isinstance(item.get('ref'), str) for item in row.get(key, [])): | if False: | every reference is an object with a ref
+gwt_collapse.py | if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts): | if not isinstance(parts, list): | a surname that is not an object is refused in one line
+gwt_collapse.py | if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts): | if isinstance(parts, list) and not all(isinstance(part, dict) for part in parts): | a surname_list that is not a list is refused in one line
+gwt_collapse.py | parts = person.get('primary_name', {}).get('surname_list') or [] | parts = [] | the surnames of every person are looked at

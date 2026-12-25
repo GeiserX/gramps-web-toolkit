@@ -4,8 +4,11 @@ A run that dies leaves only `*.part` files behind, so any finished file on disk 
 its own `.part` file, and a file is published, and a row appended, under a lock on the folder, so two runs
 in one folder never share a temporary file, write the header twice or replace each other's file.
 Re-running the same command skips what is already there and adds a row for any finished file
-the manifest is missing (the run died between the rename and the append). A row is added only after the
-manifest is read again under that lock, so a file another run recorded meanwhile keeps its one row. A file that gwt-rawstore
+the manifest is missing (the run died between the rename and the append). Such a row is added only after the
+manifest is read again under that lock, so a file another run recorded meanwhile keeps its one row. A file this
+store writes is new, so it always gets its own row, in the lock that put it in place: when a scan was deleted
+and its name is downloaded again, the new row carries the new checksum and is the last one for that name,
+which is the one every reader takes. A file that gwt-rawstore
 moved to the bucket (a row in the folder's rawstore.tsv) counts as there, so it is not fetched again.
 """
 from __future__ import annotations
@@ -104,11 +107,11 @@ class Store:
                 mine = not final.exists()  # another run may have finished this file meanwhile: never overwrite
                 if mine:
                     os.replace(part, final)
+                    self._read_rows()  # in the lock that put the file in place: no other run can give it a row first
+                    self._append(self._row(final, label, image_url, manifest_url))  # a new file: always its own row
         finally:
             with contextlib.suppress(FileNotFoundError):
                 os.unlink(part)
-        if mine:
-            self.record(final, label, image_url, manifest_url)
         return final
 
     @contextlib.contextmanager
@@ -126,20 +129,29 @@ class Store:
             if fd is not None:
                 os.close(fd)  # closing the descriptor releases the lock
 
+    def _row(self, path: Path, label: str, image_url: str, manifest_url: str) -> dict:
+        return {"file": path.name, "label": _clean(label), "image_url": image_url,
+                "manifest_url": manifest_url, "sha256": sha256_file(path), "fetched_at": now()}
+
     def record(self, path: Path, label: str, image_url: str, manifest_url: str) -> None:
-        row = {"file": path.name, "label": _clean(label), "image_url": image_url,
-               "manifest_url": manifest_url, "sha256": sha256_file(path), "fetched_at": now()}
+        """Give a file that was found on disk its row, unless the manifest has one for its name. A file that
+        `write` put in place does not come here: it is new, so it gets its row whatever the manifest says."""
+        row = self._row(path, label, image_url, manifest_url)
         with self._lock():
             self._read_rows()  # under the lock: a row another run added since this store was made
             if path.name in self.rows:
                 return  # one row per file, whoever wrote it
-            with open(self.manifest, "a", newline="", encoding="utf-8") as f:
-                w = csv.DictWriter(f, COLUMNS, delimiter="\t", lineterminator="\n")
-                if os.fstat(f.fileno()).st_size == 0:  # read under the lock: only the first writer adds the header
-                    w.writeheader()
-                w.writerow(row)
-            self._size = os.stat(self.manifest).st_size
-            self.rows[path.name] = row
+            self._append(row)
+
+    def _append(self, row: dict) -> None:
+        """Add one row to the manifest. The caller holds the folder lock and has read the manifest in it."""
+        with open(self.manifest, "a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, COLUMNS, delimiter="\t", lineterminator="\n")
+            if os.fstat(f.fileno()).st_size == 0:  # read under the lock: only the first writer adds the header
+                w.writeheader()
+            w.writerow(row)
+        self._size = os.stat(self.manifest).st_size
+        self.rows[row["file"]] = row
 
 
 def _rawstore_names(path: Path) -> set[str]:

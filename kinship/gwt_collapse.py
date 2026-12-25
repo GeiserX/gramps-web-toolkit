@@ -95,6 +95,10 @@ def shape_problem(objects):
             for key in rows_of:
                 if not all(isinstance(item, dict) and isinstance(item.get('ref'), str) for item in row.get(key, [])):
                     return f'the {key} of one of the {kind} holds something that is not a reference'
+    for person in objects.get('people', []):
+        parts = person.get('primary_name', {}).get('surname_list') or []  # a name with no surnames is read as one
+        if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts):
+            return 'the surname_list of one of the people is not a list of objects'
     return ''
 
 
