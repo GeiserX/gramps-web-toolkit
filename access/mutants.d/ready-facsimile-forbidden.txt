@@ -1,0 +1,11 @@
+gwt_access.py | reason = _viewer_failure(row, target, failures) | reason = None | a matching viewer failure must stop a stale ready row
+gwt_access.py | if (not row["permalink"] or row["first"] != row["last"] | if (False or row["first"] != row["last"] | never record a 403 without an exact viewer route
+gwt_access.py | or row["first"] != row["last"] | or False | a view failure cannot be entered as a whole interval
+gwt_access.py | or bool(kind) != bool(row["first"]) | or False | a view-specific failure needs a numbering system
+gwt_access.py | or any(row[k] for k in ("first_unread", "rubric", "resume"))): | or False): | a denied viewer cannot attest the unread rubric
+gwt_access.py | continue  # a failed delivery route is not a statement about every copy alias | pass  # mutation: wrongly join the viewer and the shelfmark | a route 403 cannot connect aliases for a separate restriction
+gwt_access.py | field = "permalink" if row["permalink"] else "shelfmark" | field = "shelfmark" if row["shelfmark"] else "permalink" | blocking one viewer must not blacklist another verified viewer at the same physical shelfmark
+gwt_access.py | if denied["year_from"] > target["year_to"] or target["year_from"] > denied["year_to"]: | if False: | a block cannot migrate to an unrelated requested period
+gwt_access.py | if kind and kind != row["locator_kind"]: | if False: | image and folio numbers cannot be assumed equivalent
+gwt_access.py | if kind and denied["first"] != row["first_unread"]: | if False: | a failed numbered image must not block a distinct readable image
+gwt_access.py | failures = _viewer_failures(row for rows in by_task.values() for row in rows) | failures = {} | a checked failure remains relevant across task IDs

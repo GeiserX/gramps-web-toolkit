@@ -305,7 +305,7 @@ EVIDENCE_COLS = ("task", "archive", "parish", "record_type", "year_from", "year_
                  "first_unread", "rubric", "resume")
 TARGET_COLS = ("task", "commune", "parish", "record_type", "year_from", "year_to")
 READY_RESUMES = ("", "bounded-jump", "rubric-confirmed-unread")
-EVIDENCE_LEVELS = ("index", "inventory", "restriction", "access")
+EVIDENCE_LEVELS = ("index", "inventory", "restriction", "access", "facsimile-forbidden")
 
 
 def _leaf(value, kind):
@@ -352,6 +352,11 @@ def evidence_rows(path):
             if (url.scheme not in ("https", "http") or not url.hostname or url.username is not None
                     or any(ch.isspace() for ch in row["permalink"])):
                 raise ValueError("permalink must be an archive HTTP(S) URL without a login")
+        if row["level"] == "facsimile-forbidden":
+            if (not row["permalink"] or row["first"] != row["last"]
+                    or bool(kind) != bool(row["first"])
+                    or any(row[k] for k in ("first_unread", "rubric", "resume"))):
+                raise ValueError("a facsimile failure needs one exact route, without an unread rubric")
         yield row
 
 
@@ -399,6 +404,8 @@ def _copy_restrictions(rows):
         return key
 
     for row in rows:
+        if row["level"] == "facsimile-forbidden":
+            continue  # a failed delivery route is not a statement about every copy alias
         keys = _copy_keys(row)
         for key in keys:
             parents.setdefault(key, key)
@@ -412,6 +419,35 @@ def _copy_restrictions(rows):
     return {key: periods[root(key)] for key in parents if root(key) in periods}
 
 
+def _viewer_failures(rows):
+    failures = {}
+    for row in rows:
+        if row["level"] == "facsimile-forbidden":
+            for key in _copy_keys(row):
+                failures.setdefault(key, []).append(row)
+    return failures
+
+
+def _viewer_failure(row, target, failures):
+    # A named route is matched literally, not by hostname or physical book alias.
+    field = "permalink" if row["permalink"] else "shelfmark"
+    key = next(k for k in _copy_keys(row) if k[-2] == field)
+    uncertain = None
+    for denied in failures.get(key, ()):
+        if denied["year_from"] > target["year_to"] or target["year_from"] > denied["year_to"]:
+            continue
+        kind = denied["locator_kind"]
+        if kind and kind != row["locator_kind"]:
+            uncertain = uncertain or "facsimile-locator-unconfirmed"
+            continue
+        if kind and denied["first"] != row["first_unread"]:
+            continue
+        if row["permalink"]:
+            return "facsimile-forbidden"
+        uncertain = "facsimile-route-unconfirmed"
+    return uncertain
+
+
 def _verdict(row, coverage, target):
     """(reason it is not ready or None, the coverage statuses of its years)."""
     seen = set()
@@ -423,7 +459,8 @@ def _verdict(row, coverage, target):
                         and c["year_from"] <= year <= c["year_to"]})
         seen.add(coverage_status(found))
     if row["level"] != "access":
-        return {"index": "index-only", "inventory": "inventory-only", "restriction": "restricted"}[row["level"]], seen
+        return {"index": "index-only", "inventory": "inventory-only", "restriction": "restricted",
+                "facsimile-forbidden": "facsimile-forbidden"}[row["level"]], seen
     if not row["locator_kind"]:
         return "access-without-exact-locator", seen
     exact = _exact_copy(row, target)
@@ -454,6 +491,7 @@ def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=Non
         if row not in by_task.setdefault(row["task"], []):
             by_task[row["task"]].append(row)
     restrictions = _copy_restrictions(row for rows in by_task.values() for row in rows)
+    failures = _viewer_failures(row for rows in by_task.values() for row in rows)
     ready, waiting = [], []
     for task in sorted(tasks.values(), key=Q.by_priority):
         if task["status"] not in ("open", "claimed"):
@@ -467,6 +505,8 @@ def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=Non
             if reason is None and any(lo <= target["year_to"] and target["year_from"] <= hi
                                       for key in _copy_keys(row) for lo, hi in restrictions.get(key, ())):
                 reason = "access-contradicts-restriction"
+            if reason is None:
+                reason = _viewer_failure(row, target, failures)
             if reason is None and task["next_at"] and Q.parse_iso(task["next_at"]) is None:
                 reason = "invalid-next-at"
             if reason is None and not Q.claimable(task, now):
