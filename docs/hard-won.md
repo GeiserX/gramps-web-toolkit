@@ -431,7 +431,7 @@ missing=$(git ls-tree -r origin/main -- <paths> | awk '{print $3}' |
 
 **What happened.** On a loaded server, `gwt-check` failed six runs in a row with `TimeoutError` and SSL read errors, some with nothing else writing to the tree. A sequential reader taking 100 objects per request and retrying each page got the whole tree.
 
-**Why.** The client retried 429 and 5xx answers but not network errors, so one page that timed out ended a 15-minute read. It is the read side of lesson 48.
+**Why.** The client retried 429 and 5xx answers but not network errors, so one page that timed out ended a 15-minute read. It is the read side of lesson 47.
 
 **Rule.** Every request of a long read retries network errors with a growing wait, the same as a 5xx; `gwt-check` tries each request 6 times. On a loaded server, read with small pages and one request at a time (`--pagesize 100 --workers 1`), save the dump, and run the checks on the file.
 

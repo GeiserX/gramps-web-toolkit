@@ -4,16 +4,18 @@ The toolkit is a set of command-line tools, one per folder in the repository, in
 
 ## What you need
 
-- Python 3.11 or newer on macOS or Linux. The package needs only `requests`.
+- Python 3.11 or newer on macOS or Linux. The base package needs only `requests`.
 - A Gramps Web server and a user of the tree you want to work on, for `gwt-apply` and the live reads of `gwt-check`. No other tool talks to Gramps Web.
 - Node 18 or newer with Playwright, only for `gwt-spanish-poller`.
-- Python Playwright and a Chrome reachable over CDP, only for `gwt-mh`.
+- Python Playwright (`[mh]` extra) and a Chrome reachable over CDP, only for `gwt-mh`.
+- Pillow (`[crop]` extra, `Pillow>=10`), only for image cropping in `gwt-fetch` (such as `gwt-fetch crop`) and the optional image checks of `gwt-check check --download`.
 
 ## Install
 
 ```sh
 pipx install gramps-web-toolkit            # every Python tool
 pipx install 'gramps-web-toolkit[mh]'      # the same, plus Playwright for gwt mh
+pipx install 'gramps-web-toolkit[crop]'    # the same, plus Pillow for image cropping
 gwt                                        # lists the tools
 gwt --version
 ```
