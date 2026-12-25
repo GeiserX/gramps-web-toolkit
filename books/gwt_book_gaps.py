@@ -316,6 +316,9 @@ def main(argv=None):
     except (OSError, UnicodeError, SystemExit) as e:
         print(f'gwt-book-gaps: {e}', file=sys.stderr)
         return 2
+    if a.require_match:
+        # a row with no book id only records a claim: it proves no coverage
+        books = [b for b in books if Q.fold(b['book'])]
     try:
         if a.parish is not None:
             got = [parish_report(books, a.place, a.kind, a.parish, a.lo, a.hi)]

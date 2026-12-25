@@ -411,3 +411,47 @@ def test_exact_day_cannot_change_the_annual_report_or_use_ambiguous_scope(copy_q
             G.main(args)
         assert err.value.code == 2
         assert not capsys.readouterr().out
+
+
+def strict_result(capsys, rows, parish, header=HEADER.rstrip('\n') + '\tparish\n'):
+    import json
+    args = ['--books', sheet(rows, header), '--place', 'Zorvalo', '--kind', 'baptisms',
+            '--from', '1700', '--to', '1701', '--require-match', '--json']
+    if parish:
+        args += ['--parish', 'Quirell']
+    code, output = run(capsys, *args)
+    result, = json.loads(output.out)
+    return code, result
+
+
+@pytest.mark.parametrize('parish', [False, True])
+@pytest.mark.parametrize('blank', ['', '   '])
+def test_strict_coverage_needs_a_book_id(capsys, parish, blank):
+    rows = [
+        ('B1', 'Zorvalo', '1700', '1700', '1', 'baptisms', 'Quirell'),
+        (blank, 'Zorvalo', '1701', '1701', '1', 'Bautismos', 'Quirell'),
+    ]
+    code, result = strict_result(capsys, rows, parish)
+    assert (code, result['status'], result['books']) == (1, 'gap', ['B1'])
+    assert result['covered'] == [[1700, 1700]] and result['gaps'] == [[1701, 1701]]
+    code, result = strict_result(capsys, rows + [('B2', 'Zorvalo', '1701', '1701', '1', 'bautismos', 'Quirell')], parish)
+    assert (code, result['status'], result['books']) == (0, 'covered', ['B1', 'B2'])
+    code, result = strict_result(capsys, rows[1:], parish)
+    assert (code, result['status'], result['covered']) == (1, 'unknown', [])
+
+
+@pytest.mark.parametrize('parish', [False, True])
+@pytest.mark.parametrize('row', [
+    ('B9', '', '1700', '1701', '1', 'baptisms', 'Quirell'),
+    ('B9', 'Zorvalo', '1700', '1701', '1', ' ', 'Quirell'),
+    ('B9', 'Zorvalo', '1700', '1701', '1', 'Brineda', 'Quirell'),
+    ('B9', 'Zorvalo', '1700', '1701'),
+])
+def test_strict_coverage_ignores_incomplete_or_unknown_rows(capsys, parish, row):
+    code, result = strict_result(capsys, [row], parish)
+    assert (code, result['status'], result['books'], result['covered']) == (1, 'unknown', [], [])
+
+
+def test_legacy_listing_still_counts_a_row_without_a_book_id():
+    rows = [('', 'Zorvalo', '1700', '1701', '1', 'baptisms')]
+    assert G.report(G.read_sheet(sheet(rows)))[0]['covered'] == [[1700, 1701]]

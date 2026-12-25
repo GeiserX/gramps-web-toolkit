@@ -1,0 +1,2 @@
+gwt_book_gaps.py | books = [b for b in books if Q.fold(b['book'])] | books = list(books) | una fila sin libro no demuestra cobertura exacta
+gwt_book_gaps.py | if Q.fold(b['book'])] | if b['book']] | un identificador de libro en blanco cuenta como ausente
