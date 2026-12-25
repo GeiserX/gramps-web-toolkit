@@ -8,6 +8,7 @@ from pathlib import Path
 from .version import version
 
 TOOLS = {  # name: (module with main(argv), one line)
+    "access": ("gwt_access", "archive access map and offline folio readiness"),
     "queue-audit": ("gwt_queue_audit", "offline read-only queue consistency audit"),
     "install-doctor": ("gwt_install_doctor", "offline static packaging diagnostic"),
     "retry-after": ("gwt_retry_after", "offline Retry-After proposal, never changes live gate state"),

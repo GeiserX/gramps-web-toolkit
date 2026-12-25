@@ -81,3 +81,40 @@ Local synthetic regressions, including subprocess CLI execution:
 PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s access -p 'test*.py'
 PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s access -p test_gwt_access.py -k coverage
 ```
+
+## Copies ready to read (`ready`)
+
+```sh
+gwt access ready --coverage coverage.tsv --queue queue.tsv --evidence evidence.tsv --targets targets.tsv
+```
+
+The direct `gwt-access ready` command accepts the same options. Both read the
+same four local TSVs. They do not open links, fetch record bodies, change the
+queue or write to a tree.
+
+`targets.tsv` names the target independently of any copy: `task`, `commune`,
+`parish` (the historical parish), `record_type`, `year_from`, `year_to`. A town
+match does not prove the historical parish or the record type.
+
+`evidence.tsv` columns: `task`, `archive`, `parish`, `record_type`, `year_from`,
+`year_to`, `book`, `level`, `locator_kind`, `first`, `last`, `checked`,
+`evidence_ref`, `commune`, `shelfmark`, `permalink`, `first_unread`, `rubric`,
+`resume`. `checked` uses YYYY-MM-DD. Report what the opened copy covers, not
+what the catalogue promises. An `access` row requires an opened copy and exact
+`image` or `folio` bounds. For folios, give both faces, such as `12r` and `14v`.
+Use a shelfmark, permalink or both. Set `first_unread` to the confirmed first
+unread position inside the copy and `rubric` to its heading. Mark it
+`rubric-confirmed-unread`; a `bounded-jump` to look for a heading is not ready.
+
+`index`, `inventory` and `restriction` evidence does not count as access. A
+known restriction on the same copy and target years holds back the task, even
+if the copy is reachable under an explicitly linked shelfmark or permalink.
+The report does not identify equal records across different portals. Open tasks
+need a verified target of the same commune, parish, type and complete requested
+year range. An unparseable nonblank retry date stays pending. Closed tasks are
+omitted. A pending task does not prove the record is absent.
+
+Keep the evidence and `ready` rows private: they can include references and the
+pending research query. `not_ready` contains the opaque task ID, the reason,
+and scope-match flags where available. Invalid input exits 2 without printing
+paths, rows or partial results.

@@ -36,12 +36,15 @@ import os
 import re
 import stat
 import sys
+from urllib.parse import urlsplit
 
 COLS = ("archive", "kind", "viewer", "captcha", "download", "index", "writes", "url", "checked", "note", "alias")
 CHOICES = {"kind": ("departmental", "municipal", "parish", "national", "other"),
            "viewer": ("js", "pdf", "images", "index-only", "none", "unknown"),
            "captcha": ("yes", "no", "unknown"), "download": ("yes", "no", "unknown"),
            "index": ("yes", "no", "unknown"), "writes": ("yes", "no", "unknown")}
+
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "queue"))  # from a clone
 
 COVERAGE_COLS = ("archive", "parish", "record_type", "year_from", "year_to",
                  "status", "evidence_ref", "checked")
@@ -285,7 +288,204 @@ def parse_arguments(argv):
     cv.add_argument("--type", dest="record_type", required=True, help="exact record_type text")
     cv.add_argument("--year-from", required=True, type=coverage_year)
     cv.add_argument("--year-to", required=True, type=coverage_year)
+    rd = sub.add_parser("ready", help="list the originals that are really ready to read, from four local TSVs")
+    for k in ("coverage", "queue", "evidence", "targets"):
+        rd.add_argument("--" + k, required=True, metavar="TSV")
     return p, p.parse_args(argv)
+
+
+EVIDENCE_COLS = ("task", "archive", "parish", "record_type", "year_from", "year_to", "book", "level",
+                 "locator_kind", "first", "last", "checked", "evidence_ref", "commune", "shelfmark", "permalink",
+                 "first_unread", "rubric", "resume")
+TARGET_COLS = ("task", "commune", "parish", "record_type", "year_from", "year_to")
+READY_RESUMES = ("", "bounded-jump", "rubric-confirmed-unread")
+EVIDENCE_LEVELS = ("index", "inventory", "restriction", "access")
+
+
+def _leaf(value, kind):
+    """A view number, or a folio with an optional side, as something two ends of a range can be compared by."""
+    m = re.fullmatch(r"([1-9][0-9]{0,6})([rv]?)" if kind == "folio" else r"([1-9][0-9]{0,6})()", value)
+    if not m:
+        raise ValueError("an access row needs exact first and last " + kind + " numbers")
+    return int(m.group(1)), m.group(2)
+
+
+def ready_rows(path, columns, optional=()):
+    with Path(path).open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t", strict=True)
+        if reader.fieldnames is None or sorted(reader.fieldnames) != sorted(columns):
+            raise ValueError("ready TSV needs exactly these columns: " + "/".join(columns))
+        for row in reader:
+            if (None in row or any(row[c] is None or (c not in optional and not row[c]) or
+                    row[c] != row[c].strip() or any(ord(ch) < 32 for ch in row[c]) for c in columns)):
+                raise ValueError(f"ready TSV line {reader.line_num}: incomplete or malformed row")
+            lo, hi = coverage_year(row["year_from"]), coverage_year(row["year_to"])
+            coverage_query_bounds(row["parish"], row["record_type"], lo, hi)
+            yield row | {"year_from": lo, "year_to": hi}
+
+
+def evidence_rows(path):
+    optional = ("locator_kind", "first", "last", "shelfmark", "permalink", "first_unread", "rubric", "resume")
+    for row in ready_rows(path, EVIDENCE_COLS, optional):
+        kind = row["locator_kind"]
+        if (row["level"] not in EVIDENCE_LEVELS or kind not in ("", "image", "folio")
+                or row["resume"] not in READY_RESUMES):
+            raise ValueError("unknown evidence level, locator kind or resume status")
+        checked = row["checked"]
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", checked):
+            raise ValueError("checked must be an ISO date YYYY-MM-DD")
+        datetime.date.fromisoformat(checked)
+        if kind:
+            first, last = (_leaf(row[field], kind) for field in ("first", "last"))
+            if kind == "folio" and not (first[1] and last[1]):
+                raise ValueError("folio bounds must state both faces")
+            if first > last:
+                raise ValueError("first is after last")
+        if row["permalink"]:
+            url = urlsplit(row["permalink"])
+            if (url.scheme not in ("https", "http") or not url.hostname or url.username is not None
+                    or any(ch.isspace() for ch in row["permalink"])):
+                raise ValueError("permalink must be an archive HTTP(S) URL without a login")
+        yield row
+
+
+def _scope_match(row, target):
+    return {field: None if target is None else row[field] == target[field]
+            for field in ("commune", "parish", "record_type")}
+
+
+def _exact_copy(row, target):
+    if target is None:
+        return "search-scope-unrecorded"
+    matches = _scope_match(row, target)
+    for field, reason in (("commune", "commune-mismatch"), ("parish", "historical-parish-mismatch"),
+                          ("record_type", "record-type-mismatch")):
+        if not matches[field]:
+            return reason
+    if not row["year_from"] <= target["year_from"] <= target["year_to"] <= row["year_to"]:
+        return "effective-coverage-incomplete"
+    if not row["shelfmark"] and not row["permalink"]:
+        return "missing-permalink-or-shelfmark"
+    if row["resume"] != "rubric-confirmed-unread" or not row["first_unread"] or not row["rubric"]:
+        return "unread-rubric-unconfirmed"
+    kind = row["locator_kind"]
+    cursor = _leaf(row["first_unread"], kind)
+    if kind == "folio" and not cursor[1]:
+        return "unread-rubric-unconfirmed"
+    if not _leaf(row["first"], kind) <= cursor <= _leaf(row["last"], kind):
+        return "unread-rubric-outside-copy"
+    return None
+
+
+def _copy_keys(row):
+    scope = tuple(row[k] for k in ("archive", "commune", "parish", "record_type"))
+    return [(*scope, k, row[k]) for k in ("shelfmark", "permalink") if row[k]]
+
+
+def _copy_restrictions(rows):
+    """Index negative access checks across explicitly co-listed copy aliases."""
+    parents, blocked = {}, []
+
+    def root(key):
+        while parents[key] != key:
+            parents[key] = parents[parents[key]]
+            key = parents[key]
+        return key
+
+    for row in rows:
+        keys = _copy_keys(row)
+        for key in keys:
+            parents.setdefault(key, key)
+        if len(keys) == 2:
+            parents[root(keys[1])] = root(keys[0])
+        if row["level"] == "restriction" and keys:
+            blocked.append((keys[0], row["year_from"], row["year_to"]))
+    periods = {}
+    for key, lo, hi in blocked:
+        periods.setdefault(root(key), []).append((lo, hi))
+    return {key: periods[root(key)] for key in parents if root(key) in periods}
+
+
+def _verdict(row, coverage, target):
+    """(reason it is not ready or None, the coverage statuses of its years)."""
+    seen = set()
+    # A contradictory assertion outside the requested span does not block this reading.
+    period = target or row
+    for year in range(period["year_from"], period["year_to"] + 1):
+        found = sorted({c["status"] for c in coverage
+                        if all(c[k] == row[k] for k in ("archive", "parish", "record_type"))
+                        and c["year_from"] <= year <= c["year_to"]})
+        seen.add(coverage_status(found))
+    if row["level"] != "access":
+        return {"index": "index-only", "inventory": "inventory-only", "restriction": "restricted"}[row["level"]], seen
+    if not row["locator_kind"]:
+        return "access-without-exact-locator", seen
+    exact = _exact_copy(row, target)
+    if exact is not None:
+        return exact, seen
+    if seen & {"restricted", "not_digitised", "conflict"}:
+        return "access-contradicts-coverage", seen
+    return None, seen
+
+
+def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=None):
+    """Open queue tasks whose exact target, copy and declared first unread rubric agree."""
+    import gwt_queue as Q
+
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    coverage = list(coverage_rows(coverage_path))
+    with open(queue_path, encoding="utf-8", newline="") as stream:
+        tasks = {t["id"]: t for t in Q.strict_rows(stream.read())}
+    targets = {}
+    for target in ready_rows(targets_path, TARGET_COLS):
+        if target["task"] not in tasks or target["task"] in targets:
+            raise ValueError("target names an unknown or repeated queue task")
+        targets[target["task"]] = target
+    by_task = {}
+    for row in evidence_rows(evidence_path):
+        if row["task"] not in tasks:
+            raise ValueError("evidence names a task the queue does not have: " + row["task"])
+        if row not in by_task.setdefault(row["task"], []):
+            by_task[row["task"]].append(row)
+    restrictions = _copy_restrictions(row for rows in by_task.values() for row in rows)
+    ready, waiting = [], []
+    for task in sorted(tasks.values(), key=Q.by_priority):
+        if task["status"] not in ("open", "claimed"):
+            continue
+        rows = by_task.get(task["id"], [])
+        if not rows:
+            waiting.append({"task": task["id"], "reason": "coverage-unknown"})
+        for row in rows:
+            target = targets.get(task["id"])
+            reason, seen = _verdict(row, coverage, target)
+            if reason is None and any(lo <= target["year_to"] and target["year_from"] <= hi
+                                      for key in _copy_keys(row) for lo, hi in restrictions.get(key, ())):
+                reason = "access-contradicts-restriction"
+            if reason is None and task["next_at"] and Q.parse_iso(task["next_at"]) is None:
+                reason = "invalid-next-at"
+            if reason is None and not Q.claimable(task, now):
+                reason = "claimed" if task["status"] == "claimed" else "not-due"
+            item = {"task": task["id"], "scope_match": _scope_match(row, target)}
+            if reason:
+                waiting.append({**item, "reason": reason})
+            else:
+                detail = {k: row[k] for k in EVIDENCE_COLS if k not in ("task", "level")}
+                ready.append({**item, **detail, "coverage": sorted(seen),
+                              "pending": task["query"] or task["person_label"]})
+    ready.sort(key=lambda r: (r["parish"], r["book"], r["year_from"], r["locator_kind"],
+                              _leaf(r["first_unread"], r["locator_kind"])))
+    return {"schema_version": 2, "ready": ready, "not_ready": waiting,
+            "scope": "declared local evidence; nothing was fetched or claimed; a missing row is never a negative"}
+
+
+def ready_command(a):
+    try:
+        report = ready_report(a.coverage, a.queue, a.evidence, a.targets)
+    except (OSError, ValueError, csv.Error):
+        print("gwt-access ready: invalid or unreadable local inputs", file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False))
+    return 0
 
 
 def coverage_command(a):
@@ -302,6 +502,8 @@ def main(argv=None):
     p, a = parse_arguments(argv)
     if a.cmd == "coverage":
         return coverage_command(a)
+    if a.cmd == "ready":
+        return ready_command(a)
     if a.cmd == "corpus":
         return corpus(a)
     try:
