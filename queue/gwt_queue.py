@@ -230,8 +230,12 @@ def with_queue(path, fn, write=True, *, seed_source=None):
     A refused command (exit 2) leaves the queue file unchanged or absent. The
     parent directory and sidecar lock may still be created to coordinate access.
     A file that is not a queue raises QueueFileError before fn runs, so a wrong --queue never rewrites it."""
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path + '.lock', 'a', encoding='utf-8') as lock:
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        lock = open(path + '.lock', 'a', encoding='utf-8')
+    except OSError as err:  # <queue>.lock is a folder, or the queue's folder cannot be made or written
+        raise QueueFileError(f'cannot lock the queue {path}: {err}') from None
+    with lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
             if seed_source is not None:

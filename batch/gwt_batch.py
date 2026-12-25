@@ -386,6 +386,20 @@ def _last_urls(out_dir):
     return urls
 
 
+class LeavesOut(ValueError):
+    """A file this run would write is, through a link, outside --out."""
+
+
+def inside(out, name):
+    """OUT/name, the path of a file this run writes. A link under --out (the file itself, or --out's own
+    folders) can name a file anywhere, and writing through it would replace that file: refused."""
+    path = os.path.join(out, name)
+    root, real = os.path.realpath(out), os.path.realpath(path)
+    if os.path.commonpath([root, real]) != root:
+        raise LeavesOut("%s is a link that leaves %s (it names %s): nothing is written" % (path, out, real))
+    return path
+
+
 def adopt(queue, src, out):
     """Pages a person saved by hand (a browser the person drives, one captcha solved by that person) for tasks
     that came back blocked: SRC/<task id>.html (or .xml, .json, .txt, .pdf) is copied to OUT/<task id>.<ext>, and the
@@ -403,6 +417,8 @@ def adopt(queue, src, out):
                     break
     if not got:
         return []
+    for name in ["outcomes.tsv"] + [os.path.basename(f) for f in got.values()]:
+        inside(out, name)  # before the queue changes and before any page is copied
     reopened = []
     adopted_rows = []
     prev_urls = _last_urls(out)
@@ -412,7 +428,7 @@ def adopt(queue, src, out):
             if r["id"] in got and r["status"] == "done" and r["result"] in ("blocked", "denied"):
                 os.makedirs(out, exist_ok=True)
                 name = os.path.basename(got[r["id"]])
-                target = os.path.join(out, name)
+                target = inside(out, name)
                 if not (os.path.exists(target) and os.path.samefile(got[r["id"]], target)):
                     shutil.copyfile(got[r["id"]], target)  # --adopt DIR --out DIR: the page is already in place
                 r["status"], r["result"], r["done_at"] = "open", "", ""
@@ -438,7 +454,7 @@ def _fetch_all(a, todo, polite):
             status, body = "error task id cannot name a file", b""
         paused_hosts = ",".join(sorted(polite.blocked - before_blocked))
         if body:
-            with open(os.path.join(a.out, f"{r['id']}.html"), "wb") as fh:  # skipcq: PTC-W6004 - a command line tool writes in the directory its user names
+            with open(inside(a.out, f"{r['id']}.html"), "wb") as fh:  # skipcq: PTC-W6004 - a command line tool writes in the directory its user names
                 fh.write(body)
         print(f"{r['id']}\t{r['source']}\t{status}\t{len(body)} bytes\t{url}")
         res = outcome(status)
@@ -489,7 +505,7 @@ def main(argv=None):
         p.error("limit and delay must be finite and nonnegative")
     try:
         return run(p, a)
-    except Q.QueueFileError as e:
+    except (Q.QueueFileError, LeavesOut) as e:
         print("gwt-batch: %s" % e, file=sys.stderr)
         return 2
 
@@ -532,6 +548,8 @@ def run(p, a):
             print(f"gwt-batch: {before - len(todo)} task(s) already finished in {a.out}: skipped", file=sys.stderr)
         if a.limit:
             todo = todo[:a.limit]
+        for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" for r, _t, _url in todo if Q.id_is_file_name(r["id"])]:
+            inside(a.out, name)  # before any request: a link under --out must not take a page or a log elsewhere
         _fetch_all(a, todo, polite)
     else:
         for r, t, url in todo:

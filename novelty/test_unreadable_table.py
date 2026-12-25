@@ -73,6 +73,29 @@ class UnreadableTable(unittest.TestCase):
         self.refused(gwt_coverage.main, ['convert', '--from-file', log, '--to-file', os.path.join(self.dir, 'new.tsv')],
                      'gwt-coverage: ')
 
+    def test_coverage_add_to_a_log_that_cannot_be_read_adds_nothing(self):
+        log = self.table('date\tagent\tbranch\tbook\tark\timages\tyears\tplace\tresult\tnote', 'log.tsv')
+        folder = os.path.join(self.dir, 'folder')
+        os.mkdir(folder)
+        argv = ['add', '--book', 'Sample', '--result', 'finding', '--file']
+        before = os.path.getsize(log)
+        self.refused(gwt_coverage.main, argv + [log], 'gwt-coverage: ' + log)
+        self.assertEqual(os.path.getsize(log), before)
+        code, out, err = talk(gwt_coverage.main, argv + [folder])
+        self.assertEqual((code, out), (2, ''))
+        self.assertEqual(len(err.splitlines()), 1, err)
+        self.assertTrue(err.startswith('gwt-coverage: ' + folder), err)
+        self.assertEqual(os.listdir(folder), [])
+
+    def test_coverage_add_still_adds_to_a_good_log_and_refuses_an_unknown_result(self):
+        log = os.path.join(self.dir, 'good.tsv')
+        argv = ['add', '--file', log, '--book', 'Sample', '--result', 'finding']
+        self.assertEqual(talk(gwt_coverage.main, argv)[:2], (0, 'added\n'))
+        self.assertEqual(talk(gwt_coverage.main, argv)[:2], (0, 'already logged\n'))
+        code, out, err = talk(gwt_coverage.main, argv[:-1] + ['no-such-result'])
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('result must be one of', err)
+
     def test_coverage_seen_on_a_log_that_cannot_be_read_is_bad_input_not_uncovered(self):
         folder = os.path.join(self.dir, 'folder')
         os.mkdir(folder)

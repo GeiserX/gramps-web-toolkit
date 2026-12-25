@@ -77,6 +77,64 @@ class CommandsStayInside(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(out, '40001', '800001-', 'record.txt')))
         self.assertIn(os.path.join(out, '40001', '800001-', 'record.txt'), shown)
 
+    def record_args(self, out):
+        return argparse.Namespace(url=mh.HOST + '/research/record?itemId=800001-&colId=40001', collection=None,
+                                  item=None, out=out, host=mh.HOST)
+
+    def outside(self):
+        """A folder that is not under the output folder, with one file in it."""
+        folder = os.path.join(self.dir, 'elsewhere')
+        os.makedirs(folder)
+        with open(os.path.join(folder, 'mine.txt'), 'w') as f:
+            f.write('mine')
+        return folder
+
+    def assert_refused(self, code, shown, err, outside, said):
+        self.assertEqual((code, shown), (64, ''))
+        self.assertIn(said, err)
+        self.assertEqual(self.session.loaded, [])
+        self.assertEqual(os.listdir(outside), ['mine.txt'])
+        with open(os.path.join(outside, 'mine.txt')) as f:
+            self.assertEqual(f.read(), 'mine')
+
+    def test_record_refuses_a_folder_link_that_leaves_the_output_folder(self):
+        out, outside = os.path.join(self.dir, 'out'), self.outside()
+        for link in (os.path.join(out, '40001'), os.path.join(out, '40001', '800001-')):
+            with self.subTest(link=os.path.relpath(link, out)):
+                os.makedirs(os.path.dirname(link), exist_ok=True)
+                os.symlink(outside, link)
+                code, shown, err = quiet(CLI.cmd_record, self.session, self.record_args(out))
+                self.assert_refused(code, shown, err, outside, 'is a link that leaves')
+                os.remove(link)
+
+    def test_record_refuses_a_record_folder_that_holds_a_link(self):
+        out, outside = os.path.join(self.dir, 'out'), self.outside()
+        folder = os.path.join(out, '40001', '800001-')
+        os.makedirs(folder)
+        for name in ('record.txt.part', 'record.txt', 'screenshot-fallback.png'):
+            with self.subTest(link=name):
+                os.symlink(os.path.join(outside, 'mine.txt'), os.path.join(folder, name))
+                code, shown, err = quiet(CLI.cmd_record, self.session, self.record_args(out))
+                self.assert_refused(code, shown, err, outside, 'holds a link (%s)' % name)
+                os.remove(os.path.join(folder, name))
+
+    def test_fetch_refuses_a_folder_link_that_leaves_the_output_folder(self):
+        a, outside = fetch_args(self.dir), self.outside()
+        os.makedirs(a.out)
+        os.symlink(outside, os.path.join(a.out, '40001'))
+        code, shown, err = quiet(CLI.cmd_fetch, self.session, a)
+        self.assert_refused(code, shown, err, outside, 'is a link that leaves')
+
+    def test_the_output_folder_may_be_a_link_and_a_link_may_stay_inside_it(self):
+        real, out = os.path.join(self.dir, 'disk'), os.path.join(self.dir, 'out')
+        os.makedirs(os.path.join(real, 'kept'))
+        os.symlink(real, out)
+        os.symlink(os.path.join(real, 'kept'), os.path.join(real, '40001'))
+        code, shown, err = quiet(CLI.cmd_record, self.session, self.record_args(out))
+        self.assertEqual(code, mh.EXIT_OK, err)
+        self.assertTrue(os.path.isfile(os.path.join(real, 'kept', '800001-', 'record.txt')))
+        self.assertEqual(mh.record_dir(out, '40001', '800001-'), os.path.join(out, '40001', '800001-'))
+
 
 if __name__ == '__main__':
     unittest.main()

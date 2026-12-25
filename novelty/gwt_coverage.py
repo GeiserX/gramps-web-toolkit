@@ -186,6 +186,9 @@ def main(argv=None):
         except ValueError as e:
             print(e, file=sys.stderr)
             return 2
+        except (OSError, csv.Error) as stop:  # a log that cannot be read: nothing was compared and nothing added
+            print(f'gwt-coverage: {a2.file}: {stop}', file=sys.stderr)
+            return 2
         print('added' if wrote else 'already logged')
         return 0
     try:

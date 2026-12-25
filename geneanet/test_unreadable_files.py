@@ -63,6 +63,40 @@ class UnreadableFiles(unittest.TestCase):
                 verdicts = self.write('v.json', text.encode())
                 self.refused(['export', '--records', self.records, '--verdicts', verdicts], 'v.json', 'not a verdicts file')
 
+    def test_a_result_that_is_not_an_object_is_one_line_and_no_half_table(self):
+        for text in ('{"results": [null]}', '{"results": [7]}', '{"results": [{"record_id": "x"}, "y"]}',
+                     '{"results": [[]]}'):
+            with self.subTest(text=text):
+                verdicts = self.write('v.json', text.encode())
+                self.refused(['export', '--records', self.records, '--verdicts', verdicts], 'v.json',
+                             'a result is not an object')
+
+    def test_records_or_verdicts_of_another_shape_are_one_line_and_no_half_table(self):
+        with open(self.records, encoding='utf-8') as f:
+            record = json.loads(f.readline())
+        good = self.write('good.json', b'{"results": []}')
+        cut = {k: v for k, v in record.items() if k != 'record_id'}
+        for name, lines, verdicts in (
+                ('null.jsonl', [record, None], good), ('number.jsonl', [7], good), ('cut.jsonl', [cut], good),
+                ('list-id.jsonl', [dict(record, record_id=['a'])], good),
+                ('r.jsonl', [record], self.write('list-id.json', b'{"results": [{"record_id": ["a"]}]}'))):
+            with self.subTest(records=name, verdicts=os.path.basename(verdicts)):
+                path = self.write(name, '\n'.join(json.dumps(line) for line in lines).encode())
+                self.refused(['export', '--records', path, '--verdicts', verdicts], name, os.path.basename(verdicts),
+                             'are not the records')
+
+    def test_a_good_export_still_writes_the_header_and_its_rows(self):
+        with open(self.records, encoding='utf-8') as f:
+            record = json.loads(f.readline())
+        verdicts = self.write('v.json', json.dumps({'results': [{'record_id': record['record_id'], 'verdict': 'new',
+                                                                 'why': 'not in the tree'}]}).encode())
+        code, out, err = talk(['export', '--records', self.records, '--verdicts', verdicts])
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        self.assertEqual(lines[0], ','.join(g.COLUMNS))
+        self.assertEqual(len(lines), 2)
+        self.assertIn('new,not in the tree', lines[1])
+
     def test_a_verdicts_file_with_no_verdict_still_exports_the_header(self):
         verdicts = self.write('v.json', b'{"results": []}')
         code, out, err = talk(['export', '--records', self.records, '--verdicts', verdicts])

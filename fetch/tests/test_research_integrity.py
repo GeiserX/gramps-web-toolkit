@@ -48,6 +48,68 @@ def test_europeana_error_never_prints_the_key(session, monkeypatch, capsys):
     assert last.startswith("gwt-fetch: ") and ("404" in last or "500" in last or "ConnectionError" in last)
 
 
+class Answers:
+    """A client whose json() gives one answer."""
+
+    def __init__(self, answer):
+        self.answer = answer
+
+    def json(self, url, **kw):
+        return self.answer
+
+
+REFUSALS = ["wskey={key}", "Invalid API key: {key}", "No such key ({quoted}) for wskey={quoted}&query=x"]
+
+
+@pytest.mark.parametrize("said", REFUSALS)
+def test_an_answer_that_repeats_the_key_is_shown_without_it(said, monkeypatch, capsys):
+    from urllib.parse import quote
+    monkeypatch.setenv("EUROPEANA_KEY", KEY)
+    said = said.format(key=KEY, quoted=quote(KEY, safe=""))
+    monkeypatch.setattr(net, "Client", lambda delay: Answers({"success": False, "error": said}))
+    assert cli.main(["europeana", "Ferrol"]) == 1
+    out, err = capsys.readouterr()
+    assert KEY not in out + err and quote(KEY, safe="") not in out + err
+    assert err.startswith("gwt-fetch: Europeana says: ") and "***" in err
+
+
+def test_europeana_run_itself_cuts_the_key_from_the_refusal(monkeypatch):
+    from argparse import Namespace
+    from gwt_fetch import europeana
+    monkeypatch.setenv("EUROPEANA_KEY", KEY)
+    args = Namespace(rows=5, provider="any", query="Ferrol", data_provider=None, country=None, year_from=None,
+                     year_to=None, iiif_only=False)
+    with pytest.raises(SystemExit) as stop:
+        europeana.run(args, Answers({"success": False, "error": f"Invalid API key: {KEY}"}))
+    assert stop.value.code == "gwt-fetch: Europeana says: Invalid API key: ***"
+
+
+def test_any_command_that_stops_with_a_message_has_the_key_cut_out(monkeypatch, capsys):
+    from gwt_fetch import europeana
+    monkeypatch.setenv("EUROPEANA_KEY", KEY)
+
+    def stop(args, client):
+        raise SystemExit(f"gwt-fetch: gave up on https://api.europeana.eu/record/v2/search.json?wskey={KEY}&rows=1")
+
+    monkeypatch.setattr(europeana, "run", stop)
+    assert cli.main(["europeana", "Ferrol"]) == 1
+    out, err = capsys.readouterr()
+    assert KEY not in out + err and err == "gwt-fetch: gave up on https://api.europeana.eu/record/v2/search.json?wskey=***&rows=1\n"
+
+
+def test_a_command_that_stops_with_a_code_keeps_its_code(monkeypatch, capsys):
+    from gwt_fetch import europeana
+    monkeypatch.setenv("EUROPEANA_KEY", KEY)
+
+    def stop(args, client):
+        raise SystemExit(7)
+
+    monkeypatch.setattr(europeana, "run", stop)
+    with pytest.raises(SystemExit) as stopped:
+        cli.main(["europeana", "Ferrol"])
+    assert stopped.value.code == 7 and capsys.readouterr().err == ""
+
+
 def test_redact_cuts_the_key_in_any_spelling(monkeypatch):
     monkeypatch.setenv("EUROPEANA_KEY", "k/e+y 12")
     assert cli.redact("for url: https://x/search.json?WSKEY=abc&query=x") == "for url: https://x/search.json?WSKEY=***&query=x"
@@ -163,6 +225,48 @@ def test_the_header_is_written_once_and_rows_wait_for_the_lock(tmp_path):
     finally:
         os.close(other)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["0001_a.jpg", "0002_b.jpg", "manifest.tsv"]
+
+
+def test_a_manifest_that_holds_only_its_header_gets_no_second_header(tmp_path):
+    (tmp_path / "manifest.tsv").write_text("file\tlabel\timage_url\tmanifest_url\tsha256\tfetched_at\n")
+    Store(tmp_path).write("0001_a", [b"one"], "image/jpeg", "a", "http://i/1", "http://m")
+    assert (tmp_path / "manifest.tsv").read_text().count("file\tlabel") == 1
+    assert [r["file"] for r in rows(tmp_path / "manifest.tsv")] == ["0001_a.jpg"]
+
+
+def test_a_file_another_store_recorded_meanwhile_keeps_its_one_row(tmp_path):
+    first, second = Store(tmp_path), Store(tmp_path)  # both opened before either writes
+    saved = first.write("one", [b"1"], "image/jpeg", "a", "http://i/1", "http://m")
+    assert second.done("one", "another label", "http://i/other", "http://m") == saved
+    assert [(r["file"], r["label"]) for r in rows(tmp_path / "manifest.tsv")] == [("one.jpg", "a")]
+    assert second.rows["one.jpg"]["label"] == "a"  # the row that is in the manifest, not the one it would have added
+    assert second.done("one", "another label", "http://i/other", "http://m") == saved
+    assert len(rows(tmp_path / "manifest.tsv")) == 1
+
+
+def test_two_stores_that_find_one_unrecorded_file_give_it_one_row(tmp_path):
+    (tmp_path / "one.jpg").write_bytes(b"1")  # a run died between the rename and the row
+    first, second = Store(tmp_path), Store(tmp_path)
+    first.done("one", "a", "http://i/1", "http://m")
+    second.done("one", "b", "http://i/1", "http://m")
+    assert [(r["file"], r["label"]) for r in rows(tmp_path / "manifest.tsv")] == [("one.jpg", "a")]
+
+
+def test_a_store_alone_reads_the_manifest_once(tmp_path, monkeypatch):
+    from gwt_fetch import store as store_module
+    Store(tmp_path).write("zero", [b"0"], "image/jpeg", "z", "http://i/0", "http://m")
+    read, real = [], store_module.csv.DictReader
+    monkeypatch.setattr(store_module.csv, "DictReader", lambda *a, **kw: read.append(1) or real(*a, **kw))
+    store = Store(tmp_path)
+    for n in ("one", "two", "three"):
+        store.write(n, [n.encode()], "image/jpeg", n, "http://i/" + n, "http://m")
+    assert read == [1]  # when the store was made: its own rows do not send it back to the file
+    Store(tmp_path).write("four", [b"4"], "image/jpeg", "4", "http://i/4", "http://m")
+    store.write("five", [b"5"], "image/jpeg", "5", "http://i/5", "http://m")
+    assert read == [1, 1, 1]  # the other store, and this one after the other store's row
+    monkeypatch.undo()
+    names = [r["file"] for r in rows(tmp_path / "manifest.tsv")]
+    assert names == ["zero.jpg", "one.jpg", "two.jpg", "three.jpg", "four.jpg", "five.jpg"] and sorted(store.rows) == sorted(names)
 
 
 # ---------------------------------------------------------------- leads

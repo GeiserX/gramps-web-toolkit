@@ -189,6 +189,74 @@ class LineageTest(unittest.TestCase):
             self.assertNotEqual(text, direct[1])
 
 
+def household(*children):
+    """Family f1 of S1 and M1 with these (id, frel, mrel) children; R1 is a child of C1. All died long ago."""
+    father, mother = person('S1'), person('M1')
+    father['family_list'] = mother['family_list'] = ['f1']
+    first = person('C1', ['f1'])
+    first['family_list'] = ['f9']
+    return {'people': [father, mother, first, person('R1', ['f9'])] + [person(c, ['f1']) for c, _, _ in children[1:]],
+            'families': [{'handle': 'f1', 'gramps_id': 'F1', 'father_handle': 'hS1', 'mother_handle': 'hM1',
+                          'child_ref_list': [{'ref': 'h' + c, 'frel': f, 'mrel': m} for c, f, m in children]},
+                         family('f9', 'C1', None, 'R1')],
+            'events': [{'handle': 'eb', 'type': 'Birth', 'date': {'year': 1750, 'dateval': [1, 1, 1750, False]}},
+                       {'handle': 'ed', 'type': 'Death', 'date': {'year': 1800, 'dateval': [1, 1, 1800, False]}}]}
+
+
+class SiblingDescentTest(unittest.TestCase):
+    def test_a_step_foster_or_sponsored_child_is_no_sibling_to_read(self):
+        tree = sib.Tree(household(('C1', 'Birth', 'Birth'), ('C2', 'Foster', 'Foster'), ('C3', 'Stepchild', 'Stepchild'),
+                                  ('C4', 'Sponsored', 'Sponsored'), ('C5', 'Birth', 'Birth'),
+                                  ('C6', {'string': 'Foster'}, {'string': 'Foster'})))
+        self.assertEqual(tree.siblings('C1'), ['C5'])
+        self.assertEqual(tree.siblings('C5'), ['C1'])
+
+    def test_a_person_only_fostered_in_a_family_has_no_sibling_there(self):
+        tree = sib.Tree(household(('C1', 'Foster', 'Foster'), ('C2', 'Birth', 'Birth'), ('C3', 'Foster', 'Foster')))
+        self.assertEqual(tree.siblings('C1'), [])
+        self.assertEqual(tree.siblings('C2'), [])
+
+    def test_two_children_who_share_one_parent_by_descent_are_siblings(self):
+        tree = sib.Tree(household(('C1', 'Birth', 'Birth'), ('C2', 'Stepchild', 'Birth'), ('C3', 'Birth', 'Stepchild')))
+        self.assertEqual(tree.siblings('C1'), ['C2', 'C3'])
+        self.assertEqual(tree.siblings('C2'), ['C1'])  # C2 and C3 have no parent in common
+        self.assertEqual(tree.siblings('C3'), ['C1'])
+
+    def test_an_adopted_or_unstated_link_still_makes_a_sibling(self):
+        tree = sib.Tree(household(('C1', 'Birth', 'Birth'), ('C2', 'Adopted', 'Adopted'), ('C3', None, None),
+                                  ('C4', 'Unknown', '')))
+        self.assertEqual(tree.siblings('C1'), ['C2', 'C3', 'C4'])
+        data = household(('C1', 'Birth', 'Birth'), ('C2', 'Foster', 'Foster'))
+        data['families'][0]['child_ref_list'].pop(0)  # the family does not list C1 as a child: as before
+        self.assertEqual(sib.Tree(data).siblings('C1'), [])
+
+    def test_foster_step_or_sponsor_parents_alone_leave_the_parents_to_find(self):
+        for relation in ('Foster', 'Stepchild', 'Sponsored', {'string': 'Foster'}):
+            with self.subTest(relation=relation):
+                tree = sib.Tree(household(('C1', relation, relation), ('C2', 'Birth', 'Birth')))
+                self.assertFalse(sib.parents_known(tree, 'C1'))
+                self.assertTrue(sib.parents_known(tree, 'C2'))
+                listed = {pid: siblings for pid, _n, _rows, _blocked, siblings in sib.blocked_queue(tree, 'R1', [], 5)}
+                self.assertEqual(listed, {'C1': []})  # C1 is blocked, and S1 and M1 are not its ancestors
+
+    def test_one_parent_by_descent_is_a_known_parent(self):
+        for frel, mrel in (('Stepchild', 'Birth'), ('Birth', 'Foster'), ('Adopted', 'Adopted'), (None, None)):
+            with self.subTest(frel=frel, mrel=mrel):
+                tree = sib.Tree(household(('C1', frel, mrel)))
+                self.assertTrue(sib.parents_known(tree, 'C1'))
+                self.assertNotIn('C1', [row[0] for row in sib.blocked_queue(tree, 'R1', [], 5)])
+        data = household(('C1', 'Birth', 'Birth'))
+        data['families'][0].update(father_handle=None, mother_handle='hX9')  # no parent of the family is in the dump
+        self.assertFalse(sib.parents_known(sib.Tree(data), 'C1'))
+
+    def test_the_baptism_of_a_foster_child_of_a_sibling_is_not_a_place_to_look(self):
+        tree = sib.Tree(household(('C1', 'Birth', 'Birth'), ('C2', 'Foster', 'Birth'), ('C3', 'Foster', 'Foster'),
+                                  ('C4', 'Birth', 'Stepchild')))
+        father, mother = tree.people['S1'], tree.people['M1']
+        self.assertEqual([row[3] for row in sib.child_windows(tree, father, (1700, 1800))], ['C1', 'C4'])
+        self.assertEqual([row[3] for row in sib.child_windows(tree, mother, (1700, 1800))], ['C1', 'C2'])
+
+
 class ShortAgeTest(unittest.TestCase):
     def ages(self, text):
         return [m['age'] for m in V.mentions(text)]
@@ -196,7 +264,9 @@ class ShortAgeTest(unittest.TestCase):
     def test_an_age_in_months_weeks_days_or_hours_is_not_an_age_in_years(self):
         for text in ('Nilo Zorvalo, edad de 5 meses', 'Nilo Zorvalo edad 20 dias', 'Nilo Zorvalo, age de 3 mois',
                      'Nilo Zorvalo, edad de 2 semanas', 'Nilo Zorvalo, age de 8 jours', 'Nilo Zorvalo, edad de 6 horas',
-                     'Nilo Zorvalo, edad de 9  meses', 'Nilo Zorvalo, edad de 4 months'):
+                     'Nilo Zorvalo, edad de 9  meses', 'Nilo Zorvalo, edad de 4 months',
+                     'Nilo Zorvalo age de 6 semaines', 'Nilo Zorvalo, age de 1 semaine', 'Nilo Zorvalo, edad de 3 weeks',
+                     'Nilo Zorvalo, edad de 1 semana', 'Nilo Zorvalo, age de 2 heures'):
             with self.subTest(text=text):
                 self.assertEqual(self.ages(text), [])
 
@@ -258,6 +328,50 @@ class BrokenDumpTest(unittest.TestCase):
                 out.write(text)
             with self.subTest(text=text):
                 self.refused(path, 'not a gwt-check dump')
+
+    def test_a_dump_with_a_null_or_a_number_where_a_list_belongs_is_refused_in_one_line(self):
+        def changed(change):
+            data = copy.deepcopy(COUSINS)
+            change(data['objects'])
+            return data
+
+        shapes = [{'objects': {'people': None, 'families': []}}, {'objects': {'people': [], 'families': None}},
+                  {'objects': {'people': [], 'families': [], 'events': None}},
+                  {'objects': {'people': [None], 'families': []}}, {'objects': {'people': [], 'families': [7]}},
+                  {'objects': {'people': {}, 'families': []}}, {'objects': {'people': [], 'families': [], 'events': ['e']}},
+                  changed(lambda o: o['people'][0].update(handle=None)),
+                  changed(lambda o: o['people'][0].pop('gramps_id')),
+                  changed(lambda o: o['people'][0].update(parent_family_list=None)),
+                  changed(lambda o: o['people'][0].update(family_list=3)),
+                  changed(lambda o: o['people'][0].update(event_ref_list=None)),
+                  changed(lambda o: o['people'][0].update(event_ref_list=[None])),
+                  changed(lambda o: o['people'][0].update(event_ref_list=[{'ref': None}])),
+                  changed(lambda o: o['people'][0].update(primary_name=None)),
+                  changed(lambda o: o['families'][0].update(handle=5)),
+                  changed(lambda o: o['families'][0].update(child_ref_list=None)),
+                  changed(lambda o: o['families'][0].update(child_ref_list=[{'frel': 'Birth'}])),
+                  changed(lambda o: o.update(events=[{'handle': 'e1', 'date': None}])),
+                  changed(lambda o: o.update(events=[{'date': {}}]))]
+        for number, data in enumerate(shapes):
+            path = os.path.join(self.dir.name, f'shape{number}.json')
+            with open(path, 'w', encoding='utf-8') as out:
+                json.dump(data, out)
+            with self.subTest(number=number):
+                self.refused(path, 'not a gwt-check dump (')
+
+    def test_a_dump_without_the_optional_parts_is_still_read(self):
+        data = copy.deepcopy(COUSINS)
+        data['objects'].pop('events', None)
+        for row in data['objects']['people']:
+            for key in ('family_list', 'primary_name', 'event_ref_list'):
+                row.pop(key, None)
+        self.assertEqual(C.shape_problem(data['objects']), '')
+        self.assertEqual(C.shape_problem(COUSINS['objects']), '')
+        path = os.path.join(self.dir.name, 'plain.json')
+        with open(path, 'w', encoding='utf-8') as out:
+            json.dump(data, out)
+        code, out, err = talk(C.main, ['ancestors', path, 'I1'])
+        self.assertEqual(code, 0, err)
 
     def test_a_whole_gzip_dump_is_still_read(self):
         path = os.path.join(self.dir.name, 'dump.json.gz')

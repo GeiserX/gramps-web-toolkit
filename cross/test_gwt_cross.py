@@ -384,6 +384,19 @@ class OwnEventTest(unittest.TestCase):
                 person = C.tree_people(self.dump(role))[0]
                 self.assertEqual((person["births"], person["deaths"], person["years"]), ([1800], [], [1800]))
                 self.assertEqual(len(C.tree_people(self.dump(role), no_death=True)), 1)
+                self.assertEqual(person["places"], set())
+
+    def row_score(self, role):
+        """The score of an index row for Marie Dupré, born 1800 in Saint-Arnoult, against the one person."""
+        row = {"given": C.norm("Marie"), "surname": C.norm("Dupré"), "year": 1800, "place": C.norm("Saint-Arnoult")}
+        return C.score(row, C.tree_people(self.dump(role))[0])[0]
+
+    def test_the_place_of_a_witnessed_event_gives_no_place_points(self):
+        own = self.row_score("Primary")
+        for role in ("Witness", {"_class": "EventRoleType", "string": "Witness"}, "Godparent"):
+            with self.subTest(role=role):
+                self.assertEqual(own - self.row_score(role), 2)  # the two points of a place the person was not in
+        self.assertEqual(self.row_score(None), own)
 
     def test_an_own_event_counts_with_or_without_a_role_and_in_either_shape(self):
         as_object = lambda name: {"_class": "EventType", "string": name}  # noqa: E731

@@ -64,7 +64,8 @@ def run(args, client) -> int:
         d = client.json(API, params=params(key, args.query, provider, args.data_provider, args.country,
                                            args.year_from, args.year_to, args.iiif_only, args.rows - len(out), start))
         if not d.get("success", True):
-            raise SystemExit(f"gwt-fetch: Europeana says: {d.get('error')}")
+            from .cli import redact  # here, not at the top: cli imports this module
+            raise SystemExit(f"gwt-fetch: Europeana says: {redact(str(d.get('error')))}")  # it may repeat the key
         items = d.get("items") or []
         out += [row(i) for i in items]
         start += len(items)

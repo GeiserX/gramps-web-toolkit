@@ -12,7 +12,7 @@ from gwt_gedcom.export import _wrap_escaped
 from gwt_gedcom.parse import read
 from test_export import YEAR, event, export, note, person
 from test_export import snap as tree
-from test_gedcom import by_op, ged, run
+from test_gedcom import _tree_file, by_op, ged, run
 
 NAMES = {"ANSEL": b"Jos\xe2e /Mu\xe4noz/", "MACINTOSH": b"Jos\x8e /Mu\x96oz/", "ANSI": b"Jos\xe9 /Mu\xf1oz/",
          "UTF-8": "José /Muñoz/".encode("utf-8")}
@@ -145,13 +145,19 @@ def test_two_xrefs_that_would_share_a_key_are_named_before_anything_is_built(fir
     source = tmp_path / "in.ged"
     source.write_bytes(people_file(first, second))
     out = tmp_path / "out.jsonl"
-    assert main([str(source), "--tree", str(tmp_path / "none.json"), "--batch", "t", "--out", str(out)]) == 2
+    assert main([str(source), "--tree", _tree_file(tmp_path), "--batch", "t", "--out", str(out)]) == 2
     assert not out.exists()
+    said = capsys.readouterr().err
+    assert first in said and second in said and len(said.splitlines()) == 1
 
 
-def test_xrefs_with_different_keys_keep_their_keys():
+def test_xrefs_with_different_keys_keep_their_keys(tmp_path):
     ops, _ = run(people_file("@I1@", "@I2@"))
     assert sorted(o["key"].rsplit("-", 1)[1] for o in by_op(ops, "add_person")) == ["i1", "i2"]
+    source, out = tmp_path / "in.ged", tmp_path / "out.jsonl"
+    source.write_bytes(people_file("@I1@", "@I2@"))
+    assert main([str(source), "--tree", _tree_file(tmp_path), "--batch", "t", "--out", str(out)]) == 0
+    assert out.exists()
 
 
 # --- help -----------------------------------------------------------------------------------------------------
@@ -168,3 +174,58 @@ def test_help_names_every_subcommand_main_dispatches():
         main(["--help"])
     for name in sorted(dispatched):
         assert f"gwt-import-gedcom {name} " in out.getvalue(), name
+
+
+# --- keys made from an xref ------------------------------------------------------------------------------------
+
+def notes_file(person_lines, records):
+    return ged("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n1 CHAR UTF-8\n0 @I1@ INDI\n1 NAME Ana /Vega/\n1 DEAT\n2 DATE 1870\n"
+               + person_lines + records + "0 TRLR")
+
+
+SOURCE_WITH_TEXT = "0 @S1@ SOUR\n1 TITL Parish book\n1 TEXT Source transcription\n"
+NOTE_NAMED_LIKE_IT = "0 @S1-TEXT@ NOTE Personal biography\n"
+
+
+@pytest.mark.parametrize("person_lines", ["1 SOUR @S1@\n1 NOTE @S1-TEXT@\n", "1 NOTE @S1-TEXT@\n1 SOUR @S1@\n"])
+def test_a_note_xref_that_reads_like_the_text_note_of_a_source_is_refused(person_lines, tmp_path, capsys):
+    source = notes_file(person_lines, SOURCE_WITH_TEXT + NOTE_NAMED_LIKE_IT)
+    with pytest.raises(ValueError) as stop:
+        run(source)
+    said = str(stop.value)
+    assert "the record @S1-TEXT@" in said and "the TEXT of @S1@" in said and "importer" not in said
+    path, out = tmp_path / "in.ged", tmp_path / "out.jsonl"
+    path.write_bytes(source)
+    assert main([str(path), "--tree", _tree_file(tmp_path), "--batch", "t", "--out", str(out)]) == 2
+    assert not out.exists()
+    said = capsys.readouterr().err
+    assert "the record @S1-TEXT@" in said and "the TEXT of @S1@" in said and len(said.splitlines()) == 1
+    path.write_bytes(notes_file(person_lines.replace("@S1-TEXT@", "@N7@"), SOURCE_WITH_TEXT + "0 @N7@ NOTE Personal biography\n"))
+    assert main([str(path), "--tree", _tree_file(tmp_path), "--batch", "t", "--out", str(out)]) == 0  # the same command
+    assert out.exists()
+
+
+def test_the_text_of_a_source_and_another_note_keep_one_note_each():
+    ops, rep = run(notes_file("1 SOUR @S1@\n1 NOTE @N7@\n", SOURCE_WITH_TEXT + "0 @N7@ NOTE Personal biography\n"))
+    assert sorted(n["text"] for n in by_op(ops, "add_note")) == ["Personal biography", "Source transcription"]
+    assert rep["notes"] == 2 and validate(ops) == []
+
+
+def test_one_note_record_used_twice_is_still_one_note_with_both_links():
+    ops, _ = run(notes_file("1 NOTE @N7@\n1 BURI\n2 DATE 1870\n2 NOTE @N7@\n", "0 @N7@ NOTE Personal biography\n"))
+    (made,) = by_op(ops, "add_note")
+    assert len(made["attach"]) == 2 and validate(ops) == []
+
+
+def test_one_citation_with_two_texts_is_still_read():
+    cited = "1 SOUR @S1@\n2 PAGE f. 3\n2 DATA\n3 TEXT first reading\n"
+    ops, _ = run(notes_file(cited + cited.replace("first", "second"), "0 @S1@ SOUR\n1 TITL Parish book\n"))
+    assert len(by_op(ops, "add_citation")) == 1 and validate(ops) == []
+
+
+def test_a_person_xref_that_reads_like_an_event_key_is_refused_by_name():
+    people = people_file("@I1@", "@I1-EV1@")  # the death of @I1@ is its second line, so its key ends in -ev1
+    with pytest.raises(ValueError) as stop:
+        run(people)
+    said = str(stop.value)
+    assert "add_person" in said and "add_event" in said and "rename that xref" in said and "importer" not in said

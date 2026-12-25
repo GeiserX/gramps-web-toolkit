@@ -1,5 +1,5 @@
 gwt_siblings.py | return birth >= LIVING_FROM | return False | a recent birth stays private
-gwt_siblings.py | if other and other != pid and other not in out: | if other and other not in out: | the person is listed as their own sibling
+gwt_siblings.py | if other and other != pid and other not in out and shares_parent(mine, child): | if other and other not in out and shares_parent(mine, child): | the person is listed as their own sibling
 gwt_siblings.py | out.append(('matrimonios', birth + 16 if birth else span[0], birth + 45 if birth else span[1], pid)) | out.append(('matrimonios', birth + 10 if birth else span[0], birth + 45 if birth else span[1], pid)) | a wedding window opens at 10 years
 gwt_siblings.py | if not weddings: | if True: | a married sibling is looked up for a wedding again
 gwt_siblings.py | if not tree.has(person, 'Death') and not tree.has(person, 'Burial'): | if True: | a sibling with a death is looked up for a death again

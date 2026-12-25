@@ -34,8 +34,8 @@ A score says a row looks like a person. `--compare` says what the row would chan
 
 | Field | Verdicts |
 | --- | --- |
-| `birth` (the row's year against the tree's birth and baptism years), `death` (the row's second year, INSEE rows, against death years) | `agree` equal, `near` within 5 years, `conflict` further apart, `new` the tree has no such year. Only the person's own events count (role Primary, or no role): the year of a baptism they sponsored or a wedding they witnessed is not their year |
-| `place` | `agree` the place is one the tree has for the person, or a row place longer than four characters is part of one (`Arnoult` agrees with `Saint-Arnoult`), `conflict` the tree has places and none match, `new` the tree has no place |
+| `birth` (the row's year against the tree's birth and baptism years), `death` (the row's second year, INSEE rows, against death years) | `agree` equal, `near` within 5 years, `conflict` further apart, `new` the tree has no such year. Only the person's own events count (role Primary, or no role): the year of a baptism they sponsored or a wedding they witnessed is not their year, and its place is not their place |
+| `place` | `agree` the place is one the tree has for the person, or a row place longer than four characters is part of one (`Arnoult` agrees with `Saint-Arnoult`), `conflict` the tree has places and none match, `new` the tree has no place. The tree's places are those of the person's own events |
 
 Example: `birth=near place=agree`. A field the row does not have is left out. A row that fits several people compares nothing (empty `compare`). Read `conflict` as a question for a person, never as a fix: nothing in the tree is changed. Without the flag the output is exactly what it was.
 

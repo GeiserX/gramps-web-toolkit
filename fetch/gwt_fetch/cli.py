@@ -298,6 +298,11 @@ def main(argv=None, bucket=None) -> int:
         return rc
     except KeyboardInterrupt:
         return 130
+    except SystemExit as stop:  # a command that stops with a message: the same message, without the key
+        if not isinstance(stop.code, str):
+            raise
+        print(redact(stop.code), file=sys.stderr)
+        return 1  # the code Python itself gives a message
     except Exception as e:  # network and parse errors: one line, non-zero exit
         print(f"gwt-fetch: {e.__class__.__name__}: {redact(str(e))}", file=sys.stderr)
         return 2

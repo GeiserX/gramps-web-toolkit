@@ -769,15 +769,34 @@ def distance(text):
     return value
 
 
+NEW_FILE = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+
+
 def staged_out(path):
-    """(stream, part) for the change list. The stream is a new file beside `path`, named `part`, that the run
-    puts in the place of `path` only when it ends well: a run that stops on a bad --geonames file or on a
-    crash leaves an earlier change list as it was. A target that is not a regular file (/dev/null, a pipe, a
-    folder) or that may not be written is opened as it is, with `part` None, so it fails here and now."""
-    if os.path.lexists(path) and not (os.path.isfile(path) and not os.path.islink(path) and os.access(path, os.W_OK)):
-        return open(path, 'w', encoding='utf-8'), None
-    part = '%s.%s.part' % (path, uuid.uuid4().hex)
-    return open(part, 'x', encoding='utf-8'), part
+    """(stream, part, target) for the change list. `target` is the file `path` names, through any link. The
+    stream is a new file beside it, named `part`, that the run puts in the place of `target` only when it ends
+    well: a run that stops on a bad --geonames file, on a crash or with no provider answering leaves an earlier
+    change list as it was. `part` is private (0600) until it gets the mode of the list. A target that is not a
+    regular file (/dev/null, a pipe, a folder) is opened as it is, with `part` None; a regular file that may
+    not be written is refused here and now, and never emptied."""
+    target = os.path.realpath(path)  # --out is a link: the file it names is replaced and the link stays
+    if os.path.lexists(target) and not os.path.isfile(target):
+        return open(target, 'w', encoding='utf-8'), None, target
+    if os.path.isfile(target):
+        open(target, 'a', encoding='utf-8').close()  # may it be written? Asked without emptying it
+    part = '%s.%s.part' % (target, uuid.uuid4().hex)
+    fd = os.open(part, NEW_FILE, 0o600)
+    return os.fdopen(fd, 'w', encoding='utf-8'), part, target
+
+
+def list_mode(target):
+    """The mode of the change list: the one it has, or the one a new file gets under the umask."""
+    try:
+        return stat.S_IMODE(os.stat(target).st_mode)
+    except FileNotFoundError:
+        mask = os.umask(0)
+        os.umask(mask)
+        return 0o666 & ~mask
 
 
 def main(argv=None, http=None):
@@ -823,7 +842,7 @@ def main(argv=None, http=None):
         places, events = load_snapshot(a.snapshot)
         overrides = load_overrides(a.overrides) if a.overrides else {}
         try:  # before any request: a long run must not end on a typo in --out
-            out, part = staged_out(a.out)
+            out, part, target = staged_out(a.out)
         except OSError as exc:
             raise BadInput('--out: %s' % exc)
         try:
@@ -831,14 +850,15 @@ def main(argv=None, http=None):
             g = Geocoder(places, events, build_providers(names, http, a.geonames), overrides, a.recheck,
                          countries, a.lang, a.min_move)
             rows, ops = g.run()
-            with out as f:
-                for op in ops:
-                    f.write(json.dumps({**op, 'ruling': a.ruling}, ensure_ascii=False) + '\n')
+            unanswered = bool(getattr(http, 'requests', 0) and not getattr(http, 'ok', 1))
+            if not unanswered:  # with no provider answering, the list would say only what is not known
+                with out as f:
+                    for op in ops:
+                        f.write(json.dumps({**op, 'ruling': a.ruling}, ensure_ascii=False) + '\n')
+                    if part:
+                        os.fchmod(f.fileno(), list_mode(target))
                 if part:
-                    with contextlib.suppress(FileNotFoundError):  # the change list keeps the mode it had
-                        os.fchmod(f.fileno(), stat.S_IMODE(os.stat(a.out).st_mode))
-            if part:
-                os.replace(part, a.out)
+                    os.replace(part, target)
         finally:  # a run that stopped: the earlier change list stays as it was
             out.close()
             if part:
@@ -853,9 +873,9 @@ def main(argv=None, http=None):
     count = {}
     for r in rows:
         count[r['match']] = count.get(r['match'], 0) + 1
-    print('gwt-geocode: %d ops to %s; %s' % (len(ops), a.out, ', '.join('%s %d' % kv for kv in sorted(count.items()))),
-          file=sys.stderr)
-    if getattr(http, 'requests', 0) and not getattr(http, 'ok', 1):
+    wrote = 'nothing written to %s' % a.out if unanswered else '%d ops to %s' % (len(ops), a.out)
+    print('gwt-geocode: %s; %s' % (wrote, ', '.join('%s %d' % kv for kv in sorted(count.items()))), file=sys.stderr)
+    if unanswered:
         print('gwt-geocode: no provider answered a single request; the notes say why', file=sys.stderr)
         return 3
     return 0

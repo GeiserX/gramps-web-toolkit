@@ -167,13 +167,25 @@ class Tree:
         return not any(0 < upper_year(event) < LIVING_FROM for event in self.own_events(person))
 
     def siblings(self, pid):
+        """The other children of the person's parent families who share a parent with the person by descent. A
+        step, foster or sponsored child is left out, and so is every child of a family the person is only a
+        step, foster or sponsored child of: their acts name other parents."""
         out = []
+        own = self.people[pid].get('handle')
         for handle in self.people[pid].get('parent_family_list', []):
-            for child in (self.families.get(handle) or {}).get('child_ref_list', []):
+            refs = (self.families.get(handle) or {}).get('child_ref_list', [])
+            mine = next((c for c in refs if c.get('ref') == own), {})
+            for child in refs:
                 other = self.by_handle.get(child.get('ref'))
-                if other and other != pid and other not in out:
+                if other and other != pid and other not in out and shares_parent(mine, child):
                     out.append(other)
         return out
+
+
+def shares_parent(one, other):
+    """True when two child links of one family have a parent in common by descent: on the father's side or on
+    the mother's, neither link is Stepchild, Foster or Sponsored. A link with no relation counts."""
+    return any(_s(one.get(rel)) not in NOT_DESCENT and _s(other.get(rel)) not in NOT_DESCENT for rel in ('frel', 'mrel'))
 
 
 def read_books(path):
@@ -227,9 +239,12 @@ def child_windows(tree, person, span):
     """The (need, first, last, subject) rows for the baptisms of the children the tree does not hold."""
     out = []
     for family in tree.spouse_families(person):
+        rel = 'frel' if family.get('father_handle') == person.get('handle') else 'mrel'
         for child in family.get('child_ref_list', []):
             cid = tree.by_handle.get(child.get('ref'))
             kid = tree.people.get(cid)
+            if _s(child.get(rel)) in NOT_DESCENT:
+                continue  # a step, foster or sponsored child: the baptism names other parents
             if kid and not tree.living(kid) and not tree.has(kid, 'Baptism'):
                 year = tree.birth_year(kid)
                 out.append(('bautismos', year - 1 if year else span[0], year + 1 if year else span[1], cid))
@@ -304,12 +319,10 @@ def score_tail(row):
 
 
 def parents_known(tree, pid):
-    """True when a parent family of the person names a father or a mother who is in the dump."""
-    for handle in tree.people[pid].get('parent_family_list', []):
-        family = tree.families.get(handle) or {}
-        if tree.by_handle.get(family.get('father_handle') or '') or tree.by_handle.get(family.get('mother_handle') or ''):
-            return True
-    return False
+    """True when a parent family of the person names a father or a mother who is in the dump and is a parent
+    by descent: a step, foster or sponsor parent leaves the person's own parents still to find."""
+    return any(parent for handle in tree.people[pid].get('parent_family_list', [])
+               for parent in lineage_parents(tree, pid, handle))
 
 
 def lineage_parents(tree, pid, handle):

@@ -80,6 +80,112 @@ class BatchBoundaryTest(unittest.TestCase):
         with open(os.path.join(self.raw, "outcomes.tsv")) as f:
             self.assertIn("adopted (q1.html)", f.read())
 
+    def secret(self):
+        """A file outside --out that a link under --out names."""
+        path = os.path.join(self.root, "secret.txt")
+        with open(path, "w") as f:
+            f.write("mine")
+        return path
+
+    def assert_untouched(self, path, queue_rows):
+        with open(path) as f:
+            self.assertEqual(f.read(), "mine")
+        self.assertEqual([(r["status"], r["result"]) for r in Q.read_file(self.q)], queue_rows)
+
+    def test_fetch_never_writes_a_page_through_a_link_that_leaves_out(self):
+        self.queue("q1", "q2")
+        os.makedirs(self.raw)
+        secret = self.secret()
+        os.symlink(secret, os.path.join(self.raw, "q2.html"))
+        with patch.object(B.Polite, "fetch", return_value=("ok", b"page")) as fetch:
+            code, out, err = self.run_("--templates", self.t, "--fetch", "--out", self.raw)
+        self.assertEqual((code, out, fetch.call_count), (2, "", 0))
+        self.assertIn("q2.html is a link that leaves", err)
+        self.assertEqual(len(err.splitlines()), 1)
+        self.assert_untouched(secret, [("open", ""), ("open", "")])
+        self.assertFalse(os.path.exists(os.path.join(self.raw, "q1.html")))
+
+    def test_fetch_never_writes_a_log_through_a_link_that_leaves_out(self):
+        for log, extra in (("outcomes.tsv", ()), ("manual.tsv", ()), ("outcomes.tsv", ("--resume",))):
+            with self.subTest(log=log, extra=extra):
+                self.queue("q1")
+                os.makedirs(self.raw, exist_ok=True)
+                target = os.path.join(self.root, "not-yet.tsv")  # the link names a file that does not exist
+                link = os.path.join(self.raw, log)
+                os.symlink(target, link)
+                with patch.object(B.Polite, "fetch", return_value=("captcha", b"")) as fetch:
+                    code, out, err = self.run_("--templates", self.t, "--fetch", "--out", self.raw, *extra)
+                self.assertEqual((code, out, fetch.call_count), (2, "", 0))
+                self.assertIn(log + " is a link that leaves", err)
+                self.assertFalse(os.path.exists(target))
+                os.remove(link)
+
+    def test_a_link_made_while_the_run_lasts_is_not_written_through(self):
+        self.queue("q1")
+        secret = self.secret()
+
+        def fetch(_polite, _url, _delay):
+            os.symlink(secret, os.path.join(self.raw, "q1.html"))
+            return "ok", b"page"
+
+        with patch.object(B.Polite, "fetch", fetch):
+            code, _out, err = self.run_("--templates", self.t, "--fetch", "--out", self.raw)
+        self.assertEqual(code, 2)
+        self.assertIn("is a link that leaves", err)
+        self.assert_untouched(secret, [("open", "")])
+
+    def test_out_may_itself_be_a_link_and_a_link_may_stay_inside_out(self):
+        self.queue("q1", "q2")
+        real = os.path.join(self.root, "disk")
+        os.makedirs(real)
+        os.symlink(real, self.raw)
+        with open(os.path.join(real, "kept.html"), "w") as f:
+            f.write("old")
+        os.symlink(os.path.join(real, "kept.html"), os.path.join(real, "q2.html"))
+        with patch.object(B.Polite, "fetch", return_value=("ok", b"page")):
+            code, _out, err = self.run_("--templates", self.t, "--fetch", "--out", self.raw)
+        self.assertEqual(code, 0, err)
+        for name in ("q1.html", "kept.html"):
+            with open(os.path.join(real, name), "rb") as f:
+                self.assertEqual(f.read(), b"page")
+
+    def adoptable(self):
+        self.queue("q1", status="done", result="blocked", note="blocked: captcha")
+        hand = os.path.join(self.root, "hand")
+        os.makedirs(hand)
+        with open(os.path.join(hand, "q1.html"), "w") as f:
+            f.write("<html>saved by hand</html>")
+        os.makedirs(self.raw)
+        return hand, self.secret()
+
+    def test_adopt_never_copies_a_page_through_a_link_that_leaves_out(self):
+        for name in ("q1.html", "outcomes.tsv"):
+            with self.subTest(link=name):
+                if not os.path.exists(self.raw):
+                    hand, secret = self.adoptable()
+                link = os.path.join(self.raw, name)
+                os.symlink(secret, link)
+                code, out, err = self.run_("--adopt", hand, "--out", self.raw)
+                self.assertEqual((code, out), (2, ""))
+                self.assertIn(name + " is a link that leaves", err)
+                self.assert_untouched(secret, [("done", "blocked")])
+                self.assertEqual(os.listdir(self.raw), [name])
+                os.remove(link)
+
+    def test_adopt_checks_the_page_again_when_it_copies_it(self):
+        hand, secret = self.adoptable()
+        real = Q.with_queue
+
+        def late_link(queue, fn):
+            os.symlink(secret, os.path.join(self.raw, "q1.html"))
+            return real(queue, fn)
+
+        with patch.object(Q, "with_queue", late_link):
+            code, _out, err = self.run_("--adopt", hand, "--out", self.raw)
+        self.assertEqual(code, 2)
+        self.assertIn("is a link that leaves", err)
+        self.assert_untouched(secret, [("done", "blocked")])
+
     def test_a_broken_http_answer_is_a_retryable_error_not_a_crash(self):
         class Broken(Answer):
             def read(self):

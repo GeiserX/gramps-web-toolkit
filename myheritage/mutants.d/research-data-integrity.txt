@@ -5,3 +5,6 @@ gwt_mh.py | if part in ('', '.', '..') or part != os.path.basename(part) or '\\'
 gwt_mh.py | for what, part in (('collection', str(cid)), ('item', str(item))): | for what, part in (('item', str(item)),): | the collection id is checked like the item id
 gwt-mh | d = mh.record_dir(a.out, cid, item) | d = os.path.join(a.out, str(cid), item) | record refuses a link whose ids leave the output folder, before any request
 gwt-mh | d = mh.record_dir(a.out, a.collection, a.item) | d = os.path.join(a.out, cid, item) | fetch refuses an item that leaves the output folder
+gwt_mh.py | if os.path.commonpath([root, os.path.realpath(d)]) != root: | if False: | a folder link under the output folder cannot move a record out of it
+gwt_mh.py | root = os.path.realpath(out) | root = os.path.abspath(out) | the output folder may itself be a link
+gwt_mh.py | links = sorted(e.name for e in os.scandir(d) if e.is_symlink()) if os.path.isdir(d) else [] | links = [] | a record is never written through a link in its folder

@@ -147,6 +147,25 @@ class QueueFileGuardTest(unittest.TestCase):
                     self.assertEqual(len(err.splitlines()), 1)
         self.assertEqual(self.data(), before)
 
+    def test_a_lock_that_cannot_be_taken_is_exit_2_not_a_finished_lane(self):
+        self.write(HEADER + '\n' + row() + '\n')
+        before = self.data()
+        os.mkdir(self.path + '.lock')  # the lock path is a folder
+        for argv in (('claim', '--lane', 'l1'), ('list',), ('stats',), ('add', '--person', 'Ana Velande')):
+            with self.subTest(argv=argv):
+                code, out, err = run('--queue', self.path, *argv)
+                self.assertEqual((code, out), (2, ''))
+                self.assertTrue(err.startswith('gwt-queue: cannot lock the queue ' + self.path), err)
+                self.assertEqual(len(err.splitlines()), 1)
+        self.assertEqual(self.data(), before)
+        self.assertEqual(os.listdir(self.path + '.lock'), [])
+
+    def test_a_queue_under_a_file_cannot_be_locked(self):
+        self.write('not a folder')
+        code, out, err = run('--queue', os.path.join(self.path, 'cola.tsv'), 'claim', '--lane', 'l1')
+        self.assertEqual((code, out), (2, ''))
+        self.assertTrue(err.startswith('gwt-queue: cannot lock the queue '), err)
+
     def test_jsonl_person_must_be_text(self):
         batch = os.path.join(self.dir.name, 'batch.jsonl')
         for person in (42, ['I1'], {'id': 'I1'}, True):

@@ -12,3 +12,8 @@ gwt_gedcom/mapping.py | if lat is None or lon is None:  # never a guess | if Fal
 gwt_gedcom/mapping.py | clash = _same_key(ged.by_xref) | clash = "" | two xrefs that would share a key are named before anything is built
 gwt_gedcom/mapping.py | if other != x: | if False: | two xrefs that differ only in case or punctuation are a collision
 gwt_gedcom/cli.py | gwt-import-gedcom count FILE [--compare FILE2] [--born-after YEAR] [--this-year YEAR] [--json] | gwt-import-gedcom FILE --count | the help names the count subcommand
+gwt_gedcom/mapping.py | elif self.note_makers[ident] != maker: | elif False: | a note xref that reads like the text note of a source is refused, never merged into it
+gwt_gedcom/mapping.py | self.note_makers[ident] = maker | self.note_makers[ident] = "" | the refusal names both makers of the note key
+gwt_gedcom/mapping.py | f"the TEXT of {x}") | "") | the text note of a source is named by its source
+gwt_gedcom/mapping.py | self.note_text(rec.value, target, f"{self.prefix}-{_slug(x)}", f"the record {x}") | self.note_text(rec.value, target, f"{self.prefix}-{_slug(x)}", "") | a note record is named by its xref
+gwt_gedcom/mapping.py | if op["key"] in self.key_ops: | if False: | an xref that reads like a key made for another record is refused by name

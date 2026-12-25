@@ -11,5 +11,14 @@ gwt_fetch/store.py | mine = not final.exists()  # another run | mine = True  # a
 gwt_fetch/store.py | part = self.out / f".{final.name}.{uuid.uuid4().hex}.part" | part = final.with_suffix(final.suffix + ".part") | every write has its own part file
 gwt_fetch/store.py | os.unlink(part) | pass | a write that fails leaves no part file
 gwt_fetch/store.py | fcntl.flock(fd, fcntl.LOCK_EX) | pass | publishing a file and appending its row hold the folder lock
-gwt_fetch/store.py | if os.fstat(f.fileno()).st_size == 0:  # read under the lock | if not self.rows:  # read under the lock | two stores opened before the manifest exists write one header
+gwt_fetch/store.py | if os.fstat(f.fileno()).st_size == 0:  # read under the lock | if not self.rows:  # read under the lock | the header is written to an empty manifest only, whatever rows the store knows
 gwt_fetch/leads.py | [A-ZÀ-ÖØ-ÞŒŸ][a-zA-ZÀ-ÖØ-öø-ÿŒœŸ]* | [A-ZÀ-ÖØ-Þ][a-zA-ZÀ-ÖØ-öø-ÿ]* | a French name with the oe ligature is read whole
+gwt_fetch/europeana.py | raise SystemExit(f"gwt-fetch: Europeana says: {redact(str(d.get('error')))}")  # it may repeat the key | raise SystemExit(f"gwt-fetch: Europeana says: {d.get('error')}") | a refusal that repeats the key is shown without it
+gwt_fetch/cli.py | print(redact(stop.code), file=sys.stderr) | print(stop.code, file=sys.stderr) | any command that stops with a message has the key cut out
+gwt_fetch/cli.py | if not isinstance(stop.code, str): | if False: | a command that stops with a code keeps its code
+gwt_fetch/cli.py | return 1  # the code Python itself gives a message | return 2 | a command that stops with a message still exits 1
+gwt_fetch/store.py | self._read_rows()  # under the lock: a row another run added since this store was made | pass | a file another store recorded meanwhile keeps its one row
+gwt_fetch/store.py | return  # one row per file, whoever wrote it | pass | a file with a row gets no second row
+gwt_fetch/store.py | if size == self._size: | if False: | a store alone reads the manifest once
+gwt_fetch/store.py | self._size = os.stat(self.manifest).st_size | pass | a store's own rows do not send it back to the manifest
+gwt_fetch/store.py | self._size = size | pass | a manifest that did not change is not read again

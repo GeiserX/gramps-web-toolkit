@@ -20,7 +20,7 @@ Every window is an indicio built on free text, not a fact.
 
 ## How an age is read
 
-Recognised formats include `N anos` (plain or stuck to the word, `37ans`), `N ans`, `edad N`, `age de N` and `nombre, N,` with the occupation after. Ages over 110 are dropped as misreads, and one number is one mention ("edad de 37 anos" is a single age). An age in months, weeks, days or hours ("edad de 5 meses", "age de 3 mois") is not an age in years and is not read.
+Recognised formats include `N anos` (plain or stuck to the word, `37ans`), `N ans`, `edad N`, `age de N` and `nombre, N,` with the occupation after. Ages over 110 are dropped as misreads, and one number is one mention ("edad de 37 anos" is a single age). An age in months, weeks, days or hours ("edad de 5 meses", "age de 3 mois", "age de 6 semaines") is not an age in years and is not read.
 
 An age only counts when it can be attributed:
 

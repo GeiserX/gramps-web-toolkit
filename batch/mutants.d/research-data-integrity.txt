@@ -4,4 +4,15 @@ gwt_batch.py | if not (os.path.exists(target) and os.path.samefile(got[r["id"]],
 gwt_batch.py | except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # robots | except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # robots | a broken status line from robots.txt is a retryable error
 gwt_batch.py | except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # page | except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # page | a broken status line from a page is a retryable error
 gwt_batch.py | except (OSError, ValueError, KeyError, csv.Error) as e: | except (OSError, ValueError, KeyError) as e: | a template row the reader refuses is exit 2
-gwt_batch.py | except Q.QueueFileError as e: | except ZeroDivisionError as e: | a queue that cannot be read is exit 2
+gwt_batch.py | except (Q.QueueFileError, LeavesOut) as e: | except LeavesOut as e: | a queue that cannot be read is exit 2
+gwt_batch.py | except (Q.QueueFileError, LeavesOut) as e: | except Q.QueueFileError as e: | a page that a link takes outside --out is one line and exit 2
+gwt_batch.py | if os.path.commonpath([root, real]) != root: | if False: | a file is never written through a link that leaves --out
+gwt_batch.py | root, real = os.path.realpath(out), os.path.realpath(path) | root, real = os.path.realpath(out), os.path.abspath(path) | the link is followed before the path is judged
+gwt_batch.py | root, real = os.path.realpath(out), os.path.realpath(path) | root, real = os.path.abspath(out), os.path.realpath(path) | --out may itself be a link
+gwt_batch.py | inside(out, name)  # before the queue changes and before any page is copied | pass | adopt refuses the link before the queue changes
+gwt_batch.py | for name in ["outcomes.tsv"] + [os.path.basename(f) for f in got.values()]: | for name in [os.path.basename(f) for f in got.values()]: | adopt never writes its log through a link that leaves --out
+gwt_batch.py | target = inside(out, name) | target = os.path.join(out, name) | adopt checks the page again when it copies it
+gwt_batch.py | with open(inside(a.out, f"{r['id']}.html"), "wb") as fh: | with open(os.path.join(a.out, f"{r['id']}.html"), "wb") as fh: | a link made while the run lasts is not written through
+gwt_batch.py | inside(a.out, name)  # before any request: a link under --out must not take a page or a log elsewhere | pass | fetch refuses the link before any request
+gwt_batch.py | for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" | for name in ["outcomes.tsv"] + [f"{r['id']}.html" | manual.tsv is never written through a link that leaves --out
+gwt_batch.py | for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" | for name in ["manual.tsv"] + [f"{r['id']}.html" | outcomes.tsv is never written through a link that leaves --out

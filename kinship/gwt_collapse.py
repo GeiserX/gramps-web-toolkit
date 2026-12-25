@@ -59,7 +59,43 @@ def load(path):
     objects = by_plural(objects)
     if 'people' not in objects or 'families' not in objects:
         raise ValueError('the file has no people and families: is it a gwt-check dump?')
+    wrong = shape_problem(objects)
+    if wrong:
+        raise ValueError(f'{path}: not a gwt-check dump ({wrong})')
     return objects
+
+
+# what a dump must hold for the tools here to read it: (kind, keys that are text, keys that are lists when present,
+# keys that are objects when present, keys that are lists of objects when present)
+SHAPES = (('people', ('handle', 'gramps_id'), ('parent_family_list', 'family_list'), ('primary_name',),
+           ('event_ref_list',)),
+          ('families', ('handle',), (), (), ('child_ref_list',)),
+          ('events', ('handle',), (), ('date',), ()))
+
+
+def shape_problem(objects):
+    """What in the dump is not shaped as a Gramps export shapes it, as a few words, or ''. A null where a list
+    belongs would otherwise end a tool in a traceback, far from the file that caused it."""
+    for kind, texts, lists, dicts, rows_of in SHAPES:
+        rows = objects.get(kind, [])
+        if not isinstance(rows, list):
+            return f'{kind} is not a list'
+        for row in rows:
+            if not isinstance(row, dict):
+                return f'{kind} holds something that is not an object'
+            for key in texts:
+                if not isinstance(row.get(key), str):
+                    return f'one of the {kind} has no {key}'
+            for key in lists + rows_of:
+                if key in row and not isinstance(row[key], list):
+                    return f'the {key} of one of the {kind} is not a list'
+            for key in dicts:
+                if key in row and not isinstance(row[key], dict):
+                    return f'the {key} of one of the {kind} is not an object'
+            for key in rows_of:
+                if not all(isinstance(item, dict) and isinstance(item.get('ref'), str) for item in row.get(key, [])):
+                    return f'the {key} of one of the {kind} holds something that is not a reference'
+    return ''
 
 
 def text_of(value):

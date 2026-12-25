@@ -1303,9 +1303,19 @@ def _main(argv):
         if not isinstance(v, dict) or not isinstance(v.get('results'), list):
             print(f'gwt-geneanet: {a.verdicts}: not a verdicts file (no results list); `match` writes one', file=sys.stderr)
             return 2
+        if not all(isinstance(result, dict) for result in v['results']):
+            print(f'gwt-geneanet: {a.verdicts}: not a verdicts file (a result is not an object); `match` writes one',
+                  file=sys.stderr)
+            return 2
+        try:  # every row before the header: files of another shape print nothing, not half a table
+            rows = export_rows(_jsonl(a.records), v['results'])
+        except (KeyError, TypeError, AttributeError) as exc:
+            print(f'gwt-geneanet: {a.records} and {a.verdicts} are not the records `parse` writes and the verdicts '
+                  f'`match` writes ({exc.__class__.__name__}: {exc})', file=sys.stderr)
+            return 2
         w = csv.DictWriter(sys.stdout, COLUMNS, lineterminator='\n')
         w.writeheader()
-        w.writerows(export_rows(_jsonl(a.records), v['results']))
+        w.writerows(rows)
     return 0
 
 

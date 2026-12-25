@@ -4,7 +4,8 @@ A run that dies leaves only `*.part` files behind, so any finished file on disk 
 its own `.part` file, and a file is published, and a row appended, under a lock on the folder, so two runs
 in one folder never share a temporary file, write the header twice or replace each other's file.
 Re-running the same command skips what is already there and adds a row for any finished file
-the manifest is missing (the run died between the rename and the append). A file that gwt-rawstore
+the manifest is missing (the run died between the rename and the append). A row is added only after the
+manifest is read again under that lock, so a file another run recorded meanwhile keeps its one row. A file that gwt-rawstore
 moved to the bucket (a row in the folder's rawstore.tsv) counts as there, so it is not fetched again.
 """
 from __future__ import annotations
@@ -56,11 +57,22 @@ class Store:
         self.out.mkdir(parents=True, exist_ok=True)
         self.manifest = self.out / "manifest.tsv"
         self.rows: dict[str, dict] = {}
-        if self.manifest.exists():
-            with open(self.manifest, newline="", encoding="utf-8") as f:
-                for row in csv.DictReader(f, delimiter="\t"):
-                    self.rows[row["file"]] = row
+        self._size = 0  # bytes of the manifest this store has read or written
+        self._read_rows()
         self.stored = {os.path.splitext(n)[0]: n for n in sorted(_rawstore_names(self.out / RAWSTORE))}  # stem -> name
+
+    def _read_rows(self) -> None:
+        """Read the manifest, when it is not the size this store last saw: another run has added rows."""
+        try:
+            size = os.stat(self.manifest).st_size
+        except FileNotFoundError:
+            return
+        if size == self._size:
+            return
+        with open(self.manifest, newline="", encoding="utf-8") as f:
+            for row in csv.DictReader(f, delimiter="\t"):
+                self.rows[row["file"]] = row
+        self._size = size
 
     def find(self, stem: str) -> Path | None:
         """The finished file for this stem, whatever its extension. It may live only in the bucket:
@@ -117,12 +129,17 @@ class Store:
     def record(self, path: Path, label: str, image_url: str, manifest_url: str) -> None:
         row = {"file": path.name, "label": _clean(label), "image_url": image_url,
                "manifest_url": manifest_url, "sha256": sha256_file(path), "fetched_at": now()}
-        with self._lock(), open(self.manifest, "a", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, COLUMNS, delimiter="\t", lineterminator="\n")
-            if os.fstat(f.fileno()).st_size == 0:  # read under the lock: only the first writer adds the header
-                w.writeheader()
-            w.writerow(row)
-        self.rows[path.name] = row
+        with self._lock():
+            self._read_rows()  # under the lock: a row another run added since this store was made
+            if path.name in self.rows:
+                return  # one row per file, whoever wrote it
+            with open(self.manifest, "a", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, COLUMNS, delimiter="\t", lineterminator="\n")
+                if os.fstat(f.fileno()).st_size == 0:  # read under the lock: only the first writer adds the header
+                    w.writeheader()
+                w.writerow(row)
+            self._size = os.stat(self.manifest).st_size
+            self.rows[path.name] = row
 
 
 def _rawstore_names(path: Path) -> set[str]:

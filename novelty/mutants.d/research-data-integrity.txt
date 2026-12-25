@@ -7,3 +7,5 @@ gwt_coverage.py | except (OSError, ValueError, csv.Error) as err: | except (OSEr
 gwt_coverage.py | except (OSError, ValueError, csv.Error) as e:  # exit 1 means | except (OSError, ValueError) as e:  # exit 1 means | seen on a log the csv module cannot read is exit 2, not a traceback
 gwt_coverage.py | except (OSError, ValueError, csv.Error) as e:  # exit 1 means | except (OSError, csv.Error) as e:  # exit 1 means | seen on a log that is not text is exit 2, not a traceback
 gwt_coverage.py | except (OSError, ValueError, csv.Error) as e:  # exit 1 means | except (ValueError, csv.Error) as e:  # exit 1 means | seen on a folder is exit 2, not a traceback
+gwt_coverage.py | except (OSError, csv.Error) as stop:  # a log that cannot be read | except OSError as stop:  # a log that cannot be read | add to a log the csv module cannot read is one line and exit 2
+gwt_coverage.py | except (OSError, csv.Error) as stop:  # a log that cannot be read | except csv.Error as stop:  # a log that cannot be read | add to a folder is one line and exit 2

@@ -159,7 +159,7 @@ def tree_people(dump, only_parentless=False, no_death=False):
             if own_event(r) and kind in ("Birth", "Baptism", "Death") and len(v) > 2 and v[2]:
                 years.append(int(v[2]))
                 (deaths if kind == "Death" else births).append(years[-1])
-            if e.get("place") and places.get(e["place"]):
+            if own_event(r) and e.get("place") and places.get(e["place"]):  # a place the person witnessed in is not theirs
                 pl.add(norm(places[e["place"]]))
         out.append({"id": p.get("gramps_id"), "given": norm(n.get("first_name")), "surnames": surs, "years": years, "births": births, "deaths": deaths, "places": pl})
     return out

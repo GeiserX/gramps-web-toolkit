@@ -1,6 +1,6 @@
 """gwt-geocode puts the change list in place only when the run ends well, and two runs never share a temp file in
 the cache. Invented places from the fixtures."""
-import contextlib, io, json, os, stat, sys, tempfile, unittest
+import contextlib, io, json, os, stat, sys, tempfile, unittest, urllib.error
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -94,6 +94,99 @@ class StagedOut(unittest.TestCase):
         code, err = self.run_('--geonames', DUMP, http=http)
         self.assertEqual((code, http.calls), (2, []))
         self.assertEqual(self.files(), ['changes.jsonl'])
+
+
+    def unanswered(self):
+        opener, _calls = scripted(urllib.error.URLError('no route'))
+        return quiet_http(opener)
+
+    def test_no_provider_answering_leaves_the_earlier_change_list_as_it_was(self):
+        self.old_list()
+        code, err = self.run_(http=self.unanswered())
+        self.assertEqual(code, 3, err)
+        self.assertIn('nothing written to ' + self.out, err)
+        self.assertNotIn('ops to', err)
+        with open(self.out, encoding='utf-8') as f:
+            self.assertEqual(f.read(), OLD)
+        self.assertEqual(self.files(), ['changes.jsonl'])
+
+    def test_no_provider_answering_writes_no_new_change_list(self):
+        code, err = self.run_(http=self.unanswered())
+        self.assertEqual(code, 3, err)
+        self.assertEqual(self.files(), [])
+
+    def linked(self, mode=0o644):
+        """--out is a link to the change list in another folder."""
+        self.old_list(mode)
+        real = os.path.join(self.enterContext(tempfile.TemporaryDirectory()), 'real.jsonl')
+        os.replace(self.out, real)
+        os.symlink(real, self.out)
+        return real
+
+    def test_a_link_to_the_change_list_is_not_emptied_by_a_run_that_stops(self):
+        real = self.linked()
+        for extra, http, want in ((('--geonames', os.path.join(self.dir, 'no-such-dump.txt')), FakeHttp(), 2),
+                                  ((), self.unanswered(), 3)):
+            with self.subTest(exit=want):
+                code, err = self.run_(*extra, http=http)
+                self.assertEqual(code, want, err)
+                with open(real, encoding='utf-8') as f:
+                    self.assertEqual(f.read(), OLD)
+                self.assertTrue(os.path.islink(self.out))
+                self.assertEqual(os.listdir(os.path.dirname(real)), ['real.jsonl'])
+                self.assertEqual(self.files(), ['changes.jsonl'])
+
+    def test_a_good_run_replaces_the_file_the_link_names_and_keeps_the_link(self):
+        real = self.linked(0o640)
+        code, err = self.run_('--geonames', DUMP)
+        self.assertEqual(code, 0, err)
+        self.assertTrue(os.path.islink(self.out))
+        with open(real, encoding='utf-8') as f:
+            self.assertTrue([json.loads(line) for line in f])
+        self.assertEqual(stat.S_IMODE(os.stat(real).st_mode), 0o640)
+        self.assertEqual(os.listdir(os.path.dirname(real)), ['real.jsonl'])
+        self.assertEqual(self.files(), ['changes.jsonl'])
+
+    def test_a_link_to_a_folder_is_refused_before_any_request(self):
+        os.symlink(self.enterContext(tempfile.TemporaryDirectory()), self.out)
+        http = FakeHttp()
+        code, err = self.run_('--geonames', DUMP, http=http)
+        self.assertEqual((code, http.calls), (2, []))
+
+    def test_the_staged_file_is_private_while_the_run_lasts(self):
+        seen = []
+
+        def look(_geocoder):
+            for name in os.listdir(self.dir):
+                if name != 'changes.jsonl':
+                    seen.append((name.endswith('.part'), stat.S_IMODE(os.stat(os.path.join(self.dir, name)).st_mode)))
+            return [], []
+
+        for old in (0o600, None):  # a private change list, and none yet
+            with self.subTest(old=old):
+                del seen[:]
+                if old:
+                    self.old_list(old)
+                elif os.path.exists(self.out):
+                    os.remove(self.out)
+                with mock.patch.object(G.Geocoder, 'run', look):
+                    code, err = self.run_('--geonames', DUMP)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(seen, [(True, 0o600)])
+
+    def test_a_new_change_list_gets_the_mode_the_umask_gives(self):
+        for mask, want in ((0o027, 0o640), (0o077, 0o600), (0o002, 0o664)):
+            with self.subTest(umask=oct(mask)):
+                if os.path.exists(self.out):
+                    os.remove(self.out)
+                before = os.umask(mask)
+                try:
+                    code, err = self.run_('--geonames', DUMP)
+                    self.assertEqual(os.umask(mask), mask)  # the run leaves the umask as it found it
+                finally:
+                    os.umask(before)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(stat.S_IMODE(os.stat(self.out).st_mode), want)
 
 
 class CacheTempFile(unittest.TestCase):
