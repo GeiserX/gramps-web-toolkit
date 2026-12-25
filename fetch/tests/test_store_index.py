@@ -1,0 +1,80 @@
+"""Store.find looks a stem up in one listing of the folder. It must find what a glob of the folder found, also when the
+folder changes during the run. Every file name is invented."""
+import os
+import random
+
+import pytest
+
+from gwt_fetch import store as store_mod
+from gwt_fetch.store import Store
+
+
+def _globbed(folder, stem):
+    """The reference: the folder read once per lookup."""
+    return next((p for p in sorted(folder.glob(stem + ".*")) if p.suffix not in (".part", ".tsv")), None)
+
+
+def _touch(folder, *names):
+    for name in names:
+        (folder / name).write_bytes(b"x")
+
+
+@pytest.fixture
+def listings(monkeypatch):
+    """How many times the store listed the folder."""
+    calls = []
+    real = os.listdir
+    monkeypatch.setattr(store_mod.os, "listdir", lambda path: calls.append(path) or real(path))
+    return calls
+
+
+def test_find_gives_what_a_glob_gives(tmp_path):
+    rnd = random.Random(11)
+    parts = ["0001", "a", "A", "a b", "ñ", "", "x-1", "0001_p"]
+    exts = [".jpg", ".JPG", ".png", ".part", ".tsv", ".jpg.part", ".", "", ".b.pdf", ".PART"]
+    names = {rnd.choice(parts) + rnd.choice(["", "_f", ".v2"]) + rnd.choice(exts) for _ in range(150)} - {"", ".", ".."}
+    _touch(tmp_path, *names)
+    s = Store(tmp_path)
+    stems = {n[:i] for n in names for i in range(len(n) + 1)} | {"none", "0002"}
+    found = {stem: s.find(stem) for stem in stems}
+    assert found == {stem: _globbed(tmp_path, stem) for stem in stems}
+    assert sum(p is not None for p in found.values()) > 20
+
+
+def test_a_stem_with_brackets_is_still_a_pattern(tmp_path):
+    """gwt-fetch crop makes stems from the names of the reader's own files."""
+    _touch(tmp_path, "scan [1]_left.jpg", "scan 1_left.jpg", "scan 2_left.png")
+    s = Store(tmp_path)
+    for stem in ("scan [1]_left", "scan [12]_left", "scan ?_left", "scan*"):
+        assert s.find(stem) == _globbed(tmp_path, stem)
+    assert s.find("scan [1]_left").name == "scan 1_left.jpg"
+
+
+def test_a_finished_folder_is_listed_once(tmp_path, listings):
+    _touch(tmp_path, *(f"{i:04d}_f.jpg" for i in range(40)))
+    s = Store(tmp_path)
+    assert all(s.find(f"{i:04d}_f").name == f"{i:04d}_f.jpg" for i in range(40))
+    assert s.find("0040_f") is None
+    assert len(listings) == 1
+
+
+def test_a_file_the_run_writes_is_found_even_when_the_folder_time_stands_still(tmp_path):
+    s = Store(tmp_path)
+    before = tmp_path.stat()
+    assert s.find("0001_a") is None
+    s.write("0001_a", [b"scan"], "image/jpeg", "a", "http://i/1", "http://m")
+    os.utime(tmp_path, ns=(before.st_atime_ns, before.st_mtime_ns))  # a disk whose clock is coarse
+    assert s.find("0001_a") == tmp_path / "0001_a.jpg"
+
+
+def test_a_file_another_program_adds_or_removes_is_seen(tmp_path):
+    _touch(tmp_path, "0001_a.jpg")
+    os.utime(tmp_path, ns=(1, 1))
+    s = Store(tmp_path)
+    assert s.find("0001_a") and s.find("0002_a") is None
+    _touch(tmp_path, "0002_a.png")
+    os.utime(tmp_path, ns=(2, 2))
+    assert s.find("0002_a").name == "0002_a.png"
+    (tmp_path / "0001_a.jpg").unlink()
+    os.utime(tmp_path, ns=(3, 3))
+    assert s.find("0001_a") is None

@@ -1,0 +1,7 @@
+# Store.find: one listing of the folder finds what a glob per lookup found.
+gwt_fetch/store.py | if glob.has_magic(stem): | if False: | a stem with brackets is still a pattern, as crop's stems always were
+gwt_fetch/store.py | if self._listed != changed: | if self._listed is None: | a file another program adds or removes during the run is seen
+gwt_fetch/store.py | if self._listed != changed: | if True: | a finished folder is listed once, not once per canvas
+gwt_fetch/store.py | self._listed = None  # a coarse | pass  # a coarse | a file this run wrote is found although the folder's time did not move
+gwt_fetch/store.py | for i in (i for i, ch in enumerate(name) if ch == "."): | for i in (name.rfind("."),): | a stem is found before every dot of a name, as the glob found it
+gwt_fetch/store.py | self._names.setdefault(name[:i], []).append(name) | self._names[name[:i]] = [name] | every file of a stem is a candidate, so a .part beside the image does not hide it

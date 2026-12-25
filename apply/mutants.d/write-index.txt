@@ -1,0 +1,20 @@
+# The indexes of the client and of the couple pass give what a walk over every object gave.
+gwt_apply/client.py | self._index[what].discard(key) | pass | an object planned again leaves its old Gramps ID and its old page
+gwt_apply/client.py | self._place[key] = self._added | self._place.setdefault(key, self._added) | an object made again after a delete goes last, as in the dict
+gwt_apply/client.py | first = min(self._index.get(("id", cls, gramps_id), ()), key=self.place, default=None) | first = max(self._index.get(("id", cls, gramps_id), ()), key=self.place, default=None) | of two planned objects with one Gramps ID the first planned is found
+gwt_apply/client.py | planned = self.pending.with_id(cls, gramps_id) | planned = next((h for (c, h), o in self.pending.items() if c == cls and o.get("gramps_id") == gramps_id), None) | a Gramps ID is looked up, not searched for in every planned write
+gwt_apply/client.py | if self._cited is None or self._cited[0] is not listed: | if self._cited is None: | a citation list read again is indexed again
+gwt_apply/client.py | if self._merged_source(s) == source]: | if s == source]: | a page of a merged source is found under the winner
+gwt_apply/client.py | if key not in self.written and key not in self.pending and key not in self.deleted: | if key not in self.pending and key not in self.deleted: | a citation this run changed is judged as it is now, not as the first read had it
+gwt_apply/client.py | if key not in self.written and key not in self.pending and key not in self.deleted: | if key not in self.written and key not in self.deleted: | a citation this run plans to change is judged as planned
+gwt_apply/client.py | if key not in self.written and key not in self.pending and key not in self.deleted: | if key not in self.written and key not in self.pending: | a citation this run deleted is not reused
+gwt_apply/client.py | if key in self.deleted or (objs is self.written and key in self.pending): | if objs is self.written and key in self.pending: | a citation this run made and deleted is not reused
+gwt_apply/client.py | if key in self.deleted or (objs is self.written and key in self.pending): | if key in self.deleted: | a citation both written and planned again is listed once, as planned
+gwt_apply/client.py | place = (1, self.written.place(key)) if key in self.written else (2, objs.place(key)) | place = (2, objs.place(key)) | the rows of a page keep the order of the whole list, which decides the citation reused
+gwt_apply/client.py | rows = [row for _, row in sorted(found, key=lambda f: f[0])] | rows = [row for _, row in found] | the citations of a merged source keep their place among the winner's
+gwt_apply/client.py | return [{**row, "source_handle": source} for row in rows] if self.repointed else rows | return rows | a citation of a merged source is shown under the winner
+gwt_apply/client.py | by_page[src].setdefault(_page(row), []).append((n, row)) | by_page[src].setdefault(row.get("page"), []).append((n, row)) | spaces around a page do not make it another page
+gwt_apply/ops.py | rows = self.c.citations_on_page(source, page, ["source_handle", "page", "confidence", "date", "gramps_id"]) | rows = [r for r in self.c.list_all("Citation", ["source_handle", "page", "confidence", "date", "gramps_id"]) if same_page(r)] | add_citation does not walk every citation of the tree
+gwt_apply/dupes.py | for first in {couple.father.full[0], couple.mother.full[0]}: | for first in {couple.father.full[0]}: | a couple written the other way round is still compared
+gwt_apply/dupes.py | self._by_first.setdefault(first, []).append(couple) | self._by_first.setdefault("", []).append(couple) | a new couple finds the couples of its given names
+gwt_apply/dupes.py | return self._by_first.get(couple.father.full[0], []) | return [c for some in self._by_first.values() for c in some] | a new couple is compared only with couples of its given names

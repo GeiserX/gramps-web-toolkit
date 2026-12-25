@@ -1,0 +1,5 @@
+# label_all and descendants: families looked up by parent give the labels a scan of every family gave.
+gwt_kinship.py | for pid in {fam.get("father"), fam.get("mother")}: | for pid in {fam.get("father")}: | a mother's families are found too
+gwt_kinship.py | for pid in {fam.get("father"), fam.get("mother")}: | for pid in {fam.get("mother")}: | a father's families are found too
+gwt_kinship.py | out.setdefault(pid, []).append(fam) | out[pid] = [fam] | a person who married twice keeps every family
+gwt_kinship.py | out.setdefault(pid, []).append(fam) | out.setdefault(pid, []).insert(0, fam) | the families of a person are walked in the order of the tree, which decides the label of a child in two of them

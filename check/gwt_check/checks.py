@@ -860,21 +860,34 @@ def _name_parts(p: dict) -> tuple[frozenset, frozenset]:
     return _tokens(n.get("first_name", "")), _tokens(surnames)
 
 
-def _name_index(P: dict) -> tuple[dict, dict, dict]:
+def _name_index(P: dict) -> tuple[dict, dict]:
     # Index distinct spellings. Exact matches already have their own check.
     groups = defaultdict(list)
     for h, p in P.items():
         g, s = _name_parts(p)
         if g and s:
             groups[g, s].append(h)
-    by_surname = defaultdict(list)
-    by_given = defaultdict(list)
+    given_with = defaultdict(set)  # surnames -> the given names found with them
     for g, s in groups:
-        for t in s:
-            by_surname[t].append((g, s))
-        for t in g:
-            by_given[t].append((g, s))
-    return groups, by_surname, by_given
+        given_with[s].add(g)
+    return groups, given_with
+
+
+class _Related:
+    """For a set of name words, the known sets that hold it or that it holds, itself included. Each answer is kept:
+    a village has thousands of spellings and few distinct surnames or given names."""
+
+    def __init__(self, known):
+        self._by_word = defaultdict(list)
+        for words in known:
+            for w in words:
+                self._by_word[w].append(words)
+        self._found = {}
+
+    def __call__(self, words: frozenset) -> set:
+        if words not in self._found:
+            self._found[words] = {o for w in words for o in self._by_word[w] if words <= o or o <= words}
+        return self._found[words]
 
 
 def _fact(T: dict, facts: dict, h: str) -> tuple:
@@ -924,17 +937,9 @@ def _touched(T: dict, in_scope, h: str) -> bool:
         in_scope("families", fh) for fh in p.get("family_list", []) + p.get("parent_family_list", []))
 
 
-def _fuzzy_candidates(by_surname: dict, by_given: dict, g: frozenset, s: frozenset) -> set:
-    # A match shares a surname and a given name. Walk the shorter index.
-    by_s, by_g = sum(len(by_surname[t]) for t in s), sum(len(by_given[t]) for t in g)
-    pool = (by_surname[t] for t in s) if by_s <= by_g else (by_given[t] for t in g)
-    return {pair for lst in pool for pair in lst if _fuzzy_related(g, s, *pair)}
-
-
-def _fuzzy_related(g: frozenset, s: frozenset, gc: frozenset, sc: frozenset) -> bool:
-    if (g, s) == (gc, sc):
-        return False
-    return (g <= gc or gc <= g) and (s <= sc or sc <= s)
+def _fuzzy_candidates(given_with: dict, given: _Related, surnames: _Related, g: frozenset, s: frozenset) -> set:
+    # The other spellings whose given names and whose surnames each hold, or are held by, this one's.
+    return {(gc, sc) for sc in surnames(s) for gc in given(g) & given_with[sc]} - {(g, s)}
 
 
 def _fuzzy_why(T: dict, facts: dict, h: str, c: str) -> str | None:
@@ -966,7 +971,8 @@ def _fuzzy_pair(T: dict, out: Findings, facts: dict, skipped: set, h: str, c: st
 
 
 def fuzzy_person_checks(T: dict, out: Findings, in_scope, info: dict) -> None:
-    groups, by_surname, by_given = _name_index(T["people"])
+    groups, given_with = _name_index(T["people"])
+    given, surnames = _Related({g for g, _ in groups}), _Related(given_with)
     facts: dict[str, tuple] = {}
     skipped: set[str] = set()
     touched = {h for h in T["people"] if _touched(T, in_scope, h)}
@@ -974,7 +980,7 @@ def fuzzy_person_checks(T: dict, out: Findings, in_scope, info: dict) -> None:
         scoped = [h for h in members if h in touched]
         if not scoped:
             continue
-        for candidate in _fuzzy_candidates(by_surname, by_given, g, s):
+        for candidate in _fuzzy_candidates(given_with, given, surnames, g, s):
             for h in scoped:
                 for c in groups[candidate]:
                     if c not in touched or h < c:

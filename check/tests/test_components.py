@@ -1,9 +1,11 @@
 import copy
 import json
+import random
+import re
 
 import pytest
 
-from gwt_check.components import fingerprint, review
+from gwt_check.components import fingerprint, id_finder, review
 from gwt_check.tree import BadInput, Tree, TYPES
 from gwt_check.cli import main
 
@@ -251,3 +253,32 @@ def test_cli_null_manifest_is_refused_not_read_as_no_holds(tmp_path, capsys):
     holds.write_text('null')
     assert main(['component-review', str(path), '--root', 'I1', '--holds', str(holds)]) == 2
     assert 'gwt-component-holds/1' in capsys.readouterr().err
+
+
+def _scanned_ids(ids, text):
+    """The reference: one pattern of every ID, the longest first."""
+    pattern = '|'.join(re.escape(pid) for pid in sorted(ids, key=lambda x: (-len(x), x)))
+    return set(re.findall(r'(?<![\w])(?:' + pattern + r')(?![\w])', text)) if ids else set()
+
+
+@pytest.mark.parametrize('pool', [['I1', 'I12', 'i1', 'I_1', 'Ñ1', '1', 'I٣'],
+                                  ['I1', 'I12', 'I1-2', '2', 'I.1', 'I1-', 'I 1', 'I1-2-3']])
+def test_ids_are_found_as_one_pattern_of_every_id_found_them(pool):
+    rnd = random.Random(5)
+    pieces = [*pool, ' ', '-', '.', ',', '_', '\n', 'x', 'é', '3', '(', "'"]
+    hits = 0
+    for _ in range(3000):
+        ids = rnd.sample(pool, rnd.randint(0, len(pool)))
+        text = ''.join(rnd.choice(pieces) for _ in range(rnd.randint(0, 12)))
+        found = id_finder(ids)(text)
+        assert found == _scanned_ids(ids, text), (ids, text)
+        hits += bool(found)
+    assert hits > 500
+
+
+def test_plain_ids_are_looked_up_word_by_word(monkeypatch):
+    """A pattern of every ID tries each of them at each place of each note."""
+    monkeypatch.setattr(re, 'escape', lambda text: pytest.fail('a pattern of every ID was built'))
+    d = data()
+    d['notes'] = [{'handle': 'n1', 'gramps_id': 'N1', 'text': {'string': 'I3 with I1, not I11 nor xI2.'}}]
+    assert review(Tree(d), 'I1')['note_person_id_mentions'] == [{'note': 'N1', 'person_ids': ['I1', 'I3']}]

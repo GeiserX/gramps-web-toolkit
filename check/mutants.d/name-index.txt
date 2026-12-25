@@ -1,0 +1,8 @@
+# dup-person-fuzzy: the index of name sets finds the spellings a scan of every spelling found.
+gwt_check/checks.py | for o in self._by_word[w] if words <= o or o <= words} | for o in self._by_word[w] if words <= o} | a longer name is compared with the shorter one it holds
+gwt_check/checks.py | for o in self._by_word[w] if words <= o or o <= words} | for o in self._by_word[w] if o <= words} | a shorter name is compared with the longer one that holds it
+gwt_check/checks.py | for o in self._by_word[w] if words <= o or o <= words} | for o in self._by_word[w]} | one shared word is not enough: one name must hold the other
+gwt_check/checks.py | if words not in self._found: | if True: | the names that go with one surname are worked out once, not once per spelling
+gwt_check/checks.py | for gc in given(g) & given_with[sc]} - {(g, s)} | for gc in given(g) & given_with[sc]} | a spelling is not its own candidate
+gwt_check/checks.py | for gc in given(g) & given_with[sc]} - {(g, s)} | for gc in given_with[sc]} - {(g, s)} | the given names must match too, not only the surnames
+gwt_check/checks.py | given_with[s].add(g) | given_with[s] = {g} | every given name found with a surname is kept

@@ -12,7 +12,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .client import ApiError, Client, Retryable, Stale
+from .client import ApiError, Client, Retryable, Stale, Writes
 from .dates import DateError, date_key, parse_date
 from .merge_guard import same_day_review_required
 
@@ -1330,7 +1330,7 @@ class Applier:
                 except Retryable as exc:
                     lost += [f"answer lost on try {attempt}: {w}" for w in self.c.unknown_write]
                     if planned is not None:
-                        self.c.pending, self.c.deleted = planned
+                        self.c.pending, self.c.deleted = Writes(planned[0]), planned[1]
                     if attempt == self.retries:
                         res.status = "error"
                         self.actions += [f"{line}; the server may hold that write" for line in lost]
@@ -2642,8 +2642,7 @@ class Applier:
         source = source_of()
         handle = cit["handle"] if cit else None
         if handle is None:
-            rows = [r for r in self.c.list_all("Citation", ["source_handle", "page", "confidence", "date", "gramps_id"])
-                    if same_page(r)]
+            rows = self.c.citations_on_page(source, page, ["source_handle", "page", "confidence", "date", "gramps_id"])
 
             def fix(f):
                 return (f"{'raise it' if f == 'confidence' else 'correct it'} with update_citation, or give this "

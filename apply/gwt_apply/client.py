@@ -130,6 +130,60 @@ def _canonical_ref(ref: dict) -> dict:
     return ref
 
 
+def _page(obj: dict) -> str:
+    return (obj.get("page") or "").strip()
+
+
+class Writes(dict):
+    """(class, handle) -> object, as this run wrote or planned it, with an index of what a long list looks up at every
+    op: a Gramps ID, and the citations on one page of a source. An object in here is replaced, never edited in place."""
+
+    def __init__(self, objs=()):
+        super().__init__()
+        self._place: dict[tuple[str, str], int] = {}
+        self._added = 0
+        self._index: dict[tuple, set[tuple[str, str]]] = {}  # what is looked up -> the keys of the objects that have it
+        for key, obj in dict(objs).items():
+            self[key] = obj
+
+    @staticmethod
+    def _looked_up(key: tuple[str, str], obj: dict) -> list[tuple]:
+        by_id = ("id", key[0], obj.get("gramps_id"))
+        return [by_id, ("page", obj.get("source_handle"), _page(obj))] if key[0] == "Citation" else [by_id]
+
+    def __setitem__(self, key, obj):
+        if key in self:
+            self._forget(key)
+        else:
+            self._added += 1
+            self._place[key] = self._added
+        super().__setitem__(key, obj)
+        for what in self._looked_up(key, obj):
+            self._index.setdefault(what, set()).add(key)
+
+    def pop(self, key, *default):
+        if key in self:
+            self._forget(key)
+        return super().pop(key, *default)
+
+    def _forget(self, key) -> None:
+        for what in self._looked_up(key, self[key]):
+            self._index[what].discard(key)
+
+    def place(self, key: tuple[str, str]) -> int:
+        """Where the key stands in the order of the dict."""
+        return self._place[key]
+
+    def with_id(self, cls: str, gramps_id: str) -> str | None:
+        """The handle of the first object of a class with this Gramps ID."""
+        first = min(self._index.get(("id", cls, gramps_id), ()), key=self.place, default=None)
+        return first and first[1]
+
+    def on_page(self, source: str, page: str) -> set[tuple[str, str]]:
+        """The keys of the citations of a source on a page."""
+        return self._index.get(("page", source, page), set())
+
+
 class Client:
     """One tree, one login. In dry-run every write lands in `self.pending` instead."""
 
@@ -155,13 +209,14 @@ class Client:
         self.session = session or requests.Session()
         self.token: str | None = None
         self.tree: str | None = None
-        self.pending: dict[tuple[str, str], dict] = {}
+        self.pending = Writes()
         # Run-wide indexes, each read once. They stay true for the run because the tree's lock keeps other
         # appliers out and this client adds its own writes to them; a GET still reads every object it changes.
         self._ids: dict[str, dict[str, str]] = {}  # class -> Gramps ID -> handle
         self._handles: dict[str, set[str]] = {}  # class -> every handle
         self._lists: dict[tuple[str, tuple], list[dict]] = {}  # (class, keys) -> rows from the server
-        self.written: dict[tuple[str, str], dict] = {}  # what this run created or changed, for the indexes
+        self._cited: tuple[list, dict, dict] | None = None  # `citations_on_page`: a list, its rows by source, and by page
+        self.written = Writes()  # what this run created or changed, for the indexes
         # updates whose outcome is unknown (the PUT may have landed, the readback could not confirm it): the body
         # sent, which the tree may hold now though every read so far shows the object as it was
         self.unconfirmed: dict[tuple[str, str], dict] = {}
@@ -426,9 +481,9 @@ class Client:
                 self._ids[cls][obj["gramps_id"]] = handle
 
     def handle_for_gramps_id(self, cls: str, gramps_id: str) -> str | None:
-        for (c, h), obj in self.pending.items():
-            if c == cls and obj.get("gramps_id") == gramps_id:
-                return h
+        planned = self.pending.with_id(cls, gramps_id)
+        if planned is not None:
+            return planned
         handle = self._index(cls).get(gramps_id)
         if handle is None or (cls, handle) in self.deleted:
             return None
@@ -490,18 +545,52 @@ class Client:
         rows = [row for row in listed if row["handle"] not in mine and (cls, row["handle"]) not in self.deleted]
         return rows + [{k: obj.get(k) for k in ["handle", *keys]} for h, obj in mine.items()]
 
-    def list_all(self, cls: str, keys: list[str]) -> list[dict]:
-        """Every object of a class with only `keys`, read once per run, with this run's writes on top."""
+    def _listed(self, cls: str, keys: list[str]) -> list[dict]:
+        """Every object of a class with only `keys`, as the first read of the run gave it."""
         cache = (cls, tuple(keys))
         self.listed.add(cls)
         if "person_ref_list" in keys:
             self._touched(cls, None)
         if cache not in self._lists:
             self._lists[cache] = self._read_list(cls, keys)
-        rows = self._with_my_writes(cls, keys, self._lists[cache])
+        return self._lists[cache]
+
+    def list_all(self, cls: str, keys: list[str]) -> list[dict]:
+        """Every object of a class with only `keys`, read once per run, with this run's writes on top."""
+        rows = self._with_my_writes(cls, keys, self._listed(cls, keys))
         if cls == "Citation" and "source_handle" in keys and self.repointed:
             rows = [{**row, "source_handle": self._merged_source(row.get("source_handle"))} for row in rows]
         return rows
+
+    def citations_on_page(self, source: str, page: str, keys: list[str]) -> list[dict]:
+        """The rows of `list_all("Citation", keys)` that cite one page of one source, in the same order. Found in an
+        index: a list with a thousand add_citation ops would otherwise walk every citation of the tree each time."""
+        listed = self._listed("Citation", keys)
+        if self._cited is None or self._cited[0] is not listed:
+            by_source: dict[str | None, list] = {}
+            for n, row in enumerate(listed):
+                by_source.setdefault(row.get("source_handle"), []).append((n, row))
+            self._cited = (listed, by_source, {})
+        _, by_source, by_page = self._cited
+        found: list[tuple[tuple[int, int], dict]] = []  # (place in `list_all`, row)
+        # the source itself, and each one this run merged into it: those citations still name the loser
+        for src in [s for s in dict.fromkeys([source, *self.repointed]) if self._merged_source(s) == source]:
+            if src not in by_page:
+                by_page[src] = {}
+                for n, row in by_source.get(src, ()):
+                    by_page[src].setdefault(_page(row), []).append((n, row))
+            for n, row in by_page[src].get(page, ()):
+                key = ("Citation", row["handle"])
+                if key not in self.written and key not in self.pending and key not in self.deleted:
+                    found.append(((0, n), row))
+            for objs in (self.written, self.pending):
+                for key in objs.on_page(src, page):
+                    if key in self.deleted or (objs is self.written and key in self.pending):
+                        continue
+                    place = (1, self.written.place(key)) if key in self.written else (2, objs.place(key))
+                    found.append((place, {k: objs[key].get(k) for k in ["handle", *keys]}))
+        rows = [row for _, row in sorted(found, key=lambda f: f[0])]
+        return [{**row, "source_handle": source} for row in rows] if self.repointed else rows
 
     def _merged_source(self, handle: str | None) -> str | None:
         """The source a citation cites once this run's source merges are done, chained merges included. A dry run
