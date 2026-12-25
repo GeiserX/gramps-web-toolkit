@@ -14,9 +14,10 @@ with a Czech library login. A row is one page that holds the words, never a pers
 page's citation link, its full image URL and, at the MZK, its IIIF service for `gwt fetch iiif --image-base`. "None"
 is Solr's own count, `numFound` 0, in a well-shaped answer; any other shape is a STOP. Standard library only.
 """
-import html, json, re, urllib.parse
+import json, re, urllib.parse
 
 import gwt_reader
+from gwt_reader import strip_tags as plain
 
 SOURCE = 'kramerius'
 # host, API version, citation (viewer) base. The v5 and v7 APIs name the same fields differently.
@@ -85,10 +86,6 @@ def verdict(doc, pid='pid', offset=0):
 
 def _one(v):
     return (v[0] if v else '') if isinstance(v, list) else (v or '')
-
-
-def plain(fragment):
-    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', fragment or ''))).strip()
 
 
 def iso_date(date):

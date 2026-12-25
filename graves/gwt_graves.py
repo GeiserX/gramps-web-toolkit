@@ -14,19 +14,21 @@ each cemetery, the rows whose name matches, the rows missing a date or duplicate
 `gwt-fulltext nuevo` to cross with the ya-constan file (leaving candidate `lugar` empty, since the table's `lugar` is
 the cemetery locality rather than the birth or death place).
 """
-import argparse, csv, datetime, html, json, re, sys, unicodedata
+import argparse, csv, datetime, html, json, re, sys
 from html.parser import HTMLParser
+from pathlib import Path
+
+try:
+    from gwt_folding import lower_plain as plain
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from gwt_folding import lower_plain as plain
 
 GRAVES_COLUMNS = ('nombre', 'nac', 'def', 'cementerio', 'lugar', 'fuente', 'ref')
 CANDIDATES_OUT = ('persona', 'evento', 'anio', 'fecha', 'lugar', 'evento_id')
 WORD = re.compile(r'\w+')
 MONTHS = {'jan': 1, 'ene': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'abr': 4, 'may': 5, 'jun': 6,
           'jul': 7, 'aug': 8, 'ago': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12, 'dic': 12}
-
-
-def plain(text):
-    text = unicodedata.normalize('NFD', (text or '').lower())
-    return ''.join(c for c in text if unicodedata.category(c) != 'Mn')
 
 
 def person_words(text):

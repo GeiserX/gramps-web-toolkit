@@ -19,6 +19,7 @@ never as a block. Standard library only.
 import json, re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import count as _count
 
 HOST = 'https://discovery.nationalarchives.gov.uk'
 API = HOST + '/API'
@@ -45,9 +46,8 @@ def no_record_fetcher(fetch):
 
 def build(src, a, urlopen, gate):
     """The default public Reader, with the API's daily limit in the gate and the 204 of an unknown id made a 404."""
-    import gwt_read
-    gate = gate or gwt_read.Gate(a.gate_dir or '~/.cache/gwt-gate-%s' % SOURCE, per_hour=PER_HOUR, **PACE)
-    R = gwt_read._default_build(src, a, urlopen, gate)
+    src = dict(src, id=SOURCE, pace=dict(per_hour=PER_HOUR, **PACE))
+    R = gwt_reader._default_build(src, a, urlopen, gate)
     R.fetcher = no_record_fetcher(R.fetcher)
     return R
 
@@ -86,10 +86,6 @@ def details_url(rid):
 
 def web_url(rid):
     return HOST + '/details/r/' + urllib.parse.quote(rid, safe='')
-
-
-def _count(n):
-    return isinstance(n, int) and not isinstance(n, bool)
 
 
 def verdict(doc, offset=0):

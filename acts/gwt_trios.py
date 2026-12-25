@@ -31,6 +31,7 @@ import unicodedata
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
 from gwt_core.rules import load_locale
+from gwt_folding import upper_spaces as norm
 
 MESES = {word: f"{int(n):02d}" for n, words in load_locale("es")["months"].items() for word in words}
 
@@ -41,12 +42,6 @@ NOMBRE = r"[A-Za-záéíóúñÁÉÍÓÚÑü]+"
 # A name never starts with a connector: in "X y Maria Sample consorte de ..." the name is Maria Sample.
 PALABRAS_1_3 = r"(?!(?:y|e|de|del)\b)" + NOMBRE + r"(?:\s+" + NOMBRE + r"){0,2}"
 ANIO = r"(1[5-9]\d\d|20\d\d)"
-
-
-def norm(s):
-    s = unicodedata.normalize("NFD", s or "")
-    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
-    return re.sub(r"\s+", " ", s).strip().upper()
 
 
 def quita_etiqueta(nombre):

@@ -348,16 +348,39 @@ def _command_dump(args):
     return 0
 
 
-def _command_links(args):
-    from .links import link_report, print_links
+def _tree(args, lacks):
     tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
     if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
-    rep = link_report(tree)
-    if args.json:
-        print(json.dumps(rep, ensure_ascii=False, indent=1))
+        raise BadInput(f"{tree.source}: a .gramps backup has no {lacks}; use a dump")
+    return tree
+
+
+def _write_ops(write, rep, path, *, show_held=False):
+    if not path:
+        return
+    try:
+        n = write(rep, path)
+    except OSError as exc:
+        raise BadInput(f"{path}: {exc} (an existing file is never replaced)") from exc
+    extra = f"; held: {len(rep['held'])}" if show_held else ""
+    print(f"{n} ops written to {path} with an empty ruling; nothing was applied{extra}", file=sys.stderr)
+
+
+def _emit(args, rep, printer, *params, stream=False, **options):
+    if not args.json:
+        printer(rep, *params, **options)
+    elif stream:
+        json.dump(rep, sys.stdout, ensure_ascii=False, indent=1)
+        print()
     else:
-        print_links(rep, args.limit, args.level)
+        print(json.dumps(rep, ensure_ascii=False, indent=1))
+
+
+def _command_links(args):
+    from .links import link_report, print_links
+    tree = _tree(args, "citation text")
+    rep = link_report(tree)
+    _emit(args, rep, print_links, args.limit, args.level)
     return 0
 
 
@@ -368,33 +391,22 @@ def _command_act(args):
     if tree.partial:
         raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
     rep = compare_act(tree, act, args.person)
-    if args.json:
-        print(json.dumps(rep, ensure_ascii=False, indent=1))
-    else:
-        print_act(rep, args.limit)
+    _emit(args, rep, print_act, args.limit)
     return 0
 
 
 def _command_act_media(args):
     from .actmedia import media_report, print_media
     rep = media_report(load(args.tree), args.person, args.event)
-    if args.json:
-        print(json.dumps(rep, ensure_ascii=False, indent=1))
-    else:
-        print_media(rep, args.limit)
+    _emit(args, rep, print_media, args.limit)
     return 0
 
 
 def _command_republican(args):
     from .republican import print_republican, republican_report
-    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-    if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup has no note text; use a dump")
+    tree = _tree(args, "note text")
     rep = republican_report(tree)
-    if args.json:
-        print(json.dumps(rep, ensure_ascii=False, indent=1))
-    else:
-        print_republican(rep)
+    _emit(args, rep, print_republican)
     return 1 if rep["differs"] or rep["unreadable"] else 0
 
 
@@ -404,71 +416,40 @@ def _command_public(args):
     if owner.partial or guest.partial:
         raise BadInput("a .gramps backup has no private marks or texts; use dumps")
     rep = public_report(owner, guest)
-    if args.json:
-        print(json.dumps(rep, ensure_ascii=False, indent=1))
-    else:
-        print_public(rep, args.limit or len(rep["rows"]))
+    _emit(args, rep, print_public, args.limit or len(rep["rows"]))
     return 1 if rep["leaks"] else 0
 
 
 def _command_component_evidence(args):
     from .component_evidence import component_evidence, print_component_evidence
     rep = component_evidence(load(args.tree), args.root)
-    if args.json:
-        print(json.dumps(rep, ensure_ascii=False, indent=1))
-    else:
-        print_component_evidence(rep, args.limit)
+    _emit(args, rep, print_component_evidence, args.limit)
     return 0
 
 
 def _command_cites(args):
     from .cites import cites_report, print_cites
-    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-    if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup has no citation pages; use a dump")
+    tree = _tree(args, "citation pages")
     rep = cites_report(tree)
-    if args.json:
-        print(json.dumps(rep, ensure_ascii=False, indent=1))
-    else:
-        print_cites(rep)
+    _emit(args, rep, print_cites)
     return 0
 
 
 def _command_cite_gaps(args):
     from .citegaps import print_gaps, propose_citations, write_ops
-    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-    if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
+    tree = _tree(args, "citation text")
     rep = propose_citations(tree)
-    if args.ops:
-        try:
-            n = write_ops(rep, args.ops)
-        except OSError as exc:
-            raise BadInput(f"{args.ops}: {exc} (an existing file is never replaced)") from exc
-        print(f"{n} ops written to {args.ops} with an empty ruling; nothing was applied", file=sys.stderr)
-    if args.json:
-        print(json.dumps(rep, ensure_ascii=False, indent=1))
-    else:
-        print_gaps(rep, args.limit)
+    _write_ops(write_ops, rep, args.ops)
+    _emit(args, rep, print_gaps, args.limit)
     return 0
 
 
 def _command_fill_places(args):
     from .fill import print_places, propose_places, write_ops
-    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-    if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup has no citation text; use a dump")
+    tree = _tree(args, "citation text")
     rep = propose_places(tree)
-    if args.ops:
-        try:
-            n = write_ops(rep, args.ops)
-        except OSError as exc:
-            raise BadInput(f"{args.ops}: {exc} (an existing file is never replaced)") from exc
-        print(f"{n} ops written to {args.ops} with an empty ruling; nothing was applied", file=sys.stderr)
-    if args.json:
-        print(json.dumps(rep, ensure_ascii=False, indent=1))
-    else:
-        print_places(rep, args.limit)
+    _write_ops(write_ops, rep, args.ops)
+    _emit(args, rep, print_places, args.limit)
     return 0
 
 
@@ -477,9 +458,7 @@ def _command_insight(args):
     only = set(args.only.split(",")) if args.only else None
     if only and only - set(SECTIONS):
         raise BadInput(f"unknown section: {', '.join(sorted(only - set(SECTIONS)))}")
-    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-    if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup has no details; use a dump")
+    tree = _tree(args, "details")
     rep = insight(tree, only)
     if args.json:
         print(dumps(rep))
@@ -491,17 +470,8 @@ def _command_insight(args):
 def _repository_suggestions(args, tree):
     from .repos import print_suggestions, suggest_links, write_link_ops
     rep = suggest_links(tree)
-    if args.ops:
-        try:
-            n = write_link_ops(rep, args.ops)
-        except OSError as exc:
-            raise BadInput(f"{args.ops}: {exc} (an existing file is never replaced)") from exc
-        print(f"{n} ops written to {args.ops} with an empty ruling; nothing was applied", file=sys.stderr)
-    if args.json:
-        json.dump(rep, sys.stdout, ensure_ascii=False, indent=1)
-        print()
-    else:
-        print_suggestions(rep, args.limit)
+    _write_ops(write_link_ops, rep, args.ops)
+    _emit(args, rep, print_suggestions, args.limit, stream=True)
     return 0
 
 
@@ -519,64 +489,36 @@ def _command_repos(args):
         raise BadInput("--suggest takes no --classify, --name, --type or --unlinked")
     if args.classify and (args.name or args.rtype or args.unlinked):
         raise BadInput("--classify stands alone; it takes no --name, --type or --unlinked")
-    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-    if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup has no repository details; use a dump")
+    tree = _tree(args, "repository details")
     if args.plan:
         from .repos import plan_repositories, print_plan, write_plan
         plan = plan_repositories(tree, min_sources=args.min_sources or 2)
-        if args.ops:
-            try:
-                n = write_plan(plan, args.ops)
-            except OSError as exc:
-                raise BadInput(f"{args.ops}: {exc} (an existing file is never replaced)") from exc
-            print(f"{n} ops written to {args.ops} with an empty ruling; nothing was applied; "
-                  f"held: {len(plan['held'])}", file=sys.stderr)
-        if args.json:
-            json.dump(plan, sys.stdout, ensure_ascii=False, indent=1)
-            print()
-        else:
-            print_plan(plan, args.limit)
+        _write_ops(write_plan, plan, args.ops, show_held=True)
+        _emit(args, plan, print_plan, args.limit, stream=True)
         return 0
     if args.classify:
         from .repos import classify_repositories, print_classification
         rep = classify_repositories(tree)
-        if args.json:
-            json.dump(rep, sys.stdout, ensure_ascii=False, indent=1)
-            print()
-        else:
-            print_classification(rep, args.limit)
+        _emit(args, rep, print_classification, args.limit, stream=True)
         return 0
     if args.suggest:
         return _repository_suggestions(args, tree)
     rep = repository_report(tree, name=args.name, rtype=args.rtype)
-    if args.json:
-        json.dump(rep, sys.stdout, ensure_ascii=False, indent=1)
-        print()
-    else:
-        print_repository_report(rep, unlinked=args.unlinked, limit=args.limit)
+    _emit(args, rep, print_repository_report, unlinked=args.unlinked, limit=args.limit, stream=True)
     return 0
 
 
 def _command_find(args):
     from .person import find, print_find
-    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-    if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup has no event details; use a dump")
+    tree = _tree(args, "event details")
     rows = find(tree, args.term, args.limit)
-    if args.json:
-        json.dump(rows, sys.stdout, ensure_ascii=False, indent=1)
-        print()
-    else:
-        print_find(rows)
+    _emit(args, rows, print_find, stream=True)
     return 0 if rows else 1
 
 
 def _command_show(args):
     from .person import locators, print_locators, print_show, show
-    tree = load(args.tree) if args.tree else Tree(live_dump(args)["objects"], source="live tree")
-    if tree.partial:
-        raise BadInput(f"{tree.source}: a .gramps backup has no event details; use a dump")
+    tree = _tree(args, "event details")
     if args.locators:
         rec = locators(tree, args.gramps_id)
     else:
@@ -584,13 +526,7 @@ def _command_show(args):
     if rec is None:
         print(f"no person {args.gramps_id}", file=sys.stderr)
         return 1
-    if args.json:
-        json.dump(rec, sys.stdout, ensure_ascii=False, indent=1)
-        print()
-    elif args.locators:
-        print_locators(rec)
-    else:
-        print_show(rec)
+    _emit(args, rec, print_locators if args.locators else print_show, stream=True)
     return 0
 
 

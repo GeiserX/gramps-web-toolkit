@@ -16,22 +16,17 @@ row, 0 when none, 2 on bad input.
 """
 import argparse, csv, functools, json, os, re, sys, unicodedata
 
-from gwt_novelty_common import fold
+from gwt_novelty_common import fold, required_words
 
 _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:
     sys.path.insert(0, _core)
 from gwt_core.rules import load_locale
 
+_req = required_words(lambda code: load_locale(code))
+
 _LOCS = ('es', 'fr')
 _BANNS_LOCS = ('es', 'fr', 'en')
-
-
-def _req(code, key):
-    words = load_locale(code)['novelty'][key]
-    if not words:
-        raise ValueError(f'locale {code!r} has empty novelty.{key}')
-    return words
 
 
 def _words(key, codes=_LOCS, *, required=None):

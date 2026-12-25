@@ -29,13 +29,15 @@ Exit 0 when at least one open book is listed, 1 when there is nothing to read in
 prints one table of the places to look for all of them, nearest generation first. It reads the same files and
 skips the same people as --person; an ancestor with no sibling in the tree is reported on a comment line, and so
 is each book of an ancestor that cannot be read (restricted, or not proven open), with the ancestor and generation."""
-import argparse, collections, csv, gzip, json, os, sys, unicodedata, zlib
+import argparse, collections, csv, gzip, json, os, sys, zlib
 
 try:
     from gwt_core.rules import BIRTH_TYPES, _s, latest_year
+    from gwt_folding import casefold_spaces
 except ModuleNotFoundError:  # Running from a checkout.
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core'))
     from gwt_core.rules import BIRTH_TYPES, _s, latest_year
+    from gwt_folding import casefold_spaces
 
 from gwt_collapse import gregorian_year  # noqa: E402 - the folder of this file is on the path, as for gwt-ventanas
 
@@ -47,8 +49,7 @@ NEED_POINTS = {'matrimonios': 30, 'bautismos': 20, 'defunciones': 10}   # a wedd
 
 
 def fold(text):
-    text = unicodedata.normalize('NFD', str(text or '').casefold())
-    return ' '.join(''.join(c for c in text if not unicodedata.combining(c)).split())
+    return casefold_spaces(str(text or ''))
 
 
 # a gwt-apply snapshot (and the dump a server filter writes from one) keeps its objects by Gramps class

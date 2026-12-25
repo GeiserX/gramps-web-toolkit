@@ -825,6 +825,9 @@ class Client:
         if r.status_code != 200:
             self.deleted.discard((cls, loser))
             raise ApiError(f"merge {cls} {loser} into {winner}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
+        self._merge_recorded(cls, winner, loser)
+
+    def _merge_recorded(self, cls: str, winner: str, loser: str) -> None:
         self._remember_merge(cls, winner, loser)
         self.unsure.discard((cls, loser))
         self.unanswered_merges.pop((cls, loser), None)
@@ -836,12 +839,8 @@ class Client:
         recorded, so lists read before it (citations of a merged source) follow it to the winner."""
         for (c, loser), w in list(self.unanswered_merges.items()):
             if c == cls and w == winner and not self.exists(cls, loser):
-                del self.unanswered_merges[(c, loser)]
                 self.deleted.add((cls, loser))
-                self.unsure.discard((cls, loser))
-                self._remember_merge(cls, winner, loser)
-                if self._ids.get(cls):
-                    self._handles[cls].discard(loser)
+                self._merge_recorded(cls, winner, loser)
 
     def _remember_merge(self, cls: str, winner: str, loser: str) -> None:
         if cls in ("Source", "Person"):

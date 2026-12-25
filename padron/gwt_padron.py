@@ -52,6 +52,13 @@ Offline: it reads the three files and nothing else. Exit 0 on success, 2 on inpu
 Keep the output as private as the input records.
 """
 import argparse, csv, itertools, json, os, re, sys, unicodedata
+from pathlib import Path
+
+try:
+    from gwt_folding import lower_trimmed as norm
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from gwt_folding import lower_trimmed as norm
 
 COLUMNS = ('hogar', 'nombre', 'rol', 'edad')
 MAX_AGE = 130
@@ -66,10 +73,6 @@ BIRTH_TYPES = ('bautismo', 'nacimiento')
 PLACE_FIELDS = ('residencia', 'parcela', 'jurisdiccion')  # optional columns; an old file without them reads the same
 CARD_DATE = re.compile(r'^(\d{4})(?:-\d{2}(?:-\d{2})?)?$')  # gwt-acts date_iso; bef/aft/abt bounds are not years
 SHEET_YEAR = re.compile(r'(?<!\d)(1[5-9]\d\d|20\d\d)(?!\d)')  # gwt-sheet reads fecha the same way
-
-def norm(text):
-    text = unicodedata.normalize('NFKD', text or '')
-    return ''.join(c for c in text if not unicodedata.combining(c)).lower().strip()
 
 def first_name(text):
     parts = norm(text).split()

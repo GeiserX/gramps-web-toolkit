@@ -12,12 +12,9 @@ surname is `unknown`. A reading the reader marked doubtful (`T_var`, `Zorvalo?`)
 near an anchor and `doubtful` elsewhere. Names are compared without case or accents, as whole words. A verdict is a lead for the
 reader; the tool reads text it is given and nothing else.
 """
-import argparse, csv, json, re, sys, unicodedata
+import argparse, csv, json, re, sys
 
-
-def fold(text):
-    s = unicodedata.normalize('NFKD', str(text or ''))
-    return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split())
+from gwt_novelty_common import fold
 
 
 def phrase_in(phrase, text_folded):

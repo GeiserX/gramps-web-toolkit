@@ -21,7 +21,7 @@ The queue path comes from --queue, else $GWT_QUEUE, else ./cola.tsv. Keep the fi
 host: every command rewrites it whole under a local flock, which does not hold across clones or machines.
 Standard library only.
 """
-import argparse, collections, datetime, fcntl, hashlib, json, os, re, stat, sys, unicodedata, uuid
+import argparse, collections, contextlib, datetime, fcntl, hashlib, json, os, re, stat, sys, unicodedata, uuid
 
 COLUMNS = ('id', 'person_key', 'person_label', 'kind', 'source', 'query', 'priority', 'status',
            'lane', 'claimed_at', 'done_at', 'result', 'evidence', 'tries', 'next_at', 'note', 'token',
@@ -224,12 +224,9 @@ def check_seed_files(path, source):
         return
 
 
-def with_queue(path, fn, write=True, *, seed_source=None):
-    """Run fn(rows) under an exclusive lock on <queue>.lock (a file that is never replaced, so the lock
-    survives the atomic rename) and save the rows when fn changed them; fn returns (rows, exit_code).
-    A refused command (exit 2) leaves the queue file unchanged or absent. The
-    parent directory and sidecar lock may still be created to coordinate access.
-    A file that is not a queue raises QueueFileError before fn runs, so a wrong --queue never rewrites it."""
+@contextlib.contextmanager
+def _queue_lock(path):
+    """Lock the sidecar, which survives atomic replacement of the queue."""
     try:
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         lock = open(path + '.lock', 'a', encoding='utf-8')
@@ -241,25 +238,50 @@ def with_queue(path, fn, write=True, *, seed_source=None):
         except OSError as err:  # the file system has no lock to give (ENOLCK), or does not lock at all
             raise QueueFileError(f'cannot lock the queue {path}, so nothing was read or written: {err}') from None
         try:
-            if seed_source is not None:
-                check_seed_files(path, seed_source)
-                before = read_seed_queue(path)
-                rows, code = fn([r.copy() for r in before])
-                if write and code != 2 and rows != before:
-                    write_rows(path, rows, strict=True)
-            else:
-                text = read_text(path)
-                problem = save_problem(text) if write else ''
-                if problem:
-                    raise QueueFileError(f'{path}: {problem}')
-                before = parse_rows(text)
-                rows, code = fn([r.copy() for r in before])
-                unchanged = rows == before
-                if write and code != 2 and not unchanged:
-                    write_rows(path, rows)
-            return code
+            yield
         finally:
             fcntl.flock(lock, fcntl.LOCK_UN)
+
+
+def with_queue(path, fn, write=True, *, seed_source=None):
+    """Run fn(rows) under an exclusive lock on <queue>.lock (a file that is never replaced, so the lock
+    survives the atomic rename) and save the rows when fn changed them; fn returns (rows, exit_code).
+    A refused command (exit 2) leaves the queue file unchanged or absent. The
+    parent directory and sidecar lock may still be created to coordinate access.
+    A file that is not a queue raises QueueFileError before fn runs, so a wrong --queue never rewrites it."""
+    with _queue_lock(path):
+        if seed_source is not None:
+            check_seed_files(path, seed_source)
+            before = read_seed_queue(path)
+            rows, code = fn([r.copy() for r in before])
+            if write and code != 2 and rows != before:
+                write_rows(path, rows, strict=True)
+        else:
+            text = read_text(path)
+            problem = save_problem(text) if write else ''
+            if problem:
+                raise QueueFileError(f'{path}: {problem}')
+            before = parse_rows(text)
+            rows, code = fn([r.copy() for r in before])
+            unchanged = rows == before
+            if write and code != 2 and not unchanged:
+                write_rows(path, rows)
+        return code
+
+
+def load_queue_rows(path, max_tries, *, write=False):
+    """List sees expired claims reopened in memory. Report and stats also persist them."""
+    if not os.path.exists(path):
+        return []
+    loaded = []
+
+    def load_fn(rows):
+        reopen_stale(rows, max_tries)
+        loaded.extend(rows)
+        return rows, 0
+
+    with_queue(path, load_fn, write=write)
+    return loaded
 
 
 def top_id(rows):
@@ -285,6 +307,53 @@ def lease_end(r):
     return claimed + datetime.timedelta(minutes=DEFAULT_LEASE_MINUTES) if claimed else None
 
 
+def _clear_claim(r):
+    r['lane'], r['claimed_at'], r['token'], r['lease_until'] = '', '', '', ''
+
+
+def renew(r, lease_minutes, now):
+    r['lease_until'] = utc_iso(now + datetime.timedelta(minutes=lease_minutes))
+
+
+def claim(r, lane, lease_minutes, now):
+    r['status'], r['lane'], r['claimed_at'] = 'claimed', clean(lane), utc_iso(now)
+    renew(r, lease_minutes, now)
+    r['token'] = uuid.uuid4().hex[:12]
+    r['tries'] = str(as_int(r['tries']) + 1)
+
+
+def finish(r, result, evidence, note):
+    """Keep lane and claimed_at as the history of the completed task."""
+    r['status'], r['done_at'], r['result'], r['token'], r['lease_until'] = 'done', now_iso(), result, '', ''
+    if evidence:
+        r['evidence'] = clean(evidence)
+    if note:
+        r['note'] = clean(note)
+
+
+def fail(r, max_tries, backoff_minutes, note):
+    tries = as_int(r['tries'])
+    if tries >= max_tries:
+        r['status'] = 'failed'
+        r['next_at'] = ''
+    else:
+        r['status'] = 'open'
+        r['next_at'] = utc_iso(datetime.datetime.now(datetime.timezone.utc)
+                               + datetime.timedelta(minutes=backoff_minutes * tries))
+    _clear_claim(r)
+    if note:
+        r['note'] = clean(note)
+
+
+def release(r, retry_after):
+    r['status'] = 'open'
+    _clear_claim(r)
+    # Nothing ran. Give the try back so pauses cannot park a task.
+    r['tries'] = str(max(0, as_int(r['tries']) - 1))
+    r['next_at'] = utc_iso(datetime.datetime.now(datetime.timezone.utc)
+                           + datetime.timedelta(minutes=retry_after)) if retry_after > 0 else ''
+
+
 def reopen_stale(rows, max_tries):
     """Claims past their own lease go back to open: their lane died without done/fail/release. The dead
     attempt keeps its try, so a task that kills every lane that takes it parks as failed after max_tries."""
@@ -295,7 +364,7 @@ def reopen_stale(rows, max_tries):
             end = lease_end(r)
             if end and now > end:
                 r['status'] = 'failed' if as_int(r['tries']) >= max_tries else 'open'
-                r['lane'], r['claimed_at'], r['token'], r['lease_until'] = '', '', '', ''
+                _clear_claim(r)
                 n += 1
     return n
 
@@ -974,83 +1043,29 @@ def run(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is th
             if not due:
                 return rows, 1
             r = due[0]
-            r['status'], r['lane'], r['claimed_at'] = 'claimed', clean(args.lane), utc_iso(now)
-            r['lease_until'] = utc_iso(now + datetime.timedelta(minutes=args.lease_minutes))
-            r['token'] = uuid.uuid4().hex[:12]
-            r['tries'] = str(as_int(r['tries']) + 1)
+            claim(r, args.lane, args.lease_minutes, now)
             print_row(r)
             return rows, 0
         return with_queue(args.queue, claim_fn)
 
-    if args.cmd == 'renew':
-        def renew_fn(rows):
-            r, why = owned(rows, args.id, args.token, 'renew')
+    if args.cmd in ('renew', 'done', 'fail', 'release'):
+        def update_claim(rows):
+            r, why = owned(rows, args.id, args.token, args.cmd)
             if r is None:
                 return refuse(rows, why)
-            r['lease_until'] = utc_iso(datetime.datetime.now(datetime.timezone.utc)
-                                       + datetime.timedelta(minutes=args.lease_minutes))
-            print_row(r)
-            return rows, 0
-        return with_queue(args.queue, renew_fn)
-
-    if args.cmd == 'done':
-        def done_fn(rows):
-            r, why = owned(rows, args.id, args.token, 'done')
-            if r is None:
-                return refuse(rows, why)
-            r['status'], r['done_at'], r['result'], r['token'], r['lease_until'] = 'done', now_iso(), args.result, '', ''
-            if args.evidence:
-                r['evidence'] = clean(args.evidence)
-            if args.note:
-                r['note'] = clean(args.note)
-            print_row(r)
-            return rows, 0
-        return with_queue(args.queue, done_fn)
-
-    if args.cmd == 'fail':
-        def fail_fn(rows):
-            r, why = owned(rows, args.id, args.token, 'fail')
-            if r is None:
-                return refuse(rows, why)
-            tries = as_int(r['tries'])
-            if tries >= args.max_tries:
-                r['status'] = 'failed'
-                r['next_at'] = ''
+            if args.cmd == 'renew':
+                renew(r, args.lease_minutes, datetime.datetime.now(datetime.timezone.utc))
+            elif args.cmd == 'done':
+                finish(r, args.result, args.evidence, args.note)
+            elif args.cmd == 'fail':
+                fail(r, args.max_tries, args.backoff_minutes, args.note)
             else:
-                r['status'] = 'open'
-                r['next_at'] = utc_iso(datetime.datetime.now(datetime.timezone.utc)
-                                       + datetime.timedelta(minutes=args.backoff_minutes * tries))
-            r['lane'], r['claimed_at'], r['token'], r['lease_until'] = '', '', '', ''
-            if args.note:
-                r['note'] = clean(args.note)
+                release(r, args.retry_after)
             print_row(r)
             return rows, 0
-        return with_queue(args.queue, fail_fn)
+        return with_queue(args.queue, update_claim)
 
-    if args.cmd == 'release':
-        def release_fn(rows):
-            r, why = owned(rows, args.id, args.token, 'release')
-            if r is None:
-                return refuse(rows, why)
-            r['status'], r['lane'], r['claimed_at'], r['token'], r['lease_until'] = 'open', '', '', '', ''
-            # the claim counted as a try, but nothing ran: give it back so pauses cannot park a task
-            r['tries'] = str(max(0, as_int(r['tries']) - 1))
-            r['next_at'] = utc_iso(datetime.datetime.now(datetime.timezone.utc)
-                                   + datetime.timedelta(minutes=args.retry_after)) if args.retry_after > 0 else ''
-            print_row(r)
-            return rows, 0
-        return with_queue(args.queue, release_fn)
-
-    # read-only commands: a claim past its lease is reopened and saved first, so report and stats tell the truth
-    holder = {'rows': []}
-
-    def read_only(rows):
-        reopen_stale(rows, args.max_tries)
-        holder['rows'] = rows
-        return rows, 0
-    if os.path.exists(args.queue):
-        with_queue(args.queue, read_only, write=args.cmd in ('report', 'stats'))
-    rows = holder['rows']
+    rows = load_queue_rows(args.queue, args.max_tries, write=args.cmd in ('report', 'stats'))
 
     if args.cmd == 'list':
         for r in rows:

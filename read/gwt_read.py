@@ -46,7 +46,7 @@ level, not a block; the gate is not told), 6 the account's gate is paused (nothi
 gate only logs it), 8 the site is down or did not answer (a 500, 502, 503 or 504, or no connection; nothing
 saved or retried), 64 usage (no token).
 """
-import argparse, contextlib, hashlib, io, json, os, re, shutil, sys, tempfile, urllib.error, urllib.parse, urllib.request
+import argparse, contextlib, hashlib, io, json, os, re, shutil, sys, tempfile, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:                     # installed: the other tools are modules beside this one
@@ -72,7 +72,8 @@ except ImportError:      # a clone: they live in ../gate, ../fscache, ../rank
     from gwt_gate import Gate, Paused
     import gwt_rank
 
-from gwt_reader import EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_PAUSED  # noqa: E402
+from gwt_reader import (EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_PAUSED, FINAL_URL_HEADER,  # noqa: E402
+                        _common, _site_args, _default_build, _pares_build, err, urllib_fetcher)
 
 FS_HOST = 'https://www.familysearch.org'
 SEARCH_PATH = '/service/search/hr/v2/personas'
@@ -232,32 +233,6 @@ def access_of(body):
 # ---------------------------------------------------------------- network
 
 
-FINAL_URL_HEADER = 'x-gwt-final-url'
-
-
-def urllib_fetcher(token, user_agent, urlopen=urllib.request.urlopen):
-    """A gwt-fscache fetcher that adds the token itself (when there is one), so the headers the cache sees
-    never carry it. HTTP errors come back as their status, never raised."""
-    def fetch(method, url, headers, data):
-        h = dict(headers or {})
-        if token:
-            h['authorization'] = 'Bearer ' + token
-        h['user-agent'] = user_agent
-        req = urllib.request.Request(url, data=data, headers=h, method=method)
-        try:
-            with urlopen(req, timeout=60) as r:
-                rh, body = dict(r.headers), r.read()
-                final = r.geturl()
-                if final and final != url:
-                    rh[FINAL_URL_HEADER] = final    # a redirect; the cache keeps it with the answer
-                return r.status, rh, body
-        except urllib.error.HTTPError as e:
-            return e.code, dict(e.headers or {}), e.read()
-        except (urllib.error.URLError, OSError) as e:
-            return 0, {}, str(e).encode()
-    return fetch
-
-
 def token_from_env():
     tok = os.environ.get('GWT_FS_TOKEN', '').strip()
     path = os.environ.get('GWT_FS_TOKEN_FILE')
@@ -275,10 +250,6 @@ def token_from_env():
 
 def out(msg):
     print(msg, flush=True)
-
-
-def err(msg):
-    print('gwt-read: ' + msg, file=sys.stderr, flush=True)
 
 
 def _save(a, R, url, accept, expect, key, to_cands, total_of, on_403=None):
@@ -940,13 +911,6 @@ def _save_page(a, R, url, h, page_ok, key, to_cands, total_of, on_empty=None):
     return EXIT_OK if cands else EXIT_EMPTY
 
 
-def _common(sp, ua_env):
-    sp.add_argument('--lane', default=os.environ.get('GWT_AGENT', 'gwt-read'), help='who is asking, for the gate log')
-    sp.add_argument('--cache-dir', default=os.environ.get('GWT_FSCACHE_DIR', '~/.cache/gwt-fscache'))
-    sp.add_argument('--user-agent', default=os.environ.get(ua_env, 'gramps-web-toolkit (+https://github.com/GeiserX/gramps-web-toolkit)'))
-    sp.add_argument('--refresh', action='store_true', help='skip the cache (the request still waits for the gate)')
-
-
 def _boe_filters(sp):
     sp.add_argument('--from', dest='year_from', help='first publication year or yyyy-mm-dd (text search covers 1836 to 1959)')
     sp.add_argument('--to', dest='year_to', help='last publication year or yyyy-mm-dd (text search ends in 1959)')
@@ -960,13 +924,6 @@ def _boe_filters(sp):
 # Each source is a SPEC (see gwt_reader.spec_problems and read/_template.py) plus the functions that add its
 # options and run its commands. The older sources are declared here; a new one lives in its own module, which
 # gwt_reader.SOURCE_MODULES names, with the same keys at module level.
-
-
-def _site_args(ua_env, gate_dir):
-    def add(sp):
-        _common(sp, ua_env)
-        sp.add_argument('--gate-dir', help='default ' + gate_dir)
-    return add
 
 
 def _fs_site_args(sp):
@@ -1047,20 +1004,6 @@ def _saved_collections_args(c):
     c.add_argument('--input', required=True, help='the collection catalogue saved as JSON')
     c.add_argument('--name', default='', help='keep collections whose title carries these words')
     c.add_argument('--year', type=int, help='keep collections whose years cover this year')
-
-
-def _default_build(src, a, urlopen, gate):
-    """The Reader of a public source: its own gate and cache rules, no token."""
-    urlopen = urlopen or urllib.request.urlopen
-    gate = gate or Gate(a.gate_dir or '~/.cache/gwt-gate-%s' % src['id'], **src['pace'])
-    return gwt_reader.Reader(FSCache(a.cache_dir, rules=src['cache_rules']), gate, a.lane,
-                             urllib_fetcher(None, a.user_agent, urlopen), log=err)
-
-
-def _pares_build(src, a, urlopen, gate):
-    # cookies live in memory for this run only: the session cookie never reaches the cache or a file
-    urlopen = urlopen or urllib.request.build_opener(urllib.request.HTTPCookieProcessor()).open
-    return _default_build(src, a, urlopen, gate)
 
 
 def _fs_build(src, a, urlopen, gate):

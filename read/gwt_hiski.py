@@ -15,9 +15,10 @@ parish code the site does not have, gets an empty search page titled "Search - <
 user's mistake, exit 64, and the gate is not told. Any other page with no row (a block page, a new layout) is a
 STOP. Standard library only.
 """
-import html, re, sys, urllib.parse
+import re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import strip_tags as text
 
 HOST = 'https://hiski.genealogia.fi'
 SOURCE = 'hiski'
@@ -54,10 +55,6 @@ _DATE = re.compile(r'\b\d{1,2}\.\d{1,2}\.\d{3,4}\b')
 # the empty search page the site answers for a book the parish does not keep, or a parish it does not have
 _SHELL = re.compile(r'<TITLE>\s*Search - (.*) - ([^<-]*?)\s*</TITLE>', re.I)
 _TABLE = re.compile(r'<TABLE\s+BORDER=1', re.I)
-
-
-def text(fragment):
-    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', fragment or ''))).strip()
 
 
 def search_url(parish, book, fields, count=50, start=0):

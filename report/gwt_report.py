@@ -1013,10 +1013,23 @@ def mark(path, audience, ids):
         raise BadInput(f'{path}: cannot write the told file ({exc})') from exc
 
 
+def _run_module(name):
+    """Load only the report selected on the command line."""
+    def run(args):
+        return import_module(name).run(args)
+    return run
+
+
+def _weak_tags(args):
+    tags = getattr(args, 'weak_tag', None)
+    return tuple(fold(w) for w in tags) if tags else WEAK_TAGS
+
+
 def build_parser():
     p = argparse.ArgumentParser(prog='gwt-report', description=__doc__.split('\n')[0])
     sub = p.add_subparsers(dest='cmd', required=True)
     k = sub.add_parser('kin', help='every blood path between two people, named in en, es and fr, and implex')
+    k.set_defaults(run=lambda args: run_kin(args, _weak_tags(args)))
     k.add_argument('dump')
     k.add_argument('a', help='Gramps id of the first person')
     k.add_argument('b', help='Gramps id of the second person')
@@ -1027,8 +1040,9 @@ def build_parser():
                    help='a tag whose name holds TEXT (accents and case ignored) marks a weak link; repeat for more '
                         f'(default: {default_tags})')
     import gwt_report_links
-    gwt_report_links.add_arguments(sub)
+    gwt_report_links.add_arguments(sub).set_defaults(run=gwt_report_links.run)
     d = sub.add_parser('digest', help='what is new in a tree since an older snapshot, by person, with links')
+    d.set_defaults(run=lambda args: run_digest(p, args, _weak_tags(args)))
     d.add_argument('--from', dest='old', required=True, metavar='OLD')
     d.add_argument('--to', dest='new', required=True, metavar='NEW')
     d.add_argument('--root', help='Gramps id: order people by kin distance to this person and group by side')
@@ -1045,8 +1059,14 @@ def build_parser():
     o.add_argument('--root', required=True)
     o.add_argument('--categories', help='JSON map: exact original literal to separate normalized category')
     o.add_argument('--include-private-deceased', action='store_true', help='local private review of explicitly deceased only')
-    o.set_defaults(weak_tag=None)
-    for command in ['pedigree-completeness', 'evidence-fan', 'estimated-years', 'missing-acts', 'naming-pattern']:
+    o.set_defaults(run=_run_module('gwt_occupations'))
+    for command, module in (
+        ('pedigree-completeness', 'gwt_pedigree_reports'),
+        ('evidence-fan', 'gwt_pedigree_reports'),
+        ('estimated-years', 'gwt_estimated_years'),
+        ('missing-acts', 'gwt_missing_acts'),
+        ('naming-pattern', 'gwt_naming'),
+    ):
         a = sub.add_parser(command, help='offline deceased direct ancestor report')
         a.add_argument('dump')
         a.add_argument('--root', required=True)
@@ -1054,16 +1074,16 @@ def build_parser():
         a.add_argument('--include-private-deceased', action='store_true')
         if command == 'evidence-fan':
             a.add_argument('--evidence', help='reviewed structured evidence manifest JSON')
-        a.set_defaults(weak_tag=None)
+        a.set_defaults(run=_run_module(module))
     b = sub.add_parser('estimated-batch', help='offline batch of estimated birth years for every deceased person without one')
     b.add_argument('dump')
     b.add_argument('--min-confidence', default='low')
     b.add_argument('--csv-dir', help='also write server batches of 40 (cited death up to 1920) here')
-    b.set_defaults(weak_tag=None)
+    b.set_defaults(run=_run_module('gwt_estimated_batch'))
     c = sub.add_parser('changes', help='offline notice of what changed between two dumps')
     c.add_argument('old')
     c.add_argument('new')
-    c.set_defaults(weak_tag=None)
+    c.set_defaults(run=_run_module('gwt_changes'))
     y = sub.add_parser('daily', help='one report of a day across the ledger, coverage, clue and queue logs')
     y.add_argument('--date', help='YYYY-MM-DD (default: today)')
     y.add_argument('--ledger', metavar='FILE')
@@ -1073,14 +1093,14 @@ def build_parser():
     y.add_argument('--agent')
     y.add_argument('--lang', default='es')
     y.add_argument('--json', action='store_true')
-    y.set_defaults(weak_tag=None)
+    y.set_defaults(run=_run_module('gwt_daily'))
     v = sub.add_parser('public-preflight', help='offline structural deceased CSV checks; never upload approval')
     v.add_argument('csv')
     v.add_argument('--surname-required', action='store_true')
     v.add_argument('--wikitree-evidence', metavar='JSON', help='structured source/readings and destination attestations')
     v.add_argument('--exclude-id', action='append', default=[], help='local private exclusions; repeat as needed')
     v.add_argument('--max-search-age-days', type=int, default=7)
-    v.set_defaults(weak_tag=None)
+    v.set_defaults(run=run_public_preflight)
     return p
 
 
@@ -1119,31 +1139,21 @@ def run_digest(parser, args, weak):
     return 0
 
 
-def main(argv=None):
-    p = build_parser()
-    args = p.parse_args(argv)
-    weak = tuple(fold(w) for w in args.weak_tag) if args.weak_tag else WEAK_TAGS
+def run_public_preflight(args):
+    from gwt_public_preflight import run
     try:
-        modules = {
-            'pedigree-completeness': 'gwt_pedigree_reports', 'evidence-fan': 'gwt_pedigree_reports',
-            'estimated-years': 'gwt_estimated_years', 'estimated-batch': 'gwt_estimated_batch',
-            'changes': 'gwt_changes', 'missing-acts': 'gwt_missing_acts', 'naming-pattern': 'gwt_naming',
-            'daily': 'gwt_daily', 'occupations': 'gwt_occupations', 'links': 'gwt_report_links',
-        }
-        if args.cmd in modules:
-            return import_module(modules[args.cmd]).run(args)
-        if args.cmd == 'public-preflight':
-            from gwt_public_preflight import run
-            try:
-                if not 0 <= args.max_search_age_days <= 365:
-                    raise ValueError('search-window')
-                return run(args.csv, args.surname_required, args.wikitree_evidence, args.exclude_id, args.max_search_age_days)
-            except (OSError, ValueError, csv.Error):
-                print('gwt-report: public-preflight invalid input', file=sys.stderr)
-                return 2
-        if args.cmd == 'kin':
-            return run_kin(args, weak)
-        return run_digest(p, args, weak)
+        if not 0 <= args.max_search_age_days <= 365:
+            raise ValueError('search-window')
+        return run(args.csv, args.surname_required, args.wikitree_evidence, args.exclude_id, args.max_search_age_days)
+    except (OSError, ValueError, csv.Error):
+        print('gwt-report: public-preflight invalid input', file=sys.stderr)
+        return 2
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    try:
+        return args.run(args)
     except (OSError, ValueError, EOFError, csv.Error, zlib.error):
         print(f'gwt-report: invalid {args.cmd} input', file=sys.stderr)
         return 2
