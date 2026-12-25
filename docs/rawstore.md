@@ -7,7 +7,7 @@ Standard library only, Python 3.9 or newer. Requests are signed with AWS SigV4 a
 ## What it stores
 
 - **Key:** `<prefix><sha[:2]>/<sha256>/<original name>`. The same file uploaded twice is the same object, and the key alone proves what the content should hash to.
-- **Manifest:** `rawstore.tsv` in the file's own folder, columns `sha256`, `size`, `key`, `path` (path relative to that folder). It is sorted and rewritten atomically, so it diffs cleanly. It does not touch any other manifest you keep in the folder.
+- **Manifest:** `rawstore.tsv` in the file's own folder, columns `sha256`, `size`, `key`, `path` (path relative to that folder). It is sorted and rewritten atomically, so it diffs cleanly. It does not touch any other manifest you keep in the folder. A manifest that is not readable as UTF-8, contains an invalid row, or lists different values for the same path stops the command. Repeating an identical row does not change the result. `put` and `migrate` (including `--dry-run`) reject filenames containing tabs or line breaks before contacting the bucket, since the manifest cannot represent them.
 - **Integrity:** the upload carries the sha256 as `x-amz-content-sha256`, so the server refuses a body that arrives damaged. The object also carries it as `x-amz-meta-sha256`. A file is recorded in the manifest, and removed locally with `--remove`, only after a `HEAD` confirms the object and its size.
 
 ## Configuration
@@ -48,7 +48,7 @@ Resolves a path through the `rawstore.tsv` beside it, or a sha256 (8 or more hex
 ```sh
 gwt-rawstore verify [dirs] [--deep]
 ```
-Every row of every `rawstore.tsv` under the given directories: the key carries the sha256, the object exists, the size and the stored sha256 match. `--deep` also downloads and hashes every object. Exit status 1 when any row is bad.
+Every row of every `rawstore.tsv` under the given directories: the key carries the sha256, the object exists, the size and the stored sha256 match. `--deep` also downloads and hashes every object. It validates all selected local manifests, including that each key carries its row's hash, before checking any object in the bucket. Exit status 1 when a manifest or object check fails.
 
 ```sh
 gwt-rawstore migrate <dir> [--remove | --evict] [--dry-run] [-j 4]

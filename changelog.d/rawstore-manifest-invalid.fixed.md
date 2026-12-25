@@ -1,0 +1,1 @@
+- gwt-rawstore comprueba los manifiestos locales solicitados antes de consultar o escribir en el almacén; rechaza filas inválidas y rutas repetidas con datos distintos.

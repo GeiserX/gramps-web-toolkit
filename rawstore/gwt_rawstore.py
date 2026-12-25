@@ -189,13 +189,25 @@ def _manifest_revision(stream):
 
 
 def _parse_manifest(stream):
+    """Rows by path. A row that is malformed, or that contradicts an earlier row for the same path, stops the run:
+    skipping it, or letting the last one win, could change which object a path resolves to."""
     rows = {}
     for i, line in enumerate(stream):
-        parts = line.rstrip('\n').split('\t')
-        if i == 0 and tuple(parts) == COLUMNS:
+        line = line.rstrip('\n')
+        parts = line.split('\t')
+        if not line or (i == 0 and tuple(parts) == COLUMNS):
             continue
-        if len(parts) == 4:
-            rows[parts[3]] = (parts[0], int(parts[1]), parts[2])
+        if not (len(parts) == 4 and re.fullmatch(r'[0-9a-f]{64}', parts[0]) and re.fullmatch(r'[0-9]+', parts[1])
+                and parts[2] and parts[3]):
+            raise SystemExit('gwt-rawstore: %s line %d is not a manifest row' % (stream.name, i + 1))
+        try:
+            size = int(parts[1])
+        except ValueError:
+            raise SystemExit('gwt-rawstore: %s line %d has an invalid size' % (stream.name, i + 1)) from None
+        row = (parts[0], size, parts[2])
+        if rows.setdefault(parts[3], row) != row:
+            raise SystemExit('gwt-rawstore: %s line %d: %s is listed twice with different values'
+                             % (stream.name, i + 1, parts[3]))
     return rows
 
 
@@ -203,6 +215,8 @@ def read_manifest(folder, *, memo=None):
     """{relative path: (sha256, size, key)} for the folder's rawstore.tsv, empty when there is none."""
     path = os.path.join(folder, MANIFEST)
     if not os.path.isfile(path):
+        if os.path.lexists(path):
+            raise SystemExit('gwt-rawstore: %s is not a regular manifest file' % path)
         if memo is not None:
             memo.pop(path, None)  # a missing file cannot have a live revision
         return {}
@@ -211,7 +225,10 @@ def read_manifest(folder, *, memo=None):
         previous = memo.get(path) if memo is not None else None
         if revision is not None and previous is not None and previous[0] == revision:
             return previous[1]
-        rows = _parse_manifest(stream)
+        try:
+            rows = _parse_manifest(stream)
+        except UnicodeDecodeError:
+            raise SystemExit('gwt-rawstore: %s is not a UTF-8 manifest' % path) from None
         if revision is not None and revision == _manifest_revision(stream):
             if path not in memo and len(memo) >= 32:
                 memo.pop(next(iter(memo)))
@@ -219,6 +236,18 @@ def read_manifest(folder, *, memo=None):
         elif memo is not None:
             memo.pop(path, None)
         return rows
+
+
+def _prevalidate_file_manifests(paths, *, memo=None):
+    """Check every local manifest named by these paths before the first storage call."""
+    for folder in dict.fromkeys(os.path.dirname(path) or '.' for path in paths):
+        read_manifest(folder, memo=memo)
+
+
+def _validate_upload_names(paths):
+    for path in paths:
+        if any(mark in os.path.basename(path) for mark in ('\t', '\r', '\n')):
+            raise SystemExit('gwt-rawstore: filename %r contains a tab or line break and cannot be stored in rawstore.tsv' % path)
 
 
 def write_manifest(folder, rows):
@@ -236,9 +265,9 @@ def write_manifest(folder, rows):
 def manifests_under(roots):
     for root in roots:
         for d, dirs, files in os.walk(root):
-            dirs[:] = [x for x in dirs if x != '.git']
-            if MANIFEST in files:
-                yield d
+            if MANIFEST in files or MANIFEST in dirs:
+                yield d  # even a non-file entry must reach read_manifest()
+            dirs[:] = [x for x in dirs if x not in ('.git', MANIFEST)]
 
 
 def expand(paths, everything=False):
@@ -304,6 +333,8 @@ def put(store, files, prefix='', remove=False, jobs=4, log=print):
                 log('retry %s after %s' % (path, describe(e)), file=sys.stderr)
                 time.sleep(WAIT * 2 ** n)
 
+    _validate_upload_names(files)  # validate put names
+    _prevalidate_file_manifests(files)  # validate put before contacting storage
     by_folder, failed = {}, []
     with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
         futs = {ex.submit(one, f): f for f in files}
@@ -371,26 +402,32 @@ def get(store, ref, cache, target=None, prefix='', *, manifests=None):
 
 def verify(store, roots, deep=False, log=print):
     bad = total = 0
-    for folder in manifests_under(roots):
-        for rel, (sha, size, key) in sorted(read_manifest(folder).items()):
+    checked = [(folder, read_manifest(folder)) for folder in manifests_under(roots)]
+    for folder, rows in checked:
+        for rel, (sha, _, key) in sorted(rows.items()):
+            if sha not in key.split('/'):
+                bad += 1
+                log('BAD  %s: key %s does not carry the sha256' % (os.path.join(folder, rel), key))
+    if bad:
+        log('%d invalid local rows; no objects checked' % bad)
+        return bad
+    for folder, rows in checked:
+        for rel, (sha, size, key) in sorted(rows.items()):
             total += 1
             where = os.path.join(folder, rel)
             problem = None
-            if sha not in key.split('/'):
-                problem = 'key %s does not carry the sha256' % key
-            else:
-                have = store.head(key)
-                if have is None:
-                    problem = 'missing from the store'
-                elif have[0] != size:
-                    problem = 'size %d in the store, %d in the manifest' % (have[0], size)
-                elif have[1] and have[1] != sha:
-                    problem = 'store metadata says sha256 %s' % have[1]
-                elif deep:
-                    with tempfile.TemporaryDirectory() as t:
-                        got, _ = store.get_to(key, os.path.join(t, 'x'))
-                    if got != sha:
-                        problem = 'content hashes to %s' % got
+            have = store.head(key)
+            if have is None:
+                problem = 'missing from the store'
+            elif have[0] != size:
+                problem = 'size %d in the store, %d in the manifest' % (have[0], size)
+            elif have[1] and have[1] != sha:
+                problem = 'store metadata says sha256 %s' % have[1]
+            elif deep:
+                with tempfile.TemporaryDirectory() as t:
+                    got, _ = store.get_to(key, os.path.join(t, 'x'))
+                if got != sha:
+                    problem = 'content hashes to %s' % got
             if problem:
                 bad += 1
                 log('BAD  %s: %s' % (where, problem))
@@ -417,6 +454,8 @@ def plan(store, files, prefix='', remove=False, evict=False, jobs=4, log=print):
     """migrate --dry-run: what the real run would upload, untrack and delete. It hashes each file and HEADs its key,
     nothing else: no PUT, no manifest or .gitignore written, no git rm or git add, no file deleted. Returns the
     number of files whose HEAD failed, which the real run could not store either."""
+    _validate_upload_names(files)  # validate migration plan names
+    _prevalidate_file_manifests(files)  # validate the migration plan before HEAD
     def look(path):
         try:
             sha, size = sha256_file(path)
@@ -599,6 +638,8 @@ def _get_refs(a, store, cache, prefix):
     if len(a.refs) > 1 and a.output and not os.path.isdir(a.output):
         raise SystemExit('gwt-rawstore: -o must be an existing directory when several refs are given')
     manifests = {} if len(a.refs) > 1 else None
+    if manifests is not None:
+        _prevalidate_file_manifests(a.refs, memo=manifests)
     for ref in a.refs:
         print(get(store, ref, cache, a.output, prefix, manifests=manifests))
     return 0

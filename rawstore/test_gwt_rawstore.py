@@ -535,6 +535,177 @@ class GitTest(Base):
             os.chdir(cwd)
 
 
+class ManifestCheckTest(unittest.TestCase):
+    """A bad local manifest stops get() before the store, the cache, the target or the memo are touched."""
+
+    A = ('a' * 64, '4', 'zorvalo/key-a', 'leaf.jpg')
+    B = ('b' * 64, '4', 'quirell/key-b', 'leaf.jpg')
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = self.tmp.name
+        self.store = mock.Mock(spec=['head', 'put_file', 'get_to', 'list_keys'])
+
+    def manifest(self, *rows):
+        with open(os.path.join(self.dir, R.MANIFEST), 'w') as f:
+            f.write(''.join('\t'.join(r) + '\n' for r in (R.COLUMNS,) + rows))
+
+    def assert_blocked(self, ref, *rows):
+        self.manifest(*rows)
+        target, cache, memo = os.path.join(self.dir, 'out.jpg'), os.path.join(self.dir, 'cache'), {}
+        with self.assertRaisesRegex(SystemExit, 'rawstore.tsv line'):
+            R.get(self.store, ref, cache, target, manifests=memo)
+        self.assertEqual(self.store.mock_calls, [])
+        self.assertEqual((os.path.exists(target), os.path.exists(cache), memo), (False, False, {}))
+
+    def test_conflicting_duplicate_path_is_refused_in_either_order(self):
+        for rows in ((self.A, self.B), (self.B, self.A)):
+            self.assert_blocked(os.path.join(self.dir, 'leaf.jpg'), *rows)
+
+    def test_duplicate_path_differing_only_in_size_or_key_is_refused(self):
+        sha, size, key, path = self.A
+        for other in ((sha, '5', key, path), (sha, size, 'brineda/key', path)):
+            self.assert_blocked(os.path.join(self.dir, path), self.A, other)
+
+    def test_malformed_row_is_refused(self):
+        sha, size, key, path = self.A
+        for bad in ((sha, size, key), self.A + ('x',), ('a' * 63, size, key, path), (sha, '-4', key, path),
+                    (sha, 'four', key, path), (sha, size, '', path), (sha, size, key, '')):
+            with self.subTest(bad=bad):
+                self.assert_blocked(os.path.join(self.dir, path), bad)
+
+    def test_bad_manifest_blocks_a_sha_prefix_lookup(self):
+        with mock.patch('os.path.split', return_value=(self.dir, 'c' * 8)):
+            self.assert_blocked('c' * 8, self.A, self.B)
+
+    def test_unique_paths_exact_duplicates_and_sha_prefix_still_resolve(self):
+        other = ('b' * 64, '7', 'quirell/key-b', 'other.jpg')
+        self.manifest(self.A, other, self.A, ('',))
+        for memo in (None, {}):
+            for sha, size, key, path in (self.A, other):
+                self.assertEqual(R.resolve(self.store, os.path.join(self.dir, path), manifests=memo),
+                                 (sha, int(size), key, path))
+        self.assertEqual(self.store.mock_calls, [])
+        sha = 'c' * 64
+        self.store.list_keys.return_value = ['%s/%s/brineda.jpg' % (sha[:2], sha)]
+        self.assertEqual(R.resolve(self.store, sha[:8])[0], sha)
+
+
+    def test_writer_and_dry_run_stop_before_any_storage_call_for_a_bad_second_folder(self):
+        good = os.path.join(self.dir, 'good')
+        bad = os.path.join(self.dir, 'bad')
+        os.mkdir(good)
+        os.mkdir(bad)
+        paths = [os.path.join(dirname, 'scan.jpg') for dirname in (good, bad)]
+        for path in paths:
+            with open(path, 'wb') as f:
+                f.write(b'fictional')
+        with open(os.path.join(bad, R.MANIFEST), 'w') as f:
+            f.write('malformed local manifest\n')
+        for action in (R.put, R.plan):
+            with self.subTest(action=action):
+                with self.assertRaisesRegex(SystemExit, 'rawstore.tsv line'):
+                    action(self.store, paths, remove=True)
+                self.assertEqual(self.store.mock_calls, [])
+                self.assertTrue(all(os.path.isfile(path) for path in paths))
+                self.assertFalse(os.path.exists(os.path.join(good, R.MANIFEST)))
+
+    def test_verify_preflights_all_manifests_even_when_the_first_rows_are_valid(self):
+        good = os.path.join(self.dir, 'good')
+        bad = os.path.join(self.dir, 'bad')
+        os.mkdir(good)
+        os.mkdir(bad)
+        sha = 'a' * 64
+        for folder, text in [(good, f'{sha}\t4\taa/{sha}/leaf.jpg\tleaf.jpg\n'),
+                             (bad, 'invalid local manifest\n')]:
+            with open(os.path.join(folder, R.MANIFEST), 'w') as f:
+                f.write(text)
+        with self.assertRaisesRegex(SystemExit, 'rawstore.tsv line'):
+            R.verify(self.store, [good, bad])
+        self.assertEqual(self.store.mock_calls, [])
+
+    def test_verify_checks_each_local_key_before_any_remote_lookup(self):
+        sha = 'a' * 64
+        good, bad = (os.path.join(self.dir, part) for part in ('valid', 'invalid'))
+        for folder, key in [(good, f'aa/{sha}/leaf.jpg'), (bad, 'quirell/leaf.jpg')]:
+            os.mkdir(folder)
+            R.write_manifest(folder, {'leaf.jpg': (sha, 4, key)})
+        self.store.head.return_value = (4, sha)
+        for deep in (False, True):
+            with self.subTest(deep=deep):
+                messages = []
+                self.assertEqual(R.verify(self.store, [good, bad], deep=deep, log=messages.append), 1)
+                self.assertIn('does not carry the sha256', '\n'.join(messages))
+                self.assertEqual(self.store.mock_calls, [])
+
+    def test_put_and_migrate_reject_unrepresentable_filenames_before_storage(self):
+        good = os.path.join(self.dir, 'normal.jpg')
+        with open(good, 'wb') as f:
+            f.write(b'invented')
+        for char in ('\t', '\n', '\r'):
+            leaf = f'other{char}scan.jpg'
+            bad = os.path.join(self.dir, leaf)
+            with open(bad, 'wb') as f:
+                f.write(b'invented')
+            for action in ('put', 'migrate', 'migrate-dry-run'):
+                with self.subTest(char=char, action=action):
+                    self.store.reset_mock()
+                    self.store.head.return_value = (8, None)
+                    with self.assertRaisesRegex(SystemExit, 'cannot be stored in rawstore.tsv'):
+                        if action == 'put':
+                            R.put(self.store, [good, bad], log=lambda *a, **kw: None)
+                        else:
+                            with mock.patch.object(R, 'git', return_value=f'normal.jpg\0{leaf}\0'):
+                                R.migrate(self.store, self.dir, dry_run=action.endswith('dry-run'),
+                                          log=lambda *a, **kw: None)
+                    self.assertEqual(self.store.mock_calls, [])
+                    self.assertTrue(os.path.isfile(bad))
+                    self.assertTrue(os.path.isfile(good))
+                    self.assertFalse(os.path.exists(os.path.join(self.dir, R.MANIFEST)))
+
+    def test_verify_discovers_manifest_directories_before_any_storage_lookup(self):
+        valid = os.path.join(self.dir, 'valid')
+        invalid = os.path.join(self.dir, 'invalid')
+        os.mkdir(valid)
+        os.mkdir(invalid)
+        sha = 'a' * 64
+        with open(os.path.join(valid, R.MANIFEST), 'w') as f:
+            f.write(f'{sha}\t4\taa/{sha}/leaf.jpg\tleaf.jpg\n')
+        os.mkdir(os.path.join(invalid, R.MANIFEST))
+        for roots in ([invalid], [valid, invalid], [self.dir]):
+            with self.subTest(roots=roots):
+                with self.assertRaisesRegex(SystemExit, 'rawstore.tsv is not a regular manifest file'):
+                    R.verify(self.store, roots)
+                self.assertEqual(self.store.mock_calls, [])
+
+    def test_multi_get_checks_second_folder_before_resolving_a_prior_hash(self):
+        self.manifest(self.A, self.B)
+        target = os.path.join(self.dir, 'out')
+        os.mkdir(target)
+        with mock.patch.object(R, 'load_config', return_value={}):
+            with self.assertRaisesRegex(SystemExit, 'rawstore.tsv line'):
+                R.main(['get', 'f' * 8, os.path.join(self.dir, 'leaf.jpg'), '-o', target], store=self.store)
+        self.assertEqual(self.store.mock_calls, [])
+        self.assertEqual(os.listdir(target), [])
+
+    def test_existing_non_file_manifest_is_not_silently_treated_as_missing(self):
+        os.mkdir(os.path.join(self.dir, R.MANIFEST))
+        with self.assertRaisesRegex(SystemExit, 'not a regular manifest file'):
+            R.resolve(self.store, os.path.join(self.dir, 'leaf.jpg'))
+        self.assertEqual(self.store.mock_calls, [])
+
+    def test_bad_integer_or_utf8_stops_with_a_manifest_error(self):
+        path = os.path.join(self.dir, R.MANIFEST)
+        for payload, message in [(('a' * 64 + '\t' + '9' * 5000 + '\tk\tp\n').encode(), 'invalid size'),
+                                 (b'\xff\n', 'not a UTF-8 manifest')]:
+            with open(path, 'wb') as f:
+                f.write(payload)
+            with self.assertRaisesRegex(SystemExit, message):
+                R.resolve(self.store, os.path.join(self.dir, 'p'))
+        self.assertEqual(self.store.mock_calls, [])
+
+
 class ConfigTest(unittest.TestCase):
     def test_env_beats_file_and_missing_keys_are_named(self):
         with tempfile.NamedTemporaryFile('w', delete=False) as f:

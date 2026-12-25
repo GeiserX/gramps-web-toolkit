@@ -57,3 +57,21 @@ gwt_rawstore.py | return path, None, None, None, e | raise | a dry run names eac
 gwt_rawstore.py | if (remove or evict) and ext: | if ext: | a dry run without --remove or --evict reports nothing untracked
 gwt_rawstore.py | '--evict' if evict else '--remove', 'untrack and delete' if evict | '--remove', 'untrack and delete' if evict | a dry run with --evict says the files would be deleted
 gwt_rawstore.py | if got is not None and got[0] == size and got[1] and got[1] != sha: | if False: | a dry run fails on an object put() would not confirm (right size, another sha256)
+gwt_rawstore.py | len(parts) == 4 and | len(parts) >= 3 and | a row without exactly four fields is refused
+gwt_rawstore.py | re.fullmatch(r'[0-9a-f]{64}', parts[0]) | parts[0] | a manifest sha256 is 64 hex
+gwt_rawstore.py | re.fullmatch(r'[0-9]+', parts[1]) | True | a manifest size is digits only
+gwt_rawstore.py | and parts[2] and parts[3]): | and parts[3]): | a manifest row needs a key
+gwt_rawstore.py | and parts[2] and parts[3]): | and parts[2]): | a manifest row needs a path
+gwt_rawstore.py | if rows.setdefault(parts[3], row) != row: | if rows.update({parts[3]: row}): | two different rows for one path are refused, not last one wins
+gwt_rawstore.py | if rows.setdefault(parts[3], row) != row: | if parts[3] in rows or rows.update({parts[3]: row}): | an exact duplicate row still resolves
+gwt_rawstore.py | _prevalidate_file_manifests(files)  # validate put before contacting storage | pass | put preflights all file manifests before any store calls
+gwt_rawstore.py | _prevalidate_file_manifests(files)  # validate the migration plan before HEAD | pass | the migration dry run preflights manifests before HEAD
+gwt_rawstore.py | checked = [(folder, read_manifest(folder)) for folder in manifests_under(roots)] | checked = ((folder, read_manifest(folder)) for folder in manifests_under(roots)) | verify checks all local manifests before the first remote lookup
+gwt_rawstore.py | _prevalidate_file_manifests(a.refs, memo=manifests) | pass | all input manifests are checked before resolving any of several get refs
+gwt_rawstore.py | except UnicodeDecodeError: | except OSError: | invalid manifest bytes fail as a local manifest error
+gwt_rawstore.py | raise SystemExit('gwt-rawstore: %s line %d has an invalid size' % (stream.name, i + 1)) from None | return {} | an unrepresentable size is refused as a malformed manifest row
+gwt_rawstore.py | if os.path.lexists(path): | if False: | a non-file manifest may not be mistaken for no manifest
+gwt_rawstore.py | if MANIFEST in files or MANIFEST in dirs: | if MANIFEST in files: | verify does not silently skip a directory occupying a manifest path
+gwt_rawstore.py | if sha not in key.split('/'): | if False: | verify checks key and row consistency for every local manifest before storage
+gwt_rawstore.py | _validate_upload_names(files)  # validate put names | pass | put refuses names that cannot be represented before storage
+gwt_rawstore.py | _validate_upload_names(files)  # validate migration plan names | pass | a migration preview refuses unrepresentable names before storage
