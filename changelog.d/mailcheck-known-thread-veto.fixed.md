@@ -1,0 +1,1 @@
+El cotejo local de respuestas ya no propone otro hilo explícito solo por coincidir el asunto cuando el hilo entrante consta en el registro de envíos. El veto no resuelve por sí solo una coincidencia ambigua.

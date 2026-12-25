@@ -29,7 +29,9 @@ written by the tool.
 `replies` crosses a sent-mail sheet with an inbox export and prints the sent id, recipient, subject, and the
 answer's date and id. It requires a known later day and a unique candidate send: the same thread (`hilo`/`thread`,
 or the sent id), or the recipient writing back on the same subject. An earlier, same-day, undated or ambiguous
-answer never closes a row. Read both messages before filling `respuesta`; this is a lead, not proof the archive
+answer never closes a row. When the inbox thread is known to the sent sheet, a different explicit sent thread
+also blocks a subject-only lead; the known thread never resolves an ambiguity by itself. Read both messages
+before filling `respuesta`; this is a lead, not proof the archive
 answered the request.
 
 `render` fills a letter template (ledger/mail-templates/): a first line `Asunto: ...`, a blank line, the body, with
@@ -325,9 +327,13 @@ def mail_identifier(value):
     return '' if value is None else str(value).strip()
 
 
+def conversation_ids(mail):
+    return {mail_identifier(mail.get(k)) for k in ('thread', 'id')} - {''}
+
+
 def same_conversation(sent, mail):
     """Same thread, or the recipient writing back on the same non-empty subject."""
-    ids = {mail_identifier(sent.get(k)) for k in ('thread', 'id')} - {''}
+    ids = conversation_ids(sent)
     if mail_identifier(mail.get('thread')) in ids:
         return True
     if not addresses(sent.get('to', '')) & addresses(mail.get('from', '')):
@@ -341,11 +347,13 @@ def same_conversation(sent, mail):
 def replies(sent, inbox):
     """First unambiguous, later-day inbox lead per sent row; output stays in sent-sheet order."""
     sent_days = [parse_day(mail.get('date')) for mail in sent]
+    known_ids = {item for mail in sent for item in conversation_ids(mail)}
     found = {}
     for incoming in inbox:
         mail_day = parse_day(incoming.get('date'))
         if mail_day is None:
             continue
+        thread = mail_identifier(incoming.get('thread'))
         possible = []
         for i, (mail, sent_day) in enumerate(zip(sent, sent_days)):
             if sent_day is not None and mail_day < sent_day:
@@ -358,6 +366,9 @@ def replies(sent, inbox):
         if len(possible) != 1:
             continue
         i = possible[0]
+        # A known thread vetoes a contradictory subject-only lead; it never resolves an otherwise ambiguous match.
+        if thread in known_ids and mail_identifier(sent[i].get('thread')) and thread not in conversation_ids(sent[i]):
+            continue
         if sent_days[i] is not None and mail_day > sent_days[i] and not str(sent[i].get('reply', '')).strip():
             found.setdefault(i, incoming)
     return [(sent[i], found[i]) for i in sorted(found)]

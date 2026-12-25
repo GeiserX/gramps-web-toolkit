@@ -108,5 +108,5 @@ they never open a mailbox or a sheet and never send. Export the sent mail and th
    thread, and set a new follow-up date.
 6. **Close.** `gwt-mailcheck replies --sent SHEET --inbox INBOX` lists possible answers only when the inbox date is
    later than a unique candidate send. Sharing a thread is not enough to answer a later addition. Same-day or
-   unknown order and replies that could belong to several sends are left for manual review. Read the messages
+   unknown order and replies that could belong to several sends are left for manual review. When the incoming thread is known, a different explicit thread vetoes a subject-only lead without resolving any ambiguity. Read the messages
    before filling `respuesta`. A reply is not the certificate: keep the decision and the receipt separate.

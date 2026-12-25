@@ -270,6 +270,22 @@ class MailCheckTest(unittest.TestCase):
             code, rows = self.replies(export, inbox)
             self.assertEqual((code, [(r[0], r[4]) for r in rows]), (0, [('s1', 'r1')]))
 
+    def test_replies_does_not_fall_back_to_a_different_known_thread(self):
+        other = {'id': 's1', 'to': TO, 'subject': 'Solicitud', 'date': '2026-01-10', 'thread': 't1'}
+        known = {'id': 's2', 'to': TO, 'subject': 'Solicitud', 'date': '2026-01-20', 'thread': 't2'}
+        inbox = {'id': 'r1', 'from': TO, 'subject': 'Re: Solicitud', 'date': '2026-01-12', 'thread': 't2'}
+        for order in ([other, known], [known, other]):
+            with self.subTest(order=order):
+                self.assertEqual(self.replies(order, [inbox]), (0, []))
+        later = dict(inbox, date='2026-01-21')
+        self.assertEqual(self.replies([dict(other, subject='Otra'), known], [later])[1][0][0], 's2')
+        # The new veto cannot turn an ambiguous lead into a match, even if one subject agrees.
+        self.assertEqual(self.replies([other, known], [later]), (0, []))
+        # A legacy row without its thread is not proven to contradict the newly observed thread.
+        self.assertEqual(self.replies([dict(other, thread=None), known], [inbox])[1][0][0], 's1')
+        # An inbox-export thread unknown to the sent sheet does not disable its existing subject fallback.
+        self.assertEqual(self.replies([other], [later])[1][0][0], 's1')
+
     def test_replies_leaves_unknown_or_equal_day_order_pending_for_both_match_paths(self):
         for via_thread in (False, True):
             for sent_date, incoming_date in (('2026-01-20', '20/01/2026'), ('', '2026-01-21'),
