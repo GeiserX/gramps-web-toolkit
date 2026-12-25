@@ -145,6 +145,16 @@ def test_death_shared_as_primary_by_two_people_cannot_be_own(private):
     assert 'I901' not in by_id(t, deaths=[DEATH])
 
 
+@pytest.mark.parametrize('private', [True, False])
+def test_death_reused_as_a_family_event_cannot_prove_the_persons_own_death(private):
+    t = recent_person_and_death()
+    assert 'I901' in by_id(t, deaths=[DEATH])
+    t['families']['f-outside'].update(private=private, event_ref_list=[{'ref': 'death', 'role': 'Family'}])
+    rejected = report(t, deaths=[DEATH])
+    assert 'I901' not in {row['person'] for row in rejected['rows']}
+    assert rejected == report(t)  # no reason or hint about the family event appears in the public result
+
+
 def test_death_evidence_requires_a_unique_visible_event():
     t = recent_person_and_death()
     t['events']['ev-unrelated']['gramps_id'] = 'E901'

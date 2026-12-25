@@ -63,7 +63,7 @@ The command does not open or certify the original independently. It checks that 
 
 Un resultado vacío significa «0 candidatos elegibles», no «0 huecos en el árbol». En JSON, `summary.eligible_candidates` cuenta solo las filas devueltas y `summary.tree_gaps` es siempre `not-assessed`. El TSV conserva sus columnas; cuando no hay filas, el aviso va a stderr, separado de la tabla. No se cuentan, muestran ni caracterizan los huecos excluidos. Para revisar el árbol entero hace falta un censo autorizado aparte.
 
-For the documented-death exception, use `--deaths FILE`. The local reviewer must check that the act names the same person and actually establishes death, before writing an attestation. The event and citation must both be unique and public and bound to that person; shared event handles and citations used on another event cannot establish the exception. Without that file, only the age rule is applied. Example with invented IDs:
+For the documented-death exception, use `--deaths FILE`. The local reviewer must check that the act names the same person and actually establishes death, before writing an attestation. The event and citation must both be unique and public and bound to that person; an event handle reused by another person or by a family, or a citation used by another event, cannot establish the exception. Without that file, only the age rule is applied. Example with invented IDs:
 
 ```json
 {"schema_version": 1, "deaths": [{"person": "I901", "event": "E901", "citation": "C910", "evidence": "own-death-checked"}]}

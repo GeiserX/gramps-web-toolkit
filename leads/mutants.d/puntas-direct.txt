@@ -14,6 +14,7 @@ gwt_leads.py | if ref in citations) | if True) | a nonpublic citation cannot rai
 gwt_leads.py | (r['access'] != 'original-checked', r['generation'], id_order(r['person'])) | (r['generation'], id_order(r['person'])) | verified original access ranks before generation
 gwt_leads.py | dump = load(args.dump, unique_handles=True, object_pairs_hook=puntas_unique_keys) | dump = load(args.dump, unique_handles=True) | duplicate privacy flags must not be normalised
 gwt_leads.py | and PUNTAS_ID.fullmatch(gid) and ids[gid] == 1} | and PUNTAS_ID.fullmatch(gid)} | duplicate person IDs cannot create a path into direct ancestry
+gwt_leads.py | if len(users) != 1 or h in family_events or etype(event) not in DEATH_LIKE: | if len(users) != 1 or etype(event) not in DEATH_LIKE: | a family event cannot attest a specific person's own death
 gwt_leads.py | users = people_by_event[h] | users = {min(people_by_event[h])} if people_by_event[h] else set() | a death event shared by two people cannot be evidence of a specific death
 gwt_leads.py | ref in citations and events_by_citation[ref] == {h} | ref in citations | a baptism citation used by a different event cannot be evidence of death
 gwt_leads.py | and (gid, event['gramps_id'], citations[ref]) in deaths for ref in refs)): | for ref in refs)): | a death attestation must match person exact event and citation

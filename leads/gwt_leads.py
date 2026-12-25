@@ -930,6 +930,9 @@ def direct_puntas_death_links(T, deaths, citations):
         for ref in refs:
             if isinstance(ref, dict) and isinstance(eh := ref.get('ref'), str):
                 people_by_event[eh].add(h)
+    family_events = {ref['ref'] for family in T['families'].values()
+                     for ref in (family['event_ref_list'] if isinstance(family.get('event_ref_list'), list) else ())
+                     if isinstance(ref, dict) and isinstance(ref.get('ref'), str)}
     events_by_citation = collections.defaultdict(set)
     for h, event in T['events'].items():
         refs = event.get('citation_list', [])
@@ -940,7 +943,7 @@ def direct_puntas_death_links(T, deaths, citations):
     out = set()
     for h, event in puntas_metadata(T['events'], 'E').items():
         users = people_by_event[h]
-        if len(users) != 1 or etype(event) not in DEATH_LIKE:
+        if len(users) != 1 or h in family_events or etype(event) not in DEATH_LIKE:
             continue
         ph = next(iter(users))
         person = T['people'][ph]
