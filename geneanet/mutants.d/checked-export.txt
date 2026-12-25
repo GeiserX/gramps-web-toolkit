@@ -1,0 +1,12 @@
+gwt_geneanet.py | if not isinstance(batch, dict) or not isinstance(batch.get('results'), list): | if not isinstance(batch, dict): | resultados que no son una lista no forman un CSV correcto
+gwt_geneanet.py | if key in unique and unique[key] != values: | if False: | no elige entre dos veredictos contradictorios
+gwt_geneanet.py | if not isinstance(item, str) or not item.strip(): | if False: | IDs mal formados no pasan a exportación
+gwt_geneanet.py | except (EOFError, zlib.error): | except zlib.error: | gzip truncado sale con aviso corto
+gwt_geneanet.py | except (EOFError, zlib.error): | except EOFError: | gzip dañado sale con aviso corto
+gwt_geneanet.py | w.writerows(rows) | pass | la exportación válida conserva las filas
+gwt_geneanet.py | verdict.get('verdict') not in MATCH_VERDICTS | 'verdict' not in verdict | no escribe un veredicto que match nunca emite
+gwt_geneanet.py | if any(not isinstance(row.get(field), str) for field in ('url', 'kind', 'date', 'date_raw', 'place', 'source')): | if False: | no oculta una fecha de tipo inválido con la fecha textual
+gwt_geneanet.py | if any(not isinstance(person.get(field, ''), str) for field in ('father', 'mother', 'spouse')): | if False: | no borra silenciosamente un dato de parentesco mal formado
+gwt_geneanet.py | if verdict.get('record_id') == '': | if False: | ningún veredicto sin ID se atribuye a un extracto anónimo
+gwt_geneanet.py | if row.get('masked'): | if False: | una fila contradictoria no saca datos enmascarados
+gwt_geneanet.py | key = row['record_id'] if row.get('record_id') == '' else _record_key(row) | key = _record_key(row) | un extracto estructurado anónimo conserva la fila sin veredicto

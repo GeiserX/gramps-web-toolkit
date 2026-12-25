@@ -78,3 +78,7 @@ Nothing is dropped without a trace. An event whose date has a digit but no reada
 ## When a file cannot be read
 
 Every `gwt-geneanet` command prints one line on stderr, `gwt-geneanet: <reason>`, and exits `2` when a file it was given is missing, unreadable or not JSON. There is no traceback.
+
+Export checks the parsed record rows and the verdicts file before printing CSV. A malformed row or conflicting verdict for the same record exits 2 without a partial table. A local gzip dump that is incomplete or damaged gets a short error.
+
+A complete structured extract without a record ID still exports its row without a verdict. An ID-less verdict cannot identify an extract and is not attached. A row marked both structured and masked is invalid; normally masked rows remain omitted.

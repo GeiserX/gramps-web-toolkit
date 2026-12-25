@@ -17,7 +17,7 @@ A page whose index is masked (the "obfuscated" flag, or values that are only sta
 yields no fields. A page type it has no field map for is kept as `extra` with structured=false, never guessed.
 Marriage records (type M) are read in English and French; births, baptisms, deaths and burials (types N, B, D, S) in French labels, as the pages sampled show them.
 """
-import argparse, csv, html, json, os, re, sys, time, urllib.parse
+import argparse, csv, html, json, os, re, sys, time, urllib.parse, zlib
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -769,7 +769,57 @@ def gaps(live, surnames, places=(), seen=(), spell=False, genae=None):
 
 # ---------- export ----------
 
+MATCH_VERDICTS = ('new', 'confirms', 'conflict', 'possible', 'different_surname', 'masked', 'unread')
+
 COLUMNS = ['record_id', 'url', 'tipo', 'fecha', 'lugar', 'fuente', 'esposo', 'padres_esposo', 'esposa', 'padres_esposa', 'veredicto', 'motivo']
+
+
+def _record_key(row):
+    item = row.get('record_id') if isinstance(row, dict) else None
+    if not isinstance(item, str) or not item.strip():
+        raise ValueError('missing or invalid record ID')
+    return item
+
+
+def checked_export(records, batch):
+    """Materialize a complete export or refuse it before printing the CSV header."""
+    if not isinstance(batch, dict) or not isinstance(batch.get('results'), list):
+        raise ValueError('expected the results list from match')
+    unique, attributable = {}, []
+    for verdict in batch['results']:
+        if not isinstance(verdict, dict) or verdict.get('verdict') not in MATCH_VERDICTS:
+            raise ValueError('unrecognized or missing match verdict')
+        label, why = verdict['verdict'], verdict.get('why', '')
+        if not isinstance(why, str):
+            raise ValueError('invalid match verdict explanation')
+        if verdict.get('record_id') == '':
+            continue  # No stable link, including between two different anonymous records.
+        key = _record_key(verdict)
+        values = label, why
+        if key in unique and unique[key] != values:
+            raise ValueError('conflicting verdicts for the same record')
+        unique[key] = values
+        attributable.append(verdict)
+    for row in records:
+        if not isinstance(row, dict) or type(row.get('structured')) is not bool:
+            raise ValueError('expected record objects from parse')
+        if not row['structured']:
+            continue
+        if row.get('masked'):
+            raise ValueError('masked record cannot also be structured')
+        key = row['record_id'] if row.get('record_id') == '' else _record_key(row)
+        if unique.get(key, ('', ''))[0] in ('masked', 'unread'):
+            raise ValueError('unread verdict conflicts with structured record')
+        if any(not isinstance(row.get(field), str) for field in ('url', 'kind', 'date', 'date_raw', 'place', 'source')):
+            raise ValueError('a structured record export field is not text')
+        roles = ('person',) if 'person' in row else ('husband', 'wife')
+        for role in roles:
+            person = row.get(role)
+            if not isinstance(person, dict) or not isinstance(person.get('name'), str):
+                raise ValueError('invalid person field in structured record')
+            if any(not isinstance(person.get(field, ''), str) for field in ('father', 'mother', 'spouse')):
+                raise ValueError('a structured relative field is not text')
+    return export_rows(records, attributable)
 
 
 def _parents(spouse):
@@ -973,11 +1023,14 @@ def _print_gaps(a):
 
 
 def main(argv=None):
-    """Run a command. A file that is missing, unreadable or not JSON is one line on stderr and exit code 2."""
+    """Run a command. An unreadable or malformed input exits 2 with a short error."""
     try:
         return _main(argv)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         print(f'gwt-geneanet: {exc}', file=sys.stderr)
+        return 2
+    except (EOFError, zlib.error):
+        print('gwt-geneanet: gzip data is truncated or damaged', file=sys.stderr)
         return 2
 
 
@@ -1043,9 +1096,14 @@ def _main(argv):
     else:
         with open(a.verdicts, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a file the user named
             v = json.load(f)
+        try:
+            rows = checked_export(_jsonl(a.records), v)
+        except ValueError as exc:
+            print(f'gwt-geneanet: invalid export input: {exc}', file=sys.stderr)
+            return 2
         w = csv.DictWriter(sys.stdout, COLUMNS, lineterminator='\n')
         w.writeheader()
-        w.writerows(export_rows(_jsonl(a.records), v['results']))
+        w.writerows(rows)
     return 0
 
 
