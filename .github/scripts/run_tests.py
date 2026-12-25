@@ -17,7 +17,7 @@ why`; the text must occur exactly once.
 
 Usage:
   python3 .github/scripts/run_tests.py [--only PKG[,PKG...]]
-  python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]]
+  python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]] [--shard I/N]
   python3 .github/scripts/run_tests.py --mutants --changed-files FILE [--budget SECONDS]
   python3 .github/scripts/run_tests.py --rows [--only PKG[,PKG...]]
 
@@ -25,6 +25,9 @@ Usage:
 the rows that target a changed file, or sit in a changed listing; --budget SECONDS stops starting
 new mutants after that long and says how many were left, without failing. A pull request uses both;
 the full list still runs on main (nightly), so a skipped row is late, never lost.
+
+--shard I/N runs every Nth selected row from the Ith, using the same checkout and filters
+for all shards. It cannot be combined with --budget.
 
 Standard library only.
 """
@@ -184,8 +187,16 @@ def _run_limited(cmd, cwd, env, limit):
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
-def run_mutants(pkgs, changed=None, budget=None):
-    total = killed = skipped = 0
+def shard(text):
+    """Convert a one-based I/N into a part and total for argparse."""
+    i, n = map(int, text.split('/'))
+    if not 1 <= i <= n:
+        raise ValueError(text)
+    return i, n
+
+
+def run_mutants(pkgs, changed=None, budget=None, part=(1, 1)):
+    total = killed = skipped = offset = 0
     problems = row_problems(pkgs)
     if problems:  # a row that cannot apply fails the run now, not after the 20 minutes of mutants before it
         for p in problems:
@@ -204,17 +215,19 @@ def run_mutants(pkgs, changed=None, budget=None):
             continue
         if changed is not None:
             rows = [r for r in rows if f"{name}/{r[2]}" in changed or r[0].relative_to(ROOT).as_posix() in changed]
-        if not rows:
+        mine = [row for i, row in enumerate(rows, offset) if i % part[1] == part[0] - 1]
+        offset += len(rows)
+        if not mine:
             continue
         control = _control(name)
         if control.returncode != 0:
             problems.append(f"{name}: the tests fail on an unmutated copy, so no mutant can be counted as killed:\n"
                             f"{summary(control.stdout + control.stderr)}")
             continue
-        for i, (listing, n, file, text, repl, why) in enumerate(rows):
+        for i, (listing, n, file, text, repl, why) in enumerate(mine):
             if budget is not None and time.monotonic() - started > budget:
-                skipped += len(rows) - i
-                print(f"budget of {budget}s reached: {name}: {len(rows) - i} mutants not run here (the nightly run on main covers them)", flush=True)
+                skipped += len(mine) - i
+                print(f"budget of {budget}s reached: {name}: {len(mine) - i} mutants not run here (the nightly run on main covers them)", flush=True)
                 break
             where = f"{listing.relative_to(ROOT)}:{n} ({file})"
             with tempfile.TemporaryDirectory() as tmp:
@@ -254,7 +267,10 @@ def main(argv=None):
                     help="only check that every mutants row can apply (file exists, text occurs once); runs no test")
     ap.add_argument("--changed-files", metavar="FILE", help="with --mutants: only rows that target a path listed in FILE")
     ap.add_argument("--budget", type=int, metavar="SECONDS", help="with --mutants: stop starting new mutants after this long")
+    ap.add_argument("--shard", type=shard, metavar="I/N", help="with --mutants: run only part I of N")
     args = ap.parse_args(argv)
+    if args.shard is not None and (not args.mutants or args.rows or args.budget is not None):
+        ap.error("--shard needs --mutants and cannot be combined with --rows or --budget")
     if sys.version_info < MIN_PYTHON:  # below it, tests fail with errors that look like bugs in the repo
         print("FAIL: Python %d.%d or newer is needed (this is %d.%d); on an older Python some tests fail or cannot be collected"
               % (MIN_PYTHON + sys.version_info[:2]))
@@ -275,7 +291,7 @@ def main(argv=None):
         changed = None
         if args.changed_files:
             changed = {l.strip() for l in Path(args.changed_files).read_text().splitlines() if l.strip()}
-        return 1 if run_mutants(pkgs, changed, args.budget) else 0
+        return 1 if run_mutants(pkgs, changed, args.budget, args.shard or (1, 1)) else 0
     unknown = sorted(set(only) - set(tested))
     if unknown:
         print(f"FAIL: no tested package named {', '.join(unknown)}; packages: {', '.join(tested)}")

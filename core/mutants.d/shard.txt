@@ -1,0 +1,5 @@
+../.github/scripts/run_tests.py | offset += len(rows) | pass | the split must count selected rows across packages
+../.github/scripts/run_tests.py | i % part[1] == part[0] - 1 | i % part[1] == 0 | shards must not all run the first selection
+../.github/scripts/run_tests.py | if not 1 <= i <= n: | if False: | invalid bounds must fail instead of reporting an empty pass
+../.github/scripts/run_tests.py | run_mutants(pkgs, changed, args.budget, args.shard or (1, 1)) | run_mutants(pkgs, changed, args.budget) | the runner must use the CLI partition
+../.github/scripts/run_tests.py | if args.shard is not None and (not args.mutants or args.rows or args.budget is not None): | if False: | shards must not accept a mode or budget that leaves rows out
