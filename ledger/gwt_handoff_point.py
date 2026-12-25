@@ -57,10 +57,14 @@ def limited(path):
 
 def cursor(obj, start, end):
     closed(obj, 'view', 'screen_side', 'folio', 'face', 'entry')
-    if (not start <= integer(obj['view']) <= end or obj['screen_side'] not in ('left', 'right', 'single')
-            or obj['face'] not in ('recto', 'verso', 'single')):
+    if not start <= integer(obj['view']) <= end or obj['screen_side'] not in ('left', 'right', 'single'):
         raise ValueError
-    text(obj['folio'], 40)
+    if (obj['folio'] is None) != (obj['face'] is None):
+        raise ValueError
+    if obj['folio'] is not None:
+        if obj['face'] not in ('recto', 'verso', 'single'):
+            raise ValueError
+        text(obj['folio'], 40)
     integer(obj['entry'])
     return obj
 
@@ -146,7 +150,13 @@ def project(raw, data):
         nxt = cursor(mark['next'], start, end)
         if nxt['view'] != first:
             raise ValueError
-        if nxt['view'] == last['view']:
+        if last['folio'] is None or nxt['folio'] is None:
+            # The viewer cursor alone is valid only inside one reviewed screen area.
+            if (last['folio'] is not None or nxt['folio'] is not None
+                    or last['view'] != nxt['view'] or last['screen_side'] != nxt['screen_side']
+                    or nxt['entry'] != 1 + last['entry']):
+                raise ValueError
+        elif nxt['view'] == last['view']:
             same_side = nxt['screen_side'] == last['screen_side']
             same_leaf = (nxt['folio'], nxt['face']) == (last['folio'], last['face'])
             if same_side != same_leaf or (same_leaf and nxt['entry'] != last['entry'] + 1):

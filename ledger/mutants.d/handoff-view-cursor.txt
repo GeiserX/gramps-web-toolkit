@@ -1,0 +1,5 @@
+gwt_handoff_point.py | if (obj['folio'] is None) != (obj['face'] is None): | if False: | never save only half of an unread physical locator
+gwt_handoff_point.py | if (last['folio'] is not None or nxt['folio'] is not None | if (False | both endpoints need the physical locator or neither does
+gwt_handoff_point.py | or last['view'] != nxt['view'] or last['screen_side'] != nxt['screen_side'] | or last['screen_side'] != nxt['screen_side'] | no view-only cursor across views
+gwt_handoff_point.py | or last['view'] != nxt['view'] or last['screen_side'] != nxt['screen_side'] | or last['view'] != nxt['view'] | no view-only cursor across sides
+gwt_handoff_point.py | or nxt['entry'] != 1 + last['entry']): | or False): | no jump over an unread entry within a view

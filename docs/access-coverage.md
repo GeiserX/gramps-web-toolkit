@@ -174,5 +174,9 @@ contarlo. Para conciliar duplicados entre portales, usa la proyección local
 revisada de `ledger/gwt_round_reconcile.py`; para retomar dentro de una vista,
 usa el corte congelado y el cursor revisado de `ledger/gwt_handoff_point.py`.
 Un recorte de relevo no cierra una vista; un número de vista no equivale al
-folio o al asiento. Si falta la constancia del cursor exacto, no lo inventes.
+folio o al asiento. Si no se lee el folio impreso y se ha cotejado el cursor en
+una copia, deja `folio` y `face` en `null`. Solo se admite continuar en la
+misma vista y lado de pantalla, en el asiento siguiente. Sirve para relevar la
+lectura, no para identificar el asiento físico ni conciliar dos portales. Si
+falta la constancia del cursor exacto, no lo inventes.
 Las entradas inválidas a `ready` no imprimen rutas, filas ni resultados parciales.

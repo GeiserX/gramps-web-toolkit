@@ -108,3 +108,59 @@ def test_cli_keeps_input_bytes_and_fails_without_echo_for_duplicate_fields(cut, 
     out = subprocess.run(cmd, capture_output=True, text=True)
     assert not out.stdout and out.returncode == 2 and not any(word in out.stderr for word in ('no-echo', str(review)))
     assert frozen.read_bytes() == raw
+
+
+def view_only(cut):
+    raw, data = cut
+    packet = deepcopy(data)
+    for step in ('last', 'next'):
+        packet['cursor'][step].update(folio=None, face=None)
+    return raw, packet
+
+
+def test_exact_resume_on_same_screen_when_printed_leaf_is_not_readable(cut):
+    raw, data = view_only(cut)
+    out = H.project(raw, data)
+    assert out['cursor_status'] == 'resume-reviewed'
+    assert out['handoff']['last'] == data['cursor']['last']
+    assert out['handoff']['next'] == data['cursor']['next']
+    assert out['covered'] == [[5, 8]] and out['next_visual_image'] == 9
+
+
+def test_blocked_handoff_can_keep_view_and_literal_without_guessing_the_leaf(cut):
+    raw, data = view_only(cut)
+    data['cursor'].update(state='blocked-reviewed', next=None, next_instruction='Falta una imagen legible.')
+    out = H.project(raw, data)
+    assert out['cursor_status'] == 'blocked-reviewed' and out['handoff']['next'] is None
+    assert out['handoff']['last']['folio'] is None and out['handoff']['last']['face'] is None
+    assert out['covered'] == [[5, 8]]
+
+
+@pytest.mark.parametrize('leading, step, field, value', (
+    ('last', 'last', 'face', 'verso'), ('last', 'last', 'folio', '17'),
+    ('last', 'next', 'screen_side', 'right'), ('last', 'next', 'entry', 4),
+    ('last', 'next', 'view', 10), ('last', 'next', 'view', 8),
+    ('last', 'next', 'folio', '17'), ('next', 'last', 'folio', '17'),
+))
+def test_no_view_only_resume_with_partial_leaf_data_or_an_uncertain_next_entry(cut, leading, step, field, value):
+    raw, data = view_only(cut)
+    data['cursor'][leading]['face'] = 'verso' if leading != step and field == 'folio' else None
+    data['cursor'][step][field] = value
+    with pytest.raises(ValueError):
+        H.project(raw, data)
+
+
+@pytest.mark.parametrize('known', ['last', 'next'])
+def test_no_view_only_resume_when_only_one_side_attests_physical_coordinates(cut, known):
+    raw, data = view_only(cut)
+    data['cursor'][known].update(folio='17', face='verso')
+    with pytest.raises(ValueError):
+        H.project(raw, data)
+
+
+def test_verified_previous_view_cannot_extend_view_only_resume_to_another_screen(cut):
+    raw, data = view_only(cut)
+    data['cursor']['last']['view'] = 8
+    data['cursor']['receipt'].update(scope='full', ref_sha256=hashlib.sha256(b'closed-views').hexdigest())
+    with pytest.raises(ValueError):
+        H.project(raw, data)
