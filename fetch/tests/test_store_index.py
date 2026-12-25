@@ -54,17 +54,62 @@ def test_a_finished_folder_is_listed_once(tmp_path, listings):
     _touch(tmp_path, *(f"{i:04d}_f.jpg" for i in range(40)))
     s = Store(tmp_path)
     assert all(s.find(f"{i:04d}_f").name == f"{i:04d}_f.jpg" for i in range(40))
-    assert s.find("0040_f") is None
     assert len(listings) == 1
 
 
-def test_a_file_the_run_writes_is_found_even_when_the_folder_time_stands_still(tmp_path):
+def test_a_lookup_in_a_finished_folder_does_not_search_it(tmp_path, monkeypatch):
+    _touch(tmp_path, *(f"{i:04d}_f.v2.jpg" for i in range(40)))
+    s, searches, real = Store(tmp_path), [], type(tmp_path).glob
+    monkeypatch.setattr(type(tmp_path), "glob", lambda self, pattern: searches.append(pattern) or real(self, pattern))
+    assert all(s.find(f"{i:04d}_f") for i in range(40))
+    assert len(searches) == 1
+
+
+def test_a_first_run_does_not_list_the_folder_again_after_each_file(tmp_path, listings):
     s = Store(tmp_path)
-    before = tmp_path.stat()
-    assert s.find("0001_a") is None
-    s.write("0001_a", [b"scan"], "image/jpeg", "a", "http://i/1", "http://m")
-    os.utime(tmp_path, ns=(before.st_atime_ns, before.st_mtime_ns))  # a disk whose clock is coarse
-    assert s.find("0001_a") == tmp_path / "0001_a.jpg"
+    for i in range(20):
+        assert s.done(f"{i:04d}_f", "f", "http://i", "http://m") is None
+        s.write(f"{i:04d}_f", [b"scan"], "image/jpeg", "f", "http://i", "http://m")
+    assert listings == []
+
+
+def _still(folder):
+    """Put the folder's time back after a change, as on a disk whose clock is coarse."""
+    os.utime(folder, ns=(1, 1))
+
+
+def test_what_the_run_writes_is_found_when_the_folder_time_stands_still(tmp_path):
+    _touch(tmp_path, "0001_a.png")
+    _still(tmp_path)
+    s = Store(tmp_path)
+    assert s.find("0001_a").name == "0001_a.png" and s.find("0002_a") is None
+    s.write("0002_a", [b"scan"], "image/jpeg", "a", "http://i/2", "http://m")
+    _still(tmp_path)
+    assert s.find("0002_a").name == "0002_a.jpg"
+    s.write("0001_a", [b"scan"], "image/gif", "a", "http://i/1", "http://m")
+    _still(tmp_path)
+    assert s.find("0001_a") == _globbed(tmp_path, "0001_a") == tmp_path / "0001_a.gif"
+
+
+def test_two_stores_on_one_folder_see_each_other_when_its_time_stands_still(tmp_path):
+    _touch(tmp_path, "0001_a.jpg", "0003_a.jpg.part")
+    _still(tmp_path)
+    one, two = Store(tmp_path), Store(tmp_path)
+    assert one.find("0001_a") and one.find("0002_a") is None and one.find("0003_a") is None
+    for stem in ("0002_a", "0003_a"):
+        two.write(stem, [b"scan"], "image/jpeg", "a", "http://i", "http://m")
+    _still(tmp_path)
+    for stem in ("0002_a", "0003_a"):
+        assert one.done(stem, "a", "http://i", "http://m") == tmp_path / f"{stem}.jpg"
+    (tmp_path / "0001_a.jpg").unlink()
+    (tmp_path / "0002_a.jpg").unlink()
+    _still(tmp_path)
+    for s in (one, two):
+        assert s.done("0001_a", "a", "http://i", "http://m") is None  # gone: a rerun downloads it again
+        assert s.done("0002_a", "a", "http://i", "http://m") is None
+    _touch(tmp_path, "0001_a.png")
+    _still(tmp_path)
+    assert one.find("0001_a").name == "0001_a.png"  # the same page, saved again in another format
 
 
 def test_a_file_another_program_adds_or_removes_is_seen(tmp_path):
@@ -78,3 +123,13 @@ def test_a_file_another_program_adds_or_removes_is_seen(tmp_path):
     (tmp_path / "0001_a.jpg").unlink()
     os.utime(tmp_path, ns=(3, 3))
     assert s.find("0001_a") is None
+
+
+def test_a_listed_page_saved_again_in_another_format_is_seen(tmp_path):
+    _touch(tmp_path, "0001_a.png")
+    os.utime(tmp_path, ns=(1, 1))
+    s = Store(tmp_path)
+    assert [s.find("0001_a").name for _ in range(3)] == ["0001_a.png"] * 3
+    _touch(tmp_path, "0001_a.gif")
+    os.utime(tmp_path, ns=(2, 2))
+    assert [s.find("0001_a") for _ in range(3)] == [_globbed(tmp_path, "0001_a")] * 3 == [tmp_path / "0001_a.gif"] * 3

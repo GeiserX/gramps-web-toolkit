@@ -130,8 +130,10 @@ def _canonical_ref(ref: dict) -> dict:
     return ref
 
 
-def _page(obj: dict) -> str:
-    return (obj.get("page") or "").strip()
+def _page(obj: dict) -> str | None:
+    """The page as add_citation compares it, or None when the tree holds something that is not text: no op names that."""
+    page = obj.get("page") or ""
+    return page.strip() if isinstance(page, str) else None
 
 
 class Writes(dict):

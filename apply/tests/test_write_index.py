@@ -147,6 +147,21 @@ def test_a_dry_run_retry_finds_the_ids_of_the_plan_it_goes_back_to(fake, monkeyp
     assert [r.status for r in res] == ["done", "done", "conflict"] and tries == ["n", "n"]
 
 
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_a_stored_page_that_is_a_number_does_not_stop_a_change_to_its_citation(fake, dry_run):
+    """The run indexes what it wrote or planned. A page that is no text is on no page an op can name."""
+    fake.add("citations", {"handle": "c-seven", "gramps_id": "C0700", "source_handle": "s1", "page": 7, "confidence": 2})
+    c = _client(fake, dry_run)
+    ops = [{"op": "update_citation", "key": "u", "ruling": R, "citation": "C0700", "set": {"confidence": 3}},
+           *_citations(1)]
+    res = Applier(c, retries=1, retry_wait=0).run(ops)
+    assert [r.status for r in res] == ["done", "done"], [r.actions for r in res]
+    made = (c.pending if dry_run else c.written)[("Citation", "c-seven")]
+    assert (made["page"], made["confidence"]) == (7, 3)
+    assert fake.store["citations"]["c-seven"]["confidence"] == (2 if dry_run else 3)
+    assert c.citations_on_page("s1", "7", KEYS) == []
+
+
 # --- couples ---------------------------------------------------------------------------------------------------------
 
 def _couple(rnd, i):

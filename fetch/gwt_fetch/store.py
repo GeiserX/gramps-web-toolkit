@@ -52,31 +52,36 @@ class Store:
             with open(self.manifest, newline="", encoding="utf-8") as f:
                 for row in csv.DictReader(f, delimiter="\t"):
                     self.rows[row["file"]] = row
-        self._names: dict[str, list[str]] = {}  # stem -> the names in the folder that start with it and a dot
-        self._listed: int | None = None  # the folder's change time when `_names` was read; None: read it again
+        self._names: dict[str, list[str]] | None = None  # stem -> the names in the folder that start with it and a dot
+        self._seen: int | None = None  # the folder's change time at the last lookup; `_names` was read after it
         self.stored = {os.path.splitext(n)[0]: n for n in sorted(_rawstore_names(self.out / RAWSTORE))}  # stem -> name
 
     def find(self, stem: str) -> Path | None:
         """The finished file for this stem, whatever its extension. It may live only in the bucket:
         then the path does not exist on disk."""
-        for p in sorted(self._on_disk(stem)):
-            if p.suffix not in (".part", ".tsv"):
-                return p
+        p = self._on_disk(stem)
+        if p:
+            return p
         name = self.stored.get(stem)
         return self.out / name if name else None
 
-    def _on_disk(self, stem: str) -> list[Path]:
-        """What `glob(stem + ".*")` gives, from one listing of the folder that is read again when the folder changes."""
-        if glob.has_magic(stem):  # a stem from a file name with brackets stays a pattern
-            return list(self.out.glob(stem + ".*"))
-        changed = self.out.stat().st_mtime_ns
-        if self._listed != changed:
-            self._names = {}
-            for name in os.listdir(self.out):
-                for i in (i for i, ch in enumerate(name) if ch == "."):
-                    self._names.setdefault(name[:i], []).append(name)
-            self._listed = changed
-        return [self.out / name for name in self._names.get(stem, ())]
+    def _on_disk(self, stem: str) -> Path | None:
+        """What a glob of the folder finds. A folder that stands still is listed once, at the second lookup; one that
+        changes between lookups, as in a first run, is asked each time. Another Store can add or remove a file without
+        moving the folder's time on, so the listing is believed only about a file that is still there."""
+        if not glob.has_magic(stem):  # a stem from a file name with brackets stays a pattern
+            changed = self.out.stat().st_mtime_ns
+            if changed != self._seen:
+                self._seen, self._names = changed, None
+            elif self._names is None:
+                self._names = {}
+                for name in os.listdir(self.out):
+                    for i in (i for i, ch in enumerate(name) if ch == "."):
+                        self._names.setdefault(name[:i], []).append(name)
+            p = _finished(self.out / name for name in (self._names or {}).get(stem, ()))
+            if p and os.path.lexists(p):
+                return p
+        return _finished(self.out.glob(stem + ".*"))
 
     def done(self, stem: str, label: str, image_url: str, manifest_url: str) -> Path | None:
         """If a finished file exists (on disk or in the bucket), make sure it has a row and return it."""
@@ -95,7 +100,7 @@ class Store:
             for c in chunks:
                 f.write(c)
         os.replace(part, final)
-        self._listed = None  # a coarse disk clock may give the folder the same time again
+        self._seen = None  # a coarse disk clock may give the folder the same time again
         self.record(final, label, image_url, manifest_url)
         return final
 
@@ -109,6 +114,11 @@ class Store:
                 w.writeheader()
             w.writerow(row)
         self.rows[path.name] = row
+
+
+def _finished(paths) -> Path | None:
+    """The first finished file, by name."""
+    return next((p for p in sorted(paths) if p.suffix not in (".part", ".tsv")), None)
 
 
 def _rawstore_names(path: Path) -> set[str]:

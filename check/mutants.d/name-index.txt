@@ -1,8 +1,14 @@
-# dup-person-fuzzy: the index of name sets finds the spellings a scan of every spelling found.
+# dup-person-fuzzy: the index of name sets finds the spellings a walk over every spelling found, in the same order.
 gwt_check/checks.py | for o in self._by_word[w] if words <= o or o <= words} | for o in self._by_word[w] if words <= o} | a longer name is compared with the shorter one it holds
 gwt_check/checks.py | for o in self._by_word[w] if words <= o or o <= words} | for o in self._by_word[w] if o <= words} | a shorter name is compared with the longer one that holds it
 gwt_check/checks.py | for o in self._by_word[w] if words <= o or o <= words} | for o in self._by_word[w]} | one shared word is not enough: one name must hold the other
-gwt_check/checks.py | if words not in self._found: | if True: | the names that go with one surname are worked out once, not once per spelling
-gwt_check/checks.py | for gc in given(g) & given_with[sc]} - {(g, s)} | for gc in given(g) & given_with[sc]} | a spelling is not its own candidate
-gwt_check/checks.py | for gc in given(g) & given_with[sc]} - {(g, s)} | for gc in given_with[sc]} - {(g, s)} | the given names must match too, not only the surnames
-gwt_check/checks.py | given_with[s].add(g) | given_with[s] = {g} | every given name found with a surname is kept
+gwt_check/checks.py | if words not in self._related: | if True: | the names that go with one surname are worked out once, not once per spelling
+gwt_check/checks.py | return {pair for pair in found if pair != (g, s)} | return set(found) | a spelling is not its own candidate
+gwt_check/checks.py | self.beside[words].add(other) | self.beside[words] = {other} | every given name found with a surname is kept
+gwt_check/checks.py | for sc in self.surnames.related(s) for gc in self.given.related(g) & self.surnames.beside[sc]] | for sc in self.surnames.related(s) for gc in self.surnames.beside[sc]] | the given names must match too, not only the surnames
+gwt_check/checks.py | for gc in self.given.related(g) for sc in self.surnames.related(s) & self.given.beside[gc]] | for gc in self.given.related(g) for sc in self.given.beside[gc]] | the surnames must match too, not only the given names
+gwt_check/checks.py | walk <= self.given.cost(g) + self.surnames.cost(s):  # a rare name | walk < 0:  # a rare name | a rare given name beside a common surname word costs no more than the walk
+gwt_check/checks.py | if walk <= SHORT_WALK or walk | if True or walk | a village of few names does not walk every spelling with a shared word
+gwt_check/checks.py | found.sort(key=lambda pair: (next(n for n, t in enumerate(order) if t in pair[side]), self.place[pair])) | pass | two people with one Gramps ID keep the wording of their finding
+gwt_check/checks.py | found.sort(key=lambda pair: (next(n for n, t in enumerate(order) if t in pair[side]), self.place[pair])) | found.sort(key=lambda pair: self.place[pair]) | the order follows the words of the name first, as the walk did
+gwt_check/checks.py | if walk <= SHORT_WALK or walk | if walk | a tree of rare names never builds the name sets

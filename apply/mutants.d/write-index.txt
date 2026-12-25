@@ -18,3 +18,4 @@ gwt_apply/ops.py | rows = self.c.citations_on_page(source, page, ["source_handle
 gwt_apply/dupes.py | for first in {couple.father.full[0], couple.mother.full[0]}: | for first in {couple.father.full[0]}: | a couple written the other way round is still compared
 gwt_apply/dupes.py | self._by_first.setdefault(first, []).append(couple) | self._by_first.setdefault("", []).append(couple) | a new couple finds the couples of its given names
 gwt_apply/dupes.py | return self._by_first.get(couple.father.full[0], []) | return [c for some in self._by_first.values() for c in some] | a new couple is compared only with couples of its given names
+gwt_apply/client.py | return page.strip() if isinstance(page, str) else None | return page.strip() | a stored page that is a number does not crash a change to its citation
