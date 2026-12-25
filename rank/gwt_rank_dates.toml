@@ -1,0 +1,54 @@
+# Words that stand before a year and make it uncertain, as records and indexes write them. gwt-rank reads every table,
+# because a date does not say its language, and folds case and accents before it compares. `about` is near the year,
+# `before` has no first year, `after` has no last year. Month names and fillers («de», «the») between the word and the
+# year come from the core locale tables, so «antes del 3 de mayo de 1880» needs only «antes» here.
+
+[en]
+about = ["about", "abt", "around", "approximately", "approx", "circa", "ca", "c", "cir", "estimated", "est", "calculated", "calc", "cal", "probably", "possibly", "say"]
+before = ["before", "bef", "until", "till", "to", "no later than", "not after"]
+after = ["after", "aft", "since", "from", "no earlier than", "not before"]
+
+[es]
+about = ["hacia", "hacia el", "h", "alrededor", "aproximadamente", "aprox", "cerca", "sobre", "sobre el", "estimado", "estimada", "calculado", "calculada", "probablemente"]
+before = ["antes", "hasta", "hasta el"]
+after = ["después", "desde", "desde el", "a partir"]
+
+[fr]
+about = ["vers", "environ", "env", "autour", "aux environs", "estimé", "estimée", "calculé", "calculée", "probablement"]
+before = ["avant", "av", "jusqu", "jusqu en"]
+after = ["après", "depuis", "à partir"]
+
+[it]
+about = ["verso", "verso il", "intorno al", "circa il", "stimato", "stimata", "calcolato", "calcolata"]
+before = ["prima", "fino al", "entro il"]
+after = ["dopo", "dopo il", "dal"]
+
+[pt]
+about = ["cerca", "aproximadamente", "por volta", "estimado", "estimada", "calculado", "calculada"]
+before = ["antes", "até"]
+after = ["depois", "após", "desde"]
+
+[de]
+about = ["um", "etwa", "ungefähr", "zirka", "gegen", "geschätzt", "errechnet", "berechnet"]
+before = ["vor", "vor dem", "bis", "bis zum"]
+after = ["nach", "nach dem", "seit", "seit dem", "ab"]
+
+[nl]
+about = ["omstreeks", "omstr", "ongeveer", "rond", "geschat", "berekend"]
+before = ["voor", "vóór", "tot"]
+after = ["na", "vanaf", "sinds"]
+
+[ca]
+about = ["cap a", "cap al", "vers", "vers el", "aproximadament", "al voltant", "estimat", "estimada", "calculat", "calculada"]
+before = ["abans", "fins", "fins al"]
+after = ["després", "des de", "des del", "a partir"]
+
+[gl]
+about = ["cara a", "arredor", "aproximadamente", "estimado", "estimada", "calculado", "calculada"]
+before = ["antes", "ata"]
+after = ["despois", "desde", "a partir"]
+
+[la]
+about = ["circa", "circiter"]
+before = ["ante"]
+after = ["post"]

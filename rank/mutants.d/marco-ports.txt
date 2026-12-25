@@ -1,0 +1,28 @@
+gwt_rank.py | .lower().translate(LETTERS) | .lower() | ø, æ, ł, đ and ß are letters of the word, not breaks in it
+gwt_rank.py | for size in range(longest, 0, -1): | for size in range(1, 0, -1): | a qualifier of two words is found whole
+gwt_rank.py | tokens.pop() | break | the day, the month and «de» may stand between the qualifier and the year
+gwt_rank.py | if tokens[-1] not in between and not re.fullmatch( | if False and not re.fullmatch( | a word far from the year does not qualify it
+gwt_rank.py | return 'about' if re.match(r'\s*[(\[]?\?', after_year) else None | return None | a question mark after the year makes it uncertain
+gwt_rank.py | q = 'before' if formal[2] else | q = 'after' if formal[2] else | /+1910 has no first year
+gwt_rank.py | 'after' if re.fullmatch(r'[^/]+/', text) else | None if re.fullmatch(r'[^/]+/', text) else | +1890/ has no last year
+gwt_rank.py | 'about' if formal[1] else None | None | A+1880 is approximate
+gwt_rank.py | return ys + (q if ys[0] == ys[1] or q == 'about' else None,) | return ys + (q,) | two years are a range closed on both sides
+gwt_rank.py | if formal and original and not formal[2] and original[:2] == formal[:2]: | if False: | a qualifier only the original text has is kept
+gwt_rank.py | and original[:2] == formal[:2]: | : | the original text qualifies the formal date only when both name the same year
+gwt_rank.py | (-math.inf if dates[2] == 'before' else dates[0]) | dates[0] | before 1880 has no first year
+gwt_rank.py | (math.inf if dates[2] == 'after' else dates[1]) | dates[1] | after 1800 has no last year
+gwt_rank.py | if lo - window <= last and first <= hi + window: | if lo - window <= first and first <= hi + window: | a year inside the tree's range agrees
+gwt_rank.py | if lo - window <= last and first <= hi + window: | if lo - window <= last and last <= hi + window: | the window counts from the last year of the row to the first of the tree
+gwt_rank.py | if math.isinf(hi - lo) or math.isinf(last - first): | if False: | an open date earns no points
+gwt_rank.py | exact = have == want and lo == hi and not have[2] | exact = have[:2] == want[:2] and lo == hi | an approximate year is never exact
+gwt_rank.py | entry['qualifier'] = yr_ev['qualifier'] | pass | the scoring proxy says its year is uncertain
+gwt_rank.py | return span(written) or span(e.get('date')) | return span(written) | an event with only a date gives its year
+gwt_rank.py | return span(written) or span(e.get('date')) | return span(e.get('date')) | a year written as text is a year
+gwt_rank.py | kind = SITE_EVENTS.get(name, name.strip().lower()) | kind = SITE_EVENTS.get(name, name) | FreeREG writes Baptism with a capital
+gwt_rank.py | {'kastetut': 'baptism', 'haudatut': 'burial'} | {'kastetut': 'baptism'} | a HisKi burial book is a burial
+gwt_rank.py | if name == 'kastetut' and norm(r.get('role')) in (['father'], ['mother']): | if False: | a parent in a baptism does not take the date of the child
+gwt_rank.py | if kind not in out or name == kind: | if True: | an exact event name wins over another spelling of it
+gwt_rank.py | if 'birth' not in out and isinstance(r.get('born'), str): | if False: | Digitalarkivet prints the birth beside the name
+gwt_rank.py | if 'birth' not in out and isinstance(r.get('born'), str): | if isinstance(r.get('born'), str): | a birth event wins over the text beside the name
+gwt_rank.py | not isinstance(e.get('place') or '', str) | not isinstance(e.get('place', ''), str) | a place of null is an empty place
+gwt_rank.py | str(r.get('id') or '') | str(r.get('id', '')) | an id of null is an empty id
