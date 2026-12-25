@@ -1,0 +1,12 @@
+# Planted regressions for the guards that read other packages, the docs and the workflows.
+../.github/workflows/ci.yml | run: python .github/scripts/run_tests.py --rows | run: python .github/scripts/run_tests.py --rows --only core | every pull request checks the rows of every package
+../.github/workflows/release.yml | actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 | actions/setup-python@v7 | the release runs only actions pinned to a commit
+../apply/gwt_apply/lock.py | import socket | import socket, gwt_core.rules | gwt-apply runs without the shared core
+../check/gwt_check/tree.py | APPLY_LOCK = "gwt8e1481beef5aa4a5c4de4424f" | APPLY_LOCK = "gwt8e1481beef5aa4a5c4de44240" | gwt-check knows the lock gwt-apply writes
+../check/gwt_check/cli.py | PASSES = 10 | PASSES = 12 | a dump and a snapshot stop after the same number of passes
+../queue/gwt_queue.py | RESULTS = ( | RESULTS = ("planted", | the queue and the ledger use the same result words
+../docs/gate.md | # gwt-gate | # gwt-gate `gwt-gate status --no-such-flag` | an example with an unknown option is found on any page
+../docs/queue.md | # gwt-queue | # gwt-queue on Python 3.7 | no page promises a Python below the required one
+../rank/gwt_rank.py | raise ValueError('candidate %d: %s' % (n + 1, bad)) | pass | the contract test sees what rank refuses
+../read/gwt_insee.py | 'death': {'year': dy, 'year_to': dy, | 'death': {'year': str(dy), 'year_to': dy, | a source that writes the year as text is refused
+../read/gwt_wikitree.py | events[kind] = {'year': y, 'year_to': y, | events[kind] = {'date': p.get(date), | a source whose date has no year is found

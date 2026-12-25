@@ -145,3 +145,49 @@ def test_a_wrong_shard_is_refused(monkeypatch, args):
     with pytest.raises(SystemExit) as stop:
         runner.main(args)
     assert stop.value.code == 2
+
+
+# ---------- a red package reaches the exit code, so CI goes red with it ----------
+GREEN = "def test_value():\n    assert True\n"
+RED = "def test_value():\n    assert False\n"
+
+
+@pytest.mark.parametrize("test, extra, code, says", [
+    (GREEN, None, 0, "ok   probe"),
+    (RED, None, 1, "FAIL probe"),
+    (GREEN, "exit 0", 0, "ci-extra.sh ok"),
+    (GREEN, "echo planted; exit 3", 1, "ci-extra.sh exit 3"),
+])
+def test_main_exits_1_when_a_package_fails(tmp_path, monkeypatch, capsys, test, extra, code, says):
+    pkg = setup_repo(tmp_path, monkeypatch, test)
+    monkeypatch.setattr(runner, "UNTESTED", {})
+    if extra:
+        (pkg / "ci-extra.sh").write_text(extra + "\n")
+    assert runner.main([]) == code
+    assert says in capsys.readouterr().out
+
+
+def test_main_exits_1_when_a_tool_has_no_tests(tmp_path, monkeypatch, capsys):
+    setup_repo(tmp_path, monkeypatch, GREEN)
+    monkeypatch.setattr(runner, "UNTESTED", {})
+    (tmp_path / "newtool").mkdir()
+    (tmp_path / "newtool" / "gwt-newtool").touch()
+    assert runner.main([]) == 1
+    assert "FAIL newtool: ships a tool but has no tests" in capsys.readouterr().out
+    monkeypatch.setattr(runner, "UNTESTED", {"newtool": "run by hand"})
+    assert runner.main([]) == 0
+
+
+def test_main_exits_1_when_the_scan_finds_nothing(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    monkeypatch.setattr(runner, "UNTESTED", {})
+    assert runner.main([]) == 1
+    assert "found no tested packages" in capsys.readouterr().out
+
+
+def test_a_pytest_crash_is_not_a_killed_mutant(tmp_path, monkeypatch, capsys):
+    pkg = setup_repo(tmp_path, monkeypatch, "import os\nfrom value import VALUE\ndef test_value():\n    if VALUE == 2:\n        os._exit(3)\n")
+    (pkg / "mutants.txt").write_text("value.py | VALUE = 1 | VALUE = 2 | stops pytest itself\n")
+    assert runner.run_mutants(["probe"]) == 2  # one problem, and a mutant that was not killed
+    out = capsys.readouterr().out
+    assert "pytest exit 3, not a test failure" in out and "1 mutants, 0 killed" in out
