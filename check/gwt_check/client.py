@@ -65,7 +65,10 @@ def _retry_after(headers, default):
 def _origin(request):
     # A proxy can change request.host. Compare the actual URLs.
     parts = urllib.parse.urlsplit(request.full_url)
-    return parts.scheme, parts.netloc.lower()
+    port = parts.port
+    if port is None:
+        port = {"http": 80, "https": 443}.get(parts.scheme)
+    return parts.scheme, parts.hostname, port
 
 
 class _Redirect(urllib.request.HTTPRedirectHandler):

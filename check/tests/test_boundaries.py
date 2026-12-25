@@ -10,7 +10,7 @@ import pytest
 from gwt_check import selftest
 from gwt_check.cli import main
 from gwt_check.client import Client, _retry_after
-from gwt_check.tree import load, save
+from gwt_check.tree import BadInput, load, save
 
 
 def test_redirect_keeps_credentials_only_on_the_original_origin():
@@ -22,6 +22,23 @@ def test_redirect_keeps_credentials_only_on_the_original_origin():
         target = redirect.redirect_request(req, None, 302, "", {}, url)
         assert target.get_header("Authorization") == expected
         assert target.get_header("Accept") == "text/plain"
+
+
+@pytest.mark.parametrize("scheme,port", [("https", 443), ("http", 80)])
+def test_redirect_with_default_port_keeps_authorization(scheme, port):
+    client = Client(f"{scheme}://tree.example", "", "")
+    handler = next(h for h in client.open.__self__.handlers if isinstance(h, urllib.request.HTTPRedirectHandler))
+    req = urllib.request.Request(client.base, headers={"Authorization": "example"})
+    target = handler.redirect_request(req, None, 301, "", {}, f"{scheme}://tree.example:{port}/next")
+    assert target.get_header("Authorization") == "example"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX devices")
+def test_json_to_dev_null_never_changes_device_permissions(tmp_path, monkeypatch):
+    path = tmp_path / "tree.json"
+    save(selftest.clean_tree(), str(path))
+    monkeypatch.setattr(os, "fchmod", lambda *args: pytest.fail("attempted to change a device mode"))
+    assert main(["check", str(path), "--json", os.devnull]) == 0
 
 
 def test_retry_after_on_login_and_page(monkeypatch):
@@ -70,6 +87,8 @@ def test_dump_and_report_are_private_on_create_and_overwrite(tmp_path, suffix):
 def test_bad_dump_exits_two(tmp_path, capsys, raw):
     path = tmp_path / "broken.gz"
     path.write_bytes(raw)
+    with pytest.raises(BadInput):
+        load(str(path))
     assert main(["check", str(path)]) == 2
     assert "Traceback" not in capsys.readouterr().err
 
@@ -91,16 +110,20 @@ def test_bad_mark_known_report_exits_two(tmp_path, report, capsys):
     src.write_text(json.dumps(report))
     assert main(["mark-known", str(src), "--check", "x", "--key", "k", "--reason", "ok", "--out", str(dest)]) == 2
     assert not dest.exists()
-    assert "Traceback" not in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "expected a findings list" in err and "Traceback" not in err
 
 
-def test_invalid_nested_references_are_bad_input(tmp_path, capsys):
+@pytest.mark.parametrize("command", ["check", "public", "show", "links", "cite-gaps"])
+def test_invalid_nested_references_are_bad_input(tmp_path, capsys, command):
     data = selftest.clean_tree()
     data["people"][0]["event_ref_list"] = [42]
     path = tmp_path / "tree.json"
     path.write_text(json.dumps(data))
-    assert main(["check", str(path)]) == 2
-    assert "malformed tree record" in capsys.readouterr().err
+    args = {"public": [str(path)], "show": [data["people"][0]["gramps_id"]]}.get(command, [])
+    assert main([command, *args, str(path)]) == 2
+    err = capsys.readouterr().err
+    assert "malformed tree record" in err and "Traceback" not in err
 
 
 @pytest.mark.parametrize("option", ["--pagesize", "--workers"])

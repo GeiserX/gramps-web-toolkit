@@ -270,10 +270,12 @@ class Living(unittest.TestCase):
         self.assertEqual(t.living(p), (True, "born-1930", 1930))
 
     def test_malformed_dates_do_not_crash(self):
-        # a range with no second date, another calendar with no sortval: read as far as they go, or undated
         t = Tree()
-        rng = t.dated("Birth", modifier=rules.MOD_RANGE, dateval=[0, 0, 1900, False])
-        self.assertEqual(t.living(rng), (False, "born-1900", 1900))
+        for modifier in (rules.MOD_RANGE, rules.MOD_SPAN):
+            for values in ([0, 0, 1900, False], [0, 0, 1900, False, 0, 0, 0, False]):
+                self.assertIsNone(rules.latest_year({"modifier": modifier, "dateval": values}))
+                rng = t.dated("Birth", modifier=modifier, dateval=values)
+                self.assertEqual(t.living(rng), (True, "no-dates", None))
         nosort = t.dated("Birth", calendar=4, dateval=[1, 1, 1400, False])
         self.assertEqual(t.living(nosort), (True, "no-dates", None))
 

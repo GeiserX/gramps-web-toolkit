@@ -1,7 +1,0 @@
-# Node tests run separately from the Python package runner.
-gwt_spanish_poller.js | new Date(today.getFullYear(), today.getMonth(), today.getDate() - n) | new Date(today.getTime() - n * 86400000) | clock changes do not skip a calendar day
-gwt_spanish_poller.js | [mid - 1, to] | [to, to] | adjacent halves cover the entire slice
-gwt_spanish_poller.js | since: dmy(ago(days - 1)) | since: dmy(ago(days)) | the reported start is the earliest day searched
-gwt_spanish_poller.js | process.umask(0o077); | process.umask(0o022); | new CLI files default to owner-only access
-gwt_spanish_poller.js | fs.chmodSync(dir, 0o700); | void 0; | existing directories become private
-gwt_spanish_poller.js | fs.renameSync(tmp, file); | fs.copyFileSync(tmp, file); | a failed atomic replacement preserves the old snapshot

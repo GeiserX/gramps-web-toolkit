@@ -7,7 +7,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from test_gwt_read import Base, FakeGate, Resp
 import gwt_read
@@ -16,8 +16,12 @@ import gwt_reader
 
 class Transport(Base):
     def test_redirects_drop_credentials_only_when_leaving_the_origin(self):
-        for url, same in [('https://source.example/next', True), ('https://other.example/', False),
-                          ('http://source.example/', False), ('https://source.example:444/', False)]:
+        for scheme, url, same in [('https', 'https://source.example/next', True),
+                                  ('https', 'https://source.example:443/next', True),
+                                  ('http', 'http://source.example:80/next', True),
+                                  ('https', 'https://other.example/', False),
+                                  ('https', 'http://source.example/', False),
+                                  ('https', 'https://source.example:444/', False)]:
             def redirect(opener, req, timeout):
                 handler = next(h for h in opener.handlers if isinstance(h, urllib.request.HTTPRedirectHandler))
                 target = handler.redirect_request(req, None, 302, '', {}, url)
@@ -28,7 +32,7 @@ class Transport(Base):
 
             with patch.object(urllib.request.OpenerDirector, 'open', redirect):
                 fetch = gwt_read.urllib_fetcher('test', 'example')
-                _, headers, _ = fetch('GET', 'https://source.example/', {'X-API-KEY': 'example', 'accept': 'text/plain'}, None)
+                _, headers, _ = fetch('GET', scheme + '://source.example/', {'X-API-KEY': 'example', 'accept': 'text/plain'}, None)
             self.assertEqual(headers[gwt_read.FINAL_URL_HEADER], url)
 
     def test_protocol_failures_are_transient_including_a_cut_error_body(self):
@@ -87,3 +91,24 @@ def test_manifest_lock_covers_the_read_and_the_replacement(tmp_path):
         for name in ['one', 'two']:
             gwt_reader.write_manifest(manifest, [{'file': name}])
     assert [r['file'] for r in read(manifest)] == ['one', 'two']
+
+
+def test_reader_output_permissions_follow_umask(tmp_path):
+    path = tmp_path / 'archive.json'
+    for mask in (0o022, 0o027, 0o077):
+        old = os.umask(mask)
+        try:
+            gwt_reader.write_atomic(str(path), 'example')
+            assert (path.stat().st_mode & 0o777) == (0o666 & ~mask)
+        finally:
+            os.umask(old)
+
+
+def test_undo_forgets_the_cache_when_a_staged_file_is_already_gone(tmp_path):
+    cache = Mock()
+    other = tmp_path / 'other.part'
+    other.write_text('example')
+    key = ('GET', 'https://source.example/', {}, None)
+    gwt_read._undo([(tmp_path / 'gone.part', 'one'), (other, 'two')], cache, [key])
+    assert not other.exists()
+    cache.forget.assert_called_once_with(*key)

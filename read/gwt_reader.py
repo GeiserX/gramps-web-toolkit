@@ -64,14 +64,24 @@ def stage_writes():
         _pending.reset(token)
 
 
+def _output_mode(tmp):
+    """Read the normal creation mode without changing the process-wide umask during concurrent writes."""
+    probe = tmp + '.mode'
+    with open(probe, 'xb') as f:
+        os.unlink(probe)
+        return os.fstat(f.fileno()).st_mode & 0o666
+
+
 def write_atomic(path, data):
-    """Each writer gets a private temporary file on the destination filesystem."""
+    """Each writer gets a unique temporary file on the destination filesystem."""
     d = os.path.dirname(os.path.abspath(path))
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=d, suffix='.part')
     try:
         with os.fdopen(fd, 'wb') as f:
             f.write(data if isinstance(data, bytes) else data.encode('utf-8'))
+            if hasattr(os, 'fchmod'):
+                os.fchmod(fd, _output_mode(tmp))
         pending = _pending.get()
         if pending is None:
             os.replace(tmp, path)

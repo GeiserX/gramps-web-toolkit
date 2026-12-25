@@ -6,6 +6,7 @@ import gzip
 import json
 import os
 import re
+import stat
 import xml.etree.ElementTree as ET
 import zlib
 from datetime import datetime
@@ -167,7 +168,7 @@ def private_opener(path, flags):
     """Create owner-only files and tighten existing ones before writing."""
     fd = os.open(path, flags, 0o600)
     try:
-        if hasattr(os, "fchmod"):
+        if hasattr(os, "fchmod") and stat.S_ISREG(os.fstat(fd).st_mode):
             os.fchmod(fd, 0o600)
         return fd
     except OSError:

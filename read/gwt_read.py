@@ -238,7 +238,10 @@ FINAL_URL_HEADER = 'x-gwt-final-url'
 def _origin(request):
     # A proxy can change request.host. Compare the actual URLs.
     parts = urllib.parse.urlsplit(request.full_url)
-    return parts.scheme, parts.netloc.lower()
+    port = parts.port
+    if port is None:
+        port = {"http": 80, "https": 443}.get(parts.scheme)
+    return parts.scheme, parts.hostname, port
 
 
 class _Redirect(urllib.request.HTTPRedirectHandler):
@@ -1317,7 +1320,10 @@ def main(argv=None, urlopen=None, gate=None, srcs=None):
 def _undo(files, cache, stored):
     """Discard only this run's staged files, even if another lane wrote the same final path."""
     for tmp, path in files:
-        os.remove(tmp)
+        try:
+            os.remove(tmp)
+        except FileNotFoundError:
+            continue
         out('removed\t%s' % path)
     for method, url, headers, data in stored:
         cache.forget(method, url, headers, data)

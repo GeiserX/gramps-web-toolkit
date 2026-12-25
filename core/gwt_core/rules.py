@@ -261,8 +261,8 @@ def _first_year(date: dict | None) -> int:
 
 def latest_year(date: dict | None) -> int | None:
     """The latest Gregorian year a Gramps date can fall in: the end of a range or span, the year itself for
-    the rest. 0 when undated, None for «after Y» or «from Y», which have no end. Every living bound is read this way, so an
-    uncertain date can only make a person more likely living, never less."""
+    the rest. Return 0 when undated and None for «after Y», «from Y» or a missing range end.
+    An uncertain date can only make a person more likely living, never less."""
     d = date or {}
     first = _first_year(d)
     if not first:
@@ -270,7 +270,9 @@ def latest_year(date: dict | None) -> int | None:
     if d.get("modifier") in (MOD_AFTER, MOD_FROM):
         return None
     dv = d.get("dateval") or []
-    if d.get("modifier") in (MOD_RANGE, MOD_SPAN) and len(dv) >= 7 and dv[6]:
+    if d.get("modifier") in (MOD_RANGE, MOD_SPAN):
+        if len(dv) < 7 or not dv[6]:
+            return None
         return first + max(dv[6] - dv[2], 0)
     return first
 

@@ -630,14 +630,6 @@ COMMAND_HANDLERS = {
 }
 
 
-def _check_dump(tree, **options):
-    # A dump can have all the required lists and still contain malformed nested records.
-    try:
-        return check(tree, **options)
-    except (AttributeError, TypeError, LookupError, RecursionError) as exc:
-        raise BadInput(f"{tree.source}: malformed tree record") from exc
-
-
 def _known_and_seed(args):
     known = load_known(args.known) if args.known else None
     seed = None
@@ -652,7 +644,7 @@ def _known_and_seed(args):
         if base.partial:
             raise BadInput(f"{args.baseline or args.from_tree}: a .gramps backup has no objects to check; "
                            "--baseline needs a dump")
-        old = _check_dump(base)["findings"]
+        old = check(base)["findings"]
         known = {**{(f["check"], f["key"]): "" for f in old}, **(known or {})}
     return known, seed
 
@@ -884,7 +876,7 @@ def main(argv: list[str] | None = None) -> int:
         t0 = time.monotonic()
         known, seed = _known_and_seed(args)
         since = load(args.since) if args.since else None
-        run = lambda tree: _check_dump(tree, since=since, tag=args.tag, root=args.root, known=known,  # noqa: E731
+        run = lambda tree: check(tree, since=since, tag=args.tag, root=args.root, known=known,  # noqa: E731
                                  ignore=set(args.ignore_check))
         if args.tree:
             tree = load(args.tree)
@@ -914,6 +906,10 @@ def main(argv: list[str] | None = None) -> int:
             _filter_settled_report(args, data, report, seen, persistent)
         report["seconds"] = {"read": round(t1 - t0, 1), "check": round(time.monotonic() - t1, 1)}
         return _print_check_report(args, report)
+    except (AttributeError, TypeError, LookupError, RecursionError):
+        # A dump can have every required list and still contain malformed nested records.
+        print(f"gwt-check {args.cmd}: malformed tree record", file=sys.stderr)
+        return 2
     except (BadInput, OSError, ValueError, OverflowError) as exc:
         print(f"gwt-check: {exc}", file=sys.stderr)
         return 2
