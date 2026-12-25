@@ -26,7 +26,12 @@ On a multi-tree server, the tree comes from the user: the login (`POST /api/toke
 
 Every request carries the User-Agent `gramps-web-toolkit/<version> (gwt-apply; +https://github.com/GeiserX/gramps-web-toolkit)`, so a server admin can tell the toolkit apart in the logs.
 
-Other flags: `--verify` and `--json FILE` ([Prove a list landed](#prove-a-list-landed)), `--log PATH`, `--retries N` (default 5, at least 1), `--retry-wait SECONDS` (default 30), `--snapshot FILE`, `--save-snapshot FILE` and `--since OLD` ([Snapshots](#snapshots)), `--tag NAME` ([Tags](#tags)), `--server-backup` ([A backup stored by the server](#a-backup-stored-by-the-server-server-backup)), `--private-new` ([Private by default](#private-by-default)), `--reloop N` and `--reloop-wait SECONDS` ([Reread a slow readback](#reread-a-slow-readback)), `--continue-on-conflict` ([Carry on past a conflict](#carry-on-past-a-conflict-continue-on-conflict)), `--until-done` and `--until-done-max N` ([Repeat until nothing is left](#repeat-until-nothing-is-left-until-done)), `--wait-lock SECONDS` ([Wait for another apply](#wait-for-another-apply-wait-lock)), `--break-lock` (below), `--retry-guard` ([Try a list again](#try-a-list-again-retry-guard)).
+Other flags:
+
+- Verification and logs: `--verify` and `--json FILE` ([Prove a list landed](#prove-a-list-landed)), `--log PATH`.
+- Retries and readback: `--retries N` (default 5, at least 1), `--retry-wait SECONDS` (default 30), `--reloop N` and `--reloop-wait SECONDS` ([Reread a slow readback](#reread-a-slow-readback)), `--continue-on-conflict` ([Carry on past a conflict](#carry-on-past-a-conflict-continue-on-conflict)), `--until-done` and `--until-done-max N` ([Repeat until nothing is left](#repeat-until-nothing-is-left-until-done)), `--retry-guard` ([Try a list again](#try-a-list-again-retry-guard)).
+- Snapshots, tags and safety: `--snapshot FILE`, `--save-snapshot FILE` and `--since OLD` ([Snapshots](#snapshots)), `--tag NAME` ([Tags](#tags)), `--server-backup` ([A backup stored by the server](#a-backup-stored-by-the-server-server-backup)), `--private-new` ([Private by default](#private-by-default)).
+- Locking: `--wait-lock SECONDS` ([Wait for another apply](#wait-for-another-apply-wait-lock)), `--break-lock` (below).
 
 Every run gets a run id, `<date>-<time>-<6 hex>`. The first line of output names it and the log, before the login, so a run whose login fails still says which run it was. The log path carries `(created once logged in)`: the file appears only after the login. See [The log](#the-log).
 

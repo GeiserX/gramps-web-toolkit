@@ -3,7 +3,31 @@
 `gate/gwt_retry_after.py` is an offline, standard-library-only helper that turns
 an HTTP `Retry-After` header into a proposal for a shared per-host block.
 [The gate](gate.md) uses the same parser in `Gate.hit` when a caller supplies
-the header. The standalone command prints a proposal without changing the gate.
+the header. The standalone command `gwt-retry-after` (or `gwt retry-after`)
+prints a JSON proposal without changing the gate.
+
+## Command-line usage
+
+```sh
+gwt-retry-after --value 120 --now 1700000000 --host archive.example.org --scope host
+gwt-retry-after --value "Wed, 21 Oct 2026 07:28:00 GMT" --now 1700000000 \
+    --host archive.example.org --scope "host:/api/*" \
+    --server-date "Wed, 21 Oct 2026 07:25:00 GMT"
+```
+
+| Option | Required | Meaning |
+|---|---|---|
+| `--value` | yes | `Retry-After` header value (delta seconds or HTTP-date) |
+| `--now` | yes | caller epoch seconds (finite number) |
+| `--host` | yes | target host (ASCII DNS name, normalized to lowercase) |
+| `--scope` | yes | explicit block scope (e.g. `host`, `host:/api/*`) |
+| `--server-date` | no | response `Date` header, to cancel local clock skew on HTTP-date values |
+
+On exit `0` or `1`, stdout is one JSON object: `{"ok": true, "proposal": {...}}`
+(or `null` when the delay is zero), or `{"ok": false, "reason": "..."}` when the
+header cannot be parsed. Exit `2` (invalid arguments, `--host`, or `--scope`)
+prints a diagnostic on stderr and writes nothing to stdout. Exit codes: `0`
+parsed, `1` unusable `Retry-After` value, `2` invalid arguments, host or scope.
 
 ## Guarantees
 

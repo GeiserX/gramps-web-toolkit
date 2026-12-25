@@ -58,13 +58,14 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 
 ## Tools that read and write the tree
 
+- [gwt-act](apply.md#build-a-list-from-one-act): turns a transcribed record into a proposed change list for `gwt-apply`.
 - [gwt-apply](apply.md): applies a JSON Lines change list, reads before every write, skips what is already there.
 - [gwt-check](check.md): reads the whole tree and reports orphans, dangling links, broken pointers, likely duplicates, dates that contradict each other and what changed.
 - [gwt-import-excel](import-excel.md): turns a research workbook into a change list for review.
 - [gwt-leads](leads.md): reads a tree dump offline and ranks its gaps as queue tasks.
 - [gwt-novelty](novelty.md): says whether a finding is already in the tree, in conflict with it, or new, from a dump, offline.
 - [gwt-geneanet](geneanet.md): reads saved Geneanet index pages as records and compares them with the tree, offline.
-- [gwt-trees](trees.md): plans per-person searches on the big shared trees (Geneanet, WikiTree, MyHeritage, FamilySearch), one row per person, site and surname variant, offline, and judges the saved results (consta, dudoso or nuevo per person).
+- [gwt-trees](trees.md): plans per-person searches on the big shared trees (Geneanet, WikiTree, MyHeritage, FamilySearch), one row per person, site and surname variant, offline, and judges the saved results (`consta` when a supplied hit matches the person in another tree, `dudoso` when doubtful, or `nuevo` when no supplied hit matched).
 - [gwt-graves](graves.md): reads saved Find a Grave and BillionGraves pages as a graves table, matches names, finds gaps and exports candidates for `nuevo`, offline.
 - [gwt-coverage](coverage.md): a shared log of the book images already read, written before moving on.
 - [gwt-noise](noise.md): sorts surname hits into noise and worth a deep re-read, from rules the researcher writes once, and keeps families apart.
@@ -77,11 +78,11 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-ad37](ad37.md): the addresses and double-page crop boxes for the public viewer of the Indre-et-Loire archives, with its method and limits.
 - [Tours, Sainte-Croix 1701-1782](tours-sainte-croix.md): how to find a person in that parish through its alphabetical table, step by step, and how to reach the act.
 - [gwt-couple](couple.md): how two people, or the spouses of every family, are related: cousin degree, generations removed, common ancestors and the inbreeding coefficient of a child.
-- [gwt-negative](negative.md): whether a "not found" is `firme` or `PARCIAL`: only a search that read the acts, named the surname variants and left nothing uncovered is firm.
+- [gwt-negative](negative.md): whether a "not found" is `firme` (firm) or `PARCIAL` (partial): only a search that read the acts, named the surname variants and left nothing uncovered is firm.
 - [Book sheet: Santomera baptisms 1835-1844](book-santomera-bautismos-1835-1844.md): route in FamilySearch, image-to-date calibration, viewer mechanics and the known limit for one book.
 - [gwt-independent](independent.md): how many independent acts stand behind a hypothesis; two profiles of the same wedding count once, index-only groups are marked as not proven.
-- [gwt-kinship](kinship.md) labels relatives and checks readings against a local family graph.
-- [gwt-variant-queries](variant-queries.md) turns alternative spellings into a search plan.
+- [gwt-kinship](kinship.md): labels relatives and checks readings against a local family graph.
+- [gwt-variant-queries](variant-queries.md): turns alternative spellings into a search plan.
 - [gwt-siblings](siblings.md): when an ancestor's baptism is in a restricted book, the weddings, deaths and children's baptisms of the siblings to look for, in open books. Offline, ids only.
 - [gwt-lugar](lugar.md): for direct ancestors with no place of birth, the places where their children, spouses and brothers and sisters were born, as a clue for where to look. Offline, read-only.
 - [gwt-lugar-fuentes](lugar-fuentes.md): the places that the citations and notes of an ancestor's relatives already write down but the tree has not loaded. Offline, read-only, no living people.
@@ -98,7 +99,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-contradict](sponsors.md#gwt-contradict-where-two-readings-disagree-about-the-same-grandparent): the readings of the same grandparent that differ between the baptisms of siblings, with the words that differ and the images to read again.
 - [gwt-dispensas](sponsors.md#gwt-dispensas-find-dispensations-and-kinship-impediments): the dispensations and kinship impediments written in a sheet of acts, with their degrees.
 - [Archives catalogue](archives.md): where records are kept in about 80 countries, for `gwt-leads --archives builtin:CC`.
-- [gwt-report](report.md) explains relationships, traces family links to a root and summarizes changes between snapshots.
+- [gwt-report](report.md): explains relationships, traces family links to a root and summarizes changes between snapshots.
 - [gwt-geocode](geocode.md): coordinates for the places events use, in any country, as a change list for gwt-apply.
 - [gwt-run](run.md): one change list through backup, dry run, apply, verify and check, in one command that goes on where it stopped.
 - [gwt-import-dna](import-dna.md): turns the DNA match lists a testing site lets you download into a change list for Gramps Web's DNA view.
@@ -108,20 +109,19 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 
 ## Research tools
 
-- [Working back from tree tips](puntas.md) starts with the last documented couple on each branch.
-- [gwt-gaps](gaps.md) counts unfilled pedigree positions in each generation.
-- [gwt-ventanas](ventanas.md) narrows a birth window using ages from other records.
-- [gwt-cross](cross.md) compares a downloaded name index with a local tree.
-- [gwt-trios](trios.md) extracts names of parents and spouses from burial transcripts.
-- [gwt-fiel](fiel.md) checks individual fields against the text around a match.
-
+- [Working back from tree tips](puntas.md): starts with the last documented couple on each branch.
+- [gwt-gaps](gaps.md): counts unfilled pedigree positions in each generation.
+- [gwt-ventanas](ventanas.md): narrows a birth window using ages from other records.
+- [gwt-cross](cross.md): compares a downloaded name index with a local tree.
+- [gwt-trios](trios.md): extracts names of parents and spouses from burial transcripts.
+- [gwt-fiel](fiel.md): checks individual fields against the text around a match.
 - [gwt-fsrestrict](books.md#gwt-fsrestrict-which-books-familysearch-will-not-show): the shared register of FamilySearch books and a warning when a needed book is restricted.
 - [gwt-queue](queue.md): what to search next, handed out to lanes, with leases and back-off.
 - [gwt-lease](queue.md#gwt-lease-one-browser-many-lanes): a pool of browser turns shared by priority, with a yield mark and a pause lock.
 - [gwt-ledger](ledger.md): the shared "already searched" ledger, so lanes stop repeating negative searches.
 - [gwt-request-plan](request-plan.md): a private offline checklist joining missing acts, catalogue leads and reviewed archive correspondence, without sending anything.
 - [gwt-hipotesis](hipotesis.md): hypotheses in the tree: list them with their evidence and write `gwt-apply` change lists (for review and application) to load them tagged or promote one when its act is read.
-- [gwt-blog](blog.md): from a find sheet to a draft post marked BORRADOR, with a crop and citation enforced for every reading and the privacy filter before anything is written; never publishes.
+- [gwt-blog](blog.md): from a find sheet to a draft post marked `BORRADOR` (draft), with a crop and citation enforced for every reading and the privacy filter before anything is written; never publishes.
 - [gwt-padron](padron.md): turn a census page into search leads: a birth window per member and a marriage window per couple, crossed with the acts already transcribed.
 - [gwt-fsindex](fsindex.md): query an exported index by the parents: the couple's indexed children in date order, the gaps where a child is probably missing, and sibling dates under nine months apart flagged.
 - [gwt-books](books.md): which image of an unindexed register to open next, from the dates already seen. Offline, never fetches.
@@ -129,7 +129,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 - [gwt-atlas](film.md#gwt-atlas-which-images-of-a-film-cover-a-year): the shared film atlas: which image range of a film covers a year. Offline.
 - [gwt-dates](dates.md): French Republican dates and old-style months (7bre) converted by calculation. Offline; [gwt-calendario](dates.md#gwt-calendario-liturgical-feasts-by-calculation): liturgical feasts by a computed Easter, Spanish and French names.
 - [Military records](military.md): where conscription, decoration and war-death records are, and how to write a `matricule` card for `gwt-acts`.
-- [FamilySearch viewer notes](familysearch-viewer.md) cover image references and partial readings.
+- [FamilySearch viewer notes](familysearch-viewer.md): image references and partial readings.
 - [gwt-acts](acts.md): checks act cards before anything is written and says whether the person is already in the tree. Offline.
 - [gwt-sheet](acts.md#checking-a-whole-marriage-sheet-gwt-sheet): checks a marriage transcription sheet for missing cells, bad dates and repeated acts. Offline.
 - [Finding church and civil registers](finding-registers.md): public sources for Spanish parish registers, French civil registers and Chilean church, civil and notarial records, and how to record what you find.
@@ -149,13 +149,12 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 
 ## Safety and pacing
 
-- [gwt-access](access.md) records how to consult each archive.
-- [Parish and year coverage](access-coverage.md) checks access claims in a local table.
-- [Ledger source sheets](source-sheets.md) describe how to record a search at each source.
-- [gwt-batch](batch.md) plans lookups for tasks that are due.
-- [Archive requests](archive-requests.md) covers preparing a request and recording the reply.
-- [gwt-ruta](ruta.md) selects an archive from your directory and checks when to contact it.
-
+- [gwt-access](access.md): records how to consult each archive.
+- [Parish and year coverage](access-coverage.md): checks access claims in a local table.
+- [Ledger source sheets](source-sheets.md): describe how to record a search at each source.
+- [gwt-batch](batch.md): plans lookups for tasks that are due.
+- [Archive requests](archive-requests.md): covers preparing a request and recording the reply.
+- [gwt-ruta](ruta.md): selects an archive from your directory and checks when to contact it.
 - [Hard-won lessons](hard-won.md): the failures behind the rules, and the rules.
 - [gwt-gate](gate.md): one request pace shared by every agent on a machine, which backs off on a block.
 - [gwt-fscache](fscache.md): an on-disk HTTP cache for rate-limited genealogy APIs.
@@ -164,6 +163,8 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 
 - [Development](development.md): tests, building this site, and the rules for a change.
 - [Shared rules and locales](rules.md): one rule for who may be living, name folding and date reading, and a word table per language.
+- [Repository tidy report, 2026-12-25](tidy-repo-report-2026-12-25.md): what the maintenance sweep changed, the guards it added, and the decisions still open.
+- `vueread/` (`gwt_vueread`): import-only Python library packaged in the wheel for AD41 viewers and image montages (no CLI).
 
 ## Useful tools & discounts
 
@@ -171,8 +172,7 @@ Looking for encrypted off-site storage for your tree and archive documents, or h
 
 ## Offline evidence review
 
-- [Evidence rules](lint-evidence.md) compare claims in a change list with saved records.
-
+- [Evidence rules](lint-evidence.md): compare claims in a change list with saved records.
 - [act-packet](act-packet.md): review-only evidence and completeness checks; no network or tree writes.
 - [pagination-audit](pagination-audit.md): review-only evidence and completeness checks; no network or tree writes.
 - [genae-act-link](genae-act-link.md): review-only evidence and completeness checks; no network or tree writes.
@@ -180,8 +180,7 @@ Looking for encrypted off-site storage for your tree and archive documents, or h
 
 ## Offline maintenance checks
 
-- [Isolated restore](isolated-restore-bootstrap.md) describes how to rehearse a restore on a disposable instance.
-
+- [Isolated restore](isolated-restore-bootstrap.md): describes how to rehearse a restore on a disposable instance.
 - [Queue audit](queue-audit.md): review schema, dependencies and stale queue work without changing the queue.
 - [Install doctor](install-doctor.md): static packaging checks; uncertain dynamic targets remain UNKNOWN.
 - [Retry-After proposals](retry-after.md): parse server hints offline without sleeping or changing live gate state.

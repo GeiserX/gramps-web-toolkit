@@ -29,6 +29,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m pip install requests pytest pillow  # pillow: gwt-check --download tests on generated images
+      # Every package, not only the touched ones: a row may target a file of another package. Takes seconds.
+      - name: every mutant row still applies
+        run: python .github/scripts/run_tests.py --rows
       - name: every package's tests
         run: python .github/scripts/run_tests.py
 

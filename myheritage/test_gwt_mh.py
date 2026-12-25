@@ -588,6 +588,11 @@ def fake_playwright(calls):
             calls.append(('new_page', self.name))
             return types.SimpleNamespace(on=lambda *x: None, close=lambda: None)
 
+        def storage_state(self, path):
+            calls.append(('storage_state', path))
+            with open(path, 'w') as f:
+                f.write('{"cookies": ["refreshed"]}')
+
         def close(self):
             calls.append(('close', self.name))
 
@@ -595,7 +600,7 @@ def fake_playwright(calls):
         contexts = [Ctx('theirs')]
 
         def new_context(self, **kw):
-            calls.append(('new_context',))
+            calls.append(('new_context', kw))
             return Ctx('ours')
 
     pw = types.SimpleNamespace(chromium=types.SimpleNamespace(connect_over_cdp=lambda url: Browser()),

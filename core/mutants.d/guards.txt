@@ -1,0 +1,25 @@
+# Planted regressions for the guards that read other packages, the docs and the workflows.
+../.github/workflows/ci.yml | run: python .github/scripts/run_tests.py --rows | run: python .github/scripts/run_tests.py --rows --only core | every pull request checks the rows of every package
+../.github/workflows/release.yml | actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 | actions/setup-python@v7 | the release runs only actions pinned to a commit
+../apply/gwt_apply/lock.py | import socket | import socket, gwt_core.rules | gwt-apply runs without the shared core
+../check/gwt_check/tree.py | APPLY_LOCK = "gwt8e1481beef5aa4a5c4de4424f" | APPLY_LOCK = "gwt8e1481beef5aa4a5c4de44240" | gwt-check knows the lock gwt-apply writes
+../check/gwt_check/cli.py | PASSES = 10 | PASSES = 12 | a dump and a snapshot stop after the same number of passes
+../queue/gwt_queue.py | RESULTS = ( | RESULTS = ("planted", | the queue and the ledger use the same result words
+../docs/gate.md | # gwt-gate | # gwt-gate `gwt-gate status --no-such-flag` | an example with an unknown option is found on any page
+../docs/queue.md | # gwt-queue | # gwt-queue on Python 3.7 | no page promises a Python below the required one
+../rank/gwt_rank.py | raise ValueError('candidate %d: %s' % (n + 1, bad)) | pass | the contract test sees what rank refuses
+../read/gwt_insee.py | 'death': {'year': dy, 'year_to': dy, | 'death': {'year': str(dy), 'year_to': dy, | a source that writes the year as a number keeps doing so
+../read/gwt_wikitree.py | events[kind] = {'year': y, 'year_to': y, | events[kind] = {'date': p.get(date), | a source whose date has no year is found
+../.github/workflows/ci.yml | - name: every mutant row still applies | - if: github.event_name == 'push' | the rows step runs on pull requests
+../.github/workflows/ci.yml | - name: every mutant row still applies | - continue-on-error: true | a stale row fails the job
+../.github/workflows/release.yml | - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0 | - {uses: actions/setup-python@v7} | an inline step is read for its pin too
+../apply/gwt_apply/lock.py | import socket | import socket, importlib as il; il.import_module(name="gwt_core") | an import under another name is seen
+../docs/check.md | `gwt-check mark-known REPORT.json --check | `gwt-check mark-known REPORT.json --json --check | an option named only in a sentence of the help is not an option
+../rank/gwt_rank.py | _set_event(c, indexed_kind, _read_event(e), e.get('place')) | _set_event(c, indexed_kind, None, e.get('place')) | gwt-rank keeps the year of every event
+../read/gwt_insee.py | 'death': {'year': dy, 'year_to': dy, | 'burial': {'year': dy, 'year_to': dy, | a source names each event as it is
+../read/gwt_wikitree.py | events[kind] = {'year': y, 'year_to': y, | events[kind] = {'year': None, 'year_to': None, | a year that disappears is found
+../check/gwt_check/cli.py | except (BadInput, OSError, ValueError, OverflowError) as exc: | except (OSError, OverflowError) as exc: | a file that is not a dump is refused, not a crash
+../.github/workflows/ci.yml | TESTS: ${{ needs.tests.result }} | TESTS: ${{ needs.mutants.result }} | the required check reads the result of the tests job
+../read/gwt_dokuklik.py | {'date': _s(date) or None, | {'date': (_s(date) or None) if kind != 'marriage' else None, | a date that disappears is found, for a source with no year too
+../docs/spanish-poller.md | [--dump DIR] | [--dump DIR] [--unknown-flag] | a command that is not Python has its options checked too
+gwt_core/doccheck.py | tokens[i].lstrip('[').rstrip(']') | tokens[i] | an option in brackets is checked too

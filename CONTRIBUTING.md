@@ -9,11 +9,11 @@ Most new work fits an existing tool. Put it where the table says, and open an is
 | You want to add | It goes in |
 |---|---|
 | A finding that should fail a gate | A new check kind in `gwt-check`, with an error planted for it in `gwt-check selftest` |
-| A report that never fails anything | A `gwt-check` subcommand, documented as never setting the exit code |
+| A report that never fails anything | A `gwt-check` subcommand (tree audits, documented as never setting the exit code) or a `gwt-report` subcommand (family and research reports) |
 | A new source of research tasks | A new kind in `gwt-leads`, or a new input to its priority score |
 | Search history (what was searched, where, with what result) | Calls to the `gwt-ledger` functions (`read_rows`, `find`, `add_row`), not a new file format |
 | A change to the tree | A new `gwt-apply` op. Never a CSV or a sheet for a person to fill in and type back |
-| A rule several tools share (who counts as living, which events are vital, date reading, name folding) | The shared core, `core/gwt_core/rules.py`. A tool not yet moved to it keeps its copy; say in the PR which one you followed |
+| A rule several tools share (who counts as living, which events are vital, date reading, name folding) | The shared core, `core/gwt_core/rules.py`. Standalone tools (`apply/gwt_apply`, `check/gwt_check`) and tools not yet moved keep their own copies; say in the PR which one you followed |
 | Words in a particular language (month names, record terms) | The locale table, `core/gwt_core/locales/<lang>.toml`. No language regex inside a tool |
 | A new top-level tool | Open an issue first, so we agree it is not a mode of an existing tool |
 
@@ -22,8 +22,8 @@ Most new work fits an existing tool. Put it where the table says, and open an is
 A test that passes whether or not the code works proves nothing. So:
 
 - Every rule a doc states with *never*, *only* or *unless* has a test for it.
-- In the PR, show that test failing with its guard removed: delete or invert the line that enforces the rule, run the test, paste the red output, then put the line back.
-- Once the repository has `mutants.txt` files, add a row there (or in `<pkg>/mutants.d/<name>.txt`) instead, and CI will remove the guard for you.
+- Add a row to `<pkg>/mutants.txt` (or `<pkg>/mutants.d/<name>.txt`), and CI removes the guard for you to prove the test fails.
+- For packages without a mutant list, show the test failing in the PR with its guard removed: delete or invert the line that enforces the rule, run the test, paste the red output, then put the line back.
 - A new check kind gets an error planted in the self-test; the suite already fails when a check has none.
 
 ## Pull requests

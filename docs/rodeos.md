@@ -1,6 +1,6 @@
 # Rodeos: ways round a record you cannot read
 
-When the book that would prove a person is restricted, missing or not digitised, the fact can still be bounded from other sources. Each row of this table is one way round that worked: what it gives, what it never gives, and the pattern to repeat it. None of these replaces the act: everything here is an indicio until an act is read.
+When the book that would prove a person is restricted, missing or not digitised, the fact can still be bounded from other sources. Each row of this table is one way round that worked: what it gives, what it never gives, and the pattern to repeat it. None of these replaces the act: everything here is a lead (`indicio`) until an act is read.
 
 | Source | What it gives | What it never gives | Pattern | State |
 |---|---|---|---|---|
