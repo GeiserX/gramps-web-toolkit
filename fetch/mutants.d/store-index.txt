@@ -1,0 +1,12 @@
+# Store.find: one listing of the folder finds what a glob per lookup found.
+gwt_fetch/store.py | if not glob.has_magic(stem): | if True: | a stem with brackets is still a pattern, as crop's stems always were
+gwt_fetch/store.py | if changed != self._seen: | if self._seen is None: | a file another program adds during the run is seen
+gwt_fetch/store.py | elif self._names is None: | else: | a finished folder is listed once, not once per canvas
+gwt_fetch/store.py | elif self._names is None: | if self._names is None: | a first run does not list the folder again after each file it writes
+gwt_fetch/store.py | _WRITES[self._key] = _WRITES.get(self._key, 0) + 1  # a coarse | pass  # a coarse | what any Store wrote is found although the folder's stat did not move
+gwt_fetch/store.py | for i in (i for i, ch in enumerate(name) if ch == "."): | for i in (name.find("."),): | a stem is found before every dot of a name, so its files need no search
+gwt_fetch/store.py | self._names.setdefault(name[:i], []).append(name) | self._names[name[:i]] = [name] | every file of a stem is a candidate, so the first by name is the one found
+gwt_fetch/store.py | if p and os.path.lexists(p): | if p: | a file deleted by another program is not reported as finished, also when the folder's time stands still
+gwt_fetch/store.py | if p and os.path.lexists(p): | if not p or os.path.lexists(p): | a file another program wrote is found, also when the folder's time stands still
+gwt_fetch/store.py | if p and os.path.lexists(p): | if False: | a lookup in a finished folder does not search it
+gwt_fetch/store.py | changed = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, _WRITES.get(self._key, 0)) | changed = (st.st_mtime_ns, _WRITES.get(self._key, 0)) | a sibling file added externally without moving mtime is seen through ctime and size

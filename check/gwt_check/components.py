@@ -16,6 +16,16 @@ def fingerprint(tree: Tree) -> str:
                                     separators=(',', ':')).encode()).hexdigest()
 
 
+def id_finder(ids: list[str]):
+    """A function that gives the set of `ids` standing alone in a text: no letter, digit or underscore beside them."""
+    if all(re.fullmatch(r"\w+", pid) for pid in ids):  # then an ID standing alone is a whole word: look each word up
+        known = set(ids)
+        return lambda text: known.intersection(re.findall(r"\w+", text))
+    longest_first = "|".join(re.escape(pid) for pid in sorted(ids, key=lambda x: (-len(x), x)))
+    pattern = re.compile(r"(?<![\w])(?:" + longest_first + r")(?![\w])")
+    return lambda text: set(pattern.findall(text))
+
+
 def review(tree: Tree, root: str, holds: dict | None = None) -> dict:
     """Include singletons and unilateral family references; never output a deletion plan.
 
@@ -134,13 +144,12 @@ def review(tree: Tree, root: str, holds: dict | None = None) -> dict:
                 for ref in obj.get('event_ref_list', []):
                     queue.append(('events', ref.get('ref')))
     # Exact existing person IDs in note text are review leads, never instructions.
-    ids = [pid for pid in by_id if isinstance(pid, str) and pid]
-    pattern = re.compile(r"(?<![\w])(?:" + "|".join(re.escape(pid) for pid in sorted(ids, key=lambda x: (-len(x), x))) + r")(?![\w])") if ids else None
+    find_ids = id_finder([pid for pid in by_id if isinstance(pid, str) and pid])
     mentions = []
     for nh, note in sorted(tree.objs['notes'].items()):
         text = note.get('text', '')
         text = text.get('string', '') if isinstance(text, dict) else text
-        matches = sorted(set(pattern.findall(text))) if pattern and isinstance(text, str) else []
+        matches = sorted(find_ids(text)) if isinstance(text, str) else []
         if matches:
             mentions.append({'note': tree.gid('notes', nh), 'person_ids': matches})
     shared = []

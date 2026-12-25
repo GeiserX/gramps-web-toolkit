@@ -2,7 +2,6 @@
 be written is a clean exit 2, never a traceback. Every name is invented."""
 
 import json
-import os
 
 import pytest
 

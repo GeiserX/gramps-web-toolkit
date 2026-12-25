@@ -58,7 +58,6 @@ def plan(capsys, tmp_path, args, d=None):
 def test_rows_per_site_and_variant(capsys, tmp_path):
     code, rows, err = plan(capsys, tmp_path, ['--persons', 'I1'])
     assert code == 0 and err == ''
-    sites = [r['site'] for r in rows]
     variants = [r['variant'] for r in rows if r['site'] == 'wikitree']
     assert len(variants) >= 2  # brin and the b/v swap vrin
     assert variants[0] == 'brin'

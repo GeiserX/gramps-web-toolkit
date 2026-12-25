@@ -319,14 +319,14 @@ def test_hash_trailing_newline_and_short_rejected():
 
 def test_mutant_rows_exact_and_unique():
     here = os.path.dirname(os.path.abspath(__file__))
-    with open(os.path.join(here, "mutants-transcription.txt"), encoding="utf-8") as fh:
-        rows = [ln.rstrip("\n").split(" | ") for ln in fh if ln.strip()]
+    with open(os.path.join(here, "mutants.txt"), encoding="utf-8") as fh:
+        rows = [ln.rstrip("\n").split(" | ") for ln in fh if ln.startswith("gwt_transcription_review.py | ")]
     with open(os.path.join(here, "gwt_transcription_review.py"), encoding="utf-8") as fh:
         src = fh.read()
     assert len(rows) >= 8
     assert len({r[1] for r in rows}) == len(rows)
     for r in rows:
-        assert len(r) == 4 and r[0] == "gwt_transcription_review.py"
+        assert len(r) == 4
         assert r[1] != r[2] and src.count(r[1]) == 1, r[1]
 
 

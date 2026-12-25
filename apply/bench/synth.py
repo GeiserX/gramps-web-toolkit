@@ -112,7 +112,7 @@ def make_ops(args):
     out, unit, R = [], 0, f"bench-{args.prefix}"
     while len(out) < args.count:
         k = f"{args.prefix}{unit}"
-        p, e, c = f"key:p-{k}", f"key:e-{k}", f"key:c-{k}"
+        p, e = f"key:p-{k}", f"key:e-{k}"
         f = rnd.choice(fam)
         out += [
             {"op": "add_person", "key": f"p-{k}", "ruling": R, "first_name": f"Nuevo{k}", "surname": rnd.choice(SUR), "gender": rnd.choice("MF")},

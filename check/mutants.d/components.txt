@@ -7,3 +7,6 @@ gwt_check/components.py | if len({component_of[o] for o in owners}) > 1: | if Fa
 gwt_check/components.py | if matches: | if False: | explicit person ID mentions in notes remain review leads
 gwt_check/components.py | queue = [('people', ph)] + sorted(graph[('people', ph)]) | queue = [('people', ph)] | family-attached case evidence is not omitted during cleanup review
 gwt_check/components.py | if typ in ('people', 'families'): | if typ == 'people': | family event citations remain visible without changing kinship
+gwt_check/components.py | if all(re.fullmatch(r"\w+", pid) for pid in ids): | if True: | an ID with a hyphen or a dot is still found in a note
+gwt_check/components.py | if all(re.fullmatch(r"\w+", pid) for pid in ids): | if False: | plain IDs are looked up word by word, not with a pattern of every ID of the tree
+gwt_check/components.py | sorted(ids, key=lambda x: (-len(x), x)) | sorted(ids, key=lambda x: (len(x), x)) | the longest of two IDs that start alike is the one found

@@ -15,7 +15,6 @@ import tempfile
 import unicodedata
 import unittest
 from pathlib import Path
-from unittest import mock
 
 from gwt_fetch import leads
 from gwt_core.rules import LOCALES, load_locale
