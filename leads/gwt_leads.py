@@ -1037,7 +1037,9 @@ def direct_puntas_review(T, root_gid, scope, originals, today=None, *, deaths=()
                      'reason': 'single-recorded-birth-parent' if any(parents_found) else 'explicitly-open-filiation',
                      'access': 'original-checked' if accessible else 'not-verified'})
     rows.sort(key=lambda r: (r['access'] != 'original-checked', r['generation'], id_order(r['person'])))
-    return {'schema_version': 1, 'mode': 'direct-ancestors-review-only', 'rows': rows}
+    return {'schema_version': 1, 'mode': 'direct-ancestors-review-only',
+            'summary': {'eligible_candidates': len(rows), 'tree_gaps': 'not-assessed'},
+            'rows': rows}
 
 
 def direct_puntas_main(argv):
@@ -1061,6 +1063,9 @@ def direct_puntas_main(argv):
         writer = csv.DictWriter(sys.stdout, DIRECT_PUNTAS_FIELDS, delimiter='\t', lineterminator='\n')
         writer.writeheader()
         writer.writerows(report['rows'])
+        if not report['rows']:
+            print('gwt-leads puntas direct: 0 eligible candidates; tree-wide gaps were not assessed',
+                  file=sys.stderr)
     else:
         print(json.dumps(report))
     return 0

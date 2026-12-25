@@ -42,7 +42,8 @@ def test_direct_rows_only_minimal_ranked_by_checked_original_then_generation():
     before = copy.deepcopy(t)
     assert list(by_id(t)) == ['I901', 'I903', 'I904', 'I905']
     d = report(t, [('I905', 'C905')])
-    assert d == {'schema_version': 1, 'mode': 'direct-ancestors-review-only', 'rows': [
+    assert d == {'schema_version': 1, 'mode': 'direct-ancestors-review-only',
+                 'summary': {'eligible_candidates': 4, 'tree_gaps': 'not-assessed'}, 'rows': [
         {'person': 'I905', 'generation': 2, 'reason': 'single-recorded-birth-parent', 'access': 'original-checked'},
         {'person': 'I901', 'generation': 1, 'reason': 'single-recorded-birth-parent', 'access': 'not-verified'},
         {'person': 'I903', 'generation': 2, 'reason': 'explicitly-open-filiation', 'access': 'not-verified'},
@@ -222,6 +223,35 @@ def test_cli_dump_snapshot_tsv_and_bad_files_never_print_private_ids_or_paths(tm
     # A conflicting privacy flag anywhere is never normalized by the decoder into a public object.
     dump.write_text(json.dumps(payload).replace('"private": true', '"private": true, "private": false'))
     assert invoke(*args[:5])[:2] == (2, '')
+
+
+def test_empty_direct_review_is_not_a_census_and_does_not_signal_hidden_gaps(tmp_path):
+    t = tree()
+    t['families']['f-root']['child_ref_list'][0]['frel'] = 'Unknown'
+    family(t, 'f-ancestor-empty', 'ancestor')
+    entries = {'I901': 'eligible'}
+    expected = report(t, entries=entries)
+    assert expected['rows'] == []
+    assert expected['summary'] == {'eligible_candidates': 0, 'tree_gaps': 'not-assessed'}
+    # Changing an excluded record, including its protection and private text,
+    # cannot change any visible result or count under the unverified bridge.
+    t['families']['f-ancestor-empty']['private'] = True
+    t['people']['ancestor']['note'] = 'SYNTHETIC PRIVATE TEXT'
+    assert report(t, entries=entries) == expected
+    t['families']['f-ancestor-empty']['father_handle'] = 'unrelated'
+    t['people']['unrelated']['family_list'].append('f-ancestor-empty')
+    assert report(t, entries=entries) == expected
+
+    dump, scope_file = tmp_path / 'tree.json', tmp_path / 'scope.json'
+    dump.write_text(json.dumps({k: list(v.values()) for k, v in t.items()}))
+    scope_file.write_text('{"schema_version":1,"people":[{"person":"I901","status":"eligible"}]}')
+    args = (dump, '--root', 'I900', '--scope', scope_file)
+    code, out, err = invoke(*args)
+    assert (code, json.loads(out), err) == (0, expected, '')
+    assert invoke(*args, '--format', 'tsv') == (
+        0, 'person\tgeneration\treason\taccess\n',
+        'gwt-leads puntas direct: 0 eligible candidates; tree-wide gaps were not assessed\n',
+    )
 
 
 def test_cli_death_attestation_exact_private_input_with_no_evidence_in_output(tmp_path):

@@ -1,0 +1,3 @@
+gwt_leads.py | 'eligible_candidates': len(rows) | 'eligible_candidates': len(direct) | only visible eligible rows contribute to the count
+gwt_leads.py | 'tree_gaps': 'not-assessed' | 'tree_gaps': len(rows) | review never implies a census of gaps
+gwt_leads.py | if not report['rows']: | if report['rows']: | empty TSV warns without altering the table

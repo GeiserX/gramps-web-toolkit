@@ -61,6 +61,8 @@ The scope is the same local positive list as for collateral review. The report l
 
 The command does not open or certify the original independently. It checks that the entry resolves to a unique public citation and source on the person's own birth, baptism or christening. Only then does it put that candidate first; otherwise it marks access `not-verified`. Within each level of access, candidates are ordered by closest generation, then ID. JSON and `--format tsv` rows show only public ID, generation, reason and access status. No root ID, names, notes, sources, citations, extracts or routes are printed. Keep the input and report local, subject to the usual sharing rules.
 
+Un resultado vacío significa «0 candidatos elegibles», no «0 huecos en el árbol». En JSON, `summary.eligible_candidates` cuenta solo las filas devueltas y `summary.tree_gaps` es siempre `not-assessed`. El TSV conserva sus columnas; cuando no hay filas, el aviso va a stderr, separado de la tabla. No se cuentan, muestran ni caracterizan los huecos excluidos. Para revisar el árbol entero hace falta un censo autorizado aparte.
+
 For the documented-death exception, use `--deaths FILE`. The local reviewer must check that the act names the same person and actually establishes death, before writing an attestation. The event and citation must both be unique and public and bound to that person; shared event handles and citations used on another event cannot establish the exception. Without that file, only the age rule is applied. Example with invented IDs:
 
 ```json
