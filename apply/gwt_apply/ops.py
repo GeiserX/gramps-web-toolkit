@@ -898,7 +898,6 @@ class Applier:
         self._tags: dict[str, str] = {}  # tag name -> handle
         self._op_tags: list[str] = []
         self._op_key: str | None = None  # of the op that runs now
-        self._made_here: set[str] = set()  # the handles this list's own keys give
         self.retries = retries
         self.retry_wait = retry_wait
         # key -> handle of the object it ended up as; --until-done hands a pass's map to the next, so an op that is
@@ -981,7 +980,7 @@ class Applier:
         if handle is None:  # gone since, or still not there: nothing to mistake for it
             return None
         if before is None:
-            if handle in self._made_here:  # an op further down the list made it, in an earlier try
+            if (cls, handle) in self.c.created and self.c.created[(cls, handle)] in (None, ref):  # this list actually POSTed it in an earlier try
                 return None
             self.c._no_retry(f"/{NAMESPACE[cls]}/{handle}", f"{ref} named no object in an earlier try and names this one now",
                              cls=cls, ref=ref)
@@ -1322,7 +1321,6 @@ class Applier:
 
     def _run(self, ops: list[dict], results: list[Result], resume: int = 0) -> None:
         self._list_deletes = {_delete_object(op["object"]) for op in ops if op.get("op") == "delete"}
-        self._made_here = {stable_handle(op["key"]) for op in ops}
         self._amended = _amended_people(ops)
         self._merge_of, self._winners, self._losers = {}, {}, {}
         for i, op in enumerate(ops):

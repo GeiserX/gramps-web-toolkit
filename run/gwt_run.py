@@ -47,7 +47,7 @@ FORMAT = "gwt-run/1"
 STEPS = ("backup", "dry_run", "apply", "verify", "gate")
 # every name a run gives a file in its folder, in full: a gate-notes.json beside them is someone else's
 OWN_FILES = re.compile(r"run\.json|pre(\.prev)?\.json\.gz|(backup|dry_run|apply|verify|gate)\.out(\.prev)?"
-                       r"|(dry_run|apply-[0-9]+|verify|gate)\.json"
+                       r"|(dry_run|apply-[1-9][0-9]*|verify|gate)\.json"
                        r"|(dry_run|apply|verify)\.[0-9]{8}-[0-9]{6}-[0-9a-f]{6}\.jsonl")
 # gwt-apply's --json reason for every op when it stopped before its first write, and what that means
 BEFORE_WRITE = {

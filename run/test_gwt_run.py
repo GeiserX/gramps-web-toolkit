@@ -1117,8 +1117,9 @@ def test_a_run_that_is_done_closes_what_an_older_version_left_open(tmp_path, ser
     d = Path(f"{lst}.run")
     outside = tmp_path / "outside"
     outside.write_text("not of this run")
-    theirs = [d / name for name in ("notes.txt", "gate-notes.json", "backup.json", "apply-final.json", "apply-1.json.bak",
-                                    "apply.notes.jsonl", "verify.out.txt", "my-run.json", "pre-json.gz")]
+    theirs = [d / name for name in ("notes.txt", "gate-notes.json", "backup.json", "apply-final.json", "apply-0.json",
+                                    "apply-01.json", "apply-1.json.bak", "apply.notes.jsonl", "verify.out.txt",
+                                    "my-run.json", "pre-json.gz")]
     for p in theirs:
         p.write_text("nor this")
     (d / "gate.out.prev").symlink_to(outside)

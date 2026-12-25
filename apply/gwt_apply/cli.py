@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import revert, snapshot, version
-from .attempts import unsettled
+from .attempts import created_by_run, unsettled
 from .client import ApiError, Client, Retryable, url_problem
 from .dupes import preflight
 from .lock import LockHeld, TreeLock, read_lock
@@ -178,9 +178,9 @@ def _earlier_logs(args, tree: str | None):
     return _log_dir(tree).glob("gwt-apply-*.jsonl")
 
 
-def _unsettled(args, tree: str | None) -> tuple[dict, dict, dict]:
-    """The writes earlier --apply runs of this same list tried and never saw confirmed (`attempts.unsettled`). A line
-    cut off by a kill is passed over: the lines before it are what a killed run leaves behind."""
+def _unsettled(args, tree: str | None) -> tuple[dict, dict, dict, dict]:
+    """The writes earlier --apply runs of this same list tried and never saw confirmed (`attempts.unsettled`), plus
+    objects those earlier runs actually POSTed (`attempts.created_by_run`). A line cut off by a kill is passed over."""
     sha, entries = _sha256(args.change_list), []
     for log in sorted(_earlier_logs(args, tree), key=lambda p: p.stat().st_mtime_ns):
         run = []
@@ -194,7 +194,7 @@ def _unsettled(args, tree: str | None) -> tuple[dict, dict, dict]:
         if run and run[0].get("event") == "start" and run[0].get("list_sha256") == sha and not run[0].get("dry_run") \
                 and (not tree or run[0].get("tree") == tree):
             entries += run
-    return unsettled(entries)
+    return (*unsettled(entries), created_by_run(entries))
 
 
 def _landed(args, tree: str | None) -> frozenset:
@@ -546,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     outcome: dict = {}
     landed = _landed(args, conf.get("GWT_TREE") or (snap or {}).get("tree"))
     if args.retry_guard:
-        client.tried, client.doomed, client.meant = _unsettled(args, conf.get("GWT_TREE"))
+        client.tried, client.doomed, client.meant, client.created = _unsettled(args, conf.get("GWT_TREE"))
     return _ended(client, lambda: _run(args, argv, client, run_id, ops, snap, old, offline, outcome, landed,
                                                   backup_conf), outcome)
 

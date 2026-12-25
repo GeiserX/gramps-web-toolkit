@@ -215,6 +215,7 @@ class Client:
         # (op key, class, reference) -> the handle an op took it for, in this run or in an earlier one of the list;
         # None when no object had it
         self.meant: dict[tuple[str, str, str], str | None] = {}
+        self.created: dict[tuple[str, str], str | None] = {}  # (class, handle) -> gramps_id created by this list
         self.checked: dict[tuple[str, str], dict] = {}  # what the look right before a delete found
         self._etags: dict[tuple[str, str], str | None] = {}  # the If-Match value of each object's last plain GET
         self._conditional: bool | None = None  # whether the server's ETags work as If-Match; asked before the first PUT
@@ -616,11 +617,15 @@ class Client:
             self.log(method="POST", path="/objects/", body=[obj], planned=True)
             return
         self.unsure.add((cls, obj["handle"]))
+        self.created.setdefault((cls, obj["handle"]), None)
         self._wrote(cls, obj)  # before the request: if its answer is lost, the retry reads the server
         r = self._request("POST", "/objects/", write=True, json=[obj])
         if r.status_code != 201:
+            if not (r.status_code >= 500 or "database is locked" in r.text[:2000].lower()):
+                self.created.pop((cls, obj["handle"]), None)
             raise ApiError(f"create {cls}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
         self.unsure.discard((cls, obj["handle"]))
+        self.created[(cls, obj["handle"])] = _new_gramps_id(r, [obj])
         self.written[(cls, obj["handle"])] = copy.deepcopy(obj)
         self._remember(cls, obj["handle"], obj)
 

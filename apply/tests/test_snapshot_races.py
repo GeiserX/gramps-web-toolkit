@@ -968,6 +968,36 @@ def test_an_id_that_a_later_op_of_the_list_takes_is_not_someone_elses(fake, tmp_
     assert not [p for m, p in fake.calls if m == "DELETE" and p.endswith(stable_handle("np"))]
 
 
+def test_an_op_key_that_never_created_the_object_does_not_authorize_a_free_id(fake, tmp_path, monkeypatch):
+    """Another list creating N0009 with stable_handle('u') must not pass as created by this list's rename key:u."""
+    fake.add("notes", {"handle": "n2", "gramps_id": "N0002", "text": {"string": "keep"}})
+    ops = [RENAME, {**DELETE_NOTE, "key": "d1", "object": {"note": "N0009"}, "expect": "absent"},
+           {**DELETE_NOTE, "key": "d2", "object": {"note": "N0002"}}]
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, *ops, planned=True) == 1
+    fake.add("notes", {"handle": stable_handle("u"), "gramps_id": "N0009", "text": {"string": "other list"}})
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1
+    assert "n2" in fake.store["notes"] and stable_handle("u") in fake.store["notes"]
+    assert told(tmp_path) == [(f"/notes/{stable_handle('u')}", "N0009 named no object in an earlier try and names this one now")]
+
+
+def test_created_by_run_requires_a_non_refused_create_matching_the_id(fake, tmp_path, monkeypatch):
+    """Definitively refused POSTs and creates that got another gramps_id never authorize a different ID."""
+    obj = {"_class": "Note", "handle": "h1"}
+    assert attempts.created_by_run([{"method": "POST", "path": "/objects/", "status": 400, "busy": False, "body": [obj]}]) == {}
+    assert attempts.created_by_run([{"method": "POST", "path": "/objects/", "status": 201, "gramps_id": "N0099", "body": [obj]}]) == {
+        ("Note", "h1"): "N0099"}
+    ops = [{**DELETE_NOTE, "object": {"note": "N0009"}, "expect": "absent"},
+           {"op": "add_note", "key": "an", "ruling": R, "text": "hello", "attach": [{"person": "I0001"}], "gramps_id": "N0099"},
+           RENAME]
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, *ops, planned=True) == 1
+    # Even if the object created by this list somehow later acquired N0009 instead of its logged N0099, refuse
+    fake.store["notes"][stable_handle("an")]["gramps_id"] = "N0009"
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1
+    assert stable_handle("an") in fake.store["notes"] and told(tmp_path)
+
+
 # --- an op that finds its change in place -------------------------------------------------------------------------
 
 MALE = {"op": "update_person", "key": "g", "ruling": R, "person": "I0001", "set": {"gender": "M"}}

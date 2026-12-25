@@ -74,3 +74,21 @@ def unsettled(entries) -> tuple[dict, dict, dict]:
         elif event == "delete-preimage" and isinstance(e.get("object"), dict):
             doomed.setdefault(key, ([Client.tried_state(key[0], e["object"])], ops))
     return tried, doomed, meant
+
+
+def created_by_run(entries) -> dict[tuple[str, str], str | None]:
+    """(class, handle) -> gramps_id (or None if the create's answer was lost) for objects POSTed by earlier runs."""
+    created: dict[tuple[str, str], str | None] = {}
+    for e in entries:
+        if not e.get("dry_run") and e.get("method") == "POST" and e.get("path") == "/objects/":
+            status = e.get("status")
+            if status == 201 or status is None or e.get("busy") is not False:
+                gid = e.get("gramps_id") if status == 201 else None
+                for obj in (e.get("body") or []):
+                    if isinstance(obj, dict) and obj.get("_class") and obj.get("handle"):
+                        key = (obj["_class"], obj["handle"])
+                        if gid is not None:
+                            created[key] = gid
+                        else:
+                            created.setdefault(key, None)
+    return created

@@ -89,9 +89,11 @@ gwt_apply/attempts.py | doomed[key][0].pop() | doomed[key][0].clear() | an earli
 gwt_apply/attempts.py | doomed[key][0].pop() | doomed.pop(key) | a refused PUT says nothing about the DELETE before it
 gwt_apply/ops.py | if handle is None:  # gone since, | if False:  # gone since, | an object that is gone is no other object
 gwt_apply/ops.py | if before is None: | if False: | an ID the plan found free is not the object someone gave it since
-gwt_apply/ops.py | if handle in self._made_here: | if False: | an ID a later op of the list takes is not someone else's
-gwt_apply/ops.py | if handle in self._made_here: | if True: | an ID someone took since is told to a person, not passed over
-gwt_apply/ops.py | self._made_here = {stable_handle(op["key"]) for op in ops} | pass | the list knows the objects its own keys make
+gwt_apply/ops.py | if (cls, handle) in self.c.created and self.c.created[(cls, handle)] in (None, ref): | if False: | an ID a later op of the list actually created and took is not someone else's
+gwt_apply/ops.py | if (cls, handle) in self.c.created and self.c.created[(cls, handle)] in (None, ref): | if True: | an ID someone took since is told to a person, not passed over
+gwt_apply/ops.py | if (cls, handle) in self.c.created and self.c.created[(cls, handle)] in (None, ref): | if (cls, handle) in self.c.created: | a create that took a different ID does not authorize another ID
+gwt_apply/attempts.py | if status == 201 or status is None or e.get("busy") is not False: | if False: | earlier POST creates are read back from the log
+gwt_apply/attempts.py | if status == 201 or status is None or e.get("busy") is not False: | if True: | a definitively refused POST create does not count as made by this list
 gwt_apply/ops.py | self.c.diverged.add((cls, handle)) | pass | --until-done does not go on after a free ID was taken
 gwt_apply/ops.py | self.c._no_retry(f"/{NAMESPACE[cls]}/{handle}", f"{ref} named no object in an earlier try and names this one now", | dict( | gwt-run learns that a free ID was taken
 gwt_apply/ops.py | return self._meant(cls, ref, handle if self.c.exists(cls, handle) else None) | return self._meant(cls, ref, handle) if self.c.exists(cls, handle) else None | a key no object had is not the object of another list later
