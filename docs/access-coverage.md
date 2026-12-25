@@ -141,3 +141,36 @@ Salida 0 significa que pudo leer los insumos locales, no que el fondo esté
 cubierto. Salida 2 indica entrada inválida/ilegible, sin salida parcial. No hace
 consultas web, no cambia cobertura, cola, diario ni Gramps. No imprime nombres,
 fuentes, consultas, rutas ni referencias: conserva fichero y recibo en privado.
+
+## Copias listas para leer (`ready`)
+
+```sh
+gwt-access ready --coverage coverage.tsv --queue queue.tsv --evidence evidence.tsv --targets targets.tsv
+```
+
+`targets.tsv` define cada diana por separado de la copia: `task`, `commune`, `parish` (la parroquia histórica), `record_type`, `year_from`, `year_to`. Usa la misma identificación literal en los dos ficheros tras comprobarla en el catálogo o encabezado. Un municipio puede incluir varias parroquias; coincidir en `commune` no basta. El campo `scope_match` muestra por separado comuna, parroquia y tipo.
+
+Columnas de `evidence.tsv`: `task`, `archive`, `parish`, `record_type`, `year_from`, `year_to`, `book`, `level`, `locator_kind`, `first`, `last`, `checked` (`AAAA-MM-DD`), `evidence_ref`, `commune`, `shelfmark`, `permalink`, `first_unread`, `rubric`, `resume`.
+
+- Da el tipo y tramo **efectivos** vistos en esta copia, no el nombre general del libro ni lo que promete el inventario. Si hay un hueco, divide la cobertura; una fila no debe declarar continuidad a través de ese hueco. Solo sale lista si cubre todo el tramo pedido. El cruce temporal de esta versión tiene precisión de año.
+- Anota una cota del archivo (`shelfmark`), un permalink de la copia (`permalink`), o ambos. `locator_kind` es `image` o `folio`; `first` y `last` acotan el tramo abierto. Si son folios, ambos llevan cara explícita (`12r`, `14v`); un número sin cara se rechaza. En `first_unread` pon la vista o folio con cara de la primera rúbrica del tramo aún sin lectura de cuerpo, separada del primer punto de la copia. En `rubric` pon el encabezado que la sitúa. Usa `rubric-confirmed-unread` cuando se haya podido situar; si solo es un salto para buscar el encabezado, marca `bounded-jump`. Ese salto no se da por listo.
+- Una fila `access` requiere apertura de la copia. `index`, `inventory` y `restriction` quedan pendientes, incluso con cota. No se deduce acceso de un índice ni se invalida una apertura por faltar cobertura en el mapa. Sí se retiene si el mapa muestra restricción, falta de digitalización o contradicción en el tramo pedido, o si otra fila restringe esa misma copia en el tramo solicitado. Una fila con cota y permalink declara que ambos identifican la misma copia. La restricción sigue esos vínculos explícitos dentro del mismo archivo, municipio, parroquia y tipo, incluso por varias filas. No se enlazan por nombre de libro ni por año, y una restricción ajena al tramo solicitado no se propaga a ese tramo.
+- Cota, permalink, folio y rúbrica sirven para repartir lectura, no para declarar que dos rutas cuentan como un solo acto. Solo comparte una clave de `original_id` cuando hayas cotejado que las rutas reproducen el mismo asiento físico, con volumen, folio, cara, número de asiento y tipo. Que dos rutas coincidan en municipio, parroquia, año o nombre no acredita esa identidad. Conserva las rutas como referencias alternativas.
+
+El comando solo compara lo declarado en los cuatro TSV locales: no abre enlaces, no lee cuerpos, no cambia reservas y no escribe en el árbol. Una diana, cota o rúbrica no comprobada queda en `not_ready`; eso no demuestra que falte el documento. Las filas `ready` incluyen referencias y el dato pendiente: consérvalos en privado. Las filas `not_ready` solo muestran el ID opaco de la tarea, el motivo y, cuando existen, las banderas de coincidencia de ámbito. Un `next_at` no vacío pero ilegible mantiene la tarea pendiente (`invalid-next-at`), no la ofrece como disponible.
+
+Para un reparto en paralelo, coteja las candidatas con la cola y el diario que
+usa el equipo. Tras verificar dependencias y accesos actuales, prepara el corte
+revisado para [gwt-queue ready-pair](queue.md#antes-de-repartir-una-lectura-principal-y-suplente)
+con `--parallel 5`. La salida de `ready` no es ese corte y no se convierte a
+él automáticamente. Dos rutas hacia el mismo material usan la misma clave de
+unidad revisada. Una sugerencia o una reserva no prueban lectura. Si se bloquea
+una ruta, actualiza el corte con ese bloqueo y revalida la siguiente.
+
+Si se leyó un cuerpo, conserva el comprobante y coteja el asiento antes de
+contarlo. Para conciliar duplicados entre portales, usa la proyección local
+revisada de `ledger/gwt_round_reconcile.py`; para retomar dentro de una vista,
+usa el corte congelado y el cursor revisado de `ledger/gwt_handoff_point.py`.
+Un recorte de relevo no cierra una vista; un número de vista no equivale al
+folio o al asiento. Si falta la constancia del cursor exacto, no lo inventes.
+Las entradas inválidas a `ready` no imprimen rutas, filas ni resultados parciales.

@@ -1,0 +1,14 @@
+gwt_access.py | for key in _copy_keys(row) for lo, hi in restrictions.get(key, ())): | for key in _copy_keys(row) for lo, hi in ()): | conflicting access and restriction on the same copy must not count as ready
+gwt_access.py | else row[field] == target[field] | else True | matching the commune does not imply matching parish or register type
+gwt_access.py | if not row["year_from"] <= target["year_from"] <= target["year_to"] <= row["year_to"]: | if False: | the copy must cover the requested years
+gwt_access.py | if not row["shelfmark"] and not row["permalink"]: | if False: | an unlocated copy cannot count as ready
+gwt_access.py | if row["resume"] != "rubric-confirmed-unread" or not row["first_unread"] or not row["rubric"]: | if False: | a bounded jump cannot be called the first unread rubric
+gwt_access.py | if kind == "folio" and not cursor[1]: | if False: | a folio reading start states the exact face
+gwt_access.py | if not _leaf(row["first"], kind) <= cursor <= _leaf(row["last"], kind): | if False: | the unread rubric cannot lie outside the verified copy range
+gwt_access.py | print("gwt-access ready: invalid or unreadable local inputs", file=sys.stderr) | print(f"gwt-access ready: {a.evidence}", file=sys.stderr) | invalid input must not echo private row values or local paths
+gwt_access.py | parents[root(keys[1])] = root(keys[0]) | pass | an explicit permalink and shelfmark on the same copy propagate access restrictions
+gwt_access.py | return {key: periods[root(key)] for key in parents if root(key) in periods} | return {key: periods[key] for key in parents if key in periods} | a restriction retains its years through explicitly linked aliases
+gwt_access.py | return [(*scope, k, row[k]) for k in ("shelfmark", "permalink") if row[k]] | return [(k, row[k]) for k in ("shelfmark", "permalink") if row[k]] | an identical token is not a cross-repository alias
+gwt_access.py | waiting.append({**item, "reason": reason}) | waiting.append({**item, "reason": reason, "evidence_ref": row["evidence_ref"]}) | not-ready output omits the private evidence reference
+gwt_access.py | if reason is None and task["next_at"] and Q.parse_iso(task["next_at"]) is None: | if False: | invalid next-at is not the same as an unscheduled task
+gwt_access.py | if kind == "folio" and not (first[1] and last[1]): | if False: | folio bounds must include the face on both ends

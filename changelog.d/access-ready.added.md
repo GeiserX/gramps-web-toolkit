@@ -1,0 +1,1 @@
+La cola de lectura exige la parroquia histórica y la primera rúbrica pendiente; conserva las restricciones de la misma copia entre alias declarados y no muestra localizadores ni referencias de las dianas no listas.
