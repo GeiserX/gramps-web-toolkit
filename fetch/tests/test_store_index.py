@@ -96,16 +96,18 @@ def test_what_the_run_writes_is_found_when_the_folder_time_stands_still(tmp_path
 
 
 def test_two_stores_on_one_folder_see_each_other_when_its_time_stands_still(tmp_path, monkeypatch):
-    _touch(tmp_path, "0001_a.jpg", "0003_a.jpg.part")
+    _touch(tmp_path, "0001_a.png", "0003_a.jpg.part")
     _freeze_stat(monkeypatch, tmp_path)
     one, two = Store(tmp_path), Store(tmp_path)
-    assert one.find("0001_a") and one.find("0002_a") is None and one.find("0003_a") is None
-    for stem in ("0002_a", "0003_a"):
-        two.write(stem, [b"scan"], "image/jpeg", "a", "http://i", "http://m")
-    for stem in ("0002_a", "0003_a"):
-        assert one.done(stem, "a", "http://i", "http://m") == tmp_path / f"{stem}.jpg"
-    (tmp_path / "0001_a.jpg").unlink()
-    (tmp_path / "0002_a.jpg").unlink()
+    assert one.find("0001_a").name == "0001_a.png" and one.find("0002_a") is None and one.find("0003_a") is None
+    # Same-tick sibling write through a second Store with completely frozen stat
+    two.write("0001_a", [b"new"], "image/gif", "a", "http://i", "http://m")
+    assert one.done("0001_a", "a", "http://i", "http://m") == _globbed(tmp_path, "0001_a") == tmp_path / "0001_a.gif"
+    # External write and deletion while stat stays completely frozen
+    _touch(tmp_path, "0002_a.jpg")
+    assert one.done("0002_a", "a", "http://i", "http://m") == tmp_path / "0002_a.jpg"
+    for name in ("0001_a.gif", "0001_a.png", "0002_a.jpg"):
+        (tmp_path / name).unlink()
     for s in (one, two):
         assert s.done("0001_a", "a", "http://i", "http://m") is None  # gone: a rerun downloads it again
         assert s.done("0002_a", "a", "http://i", "http://m") is None
@@ -114,13 +116,13 @@ def test_two_stores_on_one_folder_see_each_other_when_its_time_stands_still(tmp_
 
 
 def test_a_sibling_extension_added_under_same_mtime_is_seen(tmp_path):
-    """Another Store writing an earlier-sorting extension while mtime is restored must invalidate the cache."""
-    one, two = Store(tmp_path), Store(tmp_path)
+    """An external writer adding an earlier-sorting extension while mtime is restored must invalidate the cache."""
+    one = Store(tmp_path)
     _touch(tmp_path, "0001_a.png")
     stamp = tmp_path.stat().st_mtime_ns
     for _ in range(2):
         assert one.find("0001_a").name == "0001_a.png"
-    two.write("0001_a", [b"new"], "image/gif", "a", "http://i", "http://m")
+    _touch(tmp_path, "0001_a.gif")
     os.utime(tmp_path, ns=(stamp, stamp))
     found = one.done("0001_a", "a", "http://i", "http://m")
     assert found == _globbed(tmp_path, "0001_a") == tmp_path / "0001_a.gif"

@@ -42,10 +42,14 @@ def now() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+_WRITES: dict[Path, int] = {}  # resolved folder -> writes done through any Store in this process
+
+
 class Store:
     def __init__(self, out: str | os.PathLike):
         self.out = Path(out)
         self.out.mkdir(parents=True, exist_ok=True)
+        self._key = self.out.resolve()
         self.manifest = self.out / "manifest.tsv"
         self.rows: dict[str, dict] = {}
         if self.manifest.exists():
@@ -53,7 +57,7 @@ class Store:
                 for row in csv.DictReader(f, delimiter="\t"):
                     self.rows[row["file"]] = row
         self._names: dict[str, list[str]] | None = None  # stem -> the names in the folder that start with it and a dot
-        self._seen: tuple[int, int, int] | None = None  # folder (mtime, ctime, size) at the last lookup; `_names` was read after it
+        self._seen: tuple[int, int, int, int] | None = None  # folder (mtime, ctime, size, writes) at last lookup
         self.stored = {os.path.splitext(n)[0]: n for n in sorted(_rawstore_names(self.out / RAWSTORE))}  # stem -> name
 
     def find(self, stem: str) -> Path | None:
@@ -67,11 +71,11 @@ class Store:
 
     def _on_disk(self, stem: str) -> Path | None:
         """What a glob of the folder finds. A folder that stands still is listed once, at the second lookup; one that
-        changes between lookups, as in a first run, is asked each time. Another Store can add or remove a file without
-        moving the folder's time on, so the listing is believed only about a file that is still there."""
+        changes between lookups, as in a first run, is asked each time. Another Store invalidates the shared write
+        counter for the folder; an external deletion or addition without a stat change falls back via lexists/glob."""
         if not glob.has_magic(stem):  # a stem from a file name with brackets stays a pattern
             st = self.out.stat()
-            changed = (st.st_mtime_ns, st.st_ctime_ns, st.st_size)
+            changed = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, _WRITES.get(self._key, 0))
             if changed != self._seen:
                 self._seen, self._names = changed, None
             elif self._names is None:
@@ -101,7 +105,7 @@ class Store:
             for c in chunks:
                 f.write(c)
         os.replace(part, final)
-        self._seen = None  # a coarse disk clock may give the folder the same time again
+        _WRITES[self._key] = _WRITES.get(self._key, 0) + 1  # a coarse disk clock may give the folder the same stat again
         self.record(final, label, image_url, manifest_url)
         return final
 
