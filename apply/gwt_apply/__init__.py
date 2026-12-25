@@ -1,7 +1,5 @@
 """gwt-apply: a deterministic change-list applier for Gramps Web."""
 
-__version__ = "0.1.0"
-
 
 def version() -> str:
     """The installed version: the whole toolkit's package first, then this tool's own, else a checkout."""
