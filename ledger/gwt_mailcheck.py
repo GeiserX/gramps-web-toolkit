@@ -317,7 +317,7 @@ def without_comments(text):
             kept.append(' ')
         elif not depth:
             kept.append(token)
-    return '' if depth else ' '.join(''.join(kept).split())
+    return '' if depth else ' '.join(''.join(kept).split()).replace(' ,', ',')
 
 
 def moment(value):
@@ -338,7 +338,7 @@ def moment(value):
             (year, second), fraction = header.groups(), None
             # -0000 is a UTC time from an unknown zone (RFC 2822, 3.3); Python would drop the offset.
             when = parsedate_to_datetime(plain.replace('-0000', '+0000'))
-            if when.year != int(year):  # Python reads the year 0001 as 2001
+            if int(year) < 1000:  # refuse years below 1000 (including Python's 0001 -> 2001 expansion)
                 return None, ''
         else:
             return None, ''
@@ -377,6 +377,9 @@ def is_copy(sent, mail):
     owner = {a for k in ('account', 'from') for a in addresses(sent.get(k, '')) if '@' in a}  # not a label: «work»
     if owner:
         return bool(owner & sender)
+    sent_thread, mail_thread = str(sent.get('thread') or '').strip(), str(mail.get('thread') or '').strip()
+    if sent_thread and mail_thread and mail_thread not in thread_ids(sent):
+        return False
     if addresses(sent.get('to', '')) & sender:
         return False
     if cell(sent.get('subject')).casefold() != cell(mail.get('subject')).casefold():

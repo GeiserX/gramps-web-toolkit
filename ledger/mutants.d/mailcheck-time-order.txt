@@ -24,7 +24,12 @@ gwt_mailcheck.py | (?: (?:[+-](?:[01][0-9]|2[0-3])[0-5][0-9]|[A-Z]{1,5}))?', re.
 gwt_mailcheck.py | (?: (?:[+-](?:[01][0-9]|2[0-3])[0-5][0-9]|[A-Z]{1,5}))?', re.I | (?: (?:[+](?:[01][0-9]|2[0-3])[0-5][0-9]|[A-Z]{1,5}))?', re.I | a negative offset is not read in a mail header
 gwt_mailcheck.py | [Zz]|[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])?') | [Zz]|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9]|[+](?:[01][0-9]|2[0-3])[0-5][0-9])?') | a negative offset without a colon is not read
 gwt_mailcheck.py | plain.replace('-0000', '+0000') | plain | -0000 is not read as UTC
-gwt_mailcheck.py | if when.year != int(year): | if False: | the year 0001 is read as 2001
+gwt_mailcheck.py | if int(year) < 1000: | if False: | the year 0001 is read as 2001
+gwt_mailcheck.py | if int(year) < 1000: | if int(year) < 100: | years below 1000 are accepted in mail headers
+gwt_mailcheck.py | if int(year) < 1000: | if int(year) <= 1000: | the year 1000 boundary is rejected in mail headers
+gwt_mailcheck.py | .replace(' ,', ',') | .replace('\0', ',') | a comment before the weekday comma defeats ordering
+gwt_mailcheck.py | if sent_thread and mail_thread and mail_thread not in thread_ids(sent): | if False: | an unrelated sent row in another thread suppresses a genuine reply
+gwt_mailcheck.py | if sent_thread and mail_thread and mail_thread not in thread_ids(sent): | if mail_thread not in thread_ids(sent): | an accountless sent row with no thread stops recognizing its own copy
 gwt_mailcheck.py |             depth += 1 |             depth = 1 | a comment inside a comment is not removed
 gwt_mailcheck.py |             if depth < 0: |             if False: | a closing parenthesis before its pair is accepted
 gwt_mailcheck.py | return '' if depth else ' '.join | return ' '.join | a comment that is not closed is accepted

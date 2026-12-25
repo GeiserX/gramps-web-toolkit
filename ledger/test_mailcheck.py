@@ -435,6 +435,7 @@ class MailCheckTest(unittest.TestCase):
                 ('Fri,\r\n 4 Dec 2026 16:00:30 +0100 (a (b)) (c)', '2026-12-04T15:00:30'),
                 ('Fri, 4 (d) Dec(m)2026 16:00:30 +0100', '2026-12-04T15:00:30'),
                 ('Fri, 4 Dec 2026 16:00:30 +0100 (a \\) b)', '2026-12-04T15:00:30'),
+                ('Fri (local), 4 Dec 2026 16:00:30 +0100', '2026-12-04T15:00:30'),
                 (' \t2026-12-04T16:00:30Z \n', '2026-12-04T16:00:30'), (' 2026-12-04 ', ''),
                 ('  Fri, 4 Dec 2026 16:00:30 +0100  ', '2026-12-04T15:00:30'),
                 ('Fri, 4 Dec 2026 16:00:30 CET', ''), ('Fri, 4 Dec 2026 16:00:30', '')):
@@ -450,10 +451,12 @@ class MailCheckTest(unittest.TestCase):
                       'Fri, 4 Dec 2026 16:00:00 +0100 x', 'Fri, 4 Dec 2026 16:00:00 +01000', 'x Fri, 4 Dec 2026 16:00:00 +0100',
                       'Fri, 4 Dec 2026 16:00:00 +0100 (a', 'Fri, 4 Dec 2026 16:00:00 +0100 a)',
                       'Fri, 4 Dec 2026 16:00:00 +0100 )a(', 'Fri, 4 Dec 2026 16:00:00 +0100 (a (b)',
-                      'Mon, 1 Jan 0001 16:00:00 +0000', 'Fri, 4 Dec 0070 16:00:00 +0000', 'Fri, 4 Dec 26 16:00:00 +0000',
+                      'Mon, 1 Jan 0001 16:00:00 +0000', 'Fri, 4 Dec 0002 16:00:00 +0000',
+                      'Fri, 4 Dec 0070 16:00:00 +0000', 'Fri, 4 Dec 0999 16:00:00 +0000', 'Fri, 4 Dec 26 16:00:00 +0000',
                       '2026-12-04T16:00Z (UTC)', '2026-12-04T16:00Z x'):
             with self.subTest(value=value):
                 self.assertEqual(M.moment(value), (None, ''))
+        self.assertEqual(M.moment('Wed, 1 Jan 1000 16:00:00 +0000'), (datetime.date(1000, 1, 1), '1000-01-01T16:00:00'))
 
     def test_a_sent_row_without_a_readable_date_can_still_be_answered(self):
         for date in (None, '', '  ', 'ayer'):
@@ -468,6 +471,7 @@ class MailCheckTest(unittest.TestCase):
         self.assertTrue(self.matched('2026-12-04T16:00:00Z', 'Fri, 4 Dec 2026 17:00:00 +0100'))
         self.assertFalse(self.matched('2026-12-04T16:00:00Z', 'Fri, 4 Dec 2026 15:59:59 -0000'))
         self.assertTrue(self.matched('2026-12-04T16:00:00Z', 'Fri, 4 Dec 2026 16:00:00 -0000'))
+        self.assertFalse(self.matched('2026-12-04T16:00:00Z', 'Fri (local), 4 Dec 2026 15:59:59 +0000'))
 
     def test_dates_without_two_instants_compare_by_day_with_one_day_of_margin(self):
         later, day_before, two_before = ('2026-12-04T16:00:00Z', '2026-12-04 16:00', '2026-12-04'), '03', '02'
@@ -536,6 +540,14 @@ class MailCheckTest(unittest.TestCase):
         # The recorded account decides, even when all the rest is equal.
         sent = [self.mail('1', '2026-12-04', thread='t', account=self.ME)]
         self.assertEqual(self.answered(sent, self.copy_of(sent[0], **staff)), [('1', '1')])
+        # An unrelated accountless sent row in another thread does not suppress a reply with the same local id.
+        sent = [self.mail('s1', '2026-12-04', thread='t'),
+                self.mail('1', '2026-12-05', 'Re: Solicitud', thread='u') | {'reply': '2026-12-05'}]
+        self.assertEqual(self.answered(sent, self.answer('1', '2026-12-05', 'Re: Solicitud', **staff)), [('s1', '1')])
+        # A sent row with no recorded thread still excludes its own outgoing copy from answering an earlier request.
+        earlier = self.mail('s0', '2026-12-01', 'Otra', thread='t')
+        unthreaded = self.mail('s1', '2026-12-04')
+        self.assertEqual(self.answered([earlier, unthreaded], self.copy_of(unthreaded, thread='t')), [])
 
     def test_the_copy_of_a_mail_to_oneself_is_not_an_answer_when_the_sender_is_recorded(self):
         for date, column in (('2026-12-04', 'account'), ('2026-12-04T16:00:00Z', 'account'), ('2026-12-04', 'from')):
