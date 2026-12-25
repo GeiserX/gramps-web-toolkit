@@ -53,7 +53,7 @@ class Store:
                 for row in csv.DictReader(f, delimiter="\t"):
                     self.rows[row["file"]] = row
         self._names: dict[str, list[str]] | None = None  # stem -> the names in the folder that start with it and a dot
-        self._seen: int | None = None  # the folder's change time at the last lookup; `_names` was read after it
+        self._seen: tuple[int, int, int] | None = None  # folder (mtime, ctime, size) at the last lookup; `_names` was read after it
         self.stored = {os.path.splitext(n)[0]: n for n in sorted(_rawstore_names(self.out / RAWSTORE))}  # stem -> name
 
     def find(self, stem: str) -> Path | None:
@@ -70,7 +70,8 @@ class Store:
         changes between lookups, as in a first run, is asked each time. Another Store can add or remove a file without
         moving the folder's time on, so the listing is believed only about a file that is still there."""
         if not glob.has_magic(stem):  # a stem from a file name with brackets stays a pattern
-            changed = self.out.stat().st_mtime_ns
+            st = self.out.stat()
+            changed = (st.st_mtime_ns, st.st_ctime_ns, st.st_size)
             if changed != self._seen:
                 self._seen, self._names = changed, None
             elif self._names is None:

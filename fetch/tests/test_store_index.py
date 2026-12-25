@@ -73,43 +73,58 @@ def test_a_first_run_does_not_list_the_folder_again_after_each_file(tmp_path, li
     assert listings == []
 
 
-def _still(folder):
-    """Put the folder's time back after a change, as on a disk whose clock is coarse."""
-    os.utime(folder, ns=(1, 1))
+def _freeze_stat(monkeypatch, folder):
+    """Freeze folder stat (mtime, ctime, size), simulating a coarse clock tick with unchanged directory metadata."""
+    fixed = folder.stat()
+    real = type(folder).stat
+
+    def _stat(self, *args, **kwargs):
+        return fixed if self == folder else real(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(folder), "stat", _stat)
 
 
-def test_what_the_run_writes_is_found_when_the_folder_time_stands_still(tmp_path):
+def test_what_the_run_writes_is_found_when_the_folder_time_stands_still(tmp_path, monkeypatch):
     _touch(tmp_path, "0001_a.png")
-    _still(tmp_path)
+    _freeze_stat(monkeypatch, tmp_path)
     s = Store(tmp_path)
     assert s.find("0001_a").name == "0001_a.png" and s.find("0002_a") is None
     s.write("0002_a", [b"scan"], "image/jpeg", "a", "http://i/2", "http://m")
-    _still(tmp_path)
     assert s.find("0002_a").name == "0002_a.jpg"
     s.write("0001_a", [b"scan"], "image/gif", "a", "http://i/1", "http://m")
-    _still(tmp_path)
     assert s.find("0001_a") == _globbed(tmp_path, "0001_a") == tmp_path / "0001_a.gif"
 
 
-def test_two_stores_on_one_folder_see_each_other_when_its_time_stands_still(tmp_path):
+def test_two_stores_on_one_folder_see_each_other_when_its_time_stands_still(tmp_path, monkeypatch):
     _touch(tmp_path, "0001_a.jpg", "0003_a.jpg.part")
-    _still(tmp_path)
+    _freeze_stat(monkeypatch, tmp_path)
     one, two = Store(tmp_path), Store(tmp_path)
     assert one.find("0001_a") and one.find("0002_a") is None and one.find("0003_a") is None
     for stem in ("0002_a", "0003_a"):
         two.write(stem, [b"scan"], "image/jpeg", "a", "http://i", "http://m")
-    _still(tmp_path)
     for stem in ("0002_a", "0003_a"):
         assert one.done(stem, "a", "http://i", "http://m") == tmp_path / f"{stem}.jpg"
     (tmp_path / "0001_a.jpg").unlink()
     (tmp_path / "0002_a.jpg").unlink()
-    _still(tmp_path)
     for s in (one, two):
         assert s.done("0001_a", "a", "http://i", "http://m") is None  # gone: a rerun downloads it again
         assert s.done("0002_a", "a", "http://i", "http://m") is None
     _touch(tmp_path, "0001_a.png")
-    _still(tmp_path)
     assert one.find("0001_a").name == "0001_a.png"  # the same page, saved again in another format
+
+
+def test_a_sibling_extension_added_under_same_mtime_is_seen(tmp_path):
+    """Another Store writing an earlier-sorting extension while mtime is restored must invalidate the cache."""
+    one, two = Store(tmp_path), Store(tmp_path)
+    _touch(tmp_path, "0001_a.png")
+    stamp = tmp_path.stat().st_mtime_ns
+    for _ in range(2):
+        assert one.find("0001_a").name == "0001_a.png"
+    two.write("0001_a", [b"new"], "image/gif", "a", "http://i", "http://m")
+    os.utime(tmp_path, ns=(stamp, stamp))
+    found = one.done("0001_a", "a", "http://i", "http://m")
+    assert found == _globbed(tmp_path, "0001_a") == tmp_path / "0001_a.gif"
+    assert (tmp_path / "manifest.tsv").read_text(encoding="utf-8").splitlines()[-1].split("\t")[0] == "0001_a.gif"
 
 
 def test_a_file_another_program_adds_or_removes_is_seen(tmp_path):

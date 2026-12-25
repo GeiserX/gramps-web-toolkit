@@ -9,3 +9,4 @@ gwt_fetch/store.py | self._names.setdefault(name[:i], []).append(name) | self._n
 gwt_fetch/store.py | if p and os.path.lexists(p): | if p: | a file deleted by another program is not reported as finished, also when the folder's time stands still
 gwt_fetch/store.py | if p and os.path.lexists(p): | if not p or os.path.lexists(p): | a file another Store wrote is found, also when the folder's time stands still
 gwt_fetch/store.py | if p and os.path.lexists(p): | if False: | a lookup in a finished folder does not search it
+gwt_fetch/store.py | changed = (st.st_mtime_ns, st.st_ctime_ns, st.st_size) | changed = st.st_mtime_ns | a sibling file added without moving mtime is seen through ctime and size
