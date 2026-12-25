@@ -10,6 +10,7 @@ preflight does. The report lists every namesake it sees in the tree dump and the
 """
 import argparse
 import datetime
+from dataclasses import dataclass
 import gzip
 import hashlib
 import json
@@ -377,6 +378,106 @@ def check_mapping(mapping):
             raise MappingError('sheet %r needs nonempty column names' % spec['sheet'])
 
 
+def check_sheet(spec, book):
+    rows = book.get(spec['sheet'])
+    if rows is None:
+        raise MappingError('sheet %r not in workbook (has: %s)' % (spec['sheet'], ', '.join(book)))
+    header_row = spec.get('header_row', 1)
+    header = rows.get(header_row, {})
+    names = list(header.values())
+    dup = sorted({h for h in names if names.count(h) > 1})
+    cols = spec['columns']
+    unknown = sorted(set(cols) - FIELDS)
+    if unknown:                                  # a misspelled field would be dropped without a word
+        raise MappingError('sheet %r maps unknown field(s) %s; known: %s' % (spec['sheet'], ', '.join(unknown), ', '.join(sorted(FIELDS))))
+    if dup and any(h in dup for h in cols.values()):
+        raise MappingError('sheet %r has the column %s more than once' % (spec['sheet'], ', '.join(map(repr, dup))))
+    idx = {h: i for i, h in header.items()}
+    for k, h in cols.items():
+        if h not in idx:
+            raise MappingError('sheet %r has no column %r (mapped as %s); header is %s' % (spec['sheet'], h, k, names))
+    return rows, header_row, idx
+
+
+@dataclass
+class RowReader:
+    sheet: str
+    number: int
+    row: dict
+    columns: dict
+    index: dict
+    meta: dict
+    counted: set
+    report: dict
+
+    def get(self, key):
+        header = self.columns.get(key)
+        if not header:
+            return ''
+        column = self.index[header]
+        cell = (self.sheet, self.number, column)
+        if cell not in self.counted:
+            self.counted.add(cell)
+            marks = self.meta.get(cell, set())
+            label = '%s!%d:%s' % (self.sheet, self.number, header)
+            for mark in ('formula', 'time', 'error'):
+                if mark in marks:
+                    self.report[mark + '_cells'].append(label)
+            if 'date' in marks:
+                self.report['excel_dates'] += 1
+        return self.row.get(column, '')
+
+    def read_date(self, key):
+        """A time or duration cell is never parsed as a date, even on a second read."""
+        raw = self.get(key)
+        if raw:
+            cell = (self.sheet, self.number, self.index[self.columns[key]])
+            if 'time' in self.meta.get(cell, set()):
+                return raw, None, 'time or duration format, not a date'
+        ds, why = parse_date(raw)
+        return raw, ds, why
+
+
+def event_op(person, ev, label, date, spot, places, where, report):
+    """Build one event and record any date or place that needs review."""
+    raw, ds, why = date
+    text, pid = spot
+    if why:
+        report['date_problems'].append({'row': where, 'event': label, 'text': raw, 'reason': why})
+    if ds and day_month_ambiguous(raw):
+        report['day_first_assumed'].append({'row': where, 'event': label, 'text': raw, 'read_as': ds})
+    if not (ds or why or text or pid):          # '?' alone states nothing
+        return None
+    key, ruling = person['key'], person['ruling']
+    e = {'op': 'add_event', 'key': '%s-%s' % (key, ev), 'ruling': ruling, 'person': 'key:' + key, 'type': label}
+    if ds:
+        e['date'] = ds
+    notes = []
+    if raw and why:
+        notes.append(('Time/duration value as written: %s' if why.startswith('time') else 'Date as written: %s') % raw)
+    place = None
+    if pid:
+        if GRAMPS_ID.match(pid) and (places is None or any(pid in v for v in places.values())):
+            place = pid
+        else:
+            report['place_ids_unknown'].append({'row': where, 'event': label, 'id': pid})
+    elif text:
+        found = (places or {}).get(fold(text), [])
+        if len(found) == 1:
+            place = found[0]
+        elif found:
+            report['places_ambiguous'].append({'row': where, 'event': label, 'text': text, 'tree_ids': found})
+        else:
+            report['places_unmatched'].append({'row': where, 'event': label, 'text': text})
+    if place:
+        e['place'] = place
+    elif text:
+        notes.append('Place as written: %s' % text)   # never a new place: the tree has a hierarchy
+    if notes:
+        e['description'] = '; '.join(notes)
+    return e
+
+
 def import_rows(book, mapping, tree=None, meta=None, batch='b', this_year=None, allow_living=False):
     """(ops, report). `tree` is what read_tree returns, or None."""
     check_mapping(mapping)
@@ -393,65 +494,18 @@ def import_rows(book, mapping, tree=None, meta=None, batch='b', this_year=None, 
     sources_done = set()
     made = {'full': {}, 'loose': {}}           # people this import makes so far, by name, as key:<key>
     for spec in mapping['sheets']:
-        rows = book.get(spec['sheet'])
-        if rows is None:
-            raise MappingError('sheet %r not in workbook (has: %s)' % (spec['sheet'], ', '.join(book)))
-        hr = spec.get('header_row', 1) - 1
-        header = rows.get(hr + 1, {})
-        names = list(header.values())
-        dup = sorted({h for h in names if names.count(h) > 1})
-        cols = spec['columns']
-        unknown = sorted(set(cols) - FIELDS)
-        if unknown:                                  # a misspelled field would be dropped without a word
-            raise MappingError('sheet %r maps unknown field(s) %s; known: %s' % (spec['sheet'], ', '.join(unknown), ', '.join(sorted(FIELDS))))
-        if dup and any(h in dup for h in cols.values()):
-            raise MappingError('sheet %r has the column %s more than once' % (spec['sheet'], ', '.join(map(repr, dup))))
-        idx = {h: i for i, h in header.items()}
-        for k, h in cols.items():
-            if h not in idx:
-                raise MappingError('sheet %r has no column %r (mapped as %s); header is %s' % (spec['sheet'], h, k, names))
-
-        cur = {}
-
-        def get(row, key):
-            h = cols.get(key)
-            if not h:
-                return ''
-            cell = (spec['sheet'], cur['n'], idx[h])
-            marks = set() if cell in counted else meta.get(cell, set())   # each cell is reported once
-            counted.add(cell)
-            label = '%s!%d:%s' % (spec['sheet'], cur['n'], h)
-            if 'formula' in marks:                # also when the cell is a date or an error
-                report['formula_cells'].append(label)
-            if 'time' in marks:                   # time or duration format: the number is not a date
-                report['time_cells'].append(label)
-            if 'error' in marks:
-                report['error_cells'].append(label)
-            if 'date' in marks:
-                report['excel_dates'] += 1
-            return row.get(idx[h], '')
-
-        def read_date(row, key):
-            """(raw text, gwt-apply date or None, problem or None). A time or duration cell is never parsed as a date."""
-            raw = get(row, key)
-            h = cols.get(key)
-            if raw and h and 'time' in meta.get((spec['sheet'], cur['n'], idx[h]), set()):
-                return raw, None, 'time or duration format, not a date'
-            ds, why = parse_date(raw)
-            return raw, ds, why
-
-        for n in sorted(r for r in rows if r > hr + 1):
-            row = rows[n]
-            cur['n'] = n
+        rows, header_row, idx = check_sheet(spec, book)
+        for n in sorted(r for r in rows if r > header_row):
+            row = RowReader(spec['sheet'], n, rows[n], spec['columns'], idx, meta, counted, report)
             report['rows_read'] += 1
             where = '%s!%d' % (spec['sheet'], n)
-            first, sur = get(row, 'first_name'), get(row, 'surname')
+            first, sur = row.get('first_name'), row.get('surname')
             if not first or not sur:
                 report['skipped'].append({'row': where, 'reason': 'name incomplete'})
                 continue
             name = first + ' ' + sur
-            dates = {ev: read_date(row, ev + '_date') for ev, _ in EVENTS}
-            spots = {ev: (get(row, ev + '_place'), get(row, ev + '_place_id')) for ev, _ in EVENTS}
+            dates = {ev: row.read_date(ev + '_date') for ev, _ in EVENTS}
+            spots = {ev: (row.get(ev + '_place'), row.get(ev + '_place_id')) for ev, _ in EVENTS}
             # as the rest of the toolkit: a baptism or christening dates the birth, a burial proves the death
             born = next((dates[ev][1] for ev in BIRTHLIKE if dates[ev][1]), None)
             by = re.search(r'\d{4}', born) if born else None
@@ -467,9 +521,9 @@ def import_rows(book, mapping, tree=None, meta=None, batch='b', this_year=None, 
             tree_ids = sorted(set(people['full'].get(full, []) + (people['loose'].get(lo, []) if lo else [])))
             rows_same = [r for r in made['full'].get(full, []) + (made['loose'].get(lo, []) if lo else [])]
             rows_same = list(dict.fromkeys(rows_same))
-            reason = get(row, 'namesake_reason')
+            reason = row.get('namesake_reason')
             person = {'op': 'add_person', 'key': key, 'ruling': ruling, 'first_name': first, 'surname': sur}
-            gtext = get(row, 'gender')
+            gtext = row.get('gender')
             gender = GENDER.get(norm(gtext))
             if gender is None:
                 report['gender_unread'].append({'row': where, 'text': gtext})
@@ -487,43 +541,13 @@ def import_rows(book, mapping, tree=None, meta=None, batch='b', this_year=None, 
             if lo:
                 made['loose'].setdefault(lo, []).append('key:' + key)
             report['people'] += 1
-            src, page = get(row, 'source'), get(row, 'page')
+            src, page = row.get('source'), row.get('page')
             created = []
             for ev, label in EVENTS:
-                raw, ds, why = dates[ev]
-                text, pid = spots[ev]
-                if why:
-                    report['date_problems'].append({'row': where, 'event': label, 'text': raw, 'reason': why})
-                if ds and day_month_ambiguous(raw):
-                    report['day_first_assumed'].append({'row': where, 'event': label, 'text': raw, 'read_as': ds})
-                if not (ds or why or text or pid):          # '?' alone states nothing
+                e = event_op(person, ev, label, dates[ev], spots[ev], places if tree is not None else None,
+                             where, report)
+                if e is None:
                     continue
-                e = {'op': 'add_event', 'key': '%s-%s' % (key, ev), 'ruling': ruling, 'person': 'key:' + key, 'type': label}
-                if ds:
-                    e['date'] = ds
-                notes = []
-                if raw and why:
-                    notes.append(('Time/duration value as written: %s' if why.startswith('time') else 'Date as written: %s') % raw)
-                place = None
-                if pid:
-                    if GRAMPS_ID.match(pid) and (tree is None or any(pid in v for v in places.values())):
-                        place = pid
-                    else:
-                        report['place_ids_unknown'].append({'row': where, 'event': label, 'id': pid})
-                elif text:
-                    found = places.get(fold(text), [])
-                    if len(found) == 1:
-                        place = found[0]
-                    elif found:
-                        report['places_ambiguous'].append({'row': where, 'event': label, 'text': text, 'tree_ids': found})
-                    else:
-                        report['places_unmatched'].append({'row': where, 'event': label, 'text': text})
-                if place:
-                    e['place'] = place
-                elif text:
-                    notes.append('Place as written: %s' % text)   # never a new place: the tree has a hierarchy
-                if notes:
-                    e['description'] = '; '.join(notes)
                 ops.append(e)
                 created.append(e['key'])
                 report['events'] += 1
