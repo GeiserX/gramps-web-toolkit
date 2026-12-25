@@ -70,7 +70,19 @@ def test_scale_never_prints_child_diagnostics_or_tree_contents(monkeypatch, caps
 
 def test_a_child_that_raises_is_a_failure_not_findings(tmp_path, monkeypatch, capsys):
     bad = tmp_path / 'bad.json'
-    bad.write_text('{"people": [{}]}')  # a person with no handle: loading it raises
+    bad.write_text('{"people": [{}]}')
+    assert scale.run(['check', '--limit', '0'], str(bad))[-1] == 2
+
+    # Malformed input is handled. Exercise the wrapper with a genuinely crashing child module.
+    (tmp_path / 'gwt_check.py').write_text('raise RuntimeError("simulated child failure")')
+    real_run = subprocess.run
+
+    def crashing_child(argv, **kwargs):
+        if argv[1] == '-c':
+            kwargs['cwd'] = tmp_path
+        return real_run(argv, **kwargs)
+
+    monkeypatch.setattr(scale.subprocess, 'run', crashing_child)
     name, _, _, rc = scale.run(['check', '--limit', '0'], str(bad))
     assert rc == scale.CRASHED and rc not in (0, 1)
     monkeypatch.setattr(scale, 'COMMANDS', (['check', '--limit', '0'],))

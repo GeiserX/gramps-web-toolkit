@@ -151,6 +151,7 @@ def find_ids(text: str, kinds=None) -> list[tuple[str, str]]:
 #   [quality] (bet|between) YMD and YMD,   [quality] from YMD to YMD
 
 MOD_NONE, MOD_BEFORE, MOD_AFTER, MOD_ABOUT, MOD_RANGE, MOD_SPAN = 0, 1, 2, 3, 4, 5
+MOD_FROM = 7
 QUAL_NONE, QUAL_ESTIMATED, QUAL_CALCULATED = 0, 1, 2
 _QUALITY = {"est": QUAL_ESTIMATED, "estimated": QUAL_ESTIMATED, "calc": QUAL_CALCULATED, "calculated": QUAL_CALCULATED}
 _MOD = {"abt": MOD_ABOUT, "about": MOD_ABOUT, "bef": MOD_BEFORE, "before": MOD_BEFORE, "aft": MOD_AFTER,
@@ -260,13 +261,13 @@ def _first_year(date: dict | None) -> int:
 
 def latest_year(date: dict | None) -> int | None:
     """The latest Gregorian year a Gramps date can fall in: the end of a range or span, the year itself for
-    the rest. 0 when undated, None for «after Y», which has no end. Every living bound is read this way, so an
+    the rest. 0 when undated, None for «after Y» or «from Y», which have no end. Every living bound is read this way, so an
     uncertain date can only make a person more likely living, never less."""
     d = date or {}
     first = _first_year(d)
     if not first:
         return 0
-    if d.get("modifier") == MOD_AFTER:
+    if d.get("modifier") in (MOD_AFTER, MOD_FROM):
         return None
     dv = d.get("dateval") or []
     if d.get("modifier") in (MOD_RANGE, MOD_SPAN) and len(dv) >= 7 and dv[6]:

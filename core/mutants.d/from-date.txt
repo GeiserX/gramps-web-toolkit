@@ -1,0 +1,1 @@
+gwt_core/rules.py | if d.get("modifier") in (MOD_AFTER, MOD_FROM): | if d.get("modifier") == MOD_AFTER: | from a year gives no upper bound

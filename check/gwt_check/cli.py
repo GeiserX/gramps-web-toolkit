@@ -18,7 +18,7 @@ from .report import check, check_names
 from .evidence_conflicts import command as _command_evidence_conflicts
 from .links import LEVELS
 from . import media
-from .tree import READ_MARGIN, BadInput, Tree, load, save
+from .tree import READ_MARGIN, BadInput, Tree, load, private_opener, save
 
 
 def read_config(path: str | None) -> dict:
@@ -41,7 +41,10 @@ SEEN_IN = 3  # passes in a row a finding must show in while the tree is being wr
 
 
 def _client(args) -> Client:
-    conf = read_config(args.config)
+    try:
+        conf = read_config(args.config)
+    except (OSError, UnicodeError) as exc:
+        raise BadInput(f"--config {args.config}: {exc}") from exc
     need = ["GWT_URL"] + ([] if conf.get("GWT_TOKEN") else ["GWT_USERNAME", "GWT_PASSWORD"])
     missing = [k for k in need if not conf.get(k)]
     if missing:
@@ -73,6 +76,8 @@ def live_dump(args, settled=None, seed: Tree | None = None) -> dict:
     With `seed`, a saved tree of the same tree, the pages are not read: the object map starts from the file, and
     the first pass also reads again every object stamped at or after the moment the file's read started (minus
     STAMP_SLACK), which a write in that same second leaves with the stamp the file holds."""
+    if args.pagesize < 1 or args.workers < 1:
+        raise BadInput("--pagesize and --workers must be positive")
     client = _client(args)
     t0 = time.monotonic()
     started = int(time.time())  # recorded in the dump as read_started, for a later --from
@@ -213,7 +218,12 @@ def mark_known(report_path: str, check_name: str, keys: list[str], reason: str, 
             data = json.load(fh)
     except (OSError, ValueError) as exc:
         raise BadInput(f"{report_path}: {exc}") from exc
-    found = {f["key"] for f in data.get("findings", []) if f["check"] == check_name}
+    findings = data.get("findings") if isinstance(data, dict) else None
+    if not isinstance(findings, list) or any(
+            not isinstance(f, dict) or not isinstance(f.get("check"), str) or not isinstance(f.get("key"), str)
+            for f in findings):
+        raise BadInput(f"{report_path}: expected a findings list with check and key")
+    found = {f["key"] for f in findings if f["check"] == check_name}
     missing = [k for k in keys if k not in found]
     if missing:
         raise BadInput(f"not in the report as {check_name}: {missing}")
@@ -223,6 +233,8 @@ def mark_known(report_path: str, check_name: str, keys: list[str], reason: str, 
             with open(out, encoding="utf-8") as fh:
                 loaded = json.load(fh)
             rows = loaded.get("findings", []) if isinstance(loaded, dict) else loaded
+            if not isinstance(rows, list):
+                raise BadInput(f"--out {out}: expected a known list")
             have = {(r["check"], r["key"]) for r in rows}
         except (OSError, ValueError, TypeError, KeyError) as exc:
             raise BadInput(f"--out {out}: not a known file ({exc})") from exc
@@ -618,6 +630,14 @@ COMMAND_HANDLERS = {
 }
 
 
+def _check_dump(tree, **options):
+    # A dump can have all the required lists and still contain malformed nested records.
+    try:
+        return check(tree, **options)
+    except (AttributeError, TypeError, LookupError, RecursionError) as exc:
+        raise BadInput(f"{tree.source}: malformed tree record") from exc
+
+
 def _known_and_seed(args):
     known = load_known(args.known) if args.known else None
     seed = None
@@ -632,7 +652,7 @@ def _known_and_seed(args):
         if base.partial:
             raise BadInput(f"{args.baseline or args.from_tree}: a .gramps backup has no objects to check; "
                            "--baseline needs a dump")
-        old = check(base)["findings"]
+        old = _check_dump(base)["findings"]
         known = {**{(f["check"], f["key"]): "" for f in old}, **(known or {})}
     return known, seed
 
@@ -659,7 +679,7 @@ def _print_check_report(args, report):
         print_report(report, args.limit)
         print(f"read {report['seconds']['read']} s, checks {report['seconds']['check']} s")
         if args.json:
-            with open(args.json, "w", encoding="utf-8") as fh:
+            with open(args.json, "w", encoding="utf-8", opener=private_opener) as fh:
                 json.dump(report, fh, ensure_ascii=False, indent=1)
     return 1 if report["new"] else 0
 
@@ -864,7 +884,7 @@ def main(argv: list[str] | None = None) -> int:
         t0 = time.monotonic()
         known, seed = _known_and_seed(args)
         since = load(args.since) if args.since else None
-        run = lambda tree: check(tree, since=since, tag=args.tag, root=args.root, known=known,  # noqa: E731
+        run = lambda tree: _check_dump(tree, since=since, tag=args.tag, root=args.root, known=known,  # noqa: E731
                                  ignore=set(args.ignore_check))
         if args.tree:
             tree = load(args.tree)
@@ -893,10 +913,10 @@ def main(argv: list[str] | None = None) -> int:
         if not args.tree:
             _filter_settled_report(args, data, report, seen, persistent)
         report["seconds"] = {"read": round(t1 - t0, 1), "check": round(time.monotonic() - t1, 1)}
-    except BadInput as exc:
+        return _print_check_report(args, report)
+    except (BadInput, OSError, ValueError, OverflowError) as exc:
         print(f"gwt-check: {exc}", file=sys.stderr)
         return 2
-    return _print_check_report(args, report)
 
 
 if __name__ == "__main__":

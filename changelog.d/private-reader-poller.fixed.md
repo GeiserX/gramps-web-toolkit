@@ -1,0 +1,1 @@
+- Fixed living checks for open and ranged births, protected credentials on redirects and private files on disk, and prevented invalid reader results, lost poller state and missed days at clock changes.

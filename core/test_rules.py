@@ -177,6 +177,9 @@ class Living(unittest.TestCase):
         old = t.dated("Birth", modifier=rules.MOD_RANGE, dateval=[0, 0, 1800, False, 0, 0, 1810, False])
         self.assertEqual(t.living(old), (False, "born-1810", 1810))
 
+    def test_from_gives_no_upper_bound(self):
+        self.assertIsNone(rules.latest_year({"modifier": 7, "dateval": [0, 0, 1850, False]}))
+
     def test_born_after_gives_no_upper_bound(self):
         t = Tree()
         late = t.dated("Birth", modifier=rules.MOD_AFTER, dateval=[0, 0, 1920, False])
