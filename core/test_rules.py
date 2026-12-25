@@ -184,6 +184,23 @@ class Living(unittest.TestCase):
         # «aft 1911» may be 1950: it never makes anyone not living by itself
         self.assertEqual(t.living(t.dated("Birth", modifier=rules.MOD_AFTER, dateval=[0, 0, 1911, False]))[0], True)
 
+    def test_a_from_date_never_proves_a_historical_birth(self):
+        t = Tree()
+        old_start = t.dated("Birth", modifier=rules.MOD_FROM, dateval=[0, 0, 1870, False])
+        recent_start = t.dated("Birth", modifier=rules.MOD_FROM, dateval=[0, 0, 1950, False])
+        self.assertIsNone(rules.latest_year({"modifier": 7, "dateval": [0, 0, 1870, False]}))
+        self.assertEqual(t.living(old_start), (True, "no-dates", None))
+        self.assertEqual(t.living(recent_start, undated=False), (True, "born-after-1950", None))
+
+    def test_incomplete_range_or_span_cannot_supply_a_latest_year(self):
+        t = Tree()
+        for mode in (rules.MOD_RANGE, rules.MOD_SPAN):
+            for values in ([0, 0, 1860, False], [0, 0, 1860, False, 0, 0, 0, False]):
+                with self.subTest(mode=mode, values=values):
+                    p = t.dated("Birth", modifier=mode, dateval=values)
+                    self.assertIsNone(rules.latest_year({"modifier": mode, "dateval": values}))
+                    self.assertEqual(t.living(p), (True, "no-dates", None))
+
     def test_other_calendars_read_through_sortval(self):
         # Islamic 1400 and Persian 1359 are 1979/1980 CE: living, though their dateval years are below 1916
         t = Tree()
@@ -267,10 +284,8 @@ class Living(unittest.TestCase):
         self.assertEqual(t.living(p), (True, "born-1930", 1930))
 
     def test_malformed_dates_do_not_crash(self):
-        # a range with no second date, another calendar with no sortval: read as far as they go, or undated
+        # Another calendar with no convertible sortval is undated. Missing range ends are tested above.
         t = Tree()
-        rng = t.dated("Birth", modifier=rules.MOD_RANGE, dateval=[0, 0, 1900, False])
-        self.assertEqual(t.living(rng), (False, "born-1900", 1900))
         nosort = t.dated("Birth", calendar=4, dateval=[1, 1, 1400, False])
         self.assertEqual(t.living(nosort), (True, "no-dates", None))
 
