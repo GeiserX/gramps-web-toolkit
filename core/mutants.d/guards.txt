@@ -19,3 +19,7 @@
 ../read/gwt_insee.py | 'death': {'year': dy, 'year_to': dy, | 'burial': {'year': dy, 'year_to': dy, | a source names each event as it is
 ../read/gwt_wikitree.py | events[kind] = {'year': y, 'year_to': y, | events[kind] = {'year': None, 'year_to': None, | a year that disappears is found
 ../check/gwt_check/tree.py | if not isinstance(data, dict): | if False: | a file that is not a dump is refused, not a crash
+../.github/workflows/ci.yml | TESTS: ${{ needs.tests.result }} | TESTS: ${{ needs.mutants.result }} | the required check reads the result of the tests job
+../read/gwt_dokuklik.py | {'date': _s(date) or None, | {'date': (_s(date) or None) if kind != 'marriage' else None, | a date that disappears is found, for a source with no year too
+../docs/spanish-poller.md | [--dump DIR] | [--dump DIR] [--unknown-flag] | a command that is not Python has its options checked too
+gwt_core/doccheck.py | tokens[i].lstrip('[').rstrip(']') | tokens[i] | an option in brackets is checked too

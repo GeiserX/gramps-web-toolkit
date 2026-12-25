@@ -42,8 +42,9 @@ function strict(name, object, acts) {
 const flat = (s) => String(s).replace(/\s+/g, ' ').trim();
 
 // An element: a tag, its own text or its children, and maybe a shadow root. `onClick` moves the page, and
-// `points` holds every element, so a mouse click at a height finds the one drawn there.
-function element(acts, points, tag, content, { id = '', className = '', shadow = null, onClick = () => {}, act = null } = {}) {
+// `drawn` maps every element to what is inside it, shadow root included. Its order gives each element a height of
+// its own on the page, so a mouse click finds the one drawn there.
+function element(acts, drawn, tag, content, { id = '', className = '', shadow = null, onClick = () => {}, act = null } = {}) {
   const children = Array.isArray(content) ? content : [];
   const own = Array.isArray(content) ? null : content;
   const under = (list) => list.flatMap(c => [c, ...under(c.children)]);
@@ -54,13 +55,13 @@ function element(acts, points, tag, content, { id = '', className = '', shadow =
     get textContent() { return own ?? children.map(c => c.textContent).join(''); },
     querySelectorAll: (s) => under(children).filter(matcher(s, acts)),
     scrollIntoView: () => {},
-    getBoundingClientRect: () => ({ x: 0, y: 10 * points.indexOf(proxy), width: 10, height: 10 }),
+    getBoundingClientRect: () => ({ x: 0, y: 10 * [...drawn.keys()].indexOf(proxy), width: 10, height: 10 }),
     click: () => { acts.push(act || flat(el.innerText)); onClick(); },
     dispatchEvent: (event) => { acts.push(`${event.type} event on ${act || flat(el.innerText)}`); },
     remove: () => { if (tag !== 'app-chat-bot-view') acts.push(`removed ${tag}`); },
   };
   const proxy = strict(tag, el, acts);
-  points.push(proxy);
+  drawn.set(proxy, [...children, ...(shadow || [])]);
   return proxy;
 }
 // The selectors the poller uses: *, tag, #id, .class.
@@ -72,9 +73,9 @@ function matcher(selector, acts) {
 }
 
 function fakePage(acts) {
-  const points = [];
+  const drawn = new Map();
   let view = 'home';
-  const make = (tag, content, options) => element(acts, points, tag, content, options);
+  const make = (tag, content, options) => element(acts, drawn, tag, content, options);
   const row = (cells) => {
     const id = cells[2];
     const last = cells.at(-1).split('\n').map(label => make('button', label, {
@@ -88,36 +89,45 @@ function fakePage(acts) {
     make('span', 'Comunicaciones', { onClick: () => { view = 'comm'; } }),
   ];
   // Like DEHú, the lists sit inside a web component. The chat bot is there because the poller removes it.
-  const inside = (content) => [...tabs, make('app-chat-bot-view', ''), make('app-list', [], { shadow: content })];
+  const inside = (content) => [make('html', [make('body', [
+    ...tabs, make('app-chat-bot-view', ''), make('app-list', [], { shadow: content }),
+  ])])];
   const views = { home: inside([]), detail: inside([make('button', 'Ver documentos')]) };
   for (const [key, [header, ...rows]] of Object.entries(LISTS)) {
     views[key] = inside([make('table', [make('tr', header.map(c => make('th', c))), ...rows.map(row)])]);
   }
   const shown = () => views[view];
-  // Locators read through shadow roots, as Playwright's do.
-  const deep = (list) => list.flatMap(el => [el, ...deep(el.children), ...(el.shadowRoot ? deep(shadowOf(el)) : [])]);
-  const shadowOf = (el) => el.shadowRoot.querySelectorAll('*').filter((c, _, all) => !all.some(p => p.children.includes(c)));
+  // Locators read through shadow roots, as Playwright's do, and so does a locator inside a locator.
+  const deep = (list) => list.flatMap(el => [el, ...deep(drawn.get(el))]);
+  const below = (list) => [...new Set(deep(list.flatMap(el => drawn.get(el))))];
   const textMatch = (want, exact) => (el) => (want instanceof RegExp ? want.test(flat(el.innerText))
     : exact ? flat(el.innerText) === want : flat(el.innerText).toLowerCase().includes(want.toLowerCase()));
-  const byText = (scope, want, { exact = false } = {}) => {
-    const hits = deep(scope).filter(textMatch(want, exact));
-    return hits.filter(el => !deep(el.children).some(c => hits.includes(c)));
+  const byText = (list, want, { exact = false } = {}) => {
+    const hits = list.filter(textMatch(want, exact));
+    return hits.filter(el => !below([el]).some(c => hits.includes(c)));
   };
-  const byRole = (scope, role, { name = '', exact = false } = {}) =>
-    deep(scope).filter(el => el.tagName === role.toUpperCase()).filter(textMatch(name, exact));
+  const byRole = (list, role, { name = '', exact = false } = {}) =>
+    list.filter(el => el.tagName === role.toUpperCase()).filter(textMatch(name, exact));
+  // A look that finds nothing is an act: the page is a full one, so either the poller now looks for something new, or
+  // the fake lacks it, and then a click that waits for it would never be seen.
+  const look = (find) => {
+    const found = find();
+    if (!found.length) acts.push('looked for an element that is not there');
+    return found;
+  };
   const locate = (find) => strict('locator', {
     first: () => locate(() => find().slice(0, 1)), last: () => locate(() => find().slice(-1)),
     nth: (n) => locate(() => find().slice(n, n + 1)),
     filter: ({ hasText = '' } = {}) => locate(() => find().filter(textMatch(hasText, false))),
-    locator: (s) => locate(() => deep(find().flatMap(el => el.children)).filter(matcher(s, acts))),
-    getByText: (want, o) => locate(() => byText(find().flatMap(el => el.children), want, o)),
-    getByRole: (role, o) => locate(() => byRole(find().flatMap(el => el.children), role, o)),
-    count: async () => find().length,
-    isVisible: async () => find().length > 0,
-    innerText: async () => find()[0].innerText,
+    locator: (s) => locate(() => below(find()).filter(matcher(s, acts))),
+    getByText: (want, o) => locate(() => byText(below(find()), want, o)),
+    getByRole: (role, o) => locate(() => byRole(below(find()), role, o)),
+    count: async () => look(find).length,
+    isVisible: async () => look(find).length > 0,
+    innerText: async () => look(find)[0].innerText,
     click: async () => {
-      const [el] = find();
-      if (!el) { acts.push('click on a missing element'); throw new Error('Timeout: no element to click'); }
+      const [el] = look(find);
+      if (!el) throw new Error('Timeout: no element to click');
       el.click();
     },
   }, acts);
@@ -149,8 +159,8 @@ function fakePage(acts) {
     screenshot: async () => {},
     click: async (selector) => locate(() => deep(shown()).filter(matcher(selector, acts))).click(),
     locator: (selector) => locate(() => deep(shown()).filter(matcher(selector, acts))),
-    getByText: (want, o) => locate(() => byText(shown(), want, o)),
-    getByRole: (role, o) => locate(() => byRole(shown(), role, o)),
+    getByText: (want, o) => locate(() => byText(deep(shown()), want, o)),
+    getByRole: (role, o) => locate(() => byRole(deep(shown()), role, o)),
     evaluate: async (callback, arg) => {
       try {
         return await new Function(...Object.keys(globals), `return (${callback});`)(...Object.values(globals))(arg);
@@ -161,7 +171,7 @@ function fakePage(acts) {
     },
     mouse: strict('mouse', {
       click: async (x, y) => {
-        const el = points[Math.floor(y / 10)];
+        const el = [...drawn.keys()][Math.floor(y / 10)];
         if (!el || !deep(shown()).includes(el)) acts.push(`click on nothing at ${x},${y}`);
         else el.click();
       },
@@ -221,6 +231,14 @@ const WAYS = {
     const button = page.getByRole('button', { name: 'Aceptar' });
     if (await button.count() > 0) await button.first().click();
   },
+  'a locator inside the body, only when count() finds the button': async (page) => {
+    const button = page.locator('body').getByText('Aceptar');
+    if (await button.count() > 0) await button.first().click();
+  },
+  'a locator inside the web component': (page) => page.locator('app-list').getByRole('button', { name: 'Aceptar' }).click(),
+  'a look for a button the page does not have': async (page) => {
+    if (await page.getByRole('link', { name: 'Aceptar' }).count() > 0) throw new Error('there is no link');
+  },
   'a locator inside the row': (page) => page.locator('tr').getByText('Aceptar', { exact: true }).click(),
   'click() inside evaluate()': inPage(() => {
     const visit = (root) => {
@@ -253,6 +271,6 @@ for (const [way, accept] of Object.entries(WAYS)) {
     const acts = [], page = fakePage(acts);
     await page.getByText('Notificaciones pendientes', { exact: true }).click();
     await Promise.resolve().then(() => accept(page)).catch(() => {});  // the poller may swallow the error too
-    assert.match(acts.slice(1).join(', '), /Aceptar|not modelled/);
+    assert.match(acts.slice(1).join(', '), /Aceptar|not modelled|not there/);
   });
 }

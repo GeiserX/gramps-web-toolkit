@@ -65,7 +65,15 @@ KNOWN_EXAMPLES = [
     ('vocab.md', '--acts is not an option of `gwt-books`'),
 ]
 # Subcommands no usage line lists: `archives probe` answers only as the pair, and the rest are named in the description.
-EXTRA_PATHS = {'gwt-leads': [['archives', 'probe']], 'gwt-import-gedcom': [['audit'], ['split'], ['export']]}
+EXTRA_PATHS = {'gwt-leads': [['archives', 'probe']], 'gwt-import-gedcom': [['audit'], ['count'], ['split'], ['export']]}
+
+
+def poller_options(source):
+    """What toolrun.options gives, for the one command that is not Python: read from the code of its parseArgs."""
+    parser = re.search(r'^function parseArgs\(.*?^}', source, re.S | re.M)[0]
+    flags = set(re.findall(r"k === '--([\w-]+)'", parser))
+    values = set(re.findall(r"k === '--([\w-]+)'\) a\.\w+ = argv\[\+\+i\]", parser))
+    return {'gwt-spanish-poller': {'flags': flags, 'values': values}}
 
 
 def help_map():
@@ -74,6 +82,8 @@ def help_map():
         pages = {}
         for tool in pool.map(lambda name: toolrun.options(name, home, EXTRA_PATHS.get(name, ())), toolrun.SCRIPTS):
             pages.update(tool)
+    with open(os.path.join(ROOT, 'spanish-poller', 'gwt_spanish_poller.js'), encoding='utf-8') as fh:
+        pages.update(poller_options(fh.read()))
     return tuple({tuple(k.split()): set(v[part]) for k, v in pages.items()} for part in ('flags', 'values'))
 
 
@@ -81,7 +91,10 @@ class RealDocsTest(unittest.TestCase):
     def test_examples_use_real_flags_for_every_tool(self):
         # Ask the tools for help only. Never execute a command copied from a page.
         flags, values = help_map()
-        self.assertEqual({path[0] for path in flags}, set(toolrun.SCRIPTS))
+        # A wrapper with no Python behind it counts too: a new one fails here until its options are read.
+        self.assertEqual({path[0] for path in flags}, doccheck.known_commands(toolrun.SCRIPTS, ROOT))
+        self.assertEqual(flags[('gwt-spanish-poller',)], {'config', 'only', 'dump', 'help'})
+        self.assertEqual(values[('gwt-spanish-poller',)], {'config', 'only', 'dump'})
         self.assertGreater(sum(len(path) > 1 for path in flags), 200, 'the walk lost the subcommands')
         docs = os.path.join(ROOT, 'docs')
         problems = doccheck.example_problems(docs, doccheck.known_commands(toolrun.SCRIPTS, ROOT), flags, values)
@@ -170,6 +183,11 @@ class ExampleProblems(unittest.TestCase):
 
     def test_a_command_after_double_dash_is_positional(self):
         self.assertEqual(self.problems('`gwt-leads --json -- --kinds`'), {})
+
+    def test_an_optional_part_of_a_usage_line_is_checked(self):
+        self.assertEqual(self.problems('`gwt-access [--map FILE] set [--user NAME]`'), {})
+        got = self.problems('`gwt-access [--map FILE] set [--user NAME] [--bogus]`')
+        self.assertIn('--bogus is not an option of `gwt-access set`', got['guia.md'][0])
 
     def test_placeholders_and_log_lines_are_skipped(self):
         self.assertEqual(self.problems('`gwt-* --json`\n`gwt-run: done`'), {})

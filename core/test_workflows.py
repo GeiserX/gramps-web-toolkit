@@ -8,6 +8,21 @@ WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
 KEY = re.compile(r"""(?<![\w-])["']?uses["']?\s*:""")
 PINNED = re.compile(r"\s*(?:- )?uses: [\w.-]+(?:/[\w.-]+)+@[0-9a-f]{40} # v\d+\.\d+\.\d+")
 ROWS_STEP = "python .github/scripts/run_tests.py --rows"
+# The required check, line by line. It is the only job a merge waits for, so any other wording needs a new look here.
+REQUIRED = """\
+    if: always()
+    needs: [tests, mutants]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: tests and mutants passed
+        env:
+          TESTS: ${{ needs.tests.result }}
+          MUTANTS: ${{ needs.mutants.result }}
+        run: |
+          echo "tests: $TESTS, mutants: $MUTANTS"
+          [ "$TESTS" = success ] || exit 1
+          [ "$MUTANTS" = success ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$MUTANTS" = skipped ]; }"""
 
 
 def uses(text):
@@ -70,9 +85,12 @@ def rows_check_problems(text):
     lines = sorted(line.strip() for line in found[0].splitlines() if not line.strip().startswith("name: "))
     if lines != [f"run: {ROWS_STEP}"]:
         problems.append(f"the step has more than its command: {lines}")
-    gate = "\n".join(block(text, "  python:"))
-    if "needs: [tests, mutants]" not in gate or '[ "$TESTS" = success ] || exit 1' not in gate:
-        problems.append("the required check does not wait for the tests job")
+    if "\n".join(block(text, "  python:")) != REQUIRED:
+        problems.append("the required check is not REQUIRED")
+    if [line for line in block(text, "  mutants:") if re.match(r" {4}if:", line)] != ["    if: github.event_name != 'push'"]:
+        problems.append("the mutants job can be skipped on a pull request")
+    if any("continue-on-error" in line for line in text.splitlines() if not line.lstrip().startswith("#")):
+        problems.append("a failure can be hidden by continue-on-error")
     return problems
 
 
@@ -95,6 +113,15 @@ def test_every_pull_request_checks_the_mutant_rows_of_every_package():
     ("  pull_request:\n", ""),
     ("  pull_request:\n", "  pull_request:\n    paths: [core/**]\n"),
     ('[ "$TESTS" = success ] || exit 1', "true"),
+    ("    if: always()\n", ""),
+    ("    if: always()\n", "    if: success()\n"),
+    ("    if: always()\n", "    if: always()\n    continue-on-error: true\n"),
+    ("  python:\n", "  python:\n    name: checks\n"),
+    ("needs: [tests, mutants]", "needs: [mutants]"),
+    ("${{ needs.tests.result }}", "${{ needs.mutants.result }}"),
+    ("${{ needs.mutants.result }}", "success"),
+    ("if: github.event_name != 'push'", "if: github.event_name == 'schedule'"),
+    ("      fail-fast: false\n", "      fail-fast: false\n    continue-on-error: true\n"),
 ])
 def test_every_way_to_skip_the_rows_check_is_seen(old, new):
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")

@@ -3,6 +3,7 @@
 docs/read.md promises "the normalized records gwt-rank reads". Each source below builds candidates from its own invented
 fixture, and they go through gwt-rank's reader. A new source fails here until it has a line in SOURCES and EVENTS."""
 import json
+import re
 import sys
 
 import pytest
@@ -124,6 +125,15 @@ EVENTS = {
     ("trove", "search"): [{}, {}],
     ("kramerius", "search"): [{}, {}],
 }
+# The dates as each source writes them, for the sources that write one. They must stay, year or no year: until the source
+# also gives a `year`, the date is the only place that says when.
+DATES = {
+    ("dokuklik", "baptism"): [{"baptism": "1810-03-04"}, {"baptism": "1812-11-20"}],
+    ("dokuklik", "marriage"): [{"marriage": "1815-05-02"}],
+    ("hiski", "search"): [{"vihityt": "12.2.1790"}, {"vihityt": "4.11.1791"}],
+    ("digitalarkivet", "search"): [{"event": "1900-12-03"}, {"event": "1898-06-19"}],
+    ("freeukgen", "freereg"): [{"Baptism": "12 Mar 1801"}, {"Marriage": "3 Jun 1825"}],
+}
 RANKED = ("birth", "baptism", "christening", "death", "burial", "cremation")  # the events gwt-rank keeps
 
 # Sources gwt-rank still refuses (exit 2): they write the year as text.
@@ -145,6 +155,12 @@ def refused(candidates):
 def years(events):
     """{event: its first year and last year}, as written: a year as text is not the number."""
     return {kind: (event.get("year"), event.get("year_to")) for kind, event in events.items()}
+
+
+def said(event):
+    """The year an event tells a reader, as a number: its `year`, even as text, or else the year in its date."""
+    found = re.search(r"(?<!\d)\d{4}(?!\d)", str(event.get("year") or event.get("date") or ""))
+    return int(found[0]) if found else None
 
 
 def undated(key, candidates):
@@ -180,8 +196,11 @@ def test_rank_gets_the_year_of_every_dated_event(built):
 
 
 @pytest.mark.parametrize("key", SOURCES, ids="-".join)
-def test_a_source_names_every_event_of_its_fixture(key, built):
-    assert [list(c["events"]) for c in built[key]] == [list(want) for want in EVENTS[key]]
+def test_a_source_names_every_event_of_its_fixture_with_its_year(key, built):
+    # Every source, the known problems too: a year in the wrong place is a known problem, a lost one is not.
+    assert [{kind: said(e) for kind, e in c["events"].items()} for c in built[key]] == EVENTS[key]
+    dates = [{kind: e["date"] for kind, e in c["events"].items() if "date" in e} for c in built[key]]
+    assert dates == DATES.get(key, [{}] * len(dates))
 
 
 @pytest.mark.parametrize("key", [k for k in SOURCES if k not in KNOWN_REFUSED + KNOWN_UNDATED], ids="-".join)
