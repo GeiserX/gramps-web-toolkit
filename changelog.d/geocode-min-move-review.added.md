@@ -1,0 +1,1 @@
+`gwt-geocode --recheck --min-move KM` permite revisar desplazamientos cortos sin generar operaciones. Conserva el punto anterior como referencia de los sitios del municipio, mantiene el comportamiento original sin el parámetro y no afecta a los overrides explícitos.

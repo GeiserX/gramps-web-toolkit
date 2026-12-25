@@ -89,3 +89,7 @@ A line on stderr counts the ops and each kind of match. The exit code is 0; 2 fo
 - Gramps desktop has PlaceCleanup (GeoNames) and GetGOV, run one place at a time by hand; `gwt-geocode` runs over the whole tree and leaves the decision in a change list.
 - `gwt-fetch geo` looks up one Spanish place and prints it. `gwt-geocode` uses the same CartoCiudad client.
 - `gwt-check` reports `place-no-coords`; run it after the apply to see what is left.
+
+### Suppress small moves when rechecking
+
+`--recheck --min-move 2` reports nonzero provider-proposed shifts below 2 km (including under 50 m) as `below-min-move` without generating a change-list operation for them. The existing point stays the reference for places inside that town. The explicit threshold cannot go below the current 0.05 km floor, and it does not apply to an explicit override. Without `--min-move`, existing `--recheck` commands keep their original behavior.

@@ -259,6 +259,47 @@ class KeepPoints(unittest.TestCase):
         self.assertEqual(ops['P9013']['set'], {'lat': 40.61, 'long': -3.61})
         self.assertIn("moves the tree's point 1.4 km, from 40.600000, -3.600000", rows['P9013']['note'])
 
+    def test_explicit_min_move_reports_small_proposal_without_op(self):
+        code, rows, ops, _, _ = run('--recheck', '--min-move', '2')
+        self.assertEqual(code, 0)
+        self.assertNotIn('P9013', ops)
+        self.assertEqual(rows['P9013']['match'], 'below-min-move')
+        self.assertEqual(rows['P9013']['lat'], '40.610000')
+        self.assertIn('40.600000, -3.600000', rows['P9013']['note'])
+
+    def test_explicit_min_move_labels_sub_floor_proposals_without_changing_ops(self):
+        _, rows, ops, _, _ = run('--recheck', '--min-move', '2')
+        self.assertEqual(rows['P9012']['match'], 'below-min-move')
+        self.assertIn('no op', rows['P9012']['note'])
+        self.assertNotIn('P9012', ops)
+        g = G.Geocoder({'town': {'name': {'value': 'Quirell'}, 'gramps_id': 'X1',
+                                 'lat': '40.60', 'long': '-3.60'}}, [{'place': 'town'}], [], recheck=True, min_move=2)
+        g.memo['town'] = {'match': 'settlement', 'lat': 40.60, 'lon': -3.60}
+        same, ops = g.run()
+        self.assertEqual(same[0]['match'], 'settlement')
+        self.assertFalse(ops)
+
+    def test_explicit_override_can_still_move_point_under_threshold(self):
+        _, rows, ops, _, _ = run('--recheck', '--min-move', '2', overrides='P9013\t40.601\t-3.601\n')
+        self.assertEqual(ops['P9013']['set'], {'lat': 40.601, 'long': -3.601})
+        self.assertEqual(rows['P9013']['match'], 'override')
+
+    def test_min_move_validation(self):
+        for km in ('-1', '0.01', 'inf', 'nan', 'invalid'):
+            with self.subTest(km=km), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as err:
+                run('--recheck', '--min-move', km)
+            self.assertEqual(err.exception.code, 2)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as err:
+            run('--min-move', '2')
+        self.assertEqual(err.exception.code, 2)
+
+    def test_child_reference_uses_original_town_if_a_small_move_is_held(self):
+        g = G.Geocoder({'town': {'lat': '40.60', 'long': '-3.60'}}, [], [], recheck=True, min_move=2)
+        g.memo['town'] = {'match': 'settlement', 'lat': 40.61, 'lon': -3.61}
+        self.assertEqual(g.reference('town'), (40.60, -3.60))
+        g.memo['town']['match'] = 'override'
+        self.assertEqual(g.reference('town'), (40.61, -3.61))
+
     def test_recheck_ignores_a_move_of_a_few_metres(self):
         _, rows, ops, _, _ = run('--recheck')
         self.assertEqual(rows['P9012']['match'], 'settlement')

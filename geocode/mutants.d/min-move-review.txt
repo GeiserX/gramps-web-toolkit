@@ -1,0 +1,7 @@
+gwt_geocode.py | if moved > 0 and self.holds_small_move(have, r, moved): | if False: | small movements beneath the chosen threshold must not make ops
+gwt_geocode.py | and proposed['match'] != 'override' | and True | explicit overrides bypass the noise threshold
+gwt_geocode.py | if before is not None and self.holds_small_move(before, proposed, km(before, after)): | if False: | child locations stay anchored to the retained town point
+gwt_geocode.py | if not MOVE_KM <= value < math.inf: | if False: | only finite distances no smaller than the old floor are permitted
+gwt_geocode.py | if a.min_move is not None and not a.recheck: | if False: | the threshold is not silently ignored without recheck
+gwt_geocode.py | if moved > 0 and self.holds_small_move(have, r, moved): | if self.holds_small_move(have, r, moved): | the same point is not a proposed movement
+gwt_geocode.py | if moved > 0 and self.holds_small_move(have, r, moved): | if moved >= MOVE_KM and self.holds_small_move(have, r, moved): | an explicit threshold reports nonzero proposals under the legacy 50 m floor too

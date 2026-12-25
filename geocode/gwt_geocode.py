@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """gwt-geocode: coordinates for the places a tree's events use, as a gwt-apply change list.
 
-  gwt-geocode --snapshot DUMP --out changes.jsonl [--recheck] [--providers LIST] [--overrides FILE]
+  gwt-geocode --snapshot DUMP --out changes.jsonl [--recheck [--min-move KM]] [--providers LIST] [--overrides FILE]
               [--geonames FILE ...] [--country NAME=CC ...] [--contact EMAIL] [--cache DIR | --no-cache]
               [--ruling ID] [--lang CODE] > report.tsv
 
@@ -490,10 +490,11 @@ class GeonamesDump:
 # ---- the geocoder ------------------------------------------------------------------------------------------------
 
 class Geocoder:
-    def __init__(self, places, events, providers, overrides=None, recheck=False, countries=None, lang=None):
+    def __init__(self, places, events, providers, overrides=None, recheck=False, countries=None, lang=None,
+                 min_move=None):
         self.P, self.providers = places, providers
         self.overrides = overrides or {}
-        self.recheck, self.lang = recheck, lang
+        self.recheck, self.lang, self.min_move = recheck, lang, min_move
         self.countries = {rules.fold(k): v.lower() for k, v in (countries or {}).items()}
         self.used = {e.get('place') for e in events if e.get('place') in places}
         self.memo = {}
@@ -582,6 +583,20 @@ class Geocoder:
     def town_above(self, h):
         return next((a for a in self.chain(h)[1:] if self.kind(a) == 'settlement'), None)
 
+    def holds_small_move(self, before, proposed, distance):
+        return (self.min_move is not None and before is not None and proposed['match'] != 'override'
+                and distance < self.min_move)
+
+    def reference(self, h):
+        proposed = self.point(h)
+        if 'lat' not in proposed:
+            return None
+        after = proposed['lat'], proposed['lon']
+        before = self.tree_point(h)
+        if before is not None and self.holds_small_move(before, proposed, km(before, after)):
+            return before
+        return after
+
     # resolution
     def point(self, h):
         """The resolution of place h: a dict with match, lat, lon and the rest of the report row (memoised)."""
@@ -622,8 +637,7 @@ class Geocoder:
                'province': next((self.pname(a) for a in self.chain(h)[1:] if self.ptype(a) == 'Province'), None),
                'department': next(iter(departments), None),
                'department_hint': next(iter(provinces), None)}
-        ref = self.point(town) if town else None
-        ref = (ref['lat'], ref['lon']) if ref and 'lat' in ref else None
+        ref = self.reference(town) if town else None
         if kind in ('spot', 'street') and not ref:
             return {'match': 'unresolved', 'note': 'no town above it with a point to check the distance against'}
         notes = []
@@ -708,6 +722,11 @@ class Geocoder:
                     self.add_note(rows[-1], "keeps the tree's point; no op")
                     continue
                 moved = km(have, (r['lat'], r['lon']))
+                if moved > 0 and self.holds_small_move(have, r, moved):
+                    rows[-1]['match'] = 'below-min-move'
+                    self.add_note(rows[-1], '%.3f km from the existing point %.6f, %.6f; under %.3f km, no op'
+                                  % (moved, have[0], have[1], self.min_move))
+                    continue
                 if moved < (1e-6 if r['match'] == 'override' else MOVE_KM):
                     continue
                 self.add_note(rows[-1], "moves the tree's point %.1f km, from %.6f, %.6f" % (moved, have[0], have[1]))
@@ -741,6 +760,16 @@ def build_providers(names, http, geonames):
     return [made[n]() for n in names]
 
 
+def explicit_min_move(text):
+    try:
+        value = float(text)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError('minimum move must be in kilometres') from exc
+    if not MOVE_KM <= value < math.inf:
+        raise argparse.ArgumentTypeError(f'minimum move must be finite and at least {MOVE_KM:g} km')
+    return value
+
+
 def main(argv=None, http=None):
     ap = argparse.ArgumentParser(prog='gwt-geocode', description=__doc__.split('\n')[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -751,6 +780,8 @@ def main(argv=None, http=None):
     keep.add_argument('--recheck', action='store_true',
                       help='look up places that already have a point too, and move them when the answer differs')
     keep.add_argument('--only-missing', action='store_true', help='leave places that have a point alone (the default)')
+    ap.add_argument('--min-move', type=explicit_min_move, metavar='KM',
+                    help='with --recheck, report smaller proposed moves without writing an op; overrides still win')
     ap.add_argument('--providers', default=','.join(PROVIDERS), help='comma-separated, in order (default: %(default)s)')
     ap.add_argument('--overrides', help='TSV of gramps_id, lat, long, note: points that always win')
     ap.add_argument('--geonames', action='append', default=[], metavar='FILE',
@@ -764,6 +795,8 @@ def main(argv=None, http=None):
     ap.add_argument('--ruling', default='geocode', help='the ruling every op carries (default: %(default)s)')
     ap.add_argument('--lang', choices=rules.LOCALES, help="church abbreviations' language (default: by country)")
     a = ap.parse_args(argv)
+    if a.min_move is not None and not a.recheck:
+        ap.error('--min-move needs --recheck')
     names = [n.strip() for n in a.providers.split(',') if n.strip()]
     bad = [n for n in names if n not in PROVIDERS]
     if bad or not names:
@@ -785,7 +818,7 @@ def main(argv=None, http=None):
             raise BadInput('--out: %s' % exc)
         http = http or Http(None if a.no_cache else a.cache, a.contact)
         g = Geocoder(places, events, build_providers(names, http, a.geonames), overrides, a.recheck,
-                     countries, a.lang)
+                     countries, a.lang, a.min_move)
         rows, ops = g.run()
     except BadInput as exc:
         print('gwt-geocode: %s' % exc, file=sys.stderr)
