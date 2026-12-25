@@ -10,6 +10,7 @@ import os
 import re
 import secrets
 import signal
+import stat
 import sys
 import time
 from datetime import datetime
@@ -34,6 +35,15 @@ def read_config(path: str | None) -> dict:
                     conf[k.strip()] = v.strip().strip("'\"")
     conf.update({k: v for k, v in os.environ.items() if k.startswith("GWT_")})
     return conf
+
+
+def _config(path: str | None) -> dict | None:
+    """`read_config`, or None after saying why the --config file cannot be read."""
+    try:
+        return read_config(path)
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"--config: {path}: {exc}", file=sys.stderr)
+        return None
 
 
 def settings_problem(conf: dict) -> str | None:
@@ -249,7 +259,9 @@ def _revert(args, argv: list[str]) -> int:
     except (OSError, ValueError) as exc:
         print(f"revert: {exc}", file=sys.stderr)
         return 2
-    conf = read_config(args.config)
+    conf = _config(args.config)
+    if conf is None:
+        return 2
     problem = settings_problem(conf)
     if problem:
         print(problem, file=sys.stderr)
@@ -474,7 +486,9 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         return 2
     offline = snap is not None and not args.apply
 
-    conf = read_config(args.config)
+    conf = _config(args.config)
+    if conf is None:
+        return 2
     problem = None if offline else settings_problem(conf)
     if problem:
         print(problem, file=sys.stderr)
@@ -863,4 +877,8 @@ def _write_json(path: str | None, ops: list[dict], results: list, not_run: str) 
     rows = [{"key": r.key, "op": r.op, "status": r.status, "reason": _reason(r), **({"noop": True} if r.noop else {})}
             for r in results]
     rows += [{"key": op["key"], "op": op["op"], "status": "not run", "reason": not_run} for op in ops[len(results):]]
-    Path(path).write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    # 0600, as the log: the reasons quote the tree's data
+    with open(path, "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as fh:
+        if stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+            os.fchmod(fh.fileno(), 0o600)  # a file an earlier version left readable by everyone
+        fh.write(json.dumps(rows, ensure_ascii=False, indent=1) + "\n")

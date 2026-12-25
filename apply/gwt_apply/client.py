@@ -6,11 +6,13 @@ import base64
 import copy
 import hashlib
 import json
+import math
 import os
 import re
 import time
 import urllib.parse
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import requests
@@ -87,6 +89,40 @@ def url_problem(url: str) -> str | None:
     if parts.scheme not in ("http", "https") or not parts.netloc:
         return f"GWT_URL must be an http:// or https:// address, such as https://gramps.example.org; got {url!r}"
     return None
+
+
+REDIRECTS = 5  # hops one login or write may take on its own server
+RETRY_AFTER_MAX = 3600.0  # s: the longest wait a Retry-After header can ask for
+
+
+def _retry_after(value: str | None, default: float) -> float:
+    """Seconds a Retry-After header asks to wait, from its number of seconds or its HTTP date, never negative and at
+    most RETRY_AFTER_MAX. `default` when the header is missing or cannot be read."""
+    text = str(value or "").strip()
+    try:
+        wait = float(text)
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(text)
+            wait = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp() - time.time()
+        except (TypeError, ValueError, IndexError, OverflowError):
+            return default
+    return min(max(wait, 0.0), RETRY_AFTER_MAX) if math.isfinite(wait) else default
+
+
+def _same_server(url: str, target: str) -> bool:
+    """Whether a login or a write sent to `url` may follow a redirect to `target`: the same scheme, host and port, or
+    the same host going from http to https on the standard ports. Never another host, and never back to http."""
+    try:
+        a, b = urllib.parse.urlsplit(url), urllib.parse.urlsplit(target)
+        ports = (a.port, b.port)
+    except ValueError:
+        return False
+    if not a.hostname or a.hostname != b.hostname:
+        return False
+    if a.scheme == b.scheme:
+        return ports[0] == ports[1]
+    return (a.scheme, b.scheme) == ("http", "https") and ports[0] in (None, 80) and ports[1] in (None, 443)
 
 
 def jwt_claims(token: str) -> dict:
@@ -184,6 +220,8 @@ class Client:
         self.repointed: dict[str, str] = {}  # loser source or person -> winner, from this run's merges (also in a dry run)
         self.unanswered_merges: dict[tuple[str, str], str] = {}  # (class, loser) -> winner of a merge with no answer
         self.reads: set[tuple[str, str]] = set()  # every object the run read, for the snapshot check
+        # (class, Gramps ID) -> the handle the run took it for, None when no object had it, for the snapshot check
+        self.named: dict[tuple[str, str], str | None] = {}
         self.listed: set[str] = set()  # every class the run searched as a whole
         self.deleted: set[tuple[str, str]] = set()  # objects a merge removed
         self.merges: list[tuple[str, str, str]] = []  # (class, winner, loser) of every merge this run made or planned
@@ -202,6 +240,7 @@ class Client:
         # whole class may change: the applier writes what it holds for that object first
         self.touch = None
         self._last_login = 0.0
+        self._write_begun = False  # whether the log already says that a write to the tree may have begun
 
     # -- plumbing ---------------------------------------------------------
 
@@ -271,6 +310,47 @@ class Client:
         self._log.close()
         self._log = None
 
+    def _send(self, method: str, url: str, **kw):
+        """One HTTP request. A GET follows redirects: requests takes the token off when the host changes. A login or a
+        write follows a 307 or 308 on its own server only (`_same_server`), because its body holds the password or
+        the tree's data, and every other redirect is refused with nothing sent on."""
+        if method == "GET":
+            return self.session.request(method, url, **kw)
+        for _ in range(REDIRECTS + 1):
+            r = self.session.request(method, url, allow_redirects=False, **kw)
+            if r.status_code not in (301, 302, 303, 307, 308):
+                return r
+            target = urllib.parse.urljoin(url, r.headers.get("Location") or "")
+            if r.status_code not in (307, 308) or not _same_server(url, target):
+                break
+            url = target
+            kw.pop("params", None)  # the Location is the whole address, its query included
+        where = "/".join(target.split("/")[:3])
+        self.log(method=method, path=urllib.parse.urlsplit(url).path, status=r.status_code, error="redirect refused")
+        raise ApiError(f"the server answered {method} with a redirect to {where} (HTTP {r.status_code}); a login or a "
+                       "write is not sent on, so this one did nothing: set GWT_URL to the server's final address",
+                       r.status_code)
+
+    @staticmethod
+    def _is_lock(path: str, body: Any = None) -> bool:
+        """Whether a request is about the tree lock's own note, which is no part of the tree's data."""
+        from .lock import LOCK_HANDLE
+        return LOCK_HANDLE in path or (path == "/objects/" and isinstance(body, list)
+                                       and any(o.get("handle") == LOCK_HANDLE for o in body))
+
+    def _write_begins(self, path: str, body: Any = None) -> None:
+        """Say in the log, before the first write to the tree is sent, that the tree may no longer be what the snapshot
+        holds: true from here on whatever happens to the answer, or to this process."""
+        if not self._write_begun and path != "/backups/" and not self._is_lock(path, body):
+            self.log(event="write-begins", path=path)
+            self._write_begun = True
+
+    def _no_retry(self, path: str, why: str) -> None:
+        """Say in the log that this write must not be tried again without a person looking at the object. gwt-run reads
+        it from there, so it also holds when the run is killed before it reports."""
+        if not self._is_lock(path):
+            self.log(event="no-retry", path=path, why=why)
+
     def login(self):
         # the server rate-limits logins (429): space them out and wait when told to
         for attempt in range(1, 7):
@@ -284,16 +364,14 @@ class Client:
             else:
                 path, body = "/token/", {"username": self.username, "password": self._password}
             try:
-                r = self.session.request(
-                    "POST", self.base + path, json=body, headers={"User-Agent": USER_AGENT}, timeout=60
-                )
+                r = self._send("POST", self.base + path, json=body, headers={"User-Agent": USER_AGENT}, timeout=60)
             except (requests.ConnectionError, requests.Timeout) as exc:
                 self.log(method="POST", path=path, status=None, error=type(exc).__name__)
                 raise Retryable(f"login: {type(exc).__name__}") from exc
             self.log(method="POST", path=path, status=r.status_code)
             if r.status_code != 429:
                 break
-            time.sleep(float(r.headers.get("Retry-After") or 5 * attempt))
+            time.sleep(_retry_after(r.headers.get("Retry-After"), 5 * attempt))
         if r.status_code != 200:
             raise ApiError(f"login failed: HTTP {r.status_code}", r.status_code)
         self.token = r.json()["access_token"]
@@ -323,14 +401,14 @@ class Client:
             raise ApiError(f"{method} {path}: a dry run on a snapshot does not reach the server")
         if self.token is None:
             self.login()
+        if method != "GET":
+            self._write_begins(path, kw.get("json"))
         for attempt in (1, 2):
             headers = dict(kw.pop("headers", {}) or {})
             headers["Authorization"] = f"Bearer {self.token}"
             headers["User-Agent"] = USER_AGENT
             try:
-                r = self.session.request(
-                    method, self.base + path, headers=headers, timeout=120, **kw
-                )
+                r = self._send(method, self.base + path, headers=headers, timeout=120, **kw)
             except (requests.ConnectionError, requests.Timeout) as exc:
                 # the write may or may not have happened: the op starts over from fresh reads. The body goes in the
                 # log line, so a revert can tell whether the server holds it.
@@ -430,6 +508,7 @@ class Client:
             if c == cls and obj.get("gramps_id") == gramps_id:
                 return h
         handle = self._index(cls).get(gramps_id)
+        self.named[(cls, gramps_id)] = handle
         if handle is None or (cls, handle) in self.deleted:
             return None
         if (cls, handle) in self.unsure and not self.exists(cls, handle):  # merged away by a lost request
@@ -551,6 +630,7 @@ class Client:
                 after = self.get_live(cls, handle)
             except ApiError as exc:
                 self.log(event="update-readback", path=path, state="unknown-unreadable")
+                self._no_retry(path, "the write went through and could not be read back")
                 raise ApiError("PUT succeeded but readback unavailable; inspect before retry") from exc
             if after is not None and self._update_state(after) == wanted:
                 return after
@@ -623,8 +703,10 @@ class Client:
         conditional = self._sends_if_match()  # before the read, so nothing comes between the read and the PUT
         fresh = self.get_live(cls, obj["handle"])
         if fresh is None:
+            self._no_retry(path, "the object was deleted before the write")
             raise Stale(f"{cls} {obj['handle']} disappeared before update")
         if "_snap" in obj and fresh.get("change") != obj["_snap"]:
+            self._no_retry(path, "the object changed since the snapshot")
             raise Stale(f"{cls} {obj.get('gramps_id') or obj['handle']} changed since the snapshot; take a new one")
         if "_read" in obj and self._update_state(fresh) != self._update_state(json.loads(obj["_read"])):
             raise Retryable(f"update {cls} {obj['handle']}: changed since read")
@@ -632,6 +714,7 @@ class Client:
         if require_strong_etag and not (etag or "").startswith('"'):
             raise NoStrongEtag(f"update {cls} {obj['handle']}: server gave no strong ETag for a conditional write")
         before = {k: v for k, v in fresh.items() if k != "_read"}
+        self._write_begins(path)
         self.log(event="update-preimage", path=path, before=before, intended=body,
                  before_sha256=hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest())
         if cls == "Family":
@@ -646,6 +729,7 @@ class Client:
                 now = self.get_live(cls, obj["handle"])
             except ApiError as read_exc:
                 self.log(event="update-reconciliation", path=path, state="unknown-unreadable")
+                self._no_retry(path, "the write has no answer and the object could not be read after it")
                 self.diverged.add((cls, obj["handle"]))
                 raise ApiError("update result unknown and readback unavailable; inspect before retry") from read_exc
             if now is not None and self._update_state(now) == self._update_state(body):
@@ -657,12 +741,17 @@ class Client:
                 self.unconfirmed.pop((cls, obj["handle"]), None)
                 raise exc
             self.log(event="update-reconciliation", path=path, state="diverged", after=now)
+            self._no_retry(path, "the write has no answer and the object holds someone else's change")
             self.diverged.add((cls, obj["handle"]))  # neither state: another writer may have changed it
             raise ApiError("update result differs from both preimage and intended object; no automatic retry") from exc
+        except ApiError:  # a refused redirect or login: this write is in no doubt
+            self.unconfirmed.pop((cls, obj["handle"]), None)
+            raise
         if r.status_code != 200:
             self.unconfirmed.pop((cls, obj["handle"]), None)  # refused: nothing was written
             if etag and r.status_code == 412:
                 self.diverged.add((cls, obj["handle"]))  # 412: stop --until-done
+                self._no_retry(path, "someone else changed the object between the read and the write")
                 raise Stale(f"update {cls} {obj.get('gramps_id') or obj['handle']}: someone else changed it between the "
                             "read and the write (HTTP 412); their change was kept and this one was not written, "
                             "check the object and run the list again", 412)
@@ -670,6 +759,8 @@ class Client:
         after = self._readback(cls, obj["handle"], body, path)
         if after is None or self._update_state(after) != self._update_state(body):
             self.log(event="update-readback", path=path, state="mismatch", after=after)
+            if after is None or self._update_state(after) != self._update_state(before):  # not just a slow read
+                self._no_retry(path, "the write went through and the object reads back as something else")
             raise ApiError("PUT succeeded but readback differs from intended object; no automatic retry")
         self.log(event="update-readback", path=path, state="verified", after=after)
         self.unconfirmed.pop((cls, obj["handle"]), None)
@@ -697,6 +788,7 @@ class Client:
         except Retryable:
             # like a lost merge: the object may still be there, so the retry asks the server
             self.deleted.discard((cls, handle))
+            self.stale.add((cls, handle))  # not in the snapshot
             self.unsure.add((cls, handle))
             raise
         except ApiError:
@@ -730,6 +822,9 @@ class Client:
             self.deleted.discard((cls, loser))
             self.unsure.add((cls, loser))
             self.unanswered_merges[(cls, loser)] = winner
+            raise
+        except ApiError:  # a refused redirect or login: nothing was merged
+            self.deleted.discard((cls, loser))
             raise
         if r.status_code != 200:
             self.deleted.discard((cls, loser))

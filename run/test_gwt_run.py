@@ -3,6 +3,7 @@ fake of the Gramps Web API that the apply tests use. Every name and id here is i
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import hashlib
 import json
@@ -792,3 +793,139 @@ def test_lock_refusal_stops_as_refused_and_never_retries_without_snapshot(tmp_pa
     server.fake.store["people"]["anna"]["change"] = server.fake.tick()
     assert gwt_run_main(lst, conf) == 0
     assert state(lst).get("restarts") == 1
+
+
+# --- what a try leaves for the next one -------------------------------------------------------------------------
+
+def edited_by_a_person(server):
+    anna = server.fake.store["people"]["anna"]
+    anna["primary_name"]["first_name"] = "Annabel"
+    anna["change"] = server.fake.tick()
+
+
+def test_a_write_without_an_answer_is_not_tried_again_over_a_persons_edit(tmp_path, server, capsys):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    real, seen = server.fake.request, {"puts": 0}
+
+    def lose_the_answer(method, url, **kw):
+        if method == "PUT" and "/people/anna" in url:
+            seen["puts"] += 1
+            if seen["puts"] == 1:
+                real(method, url, **kw)
+                edited_by_a_person(server)
+                raise ConnectionError("no answer")
+        return real(method, url, **kw)
+
+    server.fake.request = lose_the_answer
+    assert gwt_run_main(lst, conf, "--apply-tries", "3") == 4
+    step = state(lst)["steps"]["apply"]
+    assert (step["status"], step["tries"], step["no_retry"]) == ("failed", 1, ["/people/anna"])
+    assert server.fake.store["people"]["anna"]["primary_name"]["first_name"] == "Annabel" and seen["puts"] == 1
+    assert "/people/anna: the write has no answer" in capsys.readouterr().err
+    # a person looked and runs it again: the old entry in the log does not stop a try that met a busy server
+    server.fake.busy = 1
+    assert gwt_run_main(lst, conf, "--apply-tries", "2") == 0
+    assert state(lst)["steps"]["apply"]["tries"] == 3
+
+
+def test_a_try_that_was_ended_is_not_judged_by_the_result_of_an_older_one(tmp_path, server):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    d = tmp_path / "d"
+    d.mkdir()  # left by a run that wrote nothing and started over
+    (d / "apply-1.json").write_text(json.dumps([{"key": "u-anna", "op": "update_person", "status": "conflict", "reason": "old"}]))
+    seen = {"logins": 0, "hung": False}
+
+    def hang_in_the_first_try(method, path):
+        seen["logins"] += path == "/api/token/"
+        if seen["logins"] == 2 and method == "GET" and not seen["hung"]:
+            seen["hung"] = True
+            return 8
+        return 0
+
+    server.delay = hang_in_the_first_try
+    assert gwt_run_main(lst, conf, "--dir", str(d), "--stall", "3", "--apply-tries", "2") == 0
+
+
+@pytest.mark.parametrize("where", ["login", "check"])
+def test_a_busy_server_before_the_first_write_never_drops_the_snapshot(tmp_path, server, where):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    real, seen = server.fake.request, {"logins": 0}
+
+    def busy_then_edited(method, url, **kw):
+        if url.endswith("/api/token/"):
+            seen["logins"] += 1  # 1 is the backup, 2 the first apply try, 3 the second
+            if seen["logins"] == 3:
+                edited_by_a_person(server)
+            if seen["logins"] == 2 and where == "login":
+                return Resp(503, "Service Unavailable")
+        elif seen["logins"] == 2 and method == "GET" and where == "check":
+            return Resp(503, "Service Unavailable")
+        return real(method, url, **kw)
+
+    server.fake.request = busy_then_edited
+    assert gwt_run_main(lst, conf, "--apply-tries", "3") == 4
+    step = state(lst)["steps"]["apply"]
+    assert (step["status"], step["tries"]) == ("refused", 2)
+    assert server.fake.store["people"]["anna"]["primary_name"]["first_name"] == "Annabel"
+    assert not [c for c in server.fake.writes() if "people" in c[1]]
+
+
+def a_run(tmp_path, server):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    r = gwt_run.Run(argparse.Namespace(change_list=str(lst), dir=None, config=str(conf), tree=None))
+    r.dir.mkdir()
+    return r
+
+
+def test_only_a_write_to_the_tree_counts_as_written(tmp_path, server):
+    from gwt_apply.lock import LOCK_HANDLE
+    r = a_run(tmp_path, server)
+    log = r.dir / "apply.1.jsonl"
+    before = [{"event": "start", "dry_run": False}, {"method": "POST", "path": "/token/", "dry_run": False},
+              {"method": "POST", "path": "/backups/", "dry_run": False}, {"method": "GET", "path": "/people/", "dry_run": False},
+              {"method": "PUT", "path": f"/notes/{LOCK_HANDLE}", "dry_run": False},
+              {"method": "POST", "path": "/objects/", "dry_run": False, "body": [{"handle": LOCK_HANDLE}]},
+              {"method": "PUT", "path": "/people/anna", "dry_run": True}, 5]
+    assert r._wrote() is False
+    log.write_text("".join(json.dumps(e) + "\n" for e in before) + '{"event": "write-beg')  # cut off by a crash
+    assert r._wrote() is False
+    for wrote in ({"event": "write-begins", "path": "/people/anna"}, {"method": "PUT", "path": "/people/anna", "dry_run": False}):
+        log.write_text(json.dumps(wrote) + "\n")  # the second: a log from before the first existed
+        assert r._wrote() is True
+
+
+def test_what_a_run_keeps_is_the_owners_only(tmp_path, server):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    d = tmp_path / "kept"
+    old = os.umask(0o022)
+    try:
+        assert gwt_run_main(lst, conf, "--dir", str(d)) == 0
+        open_ = {p.name for p in d.iterdir() if p.stat().st_mode & 0o077}
+        assert d.stat().st_mode & 0o777 == 0o700
+        assert open_ <= {"gate.json"}  # written by gwt-check, inside the closed folder
+        state_file = d / "run.json"
+        (d / "run.tmp").write_text("left by a crash")
+        os.chmod(d / "run.tmp", 0o644)
+        r = gwt_run.Run(argparse.Namespace(change_list=str(lst), dir=str(d), config=str(conf), tree=None))
+        r.state = json.loads(state_file.read_text())
+        r.save()
+        assert state_file.stat().st_mode & 0o777 == 0o600
+    finally:
+        os.umask(old)
+
+
+@pytest.mark.parametrize("module", ["gwt_apply", "gwt_check"])
+def test_no_step_runs_a_module_from_the_folder_it_is_started_in(tmp_path, server, monkeypatch, module):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    here = tmp_path / "here"
+    here.mkdir()
+    (here / f"{module}.py").write_text("raise SystemExit(9)")
+    monkeypatch.chdir(here)
+    assert gwt_run_main(lst, conf) == 0
+
+
+def test_a_config_that_is_not_utf8_is_bad_input(tmp_path, server, capsys):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    conf.write_bytes(b"GWT_URL=http://127.0.0.1/\xff\n")
+    assert gwt_run_main(lst, conf) == 2
+    assert "--config: " in capsys.readouterr().err

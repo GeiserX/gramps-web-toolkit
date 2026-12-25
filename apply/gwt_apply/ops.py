@@ -178,6 +178,13 @@ def _event_fact(event: dict, field: str):
     return key
 
 
+def _same_part(has: str | None, asked: str) -> bool:
+    """Whether a reference in the role `has` makes the event the target's in the role `asked`. Primary and Family both
+    say the event is the target's own; a witness of someone else's birth has no birth of their own from it."""
+    has = has or asked
+    return has == asked or {has, asked} <= {"Primary", "Family"}
+
+
 def _date_text(date: dict | None) -> str:
     """A stored date as a short text for a message: 1890-03-16, 1890, or its text; "no date" when empty."""
     key = date_key(date)
@@ -219,7 +226,9 @@ def load_change_list(path: str) -> list[dict]:
     except json.JSONDecodeError:
         return [json.loads(line) for line in text.splitlines() if line.strip()]
     if isinstance(data, dict):
-        return data["ops"] if "ops" in data else [data]
+        data = data["ops"] if "ops" in data else [data]
+    if not isinstance(data, list):
+        raise ValueError(f"a change list is a list of ops, got {type(data).__name__}")
     return data
 
 
@@ -412,7 +421,7 @@ def validate(ops: list[dict]) -> list[str]:
             errors.append(f"{where}: not an object")
             continue
         name = op.get("op")
-        if name not in SPECS:
+        if not isinstance(name, str) or name not in SPECS:
             errors.append(f"{where}: unknown op {name!r}")
             continue
         where = f"op {i} ({name} {op.get('key')!r})"
@@ -1392,7 +1401,7 @@ class Applier:
                 held = self._held.pop(handle)
                 results = held["results"]
                 self.c.context = {"op": "add_association", "keys": [r.key for r in results]}
-                error, unanswered = None, False
+                error, unanswered, status = None, False, "error"
                 for attempt in range(1, self.retries + 1):
                     if self.lock is not None:
                         self.lock.refresh()
@@ -1421,11 +1430,13 @@ class Applier:
                         time.sleep(self.retry_wait)
                     except ApiError as exc:
                         error = str(exc)
+                        if isinstance(exc, Stale) and exc.status == 412:  # as in _run: someone else's change was kept
+                            status = "conflict"
                         break
                 for res in results:
                     if error is not None:
-                        res.status = "error"
-                        res.actions.append(f"error: the one write of the {len(results)} held associations of "
+                        res.status = status
+                        res.actions.append(f"{status}: the one write of the {len(results)} held associations of "
                                            f"Person {held['label']} failed: {error}")
                     self.c.context = {"key": res.key, "op": res.op, "ruling": res.ruling}
                     self.c.log(event="op", status=res.status, actions=res.actions)
@@ -1730,8 +1741,9 @@ class Applier:
                 read["target"].setdefault("_class", target_cls)
             return read["target"]
 
-        def same_date(ev):  # an event of the target this add reuses: the same type and date
-            linked = any(r["ref"] == ev.get("handle") for r in owner().get("event_ref_list") or [])
+        def same_date(ev):  # an event of the target this add reuses: the same type and date, and the target's own
+            linked = any(r["ref"] == ev.get("handle") and _same_part(r.get("role"), role)
+                         for r in owner().get("event_ref_list") or [])
             return linked and str(ev.get("type")).lower() == etype.lower() and date_key(ev.get("date")) == date_key(date)
 
         def reuses(ev):  # the whole rule _reuse applies: the type and date on the target, then the place and description
@@ -2180,11 +2192,26 @@ class Applier:
             self.actions.append(f"warning: Family {flabel} now has no father, no mother and no children; it is not "
                                 "deleted")
 
-    def _referrers(self, cls: str, handle: str) -> set[tuple[str, str]]:
-        """(lower-case class, handle) of every object that holds this one: the server's backlinks, or on an
-        offline snapshot a search of the snapshot and this run's planned writes."""
+    def _live_before_delete(self, cls: str, obj: dict) -> dict | None:
+        """The object as the server has it right before the run deletes it, with its backlinks, or None when it is
+        gone. The plan may have read it from a snapshot: an edit made since then would go with the object, and the
+        log would keep the old text, so that is a Conflict. After a live read the op starts over from the edit."""
+        live = self.c.get_live(cls, obj["handle"], backlinks=True)
+        if live is None:
+            return None
+        if self.c._update_state(live) != self.c._update_state(json.loads(obj["_read"])):
+            if "_snap" in obj:
+                raise Conflict(f"{cls} {self.label(live)} changed since the snapshot, nothing was deleted; "
+                               "look at it and take a new snapshot")
+            raise Retryable(f"delete {cls} {obj['handle']}: changed since read")
+        live.setdefault("_class", cls)
+        return live
+
+    def _referrers(self, cls: str, handle: str, live: dict | None = None) -> set[tuple[str, str]]:
+        """(lower-case class, handle) of every object that holds this one: the server's backlinks (`live` is the
+        object just read with them), or on an offline snapshot a search of the snapshot and this run's planned writes."""
         if not self.c.offline:
-            links = (self.c.get_live(cls, handle, backlinks=True) or {}).get("backlinks") or {}
+            links = (live or self.c.get_live(cls, handle, backlinks=True) or {}).get("backlinks") or {}
             return {(k, h) for k, hs in links.items() for h in hs or []}
         if self._refs is None:  # once per run: a handle, not a substring of one, and no scan of the tree per call
             snap = self.c.snapshot or {}
@@ -2568,6 +2595,16 @@ class Applier:
             o.setdefault("_class", "Repository")
         if winner["handle"] == loser["handle"]:
             raise Conflict("winner and loser are the same repository")
+        cites = [row["handle"] for row in self.c.list_all("Source", ["reporef_list", "gramps_id"])
+                 if any(r.get("ref") == loser["handle"] for r in row.get("reporef_list") or [])]
+        if not self.c.dry_run:  # the list may come from a snapshot: a source that cites the loser since then moves too
+            live = self._live_before_delete("Repository", loser)
+            if live is None:
+                raise Conflict(f"Repository {self.label(loser)} was deleted since it was read; nothing was merged")
+            late = sorted(h for c, h in self._referrers("Repository", loser["handle"], live)
+                          if c == "source" and h not in cites)
+            self.c.stale |= {("Source", h) for h in late}
+            cites += late
         self._merge_note(op, "Repository", f"Repository {self.label(loser)} ({loser.get('name', '')})", loser["handle"])
         winner = self.obj("Repository", op["winner"])
         winner.setdefault("_class", "Repository")
@@ -2583,10 +2620,8 @@ class Applier:
                 winner["note_list"] = [*(winner.get("note_list") or []), n]
         if winner != before:
             self.save(before, winner)
-        for row in self.c.list_all("Source", ["reporef_list", "gramps_id"]):
-            if not any(r.get("ref") == loser["handle"] for r in row.get("reporef_list") or []):
-                continue
-            src = self.c.get("Source", row["handle"])
+        for handle in cites:
+            src = self.c.get("Source", handle)
             src.setdefault("_class", "Source")
             b = copy.deepcopy(src)
             out = []
@@ -2605,6 +2640,13 @@ class Applier:
                     twin["note_list"] = notes + [n for n in r.get("note_list") or [] if n not in notes]
             src["reporef_list"] = out
             self.save(b, src)
+        if not self.c.dry_run:
+            live = self._live_before_delete("Repository", loser)
+            left = self._referrers("Repository", loser["handle"], live) if live else set()
+            left -= {("note", self.merge_note_handle(op))}
+            if left:  # someone cited it while its sources moved
+                raise Conflict(f"Repository {self.label(loser)} is still referenced by "
+                               + ", ".join(f"{c} {h}" for c, h in sorted(left)) + "; it was not deleted, run the list again")
         self.actions.append(f"delete Repository {self.label(loser)}")
         self.reasons.append(f"missing: merge Repository {self.label(loser)} into {self.label(winner)}")
         self.tallied([("delete", "Repository", loser["handle"])], lambda: self.c.remove("Repository", loser["handle"]))
@@ -3277,11 +3319,11 @@ class Applier:
             return None
         return handle
 
-    def _holders(self, cls: str, handle: str) -> set[tuple[str, str]]:
+    def _holders(self, cls: str, handle: str, live: dict | None = None) -> set[tuple[str, str]]:
         """What points at the object now: the server's backlinks, less what a dry run of this list has already
         planned to take off or delete."""
         out = set()
-        for c, h in self._referrers(cls, handle):
+        for c, h in self._referrers(cls, handle, live):
             key = next(((k, h) for k in NAMESPACE_CLASSES if k.lower() == c), (c, h))
             if h == handle or key in self.c.deleted:
                 continue
@@ -3300,8 +3342,13 @@ class Applier:
             self._absent(op, f"the tree has no {cls} {ref}")
             return
         obj = self.c.get(cls, handle)
+        live = None if self.c.dry_run else self._live_before_delete(cls, obj)
+        if live is None and not self.c.dry_run:
+            self._absent(op, f"the tree has no {cls} {ref}")
+            return
+        obj = live or obj  # the log keeps what is deleted, not what the snapshot held
         obj.setdefault("_class", cls)
-        held = self._holders(cls, handle)
+        held = self._holders(cls, handle, live)
         if held:
             names = []
             for c, h in sorted(held)[:5]:

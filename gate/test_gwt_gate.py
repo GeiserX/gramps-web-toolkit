@@ -934,5 +934,85 @@ class FailClosedStateTest(unittest.TestCase):
                     G._sync_dir(self.tmp.name)
 
 
+
+class OneNoticeTest(unittest.TestCase):
+    """Lanes that meet the same captcha together tell the person once, and each says what really happened."""
+    calls, notices = GateTest.calls, HumanAuthProfileTest.notices
+
+    def setUp(self):
+        HumanAuthProfileTest.setUp(self)
+        self.g = G.Gate(self.tmp.name, notify=self.notify)
+
+    tearDown = GateTest.tearDown
+
+    def lane(self, name, notify=None):
+        return subprocess.Popen([sys.executable, os.path.join(HERE, 'gwt_gate.py'), '--dir', self.tmp.name, '--notify',
+                                 notify or self.notify, 'human', name, 'captcha'], stderr=subprocess.PIPE, text=True)
+
+    def unsent(self):
+        """A parking whose notice never went out, as a lane that died in between leaves it."""
+        with mock.patch.object(self.g, '_tell'):
+            self.assertTrue(self.g.human('lane-a', 'captcha'))
+        return self.g.status()['human']['at']
+
+    def held(self):
+        lk = open(os.path.join(self.tmp.name, 'notify.lock'), 'w')
+        self.addCleanup(lk.close)
+        G.fcntl.flock(lk, G.fcntl.LOCK_EX)
+        return lk
+
+    def test_ten_lanes_at_once_send_one_notice(self):
+        slow = os.path.join(self.tmp.name, 'slow.py')
+        with open(slow, 'w') as f:  # slow enough for every lane to arrive while the first notice is on its way
+            f.write('import sys, time\ntime.sleep(1.5)\nopen(sys.argv[1], "a").write(sys.argv[2] + "\\n")\n')
+        procs = [self.lane(f'lane-{n}', f'{sys.executable} -I {slow} {self.out} {{lane}}') for n in range(10)]
+        errs = [p.communicate(timeout=60)[1] for p in procs]
+        self.assertEqual([p.returncode for p in procs], [0] * 10, errs)
+        self.assertEqual(len(self.notices()), 1)
+        self.assertEqual(sum('no new notice' in e for e in errs), 9)
+
+    def test_a_second_lane_does_not_wait_for_a_notice_on_its_way(self):
+        self.unsent()
+        self.held()
+        p = self.lane('lane-b')
+        try:
+            _, err = p.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.communicate()
+            self.fail('the second lane waited for the notice of the first')
+        self.assertEqual((p.returncode, self.notices()), (0, []))
+        self.assertIn('no new notice', err)
+
+    def test_the_first_lane_says_the_notice_went_out_when_another_lane_sent_it(self):
+        at = self.unsent()
+        self.assertFalse(self.g.human('lane-b', 'captcha'))
+        self.g.notice = None
+        self.g._tell(at, wait=True)
+        self.assertEqual((self.g.notice, len(self.notices())), (0, 1))
+
+    def test_a_parking_that_ended_gets_no_notice(self):
+        self.unsent()
+        self.g._tell('2001-01-01T00:00:00', wait=True)  # the parking it was for ended and another began
+        self.assertEqual(self.notices(), [])
+
+    def test_a_parking_cleared_while_the_notice_is_sent_stays_cleared(self):
+        def solved(*a):
+            self.g.clear('solved')
+            return 0
+        with mock.patch.object(self.g, 'notify', side_effect=solved):
+            self.assertTrue(self.g.human('lane-a', 'captcha'))
+        self.assertIsNone(self.g.status().get('human'))
+
+    def test_a_retried_notice_reports_its_own_outcome(self):
+        self.unsent()
+        p = self.lane('lane-b', '/nonexistent/notify {what}')
+        self.assertIn('nobody was told', p.communicate(timeout=30)[1])
+        self.assertEqual(p.returncode, 1)
+        p = self.lane('lane-c')
+        self.assertIn('its first notice had not gone out, this one did', p.communicate(timeout=30)[1])
+        self.assertEqual((p.returncode, len(self.notices())), (0, 1))
+
+
 if __name__ == '__main__':
     unittest.main()

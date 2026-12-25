@@ -146,7 +146,7 @@ gwt_apply/cli.py | verify=args.verify, private_new=args.private_new, landed=land
 gwt_apply/ops.py | elif op.get("expect") == "absent": | elif True: | a removal that finds nothing to remove is a conflict unless the list says expect: absent
 gwt_apply/ops.py | elif self.verify: | elif False: | --verify reads nothing left to remove as the landed state, a skip
 gwt_apply/ops.py | if self._lost: | if False: | the retry of a removal whose answer was lost reads its own write back as done
-gwt_apply/ops.py | held = self._holders(cls, handle) | held = set() | delete refuses an object something still points at
+gwt_apply/ops.py | held = self._holders(cls, handle, live) | held = set() | delete refuses an object something still points at
 gwt_apply/ops.py | if key in self.c.pending and json.dumps(handle) not in json.dumps(self.c.pending[key]): | if False: | a dry run lets delete take an object an earlier op of the list detached
 gwt_apply/revert.py | before = pre.get((cls, h)) or kept.get((cls, h)) | before = pre.get((cls, h)) | revert makes a deleted object again from the copy its log line keeps
 gwt_apply/client.py | record=record) | record=None) | the log line of a delete keeps the whole object

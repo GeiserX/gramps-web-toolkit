@@ -35,6 +35,10 @@ from .lock import LOCK_HANDLE
 
 IGNORE = {"change", "extended", "profile", "backlinks", "_read", "_snap", "_class", "gramps_id"}
 DELETABLE = {"Note", "Citation", "Event", "Place", "Source", "Repository", "Tag"}
+# what a person adds to an object in Gramps, empty on one just made: filled in when the run did not send it, it is theirs
+ADDED = {"private", "citation_list", "note_list", "media_list", "attribute_list", "tag_list", "reporef_list",
+         "placeref_list", "alt_names", "alt_loc", "urls", "address_list", "lat", "long", "code", "author", "pubinfo",
+         "abbrev"}
 CLS_OF = {ns: cls for cls, ns in NAMESPACE.items()}
 CLS_OF_LINK = {cls.lower(): cls for cls in NAMESPACE}  # the server groups backlinks by lower-case class
 
@@ -98,7 +102,9 @@ def _created(entries: list[dict]) -> dict[tuple[str, str], list[dict]]:
     out: dict[tuple[str, str], list[dict]] = {}
     for e in entries:
         if e["method"] == "POST" and e["path"] == "/objects/":
-            for o in e.get("body") or []:
+            for i, o in enumerate(e.get("body") or []):
+                if i == 0 and e.get("gramps_id"):  # the ID the server gave the first object
+                    o = {**o, "gramps_id": e["gramps_id"]}
                 out.setdefault((o.get("_class"), o["handle"]), []).append(o)
     return out
 
@@ -152,6 +158,14 @@ def _same(live: dict, written: dict) -> bool:
 
 def _any_same(live: dict, bodies: list[dict]) -> bool:
     return any(_same(live, b) for b in bodies)
+
+
+def _as_made(live: dict, bodies: list[dict]) -> bool:
+    """Is an object the run made still what the run left? Besides every field it sent, that asks for the Gramps ID it
+    had, and for nothing in a field the run did not send: a citation, a photo or a private flag someone added since
+    would be lost with the object."""
+    return any(_same(live, b) and (not b.get("gramps_id") or live.get("gramps_id") == b["gramps_id"])
+               and not any(live.get(k) for k in ADDED - set(b)) for b in bodies)
 
 
 def _cls_of_path(path: str) -> tuple[str | None, str | None]:
@@ -281,7 +295,7 @@ def plan(entries: list[dict], pre: dict, live, links=None) -> list[dict]:
             written = created[(cls, h)] + puts.get((cls, h), [])  # a later op of the run may have updated it
             if now is None:
                 steps.append({"action": "skip", "cls": cls, "handle": h, "why": "already gone"})
-            elif not _any_same(now, written):
+            elif not _as_made(now, written):
                 steps.append({"action": "skip", "cls": cls, "handle": h, "changed": True,
                               "why": "changed since the run; not deleted"})
             else:
@@ -458,7 +472,7 @@ def execute(client: Client, steps: list[dict], pre: dict, *, lock=None, retries:
             refs = None if now is None else _referrers(now.get("backlinks"))
             if now is None:
                 pass  # already gone
-            elif not _any_same(now, s["written"]):
+            elif not _as_made(now, s["written"]):
                 s["action"], s["why"], s["changed"] = "skip", "changed since the plan; not deleted", True
             elif refs is None:
                 s["action"], s["why"] = "skip", "the server did not say what points at it; not deleted"

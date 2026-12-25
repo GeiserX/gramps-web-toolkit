@@ -81,6 +81,12 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def _private(path, flags: int) -> int:
+    """An opener for what the run keeps: the backup, the logs and the reasons hold the tree's private records, so a
+    new file is readable by its owner only, whatever the umask."""
+    return os.open(path, flags, 0o600)
+
+
 def _child_env(tree: str | None) -> dict:
     """The environment of every step: the toolkit's own folders on the path when this runs from a clone, so the
     steps use the gwt-apply and gwt-check beside it; an installed package finds them anyway."""
@@ -94,17 +100,22 @@ def _child_env(tree: str | None) -> dict:
     return env
 
 
+def _gwt_apply() -> None:
+    """Make `gwt_apply` importable when this runs from a clone, where it sits beside run/."""
+    try:
+        import gwt_apply  # noqa: F401
+    except ImportError:
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "apply"))
+
+
 def _target(args) -> dict:
     """The server and tree every step works on, as gwt-apply works them out (the environment over the --config
     file, --tree over both). No secrets: a run.json names where it writes, never how it logs in."""
-    try:
-        from gwt_apply.cli import read_config
-    except ImportError:  # run from a clone: gwt-apply sits beside run/
-        sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "apply"))
-        from gwt_apply.cli import read_config
+    _gwt_apply()
+    from gwt_apply.cli import read_config
     try:
         conf = read_config(args.config)
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise Stop(EXIT["input"], f"--config: {exc}")
     return {"url": conf.get("GWT_URL"), "tree": args.tree or conf.get("GWT_TREE")}
 
@@ -139,7 +150,7 @@ def watch(cmd: list[str], *, out: Path, stall: float, deadline: float | None = N
     start = last = time.monotonic()
     last_line, sizes, why = "", {}, None
     try:
-        with open(out, "a", encoding="utf-8") as fh:
+        with open(out, "a", encoding="utf-8", opener=_private) as fh:
             while True:
                 try:
                     line = lines.get(timeout=0.2)
@@ -199,7 +210,9 @@ class Run:
 
     def save(self) -> None:
         tmp = self.state_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.state, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        tmp.unlink(missing_ok=True)  # one left by a crash would keep its old mode
+        with open(tmp, "w", encoding="utf-8", opener=_private) as fh:
+            fh.write(json.dumps(self.state, ensure_ascii=False, indent=1) + "\n")
         os.replace(tmp, self.state_path)  # never half a file after a crash
 
     def load(self) -> None:
@@ -265,7 +278,7 @@ class Run:
     # -- steps -----------------------------------------------------------
 
     def apply_cmd(self, *extra: str) -> list[str]:
-        cmd = [sys.executable, "-m", "gwt_apply", str(self.list), *extra]
+        cmd = [sys.executable, "-P", "-m", "gwt_apply", str(self.list), *extra]  # -P: no module from the current folder
         if self.args.config:
             cmd += ["--config", self.args.config]
         if self.args.tag:
@@ -285,7 +298,7 @@ class Run:
     def backup(self) -> None:
         if self.pre.exists():
             self.pre.unlink()  # half a snapshot from a step that did not finish; a done step never comes here
-        cmd = [sys.executable, "-m", "gwt_apply", "--save-snapshot", str(self.pre)]
+        cmd = [sys.executable, "-P", "-m", "gwt_apply", "--save-snapshot", str(self.pre)]
         if self.prev.exists():  # reads only what changed since the last backup of this run
             cmd += ["--since", str(self.prev)]
         if self.args.config:
@@ -358,6 +371,30 @@ class Run:
                 continue
         return False
 
+    def _apply_events(self, since: dict[Path, int] | None = None):
+        """Every entry of the apply logs in DIR, or only what was added to them after the sizes in `since`."""
+        for log in sorted(self.dir.glob("apply.*.jsonl")):
+            with open(log, "rb") as fh:
+                fh.seek((since or {}).get(log, 0))
+                for line in fh:
+                    try:
+                        entry = json.loads(line)
+                    except ValueError:  # a line cut off by a crash
+                        continue
+                    if isinstance(entry, dict):
+                        yield entry
+
+    def _wrote(self) -> bool:
+        """True once an apply may have changed the tree: gwt-apply logs that right before it sends its first write. A
+        login, the lock and a server backup change nothing the backup holds. A log from before that entry existed
+        shows the writes themselves."""
+        from gwt_apply.lock import LOCK_HANDLE
+        return any(e.get("event") == "write-begins"
+                   or (e.get("dry_run") is False and e.get("method") in ("POST", "PUT", "DELETE")
+                       and not any(x in str(e.get("path")) for x in ("/token/", "/backups/", LOCK_HANDLE))
+                       and LOCK_HANDLE not in json.dumps(e.get("body")))
+                   for e in self._apply_events())
+
     def apply(self) -> None:
         step = self.step("apply")
         for this in range(1, self.args.apply_tries + 1):  # --apply-tries counts the tries of this invocation
@@ -365,10 +402,12 @@ class Run:
             out = self.dir / f"apply-{tries}.json"
             extra = ["--apply", "--log", str(self.dir / "apply.jsonl"), "--json", str(out),
                      "--retries", str(self.args.retries), "--retry-wait", str(self.args.retry_wait)]
-            if tries == 1:  # nothing written yet: gwt-apply refuses a tree that changed since the backup, or another tree
+            if not self._wrote():  # nothing written yet: refuse a tree that is not the one backed up
                 extra += ["--snapshot", str(self.pre)]
             if self.args.server_backup and not self._server_backup_stored():
                 extra.append("--server-backup")  # until the server confirms one; gwt-apply writes nothing without it
+            out.unlink(missing_ok=True)  # one from a run that started over says nothing about this try
+            sizes = {p: p.stat().st_size for p in self.dir.glob("apply.*.jsonl")}
             self.mark("apply", "running", tries=tries)
             code, why, last = self.watch("apply", self.apply_cmd(*extra), log_glob="apply.*.jsonl")
             rows = json.loads(out.read_text(encoding="utf-8")) if out.exists() else []
@@ -381,12 +420,21 @@ class Run:
                 # gwt-apply stopped before its first write; another try finds the same. A rerun starts over, unless
                 # an earlier try wrote: then the backup must stay the tree before that write
                 why_not = BEFORE_WRITE.get(next(iter(before), ""), "gwt-apply refused its input")
-                self.mark("apply", "refused" if tries == 1 else "failed", exit=code)
+                self.mark("apply", "refused" if not self._wrote() else "failed", exit=code)
                 raise Stop(EXIT["input"] if code == 2 else EXIT["apply"],
                            f"apply: {why_not}; nothing was written; see {self.dir / 'apply.out'}")
             if counts["conflict"]:  # the tree changed under the list: another try finds the same
                 self.mark("apply", "failed", exit=code, counts=counts)
                 raise Stop(EXIT["apply"], f"apply: {counts['conflict']} conflict(s); see {self.dir / 'apply.out'}")
+            # a write that may have gone through, on an object someone else may have changed since: another try would
+            # write the list's value over theirs. Read from the log, which is there even when the try was killed
+            doubt = [e for e in self._apply_events(sizes) if e.get("event") == "no-retry"]
+            if doubt:
+                self.mark("apply", "failed", exit=code, counts=counts, no_retry=[e.get("path") for e in doubt])
+                raise Stop(EXIT["apply"], "apply: not tried again, look at these objects first:\n"
+                           + "\n".join(f"  {e.get('path')}: {e.get('why')}" for e in doubt)
+                           + "\nrunning the same gwt-run again writes the list's values over what they hold now; "
+                             f"see {self.dir / 'apply.out'}")
             if this == self.args.apply_tries:
                 if why:
                     raise self.stalled("apply", why, last)
@@ -449,7 +497,7 @@ class Run:
     def gate(self) -> None:
         out = self.dir / "gate.json"
         out.unlink(missing_ok=True)
-        cmd = [sys.executable, "-m", "gwt_check", "check", "--from", str(self.pre), "--baseline", str(self.pre),
+        cmd = [sys.executable, "-P", "-m", "gwt_check", "check", "--from", str(self.pre), "--baseline", str(self.pre),
                "--json", str(out)]
         if self.args.known:
             cmd += ["--known", self.args.known]
@@ -513,8 +561,8 @@ def _lock(path: Path):
     try:
         import fcntl
     except ImportError:  # no flock on this system: the caller keeps to one run per folder
-        return open(path, "a")
-    fh = open(path, "a")
+        return open(path, "a", opener=_private)
+    fh = open(path, "a", opener=_private)
     try:
         fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
@@ -558,7 +606,7 @@ def main(argv: list[str] | None = None) -> int:
     except Stop as stop:
         print(f"gwt-run: {stop}", file=sys.stderr)
         return stop.code
-    run.dir.mkdir(parents=True, exist_ok=True)
+    run.dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     lock = _lock(run.dir / "run.lock")
     if lock is None:
         print(f"gwt-run: another gwt-run is using {run.dir}", file=sys.stderr)
