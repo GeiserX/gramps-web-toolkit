@@ -275,3 +275,16 @@ def test_a_clean_comparison_says_nothing_found(tmp_path, capsys):
     owner, guest = _pair()
     assert main(["public", _write(tmp_path, "o.json", owner), _write(tmp_path, "g.json", guest)]) == 0
     assert "nothing found" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("modifier,end,visible", [
+    (4, 1966, True), (5, 1966, True), (4, 1905, False), (4, 0, True), (2, 0, True), (7, 0, True),
+])
+def test_public_uses_the_latest_possible_birth_year(modifier, end, visible):
+    owner, guest = _pair()
+    person = owner["people"][0]
+    person["event_ref_list"] = [{"ref": "birth", "role": "Primary"}]
+    owner["events"].append({"handle": "birth", "type": "Birth",
+                            "date": {"modifier": modifier, "dateval": [0, 0, 1900, False, 0, 0, end, False]}})
+    row = {"check": "living-visible", "object": person["gramps_id"], "type": "people"}
+    assert (row in _rep(owner, guest)["rows"]) == visible

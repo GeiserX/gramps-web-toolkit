@@ -49,7 +49,7 @@ someone checks the log and runs clear.
 
 Settings come from flags, then GWT_GATE_* variables, then the defaults below. Standard library only.
 """
-import argparse, errno, fcntl, json, math, os, shlex, subprocess, sys, time, urllib.parse
+import argparse, errno, fcntl, json, math, os, shlex, subprocess, sys, time, urllib.parse, uuid
 
 import gwt_retry_after
 
@@ -306,25 +306,45 @@ class Gate:
             already = s.get('human')
             if already:
                 if already.get('notified', True) is False:
-                    self.log(f'HUMAN {lane} {what} -> already parked since {already["at"]}, retrying notice')
-                    return False, (already['lane'], already['what'], already['url'])
+                    self.log(f'HUMAN {lane} {what} -> already parked since {already["at"]}, its notice is still due')
+                    return False, already.setdefault('id', uuid.uuid4().hex)  # none in a state saved before parkings had one
                 self.log(f'HUMAN {lane} {what} -> already parked since {already["at"]}, no new notice')
                 return False, None
             s['gap'] = min(self.ceil, s['gap'] * 3); s['last_hit'] = now
             stamp = time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(now))
-            s['human'] = {'lane': lane, 'what': what, 'url': url, 'at': stamp, 'notified': False}
+            s['human'] = {'lane': lane, 'what': what, 'url': url, 'at': stamp, 'id': uuid.uuid4().hex,
+                          'notified': False}
             s['hit'] = f'{stamp} {lane} {what} (needs a person)'
             self.log(f'HUMAN {lane} {what} {url} -> parked until cleared, gap={round(s["gap"], 2)}s')
-            return True, (lane, what, url)
-        first, to_notify = self._locked(h)
-        if to_notify:
-            self.notice = self.notify(*to_notify)
-            if self.notice in (None, 0):
-                def mark(s):
-                    if isinstance(s.get('human'), dict):
-                        s['human']['notified'] = True
-                self._locked(mark)
+            return True, s['human']['id']
+        first, untold = self._locked(h)
+        if untold and self.notify_cmd:  # a lane with no command leaves the notice due, for a lane that has one
+            self._tell(untold, wait=first)
         return first
+
+    def _tell(self, parking, wait):
+        """Send the notice of the parking with this id, once for all the lanes that report it together: one lane
+        at a time holds notify.lock and looks again whether the notice is still due. The lane that began the parking
+        waits for its turn, so it can say how the notice went; the others leave it to the lane that holds the lock."""
+        def due(s):
+            h = s.get('human')
+            return h if h and h.get('id') == parking and h.get('notified', True) is False else None
+
+        def mark(s):
+            if due(s):
+                s['human']['notified'] = True
+        with open(os.path.join(self.root, 'notify.lock'), 'w') as lk:
+            try:
+                fcntl.flock(lk, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+            except BlockingIOError:
+                return
+            h = self._locked(due)
+            if h:
+                self.notice = self.notify(h['lane'], h['what'], h['url'])
+                if self.notice == 0:
+                    self._locked(mark)
+            elif wait:
+                self.notice = 0  # another lane sent it
 
     def notify(self, lane, what, url, again=False):
         """Run the notify command template. Each word is filled in on its own and the command runs without a
@@ -667,13 +687,16 @@ def _main(argv):
     elif a.cmd == 'clear':
         gate.clear(' '.join(a.reason))
     elif a.cmd == 'human':
-        if not gate.human(a.lane, ' '.join(a.what) or 'a captcha', a.url):
+        first = gate.human(a.lane, ' '.join(a.what) or 'a captcha', a.url)
+        if not first and gate.notice is None:
             print('already parked for a person; no new notice', file=sys.stderr)
         elif not gate.notify_cmd:
             print('parked for a person; no --notify command is set, so nobody was told', file=sys.stderr)
         elif gate.notice != 0:
             print(f'parked for a person, but the notice failed ({gate.notice}); nobody was told', file=sys.stderr)
             return 1
+        elif not first:
+            print('already parked for a person; its first notice had not gone out, this one did', file=sys.stderr)
     elif a.cmd == 'wait-clear':
         try:
             passed = gate.wait_clear(a.probe, every=a.every, timeout=a.timeout)

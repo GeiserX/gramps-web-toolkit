@@ -106,7 +106,7 @@ People who asked to stay out of the tree (the tree's owners, say) get no new dat
 
 | Code | When |
 |---|---|
-| `protect-event` | an event added to, moved to or removed from a protected person or their family |
+| `protect-event` | an event added to, linked to (`link_event`), moved to or removed from a protected person or their family |
 | `protect-date` | the date of a protected person's event changed |
 | `protect-place` | the place of a protected person's event changed |
 | `protect-link` | a change to a protected person’s parent, child or spouse links, including backlink repairs |
@@ -115,7 +115,7 @@ People who asked to stay out of the tree (the tree's owners, say) get no new dat
 | `protect-text` | new text names a protected person near a life-event word |
 | `protect-unknown` | a protected ID is not in the snapshot, so nothing protects that person |
 
-Tags are not data about the person, so `add_tag` and `remove_tag` pass. Text that names a protected person without a full name or ID ("her daughter was born...") is not caught.
+A protected person counts however the list names them: by Gramps ID, by the key of an earlier list, or through an event that this list links or moves to them. Tags are not data about the person, so `add_tag` and `remove_tag` pass. Text that names a protected person without a full name or ID ("her daughter was born...") is not caught.
 
 Nothing to check: no protected IDs.
 

@@ -174,6 +174,19 @@ class Record(Run):
             self.assertEqual(f.read(), fx('record.ged'))
         self.assertEqual(json.load(open(lines['evidence']))['gedcom'], net.requests[1].full_url)
 
+    def test_a_json_error_is_never_a_gedcom_even_in_an_old_cache(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, fx('record.json')), (200, fx('error200.json')))
+        url = gwt_openarch.gedcom_url('zzarch', UUID)
+        cache = gwt_read.FSCache(self.cache, rules=gwt_openarch.SPEC['cache_rules'])
+        headers = {'accept': 'text/plain'}
+        cache.store('GET', url, headers, None, 200, {}, fx('error200.json'))
+        for calls in (1, 2):
+            code, _, text = self.record(net, gate, '--gedcom')
+            self.assertEqual((code, self.out_files()), (gwt_reader.EXIT_WALL, []), text)
+            self.assertEqual(len(net.requests), calls)
+            self.assertIsNone(cache.lookup('GET', url, headers))
+
     def test_an_html_page_at_the_gedcom_url_is_a_stop(self):
         gate = FakeGate()
         page = b'<html><head><title>Pagina niet gevonden</title></head><body>Open Archieven</body></html>'

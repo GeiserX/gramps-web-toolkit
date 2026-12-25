@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import re
+import stat
 import xml.etree.ElementTree as ET
+import zlib
 from datetime import datetime
 
 # REST namespaces, in dump order. Tags are optional: older dumps do not have them.
@@ -111,14 +114,14 @@ def load(path: str) -> Tree:
     try:
         with _open(path) as fh:
             head = fh.read(512).lstrip()
-    except OSError as exc:
+    except (OSError, EOFError, zlib.error) as exc:
         raise BadInput(f"{path}: {exc}") from exc
     if head.startswith(b"<"):
         return load_xml(path)
     try:
         with _open(path) as fh:
             data = json.load(fh)
-    except (OSError, ValueError, EOFError) as exc:
+    except (OSError, ValueError, EOFError, zlib.error, RecursionError) as exc:
         raise BadInput(f"{path}: not a JSON dump or a .gramps backup ({exc})") from exc
     if not isinstance(data, dict):
         raise BadInput(f"{path}: a dump is a JSON object with one list per type")
@@ -131,6 +134,17 @@ def load(path: str) -> Tree:
             raise BadInput(f"{path}: a gwt-apply snapshot without {', '.join(missing)}; take a new one")
         data = {t: data["objects"].get(cls) for cls, t in APPLY_CLASSES.items()}
     data = data.get("objects", data)
+    if not isinstance(data, dict):
+        raise BadInput(f"{path}: expected an objects map")
+    for kind in TYPES:
+        rows = data.get(kind)
+        if rows is None and kind == "tags":
+            continue
+        if not isinstance(rows, list):
+            raise BadInput(f"{path}: no {kind!r} list")
+        if any(not isinstance(row, dict) or not isinstance(row.get("handle"), str) or not row["handle"]
+               for row in rows):
+            raise BadInput(f"{path}: invalid object or missing handle in {kind}")
     status = meta.get("media_status")
     tree = Tree(data, source=path, media_status=status if isinstance(status, dict) else None)
     tree.tree_id = meta.get("tree")
@@ -150,12 +164,31 @@ def _read_started(meta: dict) -> tuple[int | None, bool]:
         return None, True
 
 
+def private_opener(path, flags):
+    """Create owner-only files and tighten existing ones before writing. A file whose mode cannot be changed keeps its
+    contents: it is emptied last. What a link points at keeps its mode."""
+    fd = os.open(path, flags & ~os.O_TRUNC, 0o600)
+    try:
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            if hasattr(os, "fchmod") and not os.path.islink(path):
+                os.fchmod(fd, 0o600)
+            if flags & os.O_TRUNC:
+                os.ftruncate(fd, 0)
+        return fd
+    except OSError:
+        os.close(fd)
+        raise
+
+
 def save(data: dict, path: str) -> None:
     # json.dumps, not json.dump: only the first uses the C encoder, several times faster on a whole tree
     raw = json.dumps(data, ensure_ascii=False).encode()
-    opener = gzip.open if path.endswith(".gz") else open
-    with opener(path, "wb") as fh:
-        fh.write(raw)
+    with open(path, "wb", opener=private_opener) as fh:
+        if path.endswith(".gz"):
+            with gzip.GzipFile(filename="", mode="wb", fileobj=fh) as compressed:
+                compressed.write(raw)
+        else:
+            fh.write(raw)
 
 
 def load_xml(path: str) -> Tree:
@@ -164,7 +197,8 @@ def load_xml(path: str) -> Tree:
     h = lambda el: (el.get("hlink") or el.get("handle") or "").lstrip("_")  # noqa: E731
     try:
         with _open(path) as fh:
-            for _, el in ET.iterparse(fh):
+            elements = ET.iterparse(fh)
+            for _, el in elements:
                 tag = el.tag.rsplit("}", 1)[-1]
                 t = XML_TYPES.get(tag)
                 if t is None or not el.get("handle"):
@@ -190,6 +224,8 @@ def load_xml(path: str) -> Tree:
                     o["name"] = el.get("name") or ""
                 data[t].append(o)
                 el.clear()
-    except (OSError, ET.ParseError, EOFError) as exc:
+            if elements.root.tag.rsplit("}", 1)[-1] != "database":
+                raise BadInput(f"{path}: expected a Gramps database")
+    except (OSError, ET.ParseError, EOFError, zlib.error, ValueError, LookupError) as exc:
         raise BadInput(f"{path}: not a readable Gramps XML backup ({exc})") from exc
     return Tree(data, partial=True, source=path)

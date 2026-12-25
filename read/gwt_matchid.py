@@ -13,7 +13,7 @@ The service has had outages: any 5xx, or no answer, is read as a block (exit 3, 
 results", and any answer of another shape is a STOP. "none" is the API's own count, `total` 0. Each row is the
 principal of one INSEE death record, as in `gwt-read insee`. Standard library only.
 """
-import json, os, re, sys, urllib.parse, urllib.request
+import json, os, re, sys, urllib.parse
 
 import gwt_reader
 
@@ -31,7 +31,7 @@ def build(src, a, urlopen, gate):
     R = gwt_reader._default_build(src, a, urlopen, gate)
     token = os.environ.get(TOKEN_ENV, '').strip()
     if token:
-        R.fetcher = gwt_reader.urllib_fetcher(token, a.user_agent, urlopen or urllib.request.urlopen)
+        R.fetcher = gwt_reader.urllib_fetcher(token, a.user_agent, urlopen)
     return R
 
 

@@ -97,7 +97,14 @@ def delete_place(applier, op, conflict, referrers):
         applier._absent(op, f'the tree has no Place {ref}')
         return
     obj = applier.c.get('Place', handle)
-    held = _moving(obj, conflict, referrers)
+    live = None
+    if not applier.c.dry_run:
+        live = applier._live_before_delete('Place', obj)
+        if live is None:
+            applier._absent(op, f'the tree no longer has Place {ref}')
+            return
+        obj = live  # the log keeps what is deleted, not what the snapshot held
+    held = _moving(obj, conflict, lambda cls, h: referrers(cls, h, live))
     # Live backlinks can still name a reference removed by an earlier planned update.
     for kind, h in held:
         cls = 'Event' if kind.lower() == 'event' else 'Place'

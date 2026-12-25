@@ -200,6 +200,20 @@ class Siblings(unittest.TestCase):
         t.events['e4']['date'] = {'year': 1890}
         self.assertFalse(t.living(child))
 
+    def test_a_recent_birth_with_no_last_year_outweighs_an_older_event(self):
+        t = S.Tree(tree()['objects'])
+        child = t.people['I4']
+        child['event_ref_list'].append({'ref': 'old'})
+        t.events['old'] = ev('old', 'Census', 1850)  # linked to the wrong person
+        for date in ({'modifier': 7, 'dateval': [0, 0, 1950, False]},
+                     {'modifier': 2, 'dateval': [0, 0, 1950, False]},
+                     {'modifier': 4, 'dateval': [0, 0, 1950, False, 0, 0, 0, False]}):
+            t.events['e4']['date'] = date
+            self.assertTrue(t.living(child))
+            self.assertNotIn('I4', S.queue(t, 'I1', [])[2])
+        t.events['e4']['date'] = {'modifier': 7, 'dateval': [0, 0, 1840, False]}
+        self.assertFalse(t.living(child))
+
     def test_a_redacted_or_private_person_is_skipped_as_sibling_and_as_child(self):
         t = tree()['objects']
         t['people'].append({'gramps_id': 'I9', 'handle': 'p9', 'event_ref_list': [],

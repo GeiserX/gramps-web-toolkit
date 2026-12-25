@@ -15,6 +15,7 @@ notification. Communications that are already readable are downloaded only when 
 the configured allow-list.
 */
 const fs = require('fs');
+const { randomUUID } = require('node:crypto');
 const os = require('os');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
@@ -59,6 +60,8 @@ function loadConfig(file) {
     p.sede_role = p.sede_role || 'Solicitante';
     p.sede_days = Number(p.sede_days) || 180;
     p.sede_slice_days = Math.min(Number(p.sede_slice_days) || 30, 366);
+    if (![p.sede_days, p.sede_slice_days].every(n => Number.isSafeInteger(n) && n > 0))
+      throw new Error('config: sede_days and sede_slice_days must be positive whole days');
     if (!/^(Solicitante|Inscrito|Ambos)$/.test(p.sede_role)) throw new Error(`config ${p.id}: sede_role must be Solicitante, Inscrito or Ambos`);
     p.dehu = p.dehu !== false;
   }
@@ -366,13 +369,36 @@ async function goto(page, url) {
 let errorDumpDir = null;
 const setErrorDumpDir = dir => { errorDumpDir = dir; };
 
+function privateDir(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(dir, 0o700);
+}
+
+// Publish only a complete, private file, even when replacing an older, more permissive snapshot.
+function writePrivate(file, data) {
+  const tmp = file + '.' + randomUUID() + '.tmp';
+  const fd = fs.openSync(tmp, 'wx', 0o600);
+  try {
+    try {
+      fs.fchmodSync(fd, 0o600);
+      fs.writeFileSync(fd, data);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, file);
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
 async function dump(page, dumpDir, name) {
   const dir = dumpDir || (/-err/.test(name) ? errorDumpDir : null);
   if (!dir) return;
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, name + '.html'), await page.content().catch(() => ''));
-  fs.writeFileSync(path.join(dir, name + '.txt'), await page.innerText('body').catch(() => ''));
-  await page.screenshot({ path: path.join(dir, name + '.png'), fullPage: true }).catch(() => {});
+  privateDir(dir);
+  writePrivate(path.join(dir, name + '.html'), await page.content().catch(() => ''));
+  writePrivate(path.join(dir, name + '.txt'), await page.innerText('body').catch(() => ''));
+  const shot = await page.screenshot({ fullPage: true }).catch(() => null);
+  if (shot) writePrivate(path.join(dir, name + '.png'), shot);
 }
 
 // Every table on the page as {headers, rows}; rows are arrays of cell texts.
@@ -471,25 +497,23 @@ async function sedeSearch(page, dumpDir, role, from, to) {
 }
 
 // The last `days` days, searched in slices; a slice that is still too big is split in half.
-async function pollSede(page, dumpDir, role, days, sliceDays) {
-  const DAY = 86400000;
-  const today = new Date(new Date().toDateString());
-  const start = new Date(today.getTime() - days * DAY);
+async function searchSedeDays(today, days, sliceDays, search) {
+  // Inclusive offsets in local calendar days. A clock change can make a day 23 or 25 hours long.
+  const ago = n => new Date(today.getFullYear(), today.getMonth(), today.getDate() - n);
   const queue = [];
-  for (let t = today.getTime(); t > start.getTime(); t -= sliceDays * DAY) {
-    queue.push([new Date(Math.max(start.getTime(), t - (sliceDays - 1) * DAY)), new Date(t)]);
+  for (let end = 0; end < days; end += sliceDays) {
+    queue.push([Math.min(days, end + sliceDays) - 1, end]);
   }
   const cases = {};
   while (queue.length) {
     const [from, to] = queue.shift();
-    const got = await sedeSearch(page, dumpDir, role, from, to);
+    const got = await search(ago(from), ago(to));
     if (got) { Object.assign(cases, got); continue; }
-    const span = Math.round((to - from) / DAY);
-    if (span < 1) throw new Error(`sede: too many cases on ${dmy(from)} alone`);
-    const mid = new Date(from.getTime() + Math.floor(span / 2) * DAY);
-    queue.unshift([from, mid], [new Date(mid.getTime() + DAY), to]);
+    if (from === to) throw new Error(`sede: too many cases on ${dmy(ago(from))} alone`);
+    const mid = Math.ceil((from + to) / 2);
+    queue.unshift([from, mid], [mid - 1, to]);
   }
-  return { since: dmy(start), total: Object.keys(cases).length, cases };
+  return { since: dmy(ago(days - 1)), total: Object.keys(cases).length, cases };
 }
 
 async function dehuLogin(page, dumpDir) {
@@ -607,15 +631,15 @@ async function dehuList(page, dumpDir, name, counter) {
     if (read.state === 'read' || read.paged) break;
   }
   await dump(page, dumpDir, name);
-  if (dumpDir) fs.writeFileSync(path.join(dumpDir, name + '.rows.json'), JSON.stringify(got, null, 1));
+  if (dumpDir) writePrivate(path.join(dumpDir, name + '.rows.json'), JSON.stringify(got, null, 1));
   // A list that did not match its counter is saved even without --dump, so the next time it happens
   // the page is there to look at. The rows sit in shadow roots that the .html and .txt do not hold, so
   // what deepRows returned is saved next to them.
   if (read.state !== 'read' && !read.paged) {
     await dump(page, null, name + '-err');
     if (errorDumpDir) {
-      fs.mkdirSync(errorDumpDir, { recursive: true });
-      fs.writeFileSync(path.join(errorDumpDir, name + '-err.rows.json'), JSON.stringify({ counter, read: { ...read }, ...got }, null, 1));
+      privateDir(errorDumpDir);
+      writePrivate(path.join(errorDumpDir, name + '-err.rows.json'), JSON.stringify({ counter, read: { ...read }, ...got }, null, 1));
     }
   }
   return { items, ...read };
@@ -735,10 +759,10 @@ async function downloadCommunications(page, items, senders, dir, already, notes)
     await page.mouse.click(ver.x, ver.y);
     const doc = await (await docP).json();
     if (!doc.content) { notes.push(`${it.id}: document came back empty`); continue; }
-    fs.mkdirSync(dir, { recursive: true });
+    privateDir(dir);
     const ext = /pdf/.test(doc.mimeType || '') ? '.pdf' : path.extname(doc.name || '') || '.bin';
     const file = path.join(dir, `${it.date ? isoDate(it.date) + '-' : ''}${it.id}${ext}`);
-    fs.writeFileSync(file, Buffer.from(doc.content, 'base64'));
+    writePrivate(file, Buffer.from(doc.content, 'base64'));
     got.push(file);
     already.push(it.id);
     const annex = await annexP;
@@ -769,6 +793,7 @@ function dehuTabErrors(tabs) {
 }
 
 async function pollPerson(cfg, person, dumpDir) {
+  privateDir(cfg.state_dir);
   const stateFile = path.join(cfg.state_dir, person.id + '.json');
   const prev = fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : null;
   const snap = { id: person.id, polled_at: new Date().toISOString(), downloaded: [] };
@@ -788,7 +813,8 @@ async function pollPerson(cfg, person, dumpDir) {
     setErrorDumpDir(path.join(cfg.state_dir, person.id + '-errors', snap.polled_at.replace(/[:.]/g, '-')));
     if (person.sede) try {
       session = await open();
-      snap.sede = await pollSede(session.page, d, person.sede_role, person.sede_days, person.sede_slice_days);
+      snap.sede = await searchSedeDays(new Date(), person.sede_days, person.sede_slice_days,
+        (from, to) => sedeSearch(session.page, d, person.sede_role, from, to));
       snap.sede_read_at = snap.polled_at;
     } catch (e) { errors.push(String(e.message || e)); }
     // DEHú gets its own empty browser: with the Cl@ve session the sede left behind, the DEHú login
@@ -813,10 +839,9 @@ async function pollPerson(cfg, person, dumpDir) {
   }
   if (errors.length && errorDumpDir && fs.existsSync(errorDumpDir)) errors.push('failed pages saved in ' + errorDumpDir);
   const r = finishPoll(person, prev, snap, errors);
-  fs.mkdirSync(cfg.state_dir, { recursive: true });
-  if (prev) fs.writeFileSync(path.join(cfg.state_dir, person.id + '.prev.json'), JSON.stringify(prev, null, 1));
-  fs.writeFileSync(stateFile, JSON.stringify({ ...r.snap, events: r.events }, null, 1));
-  fs.writeFileSync(path.join(cfg.state_dir, person.id + '.txt'), r.text);
+  if (prev) writePrivate(path.join(cfg.state_dir, person.id + '.prev.json'), JSON.stringify(prev, null, 1));
+  writePrivate(stateFile, JSON.stringify({ ...r.snap, events: r.events }, null, 1));
+  writePrivate(path.join(cfg.state_dir, person.id + '.txt'), r.text);
   return { text: r.text, changed: r.changed, failed: r.failed };
 }
 
@@ -864,6 +889,7 @@ function parseArgs(argv) {
 }
 
 async function main(argv) {
+  process.umask(0o077);
   let args;
   try { args = parseArgs(argv); } catch (e) { console.error(e.message); return EXIT_ERROR; }
   if (args.help || !args.config) {
@@ -887,4 +913,4 @@ async function main(argv) {
   return changed ? EXIT_CHANGED : failed ? EXIT_ERROR : EXIT_SAME;
 }
 
-module.exports = { dump, setErrorDumpDir, isoDate, openPkcs12, openChrome, dehuLogin, pollDehu, loadConfig, parseCases, parseDehuRows, dehuLoadState, dehuTabRead, dehuTabErrors, keepUnreadRows, readAt, finishPoll, dehuList, sedeNoCountError, diff, senderAllowed, summarize, describe, main, EXIT_SAME, EXIT_CHANGED, EXIT_ERROR };
+module.exports = { searchSedeDays, dump, setErrorDumpDir, isoDate, openPkcs12, openChrome, dehuLogin, pollDehu, loadConfig, parseCases, parseDehuRows, dehuLoadState, dehuTabRead, dehuTabErrors, keepUnreadRows, readAt, finishPoll, dehuList, sedeNoCountError, diff, senderAllowed, summarize, describe, main, EXIT_SAME, EXIT_CHANGED, EXIT_ERROR };

@@ -16,6 +16,8 @@ Nothing is sent to the administration. The poller fills the sede search form (wh
 
 ## What it reports
 
+Use a dedicated state directory. The poller sets it and the directories it writes into to `0700`, and writes files with mode `0600`. It replaces each snapshot only after the new file has closed successfully. Older files that the poller does not rewrite keep their existing permissions.
+
 Per person it writes `<state_dir>/<id>.json` (the snapshot plus the events), `<state_dir>/<id>.txt` (the summary it also prints) and `<state_dir>/<id>.prev.json` (the snapshot before). Downloads go to `<state_dir>/<id>-downloads/`. When a login or a list fails, the page where it stopped (HTML, text and screenshot) is saved in `<state_dir>/<id>-errors/<time>/` even without `--dump`, and the summary says where. `--dump DIR` saves every page.
 
 | Event | Meaning |
@@ -61,7 +63,7 @@ Keep the config, the state and the certificates outside this repo.
 | `auth.cert_hosts` | the Cl@ve and @firma hosts | Hosts that get the certificate in `pkcs12` mode. |
 | `sede`, `dehu` | `true` | Set to `false` to skip one side. |
 | `sede_role` | `Solicitante` | Search as `Solicitante`, `Inscrito` or `Ambos`. |
-| `sede_days`, `sede_slice_days` | 180, 30 | How far back to search, and in slices of how many days. A slice the sede calls too big is split in half. |
+| `sede_days`, `sede_slice_days` | 180, 30 | Number of local calendar days including today, and days per slice. Clock changes do not skip or repeat a day. A slice the sede calls too big is split in half. |
 | `timeout_minutes` | 25 | Per person. Past it the browser is closed and the run fails. |
 
 ### `chrome` mode needs a certificate policy

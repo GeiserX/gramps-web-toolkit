@@ -21,8 +21,8 @@ gwt_lint/rules_tree.py | if made in view.tree.handles[cls]: | if False: | a cita
 gwt_lint/rules_tree.py | if aliases and (cls, ref) in aliases: | if False: | keys that reuse snapshot sources or citations resolve to their snapshot handles
 gwt_lint/rules_tree.py | aliases[("Source", k)] = matches[0] | pass | reused snapshot source titles map to the snapshot source
 gwt_lint/rules_tree.py | aliases[("Citation", k)] = matches[0] | pass | reused snapshot citations map to the snapshot citation
-gwt_lint/rules_tree.py | self.extra_owners.setdefault(eh, []).append(("Person", op["person"])) | pass | link_event adds the linked person to citation reachability
-gwt_lint/rules_tree.py | self.extra_owners.setdefault(eh, []).extend(dsts) | pass | move_event adds the destination owner to citation reachability
+gwt_lint/rules_tree.py | if op["op"] in ("add_event", "link_event") else | if op["op"] == "add_event" else | link_event adds the linked person to citation reachability
+gwt_lint/rules_tree.py | attach_targets({"to": op.get("to")}) if op["op"] == "move_event" else [] | [] | move_event adds the destination owner to citation reachability
 gwt_lint/rules_tree.py | self.on.setdefault(c, []).extend(dsts) | pass | citations carried on a moved EventRef reach the destination owner
 gwt_lint/rules_tree.py | people, _, _ = _people(view, cls, ref, stored_keys=True) | people, _, _ = _people(view, cls, ref, stored_keys=False) | earlier-list keys on citation owners resolve to living people
 gwt_lint/rules_tree.py | ntype = op.get("type") if kind != "update_note" else self._note_type(view, ctx.ops, op) | ntype = op.get("type") | update_note checks its effective Transcript type from set.type or the stored note
