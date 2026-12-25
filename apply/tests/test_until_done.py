@@ -187,7 +187,7 @@ def test_a_held_association_before_the_stop_is_written_once_and_verified(fake, t
     anna = {"op": "update_person", "key": "u-anna", "ruling": "ruling-0001", "person": "I0001", "set": {"first_name": "Anna Maria"}}
     p = tmp_path / "held.jsonl"
     p.write_text(json.dumps(assoc) + "\n" + json.dumps(anna) + "\n")
-    state = stale_after_put(fake, 6)
+    stale_after_put(fake, 6)
     real_run, starts = Applier.run, []
 
     def run(self, ops, resume=0):

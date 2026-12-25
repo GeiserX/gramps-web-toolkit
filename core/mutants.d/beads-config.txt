@@ -1,0 +1,3 @@
+../.beads/config.yaml | dolt.auto-commit: "on" | sync.remote: "https://tracker.example/x.git" | a sync remote is committed in the public Beads config
+../.beads/config.yaml | dolt.auto-commit: "on" | sync: {remote: "https://tracker.example/x.git"} | a sync block holds the remote instead of the dotted key
+../.beads/config.yaml | dolt.auto-commit: "on" | backup.git-repo: "ssh://git@tracker.example/x.git" | an ssh address is committed under another key

@@ -1,5 +1,5 @@
 import io, json, os, subprocess, sys, tempfile, unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stderr
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_leads as L

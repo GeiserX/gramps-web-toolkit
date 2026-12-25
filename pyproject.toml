@@ -1,7 +1,7 @@
 # One distribution for every Python tool. The folders stay where they are; the wheel maps them in.
 # spanish-poller (Node) and ocr-bench (a hand-run benchmark) are not part of it.
 [build-system]
-requires = ["hatchling>=1.24", "hatch-vcs>=0.4"]
+requires = ["hatchling>=1.26", "hatch-vcs>=0.4"]
 build-backend = "hatchling.build"
 
 [project]

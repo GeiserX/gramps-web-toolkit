@@ -13,7 +13,6 @@ Labels: "root", "directo", "colateral", "politico", "sin_conexion".
 from collections import deque
 
 VERIFIED, READ, HYPOTHESIS = "verificado", "leido_sin_verificar", "hipotesis"
-STATES = (VERIFIED, READ, HYPOTHESIS)
 
 
 def _fams(families, ref):
@@ -51,16 +50,25 @@ def ancestors(people, families, root):
     return out
 
 
-def descendants(people, families, start):
+def _by_parent(families):
+    """{parent id: the families it is a parent in, in the order of `families`}."""
+    out = {}
+    for fam in families.values():
+        for pid in {fam.get("father"), fam.get("mother")}:
+            out.setdefault(pid, []).append(fam)
+    return out
+
+
+def descendants(families, start):
+    of_parent = _by_parent(families)
     seen, q = {start}, deque([start])
     while q:
         pid = q.popleft()
-        for fam in families.values():
-            if pid in (fam.get("father"), fam.get("mother")):
-                for c in fam.get("children", []):
-                    if c not in seen:
-                        seen.add(c)
-                        q.append(c)
+        for fam in of_parent.get(pid, ()):
+            for c in fam.get("children", []):
+                if c not in seen:
+                    seen.add(c)
+                    q.append(c)
     return seen
 
 
@@ -77,6 +85,7 @@ def label_all(people, families, root):
                     "generation": gen, "path": path, "confirmed": ok}
     # colaterals: descend from every ancestor; confirmed if the descent edges
     # are verified and the ancestor chain is.
+    of_parent = _by_parent(families)
     for aid, (gen, path, ok) in anc.items():
         if gen < 1:      # the root's own descendants are not collaterals
             continue
@@ -86,18 +95,17 @@ def label_all(people, families, root):
             pid, cok = q.popleft()
             if pid == root:      # do not descend through the root: its children are descendants
                 continue
-            for fam in families.values():
-                if pid in (fam.get("father"), fam.get("mother")):
-                    fok = cok and bool(fam.get("verified"))
-                    for c in fam.get("children", []):
-                        if c in seen:
-                            continue
-                        seen.add(c)
-                        q.append((c, fok))
-                        if c not in res or (not res[c]["confirmed"] and fok and res[c]["label"] == "colateral"):
-                            res[c] = {"label": "colateral", "generation": None,
-                                      "path": "via " + aid, "confirmed": fok}
-    for did in descendants(people, families, root) - {root}:
+            for fam in of_parent.get(pid, ()):
+                fok = cok and bool(fam.get("verified"))
+                for c in fam.get("children", []):
+                    if c in seen:
+                        continue
+                    seen.add(c)
+                    q.append((c, fok))
+                    if c not in res or (not res[c]["confirmed"] and fok and res[c]["label"] == "colateral"):
+                        res[c] = {"label": "colateral", "generation": None,
+                                  "path": "via " + aid, "confirmed": fok}
+    for did in descendants(families, root) - {root}:
         if did not in res or res[did]["label"] == "colateral":
             res[did] = {"label": "descendiente", "generation": None,
                         "path": "descendiente de " + root, "confirmed": False}

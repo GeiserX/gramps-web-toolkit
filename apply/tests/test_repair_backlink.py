@@ -1,5 +1,5 @@
 """Invented unilateral family, single forward write and recoverable compensation on revert."""
-import copy,gzip,json
+import copy
 import pytest
 from test_ops_new import Fake,run,state,_client
 from gwt_apply import revert

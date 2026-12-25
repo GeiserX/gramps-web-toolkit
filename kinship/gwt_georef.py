@@ -22,8 +22,6 @@ none, 2 on bad input. Standard library only."""
 import argparse, csv, json, os, re, sys
 from gwt_siblings import fold, load_dump
 
-COLUMNS = ('pueblo', 'provincia', 'parroquia', 'lat', 'lon', 'calidad', 'koha', 'nota')
-
 
 def name_of(place):
     """The name of a place object, or ''."""

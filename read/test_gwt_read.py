@@ -408,7 +408,7 @@ class Transport(Base):
                                           '--out', self.out], urlopen=net, gate=gate)
                 self.assertEqual(code, 1 if status in (501, 505) else 8)
                 self.assertEqual((len(net.requests), gate.hits, self.out_files()), (1, [], []))
-        self.assertEqual(gwt_reader.classify_answer(0, {}, b'refused: local'), 'http')
+        self.assertEqual(gwt_reader.classify_answer(0, b'refused: local'), 'http')
 
     def test_rate_headers_and_restricted_answers(self):
         from unittest.mock import Mock
@@ -823,15 +823,15 @@ class RecordPersons(Saved):
 class ReaderShape(unittest.TestCase):
     def test_classify_answer(self):
         c = gwt_reader.classify_answer
-        self.assertEqual(c(200, {}, b'{"a": 1}'), 'ok')
-        self.assertEqual(c(200, {}, b''), 'empty')
-        self.assertEqual(c(200, {}, b'  \n'), 'empty')
-        self.assertEqual(c(429, {}, b'{}'), 'wall')
-        self.assertEqual(c(403, {}, b'{}'), 'blocked')
-        self.assertEqual(c(500, {}, b'{}'), 'transient')
-        self.assertEqual(c(418, {}, b'{}'), 'http')
-        self.assertEqual(c(200, {}, b'<div id="_Incapsula_Resource"></div>'), 'wall')
-        self.assertEqual(c(200, {}, b'{"x": 1}', expect=lambda d: 'entries' in d), 'unexpected')
+        self.assertEqual(c(200, b'{"a": 1}'), 'ok')
+        self.assertEqual(c(200, b''), 'empty')
+        self.assertEqual(c(200, b'  \n'), 'empty')
+        self.assertEqual(c(429, b'{}'), 'wall')
+        self.assertEqual(c(403, b'{}'), 'blocked')
+        self.assertEqual(c(500, b'{}'), 'transient')
+        self.assertEqual(c(418, b'{}'), 'http')
+        self.assertEqual(c(200, b'<div id="_Incapsula_Resource"></div>'), 'wall')
+        self.assertEqual(c(200, b'{"x": 1}', expect=lambda d: 'entries' in d), 'unexpected')
 
     def test_write_search_scrubs_secrets(self):
         with tempfile.TemporaryDirectory() as d:

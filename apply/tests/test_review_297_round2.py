@@ -1,5 +1,4 @@
 """Fixes from the second CodeRabbit review of PR 297."""
-import copy
 import json
 
 import pytest

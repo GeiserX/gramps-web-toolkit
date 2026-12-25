@@ -1,0 +1,6 @@
+# The import and the audit look things up instead of trying every pair, with the same result.
+gwt_gedcom/audit.py | for o in seen.get(w.loose, []) if all(w.full) else (): | for o in seen.get(w.loose, []): | people with no whole name ("Living") are not compared with one another
+gwt_gedcom/mapping.py | self.used_pages.add((src, shown)) | self.used_pages.add((src, page)) | a page shown with its quality counts as used under that name
+gwt_gedcom/mapping.py | self.used_pages.add((src, shown)) | self.used_pages = {(c["source"], c["page"]) for c in self.citations.values()} | the pages in use are kept, not collected again for each citation
+gwt_gedcom/mapping.py | couples.near(mine) if c.handles != mine.handles and _same_couple(mine, c)] | couples.near(mine) if _same_couple(mine, c)] | two family records of the very same parents are not two look-alike couples
+gwt_gedcom/mapping.py | couples.add(mine) | pass | each family is compared with the ones before it

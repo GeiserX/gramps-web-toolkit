@@ -23,7 +23,7 @@ report none, so a script can tell "nothing found" apart from "bad input".
 """
 import argparse, csv, functools, json, os, re, sys
 
-from gwt_novelty_common import DOUBT_TAIL, fold, required_words, split_doubt
+from gwt_novelty_common import fold, required_words, split_doubt
 
 _core = os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core')
 if os.path.isdir(_core) and _core not in sys.path:

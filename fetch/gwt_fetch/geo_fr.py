@@ -6,7 +6,6 @@ import sys
 import unicodedata
 
 API = 'https://geo.api.gouv.fr/communes'
-DOCS = 'https://geo.api.gouv.fr/decoupage-administratif/communes'
 # The last two say what a row is not: an exact current name is never historical evidence.
 COLUMNS = ['query', 'status', 'name', 'insee_code', 'department', 'lat', 'lng', 'source',
            'requires_human_review', 'current_commune_only']

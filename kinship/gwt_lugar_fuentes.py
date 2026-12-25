@@ -76,7 +76,7 @@ def event_texts(event, citations, notes):
     return [(via, text) for via, text in out if text]
 
 
-def relative_rows(tree, tables, pid, other):
+def relative_rows(tree, tables, other):
     """[(place, via, tipo_frase)] written in the sources of the birth events of a relative who has no birth place."""
     places, known, citations, notes = tables
     person = tree.people[other]
@@ -94,7 +94,7 @@ def relative_rows(tree, tables, pid, other):
 MARRIAGES = {'Marriage'}
 
 
-def marriage_rows(tree, tables, pid, other, seen_events):
+def marriage_rows(tree, tables, other, seen_events):
     """[(place, via, 'boda')] written in the sources of the marriage events of the families of a relative with no birth
     place. A marriage already read through another relative (the own wedding of the ancestor is also the wedding of
     the spouse) is not read twice."""
@@ -125,7 +125,7 @@ def row_dict(pid, gen, other, source, name, via, known, kind):
 
 def own_rows(tree, tables, pid):
     """[(place, via, tipo_frase)] written in the birth sources of the ancestor himself: a propio hint, never a support."""
-    return relative_rows(tree, tables, pid, pid)
+    return relative_rows(tree, tables, pid)
 
 
 def known_mark(name, known):
@@ -157,17 +157,17 @@ def rows_for(tree, tables, root, max_gen):
     for pid, gen in sorted(direct_ancestors(tree, root, max_gen).items(), key=lambda kv: (kv[1], kv[0])):
         person = tree.people[pid]
         if tree.living(person) or birth_place(tree, places, person):
-            if not old_direct(tree, person, gen) or birth_place(tree, places, person):
+            if not old_direct(person, gen) or birth_place(tree, places, person):
                 continue  # living, or a place already known; an old direct with no events and no place is listed
         seen = set()
         marriages_seen = set()
-        for name, via, kind in own_rows(tree, tables, pid) + marriage_rows(tree, tables, pid, pid, marriages_seen):
+        for name, via, kind in own_rows(tree, tables, pid) + marriage_rows(tree, tables, pid, marriages_seen):
             out.append(row_dict(pid, gen, pid, 'propio', name, via, known, kind))
         for source, other in relatives(tree, pid):
             if tree.living(tree.people[other]) or other in seen:
                 continue
             seen.add(other)
-            for name, via, kind in relative_rows(tree, tables, pid, other) + marriage_rows(tree, tables, pid, other, marriages_seen):
+            for name, via, kind in relative_rows(tree, tables, other) + marriage_rows(tree, tables, other, marriages_seen):
                 out.append(row_dict(pid, gen, other, source, name, via, known, kind))
     return out
 
