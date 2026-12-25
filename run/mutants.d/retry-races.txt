@@ -27,5 +27,9 @@ gwt_run.py | except (OSError, UnicodeDecodeError) as exc: | except OSError as ex
 gwt_run.py | fh = open(path, "a", opener=_private) | fh = open(path, "a") | run.lock is readable by its owner only
 gwt_run.py | out.unlink(missing_ok=True)  # one from a run that started over | pass  # one from a run that started over | a try that was ended is not judged by an older result
 gwt_run.py | kept.chmod(0o600) | pass | the output an older version left open is closed
-gwt_run.py | for kept in (self.dir / f"{name}.out", self.dir / f"{name}.out.prev"):  # from | for kept in (self.dir / f"{name}.out",):  # from | the kept output of the time before too
-gwt_run.py | if kept.exists() and stat.S_ISREG(kept.lstat().st_mode): | if kept.exists(): | the file a link points at is not this run's to change
+gwt_run.py | if stat.S_ISREG(kept.lstat().st_mode): | if True: | the file a link points at is not this run's to change
+gwt_run.py | run.close_files() | pass | a run that is done closes what an older version left open too
+gwt_run.py | for end in (".out", ".out.prev", ".json", "-*.json", ".*.jsonl"))): | for end in (".out", ".json", "-*.json", ".*.jsonl"))): | the kept output of the time before too
+gwt_run.py | for end in (".out", ".out.prev", ".json", "-*.json", ".*.jsonl"))): | for end in (".out", ".out.prev"))): | the results and the logs hold the tree's records too
+gwt_run.py | for name in ("run.json", "pre.json.gz", "pre.prev.json.gz", *( | for name in ("run.json", *( | and so do the backup and its state file
+gwt_run.py | for kept in self.dir.glob(name): | for kept in self.dir.glob("*"): | a file of someone else in the folder keeps its mode

@@ -859,6 +859,51 @@ def test_a_write_the_watchdog_cut_off_is_not_tried_again_over_a_persons_edit(tmp
     assert server.fake.store["people"]["anna"]["primary_name"]["first_name"] == "Anna Maria"
 
 
+def test_a_skip_after_the_watchdog_cut_a_try_off_keeps_a_persons_edit_of_another_field(tmp_path, server, capsys):
+    """The rename lands and is answered busy, a person sets the gender, and the try is ended as it reads the object. The
+    next try finds the name in place; the op after it would set the gender."""
+    lst, conf = setup(tmp_path, server, [ANNA, {**ANNA, "key": "u-male", "set": {"gender": "M"}}])
+    real, seen = server.fake.request, {"puts": 0, "hung": False}
+    anna = server.fake.store["people"]["anna"]
+
+    def lands_busy_then_edited(method, url, **kw):
+        answer = real(method, url, **kw)
+        if method == "PUT" and "/people/anna" in url:
+            seen["puts"] += 1
+            if seen["puts"] == 1:
+                server.fake.store["people"]["anna"].update(gender=2, change=server.fake.tick())
+                return Resp(503, "busy")
+        return answer
+
+    def hang_after_it(method, path):
+        if method == "GET" and seen["puts"] == 1 and not seen["hung"]:
+            seen["hung"] = True
+            return 8
+        return 0
+
+    server.fake.request, server.delay = lands_busy_then_edited, hang_after_it
+    assert anna["gender"] == 0 and gwt_run_main(lst, conf, "--stall", "3", "--apply-tries", "3") == 4
+    step = state(lst)["steps"]["apply"]
+    assert (step["status"], step["tries"], step["no_retry"]) == ("failed", 2, ["/people/anna"])
+    assert server.fake.store["people"]["anna"]["gender"] == 2 and seen["puts"] == 1
+    assert "/people/anna: someone changed the object after an earlier try" in capsys.readouterr().err
+
+
+def test_a_delete_the_first_run_never_came_to_never_takes_the_next_object_with_that_id(tmp_path, server, capsys):
+    server.fake.add("notes", {"handle": "n1", "gramps_id": "N0001", "type": "Research", "text": {"string": "ours"}})
+    delete = {"op": "delete", "key": "d", "ruling": R, "object": {"note": "N0001"}, "expect_unreferenced": True}
+    lst, conf = setup(tmp_path, server, [ANNA, delete])
+    real = server.fake.request
+    server.fake.request = lambda m, url, **kw: Resp(503, "busy") if m == "PUT" and "/people/" in url else real(m, url, **kw)
+    assert gwt_run_main(lst, conf, "--retries", "5", "--apply-tries", "1") == 4
+    server.fake.request = real
+    server.fake.store["notes"]["n1"].update(gramps_id="N0777", change=server.fake.tick())
+    server.fake.add("notes", {"handle": "n2", "gramps_id": "N0001", "type": "Research", "text": {"string": "theirs"}})
+    assert gwt_run_main(lst, conf) == 4
+    assert {"n1", "n2"} <= set(server.fake.store["notes"]) and state(lst)["steps"]["apply"]["no_retry"] == ["/notes/n1"]
+    assert "N0001 named this object in an earlier try and names /notes/n2 now" in capsys.readouterr().err
+
+
 def test_a_delete_that_landed_never_takes_the_next_object_with_that_id(tmp_path, server, capsys):
     server.fake.add("notes", {"handle": "n1", "gramps_id": "N0001", "type": "Research", "text": {"string": "ours"}})
     delete = {"op": "delete", "key": "d", "ruling": R, "object": {"note": "N0001"}, "expect_unreferenced": True}
@@ -1029,6 +1074,28 @@ def test_every_output_kept_becomes_the_owners_only_also_of_a_step_that_is_done(t
     assert gwt_run_main(lst, conf) == 0
     assert {p.name: oct(p.stat().st_mode & 0o777) for p in d.glob("*.out*") if not p.is_symlink() and p.stat().st_mode & 0o077} == {}
     assert (d / "apply.out.prev").stat().st_size and outside.stat().st_mode & 0o777 == 0o644
+
+
+def test_a_run_that_is_done_closes_what_an_older_version_left_open(tmp_path, server, capsys):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    assert gwt_run_main(lst, conf) == 0
+    d = Path(f"{lst}.run")
+    outside, theirs = tmp_path / "outside", d / "notes.txt"
+    outside.write_text("not of this run")
+    theirs.write_text("nor this")
+    (d / "gate.out.prev").symlink_to(outside)
+    (d / "verify.out.prev").symlink_to(tmp_path / "nowhere")
+    for name in ("apply.out.prev", "pre.prev.json.gz"):
+        (d / name).write_text("from before")
+    own = [p for p in d.iterdir() if p.is_file() and not p.is_symlink() and p not in (theirs, d / "run.lock")]
+    assert {"run.json", "pre.json.gz", "backup.out", "apply.out", "apply.out.prev", "apply-1.json", "dry_run.json",
+            "verify.json", "gate.json"} <= {p.name for p in own} and [p for p in own if p.match("apply.*.jsonl")]
+    for p in (*own, outside, theirs):
+        p.chmod(0o644)
+    capsys.readouterr()
+    assert gwt_run_main(lst, conf) == 0 and "done before: every step" in capsys.readouterr().out
+    assert [p.name for p in own if p.stat().st_mode & 0o777 != 0o600] == []
+    assert [p.stat().st_mode & 0o777 for p in (outside, theirs)] == [0o644, 0o644]
 
 
 def test_a_device_keeps_its_mode(monkeypatch):

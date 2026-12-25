@@ -967,7 +967,11 @@ class Applier:
         of the list that began to write (--retry-guard), or in an earlier pass. Someone can have given the Gramps ID to
         another object since, and this op was never about that one."""
         key = self._op_key
-        if key is None or self.c.dry_run:
+        if key is None:
+            return handle
+        if self.c.dry_run:  # a plan: the run it is for takes these over (cli._plan_on_snapshot)
+            if not ref.startswith("key:") or handle != stable_handle(ref[4:]):  # an add may yet find one to reuse
+                self.c.meant.setdefault((key, cls, ref), handle)
             return handle
         if (key, cls, ref) not in self.c.meant:
             self.c.meant[(key, cls, ref)] = handle
@@ -1351,6 +1355,8 @@ class Applier:
                 try:
                     if not self._before_landed_merge(index, op):
                         getattr(self, op["op"])(op)
+                    if not self._holding:
+                        self.c.settle(op["key"])
                     res.status = "done" if self.wrote else "skip"
                     res.noop = res.status == "skip" and self._noop
                     if lost and self.wrote and not self._reread_found:  # the re-read did not find the change, so this try wrote it
@@ -1400,8 +1406,6 @@ class Applier:
                 self._held[self._holding]["results"].append(res)
                 continue
             self.c.log(event="op", status=res.status, actions=res.actions)
-            if res.status in ("done", "skip"):
-                self.c.settle(op["key"])
             if res.status in ("conflict", "error"):
                 if self.continue_on_conflict:
                     self._failed.add(op["key"])
@@ -1445,8 +1449,8 @@ class Applier:
                         if missing:
                             person["person_ref_list"] = [*refs, *missing]
                             self.c.update(person)
-                            self.count("update", "Person")
-                        elif unanswered:  # the try whose answer was lost wrote them
+                        self.c.settle(*(r.key for r in results))
+                        if missing or unanswered:  # now, or in the try whose answer was lost
                             self.count("update", "Person")
                         self.c.log(event="held-write", person=held["label"], held=len(held["new"]), written=len(missing))
                         break
@@ -1469,8 +1473,6 @@ class Applier:
                                            f"Person {held['label']} failed: {error}")
                     self.c.context = {"key": res.key, "op": res.op, "ruling": res.ruling}
                     self.c.log(event="op", status=res.status, actions=res.actions)
-                if error is None:
-                    self.c.settle(*(r.key for r in results))
                 if error is not None and failed is None:
                     failed = f"the held associations of Person {held['label']} were not written: {error}"
         finally:

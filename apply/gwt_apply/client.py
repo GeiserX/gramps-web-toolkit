@@ -674,10 +674,45 @@ class Client:
         return frozenset(self.context.get("keys") or [self.context.get("key")])
 
     def settle(self, *keys: str) -> None:
-        """These ops ended as done or skipped: what they tried is no longer in doubt."""
-        for kept in (self.tried, self.doomed):
-            for k in [k for k, (_, theirs) in kept.items() if theirs & set(keys)]:
-                del kept[k]
+        """These ops are about to end as done or skipped, which says only that their own fields are as asked: look at
+        each whole object they left in doubt, so an edit of another field is not taken for theirs."""
+        for cls, handle in sorted({k for kept in (self.tried, self.doomed) for k, (_, theirs) in kept.items()
+                                   if theirs & set(keys)}):
+            self.settle_object(cls, handle)
+
+    def settle_object(self, cls: str, handle: str) -> None:
+        """Read an object that an unanswered write or delete left in doubt. As it was, as the list wrote it, or gone: no
+        longer in doubt. Anything else is someone's change, and a conflict."""
+        key, path = (cls, handle), f"/{NAMESPACE[cls]}/{handle}"
+        ours = self._ours(key)
+        if not ours:
+            return
+        live = self.get_live(cls, handle)
+        state = None if live is None else self.tried_state(cls, live)
+        if live is not None and state not in ours:
+            self._edited(key, path)
+            raise Stale(f"{cls} {live.get('gramps_id') or handle}: someone changed it after an earlier try to write or "
+                        "delete it; their change was kept, look at it before you run the list again", 412)
+        self.log(event="settled", path=path, after=state)
+        self.tried.pop(key, None)
+        if live is None:
+            self.doomed.pop(key, None)
+        elif key in self.doomed:
+            self.doomed[key] = ([state], self.doomed[key][1])
+
+    def _ours(self, key: tuple[str, str]) -> list[dict]:
+        """The states an object in doubt may be in when nobody else touched it."""
+        return [state for kept in (self.tried, self.doomed) if key in kept for state in kept[key][0]]
+
+    def _edited(self, key: tuple[str, str], path: str) -> None:
+        self._no_retry(path, "someone changed the object after an earlier try to write or delete it")
+        self.diverged.add(key)
+
+    def _refused(self, key: tuple[str, str]) -> None:
+        """The server refused the PUT just sent: what it held is on no object of ours, now or later."""
+        if self.tried.pop(key, None) and key in self.doomed:
+            self.doomed[key][0].pop()
+        self.unconfirmed.pop(key, None)
 
     @staticmethod
     def _with_ref_defaults(obj: dict) -> dict:
@@ -739,10 +774,9 @@ class Client:
             self._no_retry(path, "the object changed since the snapshot")
             raise Stale(f"{cls} {obj.get('gramps_id') or obj['handle']} changed since the snapshot; take a new one")
         key = (cls, obj["handle"])
-        ours = [state for kept in (self.tried, self.doomed) if key in kept for state in kept[key][0]]
+        ours = self._ours(key)
         if ours and self.tried_state(cls, fresh) not in ours:
-            self._no_retry(path, "someone changed the object after an earlier try to write or delete it")
-            self.diverged.add(key)
+            self._edited(key, path)
             raise ApiError(f"update {cls} {obj.get('gramps_id') or obj['handle']}: someone changed it after an earlier try "
                            "to write or delete it; their change was kept, look at it before you run the list again")
         if "_read" in obj and self._update_state(fresh) != self._update_state(json.loads(obj["_read"])):
@@ -786,12 +820,11 @@ class Client:
             self.diverged.add((cls, obj["handle"]))  # neither state: another writer may have changed it
             raise ApiError("update result differs from both preimage and intended object; no automatic retry") from exc
         except ApiError:  # a refused redirect or login: this write is in no doubt
-            self.tried.pop(key, None)
-            self.unconfirmed.pop((cls, obj["handle"]), None)
+            self.log(event="update-refused", path=path)  # the request has no line of its own that says so
+            self._refused(key)
             raise
         if r.status_code != 200:
-            self.tried.pop(key, None)
-            self.unconfirmed.pop((cls, obj["handle"]), None)  # refused: nothing was written
+            self._refused(key)
             if etag and r.status_code == 412:
                 self.diverged.add((cls, obj["handle"]))  # 412: stop --until-done
                 self._no_retry(path, "someone else changed the object between the read and the write")
@@ -853,6 +886,8 @@ class Client:
         A dry run only marks the loser as gone; the op shows what would move.
         """
         self._touched(None, None)  # a merge rewrites whatever pointed at the loser
+        for handle in (winner, loser):  # while they can still be told from what the merge makes of them
+            self.settle_object(cls, handle)
         path = f"/{NAMESPACE[cls]}/{winner}/merge/{loser}"
         self.deleted.add((cls, loser))
         self.merges.append((cls, winner, loser))

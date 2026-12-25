@@ -28,9 +28,11 @@ def _answered(e: dict) -> bool:
 
 def unsettled(entries) -> tuple[dict, dict, dict]:
     """(`Client.tried`, `Client.doomed`, `Client.meant`) as the runs that wrote `entries`, oldest first, left them. An
-    attempt is settled when a read or the server's answer decided it, when its op ended as done or skipped, or when a
-    `no-retry` line handed the object to a person: whoever runs the list again after that has been told to look at it.
-    What a reference meant counts from a run that began to write, and stays until such a line names the reference."""
+    attempt is settled when a read of the whole object or the server's answer decided it, or when a `no-retry` line handed
+    the object to a person: whoever runs the list again after that has been told to look at it. That its op ended as done
+    or skipped settles nothing: the op looks only at its own fields.
+    What a reference meant, to an op that ran or in the plan (`planned`), counts from a run that began to write, and stays
+    until such a line names the reference."""
     tried: dict = {}
     doomed: dict = {}
     meant: dict = {}
@@ -43,26 +45,28 @@ def unsettled(entries) -> tuple[dict, dict, dict]:
         ops = frozenset(e.get("keys") or [e.get("key")])
         if event == "start":
             named, writes = {}, False
-        elif event == "named":
-            (meant if writes else named).setdefault((e.get("key"), e.get("cls"), e.get("ref")), e.get("handle"))
+        elif event in ("named", "planned"):
+            for *ref, handle in e.get("meant") or [(e.get("key"), e.get("cls"), e.get("ref"), e.get("handle"))]:
+                (meant if writes else named).setdefault(tuple(ref), handle)
         elif event == "write-begins":
             meant, writes = {**named, **meant}, True
-        elif event == "op" and e.get("status") in ("done", "skip"):
-            for kept in (tried, doomed):
-                for k in [k for k, (_, theirs) in kept.items() if theirs & ops]:
-                    del kept[k]
         if key is None:
             continue
         if event == "no-retry":
             tried.pop(key, None)
             doomed.pop(key, None)
             meant = {k: h for k, h in meant.items() if k[1:] != (e.get("cls"), e.get("ref"))}
-        elif event == "update-readback" and e.get("state") == "verified":
+        elif event == "settled" or (event == "update-readback" and e.get("state") == "verified"):
             tried.pop(key, None)
-            if key in doomed and isinstance(e.get("after"), dict):  # the run itself changed what it is to delete
+            if event == "settled" and e.get("after") is None:  # it is gone: nothing is left to keep
+                doomed.pop(key, None)
+            elif key in doomed and isinstance(e.get("after"), dict):  # the run itself changed what it is to delete
                 doomed[key] = ([Client.tried_state(key[0], e["after"])], doomed[key][1])
-        elif e.get("method") in ("PUT", "DELETE") and _answered(e):  # each answer settles its own kind of write
-            (tried if e["method"] == "PUT" else doomed).pop(key, None)
+        elif event == "update-refused" or (e.get("method") == "PUT" and _answered(e)):
+            if tried.pop(key, None) and key in doomed:  # never written: whoever has the object like that did it
+                doomed[key][0].pop()
+        elif e.get("method") == "DELETE" and _answered(e):  # each answer settles its own kind of write
+            doomed.pop(key, None)
         elif event == "update-preimage" and isinstance(e.get("before"), dict) and isinstance(e.get("intended"), dict):
             tried[key] = ([Client.tried_state(key[0], e[k]) for k in ("before", "intended")], ops)
             if key in doomed:

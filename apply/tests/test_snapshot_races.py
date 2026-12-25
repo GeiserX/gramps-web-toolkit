@@ -498,9 +498,13 @@ DEL = {"event": "delete-preimage", "path": "/notes/n1", "object": {"type": "Rese
 
 
 @pytest.mark.parametrize("first,then,left", [
-    (PUT, [], 1), (DEL, [], 1), (PUT, [{"event": "op", "key": "u", "status": "done"}], 0),
-    (PUT, [{"event": "op", "key": "u", "status": "error"}], 1), (PUT, [{"event": "op", "key": "x", "status": "done"}], 1),
-    (DEL, [{"event": "op", "key": "d", "status": "skip"}], 0),
+    (PUT, [], 1), (DEL, [], 1), (PUT, [{"event": "op", "key": "u", "status": "done"}], 1),
+    (PUT, [{"event": "op", "key": "u", "status": "skip"}], 1), (DEL, [{"event": "op", "key": "d", "status": "skip"}], 1),
+    (PUT, [{"event": "settled", "path": "/people/p1", "after": {"gender": 1}}], 0),
+    (PUT, [{"event": "settled", "path": "/people/p1", "after": None}], 0),
+    (DEL, [{"event": "settled", "path": "/notes/n1", "after": None}], 0),
+    (DEL, [{"event": "settled", "path": "/notes/n1", "after": {"type": "Research"}}], 1),
+    (PUT, [{"event": "update-refused", "path": "/people/p1"}], 0), (DEL, [{"event": "update-refused", "path": "/notes/n1"}], 1),
     (PUT, [{"event": "no-retry", "path": "/people/p1"}], 0), (DEL, [{"event": "no-retry", "path": "/notes/n1"}], 0),
     (PUT, [{"event": "update-readback", "path": "/people/p1", "state": "verified"}], 0),
     (PUT, [{"event": "update-readback", "path": "/people/p1", "state": "mismatch"}], 1),
@@ -517,8 +521,7 @@ DEL = {"event": "delete-preimage", "path": "/notes/n1", "object": {"type": "Rese
     (DEL, [{"method": "PUT", "path": "/notes/n1", "status": 400, "busy": False}], 1),
     (DEL, [{"event": "update-readback", "path": "/notes/n1", "state": "verified", "after": {"type": "To Do"}}], 1),
     ({**PUT, "dry_run": True}, [], 0), ({**PUT, "path": "/people/"}, [], 0), ({**PUT, "path": "/backups/x"}, [], 0),
-    ({**PUT, "path": f"/notes/{LOCK_HANDLE}"}, [], 0), ({**PUT, "key": None, "keys": ["a", "b"]}, [], 1),
-    ({**PUT, "keys": ["a", "b"]}, [{"event": "op", "key": "b", "status": "done"}], 0)])
+    ({**PUT, "path": f"/notes/{LOCK_HANDLE}"}, [], 0), ({**PUT, "key": None, "keys": ["a", "b"]}, [], 1)])
 def test_what_a_log_leaves_in_doubt(first, then, left):
     tried, doomed, _ = attempts.unsettled([first, *then])
     assert len(tried) + len(doomed) == left
@@ -528,6 +531,8 @@ def test_the_last_write_and_the_first_delete_of_an_object_count():
     tried, doomed, _ = attempts.unsettled([PUT, {**PUT, "intended": {"gender": 2}}, DEL, {**DEL, "object": {"type": "To Do"}}])
     assert tried[("Person", "p1")] == ([{"gender": 0}, {"gender": 2}], {"u"})
     assert doomed[("Note", "n1")] == ([{"type": "Research"}], {"d"})
+    tried, _, _ = attempts.unsettled([{**PUT, "key": None, "keys": ["a", "b"]}])
+    assert tried[("Person", "p1")][1] == {"a", "b"}  # a held write is every op's it was for
 
 
 def test_a_write_of_an_op_ahead_of_the_delete_is_what_the_delete_may_find():
@@ -535,17 +540,27 @@ def test_a_write_of_an_op_ahead_of_the_delete_is_what_the_delete_may_find():
     _, doomed, _ = attempts.unsettled([DEL, sent])
     assert doomed[("Note", "n1")] == ([{"type": "Research"}, {"type": "To Do"}], {"d"})  # it may have landed
     landed = {"event": "update-readback", "path": "/notes/n1", "state": "verified", "after": {"type": "To Do"}, "key": "u"}
-    _, doomed, _ = attempts.unsettled([DEL, sent, landed, {"event": "op", "key": "u", "status": "done"}])
-    assert doomed[("Note", "n1")] == ([{"type": "To Do"}], {"d"})
+    seen = {"event": "settled", "path": "/notes/n1", "after": {"type": "To Do"}, "key": "u"}
+    for sure in (landed, seen):
+        _, doomed, _ = attempts.unsettled([DEL, sent, sure, {"event": "op", "key": "u", "status": "done"}])
+        assert doomed[("Note", "n1")] == ([{"type": "To Do"}], {"d"})
+    busy = {"method": "PUT", "path": "/notes/n1", "status": 503, "busy": True}
+    for no in ({**busy, "status": 400, "busy": False}, {"event": "update-refused", "path": "/notes/n1"}):
+        assert attempts.unsettled([DEL, sent, no])[1][("Note", "n1")][0] == [{"type": "Research"}]
+        both = attempts.unsettled([DEL, sent, busy, sent, no])[1][("Note", "n1")][0]
+        assert both == [{"type": "Research"}, {"type": "To Do"}]  # the first of the two may still have landed
 
 
 NAMED = {"event": "named", "key": "d", "cls": "Note", "ref": "N0001", "handle": "n1"}
 BEGINS = {"event": "write-begins", "path": "/notes/n1"}
+PLANNED = {"event": "planned", "meant": [["d", "Note", "N0001", "n1"]]}
 MEANT = {("d", "Note", "N0001"): "n1"}
 
 
 @pytest.mark.parametrize("log,meant", [
     ([NAMED], {}), ([NAMED, BEGINS], MEANT), ([BEGINS, NAMED], MEANT), ([{**NAMED, "dry_run": True}, BEGINS], {}),
+    ([PLANNED], {}), ([PLANNED, BEGINS], MEANT), ([PLANNED, {**NAMED, "handle": "n2"}, BEGINS], MEANT),
+    ([PLANNED, BEGINS, {"event": "no-retry", "path": "/notes/n1", "cls": "Note", "ref": "N0001", "key": "x"}], {}),
     ([NAMED, {"event": "start"}, BEGINS], {}), ([BEGINS, {"event": "start"}, NAMED], {}),
     ([NAMED, BEGINS, {"event": "start"}, {**NAMED, "handle": "n2"}, BEGINS], MEANT),
     ([NAMED, BEGINS, {"event": "op", "key": "d", "status": "done"}], MEANT),
@@ -605,14 +620,17 @@ def test_retry_guard_is_not_for_a_revert(tmp_path, capsys):
 
 # --- a list run twice with --retry-guard ------------------------------------------------------------------------
 
-def guarded(tmp_path, monkeypatch, fake, *ops, log="apply.jsonl", retries="1"):
-    """One `gwt-apply --apply --retry-guard` of the list, the way gwt-run calls it."""
+def guarded(tmp_path, monkeypatch, fake, *ops, log="apply.jsonl", retries="1", planned=False):
+    """One `gwt-apply --apply --retry-guard` of the list, the way gwt-run calls it: `planned` on a snapshot of the tree as
+    it is now, until a write has begun."""
     monkeypatch.setattr("gwt_apply.client.requests.Session", lambda: fake)
     conf, lst = tmp_path / "gw.env", tmp_path / "list.jsonl"
     conf.write_text("GWT_URL=https://gw.example\nGWT_USERNAME=u\nGWT_PASSWORD=pw\nGWT_TREE=tree-test\n")
     lst.write_text("".join(json.dumps(op) + "\n" for op in ops))
+    pre = tmp_path / "pre.json"
+    pre.write_text(json.dumps({"format": snapshot.FORMAT, "taken": "2026-12-25T00:00:00+00:00", **snap(fake)}))
     return main([str(lst), "--config", str(conf), "--retry-wait", "0", "--retries", retries, "--apply", "--retry-guard",
-                 "--log", str(tmp_path / log)])
+                 "--log", str(tmp_path / log), *(["--snapshot", str(pre)] if planned else [])])
 
 
 def answered_once(fake, method, path, answer, lands=False, then=lambda: None):
@@ -832,10 +850,182 @@ def test_a_delete_may_find_only_what_the_last_confirmed_write_of_the_list_left(f
     assert c.doomed == {("Note", "n1"): ([{**state, "type": "To Do"}], {"d"})}
 
 
-def test_a_dry_run_binds_no_reference(fake, tmp_path):
+def test_a_dry_run_names_no_reference_in_the_log(fake, tmp_path):
     c = client(fake, dry_run=True, log_path=str(tmp_path / "log.jsonl"))
     assert run(c, RENAME)[0].status == "done"
-    assert not c.meant and not [e for e in entries(tmp_path / "log.jsonl") if e.get("event") == "named"]
+    assert not [e for e in entries(tmp_path / "log.jsonl") if e.get("event") in ("named", "planned", "no-retry")]
+
+
+# --- an op the run never came to ----------------------------------------------------------------------------------
+
+def note_id_given_away(fake):
+    change(fake, "notes", "n1", gramps_id="N0777")
+    fake.add("notes", {"handle": "n2", "gramps_id": "N0001", "type": "Research", "text": {"string": "theirs"}})
+
+
+@pytest.mark.parametrize("again", [False, True])
+def test_a_delete_the_run_never_came_to_is_for_the_object_of_its_plan(fake, tmp_path, monkeypatch, capsys, again):
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, DELETE_NOTE, planned=True) == 1
+    note_id_given_away(fake)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, DELETE_NOTE, planned=again) == 1
+    assert {"n1", "n2"} <= set(fake.store["notes"]) and "names another Note than in an earlier try" in capsys.readouterr().out
+    assert told(tmp_path) == [("/notes/n1", "N0001 named this object in an earlier try and names /notes/n2 now")]
+
+
+def test_the_plan_of_a_run_that_wrote_nothing_binds_nothing(fake, tmp_path, monkeypatch):
+    real = fake.request
+    fake.request = lambda m, url, **kw: BUSY if m == "GET" and url.endswith("/people/p1") else real(m, url, **kw)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, DELETE_NOTE, planned=True) == 1
+    fake.request = real
+    note_id_given_away(fake)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, DELETE_NOTE, planned=True) == 0
+    assert "n1" in fake.store["notes"] and "n2" not in fake.store["notes"] and told(tmp_path) == []
+
+
+PLACE = {"op": "add_place", "key": "np", "ruling": R, "name": "Shelbyville", "type": "City"}
+HIDE_PLACE = {"op": "update_place", "key": "up", "ruling": R, "place": "key:np", "set": {"private": True}}
+SHELBYVILLE = {"handle": "pl2", "name": {"value": "Shelbyville"}, "place_type": "City"}
+
+
+def test_a_key_the_plan_took_for_an_object_of_the_tree_is_not_another_one_later(fake, tmp_path, monkeypatch):
+    fake.add("places", SHELBYVILLE)
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, PLACE, RENAME, HIDE_PLACE, planned=True) == 1
+    change(fake, "places", "pl2", name={"value": "Elsewhere"})  # so the add now makes a place of its own
+    assert guarded(tmp_path, monkeypatch, fake, PLACE, RENAME, HIDE_PLACE) == 1
+    assert [p for p, _ in told(tmp_path)] == ["/places/pl2"]
+    assert not [o for o in fake.store["places"].values() if o.get("private")]
+
+
+def test_an_add_the_run_never_came_to_may_reuse_what_someone_made_since(fake, tmp_path, monkeypatch):
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, PLACE, HIDE_PLACE, planned=True) == 1
+    fake.add("places", SHELBYVILLE)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, PLACE, HIDE_PLACE) == 0
+    assert fake.store["places"]["pl2"]["private"] is True and told(tmp_path) == []
+
+
+# --- an op that finds its change in place -------------------------------------------------------------------------
+
+MALE = {"op": "update_person", "key": "g", "ruling": R, "person": "I0001", "set": {"gender": "M"}}
+CHANGED = "someone changed the object after an earlier try to write or delete it"
+
+
+@pytest.mark.parametrize("edited", [True, False])
+def test_an_op_that_skips_does_not_take_another_field_for_its_own(fake, tmp_path, monkeypatch, edited):
+    """The rename lands and is answered busy, a person sets the gender, and the run is killed as it reads the object."""
+    real, seen = fake.request, {"put": False, "killed": False}
+
+    def request(m, url, **kw):
+        if m == "GET" and url.endswith("/people/p1") and seen["put"] and not seen["killed"]:
+            seen["killed"] = True
+            raise KeyboardInterrupt
+        answer = real(m, url, **kw)
+        if m == "PUT" and url.endswith("/people/p1") and not seen["put"]:
+            seen["put"] = True
+            if edited:
+                change(fake, "people", "p1", gender=2)
+            return BUSY
+        return answer
+    fake.request = request
+    with pytest.raises(KeyboardInterrupt):
+        guarded(tmp_path, monkeypatch, fake, RENAME, MALE)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, MALE) == (1 if edited else 0)
+    assert fake.store["people"]["p1"]["gender"] == (2 if edited else 1)
+    assert told(tmp_path) == ([("/people/p1", CHANGED)] if edited else [])
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, MALE) == 0  # a person looked, and runs the list again
+    assert fake.store["people"]["p1"]["gender"] == 1 and len(told(tmp_path)) == edited
+
+
+@pytest.mark.parametrize("op", [RENAME, ASSOCIATE])
+def test_an_edit_after_a_lost_answer_was_looked_up_is_a_conflict_in_the_same_run(fake, tmp_path, op):
+    """Also of the one write for held associations. The look right after the busy answer finds the change in place."""
+    c, real, n = client(fake, log_path=str(tmp_path / "log.jsonl")), fake.request, {"puts": 0, "gets": 0}
+
+    def request(m, url, **kw):
+        if m == "GET" and n["puts"] and url.endswith("/people/p1"):
+            n["gets"] += 1
+            if n["gets"] == 2:
+                change(fake, "people", "p1", gender=2)
+        answer = real(m, url, **kw)
+        if m == "PUT":
+            n["puts"] += 1
+            return BUSY
+        return answer
+    fake.request = request
+    res = run(c, op, retries=3)[0]
+    assert res.status == "conflict" and "their change was kept" in res.actions[-1], res.actions
+    assert n["puts"] == 1 and c.diverged == {("Person", "p1")} and no_retry(tmp_path) == [CHANGED]
+
+
+def test_an_op_settles_only_what_it_was_itself_about(fake):
+    c = client(fake)
+    c.tried[("Person", "p1")] = ([c.tried_state("Person", c.get("Person", "p1"))], frozenset({"other"}))
+    assert run(c, {**MALE, "person": "I0002"})[0].status == "done"
+    assert ("Person", "p1") in c.tried
+
+
+def test_a_skip_leaves_the_delete_after_it_only_what_the_skip_saw(fake, tmp_path):
+    c = client(fake, log_path=str(tmp_path / "log.jsonl"))
+    was = c.tried_state("Note", c.get("Note", "n1"))
+    change(fake, "notes", "n1", type="To Do")
+    c.tried[("Note", "n1")] = ([was, {**was, "type": "To Do"}], frozenset({"un"}))
+    c.doomed[("Note", "n1")] = ([was, {**was, "type": "To Do"}], frozenset({"d"}))
+    assert run(c, TO_DO)[0].status == "skip"
+    assert not c.tried and c.doomed == {("Note", "n1"): ([{**was, "type": "To Do"}], {"d"})}
+    del fake.store["notes"]["n1"]
+    c.settle("d")
+    assert not c.doomed
+    assert [e["after"] for e in entries(tmp_path / "log.jsonl") if e.get("event") == "settled"] == [{**was, "type": "To Do"}, None]
+
+
+@pytest.mark.parametrize("handle", ["p1", "p2"])
+@pytest.mark.parametrize("edited", [True, False])
+def test_a_merge_first_looks_at_what_an_earlier_try_left_in_doubt(fake, handle, edited):
+    c, real, posts = client(fake), fake.request, []
+
+    def request(m, url, **kw):  # the shared fake has no merge; the server's rewrites the winner
+        if "/merge/" in url:
+            posts.append(url)
+            change(fake, "people", "p1", note_list=["n1"])
+            return Resp(200, [])
+        return real(m, url, **kw)
+    fake.request = request
+    c.tried[("Person", handle)] = ([c.tried_state("Person", c.get("Person", handle))], frozenset({"m"}))
+    if edited:
+        change(fake, "people", handle, gender=2)
+        with pytest.raises(ApiError, match="their change was kept"):
+            c.merge("Person", "p1", "p2")
+        assert not posts and ("Person", "p2") not in c.deleted
+    else:
+        c.merge("Person", "p1", "p2")
+        c.settle("m")
+        assert len(posts) == 1 and not c.tried
+
+
+# --- a write the server refused -----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("answer", [Resp(400, "no"), Resp(302, "")])
+def test_what_a_refused_write_held_is_not_the_lists_when_someone_else_writes_it(fake, tmp_path, monkeypatch, answer):
+    ops = [TO_DO, {**TO_DO, "key": "un2", "set": {"type": "General"}}, DELETE_NOTE]
+    answered_once(fake, "DELETE", "/notes/n1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1
+    answered_once(fake, "PUT", "/notes/n1", answer)
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1 and told(tmp_path) == []
+    change(fake, "notes", "n1", type="To Do")  # a person, not the list
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1
+    assert fake.store["notes"]["n1"]["type"] == "To Do" and told(tmp_path) == [("/notes/n1", CHANGED)]
+
+
+@pytest.mark.parametrize("answer", [Resp(400, "no"), Resp(302, "")])
+def test_a_refused_write_ahead_of_a_delete_is_forgotten_in_the_same_run(fake, answer):
+    c = client(fake)
+    was = c.tried_state("Note", c.get("Note", "n1"))
+    c.doomed[("Note", "n1")] = ([was], frozenset({"d"}))
+    answered_once(fake, "PUT", "/notes/n1", answer)
+    assert run(c, TO_DO)[0].status == "error"
+    assert not c.tried and not c.unconfirmed and c.doomed == {("Note", "n1"): ([was], {"d"})}
 
 
 @pytest.mark.parametrize("log", ["apply[2].jsonl", "apply*.jsonl", "a?b.[x]"])

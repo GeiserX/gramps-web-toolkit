@@ -139,6 +139,11 @@ def _plan_on_snapshot(ops: list[dict], snap: dict, client: Client, *, tag: str |
     if changed:
         more = [f"... and {len(changed) - 40} more"] if len(changed) > 40 else []
         return changed[:40] + more + ["the tree changed since the snapshot; take a new one"]
+    # a run that stops halfway has not come to its last ops: the next try must know what their references meant too
+    planned = {ref: handle for ref, handle in planner.meant.items() if ref not in client.meant}
+    if planned:
+        client.meant.update(planned)
+        client.log(event="planned", meant=[[*ref, handle] for ref, handle in planned.items()])
     return []
 
 

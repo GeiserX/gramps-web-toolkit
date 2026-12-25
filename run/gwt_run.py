@@ -550,11 +550,17 @@ class Run:
         raise Stop(EXIT["failed"], f"gate: gwt-check did not finish (exit {code}); running the same gwt-run again "
                                    f"tries it again; see {self.dir / 'gate.out'}")
 
+    def close_files(self) -> None:
+        """What an older version left open to others becomes the owner's only, also in a run that is done: the files a
+        run writes, no other file of the folder, and never what a link points at."""
+        for name in ("run.json", "pre.json.gz", "pre.prev.json.gz", *(
+                step + end for step in STEPS for end in (".out", ".out.prev", ".json", "-*.json", ".*.jsonl"))):
+            for kept in self.dir.glob(name):
+                if stat.S_ISREG(kept.lstat().st_mode):
+                    kept.chmod(0o600)
+
     def run(self) -> int:
         for name in STEPS:
-            for kept in (self.dir / f"{name}.out", self.dir / f"{name}.out.prev"):  # from a version that left them open
-                if kept.exists() and stat.S_ISREG(kept.lstat().st_mode):
-                    kept.chmod(0o600)
             if self.step(name).get("status") == "ok":
                 print(f"{name}: done before, skipped", flush=True)
                 continue
@@ -634,6 +640,7 @@ def main(argv: list[str] | None = None) -> int:
         handlers = {sig: signal.signal(sig, _signalled) for sig in (signal.SIGTERM, signal.SIGHUP)}
     try:
         try:
+            run.close_files()
             run.load()
         except Stop as stop:  # run.json stays as it was: it belongs to the run that wrote it
             print(f"gwt-run: {stop}", file=sys.stderr)
