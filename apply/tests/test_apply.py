@@ -1289,7 +1289,7 @@ def test_apply_on_a_current_snapshot_reads_almost_nothing(fake, scan, tmp_path, 
 
 
 def test_an_object_changed_during_a_snapshot_apply_stops_it(fake, tmp_path, env, capsys):
-    from gwt_apply.client import Client, Stale
+    from gwt_apply.client import Client
     from gwt_apply import snapshot
     c = Client("https://gw.example", "u", "pw", tree="tree-test", dry_run=False, session=fake)
     c.login()
@@ -1538,10 +1538,10 @@ def test_merge_person_moves_everything_and_notes_it(scan, tmp_path):
     fake = MergingFake()
     fake.add("people", {"handle": "anna", "gender": 0, "primary_name": {"first_name": "Anna", "surname_list": [{"surname": "Example", "primary": True}]}})
     dup = fake.add("people", {"handle": "anna2", "gender": 0, "primary_name": {"first_name": "Ana", "surname_list": [{"surname": "Example", "primary": True}]}})
-    b = fake.add("events", {"handle": "b2", "type": "Birth", "date": parse_date("1890")})
+    fake.add("events", {"handle": "b2", "type": "Birth", "date": parse_date("1890")})
     dup["event_ref_list"] = [{"_class": "EventRef", "ref": "b2", "role": "Primary"}]
     dup["birth_ref_index"] = 0
-    kid = fake.add("people", {"handle": "kid", "primary_name": {"first_name": "Tom", "surname_list": [{"surname": "Example"}]}})
+    fake.add("people", {"handle": "kid", "primary_name": {"first_name": "Tom", "surname_list": [{"surname": "Example"}]}})
     fake.add("people", {"handle": "bob", "gender": 1, "primary_name": {"first_name": "Bob", "surname_list": [{"surname": "Sample"}]}})
     fake.add("families", {"handle": "fam", "mother_handle": "anna2", "father_handle": "bob", "child_ref_list": [{"ref": "kid", "frel": "Birth", "mrel": "Birth"}]})
     fake.add("families", {"handle": "famw", "mother_handle": "anna", "father_handle": "bob"})
@@ -2501,7 +2501,7 @@ def test_the_loser_checks_send_no_request_on_a_first_run(cls, monkeypatch):
         assert [r.status for r in run(fake, ops)] == ["done"] * len(ops)
         with_check = len(fake.calls)
         with monkeypatch.context() as m:
-            m.setattr(Applier, "_loser_replaced", lambda self, cls, merge, handle: False)
+            m.setattr(Applier, "_loser_replaced", lambda self, merge, handle: False)
             m.setattr(Applier, "_read_merges_lost_by", lambda self, cls, ref, handle: None)
             fake = _classes_fake()
             assert [r.status for r in run(fake, ops)] == ["done"] * len(ops)
@@ -6066,7 +6066,7 @@ def test_a_rename_after_an_unconfirmed_rename_to_the_same_title_is_a_conflict(fa
     second = dict(first, key="u2", source="S0003", expect="Parish books, marriages")
     client = Client("https://gw.example", "u", "s3cret-pw", tree="tree-test", dry_run=False, session=fake)
     client.login()
-    real, stale = client.get_live, {}
+    real = client.get_live
 
     def get_live(cls, handle, **kw):  # every read of s1 after its PUT still serves the old title
         got = real(cls, handle, **kw)

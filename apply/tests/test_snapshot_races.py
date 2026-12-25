@@ -1364,6 +1364,10 @@ def test_the_snapshot_and_the_json_result_are_the_owners_only(fake, tmp_path, mo
         asked = []
         monkeypatch.setattr(os, "fchmod", lambda *a: asked.append(a))
         _write_json("/dev/null", [], [], "")
+        os.mkfifo(tmp_path / "pipe")  # one the user owns, unlike /dev/null
+        reader = os.open(tmp_path / "pipe", os.O_RDONLY | os.O_NONBLOCK)
+        _write_json(str(tmp_path / "pipe"), [], [], "")
+        os.close(reader)
         assert asked == []  # not a regular file: its mode is not ours to change
         _write_json(str(tmp_path / "born.json"), [], [], "")  # closed from the start, not only after the chmod
     finally:

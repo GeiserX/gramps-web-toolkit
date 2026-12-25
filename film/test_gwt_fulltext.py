@@ -2,6 +2,8 @@
 import io
 import json
 import os
+import random
+import re
 import shutil
 import sys
 import tempfile
@@ -1285,6 +1287,27 @@ class PhraseTest(unittest.TestCase):
     def test_the_line_of_a_late_hit_counts_from_one(self):
         hits = F.phrase_hits('uno\ndos\ntres Ana Erbau Sola', 'Erbau Sola')
         self.assertEqual(hits[0][0], 3)
+
+    def test_the_line_of_every_hit_is_the_one_a_count_from_the_start_gives(self):
+        rnd = random.Random(7)
+        for _ in range(200):
+            text = ''.join(rnd.choice(['Erbau Sola', 'Erbau\nSola', 'Erbau \n\n Sola', '\n', ' ', ' vecino ', '\r\n'])
+                           for _ in range(30))
+            starts = [m.start() for m in re.finditer(r'\bErbau\s+Sola\b', text)]
+            self.assertEqual([h[0] for h in F.phrase_hits(text, 'Erbau Sola')],
+                             [text.count('\n', 0, at) + 1 for at in starts])
+
+    def test_the_text_before_a_hit_is_not_counted_again_for_the_next_one(self):
+        class Text(str):
+            counted = 0
+
+            def count(self, sub, start=0, end=None):
+                Text.counted += end - start
+                return super().count(sub, start, end)
+
+        text = Text('dijo Erbau Sola\n' * 50)
+        self.assertEqual([h[0] for h in F.phrase_hits(text, 'Erbau Sola')], list(range(1, 51)))
+        self.assertLessEqual(Text.counted, len(text))
 
     def test_words_not_adjacent_are_no_hit(self):
         self.assertEqual(F.phrase_hits('Erbau y luego, páginas más allá, Sola.', 'Erbau Sola'), [])

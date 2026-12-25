@@ -107,7 +107,7 @@ def repeats(sosa):
     return out
 
 
-def read_new(path, tree, sosa):
+def read_new(path, sosa):
     """The set of Sosa numbers named in the file: a tree id counts for its place in the chart, a number as is."""
     ids = {}
     for k, v in sosa.items():
@@ -528,7 +528,7 @@ def main(argv=None):
         return 2
     sosa = ancestors(tree, args.root, args.generations)
     try:
-        new = read_new(args.new, tree, sosa) if args.new else set()
+        new = read_new(args.new, sosa) if args.new else set()
     except (OSError, ValueError) as e:
         print(f'gwt-fan: cannot read --new: {e}', file=sys.stderr)
         return 2

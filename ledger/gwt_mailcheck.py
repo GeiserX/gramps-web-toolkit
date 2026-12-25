@@ -252,9 +252,6 @@ def run_check(args):
     return 1 if blocks(found) else 0
 
 
-SHEET_ROW = ('fecha', 'destino', 'asunto', 'id_gmail', 'cuenta_origen', 'seguimiento', 'respuesta', 'notas')
-
-
 def cell(value):
     return ' '.join(str(value or '').split())
 

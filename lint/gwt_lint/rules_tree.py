@@ -408,6 +408,11 @@ class _Citers:
     def _build_aliases(view, ops) -> dict[tuple[str, str], str]:
         """Map keys of add_source / add_citation ops that gwt-apply reuses to their snapshot handles."""
         aliases: dict[tuple[str, str], str] = {}
+        titled: dict[str, list] = {}  # title -> [(handle, source)], read when an op first needs it
+        cited: dict[str | None, list] = {}  # source handle -> [(handle, citation)]
+        for h, row in view.tree.handles["Citation"].items():
+            cited.setdefault(row.get("source_handle"), []).append((h, row))
+        paged: dict[str | None, dict[str, list]] = {}  # the same, by page, for each source an op cites
         for op in ops:
             if op["op"] == "add_source" and op.get("key"):
                 k = f"key:{op['key']}"
@@ -416,10 +421,12 @@ class _Citers:
                     aliases[("Source", k)] = made
                     continue
                 title = (op.get("title") or "").strip()
+                if not titled:
+                    for h, row in view.tree.handles["Source"].items():
+                        titled.setdefault((row.get("title") or "").strip(), []).append((h, row))
                 matches = [
-                    h for h, row in view.tree.handles["Source"].items()
-                    if (row.get("title") or "").strip() == title
-                    and all((row.get(f) or "").strip() == op[f].strip() for f in ("author", "pubinfo") if op.get(f))
+                    h for h, row in titled.get(title, ())
+                    if all((row.get(f) or "").strip() == op[f].strip() for f in ("author", "pubinfo") if op.get(f))
                 ]
                 if len(matches) == 1:
                     aliases[("Source", k)] = matches[0]
@@ -438,10 +445,13 @@ class _Citers:
                         want_date = dates.date_key(dates.parse_date(op["date"]))
                     except dates.DateError:
                         want_date = None
+                if src not in paged:
+                    paged[src] = {}
+                    for h, row in cited.get(src, ()):
+                        paged[src].setdefault((row.get("page") or "").strip(), []).append((h, row))
                 matches = [
-                    h for h, row in view.tree.handles["Citation"].items()
-                    if row.get("source_handle") == src and (row.get("page") or "").strip() == page
-                    and (op.get("confidence") is None or int(row.get("confidence", 2)) == int(op["confidence"]))
+                    h for h, row in paged[src].get(page, ())
+                    if (op.get("confidence") is None or int(row.get("confidence", 2)) == int(op["confidence"]))
                     and (want_date is None or dates.date_key(row.get("date")) == want_date)
                 ]
                 if len(matches) == 1:

@@ -926,8 +926,7 @@ class Rows(unittest.TestCase):
         self.assertIn('--max-gen must be 1 or more', err)
 
     def test_a_missing_file_exits_2(self):
-        code, out, err = contextlib.redirect_stderr(io.StringIO()), None, None
-        with contextlib.redirect_stderr(io.StringIO()) as err:
+        with contextlib.redirect_stderr(io.StringIO()):
             code = V.main(['--dump', os.path.join(self.dir, 'none.json'), '--root', 'ROOT'])
         self.assertEqual(code, 2)
 

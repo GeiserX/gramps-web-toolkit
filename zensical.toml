@@ -1,6 +1,3 @@
-# Generated from mkdocs.yml by mkdocs-to-zensical.py; the why of every block is in
-# new-repo/templates/zensical.toml. Edit this file, not mkdocs.yml, which is gone.
-
 [project]
 site_name = "gramps-web-toolkit"
 site_url = "https://geiserx.github.io/gramps-web-toolkit/"

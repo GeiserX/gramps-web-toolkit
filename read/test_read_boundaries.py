@@ -49,8 +49,8 @@ class Transport(Base):
 
     def test_json_with_a_page_predicate_checks_wall_markers_first(self):
         data = b'{"message":"captcha"}'
-        self.assertEqual(gwt_reader.classify_answer(200, {}, data, page=lambda text: True), 'wall')
-        self.assertEqual(gwt_reader.classify_answer(200, {}, data, expect=lambda doc: True), 'ok')
+        self.assertEqual(gwt_reader.classify_answer(200, data, page=lambda text: True), 'wall')
+        self.assertEqual(gwt_reader.classify_answer(200, data, expect=lambda doc: True), 'ok')
 
 
 def test_two_writers_use_distinct_files_beside_the_destination(tmp_path):

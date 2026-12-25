@@ -6,6 +6,7 @@ import datetime
 import re
 import unicodedata
 from collections import defaultdict
+from functools import cached_property
 
 from . import dates, homonyms
 from .dates import type_label
@@ -892,6 +893,62 @@ def _name_index(P: dict) -> tuple[dict, dict, dict]:
     return groups, by_surname, by_given
 
 
+class _NameSets:
+    """The distinct word sets of one side of the spellings (all given names, or all surnames). A village has thousands
+    of spellings and few of these, so the sets related to one are worked out once."""
+
+    def __init__(self, sides):
+        self.beside = defaultdict(set)  # word set -> the word sets found on the other side of it
+        for words, other in sides:
+            self.beside[words].add(other)
+        self._by_word = defaultdict(list)
+        for words in self.beside:
+            for w in words:
+                self._by_word[w].append(words)
+        self._related = {}
+
+    def cost(self, words: frozenset) -> int:
+        """How many sets `related` looks at for these words."""
+        return sum(len(self._by_word[w]) for w in words)
+
+    def related(self, words: frozenset) -> set:
+        """The sets that hold these words or that these words hold, themselves included."""
+        if words not in self._related:
+            self._related[words] = {o for w in words for o in self._by_word[w] if words <= o or o <= words}
+        return self._related[words]
+
+
+SHORT_WALK = 32  # spellings compared one by one without asking whether the name sets would be quicker
+
+
+class _Spellings:
+    """Every distinct (given names, surnames) of the tree, to find the ones that may be the same person."""
+
+    def __init__(self, groups: dict, by_surname: dict, by_given: dict):
+        self.groups, self.by_surname, self.by_given = groups, by_surname, by_given
+
+    # Made at the first long walk: a tree of rare names never needs them.
+    given = cached_property(lambda self: _NameSets(self.groups))
+    surnames = cached_property(lambda self: _NameSets((s, g) for g, s in self.groups))
+    place = cached_property(lambda self: {pair: n for n, pair in enumerate(self.groups)})
+
+    def candidates(self, g: frozenset, s: frozenset) -> set:
+        # A match shares a surname and a given name. Walk the shorter index.
+        by_s, by_g = sum(len(self.by_surname[t]) for t in s), sum(len(self.by_given[t]) for t in g)
+        words, index = (s, self.by_surname) if by_s <= by_g else (g, self.by_given)
+        walk = min(by_s, by_g)
+        if walk <= SHORT_WALK or walk <= self.given.cost(g) + self.surnames.cost(s):  # a rare name: nothing to gain
+            return {pair for t in words for pair in index[t] if _fuzzy_related(g, s, *pair)}
+        if words is s:
+            found = [(gc, sc) for sc in self.surnames.related(s) for gc in self.given.related(g) & self.surnames.beside[sc]]
+        else:
+            found = [(gc, sc) for gc in self.given.related(g) for sc in self.surnames.related(s) & self.given.beside[gc]]
+        # In the order of the walk above: two people with one Gramps ID share a finding, and the first one words it.
+        side, order = (1 if words is s else 0), list(words)
+        found.sort(key=lambda pair: (next(n for n, t in enumerate(order) if t in pair[side]), self.place[pair]))
+        return {pair for pair in found if pair != (g, s)}
+
+
 def _fact(T: dict, facts: dict, h: str) -> tuple:
     if h not in facts:
         P = T["people"]
@@ -939,13 +996,6 @@ def _touched(T: dict, in_scope, h: str) -> bool:
         in_scope("families", fh) for fh in p.get("family_list", []) + p.get("parent_family_list", []))
 
 
-def _fuzzy_candidates(by_surname: dict, by_given: dict, g: frozenset, s: frozenset) -> set:
-    # A match shares a surname and a given name. Walk the shorter index.
-    by_s, by_g = sum(len(by_surname[t]) for t in s), sum(len(by_given[t]) for t in g)
-    pool = (by_surname[t] for t in s) if by_s <= by_g else (by_given[t] for t in g)
-    return {pair for lst in pool for pair in lst if _fuzzy_related(g, s, *pair)}
-
-
 def _fuzzy_related(g: frozenset, s: frozenset, gc: frozenset, sc: frozenset) -> bool:
     if (g, s) == (gc, sc):
         return False
@@ -982,6 +1032,7 @@ def _fuzzy_pair(T: dict, out: Findings, facts: dict, skipped: set, h: str, c: st
 
 def fuzzy_person_checks(T: dict, out: Findings, in_scope, info: dict) -> None:
     groups, by_surname, by_given = _name_index(T["people"])
+    spellings = _Spellings(groups, by_surname, by_given)
     facts: dict[str, tuple] = {}
     skipped: set[str] = set()
     touched = {h for h in T["people"] if _touched(T, in_scope, h)}
@@ -989,7 +1040,7 @@ def fuzzy_person_checks(T: dict, out: Findings, in_scope, info: dict) -> None:
         scoped = [h for h in members if h in touched]
         if not scoped:
             continue
-        for candidate in _fuzzy_candidates(by_surname, by_given, g, s):
+        for candidate in spellings.candidates(g, s):
             for h in scoped:
                 for c in groups[candidate]:
                     if c not in touched or h < c:

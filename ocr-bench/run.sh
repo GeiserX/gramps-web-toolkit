@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run every engine over a folder of staged page images (see stage.py).
 #
-#   BENCH_HOME=/Volumes/Data/scratch/ocr-bench ./run.sh PAGES OUT [engine ...]
+#   BENCH_HOME=/tmp/ocr-bench ./run.sh PAGES OUT [engine ...]
 #
 # Engines: tesseract kraken trocr-hist trocr-es paddle doctr surya (default: all, in that
 # order; trocr-* reuse the lines kraken found, so kraken runs first). Pages that already

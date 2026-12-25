@@ -69,7 +69,7 @@ def form_token(page):
     return html.unescape(m.group(1) or m.group(2)) if m else None
 
 
-def search_fields(site, surname='', given='', year_from='', year_to='', kind='', counties=()):
+def search_fields(surname='', given='', year_from='', year_to='', kind='', counties=()):
     """The form's fields, in the form's names. `region` is the form's empty trap field: it must stay empty."""
     f = [('search_query[last_name]', surname), ('search_query[first_name]', given),
          ('search_query[start_year]', year_from), ('search_query[end_year]', year_to)]
@@ -157,7 +157,7 @@ def search(a, R):
     _, _, body, _ = gwt_reader.get_api(R, host + '/search_queries/new', {'accept': 'text/html'}, refresh=True,
                                        page=lambda p: form_token(p) is not None)
     token = form_token(body.decode('utf-8', 'replace'))
-    fields = search_fields(a.ukgen, a.surname, a.given, a.year_from, a.year_to, a.kind, a.county)
+    fields = search_fields(a.surname, a.given, a.year_from, a.year_to, a.kind, a.county)
     url = host + '/search_queries'
     data = urllib.parse.urlencode([('utf8', '✓'), ('authenticity_token', token)] + fields
                                   + [('commit', 'Search')]).encode()

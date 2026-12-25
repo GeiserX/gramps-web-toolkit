@@ -12,7 +12,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .client import NAMESPACE, ApiError, Client, Retryable, Stale
+from .client import NAMESPACE, ApiError, Client, Retryable, Stale, Writes
 from .dates import DateError, date_key, parse_date
 from .merge_guard import same_day_review_required
 
@@ -1024,7 +1024,7 @@ class Applier:
         merges = self._losers.pop((cls, ref), [])
         try:
             for merge in merges:
-                if (cls, ref) in self._gone or not self._loser_replaced(cls, merge, handle):
+                if (cls, ref) in self._gone or not self._loser_replaced(merge, handle):
                     continue
                 try:
                     holder = self._merge_winner(cls, merge)
@@ -1039,7 +1039,7 @@ class Applier:
             self._losers[(cls, ref)] = merges
             raise
 
-    def _loser_replaced(self, cls: str, merge: dict, handle: str) -> bool:
+    def _loser_replaced(self, merge: dict, handle: str) -> bool:
         """Whether the object with `handle`, which has the merge's loser Gramps ID, is another object than the loser
         the merge took. The merge note records the loser's handle on its last line. A note an earlier version wrote
         records none: then only an earlier --apply of this list that logged the merge as done shows the merge
@@ -1382,7 +1382,7 @@ class Applier:
                 except Retryable as exc:
                     lost += [f"answer lost on try {attempt}: {w}" for w in self.c.unknown_write]
                     if planned is not None:
-                        self.c.pending, self.c.deleted = planned
+                        self.c.pending, self.c.deleted = Writes(planned[0]), planned[1]
                     if attempt == self.retries:
                         res.status = "error"
                         self.actions += [f"{line}; the server may hold that write" for line in lost]
@@ -2746,8 +2746,7 @@ class Applier:
         source = source_of()
         handle = cit["handle"] if cit else None
         if handle is None:
-            rows = [r for r in self.c.list_all("Citation", ["source_handle", "page", "confidence", "date", "gramps_id"])
-                    if same_page(r)]
+            rows = self.c.citations_on_page(source, page, ["source_handle", "page", "confidence", "date", "gramps_id"])
 
             def fix(f):
                 return (f"{'raise it' if f == 'confidence' else 'correct it'} with update_citation, or give this "
@@ -3157,7 +3156,7 @@ class Applier:
             handle = None if (cls, ref) in self._gone else self.c.handle_for_gramps_id(cls, ref)
             # the object with the loser's ID is not the loser the note records: the merge freed the ID, and an
             # unrelated object got it after the run
-            replaced = handle is not None and self._loser_replaced(cls, op, handle)
+            replaced = handle is not None and self._loser_replaced(op, handle)
             present = handle is not None and not replaced
         if present:
             return False

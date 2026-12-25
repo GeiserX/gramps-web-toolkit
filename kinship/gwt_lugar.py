@@ -63,7 +63,7 @@ def support(tree, places, pid):
 OLD_GEN = 6  # a direct this deep was born centuries ago: nobody is alive
 
 
-def old_direct(tree, person, gen):
+def old_direct(person, gen):
     """A direct with no event references at all, not even as a witness (and never a private one), at generation
     OLD_GEN or deeper is long dead: living() keeps it out only by doubt, so the puntas without a single event still
     get their hint. No
@@ -80,7 +80,7 @@ def rows_for(tree, places, root, max_gen):
     for pid, gen in sorted(direct_ancestors(tree, root, max_gen).items(), key=lambda kv: (kv[1], kv[0])):
         person = tree.people[pid]
         if tree.living(person) or birth_place(tree, places, person):
-            if not old_direct(tree, person, gen) or birth_place(tree, places, person):
+            if not old_direct(person, gen) or birth_place(tree, places, person):
                 continue  # living, or a place already known; an old direct with no events and no place is listed
         found = sorted(support(tree, places, pid).values(), key=lambda e: (-sum(e[s] for s in SOURCES), e['lugar']))
         for entry in found:

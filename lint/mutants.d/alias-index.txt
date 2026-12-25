@@ -1,0 +1,7 @@
+# The living rule: an index of the snapshot's sources and citations finds what a walk over all of them found.
+gwt_lint/rules_tree.py | titled.setdefault((row.get("title") or "").strip(), []).append((h, row)) | titled[(row.get("title") or "").strip()] = [(h, row)] | two sources with one title are both seen, so neither is taken for the one reused
+gwt_lint/rules_tree.py | titled.setdefault((row.get("title") or "").strip(), []).append((h, row)) | titled.setdefault(row.get("title"), []).append((h, row)) | spaces around a stored title do not make it another source
+gwt_lint/rules_tree.py | cited.setdefault(row.get("source_handle"), []).append((h, row)) | cited[row.get("source_handle")] = [(h, row)] | every citation of a source is a candidate
+gwt_lint/rules_tree.py | paged[src].setdefault((row.get("page") or "").strip(), []).append((h, row)) | paged[src][(row.get("page") or "").strip()] = [(h, row)] | two citations of one page are both seen
+gwt_lint/rules_tree.py | paged[src].setdefault((row.get("page") or "").strip(), []).append((h, row)) | paged[src].setdefault(row.get("page"), []).append((h, row)) | spaces around a stored page do not make it another page
+gwt_lint/rules_tree.py | if not titled: | if True: | the sources are read once, not once per add_source
