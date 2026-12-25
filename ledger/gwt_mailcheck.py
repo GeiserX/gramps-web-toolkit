@@ -29,8 +29,11 @@ written by the tool.
 `replies` crosses the sent-mail sheet with an export of the inbox and prints, for every sent row with no reply yet,
 the sent id, recipient, subject and the date and id of the answer: the same thread (`hilo`/`thread`, or the sent
 id), or the recipient writing back on the same subject; never a mail from before the sending. Two times with an
-offset compare to the minute or second both have, two plain dates by day, any other pair by day with one day of
-margin for the time zone. A reply in the thread of a sent row never goes to a request recorded in another thread.
+offset compare to the precision both have (minute, second or fraction), two plain dates by day, any other pair by day
+with one day of margin for the time zone. A reply in the thread of a sent row never goes to a request recorded in
+another thread. The copy of a sent mail in the inbox export answers no request: it has the id of a sent row and comes
+from the address in that row's `cuenta`/`account` (or `de`/`from`). Without that address, it is a copy when its
+sender is not the recipient, it repeats the subject as sent (no added Re:) and the two dates agree.
 Fill `respuesta` from it and the row leaves `due`. A match is a lead to read, never proof the archive answered the
 request.
 An answer that fits several requests is given to none of them: each candidate gets a line that starts with
@@ -46,7 +49,7 @@ no reply yet (`respuesta` / `reply` empty).
 
 A sent-mail file is a JSON list, one JSON object per line, or a table with commas or tabs (a sheet exported as
 CSV or TSV; a semicolon-separated file is refused, exit 2). Columns,
-in Spanish or English: destino/to, asunto/subject, id_gmail/id, fecha/date, seguimiento/followup,
+in Spanish or English: destino/to, asunto/subject, id_gmail/id, fecha/date, cuenta/account, seguimiento/followup,
 respuesta/reply. Other columns are ignored. The tool never opens a mailbox or a sheet itself: whoever runs it
 exports them. Python standard library only.
 """
@@ -65,7 +68,7 @@ COLUMNS = {'destino': 'to', 'to': 'to', 'asunto': 'subject', 'subject': 'subject
            'fecha': 'date', 'date': 'date', 'seguimiento': 'followup', 'followup': 'followup',
            'respuesta': 'reply', 'reply': 'reply', 'de': 'from', 'from': 'from', 'hilo': 'thread',
            'thread': 'thread', 'tema': 'topic', 'topic': 'topic', 'referencia': 'ref', 'ref': 'ref',
-           'reference': 'ref'}
+           'reference': 'ref', 'cuenta': 'account', 'account': 'account'}
 FREE_MAIL = {'gmail.com', 'googlemail.com', 'outlook.com', 'outlook.es', 'hotmail.com', 'hotmail.es', 'yahoo.com',
              'yahoo.es', 'icloud.com', 'live.com', 'proton.me', 'protonmail.com'}
 SUBJECT_PREFIX = re.compile(r'^(?:(?:re|rv|fw|fwd|enc)\s*:\s*)+', re.I)
@@ -296,26 +299,47 @@ def thread_ids(sent):
 
 ISO_STAMP = re.compile(r'([0-9]{4}-[0-9]{2}-[0-9]{2})[Tt ]((?:[01][0-9]|2[0-3]):[0-5][0-9])'
                        r'(?::([0-5][0-9])(?:\.([0-9]+))?)? ?([Zz]|[+-](?:[01][0-9]|2[0-3]):?[0-5][0-9])?')
-MAIL_STAMP = re.compile(r'(?:[A-Z]{3}, *)?[0-9]{1,2} +[A-Z]{3} +[0-9]{4} +[0-9]{2}:[0-9]{2}(:[0-9]{2})?'
-                        r'(?: +(?:[+-](?:[01][0-9]|2[0-3])[0-5][0-9]|[A-Z]{1,5}))?(?: *\([^()]*\))?', re.I | re.A)
+MAIL_STAMP = re.compile(r'(?:[A-Z]{3} ?, ?)?[0-9]{1,2} [A-Z]{3} ([0-9]{4}) [0-9]{2}:[0-9]{2}(:[0-9]{2})?'
+                        r'(?: (?:[+-](?:[01][0-9]|2[0-3])[0-5][0-9]|[A-Z]{1,5}))?', re.I | re.A)
+
+
+def without_comments(text):
+    """A mail header with one space for each comment, nested ones too, and for each run of white space; '' when a
+    parenthesis has no pair."""
+    kept, depth = [], 0
+    for token in re.findall(r'\\.|.', text, re.S):  # a backslash takes the next character with it
+        if token == '(':
+            depth += 1
+        elif token == ')':
+            depth -= 1
+            if depth < 0:
+                return ''
+            kept.append(' ')
+        elif not depth:
+            kept.append(token)
+    return '' if depth else ' '.join(''.join(kept).split())
 
 
 def moment(value):
     """(day, instant) of a date cell. The day is the one written. The instant is UTC text as precise as the cell,
-    `2026-12-04T16:00` or `2026-12-04T16:00:30.125`, and '' without an offset. (None, '') when it is no date."""
+    `2026-12-04T16:00` or `2026-12-04T16:00:30.125`, and '' without a known offset. (None, '') when it is no date."""
     text = str(value or '').strip()
     day = parse_day(text)
     if day:
         return day, ''
-    iso, header = ISO_STAMP.fullmatch(text), MAIL_STAMP.fullmatch(text)
+    plain = without_comments(text)
+    iso, header = ISO_STAMP.fullmatch(text), MAIL_STAMP.fullmatch(plain)
     try:
         if iso:
             date, minute, second, fraction, zone = iso.groups()
             offset = (zone or '').upper().replace('Z', '+00:00')
             when = datetime.datetime.fromisoformat(f"{date}T{minute}:{second or '00'}{offset}")
         elif header:  # the Date header of a mail: Fri, 4 Dec 2026 16:00:00 +0000
-            second, fraction = header.group(1), None
-            when = parsedate_to_datetime(text)
+            (year, second), fraction = header.groups(), None
+            # -0000 is a UTC time from an unknown zone (RFC 2822, 3.3); Python would drop the offset.
+            when = parsedate_to_datetime(plain.replace('-0000', '+0000'))
+            if when.year != int(year):  # Python reads the year 0001 as 2001
+                return None, ''
         else:
             return None, ''
         if when.tzinfo is None:
@@ -342,15 +366,29 @@ def predates(mail_date, sent_date):
     return (sent_day - mail_day).days > margin
 
 
+def is_copy(sent, mail):
+    """Is `mail` (from the inbox) the sent mail itself? A thread export holds it too. The same id is not enough:
+    folders that number their mail can give an answer the id of a sent mail. The sender decides when the row records
+    who sent it, even in a mail to oneself. If not, all of this must hold: the sender is not the recipient, the
+    subject is the one sent (an answer adds Re:), and neither date is before the other."""
+    sent_id, sender = str(sent.get('id') or '').strip(), addresses(mail.get('from', ''))
+    if not sent_id or sent_id != str(mail.get('id') or '').strip():
+        return False
+    owner = {a for k in ('account', 'from') for a in addresses(sent.get(k, '')) if '@' in a}  # not a label: «work»
+    if owner:
+        return bool(owner & sender)
+    if addresses(sent.get('to', '')) & sender:
+        return False
+    if cell(sent.get('subject')).casefold() != cell(mail.get('subject')).casefold():
+        return False
+    return not predates(mail.get('date'), sent.get('date')) and not predates(sent.get('date'), mail.get('date'))
+
+
 def is_reply(sent, mail):
     """Is `mail` (from the inbox) an answer to `sent`? The same thread, or the recipient writing back on the same
-    subject; never the sent mail itself, nor a mail from before the sending."""
+    subject; never a mail from before the sending."""
     ids = thread_ids(sent)
     from_recipient = bool(addresses(sent.get('to', '')) & addresses(mail.get('from', '')))
-    incoming_id = str(mail.get('id') or '').strip()
-    # A thread export also holds the mail we sent. Folders that number their mail can repeat an id: the sender decides.
-    if incoming_id and incoming_id == str(sent.get('id') or '').strip() and not from_recipient:
-        return False
     if predates(mail.get('date'), sent.get('date')):
         return False
     if str(mail.get('thread') or '').strip() in ids:
@@ -366,7 +404,9 @@ def is_reply(sent, mail):
 def candidates(sent, incoming):
     """The sent rows `incoming` may answer. Rows already answered count too: the mail may be the answer they had.
     When its thread names a sent row, even one sent after it, a row recorded in another thread is out, whatever its
-    subject."""
+    subject. The copy of a sent mail answers none of them, not even another request in its thread."""
+    if any(is_copy(m, incoming) for m in sent):
+        return []
     found = [m for m in sent if is_reply(m, incoming)]
     thread = thread_ids({'thread': incoming.get('thread')})
     if any(thread & thread_ids(m) for m in sent):

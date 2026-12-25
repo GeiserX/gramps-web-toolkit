@@ -230,7 +230,7 @@ def test_a_sent_date_with_a_time_counts_as_the_day_written_in_it(tmp_path, date)
 
 def test_a_sent_date_that_is_no_date_still_refuses_the_file(tmp_path):
     history = tmp_path / 'sent.tsv'
-    for date in ('', 'ayer', '2026-02-30T09:00Z'):
+    for date in ('', 'ayer', '2026-02-30T09:00Z', 'Mon, 1 Jan 0001 09:00:00 +0000'):
         history.write_text(f'destino\tasunto\tid_gmail\tfecha\narchivo@example.org\tSolicitud\tm1\t{date}\n')
         with pytest.raises(ValueError, match='malformed sent-mail file #1'):
             P.load_history([history])

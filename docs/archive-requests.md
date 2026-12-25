@@ -126,8 +126,12 @@ ambiguous   s2   archivo@example.org   Solicitud   2026-12-08   r1   2026-12-04
   mail: requests recorded in other threads are excluded, while a request with the same subject and no recorded thread
   still competes. When no sent row has the incoming thread, `replies` falls back to matching by sender and subject
   across recorded threads as well.
-- An answer from before the sending never counts. With two plain dates, an answer from the sending day counts. With two
-  times that have an offset, an answer from the same minute or second counts. If a time has no offset, or only one of
+- The copy of a sent mail in the inbox export answers no request, not even another one in the same thread. It has the
+  `id` of a sent row and comes from that row's `cuenta` (`account`). Keep that column filled: without it, a copy is
+  recognised only when its sender is not the recipient, its subject has no added `Re:` and the two dates agree.
+- An answer from before the sending never counts. With two plain dates, an answer from the sending day counts. Two
+  times that have an offset are compared to the minute, second or fraction of a second that both have, and an equal
+  time counts. If a time has no offset, or only one of
   the dates has a time, an answer dated one day before the sending still counts, because the time zones may differ.
 - A request that already has a `respuesta` can still be a candidate, because the mail may be the answer it had. When every
   candidate has one, nothing is printed.
