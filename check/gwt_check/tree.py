@@ -165,11 +165,15 @@ def _read_started(meta: dict) -> tuple[int | None, bool]:
 
 
 def private_opener(path, flags):
-    """Create owner-only files and tighten existing ones before writing."""
-    fd = os.open(path, flags, 0o600)
+    """Create owner-only files and tighten existing ones before writing. A file whose mode cannot be changed keeps its
+    contents: it is emptied last. What a link points at keeps its mode."""
+    fd = os.open(path, flags & ~os.O_TRUNC, 0o600)
     try:
-        if hasattr(os, "fchmod") and stat.S_ISREG(os.fstat(fd).st_mode):
-            os.fchmod(fd, 0o600)
+        if stat.S_ISREG(os.fstat(fd).st_mode):
+            if hasattr(os, "fchmod") and not os.path.islink(path):
+                os.fchmod(fd, 0o600)
+            if flags & os.O_TRUNC:
+                os.ftruncate(fd, 0)
         return fd
     except OSError:
         os.close(fd)

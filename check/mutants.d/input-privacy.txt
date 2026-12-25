@@ -11,5 +11,9 @@ gwt_check/cli.py | except (OSError, UnicodeError) as exc: | except UnicodeError 
 gwt_check/cli.py | if not isinstance(findings, list) or any( | if False and any( | mark-known rejects a report without a findings list
 gwt_check/cli.py | if args.pagesize < 1 or args.workers < 1: | if False: | invalid page settings stop before any requests
 gwt_check/cli.py | except (AttributeError, TypeError, LookupError, RecursionError): | except RecursionError: | a malformed nested record is bad input
-gwt_check/tree.py | and stat.S_ISREG(os.fstat(fd).st_mode) | and True | a JSON report directed to a device never changes its mode
+gwt_check/tree.py | if stat.S_ISREG(os.fstat(fd).st_mode): | if True: | a JSON report directed to a device never changes its mode
+gwt_check/tree.py | flags & ~os.O_TRUNC, 0o600) | flags, 0o600) | a file whose mode cannot be set keeps its contents
+gwt_check/tree.py | os.ftruncate(fd, 0) | pass | a shorter dump leaves no tail of the older one
+gwt_check/tree.py | and not os.path.islink(path): | : | the file a link points at keeps its mode
+gwt_check/cli.py | if not isinstance(rows, list):  # not {} | if False:  # not {} | a known file with no findings list is bad input
 gwt_check/client.py | if port is None: | if False: | an explicit default port preserves same-origin authorization

@@ -77,6 +77,41 @@ def test_dump_and_report_are_private_on_create_and_overwrite(tmp_path, suffix):
         os.umask(old)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX modes")
+def test_a_file_whose_mode_cannot_be_set_keeps_its_contents(tmp_path, monkeypatch):
+    path = tmp_path / "tree.json"
+    path.write_text("the earlier dump")
+
+    def refused(*args):
+        raise PermissionError(1, "Operation not permitted")
+    monkeypatch.setattr(os, "fchmod", refused)
+    with pytest.raises(PermissionError):
+        save(selftest.clean_tree(), str(path))
+    assert path.read_text() == "the earlier dump"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX modes")
+def test_the_file_a_link_points_at_keeps_its_mode_and_is_emptied_first(tmp_path):
+    shared, link = tmp_path / "shared.json", tmp_path / "link.json"
+    shared.write_text("x" * 1_000_000)
+    shared.chmod(0o664)
+    link.symlink_to(shared)
+    save(selftest.clean_tree(), str(link))
+    assert stat.S_IMODE(shared.stat().st_mode) == 0o664
+    assert load(str(shared)).objs["people"]
+
+
+@pytest.mark.parametrize("known", [{}, {"findings": {}}, {"findings": None}, "", {"counts": {}}])
+def test_a_known_file_with_no_findings_list_exits_2(tmp_path, capsys, known):
+    dump, path = tmp_path / "tree.json", tmp_path / "known.json"
+    save(selftest.clean_tree(), str(dump))
+    path.write_text(json.dumps(known))
+    assert main(["check", str(dump), "--known", str(path)]) == 2
+    assert "expected a findings list" in capsys.readouterr().err
+    path.write_text(json.dumps({"findings": []}))
+    assert main(["check", str(dump), "--known", str(path)]) == 0
+
+
 @pytest.mark.parametrize("raw", [
     b'{"objects":', b'{"objects":[]}', b'{"objects":{"people":"x"}}', b'{"people":[{}]}',
     b'{"people":[null]}', b'{"people":[{"handle":[]}]}', b'<database>', b'<other/>',

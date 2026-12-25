@@ -76,3 +76,15 @@ QUOTE = 'It says "she was seen at the old mill with her two brothers that very m
 def test_a_quote_on_an_event_the_list_links_to_a_living_person_is_found():
     assert found(T.Living, [note("E41", text=QUOTE)]) == []
     assert found(T.Living, [LINK, note("E41", text=QUOTE)]) == [("n", "living-quote")]
+
+
+@pytest.mark.parametrize("owner", ["I10", NORA])
+@pytest.mark.parametrize("op,code", [(update("key:e-new", date="1903"), ("u", "protect-date")),
+                                     (note("key:e-new"), ("n", "protect-attach"))])
+def test_an_event_an_earlier_run_stored_but_did_not_link_belongs_to_who_the_list_gives_it_to(op, code, owner):
+    add = {"op": "add_event", "key": "e-new", "person": owner, "type": "Residence", "date": "1950"}
+    t = tree(hI10="p-nora") if owner == NORA else tree()
+    h = stable_handle("e-new")
+    t.handles["Event"][h] = {"handle": h, "gramps_id": "E900", "type": "Residence", "date": None}
+    assert found(T.Protect, [op], t) == []
+    assert found(T.Protect, [add, op], t) == [("e-new", "protect-event"), code]

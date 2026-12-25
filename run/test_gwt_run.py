@@ -978,6 +978,41 @@ def test_a_doubt_nobody_was_told_about_stops_the_next_gwt_run_once(tmp_path, ser
     assert "anna" not in str(exc.value)
 
 
+@pytest.mark.parametrize("cut", ["before the warning", "after the warning"])
+def test_a_signal_never_marks_a_warning_as_told_before_it_is_out(tmp_path, server, capsys, monkeypatch, cut):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    real = server.fake.request
+    server.fake.request = lambda m, url, **kw: Resp(503, "busy") if m == "PUT" else real(m, url, **kw)
+    assert gwt_run_main(lst, conf, "--apply-tries", "1") == 4
+    server.fake.request = real
+    log = Path(f"{lst}.run") / "apply.9.jsonl"
+    log.write_text(json.dumps({"event": "no-retry", "path": "/people/anna", "why": "changed"}) + "\n")
+    capsys.readouterr()
+
+    class Err:  # the signal arrives as the warning is written, or right after it is flushed
+        text = ""
+
+        def write(self, s):
+            if cut == "before the warning" and "look at these" in s:
+                raise gwt_run.Signalled(gwt_run.signal.SIGTERM)
+            self.text += s
+
+        def flush(self):
+            if cut == "after the warning" and "look at these" in self.text:
+                monkeypatch.setattr(gwt_run.sys, "stderr", sys.__stderr__)
+                raise gwt_run.Signalled(gwt_run.signal.SIGTERM)
+
+    monkeypatch.setattr(gwt_run.sys, "stderr", Err())
+    assert gwt_run_main(lst, conf) == 143
+    monkeypatch.undo()
+    assert log.name not in state(lst)["steps"]["apply"].get("told", {})
+    capsys.readouterr()
+    assert gwt_run_main(lst, conf) == 4  # still pending: nothing is applied before a person has read it
+    assert capsys.readouterr().err.count("/people/anna: changed") == 1
+    assert log.name in state(lst)["steps"]["apply"]["told"]
+    assert gwt_run_main(lst, conf) == 0
+
+
 def test_a_run_that_starts_over_does_not_stop_for_what_an_older_try_met(tmp_path, server):
     lst, conf = setup(tmp_path, server, [NOBODY])
     assert gwt_run_main(lst, conf) == 3  # refused by the dry run, nothing written
@@ -1141,6 +1176,16 @@ def test_a_run_that_is_done_closes_what_an_older_version_left_open(tmp_path, ser
 def test_a_device_keeps_its_mode(monkeypatch):
     monkeypatch.setattr(gwt_run.os, "fchmod", lambda *a: pytest.fail("changed the mode of a device"))
     os.close(gwt_run._private(os.devnull, os.O_WRONLY))
+
+
+def test_the_file_a_link_points_at_keeps_its_mode(tmp_path):
+    outside, link = tmp_path / "outside", tmp_path / "apply.out"
+    outside.write_text("")
+    outside.chmod(0o644)
+    link.symlink_to(outside)
+    with open(link, "a", encoding="utf-8", opener=gwt_run._private) as fh:
+        fh.write("x")
+    assert outside.read_text() == "x" and outside.stat().st_mode & 0o777 == 0o644
 
 
 def test_the_geocode_note_in_gate_out_is_the_owners_only(tmp_path, server, monkeypatch):

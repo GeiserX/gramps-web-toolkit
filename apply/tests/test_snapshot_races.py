@@ -1374,6 +1374,19 @@ def test_the_snapshot_and_the_json_result_are_the_owners_only(fake, tmp_path, mo
         snapshot.save(c, str(tmp_path / "s.json.gz"))
 
 
+def test_the_json_result_leaves_the_mode_of_a_links_target_and_of_someone_elses_file(tmp_path, monkeypatch):
+    shared, link = tmp_path / "shared.json", tmp_path / "link.json"
+    shared.write_text("old")
+    os.chmod(shared, 0o664)
+    link.symlink_to(shared)
+    _write_json(str(link), [], [], "")
+    assert mode(shared) == 0o664 and json.loads(shared.read_text()) == []
+    shared.write_text("old")
+    monkeypatch.setattr(os, "geteuid", lambda: os.stat(shared).st_uid + 1)
+    _write_json(str(shared), [], [], "")
+    assert mode(shared) == 0o664 and json.loads(shared.read_text()) == []
+
+
 @pytest.mark.parametrize("text", ['{"ops": 5}', '{"ops": null}', "5", '"text"', "{not json", '[{"op": ["delete"], "key": "a"}]'])
 def test_a_list_that_is_no_list_exits_2_without_a_traceback(tmp_path, capsys, text):
     lst = tmp_path / "changes.json"

@@ -72,11 +72,11 @@ def _signalled(signum, frame):
 
 
 class Stop(Exception):
-    """The run stops here with this exit code; run.json keeps why."""
+    """The run stops here with this exit code; run.json keeps why. `said`: the person has read it already."""
 
-    def __init__(self, code: int, why: str):
+    def __init__(self, code: int, why: str, said: bool = False):
         super().__init__(why)
-        self.code = code
+        self.code, self.said = code, said
 
 
 def _now() -> str:
@@ -89,9 +89,9 @@ def _sha256(path: Path) -> str:
 
 def _private(path, flags: int) -> int:
     """An opener for what the run keeps: the backup, the logs and the reasons hold the tree's private records, so the
-    file is readable by its owner only, whatever the umask and whatever mode a file already there has."""
+    file is readable by its owner only, whatever the umask and whatever mode a file already there has. What a link points at keeps its mode."""
     fd = os.open(path, flags, 0o600)
-    if stat.S_ISREG(os.fstat(fd).st_mode):  # never the mode of a device or a pipe
+    if stat.S_ISREG(os.fstat(fd).st_mode) and not os.path.islink(path):  # never the mode of a device or a pipe
         os.fchmod(fd, 0o600)
     return fd
 
@@ -411,17 +411,20 @@ class Run:
     def _stop_on_doubt(self, **info) -> None:
         """Stop when a write may be on the tree and someone else may have changed the object since: another try could
         write the list's value over theirs. Read from the logs, which are there even when the try, or gwt-run itself,
-        was killed. A person is told once: the run they start after that goes on."""
+        was killed. A person is told once: the run they start after that goes on. So the warning goes out before run.json
+        says it did: a signal in between makes the next run say it again, never skip it."""
         told = self.step("apply").get("told") or {}
         doubt = [e for e in self._apply_events({self.dir / name: size for name, size in told.items()})
                  if e.get("event") == "no-retry"]
         if doubt:
+            why = ("apply: not tried again, look at these objects first:\n"
+                   + "\n".join(f"  {e.get('path')}: {e.get('why')}" for e in doubt)
+                   + "\nrunning the same gwt-run again writes the list's values over what they hold now, and a delete "
+                     f"removes the object that has its Gramps ID now; see {self.dir / 'apply.out'}")
+            print(f"gwt-run: {why}", file=sys.stderr, flush=True)
             self.mark("apply", "failed", **info, no_retry=[e.get("path") for e in doubt],
                       told=self._log_sizes())
-            raise Stop(EXIT["apply"], "apply: not tried again, look at these objects first:\n"
-                       + "\n".join(f"  {e.get('path')}: {e.get('why')}" for e in doubt)
-                       + "\nrunning the same gwt-run again writes the list's values over what they hold now; "
-                         f"see {self.dir / 'apply.out'}")
+            raise Stop(EXIT["apply"], why, said=True)
 
     def apply(self) -> None:
         step = self.step("apply")
@@ -655,7 +658,8 @@ def main(argv: list[str] | None = None) -> int:
     except Stop as stop:
         run.state.update(status="stopped", exit=stop.code, why=str(stop), ended=_now())
         run.save()
-        print(f"gwt-run: {stop}", file=sys.stderr)
+        if not stop.said:
+            print(f"gwt-run: {stop}", file=sys.stderr)
         return stop.code
     except (KeyboardInterrupt, Signalled) as exc:  # watch() has ended the step's process by now
         signum = exc.signum if isinstance(exc, Signalled) else signal.SIGINT

@@ -9,3 +9,5 @@ gwt_gate.py | if not first and gate.notice is None: | if not first: | a retried 
 gwt_gate.py | print('already parked for a person; its first notice had not gone out, this one did', file=sys.stderr) | pass | a retried notice that went out is said
 gwt_gate.py | 'at': stamp, 'id': uuid.uuid4().hex, | 'at': stamp, 'id': stamp, | two parkings in the same second are two notices
 gwt_gate.py | already.setdefault('id', uuid.uuid4().hex) | already.get('id', uuid.uuid4().hex) | a parking an older version saved still gets its notice
+gwt_gate.py | if self.notice == 0: | if self.notice in (None, 0): | a notice nobody sent is still due
+gwt_gate.py | if untold and self.notify_cmd: | if untold: | a lane with no command does not hold the lock a lane with one needs

@@ -11,7 +11,11 @@ gwt_run.py |        if doubt: |         if False: | a write that may be on the t
 gwt_run.py | fh.seek((since or {}).get(log, 0)) | pass | only what nobody was told about stops the next try
 gwt_run.py | fd = os.open(path, flags, 0o600) | fd = os.open(path, flags, 0o644) | a new file is not open to others, not even for a moment
 gwt_run.py | os.fchmod(fd, 0o600) | pass | a file already there loses its open mode
-gwt_run.py | if stat.S_ISREG(os.fstat(fd).st_mode): | if True: | a device keeps its mode
+gwt_run.py | if stat.S_ISREG(os.fstat(fd).st_mode) and not os.path.islink(path): | if not os.path.islink(path): | a device keeps its mode
+gwt_run.py | if stat.S_ISREG(os.fstat(fd).st_mode) and not os.path.islink(path): | if stat.S_ISREG(os.fstat(fd).st_mode): | the file a link points at keeps its mode
+gwt_run.py | print(f"gwt-run: {why}", file=sys.stderr, flush=True) | self.step("apply")["told"] = self._log_sizes(); print(f"gwt-run: {why}", file=sys.stderr, flush=True) | a warning cut off by a signal is said again
+gwt_run.py | print(f"gwt-run: {why}", file=sys.stderr, flush=True) | pass | the warning is out before run.json says it was told
+gwt_run.py | if not stop.said: | if True: | the warning is printed once
 gwt_run.py | with open(self.dir / "gate.out", "a", encoding="utf-8", opener=_private) as fh: | with open(self.dir / "gate.out", "a", encoding="utf-8") as fh: | the geocode note leaves gate.out to its owner
 gwt_run.py | extra = ["--apply", "--retry-guard", | extra = ["--apply", | a try knows what the one before it was writing when it was ended
 gwt_run.py | CARRY = ("tries", "told") | CARRY = ("tries",) | a person is told once about an object

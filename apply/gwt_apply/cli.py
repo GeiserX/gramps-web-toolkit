@@ -917,6 +917,8 @@ def _write_json(path: str | None, ops: list[dict], results: list, not_run: str) 
     rows += [{"key": op["key"], "op": op["op"], "status": "not run", "reason": not_run} for op in ops[len(results):]]
     # 0600, as the log: the reasons quote the tree's data
     with open(path, "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as fh:
-        if stat.S_ISREG(os.fstat(fh.fileno()).st_mode):
+        info = os.fstat(fh.fileno())
+        # never the mode of a device, of what a link points at, or of someone else's file
+        if stat.S_ISREG(info.st_mode) and not os.path.islink(path) and info.st_uid == os.geteuid():
             os.fchmod(fh.fileno(), 0o600)  # a file an earlier version left readable by everyone
         fh.write(json.dumps(rows, ensure_ascii=False, indent=1) + "\n")

@@ -33,7 +33,9 @@ gwt_apply/snapshot.py | if h in said: | if False: | a deleted object is reported
 gwt_apply/snapshot.py | os.O_WRONLY, 0o600) | os.O_WRONLY, 0o644) | a snapshot is readable by its owner only
 gwt_apply/cli.py | os.open(p, flags, 0o600) | os.open(p, flags, 0o644) | the --json result is readable by its owner only
 gwt_apply/cli.py | os.fchmod(fh.fileno(), 0o600) | pass | an old --json file loses its open mode
-gwt_apply/cli.py | if stat.S_ISREG(os.fstat(fh.fileno()).st_mode): | if True: | --json to a device leaves its mode alone
+gwt_apply/cli.py | if stat.S_ISREG(info.st_mode) and not | if not | --json to a device leaves its mode alone
+gwt_apply/cli.py | and not os.path.islink(path) and | and | --json through a link leaves the mode of its target alone
+gwt_apply/cli.py | and info.st_uid == os.geteuid(): | : | --json over someone else's file leaves its mode alone
 gwt_apply/ops.py | raise ValueError(f"a change list is a list of ops, got {type(data).__name__}") | pass | a change list that is no list exits 2
 gwt_apply/ops.py | if not isinstance(name, str) or name not in SPECS: | if name not in SPECS: | an op name that is no text is a finding, not a crash
 gwt_apply/ops.py | if isinstance(exc, Stale) and exc.status == 412:  # as in _run | if False:  # as in _run | a held write someone else got ahead of is a conflict

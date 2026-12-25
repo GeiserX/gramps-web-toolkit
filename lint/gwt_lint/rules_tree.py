@@ -350,12 +350,14 @@ def _cited(obj) -> set[str]:
 
 
 def _events_given(view, ops) -> dict[str, list[tuple[str, object]]]:
-    """Event handle -> [(class, ref)] of who the list's link_event and move_event ops give the event to."""
+    """Event handle -> [(class, ref)] of who the list's add_event, link_event and move_event ops give the event to. An
+    add_event counts too: its key can name an event an earlier run stored before it linked it to anyone."""
     out = {}
     for op in ops:
-        to = [("Person", op.get("person"))] if op["op"] == "link_event" else \
+        ref = f"key:{op.get('key')}" if op["op"] == "add_event" else op.get("event")
+        to = [("Person", op.get("person")), ("Family", op.get("family"))] if op["op"] in ("add_event", "link_event") else \
             attach_targets({"to": op.get("to")}) if op["op"] == "move_event" else []
-        eh = _stored_or_made(view, "Event", op.get("event")) if to else None
+        eh = _stored_or_made(view, "Event", ref) if to else None
         if eh:
             out.setdefault(eh, []).extend((c, r) for c, r in to if r)
     return out

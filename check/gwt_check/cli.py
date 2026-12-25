@@ -141,7 +141,9 @@ def load_known(path: str) -> dict[tuple[str, str], str]:
             data = json.load(fh)
     except (OSError, ValueError) as exc:
         raise BadInput(f"--known {path}: {exc}") from exc
-    rows = data.get("findings", []) if isinstance(data, dict) else data
+    rows = data.get("findings") if isinstance(data, dict) else data
+    if not isinstance(rows, list):  # not {} read as "nothing is known"
+        raise BadInput(f"--known {path}: expected a findings list")
     try:
         return {(r["check"], r["key"]): str(r.get("reason") or "") for r in rows}
     except (TypeError, KeyError) as exc:

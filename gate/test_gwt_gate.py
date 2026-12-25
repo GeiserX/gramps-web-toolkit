@@ -1039,6 +1039,23 @@ class OneNoticeTest(unittest.TestCase):
         self.assertIn('its first notice had not gone out, this one did', p.communicate(timeout=30)[1])
         self.assertEqual((p.returncode, len(self.notices())), (0, 1))
 
+    def test_a_lane_with_no_command_leaves_the_notice_to_a_lane_that_has_one(self):
+        parking = self.unsent()
+        silent = G.Gate(self.tmp.name)
+        self.assertFalse(silent.human('lane-b', 'captcha'))
+        silent._tell(parking, wait=True)
+        self.assertIs(self.g.status()['human']['notified'], False)
+        self.g._tell(parking, wait=True)  # the lane that began the parking, second to the lock
+        self.assertEqual((self.g.notice, len(self.notices())), (0, 1))
+        self.assertIs(self.g.status()['human']['notified'], True)
+
+    def test_a_lane_with_no_command_never_takes_the_turn_of_one_that_has_one(self):
+        self.unsent()
+        silent = G.Gate(self.tmp.name)
+        with mock.patch.object(silent, '_tell') as tell:
+            silent.human('lane-b', 'captcha')
+        tell.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

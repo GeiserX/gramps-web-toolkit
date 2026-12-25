@@ -318,7 +318,7 @@ class Gate:
             self.log(f'HUMAN {lane} {what} {url} -> parked until cleared, gap={round(s["gap"], 2)}s')
             return True, s['human']['id']
         first, untold = self._locked(h)
-        if untold:
+        if untold and self.notify_cmd:  # a lane with no command leaves the notice due, for a lane that has one
             self._tell(untold, wait=first)
         return first
 
@@ -341,7 +341,7 @@ class Gate:
             h = self._locked(due)
             if h:
                 self.notice = self.notify(h['lane'], h['what'], h['url'])
-                if self.notice in (None, 0):
+                if self.notice == 0:
                     self._locked(mark)
             elif wait:
                 self.notice = 0  # another lane sent it

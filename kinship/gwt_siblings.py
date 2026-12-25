@@ -159,6 +159,9 @@ class Tree:
         birth = self.birth_bound(person)
         if birth:
             return birth >= LIVING_FROM
+        if any((year_of(event) or 0) >= LIVING_FROM for event in self.own_events(person)
+               if _s(event.get('type')) in BIRTH_TYPES):
+            return True  # «from 1950» has no last year, but no older event can make that birth an old one
         if person.get('private'):
             return True
         return not any(0 < upper_year(event) < LIVING_FROM for event in self.own_events(person))

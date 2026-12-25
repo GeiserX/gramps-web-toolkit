@@ -25,3 +25,4 @@ gwt_siblings.py | raise ValueError(f'{path}: invalid {key} in dump') | pass | re
 gwt_siblings.py | if row['first_year'] > row['last_year']: | if False: | inverted book ranges are bad input
 gwt_siblings.py | status = fold(row.get('acceso')).partition(' ')[0] | status = fold(row.get('acceso')).partition(' ')[0].rstrip('?') | a question mark does not establish access
 gwt_siblings.py | status = fold(row.get('acceso')).partition(' ')[0] | status = fold(row.get('acceso')) | accept annotated access labels from the book register
+gwt_siblings.py | if any((year_of(event) or 0) >= LIVING_FROM for event | if any(False for event | a recent birth with no last year outweighs an older event

@@ -5,3 +5,4 @@ gwt_lint/rules_tree.py |             if cls == "Event":  # and whoever this list
 gwt_lint/rules_tree.py | ev = view.events.get(_stored_or_made(view, "Event", ref)) or {} | ev = view.events.get(view.resolve(ref, "Event")) or {} | an event named by key is compared with what it has
 gwt_lint/rules_tree.py | same = (_stored_or_made(view, "Place", v) if v else None) == (ev.get("place") or None) | same = (view.resolve(v, "Place") if v else None) == (ev.get("place") or None) | a place named by key is compared with the event's place
 gwt_lint/rules_tree.py | direct = alive(targets + [who for cls, ref in targets if cls == "Event" | direct = alive(targets + [who for cls, ref in targets if False | a quote on an event the list links to a living person is found
+gwt_lint/rules_tree.py | if op["op"] in ("add_event", "link_event") else | if op["op"] == "link_event" else | an event stored by an earlier run but not linked still has the owner the list gives it

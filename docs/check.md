@@ -21,7 +21,7 @@ Settings come from the environment, or from a `KEY=VALUE` file passed with `--co
 
 It exits `0` with no new findings and `1` with new findings. Findings of a check marked for information only, today `unconnected`, `parent-age`, `marriage-age`, `sibling-spacing`, `lifespan`, `death-age-mismatch`, `marriage-age-mismatch`, `dup-citation`, `dup-source-ark` and `date-false-precision`, are printed as `info` and never count as new. It exits `2` on bad input, which covers a file that is not a dump, missing settings, a failed login, and a live tree that never settles (below).
 
-Dumps and JSON check reports written to files use owner-only permissions (`0600` on POSIX), including when replacing older files. A redirect to another host, port or scheme drops the authorization header. Rate limits can specify a delay in seconds or an HTTP date, up to one day.
+Dumps and JSON check reports written to files use owner-only permissions (`0600` on POSIX), including when replacing older files. When that mode cannot be set on an older file (it belongs to another account), the command stops and the file keeps its contents. If the path is a symbolic link, the file it points at keeps its mode. A redirect to another host, port or scheme drops the authorization header. Rate limits can specify a delay in seconds or an HTTP date, up to one day.
 
 ## Reading a tree that is being written to
 
