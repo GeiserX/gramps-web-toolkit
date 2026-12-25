@@ -4,6 +4,7 @@ import unittest
 from test_estimated_years import Tree
 import gwt_report as R
 import gwt_estimated_batch as B
+import gwt_estimated_years as E
 
 BRUMAIRE_YEAR_8 = 2378431      # the serial day of 27 October 1799, which is 5 Brumaire of the year 8
 
@@ -64,6 +65,31 @@ class RepublicanYear(unittest.TestCase):
         self.assertEqual(B.person_entry(t.T, t.T['people']['x'])['action'], 'fill-date')  # no date at all: fill it
         t.T['events']['b']['date'] = republican(None)
         self.assertIsNone(B.person_entry(t.T, t.T['people']['x']))
+
+    def test_a_date_nobody_can_convert_keeps_the_class_of_a_dated_event(self):
+        t = Tree()
+        t.ev('b', 'Birth', 1799, True)
+        t.ev('d', 'Death', 1860, True, age='60 ans')
+        t.person('x', ['b', 'd'])
+        for kind, key in (('birth', 'b'), ('death', 'd')):
+            t.T['events'][key]['date'] = republican(None)
+            self.assertEqual(E.person_row(t.T, t.T['people']['x'], 2)[kind], {'cls': 'acta'})
+            del t.T['events'][key]['citation_list']
+            self.assertEqual(E.person_row(t.T, t.T['people']['x'], 2)[kind], {'cls': 'no-citation'})
+        t.T['events']['b']['date'] = {'calendar': 3, 'dateval': [0, 0, 0, False]}
+        self.assertEqual(E.date_class(t.T, t.T['people']['x'], 'Birth'), 'none')  # no year written: no date
+
+    def test_a_birth_nobody_can_convert_does_not_make_an_old_ancestor_possibly_living(self):
+        t = Tree()
+        t.ev('b', 'Birth', 1799, True)
+        t.T['events']['b']['date'] = republican(None)
+        t.ev('m', 'Marriage', 1825)
+        t.person('r', parents=['fr'])
+        t.person('f', ['b'], families=['fr'])
+        t.family('fr', 'f', None, ['r'], ['m'])
+        out = E.report(t.T, 'r')
+        self.assertEqual([(p['person'], p['birth']) for p in out['people']], [('F', {'cls': 'acta'})])
+        self.assertEqual(out['excluded_possibly_living'], 0)
 
     def test_the_digest_names_the_gregorian_birth_year(self):
         T = {name: {} for name in R.CLASSES.values()}

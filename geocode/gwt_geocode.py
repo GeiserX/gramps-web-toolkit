@@ -498,6 +498,7 @@ class Geocoder:
         self.countries = {rules.fold(k): v.lower() for k, v in (countries or {}).items()}
         self.used = {e.get('place') for e in events if e.get('place') in places}
         self.memo = {}
+        self.answered = set()  # names of the providers that placed something
         self.cc_memo = {}
         self.cc_errors = {}  # country name -> why a provider could not tell its code
 
@@ -652,6 +653,7 @@ class Geocoder:
                 continue
             got = self.choose(ctx, found, ref, notes)
             if got:
+                self.answered.add(p.name)
                 d = km((got['lat'], got['lon']), ref) if ref else None
                 return {'match': {'spot': 'own-point', 'street': 'own-point'}.get(kind, kind), 'lat': got['lat'],
                         'lon': got['lon'], 'provider': p.name, 'confidence': got['confidence'],
@@ -800,13 +802,18 @@ def staged_out(path):
 
 
 def list_mode(target):
-    """The mode of the change list: the one it has, or the one a new file gets under the umask."""
+    """The mode of the change list: the one it has, or the one a new file gets in that folder. Only the system knows
+    the second (a default ACL of the folder takes the place of the umask), so an empty file is made there and read."""
     try:
         return stat.S_IMODE(os.stat(target).st_mode)
     except FileNotFoundError:
-        mask = os.umask(0)
-        os.umask(mask)
-        return 0o666 & ~mask
+        probe = os.path.join(os.path.dirname(target), '.%s.mode' % uuid.uuid4().hex)
+        fd = os.open(probe, NEW_FILE, 0o666)
+        try:
+            return stat.S_IMODE(os.fstat(fd).st_mode)
+        finally:
+            os.close(fd)
+            os.unlink(probe)
 
 
 def main(argv=None, http=None):
@@ -860,15 +867,19 @@ def main(argv=None, http=None):
             g = Geocoder(places, events, build_providers(names, http, a.geonames), overrides, a.recheck,
                          countries, a.lang, a.min_move)
             rows, ops = g.run()
-            unanswered = bool(getattr(http, 'requests', 0) and not getattr(http, 'ok', 1))
+            # an offline provider that placed something answered too, though it asked nothing over http
+            unanswered = bool(getattr(http, 'requests', 0) and not getattr(http, 'ok', 1) and not g.answered)
             if not unanswered:  # with no provider answering, the list would say only what is not known
-                with out as f:
-                    for op in ops:
-                        f.write(json.dumps({**op, 'ruling': a.ruling}, ensure_ascii=False) + '\n')
+                try:
+                    with out as f:
+                        for op in ops:
+                            f.write(json.dumps({**op, 'ruling': a.ruling}, ensure_ascii=False) + '\n')
+                        if part:
+                            os.fchmod(f.fileno(), list_mode(target))
                     if part:
-                        os.fchmod(f.fileno(), list_mode(target))
-                if part:
-                    os.replace(part, target)
+                        os.replace(part, target)
+                except OSError as exc:  # a full disk, or a sticky folder where only the owner replaces the list
+                    raise BadInput('--out: the change list was not put in place: %s' % exc)
         finally:  # a run that stopped: the earlier change list stays as it was
             out.close()
             if part:

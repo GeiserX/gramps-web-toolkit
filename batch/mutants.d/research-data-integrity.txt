@@ -21,3 +21,7 @@ gwt_batch.py | if adopted_rows:  # before the queue is saved | if adopted_rows a
 gwt_batch.py | missing = [row for row in finals if (row[0], row[3], row[5]) not in there] | missing = [] | resume hands over a blocked task the earlier run only logged
 gwt_batch.py | missing = [row for row in finals if (row[0], row[3], row[5]) not in there] | missing = finals | a task already handed over is not handed over again
 gwt_batch.py | cells = [line.rstrip("\n").split("\t") for line in fh] | cells = list(csv.reader(fh, delimiter="\t")) | a quote in a name hides no row of the manual log
+gwt_batch.py | self.robots_err[base] = Q.clean(e)  # a server | self.robots_err[base] = str(e)  # a server | a crafted status line from robots.txt adds no cell to the output
+gwt_batch.py | return "error %s" % Q.clean(e) | return "error %s" % e | a crafted status line from a page adds no cell to the output
+gwt_batch.py | re.sub(r"[\t\r\n]", " ", x) | x | a tab or line break in a cell never makes a log row of its own
+gwt_batch.py | if problem:  # before any request | if False:  # before any request | a file that is not a queue is exit 2, not "no open task"

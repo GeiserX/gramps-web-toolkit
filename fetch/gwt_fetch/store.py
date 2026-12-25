@@ -10,6 +10,8 @@ store writes is new, so it always gets its own row, in the lock that put it in p
 and its name is downloaded again, the new row carries the new checksum and is the last one for that name,
 which is the one every reader takes. A file that gwt-rawstore
 moved to the bucket (a row in the folder's rawstore.tsv) counts as there, so it is not fetched again.
+What is said here of two runs in one folder holds where the folder can be locked. Where it cannot (see
+`Store._lock`) the store still works, for one run at a time.
 """
 from __future__ import annotations
 

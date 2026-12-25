@@ -1,6 +1,6 @@
 """gwt-geocode puts the change list in place only when the run ends well, and two runs never share a temp file in
 the cache. Invented places from the fixtures."""
-import contextlib, io, json, os, stat, sys, tempfile, unittest, urllib.error
+import contextlib, io, json, os, stat, struct, sys, tempfile, unittest, urllib.error
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -267,6 +267,61 @@ class StagedOut(unittest.TestCase):
                     os.umask(before)
                 self.assertEqual(code, 0, err)
                 self.assertEqual(stat.S_IMODE(os.stat(self.out).st_mode), want)
+
+    def test_a_new_change_list_gets_no_more_access_than_the_folder_gives_a_new_file(self):
+        real = os.open
+
+        def default_acl(path, flags, mode=0o777, **kw):  # a default ACL of the folder that shuts everyone else out
+            fd = real(path, flags, mode, **kw)
+            if flags & os.O_CREAT and os.path.dirname(path) == self.dir:
+                os.fchmod(fd, mode & 0o600)
+            return fd
+
+        with mock.patch.object(G.os, 'open', default_acl):
+            code, err = self.run_('--geonames', DUMP)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(stat.S_IMODE(os.stat(self.out).st_mode), 0o600)
+        self.assertEqual(self.files(), ['changes.jsonl'])
+
+    @unittest.skipUnless(hasattr(os, 'setxattr'), 'POSIX default ACLs are set this way on Linux only')
+    def test_a_real_default_acl_of_the_folder_is_kept(self):
+        entries = ((0x01, 6), (0x04, 0), (0x20, 0))  # user::rw- group::--- other::---
+        acl = struct.pack('<I', 2) + b''.join(struct.pack('<HHI', tag, perm, 0xffffffff) for tag, perm in entries)
+        try:
+            os.setxattr(self.dir, 'system.posix_acl_default', acl)
+        except OSError as exc:
+            self.skipTest('no POSIX ACLs here: %s' % exc)
+        code, err = self.run_('--geonames', DUMP)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(stat.S_IMODE(os.stat(self.out).st_mode), 0o600)
+
+    def test_a_change_list_that_cannot_be_put_in_place_is_exit_2_and_the_earlier_one_stays(self):
+        self.old_list()
+        with mock.patch.object(G.os, 'replace', side_effect=PermissionError(1, 'Operation not permitted')):
+            code, err = self.run_('--geonames', DUMP)
+        self.assertEqual(code, 2, err)
+        self.assertEqual(err, 'gwt-geocode: --out: the change list was not put in place: [Errno 1] Operation not permitted\n')
+        with open(self.out, encoding='utf-8') as f:
+            self.assertEqual(f.read(), OLD)
+        self.assertEqual(self.files(), ['changes.jsonl'])
+
+    def test_a_place_the_dump_finds_is_written_although_no_online_provider_answers(self):
+        self.old_list()
+        code, err = self.run_('--providers', 'geonames-dump,nominatim', '--geonames', DUMP, http=self.unanswered())
+        self.assertEqual(code, 0, err)
+        with open(self.out, encoding='utf-8') as f:
+            self.assertEqual([json.loads(line)['place'] for line in f], ['P9030', 'P9032', 'P9033'])
+        self.assertIn('3 ops to ' + self.out, err)
+
+    def test_a_dump_that_finds_nothing_is_no_answer(self):
+        self.old_list()
+        dump = os.path.join(self.dir, 'elsewhere.txt')
+        with open(dump, 'w', encoding='utf-8') as f:
+            f.write('9000099\tOtro Lugar\tOtro Lugar\t\t41.0\t12.0\tP\tPPL\tIT\n')
+        code, err = self.run_('--providers', 'geonames-dump,nominatim', '--geonames', dump, http=self.unanswered())
+        self.assertEqual(code, 3, err)
+        with open(self.out, encoding='utf-8') as f:
+            self.assertEqual(f.read(), OLD)
 
 
 class CacheTempFile(unittest.TestCase):

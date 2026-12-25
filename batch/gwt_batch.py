@@ -233,7 +233,7 @@ class Polite:
                     self.robots_err[base] = "http %d" % e.code
                     return False
                 except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # robots
-                    self.robots_err[base] = str(e)
+                    self.robots_err[base] = Q.clean(e)  # a server writes this text: one line, no tab
                     return False
             else:
                 self.robots_err[base] = "too many redirects"
@@ -280,7 +280,7 @@ class Polite:
                     continue
                 return "http %d" % e.code, b""
             except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # page
-                return "error %s" % e + (" (Retry-After %s)" % paused if paused else ""), b""
+                return "error %s" % Q.clean(e) + (" (Retry-After %s)" % paused if paused else ""), b""
             if _is_block_page(body):
                 self.blocked.add(host)
                 return "blocked (captcha or rate limit page)", b""
@@ -337,13 +337,14 @@ def _paused_hosts(out_dir):
 
 def _append_rows(out, name, head, rows):
     """Append rows to the run log OUT/name, writing the header first when the file is new or empty. The log is
-    looked at again at every append: a link put there while the run lasts must not take the rows out of OUT."""
+    looked at again at every append: a link put there while the run lasts must not take the rows out of OUT. A tab
+    or line break inside a cell becomes a space, so no text a server sent can make a cell or a row of its own."""
     path = inside(out, name)  # at every append, not only when the run starts
     fresh = not os.path.exists(path) or os.path.getsize(path) == 0
     with open(path, "a", encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a command line tool writes the log its user names
         if fresh:
             fh.write(head + "\n")
-        fh.write("".join("\t".join(x) + "\n" for x in rows))
+        fh.write("".join("\t".join(re.sub(r"[\t\r\n]", " ", x) for x in row) + "\n" for row in rows))
 
 
 def outcome(status):
@@ -541,7 +542,11 @@ def run(p, a):
     except (OSError, ValueError, KeyError, csv.Error) as e:
         print("gwt-batch: %s" % e, file=sys.stderr)
         return 2
-    todo = tasks(Q.read_file(a.queue), templates, a.source, 0 if a.fetch and a.resume else a.limit)
+    text = Q.read_text(a.queue)
+    problem = Q.save_problem(text)
+    if problem:  # before any request: another table is never read as a queue with nothing to do
+        raise Q.QueueFileError("%s: %s" % (a.queue, problem))
+    todo = tasks(Q.parse_rows(text), templates, a.source, 0 if a.fetch and a.resume else a.limit)
     if not todo:
         print("gwt-batch: no open task has a template", file=sys.stderr)
         return 1

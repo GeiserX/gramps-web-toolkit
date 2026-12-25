@@ -11,7 +11,7 @@ gwt_batch.py | if replay: | if False: | resume with --mark replays saved final b
 gwt_batch.py | self.blocked |= {origin_host, rhost}  # the rules came with a request to pause | self.blocked |= {origin_host}  # the rules came with a request to pause | robots Retry-After after redirect pauses responding host too
 gwt_batch.py | self.blocked |= {origin_host, rhost}  # robots refusal pauses origin and responder | self.blocked |= {origin_host}  # robots refusal pauses origin and responder | robots 429/403/401 after redirect pauses responding host too
 gwt_batch.py | host = _host_key(parts) | host = parts.netloc | host keys are canonicalized so mixed-case URLs share pauses and pacing
-gwt_batch.py | return "error %s" % e + (" (Retry-After %s)" % paused if paused else ""), b"" | return "error %s" % e, b"" | Retry-After header is preserved when body read fails
+gwt_batch.py | return "error %s" % Q.clean(e) + (" (Retry-After %s)" % paused if paused else ""), b"" | return "error %s" % e, b"" | Retry-After header is preserved when body read fails
 gwt_batch.py | return any(m in lower for m in BLOCK_MARKERS) or bool(_CAPTCHA_CHALLENGE_RE.search(text)) | return any(m in lower for m in BLOCK_MARKERS) or "captcha" in lower | benign captcha mentions do not trigger host pause
 gwt_batch.py | except FileNotFoundError:  # resume ids | except OSError:  # resume ids | unreadable outcomes.tsv stops resume instead of acting as empty history
 gwt_batch.py | except FileNotFoundError:  # paused hosts | except OSError:  # paused hosts | unreadable outcomes.tsv stops paused-host restore instead of returning empty set

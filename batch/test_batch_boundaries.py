@@ -297,6 +297,57 @@ class BatchBoundaryTest(unittest.TestCase):
         self.assertTrue(status.startswith("error robots.txt"), status)
         self.assertEqual(body, b"")
 
+    CRAFTED = "BROKEN\tblocked\thttps://x.example/query1\t\r\nq2\ta\tx\tblocked"
+
+    def crafted(self):
+        class Crafted(Answer):
+            def read(self):
+                raise B.http.client.BadStatusLine(BatchBoundaryTest.CRAFTED)
+        return Crafted()
+
+    def test_a_status_line_with_tabs_cannot_close_a_task_on_resume(self):
+        want = "BROKEN blocked https://x.example/query1  q2 a x blocked"
+        for path, status in (("/query1", "error " + want), ("/robots.txt", "error robots.txt (%s)" % want)):
+            with self.subTest(path=path):
+                self.queue("q1")
+                with patch.object(B.urllib.request, "urlopen", site({path: self.crafted()})):
+                    code, out, err = self.run_("--templates", self.t, "--fetch", "--out", self.raw)
+                self.assertEqual(code, 0, err)
+                self.assertEqual(out, "q1\ta\t%s\t0 bytes\thttps://x.example/query1\n" % status)
+                with open(os.path.join(self.raw, "outcomes.tsv")) as f:
+                    self.assertEqual(f.read().splitlines()[1:],
+                                     ["q1\ta\t%s\terror\thttps://x.example/query1\t" % status])
+                self.assertEqual((B._resume_ids(self.raw), B._paused_hosts(self.raw)), ({}, set()))
+
+    def test_a_log_row_stays_one_row_whatever_its_cells_hold(self):
+        os.makedirs(self.raw)
+        B._append_rows(self.raw, "manual.tsv", "id\tperson", [("q1", "Ana\tq2\r\nq3\n"), ("q4", " Eva ")])
+        with open(os.path.join(self.raw, "manual.tsv"), newline="") as f:
+            self.assertEqual(f.read(), "id\tperson\nq1\tAna q2  q3 \nq4\t Eva \n")
+
+    def test_a_file_that_is_not_a_queue_is_exit_2_before_any_request(self):
+        table = "name\temail\nAna\tana@example.org\n"
+        wide = "\t".join(Q.COLUMNS) + "\n" + "\t".join(["q1"] + ["x"] * len(Q.COLUMNS)) + "\n"
+        for text, why in ((table, "is not the queue header"), (wide, "a queue row has")):
+            for extra in ((), ("--fetch", "--out", self.raw), ("--fetch", "--mark", "--out", self.raw)):
+                with self.subTest(why=why, extra=extra):
+                    with open(self.q, "w") as f:
+                        f.write(text)
+                    with patch.object(B.Polite, "fetch", return_value=("ok", b"page")) as fetch:
+                        code, out, err = self.run_("--templates", self.t, *extra)
+                    self.assertEqual((code, out, fetch.call_count), (2, "", 0))
+                    self.assertTrue(err.startswith("gwt-batch: " + self.q), err)
+                    self.assertIn(why, err)
+                    self.assertEqual(len(err.splitlines()), 1)
+                    self.assertFalse(os.path.exists(self.raw))
+                    with open(self.q) as f:
+                        self.assertEqual(f.read(), text)
+
+    def test_a_queue_that_is_not_there_yet_has_no_open_task(self):
+        code, out, err = self.run_("--templates", self.t)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("no open task has a template", err)
+
     def test_a_template_field_too_long_for_the_reader_is_exit_2(self):
         with open(self.t, "w") as f:
             f.write("source\turl\tdelay\na\thttps://x.example/{query}\t0\t" + "x" * 140000 + "\n")

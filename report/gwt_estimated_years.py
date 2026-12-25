@@ -111,10 +111,11 @@ def dated(T, person, types):
 
 
 def date_class(T, person, kind):
-    """acta (dated, cited), no-citation (dated, uncited) or none, from the Birth or Death event itself."""
+    """acta (dated, cited), no-citation (dated, uncited) or none, from the Birth or Death event itself. A date in a
+    calendar nobody can convert is still a date: it has a class, and no Gregorian year for the rules."""
     best = 'none'
-    for event, year in own_events(T, person):
-        if _type(event) == kind and year:
+    for event, _ in own_events(T, person):
+        if _type(event) == kind and R.written_year(event):
             if event.get('citation_list'):
                 return 'acta'
             best = 'no-citation'
@@ -330,6 +331,13 @@ def person_row(T, person, generation):
     return row
 
 
+def derived_birth(T, person):
+    """The birth year the first rule gives, or None: what is left to tell a person's age by when the Birth is dated
+    in a calendar nobody can convert."""
+    chosen = first_rule(bounded_births(T, person, birth_candidates(T, person))[0], BIRTH_RULES)
+    return chosen[1] if chosen else None
+
+
 def tally(rows, kind, order):
     """Per rule: people it could colour alone, people it colours first (new colours), and the classes."""
     classes, alone, first = {}, {r: 0 for r in order}, {r: 0 for r in order}
@@ -380,7 +388,8 @@ def report(T, root, max_generation=12, include_private=False):
         seen.add(handle)
         person = T['people'][handle]
         row = person_row(T, person, slot.bit_length() - 1)
-        if known_deceased(T, person, row) and (not person.get('private') or P.deceased(T, person, True)):
+        derived = dict(birth=dict(year=derived_birth(T, person)))
+        if known_deceased(T, person, derived) and (not person.get('private') or P.deceased(T, person, True)):
             rows.append(row)
         else:
             excluded += 1

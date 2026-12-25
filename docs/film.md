@@ -43,7 +43,7 @@ gwt-film arks   --film B --map bautismos-arkmap.tsv --range 684-899
   the images it lacks as ranges ("3 image(s) not in map.tsv: 709-711"). Run it over a whole book once after
   building the arkmap: a permanent gap shows up as a range, not as a surprise at lookup time.
 
-The log is a TSV: `--log`, else `$GWT_FILM`, else `./films.tsv`. `add` holds a lock on `<log>.lock`, a small file beside the log that stays there, while it reads and replaces the log, so two `add` runs at once keep both anchors. The log and the arkmap keep the file mode they had.
+The log is a TSV: `--log`, else `$GWT_FILM`, else `./films.tsv`. `add` holds a lock on `<log>.lock`, a small file beside the log that stays there, while it reads and replaces the log, so two `add` runs at once keep both anchors. Whoever may read the log may also open its lock: `add` gives a lock you own the read permissions of the log, whatever your umask is. The log and the arkmap keep the file mode they had.
 
 ## Arkmaps
 

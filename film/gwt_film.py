@@ -98,6 +98,16 @@ def keep_mode(fh, path):
         os.fchmod(fh.fileno(), stat.S_IMODE(os.stat(path).st_mode))
 
 
+def share_lock(fd, path):
+    """Let everyone who may read the log open its lock too: the umask of the writer that made the lock must not shut
+    out the others who share the log."""
+    with contextlib.suppress(OSError):  # there is no log yet, or the lock belongs to another writer
+        have = stat.S_IMODE(os.fstat(fd).st_mode)
+        readers = stat.S_IMODE(os.stat(path).st_mode) & 0o444
+        if readers & ~have:
+            os.fchmod(fd, have | readers)
+
+
 @contextlib.contextmanager
 def log_lock(path):
     """Hold <log>.lock for one read-and-replace, so a second writer waits and no anchor is lost. The lock is on a
@@ -108,6 +118,7 @@ def log_lock(path):
         return
     fd = os.open(path + '.lock', os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW, 0o666)
     try:
+        share_lock(fd, path)  # before the wait
         fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:

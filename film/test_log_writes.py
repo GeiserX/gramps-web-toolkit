@@ -99,6 +99,49 @@ def test_an_anchor_is_added_in_a_folder_that_may_be_written_but_not_listed(tmp_p
         folder.chmod(0o700)
 
 
+def add_under(mask, *args, **kw):
+    before = os.umask(mask)
+    try:
+        return add(*args, **kw)
+    finally:
+        os.umask(before)
+
+
+@pytest.mark.parametrize('log_mode, lock_mode', [(0o660, 0o640), (0o664, 0o644), (0o600, 0o600)])
+def test_who_may_read_the_log_may_open_its_lock(tmp_path, log_mode, lock_mode):
+    log, lock = tmp_path / 'films.tsv', tmp_path / 'films.tsv.lock'
+    log.write_text(HEAD, encoding='utf-8')
+    log.chmod(log_mode)
+    assert add_under(0o077, log, 40) == 0
+    assert (mode(log), mode(lock)) == (log_mode, lock_mode)
+
+
+def test_a_lock_made_before_the_log_was_shared_is_opened_to_its_readers(tmp_path):
+    log, lock = tmp_path / 'films.tsv', tmp_path / 'films.tsv.lock'
+    assert add_under(0o077, log, 40) == 0
+    assert mode(lock) == 0o600
+    log.chmod(0o660)
+    assert add_under(0o077, log, 41, folio='13') == 0
+    assert mode(lock) == 0o640
+
+
+def test_the_lock_of_another_writer_is_used_as_it_is(tmp_path, monkeypatch):
+    log, lock = tmp_path / 'films.tsv', tmp_path / 'films.tsv.lock'
+    lock.touch(0o600)
+    log.write_text(HEAD, encoding='utf-8')
+    log.chmod(0o660)
+    ino, real = lock.stat().st_ino, os.fchmod
+
+    def not_the_owner(fd, wanted):
+        if os.fstat(fd).st_ino == ino:
+            raise PermissionError(1, 'Operation not permitted')
+        real(fd, wanted)
+
+    monkeypatch.setattr(os, 'fchmod', not_the_owner)
+    assert add(log, 40) == 0
+    assert mode(lock) == 0o600
+
+
 def test_a_lock_that_is_a_link_is_refused(tmp_path):
     log, elsewhere = tmp_path / 'films.tsv', tmp_path / 'elsewhere'
     os.symlink(elsewhere, str(log) + '.lock')

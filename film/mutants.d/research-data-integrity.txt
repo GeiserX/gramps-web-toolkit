@@ -7,3 +7,6 @@ gwt_viewmap.py | fcntl.flock(fh.fileno(), fcntl.LOCK_EX)  # two writers | pass  
 gwt_viewmap.py | except (OSError, UnicodeDecodeError, csv.Error): | except (OSError, UnicodeDecodeError): | a readings file the csv module refuses is bad input
 gwt_film.py | fd = os.open(path + '.lock', | fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY) if path else os.open(path + '.lock', | an anchor is added in a folder that may be written but not listed
 gwt_film.py | os.O_NOFOLLOW, 0o666) | 0, 0o666) | a lock that is a link is refused
+gwt_film.py | share_lock(fd, path)  # before the wait | pass | a lock made under a tight umask can be opened by every reader of the log
+gwt_film.py | stat.S_IMODE(os.stat(path).st_mode) & 0o444 | 0o444 | a lock is not opened to more readers than the log has
+gwt_film.py | with contextlib.suppress(OSError):  # there is no log yet | with contextlib.suppress(FileNotFoundError):  # there is no log yet | the lock of another writer is used as it is

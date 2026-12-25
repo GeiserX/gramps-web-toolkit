@@ -5,3 +5,5 @@ gwt_report.py | if isinstance(serial, int) and serial > DAY_ONE: | if serial > D
 gwt_report.py | return year if d.get('calendar') == JULIAN else None | return year | a Republican year with no serial day is not a Gregorian year
 gwt_report.py | return year if d.get('calendar') == JULIAN else None | return None | a Julian year with no serial day stands
 gwt_estimated_batch.py | return any(kind_of(e) == 'Birth' and R.written_year(e) for e, _ in E.own_events(T, person)) | return any(kind_of(e) == 'Birth' and y for e, y in E.own_events(T, person)) | a Birth dated in a year nobody can convert gets no estimate
+gwt_estimated_years.py | if _type(event) == kind and R.written_year(event): | if _type(event) == kind and R.year_of(event): | a Birth or Death dated in a year nobody can convert is still a dated event
+gwt_estimated_years.py | derived = dict(birth=dict(year=derived_birth(T, person))) | derived = row | an ancestor whose Birth year nobody can convert is not taken for possibly living
