@@ -26,3 +26,6 @@ gwt_run.py | [sys.executable, "-P", "-m", "gwt_check" | [sys.executable, "-m", "
 gwt_run.py | except (OSError, UnicodeDecodeError) as exc: | except OSError as exc: | a --config that is not UTF-8 is bad input, not a traceback
 gwt_run.py | fh = open(path, "a", opener=_private) | fh = open(path, "a") | run.lock is readable by its owner only
 gwt_run.py | out.unlink(missing_ok=True)  # one from a run that started over | pass  # one from a run that started over | a try that was ended is not judged by an older result
+gwt_run.py | kept.chmod(0o600) | pass | the output an older version left open is closed
+gwt_run.py | for kept in (self.dir / f"{name}.out", self.dir / f"{name}.out.prev"):  # from | for kept in (self.dir / f"{name}.out",):  # from | the kept output of the time before too
+gwt_run.py | if kept.exists() and stat.S_ISREG(kept.lstat().st_mode): | if kept.exists(): | the file a link points at is not this run's to change

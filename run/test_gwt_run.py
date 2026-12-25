@@ -828,8 +828,9 @@ def test_a_write_without_an_answer_is_not_tried_again_over_a_persons_edit(tmp_pa
     assert state(lst)["steps"]["apply"]["tries"] == 3
 
 
-def test_a_write_the_watchdog_cut_off_is_not_tried_again_over_a_persons_edit(tmp_path, server, capsys):
-    """The PUT is answered 503, a person edits the object, and the try is ended while it reads the object again: no
+@pytest.mark.parametrize("answer", [Resp(503, "Service Unavailable"), Resp(400, "X" * 510 + " database is locked")])
+def test_a_write_the_watchdog_cut_off_is_not_tried_again_over_a_persons_edit(tmp_path, server, capsys, answer):
+    """The PUT is answered busy, a person edits the object, and the try is ended while it reads the object again: no
     line of the log says how the write went."""
     lst, conf = setup(tmp_path, server, [ANNA])
     real, seen = server.fake.request, {"puts": 0, "hung": False}
@@ -839,7 +840,7 @@ def test_a_write_the_watchdog_cut_off_is_not_tried_again_over_a_persons_edit(tmp
             seen["puts"] += 1
             if seen["puts"] == 1:
                 edited_by_a_person(server)
-                return Resp(503, "Service Unavailable")
+                return answer
         return real(method, url, **kw)
 
     def hang_after_it(method, path):
@@ -856,6 +857,28 @@ def test_a_write_the_watchdog_cut_off_is_not_tried_again_over_a_persons_edit(tmp
     assert "/people/anna: someone changed the object after an earlier try" in capsys.readouterr().err
     assert gwt_run_main(lst, conf) == 0  # a person looked and runs it again
     assert server.fake.store["people"]["anna"]["primary_name"]["first_name"] == "Anna Maria"
+
+
+def test_a_delete_that_landed_never_takes_the_next_object_with_that_id(tmp_path, server, capsys):
+    server.fake.add("notes", {"handle": "n1", "gramps_id": "N0001", "type": "Research", "text": {"string": "ours"}})
+    delete = {"op": "delete", "key": "d", "ruling": R, "object": {"note": "N0001"}, "expect_unreferenced": True}
+    lst, conf = setup(tmp_path, server, [delete])
+    real, seen = server.fake.request, []
+
+    def lands_and_says_busy(method, url, **kw):
+        if method == "DELETE" and url.endswith("/notes/n1"):
+            seen.append(url)
+            real(method, url, **kw)
+            server.fake.add("notes", {"handle": "n2", "gramps_id": "N0001", "type": "Research", "text": {"string": "theirs"}})
+            return Resp(503, "Service Unavailable")
+        return real(method, url, **kw)
+
+    server.fake.request = lands_and_says_busy
+    assert gwt_run_main(lst, conf, "--apply-tries", "3") == 4
+    step = state(lst)["steps"]["apply"]
+    assert (step["status"], step["tries"], step["no_retry"]) == ("failed", 2, ["/notes/n1"])
+    assert "n2" in server.fake.store["notes"] and len(seen) == 1
+    assert "/notes/n1: N0001 named this object in an earlier try and names /notes/n2 now" in capsys.readouterr().err
 
 
 def test_a_doubt_nobody_was_told_about_stops_the_next_gwt_run_once(tmp_path, server, capsys):
@@ -988,6 +1011,24 @@ def test_a_new_file_is_never_open_to_others(tmp_path, monkeypatch):
     finally:
         os.umask(old)
     assert (tmp_path / "new").stat().st_mode & 0o777 == 0o600
+
+
+def test_every_output_kept_becomes_the_owners_only_also_of_a_step_that_is_done(tmp_path, server):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    real = server.fake.request
+    server.fake.request = lambda m, url, **kw: Resp(503, "busy") if m == "PUT" else real(m, url, **kw)
+    assert gwt_run_main(lst, conf, "--apply-tries", "1") == 4
+    d = Path(f"{lst}.run")
+    outside = tmp_path / "outside"
+    outside.write_text("not of this run")
+    (d / "gate.out.prev").symlink_to(outside)
+    (d / "verify.out.prev").write_text("an earlier verify")
+    for p in (d / "backup.out", d / "apply.out", d / "verify.out.prev", outside):
+        p.chmod(0o644)
+    server.fake.request = real
+    assert gwt_run_main(lst, conf) == 0
+    assert {p.name: oct(p.stat().st_mode & 0o777) for p in d.glob("*.out*") if not p.is_symlink() and p.stat().st_mode & 0o077} == {}
+    assert (d / "apply.out.prev").stat().st_size and outside.stat().st_mode & 0o777 == 0o644
 
 
 def test_a_device_keeps_its_mode(monkeypatch):

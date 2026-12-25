@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import glob
 import hashlib
 import json
 import math
@@ -168,11 +169,11 @@ def _earlier_logs(args, tree: str | None):
     """The logs of earlier runs, where this run would keep its own."""
     if args.log:
         p = Path(args.log)
-        return p.parent.glob(f"{p.stem}.*{p.suffix or '.jsonl'}")
+        return p.parent.glob(f"{glob.escape(p.stem)}.*{glob.escape(p.suffix or '.jsonl')}")
     return _log_dir(tree).glob("gwt-apply-*.jsonl")
 
 
-def _unsettled(args, tree: str | None) -> tuple[dict, dict]:
+def _unsettled(args, tree: str | None) -> tuple[dict, dict, dict]:
     """The writes earlier --apply runs of this same list tried and never saw confirmed (`attempts.unsettled`). A line
     cut off by a kill is passed over: the lines before it are what a killed run leaves behind."""
     sha, entries = _sha256(args.change_list), []
@@ -449,6 +450,8 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         ap.error("--wait-lock is for a list apply; a --revert takes the lock at once")
     if args.wait_lock and args.break_lock:
         ap.error("--wait-lock and --break-lock do not mix: one waits for the holder, the other takes the lock at once")
+    if args.revert and args.retry_guard:
+        ap.error("--retry-guard is for a list apply: a --revert compares every object with the log anyway")
     if args.revert:
         if args.change_list or args.save_snapshot or args.snapshot:
             ap.error("--revert stands alone: no change list, --snapshot or --save-snapshot")
@@ -538,7 +541,7 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     outcome: dict = {}
     landed = _landed(args, conf.get("GWT_TREE") or (snap or {}).get("tree"))
     if args.retry_guard:
-        client.tried, client.doomed = _unsettled(args, conf.get("GWT_TREE"))
+        client.tried, client.doomed, client.meant = _unsettled(args, conf.get("GWT_TREE"))
     return _ended(client, lambda: _run(args, argv, client, run_id, ops, snap, old, offline, outcome, landed,
                                                   backup_conf), outcome)
 

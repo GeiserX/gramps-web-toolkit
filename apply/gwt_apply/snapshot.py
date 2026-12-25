@@ -333,7 +333,8 @@ def check(client: Client, snap: dict, planner: Client) -> list[str]:
             if h in said:
                 continue
             if h is None and gid in holders:
-                problems.append(f"{cls} {gid} was made after the snapshot")
+                if f"{cls} {gid} was made after the snapshot" not in problems:  # the plan can also know it by its handle
+                    problems.append(f"{cls} {gid} was made after the snapshot")
             elif h is not None and h not in now:
                 problems.append(f"{cls} {gid} was deleted after the snapshot")
             elif h is not None and now[h].get("gramps_id") != gid:

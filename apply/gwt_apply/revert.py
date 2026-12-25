@@ -45,7 +45,7 @@ CLS_OF_LINK = {cls.lower(): cls for cls in NAMESPACE}  # the server groups backl
 
 def read_log(path: str) -> list[dict]:
     """The writes of a real run, in order: PUT, POST and DELETE lines that succeeded, and those whose answer was
-    lost (status null) or came back 5xx, because the server may have done them anyway."""
+    lost (status null) or came back busy (5xx, or "database is locked"), because the server may have done them anyway."""
     out = []
     with open(path, encoding="utf-8") as fh:
         for line in fh:
@@ -58,7 +58,7 @@ def read_log(path: str) -> list[dict]:
             if e["path"].startswith(("/token/", "/backups/")) or LOCK_HANDLE in e["path"] or LOCK_HANDLE in json.dumps(e.get("body") or ""):
                 continue  # the login, a server backup and the tree lock's own note are not changes to the tree
             status = e.get("status")
-            if status in (200, 201, 204) or status is None or status >= 500:
+            if status in (200, 201, 204) or status is None or status >= 500 or e.get("busy"):
                 out.append(e)
     return out
 

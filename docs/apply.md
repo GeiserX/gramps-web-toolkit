@@ -56,6 +56,8 @@ What it holds is one JSON object per line. Every line has `ts` (UTC) and `dry_ru
 - `end`: the exit code, the count of each status (for a revert: undone, changed since the run, manual, problems), and the ops not run. `counts` is `null` when the run stopped before any op; `error` says why when an API error, a held lock or a crash stopped it, and then `exit` is `null` for a crash. A run stopped by SIGTERM or SIGHUP ends with `exit` 1.
 - `refused`: a run that stopped before its first write says why, with `reason` (`tree` for a login that landed in another tree than `GWT_TREE`, `lock` when the tree lock could not be taken, `preflight` for likely duplicates, `snapshot-plan` when the plan on the snapshot does not go through or the tree changed since, `snapshot-tree`, `server-backup` when `--server-backup` did not get a stored, restorable backup, or `pre` for a revert's pre-run copy) and `problems`, the lines it printed.
 - Every API call in between: the op's `key` and `ruling`, `method`, `path`, `status`, and the body of every write. `status: null` means a real request whose answer was lost: the server may have done it. A dry run's writes carry `planned: true` and no `status`.
+- The line of a write that was answered has `busy`: `true` when the client took the answer for a busy server (5xx, or "database is locked" in its text), so the write may have been done.
+- `named`: the object an op took a Gramps ID or a `key:` for, with `cls`, `ref` and `handle`.
 - After a create, its line carries `gramps_id`, the Gramps ID the server gave the new object (from the server's answer).
 
 The password and the token are never logged. Logs contain private tree data, including the original object before each update. Keep them private.
@@ -603,7 +605,7 @@ gwt-apply --revert run.<run id>.jsonl --pre before.json.gz --apply   # undo, the
 
 `--pre` must be a `--save-snapshot` or a `gwt-check dump` of the same tree, taken right before the run. A `.gramps` export is not accepted. The revert refuses, with exit 2 and nothing written, a copy of another tree, a copy taken after the run's first write, and a copy that already holds an object the run made.
 
-`--revert` reads the real run's log: the file `--log` named, or the one under `$XDG_STATE_HOME/gwt-apply/<tree>/` (or `~/.local/state/gwt-apply/<tree>/`) that the run printed on its first line. It ignores dry-run lines and the `start`, `end` and `refused` lines, and reads the pre-run copy, and goes through the writes newest first. A write whose answer was lost, or that came back 5xx, counts as a write: the server may have done it.
+`--revert` reads the real run's log: the file `--log` named, or the one under `$XDG_STATE_HOME/gwt-apply/<tree>/` (or `~/.local/state/gwt-apply/<tree>/`) that the run printed on its first line. It ignores dry-run lines and the `start`, `end` and `refused` lines, and reads the pre-run copy, and goes through the writes newest first. A write whose answer was lost, or that came back 5xx or "database is locked", counts as a write: the server may have done it.
 
 | In the log | Step |
 |---|---|
@@ -626,7 +628,7 @@ The exit code is 0 when the run is undone. It is 1 on a problem, when a `manual`
 
 ## Try a list again: --retry-guard
 
-A run that is killed, or that gives up on a busy server, may leave a write whose outcome nobody knows. Without the flag, a rerun of the list reads the tree again and writes the list's values, also over an edit someone made in between. With `--apply --retry-guard --log PATH`, the run first reads the earlier logs of the same list and tree next to `PATH`. The line before every `PUT` and `DELETE` holds the object as it was. When such an object is now neither as it was nor as the list wrote it, the op stops, the other person's change stays, and the log gets a `no-retry` line that names the object. That line settles it: look at the object, and the next run of the list goes on. `gwt-run` always passes the flag.
+A run that is killed, or that gives up on a busy server, may leave a write whose outcome nobody knows. Without the flag, a rerun of the list reads the tree again and writes the list's values, also over an edit someone made in between. With `--apply --retry-guard --log PATH`, the run first reads the earlier logs of the same list and tree next to `PATH`. The line before every `PUT` and `DELETE` holds the object as it was. When such an object is now neither as it was nor as the list wrote it, no op of the list writes over it or deletes it, the other person's change stays, and the log gets a `no-retry` line that names the object. What the list itself wrote to the object since is no such change. The log also keeps which object each Gramps ID and `key:` meant for each op (`named` lines). Once a run began to write, an op whose reference names another object in a later run is a conflict, and it touches neither. A `no-retry` line settles the matter: look at the object, and the next run of the list goes on. `gwt-run` always passes the flag. It does not go with `--revert`, which compares every object with the log anyway.
 
 ## Place maintenance
 

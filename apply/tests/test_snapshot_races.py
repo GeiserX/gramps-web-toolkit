@@ -130,6 +130,13 @@ def test_an_id_that_was_free_in_the_snapshot_and_is_not_now_refuses_the_list(fak
     assert "Place P0500 was made after the snapshot" in _plan_on_snapshot([op], taken, client(fake))
 
 
+def test_an_object_made_since_under_the_planned_handle_and_id_is_reported_once(fake):
+    op = {"op": "add_place", "key": "np", "ruling": R, "name": "Shelbyville", "type": "City", "gramps_id": "P0500"}
+    taken = snap(fake)
+    fake.add("places", {"handle": stable_handle("np"), "gramps_id": "P0500", "name": {"value": "Shelbyville"}})
+    assert _plan_on_snapshot([op], taken, client(fake))[:-1].count("Place P0500 was made after the snapshot") == 1
+
+
 def test_a_named_object_that_only_changed_is_no_reason_to_stop(fake):
     taken = snap(fake)
     change(fake, "people", "p2", gender=1)
@@ -426,7 +433,7 @@ def killed_run(fake, tmp_path, op, method, edit):
     fake.request = real
     edit()
     c = client(fake, log_path=str(tmp_path / "log.jsonl"))
-    c.tried, c.doomed = attempts.unsettled(entries(log))
+    c.tried, c.doomed, c.meant = attempts.unsettled(entries(log))
     return c
 
 
@@ -440,7 +447,7 @@ def test_a_write_a_killed_run_began_is_not_sent_over_a_persons_edit(fake, tmp_pa
     res = run(c, RENAME, retries=4)[0]
     assert res.status == "error" and "their change was kept" in res.actions[-1], res.actions
     assert fake.store["people"]["p1"]["primary_name"]["first_name"] == "Theirs"
-    assert no_retry(tmp_path) == ["someone changed the object after an earlier try of this write"]
+    assert no_retry(tmp_path) == ["someone changed the object after an earlier try to write or delete it"]
     assert c.diverged == {("Person", "p1")}
 
 
@@ -497,26 +504,56 @@ DEL = {"event": "delete-preimage", "path": "/notes/n1", "object": {"type": "Rese
     (PUT, [{"event": "no-retry", "path": "/people/p1"}], 0), (DEL, [{"event": "no-retry", "path": "/notes/n1"}], 0),
     (PUT, [{"event": "update-readback", "path": "/people/p1", "state": "verified"}], 0),
     (PUT, [{"event": "update-readback", "path": "/people/p1", "state": "mismatch"}], 1),
-    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 200}], 1),
-    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 400, "error": "no"}], 0),
-    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 400, "error": "Database is locked"}], 1),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 200, "busy": False}], 1),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 400, "busy": False}], 0),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 400, "busy": True, "error": "cut off before it says why"}], 1),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 400, "error": "a log that does not say"}], 1),
     (PUT, [{"method": "PUT", "path": "/people/p1", "status": None, "error": "timeout"}], 1),
-    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 503}], 1),
-    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 503}], 1),
-    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 200}], 0),
-    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 404}], 0),
+    (PUT, [{"method": "PUT", "path": "/people/p1", "status": 503, "busy": True}], 1),
+    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 503, "busy": True}], 1),
+    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 200, "busy": False}], 0),
+    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 200, "busy": True}], 1),
+    (DEL, [{"method": "DELETE", "path": "/notes/n1", "status": 404, "busy": False}], 0),
+    (DEL, [{"method": "PUT", "path": "/notes/n1", "status": 400, "busy": False}], 1),
+    (DEL, [{"event": "update-readback", "path": "/notes/n1", "state": "verified", "after": {"type": "To Do"}}], 1),
     ({**PUT, "dry_run": True}, [], 0), ({**PUT, "path": "/people/"}, [], 0), ({**PUT, "path": "/backups/x"}, [], 0),
     ({**PUT, "path": f"/notes/{LOCK_HANDLE}"}, [], 0), ({**PUT, "key": None, "keys": ["a", "b"]}, [], 1),
     ({**PUT, "keys": ["a", "b"]}, [{"event": "op", "key": "b", "status": "done"}], 0)])
 def test_what_a_log_leaves_in_doubt(first, then, left):
-    tried, doomed = attempts.unsettled([first, *then])
+    tried, doomed, _ = attempts.unsettled([first, *then])
     assert len(tried) + len(doomed) == left
 
 
 def test_the_last_write_and_the_first_delete_of_an_object_count():
-    tried, doomed = attempts.unsettled([PUT, {**PUT, "intended": {"gender": 2}}, DEL, {**DEL, "object": {"type": "To Do"}}])
+    tried, doomed, _ = attempts.unsettled([PUT, {**PUT, "intended": {"gender": 2}}, DEL, {**DEL, "object": {"type": "To Do"}}])
     assert tried[("Person", "p1")] == ([{"gender": 0}, {"gender": 2}], {"u"})
-    assert doomed[("Note", "n1")] == ({"type": "Research"}, {"d"})
+    assert doomed[("Note", "n1")] == ([{"type": "Research"}], {"d"})
+
+
+def test_a_write_of_an_op_ahead_of_the_delete_is_what_the_delete_may_find():
+    sent = {"event": "update-preimage", "path": "/notes/n1", "before": {"type": "Research"}, "intended": {"type": "To Do"}, "key": "u"}
+    _, doomed, _ = attempts.unsettled([DEL, sent])
+    assert doomed[("Note", "n1")] == ([{"type": "Research"}, {"type": "To Do"}], {"d"})  # it may have landed
+    landed = {"event": "update-readback", "path": "/notes/n1", "state": "verified", "after": {"type": "To Do"}, "key": "u"}
+    _, doomed, _ = attempts.unsettled([DEL, sent, landed, {"event": "op", "key": "u", "status": "done"}])
+    assert doomed[("Note", "n1")] == ([{"type": "To Do"}], {"d"})
+
+
+NAMED = {"event": "named", "key": "d", "cls": "Note", "ref": "N0001", "handle": "n1"}
+BEGINS = {"event": "write-begins", "path": "/notes/n1"}
+MEANT = {("d", "Note", "N0001"): "n1"}
+
+
+@pytest.mark.parametrize("log,meant", [
+    ([NAMED], {}), ([NAMED, BEGINS], MEANT), ([BEGINS, NAMED], MEANT), ([{**NAMED, "dry_run": True}, BEGINS], {}),
+    ([NAMED, {"event": "start"}, BEGINS], {}), ([BEGINS, {"event": "start"}, NAMED], {}),
+    ([NAMED, BEGINS, {"event": "start"}, {**NAMED, "handle": "n2"}, BEGINS], MEANT),
+    ([NAMED, BEGINS, {"event": "op", "key": "d", "status": "done"}], MEANT),
+    ([NAMED, BEGINS, {"event": "no-retry", "path": "/notes/n1", "why": "edited"}], MEANT),
+    ([NAMED, BEGINS, {"event": "no-retry", "path": "/notes/n1", "cls": "Note", "ref": "N0001", "key": "x"}], {}),
+    ([NAMED, BEGINS, {"event": "no-retry", "path": "/people/n1", "cls": "Person", "ref": "N0001"}], MEANT)])
+def test_what_a_log_says_a_reference_meant(log, meant):
+    assert attempts.unsettled(log)[2] == meant
 
 
 def cli(tmp_path, monkeypatch, fake, *extra):
@@ -558,6 +595,256 @@ def test_retry_guard_goes_with_apply_and_log(fake, tmp_path, monkeypatch, extra,
     with pytest.raises(SystemExit) as exc:
         cli(tmp_path, monkeypatch, fake, *extra)
     assert exc.value.code == 2 and "--retry-guard goes with" in capsys.readouterr().err
+
+
+def test_retry_guard_is_not_for_a_revert(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["--revert", "x.jsonl", "--pre", "y.json", "--retry-guard", "--apply", "--log", "z.jsonl"])
+    assert exc.value.code == 2 and "--retry-guard is for a list apply" in capsys.readouterr().err
+
+
+# --- a list run twice with --retry-guard ------------------------------------------------------------------------
+
+def guarded(tmp_path, monkeypatch, fake, *ops, log="apply.jsonl", retries="1"):
+    """One `gwt-apply --apply --retry-guard` of the list, the way gwt-run calls it."""
+    monkeypatch.setattr("gwt_apply.client.requests.Session", lambda: fake)
+    conf, lst = tmp_path / "gw.env", tmp_path / "list.jsonl"
+    conf.write_text("GWT_URL=https://gw.example\nGWT_USERNAME=u\nGWT_PASSWORD=pw\nGWT_TREE=tree-test\n")
+    lst.write_text("".join(json.dumps(op) + "\n" for op in ops))
+    return main([str(lst), "--config", str(conf), "--retry-wait", "0", "--retries", retries, "--apply", "--retry-guard",
+                 "--log", str(tmp_path / log)])
+
+
+def answered_once(fake, method, path, answer, lands=False, then=lambda: None):
+    """The first `method` on `path` gets `answer`; the server does it only when it `lands`. `then()` is what a person
+    does right after it."""
+    real, sent = fake.request, []
+
+    def request(m, url, **kw):
+        if m == method and url.endswith(path):
+            sent.append(url)
+            if len(sent) == 1:
+                if lands:
+                    real(m, url, **kw)
+                then()
+                return answer
+        return real(m, url, **kw)
+    fake.request = request
+    return sent
+
+
+def told(tmp_path):
+    return [(e["path"], e["why"]) for p in sorted(tmp_path.glob("apply*.jsonl"), key=lambda p: p.stat().st_mtime_ns)
+            for e in entries(p) if e.get("event") == "no-retry"]
+
+
+BUSY = Resp(503, "busy")
+CUT_OFF = Resp(400, "X" * 510 + " database is locked")  # says it is busy after the part of the text the log keeps
+TO_DO = {"op": "update_note", "key": "un", "ruling": R, "note": "N0001", "set": {"type": "To Do"}}
+
+
+@pytest.mark.parametrize("op,path,ns,obj", [
+    (DELETE_NOTE, "/notes/n1", "notes", {"handle": "n2", "gramps_id": "N0001", "type": "Research", "text": {"string": "theirs"}}),
+    (DELETE_PLACE, "/places/pl1", "places", {"handle": "pl2", "gramps_id": "P0001", "name": {"value": "Theirs"}})])
+def test_a_delete_that_landed_never_takes_the_next_object_with_that_id(fake, tmp_path, monkeypatch, capsys, op, path, ns, obj):
+    answered_once(fake, "DELETE", path, BUSY, lands=True)
+    assert guarded(tmp_path, monkeypatch, fake, op) == 1
+    fake.add(ns, dict(obj))
+    assert guarded(tmp_path, monkeypatch, fake, op) == 1
+    assert obj["handle"] in fake.store[ns]
+    assert f"names another {'Note' if ns == 'notes' else 'Place'} than in an earlier try" in capsys.readouterr().out
+    assert told(tmp_path) == [(path, f"{obj['gramps_id']} named this object in an earlier try and names /{ns}/{obj['handle']} now")]
+
+
+@pytest.mark.parametrize("op,path,why", [
+    (RENAME, "/people/p1", "I0001 named this object in an earlier try and names /people/p2 now"),
+    (ASSOCIATE, "/people/p2", "I0002 named this object in an earlier try and names /people/p1 now")])
+def test_a_write_never_goes_to_the_next_person_with_that_id(fake, tmp_path, monkeypatch, op, path, why):
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, op) == 1
+    for h, gid in (("p1", "I0002"), ("p2", "I0001")):
+        change(fake, "people", h, gramps_id=gid)
+    before = copy.deepcopy(fake.store["people"])
+    assert guarded(tmp_path, monkeypatch, fake, op) == 1
+    assert fake.store["people"] == before
+    assert told(tmp_path) == [(path, why)]
+
+
+def test_an_op_that_landed_is_not_done_again_on_the_next_person_with_that_id(fake, tmp_path, monkeypatch):
+    other = {**RENAME, "key": "u2", "person": "I0002"}
+    answered_once(fake, "PUT", "/people/p2", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, other) == 1
+    change(fake, "people", "p1", gramps_id="I0777")
+    fake.add("people", {"handle": "p3", "gramps_id": "I0001", "gender": 0, "primary_name": {"first_name": "Ben", "surname_list": []}})
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, other) == 1
+    assert fake.store["people"]["p3"]["primary_name"]["first_name"] == "Ben"
+
+
+def test_a_person_is_told_once_about_an_id_that_several_ops_name(fake, tmp_path, monkeypatch):
+    ops = [RENAME, {"op": "update_person", "key": "u2", "ruling": R, "person": "I0001", "set": {"gender": "M"}}]
+    lost = [0]
+    real = fake.request
+
+    def second_put_is_busy(m, url, **kw):
+        if m == "PUT" and url.endswith("/people/p1"):
+            lost[0] += 1
+            if lost[0] == 2:
+                return BUSY
+        return real(m, url, **kw)
+    fake.request = second_put_is_busy
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1
+    for h, gid in (("p1", "I0777"), ("p2", "I0001")):
+        change(fake, "people", h, gramps_id=gid)
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 0  # a person looked, and runs the list again
+    assert len(told(tmp_path)) == 1 and fake.store["people"]["p2"]["gender"] == 1
+
+
+def test_a_key_that_ends_up_as_another_object_stops_the_op(fake, tmp_path, monkeypatch):
+    fake.add("places", {"handle": "pl2", "name": {"value": "Shelbyville"}, "place_type": "City"})
+    ops = [{"op": "add_place", "key": "np", "ruling": R, "name": "Shelbyville", "type": "City"},
+           {"op": "update_place", "key": "up", "ruling": R, "place": "key:np", "set": {"private": True}}]
+    answered_once(fake, "PUT", "/places/pl2", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1
+    change(fake, "places", "pl2", name={"value": "Elsewhere"})  # so the add now makes a place of its own
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1
+    assert [p for p, _ in told(tmp_path)] == ["/places/pl2"]
+    assert not [o for o in fake.store["places"].values() if o.get("private")]
+
+
+def test_a_delete_by_key_never_takes_another_object(fake):
+    c = client(fake)
+    c.meant[("d", "Note", "key:x")] = "n0"
+    a = Applier(c, retries=1, retry_wait=0, keymap={"x": "n1"})
+    res = a.run([{**DELETE_NOTE, "object": {"note": "key:x"}}])[0]
+    assert res.status == "conflict" and "n1" in fake.store["notes"] and c.diverged == {("Note", "n0")}
+
+
+def test_a_reference_that_did_not_move_is_named_once_and_stops_nothing(fake, tmp_path, monkeypatch):
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, retries="3") == 0
+    log = [e for p in tmp_path.glob("apply*.jsonl") for e in entries(p)]
+    assert [(e["key"], e["cls"], e["ref"], e["handle"]) for e in log if e.get("event") == "named"] == [("u", "Person", "I0001", "p1")]
+    assert guarded(tmp_path, monkeypatch, fake, RENAME) == 0 and told(tmp_path) == []
+
+
+def test_a_list_that_wrote_nothing_yet_may_find_the_id_on_another_object(fake, tmp_path, monkeypatch):
+    real = fake.request
+    fake.request = lambda m, url, **kw: BUSY if m == "GET" and url.endswith("/people/p1") else real(m, url, **kw)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME) == 1
+    fake.request = real
+    for h, gid in (("p1", "I0777"), ("p2", "I0001")):
+        change(fake, "people", h, gramps_id=gid)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME) == 0
+    assert fake.store["people"]["p2"]["primary_name"]["first_name"] == "Zoe"
+
+
+def test_a_merge_that_landed_still_skips_when_its_losers_id_was_given_away(fake, tmp_path, monkeypatch):
+    for i in (1, 2):
+        fake.add("events", {"handle": f"e{i}", "gramps_id": f"E000{i}", "type": "Census", "date": parse_date("1900")})
+    merge = {"op": "merge_event", "key": "me", "ruling": R, "winner": "E0001", "loser": "E0002"}
+    real = fake.request
+
+    def merges(m, url, **kw):  # the part of the server the shared fake lacks
+        if m == "POST" and url.endswith("/events/e1/merge/e2"):
+            del fake.store["events"]["e2"]
+            return Resp(200, [])
+        return real(m, url, **kw)
+    fake.request = merges
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, merge, RENAME) == 1
+    assert "e2" not in fake.store["events"]
+    fake.add("events", {"handle": "e3", "gramps_id": "E0002", "type": "Census", "date": parse_date("1910")})
+    assert guarded(tmp_path, monkeypatch, fake, merge, RENAME) == 0
+    assert "e3" in fake.store["events"] and told(tmp_path) == []
+
+
+@pytest.mark.parametrize("answer", [BUSY, CUT_OFF])
+@pytest.mark.parametrize("op,method,path,ns,handle,fields", [
+    (DELETE_NOTE, "DELETE", "/notes/n1", "notes", "n1", {"text": {"string": "theirs"}}),
+    (RENAME, "PUT", "/people/p1", "people", "p1", {"gender": 1})])
+def test_a_busy_answer_is_busy_for_the_next_run_too(fake, tmp_path, monkeypatch, op, method, path, ns, handle, fields, answer):
+    real, gone = fake.request, [False]
+
+    def killed(m, url, **kw):  # right after the answer: the run never reads the object again
+        if gone[0] and m == "GET" and url.endswith(path):
+            raise requests.ConnectionError("killed")
+        return real(m, url, **kw)
+    fake.request = killed
+    answered_once(fake, method, path, answer, then=lambda: gone.__setitem__(0, True))
+    assert guarded(tmp_path, monkeypatch, fake, op) == 1
+    logs = [e for p in tmp_path.glob("apply*.jsonl") for e in entries(p)]
+    assert [e["busy"] for e in logs if e.get("method") == method and e["path"] == path] == [True]
+    for p in tmp_path.glob("apply*.jsonl"):  # the run was killed: no line after the answer
+        kept = p.read_text().splitlines()
+        cut = next(i for i, x in enumerate(kept) if json.loads(x).get("method") == method and json.loads(x)["path"] == path)
+        p.write_text("\n".join(kept[:cut + 1]) + "\n")
+    gone[0] = False
+    change(fake, ns, handle, **fields)
+    before = copy.deepcopy(fake.store[ns][handle])
+    assert guarded(tmp_path, monkeypatch, fake, op) == 1
+    assert fake.store[ns].get(handle) == before
+
+
+def test_a_refused_write_is_logged_as_no_busy_answer(fake, tmp_path):
+    c = client(fake, log_path=str(tmp_path / "log.jsonl"))
+    answered_once(fake, "PUT", "/people/p1", Resp(400, "no"))
+    assert run(c, RENAME)[0].status == "error"
+    assert [e["busy"] for e in entries(tmp_path / "log.jsonl") if e.get("method") == "PUT" and "/people/" in e["path"]] == [False]
+
+
+def test_revert_counts_a_write_with_a_busy_answer_whatever_its_status(tmp_path):
+    line = {"method": "PUT", "path": "/people/p1", "status": 400, "error": "X" * 500, "body": {}}
+    (tmp_path / "l.jsonl").write_text("".join(json.dumps({**line, "busy": b}) + "\n" for b in (True, False)))
+    assert [e["busy"] for e in revert.read_log(str(tmp_path / "l.jsonl"))] == [True]
+
+
+def test_an_op_ahead_of_the_delete_does_not_write_over_the_edit_that_should_stop_it(fake, tmp_path, monkeypatch):
+    answered_once(fake, "DELETE", "/notes/n1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, TO_DO, DELETE_NOTE) == 1
+    change(fake, "notes", "n1", type="General")
+    assert guarded(tmp_path, monkeypatch, fake, TO_DO, DELETE_NOTE) == 1
+    assert fake.store["notes"]["n1"]["type"] == "General"
+    assert told(tmp_path) == [("/notes/n1", "someone changed the object after an earlier try to write or delete it")]
+
+
+@pytest.mark.parametrize("retries", ["1", "3"])
+@pytest.mark.parametrize("lands", [None, False, True])
+def test_the_lists_own_writes_ahead_of_a_repeated_delete_are_no_edit(fake, tmp_path, monkeypatch, lands, retries):
+    """The second run writes the note again on its way to the delete: To Do, General, delete."""
+    ops = [TO_DO, {**TO_DO, "key": "un2", "set": {"type": "General"}}, DELETE_NOTE]
+    answered_once(fake, "DELETE", "/notes/n1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 1
+    assert fake.store["notes"]["n1"]["type"] == "General"
+    if lands is not None:  # and one of those writes gets no answer either
+        answered_once(fake, "PUT", "/notes/n1", BUSY, lands=lands)
+        assert guarded(tmp_path, monkeypatch, fake, *ops, retries=retries) == (1 if retries == "1" else 0)
+    if "n1" in fake.store["notes"]:
+        assert guarded(tmp_path, monkeypatch, fake, *ops) == 0
+    assert "n1" not in fake.store["notes"] and told(tmp_path) == []
+
+
+def test_a_delete_may_find_only_what_the_last_confirmed_write_of_the_list_left(fake):
+    c = client(fake)
+    state = c.tried_state("Note", c.get("Note", "n1"))
+    c.doomed[("Note", "n1")] = ([state], frozenset({"d"}))
+    c.update({**c.get("Note", "n1"), "_class": "Note", "type": "To Do"})
+    assert c.doomed == {("Note", "n1"): ([{**state, "type": "To Do"}], {"d"})}
+
+
+def test_a_dry_run_binds_no_reference(fake, tmp_path):
+    c = client(fake, dry_run=True, log_path=str(tmp_path / "log.jsonl"))
+    assert run(c, RENAME)[0].status == "done"
+    assert not c.meant and not [e for e in entries(tmp_path / "log.jsonl") if e.get("event") == "named"]
+
+
+@pytest.mark.parametrize("log", ["apply[2].jsonl", "apply*.jsonl", "a?b.[x]"])
+def test_a_log_name_is_no_pattern(fake, tmp_path, monkeypatch, log):
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, log=log) == 1
+    rename_by_hand(fake)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, log=log) == 1
+    assert fake.store["people"]["p1"]["primary_name"]["first_name"] == "Theirs"
 
 
 # --- the log says when a write begins, and when it must not be tried again -------------------------------------

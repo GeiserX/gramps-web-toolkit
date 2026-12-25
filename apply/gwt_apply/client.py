@@ -211,7 +211,9 @@ class Client:
         # A PUT or a DELETE that no read or answer confirmed yet, with the keys of the ops it was for: the states the
         # object may be in when nobody else touched it. Any other state is someone's change, and a retry keeps it.
         self.tried: dict[tuple[str, str], tuple[list[dict], frozenset]] = {}
-        self.doomed: dict[tuple[str, str], tuple[dict, frozenset]] = {}
+        self.doomed: dict[tuple[str, str], tuple[list[dict], frozenset]] = {}
+        # (op key, class, reference) -> the handle an op took it for, in this run or in an earlier one of the list
+        self.meant: dict[tuple[str, str, str], str] = {}
         self.checked: dict[tuple[str, str], dict] = {}  # what the look right before a delete found
         self._etags: dict[tuple[str, str], str | None] = {}  # the If-Match value of each object's last plain GET
         self._conditional: bool | None = None  # whether the server's ETags work as If-Match; asked before the first PUT
@@ -354,11 +356,11 @@ class Client:
             self.log(event="write-begins", path=path)
             self._write_begun = True
 
-    def _no_retry(self, path: str, why: str) -> None:
+    def _no_retry(self, path: str, why: str, **what) -> None:
         """Say in the log that this write must not be tried again without a person looking at the object. gwt-run reads
         it from there, so it also holds when the run is killed before it reports."""
         if not self._is_lock(path):  # the lock has its own rules
-            self.log(event="no-retry", path=path, why=why)
+            self.log(event="no-retry", path=path, why=why, **what)
 
     def login(self):
         # the server rate-limits logins (429): space them out and wait when told to
@@ -434,15 +436,18 @@ class Client:
                 self.login()
                 continue
             break
+        busy = r.status_code >= 500 or "database is locked" in r.text[:2000].lower()
         entry = {"method": method, "path": path, "status": r.status_code, **({"object": record} if record is not None else {})}
         if write and "json" in kw:
             entry["body"] = kw["json"]
             if method == "POST" and path == "/objects/" and r.status_code == 201:
                 entry["gramps_id"] = _new_gramps_id(r, kw["json"])
+        if method != "GET":
+            entry["busy"] = busy  # the next try goes by this: `error` may be cut before the words that say so
         if r.status_code >= 400:
             entry["error"] = r.text[:500]
         self.log(**entry)
-        if r.status_code >= 500 or "database is locked" in r.text[:2000].lower():
+        if busy:
             if write:
                 self.unknown_write.append(f"{method} {path}")
             raise Retryable(f"{method} {path}: HTTP {r.status_code}", r.status_code)
@@ -734,11 +739,12 @@ class Client:
             self._no_retry(path, "the object changed since the snapshot")
             raise Stale(f"{cls} {obj.get('gramps_id') or obj['handle']} changed since the snapshot; take a new one")
         key = (cls, obj["handle"])
-        if key in self.tried and self.tried_state(cls, fresh) not in self.tried[key][0]:
-            self._no_retry(path, "someone changed the object after an earlier try of this write")
+        ours = [state for kept in (self.tried, self.doomed) if key in kept for state in kept[key][0]]
+        if ours and self.tried_state(cls, fresh) not in ours:
+            self._no_retry(path, "someone changed the object after an earlier try to write or delete it")
             self.diverged.add(key)
             raise ApiError(f"update {cls} {obj.get('gramps_id') or obj['handle']}: someone changed it after an earlier try "
-                           "of this write; their change was kept, look at it before you run the list again")
+                           "to write or delete it; their change was kept, look at it before you run the list again")
         if "_read" in obj and self._update_state(fresh) != self._update_state(json.loads(obj["_read"])):
             raise Retryable(f"update {cls} {obj['handle']}: changed since read")
         etag = self._etags.get((cls, obj["handle"])) if conditional else None
@@ -754,6 +760,8 @@ class Client:
         self.unconfirmed[(cls, obj["handle"])] = copy.deepcopy(body)  # until a read shows what happened
         if not self._is_lock(path):
             self.tried[key] = ([self.tried_state(cls, before), self.tried_state(cls, body)], self._op_keys())
+            if key in self.doomed:  # an op ahead of the delete writes the object again: that is no one else's change
+                self.doomed[key][0].append(self.tried_state(cls, body))
         try:
             r = self._request("PUT", path, write=True, json=body, headers={"If-Match": etag} if etag else {})
         except Retryable as exc:
@@ -799,6 +807,8 @@ class Client:
             raise ApiError("PUT succeeded but readback differs from intended object; no automatic retry")
         self.log(event="update-readback", path=path, state="verified", after=after)
         self.tried.pop(key, None)
+        if key in self.doomed:
+            self.doomed[key] = ([self.tried_state(cls, body)], self.doomed[key][1])
         self.unconfirmed.pop((cls, obj["handle"]), None)
         self.written[(cls, obj["handle"])] = copy.deepcopy(body)
 
@@ -829,7 +839,7 @@ class Client:
             self.deleted.discard((cls, handle))
             self.stale.add((cls, handle))  # not in the snapshot
             if (cls, handle) in self.checked:  # what the first try meant to delete, and no later state of it
-                self.doomed.setdefault((cls, handle), (self.checked[(cls, handle)], self._op_keys()))
+                self.doomed.setdefault((cls, handle), ([self.checked[(cls, handle)]], self._op_keys()))
             self.unsure.add((cls, handle))
             raise
         except ApiError:

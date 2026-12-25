@@ -897,6 +897,7 @@ class Applier:
         self.run_tag = tag  # every object the run creates gets this tag, plus the op's own `tag`
         self._tags: dict[str, str] = {}  # tag name -> handle
         self._op_tags: list[str] = []
+        self._op_key: str | None = None  # of the op that runs now
         self.retries = retries
         self.retry_wait = retry_wait
         # key -> handle of the object it ended up as; --until-done hands a pass's map to the next, so an op that is
@@ -941,7 +942,7 @@ class Applier:
             handle = self.keymap.get(key) or stable_handle(key)
             if not self.c.exists(cls, handle):
                 raise Conflict(f"{ref}: no {cls} made by that key")
-            return handle
+            return self._meant(cls, ref, handle)
         if not _GRAMPS_ID.match(ref):
             raise Conflict(f"{ref!r} is neither key:<key> nor a Gramps ID")
         handle = self.c.handle_for_gramps_id(cls, ref)
@@ -959,6 +960,26 @@ class Applier:
             handle = self._merged_into(cls, ref)
         if handle is None:
             raise Conflict(f"no {cls} with Gramps ID {ref}")
+        return self._meant(cls, ref, handle)
+
+    def _meant(self, cls: str, ref: str, handle: str) -> str:
+        """`handle`, the object `ref` names now, unless this op took `ref` for another object before: in an earlier try
+        of the list that began to write (--retry-guard), or in an earlier pass. Someone can have given the Gramps ID to
+        another object since, and this op was never about that one."""
+        key = self._op_key
+        if key is None or self.c.dry_run:
+            return handle
+        if (key, cls, ref) not in self.c.meant:
+            self.c.meant[(key, cls, ref)] = handle
+            self.c.log(event="named", cls=cls, ref=ref, handle=handle)
+        before = self.c.meant[(key, cls, ref)]
+        if before != handle:
+            self.c._no_retry(f"/{NAMESPACE[cls]}/{before}",
+                             f"{ref} named this object in an earlier try and names /{NAMESPACE[cls]}/{handle} now",
+                             cls=cls, ref=ref)
+            self.c.diverged.add((cls, before))
+            raise Conflict(f"{ref} names another {cls} than in an earlier try of this list ({handle}, it was {before}); "
+                           "nothing was done to either, look at both before you run the list again")
         return handle
 
     def _read_merges_won_by(self, cls: str, ref: str) -> None:
@@ -1314,6 +1335,7 @@ class Applier:
             res = Result(op["key"], op["op"], op["ruling"])
             self._op_tags = list(dict.fromkeys(t for t in [self.run_tag, *_tag_names(op.get("tag"))] if t))
             self.c.context = {"key": op["key"], "op": op["op"], "ruling": op["ruling"]}
+            self._op_key = op["key"]
             lost: list[str] = []  # "answer lost on try N: METHOD path", across every try of this op
             self._maybe = set()
             for attempt in range(1, self.retries + 1):
@@ -2214,7 +2236,7 @@ class Applier:
         if live is None:
             return None
         key, state = (cls, obj["handle"]), self.c.tried_state(cls, live)
-        if key in self.c.doomed and state != self.c.doomed[key][0]:  # a lost DELETE is sent again for the same object only
+        if key in self.c.doomed and state not in self.c.doomed[key][0]:  # a lost DELETE is sent again for the same object only
             self.c._no_retry(f"/{NAMESPACE[cls]}/{obj['handle']}", "someone changed the object after an earlier try to delete it")
             self.c.diverged.add(key)
             raise Conflict(f"{cls} {self.label(live)}: someone changed it after an earlier try to delete it; their change "
@@ -3339,7 +3361,7 @@ class Applier:
         """The handle of key:<key> or a Gramps ID, or None when the tree has no such object."""
         if ref.startswith("key:"):
             handle = self.keymap.get(ref[4:]) or stable_handle(ref[4:])
-            return handle if self.c.exists(cls, handle) else None
+            return self._meant(cls, ref, handle) if self.c.exists(cls, handle) else None
         handle = self.c.handle_for_gramps_id(cls, ref)
         # A deletion must also check whether a merge freed this ID. Verification must not delete
         # the holder in its plan when the original object is gone.

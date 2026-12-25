@@ -552,6 +552,9 @@ class Run:
 
     def run(self) -> int:
         for name in STEPS:
+            for kept in (self.dir / f"{name}.out", self.dir / f"{name}.out.prev"):  # from a version that left them open
+                if kept.exists() and stat.S_ISREG(kept.lstat().st_mode):
+                    kept.chmod(0o600)
             if self.step(name).get("status") == "ok":
                 print(f"{name}: done before, skipped", flush=True)
                 continue
