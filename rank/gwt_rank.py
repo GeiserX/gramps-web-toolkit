@@ -22,6 +22,7 @@ Exit 0 when a row is strong, 1 when rows exist and none is strong (ledger outcom
 `none`), 2 when there is nothing to rank (not a results page, not loaded, or 0 rows).
 """
 import argparse
+from datetime import date
 import difflib
 import json
 import re
@@ -30,6 +31,37 @@ import unicodedata
 import urllib.parse
 
 YEAR = re.compile(r'(?<!\d)(1[0-9]{3}|20[0-9]{2})(?!\d)')
+DATE_QUALIFIERS = ('', 'before', 'after', 'approx', 'range', 'unknown-range')
+# A date qualifier counts only when it leads to a year: 'abt 1880', 'before 12 May 1880'.
+QUALIFIED = r'(?<![a-z])(?:%s)(?![a-z])\.?(?:\s*(?:\d{1,2}(?!\d)|[a-z]{2,10}(?![a-z])\.?))*?\s*(?=\d{4})'
+QUALIFIERS = (('before', re.compile(QUALIFIED % 'bef|before|antes', re.I)),
+              ('after', re.compile(QUALIFIED % 'aft|after|despu[eé]s', re.I)),
+              ('approx', re.compile(QUALIFIED % 'abt|about|circa|ca|c|approx|est|hacia|aprox', re.I)))
+# One written year can govern both days. Keep the literal interval when a search result omits formal endpoints.
+DAY = r'[0-9]{1,2}'  # recognize impossible day numbers so they cannot score as a bare year
+# Month names and common abbreviations in the same three inscription languages.
+MONTH_FORMS = (
+    'jan january janvier janv ene enero', 'feb february febrero fev fevr fevrier',
+    'mar march marzo mars', 'apr april abr abril avr avril', 'may mayo mai', 'jun june junio juin',
+    'jul july julio juil juillet', 'aug august ago agosto aout',
+    'sep sept september septiembre septembre set setiembre',
+    'oct october octubre octobre', 'nov november noviembre novembre', 'dec december dic diciembre decembre',
+)
+MONTH_NUMBER = {m: n for n, forms in enumerate(MONTH_FORMS, 1) for m in forms.split()}
+MONTH = r'(?:' + '|'.join(sorted(MONTH_NUMBER, key=lambda m: (-len(m), m))) + r')\.?'
+ONE_YEAR = r'(?P<year>1[0-9]{3}|20[0-9]{2})'
+FIRST_DAY = rf'(?P<d1>{DAY})(?:\s+(?:de\s+)?(?P<m1>{MONTH}))?'
+LAST_DAY = rf'(?P<d2>{DAY})\s+(?:de\s+)?(?P<m2>{MONTH})\s+(?:de\s+)?{ONE_YEAR}\b'
+DAY_SEPARATORS = (r'entre\s+(?:el\s+)?\s*{}\s+y\s+(?:el\s+)?', r'del?\s+{}\s+al\s+',
+                  r'between\s+{}\s+and\s+', r'from\s+{}\s+to\s+', r'du\s+{}\s+au\s+',
+                  r'{}(?:\s+(?:a|to|au)\s+|\s*[-\u2013\u2014]\s*)')
+DAY_INTERVALS = tuple(re.compile(r'\b' + sep.format(FIRST_DAY) + LAST_DAY) for sep in DAY_SEPARATORS) + (
+    re.compile(rf"\b(?P<m2>{MONTH})\s+(?P<d1>{DAY})\s*[-\u2013\u2014]\s*(?P<d2>{DAY}),?\s+{ONE_YEAR}\b"),
+)
+MONTH_INTERVAL = re.compile(
+    rf"\b(?:(?:desde|de|entre|from|between|du)\s+)?(?P<m1>{MONTH})\s+"
+    rf"(?:hasta|to|and|au|a|y|et)\s+(?P<m2>{MONTH})\s+(?:de\s+)?{ONE_YEAR}\b")
+FORMAL_DATE = re.compile(r'([+-][0-9]{4})(?:-([0-9]{2})(?:-([0-9]{2}))?)?(?:T[^/]*)?')
 GX = 'http://gedcomx.org/'
 FS = 'http://familysearch.org/types/facts/'
 # GEDCOM X facts keep their own event keys; scoring names a substitute as a proxy.
@@ -72,22 +104,139 @@ def norm(text):
     return re.sub(r'[^a-z0-9 ]+', ' ', t).split()
 
 
+def _duration_parts(text):
+    t = (text or '').strip()
+    start, _, length = t.removeprefix('A').partition('/')
+    if re.fullmatch(r'\+\d{4}(?:[-T][^/]*)?', start) and length.startswith('P'):
+        return start, length
+    return '', ''
+
+
+def _whole_year_duration(start, length):
+    # Only whole-year durations have a known end year without doing calendar arithmetic.
+    elapsed = re.fullmatch(r'P([0-9]{1,4})Y', length)
+    if not elapsed or not YEAR.fullmatch(start[1:5]):
+        return None
+    year = int(start[1:5])
+    end = year + int(elapsed[1])
+    return (year, end) if end <= 2099 else None
+
+
+def _formal_ends(text):
+    """Formal start and end, keeping the precision of each written endpoint."""
+    start, _, end = (text or '').strip().removeprefix('A').partition('/')
+    a, b = FORMAL_DATE.fullmatch(start), FORMAL_DATE.fullmatch(end)
+    if a and b:
+        return tuple(int(v) for v in a.groups() if v is not None), tuple(int(v) for v in b.groups() if v is not None)
+    return None
+
+
+def _closed_ends(text):
+    """Read both explicit bounds before applying the scorer's supported-year limits."""
+    formal = _formal_ends(text)
+    if formal:
+        return formal[0][0], formal[1][0]
+    t = (text or '').strip().removeprefix('A')
+    linear = re.fullmatch(r'([0-9]{4})\s*[-/]\s*([0-9]{4})', t)
+    if linear:
+        return int(linear[1]), int(linear[2])
+    return None
+
+
 def years(text):
     """(low, high) of the years in a date, or None. A range '+1860/+1865' gives (1860, 1865)."""
+    endpoints = _closed_ends(text)
+    if endpoints:
+        supported = [y for y in endpoints if 1000 <= y <= 2099]
+        return (min(supported), max(supported)) if supported else None
+    start, length = _duration_parts(text)
+    if start:
+        span = _whole_year_duration(start, length)
+        if span:
+            return span
+        text = start  # retain the anchor, never extract digit runs from the duration
     ys = [int(y) for y in YEAR.findall(text or '')]
     return (min(ys), max(ys)) if ys else None
 
 
+def _literal_interval(text):
+    """Separate no literal interval from one with invalid or reversed written endpoints."""
+    folded = unicodedata.normalize('NFKD', text.lower())
+    folded = ''.join(c for c in folded if not unicodedata.combining(c))
+    matches = [m for pattern in DAY_INTERVALS for m in pattern.finditer(folded)]
+    if not matches:
+        months = MONTH_INTERVAL.search(folded)
+        if not months:
+            return ''
+        left = MONTH_NUMBER[months['m1'].rstrip('.')]
+        right = MONTH_NUMBER[months['m2'].rstrip('.')]
+        return 'unknown-range' if left > right else 'range'
+    for match in matches:
+        year = int(match['year'])
+        right = MONTH_NUMBER[match['m2'].rstrip('.')]
+        m1 = match.groupdict().get('m1')
+        left = MONTH_NUMBER[m1.rstrip('.')] if m1 else right
+        try:
+            start = date(year, left, int(match['d1']))
+            end = date(year, right, int(match['d2']))
+        except ValueError:
+            return 'unknown-range'
+        if start > end:
+            return 'unknown-range'
+    return 'range'
+
+
+def qualifier(text):
+    """Keep a date's qualifier even when both endpoints reduce to the same year."""
+    t = (text or '').strip()
+    if t.startswith(('/', 'A/')):
+        return 'before'
+    if t.endswith('/'):
+        return 'after'
+    start, length = _duration_parts(t)
+    if start:
+        return 'range' if _whole_year_duration(start, length) else 'unknown-range'
+    if re.match(r'R[0-9]*/', t):
+        return 'unknown-range'
+    endpoints = _closed_ends(t)
+    if endpoints and not (1000 <= endpoints[0] <= endpoints[1] <= 2099):
+        return 'unknown-range'
+    formal_ends = _formal_ends(t)
+    if formal_ends:
+        lo, hi = formal_ends
+        precision = min(len(lo), len(hi))
+        if lo[:precision] > hi[:precision]:
+            return 'unknown-range'
+    literal = _literal_interval(t)
+    if literal == 'unknown-range':
+        return literal
+    q = next((q for q, pattern in QUALIFIERS if pattern.search(t)), '')
+    if q or t.startswith(('A+', '~')):
+        return q or 'approx'
+    if literal:
+        return literal
+    # Unlike years(), count occurrences: two equal years can still bracket dates.
+    matches = YEAR.findall(t)
+    return 'range' if len(matches) > 1 and len(set(matches)) == 1 else ''
+
+
+def _span(interval):
+    return '%d' % interval[0] if interval[0] == interval[1] else '%d-%d' % interval
+
+
 def record(source, rid, name, role, principal, given=None, surnames=None):
     """The normalized candidate record, the only thing the scorer reads. given and surnames are None
-    when the source gives only the full name. Each event is {'year', 'year_to', 'place'}."""
+    when the source gives only the full name. Each event is {'year', 'year_to', 'place'}, plus 'qual'
+    when the source qualified the date."""
     return {'source': source, 'id': rid, 'name': name, 'role': role, 'principal': principal,
             'given': given, 'surnames': surnames, 'events': {}, 'relatives': []}
 
 
-def _set_event(r, kind, yr, place):
+def _set_event(r, kind, yr, place, qual=''):
     if yr or place:
         r['events'][kind] = {'year': yr and yr[0], 'year_to': yr and yr[1], 'place': place or ''}
+        if qual:
+            r['events'][kind]['qual'] = qual
 
 
 def _year_range(event):
@@ -115,16 +264,32 @@ def _place(fact):
 
 
 def _event(facts, types):
-    """(year range, place) from the best fact of these types; year and place may come from different facts."""
+    """(year range, place, qualifier) from the best fact of these types; year and place may come from different facts."""
     yr = place = None
+    qual = ''
     for t in types:
         for f in facts:
             if f.get('type') != t:
                 continue
             d = f.get('date') or {}
-            yr = yr or years(d.get('formal') or '') or years(d.get('original') or '')
+            if not yr:
+                formal, original = d.get('formal'), d.get('original')
+                bounds = years(formal)
+                if bounds:
+                    yr, qual = bounds, qualifier(formal)
+                    original_bounds, original_qual = years(original), qualifier(original)
+                    if original_bounds and original_qual:
+                        compatible = qual == 'approx' and original_qual == 'range' and _formal_ends(formal)
+                        if original_bounds != bounds or (qual and qual != original_qual and not compatible):
+                            qual = 'unknown-range'
+                        else:
+                            qual = qual or original_qual
+                else:
+                    yr = years(original)
+                    if yr:
+                        qual = qualifier(original)
             place = place or _place(f)
-    return yr, place or ''
+    return yr, place or '', qual
 
 
 def gedcomx_rows(doc):
@@ -221,6 +386,8 @@ def _bad_record(r):
         if not isinstance(e, dict) or not isinstance(e.get('place', ''), str) or \
                 any(e.get(k) is not None and (isinstance(e[k], bool) or not isinstance(e[k], int)) for k in ('year', 'year_to')):
             return 'events.%s must be {year, year_to, place}' % kind
+        if e.get('qual', '') not in DATE_QUALIFIERS:
+            return 'events.%s.qual must be before, after, approx, range, unknown-range or empty' % kind
     rel = r.get('relatives') or []
     if not isinstance(rel, list) or not all(isinstance(x, dict) and isinstance(x.get('name', ''), str)
                                             and isinstance(x.get('role', ''), str) for x in rel):
@@ -259,7 +426,7 @@ def normalized_rows(doc):
             e = (r.get('events') or {}).get(kind)
             if e:
                 indexed_kind = normalized_event_kind(r, kind)
-                _set_event(c, indexed_kind, _year_range(e), e.get('place'))
+                _set_event(c, indexed_kind, _year_range(e), e.get('place'), e.get('qual', ''))
         c['relatives'] = [{'role': x.get('role', ''), 'name': x.get('name', '')} for x in r.get('relatives') or []]
         rows.append(c)
     return rows
@@ -304,7 +471,7 @@ def text_rows(text):
                 k = j if years(line) else (j + 1 if j + 1 < len(body) and years(body[j + 1]) else None)
                 if k is not None and kind not in ev:
                     place = body[k + 1] if k + 1 < len(body) and not NOT_A_PLACE.match(body[k + 1]) else ''
-                    ev[kind] = (years(body[k]), place)
+                    ev[kind] = (years(body[k]), place, qualifier(body[k]))
                     j = k
             m = re.match(SPOUSE_LABEL + r'\s*:?\s*(.*)$', line, re.I)
             if m:
@@ -376,6 +543,12 @@ def scoring_events(events):
             for k, alternatives in (('birth', ('baptism', 'christening')), ('death', ('burial', 'cremation')))}
 
 
+def _open_bounds(span, qualifier):
+    """An open date can constrain a comparison, but never corroborate a match."""
+    return (float('-inf') if qualifier == 'before' else span[0],
+            float('inf') if qualifier == 'after' else span[1])
+
+
 def score(c, given, surnames, facts, spouse='', window=3):
     """(tier, points, reasons) for one row. Never drops a row: a rejection is a tier, not a cut."""
     rn = norm(c['name'])
@@ -426,14 +599,24 @@ def score(c, given, surnames, facts, spouse='', window=3):
         want, have = years(facts.get(key, '')), _year_range(event)
         if not want or not have:
             continue
-        w = want[0]
-        if have[0] - window <= w <= have[1] + window:
-            agree += 1; exact = have[0] == have[1] == w
-            pts += 3 if exact else 2; why.append('%s %s%s%s' % (key_label, have[0], '=' if exact else '~', w))
+        wq, hq = qualifier(facts[key]), event.get('qual')
+        if 'unknown-range' in (wq, hq):
+            why.append('%s date interval with unresolved endpoint; review' % key_label)
+            continue
+        wlo, whi = _open_bounds(want, wq)
+        hlo, hhi = _open_bounds(have, hq)
+        if hlo - window <= whi and wlo <= hhi + window:
+            if wq in ('before', 'after') or hq in ('before', 'after'):
+                why.append('%s open-ended date; review' % key_label)
+                continue
+            agree += 1
+            exact = want[0] == want[1] == have[0] == have[1] and not (wq or hq)   # equal ranges only overlap
+            pts += 3 if exact else 2
+            why.append('%s %s%s%s' % (key_label, _span(have), '=' if exact else '~', _span(want)))
         elif source != kind:
-            why.append('%s %s outside search window; review' % (key_label, have[0]))
+            why.append('%s %s outside search window; review' % (key_label, _span(have)))
         else:
-            conflict = True; why.append('%s %s contradicts %s' % (key_label, have[0], w))
+            conflict = True; why.append('%s %s contradicts %s' % (key_label, _span(have), _span(want)))
     for key, kind in (('bp', 'birth'), ('dp', 'death')):   # each place against its own event, never across
         source, event = ev[kind]
         key_label = key if source == kind else '%s (%s proxy)' % (key, source)

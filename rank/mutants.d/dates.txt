@@ -1,0 +1,31 @@
+gwt_rank.py | hlo - window <= whi and | hlo - window <= wlo and | the whole target interval is scored, not its first year
+gwt_rank.py | and wlo <= hhi + window: | and whi <= hhi + window: | a candidate that only overlaps the target interval agrees
+gwt_rank.py | want[0] == want[1] == have[0] == have[1] and | (want[0], want[1]) == (have[0], have[1]) and | equal ranges are not an exact year
+gwt_rank.py | and not (wq or hq) | and not wq | an approximate candidate year is not exact
+gwt_rank.py | and not (wq or hq) | and not hq | an approximate target year is not exact
+gwt_rank.py | yr, qual = bounds, qualifier(formal) | yr, qual = bounds, '' | a GEDCOM X date keeps its qualifier
+gwt_rank.py | place, qualifier(body[k])) | place) | a page-text date keeps its qualifier
+gwt_rank.py | if wq in ('before', 'after') or hq in ('before', 'after'): | if False: | proximity to an open bound never adds points
+gwt_rank.py | if wq in ('before', 'after') or hq in ('before', 'after'): | if wq in ('before', 'after'): | an open candidate date never adds points
+gwt_rank.py | if wq in ('before', 'after') or hq in ('before', 'after'): | if hq in ('before', 'after'): | an open target date never adds points
+gwt_rank.py | float('-inf') if qualifier == 'before' else span[0] | span[0] | a date open before its bound can fit an earlier year without corroborating it
+gwt_rank.py | float('inf') if qualifier == 'after' else span[1] | span[1] | a date open after its bound can fit a later year without corroborating it
+gwt_rank.py | return 'range' if len(matches) > 1 and len(set(matches)) == 1 else '' | return '' | endpoints in the same calendar year do not make an exact date
+gwt_rank.py | if e.get('qual', '') not in DATE_QUALIFIERS: | if False: | malformed normalized qualifiers cannot silently become exact years
+gwt_rank.py | _set_event(c, indexed_kind, _year_range(e), e.get('place'), e.get('qual', '')) | _set_event(c, indexed_kind, _year_range(e), e.get('place')) | normalized events keep their date qualifier
+gwt_rank.py | if t.startswith(('/', 'A/')): | if t.startswith('/'): | approximate before ranges retain their open bound
+gwt_rank.py | return (year, end) if end <= 2099 else None | return (year, year) if end <= 2099 else None | a whole-year duration produces the end year rather than a point
+gwt_rank.py | return 'range' if _whole_year_duration(start, length) else 'unknown-range' | return 'range' | an unsupported duration cannot be scored as a small closed interval
+gwt_rank.py | if 'unknown-range' in (wq, hq): | if False: | unresolved intervals are not counted as agreements or conflicts
+gwt_rank.py | if endpoints and not (1000 <= endpoints[0] <= endpoints[1] <= 2099): | if False: | an explicit interval with an unsupported endpoint does not collapse to one exact year
+gwt_rank.py | if original_bounds != bounds or (qual and qual != original_qual and not compatible): | if False: | conflicting formal and original date boundaries cannot be combined for scoring
+gwt_rank.py | if lo[:precision] > hi[:precision]: | if False: | formal bounds in reverse day or month order must not score
+gwt_rank.py | and not compatible): | ): | approximate formal endpoints and a consistent literal interval may overlap
+gwt_rank.py | if literal: | if False: | a valid explicit literal interval retains its range qualifier
+gwt_rank.py | if literal == 'unknown-range': | if False: | a qualifier such as hacia cannot rescue a reversed literal interval
+gwt_rank.py | if start > end: | if False: | literal bounds in reverse day or month order must not score
+gwt_rank.py | start = date(year, left, int(match['d1'])) | start = date(year, left, 1) | impossible starting days are not ignored
+gwt_rank.py | end = date(year, right, int(match['d2'])) | end = date(year, right, 28) | impossible ending days do not collapse to a coincident calendar year
+gwt_rank.py | return 'unknown-range' if left > right else 'range' | return 'range' | reversed written calendar months must not score
+gwt_rank.py | (?P<m2>{MONTH})\s+(?P<d1>{DAY}) | (?P<m2>[^\W\d_]+\.?)\s+(?P<d1>{DAY}) | a weekday or event label is not a month in a dashed interval
+gwt_rank.py | (?:\s+(?:de\s+)?(?P<m1>{MONTH}))? | (?:) | the first month of a two-month literal interval must be read

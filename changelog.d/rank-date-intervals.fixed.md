@@ -1,0 +1,1 @@
+- gwt-rank compara intervalos de fechas completos. Un año aproximado no suma como exacto y una fecha abierta compatible queda en revisión sin sumar puntos. Si las formas literal y normalizada de una fecha GEDCOM X discrepan en sus límites, el candidato queda para revisión sin puntuar esa fecha.
