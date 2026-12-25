@@ -419,12 +419,21 @@ def inside(out, name):
     return path
 
 
+def _read_queue_rows(path):
+    """Read a queue file, refusing another table or wider rows before any work begins."""
+    text = Q.read_text(path)
+    problem = Q.save_problem(text)
+    if problem:  # before any request: another table is never read as a queue with nothing to do
+        raise Q.QueueFileError("%s: %s" % (path, problem))
+    return Q.parse_rows(text)
+
+
 def adopt(queue, src, out):
     """Pages a person saved by hand (a browser the person drives, one captcha solved by that person) for tasks
     that came back blocked: SRC/<task id>.html (or .xml, .json, .txt, .pdf) is copied to OUT/<task id>.<ext>, and the
     task is open again with a note saying how the page came. Returns the ids taken."""
     got = {}
-    for r in Q.read_file(queue):
+    for r in _read_queue_rows(queue):
         if r["status"] == "done" and r["result"] in ("blocked", "denied"):
             if not Q.id_is_file_name(r["id"]):
                 print("gwt-batch: task id %r cannot name a file: not adopted" % r["id"], file=sys.stderr)
@@ -542,11 +551,7 @@ def run(p, a):
     except (OSError, ValueError, KeyError, csv.Error) as e:
         print("gwt-batch: %s" % e, file=sys.stderr)
         return 2
-    text = Q.read_text(a.queue)
-    problem = Q.save_problem(text)
-    if problem:  # before any request: another table is never read as a queue with nothing to do
-        raise Q.QueueFileError("%s: %s" % (a.queue, problem))
-    todo = tasks(Q.parse_rows(text), templates, a.source, 0 if a.fetch and a.resume else a.limit)
+    todo = tasks(_read_queue_rows(a.queue), templates, a.source, 0 if a.fetch and a.resume else a.limit)
     if not todo:
         print("gwt-batch: no open task has a template", file=sys.stderr)
         return 1

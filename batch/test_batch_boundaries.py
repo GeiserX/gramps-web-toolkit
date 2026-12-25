@@ -328,13 +328,18 @@ class BatchBoundaryTest(unittest.TestCase):
     def test_a_file_that_is_not_a_queue_is_exit_2_before_any_request(self):
         table = "name\temail\nAna\tana@example.org\n"
         wide = "\t".join(Q.COLUMNS) + "\n" + "\t".join(["q1"] + ["x"] * len(Q.COLUMNS)) + "\n"
+        hand = os.path.join(self.d.name, "hand")
+        os.makedirs(hand, exist_ok=True)
         for text, why in ((table, "is not the queue header"), (wide, "a queue row has")):
-            for extra in ((), ("--fetch", "--out", self.raw), ("--fetch", "--mark", "--out", self.raw)):
-                with self.subTest(why=why, extra=extra):
+            for argv in (("--templates", self.t),
+                         ("--templates", self.t, "--fetch", "--out", self.raw),
+                         ("--templates", self.t, "--fetch", "--mark", "--out", self.raw),
+                         ("--adopt", hand, "--out", self.raw)):
+                with self.subTest(why=why, argv=argv):
                     with open(self.q, "w") as f:
                         f.write(text)
                     with patch.object(B.Polite, "fetch", return_value=("ok", b"page")) as fetch:
-                        code, out, err = self.run_("--templates", self.t, *extra)
+                        code, out, err = self.run_(*argv)
                     self.assertEqual((code, out, fetch.call_count), (2, "", 0))
                     self.assertTrue(err.startswith("gwt-batch: " + self.q), err)
                     self.assertIn(why, err)

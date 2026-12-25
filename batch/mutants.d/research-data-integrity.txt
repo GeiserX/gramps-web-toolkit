@@ -25,3 +25,4 @@ gwt_batch.py | self.robots_err[base] = Q.clean(e)  # a server | self.robots_err[
 gwt_batch.py | return "error %s" % Q.clean(e) | return "error %s" % e | a crafted status line from a page adds no cell to the output
 gwt_batch.py | re.sub(r"[\t\r\n]", " ", x) | x | a tab or line break in a cell never makes a log row of its own
 gwt_batch.py | if problem:  # before any request | if False:  # before any request | a file that is not a queue is exit 2, not "no open task"
+gwt_batch.py | for r in _read_queue_rows(queue): | for r in Q.read_file(queue): | adopt refuses a file that is not a queue even when nothing can be adopted
