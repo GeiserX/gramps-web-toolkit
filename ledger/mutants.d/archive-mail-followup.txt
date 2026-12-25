@@ -1,0 +1,11 @@
+gwt_ledger.py | args.cmd == 'request' and args.rcmd == 'mail-followup' | False | el informe usa el ledger de solicitudes real
+gwt_archive_mail.py | if len(cells) != len(columns): | if False: | no acepta filas truncadas del ledger
+gwt_archive_mail.py | (k != 'sent' or not entry[k]) | True | un seguimiento no reemplaza la fecha inicial
+gwt_archive_mail.py | day(row['sent']) < day(entry['sent']) | False | una actualización no puede retroceder el primer envío
+gwt_archive_mail.py | literal(check['thread']) != r['thread'] | False | el mismo ID local no legitima una respuesta de otro hilo
+gwt_archive_mail.py | and review == as_of | and review is not None | un aviso exige revisar el buzón hoy
+gwt_archive_mail.py | and due.isoformat() not in notified.get(rid, []) | and True | no vuelve a avisar de la misma revisión
+gwt_archive_mail.py | denominator = numerator + g['no_answer_within_window'] | denominator = g['sent'] | no llama negativas a las observaciones censuradas o rebotes
+gwt_archive_mail.py | if recorded > as_of: | if False: | un cierre futuro no borra un aviso del corte anterior
+gwt_archive_mail.py | if not row['date']: | if False: | un historial sin fecha de cambio no produce un falso corte
+gwt_archive_mail.py | if len(obj) != len(pairs): | if False: | duplicate review fields cannot replace earlier evidence

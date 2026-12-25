@@ -1648,6 +1648,11 @@ def main(argv=None):
         r.add_argument('--note', default='')
     r = rsub.add_parser('list'); r.add_argument('--person'); r.add_argument('--status', choices=STATUSES)
     r = rsub.add_parser('due'); r.add_argument('--on', default='', type=iso_date)
+    r = rsub.add_parser('mail-followup', help='read-only archive response metrics and reviewed due notices')
+    r.add_argument('--evidence', required=True)
+    r.add_argument('--since', required=True, type=iso_date)
+    r.add_argument('--on', required=True, type=iso_date)
+    r.add_argument('--window-days', default=14, type=int)
     co = sub.add_parser('costs', help='request costs totalled per payer (or archive, person) and currency')
     co.add_argument('--by', choices=('payer', 'archive', 'person'), default='payer')
     f = sub.add_parser('finding', help='leads to verify: a stable id per finding and append-only states; '
@@ -1783,6 +1788,17 @@ def main(argv=None):
         if not args.ledger_dir and stray(args.ledger):
             return 2
         return import_tsv(args, reg, err)
+    if args.cmd == 'request' and args.rcmd == 'mail-followup':
+        from gwt_archive_mail import day, followup_report, load_evidence, load_requests
+        try:
+            on = day(args.on)
+            requests = load_requests(requests_path, REQUEST_COLUMNS, STATUSES, on)
+            payload = followup_report(requests, load_evidence(args.evidence), day(args.since), on,
+                                      args.window_days)
+        except (ValueError, OverflowError) as exc:
+            return err(str(exc))
+        print(json.dumps(payload, ensure_ascii=False, sort_keys=True))
+        return 0
     if args.cmd in ('request', 'costs'):
         try:
             reqs = fold_requests(read_rows(requests_path, REQUEST_COLUMNS))

@@ -285,6 +285,36 @@ gwt-mailcheck render ledger/mail-templates/parroquia-bautismo.txt --set persona=
 
 A To field splits at commas and semicolons outside quotes and `<>`, so `"Archivo, Norte" <norte@example.org>` is one recipient. Every record needs a `subject` (`asunto`) field: an export without one exits 2 instead of clearing a send. `row` quotes its cells the way CSV does, so a subject with a quote in it stays one cell. An export the CSV reader cannot parse (a field over its size limit) exits 2. `due --ics` gives each follow-up a UID from its message id, or, with no id (a null id is no id), from its recipient, subject and day sent, so moving the follow-up date updates the same calendar event. Its `DTSTAMP` is the time the file is made, in UTC, not the `--on` day.
 
+### Reviewed archive-mail follow-ups
+
+`gwt-ledger request mail-followup --evidence checked.json --since 2026-03-01 --on 2026-03-15`
+reads the same requests TSV and a private reconciliation input from the operator.
+It reconstructs the ledger as of `--on`, using the date on each change row.
+Undated or out-of-order changes cannot support an as-of result.
+The input has `checks` (request ID to `{thread,reviewed,outcome,first_date}`) and
+`notified` (request ID to already delivered review dates). Outcomes are `no-reply`,
+`automatic`, `bounce`, `procedural`, `substantive` and `document`. For `no-reply`,
+leave `first_date` as an empty string. For `substantive` or `document`, enter the
+first verified substantive reply about that specific request, not the most
+recent message or the day a later attachment arrived. Examine the actual reply,
+not just a thread match; do not infer delivery or custodian from silence.
+
+Response rate is the fraction of measured requests with a substantive response
+within the same fixed window from sending (`--window-days`, default 14); requests
+with unverified or insufficient follow-up time and confirmed bounces are reported
+separately. A procedural message or automated acknowledgment is not a substantive
+reply. The output is private and groups by the exact archive and channel labels
+from the ledger; it never chooses another route. Reuse stable labels for the same
+institution and record one initial send per request. Rates from small samples
+should not be treated as predictions.
+
+An external private scheduler can use `notices`, only after the current day's
+mail review. It contains no person name, message ID or text. Use request ID and
+review date as the notice key; add it to `notified` only after confirming the
+notice was delivered, leave the notice off when review cannot be verified, and
+stop on a reply or changed plan. The toolkit never runs a schedule or resends an
+email. The existing `request due` and calendar import still work unchanged.
+
 ### Calendar
 
 `due --ics` prints an iCalendar file with one all-day event per pending date: every ledger row with a `next_date`, and every open request with one. Import it into any calendar, or subscribe to a file you regenerate. `--on` limits it to dates up to that day. A request's event keeps the request id as its UID, so importing a newer file updates the event instead of adding a second one.
