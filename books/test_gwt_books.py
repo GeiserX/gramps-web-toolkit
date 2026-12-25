@@ -66,6 +66,15 @@ def test_a_reread_image_keeps_its_latest_date(tmp_path):
     assert gb.landmarks(gb.read_log(log), 'B') == [(7, D(1901, 1, 1), '')]
 
 
+def test_a_blank_line_in_the_log_is_not_a_row(tmp_path):
+    log = tmp_path / 'b.tsv'
+    gb.main(['--log', str(log), 'add', '--book', 'B', '--image', '7', '--date', '1900'])
+    want = gb.read_log(str(log))
+    log.write_text(log.read_text() + '\n  \n')
+    assert gb.read_log(str(log)) == want
+    assert gb.main(['--log', str(log), 'next', '--book', 'B', '--target', '1890']) == 0
+
+
 def test_a_tab_or_line_break_in_book_or_note_is_refused_and_the_log_stays_readable(tmp_path):
     log = str(tmp_path / 'b.tsv')
     for flag, bad in (('--book', 'a\tb'), ('--book', 'a\nb'), ('--note', 'x\ty'), ('--note', 'x\r\ny')):

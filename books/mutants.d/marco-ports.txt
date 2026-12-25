@@ -1,0 +1,2 @@
+gwt_book_gaps.py | if not got: | if False: | a mistyped place is not a place without gaps
+gwt_books.py | if not line.strip(): | if False: | a blank line in the log is not an entry
