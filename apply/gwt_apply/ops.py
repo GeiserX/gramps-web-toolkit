@@ -898,6 +898,7 @@ class Applier:
         self._tags: dict[str, str] = {}  # tag name -> handle
         self._op_tags: list[str] = []
         self._op_key: str | None = None  # of the op that runs now
+        self._made_here: set[str] = set()  # the handles this list's own keys give
         self.retries = retries
         self.retry_wait = retry_wait
         # key -> handle of the object it ended up as; --until-done hands a pass's map to the next, so an op that is
@@ -962,21 +963,31 @@ class Applier:
             raise Conflict(f"no {cls} with Gramps ID {ref}")
         return self._meant(cls, ref, handle)
 
-    def _meant(self, cls: str, ref: str, handle: str) -> str:
-        """`handle`, the object `ref` names now, unless this op took `ref` for another object before: in an earlier try
-        of the list that began to write (--retry-guard), or in an earlier pass. Someone can have given the Gramps ID to
-        another object since, and this op was never about that one."""
+    def _meant(self, cls: str, ref: str, handle: str | None) -> str | None:
+        """`handle`, the object `ref` names now, unless this op took `ref` for another object, or for none, before: in
+        an earlier try of the list that began to write (--retry-guard), in its plan, or in an earlier pass. Someone can
+        have given the Gramps ID to another object since, or made one that an add of the list now reuses, and this op
+        was never about that one."""
         key = self._op_key
         if key is None:
             return handle
         if self.c.dry_run:  # a plan: the run it is for takes these over (cli._plan_on_snapshot)
-            if not ref.startswith("key:") or handle != stable_handle(ref[4:]):  # an add may yet find one to reuse
-                self.c.meant.setdefault((key, cls, ref), handle)
+            self.c.meant.setdefault((key, cls, ref), handle)
             return handle
         if (key, cls, ref) not in self.c.meant:
             self.c.meant[(key, cls, ref)] = handle
             self.c.log(event="named", cls=cls, ref=ref, handle=handle)
         before = self.c.meant[(key, cls, ref)]
+        if handle is None:  # gone since, or still not there: nothing to mistake for it
+            return None
+        if before is None:
+            if handle in self._made_here:  # an op further down the list made it, in an earlier try
+                return None
+            self.c._no_retry(f"/{NAMESPACE[cls]}/{handle}", f"{ref} named no object in an earlier try and names this one now",
+                             cls=cls, ref=ref)
+            self.c.diverged.add((cls, handle))
+            raise Conflict(f"{ref} named no {cls} in an earlier try of this list and names {handle} now; nothing was done "
+                           "to it, look at it before you run the list again")
         if before != handle:
             self.c._no_retry(f"/{NAMESPACE[cls]}/{before}",
                              f"{ref} named this object in an earlier try and names /{NAMESPACE[cls]}/{handle} now",
@@ -1311,6 +1322,7 @@ class Applier:
 
     def _run(self, ops: list[dict], results: list[Result], resume: int = 0) -> None:
         self._list_deletes = {_delete_object(op["object"]) for op in ops if op.get("op") == "delete"}
+        self._made_here = {stable_handle(op["key"]) for op in ops}
         self._amended = _amended_people(ops)
         self._merge_of, self._winners, self._losers = {}, {}, {}
         for i, op in enumerate(ops):
@@ -3363,13 +3375,13 @@ class Applier:
         """The handle of key:<key> or a Gramps ID, or None when the tree has no such object."""
         if ref.startswith("key:"):
             handle = self.keymap.get(ref[4:]) or stable_handle(ref[4:])
-            return self._meant(cls, ref, handle) if self.c.exists(cls, handle) else None
+            return self._meant(cls, ref, handle if self.c.exists(cls, handle) else None)
         handle = self.c.handle_for_gramps_id(cls, ref)
+        if handle is None:
+            return self._meant(cls, ref, None)
         # A deletion must also check whether a merge freed this ID. Verification must not delete
         # the holder in its plan when the original object is gone.
-        if handle is not None and self.resolve(cls, ref) != handle:
-            return None
-        return handle
+        return handle if self.resolve(cls, ref) == handle else None
 
     def _holders(self, cls: str, handle: str, live: dict | None = None) -> set[tuple[str, str]]:
         """What points at the object now: the server's backlinks, less what a dry run of this list has already

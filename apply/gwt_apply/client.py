@@ -212,8 +212,9 @@ class Client:
         # object may be in when nobody else touched it. Any other state is someone's change, and a retry keeps it.
         self.tried: dict[tuple[str, str], tuple[list[dict], frozenset]] = {}
         self.doomed: dict[tuple[str, str], tuple[list[dict], frozenset]] = {}
-        # (op key, class, reference) -> the handle an op took it for, in this run or in an earlier one of the list
-        self.meant: dict[tuple[str, str, str], str] = {}
+        # (op key, class, reference) -> the handle an op took it for, in this run or in an earlier one of the list;
+        # None when no object had it
+        self.meant: dict[tuple[str, str, str], str | None] = {}
         self.checked: dict[tuple[str, str], dict] = {}  # what the look right before a delete found
         self._etags: dict[tuple[str, str], str | None] = {}  # the If-Match value of each object's last plain GET
         self._conditional: bool | None = None  # whether the server's ETags work as If-Match; asked before the first PUT

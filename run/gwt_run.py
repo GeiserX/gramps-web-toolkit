@@ -33,6 +33,7 @@ import hashlib
 import json
 import os
 import queue
+import re
 import signal
 import stat
 import subprocess
@@ -44,6 +45,10 @@ from pathlib import Path
 
 FORMAT = "gwt-run/1"
 STEPS = ("backup", "dry_run", "apply", "verify", "gate")
+# every name a run gives a file in its folder, in full: a gate-notes.json beside them is someone else's
+OWN_FILES = re.compile(r"run\.json|pre(\.prev)?\.json\.gz|(backup|dry_run|apply|verify|gate)\.out(\.prev)?"
+                       r"|(dry_run|apply-[0-9]+|verify|gate)\.json"
+                       r"|(dry_run|apply|verify)\.[0-9]{8}-[0-9]{6}-[0-9a-f]{6}\.jsonl")
 # gwt-apply's --json reason for every op when it stopped before its first write, and what that means
 BEFORE_WRITE = {
     "not run: the snapshot check refused the list": "the tree changed since the backup (or it is another tree)",
@@ -552,12 +557,10 @@ class Run:
 
     def close_files(self) -> None:
         """What an older version left open to others becomes the owner's only, also in a run that is done: the files a
-        run writes, no other file of the folder, and never what a link points at."""
-        for name in ("run.json", "pre.json.gz", "pre.prev.json.gz", *(
-                step + end for step in STEPS for end in (".out", ".out.prev", ".json", "-*.json", ".*.jsonl"))):
-            for kept in self.dir.glob(name):
-                if stat.S_ISREG(kept.lstat().st_mode):
-                    kept.chmod(0o600)
+        run writes (OWN_FILES), no other file of the folder, and never what a link points at."""
+        for kept in self.dir.iterdir():
+            if OWN_FILES.fullmatch(kept.name) and stat.S_ISREG(kept.lstat().st_mode):
+                kept.chmod(0o600)
 
     def run(self) -> int:
         for name in STEPS:

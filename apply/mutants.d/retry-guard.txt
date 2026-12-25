@@ -48,7 +48,7 @@ gwt_apply/client.py | busy = r.status_code >= 500 or "database is locked" in r.t
 gwt_apply/client.py | entry["busy"] = busy  # the | entry["busy"] = False  # the | the next try sees the answer as this one did
 gwt_apply/client.py | self.doomed[key][0].append(self.tried_state(cls, body)) | pass | a write of this run that got no answer is no edit to its delete
 gwt_apply/client.py | self.doomed[key] = ([self.tried_state(cls, body)], self.doomed[key][1]) | pass | a write of this run ahead of the delete narrows what the delete may find
-gwt_apply/ops.py | return self._meant(cls, ref, handle) if self.c.exists(cls, handle) else None | return handle if self.c.exists(cls, handle) else None | a delete by key never takes another object
+gwt_apply/ops.py | return self._meant(cls, ref, handle if self.c.exists(cls, handle) else None) | return handle if self.c.exists(cls, handle) else None | a delete by key never takes another object
 gwt_apply/ops.py | if before != handle: | if False: | an op never goes to the next object with the same Gramps ID
 gwt_apply/ops.py | self.c.log(event="named", cls=cls, ref=ref, handle=handle) | pass | the next try reads from the log what a reference meant
 gwt_apply/ops.py | self.c.diverged.add((cls, before)) | pass | --until-done does not go on after a reference moved
@@ -73,8 +73,6 @@ gwt_apply/client.py | for handle in (winner, loser):  # while | for handle in (w
 gwt_apply/ops.py | if not self._holding: | if False: | an op that finds its change in place does not take another field for its own
 gwt_apply/ops.py | self.c.settle(*(r.key for r in results)) | pass | the one write of held associations is looked at whole too
 gwt_apply/ops.py | self.c.meant.setdefault((key, cls, ref), handle) | pass | the plan knows what the ops the run never comes to are about
-gwt_apply/ops.py | if not ref.startswith("key:") or handle != stable_handle(ref[4:]): | if True: | an add the run never came to may reuse what someone made since
-gwt_apply/ops.py | if not ref.startswith("key:") or handle != stable_handle(ref[4:]): | if not ref.startswith("key:"): | a key the plan took for an object of the tree is not another one later
 gwt_apply/cli.py | for ref, handle in planner.meant.items() if ref not in client.meant} | for ref, handle in planner.meant.items()} | a later plan does not change what the first try meant
 gwt_apply/cli.py | client.log(event="planned", meant= | dict(event="planned", meant= | the next try reads the plan's references from the log
 gwt_apply/attempts.py | (meant if writes else named).setdefault(tuple(ref), handle) | named.setdefault(tuple(ref), handle) | a reference first named after the first write counts too
@@ -89,3 +87,14 @@ gwt_apply/attempts.py | elif event == "update-refused" or (e.get("method") == "P
 gwt_apply/attempts.py | if tried.pop(key, None) and key in doomed: | if tried.pop(key, None) and False: | what a refused write held does not let a later delete through
 gwt_apply/attempts.py | doomed[key][0].pop() | doomed[key][0].clear() | an earlier write without an answer stays what the delete may find
 gwt_apply/attempts.py | doomed[key][0].pop() | doomed.pop(key) | a refused PUT says nothing about the DELETE before it
+gwt_apply/ops.py | if handle is None:  # gone since, | if False:  # gone since, | an object that is gone is no other object
+gwt_apply/ops.py | if before is None: | if False: | an ID the plan found free is not the object someone gave it since
+gwt_apply/ops.py | if handle in self._made_here: | if False: | an ID a later op of the list takes is not someone else's
+gwt_apply/ops.py | if handle in self._made_here: | if True: | an ID someone took since is told to a person, not passed over
+gwt_apply/ops.py | self._made_here = {stable_handle(op["key"]) for op in ops} | pass | the list knows the objects its own keys make
+gwt_apply/ops.py | self.c.diverged.add((cls, handle)) | pass | --until-done does not go on after a free ID was taken
+gwt_apply/ops.py | self.c._no_retry(f"/{NAMESPACE[cls]}/{handle}", f"{ref} named no object in an earlier try and names this one now", | dict( | gwt-run learns that a free ID was taken
+gwt_apply/ops.py | return self._meant(cls, ref, handle if self.c.exists(cls, handle) else None) | return self._meant(cls, ref, handle) if self.c.exists(cls, handle) else None | a key no object had is not the object of another list later
+gwt_apply/ops.py | return self._meant(cls, ref, None) | return None | a plan binds an ID that no object has
+gwt_apply/ops.py | self.c.meant.setdefault((key, cls, ref), handle) | self.c.meant.update({(key, cls, ref): handle} if handle != stable_handle(ref[4:]) else {}) | a key the plan was to make is not what someone made since
+gwt_apply/ops.py | self.c.meant.setdefault((key, cls, ref), handle) | self.c.meant.update({(key, cls, ref): handle} if handle else {}) | the plan keeps an ID it found free

@@ -898,12 +898,74 @@ def test_a_key_the_plan_took_for_an_object_of_the_tree_is_not_another_one_later(
     assert not [o for o in fake.store["places"].values() if o.get("private")]
 
 
-def test_an_add_the_run_never_came_to_may_reuse_what_someone_made_since(fake, tmp_path, monkeypatch):
+@pytest.mark.parametrize("last", [HIDE_PLACE, {**DELETE_PLACE, "key": "dp", "place": "key:np"}])
+@pytest.mark.parametrize("ops", [(PLACE, RENAME), (RENAME, PLACE)])
+def test_a_key_the_plan_was_to_make_is_not_what_someone_made_since(fake, tmp_path, monkeypatch, ops, last):
+    """Whether the add had landed, and a person put another place in its stead, or the run never came to it."""
     answered_once(fake, "PUT", "/people/p1", BUSY)
-    assert guarded(tmp_path, monkeypatch, fake, RENAME, PLACE, HIDE_PLACE, planned=True) == 1
+    assert guarded(tmp_path, monkeypatch, fake, *ops, last, planned=True) == 1
+    ours = stable_handle("np")
+    assert (fake.store["places"].pop(ours, None) is not None) is (ops[0] is PLACE)
     fake.add("places", SHELBYVILLE)
-    assert guarded(tmp_path, monkeypatch, fake, RENAME, PLACE, HIDE_PLACE) == 0
-    assert fake.store["places"]["pl2"]["private"] is True and told(tmp_path) == []
+    before = copy.deepcopy(fake.store["places"])
+    assert guarded(tmp_path, monkeypatch, fake, *ops, last) == 1
+    assert fake.store["places"] == before
+    assert told(tmp_path) == [(f"/places/{ours}", "key:np named this object in an earlier try and names /places/pl2 now")]
+
+
+def test_a_key_the_list_made_and_still_has_stops_nothing(fake, tmp_path, monkeypatch):
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, PLACE, RENAME, HIDE_PLACE, planned=True) == 1
+    assert guarded(tmp_path, monkeypatch, fake, PLACE, RENAME, HIDE_PLACE) == 0
+    assert fake.store["places"][stable_handle("np")]["private"] is True and told(tmp_path) == []
+
+
+# --- an ID that no object had -------------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("again", [False, True])
+@pytest.mark.parametrize("op,ns,obj", [
+    ({**DELETE_NOTE, "object": {"note": "N0009"}}, "notes", {"handle": "n9", "gramps_id": "N0009", "text": {"string": "theirs"}}),
+    ({**DELETE_NOTE, "object": {"note": "key:old"}}, "notes", {"handle": stable_handle("old"), "text": {"string": "of another list"}}),
+    ({**DELETE_PLACE, "place": "P0009"}, "places", {"handle": "pl9", "gramps_id": "P0009", "name": {"value": "Theirs"}})])
+def test_an_id_the_plan_found_free_is_not_the_object_someone_gave_it_since(fake, tmp_path, monkeypatch, capsys, op, ns, obj, again):
+    op, ref = {**op, "expect": "absent"}, op.get("place") or op["object"]["note"]
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, op, planned=True) == 1
+    fake.add(ns, dict(obj))
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, op, planned=again) == 1
+    assert obj["handle"] in fake.store[ns] and "in an earlier try of this list and names" in capsys.readouterr().out
+    assert told(tmp_path) == [(f"/{ns}/{obj['handle']}", f"{ref} named no object in an earlier try and names this one now")]
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, op) == 0  # a person looked, and runs the list again
+    assert obj["handle"] not in fake.store[ns] and len(told(tmp_path)) == 1
+
+
+def test_an_id_that_stays_free_stops_nothing(fake, tmp_path, monkeypatch):
+    op = {**DELETE_NOTE, "object": {"note": "N0009"}, "expect": "absent"}
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, op, planned=True) == 1
+    assert guarded(tmp_path, monkeypatch, fake, RENAME, op) == 0 and told(tmp_path) == []
+
+
+def test_an_id_an_op_found_free_without_a_plan_is_not_the_object_someone_gave_it_since(fake, tmp_path):
+    op = {**DELETE_NOTE, "object": {"note": "N0009"}, "expect": "absent"}
+    c = client(fake, log_path=str(tmp_path / "log.jsonl"))
+    assert run(c, op)[0].status == "skip"
+    assert [e["handle"] for e in entries(tmp_path / "log.jsonl") if e.get("event") == "named"] == [None]
+    fake.add("notes", {"handle": "n9", "gramps_id": "N0009", "text": {"string": "theirs"}})
+    again = client(fake)
+    again.meant = c.meant
+    assert run(again, op)[0].status == "conflict" and "n9" in fake.store["notes"] and again.diverged == {("Note", "n9")}
+
+
+def test_an_id_that_a_later_op_of_the_list_takes_is_not_someone_elses(fake, tmp_path, monkeypatch):
+    ops = [{**DELETE_NOTE, "object": {"person": "I0009"}, "expect": "absent"},
+           {"op": "add_person", "key": "np", "ruling": R, "first_name": "Ida", "surname": "Newcomer", "gender": "F",
+            "gramps_id": "I0009"}, RENAME]
+    answered_once(fake, "PUT", "/people/p1", BUSY)
+    assert guarded(tmp_path, monkeypatch, fake, *ops, planned=True) == 1
+    assert guarded(tmp_path, monkeypatch, fake, *ops) == 0
+    assert fake.store["people"][stable_handle("np")]["gramps_id"] == "I0009" and told(tmp_path) == []
+    assert not [p for m, p in fake.calls if m == "DELETE" and p.endswith(stable_handle("np"))]
 
 
 # --- an op that finds its change in place -------------------------------------------------------------------------
