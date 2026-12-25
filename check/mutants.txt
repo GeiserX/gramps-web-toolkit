@@ -35,7 +35,7 @@ gwt_check/cites.py | "burial": "death", | "burialx": "death", | a burial is read
 gwt_check/cites.py | rf"(?<!\w){w} | rf"{w} | an act word inside a longer word (renacimiento) is not that act
 gwt_check/cites.py | if want in ("death", "marriage") and any | if any | a birth cited by a marginal mention is not flagged
 gwt_check/cites.py | prob = citation_problem(e, c) if c else None | prob = citation_problem(e, c) | a citation missing from the dump is skipped
-gwt_check/cli.py | raise BadInput(f"{tree.source}: a .gramps backup has no citation pages; use a dump") | pass | cites refuses a .gramps backup
+gwt_check/cli.py | tree = _tree(args, "citation pages") | tree = load(args.tree) | cites refuses a .gramps backup
 gwt_check/fill.py | if rep.get("held_back"): | if False: | the text output counts the held-back events
 gwt_check/client.py | got += pool.map(first_page, TYPES[1:]) | got += [first_page(t) for t in TYPES[1:]] | the first pages of the types are read together, not one type after another
 gwt_check/checks.py | if len(group) > 1 and any(in_scope("media", h) for h, _ in group): | if len(group) > 1: | dup-media reports a group only when one member is in scope
@@ -93,7 +93,7 @@ gwt_check/checks.py | if any(e and type_label(e.get("type")) in ("Death", "Buria
 gwt_check/checks.py | own = [events.get(r.get("ref")) for r in p.get("event_ref_list", []) if type_label(r.get("role")) == "Primary"] | own = [events.get(r.get("ref")) for r in p.get("event_ref_list", [])] | only a person's own events say when they were born
 gwt_check/cli.py | if owner.partial or guest.partial: | if False: | public refuses a .gramps backup
 gwt_check/cli.py | return 1 if rep["leaks"] else 0 | return 0 | public exits 1 on a leak
-gwt_check/cli.py | print_public(rep, args.limit or len(rep["rows"])) | print_public(rep, len(rep["rows"])) | public prints only --limit findings
+gwt_check/cli.py | _emit(args, rep, print_public, args.limit or len(rep["rows"])) | _emit(args, rep, print_public, len(rep["rows"])) | public prints only --limit findings
 gwt_check/public.py | for r in rep["rows"][:limit]: | for r in rep["rows"]: | print_public stops at the limit
 gwt_check/public.py | LEAKS = ("private-visible", "private-reference", "private-name") | LEAKS = ("private-visible", "private-reference") | a private name alone sets the exit code of public
 gwt_check/public.py | LEAKS = ("private-visible", "private-reference", "private-name") | LEAKS = ("private-visible", "private-name") | a private reference alone sets the exit code of public
@@ -138,7 +138,7 @@ gwt_check/actmedia.py | if kind(r.get("role")) == "primary" and r.get("ref") in 
 gwt_check/actmedia.py | if missing: | if False: | an event that is not an own event of the named persons is refused
 gwt_check/actmedia.py | if tree.partial: | if False: | a .gramps backup has no media or note details and is refused
 gwt_check/actmedia.py | for r in rep["targets"][:limit]: | for r in rep["targets"]: | --limit caps the printed rows
-gwt_check/cli.py | print_media(rep, args.limit) | print_media(rep, 10**9) | act-media prints only --limit rows
+gwt_check/cli.py | _emit(args, rep, print_media, args.limit) | _emit(args, rep, print_media, 10**9) | act-media prints only --limit rows
 gwt_check/checks.py | if dt.get("modifier") == 3: | if dt.get("modifier") in (1, 3): | before and estimated are called about and estimated
 gwt_check/checks.py | elif v[0]: | elif v[0] or v[1]: | an estimated date with a month and no day is said to name a day
 gwt_check/checks.py | elif v[0]: | elif False: | an estimated date with a day is not reported
@@ -256,7 +256,7 @@ gwt_check/cli.py | if not isinstance(data, dict) or not isinstance(data.get("ans
 gwt_check/cli.py | if data.get("date") != time.strftime("%Y-%m-%d"): | if False: | an answers file from another day is warned about
 gwt_check/cli.py | raise BadInput(f"--answers {path}: not readable JSON ({exc})") from exc | pass | an answers file that is not JSON stops the run instead of being read as empty
 gwt_check/checks.py | .replace("b", "v").replace("ss", "s") | .replace("b", "v") | a doubled s is read as one letter in names (Lasa and Lassa)
-gwt_check/checks.py | "homonym-couple", "baptism-after-child", "shared-baptism-spouses", |  | review-only findings cannot fail a check
+gwt_check/checks.py | if check.info} | if check.info and name not in ("homonym-couple", "baptism-after-child", "shared-baptism-spouses")} | review-only findings cannot fail a check
 gwt_check/checks.py | >= this_year - LIVING_YEARS | > this_year - LIVING_YEARS | the boundary year remains possibly living
 gwt_check/citegaps.py | if kind(r.get("role")) == role: | if True: | witnesses cannot supply an event citation
 gwt_check/citegaps.py | if any(date.get(k) for k in ("modifier", "quality", "calendar", "newyear")): | if False: | only an exact Gregorian day can support a proposal

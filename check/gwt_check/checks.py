@@ -6,6 +6,7 @@ import datetime
 import re
 import unicodedata
 from collections import defaultdict
+from typing import NamedTuple
 
 from . import dates, homonyms
 from .dates import type_label
@@ -48,89 +49,91 @@ VITAL = {"Birth", "Death", "Baptism", "Burial", "Marriage"}
 # left out when one name is compared with another (after norm(), so «y» is already «i»)
 PARTICLES = {"de", "del", "la", "las", "los", "i", "e"}
 
-CHECKS = {
-    "same-act-person": "distinct people with compatible names and the same exact primary individual act; review only",
-    "same-person-event": "same person with matching stored event type, date, place and role; review only",
-    "same-person-citation": "same owner on one person with matching citation source, literal page and date; review only",
-    "orphan-event": "event no person or family refers to",
-    "orphan-citation": "citation nothing refers to",
-    "orphan-note": "note nothing refers to",
-    "orphan-media": "media object nothing refers to",
-    "orphan-repository": "repository no source lists",
-    "dangling-ref": "reference to an object that does not exist",
-    "place-not-place": "a place field that holds something other than a place",
-    "citation-no-source": "citation without a source",
-    "event-type-description": "stored event type differs from an explicit description heading; review original, no automatic correction",
-    "birth-death-pointer": "birth or death pointer wrong, out of range or missing",
-    "repeated-ref": "the same reference twice in one list",
-    "family-backlink": "person and family disagree about who is in it",
-    "empty-family": "family with no father, mother or child",
-    "dup-couple": "two families with the same father and mother",
-    "dup-couple-names": "two families whose couples have the same two names",
-    "homonym-couple": "two couples with the same groom's surname and bride's given name but a different "
-                      "groom's given name, their dates no more than 25 years apart; possible homonymous "
-                      "couples confused, review only",
-    "homonym-birth-gap": "two people with the same name whose possible birth dates are more than 10 years apart; "
-                         "not a safe merge candidate",
-    "dup-person-birth": "two people with the same name and a birth or baptism in the same year",
-    "dup-person-relative": "two people with the same name and a parent, spouse or child of the same name",
-    "dup-person-fuzzy": "two people whose names differ by an extra given name or surname, born within 2 years "
-                        "or with a parent, spouse or child of the same name",
-    "dup-vital-event": "one person or family with two vital events of one type",
-    "living-media-sensitive": "media of a possibly living person, not marked private, whose path, description or "
-                              "attributes look like an ID document, passport or home address",
-    "dup-repository": "two repositories with the same name, compared like people's names",
-    "dup-media": "two media objects with the same file: the same checksum",
-    "dup-citation": "two citations of one source with the same page text, ignoring case and spacing",
-    "dup-source-ark": "two sources that name the same archive ark (in the title, abbreviation, publication "
-                      "info, a note or an attribute), written as `ark:/NAAN/id` or `ark NAAN/id`",
-    "date-modifier-note": "opposite before/after assertions at the same boundary in an event date or its "
-                          "event/citation notes; review only, no corrections",
-    "date-false-precision": "an event date that hedges twice (`about` and `estimated`) or marks a date with a day "
-                            "as `estimated`, so it reads as more exact than the source made it",
-    "private": "object or sub-reference marked private",
-    "place-no-coords": "place used by an event without coordinates",
-    "place-vs-description": "an event whose description names another place of the tree and not its own place "
-                            "(or one enclosing it), not as a name of someone on the event or as where someone is "
-                            "from or lives",
-    "surname-marker": "surname with a « [ » marker",
-    "note-marker-no-tag": "note whose text says «hipótesis» or «homónimo» but lacks the tag of that name, in a "
-                          "tree that has such a tag",
-    "missing-object": "object of the earlier tree that is gone",
-    "ahnentafel-lost": "Ahnentafel number of the earlier tree that is gone",
-    "ahnentafel-changed": "Ahnentafel number that now holds another person",
-    "ahnentafel-truncated": "pedigree too large to compare whole; only the generations named were compared",
-    "unconnected": "family component with no family link to the root's component (or the largest one)",
-    "event-order": "a person's own dates in an impossible order: death before birth or baptism, baptism before "
-                   "birth, burial before death",
-    "child-before-parent": "child born before a parent",
-    "baptism-after-child": "a parent's own baptism after the birth of a child; review only, an adult convert is possible",
-    "shared-baptism-spouses": "both spouses of a family with the same Baptism event, or the same exact day and place; review only",
-    "child-after-parent-death": "child born after the mother's death, or more than 300 days after the father's",
-    "marriage-before-birth": "marriage before a spouse was born",
-    "marriage-after-death": "marriage after a spouse's death",
-    "own-ancestor": "a person who is their own ancestor",
-    "parent-age": "mother under 14 or over 52, or father under 14 or over 85, at a child's birth",
-    "marriage-age": "bride under 12 or groom under 14 at the marriage",
-    "sibling-spacing": "two children of one mother born less than 240 days apart, not twins",
-    "lifespan": "a life of more than 105 years",
-    "death-age-mismatch": "the age a death event states in its description, an age attribute or a note does not "
-                          "fit the birth and death dates; old acts often state ages loosely, review only",
-    "marriage-age-mismatch": "an age a marriage event states in its description, an age attribute or a note fits "
-                             "neither spouse's birth dates; old acts often state ages loosely, review only",
-    "media-non-viewable": "media Gramps Web shows only as an icon: text, JSON, HTML, mail or an archive",
-    "media-file-missing": "media object whose file the server does not have",
-    "media-tiny": "image whose longer side is under 200 px (with --download)",
-    "media-uniform": "image that is mostly one tone: blank, grey or a failed scan (with --download)",
-    "media-dup-page": "two different files of nearly the same image on one citation (with --download)",
+
+class _Check(NamedTuple):
+    text: str
+    info: bool = False  # Reported without failing the run.
+
+
+_CHECK_DEFS = {
+    "same-act-person": _Check("distinct people with compatible names and the same exact primary individual act; review only", info=True),
+    "same-person-event": _Check("same person with matching stored event type, date, place and role; review only", info=True),
+    "same-person-citation": _Check("same owner on one person with matching citation source, literal page and date; review only", info=True),
+    "orphan-event": _Check("event no person or family refers to"),
+    "orphan-citation": _Check("citation nothing refers to"),
+    "orphan-note": _Check("note nothing refers to"),
+    "orphan-media": _Check("media object nothing refers to"),
+    "orphan-repository": _Check("repository no source lists"),
+    "dangling-ref": _Check("reference to an object that does not exist"),
+    "place-not-place": _Check("a place field that holds something other than a place"),
+    "citation-no-source": _Check("citation without a source"),
+    "event-type-description": _Check("stored event type differs from an explicit description heading; review original, no automatic correction", info=True),
+    "birth-death-pointer": _Check("birth or death pointer wrong, out of range or missing"),
+    "repeated-ref": _Check("the same reference twice in one list"),
+    "family-backlink": _Check("person and family disagree about who is in it"),
+    "empty-family": _Check("family with no father, mother or child"),
+    "dup-couple": _Check("two families with the same father and mother"),
+    "dup-couple-names": _Check("two families whose couples have the same two names"),
+    "homonym-couple": _Check("two couples with the same groom's surname and bride's given name but a different "
+                             "groom's given name, their dates no more than 25 years apart; possible homonymous "
+                             "couples confused, review only", info=True),
+    "homonym-birth-gap": _Check("two people with the same name whose possible birth dates are more than 10 years apart; "
+                                "not a safe merge candidate", info=True),
+    "dup-person-birth": _Check("two people with the same name and a birth or baptism in the same year"),
+    "dup-person-relative": _Check("two people with the same name and a parent, spouse or child of the same name"),
+    "dup-person-fuzzy": _Check("two people whose names differ by an extra given name or surname, born within 2 years "
+                               "or with a parent, spouse or child of the same name"),
+    "dup-vital-event": _Check("one person or family with two vital events of one type"),
+    "living-media-sensitive": _Check("media of a possibly living person, not marked private, whose path, description or "
+                                     "attributes look like an ID document, passport or home address"),
+    "dup-repository": _Check("two repositories with the same name, compared like people's names"),
+    "dup-media": _Check("two media objects with the same file: the same checksum"),
+    "dup-citation": _Check("two citations of one source with the same page text, ignoring case and spacing", info=True),
+    "dup-source-ark": _Check("two sources that name the same archive ark (in the title, abbreviation, publication "
+                             "info, a note or an attribute), written as `ark:/NAAN/id` or `ark NAAN/id`", info=True),
+    "date-modifier-note": _Check("opposite before/after assertions at the same boundary in an event date or its "
+                                 "event/citation notes; review only, no corrections"),
+    "date-false-precision": _Check("an event date that hedges twice (`about` and `estimated`) or marks a date with a day "
+                                   "as `estimated`, so it reads as more exact than the source made it", info=True),
+    "private": _Check("object or sub-reference marked private"),
+    "place-no-coords": _Check("place used by an event without coordinates"),
+    "place-vs-description": _Check("an event whose description names another place of the tree and not its own place "
+                                   "(or one enclosing it), not as a name of someone on the event or as where someone is "
+                                   "from or lives", info=True),
+    "surname-marker": _Check("surname with a « [ » marker"),
+    "note-marker-no-tag": _Check("note whose text says «hipótesis» or «homónimo» but lacks the tag of that name, in a "
+                                 "tree that has such a tag", info=True),
+    "missing-object": _Check("object of the earlier tree that is gone"),
+    "ahnentafel-lost": _Check("Ahnentafel number of the earlier tree that is gone"),
+    "ahnentafel-changed": _Check("Ahnentafel number that now holds another person"),
+    "ahnentafel-truncated": _Check("pedigree too large to compare whole; only the generations named were compared"),
+    "unconnected": _Check("family component with no family link to the root's component (or the largest one)", info=True),
+    "event-order": _Check("a person's own dates in an impossible order: death before birth or baptism, baptism before "
+                          "birth, burial before death"),
+    "child-before-parent": _Check("child born before a parent"),
+    "baptism-after-child": _Check("a parent's own baptism after the birth of a child; review only, an adult convert is possible", info=True),
+    "shared-baptism-spouses": _Check("both spouses of a family with the same Baptism event, or the same exact day and place; review only", info=True),
+    "child-after-parent-death": _Check("child born after the mother's death, or more than 300 days after the father's"),
+    "marriage-before-birth": _Check("marriage before a spouse was born"),
+    "marriage-after-death": _Check("marriage after a spouse's death"),
+    "own-ancestor": _Check("a person who is their own ancestor"),
+    "parent-age": _Check("mother under 14 or over 52, or father under 14 or over 85, at a child's birth", info=True),
+    "marriage-age": _Check("bride under 12 or groom under 14 at the marriage", info=True),
+    "sibling-spacing": _Check("two children of one mother born less than 240 days apart, not twins", info=True),
+    "lifespan": _Check("a life of more than 105 years", info=True),
+    "death-age-mismatch": _Check("the age a death event states in its description, an age attribute or a note does not "
+                                 "fit the birth and death dates; old acts often state ages loosely, review only", info=True),
+    "marriage-age-mismatch": _Check("an age a marriage event states in its description, an age attribute or a note fits "
+                                    "neither spouse's birth dates; old acts often state ages loosely, review only", info=True),
+    "media-non-viewable": _Check("media Gramps Web shows only as an icon: text, JSON, HTML, mail or an archive"),
+    "media-file-missing": _Check("media object whose file the server does not have"),
+    "media-tiny": _Check("image whose longer side is under 200 px (with --download)"),
+    "media-uniform": _Check("image that is mostly one tone: blank, grey or a failed scan (with --download)", info=True),
+    "media-dup-page": _Check("two different files of nearly the same image on one citation (with --download)", info=True),
 }
 
-# Checks reported without failing: a finding of these is never new, so it never sets the exit code.
-INFO_CHECKS = {"homonym-couple", "baptism-after-child", "shared-baptism-spouses",
-               "same-act-person", "event-type-description", "same-person-event", "same-person-citation",
-               "homonym-birth-gap", "unconnected", "parent-age", "marriage-age", "sibling-spacing", "lifespan",
-               "death-age-mismatch", "marriage-age-mismatch", "dup-citation",
-               "dup-source-ark", "date-false-precision", "place-vs-description", "note-marker-no-tag", "media-uniform", "media-dup-page"}
+CHECKS = {name: check.text for name, check in _CHECK_DEFS.items()}
+INFO_CHECKS = {name for name, check in _CHECK_DEFS.items() if check.info}
 
 # words in a note that a tag of the same stem is meant to mark; matched without accents, whole word
 NOTE_MARKERS = ("hipotesis", "homonimo")
