@@ -1,0 +1,37 @@
+gwt_padron.py | if any(cell.strip() for cell in cells[len(header):]): | if False: | a shifted row is refused, not cut to the header
+gwt_padron.py | if any(c in cell for cell in cells for c in '\t\r\n'): | if False: | an open quote never swallows the next person
+gwt_padron.py | start = start or number | start = number | the message names the line where the row begins
+gwt_padron.py | if twice: | if False: | a repeated column is refused
+gwt_padron.py | if not any(cell.strip() for cell in cells): | if not cells: | a row of empty cells is not a person
+gwt_padron.py | except (OSError, UnicodeError): | except OSError: | text that is not UTF-8 is named as such
+gwt_padron.py | out['sin_numero'] = not (row.get('num_familia') or '').strip() | out['sin_numero'] = False | a Murcia row with no family number stays alone
+gwt_padron.py | alone = row.get('sin_numero', not hogar) | alone = False | rows with no household number do not make a household
+gwt_padron.py | **({} if numbered else {'sin_numero': True}) | **{} | the JSON says which households have no number
+gwt_padron.py | if not 0 <= age <= MAX_AGE: | if not 0 <= age: | an age over 130 gives no window
+gwt_padron.py | if not 0 <= age <= MAX_AGE: | if not 0 <= age < MAX_AGE: | 130 is still an age
+gwt_padron.py | return None, 'edad fuera de rango' | return None, None | an impossible age is flagged
+gwt_padron.py | any(u not in AGE_UNITS for _, u in parts) | False | a unit the tool does not know is not read as days
+gwt_padron.py | // (365 * 12) | // (365 * 13) | twelve months are a year
+gwt_padron.py | infant = any(AGE_UNITS[u] != 'years' for _, u in parts) | infant = True | an age in whole years keeps one year each side
+gwt_padron.py | return (born - 1, born), None | return (born, born), None | a child of months may be born the year before the census
+gwt_padron.py | if by_age and not in_window(by_age, born): | if False: | a written date and an age that disagree are both kept
+gwt_padron.py | if by_age and not in_window(by_age, born): | if by_age: | an age that agrees with the date adds no second window
+gwt_padron.py | out['fecha_escrita'] = row['fecha'] | pass | the date is shown as the census writes it
+gwt_padron.py | return [m['nacimiento'], m.get('nacimiento_edad')] | return [m['nacimiento']] | the age window is searched too when it disagrees
+gwt_padron.py | by_age = marriage_window([c.get('nacimiento_edad', c['nacimiento']) for c in children]) | by_age = window | the marriage is also searched from the ages
+gwt_padron.py | if len(heads) == 1 and len(spouses) == 1 and | if heads and spouses and | two wives do not say who married whom
+gwt_padron.py | and named(rep[heads[0]]) |  | a wedding needs a named head
+gwt_padron.py | and named(spouses[0]): | : | a wedding needs a named wife
+gwt_padron.py | return bool(words) and words[0] not in DITTO | return bool(words) | id. is not a place
+gwt_padron.py | return bool(words) and words[0] not in DITTO | return bool(text) | a quote mark or a dash is not a place
+gwt_padron.py | {' '.join(norm(v).split()): v for v in reversed(stated)} | {v: v for v in reversed(stated)} | case, accents and spaces do not make another place
+gwt_padron.py | if len(values) > 1: | if False: | two places in one household are both shown
+gwt_padron.py | if w not in DITTO + PARTICLES} | if w not in DITTO} | «de la» in both surnames is not a shared surname
+gwt_padron.py | if w not in DITTO + PARTICLES} | if w not in PARTICLES} | a ditto mark is not another surname
+gwt_padron.py | return bool(own and theirs) and not own & theirs | return not own & theirs | a missing surname is not another surname
+gwt_padron.py | return bool(own and theirs) and not own & theirs | return False | a card of another surname is flagged
+gwt_padron.py | undated += not m['nacimiento'] | undated += 0 | seguir says how many namesakes it could not compare
+gwt_padron.py | while not header[-1].strip(): | while False: | empty columns at the end of the header do not hide a shifted row
+gwt_padron.py | (total['months'] * 365 + (total['weeks'] * 7 + total['days']) * 12) // (365 * 12) | total['months'] // 12 + (total['weeks'] * 7 + total['days']) // 365 | months and weeks are added before full years are counted
+gwt_padron.py | age, infant = whole_number(text), False | age, infant = int(text), False | an age of thousands of digits is out of range, not a traceback
+gwt_padron.py | total[AGE_UNITS[unit]] += whole_number(n) | total[AGE_UNITS[unit]] += int(n) | the same for an age with a unit

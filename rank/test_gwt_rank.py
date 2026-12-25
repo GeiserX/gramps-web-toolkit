@@ -226,7 +226,8 @@ class GedcomX(unittest.TestCase):
 
     def test_a_fact_without_a_plain_year_does_not_crash(self):
         doc = search(entry('A1', [person('p1', 'Ana', 'Perez', True, facts=[('Birth', '1880', '')])]))
-        self.assertIn('by 1880=1880', R.rank(rows(doc), 'Ana', ['Perez'], R.parse_facts('by=abt1880 dy=?'))[0]['why'])
+        self.assertIn('by 1880=1880', R.rank(rows(doc), 'Ana', ['Perez'], R.parse_facts('by=1880 dy=?'))[0]['why'])
+        self.assertIn('by 1880~about 1880', R.rank(rows(doc), 'Ana', ['Perez'], R.parse_facts('by=abt1880'))[0]['why'])
 
 
 TEXT_ES = """Resultados de la búsqueda de registros históricos (3)
@@ -401,7 +402,9 @@ class Normalized(unittest.TestCase):
 
     def test_a_bad_record_is_an_error_not_a_row(self):
         for bad in ({'events': {}}, {'name': 'Ana Perez', 'surnames': 'Perez'}, {'name': 'Ana', 'given': 5},
-                    {'name': 'Ana', 'relatives': ['Juan']}, {'name': 'Ana', 'events': {'birth': {'year': '1901'}}},
+                    {'name': 'Ana', 'relatives': ['Juan']}, {'name': 'Ana', 'events': {'birth': {'year': True}}},
+                    {'name': 'Ana', 'events': {'birth': {'year': [1901]}}}, {'name': 'Ana', 'events': {'birth': {'date': 1901}}},
+                    {'name': 'Ana', 'events': {'birth': {'year': 1901, 'qualifier': 'maybe'}}},
                     {'name': 'Ana', 'events': {'birth': {'place': 3}}}):
             with self.assertRaises(ValueError, msg=bad):
                 R.normalized_rows({'candidates': [bad]})

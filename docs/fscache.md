@@ -7,8 +7,9 @@ Standard library only, Python 3.8 or newer.
 ## What it stores
 
 - **Key:** SHA-256 of method + URL + the request headers named in `vary` (default `accept`), plus a hash of the body for a POST. The default key ignores authorization. Use separate cache directories for different accounts.
-- **Entry:** `<dir>/<2 hex>/<key>.body` (the raw bytes) and `<key>.json` (method, URL, status, response headers, fetch time). The body is written first, then the metadata, each by atomic rename, so a reader never sees half an entry. Directories are created mode `0700`.
-- **Only 2xx answers.** A 403, 429, 5xx or a failed connection (status 0) is returned to the caller and never stored. A block is never replayed as if it were the answer.
+- **Entry:** `<dir>/<2 hex>/<key>.body` (the raw bytes) and `<key>.json` (method, URL, status, response headers, size and SHA-256 of the body, fetch time). The body is written first, then the metadata, each by atomic rename, so a reader never sees half an entry. Directories are created mode `0700`.
+- **Damaged entries are a miss.** An entry is served only when its metadata is whole and the body has the recorded size and SHA-256. Otherwise the answer is fetched again. Entries from before the digest was kept stay valid, except one whose body is shorter than the `content-length` the site sent, or an empty 200 the site never declared empty (a stored `HEAD` answer has no body and is not checked for one). An entry dated more than an hour ahead of the clock is a miss where a TTL applies; an entry that never expires ignores its date.
+- **Only 2xx answers.** A 403, 429, 5xx or a connection that failed or was cut before the whole answer arrived (status 0) is returned to the caller and never stored. A block is never replayed as if it were the answer.
 - **No secrets on disk.** Request auth headers are not stored; `set-cookie`, `authorization` and `www-authenticate` are dropped from the stored response headers. The bodies are still the user's own authenticated data: keep the cache directory private.
 
 ## Freshness

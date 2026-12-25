@@ -8,7 +8,8 @@ cover and lists the gaps between them, inside --from and --to when given; --map 
 
     gwt-book-gaps --books books.tsv [--kind baptisms] [--place Exampleville] [--from 1700] [--to 1900] [--map] [--json]
 
-Standard library only. Exit 1 when it lists a gap, 0 when there is none, 2 on bad input.
+Standard library only. Exit 1 when it lists a gap, 0 when there is none, 2 on bad input or when no book of the
+sheet matches the filters: a mistyped place is not a place without gaps.
 """
 import argparse, json, sys
 
@@ -166,6 +167,11 @@ def main(argv=None):
                else report(books, a.place, a.kind, a.lo, a.hi))
     except ValueError as e:
         print(f'gwt-book-gaps: {e}', file=sys.stderr)
+        return 2
+    if not got:
+        asked = ' '.join(f'{flag} {value!r}' for flag, value in (('--place', a.place), ('--kind', a.kind)) if value)
+        print(f'gwt-book-gaps: no book in {a.books}' + (f' matches {asked}' if asked else '') + ': coverage unknown',
+              file=sys.stderr)
         return 2
     if a.json:
         print(json.dumps(got, ensure_ascii=False, indent=1))

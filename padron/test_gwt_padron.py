@@ -5,7 +5,7 @@ PADRON = "hogar\tnombre\trol\tedad\n1\tTibo Arnal\tcabeza\t45\n1\tRosa Miral\tes
 
 CARDS = "card\ttype\tgiven\tsurname\tdate_iso\tfather\tmother\n7\tbautismo\tPere\tArnal\t1739-03-02\tTibo Arnal\tRosa Miral\n9\tbautismo\tPere\tArnal\t1745-01-01\tOtro Padre\tOtra Madre\n11\tdefuncion\tTibo\tArnal\t1705-02-02\t\t\n13\tbautismo\tTibo\tArnal\t1704-11-20\tGuillem Arnal\tAgnes Vinol\n"
 
-HOJAS = "imagen\tacta\tfecha\tnovio\tpadres_novio\tnovia\tpadres_novia\ndifunto\tdispensa\tnotas\tconfianza\n12\t4\t1733-05-10\tTibo Arnal\tGuillem Arnal y Agnes\tRosa Miral\tPere Miral y Joana\t\t\t\talta\n15\t9\t1741-02-02\tTibo Arnal\tOtro\tSegunda Mujer\t\t\t\t\talta\n"
+HOJAS = "imagen\tacta\tfecha\tnovio\tpadres_novio\tnovia\tpadres_novia\tdifunto\tdispensa\tnotas\tconfianza\n12\t4\t1733-05-10\tTibo Arnal\tGuillem Arnal y Agnes\tRosa Miral\tPere Miral y Joana\t\t\t\talta\n15\t9\t1741-02-02\tTibo Arnal\tOtro\tSegunda Mujer\t\t\t\t\talta\n"
 
 def run(argv):
     import io
@@ -69,7 +69,7 @@ class Padron(unittest.TestCase):
 
     def test_negative_age_gives_no_birth_window(self):
         path = self._write('p.tsv', PADRON.replace('45', '-1'))
-        self.assertIn('Tibo Arnal (cabeza) -> sin edad, sin ventana', run([path, '--anio', '1750'])[1])
+        self.assertIn('Tibo Arnal (cabeza, -1) -> sin ventana | edad fuera de rango\n', run([path, '--anio', '1750'])[1])
 
     def test_json_shape(self):
         code, out, _ = run([self.padron, '--anio', '1750', '--cards', self.cards, '--json'])
@@ -267,7 +267,7 @@ class PadronPlaces(unittest.TestCase):
         path = self._write('p.tsv', PLACES)
         code, out, _ = run([path, '--anio', '1900'])
         self.assertEqual(code, 0)
-        self.assertIn('hogar 1 | residencia: Calle Inventada 4 | parcela: Parcela Roja | jurisdiccion: Parroquia Falsa', out)
+        self.assertIn('hogar 1 | residencia: Calle Inventada 4 / Otra Calle 9 (no coinciden) | parcela: Parcela Roja | jurisdiccion: Parroquia Falsa', out)
 
     def test_household_without_places_prints_as_before(self):
         path = self._write('p.tsv', PLACES)
