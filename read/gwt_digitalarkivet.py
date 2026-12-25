@@ -17,6 +17,7 @@ empty result list, a block page, a new layout) is a STOP. Standard library only.
 import html, re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import strip_tags as text
 
 HOST = 'https://www.digitalarkivet.no'
 SOURCE = 'digitalarkivet'
@@ -44,10 +45,6 @@ _LINK = re.compile(r'<div class="name">\s*<a href="((?:https://www\.digitalarkiv
 _FIELD = re.compile(r'<div class="([\w-]+)">\s*<span>([^<]*)</span>(.*?)</div>', re.S)
 _SOURCE = re.compile(r'<a href="(https://www\.digitalarkivet\.no/[^"]*source/\d+)">(.*?)</a>', re.S)
 _HITS = re.compile(r'data-hits="(\d+)"')
-
-
-def text(fragment):
-    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', fragment or ''))).strip()
 
 
 def search_url(words, year_from='', year_to='', page=1):

@@ -15,7 +15,7 @@ diocesan archive for the page before citing it. A candidate's `url` is the entry
 "none" is the answer's own count: recordsFiltered 0 with no row. Any other answer (a renamed field, a count with no
 rows, the site's HTML error page) is a STOP. Standard library only.
 """
-import json, re, sys, urllib.request
+import json, re, sys
 
 import gwt_reader
 
@@ -160,12 +160,7 @@ def search(a, R):
 
 def build(src, a, urlopen, gate):
     """The default reader, with a cache that keeps POST answers too: every Dokuklik search is a POST."""
-    import gwt_read
-    gate = gate or gwt_read.Gate(a.gate_dir or '~/.cache/gwt-gate-%s' % src['id'], **src['pace'])
-    cache = gwt_read.FSCache(a.cache_dir, rules=src['cache_rules'], methods=('GET', 'POST'))
-    return gwt_reader.Reader(cache, gate, a.lane, gwt_read.urllib_fetcher(None, a.user_agent,
-                                                                         urlopen or urllib.request.urlopen),
-                             log=gwt_read.err)
+    return gwt_reader._default_build(src, a, urlopen, gate, methods=('GET', 'POST'))
 
 
 SPEC['build'] = build

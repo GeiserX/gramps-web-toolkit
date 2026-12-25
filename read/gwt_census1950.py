@@ -19,6 +19,7 @@ Standard library only.
 import json, re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import count as _count
 
 API = 'https://1950census.archives.gov/api/search'
 S3 = 'https://nara-1950-census.s3.amazonaws.com/'
@@ -48,10 +49,6 @@ def search_url(name, state, county='', page=1):
         p.append(('county', county))
     p.append(('page', max(1, int(page))))
     return API + '?' + urllib.parse.urlencode(p)
-
-
-def _count(n):
-    return isinstance(n, int) and not isinstance(n, bool)
 
 
 def verdict(doc, offset=0):

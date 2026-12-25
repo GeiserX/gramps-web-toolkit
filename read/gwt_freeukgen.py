@@ -23,6 +23,7 @@ library only.
 import html, re, sys, urllib.parse
 
 import gwt_reader
+from gwt_reader import strip_tags as text
 
 HOSTS = {'freereg': 'https://www.freereg.org.uk', 'freecen': 'https://www.freecen.org.uk'}
 SOURCE = 'freeukgen'
@@ -58,10 +59,6 @@ _TOKEN = re.compile(r'name="authenticity_token"[^>]*value="([^"]+)"|<meta name="
 _ROW = re.compile(r'<tr id="([0-9a-f]{24})">(.*?)</tr>', re.S)
 _CELL = re.compile(r'<td[^>]*>(.*?)</td>', re.S)
 _LINK = re.compile(r'href="(/search_records/[0-9a-f]{24}[^"]*)"')
-
-
-def text(fragment):
-    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', fragment or ''))).strip()
 
 
 def form_token(page):
@@ -189,8 +186,7 @@ def search(a, R):
 def build(src, a, urlopen, gate):
     """PARES's reader: a cookie jar in memory for this run only. The form token is tied to the session cookie, which
     never reaches the cache or a file."""
-    import gwt_read
-    return gwt_read._pares_build(src, a, urlopen, gate)
+    return gwt_reader._pares_build(src, a, urlopen, gate)
 
 
 SPEC['build'] = build
