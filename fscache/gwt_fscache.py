@@ -22,7 +22,7 @@ As a CLI:
 The CLI sends no credential of its own and reads no token. The cache dir comes from $GWT_FSCACHE_DIR
 (default ~/.cache/gwt-fscache). Standard library only.
 """
-import argparse, hashlib, json, os, re, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
+import argparse, hashlib, http.client, json, math, os, re, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 
 DAY = 86400
 # First match wins; None = never expires. Defaults fit FamilySearch: records, persons-in-records and
@@ -55,6 +55,7 @@ BOE_RULES = (
 )
 DEFAULT_TTL = 7 * DAY
 STORE_STATUSES = range(200, 300)
+CLOCK_SLACK = 3600  # seconds an entry may be dated ahead of the clock (a corrected or shared clock) before it is a miss
 PRIVATE_HEADERS = ('set-cookie', 'cookie', 'authorization', 'proxy-authorization', 'www-authenticate')
 HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")  # an HTTP token
 
@@ -66,6 +67,26 @@ def _sendable(value):
     except UnicodeEncodeError:
         return False
     return not any((ord(c) < 32 and c != '\t') or ord(c) == 127 for c in value)
+
+
+def _number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _sound(meta, body):
+    """True when an entry on disk is one that store() could have written. Size and digest are checked when the entry
+    has them. An entry from before they were kept is still good, unless its body is shorter than the site declared,
+    or is an empty 200 the site never declared empty."""
+    if not (isinstance(meta, dict) and isinstance(meta.get('headers'), dict) and _number(meta.get('fetched'))
+            and type(meta.get('status')) is int and meta['status'] in STORE_STATUSES):
+        return False
+    if 'sha256' in meta or 'size' in meta:
+        return meta.get('size') == len(body) and meta.get('sha256') == hashlib.sha256(body).hexdigest()
+    headers = {str(k).lower(): str(v).strip() for k, v in meta['headers'].items()}
+    declared = headers.get('content-length', '')
+    if declared.isdecimal() and 'content-encoding' not in headers:
+        return len(body) >= int(declared)
+    return bool(body) or meta['status'] != 200
 
 
 class FSCache:
@@ -95,7 +116,7 @@ class FSCache:
         return d, os.path.join(d, k + '.json'), os.path.join(d, k + '.body')
 
     def lookup(self, method, url, headers=None, data=None):
-        """(status, headers, body) if a fresh entry exists, else None. Never touches the network."""
+        """(status, headers, body) if a fresh, undamaged entry exists, else None. Never touches the network."""
         ttl = self.ttl(url)
         if ttl is not None and ttl <= 0:  # never read: not even an entry left by an older configuration
             return None
@@ -107,8 +128,10 @@ class FSCache:
                 body = f.read()
         except (OSError, ValueError):
             return None
-        if ttl is not None and self.clock() - meta['fetched'] > ttl:
+        if not _sound(meta, body):
             return None
+        if ttl is not None and not -CLOCK_SLACK <= self.clock() - meta['fetched'] <= ttl:
+            return None  # expired, or dated in the future: with no TTL the date decides nothing
         return meta['status'], meta['headers'], body
 
     def store(self, method, url, headers, data, status, resp_headers, body):
@@ -119,10 +142,12 @@ class FSCache:
         now = self.clock()
         kept = {k: v for k, v in (resp_headers or {}).items() if k.lower() not in PRIVATE_HEADERS}
         meta = {'method': method.upper(), 'url': url, 'status': status, 'headers': kept,
+                'size': len(body), 'sha256': hashlib.sha256(body).hexdigest(),
                 'fetched': now, 'date': time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now)),
                 'vary': {n: v for n, v in ((k.lower(), v) for k, v in (headers or {}).items())
                          if n in self.vary and n not in PRIVATE_HEADERS}}
-        # Body first, then metadata: a reader that finds the metadata always finds a complete body.
+        # Body first, then metadata: a reader that finds the metadata always finds a complete body. A stop between the
+        # two leaves a new body beside old metadata, which the digest turns into a miss.
         for path, payload in ((body_path, body), (meta_path, json.dumps(meta).encode())):
             fd, tmp = tempfile.mkstemp(dir=d)
             with os.fdopen(fd, 'wb') as f:
@@ -186,6 +211,14 @@ class _HTTPRedirect(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
+def _error_body(e):
+    """The body of an HTTP error, or why it could not be read: the status is the answer either way."""
+    try:
+        return e.read()
+    except (http.client.HTTPException, OSError) as exc:
+        return repr(exc).encode()
+
+
 def urllib_fetch(method, url, headers, data):
     """Plain stdlib fetcher. HTTP errors come back as their status, never raised."""
     if not _http_url(url):
@@ -195,9 +228,9 @@ def urllib_fetch(method, url, headers, data):
         with urllib.request.build_opener(_HTTPRedirect).open(req, timeout=60) as r:
             return r.status, dict(r.headers), r.read()
     except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers or {}), e.read()
-    except (urllib.error.URLError, OSError) as e:
-        return 0, {}, str(e).encode()
+        return e.code, dict(e.headers or {}), _error_body(e)
+    except (urllib.error.URLError, http.client.HTTPException, OSError) as e:  # HTTPException: cut or garbled answer
+        return 0, {}, (str(e) or repr(e)).encode()
 
 
 def main(argv=None, fetcher=urllib_fetch):

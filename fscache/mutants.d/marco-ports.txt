@@ -1,0 +1,13 @@
+gwt_fscache.py | if not _sound(meta, body): | if False: | a damaged entry is a miss
+gwt_fscache.py | return meta.get('size') == len(body) and meta.get('sha256') == hashlib.sha256(body).hexdigest() | return meta.get('size') == len(body) | a body changed without changing its size is a miss
+gwt_fscache.py | isinstance(meta.get('headers'), dict) and |  | an entry with no headers is damaged
+gwt_fscache.py | and type(meta.get('status')) is int and meta['status'] in STORE_STATUSES |  | only a 2xx entry could have been stored
+gwt_fscache.py | and not isinstance(v, bool) and math.isfinite(v) | and not isinstance(v, bool) | a fetch time that is no number is damage
+gwt_fscache.py | return len(body) >= int(declared) | return True | an old entry shorter than the site declared is a miss
+gwt_fscache.py | if declared.isdecimal() and 'content-encoding' not in headers: | if declared.isdecimal(): | the declared length of a compressed answer is not the length of its body
+gwt_fscache.py | return bool(body) or meta['status'] != 200 | return False | an old entry with no declared length is still good
+gwt_fscache.py | return bool(body) or meta['status'] != 200 | return True | an old empty 200 the site never declared empty is a miss
+gwt_fscache.py | if ttl is not None and not -CLOCK_SLACK <= self.clock() | if ttl is not None and not -math.inf <= self.clock() | an entry dated in the future never counts as fresh
+gwt_fscache.py | if ttl is not None and not -CLOCK_SLACK <= self.clock() | if ttl is not None and not 0 <= self.clock() | a clock a few minutes behind does not empty the cache
+gwt_fscache.py | except (urllib.error.URLError, http.client.HTTPException, OSError) as e: | except (urllib.error.URLError, OSError) as e: | an answer cut on the way is status 0, not a traceback
+gwt_fscache.py | except (http.client.HTTPException, OSError) as exc: | except OSError as exc: | an error page cut on the way keeps its status
