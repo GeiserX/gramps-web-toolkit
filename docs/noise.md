@@ -29,7 +29,7 @@ gwt-noise classify --rules rules.json --in hits.tsv
 gwt-noise classify --rules rules.json --surname Samble --context "godmother Mary, of Anchorton"
 ```
 
-`hits.tsv` has a header with `surname` and `context`. Each hit prints `surname`, a verdict and the reason:
+`hits.tsv` has a header with `surname` and `context`. A file that cannot be read, or that has a cell over 131,072 characters, exits 2. Each hit prints `surname`, a verdict and the reason:
 
 | Verdict | Meaning |
 | --- | --- |

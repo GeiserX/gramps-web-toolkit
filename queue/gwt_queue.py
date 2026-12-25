@@ -96,12 +96,48 @@ def parse_rows(text):
     return rows
 
 
-def read_file(path):
+class QueueFileError(ValueError):
+    """The file cannot be read, or it is not a queue this tool may save over."""
+
+
+def read_text(path):
+    """The text of the queue file, '' when there is none yet. A leading byte order mark is not part of the header."""
     try:
-        with open(path, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-            return parse_rows(f.read())
+        with open(path, encoding='utf-8-sig') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
+            return f.read()
     except FileNotFoundError:
-        return []
+        return ''
+    except (OSError, UnicodeDecodeError) as err:
+        raise QueueFileError(f'cannot read the queue {path}: {err}') from None
+
+
+def save_problem(text):
+    """Why a command that saves the queue must not touch this file, or '' when it may. The file must open with
+    the queue header (blank lines before it are fine), and no row may hold more cells than the queue has
+    columns: saving would turn a file that is not a queue into one, or drop the extra cells."""
+    header = False
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        parts = line.split('\t')
+        while len(parts) > len(COLUMNS) and not parts[-1].strip():
+            parts.pop()
+        if not header:
+            if tuple(parts) != COLUMNS:
+                return f'line {n} is not the queue header: this is not a gwt-queue file, and it is left as it is'
+            header = True
+        elif len(parts) > len(COLUMNS):
+            return f'line {n} has {len(parts)} cells, a queue row has {len(COLUMNS)}: saving would drop the extra ones'
+    return ''
+
+
+def read_file(path):
+    return parse_rows(read_text(path))
+
+
+def id_is_file_name(task_id):
+    """True when a task id can name a file inside a folder: one path component, so `../x` or `/x` never is."""
+    return bool(task_id) and task_id not in ('.', '..') and not any(c in task_id for c in '/\\\0')
 
 
 def strict_rows(text):
@@ -191,9 +227,16 @@ def check_seed_files(path, source):
 @contextlib.contextmanager
 def _queue_lock(path):
     """Lock the sidecar, which survives atomic replacement of the queue."""
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path + '.lock', 'a', encoding='utf-8') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        lock = open(path + '.lock', 'a', encoding='utf-8')
+    except OSError as err:  # <queue>.lock is a folder, or the queue's folder cannot be made or written
+        raise QueueFileError(f'cannot lock the queue {path}: {err}') from None
+    with lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        except OSError as err:  # the file system has no lock to give (ENOLCK), or does not lock at all
+            raise QueueFileError(f'cannot lock the queue {path}, so nothing was read or written: {err}') from None
         try:
             yield
         finally:
@@ -202,9 +245,10 @@ def _queue_lock(path):
 
 def with_queue(path, fn, write=True, *, seed_source=None):
     """Run fn(rows) under an exclusive lock on <queue>.lock (a file that is never replaced, so the lock
-    survives the atomic rename) and save the rows; fn returns (rows, exit_code).
+    survives the atomic rename) and save the rows when fn changed them; fn returns (rows, exit_code).
     A refused command (exit 2) leaves the queue file unchanged or absent. The
-    parent directory and sidecar lock may still be created to coordinate access."""
+    parent directory and sidecar lock may still be created to coordinate access.
+    A file that is not a queue raises QueueFileError before fn runs, so a wrong --queue never rewrites it."""
     with _queue_lock(path):
         if seed_source is not None:
             check_seed_files(path, seed_source)
@@ -213,8 +257,14 @@ def with_queue(path, fn, write=True, *, seed_source=None):
             if write and code != 2 and rows != before:
                 write_rows(path, rows, strict=True)
         else:
-            rows, code = fn(read_file(path))
-            if write and code != 2:
+            text = read_text(path)
+            problem = save_problem(text) if write else ''
+            if problem:
+                raise QueueFileError(f'{path}: {problem}')
+            before = parse_rows(text)
+            rows, code = fn([r.copy() for r in before])
+            unchanged = rows == before
+            if write and code != 2 and not unchanged:
                 write_rows(path, rows)
         return code
 
@@ -223,12 +273,15 @@ def load_queue_rows(path, max_tries, *, write=False):
     """List sees expired claims reopened in memory. Report and stats also persist them."""
     if not os.path.exists(path):
         return []
-    with _queue_lock(path):
-        rows = read_file(path)
+    loaded = []
+
+    def load_fn(rows):
         reopen_stale(rows, max_tries)
-        if write:
-            write_rows(path, rows)
-        return rows
+        loaded.extend(rows)
+        return rows, 0
+
+    with_queue(path, load_fn, write=write)
+    return loaded
 
 
 def top_id(rows):
@@ -468,6 +521,8 @@ def read_jsonl(stream, rows):
             obj = json.loads(line)
             if not isinstance(obj, dict) or not str(obj.get('person') or '').strip():
                 raise ValueError('needs an object with a "person"')
+            if not isinstance(obj['person'], str):
+                raise ValueError(f'"person" must be text, not {obj["person"]!r}')
             note = obj.get('note', '')
             if obj.get('fs') and not re.search(r'(?:^|\|\s*)fs:', str(note)):
                 fs_tag = f"fs: {clean(obj['fs'])}"
@@ -807,7 +862,17 @@ def _subcommand(argv):
     return None
 
 
-def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is the count of subcommands
+def main(argv=None):
+    """Run one command. A queue file that cannot be read, or that is not a queue, is one line and exit 2:
+    never a traceback, whose exit 1 a lane would read as "nothing is due"."""
+    try:
+        return run(argv)
+    except QueueFileError as e:
+        sys.stderr.write(f'gwt-queue: {e}\n')
+        return 2
+
+
+def run(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is the count of subcommands
     argv = sys.argv[1:] if argv is None else argv
     sanitize_arguments = _subcommand(argv) == 'seed-books'
     parsing = True
@@ -906,7 +971,7 @@ def main(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is t
                 else:
                     with open(args.jsonl, encoding='utf-8') as stream:
                         batch = stream.readlines()
-            except OSError as e:
+            except (OSError, UnicodeDecodeError) as e:
                 p.error(f'cannot read {args.jsonl}: {e}')
 
         def add_fn(rows):

@@ -1,5 +1,5 @@
-gwt_collapse.py | if not mother and ref.get('mrel') == 'Birth': | if not father and ref.get('mrel') == 'Birth': | a birth mother in a later family than the birth father still counts
-gwt_collapse.py | if not father and ref.get('frel') == 'Birth': | if not mother and ref.get('frel') == 'Birth': | a birth father in a later family than the birth mother still counts
+gwt_collapse.py | if not mother and text_of(ref.get('mrel')) == 'Birth': | if not father and text_of(ref.get('mrel')) == 'Birth': | a birth mother in a later family than the birth father still counts
+gwt_collapse.py | if not father and text_of(ref.get('frel')) == 'Birth': | if not mother and text_of(ref.get('frel')) == 'Birth': | a birth father in a later family than the birth mother still counts
 gwt_collapse.py | if len(found) >= MAX_POSITIONS: | if False: | a pedigree past the position budget stops with an error, not by filling memory
 gwt_collapse.py | if len(found) >= MAX_POSITIONS: | if len(found) > MAX_POSITIONS: | the budget is MAX_POSITIONS positions, not one more
 gwt_collapse.py | sys.stderr.write(f'gwt-collapse: CYCLE: {label(people, gid)} is its own ancestor at sosa {number}\n') | pass | a cycle is still named when the report is CSV

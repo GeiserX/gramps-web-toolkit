@@ -29,7 +29,12 @@ spread shows one verso (left) and one recto (right), and one image can carry two
 
 The log is a TSV: --log, else $GWT_FILM, else ./films.tsv. Standard library only.
 """
-import argparse, base64, hashlib, json, os, re, sys, tempfile
+import argparse, base64, contextlib, hashlib, json, os, re, stat, sys, tempfile
+
+try:
+    import fcntl
+except ImportError:  # no flock here: one writer at a time is then up to the user
+    fcntl = None
 
 COLUMNS = ('film', 'image', 'folio', 'side', 'note', 'seen')
 
@@ -86,13 +91,52 @@ def read_log(path):
     return rows
 
 
+def keep_mode(fh, path):
+    """Give the temp file that is about to replace `path` the mode `path` has now. A temp file is private to its
+    writer, so without this a shared log would lose its group and world access on the first write."""
+    with contextlib.suppress(FileNotFoundError):
+        os.fchmod(fh.fileno(), stat.S_IMODE(os.stat(path).st_mode))
+
+
+def share_lock(fd, path):
+    """Let everyone who may read the log open its lock too: the umask of the writer that made the lock must not shut
+    out the others who share the log."""
+    with contextlib.suppress(OSError):  # there is no log yet, or the lock belongs to another writer
+        have = stat.S_IMODE(os.fstat(fd).st_mode)
+        readers = stat.S_IMODE(os.stat(path).st_mode) & 0o444
+        if readers & ~have:
+            os.fchmod(fd, have | readers)
+
+
+@contextlib.contextmanager
+def log_lock(path):
+    """Hold <log>.lock for one read-and-replace, so a second writer waits and no anchor is lost. The lock is on a
+    file of its own, which stays, because each write replaces the log itself; it is opened by name, so the folder
+    only has to be writable, not listable."""
+    if not fcntl:
+        yield
+        return
+    fd = os.open(path + '.lock', os.O_RDONLY | os.O_CREAT | os.O_NOFOLLOW, 0o666)
+    try:
+        share_lock(fd, path)  # before the wait
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)
+
+
 def write_log(path, rows):
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)), prefix='.film-')
-    with os.fdopen(fd, 'w', encoding='utf-8') as fh:
-        fh.write('\t'.join(COLUMNS) + '\n')
-        for r in rows:
-            fh.write('\t'.join(r.get(c, '') for c in COLUMNS) + '\n')
-    os.replace(tmp, path)
+    fd, part = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)), prefix='.film-')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+            fh.write('\t'.join(COLUMNS) + '\n')
+            for r in rows:
+                fh.write('\t'.join(r.get(c, '') for c in COLUMNS) + '\n')
+            keep_mode(fh, path)
+        os.replace(part, path)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(part)  # still there only when the write or the replace failed
 
 
 def anchors(rows, film):
@@ -211,11 +255,12 @@ def cmd_add(args):
     number = parse_folio(args.folio)
     side = parse_side(args.side)
     path = log_path(args)
-    rows = read_log(path)
     import datetime
-    rows.append({'film': film, 'image': str(image), 'folio': str(number), 'side': side,
-                 'note': note, 'seen': datetime.date.today().isoformat()})
-    write_log(path, rows)
+    with log_lock(path):
+        rows = read_log(path)
+        rows.append({'film': film, 'image': str(image), 'folio': str(number), 'side': side,
+                     'note': note, 'seen': datetime.date.today().isoformat()})
+        write_log(path, rows)
     print(f'anchored: image {image} shows {fmt(number, side)} of {film}')
     return 0
 
@@ -417,6 +462,7 @@ def cmd_arks_save(args):
                 fh.write('image\tref\n')
                 for n in sorted(merged):
                     fh.write(f'{n}\t{merged[n]}\n')
+                keep_mode(fh, args.map)
             os.replace(tmp, args.map)
         except BaseException:
             if os.path.exists(tmp):

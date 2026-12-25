@@ -93,8 +93,14 @@ def has_undated_birth(T, person):
     return any(kind_of(e) == 'Birth' and not y for e, y in E.own_events(T, person))
 
 
+def has_dated_birth(T, person):
+    """A Birth with a date is dated even when its year cannot be read as a Gregorian one (a Republican date with
+    no serial day): an estimate must not stand in for it."""
+    return any(kind_of(e) == 'Birth' and R.written_year(e) for e, _ in E.own_events(T, person))
+
+
 def person_entry(T, person, view=None):
-    if person.get('private') or E.date_class(T, person, 'Birth') != 'none':
+    if person.get('private') or has_dated_birth(T, person):
         return None
     T = view if view is not None else E.report_view(T)
     person = T['people'][person['handle']]

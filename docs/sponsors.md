@@ -25,7 +25,7 @@ One row per act, tab-separated, with a header. Columns are matched folded (no ca
 | image | `image`, `imagen`, `vue` |
 | ark | `ark` |
 
-Extra columns are ignored; a file with no known column, or no rows, exits `2`. The year is the first plausible year (1500-2099) in the date text, so `folio 1234, 1798` reads as 1798.
+Extra columns are ignored; a file with no known column, no rows, or a cell over the 131,072 characters the reader takes exits `2`. The year is the first plausible year (1500-2099) in the date text, so `folio 1234, 1798` reads as 1798.
 
 ### Doubtful readings
 
@@ -65,7 +65,7 @@ Limits to keep in mind when reading the `gwt-grandparents` list:
 
 ## gwt-dispensas: find dispensations and kinship impediments
 
-A marriage act that says the couple were related ("dispensa de consanguinidad en tercer grado", "dispensa de segundo con tercero") points at a shared ancestor the tree may not have yet, and the degree says how far up to look. `gwt-dispensas` scans every text cell of a TSV (a marriage sheet, transcription notes) for those words and lists the rows that carry them, with the kind, the degree and a snippet. It reads the sheet and nothing else.
+A marriage act that says the couple were related ("dispensa de consanguinidad en tercer grado", "dispensa de segundo con tercero") points at a shared ancestor the tree may not have yet, and the degree says how far up to look. `gwt-dispensas` scans every text cell of a TSV (a marriage sheet, transcription notes) for those words and lists the rows that carry them, with the kind, the degree and a snippet. It reads the sheet and nothing else. A sheet that cannot be read, or that has a cell over 131,072 characters, exits `2`.
 
 ```
 gwt-dispensas --rows acts.tsv [--json]

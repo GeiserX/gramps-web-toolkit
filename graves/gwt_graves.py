@@ -57,9 +57,23 @@ def span_by_id(doc, element_id):
     return strip_tags(m.group(1)) if m else ''
 
 
+def lone_year(text):
+    """The year of a date written another way ('c. 1815', 'Jan 18, 1815', '18 de enero de 1815'): the only
+    four-digit number of a text that has words and no other number than a day. '' for anything else, so the
+    numbers of '45/13/1773' and the two years of '1815-1820' or 'between 1815 and 1820' stay out."""
+    numbers = re.findall(r'\d+', text)
+    years = [n for n in numbers if len(n) == 4]
+    if len(years) != 1 or any(len(n) > 2 for n in numbers if len(n) != 4):
+        return ''
+    if re.search(r'[/\\\u2013\u2014-]', text) or not re.search(r'[^\W\d_]', text):
+        return ''
+    return years[0]
+
+
 def parse_date(text):
     """A stone date as an ISO day when it gives day, month and year, else the four-digit year, else ''.
-    Accepts '18 Jan 1815' and '18 ene 1815', 'Jan 1815', '1815', and the BillionGraves '1920-8-4'."""
+    Accepts '18 Jan 1815' and '18 ene 1815', 'Jan 1815', '1815', and the BillionGraves '1920-8-4'. A date with a
+    qualifier or written out in words ('c. 1815', '18 février 1815') gives its year."""
     text = re.sub(r'\s+', ' ', (text or '')).strip()
     text = re.sub(r'\s*\(aged[^)]*\)\s*$', '', text)
     if not text:
@@ -71,10 +85,12 @@ def parse_date(text):
             return datetime.date(year, month, day).isoformat()
         except ValueError:
             return m.group(1)
-    m = re.fullmatch(r'(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})', text)
+    m = re.fullmatch(r'(\d{1,2})\s+([^\W\d_]+)\.?\s+(\d{4})', text)
     if not m:
-        m = re.fullmatch(r'([A-Za-z]+)\.?\s+(\d{4})', text)
-        return m.group(2) if m and MONTHS.get(plain(m.group(1))[:3]) else (text if re.fullmatch(r'\d{4}', text) else '')
+        m = re.fullmatch(r'([^\W\d_]+)\.?\s+(\d{4})', text)
+        if m and MONTHS.get(plain(m.group(1))[:3]):
+            return m.group(2)
+        return text if re.fullmatch(r'\d{4}', text) else lone_year(text)
     month = MONTHS.get(plain(m.group(2))[:3])
     if not month:
         return m.group(3)

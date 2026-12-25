@@ -358,3 +358,24 @@ def test_an_event_the_person_only_witnessed_is_not_their_own_date(role):
     assert not verdict(card(), d)[3]  # no false CONFLICT against the witnessed birth
     d['objects']['people'][0]['event_ref_list'][0]['role'] = {'string': 'Primary'}
     assert A.tree_dates(d)['I1'] == {'Birth': ['1771-03-09']}
+
+
+def object_typed(dump):
+    """The same dump with every event type written as {"string": ...}, the way some exports write it."""
+    d = json.loads(json.dumps(dump))
+    for event in d['objects']['events']:
+        event['type'] = {'_class': 'EventType', 'string': event['type']}
+    return d
+
+
+def test_an_event_type_written_as_an_object_is_read_by_its_text():
+    d = object_typed(DUMP)
+    assert A.tree_dates(d) == A.tree_dates(DUMP)
+    assert A.tree_dates(d)['I1'] == {'Birth': ['1771-03-09']}
+    assert verdict(card(), d) == verdict(card())
+
+
+def test_a_conflict_is_still_found_when_the_event_type_is_an_object():
+    c = card(date_iso='1772-03-09')
+    assert verdict(c)[3], 'the fixture must conflict with the plain dump'
+    assert verdict(c, object_typed(DUMP)) == verdict(c)

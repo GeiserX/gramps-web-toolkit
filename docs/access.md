@@ -9,7 +9,7 @@ gwt-access --map access.tsv list --captcha no
 gwt-access --map access.tsv plan "AD41,AD37,Boulogne"
 ```
 
-`set` finds the row by its name or an alias, so setting a short name updates the existing row. An alias that another row already answers to is refused with exit 2, since two rows for one archive would split what lanes record. `set` and `corpus --into` hold a lock (`<map>.lock`) from reading the map to replacing it, and write through a fresh temporary file, so two writers never lose each other's rows. Extra columns in the map are kept. A map with no `archive` column, a row longer than its header, or two rows for one archive is refused with exit 2 instead of rewritten.
+`set` finds the row by its name or an alias, so setting a short name updates the existing row. An alias that another row already answers to is refused with exit 2, since two rows for one archive would split what lanes record. `set` and `corpus --into` hold a lock (`<map>.lock`) from reading the map to replacing it, and write through a fresh temporary file, so two writers never lose each other's rows. The map keeps the file mode it had. Extra columns in the map are kept. A map with no `archive` column, a row longer than its header, or two rows for one archive is refused with exit 2 instead of rewritten.
 
 `plan` prints one verdict per archive: read now (captcha `no`, and a `js`, `pdf` or `images` viewer or `download yes`), check (captcha not recorded), write for the act, blocked (needs a person), or unknown (never looked at). `set` changes only the fields given and stamps the date. The map path can also come from `GWT_ACCESS`.
 

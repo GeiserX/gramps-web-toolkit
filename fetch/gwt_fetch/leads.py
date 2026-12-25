@@ -64,7 +64,8 @@ def _stems(key, table=None, locale='fr'):
 
 COLUMNS = ['ref', 'date', 'name', 'role', 'declared_relation', 'confidence', 'literal']
 # Deliberately bounded grammar: capitalised given name(s) and surname, optional particles.
-WORD = r"[A-ZÀ-ÖØ-Þ][a-zA-ZÀ-ÖØ-öø-ÿ]*(?:[-'’][A-Za-zÀ-ÖØ-öø-ÿ]+)*"
+# Œ, œ and Ÿ sit outside the Latin-1 ranges: without them "Lecœur" is cut to "Lec" and "Œuvrard" is not a name.
+WORD = r"[A-ZÀ-ÖØ-ÞŒŸ][a-zA-ZÀ-ÖØ-öø-ÿŒœŸ]*(?:[-'’][A-Za-zÀ-ÖØ-öø-ÿŒœŸ]+)*"
 ROLES = {'dead': 'deceased_parent', 'parent': 'parent', 'god': 'godparent',
          'witness': 'witness', 'sibling': 'sibling', 'grand': 'grandparent',
          'spouse': 'spouse', 'other': 'other'}

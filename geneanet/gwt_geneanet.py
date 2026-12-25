@@ -20,7 +20,7 @@ yields no fields; stars in any copy of a repeated field mask it too. A page type
 its values as `extra` with structured=false, never guessed.
 Marriage records (type M) are read in English and French; births, baptisms, deaths and burials (types N, B, D, S) in French labels, as the pages sampled show them.
 """
-import argparse, copy, csv, datetime, html, json, os, re, sys, time, urllib.parse
+import argparse, copy, csv, datetime, html, json, os, re, sys, time, urllib.parse, zlib
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -1226,11 +1226,15 @@ def _print_gaps(a):
 
 
 def main(argv=None):
-    """Run a command. A file that is missing, unreadable or not JSON is one line on stderr and exit code 2."""
+    """Run a command. A file that is missing, unreadable, cut short or not JSON is one line on stderr and exit
+    code 2."""
     try:
         return _main(argv)
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         print(f'gwt-geneanet: {exc}', file=sys.stderr)
+        return 2
+    except (EOFError, zlib.error) as exc:  # a gzip file cut short (a full disk, a broken copy) or damaged inside
+        print(f'gwt-geneanet: the gzip data is cut short or damaged ({exc})', file=sys.stderr)
         return 2
 
 
@@ -1296,9 +1300,22 @@ def _main(argv):
     else:
         with open(a.verdicts, encoding='utf-8') as f:  # skipcq: PTC-W6004 - a file the user named
             v = json.load(f)
+        if not isinstance(v, dict) or not isinstance(v.get('results'), list):
+            print(f'gwt-geneanet: {a.verdicts}: not a verdicts file (no results list); `match` writes one', file=sys.stderr)
+            return 2
+        if not all(isinstance(result, dict) for result in v['results']):
+            print(f'gwt-geneanet: {a.verdicts}: not a verdicts file (a result is not an object); `match` writes one',
+                  file=sys.stderr)
+            return 2
+        try:  # every row before the header: files of another shape print nothing, not half a table
+            rows = export_rows(_jsonl(a.records), v['results'])
+        except (KeyError, TypeError, AttributeError) as exc:
+            print(f'gwt-geneanet: {a.records} and {a.verdicts} are not the records `parse` writes and the verdicts '
+                  f'`match` writes ({exc.__class__.__name__}: {exc})', file=sys.stderr)
+            return 2
         w = csv.DictWriter(sys.stdout, COLUMNS, lineterminator='\n')
         w.writeheader()
-        w.writerows(export_rows(_jsonl(a.records), v['results']))
+        w.writerows(rows)
     return 0
 
 

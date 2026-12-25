@@ -1,0 +1,12 @@
+gwt_film.py | os.fchmod(fh.fileno(), stat.S_IMODE(os.stat(path).st_mode)) | pass | a rewritten log or map keeps the mode it had
+gwt_film.py | keep_mode(fh, args.map) | pass | an arkmap keeps the mode it had
+gwt_film.py | os.remove(part)  # still there only when the write or the replace failed | pass | a failed log write leaves no temp file
+gwt_film.py | fcntl.flock(fd, fcntl.LOCK_EX) | pass | a second writer of the anchor log waits for the first
+gwt_film.py | with log_lock(path): | if True: | the read and the replace of an add are one locked step
+gwt_viewmap.py | fcntl.flock(fh.fileno(), fcntl.LOCK_EX)  # two writers | pass  # two writers | a second writer of the readings waits, so one header is written
+gwt_viewmap.py | except (OSError, UnicodeDecodeError, csv.Error): | except (OSError, UnicodeDecodeError): | a readings file the csv module refuses is bad input
+gwt_film.py | fd = os.open(path + '.lock', | fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY) if path else os.open(path + '.lock', | an anchor is added in a folder that may be written but not listed
+gwt_film.py | os.O_NOFOLLOW, 0o666) | 0, 0o666) | a lock that is a link is refused
+gwt_film.py | share_lock(fd, path)  # before the wait | pass | a lock made under a tight umask can be opened by every reader of the log
+gwt_film.py | stat.S_IMODE(os.stat(path).st_mode) & 0o444 | 0o444 | a lock is not opened to more readers than the log has
+gwt_film.py | with contextlib.suppress(OSError):  # there is no log yet | with contextlib.suppress(FileNotFoundError):  # there is no log yet | the lock of another writer is used as it is

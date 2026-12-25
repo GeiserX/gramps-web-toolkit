@@ -232,8 +232,8 @@ class Polite:
                         break
                     self.robots_err[base] = "http %d" % e.code
                     return False
-                except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # robots
-                    self.robots_err[base] = str(e)
+                except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # robots
+                    self.robots_err[base] = Q.clean(e)  # a server writes this text: one line, no tab
                     return False
             else:
                 self.robots_err[base] = "too many redirects"
@@ -279,8 +279,8 @@ class Polite:
                     url = nxt
                     continue
                 return "http %d" % e.code, b""
-            except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # page
-                return "error %s" % e + (" (Retry-After %s)" % paused if paused else ""), b""
+            except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # page
+                return "error %s" % Q.clean(e) + (" (Retry-After %s)" % paused if paused else ""), b""
             if _is_block_page(body):
                 self.blocked.add(host)
                 return "blocked (captcha or rate limit page)", b""
@@ -335,13 +335,16 @@ def _paused_hosts(out_dir):
     return paused
 
 
-def _append_rows(path, head, rows):
-    """Append rows to a run log, writing the header first when the file is new or empty."""
+def _append_rows(out, name, head, rows):
+    """Append rows to the run log OUT/name, writing the header first when the file is new or empty. The log is
+    looked at again at every append: a link put there while the run lasts must not take the rows out of OUT. A tab
+    or line break inside a cell becomes a space, so no text a server sent can make a cell or a row of its own."""
+    path = inside(out, name)  # at every append, not only when the run starts
     fresh = not os.path.exists(path) or os.path.getsize(path) == 0
     with open(path, "a", encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a command line tool writes the log its user names
         if fresh:
             fh.write(head + "\n")
-        fh.write("".join("\t".join(x) + "\n" for x in rows))
+        fh.write("".join("\t".join(re.sub(r"[\t\r\n]", " ", x) for x in row) + "\n" for row in rows))
 
 
 def outcome(status):
@@ -373,6 +376,22 @@ def mark(queue, results):
     Q.with_queue(queue, fn)
 
 
+def _hand_over(out, finals):
+    """Give manual.tsv the blocked and denied rows an earlier run logged in outcomes.tsv but was stopped before it
+    handed to a person. `finals` are manual rows; an id that already has the same result and url there is left."""
+    if not finals:
+        return
+    try:
+        with open(inside(out, "manual.tsv"), encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a command line tool reads the log its user names
+            cells = [line.rstrip("\n").split("\t") for line in fh]  # as written: a quote in a name is only a quote
+    except FileNotFoundError:  # no manual log yet
+        cells = []
+    there = {(row[0], row[3], row[5]) for row in cells if len(row) >= 6}
+    missing = [row for row in finals if (row[0], row[3], row[5]) not in there]
+    if missing:
+        _append_rows(out, "manual.tsv", "id\tperson\tsource\tresult\tstatus\turl", missing)
+
+
 def _last_urls(out_dir):
     """Last recorded URL per task id in out_dir/outcomes.tsv, or {} when no log exists yet."""
     urls = {}
@@ -386,13 +405,39 @@ def _last_urls(out_dir):
     return urls
 
 
+class LeavesOut(ValueError):
+    """A file this run would write is, through a link, outside --out."""
+
+
+def inside(out, name):
+    """OUT/name, the path of a file this run writes. A link under --out (the file itself, or --out's own
+    folders) can name a file anywhere, and writing through it would replace that file: refused."""
+    path = os.path.join(out, name)
+    root, real = os.path.realpath(out), os.path.realpath(path)
+    if os.path.commonpath([root, real]) != root:
+        raise LeavesOut("%s is a link that leaves %s (it names %s): nothing is written" % (path, out, real))
+    return path
+
+
+def _read_queue_rows(path):
+    """Read a queue file, refusing another table or wider rows before any work begins."""
+    text = Q.read_text(path)
+    problem = Q.save_problem(text)
+    if problem:  # before any request: another table is never read as a queue with nothing to do
+        raise Q.QueueFileError("%s: %s" % (path, problem))
+    return Q.parse_rows(text)
+
+
 def adopt(queue, src, out):
     """Pages a person saved by hand (a browser the person drives, one captcha solved by that person) for tasks
     that came back blocked: SRC/<task id>.html (or .xml, .json, .txt, .pdf) is copied to OUT/<task id>.<ext>, and the
     task is open again with a note saying how the page came. Returns the ids taken."""
     got = {}
-    for r in Q.read_file(queue):
+    for r in _read_queue_rows(queue):
         if r["status"] == "done" and r["result"] in ("blocked", "denied"):
+            if not Q.id_is_file_name(r["id"]):
+                print("gwt-batch: task id %r cannot name a file: not adopted" % r["id"], file=sys.stderr)
+                continue
             for ext in ("html", "xml", "json", "txt", "pdf"):
                 f = os.path.join(src, "%s.%s" % (r["id"], ext))
                 if os.path.isfile(f):
@@ -400,6 +445,8 @@ def adopt(queue, src, out):
                     break
     if not got:
         return []
+    for name in ["outcomes.tsv"] + [os.path.basename(f) for f in got.values()]:
+        inside(out, name)  # before the queue changes and before any page is copied
     reopened = []
     adopted_rows = []
     prev_urls = _last_urls(out)
@@ -409,15 +456,17 @@ def adopt(queue, src, out):
             if r["id"] in got and r["status"] == "done" and r["result"] in ("blocked", "denied"):
                 os.makedirs(out, exist_ok=True)
                 name = os.path.basename(got[r["id"]])
-                shutil.copyfile(got[r["id"]], os.path.join(out, name))
+                target = inside(out, name)
+                if not (os.path.exists(target) and os.path.samefile(got[r["id"]], target)):
+                    shutil.copyfile(got[r["id"]], target)  # --adopt DIR --out DIR: the page is already in place
                 r["status"], r["result"], r["done_at"] = "open", "", ""
                 r["note"] = Q.clean("pagina guardada a mano (%s); antes: %s" % (name, r["note"]))
                 reopened.append(r["id"])
                 adopted_rows.append((r["id"], r["source"], f"adopted ({name})", "adopted", prev_urls.get(r["id"], ""), ""))
+        if adopted_rows:  # before the queue is saved: a log that refuses the row leaves the tasks closed, to adopt again
+            _append_rows(out, "outcomes.tsv", "id\tsource\tstatus\tresult\turl\tpaused_hosts", adopted_rows)
         return rows, 0
     Q.with_queue(queue, fn)
-    if adopted_rows:
-        _append_rows(os.path.join(out, "outcomes.tsv"), "id\tsource\tstatus\tresult\turl\tpaused_hosts", adopted_rows)
     return sorted(reopened)
 
 
@@ -427,20 +476,23 @@ def _fetch_all(a, todo, polite):
     manual, marks, failed = [], {}, 0
     for r, t, url in todo:
         before_blocked = set(polite.blocked)
-        status, body = polite.fetch(url, t["delay"])
+        if Q.id_is_file_name(r["id"]):
+            status, body = polite.fetch(url, t["delay"])
+        else:  # OUT/<task id>.html would land outside --out: nothing is asked and nothing is written
+            status, body = "error task id cannot name a file", b""
         paused_hosts = ",".join(sorted(polite.blocked - before_blocked))
         if body:
-            with open(os.path.join(a.out, f"{r['id']}.html"), "wb") as fh:  # skipcq: PTC-W6004 - a command line tool writes in the directory its user names
+            with open(inside(a.out, f"{r['id']}.html"), "wb") as fh:  # skipcq: PTC-W6004 - a command line tool writes in the directory its user names
                 fh.write(body)
         print(f"{r['id']}\t{r['source']}\t{status}\t{len(body)} bytes\t{url}")
         res = outcome(status)
-        _append_rows(out_path, "id\tsource\tstatus\tresult\turl\tpaused_hosts",
+        _append_rows(a.out, "outcomes.tsv", "id\tsource\tstatus\tresult\turl\tpaused_hosts",
                      [(r["id"], r["source"], status, res or ("ok" if body else "error"), url, paused_hosts)])
         if not res and not body:
             failed += 1
         if res:
             mrow = (r["id"], r["person_label"], r["source"], res, status, url)
-            _append_rows(man_path, "id\tperson\tsource\tresult\tstatus\turl", [mrow])
+            _append_rows(a.out, "manual.tsv", "id\tperson\tsource\tresult\tstatus\turl", [mrow])
             manual.append(mrow)
             entry = (res, f"{res}: {status} ({url})", _task_identity(r))
             marks[r["id"]] = entry
@@ -479,6 +531,15 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.limit < 0 or not math.isfinite(a.delay) or a.delay < 0:
         p.error("limit and delay must be finite and nonnegative")
+    try:
+        return run(p, a)
+    except (Q.QueueFileError, LeavesOut) as e:
+        print("gwt-batch: %s" % e, file=sys.stderr)
+        return 2
+
+
+def run(p, a):
+    """The command itself; main turns a queue file that cannot be read or saved into one line and exit 2."""
     if a.adopt:
         ids = adopt(a.queue, a.adopt, a.out)
         print("gwt-batch: %d blocked task(s) now have a page saved by hand and are open again: %s" % (len(ids), " ".join(ids) or "-"))
@@ -487,18 +548,23 @@ def main(argv=None):
         p.error("--templates is required (or use --adopt)")
     try:
         templates = load_templates(a.templates)
-    except (OSError, ValueError, KeyError) as e:
+    except (OSError, ValueError, KeyError, csv.Error) as e:
         print("gwt-batch: %s" % e, file=sys.stderr)
         return 2
-    todo = tasks(Q.read_file(a.queue), templates, a.source, 0 if a.fetch and a.resume else a.limit)
+    todo = tasks(_read_queue_rows(a.queue), templates, a.source, 0 if a.fetch and a.resume else a.limit)
     if not todo:
         print("gwt-batch: no open task has a template", file=sys.stderr)
         return 1
     polite = Polite(a.delay)
     if a.fetch:
+        for name in ["outcomes.tsv", "manual.tsv"] + [f"{r['id']}.html" for r, _t, _url in todo if Q.id_is_file_name(r["id"])]:
+            inside(a.out, name)  # first of all: before a log is deleted or read, a task is marked or a page is asked for
         try:
             skip = _prepare_out(a)
             polite.blocked |= _paused_hosts(a.out) if a.resume else set()
+            _hand_over(a.out, [(r["id"], r["person_label"], r["source"], skip[r["id"]][0], skip[r["id"]][2], url)
+                               for r, _t, url in todo if r["id"] in skip and skip[r["id"]][1] == url
+                               and skip[r["id"]][0] in ("blocked", "denied")])
         except (OSError, ValueError) as e:
             print("gwt-batch: %s" % e, file=sys.stderr)
             return 2

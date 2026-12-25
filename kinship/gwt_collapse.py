@@ -16,10 +16,12 @@ and on stderr with --csv so the CSV stays one table. An ancestry of more than 1,
 import argparse
 import collections
 import csv
+import datetime
 import gzip
 import io
 import json
 import sys
+import zlib
 
 MALE, FEMALE = 1, 0
 
@@ -49,10 +51,84 @@ def load(path):
         raise ValueError(f'{path}: not UTF-8 text, so not a gwt-check dump') from None
     except json.JSONDecodeError as exc:
         raise ValueError(f'{path}: not JSON ({exc})') from None
-    objects = by_plural(data.get('objects', data))
+    except (EOFError, zlib.error) as exc:  # a dump cut short (a full disk, a broken copy), or damaged inside
+        raise ValueError(f'{path}: the gzip data is cut short or damaged ({exc})') from None
+    objects = data.get('objects', data) if isinstance(data, dict) else None
+    if not isinstance(objects, dict):
+        raise ValueError(f'{path}: not a gwt-check dump (no objects)')
+    objects = by_plural(objects)
     if 'people' not in objects or 'families' not in objects:
         raise ValueError('the file has no people and families: is it a gwt-check dump?')
+    wrong = shape_problem(objects)
+    if wrong:
+        raise ValueError(f'{path}: not a gwt-check dump ({wrong})')
     return objects
+
+
+# what a dump must hold for the tools here to read it: (kind, keys that are text, keys that are lists when present,
+# keys that are objects when present, keys that are lists of objects when present)
+SHAPES = (('people', ('handle', 'gramps_id'), ('parent_family_list', 'family_list'), ('primary_name',),
+           ('event_ref_list',)),
+          ('families', ('handle',), (), (), ('child_ref_list',)),
+          ('events', ('handle',), (), ('date',), ()))
+
+
+def shape_problem(objects):
+    """What in the dump is not shaped as a Gramps export shapes it, as a few words, or ''. A null where a list
+    belongs would otherwise end a tool in a traceback, far from the file that caused it."""
+    for kind, texts, lists, dicts, rows_of in SHAPES:
+        rows = objects.get(kind, [])
+        if not isinstance(rows, list):
+            return f'{kind} is not a list'
+        for row in rows:
+            if not isinstance(row, dict):
+                return f'{kind} holds something that is not an object'
+            for key in texts:
+                if not isinstance(row.get(key), str):
+                    return f'one of the {kind} has no {key}'
+            for key in lists + rows_of:
+                if key in row and not isinstance(row[key], list):
+                    return f'the {key} of one of the {kind} is not a list'
+            for key in dicts:
+                if key in row and not isinstance(row[key], dict):
+                    return f'the {key} of one of the {kind} is not an object'
+            for key in rows_of:
+                if not all(isinstance(item, dict) and isinstance(item.get('ref'), str) for item in row.get(key, [])):
+                    return f'the {key} of one of the {kind} holds something that is not a reference'
+    for person in objects.get('people', []):
+        parts = person.get('primary_name', {}).get('surname_list') or []  # a name with no surnames is read as one
+        if not isinstance(parts, list) or not all(isinstance(part, dict) for part in parts):
+            return 'the surname_list of one of the people is not a list of objects'
+    for event in objects.get('events', []):
+        written = event.get('date', {}).get('dateval') or []  # an undated event may have none
+        if not isinstance(written, list) or 0 < len(written) < 3:
+            return 'the dateval of one of the events is not a day, a month and a year'
+    return ''
+
+
+def text_of(value):
+    """A Gramps type as text: the API gives a string, some exports a {"string": ...} object."""
+    return (value.get('string') or '') if isinstance(value, dict) else (value or '')
+
+
+JULIAN = 1               # Gramps' calendar number; 0 is Gregorian, 3 French Republican
+DAY_ONE = 1721425        # the serial day (Gramps `sortval`) before 1 January of year 1
+
+
+def gregorian_year(date, year):
+    """`year`, the year a Gramps date is written with, as a Gregorian year; None when there is none.
+    A date in another calendar carries that calendar's own year number: 5 Brumaire year 8 is 1799, not the
+    year 8. Its Gregorian year comes from `sortval`, the serial day Gramps stores with every date. Without
+    one, a Julian year stands (the two calendars differ by days) and any other calendar gives no year."""
+    if not year or not (date or {}).get('calendar'):
+        return year or None
+    serial = date.get('sortval')
+    if isinstance(serial, int) and serial > DAY_ONE:
+        try:
+            return datetime.date.fromordinal(serial - DAY_ONE).year
+        except (ValueError, OverflowError):
+            return None
+    return year if date.get('calendar') == JULIAN else None
 
 
 def year_of(person, events):
@@ -61,8 +137,8 @@ def year_of(person, events):
     refs = person.get('event_ref_list', [])
     if index is None or not 0 <= index < len(refs):
         return None
-    event = events.get(refs[index]['ref'], {})
-    return (event.get('date', {}).get('dateval') or [0, 0, 0, False])[2] or None
+    date = events.get(refs[index]['ref'], {}).get('date', {})
+    return gregorian_year(date, (date.get('dateval') or [0, 0, 0, False])[2])
 
 
 def birth_parents(person, families, ids):
@@ -76,9 +152,9 @@ def birth_parents(person, families, ids):
             continue
         for ref in family.get('child_ref_list', []):
             if ref['ref'] == person['handle']:
-                if not father and ref.get('frel') == 'Birth':
+                if not father and text_of(ref.get('frel')) == 'Birth':
                     father = ids.get(family.get('father_handle'))
-                if not mother and ref.get('mrel') == 'Birth':
+                if not mother and text_of(ref.get('mrel')) == 'Birth':
                     mother = ids.get(family.get('mother_handle'))
     return father, mother
 

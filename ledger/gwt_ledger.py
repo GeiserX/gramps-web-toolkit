@@ -287,16 +287,26 @@ def load_registry(user=''):
 # ---------------------------------------------------------------- the ledger file
 
 
+BOM = '\ufeff'  # a spreadsheet may save a ledger with this byte order mark before its first cell
+
+
+def is_header(cell, columns):
+    """True when `cell`, the first of a file, opens the header, with or without a byte order mark. The mark is
+    dropped only there: in a ledger with no header it stays in the first row, whose id (a hash of the line) a void
+    may name."""
+    return cell.removeprefix(BOM) == columns[0]
+
+
 def _raw_rows(path, columns=COLUMNS):
     if not os.path.exists(path):
         return []
     rows = []
     names = columns
-    with open(path, encoding='utf-8') as f:
+    with open(path, encoding='utf-8') as f:  # a byte order mark stays in the text: see is_header
         for n, line in enumerate(f):
             parts = line.rstrip('\n').split('\t')
-            if n == 0 and parts[0] == columns[0]:
-                names = tuple(parts)
+            if n == 0 and is_header(parts[0], columns):  # the header is no row
+                names = (columns[0], *parts[1:])
                 continue
             # Historical eight-column ledgers sometimes appended a ninth next_date cell.
             fields = (COLUMNS if len(parts) <= len(COLUMNS) else COLUMNS + READING_COLUMNS) if columns == COLUMNS and names in (LEGACY_COLUMNS[:-1], LEGACY_COLUMNS, COLUMNS) else names
@@ -539,8 +549,8 @@ def validate_write_schema(path, columns=COLUMNS):
                    COLUMNS, COLUMNS + READING_COLUMNS, COLUMNS + READING_COLUMNS + SCOPE_COLUMNS) if columns == COLUMNS else (columns,)
         for n, line in enumerate(f):
             parts = line.rstrip('\n').split('\t')
-            if n == 0 and parts[0] == columns[0]:
-                names = tuple(parts)
+            if n == 0 and is_header(parts[0], columns):  # the same reading as _raw_rows
+                names = (columns[0], *parts[1:])
                 if names not in allowed:
                     raise OSError('unsupported ledger header; refusing to discard columns')
                 continue

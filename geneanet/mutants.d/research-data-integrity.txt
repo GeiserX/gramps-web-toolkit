@@ -1,0 +1,9 @@
+gwt_geneanet.py | except (EOFError, zlib.error) as exc:  # a gzip file cut short | except zlib.error as exc:  # a gzip file cut short | a gzip dump cut short is one line and exit code 2, not a traceback
+gwt_geneanet.py | except (EOFError, zlib.error) as exc:  # a gzip file cut short | except EOFError as exc:  # a gzip file cut short | a gzip dump damaged inside is one line and exit code 2
+gwt_geneanet.py | if not isinstance(v, dict) or not isinstance(v.get('results'), list): | if False: | a verdicts file of another shape is bad input, not a traceback
+gwt_geneanet.py | if not isinstance(v, dict) or not isinstance(v.get('results'), list): | if not isinstance(v, dict): | verdicts whose results are not a list are bad input
+gwt_geneanet.py | if not isinstance(v, dict) or not isinstance(v.get('results'), list): | if not isinstance(v.get('results'), list): | a verdicts file that is not an object is bad input
+gwt_geneanet.py | if not all(isinstance(result, dict) for result in v['results']): | if False: | a result that is not an object is bad input, named as such
+gwt_geneanet.py | except (KeyError, TypeError, AttributeError) as exc: | except KeyError as exc: | a record that is not an object, or an id that is a list, is one line and exit code 2
+gwt_geneanet.py | except (KeyError, TypeError, AttributeError) as exc: | except (TypeError, AttributeError) as exc: | a record with no id is one line and exit code 2
+gwt_geneanet.py | w.writerows(rows) | pass | a good export still writes its rows

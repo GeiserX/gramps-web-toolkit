@@ -185,13 +185,23 @@ def test_cli_wiring(tmp_path):
 
 
 def test_duplicate_is_still_a_gap_on_resume_but_not_across_nonadjacent_pages(tmp_path):
-    urls = [murcia.page_url("1417464", n) for n in (1, 2, 3)]
+    urls = [murcia.page_url("1417464", n) for n in (1, 2, 4)]
     client = Client({url: Resp(body=jpeg()) for url in urls})
     args = argparse.Namespace(id="1417464", pages="1", out=tmp_path, list=False, page_retries=0)
     assert murcia.run_pages(args, client) == 0
-    args.pages = "2,3"
+    args.pages = "2,4"                                            # 4 is not 2's neighbour: it is not compared
     assert murcia.run_pages(args, client) == 1
     assert [row["image_url"] for row in rows(tmp_path / "manifest.tsv")] == [urls[0], urls[2]]
+
+
+def test_the_second_of_two_missing_scans_in_a_row_is_a_gap_too(tmp_path):
+    # the archive serves a copy of the last real page for every missing scan: 2 and 3 both repeat page 1
+    urls = [murcia.page_url("1417464", n) for n in (1, 2, 3, 4)]
+    client = Client({urls[0]: Resp(body=jpeg()), urls[1]: Resp(body=jpeg()), urls[2]: Resp(body=jpeg()),
+                     urls[3]: Resp(body=jpeg(colour="black"))})
+    a = argparse.Namespace(id="1417464", pages="1-4", out=str(tmp_path), list=False, page_retries=2, retry_wait=0)
+    assert murcia.run_pages(a, client) == 1
+    assert [r["image_url"] for r in rows(tmp_path / "manifest.tsv")] == [urls[0], urls[3]]
 
 
 @pytest.mark.parametrize("action", ["sheet", "pages"])

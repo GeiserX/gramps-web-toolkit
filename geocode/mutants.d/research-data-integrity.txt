@@ -1,0 +1,26 @@
+gwt_geocode.py | part = '%s.%s.tmp' % (p, uuid.uuid4().hex) | part = p + '.tmp' | two runs caching one answer never share a temp file
+gwt_geocode.py | os.remove(part)  # still there only when the write or the replace failed | pass | a failed cache write leaves no temp file
+gwt_geocode.py | os.unlink(part) | pass | a run that stops leaves no temp file beside the change list
+gwt_geocode.py | target = os.path.realpath(path)  # --out is a link: the file it names is replaced and the link stays | target = path | a link to the change list stays a link
+gwt_geocode.py | if found and not stat.S_ISREG(found): | if False: | a folder as --out is refused before any request
+gwt_geocode.py | return open(path, 'w', encoding='utf-8'), None, path | return open(os.path.realpath(path), 'w', encoding='utf-8'), None, path | a pipe is opened by the path given
+gwt_geocode.py | open(target, 'a', encoding='utf-8').close()  # may it be written? Asked without emptying it | pass | a read-only change list is refused, not replaced
+gwt_geocode.py | fd = os.open(part, NEW_FILE, 0o600) | fd = os.open(part, NEW_FILE, 0o644) | the staged change list is private until it gets the mode of the list
+gwt_geocode.py | return stat.S_IMODE(os.stat(target).st_mode) | return 0o600 | the change list keeps the mode it had
+gwt_geocode.py | fd = os.open(probe, NEW_FILE, 0o666) | fd = os.open(probe, NEW_FILE, 0o600) | a new change list gets the mode the umask gives
+gwt_geocode.py | return stat.S_IMODE(os.fstat(fd).st_mode) | mask = os.umask(0); os.umask(mask); return 0o666 & ~mask | a new change list gets no more access than a default ACL of the folder gives
+gwt_geocode.py | os.unlink(probe) | pass | the empty file that shows the mode is removed
+gwt_geocode.py | and not g.answered) | ) | a place the dump finds is written although no online provider answers
+gwt_geocode.py | self.answered.add(p.name) | pass | the offline provider that placed something is counted
+gwt_geocode.py | self.answered = set()  # names | self.answered = {p.name for p in providers}  # names | a dump that finds nothing is no answer
+gwt_geocode.py | except OSError as exc:  # a full disk | except ZeroDivisionError as exc:  # a full disk | a change list that cannot be put in place is one line and exit 2
+gwt_geocode.py | os.fchmod(f.fileno(), list_mode(target)) | pass | the change list gets its mode before it is put in place
+gwt_geocode.py | os.replace(part, target) | pass | a good run puts the change list in place
+gwt_geocode.py | if not unanswered:  # with no provider answering, the list would say only what is not known | if True: | no provider answering leaves the earlier change list as it was
+gwt_geocode.py | wrote = 'nothing written to %s' % a.out if unanswered else '%d ops to %s' % (len(ops), a.out) | wrote = '%d ops to %s' % (len(ops), a.out) | exit 3 says that nothing was written
+gwt_geocode.py | if path.endswith(SEPARATORS): | if False: | an --out that ends in a separator is refused, and the list of that name is kept
+gwt_geocode.py | found = os.stat(path).st_mode | found = os.stat(os.path.realpath(path)).st_mode | an --out like existing.jsonl/. is refused before realpath strips /.
+gwt_geocode.py | SEPARATORS = tuple({'/', os.sep, os.altsep or os.sep}) | SEPARATORS = ('\\',) | the separator of this system is one of the refused endings
+gwt_geocode.py | os.stat(os.path.dirname(path) or os.curdir) | pass | an --out through a folder that is not there does not replace another file
+gwt_geocode.py | os.stat(os.path.dirname(path) or os.curdir) | os.stat(os.path.dirname(path)) | a new list may be named without a folder
+gwt_geocode.py | part = os.path.join(os.path.dirname(target), '.%s.part' % uuid.uuid4().hex) | part = '%s.%s.part' % (target, uuid.uuid4().hex) | a list name near the limit of the disk can be written

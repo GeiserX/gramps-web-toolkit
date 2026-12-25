@@ -175,7 +175,7 @@ def _cmd_classify(a, rules):
         return 2
     try:
         rows = _hits(a)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, csv.Error) as e:
         print(f'gwt-noise: {e}', file=sys.stderr)
         return 2
     for r in rows:

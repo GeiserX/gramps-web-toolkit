@@ -25,8 +25,8 @@ Output: update_place ops with lat and long on --out, and a TSV report on stdout,
 container place that has a point. Exit 2 on a bad input file or an --out that cannot be written, 3 when no provider
 answered a single request. Standard library only.
 """
-import argparse, gzip, hashlib, http.client, io, json, math, os, ssl, sys, time, urllib.error, urllib.parse, \
-    urllib.request, zipfile
+import argparse, contextlib, gzip, hashlib, http.client, io, json, math, os, ssl, stat, sys, time, urllib.error, \
+    urllib.parse, urllib.request, uuid, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:
@@ -273,9 +273,14 @@ class Http:
         if self.cache_dir:
             os.makedirs(self.cache_dir, exist_ok=True)
             p = self._cache_path(url)
-            with open(p + '.tmp', 'w', encoding='utf-8') as f:
-                json.dump(data, f, ensure_ascii=False)
-            os.replace(p + '.tmp', p)
+            part = '%s.%s.tmp' % (p, uuid.uuid4().hex)  # one per writer: two runs caching one answer do not share it
+            try:
+                with open(part, 'w', encoding='utf-8') as f:
+                    json.dump(data, f, ensure_ascii=False)
+                os.replace(part, p)
+            finally:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(part)  # still there only when the write or the replace failed
         return data
 
 
@@ -493,6 +498,7 @@ class Geocoder:
         self.countries = {rules.fold(k): v.lower() for k, v in (countries or {}).items()}
         self.used = {e.get('place') for e in events if e.get('place') in places}
         self.memo = {}
+        self.answered = set()  # names of the providers that placed something
         self.cc_memo = {}
         self.cc_errors = {}  # country name -> why a provider could not tell its code
 
@@ -647,6 +653,7 @@ class Geocoder:
                 continue
             got = self.choose(ctx, found, ref, notes)
             if got:
+                self.answered.add(p.name)
                 d = km((got['lat'], got['lon']), ref) if ref else None
                 return {'match': {'spot': 'own-point', 'street': 'own-point'}.get(kind, kind), 'lat': got['lat'],
                         'lon': got['lon'], 'provider': p.name, 'confidence': got['confidence'],
@@ -764,6 +771,51 @@ def distance(text):
     return value
 
 
+NEW_FILE = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+SEPARATORS = tuple({'/', os.sep, os.altsep or os.sep})
+
+
+def staged_out(path):
+    """(stream, part, target) for the change list. `target` is the file `path` names, through any link. The
+    stream is a new file beside it, named `part`, that the run puts in the place of `target` only when it ends
+    well: a run that stops on a bad --geonames file, on a crash or with no provider answering leaves an earlier
+    change list as it was. `part` is private (0600) until it gets the mode of the list. A target that is not a
+    regular file (/dev/null, a pipe, a folder) is opened as it is, by the path given, with `part` None; a regular
+    file that may not be written is refused here and now, and never emptied. So is a path through a folder that is
+    not there: `missing/../list.jsonl` must not become `list.jsonl`. A path that ends in a separator names a folder:
+    it is refused before the separator is dropped, so `list.jsonl/` never replaces `list.jsonl`."""
+    if path.endswith(SEPARATORS):
+        raise NotADirectoryError('%s ends in a path separator, so it names a folder and not a file' % path)
+    try:  # asked of the path as given, before realpath: it drops a last /. and makes up a name for a pipe
+        found = os.stat(path).st_mode
+    except FileNotFoundError:
+        os.stat(os.path.dirname(path) or os.curdir)  # a new list is fine, a missing folder on the way is not
+        found = None
+    if found and not stat.S_ISREG(found):
+        return open(path, 'w', encoding='utf-8'), None, path
+    target = os.path.realpath(path)  # --out is a link: the file it names is replaced and the link stays
+    if found:
+        open(target, 'a', encoding='utf-8').close()  # may it be written? Asked without emptying it
+    part = os.path.join(os.path.dirname(target), '.%s.part' % uuid.uuid4().hex)  # short: any list name fits
+    fd = os.open(part, NEW_FILE, 0o600)
+    return os.fdopen(fd, 'w', encoding='utf-8'), part, target
+
+
+def list_mode(target):
+    """The mode of the change list: the one it has, or the one a new file gets in that folder. Only the system knows
+    the second (a default ACL of the folder takes the place of the umask), so an empty file is made there and read."""
+    try:
+        return stat.S_IMODE(os.stat(target).st_mode)
+    except FileNotFoundError:
+        probe = os.path.join(os.path.dirname(target), '.%s.mode' % uuid.uuid4().hex)
+        fd = os.open(probe, NEW_FILE, 0o666)
+        try:
+            return stat.S_IMODE(os.fstat(fd).st_mode)
+        finally:
+            os.close(fd)
+            os.unlink(probe)
+
+
 def main(argv=None, http=None):
     ap = argparse.ArgumentParser(prog='gwt-geocode', description=__doc__.split('\n')[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -807,28 +859,44 @@ def main(argv=None, http=None):
         places, events = load_snapshot(a.snapshot)
         overrides = load_overrides(a.overrides) if a.overrides else {}
         try:  # before any request: a long run must not end on a typo in --out
-            out = open(a.out, 'w', encoding='utf-8')
+            out, part, target = staged_out(a.out)
         except OSError as exc:
             raise BadInput('--out: %s' % exc)
-        http = http or Http(None if a.no_cache else a.cache, a.contact)
-        g = Geocoder(places, events, build_providers(names, http, a.geonames), overrides, a.recheck,
-                     countries, a.lang, a.min_move)
-        rows, ops = g.run()
+        try:
+            http = http or Http(None if a.no_cache else a.cache, a.contact)
+            g = Geocoder(places, events, build_providers(names, http, a.geonames), overrides, a.recheck,
+                         countries, a.lang, a.min_move)
+            rows, ops = g.run()
+            # an offline provider that placed something answered too, though it asked nothing over http
+            unanswered = bool(getattr(http, 'requests', 0) and not getattr(http, 'ok', 1) and not g.answered)
+            if not unanswered:  # with no provider answering, the list would say only what is not known
+                try:
+                    with out as f:
+                        for op in ops:
+                            f.write(json.dumps({**op, 'ruling': a.ruling}, ensure_ascii=False) + '\n')
+                        if part:
+                            os.fchmod(f.fileno(), list_mode(target))
+                    if part:
+                        os.replace(part, target)
+                except OSError as exc:  # a full disk, or a sticky folder where only the owner replaces the list
+                    raise BadInput('--out: the change list was not put in place: %s' % exc)
+        finally:  # a run that stopped: the earlier change list stays as it was
+            out.close()
+            if part:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(part)
     except BadInput as exc:
         print('gwt-geocode: %s' % exc, file=sys.stderr)
         return 2
-    with out as f:
-        for op in ops:
-            f.write(json.dumps({**op, 'ruling': a.ruling}, ensure_ascii=False) + '\n')
     print('\t'.join(COLUMNS))
     for r in rows:
         print('\t'.join(' '.join(str(r[c]).split()) for c in COLUMNS))  # a tab or line break in a name stays in its cell
     count = {}
     for r in rows:
         count[r['match']] = count.get(r['match'], 0) + 1
-    print('gwt-geocode: %d ops to %s; %s' % (len(ops), a.out, ', '.join('%s %d' % kv for kv in sorted(count.items()))),
-          file=sys.stderr)
-    if getattr(http, 'requests', 0) and not getattr(http, 'ok', 1):
+    wrote = 'nothing written to %s' % a.out if unanswered else '%d ops to %s' % (len(ops), a.out)
+    print('gwt-geocode: %s; %s' % (wrote, ', '.join('%s %d' % kv for kv in sorted(count.items()))), file=sys.stderr)
+    if unanswered:
         print('gwt-geocode: no provider answered a single request; the notes say why', file=sys.stderr)
         return 3
     return 0

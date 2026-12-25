@@ -1,0 +1,6 @@
+gwt_graves.py | return text if re.fullmatch(r'\d{4}', text) else lone_year(text) | return text if re.fullmatch(r'\d{4}', text) else '' | a date with a qualifier or written in words keeps its year
+gwt_graves.py | if len(years) != 1 or any(len(n) > 2 for n in numbers if len(n) != 4): | if not years or any(len(n) > 2 for n in numbers if len(n) != 4): | two years are not one date
+gwt_graves.py | if len(years) != 1 or any(len(n) > 2 for n in numbers if len(n) != 4): | if len(years) != 1: | a long number beside the year is not a day
+gwt_graves.py | if re.search(r'[/\\\u2013\u2014-]', text) or not re.search(r'[^\W\d_]', text): | if not re.search(r'[^\W\d_]', text): | a slash or a dash marks a range or a numeric date, not one year
+gwt_graves.py | if re.search(r'[/\\\u2013\u2014-]', text) or not re.search(r'[^\W\d_]', text): | if re.search(r'[/\\\u2013\u2014-]', text): | numbers with no word are not a written date
+gwt_graves.py | m = re.fullmatch(r'(\d{1,2})\s+([^\W\d_]+)\.?\s+(\d{4})', text) | m = re.fullmatch(r'(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})', text) | a month name with an accent still gives the full day

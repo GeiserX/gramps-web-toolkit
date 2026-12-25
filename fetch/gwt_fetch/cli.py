@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import argparse
 import math
+import os
+import re
 import sys
 from pathlib import Path
+from urllib.parse import quote, quote_plus
 
 from .store import Store
 
@@ -16,6 +19,17 @@ def _max_images(text: str) -> int:
     if not 1 <= n <= touraine.MAX_IMAGES:
         raise argparse.ArgumentTypeError(f"must be 1 to {touraine.MAX_IMAGES}")
     return n
+
+
+def redact(text: str) -> str:
+    """An error message without the Europeana key. The key travels in the request address (`wskey=`), and an
+    HTTP or connection error names that address, so the value is cut out by its parameter and by its own text."""
+    text = re.sub(r"(?i)(wskey=)[^&\s'\")]+", r"\1***", text)
+    key = os.environ.get("EUROPEANA_KEY", "").strip()
+    if len(key) >= 6:  # a shorter value is no key, and replacing it would only garble the message
+        for spelling in (key, quote(key, safe=""), quote_plus(key)):
+            text = text.replace(spelling, "***")
+    return text
 
 
 RAWSTORE_HELP = "move each downloaded binary to the gwt-rawstore bucket once it confirms it, and delete the local copy"
@@ -284,8 +298,13 @@ def main(argv=None, bucket=None) -> int:
         return rc
     except KeyboardInterrupt:
         return 130
+    except SystemExit as stop:  # a command that stops with a message: the same message, without the key
+        if not isinstance(stop.code, str):
+            raise
+        print(redact(stop.code), file=sys.stderr)
+        return 1  # the code Python itself gives a message
     except Exception as e:  # network and parse errors: one line, non-zero exit
-        print(f"gwt-fetch: {e.__class__.__name__}: {e}", file=sys.stderr)
+        print(f"gwt-fetch: {e.__class__.__name__}: {redact(str(e))}", file=sys.stderr)
         return 2
 
 
