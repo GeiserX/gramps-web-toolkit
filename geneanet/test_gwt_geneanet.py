@@ -1,3 +1,4 @@
+from pathlib import Path
 import json, os, time, unittest, tempfile, io, contextlib
 import gwt_geneanet as g
 
@@ -457,6 +458,33 @@ PAGE = MENU + (
 
 
 class TreePage(unittest.TestCase):
+    def test_spanish_saved_page_dates_keep_the_exact_day_and_place(self):
+        fixture = Path(__file__).with_name('fixtures') / 'tree-es-weekday.txt'
+        result = g.parse_tree(fixture.read_text(encoding='utf-8'))
+        self.assertEqual(result['events'], [
+            {'event': 'birth', 'date': '1742-04-11', 'date_raw': '11 de abril de 1742',
+             'place': 'Valdebruma, Alderia, SPAIN'},
+            {'event': 'baptism', 'date': '1742-04-14', 'date_raw': '14 de abril de 1742',
+             'place': 'Iglesia de San Mirto, Valdebruma, Alderia, SPAIN'},
+        ])
+        self.assertEqual(result['warnings'], [])
+
+    def test_spanish_saved_page_places_the_citation_in_sources_not_events(self):
+        fixture = Path(__file__).with_name('fixtures') / 'tree-es-source.txt'
+        result = g.parse_tree(fixture.read_text(encoding='utf-8'))
+        self.assertEqual([(e['event'], e['date']) for e in result['events']], [('birth', '1730-06-04')])
+        self.assertEqual(result['sources'], [
+            {'for': 'Nacimiento', 'text': 'Libro Parroquial Iglesia de Santa Bruma, Vado del Níspero - Baut L 6, F 37',
+             'folio': '37', 'from_member_tree': True},
+        ])
+        self.assertEqual(result['warnings'], [])
+
+    def test_spanish_date_does_not_truncate_a_five_digit_year(self):
+        line = g.parse_tree('Nacido el 11 de abril de 17422 (miércoles) - Valdebruma\n')
+        self.assertEqual(line['events'][0]['date'], '')
+        self.assertEqual(line['events'][0]['place'], 'Valdebruma')
+        self.assertIn('date was not read', line['warnings'][0])
+
     def test_the_menu_before_the_first_event_line_is_dropped(self):
         body, dropped = g.trim_menu(PAGE)
         self.assertTrue(body.startswith('Born 12 March'))

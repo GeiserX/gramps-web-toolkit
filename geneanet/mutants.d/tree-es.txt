@@ -1,0 +1,5 @@
+gwt_geneanet.py | (?P<es_day>\d{1,2})\s+de\s+ | (?P<es_day>\d{1,2})\s+ | the Spanish day can be followed by de
+gwt_geneanet.py | (?P<es_year>\d{4})(?!\d) | (?P<es_year>\d{4}) | five digit years cannot be truncated
+gwt_geneanet.py | 'fuentes': 'sources' | 'fuentee': 'sources' | a Spanish citation remains a source, not a new event
+gwt_geneanet.py | _TREE_SECTION_PREFIXES = ('family tree', 'árbol genealógico') | _TREE_SECTION_PREFIXES = ('family tree',) | the Spanish tree heading with a suffix ends Fuentes
+gwt_geneanet.py |     m = m or re.search(r',\s*F\.?\s*(\d+[rv]?)\s*$', text, re.I) |     m = m | comma F followed by digits records a literal folio

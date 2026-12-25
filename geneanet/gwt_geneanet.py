@@ -448,7 +448,8 @@ _PARENTS = re.compile(r'^(?:son|daughter|child) of\s+(.+?)(?:\s+and\s+(.+))?$|^(
                       r'^hij[oa] de\s+(.+?)(?:\s+y\s+(.+))?$', re.I)
 
 
-_DATE = re.compile(r'(?:(?P<d1>\d{1,2})\s+(?P<m1>[^\W\d_]+)\.?,?\s+(?P<y1>\d{4})'
+_DATE = re.compile(r'(?:(?P<es_day>\d{1,2})\s+de\s+(?P<es_month>[^\W\d_]+)\s+de\s+(?P<es_year>\d{4})(?!\d)'
+                   r'|(?P<d1>\d{1,2})\s+(?P<m1>[^\W\d_]+)\.?,?\s+(?P<y1>\d{4})'
                    r'|(?P<m2>[^\W\d_]+)\.?\s+(?P<d2>\d{1,2}),?\s*(?P<y2>\d{4})'
                    r'|(?P<m3>[^\W\d_]+)\.?,?\s+(?P<y3>\d{4})|(?P<y4>\d{4}))(?:\s*\([^)]*\))?')
 # "about 1711", "abt. 1711", "before March 3, 1700", "vers 1700", "hacia 1700": the date is approximate or a limit
@@ -457,7 +458,8 @@ _QUALIFIER = re.compile(r'^(about|abt\.?|approximately|around|circa|ca\.?|c\.|be
                         r'después de|despues de|aprox\.?)\s+', re.I)
 _BARE_EVENT = re.compile(r'^(' + '|'.join(sorted(map(re.escape, _TREE_EVENTS), key=len, reverse=True)) + r')\s*:?$', re.I)
 _SECTIONS = {'parents': 'parents', 'spouses and children': 'children', 'spouses': 'children', 'siblings': 'siblings',
-             'sources': 'sources', 'family tree': ''}
+             'sources': 'sources', 'fuentes': 'sources', 'family tree': '', 'árbol genealógico': ''}
+_TREE_SECTION_PREFIXES = ('family tree', 'árbol genealógico')
 
 
 def _month(word):
@@ -471,7 +473,7 @@ def _month(word):
 
 def _is_section_line(line):
     low = line.strip().lower()
-    return any(low == k or (k == 'family tree' and low.startswith(k)) for k in _SECTIONS)
+    return any(low == k or (k in _TREE_SECTION_PREFIXES and low.startswith(k)) for k in _SECTIONS)
 
 
 def _event_at(lines, i):
@@ -536,7 +538,9 @@ def _read_date(text):
     rest = body[m.end():]
     if m.group('y4'):
         return m.group('y4'), raw, rest, qual
-    if m.group('d1'):
+    if m.group('es_day'):
+        day, mon, year = m.group('es_day', 'es_month', 'es_year')
+    elif m.group('d1'):
         day, mon, year = m.group('d1'), m.group('m1'), m.group('y1')
     elif m.group('d2'):
         day, mon, year = m.group('d2'), m.group('m2'), m.group('y2')
@@ -558,6 +562,7 @@ def _source(line):
     (`Indexation fol 67v`), not an act anyone here has seen: `from_member_tree` says so."""
     kind, _, text = line.partition(':')
     m = re.search(r'\bfol(?:io)?\.?\s*(\w+)', text, re.I)
+    m = m or re.search(r',\s*F\.?\s*(\d+[rv]?)\s*$', text, re.I)
     return {'for': kind.strip(), 'text': text.strip(), 'folio': m.group(1) if m else '', 'from_member_tree': True}
 
 
@@ -585,7 +590,7 @@ def _event(name, text):
 def _section(line):
     low = line.strip().lower()
     for key, name in _SECTIONS.items():
-        if low == key or (key == 'family tree' and low.startswith(key)):
+        if low == key or (key in _TREE_SECTION_PREFIXES and low.startswith(key)):
             return name
     return None
 
