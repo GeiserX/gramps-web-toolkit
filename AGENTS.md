@@ -77,7 +77,7 @@ Command-line tools for running AI research agents against a Gramps Web family tr
 - Email to archives, parishes and registries follows the sending routine in `docs/archive-requests.md`: check with
   `gwt-mailcheck row` before sending, record the row after, chase with `due`, close with `replies`.
 - Shared rules live in `core/gwt_core/rules.py` and language word tables in `core/gwt_core/locales/<lang>.toml` (11 locales; no language regexes inside tools). Keep `apply/gwt_apply` and `check/gwt_check` standalone with zero `gwt_core` imports.
-- Every *never*, *only* or *unless* rule stated in a doc needs a failing-guard row in `<pkg>/mutants.txt` or `<pkg>/mutants.d/*.txt`.
+- Every *never*, *only* or *unless* rule stated in a doc needs a failing-guard row in `<pkg>/mutants.txt` or `<pkg>/mutants.d/*.txt` for Python packages covered by `run_tests.py --mutants` (or manual red-proof verification for packages outside the Python mutation runner, such as `spanish-poller`, as described in `CONTRIBUTING.md`).
 - User-facing changes add a fragment in `changelog.d/` (or an entry under `## [Unreleased]` in `CHANGELOG.md`, including `### Change lists` when `gwt-apply` or `gwt-import-excel` change-list behaviour changes).
 - New Python tools must be registered in root `pyproject.toml` (`[project.scripts]`, `[tool.hatch.build.targets.wheel]` `packages`/`force-include` and `dev-mode-dirs`); add a row to `TOOLS` in `core/gwt_core/cli.py` only when exposing the tool through `gwt <tool>`.
 - `README.md` is a short overview: one plain line per tool, with no options, plan or tier differences, limits or deep links

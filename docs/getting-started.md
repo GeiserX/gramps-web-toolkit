@@ -13,9 +13,14 @@ The toolkit is a set of command-line tools, one per folder in the repository, in
 ## Install
 
 ```sh
+# Install one of these:
 pipx install gramps-web-toolkit            # every Python tool
 pipx install 'gramps-web-toolkit[mh]'      # the same, plus Playwright for gwt mh
 pipx install 'gramps-web-toolkit[crop]'    # the same, plus Pillow for image cropping
+
+# Or add Pillow to an existing pipx installation:
+pipx inject gramps-web-toolkit pillow
+
 gwt                                        # lists the tools
 gwt --version
 ```

@@ -23,10 +23,11 @@ gwt-retry-after --value "Wed, 21 Oct 2026 07:28:00 GMT" --now 1700000000 \
 | `--scope` | yes | explicit block scope (e.g. `host`, `host:/api/*`) |
 | `--server-date` | no | response `Date` header, to cancel local clock skew on HTTP-date values |
 
-Stdout is one JSON object: `{"ok": true, "proposal": {...}}` (or `null` when
-the delay is zero), or `{"ok": false, "reason": "..."}` when the header cannot
-be parsed. Exit codes: `0` parsed, `1` unusable `Retry-After` value, `2`
-invalid arguments, host or scope.
+On exit `0` or `1`, stdout is one JSON object: `{"ok": true, "proposal": {...}}`
+(or `null` when the delay is zero), or `{"ok": false, "reason": "..."}` when the
+header cannot be parsed. Exit `2` (invalid arguments, `--host`, or `--scope`)
+prints a diagnostic on stderr and writes nothing to stdout. Exit codes: `0`
+parsed, `1` unusable `Retry-After` value, `2` invalid arguments, host or scope.
 
 ## Guarantees
 

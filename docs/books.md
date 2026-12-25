@@ -68,7 +68,7 @@ It reads three local files and writes nothing. It never fetches an image and nev
 For a sweep of every image of a book, `gwt-sweep` keeps a local checkpoint so a stopped sweep resumes where it was, and a pause lock for when the site warns. It fetches nothing; request a batch of local images, review them and mark them done.
 
 ```
-gwt-sweep start  --book register-1 --total 250 [--first 1]
+gwt-sweep start  --book register-1 --total 250 --first 1
 gwt-sweep next   --book register-1 --size 10        # refused while paused
 gwt-sweep done   --book register-1 --images 1-10
 gwt-sweep pause  --hours 6 --reason "site warning"   # no batch until then
