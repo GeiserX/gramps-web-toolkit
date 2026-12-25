@@ -31,7 +31,7 @@ The four fields are the file (relative to the package), the exact text to replac
 
 Check the listings without running tests with `python3 .github/scripts/run_tests.py --rows`. Add `--only apply` to check one package. A mutation run checks all selected rows before it starts. Each mutation gets 120 seconds to run its tests. A timeout fails the run and names the row.
 
-Rows can also go in `<pkg>/mutants.d/*.txt`, same format, read after `mutants.txt` in name order; a new gwt-read source puts its rows in `read/mutants.d/<id>.txt`, so changes made at the same time never edit one file. When you add a guard, add its row and a test that fails with the row applied. CI runs the mutants of every package a pull request touches, and all of them on a push to `main` or when a pull request changes `.github/`.
+Rows can also go in `<pkg>/mutants.d/*.txt`, same format, read after `mutants.txt` in name order; a new gwt-read source puts its rows in `read/mutants.d/<id>.txt`, so changes made at the same time never edit one file. When you add a guard, add its row and a test that fails with the row applied. CI runs the mutants of every package a pull request touches, and those of `core` when it changes `.github/`. Every package's mutants run weekly and on a manual run of the `CI` workflow. The rows are split over several runners with `--shard I/N`, which runs part I of N.
 
 ## Releases and the changelog
 
