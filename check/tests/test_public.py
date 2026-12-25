@@ -197,7 +197,7 @@ def test_a_private_name_before_punctuation_is_reported_and_its_first_word_alone_
                     ("citations", guest["citations"][0]["gramps_id"]), ("events", guest["events"][0]["gramps_id"])}
 
 
-@pytest.mark.parametrize("first, surnames", [("Ana", ["Gil"]), ("Bartolomeo", [])])
+@pytest.mark.parametrize("first, surnames", [("An", ["Xalm"]), ("Bartolomeo", [])])
 def test_a_short_or_one_word_private_name_is_not_reported(first, surnames):
     owner, guest = _pair()
     p = owner["people"][1]["primary_name"]

@@ -49,7 +49,7 @@ except ModuleNotFoundError:  # a clone: the shared core sits next to this folder
     sys.path.insert(0, os.path.join(HERE, '..', 'core'))
     from gwt_core import rules
 
-TOKENIZE = 'unicode61 remove_diacritics 2'  # «Olmedo», «olmédo» and «OLMEDO» are one word
+TOKENIZE = 'unicode61 remove_diacritics 2'  # «Xerol», «xérol» and «XEROL» are one word
 NEAR = 10
 SOURCES = ('fscache', 'reader', 'file')
 TEXT_EXT = {'.txt', '.md', '.html', '.htm', '.json', '.pdf', '.tsv', '.csv', '.eml'}
@@ -550,7 +550,7 @@ def tsv_people(path):
 
 def needles(person):
     """What sweep and xref look for: ([(kind, words, short)], surname words). The full name, and the last two
-    surnames side by side from the first of them («García de la Torre»). Particles (de, la, van...) are never a
+    surnames side by side from the first of them («Xolmar de la Quenlar»). Particles (de, la, van...) are never a
     surname of their own: «de la Torre» alone has no pair. `short` marks a needle of fewer than three real words
     (a given name and one surname, or a pair): common enough to need a rarity check before it counts."""
     given, sur = words(person['given']), words(person['surname'])

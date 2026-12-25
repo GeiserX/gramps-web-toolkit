@@ -4,8 +4,8 @@ Everything here is invented: the people, the places, the parish books and the tr
 
 | File | What it is |
 |---|---|
-| `tree.json.gz` | A `gwt-apply` snapshot of a 30-person tree: three generations around Lucía Ortega Sanz (`I0001`), built on the tree `gwt check selftest` plants its errors in |
-| `changes.jsonl` | Nine ops that add a wife and a son for Tomás Ortega Sanz, with their marriage, its source, a citation and a note. It also adds Tomás again as a new person, although the tree already has him as `I0008`. That is the mistake the dry run must refuse |
+| `tree.json.gz` | A `gwt-apply` snapshot of a 30-person tree: three generations around Lucía Jalmor Jalvex (`I0001`), built on the tree `gwt check selftest` plants its errors in |
+| `changes.jsonl` | Nine ops that add a wife and a son for Tomás Jalmor Jalvex, with their marriage, its source, a citation and a note. It also adds Tomás again as a new person, although the tree already has him as `I0008`. That is the mistake the dry run must refuse |
 | `changes-fixed.jsonl` | The same list with that op gone and `I0008` used instead |
 | `archives.tsv` | An invented `gwt-leads --archives` file, one row per `access` value. Against `tree.json.gz` only the Villaejemplo row ever matches: it is deeper than the Provincia Imaginaria row, and the French rows show the format for places that tree does not have |
 | `demo.sh` | Runs the README quick start and checks every exit code |
@@ -21,7 +21,7 @@ Run it with the toolkit installed (`pipx install .` at the root of the clone):
 It runs five commands and stops at the first one that ends with an exit code other than the one below:
 
 1. `gwt check selftest` exits 0: every planted error is found.
-2. `gwt apply changes.jsonl --snapshot tree.json.gz` exits 1 and prints `op 'p-tomas': key:p-tomas (Tomás Ortega Sanz) looks like I0008 (Tomás Ortega Sanz, 1903) in the tree (same name)`. Nothing is planned past that point, so no op runs.
+2. `gwt apply changes.jsonl --snapshot tree.json.gz` exits 1 and prints `op 'p-tomas': key:p-tomas (Tomás Jalmor Jalvex) looks like I0008 (Tomás Jalmor Jalvex, 1903) in the tree (same name)`. Nothing is planned past that point, so no op runs.
 3. `gwt apply changes-fixed.jsonl --snapshot tree.json.gz` exits 0 and prints the plan: eight `done` ops and what each would create or change.
 4. `gwt check check tree.json.gz` exits 0 with no findings.
 5. `gwt leads --root I0001 --limit 10 tree.json.gz` exits 0 and lists the gaps, Lucía's direct ancestors first. It holds back the nine people born after 1926 with no death, who may be living.

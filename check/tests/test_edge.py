@@ -26,7 +26,7 @@ def test_accents_and_case_do_not_hide_a_namesake():
     a, b = d["people"][10], d["people"][11]
     for p, first in ((a, "José"), (b, "JOSE")):
         p["primary_name"]["first_name"] = first
-        p["primary_name"]["surname_list"][0]["surname"] = "Peña"
+        p["primary_name"]["surname_list"][0]["surname"] = "Vexal"
     ev = {e["handle"]: e for e in d["events"]}
     for p in (a, b):
         ev[p["event_ref_list"][0]["ref"]]["date"]["dateval"] = [5, 5, 1750, False]

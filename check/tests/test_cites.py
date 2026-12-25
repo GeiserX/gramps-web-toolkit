@@ -30,7 +30,7 @@ def _rows(d, rule=None):
 
 
 def test_a_birth_cited_by_a_marriage_act_is_flagged():
-    assert _rows(_tree(page="acte de mariage de Mateo Ortega y Clara Sanz"), "other-act")
+    assert _rows(_tree(page="acte de mariage de Mateo Jalmor y Clara Jalvex"), "other-act")
 
 
 def test_a_birth_cited_by_a_birth_or_baptism_act_is_not():
@@ -48,7 +48,7 @@ def test_a_death_cited_by_a_marginal_mention_in_a_birth_act_is_flagged():
 
 
 def test_fill_places_holds_back_a_place_that_only_a_flagged_citation_names():
-    d = _tree(page="acte de mariage de Mateo Ortega y Clara Sanz, Villaejemplo", place=False)
+    d = _tree(page="acte de mariage de Mateo Jalmor y Clara Jalvex, Villaejemplo", place=False)
     rep = propose_places(Tree(d))
     assert [x["event"] for x in rep["held_back"]] == ["E0001"] and not rep["proposals"]
     assert "marriage act" in rep["held_back"][0]["why"]

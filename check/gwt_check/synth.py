@@ -14,7 +14,7 @@ import random
 from .selftest import _base, _date, _ref
 
 FIRST = ["Ana", "Luis", "Marta", "Pedro", "Elena", "Jorge", "Sara", "Pablo", "Rosa", "Hugo", "Clara", "Diego"]
-LAST = ["Aldea", "Brezo", "Cantera", "Duero", "Encina", "Fresno", "Garza", "Hiedra", "Isla", "Junco", "Lomas", "Mora"]
+LAST = ["Aldea", "Brezo", "Cantera", "Duero", "Encina", "Fresno", "Garza", "Hiedra", "Isla", "Junco", "Xelma", "Mora"]
 
 
 def big_tree(n_people: int, seed: int = 1) -> dict:

@@ -45,7 +45,7 @@ class UpdateTest(Base):
         self.assertEqual(sources, ['file', 'fscache', 'reader'])
         urls = {r[1] for r in rows}
         self.assertIn('https://records.example.org/ark:/99999/1:1:AAAA-111', urls)
-        self.assertIn('https://index.example.org/search?surname=Ibarrola&page=1', urls)
+        self.assertIn('https://index.example.org/search?surname=Ibarvex&page=1', urls)
         # a .txt beside a gwt-fetch manifest gets the URL of its row, one row per page
         self.assertIn(('file', 'https://gazette.example.org/1902/05/04.txt', 1), [r[:3] for r in rows])
         self.assertIn(('file', 'https://gazette.example.org/1902/05/04.txt', 2), [r[:3] for r in rows])
@@ -56,55 +56,55 @@ class UpdateTest(Base):
         self.assertEqual(sum(r[0] == 'reader' for r in self.rows()), 1)
 
     def test_a_script_inside_html_is_not_text(self):
-        code, out, _ = self.search('Olmedo', '--source', 'fscache')
+        code, out, _ = self.search('Xerol', '--source', 'fscache')
         self.assertNotIn('news.example.org', out)
 
     def test_a_second_update_reads_nothing_and_a_gone_file_leaves(self):
         code, out, _ = run('update', '--db', self.db, *self.roots)
         self.assertIn('0 new, 0 changed, 0 gone', out)
-        os.remove(os.path.join(self.dir, 'reader', 'ibarrola-search-0123456789.json'))
+        os.remove(os.path.join(self.dir, 'reader', 'ibarvex-search-0123456789.json'))
         code, out, _ = run('update', '--db', self.db, *self.roots)
         self.assertIn('1 gone', out)
-        self.assertEqual(self.search('Ibarrola')[0], 1)
+        self.assertEqual(self.search('Ibarvex')[0], 1)
 
     def test_a_gone_file_under_another_root_stays(self):
         code, out, _ = run('update', '--db', self.db, self.roots[0])
         self.assertIn('0 gone', out)
-        self.assertEqual(self.search('Ibarrola')[0], 0)
+        self.assertEqual(self.search('Ibarvex')[0], 0)
 
     def test_a_body_without_its_metadata_waits_for_the_next_update(self):
         d = os.path.join(self.dir, 'fscache', 'aa')
         os.makedirs(d)
         with open(os.path.join(d, 'aa' + '4' * 62 + '.body'), 'w') as f:
-            f.write('Martina Escarza Olmedo')
+            f.write('Martina Xenal Xerol')
         run('update', '--db', self.db, *self.roots)
-        self.assertEqual(self.search('Escarza')[0], 1)
+        self.assertEqual(self.search('Xenal')[0], 1)
         with open(os.path.join(d, 'aa' + '4' * 62 + '.json'), 'w') as f:
             json.dump({'url': 'https://example.org/late', 'date': '2026-01-11T00:00:00Z'}, f)
         run('update', '--db', self.db, *self.roots)
-        self.assertEqual(self.search('Escarza')[0], 0)
+        self.assertEqual(self.search('Xenal')[0], 0)
 
     def test_a_changed_file_is_read_again(self):
         path = os.path.join(self.dir, 'books', 'gazette-1902.txt')
         with open(path, 'a') as f:
-            f.write('Addenda: Clara Quiroga.\n')
+            f.write('Addenda: Clara Zornal.\n')
         os.utime(path, (1, 1))
         code, out, _ = run('update', '--db', self.db, *self.roots)
         self.assertIn('1 changed', out)
-        self.assertEqual(self.search('Clara Quiroga')[0], 0)
+        self.assertEqual(self.search('Clara Zornal')[0], 0)
 
     def test_pdf_pages_come_from_pdftotext_one_row_each(self):
         bindir = os.path.join(self.dir, 'bin')
         os.makedirs(bindir)
         tool = os.path.join(bindir, 'pdftotext')
         with open(tool, 'w') as f:
-            f.write('#!/bin/sh\nprintf "Primera hoja sin nombres.\\fSegunda hoja: Gregoria Merino Valverde.\\f"\n')
+            f.write('#!/bin/sh\nprintf "Primera hoja sin nombres.\\fSegunda hoja: Gregoria Mervex Valvex.\\f"\n')
         os.chmod(tool, os.stat(tool).st_mode | stat.S_IEXEC)
         with open(os.path.join(self.dir, 'books', 'book.pdf'), 'wb') as f:
             f.write(b'%PDF-1.4 invented')
         with mock.patch.dict(os.environ, {'PATH': bindir + os.pathsep + os.environ['PATH']}):
             run('update', '--db', self.db, *self.roots)
-        code, out, _ = self.search('Gregoria Merino')
+        code, out, _ = self.search('Gregoria Mervex')
         self.assertEqual(code, 0)
         self.assertIn('book.pdf p.2', out)
 
@@ -122,11 +122,11 @@ class UpdateTest(Base):
             f.write(b'%PDF-1.4 invented')
         with mock.patch.object(C.shutil, 'which', return_value=None):
             run('update', '--db', self.db, *self.roots)
-        env = self.pdftotext_stub('printf "Hoja: Gregoria Merino Valverde.\\f"')
+        env = self.pdftotext_stub('printf "Hoja: Gregoria Mervex Valvex.\\f"')
         with mock.patch.dict(os.environ, env):
             code, out, _ = run('update', '--db', self.db, *self.roots)
         self.assertIn('1 new', out)
-        self.assertEqual(self.search('Gregoria Merino')[0], 0)
+        self.assertEqual(self.search('Gregoria Mervex')[0], 0)
 
     def test_a_pdf_pdftotext_fails_on_is_tried_again(self):
         with open(os.path.join(self.dir, 'books', 'book.pdf'), 'wb') as f:
@@ -134,9 +134,9 @@ class UpdateTest(Base):
         with mock.patch.dict(os.environ, self.pdftotext_stub('exit 1')):
             code, out, _ = run('update', '--db', self.db, *self.roots)
         self.assertIn('1 PDFs pdftotext could not read', out)
-        with mock.patch.dict(os.environ, self.pdftotext_stub('printf "Gregoria Merino Valverde"')):
+        with mock.patch.dict(os.environ, self.pdftotext_stub('printf "Gregoria Mervex Valvex"')):
             run('update', '--db', self.db, *self.roots)
-        self.assertEqual(self.search('Gregoria Merino')[0], 0)
+        self.assertEqual(self.search('Gregoria Mervex')[0], 0)
 
     def test_one_unreadable_file_never_costs_the_run(self):
         bad = os.path.join(self.dir, 'books', 'zz-gone.txt')
@@ -151,7 +151,7 @@ class UpdateTest(Base):
         code, out, _ = run('update', '--db', fresh, *self.roots)
         self.assertEqual(code, 0)
         self.assertIn('2 files could not be read', out)
-        self.assertEqual(run('search', '--db', fresh, 'jose olmedo')[0], 0)
+        self.assertEqual(run('search', '--db', fresh, 'jose xerol')[0], 0)
 
     def test_a_zero_result_answer_never_matches_the_name_it_was_asked_for(self):
         with open(os.path.join(self.dir, 'reader', 'none-search.json'), 'w') as f:
@@ -165,7 +165,7 @@ class UpdateTest(Base):
     def test_a_tree_dump_under_a_root_is_not_indexed(self):
         shutil.copy(os.path.join(FIX, 'tree.json'), os.path.join(self.dir, 'books', 'tree-dump.json'))
         run('update', '--db', self.db, *self.roots)
-        self.assertEqual(self.search('Rosa Calvo Soto', '--phrase')[0], 1)
+        self.assertEqual(self.search('Rosa Calvex Vomor', '--phrase')[0], 1)
 
     def test_each_entry_of_a_search_answer_keeps_its_own_record_link(self):
         d = os.path.join(self.dir, 'fscache', 'cc')
@@ -174,7 +174,7 @@ class UpdateTest(Base):
             json.dump({'url': 'https://records.example.org/search?q=Arrieta', 'date': '2026-01-09T00:00:00Z'}, f)
         entries = [{'id': 'E-%d' % i, 'links': {'person': {'href': 'https://records.example.org/ark:/99999/1:1:E-%d' % i}},
                     'content': {'gedcomx': {'persons': [{'names': [{'nameForms': [{'fullText': n}]}]}]}}}
-                   for i, n in enumerate(('Matilde Arrieta Goñi', 'Benito Arrieta Sanz'))]
+                   for i, n in enumerate(('Matilde Arrieta Goñi', 'Benito Arrieta Jalvex'))]
         with open(os.path.join(d, 'cc' + '6' * 62 + '.body'), 'w') as f:
             json.dump({'entries': entries}, f)
         run('update', '--db', self.db, *self.roots)
@@ -270,13 +270,13 @@ class UpdateTest(Base):
         # a saved search table repeats the request on every row: a 0-result row must not match the name asked for
         self.write('answers.tsv', 'query\ttitle\tdate\n"Lucio Brenal Asto"\tno records\t2026-01-02\n'
                                   '"Rosaura Mendel"\tRosaura Mendel, bautismo\t1850\n')
-        self.write('answers.csv', 'title,q,place\n"Ostra, Penadel y Ruiz",Elvira Mascote,Villazul\n')
+        self.write('answers.csv', 'title,q,place\n"Ostra, Penadel y Zorvel",Elvira Mascote,Villazul\n')
         self.write('records.tsv', 'id\tprincipal\turl\nr1\tEusebia Tornal Pico\thttps://www.example.org/search?q=Anselmo+Duero\n')
         run('update', '--db', self.db, *self.roots)
         self.assertEqual(self.search('Lucio Brenal Asto')[0], 1)
         self.assertIn('answers.tsv p.3', self.search('Rosaura Mendel')[1])  # the row's own text is still read
         self.assertEqual(self.search('Elvira Mascote')[0], 1)  # a quoted comma keeps the q column in line
-        self.assertEqual(self.search('Penadel Ruiz')[0], 0)
+        self.assertEqual(self.search('Penadel Zorvel')[0], 0)
         self.assertEqual(self.search('Villazul')[0], 0)
         self.assertIn('records.tsv p.2', self.search('Eusebia Tornal')[1])  # a principal column is a record's name
         self.assertEqual(self.search('Anselmo Duero')[0], 1)  # a search URL carries the request too
@@ -354,7 +354,7 @@ class UpdateTest(Base):
 
     def test_a_list_of_hits_under_links_in_a_reader_envelope_is_read(self):
         self.write('mh-search.json', json.dumps({'url': 'https://www.example.org/search?q=Penadel', 'json': {
-            'links': [{'t': 'Ofelia Penadel Ruiz', 'h': 'https://www.example.org/record/789'}]}}))
+            'links': [{'t': 'Ofelia Penadel Zorvel', 'h': 'https://www.example.org/record/789'}]}}))
         run('update', '--db', self.db, *self.roots)
         self.assertEqual(self.search('Ofelia Penadel')[0], 0)
 
@@ -368,30 +368,30 @@ class UpdateTest(Base):
 
 class SearchTest(Base):
     def test_accents_and_case_fold(self):
-        code, out, _ = self.search('jose olmedo')
+        code, out, _ = self.search('jose xerol')
         self.assertEqual(code, 0)
         self.assertIn('ark:/99999/1:1:AAAA-111', out)
-        self.assertEqual(self.search('LUCIA VALVERDE')[0], 0)
+        self.assertEqual(self.search('LUCIA VALVEX')[0], 0)
 
     def test_words_need_each_other_never_or(self):
-        # Olmedo is in one file and Merino in another: a search for both finds nothing
-        self.assertEqual(self.search('Olmedo Merino')[0], 1)
-        self.assertEqual(self.search('Olmedo OR Merino')[0], 1)
+        # Xerol is in one file and Mervex in another: a search for both finds nothing
+        self.assertEqual(self.search('Xerol Mervex')[0], 1)
+        self.assertEqual(self.search('Xerol OR Mervex')[0], 1)
 
     def test_a_plus_in_the_query_stays_and(self):
-        code, out, _ = self.search('Olmedo+Merino')
+        code, out, _ = self.search('Xerol+Mervex')
         self.assertEqual(code, 1)
-        self.assertEqual(self.search('Olmedo+Quiroga')[0], 0)
-        self.assertEqual(self.search('Quiroga+Olmedo')[0], 0)  # two words near each other, not one phrase
-        self.assertEqual(self.search('Olmedo "Quiroga')[0], 0)  # a stray quote is a separator, never FTS5 syntax
+        self.assertEqual(self.search('Xerol+Zornal')[0], 0)
+        self.assertEqual(self.search('Zornal+Xerol')[0], 0)  # two words near each other, not one phrase
+        self.assertEqual(self.search('Xerol "Zornal')[0], 0)  # a stray quote is a separator, never FTS5 syntax
 
     def test_words_far_apart_are_not_near(self):
         self.assertEqual(self.search('Lucía Robledal', '--near', '3')[0], 1)
         self.assertEqual(self.search('Lucía Robledal')[0], 0)
 
     def test_phrase_needs_the_words_in_order(self):
-        self.assertEqual(self.search('Quiroga Olmedo')[0], 0)
-        self.assertEqual(self.search('Quiroga Olmedo', '--phrase')[0], 1)
+        self.assertEqual(self.search('Zornal Xerol')[0], 0)
+        self.assertEqual(self.search('Zornal Xerol', '--phrase')[0], 1)
 
     def test_zero_hits_says_not_downloaded_yet(self):
         code, out, _ = self.search('Eusebia Garaioa')
@@ -400,19 +400,19 @@ class SearchTest(Base):
         self.assertNotIn('does not exist.', out)
 
     def test_source_filter(self):
-        self.assertEqual(self.search('Ibarrola', '--source', 'fscache')[0], 1)
-        self.assertEqual(self.search('Ibarrola', '--source', 'reader')[0], 0)
+        self.assertEqual(self.search('Ibarvex', '--source', 'fscache')[0], 1)
+        self.assertEqual(self.search('Ibarvex', '--source', 'reader')[0], 0)
 
     def test_raw_fts_needs_a_control(self):
-        code, _, err = self.search('--fts', 'olmedo OR merino')
+        code, _, err = self.search('--fts', 'xerol OR mervex')
         self.assertEqual(code, 2)
         self.assertIn('--control', err)
 
     def test_raw_fts_with_a_control_that_misses_is_void(self):
-        code, out, _ = self.search('--fts', 'olmedo OR merino', '--control', 'garaioa')
+        code, out, _ = self.search('--fts', 'xerol OR mervex', '--control', 'garaioa')
         self.assertEqual(code, 3)
         self.assertIn('VOID', out)
-        self.assertEqual(self.search('--fts', 'olmedo OR merino', '--control', 'quiroga')[0], 0)
+        self.assertEqual(self.search('--fts', 'xerol OR mervex', '--control', 'zornal')[0], 0)
 
     def test_a_sharp_s_query_matches_the_indexed_word(self):
         with open(os.path.join(self.dir, 'books', 'weiss.txt'), 'w') as f:
@@ -423,7 +423,7 @@ class SearchTest(Base):
     def test_a_limit_below_one_is_refused_and_a_full_limit_says_first(self):
         with redirect_stderr(io.StringIO()):
             with self.assertRaises(SystemExit):
-                C.main(['search', '--db', self.db, 'Olmedo', '--limit', '0'])
+                C.main(['search', '--db', self.db, 'Xerol', '--limit', '0'])
         code, out, _ = self.search('Villazul', '--limit', '1')
         self.assertIn('first 1 hits', out)
 
@@ -437,21 +437,21 @@ class SweepTest(Base):
 
     def test_hits_and_negatives_become_ledger_rows(self):
         ledger = os.path.join(self.dir, 'buscado.tsv')
-        code, out, err = self.sweep('--names', os.path.join(FIX, 'persons.tsv'), '--control', 'Ana Ibarrola Zubiri',
+        code, out, err = self.sweep('--names', os.path.join(FIX, 'persons.tsv'), '--control', 'Ana Ibarvex Zubvex',
                                     '--ledger', ledger, '--agent', 'lane-a')
         self.assertEqual(code, 0, err)
         rows = [l.split('\t') for l in open(ledger, encoding='utf-8').read().splitlines()[1:]]
         got = {(r[0], r[3], r[5]) for r in rows}
-        self.assertIn(('k-olmedo', '"jose olmedo quiroga"', 'partial'), got)  # a lead to read, never a finding
-        self.assertIn(('k-merino', '"tomas merino santos"', 'partial'), got)
-        self.assertIn(('k-absent', '"elena zubiri calvo"', 'none'), got)
-        self.assertIn(('k-absent', '"zubiri calvo"', 'none'), got)
+        self.assertIn(('k-xerol', '"jose xerol zornal"', 'partial'), got)  # a lead to read, never a finding
+        self.assertIn(('k-mervex', '"tomas mervex santvex"', 'partial'), got)
+        self.assertIn(('k-absent', '"elena zubvex calvex"', 'none'), got)
+        self.assertIn(('k-absent', '"zubvex calvex"', 'none'), got)
         self.assertTrue(all(r[2] == 'corpus' and r[7] == 'lane-a' for r in rows))
         self.assertTrue(all(r[9].startswith('corpus-sweep-') for r in rows))  # the controls that passed
-        self.assertIn('Tomás Merino (the miller)', out)
-        olmedo = next(r for r in rows if r[0] == 'k-olmedo')
-        self.assertEqual(olmedo[1], 'José Olmedo Quiroga')  # an empty label falls back to the name
-        self.assertTrue(olmedo[6].startswith('https://'), olmedo)  # a lead names where to read it
+        self.assertIn('Tomás Mervex (the miller)', out)
+        xerol = next(r for r in rows if r[0] == 'k-xerol')
+        self.assertEqual(xerol[1], 'José Xerol Zornal')  # an empty label falls back to the name
+        self.assertTrue(xerol[6].startswith('https://'), xerol)  # a lead names where to read it
         nones = [r for r in rows if r[5] == 'none']
         self.assertTrue(all(r[8] == r[4] and r[6] == 'corpus:corpus.db' for r in nones))
         # a corpus miss is due again at once: it never tells gwt-ledger the person was searched
@@ -459,24 +459,24 @@ class SweepTest(Base):
         import gwt_ledger
         with redirect_stdout(io.StringIO()):
             self.assertEqual(gwt_ledger.main(['--ledger', ledger, 'check', '--person', 'k-absent',
-                                              '--query', 'zubiri calvo']), 1)
+                                              '--query', 'zubvex calvex']), 1)
         # the same sweep again on the same day adds nothing
-        self.sweep('--names', os.path.join(FIX, 'persons.tsv'), '--control', 'Ana Ibarrola Zubiri',
+        self.sweep('--names', os.path.join(FIX, 'persons.tsv'), '--control', 'Ana Ibarvex Zubvex',
                    '--ledger', ledger, '--agent', 'lane-a')
         self.assertEqual(len(open(ledger, encoding='utf-8').read().splitlines()), len(rows) + 1)
 
     def test_a_dump_is_swept_with_two_surnames_in_one_field(self):
-        code, out, _ = self.sweep('--dump', os.path.join(FIX, 'tree.json'), '--control', 'José Olmedo Quiroga')
+        code, out, _ = self.sweep('--dump', os.path.join(FIX, 'tree.json'), '--control', 'José Xerol Zornal')
         self.assertEqual(code, 0)
-        self.assertIn('EX2\tLucía Valverde Ortega\tname\tlucia valverde ortega', out)
+        self.assertIn('EX2\tLucía Valvex Jalmor\tname\tlucia valvex jalmor', out)
 
     def test_a_missing_control_makes_the_run_void(self):
         ledger = os.path.join(self.dir, 'buscado.tsv')
-        code, out, _ = self.sweep('--names', os.path.join(FIX, 'persons.tsv'), '--control', 'Ana Ibarrola Zubiri',
+        code, out, _ = self.sweep('--names', os.path.join(FIX, 'persons.tsv'), '--control', 'Ana Ibarvex Zubvex',
                                   '--control', 'Eusebia Garaioa', '--ledger', ledger)
         self.assertEqual(code, 3)
         self.assertIn('VOID', out)
-        self.assertNotIn('k-olmedo', out)  # stopped before searching anyone
+        self.assertNotIn('k-xerol', out)  # stopped before searching anyone
         self.assertFalse(os.path.exists(ledger))
 
     def test_a_control_lost_at_the_end_makes_the_run_void(self):
@@ -485,13 +485,13 @@ class SweepTest(Base):
 
         def flaky(db, expr, source=None, limit=20):
             calls.append(expr)
-            if expr == 'body : ("Ana Ibarrola Zubiri")' and len(calls) > 1:
+            if expr == 'body : ("Ana Ibarvex Zubvex")' and len(calls) > 1:
                 return []  # the index went away during the run
             return real(db, expr, source, limit)
 
         with mock.patch.object(C, 'run_query', flaky):
             code, out, _ = self.sweep('--names', os.path.join(FIX, 'persons.tsv'), '--control',
-                                      'Ana Ibarrola Zubiri', '--ledger', ledger)
+                                      'Ana Ibarvex Zubvex', '--ledger', ledger)
         self.assertEqual(code, 3)
         self.assertIn('after the sweep', out)
         self.assertFalse(os.path.exists(ledger))
@@ -502,25 +502,25 @@ class SweepTest(Base):
             f.write('Se vende la torre del molino de la Torre Vieja.')
         for i in range(8):
             with open(os.path.join(books, 'juan-%d.txt' % i), 'w') as f:
-                f.write('Firma Juan García como testigo, hoja %d.' % i)
+                f.write('Firma Juan Xolmar como testigo, hoja %d.' % i)
         run('update', '--db', self.db, *self.roots)
         names = os.path.join(self.dir, 'n.tsv')
         with open(names, 'w', encoding='utf-8') as f:
-            f.write('\ufeffkey\tgiven\tsurname\r\nk-torre\tLuis\tde la Torre\r\nk-juan\tJuan\tGarcía\r\n')
-        code, out, err = self.sweep('--names', names, '--control', 'Ana Ibarrola Zubiri')
+            f.write('\ufeffkey\tgiven\tsurname\r\nk-torre\tLuis\tde la Torre\r\nk-juan\tJuan\tXolmar\r\n')
+        code, out, err = self.sweep('--names', names, '--control', 'Ana Ibarvex Zubvex')
         self.assertNotIn('\tpair\t', out)  # «de la Torre» is one surname: no pair «la torre»
         self.assertNotIn('k-juan', out)  # on 8 pages: too common to be a lead
         self.assertIn('1 too common', err)
         # listing one hit per phrase still counts every page before it calls a phrase rare
-        code, out, err = self.sweep('--names', names, '--control', 'Ana Ibarrola Zubiri', '--limit', '1')
+        code, out, err = self.sweep('--names', names, '--control', 'Ana Ibarvex Zubvex', '--limit', '1')
         self.assertNotIn('k-juan', out)
         self.assertIn('1 too common', err)
 
     def test_a_sweep_that_finds_nobody_exits_1(self):
         names = os.path.join(self.dir, 'n.tsv')
         with open(names, 'w', encoding='utf-8') as f:
-            f.write('key\tgiven\tsurname\nk-absent\tElena\tZubiri Calvo\n')
-        code, out, err = self.sweep('--names', names, '--control', 'Ana Ibarrola Zubiri')
+            f.write('key\tgiven\tsurname\nk-absent\tElena\tZubvex Calvex\n')
+        code, out, err = self.sweep('--names', names, '--control', 'Ana Ibarvex Zubvex')
         self.assertEqual(code, 1, err)
         self.assertIn('0 of 2 phrases found', err)
 
@@ -528,7 +528,7 @@ class SweepTest(Base):
         names = os.path.join(self.dir, 'n.tsv')
         with open(names, 'w') as f:
             f.write('key\tgiven\tsurname\nP1\tPedro\n')
-        code, _, err = self.sweep('--names', names, '--control', 'Ana Ibarrola Zubiri')
+        code, _, err = self.sweep('--names', names, '--control', 'Ana Ibarvex Zubvex')
         self.assertEqual(code, 2)
         self.assertIn('line 2', err)
 
@@ -537,9 +537,9 @@ class SweepTest(Base):
         gz = os.path.join(self.dir, 'tree.json.gz')
         with open(os.path.join(FIX, 'tree.json'), 'rb') as src, gzip.open(gz, 'wb') as dst:
             dst.write(src.read())
-        code, out, _ = self.sweep('--dump', gz, '--control', 'José Olmedo Quiroga')
+        code, out, _ = self.sweep('--dump', gz, '--control', 'José Xerol Zornal')
         self.assertEqual(code, 0)
-        self.assertIn('EX2\tLucía Valverde Ortega\tname', out)
+        self.assertIn('EX2\tLucía Valvex Jalmor\tname', out)
 
     def test_no_control_is_bad_input(self):
         self.assertEqual(self.sweep('--names', os.path.join(FIX, 'persons.tsv'))[0], 2)
@@ -572,7 +572,7 @@ class XrefTest(unittest.TestCase):
         _, cands, _ = self.xref()
         found = self.found(cands)
         self.assertIn(('EX3', 'pair', 3), found)
-        self.assertIn(('EX2', 'place', 3), found)  # Valverde and Robledal, the town above her death's church
+        self.assertIn(('EX2', 'place', 3), found)  # Valvex and Robledal, the town above her death's church
         self.assertNotIn(('EX2', 'place', 1), found)  # Robledal alone is not her
 
     def test_a_pair_on_too_many_pages_is_dropped(self):
@@ -584,14 +584,14 @@ class XrefTest(unittest.TestCase):
         self.assertFalse([c for c in cands if c['match'] == 'place'])
 
     def test_a_heading_needs_a_capitalised_surname_block(self):
-        self.assertIn('José Olmedo Quiroga', C.flip_headings('OLMEDO QUIROGA, José 12'))
-        self.assertEqual(C.flip_headings('Olmedo Quiroga, José'), 'Olmedo Quiroga, José')
+        self.assertIn('José Xerol Zornal', C.flip_headings('XEROL ZORNAL, José 12'))
+        self.assertEqual(C.flip_headings('Xerol Zornal, José'), 'Xerol Zornal, José')
 
     def test_tsv_format(self):
         code, out, _ = run('xref', os.path.join(FIX, 'dictionary.txt'), '--dump', os.path.join(FIX, 'tree.json'),
                            '--format', 'tsv')
         self.assertEqual(code, 0)
-        self.assertIn('name\tEX1\tJosé Olmedo Quiroga\t2\t', out)
+        self.assertIn('name\tEX1\tJosé Xerol Zornal\t2\t', out)
 
     def write(self, name, text):
         d = tempfile.mkdtemp()
@@ -614,19 +614,19 @@ class XrefTest(unittest.TestCase):
         return self.write('tree.json', json.dumps({'objects': objs}))
 
     def test_particles_never_make_a_pair_or_a_place_match(self):
-        tree = self.tree(('Juan', 'García de la Torre', 'Villazul'))
+        tree = self.tree(('Juan', 'Xolmar de la Quenlar', 'Villazul'))
         book = self.write('book.txt', 'Acta de la sesión celebrada en Villazul.\fEl molino de la torre vieja.\f')
         code, out, err = run('xref', book, '--dump', tree, '--format', 'tsv')
         self.assertEqual(code, 1, out)
         self.assertIn('0 matches in 2 pages', err)
-        book = self.write('book2.txt', 'Juan García de la Torre, vecino.\fLos García de la Torre de Villazul.')
+        book = self.write('book2.txt', 'Juan Xolmar de la Quenlar, vecino.\fLos Xolmar de la Quenlar de Villazul.')
         code, out, _ = run('xref', book, '--dump', tree, '--format', 'tsv')
         self.assertIn('name\tT1', out)
         self.assertIn('pair\tT1', out)
 
     def test_one_match_per_person_and_page(self):
-        tree = self.tree(('Juan', 'García Olmedo', 'Villazul'))
-        book = self.write('book.txt', 'Juan García Olmedo, vecino de Villazul.')
+        tree = self.tree(('Juan', 'Xolmar Xerol', 'Villazul'))
+        book = self.write('book.txt', 'Juan Xolmar Xerol, vecino de Villazul.')
         code, out, _ = run('xref', book, '--dump', tree, '--format', 'tsv')
         self.assertEqual(code, 0)
         rows = [l.split('\t') for l in out.splitlines()[1:]]
@@ -640,8 +640,8 @@ class XrefTest(unittest.TestCase):
         self.assertIn('name\tT2', out)
 
     def test_a_town_and_surname_on_many_pages_is_no_lead(self):
-        tree = self.tree(('Rosa', 'Larrinaga Soto', 'Villazul'))
-        book = self.write('book.txt', '\f'.join(['Soto y Villazul, hoja %d.' % i for i in range(8)]))
+        tree = self.tree(('Rosa', 'Larrinaga Vomor', 'Villazul'))
+        book = self.write('book.txt', '\f'.join(['Vomor y Villazul, hoja %d.' % i for i in range(8)]))
         code, out, _ = run('xref', book, '--dump', tree, '--format', 'tsv')
         self.assertNotIn('place', out)
         code, out, _ = run('xref', book, '--dump', tree, '--format', 'tsv', '--max-place-pages', '8')
@@ -670,8 +670,8 @@ class XrefTest(unittest.TestCase):
         self.assertIn('no text layer', err)
 
     def test_name_words_apart_on_a_page_are_no_match(self):
-        tree = self.tree(('Rosa', 'Larrinaga Soto', ''))
-        book = self.write('book.txt', 'Rosa vino sola. Larrinaga firma. Soto testigo.')
+        tree = self.tree(('Rosa', 'Larrinaga Vomor', ''))
+        book = self.write('book.txt', 'Rosa vino sola. Larrinaga firma. Vomor testigo.')
         code, out, _ = run('xref', book, '--dump', tree, '--format', 'tsv')
         self.assertEqual(code, 1, out)
 

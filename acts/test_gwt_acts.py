@@ -44,8 +44,8 @@ def test_state_must_be_known_and_zoom_is_required_for_verificado_zoom():
 
 
 def test_verificado_zoom_refuses_a_name_marked_doubtful():
-    assert 'marked (?)' in verdict(card(surname='Mar(?)lot'), None)[2]
-    assert verdict(card(surname='Mar(?)lot', state='dudoso'), None)[1] == 'ok'
+    assert 'marked (?)' in verdict(card(surname='Vexlar(?)lot'), None)[2]
+    assert verdict(card(surname='Vexlar(?)lot', state='dudoso'), None)[1] == 'ok'
 
 
 def test_a_republican_date_must_give_the_card_date():

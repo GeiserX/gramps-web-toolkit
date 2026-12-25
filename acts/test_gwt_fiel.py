@@ -7,7 +7,7 @@ import gwt_fiel
 
 HERE = Path(__file__).resolve().parent
 WIN = ("Como Cura propio de la Parroquial de Nuestra Senora del Ejemplo en treinta de Enero de mil "
-       "novecientos once, mande dar sepultura eclesiastica al cadaver de Juliana Exemple Soler, hija de "
+       "novecientos once, mande dar sepultura eclesiastica al cadaver de Juliana Exemple Quarnel, hija de "
        "Pablo y Martina, que fallecio el dia anterior")
 
 
@@ -24,9 +24,9 @@ def test_norm_fold():
 
 def test_soportado_literal_y_reordenado():
     w = gwt_fiel.norm(WIN)
-    assert gwt_fiel.soportado("Juliana Exemple Soler", w)
-    assert gwt_fiel.soportado("Exemple Soler Juliana", w)  # reordenado: todas las palabras
-    assert not gwt_fiel.soportado("Dolores Higuera", w)
+    assert gwt_fiel.soportado("Juliana Exemple Quarnel", w)
+    assert gwt_fiel.soportado("Exemple Quarnel Juliana", w)  # reordenado: todas las palabras
+    assert not gwt_fiel.soportado("Dolores Xigrel", w)
 
 
 def test_palabras_cortas_no_bastan(tmp_path):
@@ -35,7 +35,7 @@ def test_palabras_cortas_no_bastan(tmp_path):
 
 
 def test_card_ok_y_deducido(tmp_path):
-    r = _run(tmp_path, "--card", "nombre=Juliana Exemple Soler", "--card", "padre=Pablo",
+    r = _run(tmp_path, "--card", "nombre=Juliana Exemple Quarnel", "--card", "padre=Pablo",
              "--deducido", "fecha=30 enero 1911")
     assert r.returncode == 0
     assert "SOPORTADO" in r.stdout
@@ -43,7 +43,7 @@ def test_card_ok_y_deducido(tmp_path):
 
 
 def test_dato_inventado_rompe(tmp_path):
-    r = _run(tmp_path, "--card", "nombre=Juliana Exemple Soler", "--card", "madre=Dolores Higuera")
+    r = _run(tmp_path, "--card", "nombre=Juliana Exemple Quarnel", "--card", "madre=Dolores Xigrel")
     assert r.returncode == 1
     assert "NO-SOPORTADO" in r.stdout
 

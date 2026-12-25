@@ -15,7 +15,7 @@ GOOD = os.path.join(ROOT, "examples", "changes-fixed.jsonl")
 CHECK = os.path.join(ROOT, "check", "gwt-check")
 
 BAD = [  # a child born in 1850 to a father born in 1903
-    {"op": "add_person", "key": "p-kid", "ruling": "R-9", "first_name": "Nino", "surname": "Ortega Sanz", "gender": "M"},
+    {"op": "add_person", "key": "p-kid", "ruling": "R-9", "first_name": "Nino", "surname": "Jalmor Jalvex", "gender": "M"},
     {"op": "add_family", "key": "f-kid", "ruling": "R-9", "father": "I0008", "type": "Unmarried"},
     {"op": "add_event", "key": "e-kid-birth", "ruling": "R-9", "person": "key:p-kid", "type": "Birth", "date": "1850-03-01"},
     {"op": "link_child", "key": "l-kid", "ruling": "R-9", "family": "key:f-kid", "child": "key:p-kid"},

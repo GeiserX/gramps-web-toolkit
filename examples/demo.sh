@@ -23,7 +23,7 @@ expect() {
 # >>> quick start (the same commands, in the same order, as the README block)
 expect 0 gwt check selftest
 expect 1 gwt apply changes.jsonl --snapshot tree.json.gz --log /tmp/gwt-demo.jsonl
-grep -q 'looks like I0008 (Tomás Ortega Sanz, 1903) in the tree' "$out" \
+grep -q 'looks like I0008 (Tomás Jalmor Jalvex, 1903) in the tree' "$out" \
   || { echo 'demo: the refusal does not name the person already in the tree' >&2; exit 1; }
 expect 0 gwt apply changes-fixed.jsonl --snapshot tree.json.gz --log /tmp/gwt-demo.jsonl
 expect 0 gwt check check tree.json.gz

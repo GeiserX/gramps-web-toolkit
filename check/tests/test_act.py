@@ -15,8 +15,8 @@ def _tree():
 
 def _act(**kw):
     a = {"kind": "birth", "date": "1900-03-01", "place": "Villaejemplo", "reference": "folio 1",
-         "subject": {"given": "Lucía", "surname": "Ortega"},
-         "father": {"given": "Mateo", "surname": "Ortega"}, "mother": {"given": "Clara", "surname": "Sanz"}}
+         "subject": {"given": "Lucía", "surname": "Jalmor"},
+         "father": {"given": "Mateo", "surname": "Jalmor"}, "mother": {"given": "Clara", "surname": "Jalvex"}}
     a.update(kw)
     return a
 
@@ -43,7 +43,7 @@ def test_a_year_only_act_is_compatible_with_the_exact_day_not_equal():
 
 
 def test_a_different_place_and_a_different_father_are_reported():
-    [r] = compare_act(_tree(), _act(place="Otrolugar", father={"given": "Pedro", "surname": "Ortega"}))["candidates"]
+    [r] = compare_act(_tree(), _act(place="Otrolugar", father={"given": "Pedro", "surname": "Jalmor"}))["candidates"]
     assert r["events"][0]["place"].startswith("differs")
     assert r["parents"]["father"].startswith("names differ in")
 
@@ -56,7 +56,7 @@ def test_a_place_that_only_encloses_the_tree_place_is_not_called_the_same():
 def test_an_act_naming_no_citation_reference_matches_none():
     [r] = compare_act(_tree(), _act(reference="folio 9"))["candidates"]
     assert r["events"][0]["cited"] == "no citation text contains it"
-    [r] = compare_act(_tree(), _act(subject={"given": "Tomás", "surname": "Ortega"}, reference="folio 1"))["candidates"]
+    [r] = compare_act(_tree(), _act(subject={"given": "Tomás", "surname": "Jalmor"}, reference="folio 1"))["candidates"]
     assert r["events"][0]["cited"] == "event has no citation"
 
 
@@ -66,16 +66,16 @@ def test_a_subject_not_in_the_tree_is_absent_and_nothing_is_proposed():
 
 
 def test_two_people_who_fit_are_both_listed_and_none_is_chosen():
-    rep = compare_act(_tree(), _act(subject={"given": "", "surname": "Ortega"}, kind="birth"))
+    rep = compare_act(_tree(), _act(subject={"given": "", "surname": "Jalmor"}, kind="birth"))
     assert rep["verdict"].startswith("several people") and len(rep["candidates"]) > 1
 
 
 def test_a_marriage_is_found_through_the_family_with_that_spouse():
-    act = {"kind": "marriage", "date": "1895", "place": "Villaejemplo", "subject": {"given": "Mateo", "surname": "Ortega"},
-           "spouse": {"given": "Clara", "surname": "Sanz"}}
+    act = {"kind": "marriage", "date": "1895", "place": "Villaejemplo", "subject": {"given": "Mateo", "surname": "Jalmor"},
+           "spouse": {"given": "Clara", "surname": "Jalvex"}}
     [r] = compare_act(_tree(), act)["candidates"]
     assert r["family"] == ["F0001"] and r["events"][0]["date"] == "same"
-    act["spouse"] = {"given": "Inés", "surname": "Ruiz"}
+    act["spouse"] = {"given": "Inés", "surname": "Zorvel"}
     [r] = compare_act(_tree(), act)["candidates"]
     assert "no family with that spouse" in r["event"]
 
@@ -99,7 +99,7 @@ def test_the_command_never_sets_the_exit_code_for_a_disagreement(tmp_path, capsy
 
 
 def test_a_tree_name_with_fewer_words_than_the_act_is_listed_but_never_taken_as_the_subject():
-    rep = compare_act(_tree(), _act(subject={"given": "Lucía Maria", "surname": "Ortega Sanz"}))
+    rep = compare_act(_tree(), _act(subject={"given": "Lucía Maria", "surname": "Jalmor Jalvex"}))
     assert rep["verdict"].startswith("the tree has people with fewer names")
     [r] = rep["candidates"]
     assert r["name_note"] == "the tree gives fewer names than the act"
@@ -193,9 +193,9 @@ def test_a_private_citation_or_note_is_not_searched_for_the_reference():
     assert r["events"][0]["cited"] == "no citation text contains it"
 
 
-@pytest.mark.parametrize("bad", [{"date": 1900}, {"kind": ["birth"]}, {"father": "Mateo Ortega"}, {"subject": 5},
+@pytest.mark.parametrize("bad", [{"date": 1900}, {"kind": ["birth"]}, {"father": "Mateo Jalmor"}, {"subject": 5},
                                  {"place": 5}, {"reference": 1}, {"registered": 1900},
-                                 {"subject": {"given": ["Lucía"], "surname": "Ortega"}}])
+                                 {"subject": {"given": ["Lucía"], "surname": "Jalmor"}}])
 def test_a_badly_typed_act_is_refused_as_bad_input_not_a_crash(tmp_path, capsys, bad):
     a = tmp_path / "a.json"
     a.write_text(json.dumps({**_act(), **bad}))
@@ -205,7 +205,7 @@ def test_a_badly_typed_act_is_refused_as_bad_input_not_a_crash(tmp_path, capsys,
 
 
 def _second_mateo(d):
-    """Another Mateo Ortega, married to someone else."""
+    """Another Mateo Jalmor, married to someone else."""
     me = copy.deepcopy(next(p for p in d["people"] if p["gramps_id"] == "I0002"))
     me.update(gramps_id="I0009", handle="hI0009", family_list=["hF0009"], parent_family_list=[],
               event_ref_list=[])
@@ -218,8 +218,8 @@ def _second_mateo(d):
 
 def test_a_marriage_act_counts_only_the_namesake_who_married_that_spouse():
     t = Tree(_second_mateo(copy.deepcopy(selftest.clean_tree())))
-    act = {"kind": "marriage", "date": "1895", "subject": {"given": "Mateo", "surname": "Ortega"},
-           "spouse": {"given": "Clara", "surname": "Sanz"}}
+    act = {"kind": "marriage", "date": "1895", "subject": {"given": "Mateo", "surname": "Jalmor"},
+           "spouse": {"given": "Clara", "surname": "Jalvex"}}
     rep = compare_act(t, act)
     assert [r["person"] for r in rep["candidates"]] == ["I0002"]
     assert rep["verdict"] == "one person's name fits and has a family with that spouse"
@@ -230,7 +230,7 @@ def test_a_marriage_act_counts_only_the_namesake_who_married_that_spouse():
 
 def test_person_names_the_subject_so_no_name_search_is_made(tmp_path, capsys):
     t = Tree(_second_mateo(copy.deepcopy(selftest.clean_tree())))
-    act = _act(subject={"given": "Mateo", "surname": "Ortega"}, date="1870-03-02", father=None, mother=None)
+    act = _act(subject={"given": "Mateo", "surname": "Jalmor"}, date="1870-03-02", father=None, mother=None)
     assert len(compare_act(t, act)["candidates"]) == 2
     rep = compare_act(t, act, "I0002")
     [r] = rep["candidates"]
@@ -258,7 +258,7 @@ def test_a_tree_date_kept_as_text_only_is_read():
 
 def test_the_text_report_prints_at_most_limit_people(capsys):
     from gwt_check.act import print_act
-    rep = compare_act(_tree(), _act(subject={"surname": "Ortega"}))
+    rep = compare_act(_tree(), _act(subject={"surname": "Jalmor"}))
     print_act(rep, 1)
     out = capsys.readouterr().out
     assert f"first 1 of {len(rep['candidates'])} people" in out and out.count("  I00") == 1
@@ -272,8 +272,8 @@ def test_a_reference_is_not_found_inside_a_longer_number():
 
 
 def test_a_spouse_name_that_fits_the_subject_is_not_the_subject_himself():
-    act = {"kind": "marriage", "date": "1895", "subject": {"given": "Mateo", "surname": "Ortega"},
-           "spouse": {"surname": "Ortega"}}  # nobody he married is an Ortega; he is one himself
+    act = {"kind": "marriage", "date": "1895", "subject": {"given": "Mateo", "surname": "Jalmor"},
+           "spouse": {"surname": "Jalmor"}}  # nobody he married is an Jalmor; he is one himself
     [r] = compare_act(_tree(), act, "I0002")["candidates"]
     assert r["family"] == [] and r["event"] == "tree has no such event (no family with that spouse)"
 

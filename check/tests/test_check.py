@@ -57,7 +57,7 @@ def test_exit_codes_and_known(tmp_path, capsys):
     report = str(tmp_path / "report.json")
     assert main(["check", dump, "--json", report]) == 1
     found = {(f["check"], f["key"]) for f in json.load(open(report))["findings"]}
-    assert found == {("orphan-note", "N0099"), ("surname-marker", "I0007 Vidal [¿?]")}
+    assert found == {("orphan-note", "N0099"), ("surname-marker", "I0007 Velmex [¿?]")}
 
     # the first run's report accepts its findings; a new problem still fails
     assert main(["check", dump, "--known", report]) == 0
@@ -132,7 +132,7 @@ def test_tag_scope_limits_duplicates_and_diff(tmp_path):
 def test_fuzzy_names_leave_siblings_alone(tmp_path):
     """A sibling «Tomás Mateo» next to «Tomás», same parents, no birth year: not a duplicate."""
     tree = selftest.clean_tree()
-    p = selftest._new_person(tree, "I0090", "Tomás Mateo", "Ortega Sanz", parent_family="hF0001")
+    p = selftest._new_person(tree, "I0090", "Tomás Mateo", "Jalmor Jalvex", parent_family="hF0001")
     selftest._get(tree, "families", "F0001")["child_ref_list"].append(selftest._ref(p["handle"], frel="Birth", mrel="Birth"))
     assert main(["check", _write(tmp_path, "s.json", tree)]) == 0
 
@@ -367,7 +367,7 @@ def test_baseline_makes_the_findings_it_already_had_known(tmp_path, capsys):
     report = str(tmp_path / "r.json")
     assert main(["check", new_dump, "--baseline", old_dump, "--json", report]) == 1
     data = json.load(open(report))
-    assert [(f["check"], f["key"]) for f in data["new"]] == [("surname-marker", "I0007 Vidal [¿?]")]
+    assert [(f["check"], f["key"]) for f in data["new"]] == [("surname-marker", "I0007 Velmex [¿?]")]
     assert any(f["check"] == "orphan-note" and f["known"] for f in data["findings"])
     assert main(["check", old_dump, "--baseline", old_dump]) == 0
     # with --known as well, its reasons still show
@@ -382,17 +382,17 @@ def test_a_father_and_son_with_one_name_are_not_duplicates():
 
     # three generations of one name, the younger two with no birth date: each pair shares a "relative"
     d = selftest.clean_tree()
-    selftest._new_person(d, "I0097", "Mateo", "Ortega Ruiz", parent_family="hF0097", family="hF0096")
+    selftest._new_person(d, "I0097", "Mateo", "Jalmor Zorvel", parent_family="hF0097", family="hF0096")
     selftest._new_family(d, "F0097", "hI0002", "", kids=["hI0097"])
     selftest._get(d, "people", "I0002")["family_list"].append("hF0097")
-    selftest._new_person(d, "I0096", "Mateo", "Ortega Ruiz", parent_family="hF0096")
+    selftest._new_person(d, "I0096", "Mateo", "Jalmor Zorvel", parent_family="hF0096")
     selftest._new_family(d, "F0096", "hI0097", "", kids=["hI0096"])
     found, _ = checks.run_checks(Tree(d, source="t"))
     assert [f for f in found if f["check"].startswith("dup-person")] == []
 
     # the same two people, but not parent and child: still a duplicate pair
     d2 = selftest.clean_tree()
-    selftest._new_person(d2, "I0097", "Mateo", "Ortega Ruiz", birth=(1870, 3, 2))
+    selftest._new_person(d2, "I0097", "Mateo", "Jalmor Zorvel", birth=(1870, 3, 2))
     found, _ = checks.run_checks(Tree(d2, source="t"))
     assert ("dup-person-birth", "I0002,I0097") in {(f["check"], f["key"]) for f in found}
 
@@ -401,7 +401,7 @@ def test_a_parent_and_child_with_one_name_and_one_birth_date_are_still_a_duplica
     from gwt_check.tree import Tree
 
     d = selftest.clean_tree()
-    selftest._new_person(d, "I0097", "Mateo", "Ortega Ruiz", birth=(1870, 3, 2), parent_family="hF0097")
+    selftest._new_person(d, "I0097", "Mateo", "Jalmor Zorvel", birth=(1870, 3, 2), parent_family="hF0097")
     selftest._new_family(d, "F0097", "hI0002", "", kids=["hI0097"])
     selftest._get(d, "people", "I0002")["family_list"].append("hF0097")
     found, _ = checks.run_checks(Tree(d, source="t"))
@@ -1707,28 +1707,28 @@ def _place_desc_keys(d, gid, description):
 
 
 def test_place_vs_description_skips_a_surname_or_given_name_of_someone_on_the_event():
-    # E0001 is the birth of Lucía Ortega Sanz; a town of the tree called Ortega is her surname, not a place
+    # E0001 is the birth of Lucía Jalmor Jalvex; a town of the tree called Jalmor is her surname, not a place
     d = selftest.clean_tree()
-    _place_named(d, "P0003", "Ortega")
+    _place_named(d, "P0003", "Jalmor")
     _place_named(d, "P0004", "Lucía")
-    assert _place_desc_keys(d, "E0001", "Lucía, hija de Mateo Ortega y Clara Sanz") == []
-    # a person who is not on the event is still a place: E0004 is the birth of Gil Ortega Peña
-    _place_named(d, "P0005", "Sanz")
-    assert _place_desc_keys(d, "E0004", "Gil, padrino Blas Sanz") == ["E0004"]
+    assert _place_desc_keys(d, "E0001", "Lucía, hija de Mateo Jalmor y Clara Jalvex") == []
+    # a person who is not on the event is still a place: E0004 is the birth of Gil Jalmor Vexal
+    _place_named(d, "P0005", "Jalvex")
+    assert _place_desc_keys(d, "E0004", "Gil, padrino Blas Jalvex") == ["E0004"]
 
 
 def test_place_vs_description_skips_a_surname_of_a_spouse_on_a_family_event():
-    # E0201 is the marriage of F0001, Mateo Ortega Ruiz and Clara Sanz Vidal; the event has no person refs
+    # E0201 is the marriage of F0001, Mateo Jalmor Zorvel and Clara Jalvex Velmex; the event has no person refs
     d = selftest.clean_tree()
-    _place_named(d, "P0003", "Vidal")
-    assert _place_desc_keys(d, "E0201", "boda de Mateo Ortega Ruiz y Clara Sanz Vidal") == []
+    _place_named(d, "P0003", "Velmex")
+    assert _place_desc_keys(d, "E0201", "boda de Mateo Jalmor Zorvel y Clara Jalvex Velmex") == []
 
 
 def test_place_vs_description_skips_a_place_named_as_where_someone_is_from_or_lives():
     d = selftest.clean_tree()
     selftest._other_place(d)
-    for desc in ("declarado por su padre, Mateo Ortega, natural de Otropueblo, unos 32 años",
-                 "Mateo Ortega, de Otropueblo, 30 años, labrador",
+    for desc in ("declarado por su padre, Mateo Jalmor, natural de Otropueblo, unos 32 años",
+                 "Mateo Jalmor, de Otropueblo, 30 años, labrador",
                  "«de Otropueblo»; viudo",
                  "Mateo, vecino del lugar de Otropueblo",
                  "naturales y vecinos de Otropueblo",

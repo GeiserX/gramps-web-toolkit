@@ -1,14 +1,14 @@
 {"tree": "example", "dumped_at": "2026-01-10T00:00:00Z", "objects": {
  "people": [
-  {"handle": "h1", "gramps_id": "EX1", "primary_name": {"first_name": "José", "surname_list": [{"surname": "Olmedo"}, {"surname": "Quiroga"}]},
+  {"handle": "h1", "gramps_id": "EX1", "primary_name": {"first_name": "José", "surname_list": [{"surname": "Xerol"}, {"surname": "Zornal"}]},
    "event_ref_list": [{"ref": "e1", "role": "Primary"}], "birth_ref_index": 0, "death_ref_index": -1},
-  {"handle": "h2", "gramps_id": "EX2", "primary_name": {"first_name": "Lucía", "surname_list": [{"surname": "Valverde Ortega"}]},
+  {"handle": "h2", "gramps_id": "EX2", "primary_name": {"first_name": "Lucía", "surname_list": [{"surname": "Valvex Jalmor"}]},
    "event_ref_list": [{"ref": "e2", "role": "Primary"}], "birth_ref_index": -1, "death_ref_index": 0},
-  {"handle": "h3", "gramps_id": "EX3", "primary_name": {"first_name": "Rosa", "surname_list": [{"surname": "Calvo Soto"}]},
+  {"handle": "h3", "gramps_id": "EX3", "primary_name": {"first_name": "Rosa", "surname_list": [{"surname": "Calvex Vomor"}]},
    "event_ref_list": [], "birth_ref_index": -1, "death_ref_index": -1},
-  {"handle": "h4", "gramps_id": "EX4", "primary_name": {"first_name": "Ana", "surname_list": [{"surname": "Ibarrola Zubiri"}]},
+  {"handle": "h4", "gramps_id": "EX4", "primary_name": {"first_name": "Ana", "surname_list": [{"surname": "Ibarvex Zubvex"}]},
    "event_ref_list": [], "birth_ref_index": -1, "death_ref_index": -1},
-  {"handle": "h5", "gramps_id": "EX5", "primary_name": {"first_name": "Pedro", "surname_list": [{"surname": "Merino Olmedo"}]},
+  {"handle": "h5", "gramps_id": "EX5", "primary_name": {"first_name": "Pedro", "surname_list": [{"surname": "Mervex Xerol"}]},
    "event_ref_list": [], "birth_ref_index": -1, "death_ref_index": -1}
  ],
  "events": [

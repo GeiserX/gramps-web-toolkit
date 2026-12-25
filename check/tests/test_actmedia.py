@@ -202,7 +202,7 @@ def test_no_transcription_is_a_gap_of_the_dump():
 
 def test_the_stem_keeps_unknown_parts_unknown():
     f = _only(_d())["filename"]
-    assert f["stem"] == "lucia-ortega-sanz_birth_1900-03-01_unknown_unknown"
+    assert f["stem"] == "lucia-jalmor-jalvex_birth_1900-03-01_unknown_unknown"
     assert f["unknown"] == ["ref", "vue"] and f["sources"]["cote"]["status"] == "not found"
 
 
@@ -210,7 +210,7 @@ def test_cote_and_vue_are_read_from_the_events_citation_with_provenance():
     d = _d()
     _get(d, "citations", "C0001")["page"] = "cote 4E123, vue 12"
     f = _only(d)["filename"]
-    assert f["stem"] == "lucia-ortega-sanz_birth_1900-03-01_cote-4e123_vue12" and f["unknown"] == []
+    assert f["stem"] == "lucia-jalmor-jalvex_birth_1900-03-01_cote-4e123_vue12" and f["unknown"] == []
     assert f["sources"]["cote"]["from"][0] == {"type": "citations", "gramps_id": "C0001", "handle": "hC0001", "field": "page"}
 
 
@@ -269,10 +269,10 @@ def test_a_name_and_a_cote_with_unsafe_characters_become_a_cross_platform_stem()
     d = _d()
     p = _get(d, "people", "I0001")
     p["primary_name"]["first_name"] = 'CON/Ñandú:*?"'
-    p["primary_name"]["surname_list"][0]["surname"] = "<Ortega>|.. "
+    p["primary_name"]["surname_list"][0]["surname"] = "<Jalmor>|.. "
     _get(d, "citations", "C0001")["page"] = "cote a/b.c vue 1"
     stem = _only(d)["filename"]["stem"]
-    assert stem == "con-nandu-ortega_birth_1900-03-01_cote-a-b-c_vue1"
+    assert stem == "con-nandu-jalmor_birth_1900-03-01_cote-a-b-c_vue1"
     assert not set(stem) & set('<>:"/\\|?* .') and stem == stem.lower()
 
 
@@ -349,7 +349,7 @@ def _dump(tmp_path, d):
 def test_the_command_prints_the_three_answers_apart_and_exits_0(tmp_path, capsys):
     assert main(["act-media", _dump(tmp_path, _d()), "--person", "I0001"]) == 0
     out = capsys.readouterr().out
-    assert "media: candidate" in out and "transcription:" in out and "filename proposal: lucia-ortega-sanz_birth" in out
+    assert "media: candidate" in out and "transcription:" in out and "filename proposal: lucia-jalmor-jalvex_birth" in out
     assert "(unknown: ref, vue)" in out and "nothing was renamed" in out
 
 

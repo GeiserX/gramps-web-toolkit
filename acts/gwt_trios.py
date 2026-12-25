@@ -52,7 +52,7 @@ def quita_etiqueta(nombre):
 
 
 def split_nombre(s):
-    """'Josefa Muñoz Laborda' -> ('Josefa', 'Muñoz Laborda'); the given name is the first word."""
+    """'Josefa Zuñar Xalvax' -> ('Josefa', 'Zuñar Xalvax'); the given name is the first word."""
     partes = norm(s).title().split()
     if not partes:
         return "", ""

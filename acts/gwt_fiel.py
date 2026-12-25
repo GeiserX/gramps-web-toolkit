@@ -9,7 +9,7 @@ mixed into the supported ones. One unsupported field fails the card (exit 1), so
 data cannot pass unnoticed.
 
   gwt-fiel --win window.txt \
-      --card "nombre=Josefa Exemple Soler" --card "padre=Juan" --card "madre=Nicolasa" \
+      --card "nombre=Josefa Exemple Quarnel" --card "padre=Juan" --card "madre=Nicolasa" \
       --deducido "fecha=2 agosto 1911 (dia del acta; fallecio el dia anterior)"
 
 A field survives when its whole value appears in the window or, reordered, when every word of more than

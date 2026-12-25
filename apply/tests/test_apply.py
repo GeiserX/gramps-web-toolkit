@@ -5106,11 +5106,11 @@ def test_namesake_ignores_case_accents_and_spacing(fake, first, surname):
 def test_namesake_ignores_hyphens_dots_and_apostrophes():
     fake = FakeGrampsWeb()
     fake.add("people", {"handle": "h", "gender": 0, "primary_name": {
-        "first_name": "Ana María", "surname_list": [{"surname": "López-Gil", "primary": True}]}})  # I0001
-    for first, surname in (("Ana-Maria", "Lopez Gil"), ("ana.maria", "LOPEZ GIL")):
+        "first_name": "Ana María", "surname_list": [{"surname": "Quenla-Xelmo", "primary": True}]}})  # I0001
+    for first, surname in (("Ana-Maria", "Quenla Xelmo"), ("ana.maria", "QUENLA XELMO")):
         res = run(fake, [{"op": "add_person", "key": "p", "ruling": R, "first_name": first, "surname": surname}])
         assert res[0].status == "conflict" and "already exists as I0001" in res[0].actions[-1], (first, surname)
-    res = run(fake, [{"op": "add_person", "key": "q", "ruling": R, "first_name": "Ana María", "surname": "López Soler"}])
+    res = run(fake, [{"op": "add_person", "key": "q", "ruling": R, "first_name": "Ana María", "surname": "Quenla Quarnel"}])
     assert res[0].status == "done"
 
 

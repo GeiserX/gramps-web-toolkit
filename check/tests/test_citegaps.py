@@ -75,3 +75,9 @@ def test_a_citation_that_records_a_negative_search_is_never_proposed():
     d = _tree(page="Acta de nacimiento, 5 de mayo de 1860 (negativo: sin fila)")
     r = _rep(d)
     assert not [x for x in r["proposals"] + r["held_back"] if x["event"] == "E0001"]
+
+
+def test_march_abbreviation_in_a_citation():
+    d = _tree(page="Acta de nacimiento, 5 mar. 1860", date=(5, 3, 1860))
+    assert (1860, 3, 5) in dates_in("Acta de nacimiento, 5 mar. 1860")
+    assert any(row["event"] == "E0001" for row in _rep(d)["proposals"])

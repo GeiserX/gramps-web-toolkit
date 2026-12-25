@@ -22,8 +22,8 @@ import requests
 
 FIRST = ["Alba", "Bruno", "Cira", "Dario", "Elva", "Fermin", "Gala", "Hugo", "Ines", "Jacobo",
          "Lidia", "Mauro", "Nerea", "Olmo", "Paula", "Quirico", "Rita", "Saul", "Tea", "Ulises"]
-SUR = ["Abeto", "Brezo", "Cedro", "Durillo", "Enebro", "Fresno", "Grama", "Haya", "Iris", "Jara",
-       "Laurel", "Mirto", "Nogal", "Olivo", "Pino", "Roble", "Sauce", "Tejo", "Urce", "Vid"]
+SUR = ["Abeto", "Brezo", "Cedro", "Durillo", "Enebro", "Fresno", "Grama", "Haya", "Iris", "Jorvel",
+       "Laurel", "Mirto", "Nogal", "Olivo", "Pinvex", "Roble", "Sauce", "Tejo", "Urce", "Vid"]
 
 
 def token(s, url, user, password):

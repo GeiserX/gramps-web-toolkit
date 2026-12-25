@@ -21,7 +21,7 @@ from .tree import Tree
 
 MIN_WORD = 3  # shorter words ("de", "la", "y") match too much
 # words that say a sentence is about parents and a child: with one, a parent counts as named by the first surname
-# and one of the given names ("hijo de Francisco Ortega" for a "José Francisco Ortega" in the tree)
+# and one of the given names ("hijo de Francisco Jalmor" for a "José Francisco Jalmor" in the tree)
 FILIATION = {"hijo", "hija", "hijos", "hijas", "padre", "madre", "padres", "son", "sons", "daughter", "daughters",
              "father", "mother", "parents", "fils", "fille", "filius", "filia", "filii", "pater", "mater"}
 MARKS = ("[probable]", "[confirmed]", "[wrong link]")  # how gwt-apply marks a parent link: a note on its child_ref

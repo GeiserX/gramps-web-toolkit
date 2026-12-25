@@ -1418,7 +1418,7 @@ class Applier:
 
     @staticmethod
     def _name_key(first: str, surname: str) -> tuple[str, str]:
-        # a hyphen, dot or apostrophe is no part of the name: "López-Gil", "Lopez Gil" and "D'Aubigny"/"D Aubigny"
+        # a hyphen, dot or apostrophe is no part of the name: "Quenla-Xelmo", "Quenla Xelmo" and "D'Orvex"/"D Orvex"
         return tuple(" ".join(re.sub(r"[^\w]+", " ", fold(t)).split()) for t in (first, surname))
 
     def namesakes(self) -> dict[tuple[str, str], list[str]]:

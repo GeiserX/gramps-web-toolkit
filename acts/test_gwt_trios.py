@@ -8,17 +8,17 @@ import gwt_trios
 
 HERE = Path(__file__).resolve().parent
 ACTA = ("Como Cura propio de la Parroquial de Nuestra Senora del Ejemplo en treinta de Enero de mil "
-        "novecientos once, mande dar sepultura eclesiastica al cadaver de Juliana Exemple Soler, hija de "
+        "novecientos once, mande dar sepultura eclesiastica al cadaver de Juliana Exemple Quarnel, hija de "
         "Pablo y Martina, que fallecio el dia anterior")
-INDICE = ("Parvula Juliana de Pablo Exemple y Martina Soler Adta Rosalia Exemple viuda de Fulgencio Jimeno "
-          "Parvulo Anacleto de Rosendo Perez")
+INDICE = ("Parvula Juliana de Pablo Exemple y Martina Quarnel Adta Rosalia Exemple viuda de Fulgencio Zalmex "
+          "Parvulo Anacleto de Rosendo Quarvan")
 
 
 def test_cadaver_hijo_de():
     trios = gwt_trios.trios_de_ventana(ACTA, "ark1", "1901-1913", "Villaejemplo")
     assert len(trios) == 1
     t = trios[0]
-    assert t["persona"] == "Juliana Exemple Soler"
+    assert t["persona"] == "Juliana Exemple Quarnel"
     assert t["padre"] == "Pablo"
     assert t["madre"] == "Martina"
     assert t["patron"] == "cadaver-hijo-de"
@@ -31,7 +31,7 @@ def test_indice_parvulo_y_viudedad():
     assert juliana and juliana[0]["padre"] == "Pablo Exemple"
     viuda = [t for t in trios if t["patron"] == "viudedad"]
     assert viuda and viuda[0]["persona"] == "Rosalia Exemple"
-    assert viuda[0]["consorte"] == "Fulgencio Jimeno (difunto)"
+    assert viuda[0]["consorte"] == "Fulgencio Zalmex (difunto)"
 
 
 def test_consorte_sin_etiqueta():
@@ -55,16 +55,16 @@ def test_fecha_anio_y_mes():
 
 
 def test_dedup_entre_patrones():
-    win = "Parvula Juliana de Pablo Exemple y Martina Soler " + ACTA
+    win = "Parvula Juliana de Pablo Exemple y Martina Quarnel " + ACTA
     trios = gwt_trios.trios_de_ventana(win, "", "", "")
     assert sum(1 for t in trios if "Juliana" in t["persona"]) == 1
 
 
 def test_gedcom_marca_en_gramps(tmp_path):
     ged = tmp_path / "t.ged"
-    ged.write_text("0 @I1@ INDI\n1 NAME Juliana /Exemple Soler/\n", encoding="utf-8")
+    ged.write_text("0 @I1@ INDI\n1 NAME Juliana /Exemple Quarnel/\n", encoding="utf-8")
     nombres = gwt_trios.gedcom_nombres(str(ged))
-    assert gwt_trios.norm("Juliana Exemple Soler") in nombres
+    assert gwt_trios.norm("Juliana Exemple Quarnel") in nombres
     out = tmp_path / "hits.json"
     out.write_text(json.dumps([{"ark": "ark9", "date": "1901-1913", "type": "x", "win": ACTA}]))
     r = subprocess.run([sys.executable, str(HERE / "gwt_trios.py"), "--json-in", str(out),

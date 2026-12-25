@@ -59,14 +59,14 @@ def clean_tree() -> dict:
               attribute_list=[], media_list=[], note_list=[]),
     ]
     people = [  # gid, first name, surname, gender, birth year
-        ("I0001", "Lucía", "Ortega Sanz", 0, 1900),
-        ("I0002", "Mateo", "Ortega Ruiz", 1, 1870),
-        ("I0003", "Clara", "Sanz Vidal", 0, 1872),
-        ("I0004", "Gil", "Ortega Peña", 1, 1840),
-        ("I0005", "Inés", "Ruiz Lomas", 0, 1842),
-        ("I0006", "Blas", "Sanz Lago", 1, 1845),
-        ("I0007", "Rosa", "Vidal Prado", 0, 1846),
-        ("I0008", "Tomás", "Ortega Sanz", 1, 1903),
+        ("I0001", "Lucía", "Jalmor Jalvex", 0, 1900),
+        ("I0002", "Mateo", "Jalmor Zorvel", 1, 1870),
+        ("I0003", "Clara", "Jalvex Velmex", 0, 1872),
+        ("I0004", "Gil", "Jalmor Vexal", 1, 1840),
+        ("I0005", "Inés", "Zorvel Xelma", 0, 1842),
+        ("I0006", "Blas", "Jalvex Vexnor", 1, 1845),
+        ("I0007", "Rosa", "Velmex Quelva", 0, 1846),
+        ("I0008", "Tomás", "Jalmor Jalvex", 1, 1903),
     ]
     for n, (gid, first, surname, gender, year) in enumerate(people, 1):
         birth = f"E{n:04d}"
@@ -245,7 +245,7 @@ def _sensitive_media(d, gid, person_gid, birth, desc):
     m = {**copy.deepcopy(d["media"][0]), "handle": "h" + gid, "gramps_id": gid, "desc": desc,
          "checksum": f"{int(gid[1:]):032x}"}
     d["media"].append(m)
-    p = _new_person(d, person_gid, "Nuria", "Prado Lago", birth=birth)
+    p = _new_person(d, person_gid, "Nuria", "Quelva Vexnor", birth=birth)
     p["media_list"] = [_ref(m["handle"], rect=[])]
     return p
 
@@ -313,7 +313,7 @@ def p_citation_ghost_source(d):
 
 
 def p_surname_marker(d):
-    _get(d, "people", "I0007")["primary_name"]["surname_list"][0]["surname"] = "Vidal [¿?]"
+    _get(d, "people", "I0007")["primary_name"]["surname_list"][0]["surname"] = "Velmex [¿?]"
 
 
 def p_note_marker_no_tag(d):
@@ -335,12 +335,12 @@ def p_homonym_birth_gap(d):
 
 
 def p_dup_person_birth(d):
-    _new_person(d, "I0099", "Tomás", "Ortega Sanz", birth=(1903, 3, 0))
+    _new_person(d, "I0099", "Tomás", "Jalmor Jalvex", birth=(1903, 3, 0))
 
 
 def p_dup_couple_names(d):
-    _new_person(d, "I0097", "Gil", "Ortega Peña", family="hF0097")
-    _new_person(d, "I0098", "Inés", "Ruiz Lomas", family="hF0097")
+    _new_person(d, "I0097", "Gil", "Jalmor Vexal", family="hF0097")
+    _new_person(d, "I0098", "Inés", "Zorvel Xelma", family="hF0097")
     _new_family(d, "F0097", "hI0097", "hI0098")
 
 
@@ -349,23 +349,23 @@ def p_event_no_place(d):
 
 
 def p_dup_person_relative(d):
-    _new_person(d, "I0096", "Tomás", "Ortega Sanz", parent_family="hF0096")
+    _new_person(d, "I0096", "Tomás", "Jalmor Jalvex", parent_family="hF0096")
     _new_family(d, "F0096", "hI0002", "", kids=["hI0096"])
     _get(d, "people", "I0002")["family_list"].append("hF0096")
 
 
 def p_dup_person_child(d):
-    _new_person(d, "I0094", "Mateo", "Ortega Ruiz", family="hF0094")
-    _new_person(d, "I0093", "Lucía", "Ortega Sanz", parent_family="hF0094")
+    _new_person(d, "I0094", "Mateo", "Jalmor Zorvel", family="hF0094")
+    _new_person(d, "I0093", "Lucía", "Jalmor Jalvex", parent_family="hF0094")
     _new_family(d, "F0094", "hI0094", "", kids=["hI0093"])
 
 
 def p_dup_person_fuzzy_year(d):
-    _new_person(d, "I0092", "Juan Tomás", "Ortega Sanz", birth=(1904, 0, 0))
+    _new_person(d, "I0092", "Juan Tomás", "Jalmor Jalvex", birth=(1904, 0, 0))
 
 
 def p_dup_person_fuzzy_spouse(d):
-    _new_person(d, "I0091", "Gil", "Ortega", family="hF0091")
+    _new_person(d, "I0091", "Gil", "Jalmor", family="hF0091")
     _new_family(d, "F0091", "hI0091", "hI0005")
     _get(d, "people", "I0005")["family_list"].append("hF0091")
 
@@ -381,31 +381,31 @@ def _namesakes(d, n, first, surname, parents_a, parents_b):
 
 
 def p_dup_person_fuzzy_named_parents(d):
-    _namesakes(d, 60, ("Juan", "Juan José"), "Pérez López",
-               (("Ramón", "Pérez Gil"), ("Elena", "López Mar")), (("Andrés", "Pérez Soto"), ("Marta", "López Rey")))
+    _namesakes(d, 60, ("Juan", "Juan José"), "Quarván Quenla",
+               (("Ramón", "Quarván Xelmo"), ("Elena", "Quenla Vexlar")), (("Andrés", "Quarván Vomor"), ("Marta", "Quenla Xerrel")))
 
 
 def p_dup_person_fuzzy_same_named_parents(d):
-    parents = (("Hugo", "Moreno Gil"), ("Sara", "Díaz Mar"))
-    _namesakes(d, 66, ("Pablo", "Pablo Luis"), "Moreno Díaz", parents, parents)
+    parents = (("Hugo", "Mornax Xelmo"), ("Sara", "Xolmar Vexlar"))
+    _namesakes(d, 66, ("Pablo", "Pablo Luis"), "Mornax Xolmar", parents, parents)
 
 
 def p_dup_person_fuzzy_same_named_mother(d):
-    mother = ("Nuria", "Vidal Ros")
-    _namesakes(d, 72, ("Tomás", "Tomás Javier"), "Serra Vidal",
-               (("Félix", "Serra Pons"), mother), (("Ignacio", "Serra Mas"), mother))
+    mother = ("Nuria", "Velmex Rosvex")
+    _namesakes(d, 72, ("Tomás", "Tomás Javier"), "Zormel Velmex",
+               (("Félix", "Zormel Ponvex"), mother), (("Ignacio", "Zormel Mazvel"), mother))
 
 
 def p_dup_person_fuzzy_same_named_father(d):
-    father = ("Álvaro", "Cano Ruiz")
-    _namesakes(d, 78, ("Lucía", "Lucía Inés"), "Cano Torres",
-               (father, ("Rosa", "Torres Gil")), (father, ("Clara", "Torres Vela")))
+    father = ("Álvaro", "Vexmar Zorvel")
+    _namesakes(d, 78, ("Lucía", "Lucía Inés"), "Vexmar Tormano",
+               (father, ("Rosa", "Tormano Xelmo")), (father, ("Clara", "Tormano Velxa")))
 
 
 def p_dup_person_fuzzy_adoptive_parents(d):
     """Other names on both sides, but one side is the adopted child of that couple: not its birth parents."""
-    _namesakes(d, 84, ("Diego", "Diego Martín"), "Ortiz Lara",
-               (("Rafael", "Ortiz Bravo"), ("Inés", "Lara Pino")), (("Óscar", "Ortiz Sanz"), ("Eva", "Lara Cid")))
+    _namesakes(d, 84, ("Diego", "Diego Martín"), "Ortvex Larvex",
+               (("Rafael", "Ortvex Bravax"), ("Inés", "Larvex Pinvex")), (("Óscar", "Ortvex Jalvex"), ("Eva", "Larvex Cidvex")))
     _get(d, "families", "F0085")["child_ref_list"][0].update(frel="Adopted", mrel="Adopted")
 
 
@@ -447,7 +447,7 @@ def p_ahnentafel_lost(d):
 
 
 def p_ahnentafel_changed(d):
-    _new_person(d, "I0095", "Gil", "Ortega Peñalba", family="hF0002")
+    _new_person(d, "I0095", "Gil", "Jalmor Vexalba", family="hF0002")
     _get(d, "families", "F0002")["father_handle"] = "hI0095"
     _get(d, "people", "I0004")["family_list"] = []
 
@@ -676,7 +676,7 @@ PLANTS = [
     (p_media_dup_page, "media-dup-page", "C0001 O0001,O0085", False),
     (p_place_vs_description, "place-vs-description", "E0730", False),
     (p_citation_ghost_source, "dangling-ref", "C0002 source_handle -> sources ghost-source", False),
-    (p_surname_marker, "surname-marker", "I0007 Vidal [¿?]", False),
+    (p_surname_marker, "surname-marker", "I0007 Velmex [¿?]", False),
     (p_note_marker_no_tag, "note-marker-no-tag", "N0098 hipotesis", False),
     (p_dup_couple, "dup-couple", "F0001,F0099", False),
     (p_homonym_birth_gap, "homonym-birth-gap", "I0731,I0732", False),
