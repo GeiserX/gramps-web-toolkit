@@ -3,6 +3,7 @@ fake of the Gramps Web API that the apply tests use. Every name and id here is i
 
 from __future__ import annotations
 
+import argparse
 import gzip
 import hashlib
 import json
@@ -792,3 +793,387 @@ def test_lock_refusal_stops_as_refused_and_never_retries_without_snapshot(tmp_pa
     server.fake.store["people"]["anna"]["change"] = server.fake.tick()
     assert gwt_run_main(lst, conf) == 0
     assert state(lst).get("restarts") == 1
+
+
+# --- what a try leaves for the next one -------------------------------------------------------------------------
+
+def edited_by_a_person(server):
+    anna = server.fake.store["people"]["anna"]
+    anna["primary_name"]["first_name"] = "Annabel"
+    anna["change"] = server.fake.tick()
+
+
+def test_a_write_without_an_answer_is_not_tried_again_over_a_persons_edit(tmp_path, server, capsys):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    real, seen = server.fake.request, {"puts": 0}
+
+    def lose_the_answer(method, url, **kw):
+        if method == "PUT" and "/people/anna" in url:
+            seen["puts"] += 1
+            if seen["puts"] == 1:
+                real(method, url, **kw)
+                edited_by_a_person(server)
+                raise ConnectionError("no answer")
+        return real(method, url, **kw)
+
+    server.fake.request = lose_the_answer
+    assert gwt_run_main(lst, conf, "--apply-tries", "3") == 4
+    step = state(lst)["steps"]["apply"]
+    assert (step["status"], step["tries"], step["no_retry"]) == ("failed", 1, ["/people/anna"])
+    assert server.fake.store["people"]["anna"]["primary_name"]["first_name"] == "Annabel" and seen["puts"] == 1
+    assert "/people/anna: the write has no answer" in capsys.readouterr().err
+    # a person looked and runs it again: the old entry in the log does not stop a try that met a busy server
+    server.fake.busy = 1
+    assert gwt_run_main(lst, conf, "--apply-tries", "2") == 0
+    assert state(lst)["steps"]["apply"]["tries"] == 3
+
+
+@pytest.mark.parametrize("answer", [Resp(503, "Service Unavailable"), Resp(400, "X" * 510 + " database is locked")])
+def test_a_write_the_watchdog_cut_off_is_not_tried_again_over_a_persons_edit(tmp_path, server, capsys, answer):
+    """The PUT is answered busy, a person edits the object, and the try is ended while it reads the object again: no
+    line of the log says how the write went."""
+    lst, conf = setup(tmp_path, server, [ANNA])
+    real, seen = server.fake.request, {"puts": 0, "hung": False}
+
+    def busy_then_edited(method, url, **kw):
+        if method == "PUT" and "/people/anna" in url:
+            seen["puts"] += 1
+            if seen["puts"] == 1:
+                edited_by_a_person(server)
+                return answer
+        return real(method, url, **kw)
+
+    def hang_after_it(method, path):
+        if method == "GET" and seen["puts"] == 1 and not seen["hung"]:
+            seen["hung"] = True
+            return 8
+        return 0
+
+    server.fake.request, server.delay = busy_then_edited, hang_after_it
+    assert gwt_run_main(lst, conf, "--stall", "3", "--apply-tries", "3") == 4
+    step = state(lst)["steps"]["apply"]
+    assert (step["status"], step["tries"], step["no_retry"]) == ("failed", 2, ["/people/anna"])
+    assert server.fake.store["people"]["anna"]["primary_name"]["first_name"] == "Annabel" and seen["puts"] == 1
+    assert "/people/anna: someone changed the object after an earlier try" in capsys.readouterr().err
+    assert gwt_run_main(lst, conf) == 0  # a person looked and runs it again
+    assert server.fake.store["people"]["anna"]["primary_name"]["first_name"] == "Anna Maria"
+
+
+def test_a_skip_after_the_watchdog_cut_a_try_off_keeps_a_persons_edit_of_another_field(tmp_path, server, capsys):
+    """The rename lands and is answered busy, a person sets the gender, and the try is ended as it reads the object. The
+    next try finds the name in place; the op after it would set the gender."""
+    lst, conf = setup(tmp_path, server, [ANNA, {**ANNA, "key": "u-male", "set": {"gender": "M"}}])
+    real, seen = server.fake.request, {"puts": 0, "hung": False}
+    anna = server.fake.store["people"]["anna"]
+
+    def lands_busy_then_edited(method, url, **kw):
+        answer = real(method, url, **kw)
+        if method == "PUT" and "/people/anna" in url:
+            seen["puts"] += 1
+            if seen["puts"] == 1:
+                server.fake.store["people"]["anna"].update(gender=2, change=server.fake.tick())
+                return Resp(503, "busy")
+        return answer
+
+    def hang_after_it(method, path):
+        if method == "GET" and seen["puts"] == 1 and not seen["hung"]:
+            seen["hung"] = True
+            return 8
+        return 0
+
+    server.fake.request, server.delay = lands_busy_then_edited, hang_after_it
+    assert anna["gender"] == 0 and gwt_run_main(lst, conf, "--stall", "3", "--apply-tries", "3") == 4
+    step = state(lst)["steps"]["apply"]
+    assert (step["status"], step["tries"], step["no_retry"]) == ("failed", 2, ["/people/anna"])
+    assert server.fake.store["people"]["anna"]["gender"] == 2 and seen["puts"] == 1
+    assert "/people/anna: someone changed the object after an earlier try" in capsys.readouterr().err
+
+
+def test_a_delete_the_first_run_never_came_to_never_takes_the_next_object_with_that_id(tmp_path, server, capsys):
+    server.fake.add("notes", {"handle": "n1", "gramps_id": "N0001", "type": "Research", "text": {"string": "ours"}})
+    delete = {"op": "delete", "key": "d", "ruling": R, "object": {"note": "N0001"}, "expect_unreferenced": True}
+    lst, conf = setup(tmp_path, server, [ANNA, delete])
+    real = server.fake.request
+    server.fake.request = lambda m, url, **kw: Resp(503, "busy") if m == "PUT" and "/people/" in url else real(m, url, **kw)
+    assert gwt_run_main(lst, conf, "--retries", "5", "--apply-tries", "1") == 4
+    server.fake.request = real
+    server.fake.store["notes"]["n1"].update(gramps_id="N0777", change=server.fake.tick())
+    server.fake.add("notes", {"handle": "n2", "gramps_id": "N0001", "type": "Research", "text": {"string": "theirs"}})
+    assert gwt_run_main(lst, conf) == 4
+    assert {"n1", "n2"} <= set(server.fake.store["notes"]) and state(lst)["steps"]["apply"]["no_retry"] == ["/notes/n1"]
+    assert "N0001 named this object in an earlier try and names /notes/n2 now" in capsys.readouterr().err
+
+
+def busy_rename_then(tmp_path, server, ops, person):
+    """The rename of `ops` meets a busy server five times; `person()` then changes the tree, and gwt-run runs again."""
+    lst, conf = setup(tmp_path, server, ops)
+    real = server.fake.request
+    server.fake.request = lambda m, url, **kw: Resp(503, "busy") if m == "PUT" and "/people/" in url else real(m, url, **kw)
+    assert gwt_run_main(lst, conf, "--retries", "5", "--apply-tries", "1") == 4
+    server.fake.request = real
+    person()
+    assert gwt_run_main(lst, conf) == 4
+    return state(lst)["steps"]["apply"]["no_retry"]
+
+
+def test_a_delete_of_an_id_that_was_free_never_takes_what_someone_made_since(tmp_path, server, capsys):
+    delete = {"op": "delete", "key": "d", "ruling": R, "object": {"note": "N0001"}, "expect_unreferenced": True, "expect": "absent"}
+    theirs = {"handle": "n1", "gramps_id": "N0001", "type": "Research", "text": {"string": "theirs"}}
+    assert busy_rename_then(tmp_path, server, [ANNA, delete], lambda: server.fake.add("notes", theirs)) == ["/notes/n1"]
+    assert "n1" in server.fake.store["notes"]
+    assert "N0001 named no object in an earlier try and names this one now" in capsys.readouterr().err
+
+
+def test_a_delete_by_key_never_takes_the_place_someone_put_in_its_stead(tmp_path, server, capsys):
+    made = []
+    ops = [{"op": "add_place", "key": "np", "ruling": R, "name": "Shelbyville", "type": "City"}, ANNA,
+           {"op": "delete_place", "key": "d", "ruling": R, "place": "key:np", "reason": "a duplicate",
+            "expect_unreferenced": True}]
+
+    def person():
+        made.extend(h for h in server.fake.store["places"] if h != "plc1")
+        del server.fake.store["places"][made[0]]
+        server.fake.add("places", {"handle": "pl9", "gramps_id": "P0999", "name": {"value": "Shelbyville"}, "place_type": "City"})
+    assert busy_rename_then(tmp_path, server, ops, person) == [f"/places/{made[0]}"]
+    assert "pl9" in server.fake.store["places"]
+    assert "key:np named this object in an earlier try and names /places/pl9 now" in capsys.readouterr().err
+
+
+def test_a_delete_that_landed_never_takes_the_next_object_with_that_id(tmp_path, server, capsys):
+    server.fake.add("notes", {"handle": "n1", "gramps_id": "N0001", "type": "Research", "text": {"string": "ours"}})
+    delete = {"op": "delete", "key": "d", "ruling": R, "object": {"note": "N0001"}, "expect_unreferenced": True}
+    lst, conf = setup(tmp_path, server, [delete])
+    real, seen = server.fake.request, []
+
+    def lands_and_says_busy(method, url, **kw):
+        if method == "DELETE" and url.endswith("/notes/n1"):
+            seen.append(url)
+            real(method, url, **kw)
+            server.fake.add("notes", {"handle": "n2", "gramps_id": "N0001", "type": "Research", "text": {"string": "theirs"}})
+            return Resp(503, "Service Unavailable")
+        return real(method, url, **kw)
+
+    server.fake.request = lands_and_says_busy
+    assert gwt_run_main(lst, conf, "--apply-tries", "3") == 4
+    step = state(lst)["steps"]["apply"]
+    assert (step["status"], step["tries"], step["no_retry"]) == ("failed", 2, ["/notes/n1"])
+    assert "n2" in server.fake.store["notes"] and len(seen) == 1
+    assert "/notes/n1: N0001 named this object in an earlier try and names /notes/n2 now" in capsys.readouterr().err
+
+
+def test_a_doubt_nobody_was_told_about_stops_the_next_gwt_run_once(tmp_path, server, capsys):
+    r = a_run(tmp_path, server)
+    r.state = {"steps": {"apply": {}}}
+    (r.dir / "apply.1.jsonl").write_text(json.dumps({"event": "no-retry", "path": "/people/anna", "why": "changed"}) + "\n")
+    with pytest.raises(gwt_run.Stop, match="/people/anna: changed") as exc:
+        r.apply()
+    assert exc.value.code == 4 and r.step("apply")["told"] == {"apply.1.jsonl": (r.dir / "apply.1.jsonl").stat().st_size}
+    r._stop_on_doubt()  # told
+    r.mark("apply", "running", tries=1)
+    r._stop_on_doubt()  # and still told once the next try has begun
+    with open(r.dir / "apply.1.jsonl", "a") as fh:
+        fh.write(json.dumps({"event": "no-retry", "path": "/people/bert", "why": "changed"}) + "\n")
+    with pytest.raises(gwt_run.Stop, match="/people/bert") as exc:
+        r._stop_on_doubt()
+    assert "anna" not in str(exc.value)
+
+
+def test_a_run_that_starts_over_does_not_stop_for_what_an_older_try_met(tmp_path, server):
+    lst, conf = setup(tmp_path, server, [NOBODY])
+    assert gwt_run_main(lst, conf) == 3  # refused by the dry run, nothing written
+    (Path(f"{lst}.run") / "apply.1.jsonl").write_text(json.dumps({"event": "no-retry", "path": "/people/anna", "why": "old"}) + "\n")
+    lst.write_text(json.dumps(ANNA) + "\n")
+    assert gwt_run_main(lst, conf) == 0
+
+
+def test_a_try_that_was_ended_is_not_judged_by_the_result_of_an_older_one(tmp_path, server):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    d = tmp_path / "d"
+    d.mkdir()  # left by a run that wrote nothing and started over
+    (d / "apply-1.json").write_text(json.dumps([{"key": "u-anna", "op": "update_person", "status": "conflict", "reason": "old"}]))
+    seen = {"logins": 0, "hung": False}
+
+    def hang_in_the_first_try(method, path):
+        seen["logins"] += path == "/api/token/"
+        if seen["logins"] == 2 and method == "GET" and not seen["hung"]:
+            seen["hung"] = True
+            return 8
+        return 0
+
+    server.delay = hang_in_the_first_try
+    assert gwt_run_main(lst, conf, "--dir", str(d), "--stall", "3", "--apply-tries", "2") == 0
+
+
+@pytest.mark.parametrize("where", ["login", "check"])
+def test_a_busy_server_before_the_first_write_never_drops_the_snapshot(tmp_path, server, where):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    real, seen = server.fake.request, {"logins": 0}
+
+    def busy_then_edited(method, url, **kw):
+        if url.endswith("/api/token/"):
+            seen["logins"] += 1  # 1 is the backup, 2 the first apply try, 3 the second
+            if seen["logins"] == 3:
+                edited_by_a_person(server)
+            if seen["logins"] == 2 and where == "login":
+                return Resp(503, "Service Unavailable")
+        elif seen["logins"] == 2 and method == "GET" and where == "check":
+            return Resp(503, "Service Unavailable")
+        return real(method, url, **kw)
+
+    server.fake.request = busy_then_edited
+    assert gwt_run_main(lst, conf, "--apply-tries", "3") == 4
+    step = state(lst)["steps"]["apply"]
+    assert (step["status"], step["tries"]) == ("refused", 2)
+    assert server.fake.store["people"]["anna"]["primary_name"]["first_name"] == "Annabel"
+    assert not [c for c in server.fake.writes() if "people" in c[1]]
+
+
+def a_run(tmp_path, server):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    r = gwt_run.Run(argparse.Namespace(change_list=str(lst), dir=None, config=str(conf), tree=None))
+    r.dir.mkdir()
+    return r
+
+
+def test_only_a_write_to_the_tree_counts_as_written(tmp_path, server):
+    from gwt_apply.lock import LOCK_HANDLE
+    r = a_run(tmp_path, server)
+    log = r.dir / "apply.1.jsonl"
+    before = [{"event": "start", "dry_run": False}, {"method": "POST", "path": "/token/", "dry_run": False},
+              {"method": "POST", "path": "/backups/", "dry_run": False}, {"method": "GET", "path": "/people/", "dry_run": False},
+              {"method": "PUT", "path": f"/notes/{LOCK_HANDLE}", "dry_run": False},
+              {"method": "POST", "path": "/objects/", "dry_run": False, "body": [{"handle": LOCK_HANDLE}]},
+              {"method": "PUT", "path": "/people/anna", "dry_run": True}, 5]
+    assert r._wrote() is False
+    log.write_text("".join(json.dumps(e) + "\n" for e in before) + '{"event": "write-beg')  # cut off by a crash
+    assert r._wrote() is False
+    for wrote in ({"event": "write-begins", "path": "/people/anna"}, {"method": "PUT", "path": "/people/anna", "dry_run": False}):
+        log.write_text(json.dumps(wrote) + "\n")  # the second: a log from before the first existed
+        assert r._wrote() is True
+
+
+def test_what_a_run_keeps_is_the_owners_only(tmp_path, server):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    d = tmp_path / "kept"
+    old = os.umask(0o022)
+    try:
+        assert gwt_run_main(lst, conf, "--dir", str(d)) == 0
+        open_ = {p.name for p in d.iterdir() if p.stat().st_mode & 0o077}
+        assert d.stat().st_mode & 0o777 == 0o700
+        assert open_ <= {"gate.json"}  # written by gwt-check, inside the closed folder
+        state_file = d / "run.json"
+        (d / "run.tmp").write_text("left by a crash")
+        os.chmod(d / "run.tmp", 0o644)
+        r = gwt_run.Run(argparse.Namespace(change_list=str(lst), dir=str(d), config=str(conf), tree=None))
+        r.state = json.loads(state_file.read_text())
+        r.save()
+        assert state_file.stat().st_mode & 0o777 == 0o600
+    finally:
+        os.umask(old)
+
+
+def test_a_file_already_there_becomes_the_owners_only(tmp_path):
+    for name, text in (("empty", ""), ("full", "kept\n")):
+        p = tmp_path / name
+        p.write_text(text)
+        p.chmod(0o644)
+        with open(p, "a", encoding="utf-8", opener=gwt_run._private) as fh:
+            assert p.stat().st_mode & 0o777 == 0o600  # before anything is written
+            fh.write("x")
+        assert p.read_text() == text + "x"
+
+
+def test_a_new_file_is_never_open_to_others(tmp_path, monkeypatch):
+    monkeypatch.setattr(gwt_run.os, "fchmod", lambda *a: None)  # the mode it is created with
+    old = os.umask(0o022)
+    try:
+        os.close(gwt_run._private(tmp_path / "new", os.O_WRONLY | os.O_CREAT))
+    finally:
+        os.umask(old)
+    assert (tmp_path / "new").stat().st_mode & 0o777 == 0o600
+
+
+def test_every_output_kept_becomes_the_owners_only_also_of_a_step_that_is_done(tmp_path, server):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    real = server.fake.request
+    server.fake.request = lambda m, url, **kw: Resp(503, "busy") if m == "PUT" else real(m, url, **kw)
+    assert gwt_run_main(lst, conf, "--apply-tries", "1") == 4
+    d = Path(f"{lst}.run")
+    outside = tmp_path / "outside"
+    outside.write_text("not of this run")
+    (d / "gate.out.prev").symlink_to(outside)
+    (d / "verify.out.prev").write_text("an earlier verify")
+    for p in (d / "backup.out", d / "apply.out", d / "verify.out.prev", outside):
+        p.chmod(0o644)
+    server.fake.request = real
+    assert gwt_run_main(lst, conf) == 0
+    assert {p.name: oct(p.stat().st_mode & 0o777) for p in d.glob("*.out*") if not p.is_symlink() and p.stat().st_mode & 0o077} == {}
+    assert (d / "apply.out.prev").stat().st_size and outside.stat().st_mode & 0o777 == 0o644
+
+
+def test_a_run_that_is_done_closes_what_an_older_version_left_open(tmp_path, server, capsys):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    assert gwt_run_main(lst, conf) == 0
+    d = Path(f"{lst}.run")
+    outside = tmp_path / "outside"
+    outside.write_text("not of this run")
+    theirs = [d / name for name in ("notes.txt", "gate-notes.json", "backup.json", "apply-final.json", "apply-0.json",
+                                    "apply-01.json", "apply-1.json.bak", "apply.notes.jsonl", "verify.out.txt",
+                                    "my-run.json", "pre-json.gz")]
+    for p in theirs:
+        p.write_text("nor this")
+    (d / "gate.out.prev").symlink_to(outside)
+    (d / "verify.out.prev").symlink_to(tmp_path / "nowhere")
+    for name in ("apply.out.prev", "pre.prev.json.gz"):
+        (d / name).write_text("from before")
+    own = [p for p in d.iterdir() if p.is_file() and not p.is_symlink() and p not in (*theirs, d / "run.lock")]
+    assert {"run.json", "pre.json.gz", "backup.out", "apply.out", "apply.out.prev", "apply-1.json", "dry_run.json",
+            "verify.json", "gate.json"} <= {p.name for p in own}
+    assert all([p for p in own if p.match(f"{step}.*.jsonl")] for step in ("dry_run", "apply", "verify"))
+    for p in (*own, outside, *theirs):
+        p.chmod(0o644)
+    capsys.readouterr()
+    assert gwt_run_main(lst, conf) == 0 and "done before: every step" in capsys.readouterr().out
+    assert [p.name for p in own if p.stat().st_mode & 0o777 != 0o600] == []
+    assert [p.name for p in (outside, *theirs) if p.stat().st_mode & 0o777 != 0o644] == []
+
+
+def test_a_device_keeps_its_mode(monkeypatch):
+    monkeypatch.setattr(gwt_run.os, "fchmod", lambda *a: pytest.fail("changed the mode of a device"))
+    os.close(gwt_run._private(os.devnull, os.O_WRONLY))
+
+
+def test_the_geocode_note_in_gate_out_is_the_owners_only(tmp_path, server, monkeypatch):
+    r = a_run(tmp_path, server)
+    r.args = argparse.Namespace(known=None, config=None)
+    r.state = {"steps": {"gate": {}}}
+    new = {"new": [{"check": "place-no-coords", "key": "P0001"}]}
+
+    def watch(*a, **kw):  # leaves no gate.out
+        (r.dir / "gate.json").write_text(json.dumps(new))
+        return 1, None, None
+    monkeypatch.setattr(r, "watch", watch)
+    monkeypatch.setattr(r, "_places_added", lambda: {"P0001"})
+    old = os.umask(0o022)
+    try:
+        r.gate()
+    finally:
+        os.umask(old)
+    assert r.step("gate")["geocode"] == ["P0001"] and (r.dir / "gate.out").stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("module", ["gwt_apply", "gwt_check"])
+def test_no_step_runs_a_module_from_the_folder_it_is_started_in(tmp_path, server, monkeypatch, module):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    here = tmp_path / "here"
+    here.mkdir()
+    (here / f"{module}.py").write_text("raise SystemExit(9)")
+    monkeypatch.chdir(here)
+    assert gwt_run_main(lst, conf) == 0
+
+
+def test_a_config_that_is_not_utf8_is_bad_input(tmp_path, server, capsys):
+    lst, conf = setup(tmp_path, server, [ANNA])
+    conf.write_bytes(b"GWT_URL=http://127.0.0.1/\xff\n")
+    assert gwt_run_main(lst, conf) == 2
+    assert "--config: " in capsys.readouterr().err

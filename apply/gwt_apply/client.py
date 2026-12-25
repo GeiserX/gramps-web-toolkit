@@ -6,11 +6,13 @@ import base64
 import copy
 import hashlib
 import json
+import math
 import os
 import re
 import time
 import urllib.parse
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import requests
@@ -33,6 +35,7 @@ NAMESPACE = {
     "Note": "notes",
     "Tag": "tags",
 }
+CLS_OF_NAMESPACE = {ns: cls for cls, ns in NAMESPACE.items()}
 
 
 class ApiError(RuntimeError):
@@ -87,6 +90,43 @@ def url_problem(url: str) -> str | None:
     if parts.scheme not in ("http", "https") or not parts.netloc:
         return f"GWT_URL must be an http:// or https:// address, such as https://gramps.example.org; got {url!r}"
     return None
+
+
+REDIRECTS = 5  # hops one login or write may take on its own server
+RETRY_AFTER_MAX = 3600.0  # s: the longest wait a Retry-After header can ask for
+
+
+def _retry_after(value: str | None, default: float) -> float:
+    """Seconds a Retry-After header asks to wait, from its number of seconds or its HTTP date, never negative and at
+    most RETRY_AFTER_MAX. `default` when the header is missing or cannot be read."""
+    text = str(value or "").strip()
+    try:
+        wait = float(text)
+    except ValueError:
+        try:
+            when = parsedate_to_datetime(text)
+            wait = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp() - time.time()
+        except (TypeError, ValueError, IndexError, OverflowError):
+            return default
+    return min(max(wait, 0.0), RETRY_AFTER_MAX) if math.isfinite(wait) else default
+
+
+PORTS = {"http": 80, "https": 443}  # what an address without a port means
+
+
+def _same_server(url: str, target: str) -> bool:
+    """Whether a login or a write sent to `url` may follow a redirect to `target`: the same scheme, host and port, or
+    the same host going from http to https on the standard ports. Never another host, and never back to http."""
+    try:
+        a, b = urllib.parse.urlsplit(url), urllib.parse.urlsplit(target)
+        ports = tuple(PORTS.get(x.scheme) if x.port is None else x.port for x in (a, b))
+    except ValueError:
+        return False
+    if not a.hostname or a.hostname != b.hostname:
+        return False
+    if a.scheme == b.scheme:
+        return ports[0] == ports[1]
+    return (a.scheme, b.scheme) == ("http", "https") and ports == (80, 443)
 
 
 def jwt_claims(token: str) -> dict:
@@ -168,6 +208,15 @@ class Client:
         # updates whose lost answer was followed by a read showing neither the old nor the sent object, or by no
         # read at all: someone else may have written it, so no later pass may write it again
         self.diverged: set[tuple[str, str]] = set()
+        # A PUT or a DELETE that no read or answer confirmed yet, with the keys of the ops it was for: the states the
+        # object may be in when nobody else touched it. Any other state is someone's change, and a retry keeps it.
+        self.tried: dict[tuple[str, str], tuple[list[dict], frozenset]] = {}
+        self.doomed: dict[tuple[str, str], tuple[list[dict], frozenset]] = {}
+        # (op key, class, reference) -> the handle an op took it for, in this run or in an earlier one of the list;
+        # None when no object had it
+        self.meant: dict[tuple[str, str, str], str | None] = {}
+        self.created: dict[tuple[str, str], str | None] = {}  # (class, handle) -> gramps_id created by this list
+        self.checked: dict[tuple[str, str], dict] = {}  # what the look right before a delete found
         self._etags: dict[tuple[str, str], str | None] = {}  # the If-Match value of each object's last plain GET
         self._conditional: bool | None = None  # whether the server's ETags work as If-Match; asked before the first PUT
         self.unsure: set[tuple[str, str]] = set()  # creates with no answer: the server may have them
@@ -184,6 +233,8 @@ class Client:
         self.repointed: dict[str, str] = {}  # loser source or person -> winner, from this run's merges (also in a dry run)
         self.unanswered_merges: dict[tuple[str, str], str] = {}  # (class, loser) -> winner of a merge with no answer
         self.reads: set[tuple[str, str]] = set()  # every object the run read, for the snapshot check
+        # (class, Gramps ID) -> the handle the run took it for, None when no object had it, for the snapshot check
+        self.named: dict[tuple[str, str], str | None] = {}
         self.listed: set[str] = set()  # every class the run searched as a whole
         self.deleted: set[tuple[str, str]] = set()  # objects a merge removed
         self.merges: list[tuple[str, str, str]] = []  # (class, winner, loser) of every merge this run made or planned
@@ -202,6 +253,7 @@ class Client:
         # whole class may change: the applier writes what it holds for that object first
         self.touch = None
         self._last_login = 0.0
+        self._write_begun = False  # whether the log already says that a write to the tree may have begun
 
     # -- plumbing ---------------------------------------------------------
 
@@ -271,6 +323,47 @@ class Client:
         self._log.close()
         self._log = None
 
+    def _send(self, method: str, url: str, **kw):
+        """One HTTP request. A GET follows redirects: requests takes the token off when the host changes. A login or a
+        write follows a 307 or 308 on its own server only (`_same_server`), because its body holds the password or
+        the tree's data, and every other redirect is refused with nothing sent on."""
+        if method == "GET":
+            return self.session.request(method, url, **kw)
+        for _ in range(REDIRECTS + 1):
+            r = self.session.request(method, url, allow_redirects=False, **kw)
+            if r.status_code not in (301, 302, 303, 307, 308):
+                return r
+            target = urllib.parse.urljoin(url, r.headers.get("Location") or "")
+            if r.status_code not in (307, 308) or not _same_server(url, target):
+                break
+            url = target
+            kw.pop("params", None)  # the Location is the whole address, its query included
+        where = "/".join(target.split("/")[:3])
+        self.log(method=method, path=urllib.parse.urlsplit(url).path, status=r.status_code, error="redirect refused")
+        raise ApiError(f"the server answered {method} with a redirect to {where} (HTTP {r.status_code}); a login or a "
+                       "write is not sent on, so this one did nothing: set GWT_URL to the server's final address",
+                       r.status_code)
+
+    @staticmethod
+    def _is_lock(path: str, body: Any = None) -> bool:
+        """Whether a request is about the tree lock's own note, which is no part of the tree's data."""
+        from .lock import LOCK_HANDLE
+        return LOCK_HANDLE in path or (path == "/objects/" and isinstance(body, list)
+                                       and any(o.get("handle") == LOCK_HANDLE for o in body))
+
+    def _write_begins(self, path: str, body: Any = None) -> None:
+        """Say in the log, before the first write to the tree is sent, that the tree may no longer be what the snapshot
+        holds: true from here on whatever happens to the answer, or to this process."""
+        if not self._write_begun and path != "/backups/" and not self._is_lock(path, body):
+            self.log(event="write-begins", path=path)
+            self._write_begun = True
+
+    def _no_retry(self, path: str, why: str, **what) -> None:
+        """Say in the log that this write must not be tried again without a person looking at the object. gwt-run reads
+        it from there, so it also holds when the run is killed before it reports."""
+        if not self._is_lock(path):  # the lock has its own rules
+            self.log(event="no-retry", path=path, why=why, **what)
+
     def login(self):
         # the server rate-limits logins (429): space them out and wait when told to
         for attempt in range(1, 7):
@@ -284,16 +377,14 @@ class Client:
             else:
                 path, body = "/token/", {"username": self.username, "password": self._password}
             try:
-                r = self.session.request(
-                    "POST", self.base + path, json=body, headers={"User-Agent": USER_AGENT}, timeout=60
-                )
+                r = self._send("POST", self.base + path, json=body, headers={"User-Agent": USER_AGENT}, timeout=60)
             except (requests.ConnectionError, requests.Timeout) as exc:
                 self.log(method="POST", path=path, status=None, error=type(exc).__name__)
                 raise Retryable(f"login: {type(exc).__name__}") from exc
             self.log(method="POST", path=path, status=r.status_code)
             if r.status_code != 429:
                 break
-            time.sleep(float(r.headers.get("Retry-After") or 5 * attempt))
+            time.sleep(_retry_after(r.headers.get("Retry-After"), 5 * attempt))
         if r.status_code != 200:
             raise ApiError(f"login failed: HTTP {r.status_code}", r.status_code)
         self.token = r.json()["access_token"]
@@ -323,14 +414,14 @@ class Client:
             raise ApiError(f"{method} {path}: a dry run on a snapshot does not reach the server")
         if self.token is None:
             self.login()
+        if method != "GET":
+            self._write_begins(path, kw.get("json"))
         for attempt in (1, 2):
             headers = dict(kw.pop("headers", {}) or {})
             headers["Authorization"] = f"Bearer {self.token}"
             headers["User-Agent"] = USER_AGENT
             try:
-                r = self.session.request(
-                    method, self.base + path, headers=headers, timeout=120, **kw
-                )
+                r = self._send(method, self.base + path, headers=headers, timeout=120, **kw)
             except (requests.ConnectionError, requests.Timeout) as exc:
                 # the write may or may not have happened: the op starts over from fresh reads. The body goes in the
                 # log line, so a revert can tell whether the server holds it.
@@ -347,15 +438,18 @@ class Client:
                 self.login()
                 continue
             break
+        busy = r.status_code >= 500 or "database is locked" in r.text[:2000].lower()
         entry = {"method": method, "path": path, "status": r.status_code, **({"object": record} if record is not None else {})}
         if write and "json" in kw:
             entry["body"] = kw["json"]
             if method == "POST" and path == "/objects/" and r.status_code == 201:
                 entry["gramps_id"] = _new_gramps_id(r, kw["json"])
+        if method != "GET":
+            entry["busy"] = busy  # the next try goes by this: `error` may be cut before the words that say so
         if r.status_code >= 400:
             entry["error"] = r.text[:500]
         self.log(**entry)
-        if r.status_code >= 500 or "database is locked" in r.text[:2000].lower():
+        if busy:
             if write:
                 self.unknown_write.append(f"{method} {path}")
             raise Retryable(f"{method} {path}: HTTP {r.status_code}", r.status_code)
@@ -430,6 +524,7 @@ class Client:
             if c == cls and obj.get("gramps_id") == gramps_id:
                 return h
         handle = self._index(cls).get(gramps_id)
+        self.named[(cls, gramps_id)] = handle
         if handle is None or (cls, handle) in self.deleted:
             return None
         if (cls, handle) in self.unsure and not self.exists(cls, handle):  # merged away by a lost request
@@ -522,11 +617,15 @@ class Client:
             self.log(method="POST", path="/objects/", body=[obj], planned=True)
             return
         self.unsure.add((cls, obj["handle"]))
+        self.created.setdefault((cls, obj["handle"]), None)
         self._wrote(cls, obj)  # before the request: if its answer is lost, the retry reads the server
         r = self._request("POST", "/objects/", write=True, json=[obj])
         if r.status_code != 201:
+            if not (r.status_code >= 500 or "database is locked" in r.text[:2000].lower()):
+                self.created.pop((cls, obj["handle"]), None)
             raise ApiError(f"create {cls}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
         self.unsure.discard((cls, obj["handle"]))
+        self.created[(cls, obj["handle"])] = _new_gramps_id(r, [obj])
         self.written[(cls, obj["handle"])] = copy.deepcopy(obj)
         self._remember(cls, obj["handle"], obj)
 
@@ -551,6 +650,7 @@ class Client:
                 after = self.get_live(cls, handle)
             except ApiError as exc:
                 self.log(event="update-readback", path=path, state="unknown-unreadable")
+                self._no_retry(path, "the write went through and could not be read back")
                 raise ApiError("PUT succeeded but readback unavailable; inspect before retry") from exc
             if after is not None and self._update_state(after) == wanted:
                 return after
@@ -568,6 +668,57 @@ class Client:
             return value
         return Client._with_ref_defaults(clean({k: v for k, v in obj.items()
                                                 if k not in ("change", "_read", "_snap", "extended", "profile", "backlinks")}))
+
+    @staticmethod
+    def tried_state(cls: str, obj: dict) -> dict:
+        """`_update_state` without a person's family lists: the server changes those with every family write, and an
+        update takes them from its own fresh read."""
+        return {k: v for k, v in Client._update_state(obj).items()
+                if cls != "Person" or k not in ("family_list", "parent_family_list")}
+
+    def _op_keys(self) -> frozenset:
+        return frozenset(self.context.get("keys") or [self.context.get("key")])
+
+    def settle(self, *keys: str) -> None:
+        """These ops are about to end as done or skipped, which says only that their own fields are as asked: look at
+        each whole object they left in doubt, so an edit of another field is not taken for theirs."""
+        for cls, handle in sorted({k for kept in (self.tried, self.doomed) for k, (_, theirs) in kept.items()
+                                   if theirs & set(keys)}):
+            self.settle_object(cls, handle)
+
+    def settle_object(self, cls: str, handle: str) -> None:
+        """Read an object that an unanswered write or delete left in doubt. As it was, as the list wrote it, or gone: no
+        longer in doubt. Anything else is someone's change, and a conflict."""
+        key, path = (cls, handle), f"/{NAMESPACE[cls]}/{handle}"
+        ours = self._ours(key)
+        if not ours:
+            return
+        live = self.get_live(cls, handle)
+        state = None if live is None else self.tried_state(cls, live)
+        if live is not None and state not in ours:
+            self._edited(key, path)
+            raise Stale(f"{cls} {live.get('gramps_id') or handle}: someone changed it after an earlier try to write or "
+                        "delete it; their change was kept, look at it before you run the list again", 412)
+        self.log(event="settled", path=path, after=state)
+        self.tried.pop(key, None)
+        if live is None:
+            self.doomed.pop(key, None)
+        elif key in self.doomed:
+            self.doomed[key] = ([state], self.doomed[key][1])
+
+    def _ours(self, key: tuple[str, str]) -> list[dict]:
+        """The states an object in doubt may be in when nobody else touched it."""
+        return [state for kept in (self.tried, self.doomed) if key in kept for state in kept[key][0]]
+
+    def _edited(self, key: tuple[str, str], path: str) -> None:
+        self._no_retry(path, "someone changed the object after an earlier try to write or delete it")
+        self.diverged.add(key)
+
+    def _refused(self, key: tuple[str, str]) -> None:
+        """The server refused the PUT just sent: what it held is on no object of ours, now or later."""
+        if self.tried.pop(key, None) and key in self.doomed:
+            self.doomed[key][0].pop()
+        self.unconfirmed.pop(key, None)
 
     @staticmethod
     def _with_ref_defaults(obj: dict) -> dict:
@@ -623,21 +774,34 @@ class Client:
         conditional = self._sends_if_match()  # before the read, so nothing comes between the read and the PUT
         fresh = self.get_live(cls, obj["handle"])
         if fresh is None:
+            self._no_retry(path, "the object was deleted before the write")
             raise Stale(f"{cls} {obj['handle']} disappeared before update")
         if "_snap" in obj and fresh.get("change") != obj["_snap"]:
+            self._no_retry(path, "the object changed since the snapshot")
             raise Stale(f"{cls} {obj.get('gramps_id') or obj['handle']} changed since the snapshot; take a new one")
+        key = (cls, obj["handle"])
+        ours = self._ours(key)
+        if ours and self.tried_state(cls, fresh) not in ours:
+            self._edited(key, path)
+            raise ApiError(f"update {cls} {obj.get('gramps_id') or obj['handle']}: someone changed it after an earlier try "
+                           "to write or delete it; their change was kept, look at it before you run the list again")
         if "_read" in obj and self._update_state(fresh) != self._update_state(json.loads(obj["_read"])):
             raise Retryable(f"update {cls} {obj['handle']}: changed since read")
         etag = self._etags.get((cls, obj["handle"])) if conditional else None
         if require_strong_etag and not (etag or "").startswith('"'):
             raise NoStrongEtag(f"update {cls} {obj['handle']}: server gave no strong ETag for a conditional write")
         before = {k: v for k, v in fresh.items() if k != "_read"}
+        self._write_begins(path)
         self.log(event="update-preimage", path=path, before=before, intended=body,
                  before_sha256=hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest())
         if cls == "Family":
             self._wrote(cls, before)  # the server also edits the lists of members who left
         self._wrote(cls, body)
         self.unconfirmed[(cls, obj["handle"])] = copy.deepcopy(body)  # until a read shows what happened
+        if not self._is_lock(path):
+            self.tried[key] = ([self.tried_state(cls, before), self.tried_state(cls, body)], self._op_keys())
+            if key in self.doomed:  # an op ahead of the delete writes the object again: that is no one else's change
+                self.doomed[key][0].append(self.tried_state(cls, body))
         try:
             r = self._request("PUT", path, write=True, json=body, headers={"If-Match": etag} if etag else {})
         except Retryable as exc:
@@ -646,6 +810,7 @@ class Client:
                 now = self.get_live(cls, obj["handle"])
             except ApiError as read_exc:
                 self.log(event="update-reconciliation", path=path, state="unknown-unreadable")
+                self._no_retry(path, "the write has no answer and the object could not be read after it")
                 self.diverged.add((cls, obj["handle"]))
                 raise ApiError("update result unknown and readback unavailable; inspect before retry") from read_exc
             if now is not None and self._update_state(now) == self._update_state(body):
@@ -657,12 +822,18 @@ class Client:
                 self.unconfirmed.pop((cls, obj["handle"]), None)
                 raise exc
             self.log(event="update-reconciliation", path=path, state="diverged", after=now)
+            self._no_retry(path, "the write has no answer and the object holds someone else's change")
             self.diverged.add((cls, obj["handle"]))  # neither state: another writer may have changed it
             raise ApiError("update result differs from both preimage and intended object; no automatic retry") from exc
+        except ApiError:  # a refused redirect or login: this write is in no doubt
+            self.log(event="update-refused", path=path)  # the request has no line of its own that says so
+            self._refused(key)
+            raise
         if r.status_code != 200:
-            self.unconfirmed.pop((cls, obj["handle"]), None)  # refused: nothing was written
+            self._refused(key)
             if etag and r.status_code == 412:
                 self.diverged.add((cls, obj["handle"]))  # 412: stop --until-done
+                self._no_retry(path, "someone else changed the object between the read and the write")
                 raise Stale(f"update {cls} {obj.get('gramps_id') or obj['handle']}: someone else changed it between the "
                             "read and the write (HTTP 412); their change was kept and this one was not written, "
                             "check the object and run the list again", 412)
@@ -670,8 +841,13 @@ class Client:
         after = self._readback(cls, obj["handle"], body, path)
         if after is None or self._update_state(after) != self._update_state(body):
             self.log(event="update-readback", path=path, state="mismatch", after=after)
+            if after is None or self._update_state(after) != self._update_state(before):  # not just a slow read
+                self._no_retry(path, "the write went through and the object reads back as something else")
             raise ApiError("PUT succeeded but readback differs from intended object; no automatic retry")
         self.log(event="update-readback", path=path, state="verified", after=after)
+        self.tried.pop(key, None)
+        if key in self.doomed:
+            self.doomed[key] = ([self.tried_state(cls, body)], self.doomed[key][1])
         self.unconfirmed.pop((cls, obj["handle"]), None)
         self.written[(cls, obj["handle"])] = copy.deepcopy(body)
 
@@ -680,7 +856,10 @@ class Client:
         line, so --revert can make it again."""
         if self.dry_run:
             raise ApiError("delete in a dry run")
-        r = self._request("DELETE", f"/{NAMESPACE[cls]}/{handle}", write=True, record=record)
+        path = f"/{NAMESPACE[cls]}/{handle}"
+        if record is not None:
+            self.log(event="delete-preimage", path=path, object=record)  # for the next try, if this run is killed now
+        r = self._request("DELETE", path, write=True, record=record)
         if r.status_code not in (200, 404):
             raise ApiError(f"delete {cls} {handle}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
         self.written.pop((cls, handle), None)
@@ -697,6 +876,9 @@ class Client:
         except Retryable:
             # like a lost merge: the object may still be there, so the retry asks the server
             self.deleted.discard((cls, handle))
+            self.stale.add((cls, handle))  # not in the snapshot
+            if (cls, handle) in self.checked:  # what the first try meant to delete, and no later state of it
+                self.doomed.setdefault((cls, handle), ([self.checked[(cls, handle)]], self._op_keys()))
             self.unsure.add((cls, handle))
             raise
         except ApiError:
@@ -710,6 +892,8 @@ class Client:
         A dry run only marks the loser as gone; the op shows what would move.
         """
         self._touched(None, None)  # a merge rewrites whatever pointed at the loser
+        for handle in (winner, loser):  # while they can still be told from what the merge makes of them
+            self.settle_object(cls, handle)
         path = f"/{NAMESPACE[cls]}/{winner}/merge/{loser}"
         self.deleted.add((cls, loser))
         self.merges.append((cls, winner, loser))
@@ -730,6 +914,9 @@ class Client:
             self.deleted.discard((cls, loser))
             self.unsure.add((cls, loser))
             self.unanswered_merges[(cls, loser)] = winner
+            raise
+        except ApiError:  # a refused redirect or login: nothing was merged
+            self.deleted.discard((cls, loser))
             raise
         if r.status_code != 200:
             self.deleted.discard((cls, loser))

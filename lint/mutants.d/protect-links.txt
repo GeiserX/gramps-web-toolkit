@@ -1,0 +1,7 @@
+# Protected people reached through links and stored keys. file | exact text | replacement | why
+gwt_lint/rules_tree.py | if kind in ("add_event", "move_event", "link_event"): | if kind in ("add_event", "move_event"): | link_event to a protected person is protect-event
+gwt_lint/rules_tree.py | people, families, _ = _people(view, cls, ref, families_as_spouses=False, stored_keys=True) | people, families, _ = _people(view, cls, ref, families_as_spouses=False) | a protected person named by the key of an earlier list is found
+gwt_lint/rules_tree.py |             if cls == "Event":  # and whoever this list links |             if False:  # and whoever this list links | an edit of an event the list gives a protected person is found
+gwt_lint/rules_tree.py | ev = view.events.get(_stored_or_made(view, "Event", ref)) or {} | ev = view.events.get(view.resolve(ref, "Event")) or {} | an event named by key is compared with what it has
+gwt_lint/rules_tree.py | same = (_stored_or_made(view, "Place", v) if v else None) == (ev.get("place") or None) | same = (view.resolve(v, "Place") if v else None) == (ev.get("place") or None) | a place named by key is compared with the event's place
+gwt_lint/rules_tree.py | direct = alive(targets + [who for cls, ref in targets if cls == "Event" | direct = alive(targets + [who for cls, ref in targets if False | a quote on an event the list links to a living person is found

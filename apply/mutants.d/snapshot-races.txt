@@ -1,0 +1,59 @@
+# What a person changes while gwt-apply works, redirects and private files. file | exact text | replacement | why
+gwt_apply/client.py | min(max(wait, 0.0), RETRY_AFTER_MAX) if math.isfinite(wait) else default | wait | a Retry-After is never negative, endless or not a number
+gwt_apply/client.py | except (TypeError, ValueError, IndexError, OverflowError): | except ZeroDivisionError: | a Retry-After that does not read gives the default wait, not a crash
+gwt_apply/client.py | wait = (when if when.tzinfo else when.replace(tzinfo=timezone.utc)).timestamp() - time.time() | wait = default | a Retry-After that is an HTTP date is waited for
+gwt_apply/client.py | time.sleep(_retry_after(r.headers.get("Retry-After"), 5 * attempt)) | time.sleep(float(r.headers.get("Retry-After") or 5 * attempt)) | a login answered 429 with a date goes on
+gwt_apply/client.py | if not a.hostname or a.hostname != b.hostname: | if not a.hostname: | a write is never sent on to another host
+gwt_apply/client.py |         return ports[0] == ports[1] |         return True | a write is never sent on to another port
+gwt_apply/client.py | return (a.scheme, b.scheme) == ("http", "https") and ports == (80, 443) | return True | a write is never sent on from https to http
+gwt_apply/client.py | return (a.scheme, b.scheme) == ("http", "https") and ports == (80, 443) | return False | http to https on the same host is a safe redirect
+gwt_apply/client.py | r = self.session.request(method, url, allow_redirects=False, **kw) | r = self.session.request(method, url, **kw) | requests never follows the redirect of a login or a write by itself
+gwt_apply/client.py | if r.status_code not in (307, 308) or not _same_server(url, target): | if r.status_code not in (307, 308): | a login or a write is not sent to another server
+gwt_apply/client.py | if r.status_code not in (307, 308) or not _same_server(url, target): | if not _same_server(url, target): | a 302 asks for a GET: a write is not sent on after one
+gwt_apply/client.py | for _ in range(REDIRECTS + 1): | for _ in range(REDIRECTS + 9): | a redirect loop ends
+gwt_apply/client.py | kw.pop("params", None)  # the Location | pass  # the Location | the parameters are not added to the address of a redirect
+gwt_apply/client.py | self.log(event="write-begins", path=path) | pass | gwt-run learns from the log that a write may have begun
+gwt_apply/client.py | if not self._write_begun and path != "/backups/" and not self._is_lock(path, body): | if path != "/backups/" and not self._is_lock(path, body): | the first write is announced once
+gwt_apply/client.py | if not self._write_begun and path != "/backups/" and not self._is_lock(path, body): | if not self._write_begun and not self._is_lock(path, body): | a server backup is no write to the tree
+gwt_apply/client.py | if not self._write_begun and path != "/backups/" and not self._is_lock(path, body): | if not self._write_begun and path != "/backups/": | the lock note is no write to the tree
+gwt_apply/client.py | if not self._is_lock(path):  # the lock has its own rules | if True:  # the lock has its own rules | a lost lock is no reason to look at an object
+gwt_apply/client.py | self._no_retry(path, "the write went through and could not be read back") | pass | a write that cannot be read back is not tried again
+gwt_apply/client.py | self._no_retry(path, "the object was deleted before the write") | pass | a write on a deleted object is not tried again
+gwt_apply/client.py | self._no_retry(path, "the object changed since the snapshot") | pass | a write on an object changed since the snapshot is not tried again
+gwt_apply/client.py | self._no_retry(path, "the write has no answer and the object could not be read after it") | pass | a write nobody can check is not tried again
+gwt_apply/client.py | self._no_retry(path, "the write has no answer and the object holds someone else's change") | pass | a lost write is not tried again over someone else's change
+gwt_apply/client.py | self._no_retry(path, "someone else changed the object between the read and the write") | pass | a 412 is not tried again
+gwt_apply/client.py | self._no_retry(path, "the write went through and the object reads back as something else") | pass | a write someone wrote over is not tried again
+gwt_apply/client.py | if after is None or self._update_state(after) != self._update_state(before):  # not just a slow read | if True:  # not just a slow read | a read that is only old does not stop the next try
+gwt_apply/client.py | self.named[(cls, gramps_id)] = handle | pass | the snapshot check covers what the list only names
+gwt_apply/snapshot.py | elif h is not None and h not in now: | elif False: | a list that names an object deleted since the snapshot is refused
+gwt_apply/snapshot.py | elif h is not None and now[h].get("gramps_id") != gid: | elif False: | a Gramps ID that moved to another object since the snapshot refuses the list
+gwt_apply/snapshot.py | if h is None and gid in holders: | if False: | a Gramps ID taken since the snapshot refuses the list
+gwt_apply/snapshot.py | if h in said: | if False: | a deleted object is reported once
+gwt_apply/snapshot.py | os.O_WRONLY, 0o600) | os.O_WRONLY, 0o644) | a snapshot is readable by its owner only
+gwt_apply/cli.py | os.open(p, flags, 0o600) | os.open(p, flags, 0o644) | the --json result is readable by its owner only
+gwt_apply/cli.py | os.fchmod(fh.fileno(), 0o600) | pass | an old --json file loses its open mode
+gwt_apply/cli.py | if stat.S_ISREG(os.fstat(fh.fileno()).st_mode): | if True: | --json to a device leaves its mode alone
+gwt_apply/ops.py | raise ValueError(f"a change list is a list of ops, got {type(data).__name__}") | pass | a change list that is no list exits 2
+gwt_apply/ops.py | if not isinstance(name, str) or name not in SPECS: | if name not in SPECS: | an op name that is no text is a finding, not a crash
+gwt_apply/ops.py | if isinstance(exc, Stale) and exc.status == 412:  # as in _run | if False:  # as in _run | a held write someone else got ahead of is a conflict
+gwt_apply/ops.py | linked = any(r["ref"] == ev.get("handle") and _same_part(r.get("role"), role) | linked = any(r["ref"] == ev.get("handle") | a witness of a birth has no birth of their own
+gwt_apply/ops.py | return has == asked or {has, asked} <= {"Primary", "Family"} | return has == asked | Primary and Family both mean the target's own event
+gwt_apply/ops.py |     has = has or asked |     pass | a reference without a role is the target's own
+gwt_apply/ops.py | if self.c._update_state(live) != self.c._update_state(json.loads(obj["_read"])): | if False: | an object edited since it was read is not deleted with the edit
+gwt_apply/ops.py | cites += late | pass | merge_repository moves a source that cites the loser since the snapshot
+gwt_apply/ops.py | self.c.stale |= {("Source", h) for h in late} | pass | a late source is read from the server, not from the snapshot
+gwt_apply/ops.py | if left:  # someone cited it | if False:  # someone cited it | a repository cited while its sources moved is not deleted
+gwt_apply/ops.py | raise Conflict(f"Repository {self.label(loser)} was deleted since it was read; nothing was merged") | pass | a merge whose loser is gone writes nothing
+gwt_apply/ops.py | if live is None and not self.c.dry_run: | if False: | an object deleted since the snapshot is not deleted again
+gwt_apply/place_ops.py | live = applier._live_before_delete('Place', obj) | live = obj | a place edited since the snapshot is not deleted
+gwt_apply/revert.py | and not any(live.get(k) for k in ADDED - set(b)) for b in bodies) | for b in bodies) | revert keeps an object a person added a citation, a photo or a private flag to
+gwt_apply/revert.py | if made_id and live.get("gramps_id") != made_id: | if False: | revert keeps an object a person gave another Gramps ID
+gwt_apply/revert.py | if i == 0 and e.get("gramps_id"): | if False: | the Gramps ID the server gave is part of what the run made
+gwt_apply/revert.py | elif not _as_made(now, written, made_id): | elif not _any_same(now, written): | the plan of a revert sees what a person added
+gwt_apply/revert.py | elif not _as_made(now, s["written"], s.get("made_id")) or | elif not _any_same(now, s["written"]) or | a revert looks again right before it deletes
+gwt_apply/client.py | except ApiError:  # a refused redirect or login: this write is in no doubt | except ZeroDivisionError:  # never | a refused write is in no doubt
+gwt_apply/client.py | except ApiError:  # a refused redirect or login: nothing was merged | except ZeroDivisionError:  # never | a refused merge leaves its loser in the tree
+gwt_apply/client.py | self.stale.add((cls, handle))  # not in the snapshot | pass | a delete without an answer is looked up on the server
+gwt_apply/client.py |         self._write_begins(path) |         pass | the first write is announced before its preimage, the last line before the PUT
+gwt_apply/cli.py | except (OSError, UnicodeDecodeError) as exc: | except OSError as exc: | a --config that is not UTF-8 exits 2

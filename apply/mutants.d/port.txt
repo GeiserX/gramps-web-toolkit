@@ -2,7 +2,7 @@ gwt_apply/cli.py | undo = ("restore", "recreate", "delete", "preserve-parent-lin
 gwt_apply/cli.py | if args.explain and (args.revert or args.save_snapshot): | if False: | explain must never run a revert or save a snapshot
 gwt_apply/explain.py | "repair_", "dedupe_", "estimated_" | "repair_", "dedupe_" | estimated dates are included in the change count
 gwt_apply/dates.py | "republican": CAL_FRENCH | "republican": CAL_GREGORIAN | the long alias retains the French calendar
-gwt_apply/ops.py | if handle is not None and self.resolve(cls, ref) != handle: | if False: | neither deletion operation may remove the new owner of a freed merge ID
+gwt_apply/ops.py | return handle if self.resolve(cls, ref) == handle else None | return handle | neither deletion operation may remove the new owner of a freed merge ID
 gwt_apply/ops.py | if self.c.exists("Note", mech): | if False: | reuse the existing mechanical note after an interrupted repair
 gwt_apply/ops.py | if (saved.get("type") != etype or date_key(saved.get("date")) != date_key(date) | if (False | an estimate cannot reuse another event even when the note matches
 gwt_apply/cli.py | pending, keymap=keymap)} | pending)} | a partial reread must resolve keys from earlier operations that reused existing objects

@@ -12,7 +12,7 @@ gwt_lint/rules_tree.py | for side, rel in (("father", "frel"), ("mother", "mrel"
 gwt_lint/rules_tree.py | reach[s] = f"{path} > spouse {view.gid(s)}" | pass | the spouse of a blood relative is in scope
 gwt_lint/rules_tree.py | return reach, fams | return {h: "" for h in view.people}, fams | a person outside the blood line and its spouses is scope-out
 gwt_lint/rules_tree.py | if unknown is not None: | if False: | a reference neither the snapshot nor the list has is scope-unknown
-gwt_lint/rules_tree.py | if kind in ("add_event", "move_event"): | if False: | an event added to a protected person is protect-event
+gwt_lint/rules_tree.py | if kind in ("add_event", "move_event", "link_event"): | if False: | an event added to a protected person is protect-event
 gwt_lint/rules_tree.py | code = "protect-date" if "date" in s else | code = "protect-event" if "date" in s else | a date change on a protected person's event is protect-date
 gwt_lint/rules_tree.py | ("link_child", "unlink_child", "unlink_spouse", "add_family", "update_child_ref", | ("update_child_ref", | a family link to a protected person is protect-link
 gwt_lint/rules_tree.py | for who in (w for cls, ref in targets for w in hit(cls, ref)): | for who in (): | an attachment to a protected person is protect-attach
@@ -79,8 +79,8 @@ gwt_lint/rules_tree.py | if s not in reach: | if True: | a blood relative marrie
 gwt_lint/framework.py | or op["op"] in MERGED |  | a merge's tag lands on the note gwt-apply writes for the merge, so it is not inert
 gwt_lint/rules_tree.py | for who in hit("Event", op.get("event")) if s else []: | for who in hit("Event", op.get("event")): | an update_event that sets only what the event has is no change to a protected person
 gwt_lint/rules_tree.py | same = dates.date_key(ev.get("date")) == dates.date_key(dates.parse_date(v)) | same = False | setting the date an event already has is no date change
-gwt_lint/rules_tree.py | same = (view.resolve(v, "Place") if v else None) == (ev.get("place") or None) | same = False | setting the place an event already has is no place change
-gwt_lint/rules_tree.py | same = (view.resolve(v, "Place") if v else None) == (ev.get("place") or None) | same = True | removing an event's place is a place change
+gwt_lint/rules_tree.py | same = (_stored_or_made(view, "Place", v) if v else None) == (ev.get("place") or None) | same = False | setting the place an event already has is no place change
+gwt_lint/rules_tree.py | same = (_stored_or_made(view, "Place", v) if v else None) == (ev.get("place") or None) | same = True | removing an event's place is a place change
 gwt_lint/rules_tree.py | same = text_of(ev.get(k)) == v | same = False | setting the type an event already has is no change
 gwt_lint/rules_tree.py | same = text_of(ev.get(k)) == v | same = True | a new description on a protected person's event is a change
 gwt_lint/rules_tree.py | if not same: | if False: | a field an update_event changes is a change to a protected person
