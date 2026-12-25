@@ -88,7 +88,7 @@ For how to order copies and visit the archives in Chile, see [Finding church and
 | `ec` | Ecuador | 1 |
 | `ee` | Estonia | 2 |
 | `eg` | Egypt | 1 |
-| `es` | Spain | 18 |
+| `es` | Spain | 20 |
 | `fi` | Finland | 4 |
 | `fr` | France | 11 |
 | `gb` | United Kingdom | 11 |
