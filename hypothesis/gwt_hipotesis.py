@@ -28,14 +28,17 @@ promover writes the change list that turns one confirmed hypothesis into a fact:
 so a person who lost the tag already is a conflict, never a silent pass) and a Research note "Confirmada por
 <acta>: <motivo>" on the person. Linking as a child and raising citation confidence are separate operations, and the tool says so on stderr.
 """
-import argparse, csv, gzip, hashlib, json, os, sys, unicodedata, zlib
+import argparse, csv, gzip, hashlib, json, os, sys, zlib
+from pathlib import Path
+
+try:
+    from gwt_folding import lower_trimmed as norm
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from gwt_folding import lower_trimmed as norm
 
 DEFAULT_TAG = 'Hipotesis'
 ACTA_MARK = 'Acta que confirmaría:'
-
-def norm(text):
-    text = unicodedata.normalize('NFKD', text or '')
-    return ''.join(c for c in text if not unicodedata.combining(c)).lower().strip()
 
 def objects_of(dump):
     objs = dump.get('objects', dump) if isinstance(dump, dict) else None

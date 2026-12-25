@@ -136,6 +136,7 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
                  "access", "cross", "batch", "importxl", "rawstore", "myheritage", "read", "books", "film", "graves", "dates", "acts", "report", "geocode", "gedcom", "dna", "lint", "corpus", "run", "kinship", "hypothesis", "padron", "fsindex", "trees", "novelty", "geneanet", "doctor", "blog", "vueread", "."]
 
 [tool.hatch.build.targets.wheel.force-include]
+"core/gwt_folding.py" = "gwt_folding.py"
 "vueread/gwt_vueread" = "gwt_vueread"
 "gwt_research/variant_queries.py" = "gwt_research/variant_queries.py"
 "kinship/gwt_kinship_cli.py" = "gwt_kinship_cli.py"

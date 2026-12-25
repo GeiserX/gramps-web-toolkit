@@ -28,11 +28,10 @@ EXIT_USAGE = 64
 
 def build(src, a, urlopen, gate):
     """The default public Reader; with $MATCHID_TOKEN, its fetcher adds the token itself (never a cached header)."""
-    import gwt_read
-    R = gwt_read._default_build(src, a, urlopen, gate)
+    R = gwt_reader._default_build(src, a, urlopen, gate)
     token = os.environ.get(TOKEN_ENV, '').strip()
     if token:
-        R.fetcher = gwt_read.urllib_fetcher(token, a.user_agent, urlopen)
+        R.fetcher = gwt_reader.urllib_fetcher(token, a.user_agent, urlopen)
     return R
 
 

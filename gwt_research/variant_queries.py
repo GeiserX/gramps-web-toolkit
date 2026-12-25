@@ -39,6 +39,12 @@ import re
 import sys
 import unicodedata
 
+try:
+    from gwt_folding import lower_name
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from gwt_folding import lower_name
+
 MAX_TEXT = 1024
 MAX_YEAR = 2100
 
@@ -151,9 +157,7 @@ def _validate_suggest(doc):
 
 
 def _fold(text):
-    """Case/accent folding, same rule as gwt-fetch names."""
-    return "".join(c for c in unicodedata.normalize("NFKD", text.lower())
-                   if not unicodedata.combining(c))
+    return lower_name(text)
 
 
 def _validate_person(person, normalized_alias):

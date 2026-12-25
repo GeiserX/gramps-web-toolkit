@@ -21,7 +21,7 @@ raised with a non-zero exit code, so nothing is ever saved as if it were a resul
 Session secrets never reach disk: write_search() scrubs every envelope, and the fetcher keeps the token out
 of the headers the cache sees. Standard library only.
 """
-import contextlib, datetime, hashlib, json, os, re, struct, tempfile, unicodedata
+import contextlib, datetime, hashlib, html, http.client, json, os, re, struct, sys, tempfile, unicodedata, urllib.error, urllib.parse, urllib.request
 from contextvars import ContextVar
 
 EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_WALL, EXIT_DEAD, EXIT_PAUSED = 0, 1, 2, 3, 4, 6
@@ -30,6 +30,15 @@ EXIT_TRANSIENT = 8
 EXIT_RESTRICTED = 5      # the site refuses this one record to every account of this access level: a result, not a block
 
 # ---------------------------------------------------------------- small helpers
+
+
+def strip_tags(fragment):
+    return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>', ' ', fragment or ''))).strip()
+
+
+def count(n):
+    """A JSON integer count excludes booleans, even though bool subclasses int."""
+    return isinstance(n, int) and not isinstance(n, bool)
 
 
 def norm_words(text):
@@ -555,3 +564,96 @@ def get_api(R, url, headers=None, expect=None, refresh=False, page=None, wall=No
 def past_end(cands, offset):
     """The note a search's results line carries when a page past the last row came back empty."""
     return ' (past the end)' if not cands and offset else ''
+
+
+# Reader construction shared by the CLI and individual sources.
+FINAL_URL_HEADER = 'x-gwt-final-url'
+
+
+def _origin(request):
+    # A proxy can change request.host. Compare the actual URLs.
+    parts = urllib.parse.urlsplit(request.full_url)
+    try:
+        port = parts.port
+    except ValueError:
+        return None
+    if port is None:
+        port = {"http": 80, "https": 443}.get(parts.scheme)
+    return parts.scheme, parts.hostname, port
+
+
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if target and _origin(req) != _origin(target):
+            target.remove_header('Authorization')
+            target.remove_header('X-api-key')
+        return target
+
+
+def urllib_fetcher(token, user_agent, urlopen=None):
+    """A gwt-fscache fetcher that adds the token itself (when there is one), so the headers the cache sees
+    never carry it. HTTP errors come back as their status, never raised."""
+    urlopen = urlopen or urllib.request.build_opener(_Redirect()).open
+
+    def fetch(method, url, headers, data):
+        h = dict(headers or {})
+        if token:
+            h['authorization'] = 'Bearer ' + token
+        h['user-agent'] = user_agent
+        req = urllib.request.Request(url, data=data, headers=h, method=method)
+        try:
+            try:
+                response = urlopen(req, timeout=60)
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, dict(e.headers or {}), e.read()
+            with response as r:
+                rh, body = dict(r.headers), r.read()
+                final = r.geturl()
+                if final and final != url:
+                    rh[FINAL_URL_HEADER] = final    # a redirect; the cache keeps it with the answer
+                return r.status, rh, body
+        except (OSError, http.client.HTTPException) as e:
+            return 0, {}, str(e).encode()
+    return fetch
+
+
+def err(msg):
+    print('gwt-read: ' + msg, file=sys.stderr, flush=True)
+
+
+def _common(sp, ua_env):
+    sp.add_argument('--lane', default=os.environ.get('GWT_AGENT', 'gwt-read'), help='who is asking, for the gate log')
+    sp.add_argument('--cache-dir', default=os.environ.get('GWT_FSCACHE_DIR', '~/.cache/gwt-fscache'))
+    sp.add_argument('--user-agent', default=os.environ.get(ua_env, 'gramps-web-toolkit (+https://github.com/GeiserX/gramps-web-toolkit)'))
+    sp.add_argument('--refresh', action='store_true', help='skip the cache (the request still waits for the gate)')
+
+
+def _site_args(ua_env, gate_dir):
+    def add(sp):
+        _common(sp, ua_env)
+        sp.add_argument('--gate-dir', help='default ' + gate_dir)
+    return add
+
+
+def _default_build(src, a, urlopen, gate, *, methods=('GET',)):
+    """The Reader of a public source: its own gate and cache rules, no token."""
+    # Offline readers can use the file helpers without importing the network tools.
+    try:
+        from gwt_gate import Gate
+        from gwt_fscache import FSCache
+    except ModuleNotFoundError:  # Running directly from a checkout.
+        for folder in ('gate', 'fscache'):
+            sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', folder))
+        from gwt_gate import Gate
+        from gwt_fscache import FSCache
+    gate = gate or Gate(a.gate_dir or '~/.cache/gwt-gate-%s' % src['id'], **src['pace'])
+    cache = FSCache(a.cache_dir, rules=src['cache_rules'], methods=methods)
+    return Reader(cache, gate, a.lane, urllib_fetcher(None, a.user_agent, urlopen), log=err)
+
+
+def _pares_build(src, a, urlopen, gate):
+    # cookies live in memory for this run only: the session cookie never reaches the cache or a file
+    urlopen = urlopen or urllib.request.build_opener(_Redirect(), urllib.request.HTTPCookieProcessor()).open
+    return _default_build(src, a, urlopen, gate)

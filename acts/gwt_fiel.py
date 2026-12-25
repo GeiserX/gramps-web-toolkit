@@ -16,13 +16,13 @@ Offline: it reads the window file and nothing else, and writes nothing.
 import argparse
 import re
 import sys
-import unicodedata
+from pathlib import Path
 
-
-def norm(s):
-    s = unicodedata.normalize("NFD", s or "")
-    s = "".join(c for c in s if unicodedata.category(c) != "Mn")
-    return re.sub(r"\s+", " ", s).strip().upper()
+try:
+    from gwt_folding import upper_spaces as norm
+except ModuleNotFoundError:  # Running from a checkout.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "core"))
+    from gwt_folding import upper_spaces as norm
 
 
 def soportado(valor, ventana):

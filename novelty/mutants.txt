@@ -19,7 +19,7 @@ gwt_clues.py | people = {} | people = {}; rows = [dict(r, person=r['person'] + r
 gwt_noise.py | if found: | if True: | a noise hit with no anchor is sent to a deep re-read
 gwt_noise.py | if s == fold(fam['name']): | if False: | the family's own name is treated as noise or unknown
 gwt_noise.py | if len(hit) >= 2: | if len(hit) >= 1: | one name of a distinct group alone is reported as mixed
-gwt_noise.py | return ' '.join(''.join(c for c in s if not unicodedata.combining(c)).lower().split()) | return ' '.join(s.lower().split()) | accents make the same name two names
+../core/gwt_folding.py | s = ''.join(c for c in unicodedata.normalize('NFKD', s or '') if not unicodedata.combining(c)).lower() | s = (s or '').lower() | accents make the same name two names
 gwt_noise.py | if near: | if False: | a doubtful reading beside an anchor is not sent to a deep re-read
 gwt_noise.py | return fallback | return 'noise', 'x' | a doubtful reading far from an anchor is dropped as noise
 gwt_sponsors.py | if len(g['acts']) >= a.min_count] | if len(g['acts']) > a.min_count] | a sponsor pair seen exactly --min times is reported
