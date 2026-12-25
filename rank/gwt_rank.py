@@ -23,11 +23,21 @@ Exit 0 when a row is strong, 1 when rows exist and none is strong (ledger outcom
 """
 import argparse
 import difflib
+import functools
 import json
+import math
+import os
 import re
 import sys
+import tomllib
 import unicodedata
 import urllib.parse
+
+try:
+    from gwt_core.rules import LOCALES, load_locale
+except ImportError:  # a clone without an install: the shared core sits beside this folder
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core'))
+    from gwt_core.rules import LOCALES, load_locale
 
 YEAR = re.compile(r'(?<!\d)(1[0-9]{3}|20[0-9]{2})(?!\d)')
 GX = 'http://gedcomx.org/'
@@ -66,9 +76,15 @@ NOT_A_PLACE = re.compile(r'^(birth|baptism|christening|death|burial|marriage|res
                          r'esposo|esposa|m[aá]s)\b', re.I)
 
 
+# letters Unicode does not take apart: without this they become a word break, and «Søren» reads as an initial «S»
+LETTERS = str.maketrans({'ø': 'o', 'æ': 'ae', 'œ': 'oe', 'ł': 'l', 'đ': 'd', 'ß': 'ss'})
+# the event names of other readers that are not already birth, baptism, burial... in another case: HisKi's book codes
+SITE_EVENTS = {'kastetut': 'baptism', 'haudatut': 'burial'}
+
+
 def norm(text):
     t = unicodedata.normalize('NFKD', text or '')
-    t = ''.join(c for c in t if not unicodedata.combining(c)).lower()
+    t = ''.join(c for c in t if not unicodedata.combining(c)).lower().translate(LETTERS)
     return re.sub(r'[^a-z0-9 ]+', ' ', t).split()
 
 
@@ -78,9 +94,56 @@ def years(text):
     return (min(ys), max(ys)) if ys else None
 
 
+@functools.lru_cache(maxsize=None)
+def _date_words():
+    """({qualifier words as a tuple: 'about', 'before' or 'after'}, words that may stand between them and the year)."""
+    with open(os.path.join(os.path.dirname(os.path.realpath(__file__)), 'gwt_rank_dates.toml'), 'rb') as f:
+        tables = tomllib.load(f)
+    words = {tuple(norm(w)): kind for table in tables.values() for kind, listed in table.items() for w in listed}
+    between = set()
+    for code in LOCALES:
+        tab = load_locale(code)
+        for w in tab['dates']['filler'] + [m for names in tab['months'].values() for m in names]:
+            between.update(norm(w))
+    return words, between
+
+
+def _qualifier(before_year, after_year):
+    """'about', 'before', 'after' or None, from the text on each side of a written year."""
+    words, between = _date_words()
+    tokens = norm(before_year)
+    longest = max(map(len, words))
+    while tokens:
+        for size in range(longest, 0, -1):   # «des de» before «de»
+            if tuple(tokens[-size:]) in words:
+                return words[tuple(tokens[-size:])]
+        if tokens[-1] not in between and not re.fullmatch(r'\d{1,2}(st|nd|rd|th|er|e|o)?', tokens[-1]):
+            break
+        tokens.pop()
+    return 'about' if re.match(r'\s*[(\[]?\?', after_year) else None
+
+
+def span(text):
+    """(first year, last year, qualifier) of a date, or None when it has no year. The qualifier is None, 'about',
+    'before' (no first year is known) or 'after' (no last year is). It reads GEDCOM X formal dates ('A+1880',
+    '/+1910', '+1890/') and written ones ('avant 1880', 'estimated 1880'). Two years are a range, closed on both sides."""
+    text = (text or '').strip()
+    ys = years(text)
+    if not ys:
+        return None
+    formal = re.match(r'(A)?(/)?\+\d{4}', text)
+    if formal:
+        q = 'before' if formal[2] else 'after' if re.fullmatch(r'[^/]+/', text) else 'about' if formal[1] else None
+    else:
+        found = list(YEAR.finditer(text))
+        q = _qualifier(text[:found[0].start()], text[found[-1].end():])
+    return ys + (q if ys[0] == ys[1] or q == 'about' else None,)
+
+
 def record(source, rid, name, role, principal, given=None, surnames=None):
     """The normalized candidate record, the only thing the scorer reads. given and surnames are None
-    when the source gives only the full name. Each event is {'year', 'year_to', 'place'}."""
+    when the source gives only the full name. Each event is {'year', 'year_to', 'place'}, and 'qualifier' when
+    the date is uncertain."""
     return {'source': source, 'id': rid, 'name': name, 'role': role, 'principal': principal,
             'given': given, 'surnames': surnames, 'events': {}, 'relatives': []}
 
@@ -88,12 +151,32 @@ def record(source, rid, name, role, principal, given=None, surnames=None):
 def _set_event(r, kind, yr, place):
     if yr or place:
         r['events'][kind] = {'year': yr and yr[0], 'year_to': yr and yr[1], 'place': place or ''}
+        if yr and yr[2]:
+            r['events'][kind]['qualifier'] = yr[2]
 
 
 def _year_range(event):
     if not event or event.get('year') is None:
         return None
-    return int(event['year']), int(event.get('year_to') or event['year'])
+    return int(event['year']), int(event.get('year_to') or event['year']), event.get('qualifier')
+
+
+def _bounds(dates):
+    """The first and last year a (first, last, qualifier) allows; an open side is infinite."""
+    return (-math.inf if dates[2] == 'before' else dates[0]), (math.inf if dates[2] == 'after' else dates[1])
+
+
+def _shown(dates):
+    lo, hi, qualifier = dates
+    return (qualifier + ' ' if qualifier else '') + (str(lo) if lo == hi else '%s-%s' % (lo, hi))
+
+
+def _fact_span(date):
+    """The span of a GEDCOM X date: the formal one, with the qualifier of the original text when the formal lost it."""
+    formal, original = span(date.get('formal')), span(date.get('original'))
+    if formal and original and not formal[2] and original[:2] == formal[:2]:
+        return original
+    return formal or original
 
 
 # --- GEDCOM X search JSON -------------------------------------------------------------------------
@@ -121,8 +204,7 @@ def _event(facts, types):
         for f in facts:
             if f.get('type') != t:
                 continue
-            d = f.get('date') or {}
-            yr = yr or years(d.get('formal') or '') or years(d.get('original') or '')
+            yr = yr or _fact_span(f.get('date') or {})
             place = place or _place(f)
     return yr, place or ''
 
@@ -228,9 +310,10 @@ def _bad_record(r):
     if not isinstance(r.get('events', {}), dict):
         return 'events must be an object'
     for kind, e in (r.get('events') or {}).items():
-        if not isinstance(e, dict) or not isinstance(e.get('place', ''), str) or \
-                any(e.get(k) is not None and (isinstance(e[k], bool) or not isinstance(e[k], int)) for k in ('year', 'year_to')):
-            return 'events.%s must be {year, year_to, place}' % kind
+        if not isinstance(e, dict) or any(e.get(k) is not None and not isinstance(e[k], str) for k in ('place', 'date')) or \
+                e.get('qualifier') not in (None, 'about', 'before', 'after') or \
+                any(e.get(k) is not None and (isinstance(e[k], bool) or not isinstance(e[k], (int, str))) for k in ('year', 'year_to')):
+            return 'events.%s must be {year, year_to, place}, with an optional date text or qualifier' % kind
     rel = r.get('relatives') or []
     if not isinstance(rel, list) or not all(isinstance(x, dict) and isinstance(x.get('name', ''), str)
                                             and isinstance(x.get('role', ''), str) for x in rel):
@@ -256,6 +339,35 @@ def normalized_event_kind(candidate, kind):
     return 'unclassified'  # no documentary event type: keep as a lead but never score or cross as a birth
 
 
+def _read_event(e):
+    """The years of an event as another reader wrote it: whole numbers, a year as text ('1880'), or only a `date`.
+    A `qualifier` the record states wins over one read in the text."""
+    if isinstance(e.get('year'), int):
+        end = e.get('year_to')
+        if isinstance(end, str):
+            end = (years(end) or (None, None))[1]
+        return _year_range({**e, 'year_to': end})
+    written = ' - '.join(str(v) for v in (e.get('year'), e.get('year_to')) if v) if e.get('year') else ''
+    got = span(written) or span(e.get('date'))
+    return got and (*got[:2], e.get('qualifier') or got[2])
+
+
+def _own_events(r):
+    """{event name gwt-rank scores: event} of a record: FreeREG's 'Baptism', HisKi's book codes, and the `born` text
+    that Digitalarkivet prints beside the name."""
+    out = {}
+    for name, e in (r.get('events') or {}).items():
+        kind = SITE_EVENTS.get(name, name.strip().lower())
+        if name == 'kastetut' and norm(r.get('role')) in (['father'], ['mother']):
+            continue   # a parent named in the baptism: the date is the child's
+        if kind not in out or name == kind:
+            out[kind] = e
+    if 'birth' not in out and isinstance(r.get('born'), str):
+        date, _, place = r['born'].partition(',')
+        out['birth'] = {'date': date, 'place': place.strip()}
+    return out
+
+
 def normalized_rows(doc):
     """Records another normalizer already wrote, checked for the fields the scorer reads."""
     rows = []
@@ -263,13 +375,14 @@ def normalized_rows(doc):
         bad = _bad_record(r)
         if bad:
             raise ValueError('candidate %d: %s' % (n + 1, bad))
-        c = record(r.get('source', ''), str(r.get('id', '')), r['name'], r.get('role', ''), bool(r.get('principal')),
+        c = record(r.get('source', ''), str(r.get('id') or ''), r['name'], r.get('role', ''), bool(r.get('principal')),
                    r.get('given'), r.get('surnames'))
+        events = _own_events(r)
         for kind in ('birth', 'baptism', 'christening', 'death', 'burial', 'cremation'):
-            e = (r.get('events') or {}).get(kind)
+            e = events.get(kind)
             if e:
-                indexed_kind = normalized_event_kind(r, kind)
-                _set_event(c, indexed_kind, _year_range(e), e.get('place'))
+                indexed_kind = normalized_event_kind({**r, 'events': events}, kind)
+                _set_event(c, indexed_kind, _read_event(e), e.get('place'))
         c['relatives'] = [{'role': x.get('role', ''), 'name': x.get('name', '')} for x in r.get('relatives') or []]
         rows.append(c)
     return rows
@@ -314,7 +427,7 @@ def text_rows(text):
                 k = j if years(line) else (j + 1 if j + 1 < len(body) and years(body[j + 1]) else None)
                 if k is not None and kind not in ev:
                     place = body[k + 1] if k + 1 < len(body) and not NOT_A_PLACE.match(body[k + 1]) else ''
-                    ev[kind] = (years(body[k]), place)
+                    ev[kind] = (span(body[k]), place)
                     j = k
             m = re.match(SPOUSE_LABEL + r'\s*:?\s*(.*)$', line, re.I)
             if m:
@@ -441,17 +554,20 @@ def score(c, given, surnames, facts, spouse='', window=3):
     for key, kind in (('by', 'birth'), ('dy', 'death')):
         source, event = ev[kind]['year']
         key_label = key if source == kind else '%s (%s proxy)' % (key, source)
-        want, have = years(facts.get(key, '')), _year_range(event)
+        want, have = span(facts.get(key, '')), _year_range(event)
         if not want or not have:
             continue
-        w = want[0]
-        if have[0] - window <= w <= have[1] + window:
-            agree += 1; exact = have[0] == have[1] == w
-            pts += 3 if exact else 2; why.append('%s %s%s%s' % (key_label, have[0], '=' if exact else '~', w))
+        (first, last), (lo, hi) = _bounds(want), _bounds(have)
+        if lo - window <= last and first <= hi + window:
+            if math.isinf(hi - lo) or math.isinf(last - first):   # it does not contradict, and it proves nothing
+                why.append('%s %s, tree %s: open-ended date; review' % (key_label, _shown(have), _shown(want)))
+                continue
+            agree += 1; exact = have == want and lo == hi and not have[2]
+            pts += 3 if exact else 2; why.append('%s %s%s%s' % (key_label, _shown(have), '=' if exact else '~', _shown(want)))
         elif source != kind:
-            why.append('%s %s outside search window; review' % (key_label, have[0]))
+            why.append('%s %s outside search window; review' % (key_label, _shown(have)))
         else:
-            conflict = True; why.append('%s %s contradicts %s' % (key_label, have[0], w))
+            conflict = True; why.append('%s %s contradicts %s' % (key_label, _shown(have), _shown(want)))
     for key, kind in (('bp', 'birth'), ('dp', 'death')):   # each place against its own event, never across
         source, event = ev[kind]['place']
         key_label = key if source == kind else '%s (%s proxy)' % (key, source)
@@ -513,6 +629,8 @@ def rank(rows, given, surnames, facts, spouse=''):
                      'year_to': yr_ev.get('year_to') if yr_src != k else None,
                      'place': pl_ev.get('place', '') if pl_src != k else '',
                      'kind': yr_src if yr_src != k else pl_src}
+            if yr_src != k and yr_ev.get('qualifier'):
+                entry['qualifier'] = yr_ev['qualifier']
             if yr_src != k and pl_src != k and yr_src != pl_src:
                 entry['year_kind'], entry['place_kind'] = yr_src, pl_src
             proxy[k] = entry

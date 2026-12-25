@@ -16,6 +16,7 @@ import json
 import math
 import os
 import re
+import shutil
 import sys
 import unicodedata
 import zipfile
@@ -167,6 +168,36 @@ def read_workbook(path, meta=None):
         raise MappingError('%s: not an .xlsx workbook (not a zip file)' % path)
 
 
+def visible_text(node):
+    """The text a cell shows: its runs in order, without the phonetic guide (<rPh>) Excel prints above it."""
+    guide = {t for run in node.iter('{%s}rPh' % NS['m']) for t in run.iter('{%s}t' % NS['m'])}
+    return ''.join(t.text or '' for t in node.iter('{%s}t' % NS['m']) if t not in guide)
+
+
+def _sheet_parts(z, sheets):
+    """[(sheet name, its part)], refused when two sheets share a name or a part: one would replace the other or
+    come in twice. Excel compares sheet names without case."""
+    rels = {}
+    for r in _xml_member(z, 'xl/_rels/workbook.xml.rels').iter(RELNS + 'Relationship'):
+        if rels.setdefault(r.get('Id'), r.get('Target')) != r.get('Target'):
+            raise MappingError('the workbook points %r at two files' % r.get('Id'))
+    out = []
+    for sh in sheets:
+        rid = sh.get('{%s}id' % NS['r'])
+        target = rels.get(rid) if rid else None
+        if target is None:
+            raise MappingError('the workbook lists a sheet with no file behind it')
+        target = target.lstrip('/')
+        part, sheet = target if target.startswith('xl/') else 'xl/' + target, sh.get('name')
+        for other, other_part in out:
+            if (other or '').casefold() == (sheet or '').casefold():
+                raise MappingError('the workbook has two sheets named %r' % sheet)
+            if other_part == part:
+                raise MappingError('the sheets %r and %r are the same file, %s' % (other, sheet, part))
+        out.append((sheet, part))
+    return out
+
+
 def _read_workbook(z, meta):
     if sum(i.file_size for i in z.infolist()) > MAX_TOTAL:
         raise MappingError('the workbook unpacks to more than %d MB' % (MAX_TOTAL // 2 ** 20))
@@ -177,30 +208,34 @@ def _read_workbook(z, meta):
     shared = []
     if 'xl/sharedStrings.xml' in z.namelist():
         for si in _xml_member(z, 'xl/sharedStrings.xml').findall('m:si', NS):
-            shared.append(''.join(t.text or '' for t in si.iter('{%s}t' % NS['m'])))
-    rels = {r.get('Id'): r.get('Target') for r in _xml_member(z, 'xl/_rels/workbook.xml.rels').iter(RELNS + 'Relationship')}
+            shared.append(visible_text(si))
     sheets = wbroot.find('m:sheets', NS)
     if sheets is None:
         raise MappingError('the workbook lists no sheets')
     out = {}
-    for sh in sheets:
-        rid = sh.get('{%s}id' % NS['r'])
-        target = rels.get(rid) if rid else None
-        if target is None:
-            raise MappingError('the workbook lists a sheet with no file behind it')
-        target = target.lstrip('/')
-        name = target if target.startswith('xl/') else 'xl/' + target
-        sheet = sh.get('name')
+    for sheet, name in _sheet_parts(z, sheets):
         rows = {}
+        numbered = set()
         n = 0
         for row in _xml_member(z, name).iter('{%s}row' % NS['m']):
             n = int(row.get('r')) if row.get('r') else n + 1
             if not 1 <= n <= MAX_ROW:
                 raise MappingError('sheet %r has a row numbered %d (Excel stops at %d)' % (sheet, n, MAX_ROW))
+            if n in numbered:
+                raise MappingError('sheet %r has two rows numbered %d' % (sheet, n))
+            numbered.add(n)
             cells = {}
+            placed = set()
             col = -1
             for c in row.findall('m:c', NS):
-                col = col_index(c.get('r')) if c.get('r') else col + 1
+                ref = c.get('r')
+                col = col_index(ref) if ref else col + 1
+                own_row = re.search(r'\d+$', ref or '')
+                if own_row and int(own_row.group(0)) != n:
+                    raise MappingError('sheet %r row %d holds the cell %s of another row' % (sheet, n, ref))
+                if col in placed:
+                    raise MappingError('sheet %r row %d has column %d twice' % (sheet, n, col + 1))
+                placed.add(col)
                 if col >= MAX_COL:
                     raise MappingError('sheet %r row %d goes past column %d' % (sheet, n, MAX_COL))
                 where = (sheet, n, col)
@@ -212,7 +247,7 @@ def _read_workbook(z, meta):
                         raise MappingError('sheet %r row %d points at shared string %d of %d' % (sheet, n, i, len(shared)))
                     val = shared[i]
                 elif t == 'inlineStr':
-                    val = ''.join(x.text or '' for x in c.iter('{%s}t' % NS['m']))
+                    val = visible_text(c)
                 elif t == 'e':
                     val = ''
                     if meta is not None:
@@ -453,10 +488,11 @@ def import_rows(book, mapping, tree=None, meta=None, batch='b', this_year=None, 
             dates = {ev: read_date(row, ev + '_date') for ev, _ in EVENTS}
             spots = {ev: (get(row, ev + '_place'), get(row, ev + '_place_id')) for ev, _ in EVENTS}
             # as the rest of the toolkit: a baptism or christening dates the birth, a burial proves the death
-            born = next((dates[ev][1] for ev in BIRTHLIKE if dates[ev][1]), None)
-            by = re.search(r'\d{4}', born) if born else None
+            births = [dates[ev][1] for ev in BIRTHLIKE if dates[ev][1]]
+            born = births[0] if births else None
+            by = latest_birth(births)
             died = any(dates[ev][1] or dates[ev][2] or any(spots[ev]) for ev in DEATHLIKE)
-            if not died and not allow_living and (not by or int(by.group(0)) > this_year - LIVING_YEARS):
+            if not died and not allow_living and (by is None or by > this_year - LIVING_YEARS):
                 report['living_held'].append({'row': where, 'name': name, 'born': born})
                 continue
             # one key per workbook batch, sheet, row and name: a row that moves gets a new key, never another's.
@@ -543,6 +579,72 @@ def import_rows(book, mapping, tree=None, meta=None, batch='b', this_year=None, 
     return ops, report
 
 
+def latest_birth(births):
+    """The latest year the birthlike dates allow, or None when they set none. «aft 1850» has no last year, so the next
+    date decides; but a date before it («aft 1950», baptised 1851) contradicts it, and then nothing is known."""
+    after = []
+    for d in births:
+        year = int(re.search(r'\d{4}', d).group(0))
+        if not d.startswith('aft '):
+            return None if any(a > year for a in after) else year
+        after.append(year)
+    return None
+
+
+def same_file(a, b):
+    return os.path.realpath(a) == os.path.realpath(b) or (
+        os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b))
+
+
+def is_stdout(path):
+    """True for /dev/stdout, and for the file the shell sent stdout to."""
+    try:
+        # by its descriptor: on macOS /dev/stdout does not compare equal to the file behind it
+        return os.path.realpath(path) == os.path.realpath('/dev/stdout') or os.path.samestat(os.stat(path), os.fstat(1))
+    except OSError:
+        return False
+
+
+def write_files(files):
+    """Write {path: text}. Every regular file is staged beside its target before the first one takes its name, so a
+    full disk or a missing folder leaves the old files as they were. The renames come one after the other: when the
+    second one fails, the first file is already the new one."""
+    staged, direct = [], {}
+    try:
+        for path, text in files.items():
+            if is_stdout(path) or os.path.abspath(path).startswith('/dev/') or (os.path.exists(path) and not os.path.isfile(path)):
+                direct[path] = text   # a device or a pipe: there is no file name to take over
+                continue
+            target = os.path.realpath(path)
+            tmp = '%s.%d.tmp' % (target, os.getpid())
+            # private until it is complete: the old file may be, and a mode set later does not close an open reader
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            staged.append((tmp, target))
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                f.write(text)
+            if os.path.exists(target):
+                shutil.copymode(target, tmp)
+            else:
+                mask = os.umask(0o077)
+                os.umask(mask)
+                os.chmod(tmp, 0o666 & ~mask)
+        for path, text in direct.items():
+            if is_stdout(path):   # opening it again would write from the start of a redirected file, over this text
+                if hasattr(sys.stdout, 'reconfigure'):
+                    sys.stdout.reconfigure(encoding='utf-8')
+                sys.stdout.write(text)
+                sys.stdout.flush()
+            else:
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(text)
+        while staged:
+            os.replace(*staged[0])
+            staged.pop(0)
+    finally:
+        for tmp, _ in staged:
+            os.unlink(tmp)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('book')
@@ -559,6 +661,8 @@ def main(argv=None):
     try:
         if not BATCH.match(a.batch):
             raise MappingError('--batch %r: use 1-40 of a-z, 0-9 and -, starting with a letter or digit' % a.batch)
+        if a.report and (same_file(a.out, a.report) or is_stdout(a.out) and is_stdout(a.report)):
+            raise MappingError('--out and --report are the same file: %s' % a.out)
         for p in (a.out, a.report):
             if p and os.path.exists(p) and not a.force:
                 raise MappingError('%s exists; pass --force to overwrite it' % p)
@@ -575,19 +679,23 @@ def main(argv=None):
     except (MappingError, KeyError, zipfile.BadZipFile, OSError, ValueError, TypeError, IndexError, ET.ParseError) as e:
         print('gwt-import-excel: %s: %s' % (type(e).__name__, e), file=sys.stderr)
         return 2
-    with open(a.out, 'w', encoding='utf-8') as f:
-        for o in ops:
-            f.write(json.dumps(o, ensure_ascii=False) + '\n')
+    files = {a.out: ''.join(json.dumps(o, ensure_ascii=False) + '\n' for o in ops)}
     if a.report:
-        with open(a.report, 'w', encoding='utf-8') as f:
-            json.dump(rep, f, ensure_ascii=False, indent=1)
+        files[a.report] = json.dumps(rep, ensure_ascii=False, indent=1)
+    to_stdout = any(is_stdout(p) for p in files)   # then the counts go to stderr, out of the JSON
+    try:
+        write_files(files)
+    except OSError as e:
+        print('gwt-import-excel: cannot write the output: %s' % e, file=sys.stderr)
+        return 2
     unsettled = sum(1 for x in rep['namesakes'] if not x['reason'])
     print('rows %d | people %d | events %d | namesakes %d (%d with no reason: gwt-apply will refuse the list) | '
           'held as maybe living %d | skipped %d | no source %d | date problems %d | places unmatched %d, ambiguous %d | '
           'formula cells (cached values, not recalculated) %d | error cells %d | time/duration cells %d -> %s'
           % (rep['rows_read'], rep['people'], rep['events'], len(rep['namesakes']), unsettled, len(rep['living_held']),
              len(rep['skipped']), len(rep['no_source']), len(rep['date_problems']), len(rep['places_unmatched']),
-             len(rep['places_ambiguous']), len(rep['formula_cells']), len(rep['error_cells']), len(rep['time_cells']), a.out))
+             len(rep['places_ambiguous']), len(rep['formula_cells']), len(rep['error_cells']), len(rep['time_cells']), a.out),
+          file=sys.stderr if to_stdout else sys.stdout)
     return 0
 
 

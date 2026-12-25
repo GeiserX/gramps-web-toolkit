@@ -203,6 +203,7 @@ dev-mode-dirs = ["apply", "check", "fetch", "core", "ledger", "gate", "fscache",
 "leads/gwt_leads.py" = "gwt_leads.py"
 "leads/archives" = "gwt_leads_archives"
 "rank/gwt_rank.py" = "gwt_rank.py"
+"rank/gwt_rank_dates.toml" = "gwt_rank_dates.toml"
 "batch/gwt_batch.py" = "gwt_batch.py"
 "access/gwt_access.py" = "gwt_access.py"
 "cross/gwt_cross.py" = "gwt_cross.py"
