@@ -1450,7 +1450,6 @@ class PR300ReviewRegressions(unittest.TestCase):
 
     def test_mixed_fs_restriction_stays_on_affected_gap_in_queue_note(self):
         T = FsRegistroTest().fs_tree(byear=1750)
-        reg = L.load_fs_register_rows if hasattr(L, 'load_fs_register_rows') else None
         reg_path = os.path.join(self.td.name, 'reg.csv')
         with open(reg_path, 'w', encoding='utf-8') as f:
             f.write(FsRegistroTest.REG)

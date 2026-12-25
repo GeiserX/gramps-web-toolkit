@@ -24,7 +24,6 @@ import gwt_report as R
 KIND_ORDER = ('family-nonblood', 'family', 'blood', 'sibling', 'spouse')
 STRENGTH_ORDER = ('weak', 'probable', 'unmarked', 'confirmed')  # weakest first
 BLOOD, FAMILY = ('Birth',), ('', 'Unknown', 'Adopted')  # every other child relation is family-nonblood
-STATUSES = ('connected', 'one_sided', 'outside')
 SAMPLE = 5
 
 TEXT = {

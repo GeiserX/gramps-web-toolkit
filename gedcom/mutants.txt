@@ -16,7 +16,7 @@ gwt_gedcom/parse.py | if _latin_line_is_utf8(chunk, codec): | if False: | a UTF-
 gwt_gedcom/parse.py | if any(ord(c) > 0x7F for c in text): | if False: | a UTF-8 line in an ANSEL file is read as UTF-8
 gwt_gedcom/parse.py | out.append(chr(b) + "".join(marks)) | out.append("".join(marks) + chr(b)) | ANSEL accents go after the letter they mark
 gwt_gedcom/parse.py | parent.value += ("\n" if tag == "CONT" else "") + value | parent.value += "\n" + value | CONC joins without a line break, CONT with one
-gwt_gedcom/parse.py | parsed = parse_date(out)  # the real calendar check | parsed = {"sortval": 0}  # | an impossible date such as 31 FEB is kept as text and flagged
+gwt_gedcom/parse.py | parse_date(out)  # the real calendar check | pass  # | an impossible date such as 31 FEB is kept as text and flagged
 gwt_gedcom/split.py | todo += members[f][0] | pass | a root's tree reaches up through every ancestor
 gwt_gedcom/audit.py | if why and all(w.full) and not | if False and not | audit lists records that look like the same person
 gwt_gedcom/audit.py | if pd and kb and kb > pd + (0 if mother else 280): | if False: | audit flags a child born after a parent died

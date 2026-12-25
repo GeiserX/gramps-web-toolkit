@@ -2,7 +2,7 @@
 # Build one virtualenv per engine and fetch the models the bench uses.
 # Run it on the box that does the OCR work, never on a laptop that is already busy.
 #
-#   BENCH_HOME=/Volumes/Data/scratch/ocr-bench ./setup.sh [engine ...]
+#   BENCH_HOME=/tmp/ocr-bench ./setup.sh [engine ...]
 #
 # Engines: tesseract kraken trocr paddle doctr surya. No argument = all of them.
 # Everything (venvs, model caches, tessdata) lands under $BENCH_HOME, so deleting

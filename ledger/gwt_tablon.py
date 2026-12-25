@@ -27,7 +27,6 @@ died without freeing the branch, so verify the status before resuming work.
 import argparse, contextlib, datetime, fcntl, os, stat, sys, tempfile
 
 ESTADOS = ('ocupado', 'leido', 'libre')
-COLUMNS = ('hora', 'agente', 'rama', 'estado', 'nota')
 
 def board_path(args):
     return (args.tablon[0] if args.tablon else None) or os.environ.get('GWT_TABLON') or 'tablon.tsv'

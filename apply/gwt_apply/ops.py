@@ -975,7 +975,7 @@ class Applier:
         merges = self._losers.pop((cls, ref), [])
         try:
             for merge in merges:
-                if (cls, ref) in self._gone or not self._loser_replaced(cls, merge, handle):
+                if (cls, ref) in self._gone or not self._loser_replaced(merge, handle):
                     continue
                 try:
                     holder = self._merge_winner(cls, merge)
@@ -990,7 +990,7 @@ class Applier:
             self._losers[(cls, ref)] = merges
             raise
 
-    def _loser_replaced(self, cls: str, merge: dict, handle: str) -> bool:
+    def _loser_replaced(self, merge: dict, handle: str) -> bool:
         """Whether the object with `handle`, which has the merge's loser Gramps ID, is another object than the loser
         the merge took. The merge note records the loser's handle on its last line. A note an earlier version wrote
         records none: then only an earlier --apply of this list that logged the merge as done shows the merge
@@ -3053,7 +3053,7 @@ class Applier:
             handle = None if (cls, ref) in self._gone else self.c.handle_for_gramps_id(cls, ref)
             # the object with the loser's ID is not the loser the note records: the merge freed the ID, and an
             # unrelated object got it after the run
-            replaced = handle is not None and self._loser_replaced(cls, op, handle)
+            replaced = handle is not None and self._loser_replaced(op, handle)
             present = handle is not None and not replaced
         if present:
             return False
