@@ -44,7 +44,7 @@ UNTESTED = {
 }
 
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
-MUTANT_TIMEOUT = 120  # seconds the tests may take on one mutant; a mutant that stops the tests from ending is named, not waited for
+MUTANT_TIMEOUT = 300  # seconds the tests may take on one mutant (run/ has ~79 subprocess tests, ~170s on CI); a hung mutant is stopped, not waited for
 
 
 def _skip(p):
