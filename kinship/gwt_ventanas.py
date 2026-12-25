@@ -94,8 +94,8 @@ WIDEN = 5  # the years each side of the strict window that a book search asks fo
 
 R_YEARS = re.compile(r"([a-z][a-z .'\-]{0,79}?)[\s,]*\(?(\d{1,3})\s*(?:anos|ans)\b")
 R_COMMA = re.compile(r"([a-z][a-z .'\-]{0,79}?),\s*(\d{1,3})\s*,")
-R_EDAD = re.compile(r"\bedad\s*(?:de\s*)?(\d{1,3})")
-R_AGE = re.compile(r"\bage\s+de\s+(\d{1,3})")
+R_EDAD = re.compile(r"\bedad\s*(?:de\s*)?(\d{1,3})(?!\d)")
+R_AGE = re.compile(r"\bage\s+de\s+(\d{1,3})(?!\d)")
 BEFORE = re.compile(r"([a-z][a-z .'\-]{0,79}?)(?:\s+de)?\s*$")  # the words before an "edad N" or "age de N"
 SENTENCE_PERIOD = re.compile(r"\.(?=\s|$)")
 NAME_TITLES = frozenset({'d.', 'm.', 'sr.', 'sra.', 'dna.', 'dr.', 'dra.', 'pbro.', 'mme.', 'mlle.', 'rev.'})
@@ -153,6 +153,13 @@ def folded(*pairs):
 def words_of(*pairs):
     """The folded locale words under each (section, key), longest first, as one regex alternation."""
     return '|'.join(sorted(map(re.escape, folded(*pairs)), key=len, reverse=True))
+
+
+# Mixed text can use an English unit after a Spanish/French age label. A whole
+# unit after the number leaves an occupation such as «mesonero» alone.
+SUBYEAR_WORDS = {fold_map(w)[0] for code in (*LANGS, 'en')
+                 for w in load_locale(code)['age_units']['subyear']}
+SHORT_UNIT = re.compile(r"\s*(?:" + '|'.join(sorted(map(re.escape, SUBYEAR_WORDS), key=lambda w: (-len(w), w))) + r")\b")
 
 
 PARTY = re.compile(r"\b(?:" + words_of(('roles', 'witness'), ('roles', 'godparent'), ('acts', 'party')) + r")\b")
@@ -234,6 +241,8 @@ def mentions(text, own=frozenset(), *, rejected=None):
             num_end = m.end(2) if named else m.end(1)
             if flat[num_end:num_end + 1] == '?':
                 continue  # "5?" is a doubtful digit, not an age
+            if SHORT_UNIT.match(flat, num_end):
+                continue  # a number of months, weeks, days or hours gives no year window
             span = (m.start(2) if named else m.start(1), m.end(2) if named else m.end(1))
             if any(span[0] < u[1] and u[0] < span[1] for u in used):
                 continue  # one number, one mention ("edad de 37 anos" is a single age)

@@ -374,7 +374,11 @@ class Locales(unittest.TestCase):
         shape = None
         for code in rules.LOCALES:
             tab = self.raw(code)
-            tool_sections = ("leads",) if code == "fr" else ()
+            tool_sections = (("age_units",) if code in ("es", "en", "fr") else ()) + (("leads",) if code == "fr" else ())
+            if "age_units" in tool_sections:
+                self.assertEqual(set(tab["age_units"]), {"subyear"})
+                self.assertTrue(tab["age_units"]["subyear"])
+                self.assertTrue(all(isinstance(w, str) and w.isalpha() for w in tab["age_units"]["subyear"]))
             self.assertEqual(tuple(tab), rules.SECTIONS + tool_sections, code)
             self.assertEqual(tab["code"], code)
             keys = {s: sorted(tab[s]) for s in rules.SECTIONS if isinstance(tab[s], dict)}

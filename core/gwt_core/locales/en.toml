@@ -58,3 +58,7 @@ pairs = [
   ["SS.", "Saints"],
   ["B.V.M.", "Blessed Virgin Mary"],
 ]
+
+[age_units]
+# Units shorter than a year, which age-window research must not read as years.
+subyear = ["month", "months", "day", "days", "week", "weeks", "hour", "hours"]

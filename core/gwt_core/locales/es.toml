@@ -67,3 +67,7 @@ pairs = [
   ["Sto.", "Santo"],
   ["Sta.", "Santa"],
 ]
+
+[age_units]
+# Units shorter than a year, which age-window research must not read as years.
+subyear = ["mes", "meses", "día", "días", "semana", "semanas", "hora", "horas"]

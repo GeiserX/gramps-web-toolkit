@@ -34,5 +34,5 @@ gwt_ventanas.py |             buscar = f'{lo - WIDEN}-{hi + WIDEN}' |           
 gwt_ventanas.py |         if tree.living(person): |         if False: | possibly living people are skipped
 gwt_ventanas.py |     return 0 if rows else 1 |     return 0 | no window exits 1
 gwt_ventanas.py |         if args.max_gen < 1: |         if args.max_gen < 0: | max-gen is one or more
-gwt_ventanas.py | R_EDAD = re.compile(r"\bedad\s*(?:de\s*)?(\d{1,3})") | R_EDAD = re.compile(r"\bedax\s*(?:de\s*)?(\d{1,3})") | the "edad N" phrasing counts
-gwt_ventanas.py | R_AGE = re.compile(r"\bage\s+de\s+(\d{1,3})") | R_AGE = re.compile(r"\bage\s+de\s+(\d{4})") | the "age de N" phrasing counts
+gwt_ventanas.py | R_EDAD = re.compile(r"\bedad\s*(?:de\s*)?(\d{1,3})(?!\d)") | R_EDAD = re.compile(r"\bedax\s*(?:de\s*)?(\d{1,3})(?!\d)") | the "edad N" phrasing counts
+gwt_ventanas.py | R_AGE = re.compile(r"\bage\s+de\s+(\d{1,3})(?!\d)") | R_AGE = re.compile(r"\bage\s+de\s+(\d{4})(?!\d)") | the "age de N" phrasing counts

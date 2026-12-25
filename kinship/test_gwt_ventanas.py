@@ -370,6 +370,28 @@ BIRTHS = (
 
 
 class Mentions(unittest.TestCase):
+    def test_subyear_units_are_not_years_and_words_need_a_boundary(self):
+        for text in ('edad de 20 meses', 'edad de 20 mes', 'edad de 20 días', 'edad de 20 semanas',
+                     'edad de 20 horas', 'âgé de 20 mois', 'âgé de 20 jours', 'âgé de 20 semaines',
+                     'âgé de 20 heures', 'edad de 20 months', 'edad de 20 weeks',
+                     'edad de 20 days', 'edad de 20 hours', 'edad de 2meses'):
+            with self.subTest(text=text):
+                self.assertEqual(V.mentions('Nilo Zorvalo, ' + text), [])
+        for text in ('edad de 30 años', 'âgé de 30 ans', 'edad 30', 'edad 30 mesonero',
+                     'âgé de 30 journalier', 'edad 30 diacono', 'edad 30 semanero'):
+            with self.subTest(text=text):
+                self.assertEqual([m['age'] for m in V.mentions('Nilo Zorvalo, ' + text)], [30])
+
+    def test_explicit_age_does_not_accept_a_three_digit_prefix(self):
+        for text in ('edad de 1000 días', 'âgé de 1000 jours', 'edad de 1000 days',
+                     'edad de 1100 años', 'âgé de 1100 ans', 'edad de 1000', 'âgé de 1000'):
+            with self.subTest(text=text):
+                self.assertEqual(V.mentions('Nilo Zorvalo, ' + text), [])
+        for age in (100, 110):
+            for text in (f'edad de {age} años', f'âgé de {age} ans', f'edad {age}'):
+                with self.subTest(text=text):
+                    self.assertEqual([m['age'] for m in V.mentions('Nilo Zorvalo, ' + text)], [age])
+
     def test_the_measured_formats(self):
         found = V.mentions('fallecio Julen Dorvay, 39, tuilier; su hijo de edad 42; el padre 37ans; age de 51')
         self.assertEqual([(m['name'], m['age']) for m in found],
@@ -622,6 +644,17 @@ class Rows(unittest.TestCase):
         self.assertEqual(row[6], 'ok')
         self.assertIn('Delmor Quarvan, 66,', row[7])
         self.assertIn('(Death 1901)', row[7])
+
+    def test_subyear_unit_does_not_create_an_ancestor_search_window(self):
+        for wording in ('edad de 20 meses', 'edad de 1000 días', 'âgé de 1000 jours', 'edad de 1000 days'):
+            with self.subTest(wording=wording):
+                data = dump()
+                for e in data['objects']['events']:
+                    if e['handle'] == 'd10':
+                        e['description'] = 'Delmor Quarvan, ' + wording
+                with open(self.path, 'w') as stream:
+                    json.dump(data, stream)
+                self.assertNotIn('I10', self.rows())
 
     def test_a_childs_birth_ages_the_parent(self):
         row = self.rows()['I11']

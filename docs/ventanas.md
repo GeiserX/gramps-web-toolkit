@@ -22,6 +22,8 @@ Every window is an indicio built on free text, not a fact. Clause boundaries alo
 
 Recognised formats include `N anos` (plain or stuck to the word, `37ans`), `N ans`, `edad N`, `age de N` and `nombre, N,` with the occupation after. Ages over 110 are dropped as misreads, and one number is one mention ("edad de 37 anos" is a single age).
 
+An explicit age followed immediately by a whole unit shorter than a year (months, weeks, days or hours, including Spanish or French labels with an English unit) does not create a birth window. An occupation beginning with the same letters, such as `mesonero`, does not count as a unit. The explicit age formats read the whole number: `edad de 1000 días` cannot be truncated to 100 years.
+
 An age only counts when it can be attributed:
 
 - in a birth, baptism or christening act, only the phrase after `madre`, `padre`, `hijo de`, `hija de`, `fils de` or `fille de` is read, up to a semicolon or a declarant, witness or godparent starting to speak; the mention must be 12 or older, and when two names share one age ("hijo de X y de Y, 25 anos") the age belongs to the nearest name;
