@@ -238,7 +238,10 @@ FINAL_URL_HEADER = 'x-gwt-final-url'
 def _origin(request):
     # A proxy can change request.host. Compare the actual URLs.
     parts = urllib.parse.urlsplit(request.full_url)
-    port = parts.port
+    try:
+        port = parts.port
+    except ValueError:
+        return None
     if port is None:
         port = {"http": 80, "https": 443}.get(parts.scheme)
     return parts.scheme, parts.hostname, port
