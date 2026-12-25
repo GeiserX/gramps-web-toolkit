@@ -184,7 +184,7 @@ def _row_problem(parts):
         return '%d field(s), not %d' % (len(parts), len(COLUMNS))
     if not SHA.fullmatch(parts[0]):
         return 'the sha256 is not 64 lowercase hex digits'
-    if not re.fullmatch(r'[0-9]+', parts[1]):
+    if not re.fullmatch(r'[0-9]{1,20}', parts[1]):   # int() refuses thousands of digits
         return 'the size is not a whole number'
     return '' if parts[3] else 'the path is empty'
 

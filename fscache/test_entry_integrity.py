@@ -16,10 +16,10 @@ class Entries(unittest.TestCase):
         self.now = 1_000_000.0
         self.cache = C.FSCache(self.dir, clock=lambda: self.now)
 
-    def entry(self, url=RECORD, body=BODY, sent=None, legacy=False, **changes):
+    def entry(self, url=RECORD, body=BODY, sent=None, legacy=False, verb='GET', **changes):
         """Store an answer, then edit what is on disk. legacy: an entry from before the size and digest were kept."""
-        self.cache.store('GET', url, {}, None, 200, sent or {}, body)
-        _, meta_path, body_path = self.cache._paths(self.cache.key('GET', url, {}, None))
+        self.cache.store(verb, url, {}, None, 200, sent or {}, body)
+        _, meta_path, body_path = self.cache._paths(self.cache.key(verb, url, {}, None))
         with open(meta_path, encoding='utf-8') as f:
             meta = json.load(f)
         if legacy:
@@ -67,6 +67,21 @@ class Entries(unittest.TestCase):
         self.cut(self.entry(sent={'Content-Length': str(len(BODY))}, legacy=True))
         self.assertFalse(self.hit())
         self.entry(body=b'', legacy=True)
+        self.assertFalse(self.hit())
+
+    def test_an_old_head_answer_has_no_body_to_check(self):
+        self.cache = C.FSCache(self.dir, methods=('GET', 'HEAD'), clock=lambda: self.now)
+        for headers in ({'Content-Length': '123'}, {}):
+            for method in ('HEAD', 'head'):
+                self.entry(body=b'', sent=headers, legacy=True, method='HEAD', verb=method)
+                self.assertIsNotNone(self.cache.lookup(method, RECORD, {}), headers)
+        self.entry(body=b'', sent={'Content-Length': '123'}, legacy=True)
+        self.assertFalse(self.hit())
+
+    def test_a_number_too_long_to_convert_is_a_miss(self):
+        self.entry(fetched=10 ** 400)
+        self.assertFalse(self.hit())
+        self.entry(sent={'Content-Length': '9' * 4500}, legacy=True)
         self.assertFalse(self.hit())
 
     def test_a_date_in_the_future_is_a_miss_only_where_the_date_matters(self):

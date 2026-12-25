@@ -1,7 +1,7 @@
 gwt_rawstore.py | if not SHA.fullmatch(parts[0]): | if False: | a manifest hash that is not 64 hex digits never becomes a cache path
 gwt_rawstore.py | if not SHA.fullmatch(parts[0]): | if not SHA.match(parts[0]): | a hash with more than 64 digits is damage
 gwt_rawstore.py | if len(parts) != len(COLUMNS): | if False: | a line with a missing cell is damage, not a line to skip
-gwt_rawstore.py | if not re.fullmatch(r'[0-9]+', parts[1]): | if False: | a size that is not a whole number is damage
+gwt_rawstore.py | if not re.fullmatch(r'[0-9]{1,20}', parts[1]): | if False: | a size that is not a whole number is damage
 gwt_rawstore.py | return '' if parts[3] else 'the path is empty' | return '' | a row with no path is damage
 gwt_rawstore.py | clash.add(parts[3]) | pass | of two different rows for one path, neither is trusted
 gwt_rawstore.py | if rows.setdefault(parts[3], row) == row: | if rows.setdefault(parts[3], row) is row: | the same row twice is not damage
@@ -14,3 +14,4 @@ gwt_rawstore.py | elif problems:   # a hash needs no manifest | elif False:   # 
 gwt_rawstore.py | rows, problems = parse_manifest(folder or '.') | rows, problems = read_manifest(folder or '.'), [] | a fetch by hash works beside a damaged manifest
 gwt_rawstore.py | return list({(os.path.realpath(os.path.dirname(p)), os.path.basename(p)): p for p in reversed(out)}.values())[::-1] | return out | a file named twice is uploaded and removed once
 gwt_rawstore.py | {(os.path.realpath(os.path.dirname(p)), os.path.basename(p)): p for | {os.path.realpath(p): p for | a symbolic link keeps its own manifest row
+gwt_rawstore.py | r'[0-9]{1,20}' | r'[0-9]+' | a size of thousands of digits is a damaged line, not a traceback

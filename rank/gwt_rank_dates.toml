@@ -15,7 +15,7 @@ after = ["después", "desde", "desde el", "a partir"]
 
 [fr]
 about = ["vers", "environ", "env", "autour", "aux environs", "estimé", "estimée", "calculé", "calculée", "probablement"]
-before = ["avant", "av", "jusqu", "jusqu en"]
+before = ["avant", "av", "jusqu", "jusqu a", "jusqu au", "jusqu en"]
 after = ["après", "depuis", "à partir"]
 
 [it]

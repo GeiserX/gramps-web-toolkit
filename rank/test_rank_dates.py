@@ -21,7 +21,8 @@ class Spans(unittest.TestCase):
                 ('1880', (1880, 1880, None)), ('1900-1910', (1900, 1910, None)), ('avant 1880', (1880, 1880, 'before')),
                 ('estimated 1880', (1880, 1880, 'about')), ('abt1880', (1880, 1880, 'about')), ('1880 (?)', (1880, 1880, 'about')),
                 ('antes del 3 de mayo de 1880', (1880, 1880, 'before')), ('después de 1880', (1880, 1880, 'after')),
-                ("jusqu'en 1880", (1880, 1880, 'before')), ('nach dem 1. Mai 1880', (1880, 1880, 'after')), ('des de 1880', (1880, 1880, 'after')),
+                ("jusqu'en 1880", (1880, 1880, 'before')), ("jusqu'au 5 mai 1880", (1880, 1880, 'before')),
+                ("jusqu'à 1880", (1880, 1880, 'before')), ('nach dem 1. Mai 1880', (1880, 1880, 'after')), ('des de 1880', (1880, 1880, 'after')),
                 ('12 apr 1880', (1880, 1880, None)),
                 ('3 de mayo de 1880', (1880, 1880, None)), ('Est, Hungary 1880', (1880, 1880, None)),
                 ('desde 1880 hasta 1890', (1880, 1890, None)), ('A+1880', (1880, 1880, 'about')), ('/+1910', (1910, 1910, 'before')),
@@ -105,6 +106,28 @@ class ReaderShapes(unittest.TestCase):
         got = self.events(events={'census': {'year': '1851', 'county': 'X'}, 'birth': {'year': '1822', 'place': 'Velio', 'county': 'X'}})
         self.assertEqual(got, {'birth': {'year': 1822, 'year_to': 1822, 'place': 'Velio'}})
         self.assertEqual(self.events(events={'birth': {'year': '1880', 'year_to': '1885'}})['birth']['year_to'], 1885)
+
+    def test_a_last_year_as_text_closes_the_range(self):
+        for year, year_to, want in ((1880, '1885', 1885), ('1880', 1885, 1885), (1880, 1885, 1885), (1880, 'x', 1880), (1880, '', 1880)):
+            got = self.events(events={'birth': {'year': year, 'year_to': year_to}})['birth']
+            self.assertEqual((got['year'], got['year_to']), (1880, want), (year, year_to))
+
+    def test_the_qualifier_of_the_record_is_kept_whatever_holds_the_year(self):
+        for e in ({'year': 1880}, {'year': '1880'}, {'date': '1880'}, {'date': 'about 1880'}):
+            self.assertEqual(self.events(events={'birth': {**e, 'qualifier': 'before'}})['birth']['qualifier'], 'before', e)
+        self.assertIn('open-ended date', rank('by=1820', events={'birth': {'year': '1880', 'qualifier': 'before'}})['why'][-1])
+
+    def test_a_genae_birth_beside_a_baptism_stays_a_birth(self):
+        for birth, baptism in (('Birth', 'Baptism'), ('birth', 'baptism')):
+            got = self.events(source='genae', id='bautismos-1', events={birth: {'year': 1850}, baptism: {'year': 1851}})
+            self.assertEqual({k: v['year'] for k, v in got.items()}, {'birth': 1850, 'baptism': 1851})
+        self.assertEqual(list(self.events(source='genae', id='bautismos-1', events={'birth': {'year': 1851}})), ['baptism'])
+
+    def test_a_place_or_date_that_is_not_text_is_refused(self):
+        for bad in ({'place': 0}, {'place': False}, {'place': []}, {'date': 0}, {'date': False}):
+            with self.assertRaises(ValueError, msg=bad):
+                self.events(events={'birth': {'year': 1880, **bad}})
+        self.assertEqual(self.events(events={'birth': {'year': 1880, 'place': None, 'date': None}})['birth']['year'], 1880)
 
     def test_text_with_no_year_is_no_year(self):
         self.assertIsNone(self.events(events={'birth': {'year': '-', 'place': 'Velio'}})['birth']['year'])

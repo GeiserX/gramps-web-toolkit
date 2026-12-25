@@ -11,7 +11,7 @@ GOOD = '%s\t%d\t%s\ta.jpg\n' % (SHA, len(DATA), KEY)
 HEADER = '\t'.join(R.COLUMNS) + '\n'
 BAD = {
     'traversal': '../../../../etc/x\t8\tk\tb.jpg\n', 'short hash': SHA[:63] + '\t8\tk\tb.jpg\n', 'long hash': SHA + 'a\t8\tk\tb.jpg\n',
-    'upper-case hash': SHA.upper() + '\t8\tk\tb.jpg\n', 'three cells': SHA + '\t8\tb.jpg\n', 'size': SHA + '\t-8\tk\tb.jpg\n',
+    'upper-case hash': SHA.upper() + '\t8\tk\tb.jpg\n', 'three cells': SHA + '\t8\tb.jpg\n', 'size': SHA + '\t-8\tk\tb.jpg\n', 'long size': SHA + '\t' + '9' * 4500 + '\tk\tb.jpg\n',
     'conflict marker': '<<<<<<< HEAD\n', 'no path': SHA + '\t8\tk\t\n'}
 
 

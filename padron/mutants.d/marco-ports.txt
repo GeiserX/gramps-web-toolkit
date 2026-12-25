@@ -11,7 +11,7 @@ gwt_padron.py | if not 0 <= age <= MAX_AGE: | if not 0 <= age: | an age over 130
 gwt_padron.py | if not 0 <= age <= MAX_AGE: | if not 0 <= age < MAX_AGE: | 130 is still an age
 gwt_padron.py | return None, 'edad fuera de rango' | return None, None | an impossible age is flagged
 gwt_padron.py | any(u not in AGE_UNITS for _, u in parts) | False | a unit the tool does not know is not read as days
-gwt_padron.py | total['months'] // 12 | total['months'] // 13 | twelve months are a year
+gwt_padron.py | // (365 * 12) | // (365 * 13) | twelve months are a year
 gwt_padron.py | infant = any(AGE_UNITS[u] != 'years' for _, u in parts) | infant = True | an age in whole years keeps one year each side
 gwt_padron.py | return (born - 1, born), None | return (born, born), None | a child of months may be born the year before the census
 gwt_padron.py | if by_age and not in_window(by_age, born): | if False: | a written date and an age that disagree are both kept
@@ -31,3 +31,7 @@ gwt_padron.py | if w not in DITTO + PARTICLES} | if w not in PARTICLES} | a ditt
 gwt_padron.py | return bool(own and theirs) and not own & theirs | return not own & theirs | a missing surname is not another surname
 gwt_padron.py | return bool(own and theirs) and not own & theirs | return False | a card of another surname is flagged
 gwt_padron.py | undated += not m['nacimiento'] | undated += 0 | seguir says how many namesakes it could not compare
+gwt_padron.py | while not header[-1].strip(): | while False: | empty columns at the end of the header do not hide a shifted row
+gwt_padron.py | (total['months'] * 365 + (total['weeks'] * 7 + total['days']) * 12) // (365 * 12) | total['months'] // 12 + (total['weeks'] * 7 + total['days']) // 365 | months and weeks are added before full years are counted
+gwt_padron.py | age, infant = whole_number(text), False | age, infant = int(text), False | an age of thousands of digits is out of range, not a traceback
+gwt_padron.py | total[AGE_UNITS[unit]] += whole_number(n) | total[AGE_UNITS[unit]] += int(n) | the same for an age with a unit

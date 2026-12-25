@@ -82,6 +82,9 @@ class MaybeLiving(unittest.TestCase):
         m['sheets'][0]['columns']['baptism_date'] = 'Birth place'
         del m['sheets'][0]['columns']['birth_place']
         self.assertEqual(run([row('Ana', 'Zorvalo', born='aft 1850', bplace='1851')], mapping=m)[1]['living_held'], [])
+        for born, baptised, want in (('aft 1950', '1851', 1), ('aft 1852', '1851', 1), ('aft 1851', '1851', 0), ('aft 1950', '1951', 1)):
+            got = run([row('Ana', 'Zorvalo', born=born, bplace=baptised)], mapping=m)[1]['living_held']
+            self.assertEqual(len(got), want, (born, baptised))
         held = run([row('Ana', 'Zorvalo', born='1950', bplace='1951')], mapping=m)[1]['living_held']
         self.assertEqual(held[0]['born'], '1950')   # the report shows the birth, not the baptism
 
@@ -150,23 +153,82 @@ class Output(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn('cannot write', err)
 
-        def full_disk(name, *a, **k):
-            f = open(name, *a, **k)
-            if os.path.basename(str(name)).startswith('r.'):
-                f.write = mock.Mock(side_effect=OSError('No space left on device'))
-            return f
-        with mock.patch.object(X, 'open', full_disk, create=True):
+        with self.staging(fail_at=2):
             self.assertEqual(self.cli(self.at('o'), self.at('r'), '--force')[0], 2)
+        run = subprocess.run([sys.executable, X.__file__, self.book, '--mapping', self.map, '--batch', 'b', '--force', '--out', '/dev/stdout',
+                              '--report', os.path.join(self.dir, 'no-folder', 'r')], capture_output=True, text=True)
+        self.assertEqual((run.returncode, run.stdout), (2, ''))   # the report could not be staged, so stdout got nothing
         self.assertEqual((self.text('o'), self.text('r')), ('old', 'old'))
         self.assertEqual(set(os.listdir(self.dir)), before)
+
+    @contextlib.contextmanager
+    def staging(self, fail_at=None):
+        """Record the mode of each staged file while it is written, and fail on the fail_at-th."""
+        real, self.modes = os.fdopen, []
+
+        def fdopen(fd, *a, **k):
+            self.modes.append(os.fstat(fd).st_mode & 0o777)
+            f = real(fd, *a, **k)
+            if len(self.modes) == fail_at:
+                f.write = mock.Mock(side_effect=OSError('No space left on device'))
+            return f
+        with mock.patch.object(X.os, 'fdopen', fdopen):
+            yield
+
+    def main(self, out, report, *more):
+        with contextlib.redirect_stderr(io.StringIO()):
+            return X.main([self.book, '--mapping', self.map, '--batch', 'b', '--out', out, '--report', report, *more])
+
+    def test_a_staged_file_is_private_until_it_takes_its_name(self):
+        self.old('private')
+        os.chmod(self.at('private'), 0o600)
+        mask = os.umask(0o022)
+        try:
+            with self.staging():
+                self.assertEqual(self.cli(self.at('private'), self.at('new'), '--force')[0], 0)
+        finally:
+            os.umask(mask)
+        self.assertEqual(self.modes, [0o600, 0o600])
+        self.assertEqual([os.stat(self.at(n)).st_mode & 0o777 for n in ('private', 'new')], [0o600, 0o644])
+        os.chmod(self.at('private'), 0o640)
+        self.assertEqual(self.cli(self.at('private'), self.at('new'), '--force')[0], 0)
+        self.assertEqual(os.stat(self.at('private')).st_mode & 0o777, 0o640)
+
+    def redirected(self, *args, mode='w'):
+        """(what a run left in the file its stdout goes to, its stderr)."""
+        with open(self.at('redirected'), mode, encoding='utf-8') as f:
+            r = subprocess.run([sys.executable, X.__file__, self.book, '--mapping', self.map, '--batch', 'b', '--force', *args],
+                               stdout=f, stderr=subprocess.PIPE, text=True, check=True, env={**os.environ, 'PYTHONIOENCODING': 'latin-1'})
+        return self.text('redirected'), r.stderr
+
+    def test_stdout_holds_the_json_and_nothing_else(self):
+        make_xlsx(self.book, {'People': [HEAD, row('Ana', 'Zorvalo Łem', born='1801')]})
+        self.assertEqual(self.cli(self.at('ops'), self.at('rep'))[0], 0)
+        for args, want in ((('--out', '/dev/stdout'), 'ops'), (('--out', self.at('ops2'), '--report', '/dev/stdout'), 'rep'),
+                           (('--out', self.at('redirected')), 'ops')):
+            got, err = self.redirected(*args)
+            self.assertEqual(got, self.text(want), args)
+            self.assertIn('rows 1 | people 1', err)
+        with open(self.at('redirected'), 'w', encoding='utf-8') as f:
+            both = subprocess.run([sys.executable, X.__file__, self.book, '--mapping', self.map, '--batch', 'b', '--force',
+                                   '--out', '/dev/stdout', '--report', self.at('redirected')], stdout=f, stderr=subprocess.PIPE, text=True)
+        self.assertEqual((both.returncode, self.text('redirected')), (2, ''))
+        self.assertIn('are the same file', both.stderr)
+        self.old('redirected')
+        self.assertEqual(self.redirected('--out', '/dev/stdout', mode='a')[0], 'old' + self.text('ops'))
+        piped = subprocess.run([sys.executable, X.__file__, self.book, '--mapping', self.map, '--batch', 'b', '--force', '--out', '/dev/stdout'],
+                               capture_output=True, check=True)
+        self.assertEqual(piped.stdout.decode(), self.text('ops'))
+
+    def test_the_counts_stay_on_stdout_for_ordinary_files(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(self.main(self.at('o'), self.at('r')), 0)
+        self.assertIn('rows 1 | people 1', out.getvalue())
 
     def test_a_device_is_written_and_not_replaced(self):
         self.assertEqual(self.cli('/dev/null', self.at('r.json'), '--force')[0], 0)
         self.assertFalse(os.path.isfile('/dev/null'))
-        with open(self.at('redirected'), 'w', encoding='utf-8') as f:
-            subprocess.run([sys.executable, X.__file__, self.book, '--mapping', self.map, '--batch', 'b', '--out', '/dev/stdout', '--force'],
-                           stdout=f, stderr=subprocess.DEVNULL, check=True)
-        self.assertIn('"op": "add_person"', self.text('redirected'))
         self.assertEqual(json.loads(self.text('r.json'))['people'], 1)
 
 

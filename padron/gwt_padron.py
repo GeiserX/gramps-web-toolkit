@@ -132,6 +132,8 @@ def table(path):
                 continue
             if header is None:
                 header = cells
+                while not header[-1].strip():   # a column with no name at the end would hide a shifted row
+                    header.pop()
                 twice = sorted({c for c in header if c and header.count(c) > 1})
                 if twice:
                     raise ValueError(f'line {start}: repeated column(s): {", ".join(twice)}')
@@ -179,6 +181,13 @@ def sheet_year(fecha):
     m = SHEET_YEAR.search(fecha or '')
     return int(m.group(1)) if m else None
 
+def whole_number(digits):
+    """int(), or infinity for more digits than Python converts: out of range either way, and never a traceback."""
+    try:
+        return int(digits)
+    except ValueError:
+        return float('inf')
+
 def birth_window(anio, edad):
     """(the birth years an age gives, None) or (None, why it gives none). A child counted in months, weeks or days was
     born in the census year or the one before: that is a window to search, never a date."""
@@ -186,15 +195,16 @@ def birth_window(anio, edad):
     if not text:
         return None, None
     if re.fullmatch(r'[+-]?\d+', text):
-        age, infant = int(text), False
+        age, infant = whole_number(text), False
     else:
         parts = re.findall(r'(\d+) ?([a-z]+)', text)
         if not re.fullmatch(r'\d+ ?[a-z]+\.?(?:(?: y |, ?| )\d+ ?[a-z]+\.?)*', text) or any(u not in AGE_UNITS for _, u in parts):
             return None, 'edad no leída'
         total = dict.fromkeys(AGE_UNITS.values(), 0)
         for n, unit in parts:
-            total[AGE_UNITS[unit]] += int(n)
-        age = total['years'] + total['months'] // 12 + (total['weeks'] * 7 + total['days']) // 365
+            total[AGE_UNITS[unit]] += whole_number(n)
+        # in twelfths of a day, a month is 365: the parts are added before the full years are counted
+        age = total['years'] + (total['months'] * 365 + (total['weeks'] * 7 + total['days']) * 12) // (365 * 12)
         infant = any(AGE_UNITS[u] != 'years' for _, u in parts)
     if not 0 <= age <= MAX_AGE:
         return None, 'edad fuera de rango'

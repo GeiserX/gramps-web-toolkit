@@ -73,15 +73,17 @@ def _number(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 
 
-def _sound(meta, body):
+def _sound(meta, body, method):
     """True when an entry on disk is one that store() could have written. Size and digest are checked when the entry
     has them. An entry from before they were kept is still good, unless its body is shorter than the site declared,
-    or is an empty 200 the site never declared empty."""
+    or is an empty 200 the site never declared empty. The answer to a HEAD has no body, whatever length it declares."""
     if not (isinstance(meta, dict) and isinstance(meta.get('headers'), dict) and _number(meta.get('fetched'))
             and type(meta.get('status')) is int and meta['status'] in STORE_STATUSES):
         return False
     if 'sha256' in meta or 'size' in meta:
         return meta.get('size') == len(body) and meta.get('sha256') == hashlib.sha256(body).hexdigest()
+    if method.upper() == 'HEAD':
+        return True
     headers = {str(k).lower(): str(v).strip() for k, v in meta['headers'].items()}
     declared = headers.get('content-length', '')
     if declared.isdecimal() and 'content-encoding' not in headers:
@@ -126,9 +128,9 @@ class FSCache:
                 meta = json.load(f)
             with open(body_path, 'rb') as f:
                 body = f.read()
-        except (OSError, ValueError):
-            return None
-        if not _sound(meta, body):
+            if not _sound(meta, body, method):
+                return None
+        except (OSError, ValueError, OverflowError):   # the last two also from a number too long to convert
             return None
         if ttl is not None and not -CLOCK_SLACK <= self.clock() - meta['fetched'] <= ttl:
             return None  # expired, or dated in the future: with no TTL the date decides nothing

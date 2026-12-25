@@ -490,10 +490,9 @@ def import_rows(book, mapping, tree=None, meta=None, batch='b', this_year=None, 
             # as the rest of the toolkit: a baptism or christening dates the birth, a burial proves the death
             births = [dates[ev][1] for ev in BIRTHLIKE if dates[ev][1]]
             born = births[0] if births else None
-            # «aft 1850» has no last year, so it never says the person was born long ago
-            by = next((re.search(r'\d{4}', d) for d in births if not d.startswith('aft ')), None)
+            by = latest_birth(births)
             died = any(dates[ev][1] or dates[ev][2] or any(spots[ev]) for ev in DEATHLIKE)
-            if not died and not allow_living and (not by or int(by.group(0)) > this_year - LIVING_YEARS):
+            if not died and not allow_living and (by is None or by > this_year - LIVING_YEARS):
                 report['living_held'].append({'row': where, 'name': name, 'born': born})
                 continue
             # one key per workbook batch, sheet, row and name: a row that moves gets a new key, never another's.
@@ -580,29 +579,64 @@ def import_rows(book, mapping, tree=None, meta=None, batch='b', this_year=None, 
     return ops, report
 
 
+def latest_birth(births):
+    """The latest year the birthlike dates allow, or None when they set none. «aft 1850» has no last year, so the next
+    date decides; but a date before it («aft 1950», baptised 1851) contradicts it, and then nothing is known."""
+    after = []
+    for d in births:
+        year = int(re.search(r'\d{4}', d).group(0))
+        if not d.startswith('aft '):
+            return None if any(a > year for a in after) else year
+        after.append(year)
+    return None
+
+
 def same_file(a, b):
     return os.path.realpath(a) == os.path.realpath(b) or (
         os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b))
 
 
+def is_stdout(path):
+    """True for /dev/stdout, and for the file the shell sent stdout to."""
+    try:
+        # by its descriptor: on macOS /dev/stdout does not compare equal to the file behind it
+        return os.path.realpath(path) == os.path.realpath('/dev/stdout') or os.path.samestat(os.stat(path), os.fstat(1))
+    except OSError:
+        return False
+
+
 def write_files(files):
-    """Write {path: text}. Every text is on disk beside its target before the first one takes its name, so an error
-    leaves no half file and no old file cut short."""
-    staged = []
+    """Write {path: text}. Every regular file is staged beside its target before the first one takes its name, so a
+    full disk or a missing folder leaves the old files as they were. The renames come one after the other: when the
+    second one fails, the first file is already the new one."""
+    staged, direct = [], {}
     try:
         for path, text in files.items():
-            if os.path.abspath(path).startswith('/dev/') or (os.path.exists(path) and not os.path.isfile(path)):
-                # /dev/stdout or a pipe: there is no file name to take over
-                with open(path, 'w', encoding='utf-8') as f:
-                    f.write(text)
+            if is_stdout(path) or os.path.abspath(path).startswith('/dev/') or (os.path.exists(path) and not os.path.isfile(path)):
+                direct[path] = text   # a device or a pipe: there is no file name to take over
                 continue
             target = os.path.realpath(path)
             tmp = '%s.%d.tmp' % (target, os.getpid())
-            with open(tmp, 'x', encoding='utf-8') as f:
-                staged.append((tmp, target))
+            # private until it is complete: the old file may be, and a mode set later does not close an open reader
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            staged.append((tmp, target))
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
                 f.write(text)
             if os.path.exists(target):
                 shutil.copymode(target, tmp)
+            else:
+                mask = os.umask(0o077)
+                os.umask(mask)
+                os.chmod(tmp, 0o666 & ~mask)
+        for path, text in direct.items():
+            if is_stdout(path):   # opening it again would write from the start of a redirected file, over this text
+                if hasattr(sys.stdout, 'reconfigure'):
+                    sys.stdout.reconfigure(encoding='utf-8')
+                sys.stdout.write(text)
+                sys.stdout.flush()
+            else:
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(text)
         while staged:
             os.replace(*staged[0])
             staged.pop(0)
@@ -627,7 +661,7 @@ def main(argv=None):
     try:
         if not BATCH.match(a.batch):
             raise MappingError('--batch %r: use 1-40 of a-z, 0-9 and -, starting with a letter or digit' % a.batch)
-        if a.report and same_file(a.out, a.report):
+        if a.report and (same_file(a.out, a.report) or is_stdout(a.out) and is_stdout(a.report)):
             raise MappingError('--out and --report are the same file: %s' % a.out)
         for p in (a.out, a.report):
             if p and os.path.exists(p) and not a.force:
@@ -648,6 +682,7 @@ def main(argv=None):
     files = {a.out: ''.join(json.dumps(o, ensure_ascii=False) + '\n' for o in ops)}
     if a.report:
         files[a.report] = json.dumps(rep, ensure_ascii=False, indent=1)
+    to_stdout = any(is_stdout(p) for p in files)   # then the counts go to stderr, out of the JSON
     try:
         write_files(files)
     except OSError as e:
@@ -659,7 +694,8 @@ def main(argv=None):
           'formula cells (cached values, not recalculated) %d | error cells %d | time/duration cells %d -> %s'
           % (rep['rows_read'], rep['people'], rep['events'], len(rep['namesakes']), unsettled, len(rep['living_held']),
              len(rep['skipped']), len(rep['no_source']), len(rep['date_problems']), len(rep['places_unmatched']),
-             len(rep['places_ambiguous']), len(rep['formula_cells']), len(rep['error_cells']), len(rep['time_cells']), a.out))
+             len(rep['places_ambiguous']), len(rep['formula_cells']), len(rep['error_cells']), len(rep['time_cells']), a.out),
+          file=sys.stderr if to_stdout else sys.stdout)
     return 0
 
 

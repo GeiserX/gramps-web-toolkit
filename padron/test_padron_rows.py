@@ -39,6 +39,7 @@ class Tables(Base):
                 (SIMPLE + good + '1\t"Bruno\tUno"\thijo\t10\n', 3, 'runs into the next cell or line'),
                 (SIMPLE + good + '1\t"Bruno Uno\thijo\t10\n' + good, 3, 'does not close it'),
                 (SIMPLE + good + '1\t"Bruno" Uno\thijo\t10\n', 3, 'does not close it'),
+                (SIMPLE.strip() + '\t\t \n' + good + '1\tEva\tUno\thija\t10\n', 3, 'more cells than the header'),
                 ('hogar\tnombre\trol\tedad\tedad\n1\tAna\tcabeza\t40\t20\n', 1, 'repeated column(s): edad')):
             for extra in ((), ('--json',)):
                 code, out, err = run([self.file(body), '--anio', '1750', *extra])
@@ -97,11 +98,14 @@ class Ages(Base):
     def test_windows_of_written_ages(self):
         for age, want in (('10', (1739, 1741)), ('0', (1749, 1751)), ('130', (1619, 1621)), ('45 años', (1704, 1706)), ('6 meses', (1749, 1750)),
                           ('15 días', (1749, 1750)), ('3 semanas', (1749, 1750)), ('1 mes', (1749, 1750)), ('18 meses', (1748, 1749)),
-                          ('12 meses', (1748, 1749)), ('1 año y 6 meses', (1748, 1749)), ('2 a. 3 m.', (1747, 1748)), ('400 días', (1748, 1749))):
+                          ('12 meses', (1748, 1749)), ('1 año y 6 meses', (1748, 1749)), ('2 a. 3 m.', (1747, 1748)), ('400 días', (1748, 1749)),
+                          ('6 meses y 30 semanas', (1748, 1749)), ('11 meses y 40 días', (1748, 1749)), ('11 meses y 20 días', (1749, 1750)),
+                          ('52 semanas', (1749, 1750)), ('365 días', (1748, 1749)), ('24 meses', (1747, 1748))):
             self.assertEqual(P.birth_window(1750, age), (want, None), age)
 
     def test_ages_that_give_no_window_say_why(self):
         for age, why in (('131', 'edad fuera de rango'), ('-1', 'edad fuera de rango'), ('450 años', 'edad fuera de rango'), ('1600 meses', 'edad fuera de rango'),
+                         ('9' * 4301, 'edad fuera de rango'), ('-' + '9' * 4301, 'edad fuera de rango'), ('9' * 4301 + ' meses', 'edad fuera de rango'),
                          ('adulta', 'edad no leída'), ('6 lunas', 'edad no leída'), ('4?', 'edad no leída'), ('1 1/2 años', 'edad no leída'), ('', None), (None, None)):
             self.assertEqual(P.birth_window(1750, age), (None, why), age)
 

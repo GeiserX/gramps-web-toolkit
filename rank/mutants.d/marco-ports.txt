@@ -16,13 +16,17 @@ gwt_rank.py | if lo - window <= last and first <= hi + window: | if lo - window 
 gwt_rank.py | if math.isinf(hi - lo) or math.isinf(last - first): | if False: | an open date earns no points
 gwt_rank.py | exact = have == want and lo == hi and not have[2] | exact = have[:2] == want[:2] and lo == hi | an approximate year is never exact
 gwt_rank.py | entry['qualifier'] = yr_ev['qualifier'] | pass | the scoring proxy says its year is uncertain
-gwt_rank.py | return span(written) or span(e.get('date')) | return span(written) | an event with only a date gives its year
-gwt_rank.py | return span(written) or span(e.get('date')) | return span(e.get('date')) | a year written as text is a year
+gwt_rank.py | got = span(written) or span(e.get('date')) | got = span(written) | an event with only a date gives its year
+gwt_rank.py | got = span(written) or span(e.get('date')) | got = span(e.get('date')) | a year written as text is a year
 gwt_rank.py | kind = SITE_EVENTS.get(name, name.strip().lower()) | kind = SITE_EVENTS.get(name, name) | FreeREG writes Baptism with a capital
 gwt_rank.py | {'kastetut': 'baptism', 'haudatut': 'burial'} | {'kastetut': 'baptism'} | a HisKi burial book is a burial
 gwt_rank.py | if name == 'kastetut' and norm(r.get('role')) in (['father'], ['mother']): | if False: | a parent in a baptism does not take the date of the child
 gwt_rank.py | if kind not in out or name == kind: | if True: | an exact event name wins over another spelling of it
 gwt_rank.py | if 'birth' not in out and isinstance(r.get('born'), str): | if False: | Digitalarkivet prints the birth beside the name
 gwt_rank.py | if 'birth' not in out and isinstance(r.get('born'), str): | if isinstance(r.get('born'), str): | a birth event wins over the text beside the name
-gwt_rank.py | not isinstance(e.get('place') or '', str) | not isinstance(e.get('place', ''), str) | a place of null is an empty place
+gwt_rank.py | any(e.get(k) is not None and not isinstance(e[k], str) for k in ('place', 'date')) | any(not isinstance(e.get(k, ''), str) for k in ('place', 'date')) | a place of null is an empty place
 gwt_rank.py | str(r.get('id') or '') | str(r.get('id', '')) | an id of null is an empty id
+gwt_rank.py | any(e.get(k) is not None and not isinstance(e[k], str) for k in ('place', 'date')) | any(not isinstance(e.get(k) or '', str) for k in ('place', 'date')) | 0 and false are not a place or a date
+gwt_rank.py | end = (years(end) or (None, None))[1] | end = None | a last year written as text is a year
+gwt_rank.py | e.get('qualifier') or got[2]) | got[2]) | the qualifier of the record is kept when its year is text
+gwt_rank.py | normalized_event_kind({**r, 'events': events}, kind) | normalized_event_kind(r, kind) | Genae's Birth beside a Baptism stays a birth

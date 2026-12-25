@@ -310,8 +310,8 @@ def _bad_record(r):
     if not isinstance(r.get('events', {}), dict):
         return 'events must be an object'
     for kind, e in (r.get('events') or {}).items():
-        if not isinstance(e, dict) or not isinstance(e.get('place') or '', str) or \
-                not isinstance(e.get('date') or '', str) or e.get('qualifier') not in (None, 'about', 'before', 'after') or \
+        if not isinstance(e, dict) or any(e.get(k) is not None and not isinstance(e[k], str) for k in ('place', 'date')) or \
+                e.get('qualifier') not in (None, 'about', 'before', 'after') or \
                 any(e.get(k) is not None and (isinstance(e[k], bool) or not isinstance(e[k], (int, str))) for k in ('year', 'year_to')):
             return 'events.%s must be {year, year_to, place}, with an optional date text or qualifier' % kind
     rel = r.get('relatives') or []
@@ -340,11 +340,16 @@ def normalized_event_kind(candidate, kind):
 
 
 def _read_event(e):
-    """The years of an event as another reader wrote it: whole numbers, a year as text ('1880'), or only a `date`."""
+    """The years of an event as another reader wrote it: whole numbers, a year as text ('1880'), or only a `date`.
+    A `qualifier` the record states wins over one read in the text."""
     if isinstance(e.get('year'), int):
-        return _year_range({**e, 'year_to': e['year_to'] if isinstance(e.get('year_to'), int) else None})
+        end = e.get('year_to')
+        if isinstance(end, str):
+            end = (years(end) or (None, None))[1]
+        return _year_range({**e, 'year_to': end})
     written = ' - '.join(str(v) for v in (e.get('year'), e.get('year_to')) if v) if e.get('year') else ''
-    return span(written) or span(e.get('date'))
+    got = span(written) or span(e.get('date'))
+    return got and (*got[:2], e.get('qualifier') or got[2])
 
 
 def _own_events(r):
@@ -376,7 +381,7 @@ def normalized_rows(doc):
         for kind in ('birth', 'baptism', 'christening', 'death', 'burial', 'cremation'):
             e = events.get(kind)
             if e:
-                indexed_kind = normalized_event_kind(r, kind)
+                indexed_kind = normalized_event_kind({**r, 'events': events}, kind)
                 _set_event(c, indexed_kind, _read_event(e), e.get('place'))
         c['relatives'] = [{'role': x.get('role', ''), 'name': x.get('name', '')} for x in r.get('relatives') or []]
         rows.append(c)

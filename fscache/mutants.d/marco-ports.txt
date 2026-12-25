@@ -1,4 +1,4 @@
-gwt_fscache.py | if not _sound(meta, body): | if False: | a damaged entry is a miss
+gwt_fscache.py | if not _sound(meta, body, method): | if False: | a damaged entry is a miss
 gwt_fscache.py | return meta.get('size') == len(body) and meta.get('sha256') == hashlib.sha256(body).hexdigest() | return meta.get('size') == len(body) | a body changed without changing its size is a miss
 gwt_fscache.py | isinstance(meta.get('headers'), dict) and |  | an entry with no headers is damaged
 gwt_fscache.py | and type(meta.get('status')) is int and meta['status'] in STORE_STATUSES |  | only a 2xx entry could have been stored
@@ -11,3 +11,6 @@ gwt_fscache.py | if ttl is not None and not -CLOCK_SLACK <= self.clock() | if tt
 gwt_fscache.py | if ttl is not None and not -CLOCK_SLACK <= self.clock() | if ttl is not None and not 0 <= self.clock() | a clock a few minutes behind does not empty the cache
 gwt_fscache.py | except (urllib.error.URLError, http.client.HTTPException, OSError) as e: | except (urllib.error.URLError, OSError) as e: | an answer cut on the way is status 0, not a traceback
 gwt_fscache.py | except (http.client.HTTPException, OSError) as exc: | except OSError as exc: | an error page cut on the way keeps its status
+gwt_fscache.py | if method.upper() == 'HEAD': | if False: | an old HEAD answer declares the length of a body it does not have
+gwt_fscache.py | except (OSError, ValueError, OverflowError):   # the last | except (OSError, ValueError):   # the last | a fetch time too big for a float is a miss
+gwt_fscache.py | except (OSError, ValueError, OverflowError):   # the last | except (OSError, OverflowError):   # the last | a declared length of thousands of digits is a miss

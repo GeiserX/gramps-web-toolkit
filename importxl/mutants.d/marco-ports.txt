@@ -5,12 +5,20 @@ gwt_import_excel.py | if (other or '').casefold() == (sheet or '').casefold(): |
 gwt_import_excel.py | if other_part == part: | if False: | two sheets over one part would import it twice
 gwt_import_excel.py | if rels.setdefault(r.get('Id'), r.get('Target')) != r.get('Target'): | if False: | one relationship id for two files is refused
 gwt_import_excel.py | for t in node.iter('{%s}t' % NS['m']) if t not in guide) | for t in node.iter('{%s}t' % NS['m'])) | the phonetic guide is not part of the text
-gwt_import_excel.py | for d in births if not d.startswith('aft ')), None) | for d in births), None) | born after 1850 has no last year
 gwt_import_excel.py | born = births[0] if births else None | born = births[-1] if births else None | the report shows the birth before the baptism
-gwt_import_excel.py | if a.report and same_file(a.out, a.report): | if False: | --out and --report are never one file
+gwt_import_excel.py | if a.report and (same_file(a.out, a.report) or is_stdout(a.out) and is_stdout(a.report)): | if False: | --out and --report are never one file
 gwt_import_excel.py | os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)) | False) | two hard links are one file
-gwt_import_excel.py | if os.path.abspath(path).startswith('/dev/') or (os.path.exists(path) and not os.path.isfile(path)): | if False: | a device is written, never replaced
+gwt_import_excel.py | if is_stdout(path) or os.path.abspath(path).startswith('/dev/') or (os.path.exists(path) and not os.path.isfile(path)): | if is_stdout(path): | a device is written, never replaced
 gwt_import_excel.py | target = os.path.realpath(path) | target = path | a link keeps pointing at the file it names
-gwt_import_excel.py | shutil.copymode(target, tmp) | pass | a private file stays private
+gwt_import_excel.py | shutil.copymode(target, tmp) | pass | a replaced file keeps its permissions
 gwt_import_excel.py | os.unlink(tmp) | pass | an error leaves no temporary file
 gwt_import_excel.py | except OSError as e: | except KeyError as e: | an output that cannot be written is exit 2
+gwt_import_excel.py | if not d.startswith('aft '): | if True: | born after 1850 has no last year
+gwt_import_excel.py | return None if any(a > year for a in after) else year | return year | a baptism before the birth bound contradicts it and the row stays held
+gwt_import_excel.py | if any(a > year for a in after) else year | if after else year | a baptism that fits the birth bound still shows the person is historic
+gwt_import_excel.py | return os.path.realpath(path) == os.path.realpath('/dev/stdout') or os.path.samestat(os.stat(path), os.fstat(1)) | return False | text for stdout goes through the open stdout, not a second opening of its file
+gwt_import_excel.py | file=sys.stderr if to_stdout else sys.stdout) | file=sys.stdout) | the counts never mix with the JSON on stdout
+gwt_import_excel.py | os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600) | os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666) | a staged file is private while it is written
+gwt_import_excel.py | os.chmod(tmp, 0o666 & ~mask) | pass | a new file gets the usual permissions
+gwt_import_excel.py | direct[path] = text   # a device | open(path, 'w').write(text)   # a device | nothing goes to stdout before both files are staged
+gwt_import_excel.py | os.path.samestat(os.stat(path), os.fstat(1)) | False | the file the shell sent stdout to is stdout too
