@@ -217,6 +217,25 @@ def test_omitted_optional_topic_column_is_valid_and_does_not_claim_a_match(tmp_p
     assert rows[BIRTH]['sent'] == []
 
 
+@pytest.mark.parametrize('date', ['2026-12-12T23:30:00-05:00', '2026-12-12 09:00', 'Sat, 12 Dec 2026 09:00:00 +0100'])
+def test_a_sent_date_with_a_time_counts_as_the_day_written_in_it(tmp_path, date):
+    history = tmp_path / 'sent.tsv'
+    history.write_text('destino\tasunto\tid_gmail\tfecha\ttema\n'
+                       f'archivo@example.org\tSolicitud\tm1\t{date}\tacta/{BIRTH}\n'
+                       f'archivo@example.org\tHorario\tm2\t{date}\torientacion\n')
+    rows = build(mail=P.load_history([history]), cases={BIRTH: CASE, DEATH: {**CASE, 'reviewed_through': '2026-12-13'}})
+    assert (rows[BIRTH]['status'], rows[BIRTH]['sent']) == ('already-requested', [{'id': 'm1', 'date': '2026-12-12'}])
+    assert rows[DEATH]['status'] == 'candidate-for-review'
+
+
+def test_a_sent_date_that_is_no_date_still_refuses_the_file(tmp_path):
+    history = tmp_path / 'sent.tsv'
+    for date in ('', 'ayer', '2026-02-30T09:00Z', 'Mon, 1 Jan 0001 09:00:00 +0000', 'Fri, 4 Dec 0999 09:00:00 +0000'):
+        history.write_text(f'destino\tasunto\tid_gmail\tfecha\narchivo@example.org\tSolicitud\tm1\t{date}\n')
+        with pytest.raises(ValueError, match='malformed sent-mail file #1'):
+            P.load_history([history])
+
+
 def test_header_only_table_and_explicit_empty_json_are_valid(tmp_path):
     history = tmp_path / 'sent.tsv'
     history.write_text('destino\tasunto\tid_gmail\tfecha\n')
