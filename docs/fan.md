@@ -54,3 +54,41 @@ Exit code 0 when the image is written, 2 for a bad dump, an unknown root, a bad 
 `--compact` keeps every selected generation in one 1080 px wide image. It reduces the margin and replaces the long header with a short caption above the circle. If `--new` marks positions in one ring, the caption gives their count and generation, with the root counted as generation 1. When the selected depth exceeds the known ancestry, slim circles outline the empty outer rings without adding people. `--auto` still picks the depth from the tree. The branch colours and amber highlights stay the same. For a small batch (up to 12 new positions), amber dots keep narrow highlighted cells visible at phone size. Nearby positions share one numbered callout with a short line to the group; every selected cell remains amber. The long legend is still available in the default layout. For readable detail on deep lines, use `--mobile` instead or zoom into the SVG; `--table` still works with either layout.
 
 Use `--root-label LABEL` with `--compact` only for a private export whose owner approved that label. It replaces the centre text and does not change or expose the root record. Without it, the normal rules about displaying the root apply.
+
+## Guía de diseño: puntas por estado
+
+Esta guía documenta una vista propuesta, ensayada con datos inventados. No es una opción disponible en `gwt-fan`: el comando conserva su aspecto y comportamiento actuales. La vista no cambia personas, relaciones ni notas de Gramps.
+
+La muestra mantiene el círculo completo, fondo oscuro y 15 generaciones, con la persona de partida en el centro, nombres donde caben y sin números Sosa en las celdas. Se colorea la **posición** del vínculo o el hueco inmediato que queda por investigar, no toda la rama. Si una persona figura dos veces, se revisa cada posición y su ámbito por separado. Si un estado y el ámbar de persona nueva coinciden, prevalece el estado en esa posición; las demás altas conservan su ámbar. La leyenda debe distinguir «hipótesis» (ámbar claro) de «alta nueva» (ámbar intenso), con rótulos diferentes que no obliguen a distinguir solo por el tono. Una marca en un hueco no añade ni da nombre a un progenitor.
+
+| Color | Qué significa |
+|---|---|
+| Verde | Ese vínculo de filiación está acreditado por un acta: original leído o copia íntegra verificada, identidad comprobada, filiación explícita y cita precisa (archivo, unidad y folio o vista). Un acta que solo nombra a un progenitor acredita solo ese vínculo. |
+| Azul claro | Hay un enlace en el árbol; su documentación no se ha evaluado. Ni dos progenitores enlazados, ni `Birth`, ni la presencia de citas, por sí solos, dan derecho a marcarlo en verde. |
+| Ámbar claro | Hipótesis de filiación: indicio identificado y cotejado para el vínculo y el ámbito de esa posición. El color no crea ni verifica una relación. No presupone una etiqueta instalada en Gramps. |
+| Rojo | Hay un acto o una vía localizada, pero falta acceso al cuerpo del acta o falta recibir la copia. La leyenda distingue «por pedir», «pedida, sin copia» y «envío no acreditado» sin cambiar de color. |
+| Gris | Hay un límite de conservación o cobertura acreditado para ese ámbito exacto y una marca que sigue activa. La leyenda da un motivo breve revisado, no el texto de la nota privada. |
+| Blanco | Sin evaluar. No afirma que la rama esté abierta, cerrada o agotada. Los restantes huecos sin marca conservan el aspecto habitual. |
+
+El verde no significa «generación completa». Para afirmar que un tramo está documentado habría que definir sus límites y acreditar por separado todos los vínculos pertinentes.
+
+### Marcas privadas en Gramps
+
+La fuente es una `Note` privada (`private=true`), de tipo `General`, enlazada solo desde `Person.note_list` de la persona en la punta. El enlace identifica a la persona; no se usan nombres ni IDs escritos en el cuerpo para identificarla. `Note.text.string` ocupa una línea, con el separador literal ` | ` y sin `|` dentro de los valores:
+
+```text
+Estado: <estado> | Ámbito: <acto, lugar o unidad e intervalo> | Fuentes y años: <fondo o signatura, serie, años y límites cotejados> | Fecha de cierre: <DD/MM/AAAA> | Motivo: <hecho y condición de reapertura>
+Reapertura: <DD/MM/AAAA> | Ámbito: <mismo literal> | Cierre previo: <ID Gramps de la nota> | Motivo: <nuevo localizador o motivo>
+```
+
+La reapertura se guarda como una nota nueva. No se edita ni se borra el cierre. Debe corresponder a la misma persona, al mismo ámbito literal y al ID exacto de la nota previa, con fecha no anterior a la del cierre. Si solo se reabre parte del ámbito, se crea una marca nueva para el resto que sigue cerrado.
+
+- `BLOQUEADA-CON-LOCALIZADOR`: la marca acredita el bloqueo, no el envío. Para distinguir «por pedir» (`planned`) de «pedida, sin copia» (`sent` sin copia) se coteja el registro privado de Solicitudes o su `requests.tsv` por **acto, archivo y cota**. No basta que coincida la persona. Sin coincidencia clara, queda «envío no acreditado». `paid` y `answered` no prueban por sí solos que haya llegado el cuerpo.
+- `AGOTADA-LIMITE-ARCHIVO`: solo da gris con marca activa y límite acreditado en ese acto, unidad y tramo. La falta de acceso, una solicitud sin respuesta o una búsqueda bloqueada no acreditan un límite de archivo.
+- `NEGATIVO-DE-INDICE`: vale únicamente para el índice, la serie, los años y filtros revisados. No agota la consulta de originales, otros fondos, actos o ramas, ni da gris por sí solo.
+
+Ejemplo **inventado**: si la serie de bautismos de Villa Brumazul empieza en 1705 y consta que no cubre 1700–1704, el hueco de ese tramo puede llevar gris, con el motivo «La serie conservada empieza después del tramo». Si se localiza la cota de una copia aún no leída, corresponde revisar el cierre y evaluar la nueva situación; no se da por recibida la copia ni por probada la filiación.
+
+### Antes de usar datos reales
+
+El candidato local `gwt-coverage closed-branches` filtraba a personas no privadas, pero las marcas pueden estar en fichas privadas y en notas privadas. Una salida vacía de ese candidato **no** significa «rama abierta». No se cambia la privacidad para que aparezcan las marcas. Antes de conectarlo al abanico hay que resolver esa incompatibilidad y comprobar, en un entorno privado autorizado, el enlace, el ámbito y la vigencia de cada marca. No se vuelcan notas, nombres, IDs, citas ni localizadores privados a GitHub. La guía y sus pruebas públicas solo usan ejemplos inventados.
