@@ -35,7 +35,7 @@ gwt_check/cites.py | "burial": "death", | "burialx": "death", | a burial is read
 gwt_check/cites.py | rf"(?<!\w){w} | rf"{w} | an act word inside a longer word (renacimiento) is not that act
 gwt_check/cites.py | if want in ("death", "marriage") and any | if any | a birth cited by a marginal mention is not flagged
 gwt_check/cites.py | prob = citation_problem(e, c) if c else None | prob = citation_problem(e, c) | a citation missing from the dump is skipped
-gwt_check/cli.py | tree = _tree(args, "citation pages") | tree = load(args.tree) | cites refuses a .gramps backup
+gwt_check/cli.py | raise BadInput(f"{tree.source}: a .gramps backup has no {lacks}; use a dump") | pass | cites refuses a .gramps backup
 gwt_check/fill.py | if rep.get("held_back"): | if False: | the text output counts the held-back events
 gwt_check/client.py | got += pool.map(first_page, TYPES[1:]) | got += [first_page(t) for t in TYPES[1:]] | the first pages of the types are read together, not one type after another
 gwt_check/checks.py | if len(group) > 1 and any(in_scope("media", h) for h, _ in group): | if len(group) > 1: | dup-media reports a group only when one member is in scope
