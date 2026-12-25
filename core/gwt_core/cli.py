@@ -22,6 +22,7 @@ TOOLS = {
     "fetch": ("gwt_fetch.cli", "download archive images and text without a browser"),
     "import-excel": ("gwt_import_excel", "turn a research workbook into a gwt-apply change list"),
     "leads": ("gwt_leads", "list a tree's gaps as queue tasks"),
+    "access": ("gwt_access", "offline archive coverage and ready-to-read copy checks"),
     "queue": ("gwt_queue", "a durable 'what to search next' queue"),
     "ledger": ("gwt_ledger", "a shared 'already searched' ledger"),
     "hipotesis": ("gwt_hipotesis", "hypotheses in the tree: list, load and promote them, offline"),

@@ -9,7 +9,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 for sub in ("apply", "check", "fetch", "film", "ledger", "gate", "fscache", "queue", "leads", "rank", "importxl",
-            "rawstore", "myheritage", "read", "report", "acts", "doctor", "hypothesis", "padron", "fsindex"):
+            "rawstore", "myheritage", "read", "report", "acts", "doctor", "hypothesis", "padron", "fsindex", "access"):
     sys.path.insert(0, os.path.join(ROOT, sub))
 
 from gwt_core import cli, version  # noqa: E402
@@ -82,6 +82,13 @@ class Dispatcher(unittest.TestCase):
             code, out, _ = run([name, "--help"])
             self.assertEqual(code, 0, name)
             self.assertIn("usage: gwt-" + name, out.replace("\n", " "), name)
+
+    def test_access_ready_help_uses_the_packaged_access_command(self):
+        code, out, err = run(["access", "ready", "--help"])
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("usage: gwt-access ready", out)
+        for option in ("--coverage", "--queue", "--evidence", "--targets"):
+            self.assertIn(option, out)
 
     def test_one_tool_does_not_import_the_others(self):
         saved = {m: v for m, v in sys.modules.items() if m.startswith("gwt_")}

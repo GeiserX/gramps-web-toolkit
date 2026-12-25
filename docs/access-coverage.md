@@ -145,8 +145,10 @@ fuentes, consultas, rutas ni referencias: conserva fichero y recibo en privado.
 ## Copias listas para leer (`ready`)
 
 ```sh
-gwt-access ready --coverage coverage.tsv --queue queue.tsv --evidence evidence.tsv --targets targets.tsv
+gwt access ready --coverage coverage.tsv --queue queue.tsv --evidence evidence.tsv --targets targets.tsv
 ```
+
+También puedes usar el ejecutable directo `gwt-access ready`, con las mismas opciones.
 
 `targets.tsv` define cada diana por separado de la copia: `task`, `commune`, `parish` (la parroquia histórica), `record_type`, `year_from`, `year_to`. Usa la misma identificación literal en los dos ficheros tras comprobarla en el catálogo o encabezado. Un municipio puede incluir varias parroquias; coincidir en `commune` no basta. El campo `scope_match` muestra por separado comuna, parroquia y tipo.
 
