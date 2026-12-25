@@ -81,6 +81,28 @@ def _slug(xref: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", xref.strip("@").lower()).strip("-") or "x"
 
 
+def _same_key(xrefs) -> str:
+    """The first two xrefs that would get the same op key (they differ only in case or punctuation, such as
+    @I_1@ and @I-1@), as a sentence, or "". Two records under one key would be one object in the tree."""
+    seen: dict[str, str] = {}
+    for x in xrefs:
+        other = seen.setdefault(_slug(x), x)
+        if other != x:
+            return (f"{other} and {x} differ only in case or punctuation, so both would get the key {_slug(x)}: "
+                    "rename one of them in the GEDCOM file")
+    return ""
+
+
+def _coordinate(text: str, negative: str, positive: str, limit: int) -> float | None:
+    """A GEDCOM coordinate: a direction letter and a decimal (N18.15, W3.7), or a plain signed decimal as some
+    programs write it (-3.7). None when the text is neither, or the value lies off the globe."""
+    m = re.fullmatch(rf"([{negative}{positive}])\s*(\d+(?:\.\d+)?)|([+-]?\d+(?:\.\d+)?)", text.strip(), re.I)
+    if not m:
+        return None
+    value = float(m.group(2)) * (-1 if m.group(1).upper() == negative else 1) if m.group(1) else float(m.group(3))
+    return value if abs(value) <= limit else None
+
+
 def _h(*parts) -> str:
     return hashlib.sha256("\x1f".join(map(str, parts)).encode("utf-8")).hexdigest()[:10]
 
@@ -146,6 +168,9 @@ class Builder:
         for x in list(self.same) + list(self.different):
             if x not in ged.by_xref or ged.by_xref[x].tag != "INDI":
                 raise ImportError_(f"{x} is not a person in the file")
+        clash = _same_key(ged.by_xref)
+        if clash:
+            raise ImportError_(clash)
         if check_tree:
             ids = {o.get("gramps_id") for o in self.client.objects.get("Person") or []}
             for x, gid in self.same.items():
@@ -389,12 +414,12 @@ class Builder:
         coords = None
         m = plac.first("MAP")
         if m and m.val("LATI") and m.val("LONG"):
-            try:
-                lat = float(m.val("LATI")[1:]) * (-1 if m.val("LATI")[0].upper() == "S" else 1)
-                lon = float(m.val("LONG")[1:]) * (-1 if m.val("LONG")[0].upper() == "W" else 1)
+            lat, lon = _coordinate(m.val("LATI"), "S", "N", 90), _coordinate(m.val("LONG"), "W", "E", 180)
+            if lat is None or lon is None:  # never a guess: the first character is not always a direction
+                self.report["problems"].append(f"line {m.lineno}: MAP {m.val('LATI')} / {m.val('LONG')} is not a "
+                                               "coordinate; the place is imported without one")
+            else:
                 coords = (lat, lon)
-            except (ValueError, IndexError):
-                pass
         parent, handle, path, matching = None, None, (), self.check_tree
         for i, (name, ptype) in enumerate(levels):
             path = path + (fold(name),)

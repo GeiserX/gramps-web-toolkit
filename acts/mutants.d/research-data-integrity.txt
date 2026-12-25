@@ -1,0 +1,2 @@
+gwt_acts.py | setdefault(text_of(e.get('type')), []).append(iso) | setdefault(str(e.get('type')), []).append(iso) | an event type written as an object is read by its text
+gwt_acts.py | return (value.get('string') or '') if isinstance(value, dict) else (value or '') | return '' if isinstance(value, dict) else (value or '') | an object type keeps its text, so a conflicting date is still found

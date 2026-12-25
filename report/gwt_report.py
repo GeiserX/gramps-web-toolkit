@@ -737,10 +737,27 @@ def urls_of(T, citation):
     return out
 
 
+JULIAN = 1               # Gramps' calendar number; 0 is Gregorian, 3 French Republican
+DAY_ONE = 1721425        # the serial day (Gramps `sortval`) before 1 January of year 1
+
+
 def year_of(ev):
+    """The Gregorian year of an event, or None. A date in another calendar carries that calendar's own year
+    number: 5 Brumaire year 8 is 1799, not the year 8. Its Gregorian year comes from `sortval`, the serial
+    day Gramps stores with every date. Without one, a Julian year stands (the two calendars differ by days)
+    and any other calendar gives no year."""
     d = (ev or {}).get('date') or {}
     v = d.get('dateval') or []
-    return d.get('year') or (v[2] if len(v) > 2 and isinstance(v[2], int) else 0) or None
+    year = d.get('year') or (v[2] if len(v) > 2 and isinstance(v[2], int) else 0) or None
+    if not year or not d.get('calendar'):
+        return year
+    serial = d.get('sortval')
+    if isinstance(serial, int) and serial > DAY_ONE:
+        try:
+            return datetime.date.fromordinal(serial - DAY_ONE).year
+        except (ValueError, OverflowError):
+            return None
+    return year if d.get('calendar') == JULIAN else None
 
 
 def describe(T, t, o, lang='en'):

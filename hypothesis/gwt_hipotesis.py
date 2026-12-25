@@ -56,6 +56,10 @@ def note_string(note):
     text = note.get('text') or ''
     return text.get('string') if isinstance(text, dict) else text
 
+def text_of(value):
+    """A Gramps type or role as text: the API gives a string, some exports a {"string": ...} object."""
+    return (value.get('string') or '') if isinstance(value, dict) else (value or '')
+
 def own_role(ref):
     """True for the person's own event: role Primary or none. A Witness or Godparent reference is someone else's
     event. The role is a string or a {"string": ...} object, as Gramps exports give it."""
@@ -70,7 +74,7 @@ def years_of(person, events):
             continue
         e = events.get(r.get('ref')) or {}
         v = (e.get('date') or {}).get('dateval') or []
-        if e.get('type') in ('Birth', 'Baptism', 'Death') and len(v) > 2 and v[2]:
+        if text_of(e.get('type')) in ('Birth', 'Baptism', 'Death') and len(v) > 2 and v[2]:
             years.append(v[2])
     return years
 

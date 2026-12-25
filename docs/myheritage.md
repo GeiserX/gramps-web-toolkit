@@ -113,6 +113,8 @@ Exit codes (also in `gwt-mh --help`):
 
 ## 7. Storage: the most we can keep
 
+The collection and item ids, from a link or from the command line, must each be one plain folder name. `record` and `fetch` refuse an id with a path in it (`../x`, `/abs/x`) before any request, with exit 64, so no link can put a record outside `DIR`.
+
 `fetch` writes `DIR/<collection>/<item>/` and a `manifest.tsv` with `file kind url sha256 size width height plan original fetched_at collection_id item_id`. Kinds, in the order tried:
 
 1. `record-html`, `record-text`, `record-json` (every field parsed from the page), `normalized` (the `gwt-rank` record), `citation`, `collection` (name, record count, description, provider). On Basic, where the record page is paywalled, `record-json` is the search record itself, the citation is built from it, and `collection` comes from the search's collection block.

@@ -1,0 +1,5 @@
+gwt_geneanet.py | except (EOFError, zlib.error) as exc:  # a gzip file cut short | except zlib.error as exc:  # a gzip file cut short | a gzip dump cut short is one line and exit code 2, not a traceback
+gwt_geneanet.py | except (EOFError, zlib.error) as exc:  # a gzip file cut short | except EOFError as exc:  # a gzip file cut short | a gzip dump damaged inside is one line and exit code 2
+gwt_geneanet.py | if not isinstance(v, dict) or not isinstance(v.get('results'), list): | if False: | a verdicts file of another shape is bad input, not a traceback
+gwt_geneanet.py | if not isinstance(v, dict) or not isinstance(v.get('results'), list): | if not isinstance(v, dict): | verdicts whose results are not a list are bad input
+gwt_geneanet.py | if not isinstance(v, dict) or not isinstance(v.get('results'), list): | if not isinstance(v.get('results'), list): | a verdicts file that is not an object is bad input

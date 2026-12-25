@@ -362,3 +362,34 @@ class CloseBoundsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OwnEventTest(unittest.TestCase):
+    """A birth or death the person only witnessed is not theirs."""
+
+    def dump(self, role, kind=lambda name: name):
+        people = [{"handle": "a", "gramps_id": "I1",
+                   "primary_name": {"first_name": "Marie", "surname_list": [{"surname": "Dupré"}]},
+                   "parent_family_list": [],
+                   "event_ref_list": [{"ref": "b"}, {"ref": "wb", "role": role}, {"ref": "wd", "role": role}]}]
+        events = [{"handle": "b", "type": kind("Birth"), "date": {"dateval": [0, 0, 1800, False]}},
+                  {"handle": "wb", "type": kind("Baptism"), "date": {"dateval": [0, 0, 1840, False]}, "place": "p1"},
+                  {"handle": "wd", "type": kind("Death"), "date": {"dateval": [0, 0, 1850, False]}}]
+        return {"objects": {"people": people, "events": events,
+                            "places": [{"handle": "p1", "name": {"value": "Saint-Arnoult"}}], "families": []}}
+
+    def test_a_witnessed_baptism_and_death_are_not_the_persons_years(self):
+        for role in ("Witness", {"_class": "EventRoleType", "string": "Witness"}, "Godparent"):
+            with self.subTest(role=role):
+                person = C.tree_people(self.dump(role))[0]
+                self.assertEqual((person["births"], person["deaths"], person["years"]), ([1800], [], [1800]))
+                self.assertEqual(len(C.tree_people(self.dump(role), no_death=True)), 1)
+
+    def test_an_own_event_counts_with_or_without_a_role_and_in_either_shape(self):
+        as_object = lambda name: {"_class": "EventType", "string": name}  # noqa: E731
+        for role in ("Primary", {"_class": "EventRoleType", "string": "Primary"}, "", None):
+            for kind in (lambda name: name, as_object):
+                with self.subTest(role=role, shape=kind("x")):
+                    person = C.tree_people(self.dump(role, kind))[0]
+                    self.assertEqual((person["births"], person["deaths"]), ([1800, 1840], [1850]))
+                    self.assertEqual(C.tree_people(self.dump(role, kind), no_death=True), [])

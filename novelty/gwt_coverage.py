@@ -174,8 +174,8 @@ def main(argv=None):
                 for r in csv.DictReader(f, delimiter='\t'):
                     if all(k in r for k in old[:9]):
                         n += add(a2.to_file, {k: r[k] for k in COLS})
-        except OSError as e:
-            print(f'gwt-coverage: {e}', file=sys.stderr)
+        except (OSError, ValueError, csv.Error) as err:
+            print(f'gwt-coverage: {err}', file=sys.stderr)
             return 2
         print(f'{n} rows written')
         return 0
@@ -188,7 +188,11 @@ def main(argv=None):
             return 2
         print('added' if wrote else 'already logged')
         return 0
-    rows = seen(a2.file, a2.book, a2.ark, a2.images)
+    try:
+        rows = seen(a2.file, a2.book, a2.ark, a2.images)
+    except (OSError, ValueError, csv.Error) as e:  # exit 1 means "not covered": a log that cannot be read is not that
+        print(f'gwt-coverage: {e}', file=sys.stderr)
+        return 2
     for r in rows:
         print('\t'.join(r[c] for c in COLS))
     return 0 if rows else 1

@@ -17,7 +17,7 @@ Output (tab separated): `score`, Gramps ID, what agreed, the index reference, th
 | `--format json` | the same rows as JSON |
 | `--compare` | for a row that fits one person, say what it adds field by field (see below) |
 | `--common N` | a surname borne by N people of the tree or more is common (Dorgas, Vargas): a row whose only agreement is names, with no place and no year, is marked as a probable namesake (see below). Default 0: off |
-| `--no-death` | only people with no death event in the tree: who in the index is their death? |
+| `--no-death` | only people with no death event of their own in the tree: who in the index is their death? A death the person only witnessed is not theirs |
 | `--encoding E` | force the encoding; by default UTF-16 when the file starts with a UTF-16 BOM, else UTF-8 (with or without BOM), else Windows-1252. A UTF-16 file without a BOM is not detected: pass `--encoding utf-16` |
 
 The index needs a header. Column names are matched in Spanish, French and English: surname (`apellido`, `nom`), given (`nombre`, `prenom`), year (`ano`, `annee`, a full date is fine), place (`lugar`, `lieu`, `commune`), reference (`ref`, `cote`, `url`). The delimiter (tab, semicolon, comma or bar) is detected.
@@ -34,7 +34,7 @@ A score says a row looks like a person. `--compare` says what the row would chan
 
 | Field | Verdicts |
 | --- | --- |
-| `birth` (the row's year against the tree's birth and baptism years), `death` (the row's second year, INSEE rows, against death years) | `agree` equal, `near` within 5 years, `conflict` further apart, `new` the tree has no such year |
+| `birth` (the row's year against the tree's birth and baptism years), `death` (the row's second year, INSEE rows, against death years) | `agree` equal, `near` within 5 years, `conflict` further apart, `new` the tree has no such year. Only the person's own events count (role Primary, or no role): the year of a baptism they sponsored or a wedding they witnessed is not their year |
 | `place` | `agree` the place is one the tree has for the person, or a row place longer than four characters is part of one (`Arnoult` agrees with `Saint-Arnoult`), `conflict` the tree has places and none match, `new` the tree has no place |
 
 Example: `birth=near place=agree`. A field the row does not have is left out. A row that fits several people compares nothing (empty `compare`). Read `conflict` as a question for a person, never as a fix: nothing in the tree is changed. Without the flag the output is exactly what it was.

@@ -1,0 +1,2 @@
+gwt_ledger.py | with open(path, encoding='utf-8-sig') as f:  # a ledger saved by a spreadsheet | with open(path, encoding='utf-8') as f:  # a ledger saved by a spreadsheet | the header of a ledger with a byte order mark is not a data row
+gwt_ledger.py | with open(path, encoding='utf-8-sig') as f:  # the same reading as _raw_rows | with open(path, encoding='utf-8') as f:  # the same reading as _raw_rows | an unknown header behind a byte order mark is still refused on a write

@@ -1,0 +1,8 @@
+gwt_geocode.py | part = '%s.%s.tmp' % (p, uuid.uuid4().hex) | part = p + '.tmp' | two runs caching one answer never share a temp file
+gwt_geocode.py | os.remove(part)  # still there only when the write or the replace failed | pass | a failed cache write leaves no temp file
+gwt_geocode.py | return open(part, 'x', encoding='utf-8'), part | return open(path, 'w', encoding='utf-8'), None | a run that stops leaves the earlier change list as it was
+gwt_geocode.py | os.fchmod(f.fileno(), stat.S_IMODE(os.stat(a.out).st_mode)) | pass | the change list keeps the mode it had
+gwt_geocode.py | os.replace(part, a.out) | pass | a good run puts the change list in place
+gwt_geocode.py | os.unlink(part) | pass | a run that stops leaves no temp file beside the change list
+gwt_geocode.py | and not os.path.islink(path) and os.access(path, os.W_OK)): | and not os.path.islink(path)): | a read-only change list is refused, not replaced
+gwt_geocode.py | if os.path.lexists(path) and not (os.path.isfile(path) | if os.path.isfile(path) and not (os.path.isfile(path) | a folder as --out is refused before any request

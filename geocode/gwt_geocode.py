@@ -25,8 +25,8 @@ Output: update_place ops with lat and long on --out, and a TSV report on stdout,
 container place that has a point. Exit 2 on a bad input file or an --out that cannot be written, 3 when no provider
 answered a single request. Standard library only.
 """
-import argparse, gzip, hashlib, http.client, io, json, math, os, ssl, sys, time, urllib.error, urllib.parse, \
-    urllib.request, zipfile
+import argparse, contextlib, gzip, hashlib, http.client, io, json, math, os, ssl, stat, sys, time, urllib.error, \
+    urllib.parse, urllib.request, uuid, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 try:
@@ -273,9 +273,14 @@ class Http:
         if self.cache_dir:
             os.makedirs(self.cache_dir, exist_ok=True)
             p = self._cache_path(url)
-            with open(p + '.tmp', 'w', encoding='utf-8') as f:
-                json.dump(data, f, ensure_ascii=False)
-            os.replace(p + '.tmp', p)
+            part = '%s.%s.tmp' % (p, uuid.uuid4().hex)  # one per writer: two runs caching one answer do not share it
+            try:
+                with open(part, 'w', encoding='utf-8') as f:
+                    json.dump(data, f, ensure_ascii=False)
+                os.replace(part, p)
+            finally:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(part)  # still there only when the write or the replace failed
         return data
 
 
@@ -764,6 +769,17 @@ def distance(text):
     return value
 
 
+def staged_out(path):
+    """(stream, part) for the change list. The stream is a new file beside `path`, named `part`, that the run
+    puts in the place of `path` only when it ends well: a run that stops on a bad --geonames file or on a
+    crash leaves an earlier change list as it was. A target that is not a regular file (/dev/null, a pipe, a
+    folder) or that may not be written is opened as it is, with `part` None, so it fails here and now."""
+    if os.path.lexists(path) and not (os.path.isfile(path) and not os.path.islink(path) and os.access(path, os.W_OK)):
+        return open(path, 'w', encoding='utf-8'), None
+    part = '%s.%s.part' % (path, uuid.uuid4().hex)
+    return open(part, 'x', encoding='utf-8'), part
+
+
 def main(argv=None, http=None):
     ap = argparse.ArgumentParser(prog='gwt-geocode', description=__doc__.split('\n')[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -807,19 +823,30 @@ def main(argv=None, http=None):
         places, events = load_snapshot(a.snapshot)
         overrides = load_overrides(a.overrides) if a.overrides else {}
         try:  # before any request: a long run must not end on a typo in --out
-            out = open(a.out, 'w', encoding='utf-8')
+            out, part = staged_out(a.out)
         except OSError as exc:
             raise BadInput('--out: %s' % exc)
-        http = http or Http(None if a.no_cache else a.cache, a.contact)
-        g = Geocoder(places, events, build_providers(names, http, a.geonames), overrides, a.recheck,
-                     countries, a.lang, a.min_move)
-        rows, ops = g.run()
+        try:
+            http = http or Http(None if a.no_cache else a.cache, a.contact)
+            g = Geocoder(places, events, build_providers(names, http, a.geonames), overrides, a.recheck,
+                         countries, a.lang, a.min_move)
+            rows, ops = g.run()
+            with out as f:
+                for op in ops:
+                    f.write(json.dumps({**op, 'ruling': a.ruling}, ensure_ascii=False) + '\n')
+                if part:
+                    with contextlib.suppress(FileNotFoundError):  # the change list keeps the mode it had
+                        os.fchmod(f.fileno(), stat.S_IMODE(os.stat(a.out).st_mode))
+            if part:
+                os.replace(part, a.out)
+        finally:  # a run that stopped: the earlier change list stays as it was
+            out.close()
+            if part:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(part)
     except BadInput as exc:
         print('gwt-geocode: %s' % exc, file=sys.stderr)
         return 2
-    with out as f:
-        for op in ops:
-            f.write(json.dumps({**op, 'ruling': a.ruling}, ensure_ascii=False) + '\n')
     print('\t'.join(COLUMNS))
     for r in rows:
         print('\t'.join(' '.join(str(r[c]).split()) for c in COLUMNS))  # a tab or line break in a name stays in its cell

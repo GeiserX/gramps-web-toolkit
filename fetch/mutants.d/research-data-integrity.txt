@@ -1,0 +1,15 @@
+gwt_fetch/cli.py | print(f"gwt-fetch: {e.__class__.__name__}: {redact(str(e))}", file=sys.stderr) | print(f"gwt-fetch: {e.__class__.__name__}: {e}", file=sys.stderr) | an error message never prints the Europeana key
+gwt_fetch/cli.py | text = re.sub(r"(?i)(wskey=)[^&\s'\")]+", r"\1***", text) | text = text | a wskey value is cut out whatever the key in the environment is
+gwt_fetch/cli.py | if len(key) >= 6: | if key: | a value too short to be a key is not cut out of ordinary words
+gwt_fetch/cli.py | for spelling in (key, quote(key, safe=""), quote_plus(key)): | for spelling in (key,): | the key is cut out in its URL-encoded spellings too
+gwt_fetch/gazeta.py | if boe.REFUSED.search(htmllib.unescape(htmllib.unescape(page.text))): | if False: | the error box of the Gazeta form is not a result of 0
+gwt_fetch/gazeta.py | bad = boe.date_problem(args)  # the form quietly returns nothing for a date that is not YYYY-MM-DD | bad = "" | a date the form would drop is refused before any request
+gwt_fetch/gazeta.py | except boe.SearchRefused as e: | except KeyError as e: | a refused Gazeta search is one line and exit 2
+gwt_fetch/iiif.py | manifest = q[key][0]  # parse_qs | manifest = __import__("urllib.parse").parse.unquote(q[key][0])  # parse_qs | a manifest address in a viewer link is decoded once, not twice
+gwt_fetch/murcia.py | previous_sha = gaps.get(n - 1) | previous_sha = None | the second of two missing scans in a row is a gap too
+gwt_fetch/store.py | mine = not final.exists()  # another run | mine = True  # another run | a file another run finished meanwhile is never replaced
+gwt_fetch/store.py | part = self.out / f".{final.name}.{uuid.uuid4().hex}.part" | part = final.with_suffix(final.suffix + ".part") | every write has its own part file
+gwt_fetch/store.py | os.unlink(part) | pass | a write that fails leaves no part file
+gwt_fetch/store.py | fcntl.flock(fd, fcntl.LOCK_EX) | pass | publishing a file and appending its row hold the folder lock
+gwt_fetch/store.py | if os.fstat(f.fileno()).st_size == 0:  # read under the lock | if not self.rows:  # read under the lock | two stores opened before the manifest exists write one header
+gwt_fetch/leads.py | [A-ZÀ-ÖØ-ÞŒŸ][a-zA-ZÀ-ÖØ-öø-ÿŒœŸ]* | [A-ZÀ-ÖØ-Þ][a-zA-ZÀ-ÖØ-öø-ÿ]* | a French name with the oe ligature is read whole

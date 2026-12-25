@@ -1,19 +1,28 @@
 """The output folder: files written atomically, never overwritten, and one manifest.tsv row per file.
 
-A run that dies leaves only `*.part` files behind, so any finished file on disk is complete.
+A run that dies leaves only `*.part` files behind, so any finished file on disk is complete. Every write has
+its own `.part` file, and a file is published, and a row appended, under a lock on the folder, so two runs
+in one folder never share a temporary file, write the header twice or replace each other's file.
 Re-running the same command skips what is already there and adds a row for any finished file
 the manifest is missing (the run died between the rename and the append). A file that gwt-rawstore
 moved to the bucket (a row in the folder's rawstore.tsv) counts as there, so it is not fetched again.
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import hashlib
 import os
 import re
 import unicodedata
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:  # no flock on this platform: one writer per folder, as before
+    fcntl = None
 
 RAWSTORE = "rawstore.tsv"  # gwt-rawstore's manifest: a row is a file uploaded and confirmed by the bucket
 COLUMNS = ["file", "label", "image_url", "manifest_url", "sha256", "fetched_at"]
@@ -74,21 +83,43 @@ class Store:
         final = self.out / (stem + ext)
         if final.exists():  # never overwrite
             return final
-        part = final.with_suffix(final.suffix + ".part")
-        with open(part, "wb") as f:
-            for c in chunks:
-                f.write(c)
-        os.replace(part, final)
-        self.record(final, label, image_url, manifest_url)
+        part = self.out / f".{final.name}.{uuid.uuid4().hex}.part"  # its own name: no other writer shares it
+        try:
+            with open(part, "xb") as f:
+                for c in chunks:
+                    f.write(c)
+            with self._lock():
+                mine = not final.exists()  # another run may have finished this file meanwhile: never overwrite
+                if mine:
+                    os.replace(part, final)
+        finally:
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(part)
+        if mine:
+            self.record(final, label, image_url, manifest_url)
         return final
+
+    @contextlib.contextmanager
+    def _lock(self):
+        """An exclusive lock on the output folder itself, held until the block ends: no lock file appears beside
+        the scans. Where the folder cannot be locked (no flock, or a file system that refuses it), the block runs
+        unlocked, as every write did before."""
+        fd = os.open(self.out, os.O_RDONLY) if fcntl else None
+        try:
+            if fd is not None:
+                with contextlib.suppress(OSError):
+                    fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            if fd is not None:
+                os.close(fd)  # closing the descriptor releases the lock
 
     def record(self, path: Path, label: str, image_url: str, manifest_url: str) -> None:
         row = {"file": path.name, "label": _clean(label), "image_url": image_url,
                "manifest_url": manifest_url, "sha256": sha256_file(path), "fetched_at": now()}
-        new = not self.manifest.exists()
-        with open(self.manifest, "a", newline="", encoding="utf-8") as f:
+        with self._lock(), open(self.manifest, "a", newline="", encoding="utf-8") as f:
             w = csv.DictWriter(f, COLUMNS, delimiter="\t", lineterminator="\n")
-            if new:
+            if os.fstat(f.fileno()).st_size == 0:  # read under the lock: only the first writer adds the header
                 w.writeheader()
             w.writerow(row)
         self.rows[path.name] = row

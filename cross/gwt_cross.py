@@ -31,7 +31,7 @@ import sys
 import unicodedata
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "core"))
-from gwt_core.rules import load_locale
+from gwt_core.rules import _s, load_locale
 
 _LOCALES = tuple(load_locale(lang) for lang in ("es", "fr", "en"))
 PARTICLES = {w for loc in _LOCALES for w in loc["fold"]["particles"]}
@@ -121,6 +121,12 @@ def by_plural(objects):
     return out
 
 
+def own_event(ref):
+    """True when the person is the principal of the event this reference points at. A witness or a godparent
+    carries another role, and that birth or death is someone else's; a reference with no role is the person's own."""
+    return _s(ref.get("role")) in ("", "Primary")
+
+
 def tree_people(dump, only_parentless=False, no_death=False):
     if not isinstance(dump, dict) or not isinstance(dump.get("objects", dump), dict):
         raise ValueError("expected a dump with an objects mapping")
@@ -133,7 +139,8 @@ def tree_people(dump, only_parentless=False, no_death=False):
     for p in objs.get("people", []):
         if only_parentless and p.get("parent_family_list"):
             continue
-        if no_death and any((events.get(r.get("ref")) or {}).get("type") == "Death" for r in p.get("event_ref_list") or []):
+        if no_death and any(own_event(r) and _s((events.get(r.get("ref")) or {}).get("type")) == "Death"
+                            for r in p.get("event_ref_list") or []):
             continue
         n = p.get("primary_name") or {}
         surs = [norm(s.get("surname")) for s in n.get("surname_list") or [] if s.get("surname")]
@@ -148,9 +155,10 @@ def tree_people(dump, only_parentless=False, no_death=False):
             if not e:
                 continue
             v = (e.get("date") or {}).get("dateval") or []
-            if e.get("type") in ("Birth", "Baptism", "Death") and len(v) > 2 and v[2]:
+            kind = _s(e.get("type"))  # a string, or a {"string": ...} object in some exports
+            if own_event(r) and kind in ("Birth", "Baptism", "Death") and len(v) > 2 and v[2]:
                 years.append(int(v[2]))
-                (deaths if e["type"] == "Death" else births).append(years[-1])
+                (deaths if kind == "Death" else births).append(years[-1])
             if e.get("place") and places.get(e["place"]):
                 pl.add(norm(places[e["place"]]))
         out.append({"id": p.get("gramps_id"), "given": norm(n.get("first_name")), "surnames": surs, "years": years, "births": births, "deaths": deaths, "places": pl})

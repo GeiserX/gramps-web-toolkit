@@ -37,7 +37,10 @@ except ModuleNotFoundError:  # Running from a checkout.
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), '..', 'core'))
     from gwt_core.rules import BIRTH_TYPES, _s, latest_year
 
+from gwt_collapse import gregorian_year  # noqa: E402 - the folder of this file is on the path, as for gwt-ventanas
+
 NEEDS = ('matrimonios', 'defunciones', 'bautismos')
+NOT_DESCENT = ('Stepchild', 'Foster', 'Sponsored')  # a parent link that is no ancestry; Adopted counts, as it did
 LIVING_FROM = 1900
 KIND_POINTS = {'transcripcion': 30, 'imagen': 20, 'indice': 10}   # --rank: a transcript is quicker to read than an image or an index
 NEED_POINTS = {'matrimonios': 30, 'bautismos': 20, 'defunciones': 10}   # a wedding names both parents
@@ -96,7 +99,7 @@ def year_of(event):
     values = date.get('dateval') or []
     year = date.get('year') or (values[2] if len(values) >= 3 else None)
     try:
-        return int(year) if year else None
+        return gregorian_year(date, int(year) if year else None)
     except (TypeError, ValueError, OverflowError):
         return None
 
@@ -309,6 +312,20 @@ def parents_known(tree, pid):
     return False
 
 
+def lineage_parents(tree, pid, handle):
+    """(father id, mother id) that one parent family gives the person, each None when the dump has no such
+    person or the child's link to that parent (frel, mrel) is Stepchild, Foster or Sponsored: a step or foster
+    parent is not an ancestor. A link with no relation, or any other one, counts."""
+    family = tree.families.get(handle) or {}
+    own = (tree.people.get(pid) or {}).get('handle')
+    ref = next((c for c in family.get('child_ref_list') or [] if c.get('ref') == own), {})
+    found = []
+    for key, rel in (('father_handle', 'frel'), ('mother_handle', 'mrel')):
+        parent = tree.by_handle.get(family.get(key) or '')
+        found.append(None if _s(ref.get(rel)) in NOT_DESCENT else parent)
+    return tuple(found)
+
+
 def direct_ancestors(tree, root, max_gen):
     """{id: nearest generation} of the root (0) and of every direct ancestor up to max_gen."""
     gen, level = {root: 0}, [root]
@@ -316,9 +333,7 @@ def direct_ancestors(tree, root, max_gen):
         step = []
         for pid in level:
             for handle in tree.people[pid].get('parent_family_list', []):
-                family = tree.families.get(handle) or {}
-                for key in ('father_handle', 'mother_handle'):
-                    parent = tree.by_handle.get(family.get(key) or '')
+                for parent in lineage_parents(tree, pid, handle):
                     if parent and parent not in gen:
                         gen[parent] = n
                         step.append(parent)

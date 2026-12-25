@@ -1,0 +1,25 @@
+gwt_collapse.py | except (EOFError, zlib.error) as exc:  # a dump cut short | except zlib.error as exc:  # a dump cut short | a gzip dump cut short is refused in one line, not a traceback
+gwt_collapse.py | except (EOFError, zlib.error) as exc:  # a dump cut short | except EOFError as exc:  # a dump cut short | a gzip dump damaged inside is refused in one line
+gwt_collapse.py | objects = data.get('objects', data) if isinstance(data, dict) else None | objects = data.get('objects', data) | a dump that is null or a list is refused, not a crash
+gwt_collapse.py | if not isinstance(objects, dict): | if False: | objects that are null or a list are refused, not a crash
+gwt_collapse.py | return (value.get('string') or '') if isinstance(value, dict) else (value or '') | return value or '' | a relation written as an object is read by its text
+gwt_collapse.py | return datetime.date.fromordinal(serial - DAY_ONE).year | return year | a Republican year 8 is 1799, not the year 8
+gwt_collapse.py | DAY_ONE = 1721425 | DAY_ONE = 1721425 - 366 | the serial day counts from 1 January of year 1
+gwt_collapse.py | if not year or not (date or {}).get('calendar'): | if not year: | a Gregorian year is never replaced by the serial day
+gwt_collapse.py | if isinstance(serial, int) and serial > DAY_ONE: | if serial > DAY_ONE: | a serial day that is not a number gives no year, not a crash
+gwt_collapse.py | return year if date.get('calendar') == JULIAN else None | return year | a Republican year with no serial day is not a Gregorian year
+gwt_collapse.py | return year if date.get('calendar') == JULIAN else None | return None | a Julian year with no serial day stands
+gwt_collapse.py | return gregorian_year(date, (date.get('dateval') or [0, 0, 0, False])[2]) | return (date.get('dateval') or [0, 0, 0, False])[2] or None | the birth year of a person is a Gregorian year
+gwt_siblings.py | return gregorian_year(date, int(year) if year else None) | return int(year) if year else None | the sibling search reads a Republican year as its Gregorian year
+gwt_siblings.py | NOT_DESCENT = ('Stepchild', 'Foster', 'Sponsored') | NOT_DESCENT = ('Foster', 'Sponsored') | a step parent is not an ancestor
+gwt_siblings.py | NOT_DESCENT = ('Stepchild', 'Foster', 'Sponsored') | NOT_DESCENT = ('Stepchild', 'Sponsored') | a foster parent is not an ancestor
+gwt_siblings.py | NOT_DESCENT = ('Stepchild', 'Foster', 'Sponsored') | NOT_DESCENT = ('Stepchild', 'Foster') | a sponsor is not an ancestor
+gwt_siblings.py | NOT_DESCENT = ('Stepchild', 'Foster', 'Sponsored') | NOT_DESCENT = ('Stepchild', 'Foster', 'Sponsored', 'Adopted') | an adoptive parent still counts
+gwt_siblings.py | found.append(None if _s(ref.get(rel)) in NOT_DESCENT else parent) | found.append(parent) | the relation of the child to each parent decides the line
+gwt_siblings.py | found.append(None if _s(ref.get(rel)) in NOT_DESCENT else parent) | found.append(None if ref.get(rel) in NOT_DESCENT else parent) | a relation written as an object is read by its text
+gwt_siblings.py | ref = next((c for c in family.get('child_ref_list') or [] if c.get('ref') == own), {}) | ref = next(iter(family.get('child_ref_list') or []), {}) | the relation read is the one of this child
+gwt_fan.py | f, m = sib.lineage_parents(tree, pid, h) | f, m = (tree.by_handle.get((tree.families.get(h) or {}).get(k) or '') for k in ('father_handle', 'mother_handle')) | the fan passes over a foster family and draws the birth parents
+gwt_consulta.py | for parent in lineage_parents(self.tree, pid, handle):  # a step or foster parent is no ancestor | for parent in (self.tree.by_handle.get(family.get(k) or '') for k in ('father_handle', 'mother_handle')): | the ancestor chain does not go up through a step father
+gwt_ventanas.py | if SHORT_UNIT.match(flat, num_end): | if False: | an age in months is not an age in years
+gwt_ventanas.py | SHORT_UNIT = re.compile(r"\s*(?:mes|month|mois|seman|week|dia|day|jour|hora|hour|heure)") | SHORT_UNIT = re.compile(r"\s*(?:mes|month|seman|week|dia|day|jour|hora|hour|heure)") | a French age in months is not an age in years
+gwt_ventanas.py | SHORT_UNIT = re.compile(r"\s*(?:mes|month|mois|seman|week|dia|day|jour|hora|hour|heure)") | SHORT_UNIT = re.compile(r"\s*(?:mes|month|mois|seman|week|jour|hora|hour|heure)") | an age in days is not an age in years

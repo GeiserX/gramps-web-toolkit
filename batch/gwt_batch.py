@@ -232,7 +232,7 @@ class Polite:
                         break
                     self.robots_err[base] = "http %d" % e.code
                     return False
-                except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # robots
+                except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # robots
                     self.robots_err[base] = str(e)
                     return False
             else:
@@ -279,7 +279,7 @@ class Polite:
                     url = nxt
                     continue
                 return "http %d" % e.code, b""
-            except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # page
+            except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # page
                 return "error %s" % e + (" (Retry-After %s)" % paused if paused else ""), b""
             if _is_block_page(body):
                 self.blocked.add(host)
@@ -393,6 +393,9 @@ def adopt(queue, src, out):
     got = {}
     for r in Q.read_file(queue):
         if r["status"] == "done" and r["result"] in ("blocked", "denied"):
+            if not Q.id_is_file_name(r["id"]):
+                print("gwt-batch: task id %r cannot name a file: not adopted" % r["id"], file=sys.stderr)
+                continue
             for ext in ("html", "xml", "json", "txt", "pdf"):
                 f = os.path.join(src, "%s.%s" % (r["id"], ext))
                 if os.path.isfile(f):
@@ -409,7 +412,9 @@ def adopt(queue, src, out):
             if r["id"] in got and r["status"] == "done" and r["result"] in ("blocked", "denied"):
                 os.makedirs(out, exist_ok=True)
                 name = os.path.basename(got[r["id"]])
-                shutil.copyfile(got[r["id"]], os.path.join(out, name))
+                target = os.path.join(out, name)
+                if not (os.path.exists(target) and os.path.samefile(got[r["id"]], target)):
+                    shutil.copyfile(got[r["id"]], target)  # --adopt DIR --out DIR: the page is already in place
                 r["status"], r["result"], r["done_at"] = "open", "", ""
                 r["note"] = Q.clean("pagina guardada a mano (%s); antes: %s" % (name, r["note"]))
                 reopened.append(r["id"])
@@ -427,7 +432,10 @@ def _fetch_all(a, todo, polite):
     manual, marks, failed = [], {}, 0
     for r, t, url in todo:
         before_blocked = set(polite.blocked)
-        status, body = polite.fetch(url, t["delay"])
+        if Q.id_is_file_name(r["id"]):
+            status, body = polite.fetch(url, t["delay"])
+        else:  # OUT/<task id>.html would land outside --out: nothing is asked and nothing is written
+            status, body = "error task id cannot name a file", b""
         paused_hosts = ",".join(sorted(polite.blocked - before_blocked))
         if body:
             with open(os.path.join(a.out, f"{r['id']}.html"), "wb") as fh:  # skipcq: PTC-W6004 - a command line tool writes in the directory its user names
@@ -479,6 +487,15 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.limit < 0 or not math.isfinite(a.delay) or a.delay < 0:
         p.error("limit and delay must be finite and nonnegative")
+    try:
+        return run(p, a)
+    except Q.QueueFileError as e:
+        print("gwt-batch: %s" % e, file=sys.stderr)
+        return 2
+
+
+def run(p, a):
+    """The command itself; main turns a queue file that cannot be read or saved into one line and exit 2."""
     if a.adopt:
         ids = adopt(a.queue, a.adopt, a.out)
         print("gwt-batch: %d blocked task(s) now have a page saved by hand and are open again: %s" % (len(ids), " ".join(ids) or "-"))
@@ -487,7 +504,7 @@ def main(argv=None):
         p.error("--templates is required (or use --adopt)")
     try:
         templates = load_templates(a.templates)
-    except (OSError, ValueError, KeyError) as e:
+    except (OSError, ValueError, KeyError, csv.Error) as e:
         print("gwt-batch: %s" % e, file=sys.stderr)
         return 2
     todo = tasks(Q.read_file(a.queue), templates, a.source, 0 if a.fetch and a.resume else a.limit)

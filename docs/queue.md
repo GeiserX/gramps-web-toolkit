@@ -31,6 +31,8 @@ The queue path comes from `--queue`, else `$GWT_QUEUE`, else `./cola.tsv` in the
 
 Keep the file untracked, and on one host. Successful writing commands replace it whole under a local `flock`, which does not hold across git clones or across machines. A refused command (exit 2) leaves an existing queue file unchanged and does not create a new queue TSV; it may still create the parent directory and sidecar lock.
 
+Every command but `list` may save the queue, so it first checks that the file is one: the first line that is not blank must be the header above, and no row may hold more cells than the header. A file that fails the check is left as it is, and the command prints one line and exits 2. So does every command, `list` included, when the queue is a folder or is not UTF-8. A wrong `--queue` therefore never rewrites another table, and an unreadable queue never looks like exit 1, "nothing is due". A command that changed no row does not replace the file.
+
 ## The loop
 
 A planner (a person, a judge, or `gwt-leads`) seeds the queue. Every lane then loops:

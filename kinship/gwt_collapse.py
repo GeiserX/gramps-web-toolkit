@@ -16,10 +16,12 @@ and on stderr with --csv so the CSV stays one table. An ancestry of more than 1,
 import argparse
 import collections
 import csv
+import datetime
 import gzip
 import io
 import json
 import sys
+import zlib
 
 MALE, FEMALE = 1, 0
 
@@ -49,10 +51,40 @@ def load(path):
         raise ValueError(f'{path}: not UTF-8 text, so not a gwt-check dump') from None
     except json.JSONDecodeError as exc:
         raise ValueError(f'{path}: not JSON ({exc})') from None
-    objects = by_plural(data.get('objects', data))
+    except (EOFError, zlib.error) as exc:  # a dump cut short (a full disk, a broken copy), or damaged inside
+        raise ValueError(f'{path}: the gzip data is cut short or damaged ({exc})') from None
+    objects = data.get('objects', data) if isinstance(data, dict) else None
+    if not isinstance(objects, dict):
+        raise ValueError(f'{path}: not a gwt-check dump (no objects)')
+    objects = by_plural(objects)
     if 'people' not in objects or 'families' not in objects:
         raise ValueError('the file has no people and families: is it a gwt-check dump?')
     return objects
+
+
+def text_of(value):
+    """A Gramps type as text: the API gives a string, some exports a {"string": ...} object."""
+    return (value.get('string') or '') if isinstance(value, dict) else (value or '')
+
+
+JULIAN = 1               # Gramps' calendar number; 0 is Gregorian, 3 French Republican
+DAY_ONE = 1721425        # the serial day (Gramps `sortval`) before 1 January of year 1
+
+
+def gregorian_year(date, year):
+    """`year`, the year a Gramps date is written with, as a Gregorian year; None when there is none.
+    A date in another calendar carries that calendar's own year number: 5 Brumaire year 8 is 1799, not the
+    year 8. Its Gregorian year comes from `sortval`, the serial day Gramps stores with every date. Without
+    one, a Julian year stands (the two calendars differ by days) and any other calendar gives no year."""
+    if not year or not (date or {}).get('calendar'):
+        return year or None
+    serial = date.get('sortval')
+    if isinstance(serial, int) and serial > DAY_ONE:
+        try:
+            return datetime.date.fromordinal(serial - DAY_ONE).year
+        except (ValueError, OverflowError):
+            return None
+    return year if date.get('calendar') == JULIAN else None
 
 
 def year_of(person, events):
@@ -61,8 +93,8 @@ def year_of(person, events):
     refs = person.get('event_ref_list', [])
     if index is None or not 0 <= index < len(refs):
         return None
-    event = events.get(refs[index]['ref'], {})
-    return (event.get('date', {}).get('dateval') or [0, 0, 0, False])[2] or None
+    date = events.get(refs[index]['ref'], {}).get('date', {})
+    return gregorian_year(date, (date.get('dateval') or [0, 0, 0, False])[2])
 
 
 def birth_parents(person, families, ids):
@@ -76,9 +108,9 @@ def birth_parents(person, families, ids):
             continue
         for ref in family.get('child_ref_list', []):
             if ref['ref'] == person['handle']:
-                if not father and ref.get('frel') == 'Birth':
+                if not father and text_of(ref.get('frel')) == 'Birth':
                     father = ids.get(family.get('father_handle'))
-                if not mother and ref.get('mrel') == 'Birth':
+                if not mother and text_of(ref.get('mrel')) == 'Birth':
                     mother = ids.get(family.get('mother_handle'))
     return father, mother
 

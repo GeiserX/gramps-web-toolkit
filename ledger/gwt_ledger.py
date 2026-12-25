@@ -292,7 +292,7 @@ def _raw_rows(path, columns=COLUMNS):
         return []
     rows = []
     names = columns
-    with open(path, encoding='utf-8') as f:
+    with open(path, encoding='utf-8-sig') as f:  # a ledger saved by a spreadsheet may start with a byte order mark
         for n, line in enumerate(f):
             parts = line.rstrip('\n').split('\t')
             if n == 0 and parts[0] == columns[0]:
@@ -533,7 +533,7 @@ def open_sidecar(path):
 def validate_write_schema(path, columns=COLUMNS):
     if not os.path.exists(path):
         return
-    with open(path, encoding='utf-8') as f:
+    with open(path, encoding='utf-8-sig') as f:  # the same reading as _raw_rows: a byte order mark is no cell text
         names = columns
         allowed = (LEGACY_COLUMNS[:-1], LEGACY_COLUMNS, LEGACY_COLUMNS + READING_COLUMNS,
                    COLUMNS, COLUMNS + READING_COLUMNS, COLUMNS + READING_COLUMNS + SCOPE_COLUMNS) if columns == COLUMNS else (columns,)

@@ -62,10 +62,10 @@ def years(tree, person):
 
 
 def parents_of(tree, pid):
-    """(father id or None, mother id or None) from the first family of the person that names a parent."""
+    """(father id or None, mother id or None) from the first family of the person that names a parent by
+    descent: a step or foster family is passed over, so the birth parents recorded after it are drawn."""
     for h in (tree.people.get(pid) or {}).get('parent_family_list') or []:
-        fam = tree.families.get(h) or {}
-        f, m = tree.by_handle.get(fam.get('father_handle') or ''), tree.by_handle.get(fam.get('mother_handle') or '')
+        f, m = sib.lineage_parents(tree, pid, h)
         if f or m:
             return f, m
     return None, None

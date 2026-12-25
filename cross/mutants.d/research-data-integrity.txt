@@ -1,0 +1,4 @@
+gwt_cross.py | if own_event(r) and kind in ("Birth", "Baptism", "Death") and len(v) > 2 and v[2]: | if kind in ("Birth", "Baptism", "Death") and len(v) > 2 and v[2]: | a birth or death the person witnessed is not one of their years
+gwt_cross.py | if no_death and any(own_event(r) and _s( | if no_death and any(_s( | a death the person witnessed does not hide them from --no-death
+gwt_cross.py | return _s(ref.get("role")) in ("", "Primary") | return _s(ref.get("role")) == "Primary" | an event reference with no role is the person's own
+gwt_cross.py | kind = _s(e.get("type"))  # a string | kind = e.get("type") if isinstance(e.get("type"), str) else ""  # a string | an event type given as an object is read like a string

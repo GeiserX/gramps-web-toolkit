@@ -1,0 +1,4 @@
+gwt_dna.py | if parts and not any(parts): | if False: | placeholder first and last names give the "(no name, site id)" person, not an empty name
+gwt_dna.py | if parts and not any(parts): | if parts and not all(parts): | one usable part of the name is kept
+gwt_dna.py | full, parts = "", None | parts = None | two placeholders joined are not a name either
+gwt_dna.py | full, parts = "", None | full = "" | the empty parts must not reach the change list

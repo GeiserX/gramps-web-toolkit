@@ -42,7 +42,7 @@ A row is a place to look, not a finding: a wedding found there names parents onl
 gwt-siblings --dump dump.json.gz --blocked --root I0001 [--max-gen 30] --books books.tsv [--place P] [--json]
 ```
 
-`--blocked` walks the direct ancestors of the root specified by `--root` up to `--max-gen` generations (default 30; below 1 exits 2, and so does `--blocked` without `--root`). For each one whose parents the tree does not name (no parent family names a father or a mother who is in the dump) it builds the same queue as `--person`, and prints one table, nearest generation first:
+`--blocked` walks the direct ancestors of the root specified by `--root` up to `--max-gen` generations (default 30; below 1 exits 2, and so does `--blocked` without `--root`). For each one whose parents the tree does not name (no parent family names a father or a mother who is in the dump) it builds the same queue as `--person`, and prints one table, nearest generation first: A step, foster or sponsor parent is not a direct ancestor: the walk leaves out a parent whose link to the child is `Stepchild`, `Foster` or `Sponsored`. `gwt-ventanas`, `gwt-lugar` and `gwt-lugar-fuentes` use the same walk.
 
 `person  gen  sibling  need  subject  years  book  kind  access`
 

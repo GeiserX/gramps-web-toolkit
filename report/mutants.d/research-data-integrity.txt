@@ -1,0 +1,6 @@
+gwt_report.py | return datetime.date.fromordinal(serial - DAY_ONE).year | return year | a Republican year 8 is 1799, not the year 8
+gwt_report.py | DAY_ONE = 1721425 | DAY_ONE = 1721425 - 366 | the serial day counts from 1 January of year 1
+gwt_report.py | if not year or not d.get('calendar'): | if not year: | a Gregorian year is never replaced by the serial day
+gwt_report.py | if isinstance(serial, int) and serial > DAY_ONE: | if serial > DAY_ONE: | a serial day that is not a number gives no year, not a crash
+gwt_report.py | return year if d.get('calendar') == JULIAN else None | return year | a Republican year with no serial day is not a Gregorian year
+gwt_report.py | return year if d.get('calendar') == JULIAN else None | return None | a Julian year with no serial day stands

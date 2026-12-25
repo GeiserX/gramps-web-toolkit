@@ -83,4 +83,4 @@ Nothing is dropped without a trace. An event whose date has a digit but no reada
 
 ## When a file cannot be read
 
-Every `gwt-geneanet` command prints one line on stderr, `gwt-geneanet: <reason>`, and exits `2` when a file it was given is missing, unreadable or not JSON. There is no traceback.
+Every `gwt-geneanet` command prints one line on stderr, `gwt-geneanet: <reason>`, and exits `2` when a file it was given is missing, unreadable, cut short (a gzip dump that ends early) or not JSON, and when the `export --verdicts` file is not the object `match` writes. There is no traceback.

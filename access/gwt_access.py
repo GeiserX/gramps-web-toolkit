@@ -34,6 +34,7 @@ import tempfile
 from pathlib import Path
 import os
 import re
+import stat
 import sys
 
 COLS = ("archive", "kind", "viewer", "captcha", "download", "index", "writes", "url", "checked", "note", "alias")
@@ -178,6 +179,8 @@ def save(path, rows):
             for k in sorted(rows):
                 w.writerow(rows[k])
             fh.flush()
+            with contextlib.suppress(FileNotFoundError):  # a temp file is private: the map keeps the mode it had
+                os.fchmod(fh.fileno(), stat.S_IMODE(os.stat(path).st_mode))
             os.fsync(fh.fileno())
         os.replace(tmp, path)
     finally:

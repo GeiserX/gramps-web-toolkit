@@ -233,6 +233,8 @@ def read_files(paths: list[str], overrides: dict) -> tuple[dict, list, dict]:
                 first = " ".join(x for x in (cell(r, "first"), cell(r, "middle")) if x)
                 full = clean_name(" ".join(x for x in (first, cell(r, "last")) if x) or cell(r, "name"))
                 parts = (clean_name(first), clean_name(cell(r, "last"))) if cell(r, "last") else None
+                if parts and not any(parts):  # both are placeholders: the match has no name, whatever they join to
+                    full, parts = "", None
             else:
                 full, parts = clean_name(cell(r, "name")), None
             if not full and not cell(r, "id"):

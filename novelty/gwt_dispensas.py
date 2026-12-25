@@ -181,6 +181,15 @@ def snippet(text, width=80):
 
 
 def read_rows(path):
+    """(header, rows) of the rows file. A table the csv module cannot read (a cell over its size limit) is
+    refused like any other bad file."""
+    try:
+        return _read_rows(path)
+    except csv.Error as e:
+        raise ValueError(f'{path}: {e}') from None
+
+
+def _read_rows(path):
     with open(path, encoding='utf-8', newline='') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
         rd = csv.DictReader(f, delimiter='\t')
         if not rd.fieldnames:

@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 
+from .export import _LIMIT, _wrap_escaped
 from .parse import Gedcom, Line
 
 
@@ -102,9 +103,17 @@ def _lines(line: Line, seven: bool) -> list[str]:
         else:  # a calendar escape such as @#DJULIAN@ stays as written; any other @ is doubled
             value = "".join(p if re.fullmatch(r"@#D[A-Z ]+@", p) else p.replace("@", "@@")
                             for p in re.split(r"(@#D[A-Z ]+@)", value))
-    parts = value.split("\n")
-    out = [head + (f" {parts[0]}" if parts[0] else "")]
-    out += [f"{line.level + 1} CONT" + (f" {p}" if p else "") for p in parts[1:]]
+    out = []
+    for para in value.split("\n"):
+        # a value the reader joined from CONC lines goes back over the 255-character line of GEDCOM 5.x unless it
+        # is cut again; GEDCOM 7 has no CONC and no line limit, and a pointer is never cut
+        room = None if out else max(1, min(_LIMIT, 250 - len(head) - 1))
+        chunks = [para] if seven or line.pointer is not None else _wrap_escaped(para, first=room)
+        for k, chunk in enumerate(chunks):
+            if not out:
+                out.append(head + (f" {chunk}" if chunk else ""))
+            else:
+                out.append(f"{line.level + 1} {'CONC' if k else 'CONT'}" + (f" {chunk}" if chunk else ""))
     for c in line.children:
         out += _lines(c, seven)
     return out

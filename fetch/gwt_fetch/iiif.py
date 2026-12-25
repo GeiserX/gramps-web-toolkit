@@ -12,7 +12,7 @@ import re
 import sys
 from dataclasses import dataclass
 from fractions import Fraction
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from .store import Store, slug
 
@@ -61,7 +61,7 @@ def resolve(url: str, client) -> tuple[str, str]:
     q = parse_qs(u.query)
     for key in ("manifest", "iiif-content", "manifestUrl"):
         if key in q:
-            manifest = unquote(q[key][0])
+            manifest = q[key][0]  # parse_qs already decoded it; a second decode would turn %2F in the address into /
             return manifest, portal_referer(manifest) or url
     if host.endswith("antenati.cultura.gov.it") and "/ark:/" in u.path:
         html = client.text(url)

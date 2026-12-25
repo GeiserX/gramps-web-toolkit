@@ -19,7 +19,7 @@ as in gwt-siblings.
 Exit 0 when something is found, 1 when nothing matches, 2 on bad input. Standard library only.
 """
 import argparse, json, sys, unicodedata
-from gwt_siblings import Tree, load_dump, year_of
+from gwt_siblings import Tree, lineage_parents, load_dump, year_of
 
 def fold(text):
     text = unicodedata.normalize('NFD', (text or '').lower())
@@ -138,8 +138,7 @@ class Consulta:
             if not family:
                 continue
             label = family.get('gramps_id') or handle
-            for key in ('father_handle', 'mother_handle'):
-                parent = self.tree.by_handle.get(family.get(key) or '')
+            for parent in lineage_parents(self.tree, pid, handle):  # a step or foster parent is no ancestor
                 if parent:
                     out.append((label, parent))
         return out

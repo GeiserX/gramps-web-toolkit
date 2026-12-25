@@ -1,0 +1,11 @@
+gwt_queue.py | problem = save_problem(text) if write else '' | problem = '' | a command that saves never rewrites a file that is not a queue
+gwt_queue.py | if tuple(parts) != COLUMNS: | if parts[0] != COLUMNS[0]: | a table whose first column is also named id is not a queue
+gwt_queue.py | elif len(parts) > len(COLUMNS): | elif False: | a row wider than the queue is refused, never cut on save
+gwt_queue.py | while len(parts) > len(COLUMNS) and not parts[-1].strip(): | while False: | empty trailing cells are not extra data
+gwt_queue.py | unchanged = rows == before | unchanged = False | a command that changed no row does not replace the file
+gwt_queue.py | with open(path, encoding='utf-8-sig') as f: | with open(path, encoding='utf-8') as f: | a byte order mark is not part of the header
+gwt_queue.py | except (OSError, UnicodeDecodeError) as err: | except OSError as err: | a queue that is not UTF-8 is exit 2, not a traceback
+gwt_queue.py | except QueueFileError as e: | except ZeroDivisionError as e: | an unreadable queue is one line and exit 2
+gwt_queue.py | if not isinstance(obj['person'], str): | if False: | a JSONL person that is not text is a line error
+gwt_queue.py | except (OSError, UnicodeDecodeError) as e: | except OSError as e: | a JSONL file that is not UTF-8 is a usage error
+gwt_queue.py | task_id not in ('.', '..') | task_id not in ('.',) | the parent folder is not a file name

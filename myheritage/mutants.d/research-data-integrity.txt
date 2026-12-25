@@ -1,0 +1,7 @@
+gwt_mh.py | if part in ('', '.', '..') or part != os.path.basename(part) or '\\' in part or '\x00' in part: | if part != os.path.basename(part) or '\\' in part or '\x00' in part: | an empty id, . and .. are not a folder of one record
+gwt_mh.py | if part in ('', '.', '..') or part != os.path.basename(part) or '\\' in part or '\x00' in part: | if part in ('', '.', '..') or '\\' in part or '\x00' in part: | an id with a path in it cannot move the record out of the output folder
+gwt_mh.py | if part in ('', '.', '..') or part != os.path.basename(part) or '\\' in part or '\x00' in part: | if part in ('', '.', '..') or part != os.path.basename(part) or '\x00' in part: | a backslash is a path separator on some systems
+gwt_mh.py | if part in ('', '.', '..') or part != os.path.basename(part) or '\\' in part or '\x00' in part: | if part in ('', '.', '..') or part != os.path.basename(part) or '\\' in part: | a NUL byte is not part of a folder name
+gwt_mh.py | for what, part in (('collection', str(cid)), ('item', str(item))): | for what, part in (('item', str(item)),): | the collection id is checked like the item id
+gwt-mh | d = mh.record_dir(a.out, cid, item) | d = os.path.join(a.out, str(cid), item) | record refuses a link whose ids leave the output folder, before any request
+gwt-mh | d = mh.record_dir(a.out, a.collection, a.item) | d = os.path.join(a.out, cid, item) | fetch refuses an item that leaves the output folder

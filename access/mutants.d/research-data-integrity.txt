@@ -1,0 +1,2 @@
+gwt_access.py | os.fchmod(fh.fileno(), stat.S_IMODE(os.stat(path).st_mode)) | pass | a rewritten map keeps the mode it had
+gwt_access.py | with contextlib.suppress(FileNotFoundError):  # a temp file is private | if True:  # a temp file is private | a map that does not exist yet is still written

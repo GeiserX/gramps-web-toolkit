@@ -1,0 +1,7 @@
+gwt_film.py | os.fchmod(fh.fileno(), stat.S_IMODE(os.stat(path).st_mode)) | pass | a rewritten log or map keeps the mode it had
+gwt_film.py | keep_mode(fh, args.map) | pass | an arkmap keeps the mode it had
+gwt_film.py | os.remove(part)  # still there only when the write or the replace failed | pass | a failed log write leaves no temp file
+gwt_film.py | fcntl.flock(fd, fcntl.LOCK_EX) | pass | a second writer of the anchor log waits for the first
+gwt_film.py | with log_lock(path): | if True: | the read and the replace of an add are one locked step
+gwt_viewmap.py | fcntl.flock(fh.fileno(), fcntl.LOCK_EX)  # two writers | pass  # two writers | a second writer of the readings waits, so one header is written
+gwt_viewmap.py | except (OSError, UnicodeDecodeError, csv.Error): | except (OSError, UnicodeDecodeError): | a readings file the csv module refuses is bad input

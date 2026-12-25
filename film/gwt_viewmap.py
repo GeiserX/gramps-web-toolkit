@@ -19,6 +19,11 @@ or entierros. Offline, standard library only. Exit 0 on success, 1 when `siguien
 """
 import argparse, csv, os, re, sys, unicodedata
 
+try:
+    import fcntl
+except ImportError:  # no flock here: one writer at a time is then up to the user
+    fcntl = None
+
 MIN_YEAR, MAX_YEAR = 1400, 1950
 
 SECCIONES = ('bautismos', 'matrimonios', 'entierros')
@@ -29,7 +34,7 @@ def read_rows(path):
             reader = csv.DictReader(fh, delimiter='\t')
             fieldnames = reader.fieldnames or []
             rows = list(reader)
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError, csv.Error):
         print('no puedo leer ' + path, file=sys.stderr)
         return None
     if not all(k in fieldnames for k in ('libro', 'seccion', 'vue', 'ano')):
@@ -147,8 +152,10 @@ def cmd_siguiente(args):
     return 0
 
 def append_row(path, line):
-    new = not os.path.exists(path) or os.path.getsize(path) == 0
     with open(path, 'a+', encoding='utf-8') as fh:  # skipcq: PTC-W6004
+        if fcntl:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)  # two writers: "is the file new" and the write are one step
+        new = os.fstat(fh.fileno()).st_size == 0
         if new:
             fh.write('libro\tseccion\tvue\tano\n')
         else:

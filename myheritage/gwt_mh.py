@@ -122,6 +122,16 @@ def ids_from_link(link):
     return cid, q.get('itemId')
 
 
+def record_dir(out, cid, item):
+    """DIR/<collection>/<item>, the folder of one record. The two ids come from a link or the command line and
+    are opaque (digits, letters, a trailing dash), but each must be one plain folder name, so that no link
+    can put a record outside DIR. Raises ValueError otherwise."""
+    for what, part in (('collection', str(cid)), ('item', str(item))):
+        if part in ('', '.', '..') or part != os.path.basename(part) or '\\' in part or '\x00' in part:
+            raise ValueError('the %s id %r is not a plain folder name' % (what, part))
+    return os.path.join(out, str(cid), str(item))
+
+
 # ---------------------------------------------------------------- page classification
 
 

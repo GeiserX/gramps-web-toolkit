@@ -132,7 +132,7 @@ def read_rows(path):
     try:
         with open(path, encoding='utf-8-sig') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
             rows = list(csv.reader(f, delimiter='\t'))
-    except OSError as e:
+    except (OSError, csv.Error) as e:
         raise ValueError(str(e))
     if not rows:
         raise ValueError('the rows file is empty')
@@ -188,8 +188,8 @@ def read_acts(path):
     try:
         with open(path, encoding='utf-8-sig') as f:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
             rows = list(csv.reader(f, delimiter='\t'))
-    except OSError as e:
-        raise ValueError(str(e))
+    except (OSError, csv.Error) as err:
+        raise ValueError(str(err))
     if not rows:
         raise ValueError('the rows file is empty')
     folded = [fold(h) for h in rows[0]]

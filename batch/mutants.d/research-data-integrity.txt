@@ -1,0 +1,7 @@
+gwt_batch.py | if Q.id_is_file_name(r["id"]): | if True: | a task id with a path never writes outside --out
+gwt_batch.py | if not Q.id_is_file_name(r["id"]): | if False: | adopt never reads a page from outside the folder it was given
+gwt_batch.py | if not (os.path.exists(target) and os.path.samefile(got[r["id"]], target)): | if True: | --adopt DIR --out DIR takes the page that is already in place
+gwt_batch.py | except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # robots | except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # robots | a broken status line from robots.txt is a retryable error
+gwt_batch.py | except (urllib.error.URLError, OSError, http.client.HTTPException) as e:  # page | except (urllib.error.URLError, OSError, http.client.IncompleteRead) as e:  # page | a broken status line from a page is a retryable error
+gwt_batch.py | except (OSError, ValueError, KeyError, csv.Error) as e: | except (OSError, ValueError, KeyError) as e: | a template row the reader refuses is exit 2
+gwt_batch.py | except Q.QueueFileError as e: | except ZeroDivisionError as e: | a queue that cannot be read is exit 2

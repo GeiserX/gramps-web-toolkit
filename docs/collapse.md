@@ -8,7 +8,7 @@ gwt-collapse ancestors tree.json I0001 --max-gen 12 --span 3
 gwt-collapse ancestors tree.json I0001 --csv --all
 ```
 
-Sosa numbering: the person is 1, the father of n is 2n, the mother is 2n+1, the generation is floor(log2 n). Only birth relations (father and mother links marked Birth) are followed. The birth father and the birth mother are each the first one found over all the person's parent families, so a birth mother recorded in a later family than the birth father still counts. A step or adoptive link names nobody.
+Sosa numbering: the person is 1, the father of n is 2n, the mother is 2n+1, the generation is floor(log2 n). Only birth relations (father and mother links marked Birth) are followed. The birth father and the birth mother are each the first one found over all the person's parent families, so a birth mother recorded in a later family than the birth father still counts. A step or adoptive link names nobody. The relation is read as text whether the dump writes it as a string or as a `{"string": ...}` object. A birth year in another calendar is the Gregorian year of its day: 5 Brumaire of the year 8 is 1799. A dump that is cut short, damaged or not an object is one line on stderr and exit code 2, in `gwt-collapse`, `gwt-sosa`, `gwt-couple` and `gwt-warn` alike.
 
 | Option | Meaning |
 |---|---|
