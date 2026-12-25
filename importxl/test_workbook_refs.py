@@ -204,8 +204,10 @@ class Output(unittest.TestCase):
     def test_stdout_holds_the_json_and_nothing_else(self):
         make_xlsx(self.book, {'People': [HEAD, row('Ana', 'Zorvalo Łem', born='1801')]})
         self.assertEqual(self.cli(self.at('ops'), self.at('rep'))[0], 0)
+        open(self.at('redirected'), 'w', encoding='utf-8').close()
+        os.link(self.at('redirected'), self.at('redirected-link'))
         for args, want in ((('--out', '/dev/stdout'), 'ops'), (('--out', self.at('ops2'), '--report', '/dev/stdout'), 'rep'),
-                           (('--out', self.at('redirected')), 'ops')):
+                           (('--out', self.at('redirected')), 'ops'), (('--out', self.at('redirected-link')), 'ops')):
             got, err = self.redirected(*args)
             self.assertEqual(got, self.text(want), args)
             self.assertIn('rows 1 | people 1', err)
