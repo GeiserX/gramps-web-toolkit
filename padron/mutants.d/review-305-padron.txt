@@ -1,6 +1,6 @@
 gwt_padron.py |     return row['pila'] if 'pila' in row else (row.get('nombre') or '') |     return row.get('nombre') or '' | a Murcia row with an empty nombre never matches on a surname
-gwt_padron.py |             found = card_candidates(cards, given_of(row), m['nacimiento']) |             found = card_candidates(cards, m['nombre'], m['nacimiento']) | baptism candidates match on the given name, not the display name
-gwt_padron.py |             found = sheet_candidates(hojas, given_of(members[head]), window) |             found = sheet_candidates(hojas, rep[head]['nombre'], window) | marriage candidates match on the head's given name, not the display name
+gwt_padron.py | found = card_candidates(cards, given_of(row), *birth_windows(m)) | found = card_candidates(cards, m['nombre'], *birth_windows(m)) | baptism candidates match on the given name, not the display name
+gwt_padron.py | found = sheet_candidates(hojas, given_of(members[head]), window, by_age) | found = sheet_candidates(hojas, rep[head]['nombre'], window, by_age) | marriage candidates match on the head's given name, not the display name
 gwt_padron.py |         if first_name(given_of(row)) != first_name(args.nombre or ''): |         if first_name(row.get('nombre')) != first_name(args.nombre or ''): | seguir matches on the given name, never a surname
 gwt_padron.py |     m = SHEET_YEAR.search(fecha or '') |     m = CARD_DATE.match(fecha or '') | a sheet fecha such as 10/05/1733 gives its year
 gwt_padron.py |     m = CARD_DATE.match((date_iso or '').strip()) |     m = SHEET_YEAR.search(date_iso or '') | a bef, aft or abt card date is not an exact year

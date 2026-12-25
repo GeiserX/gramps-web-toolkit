@@ -15,11 +15,13 @@ the member with no window) and the Murcia census one (distrito, seccion_pedania,
 num_almas, rol, nombre, apellido1, apellido2, fecha_dia, fecha_mes, fecha_anio, edad, ...): the household is
 distrito / seccion_pedania / paraje + num_familia (the number restarts per hamlet, and a hamlet name can repeat
 in another district or section), the name is nombre + both surnames, and the birth year
-comes from edad or, when empty, from fecha_anio. Lines starting with # are skipped.
+comes from fecha_anio or, without a year there, from edad; when the two disagree both are shown and searched. Lines
+starting with # are skipped. A line that does not fit the header stops the run (exit 2) with its number.
 
 Optional place columns, in either layout: residencia (street and number or the house as the census states it),
 parcela (the plot or estate) and jurisdiccion (the parish, district or municipality that counted the household).
-A household shows the first non-empty value among its members; a household with none prints exactly as before.
+A household shows the value its members state, or every value when they differ; a ditto mark is not a value. A row with
+no household number is a household of its own.
 They are copied as read: the tool never guesses a place and never writes one into any tree.
 
 seguir follows one person into another census: it prints every member whose first given name matches
@@ -27,8 +29,8 @@ seguir follows one person into another census: it prints every member whose firs
 edges included. --apellido reads the surnames the file states: the Murcia apellido1 and apellido2, or an
 apellidos column in the simple layout; a simple file without it cannot tell a second given name from a surname,
 so seguir refuses --apellido there (exit 2). Roles: cabeza/marido is the head, esposa/mujer the spouse, hijo/hija a child, anything else is kept
-as "otro". A birth year is anio - edad with a window of one year each side, edges included. For a head with a
-spouse and children, the marriage window runs from six years before the eldest child's earliest birth year to
+as "otro". A birth year is anio - edad with a window of one year each side, edges included; a child counted in months
+or days was born that year or the one before. For one named head with one named spouse and children, the marriage window runs from six years before the eldest child's earliest birth year to
 one year before it: a guess to aim the search, never a fact.
 
 --cards crosses a gwt-acts cards file (columns card, type, given, surname, date_iso, father, mother): a
@@ -52,6 +54,11 @@ Keep the output as private as the input records.
 import argparse, csv, itertools, json, os, re, sys, unicodedata
 
 COLUMNS = ('hogar', 'nombre', 'rol', 'edad')
+MAX_AGE = 130
+AGE_UNITS = {'a': 'years', 'ano': 'years', 'anos': 'years', 'm': 'months', 'mes': 'months', 'meses': 'months',
+             'semana': 'weeks', 'semanas': 'weeks', 'd': 'days', 'dia': 'days', 'dias': 'days'}
+DITTO = ('id', 'idem')  # «id.», «ídem»: the same as the row above, never a value of its own
+PARTICLES = ('de', 'del', 'la', 'las', 'los', 'y', 'e', 'i', 'da', 'do', 'dos')
 HEADS = ('cabeza', 'marido', 'jefe')
 SPOUSES = ('esposa', 'mujer')
 CHILDREN = ('hijo', 'hija')
@@ -89,22 +96,61 @@ def from_murcia(row):
     out = {'hogar': hogar, 'nombre': nombre, 'pila': (row.get('nombre') or '').strip(),
            'rol': row.get('rol'), 'edad': row.get('edad'),
            'apellidos': ' '.join((row.get(k) or '').strip() for k in ('apellido1', 'apellido2'))}
-    if not (out['edad'] or '').strip() and (row.get('fecha_anio') or '').strip():
-        out['nacido'] = row['fecha_anio'].strip()
+    out['nacido'] = (row.get('fecha_anio') or '').strip()
+    out['fecha'] = ' '.join(x for x in ((row.get(k) or '').strip() for k in ('fecha_dia', 'fecha_mes', 'fecha_anio')) if x)
+    out['sin_numero'] = not (row.get('num_familia') or '').strip()
     for field in PLACE_FIELDS:
         out[field] = row.get(field) or ''
     return out
+
+def table(path):
+    """The rows of a TSV as {column: cell}, or ValueError with the line that does not fit its header: one shifted cell
+    would give a person the age or the house of another. A row may stop early (a spreadsheet drops empty last cells)."""
+    start = None  # the file line where the row being read begins
+
+    def lines(fh):
+        nonlocal start
+        for number, line in enumerate(fh, 1):
+            if not line.startswith('#'):
+                start = start or number
+                yield line
+
+    header, rows = None, []
+    with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
+        reader = csv.reader(lines(fh), delimiter='\t', strict=True)
+        while True:
+            start = None
+            try:
+                cells = next(reader, None)
+            except csv.Error as e:
+                raise ValueError(f'line {start}: a quote mark opens a cell and does not close it ({e})') from None
+            if cells is None:
+                return rows
+            if any(c in cell for cell in cells for c in '\t\r\n'):
+                raise ValueError(f'line {start}: a quoted cell runs into the next cell or line')
+            if not any(cell.strip() for cell in cells):
+                continue
+            if header is None:
+                header = cells
+                twice = sorted({c for c in header if c and header.count(c) > 1})
+                if twice:
+                    raise ValueError(f'line {start}: repeated column(s): {", ".join(twice)}')
+                continue
+            if any(cell.strip() for cell in cells[len(header):]):
+                raise ValueError(f'line {start}: more cells than the header has columns')
+            rows.append(dict(itertools.zip_longest(header, cells[:len(header)], fillvalue='')))
 
 def read_tsv(path, needed):
     if not os.path.exists(path):
         print(f'gwt-padron: {path}: no such file', file=sys.stderr)
         return None
     try:
-        with open(path, encoding='utf-8-sig', newline='') as fh:  # skipcq: PTC-W6004
-            lines = (line for line in fh if not line.startswith('#'))
-            rows = list(csv.DictReader(lines, delimiter='\t', strict=True))
-    except (OSError, UnicodeError, csv.Error):
-        print(f'gwt-padron: {path}: unreadable TSV', file=sys.stderr)
+        rows = table(path)
+    except (OSError, UnicodeError):
+        print(f'gwt-padron: {path}: not readable as UTF-8 text', file=sys.stderr)
+        return None
+    except ValueError as e:
+        print(f'gwt-padron: {path}: {e}', file=sys.stderr)
         return None
     if needed == COLUMNS and rows and all(c in rows[0] for c in MURCIA):
         rows = [from_murcia(r) for r in rows]
@@ -134,44 +180,105 @@ def sheet_year(fecha):
     return int(m.group(1)) if m else None
 
 def birth_window(anio, edad):
-    try:
-        age = int(str(edad).strip())
-        if age < 0:
-            return None
-        born = anio - age
-    except (TypeError, ValueError):
-        return None
-    return (born - 1, born + 1)
+    """(the birth years an age gives, None) or (None, why it gives none). A child counted in months, weeks or days was
+    born in the census year or the one before: that is a window to search, never a date."""
+    text = norm(edad)
+    if not text:
+        return None, None
+    if re.fullmatch(r'[+-]?\d+', text):
+        age, infant = int(text), False
+    else:
+        parts = re.findall(r'(\d+) ?([a-z]+)', text)
+        if not re.fullmatch(r'\d+ ?[a-z]+\.?(?:(?: y |, ?| )\d+ ?[a-z]+\.?)*', text) or any(u not in AGE_UNITS for _, u in parts):
+            return None, 'edad no leída'
+        total = dict.fromkeys(AGE_UNITS.values(), 0)
+        for n, unit in parts:
+            total[AGE_UNITS[unit]] += int(n)
+        age = total['years'] + total['months'] // 12 + (total['weeks'] * 7 + total['days']) // 365
+        infant = any(AGE_UNITS[u] != 'years' for _, u in parts)
+    if not 0 <= age <= MAX_AGE:
+        return None, 'edad fuera de rango'
+    born = anio - age
+    if infant:
+        return (born - 1, born), None
+    return (born - 1, born + 1), None
 
 def households(rows):
+    """[(label, has a number, members)]. A row with no household number is nobody's housemate: it stays alone."""
     groups = {}
-    for row in rows:
+    for i, row in enumerate(rows):
         hogar = (row.get('hogar') or '').strip()
-        groups.setdefault(hogar, []).append(row)
-    return list(groups.items())
+        alone = row.get('sin_numero', not hogar)
+        groups.setdefault((hogar, i if alone else None), []).append(row)
+    return [(hogar, i is None, members) for (hogar, i), members in groups.items()]
+
+def household_label(hogar, numbered):
+    return hogar if numbered else f'{hogar} (sin número)'.strip()
+
+def is_value(text):
+    """A cell that says something: not empty, and not an editor's «same as above» (a quote mark, a dash, id., ídem)."""
+    words = re.findall(r'[^\W_]+', norm(text))
+    return bool(words) and words[0] not in DITTO
 
 def household_places(members):
-    """The first non-empty residencia, parcela and jurisdiccion of a household; empty fields are left out."""
-    out = {}
+    """The first residencia, parcela and jurisdiccion a household states, and under 'conflictos' every value of a field
+    its members state differently; fields nobody states are left out."""
+    out, conflicts = {}, {}
     for field in PLACE_FIELDS:
-        value = next(((m.get(field) or '').strip() for m in members if (m.get(field) or '').strip()), '')
-        if value:
-            out[field] = value
-    return out
+        stated = [m[field].strip() for m in members if is_value(m.get(field))]
+        values = list({' '.join(norm(v).split()): v for v in reversed(stated)}.values())[::-1]
+        if values:
+            out[field] = stated[0]
+        if len(values) > 1:
+            conflicts[field] = values
+    return {**out, 'conflictos': conflicts} if conflicts else out
 
 def member_report(row, anio):
-    window = birth_window(anio, row.get('edad'))
-    if not window and row.get('nacido'):
-        try:
-            born = int(row['nacido'])
-            window = (born - 1, born + 1)
-        except ValueError:
-            pass
-    return {'nombre': (row.get('nombre') or '').strip(), 'rol': role_of(row.get('rol')),
-            'edad': (row.get('edad') or '').strip(), 'nacimiento': window}
+    """A member with the birth years its row gives. The date the census wrote leads; the age stands beside it, with its
+    own window when the two do not agree."""
+    by_age, warning = birth_window(anio, row.get('edad'))
+    out = {'nombre': (row.get('nombre') or '').strip(), 'rol': role_of(row.get('rol')),
+           'edad': (row.get('edad') or '').strip(), 'nacimiento': by_age}
+    if row.get('fecha'):
+        out['fecha_escrita'] = row['fecha']
+    if re.fullmatch(r'\d{4}', row.get('nacido') or ''):
+        born = int(row['nacido'])
+        out['nacimiento'] = (born - 1, born + 1)
+        if by_age and not in_window(by_age, born):
+            out['nacimiento_edad'] = by_age
+            warning = 'fecha y edad no coinciden'
+    if warning:
+        out['aviso'] = warning
+    return out
 
-def marriage_window(children):
-    years = [w[0] for w in (c['nacimiento'] for c in children) if w]
+def birth_windows(m):
+    return [m['nacimiento'], m.get('nacimiento_edad')]
+
+def member_text(m):
+    age = f", {m['edad']}" if m['edad'] or m['nacimiento'] else ''
+    if m['nacimiento']:
+        line = f"{m['nombre']} ({m['rol']}{age}) -> nac. {m['nacimiento'][0]}-{m['nacimiento'][1]}"
+    else:
+        line = f"{m['nombre']} ({m['rol']}{age}) -> {'' if m['edad'] else 'sin edad, '}sin ventana"
+    if 'fecha_escrita' in m:
+        line += f" | fecha escrita {m['fecha_escrita']}"
+    if 'nacimiento_edad' in m:
+        line += f" | por edad {m['nacimiento_edad'][0]}-{m['nacimiento_edad'][1]}"
+    return line + (f" | {m['aviso']}" if 'aviso' in m else '')
+
+def surname_words(text):
+    return {w for w in re.findall(r'[^\W\d_]+', norm(text)) if w not in DITTO + PARTICLES}
+
+def other_surname(row, card):
+    """True when the row and the card both state surnames and share none: the same given name, maybe another family."""
+    own, theirs = surname_words(row.get('apellidos')), surname_words(card.get('surname'))
+    return bool(own and theirs) and not own & theirs
+
+def named(m):
+    return any(c.isalpha() for c in m['nombre'])
+
+def marriage_window(births):
+    years = [w[0] for w in births if w]
     if not years:
         return None
     eldest = min(years)
@@ -180,23 +287,23 @@ def marriage_window(children):
 def in_window(window, year):
     return bool(window) and year is not None and window[0] <= year <= window[1]
 
-def card_candidates(cards, name, window):
+def card_candidates(cards, name, *windows):
     first = first_name(name)
     out = []
     for card in cards:
         if norm(card.get('type')) not in BIRTH_TYPES:
             continue
-        if not in_window(window, card_year(card.get('date_iso'))):
+        if not any(in_window(w, card_year(card.get('date_iso'))) for w in windows):
             continue
         if first and first_name(card.get('given')) == first:
             out.append(card)
     return out
 
-def sheet_candidates(hojas, name, window):
+def sheet_candidates(hojas, name, *windows):
     first = first_name(name)
     out = []
     for hoja in hojas:
-        if not in_window(window, sheet_year(hoja.get('fecha'))):
+        if not any(in_window(w, sheet_year(hoja.get('fecha'))) for w in windows):
             continue
         if first and first_name(hoja.get('novio')) == first:
             out.append(hoja)
@@ -204,22 +311,27 @@ def sheet_candidates(hojas, name, window):
 
 def report(rows, anio, cards, hojas):
     out = []
-    for hogar, members in households(rows):
+    for hogar, numbered, members in households(rows):
         rep = [member_report(r, anio) for r in members]
-        head = next((i for i, m in enumerate(rep) if m['rol'] == 'cabeza'), None)
-        spouse = next((m for m in rep if m['rol'] == 'esposa'), None)
+        heads = [i for i, m in enumerate(rep) if m['rol'] == 'cabeza']
+        spouses = [m for m in rep if m['rol'] == 'esposa']
         children = [m for m in rep if m['rol'] == 'hijo']
-        entry = {'hogar': hogar, **household_places(members), 'miembros': []}
+        entry = {'hogar': hogar, **({} if numbered else {'sin_numero': True}), **household_places(members), 'miembros': []}
         for row, m in zip(members, rep):
-            found = card_candidates(cards, given_of(row), m['nacimiento']) if cards else []
+            found = card_candidates(cards, given_of(row), *birth_windows(m)) if cards else []
             entry['miembros'].append({**m, 'candidatos': [
                 {'card': c.get('card', ''), 'fecha': c.get('date_iso', ''),
-                 'padres': ' y '.join(c[k].strip() for k in ('father', 'mother') if c.get(k) and c[k].strip())}
+                 'padres': ' y '.join(c[k].strip() for k in ('father', 'mother') if c.get(k) and c[k].strip()),
+                 **({'apellido_distinto': True} if other_surname(row, c) else {})}
                 for c in found]})
-        if head is not None and spouse:
-            window = marriage_window(children)
-            found = sheet_candidates(hojas, given_of(members[head]), window) if hojas else []
-            entry['matrimonio'] = {'novio': rep[head]['nombre'], 'ventana': window, 'candidatos': [
+        # two heads or two wives do not say who married whom, and a couple nobody names has no act to look for
+        if len(heads) == 1 and len(spouses) == 1 and named(rep[heads[0]]) and named(spouses[0]):
+            head = heads[0]
+            window = marriage_window([c['nacimiento'] for c in children])
+            by_age = marriage_window([c.get('nacimiento_edad', c['nacimiento']) for c in children])
+            found = sheet_candidates(hojas, given_of(members[head]), window, by_age) if hojas else []
+            entry['matrimonio'] = {'novio': rep[head]['nombre'], 'ventana': window, **(
+                {'ventana_edad': by_age} if by_age != window else {}), 'candidatos': [
                 {'acta': h.get('acta', ''), 'fecha': h.get('fecha', ''), 'novia': h.get('novia', ''),
                  'padres_novio': h.get('padres_novio', ''), 'padres_novia': h.get('padres_novia', '')}
                 for h in found]}
@@ -228,16 +340,15 @@ def report(rows, anio, cards, hojas):
 
 def print_report(entries):
     for e in entries:
-        places = ''.join(f" | {f}: {e[f]}" for f in PLACE_FIELDS if f in e)
-        print(f"hogar {e['hogar']}{places}")
+        conflicts = {f: ' / '.join(v) + ' (no coinciden)' for f, v in e.get('conflictos', {}).items()}
+        places = ''.join(f" | {f}: {conflicts.get(f, e[f])}" for f in PLACE_FIELDS if f in e)
+        print(f"hogar {household_label(e['hogar'], 'sin_numero' not in e)}{places}")
         for m in e['miembros']:
-            if m['nacimiento']:
-                line = f"  {m['nombre']} ({m['rol']}, {m['edad']}) -> nac. {m['nacimiento'][0]}-{m['nacimiento'][1]}"
-            else:
-                line = f"  {m['nombre']} ({m['rol']}) -> sin edad, sin ventana"
+            line = '  ' + member_text(m)
             if m['candidatos']:
                 for c in m['candidatos']:
-                    print(f"{line} | candidato: card {c['card']} {c['fecha']} padres {c['padres']}")
+                    other = ' | apellido distinto' if 'apellido_distinto' in c else ''
+                    print(f"{line} | candidato: card {c['card']} {c['fecha']} padres {c['padres']}{other}")
                     line = ' ' * 2
             else:
                 print(line + (' | buscar' if m['nacimiento'] else ''))
@@ -245,6 +356,8 @@ def print_report(entries):
             mt = e['matrimonio']
             if mt['ventana']:
                 print(f"  matrimonio de {mt['novio']}: ventana {mt['ventana'][0]}-{mt['ventana'][1]}", end='')
+                if 'ventana_edad' in mt:
+                    print(f" | por edad {mt['ventana_edad'][0]}-{mt['ventana_edad'][1]}", end='')
                 if mt['candidatos']:
                     for c in mt['candidatos']:
                         print(f" | candidato: acta {c['acta']} {c['fecha']} con {c['novia']} (padres {c['padres_novio']} / {c['padres_novia']})", end='')
@@ -265,7 +378,7 @@ def cmd_seguir(args):
     if args.apellido and 'apellidos' not in rows[0]:
         print('gwt-padron: --apellido needs surname data: the Murcia layout or an apellidos column', file=sys.stderr)
         return 2
-    found = []
+    found, undated = [], 0
     for row in rows:
         if first_name(given_of(row)) != first_name(args.nombre or ''):
             continue
@@ -273,11 +386,15 @@ def cmd_seguir(args):
         if args.apellido and f' {norm(args.apellido)} ' not in f' {norm(surnames)} ':
             continue
         m = member_report(row, args.anio)
-        if not in_window(m['nacimiento'], esperado):
+        undated += not m['nacimiento']
+        if not any(in_window(w, esperado) for w in birth_windows(m)):
             continue
-        found.append((row.get('hogar', ''), m))
+        hogar = (row.get('hogar') or '').strip()
+        found.append((household_label(hogar, not row.get('sin_numero', not hogar)), m))
     for hogar, m in found:
-        print(f"hogar {hogar}\t{m['nombre']} ({m['rol']}, {m['edad']}) -> nac. {m['nacimiento'][0]}-{m['nacimiento'][1]}")
+        print(f"hogar {hogar}\t{member_text(m)}")
+    if undated:   # the count only: nothing here ruled those rows out, and nothing printed them
+        print(f'gwt-padron: {undated} row(s) that match have no age or birth year to compare: read them by hand', file=sys.stderr)
     return 0 if found else 1
 
 FOLIO_FIELDS = ('unidad', 'seccion', 'sistema', 'mapa', 'criterio', 'inicial', 'desde', 'hasta')
