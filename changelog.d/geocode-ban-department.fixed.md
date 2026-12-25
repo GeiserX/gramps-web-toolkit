@@ -1,0 +1,1 @@
+Geocode comprueba que el código y el nombre del departamento francés coincidan antes de proponer un punto de BAN. Admite el nombre histórico Côtes-du-Nord sin tratar una provincia antigua como prueba.

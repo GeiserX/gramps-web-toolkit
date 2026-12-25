@@ -24,7 +24,7 @@ Output: update_place ops with lat and long on --out, and a TSV report on stdout,
 container place that has a point. Exit 2 on a bad input file or an --out that cannot be written, 3 when no provider
 answered a single request. Standard library only.
 """
-import argparse, gzip, hashlib, http.client, io, json, math, os, ssl, sys, time, urllib.error, urllib.parse, \
+import argparse, gzip, hashlib, http.client, io, json, math, os, re, ssl, sys, time, urllib.error, urllib.parse, \
     urllib.request, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -53,6 +53,29 @@ OSM_TOWN = {'city', 'town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'qua
 OSM_AREA = {'country', 'state', 'province', 'county', 'region', 'state_district', 'department'}
 GEONAMES_TOWN_A = {'ADM3', 'ADM4', 'ADM5'}  # a municipality in GeoNames' admin classes
 COLUMNS = ['gramps_id', 'place', 'type', 'match', 'provider', 'confidence', 'distance_km', 'lat', 'long', 'note']
+# France's départements by the number the BAN puts first in an answer's context
+FR_DEPARTMENTS = """
+01 Ain, 02 Aisne, 03 Allier, 04 Alpes-de-Haute-Provence, 05 Hautes-Alpes, 06 Alpes-Maritimes, 07 Ardèche, 08 Ardennes,
+09 Ariège, 10 Aube, 11 Aude, 12 Aveyron, 13 Bouches-du-Rhône, 14 Calvados, 15 Cantal, 16 Charente, 17 Charente-Maritime,
+18 Cher, 19 Corrèze, 2A Corse-du-Sud, 2B Haute-Corse, 21 Côte-d'Or, 22 Côtes-d'Armor, 23 Creuse, 24 Dordogne, 25 Doubs,
+26 Drôme, 27 Eure, 28 Eure-et-Loir, 29 Finistère, 30 Gard, 31 Haute-Garonne, 32 Gers, 33 Gironde, 34 Hérault,
+35 Ille-et-Vilaine, 36 Indre, 37 Indre-et-Loire, 38 Isère, 39 Jura, 40 Landes, 41 Loir-et-Cher, 42 Loire,
+43 Haute-Loire, 44 Loire-Atlantique, 45 Loiret, 46 Lot, 47 Lot-et-Garonne, 48 Lozère, 49 Maine-et-Loire, 50 Manche,
+51 Marne, 52 Haute-Marne, 53 Mayenne, 54 Meurthe-et-Moselle, 55 Meuse, 56 Morbihan, 57 Moselle, 58 Nièvre, 59 Nord,
+60 Oise, 61 Orne, 62 Pas-de-Calais, 63 Puy-de-Dôme, 64 Pyrénées-Atlantiques, 65 Hautes-Pyrénées,
+66 Pyrénées-Orientales, 67 Bas-Rhin, 68 Haut-Rhin, 69 Rhône, 70 Haute-Saône, 71 Saône-et-Loire, 72 Sarthe, 73 Savoie,
+74 Haute-Savoie, 75 Paris, 76 Seine-Maritime, 77 Seine-et-Marne, 78 Yvelines, 79 Deux-Sèvres, 80 Somme, 81 Tarn,
+82 Tarn-et-Garonne, 83 Var, 84 Vaucluse, 85 Vendée, 86 Vienne, 87 Haute-Vienne, 88 Vosges, 89 Yonne,
+90 Territoire de Belfort, 91 Essonne, 92 Hauts-de-Seine, 93 Seine-Saint-Denis, 94 Val-de-Marne, 95 Val-d'Oise,
+971 Guadeloupe, 972 Martinique, 973 Guyane, 974 La Réunion, 976 Mayotte
+"""
+FR_DEPT_NUMBER = re.compile(r"(?:[0-9]{2}|2[ab]|9[78][0-9])")
+FR_NAMES = {code.lower(): rules.fold(name)
+            for code, name in (d.strip().split(' ', 1) for d in FR_DEPARTMENTS.split(','))}
+FR_CODES = {name: frozenset((code,)) for code, name in FR_NAMES.items()}
+FR_CODES['reunion'] = FR_CODES['la reunion']
+# Decree 90-201 renamed this department without splitting it. Do not infer successors from historical provinces.
+FR_CODES[rules.fold('Côtes-du-Nord')] = frozenset(('22',))
 UA = 'gramps-web-toolkit-geocode (+https://github.com/GeiserX/gramps-web-toolkit)'
 
 
@@ -103,6 +126,30 @@ def same_ending(place, name, lang, town=''):
     if a == b or (len(a) >= 3 and a[1:] == b[1:]):  # the same name after another head word: Iglesia / Parroquia
         return True
     return len(short) >= 2 and long_[-len(short):] == short and short != rules.fold(town).split()
+
+
+def department_codes(label):
+    """The numbers of the French département a label names, today's or a former one: «Côtes-du-Nord», «Loir-et-Cher
+    (41)», «Département de la Vienne», «41». None when it names no département; empty when it contradicts itself."""
+    named, numbers, other = [], set(), False
+    for form in name_forms(label or ''):
+        words = form.split()
+        for end in (0, -1):
+            if words and FR_DEPT_NUMBER.fullmatch(words[end].zfill(2)):
+                numbers.add(words.pop(end).zfill(2))
+        while words and words[0] in ('departement', 'de', 'du', 'des', 'd', 'la', 'le', 'les', 'l'):
+            words.pop(0)
+        codes = FR_CODES.get(' '.join(words))
+        if codes:
+            named.append(codes)
+        elif words:
+            other = True
+    if named:
+        codes = frozenset.intersection(*named)
+        return codes if numbers <= codes else frozenset()
+    if len(numbers) > 1:
+        return frozenset()
+    return frozenset(numbers) if numbers and numbers <= FR_NAMES.keys() and not other else None
 
 
 # ---- input -------------------------------------------------------------------------------------------------------
@@ -291,8 +338,8 @@ class Nominatim:
 
 class Ban:
     """France's national address base: one municipality per commune, with its INSEE code. Many communes share a
-    name (Sainte-Marie is in at least eight départements), so the département goes into the question, and when an
-    department is known, only answers that confirm its code or name are kept."""
+    name (Sainte-Marie is in at least eight départements), so the département goes into the question, and when it is
+    known, only the answers whose context confirms it are kept."""
     name = 'ban'
     URL = 'https://api-adresse.data.gouv.fr/search/'
 
@@ -303,24 +350,34 @@ class Ban:
         return ctx['cc'] == 'fr' and ctx['kind'] == 'settlement'
 
     def search(self, ctx):
-        dept = ctx.get('department') or ctx.get('department_hint') or ''
-        q = ('%s %s' % (ctx['name'], dept)).strip()
+        known = ctx.get('department')
+        q = ('%s %s' % (ctx['name'], known or ctx.get('department_hint') or '')).strip()
         feats = (self.http.get_json(self.URL, {'q': q, 'type': 'municipality', 'limit': '5'}) or {}).get('features') or []
-        expected = rules.fold(ctx.get('department'))
         out = []
         for f in feats:
             pr = f.get('properties') or {}
-            if expected:
-                context = pr.get('context')
-                parts = context.split(',', 2) if isinstance(context, str) else []
-                # BAN's context is "department code, department name, region". A substring or a
-                # matching region does not establish the department, and an absent context cannot either.
-                if len(parts) < 2 or expected not in {rules.fold(part) for part in parts[:2]}:
-                    continue
+            if known and not self.in_department(known, pr.get('context')):
+                continue
             lon, lat = f['geometry']['coordinates'][:2]
             out.append(cand(lat, lon, 'settlement', [pr.get('name'), pr.get('city')], self.name,
                             '%.2f' % (pr.get('score') or 0), 'fr'))
         return out
+
+    @staticmethod
+    def in_department(label, context):
+        """A BAN context must supply a department code and name. The region is never evidence."""
+        parts = context.split(',', 2) if isinstance(context, str) else []
+        if len(parts) < 2:
+            return False
+        code, name = parts[0].strip().lower(), rules.fold(parts[1])
+        if not re.search(r'[a-z]', name) or not FR_DEPT_NUMBER.fullmatch(code):
+            return False
+        codes = department_codes(label)
+        if code in FR_NAMES:
+            # A plausible code and an unrelated name are not evidence of the same department.
+            return (name == FR_NAMES[code] or (code == '974' and name == 'reunion')) and codes is not None and code in codes
+        # Keep the exact legacy name/code fallback for a label and context outside the reference table.
+        return codes is None and department_codes(name) is None and rules.fold(label) in (code, name)
 
 
 class CartoCiudad:
@@ -554,14 +611,17 @@ class Geocoder:
                 + self.cc_errors.get(rules.fold(self.pname(top)), []))}
         names = [self.pname(x) for x in self.chain(h)]
         town = self.town_above(h)
+        above = [(self.ptype(a), self.pname(a)) for a in self.chain(h)[1:] if self.pname(a).strip()]
+        provinces = [n for t, n in above if t == 'Province']
+        # a Province that is a French département («Vienne») is checked like one; an old one («Anjou») is only a hint
+        departments = [n for t, n in above if t == 'Department'] + \
+                      [n for n in provinces if cc == 'fr' and department_codes(n) is not None]
         ctx = {'name': self.pname(h), 'kind': kind, 'cc': cc, 'path': names,
                'lang': self.lang or LANG_OF.get(cc or '', 'en'),
                'town': self.pname(town) if town else '',
                'province': next((self.pname(a) for a in self.chain(h)[1:] if self.ptype(a) == 'Province'), None),
-               'department': next((self.pname(a) for a in self.chain(h)[1:]
-                                   if self.ptype(a) == 'Department' and self.pname(a).strip()), None),
-               'department_hint': next((self.pname(a) for a in self.chain(h)[1:]
-                                        if self.ptype(a) == 'Province'), None)}
+               'department': next(iter(departments), None),
+               'department_hint': next(iter(provinces), None)}
         ref = self.point(town) if town else None
         ref = (ref['lat'], ref['lon']) if ref and 'lat' in ref else None
         if kind in ('spot', 'street') and not ref:

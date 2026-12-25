@@ -1,0 +1,31 @@
+# The département check on BAN answers.
+gwt_geocode.py | if known and not self.in_department(known, pr.get('context')): | if False: | a known département is checked before a BAN point is proposed, so a namesake commune elsewhere is refused
+gwt_geocode.py | % (ctx['name'], known or ctx.get('department_hint') or '')).strip() | % (ctx['name'], '')).strip() | the BAN is asked with the département, so the right commune is among its five answers
+gwt_geocode.py | known or ctx.get('department_hint') or '' | known or '' | an old province still goes into the question to the BAN
+gwt_geocode.py | if isinstance(context, str) else [] | if isinstance(context, str) else ['86', rules.fold(label)] | an answer with no context proves no département
+gwt_geocode.py | if len(parts) < 2: | if not parts: | a context with only a number is not a département
+gwt_geocode.py | if words and FR_DEPT_NUMBER.fullmatch(words[end].zfill(2)): | if False: | Loir-et-Cher (41) and 41 - Loir-et-Cher name one département
+gwt_geocode.py | for end in (0, -1): | for end in (-1,): | a number written before the name is read as its number
+gwt_geocode.py | while words and words[0] in ( | while False and words[0] in ( | Département du Loir-et-Cher is Loir-et-Cher
+gwt_geocode.py | return codes if numbers <= codes else frozenset() | return codes | a name and a number that disagree confirm no answer
+gwt_geocode.py | codes = frozenset.intersection(*named) | codes = frozenset().union(*named) | a label that names two départements confirms neither
+gwt_geocode.py | if numbers and numbers <= FR_NAMES.keys() and not other else None | if numbers and numbers <= FR_NAMES.keys() else None | a number beside a name that is no French département is not enough
+gwt_geocode.py | [n for n in provinces if cc == 'fr' and department_codes(n) is not None] | [] | a French département typed as Province is checked like a Department
+gwt_geocode.py | [n for n in provinces if cc == 'fr' and department_codes(n) is not None] | provinces | an old province is a hint and never refuses an answer
+gwt_geocode.py | departments = [n for t, n in above if t == 'Department'] + | departments = [n for t, n in above if t == 'Department' and False] + | a Department above the place is what the BAN answers are checked against
+gwt_geocode.py | departments = [n for t, n in above if t == 'Department'] + | departments = [n for t, n in above if t == 'Department' or (t == 'Province' and department_codes(n))] + | a Department decides over a nearer Province
+gwt_geocode.py | in self.chain(h)[1:] if self.pname(a).strip()] | in self.chain(h)[1:]] | a Department with a blank name does not hide the Province above it
+gwt_geocode.py | FR_CODES[rules.fold('Côtes-du-Nord')] = frozenset(('22',)) |  | the documented former name must still match the current department
+gwt_geocode.py | return (name == FR_NAMES[code] or (code == '974' and name == 'reunion')) and codes is not None and code in codes | return codes is not None and code in codes | a code alone does not override a contradictory department name
+gwt_geocode.py | and codes is not None and code in codes | and codes is not None | an exact name and code in another department cannot locate the requested commune
+gwt_geocode.py | if code in FR_NAMES: | if False: | a recognized code cannot use the fallback for unknown department names
+gwt_geocode.py | known = ctx.get('department') | known = ctx.get('department') or ctx.get('department_hint') | a historic province only guides the query and does not veto an answer
+gwt_geocode.py | FR_DEPT_NUMBER.fullmatch(words[end].zfill(2)) | words[end].zfill(2) in FR_NAMES | digits in a department label cannot be ignored just because that code does not exist
+gwt_geocode.py | codes is None and department_codes(name) is None and rules.fold(label) in (code, name) | codes is None and department_codes(name) is None and bool(name_forms(label) & {code, name}) | a fallback must match the whole label, not one of its aliases
+gwt_geocode.py | codes is None and department_codes(name) is None and rules.fold(label) in (code, name) | codes is None and rules.fold(label) in (code, name) | an unknown code cannot stand in for a recognized department name
+gwt_geocode.py | or not FR_DEPT_NUMBER.fullmatch(code) | and not FR_DEPT_NUMBER.fullmatch(code) | nonnumeric tokens are not BAN department codes
+gwt_geocode.py | if len(numbers) > 1: | if False: | contradictory numbers identify no department rather than becoming a free hint
+gwt_geocode.py | rules.fold(label) in (code, name) | rules.fold(label) in (*[rules.fold(p) for p in parts],) | a region alone is never a department match
+gwt_geocode.py | rules.fold(label) in (code, name) | rules.fold(label) in code or rules.fold(label) in name | the fallback is not a substring match
+gwt_geocode.py | if words and FR_DEPT_NUMBER.fullmatch(words[end].zfill(2)): | if words and (words[end].isdigit() or FR_DEPT_NUMBER.fullmatch(words[end].zfill(2))): | historical years are not department codes
+gwt_geocode.py | not re.search(r'[a-z]', name) | not name | a second numeric field is not a department name
