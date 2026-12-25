@@ -1,0 +1,4 @@
+gwt_novelty.py | if index is None: | if True: | the stored names are folded once per batch
+gwt_novelty.py | hits = (lookup or name_lookup(tree))(keys) | hits = name_lookup(tree)(keys) | a candidate uses the lookup its batch prepared
+gwt_novelty.py | lookup = name_lookup(tree) | lookup = None | one lookup serves every candidate of a run
+gwt_novelty.py | sorted({i for key in keys for i in index.get(key, ())}) | [i for key in keys for i in index.get(key, ())] | a person stored under two of the keys is listed once, in tree order

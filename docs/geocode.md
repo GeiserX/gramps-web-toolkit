@@ -5,9 +5,9 @@ The Gramps Web map shows a marker only for places that have coordinates, and mos
 Standard library only. It reads a `gwt-check dump` or a `gwt-apply` snapshot, gzipped or not, and never touches the tree.
 
 ```sh
-gwt geocode --snapshot DUMP --out changes.jsonl [--recheck] [--providers LIST] [--overrides FILE]
-            [--geonames FILE ...] [--country NAME=CC ...] [--contact EMAIL] [--cache DIR | --no-cache]
-            [--ruling ID] [--lang CODE] > report.tsv
+gwt geocode --snapshot DUMP --out changes.jsonl [--recheck [--min-move KM]] [--providers LIST]
+            [--overrides FILE] [--geonames FILE ...] [--country NAME=CC ...] [--contact EMAIL]
+            [--cache DIR | --no-cache] [--ruling ID] [--lang CODE] > report.tsv
 ```
 
 A typical run:
@@ -24,7 +24,9 @@ Only places that some event uses. A country, a province or a town that only hold
 
 A place no event uses that already has a point is listed in the report as `container`, so you can clear it with a [`gwt-apply`](apply.md) `update_place` op that sets `"lat": ""` and `"long": ""`. `gwt-geocode` never clears coordinates itself.
 
-A place that already has a point keeps it, and no provider is asked about it: a point placed by hand is usually better than a gazetteer's. `--recheck` looks those places up again. It moves a point only when the answer is more than 50 m away, and the note says how far and from where. It never replaces a church's or a street's own point with its town's point. `--only-missing` names the default and is kept for older scripts. A point is any place whose latitude and longitude are both filled in, as `gwt-check` counts them; one written in degrees and minutes (`40°10'00"N`) is kept as it is, even with `--recheck`, and the note says so.
+A place that already has a point keeps it, and no provider is asked about it: a point placed by hand is usually better than a gazetteer's. `--recheck` looks those places up again. It moves a point only when the answer is at least `--min-move` away (2 km by default), and the note says how far and from where. It never replaces a church's or a street's own point with its town's point. `--only-missing` names the default and is kept for older scripts. A point is any place whose latitude and longitude are both filled in, as `gwt-check` counts them; one written in degrees and minutes (`40°10'00"N`) is kept as it is, even with `--recheck`, and the note says so.
+
+`--min-move KM` sets the shortest move `--recheck` writes. Two gazetteers often put the same town a kilometre or more apart, one at its centre and one at the middle of its municipality, so a short move is more often noise than a correction. A shorter move is still in the report, with the match `below-min-move`, the point the provider gave, and a note with the distance and the tree's own point. It gets no op, and the places under that town are checked against the tree's point, the one that stays. To accept one of these moves, put its point in the `--overrides` file: an override is written however short its move is. For a finer pass, use a smaller number, such as `--min-move 0.5`; `--min-move 0` leaves out no move for being short. A negative number is refused with exit 2. Without `--recheck` the option changes nothing.
 
 ## Providers
 
@@ -33,7 +35,7 @@ Each place is looked up by its own name and the names above it, through a chain 
 | Provider | Covers | What it is |
 |---|---|---|
 | `cartociudad` | Spain | The IGN/CNIG geocoder that `gwt-fetch geo` also uses: towns, municipalities with their INE code, and named spots such as churches (`toponimo`). No key. |
-| `ban` | France | The national address base, https://api-adresse.data.gouv.fr: one point per commune, with its INSEE code and a score. Asked with the commune and its `Department` (or `Province`), and only the communes in that département are kept, since many share a name. No key. |
+| `ban` | France | The national address base, https://api-adresse.data.gouv.fr: one point per commune, with its INSEE code and a score. Asked with the commune and its `Department` (or `Province`). Many communes share a name, so only those in that département are kept: see [the rules](#the-rules). No key. |
 | `geonames-dump` | any country | A GeoNames dump file you download yourself from https://download.geonames.org/export/dump/ (a country file such as `IT.zip`, or `cities500.zip` for the world's towns), passed with `--geonames FILE`, read offline. Without `--geonames` it is skipped. |
 | `nominatim` | anywhere | OpenStreetMap's geocoder, https://nominatim.openstreetmap.org. At most one request a second, as its usage policy asks; `--contact` adds your e-mail address to the User-Agent. |
 
@@ -49,6 +51,9 @@ The country decides which providers apply. It is read from the top place of the 
 
 - **A town** must carry the place's name (once case, accents and punctuation are folded; `Villanueva (Vilanova)` matches either name). `Saint-Exemple` is not `Saint-Exemple-sur-Mer`. A town under another town (a hamlet in a municipality) must lie within 30 km of it.
 - **Two towns of the same name** more than 10 km apart, with no town above to choose by, give no answer from that provider, never the first one. CartoCiudad's point for a town and its municipality's centroid share one INE code, so they count as one place, and the town's point wins.
+- **A French commune from the BAN** must be in the place's département, when the tree names one. The BAN gives the département of each commune, and that must be the same one: `Vienne` is not `Haute-Vienne`, and a region of the same name proves nothing. When no answer is in that département, the BAN gives no point and the next provider is asked.
+    - The name can carry its number (`Loir-et-Cher (41)`), or be a former one: `Côtes-du-Nord` is read as `Côtes-d'Armor`, `Basses-Pyrénées` as `Pyrénées-Atlantiques`. A département that was split, such as `Seine` or `Seine-et-Oise`, accepts each of the départements that replaced it. A name and a number that disagree (`Loir-et-Cher (37)`) confirm no answer.
+    - A `Province` with the name of a département is checked in the same way. Any other province (`Anjou`) only goes into the question and refuses nothing. When both types are above the place, the `Department` decides.
 - **A church, building, cemetery or any other spot** must lie within 5 km of its town; **a street** or house number within 2 km. Otherwise it gets its town's point, `match` says `town-centroid`, and the note says how far the nearest answer was, and which nearby answer was refused for its name, so you can tell a namesake from nothing at all. A spot with no town above it gets no point, since nothing could check the distance. A `Parish` or `Farm` under a town is read as a spot (a parish church, a farmstead); with no town above it, as in English, Scandinavian or Galician trees, it is the settlement itself, and a farm under such a parish is checked against the parish.
 - **A spot's name** must end with the same words as the answer's, once church abbreviations are written out for the country's language (`N.ª S.ª` reads `Nuestra Señora`, `St` reads `Saint`; the tables are `gwt_core.rules.dedication`, and `--lang` picks one by hand), or differ only in the first word. So `Iglesia de San Ejemplo` matches `San Ejemplo` and `Parroquia de San Ejemplo`, but never `San Ejemplo Obrero`, a modern parish that only shares the words. A town is never the point of a church, even when the church is named after it.
 - **A result in another country** than the hierarchy's is refused.
@@ -74,12 +79,12 @@ The report on stdout has one row per event place, then the containers that have 
 | Column | Meaning |
 |---|---|
 | `gramps_id`, `place`, `type` | The place, with its hierarchy (`Chapel > Village > Province > Country`) |
-| `match` | `settlement`, `area` or `own-point` (found), `town-centroid` (the town's point, see the note), `override`, `kept` (already had a point), `unresolved` (no point; the note says why), `container` |
+| `match` | `settlement`, `area` or `own-point` (found), `town-centroid` (the town's point, see the note), `override`, `kept` (already had a point), `below-min-move` (`--recheck` found a point nearer than `--min-move`; `lat` and `long` are that point, and the tree keeps its own), `unresolved` (no point; the note says why), `container` |
 | `provider`, `confidence` | Who answered, and its own score when it gives one (Nominatim's importance, the BAN score) |
 | `distance_km` | For a spot, how far its point is from its town |
 | `lat`, `long`, `note` | The point, and what was refused on the way |
 
-A line on stderr counts the ops and each kind of match. The exit code is 0; 2 for a snapshot or overrides file in the wrong shape, or an `--out` that cannot be written (checked before any request); 3 when no provider answered a single request (an answer from the cache counts).
+A line on stderr counts the ops and each kind of match. The exit code is 0; 2 for a bad option, a snapshot or overrides file in the wrong shape, or an `--out` that cannot be written (checked before any request); 3 when no provider answered a single request (an answer from the cache counts).
 
 ## Related tools
 

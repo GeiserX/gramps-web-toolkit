@@ -86,7 +86,13 @@ def _to_xml(data):
                 inner += "".join(f'<parentin hlink="_{h}"/>' for h in o["family_list"])
             if t == "families":
                 inner = "".join(f'<{k} hlink="_{o[k + "_handle"]}"/>' for k in ("father", "mother") if o[k + "_handle"])
-                inner += "".join(f'<childref hlink="_{c["ref"]}"/>' for c in o["child_ref_list"])
+                inner += "".join(
+                    f'<childref hlink="_{c["ref"]}"'
+                    + "".join(f' {k}="{c[k]}"' for k in ("frel", "mrel")
+                              if isinstance(c.get(k), str) and c[k] and c[k] != "Birth")
+                    + "/>"
+                    for c in o["child_ref_list"]
+                )
             out.append(f'<{tag} handle="_{o["handle"]}" change="{o["change"]}" id="{o["gramps_id"]}">{inner}</{tag}>')
     out.append("</database>")
     return gzip.compress("".join(out).encode())

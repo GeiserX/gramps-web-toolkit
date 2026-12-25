@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections import deque
 
+from .checks import BIOLOGICAL
+from .dates import kind
 from .tree import Tree
 
 MAX_GENERATIONS = 60  # deeper than any real pedigree; stops a loop where someone is their own ancestor
@@ -42,15 +44,50 @@ class Ahnentafel(dict):
     complete_depth: int | None = None
 
 
-def ahnentafel(tree: Tree, root_gid: str) -> Ahnentafel:
-    """Ahnentafel number -> handle, following the first parent family of each person.
+def _line_parents(tree: Tree, h: str, relations: Tree) -> tuple[str | None, str | None]:
+    """(father, mother) a person's direct line goes through, each side read on its own.
+
+    The first Birth link of each side wins, whatever the order of the families. A side with none keeps a link that
+    states no relation (empty or Unknown), but only in the family the line already goes through: the first one with
+    a Birth link, else the first with such a link. So a second husband with no relation written is not taken for the
+    father of a child whose birth family names only the mother. Any other relation (Adopted, Stepchild, Foster,
+    Sponsored, a custom one) is never followed, even when it is the only family.
+    """
+    P, F = tree.objs["people"], tree.objs["families"]
+    # Gramps XML omits frel/mrel only when they are Birth, so a backup link absent from the newer dump defaults to Birth
+    missing = {} if relations is tree else {"frel": "Birth", "mrel": "Birth"}
+    families = []  # one {side: (parent, relation)} per parent family, with the links that may be followed
+    for fh in P[h].get("parent_family_list") or []:
+        f = F.get(fh) or {}
+        own = next((c for c in f.get("child_ref_list") or [] if c.get("ref") == h), {})
+        if "frel" in own or "mrel" in own or relations is tree:
+            ref = own
+        else:
+            stated = relations.objs["families"].get(fh) or {}
+            ref = next((c for c in stated.get("child_ref_list") or [] if c.get("ref") == h), missing)
+        links = {side: (f.get(side), kind(ref.get(rel)))
+                 for side, rel in (("father_handle", "frel"), ("mother_handle", "mrel"))}
+        families.append({side: x for side, x in links.items() if x[0] in P and x[1] in BIOLOGICAL})
+    born = [{side: x for side, (x, rel) in links.items() if rel == "birth"} for links in families]
+    main = next((links for links, b in zip(families, born) if b), None) or next(filter(None, families), {})
+
+    def parent(side: str) -> str | None:
+        return next((b[side] for b in born if side in b), None) or main.get(side, (None,))[0]
+
+    return parent("father_handle"), parent("mother_handle")
+
+
+def ahnentafel(tree: Tree, root_gid: str, relations: Tree | None = None) -> Ahnentafel:
+    """Ahnentafel number -> handle, following each person's parents by birth (`_line_parents`).
+
+    `relations` is the tree to read the child relations from when `tree` is a backup, which has none.
 
     Breadth-first so a MAX_POSITIONS stop leaves a clean prefix of generations: every position
     up to complete_depth is present, deeper ones may be missing. Pedigree collapse keeps one
     entry per position (the same person legitimately holds many numbers), so a collapsed
     pedigree grows exponentially in generations and only the cap keeps the walk bounded.
     """
-    P, F = tree.objs["people"], tree.objs["families"]
+    P = tree.objs["people"]
     root = next((h for h, p in P.items() if p.get("gramps_id") == root_gid), None)
     out: Ahnentafel = Ahnentafel()
     if root is None:
@@ -62,19 +99,18 @@ def ahnentafel(tree: Tree, root_gid: str) -> Ahnentafel:
             out.complete_depth = depth - 1
             break
         out[n] = h
-        parents = P[h].get("parent_family_list") or []
-        if depth >= MAX_GENERATIONS or not parents or parents[0] not in F:
+        if depth >= MAX_GENERATIONS:
             continue
-        f = F[parents[0]]
-        if f.get("father_handle") in P:
-            todo.append((2 * n, f["father_handle"], depth + 1))
-        if f.get("mother_handle") in P:
-            todo.append((2 * n + 1, f["mother_handle"], depth + 1))
+        father, mother = _line_parents(tree, h, relations or tree)
+        if father:
+            todo.append((2 * n, father, depth + 1))
+        if mother:
+            todo.append((2 * n + 1, mother, depth + 1))
     return out
 
 
 def compare_ahnentafel(old: Tree, new: Tree, root_gid: str) -> tuple[list[dict], dict]:
-    a, b = ahnentafel(old, root_gid), ahnentafel(new, root_gid)
+    a, b = ahnentafel(old, root_gid, new if old.partial else None), ahnentafel(new, root_gid)
     if not b:
         return [{"check": "ahnentafel-lost", "key": f"root {root_gid}", "detail": "not in the tree"}], {}
     gid = lambda tree, h: tree.objs["people"][h].get("gramps_id") or h  # noqa: E731

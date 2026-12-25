@@ -13,7 +13,8 @@ def test_save_names_each_page_before_reading_it(tmp_path, capsys):
     snapshot.save(client, str(tmp_path / "s.json.gz"))
     err = capsys.readouterr().err
     assert "snapshot: GET /people/ page 1 (0 Person so far)" in err
-    assert err.count("snapshot: GET /") == len(fake.store)
+    assert err.count(" page 1 (") == err.count(" change stamps") == len(fake.store)
+    assert err.count("snapshot: GET /") == 2 * len(fake.store)  # the pages, then one comparison with the tree
 
 
 def test_a_snapshot_records_when_its_read_began(tmp_path, capsys):

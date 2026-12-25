@@ -1,0 +1,19 @@
+gwt_mailcheck.py | if one_request(found): | if True: | one mail is given to two requests
+gwt_mailcheck.py | unclear.append((incoming, found)) | pass | an ambiguous reply is dropped without a word
+gwt_mailcheck.py | elif any(not str(m.get('reply') or '').strip() for m in found): | else: | a mail whose candidates are all answered is reported again
+gwt_mailcheck.py | print('\t'.join(['ambiguous', *reply_line(mail, incoming), cell(mail.get('date', ''))])) | print('\t'.join(['ambiguous', *reply_line(found[0], incoming), cell(found[0].get('date', ''))])) | an ambiguous reply does not name every candidate
+gwt_mailcheck.py | ['ambiguous', *reply_line(mail, incoming), cell(mail.get('date', ''))] | reply_line(mail, incoming) | an ambiguous line reads as a clear answer
+gwt_mailcheck.py | if unclear: | if False: | an ambiguous reply is not explained
+gwt_mailcheck.py | found = [m for m in sent if is_reply(m, incoming)] | found = [m for m in sent if is_reply(m, incoming) and not str(m.get('reply') or '').strip()] | the old answer of an answered request closes another one
+gwt_mailcheck.py | if any(thread & thread_ids(m) for m in found): | if False: | a request in another thread competes by subject
+gwt_mailcheck.py | or not str(m.get('thread') or '').strip()] | ] | a request with no recorded thread is left out without a word
+gwt_mailcheck.py | if len(mails) < 2: | if not mails: | a request with no id and no thread is never answered
+gwt_mailcheck.py | if not set.intersection(*map(thread_ids, mails)): | if False: | two requests with the same subject and no shared thread count as one
+gwt_mailcheck.py | if len(topics - {''}) > 1 or len(refs - {''}) > 1: | if len(refs - {''}) > 1: | two topics in one thread count as one request
+gwt_mailcheck.py | if len(topics - {''}) > 1 or len(refs - {''}) > 1: | if len(topics - {''}) > 1: | two references in one thread count as one request
+gwt_mailcheck.py | return '' not in topics or '' not in refs or len( | return '' not in refs or len( | a reminder on the same topic with another subject is not recognised
+gwt_mailcheck.py | return '' not in topics or '' not in refs or len( | return '' not in topics or len( | a reminder on the same reference with another subject is not recognised
+gwt_mailcheck.py | or len({subject_key(m.get('subject', '')) for m in mails}) == 1 | or True | an addition in the same thread counts as a reminder
+gwt_mailcheck.py | or len({subject_key(m.get('subject', '')) for m in mails}) == 1 |  | a reply after a reminder in the thread is ambiguous
+gwt_mailcheck.py | mail_day < sent_day: | mail_day <= sent_day: | a same-day reply is dropped
+gwt_mailcheck.py | first.setdefault(id(mail), incoming) | first[id(mail)] = incoming | the first answer is the one listed

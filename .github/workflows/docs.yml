@@ -37,7 +37,8 @@ on:
   pull_request:
   workflow_dispatch:
 
-# One run at a time per ref, never cancelled. GitHub keeps one running and one
+# One run at a time per ref, never cancelled on main; a new push to a pull request
+# cancels the run it replaces. GitHub keeps one running and one
 # pending run per group, and a run that joins later replaces the pending one.
 # Runs join in the order GitHub queues them, which is not promised to be push
 # order, so a newer push is likely, not certain, to deploy last.
@@ -45,7 +46,7 @@ on:
 # later could deploy last and publish a stale site. Pull requests get their own group.
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -56,6 +57,7 @@ jobs:
     # Public repo: GitHub-hosted runners are free and unlimited here, and the
     # job runs on pull requests, so it must never touch a self-hosted runner.
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,6 +106,7 @@ jobs:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       pages: write
       id-token: write

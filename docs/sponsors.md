@@ -73,6 +73,8 @@ gwt-dispensas --rows acts.tsv [--json]
 
 Any column can hold the text. The columns `groom`/`novio`, `bride`/`novia`, `child`/`hijo`, `date`/`fecha`, `book`/`libro`, `image`/`imagen` and `ark`, when present, say which act it is. Kinds: `consanguinity`, `affinity` (spiritual kinship counts here), `dispensation`, `impediment`, `banns`. A dispensation from the banns (amonestaciones, proclamas) is `banns`, not `dispensation`, so it is not taken for a kinship impediment. Degrees are first to fifth, written as words or as `2o`, `2.o`, `2º`, alone or as a pair ("tercero con cuarto"); a bare number such as a year is never a degree. Limits: a degree word in a cell that also has a kinship word is read as a degree even when it means something else ("el tercero de los hijos"), so treat the degrees as a hint and read the act. A kinship word in other wording (for example "deudo") is not found.
 
+The old Spanish spelling `quarto` means fourth degree. The snippet keeps the spelling from the transcription, and a date such as `quarto de mayo` does not count as a degree.
+
 To locate the separate parish or diocesan file, see [Church marriage files](spain-research-method.md#church-marriage-files-search-for-the-file-as-well-as-the-act).
 
 ## gwt-contradict: where two readings disagree about the same grandparent

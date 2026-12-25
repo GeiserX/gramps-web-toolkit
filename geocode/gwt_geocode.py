@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """gwt-geocode: coordinates for the places a tree's events use, as a gwt-apply change list.
 
-  gwt-geocode --snapshot DUMP --out changes.jsonl [--recheck] [--providers LIST] [--overrides FILE]
-              [--geonames FILE ...] [--country NAME=CC ...] [--contact EMAIL] [--cache DIR | --no-cache]
-              [--ruling ID] [--lang CODE] > report.tsv
+  gwt-geocode --snapshot DUMP --out changes.jsonl [--recheck [--min-move KM]] [--providers LIST]
+              [--overrides FILE] [--geonames FILE ...] [--country NAME=CC ...] [--contact EMAIL]
+              [--cache DIR | --no-cache] [--ruling ID] [--lang CODE] > report.tsv
 
 Reads an offline `gwt-check dump` or `gwt-apply` snapshot and never writes to the tree. A point already in the tree is
-kept unless --recheck asks again. Only places that some event uses get a point: a country, a province or a town that only holds other places gets none, so the Gramps Web map shows
-one marker per event place. Parents are still looked up in memory, as the reference a child is checked against.
+kept unless --recheck asks again; even then a move shorter than --min-move (2 km) is only reported, with no op. Only
+places that some event uses get a point: a country, a province or a town that only holds other places gets none, so the
+Gramps Web map shows one marker per event place. Parents are still looked up in memory, as the reference a child is checked against.
 
 Each place is looked up by its own name and the names above it, through a chain of providers (--providers, in order):
 cartociudad (Spain), ban (France), geonames-dump (a GeoNames dump file you downloaded, any country), nominatim
@@ -38,7 +39,8 @@ SPOT_KM = 5.0       # a church, building or cemetery: at most this far from its 
 STREET_KM = 2.0     # a street or a house number
 LOCALITY_KM = 30.0  # a town under another town (a hamlet in a municipality)
 AMBIGUOUS_KM = 10.0  # two answers of the same name further apart than this, and nothing to choose by: no answer
-MOVE_KM = 0.05      # with --recheck, a point already in the tree is moved only when the answer is further than this
+MOVE_KM = 2.0       # --min-move: with --recheck, a point in the tree is not moved when the answer is nearer than this
+SAME_KM = 0.0001    # nearer than this is the same point, written with six decimals
 AREA = {'Country', 'State', 'Province', 'Region', 'Department', 'County'}
 SETTLEMENT = {'City', 'Town', 'Village', 'Hamlet', 'Municipality', 'Locality', 'Neighborhood', 'Borough', 'District',
               'Unknown', ''}
@@ -53,6 +55,30 @@ OSM_TOWN = {'city', 'town', 'village', 'hamlet', 'suburb', 'neighbourhood', 'qua
 OSM_AREA = {'country', 'state', 'province', 'county', 'region', 'state_district', 'department'}
 GEONAMES_TOWN_A = {'ADM3', 'ADM4', 'ADM5'}  # a municipality in GeoNames' admin classes
 COLUMNS = ['gramps_id', 'place', 'type', 'match', 'provider', 'confidence', 'distance_km', 'lat', 'long', 'note']
+# France's départements by the number the BAN puts first in an answer's context
+FR_DEPARTMENTS = """
+01 Ain, 02 Aisne, 03 Allier, 04 Alpes-de-Haute-Provence, 05 Hautes-Alpes, 06 Alpes-Maritimes, 07 Ardèche, 08 Ardennes,
+09 Ariège, 10 Aube, 11 Aude, 12 Aveyron, 13 Bouches-du-Rhône, 14 Calvados, 15 Cantal, 16 Charente, 17 Charente-Maritime,
+18 Cher, 19 Corrèze, 2A Corse-du-Sud, 2B Haute-Corse, 21 Côte-d'Or, 22 Côtes-d'Armor, 23 Creuse, 24 Dordogne, 25 Doubs,
+26 Drôme, 27 Eure, 28 Eure-et-Loir, 29 Finistère, 30 Gard, 31 Haute-Garonne, 32 Gers, 33 Gironde, 34 Hérault,
+35 Ille-et-Vilaine, 36 Indre, 37 Indre-et-Loire, 38 Isère, 39 Jura, 40 Landes, 41 Loir-et-Cher, 42 Loire,
+43 Haute-Loire, 44 Loire-Atlantique, 45 Loiret, 46 Lot, 47 Lot-et-Garonne, 48 Lozère, 49 Maine-et-Loire, 50 Manche,
+51 Marne, 52 Haute-Marne, 53 Mayenne, 54 Meurthe-et-Moselle, 55 Meuse, 56 Morbihan, 57 Moselle, 58 Nièvre, 59 Nord,
+60 Oise, 61 Orne, 62 Pas-de-Calais, 63 Puy-de-Dôme, 64 Pyrénées-Atlantiques, 65 Hautes-Pyrénées,
+66 Pyrénées-Orientales, 67 Bas-Rhin, 68 Haut-Rhin, 69 Rhône, 70 Haute-Saône, 71 Saône-et-Loire, 72 Sarthe, 73 Savoie,
+74 Haute-Savoie, 75 Paris, 76 Seine-Maritime, 77 Seine-et-Marne, 78 Yvelines, 79 Deux-Sèvres, 80 Somme, 81 Tarn,
+82 Tarn-et-Garonne, 83 Var, 84 Vaucluse, 85 Vendée, 86 Vienne, 87 Haute-Vienne, 88 Vosges, 89 Yonne,
+90 Territoire de Belfort, 91 Essonne, 92 Hauts-de-Seine, 93 Seine-Saint-Denis, 94 Val-de-Marne, 95 Val-d'Oise,
+971 Guadeloupe, 972 Martinique, 973 Guyane, 974 Réunion, 976 Mayotte
+"""
+FR_CODES = {rules.fold(name): frozenset([code.lower()])
+            for code, name in (d.strip().split(' ', 1) for d in FR_DEPARTMENTS.split(','))}
+FR_NUMBERS = frozenset().union(*FR_CODES.values(), ['20'])  # 20 was Corse until 1976
+# names no département has now, with the numbers their communes are under today
+FR_CODES.update((rules.fold(name), frozenset(codes.split())) for name, codes in {
+    'Basses-Alpes': '04', 'Charente-Inférieure': '17', 'Côtes-du-Nord': '22', 'Loire-Inférieure': '44',
+    'Mayenne-et-Loire': '49', 'Basses-Pyrénées': '64', 'Seine-Inférieure': '76', 'Corse': '20 2a 2b',
+    'Meurthe': '54 57', 'Seine': '75 92 93 94', 'Seine-et-Oise': '78 91 92 93 94 95'}.items())
 UA = 'gramps-web-toolkit-geocode (+https://github.com/GeiserX/gramps-web-toolkit)'
 
 
@@ -103,6 +129,28 @@ def same_ending(place, name, lang, town=''):
     if a == b or (len(a) >= 3 and a[1:] == b[1:]):  # the same name after another head word: Iglesia / Parroquia
         return True
     return len(short) >= 2 and long_[-len(short):] == short and short != rules.fold(town).split()
+
+
+def department_codes(label):
+    """The numbers of the French département a label names, today's or a former one: «Côtes-du-Nord», «Loir-et-Cher
+    (41)», «Département de la Vienne», «41». None when it names no département; empty when it contradicts itself."""
+    named, numbers, other = [], set(), False
+    for form in name_forms(label or ''):
+        words = form.split()
+        for end in (0, -1):
+            if words and words[end].zfill(2) in FR_NUMBERS:
+                numbers.add(words.pop(end).zfill(2))
+        while words and words[0] in ('departement', 'de', 'du', 'des', 'd', 'la', 'le', 'les', 'l'):
+            words.pop(0)
+        codes = FR_CODES.get(' '.join(words))
+        if codes:
+            named.append(codes)
+        elif words:
+            other = True
+    if named:
+        codes = frozenset.intersection(*named)
+        return codes if numbers <= codes else frozenset()
+    return (FR_CODES['corse'] if numbers == {'20'} else frozenset(numbers)) if len(numbers) == 1 and not other else None
 
 
 # ---- input -------------------------------------------------------------------------------------------------------
@@ -291,8 +339,8 @@ class Nominatim:
 
 class Ban:
     """France's national address base: one municipality per commune, with its INSEE code. Many communes share a
-    name (Sainte-Marie is in at least eight départements), so the département goes into the question, and when an
-    answer's context names it, only those answers are kept."""
+    name (Sainte-Marie is in at least eight départements), so the département goes into the question, and when it is
+    known, only the answers whose context confirms it are kept."""
     name = 'ban'
     URL = 'https://api-adresse.data.gouv.fr/search/'
 
@@ -303,16 +351,28 @@ class Ban:
         return ctx['cc'] == 'fr' and ctx['kind'] == 'settlement'
 
     def search(self, ctx):
-        dept = ctx.get('department') or ''
-        q = ('%s %s' % (ctx['name'], dept)).strip()
+        known = ctx.get('department')
+        q = ('%s %s' % (ctx['name'], known or ctx.get('department_hint') or '')).strip()
         feats = (self.http.get_json(self.URL, {'q': q, 'type': 'municipality', 'limit': '5'}) or {}).get('features') or []
-        mine = [f for f in feats if dept and rules.fold(dept) in rules.fold((f.get('properties') or {}).get('context'))]
         out = []
-        for f in mine or feats:
-            pr, (lon, lat) = f.get('properties') or {}, f['geometry']['coordinates'][:2]
+        for f in feats:
+            pr = f.get('properties') or {}
+            if known and not self.in_department(known, pr.get('context')):
+                continue
+            lon, lat = f['geometry']['coordinates'][:2]
             out.append(cand(lat, lon, 'settlement', [pr.get('name'), pr.get('city')], self.name,
                             '%.2f' % (pr.get('score') or 0), 'fr'))
         return out
+
+    @staticmethod
+    def in_department(label, context):
+        """The context, «86, Vienne, Nouvelle-Aquitaine», is in the département the label names. The number decides; a
+        label the table does not know must equal the name whole. The region, or no context, proves nothing."""
+        parts = [rules.fold(p) for p in context.split(',')] if isinstance(context, str) else []
+        if len(parts) < 2:
+            return False
+        codes = department_codes(label)
+        return parts[0] in codes if codes is not None else parts[1] in name_forms(label)
 
 
 class CartoCiudad:
@@ -425,10 +485,11 @@ class GeonamesDump:
 # ---- the geocoder ------------------------------------------------------------------------------------------------
 
 class Geocoder:
-    def __init__(self, places, events, providers, overrides=None, recheck=False, countries=None, lang=None):
+    def __init__(self, places, events, providers, overrides=None, recheck=False, countries=None, lang=None,
+                 min_move=MOVE_KM):
         self.P, self.providers = places, providers
         self.overrides = overrides or {}
-        self.recheck, self.lang = recheck, lang
+        self.recheck, self.lang, self.min_move = recheck, lang, min_move
         self.countries = {rules.fold(k): v.lower() for k, v in (countries or {}).items()}
         self.used = {e.get('place') for e in events if e.get('place') in places}
         self.memo = {}
@@ -517,6 +578,18 @@ class Geocoder:
     def town_above(self, h):
         return next((a for a in self.chain(h)[1:] if self.kind(a) == 'settlement'), None)
 
+    def short_move(self, h, r):
+        """The tree's point of h stays: resolution r is nearer to it than --min-move, and no override asks for it."""
+        have = self.tree_point(h)
+        return bool(have) and r['match'] != 'override' and km(have, (r['lat'], r['lon'])) < self.min_move
+
+    def reference(self, h):
+        """The point the places under town h are checked against: the tree's own when its move is too short to make."""
+        r = self.point(h)
+        if 'lat' not in r:
+            return None
+        return self.tree_point(h) if self.short_move(h, r) else (r['lat'], r['lon'])
+
     # resolution
     def point(self, h):
         """The resolution of place h: a dict with match, lat, lon and the rest of the report row (memoised)."""
@@ -546,14 +619,18 @@ class Geocoder:
                 + self.cc_errors.get(rules.fold(self.pname(top)), []))}
         names = [self.pname(x) for x in self.chain(h)]
         town = self.town_above(h)
+        above = [(self.ptype(a), self.pname(a)) for a in self.chain(h)[1:] if self.pname(a).strip()]
+        provinces = [n for t, n in above if t == 'Province']
+        # a Province that is a French département («Vienne») is checked like one; an old one («Anjou») is only a hint
+        departments = [n for t, n in above if t == 'Department'] + \
+                      [n for n in provinces if department_codes(n) is not None]
         ctx = {'name': self.pname(h), 'kind': kind, 'cc': cc, 'path': names,
                'lang': self.lang or LANG_OF.get(cc or '', 'en'),
                'town': self.pname(town) if town else '',
                'province': next((self.pname(a) for a in self.chain(h)[1:] if self.ptype(a) == 'Province'), None),
-               'department': next((self.pname(a) for a in self.chain(h)[1:]
-                                   if self.ptype(a) in ('Department', 'Province')), None)}
-        ref = self.point(town) if town else None
-        ref = (ref['lat'], ref['lon']) if ref and 'lat' in ref else None
+               'department': next(iter(departments), None),
+               'department_hint': next(iter(provinces), None)}
+        ref = self.reference(town) if town else None
         if kind in ('spot', 'street') and not ref:
             return {'match': 'unresolved', 'note': 'no town above it with a point to check the distance against'}
         notes = []
@@ -638,7 +715,12 @@ class Geocoder:
                     self.add_note(rows[-1], "keeps the tree's point; no op")
                     continue
                 moved = km(have, (r['lat'], r['lon']))
-                if moved < (1e-6 if r['match'] == 'override' else MOVE_KM):
+                if moved < (1e-6 if r['match'] == 'override' else SAME_KM):
+                    continue
+                if self.short_move(h, r):
+                    rows[-1]['match'] = 'below-min-move'
+                    self.add_note(rows[-1], "%.3f km from the tree's point %.6f, %.6f, under --min-move %g km; no op"
+                                  % (moved, have[0], have[1], self.min_move))
                     continue
                 self.add_note(rows[-1], "moves the tree's point %.1f km, from %.6f, %.6f" % (moved, have[0], have[1]))
             if not gid:
@@ -671,6 +753,17 @@ def build_providers(names, http, geonames):
     return [made[n]() for n in names]
 
 
+def distance(text):
+    """argparse type: kilometres, 0 or more."""
+    try:
+        value = float(text)
+    except ValueError:
+        value = -1.0
+    if not 0 <= value < math.inf:  # NaN fails this too
+        raise argparse.ArgumentTypeError('wants a distance in km, 0 or more, got %r' % text)
+    return value
+
+
 def main(argv=None, http=None):
     ap = argparse.ArgumentParser(prog='gwt-geocode', description=__doc__.split('\n')[0],
                                  formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -679,8 +772,12 @@ def main(argv=None, http=None):
     ap.add_argument('--out', required=True, help='write the update_place change list here (JSON Lines)')
     keep = ap.add_mutually_exclusive_group()
     keep.add_argument('--recheck', action='store_true',
-                      help='look up places that already have a point too, and move them when the answer differs')
+                      help='look up places that already have a point too, and move them when the answer is at least '
+                           '--min-move away')
     keep.add_argument('--only-missing', action='store_true', help='leave places that have a point alone (the default)')
+    ap.add_argument('--min-move', type=distance, default=MOVE_KM, metavar='KM',
+                    help='with --recheck, report a move shorter than this but write no op (default: %(default)s); '
+                         'an --overrides row is always written')
     ap.add_argument('--providers', default=','.join(PROVIDERS), help='comma-separated, in order (default: %(default)s)')
     ap.add_argument('--overrides', help='TSV of gramps_id, lat, long, note: points that always win')
     ap.add_argument('--geonames', action='append', default=[], metavar='FILE',
@@ -715,7 +812,7 @@ def main(argv=None, http=None):
             raise BadInput('--out: %s' % exc)
         http = http or Http(None if a.no_cache else a.cache, a.contact)
         g = Geocoder(places, events, build_providers(names, http, a.geonames), overrides, a.recheck,
-                     countries, a.lang)
+                     countries, a.lang, a.min_move)
         rows, ops = g.run()
     except BadInput as exc:
         print('gwt-geocode: %s' % exc, file=sys.stderr)

@@ -7,6 +7,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import time
 import urllib.parse
 from datetime import datetime, timezone
@@ -45,7 +46,23 @@ class Retryable(ApiError):
 
 
 class Stale(ApiError):
-    """An object read from the snapshot changed on the server since: take a new snapshot."""
+    """An object changed on the server since it was read, from the snapshot or right before its PUT."""
+
+
+class NoStrongEtag(ApiError):
+    """A conditional write asked for a strong ETag, and the pre-write read had none."""
+
+
+def _if_match(etag: str | None) -> str | None:
+    """A GET's ETag as `If-Match` wants it: without the ":gzip" (or ":br"...) a compressed response adds inside the
+    quotes, which PUT refuses before Gramps Web API 3.27.1. The quotes and a weak "W/" stay. None without an ETag."""
+    return re.sub(r':(?:gzip|br|deflate|zstd)("?)$', r"\1", (etag or "").strip()) or None
+
+
+def _etag_is_object_hash(version_text: Any) -> bool:
+    """Whether this Gramps Web API answers a plain GET with the hash PUT compares If-Match with: 3.26.0 and later."""
+    m = re.match(r"(\d+)\.(\d+)", str(version_text or ""))
+    return bool(m) and (int(m[1]), int(m[2])) >= (3, 26)
 
 
 def _new_gramps_id(r, body) -> str | None:
@@ -151,6 +168,8 @@ class Client:
         # updates whose lost answer was followed by a read showing neither the old nor the sent object, or by no
         # read at all: someone else may have written it, so no later pass may write it again
         self.diverged: set[tuple[str, str]] = set()
+        self._etags: dict[tuple[str, str], str | None] = {}  # the If-Match value of each object's last plain GET
+        self._conditional: bool | None = None  # whether the server's ETags work as If-Match; asked before the first PUT
         self.unsure: set[tuple[str, str]] = set()  # creates with no answer: the server may have them
         # "METHOD path" of each write with no clear answer (timeout, dropped connection, 5xx, "database is
         # locked"): the server may have done it. The applier empties it before every try of an op.
@@ -377,6 +396,8 @@ class Client:
             return None
         if r.status_code != 200:
             raise ApiError(f"GET {cls} {handle}: HTTP {r.status_code}", r.status_code)
+        if not backlinks:  # with any query parameter the ETag is not the object's hash, and PUT would refuse it
+            self._etags[(cls, handle)] = _if_match(r.headers.get("ETag"))
         obj = r.json()
         obj["_read"] = json.dumps(r.json(), sort_keys=True)
         return obj
@@ -561,16 +582,32 @@ class Client:
                     r[inner] = [{**defaults, **x} if isinstance(x, dict) else x for x in r[inner]]
         return obj
 
-    def update(self, obj: dict) -> None:
-        """Recheck, persist preimage, PUT, read back. This is not atomic compare-and-swap.
+    def _sends_if_match(self) -> bool:
+        """Whether updates carry If-Match, from the server's version, read once per run. An older server refuses every
+        ETag it gave (412), so it gets none, and neither does one that does not say its version."""
+        if self._conditional is None:
+            r = self._request("GET", "/metadata/")
+            try:
+                found = r.json()["gramps_webapi"]["version"] if r.status_code == 200 else None
+            except (ValueError, KeyError, TypeError):
+                found = None
+            self._conditional = _etag_is_object_hash(found)
+            self.log(event="if-match", api_version=found, sent=self._conditional)
+        return self._conditional
 
-        Before Gramps Web API 3.26.0, GET ETags do not match the stored-object hash
-        that PUT's If-Match expects. From 3.26.0 (Gramps Web 26.11.3), a GET returns
-        that hash with an optional ':gzip' or ':br' suffix that must be removed.
-        This client still sends no If-Match: a concurrent writer can race the
-        read/PUT window. Callers must choose an appropriate operational window
-        and reviewed scope. Snapshot change checks, semantic rechecks, durable
-        preimages and readback remain in place; none makes the PUT conditional.
+    def update(self, obj: dict, *, require_strong_etag: bool = False) -> None:
+        """Recheck, persist preimage, PUT with If-Match, read back.
+
+        The recheck is a plain GET. From Gramps Web API 3.26.0 (Gramps Web 26.11.3)
+        its ETag is the hash of the stored object, and the PUT sends it back as
+        If-Match: a write that landed in between answers 412, which raises Stale and
+        is never retried. A compressed response adds ':gzip' or ':br' to the ETag;
+        PUT accepts that only from 3.27.1, so it is removed for every version.
+        Before 3.26.0 a GET ETag never matches, so no If-Match is sent, and a
+        concurrent writer can race the read/PUT window there. The server compares the
+        hash just before its own transaction, so a very small window stays everywhere.
+        Snapshot change checks, semantic rechecks, durable preimages and readback
+        apply on every version.
         Normal CLI writes always supply a private durable log; direct library
         callers must supply log_path for persistent preimages. No credentials
         are added to these records.
@@ -583,6 +620,7 @@ class Client:
             self.pending[(cls, obj["handle"])] = copy.deepcopy(body)
             self.log(method="PUT", path=path, body=body, planned=True)
             return
+        conditional = self._sends_if_match()  # before the read, so nothing comes between the read and the PUT
         fresh = self.get_live(cls, obj["handle"])
         if fresh is None:
             raise Stale(f"{cls} {obj['handle']} disappeared before update")
@@ -590,6 +628,9 @@ class Client:
             raise Stale(f"{cls} {obj.get('gramps_id') or obj['handle']} changed since the snapshot; take a new one")
         if "_read" in obj and self._update_state(fresh) != self._update_state(json.loads(obj["_read"])):
             raise Retryable(f"update {cls} {obj['handle']}: changed since read")
+        etag = self._etags.get((cls, obj["handle"])) if conditional else None
+        if require_strong_etag and not (etag or "").startswith('"'):
+            raise NoStrongEtag(f"update {cls} {obj['handle']}: server gave no strong ETag for a conditional write")
         before = {k: v for k, v in fresh.items() if k != "_read"}
         self.log(event="update-preimage", path=path, before=before, intended=body,
                  before_sha256=hashlib.sha256(json.dumps(before, sort_keys=True).encode()).hexdigest())
@@ -598,7 +639,7 @@ class Client:
         self._wrote(cls, body)
         self.unconfirmed[(cls, obj["handle"])] = copy.deepcopy(body)  # until a read shows what happened
         try:
-            r = self._request("PUT", path, write=True, json=body)
+            r = self._request("PUT", path, write=True, json=body, headers={"If-Match": etag} if etag else {})
         except Retryable as exc:
             # Reconcile once before the caller can retry an operation. Never resend here.
             try:
@@ -620,6 +661,11 @@ class Client:
             raise ApiError("update result differs from both preimage and intended object; no automatic retry") from exc
         if r.status_code != 200:
             self.unconfirmed.pop((cls, obj["handle"]), None)  # refused: nothing was written
+            if etag and r.status_code == 412:
+                self.diverged.add((cls, obj["handle"]))  # 412: stop --until-done
+                raise Stale(f"update {cls} {obj.get('gramps_id') or obj['handle']}: someone else changed it between the "
+                            "read and the write (HTTP 412); their change was kept and this one was not written, "
+                            "check the object and run the list again", 412)
             raise ApiError(f"update {cls}: HTTP {r.status_code} {r.text[:300]}", r.status_code)
         after = self._readback(cls, obj["handle"], body, path)
         if after is None or self._update_state(after) != self._update_state(body):

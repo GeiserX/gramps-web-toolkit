@@ -58,6 +58,8 @@ A source that forbids scripts stays in the catalogue as `access` `browser`, so a
 
 ## Countries
 
+For how to order copies and visit the archives in Chile, see [Finding church and civil registers](finding-registers.md#chile-church-civil-and-notarial-records).
+
 | code | country | rows |
 |---|---|---|
 | `ad` | Andorra | 1 |

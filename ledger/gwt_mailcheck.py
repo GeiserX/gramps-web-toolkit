@@ -28,8 +28,11 @@ written by the tool.
 
 `replies` crosses the sent-mail sheet with an export of the inbox and prints, for every sent row with no reply yet,
 the sent id, recipient, subject and the date and id of the answer: the same thread (`hilo`/`thread`, or the sent
-id), or the recipient writing back on the same subject on or after the sending day. Fill `respuesta` from it and
-the row leaves `due`. A match is a lead to read, never proof the archive answered the request.
+id), or the recipient writing back on the same subject; never a mail from before the sending day. Fill `respuesta`
+from it and the row leaves `due`. A match is a lead to read, never proof the archive answered the request.
+An answer that fits several requests is given to none of them: each candidate gets a line that starts with
+`ambiguous`, then the same five columns and the sending day. A request and its reminders in one thread count as one
+request: same subject, or same topic or reference, and no other topic or reference.
 
 `render` fills a letter template (ledger/mail-templates/): a first line `Asunto: ...`, a blank line, the body, with
 `{fields}`. A field left unfilled, empty, or a --set the template has no place for exits 2 and prints nothing, so
@@ -285,10 +288,15 @@ def run_row(args):
     return 0
 
 
+def thread_ids(sent):
+    """What names the conversation of a mail: its thread, and its own id (a thread is named after its first mail)."""
+    return {str(sent.get(k) or '').strip() for k in ('thread', 'id')} - {''}
+
+
 def is_reply(sent, mail):
     """Is `mail` (from the inbox) an answer to `sent`? The same thread, or the recipient writing back on the same
-    subject on or after the day of sending (when both days can be read)."""
-    ids = {str(sent.get(k) or '').strip() for k in ('thread', 'id')} - {''}
+    subject; never from before the day of sending (when both days can be read)."""
+    ids = thread_ids(sent)
     sent_day, mail_day = parse_day(sent.get('date')), parse_day(mail.get('date'))
     if sent_day and mail_day and mail_day < sent_day:
         return False
@@ -302,23 +310,69 @@ def is_reply(sent, mail):
     return True
 
 
-def replies(sent, inbox):
-    """(sent mail, first matching inbox mail) for every sent row with no reply recorded yet."""
-    found = []
-    for mail in sent:
-        if str(mail.get('reply') or '').strip():
-            continue
-        for incoming in inbox:
-            if is_reply(mail, incoming):
-                found.append((mail, incoming))
-                break
+def candidates(sent, incoming):
+    """The sent rows `incoming` may answer. Rows already answered count too: the mail may be the answer they had.
+    When its thread names a row, a row recorded in another thread is out, whatever its subject."""
+    found = [m for m in sent if is_reply(m, incoming)]
+    thread = thread_ids({'thread': incoming.get('thread')})
+    if any(thread & thread_ids(m) for m in found):
+        found = [m for m in found if thread & thread_ids(m) or not str(m.get('thread') or '').strip()]
     return found
 
 
+def one_request(mails):
+    """Are these sent rows one request and its reminders? They share a thread, carry no two topics or references,
+    and repeat the subject, the topic or the reference. Anything less may be a second request."""
+    if len(mails) < 2:
+        return True
+    topics, refs = ({fold(m.get(k, '')) for m in mails} for k in ('topic', 'ref'))
+    if not set.intersection(*map(thread_ids, mails)):
+        return False
+    if len(topics - {''}) > 1 or len(refs - {''}) > 1:
+        return False
+    return '' not in topics or '' not in refs or len({subject_key(m.get('subject', '')) for m in mails}) == 1
+
+
+def attribute(sent, inbox):
+    """(clear, unclear). clear: (sent mail, its first inbox mail) for every sent row with no reply recorded yet.
+    unclear: (inbox mail, the sent rows it may answer) when those are several requests, one at least unanswered."""
+    first, unclear = {}, []
+    for incoming in inbox:
+        found = candidates(sent, incoming)
+        if one_request(found):
+            for mail in found:
+                first.setdefault(id(mail), incoming)
+        elif any(not str(m.get('reply') or '').strip() for m in found):
+            unclear.append((incoming, found))
+    clear = []
+    for mail in sent:
+        if str(mail.get('reply') or '').strip():
+            continue
+        if id(mail) in first:
+            clear.append((mail, first[id(mail)]))
+    return clear, unclear
+
+
+def replies(sent, inbox):
+    """The clear answers only: (sent mail, first inbox mail) for every sent row with no reply recorded yet."""
+    return attribute(sent, inbox)[0]
+
+
+def reply_line(mail, incoming):
+    return [cell(v) for v in (mail.get('id', ''), mail.get('to', ''), mail.get('subject', ''),
+                              incoming.get('date', ''), incoming.get('id', ''))]
+
+
 def run_replies(args):
-    for mail, incoming in replies(load(args.sent), load(args.inbox, 'from')):
-        print('\t'.join(cell(v) for v in (mail.get('id', ''), mail.get('to', ''), mail.get('subject', ''),
-                                          incoming.get('date', ''), incoming.get('id', ''))))
+    clear, unclear = attribute(load(args.sent), load(args.inbox, 'from'))
+    for mail, incoming in clear:
+        print('\t'.join(reply_line(mail, incoming)))
+    for incoming, found in unclear:
+        for mail in found:
+            print('\t'.join(['ambiguous', *reply_line(mail, incoming), cell(mail.get('date', ''))]))
+    if unclear:
+        sys.stderr.write(f"gwt-mailcheck: {len(unclear)} received mail(s) fit more than one request ('ambiguous'): read "
+                         "each and fill respuesta only for the request it answers\n")
     return 0
 
 

@@ -16,7 +16,7 @@ As a CLI (the state lives in --dir, so every process pointed at the same dir sha
     gwt-gate denied <lane> <what>   a 403 permission refusal: logged, no pause, the gap stays
     gwt-gate dead <lane> <what>     a 401, the session is dead: every lane pauses, the gap stays, exit 4
     gwt-gate block <hours> <why>    stop every lane for that long (an IP or account block)
-    gwt-gate clear <reason>         end a pause or a block now
+    gwt-gate clear <reason>         end a pause or a block now; also the way out when state.json cannot be read
     gwt-gate status                 the pace, the pause and its reason, the last hit and the last calls
     gwt-gate human <lane> <what> --url U   a captcha only a person can solve: every lane parks until it is
                                     cleared, the gap triples, and the --notify command runs once
@@ -43,9 +43,13 @@ Per-host limits a site publishes (robots.txt Crawl-delay, an API's stated rate) 
 --profile HOST applies one. Only calls made with the profile count against it, so every process on the
 gate dir must pass the same --profile.
 
+A state.json that is corrupt, unreadable, or gone while the dir shows earlier use may hide a running pause,
+so no call is allowed: every command that needs the state exits 2 (StateError, a Paused, in Python) until
+someone checks the log and runs clear.
+
 Settings come from flags, then GWT_GATE_* variables, then the defaults below. Standard library only.
 """
-import argparse, fcntl, json, math, os, shlex, subprocess, sys, time, urllib.parse
+import argparse, errno, fcntl, json, math, os, shlex, subprocess, sys, time, urllib.parse
 
 import gwt_retry_after
 
@@ -53,7 +57,7 @@ import gwt_retry_after
 # every 5-6 s, so the start and the floor sit well below that pace.
 DEFAULTS = {'start': 15.0, 'floor': 8.0, 'ceil': 60.0, 'step_after': 3600.0, 'pause': 1200.0,
             'share': 3, 'max_wait': 120.0, 'auth_ceiling': 7200.0}
-EXIT_PAUSED, EXIT_DEAD, EXIT_STILL_PARKED = 3, 4, 5
+EXIT_STATE, EXIT_PAUSED, EXIT_DEAD, EXIT_STILL_PARKED = 2, 3, 4, 5
 PARKED = float('inf')  # Paused.left while a person or a new session is needed: no timer ends it
 
 
@@ -64,6 +68,23 @@ class Paused(Exception):
         when = 'until it is cleared' if left == PARKED else f'for {round(left / 60)} more minutes'
         super().__init__(f'paused {when}: {why}')
         self.left, self.why = left, why
+
+
+class StateError(Paused):
+    """state.json cannot be trusted, so a pause or a block may be running unseen: no call is allowed until
+    someone runs clear. A Paused with no timer, so a caller that handles a parking stops here too."""
+
+    def __init__(self, root, problem):
+        super().__init__(PARKED, (
+            f'{problem}. A pause, a block or a captcha parking may still be running, so no call is allowed. '
+            f'Read the last lines of {os.path.join(root, "calls.log")} (HIT, BLOCK, HUMAN, DEAD); once none of them '
+            f'still applies, run: gwt-gate --dir={shlex.quote(root)} clear "<reason>" (it starts a fresh state and '
+            'keeps a damaged file as state.json.bad)'))
+
+
+class DurabilityError(OSError):
+    """state.json was replaced and is already visible to other lanes, but syncing the folder failed, so
+    durability across a crash or power cut is not confirmed."""
 
 
 class AuthDead(Exception):
@@ -92,21 +113,56 @@ class Gate:
         self.site = os.path.basename(self.root.rstrip(os.sep))
         self.clock, self.sleep = clock, sleep
 
-    def _locked(self, fn):
-        """Run fn(state) under the lock and save what it left in state."""
+    def _load(self):
+        """The saved state; {} only on the first use of the dir. Raises StateError when the file cannot be
+        trusted, never a fresh state in its place: that would end a running pause or block in silence."""
+        try:
+            with open(self.state, encoding='utf-8') as f:
+                s = json.load(f)
+        except FileNotFoundError:
+            # the lock file alone proves nothing: it is made before the first state is saved
+            used = [p for p in (self.log_path, self.state + '.tmp', self.state + '.bad') if os.path.lexists(p)]
+            if used:
+                raise StateError(self.root, f'{self.state} is missing, but {used[0]} shows the gate was used') from None
+            return {}
+        except (OSError, ValueError, RecursionError) as exc:
+            raise StateError(self.root, f'cannot read {self.state} ({type(exc).__name__}: {exc})') from exc
+        bad = [k for k in STATE_NUMBERS if not _is_number(s.get(k))] if isinstance(s, dict) else ['a JSON object']
+        if isinstance(s, dict) and not _valid_human(s.get('human')):
+            bad.append('human')
+        if bad:  # every save writes them all, so this file is not one the gate left
+            raise StateError(self.root, f'{self.state} has no valid {", ".join(bad)}')
+        return s
+
+    def _save(self, s):
+        """Replace state.json in one step, synced first, so a crash or a power cut leaves the old or the new one."""
+        with open(self.state + '.tmp', 'w', encoding='utf-8') as f:
+            json.dump(s, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(self.state + '.tmp', self.state)
+        try:
+            _sync_dir(self.root)
+        except OSError as exc:
+            raise DurabilityError(exc.errno, f'{self.root}: {exc.strerror or exc}') from exc
+
+    def _locked(self, fn, recover=False):
+        """Run fn(state) under the lock and save what it left in state. `recover` (clear only) starts a fresh
+        state when the saved one cannot be trusted, and keeps the damaged file as state.json.bad."""
         with open(self.lock, 'w') as lk:
             fcntl.flock(lk, fcntl.LOCK_EX)
             try:
-                with open(self.state) as f:
-                    s = json.load(f)
-            except (OSError, ValueError):
-                s = {}
+                s = self._load()
+            except StateError:
+                if not recover:
+                    raise
+                if os.path.lexists(self.state):
+                    os.replace(self.state, self.state + '.bad')
+                s = {'why': 'state.json missing or unreadable'}
             s.setdefault('gap', self.start); s.setdefault('last', 0.0); s.setdefault('pause_until', 0.0)
             s.setdefault('last_hit', 0.0); s.setdefault('last_step', self.clock())
             out = fn(s)
-            with open(self.state + '.tmp', 'w') as f:
-                json.dump(s, f)
-            os.replace(self.state + '.tmp', self.state)
+            self._save(s)
             return out
 
     def log(self, line):
@@ -226,7 +282,8 @@ class Gate:
 
     def clear(self, reason, human_only=False):
         """End a pause, a block, a parking for a person and every expired account now. human_only ends the parking alone: a probe that
-        passes shows the site answers, not that a block (an account suspended) was lifted."""
+        passes shows the site answers, not that a block (an account suspended) was lifted. Without human_only it is
+        also the way out of a StateError."""
         def h(s):
             was = s.get('why') or ('a person: ' + s['human']['what'] if s.get('human') else '?')
             if human_only:
@@ -238,27 +295,35 @@ class Gate:
                     s['auth'] = {}
             s['human'] = None
             self.log(f'CLEAR {reason} (was: {was})')
-        self._locked(h)
+        self._locked(h, recover=not human_only)
 
     def human(self, lane, what, url=''):
         """A captcha or check only a person can pass: every lane parks until it is cleared, the gap triples as on
-        a hit, and the notify command runs. Once per parking: a second report while parked only logs a line.
-        Returns True when this call started the parking."""
+        a hit, and the notify command runs. Once per parking: a second report while parked only logs a line,
+        unless the first parking's notice has not been sent yet. Returns True when this call started the parking."""
         def h(s):
             now = self.clock()
             already = s.get('human')
             if already:
+                if already.get('notified', True) is False:
+                    self.log(f'HUMAN {lane} {what} -> already parked since {already["at"]}, retrying notice')
+                    return False, (already['lane'], already['what'], already['url'])
                 self.log(f'HUMAN {lane} {what} -> already parked since {already["at"]}, no new notice')
-                return False
+                return False, None
             s['gap'] = min(self.ceil, s['gap'] * 3); s['last_hit'] = now
             stamp = time.strftime('%Y-%m-%dT%H:%M:%S', time.localtime(now))
-            s['human'] = {'lane': lane, 'what': what, 'url': url, 'at': stamp}
+            s['human'] = {'lane': lane, 'what': what, 'url': url, 'at': stamp, 'notified': False}
             s['hit'] = f'{stamp} {lane} {what} (needs a person)'
             self.log(f'HUMAN {lane} {what} {url} -> parked until cleared, gap={round(s["gap"], 2)}s')
-            return True
-        first = self._locked(h)
-        if first:
-            self.notice = self.notify(lane, what, url)
+            return True, (lane, what, url)
+        first, to_notify = self._locked(h)
+        if to_notify:
+            self.notice = self.notify(*to_notify)
+            if self.notice in (None, 0):
+                def mark(s):
+                    if isinstance(s.get('human'), dict):
+                        s['human']['notified'] = True
+                self._locked(mark)
         return first
 
     def notify(self, lane, what, url, again=False):
@@ -373,6 +438,30 @@ def reread_token(path, used):
     return fresh if fresh and fresh != used else None
 
 
+STATE_NUMBERS = ('gap', 'last', 'pause_until', 'last_hit', 'last_step')  # in every state.json the gate saved
+
+
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v  # NaN would beat every comparison
+
+
+def _valid_human(h):
+    """None, or the parking dict human() writes (missing keys or wrong types would crash wait or clear)."""
+    return h is None or (isinstance(h, dict) and all(isinstance(h.get(k), str) for k in ('lane', 'what', 'url', 'at')))
+
+
+def _sync_dir(path):
+    """fsync a folder, so a rename in it survives a power cut. A file system that cannot do that is let be."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    except OSError as exc:
+        if exc.errno not in (errno.EINVAL, errno.ENOTSUP):
+            raise
+    finally:
+        os.close(fd)
+
+
 def _mtime(path):
     try:
         return os.stat(os.path.expanduser(path)).st_mtime_ns
@@ -459,6 +548,18 @@ def _env(name, cast):
 
 
 def main(argv=None):
+    try:
+        return _main(argv)
+    except StateError as exc:
+        print(f'gwt-gate: {exc}', file=sys.stderr)
+        return EXIT_STATE
+    except DurabilityError as exc:
+        print(f'gwt-gate: state.json was updated and is visible to other lanes, but syncing the folder failed '
+              f'({exc}); durability after a crash is not confirmed', file=sys.stderr)
+        return 1
+
+
+def _main(argv):
     p = argparse.ArgumentParser(prog='gwt-gate', description=__doc__.split('\n')[0])
     p.add_argument('--dir', default=os.environ.get('GWT_GATE_DIR', '~/.cache/gwt-gate'), help='shared state dir')
     p.add_argument('--priority', default=os.environ.get('GWT_GATE_PRIORITY', ''),
@@ -548,6 +649,8 @@ def main(argv=None):
         except AuthDead as exc:
             print(str(exc), file=sys.stderr)
             return EXIT_DEAD
+        except StateError:  # exit 2, not 3: waiting does not end it, someone must look
+            raise
         except Paused as exc:
             print(f'{exc}; do work that does not need this API', file=sys.stderr)
             return EXIT_PAUSED
@@ -574,6 +677,8 @@ def main(argv=None):
     elif a.cmd == 'wait-clear':
         try:
             passed = gate.wait_clear(a.probe, every=a.every, timeout=a.timeout)
+        except DurabilityError:
+            raise
         except OSError as exc:
             print(f'gwt-gate: the probe cannot run: {exc}; the gate is still parked', file=sys.stderr)
             return 2

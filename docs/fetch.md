@@ -581,12 +581,17 @@ never the truth of the transcription or a genealogical identification.
 
 Conservative limit: if the clause (between literal `.`/`;` marks, excluding the semicolon that closes a recognized entity such as `&amp;`) holding a name
 contains negation (`ne`, `n'`, `pas`, `sans`, `non`, `jamais`, `ni`, `aucun`),
-uncertainty (`probable`, `peut-être`, `possible`, `semble`, `douteux`, `?`) or an
+uncertainty (`probable`, `peut-être`, `possible`, `semble`, `douteux`,
+`sous réserve de confirmation`, `?`) or an
 alternative (`ou`, `soit`), every name in it becomes `other`/`low` and `literal` is
 the whole clause. For example `ne fut pas parrain Paul Beta`, `parrain probable Paul
 Beta` and `parrain Paul Beta ou Luc Gamma` never yield `godparent`/`high`. This is a
 fixed word list, not a parser: it over-withdraws (any `ou`, `pas`…) and can miss
-other phrasings, so check every literal.
+other phrasings, so check every literal. Lowercase `présumé` (and its feminine and plural
+forms), `serait` and `seraient` count only between a recognised role and a name, as in
+`témoin présumé Léon Zifron` or `le témoin serait Léon Zifron`. A capitalised `Présumé`
+inside a name does not lower the role, and neither does a conditional about something else,
+as in `témoin Léon Zifron, qui serait du hameau voisin`.
 
 Names must contain at least two capitalised words, with optional particles,
 hyphens, apostrophes and `(?)`. Lists joined by `et` or commas share the preceding

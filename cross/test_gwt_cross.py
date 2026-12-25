@@ -1,5 +1,6 @@
-import io, json, os, sys, tempfile, unittest
+import difflib, io, itertools, json, os, random, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_cross as C
@@ -326,6 +327,37 @@ class MalformedDumpTest(unittest.TestCase):
     def test_min_score_zero_with_no_candidates_gives_no_lead_instead_of_stopping(self):
         rows = [{"surname": "Zorvalo", "given": "Quirze", "place": "", "year": None}]
         self.assertEqual(C.cross(rows, [], 0), [])
+
+
+class CloseBoundsTest(unittest.TestCase):
+    def test_upper_bounds_only_skip_impossible_pairs(self):
+        class Counted(difflib.SequenceMatcher):
+            full = quick = 0
+
+            def ratio(self):
+                type(self).full += 1
+                return super().ratio()
+
+            def quick_ratio(self):
+                type(self).quick += 1
+                return super().quick_ratio()
+
+        with mock.patch.object(C.difflib, "SequenceMatcher", Counted):
+            self.assertFalse(C.close("", "zorvalo"))
+            self.assertFalse(C.close("z", "zorvaloparedes"))  # length bound
+            self.assertFalse(C.close("abcde", "azwuv"))  # letter bound
+            self.assertFalse(C.close("abcde", "edcba"))  # enough letters, wrong order
+            self.assertTrue(C.close("a" * 17 + "bbb", "a" * 17 + "ccc"))  # exactly 0.85
+            self.assertEqual((Counted.quick, Counted.full), (3, 2))
+
+    def test_short_and_long_pairs_match_the_plain_ratio(self):
+        small = ["".join(chars) for n in range(5) for chars in itertools.product("aé", repeat=n)]
+        rng = random.Random(752)
+        long = [("".join(rng.choices("âñabc", k=rng.randint(195, 240))), "".join(rng.choices("âñabc", k=rng.randint(195, 240))))
+                for _ in range(20)]  # over 200 characters difflib drops popular letters
+        for a, b in [*itertools.product(small, repeat=2), *long]:
+            expected = bool(a and b) and difflib.SequenceMatcher(None, a, b).ratio() >= 0.85
+            self.assertEqual(C.close(a, b), expected, (a, b))
 
 
 if __name__ == "__main__":

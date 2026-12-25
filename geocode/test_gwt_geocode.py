@@ -35,12 +35,12 @@ class FakeHttp:
         raise AssertionError('unexpected url ' + url)
 
 
-def run(*extra, overrides=None):
-    """(exit code, report rows by gramps_id, ops by place, fake http)."""
+def run(*extra, overrides=None, snapshot=TREE):
+    """(exit code, report rows by gramps_id, ops by place, fake http, stderr)."""
     http = FakeHttp()
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, 'changes.jsonl')
-        argv = ['--snapshot', TREE, '--out', out, '--geonames', DUMP, '--no-cache'] + list(extra)
+        argv = ['--snapshot', snapshot, '--out', out, '--geonames', DUMP, '--no-cache'] + list(extra)
         if overrides is not None:
             ov = os.path.join(d, 'overrides.tsv')
             with open(ov, 'w', encoding='utf-8') as f:
@@ -255,22 +255,23 @@ class KeepPoints(unittest.TestCase):
             self.assertFalse(any(c[1].get('q') == 'Villa Movida' for c in http.calls))
 
     def test_recheck_moves_a_point_and_says_from_where(self):
-        _, rows, ops, _, _ = run('--recheck')
+        _, rows, ops, _, _ = run('--recheck', '--min-move', '1')
         self.assertEqual(ops['P9013']['set'], {'lat': 40.61, 'long': -3.61})
         self.assertIn("moves the tree's point 1.4 km, from 40.600000, -3.600000", rows['P9013']['note'])
 
     def test_recheck_ignores_a_move_of_a_few_metres(self):
         _, rows, ops, _, _ = run('--recheck')
-        self.assertEqual(rows['P9012']['match'], 'settlement')
+        self.assertEqual(rows['P9012']['match'], 'below-min-move')
         self.assertNotIn('P9012', ops)
 
     def test_recheck_never_puts_the_town_over_a_spot_of_the_tree(self):
         # the old convent is in no gazetteer: its hand-placed point must not become the town's
-        _, rows, ops, _, _ = run('--recheck')
-        self.assertEqual(rows['P9016']['match'], 'town-centroid')
-        self.assertNotIn('P9016', ops)
-        self.assertEqual((rows['P9016']['lat'], rows['P9016']['long']), ('40.004000', '-3.004000'))
-        self.assertIn("keeps the tree's point", rows['P9016']['note'])
+        for extra in ((), ('--min-move', '0')):
+            _, rows, ops, _, _ = run('--recheck', *extra)
+            self.assertEqual(rows['P9016']['match'], 'town-centroid')
+            self.assertNotIn('P9016', ops)
+            self.assertEqual((rows['P9016']['lat'], rows['P9016']['long']), ('40.004000', '-3.004000'))
+            self.assertIn("keeps the tree's point", rows['P9016']['note'])
 
     def test_a_point_in_degrees_and_minutes_is_kept_as_it_is(self):
         # Gramps also stores 40°10'00"N; the tool cannot read it, so it must never overwrite it
@@ -287,6 +288,87 @@ class KeepPoints(unittest.TestCase):
     def test_an_override_wins_over_a_kept_point(self):
         _, rows, ops, _, _ = run(overrides='P9013\t40.7\t-3.7\n')
         self.assertEqual(ops['P9013']['set'], {'lat': 40.7, 'long': -3.7})
+
+
+class MinMove(unittest.TestCase):
+    """Villa Movida (P9013): the gazetteer says 40.61, -3.61, and each test puts the tree's point some km south of it."""
+    ANSWER = (40.61, -3.61)
+
+    def recheck(self, off, *extra, **kw):
+        """run() on the invented tree with P9013's point `off` km from the answer: (row, op or None, tree lat, stderr)."""
+        lat = round(self.ANSWER[0] - off / 111.195, 6)
+        self.assertAlmostEqual(G.km((lat, self.ANSWER[1]), self.ANSWER), off, places=3)
+        with open(TREE, encoding='utf-8') as f:
+            tree = json.load(f)
+        place = next(p for p in tree['objects']['places'] if p['gramps_id'] == 'P9013')
+        place.update(lat=str(lat), long=str(self.ANSWER[1]))
+        with tempfile.TemporaryDirectory() as d:
+            snapshot = os.path.join(d, 'tree.json')
+            with open(snapshot, 'w', encoding='utf-8') as f:
+                json.dump(tree, f)
+            code, rows, ops, _, err = run(*extra, snapshot=snapshot, **kw)
+        self.assertEqual(code, 0)
+        return rows['P9013'], ops.get('P9013'), '%.6f' % lat, err
+
+    def test_a_move_of_1_9_km_is_reported_without_an_op(self):
+        row, op, lat, err = self.recheck(1.9, '--recheck')
+        self.assertIsNone(op)
+        self.assertEqual(row['match'], 'below-min-move')
+        self.assertEqual((row['lat'], row['long'], row['provider']), ('40.610000', '-3.610000', 'cartociudad'))
+        self.assertIn("1.900 km from the tree's point %s, -3.610000, under --min-move 2 km; no op" % lat, row['note'])
+        self.assertIn('below-min-move 2', err)  # with P9012, a few metres off
+
+    def test_a_move_of_2_1_km_is_written(self):
+        row, op, lat, _ = self.recheck(2.1, '--recheck')
+        self.assertEqual(op['set'], {'lat': 40.61, 'long': -3.61})
+        self.assertEqual(row['match'], 'settlement')
+        self.assertIn("moves the tree's point 2.1 km, from %s, -3.610000" % lat, row['note'])
+
+    def test_min_move_sets_the_limit(self):
+        for off, extra, written in ((0.6, '0.5', True), (0.4, '0.5', False), (2.1, '3', False), (0.01, '0', True)):
+            with self.subTest(off=off, min_move=extra):
+                row, op, _, _ = self.recheck(off, '--recheck', '--min-move', extra)
+                self.assertEqual(op is not None, written)
+                self.assertEqual(row['match'], 'settlement' if written else 'below-min-move')
+
+    def test_an_answer_at_the_tree_point_is_no_move(self):
+        for extra in ((), ('--min-move', '0')):
+            row, op, _, _ = self.recheck(0, '--recheck', *extra)
+            self.assertIsNone(op)
+            self.assertEqual((row['match'], row['note']), ('settlement', ''))
+
+    def test_an_override_is_written_however_short_its_move(self):
+        for extra in (('--recheck',), ('--recheck', '--min-move', '50'), ()):
+            row, op, _, _ = self.recheck(1.9, *extra, overrides='P9013\t40.6\t-3.61\tthe old centre\n')
+            self.assertEqual(op['set'], {'lat': 40.6, 'long': -3.61})
+            self.assertEqual(row['match'], 'override')
+
+    def test_without_recheck_it_changes_nothing(self):
+        self.assertEqual(run()[1:3], run('--min-move', '50')[1:3])
+        row, op, _, _ = self.recheck(2.1, '--min-move', '0')
+        self.assertIsNone(op)
+        self.assertEqual(row['match'], 'kept')
+
+    def test_a_limit_that_is_no_distance_exits_2(self):
+        for bad in ('-1', '-0.5', 'nan', 'inf', 'far'):
+            with self.subTest(bad), contextlib.redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(SystemExit) as stop:
+                    G.main(['--snapshot', TREE, '--out', os.devnull, '--recheck', '--min-move', bad], http=FakeHttp())
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn('wants a distance in km, 0 or more', err.getvalue())
+
+    def test_a_chapel_is_checked_against_the_town_point_that_stays(self):
+        # the chapel is in no gazetteer, so it takes its town's point
+        def chapel(town_lat, overrides=None):
+            g = in_memory([('c', 'X1', 'ES', 'Country', None, '', ''),
+                           ('v', 'X2', 'Villaejemplo', 'Town', 'c', town_lat, '-3.0'),
+                           ('k', 'X3', 'Ermita de San Foo', 'Chapel', 'v', '', '')], ['v', 'k'],
+                          [Spot([G.cand(40.0, -3.0, 'settlement', ['Villaejemplo'], 'fake')])], recheck=True,
+                          overrides=overrides)
+            return {op['place']: op['set']['lat'] for op in g.run()[1]}
+        self.assertEqual(chapel('40.01'), {'X3': 40.01})            # 1.1 km: the town stays, the chapel joins it
+        self.assertEqual(chapel('40.03'), {'X2': 40.0, 'X3': 40.0})  # 3.3 km: the town moves, the chapel follows
+        self.assertEqual(chapel('40.01', {'X2': (40.005, -3.0, '')}), {'X2': 40.005, 'X3': 40.005})
 
 
 class Names(unittest.TestCase):
@@ -516,7 +598,8 @@ class OddAnswers(unittest.TestCase):
             if 'nominatim' in url:
                 return {'error': 'Unable to geocode'}
             if 'api-adresse' in url:
-                return {'features': [{'properties': {'name': 'x'}, 'geometry': None}]}
+                return {'features': [{'properties': {'name': 'x', 'context': '98, Département Exemple, Région Exemple'},
+                                      'geometry': None}]}
             return None  # CartoCiudad
 
     def test_every_provider(self):
@@ -573,6 +656,107 @@ class Choices(unittest.TestCase):
         rows, _ = g.run()
         note = next(r['note'] for r in rows if r['gramps_id'] == 'X3')
         self.assertIn('«Ermita Cercana», 0.5 km', note)
+
+
+class BanDepartment(unittest.TestCase):
+    """A commune the BAN puts in another département, or in none, is never the place's point."""
+
+    @staticmethod
+    def ask(contexts, *above, extra=()):
+        """(lat of the point or None, the BAN question) for Villexemple under `above`, (type, name) from the nearest
+        up. Answer i of the BAN has context i and latitude 41 + i, so each one is a far namesake of the others."""
+        http = FakeHttp()
+        feats = [{'properties': {'name': 'Villexemple', 'score': 0.9, 'context': c},
+                  'geometry': {'coordinates': [2, 41 + i]}} for i, c in enumerate(contexts)]
+        http.get_json = lambda url, params=None: http.calls.append(params) or {'features': feats}
+        chain = [('Town', 'Villexemple'), *above, ('Country', 'FR')]
+        places = [('h%d' % i, 'X%d' % i, n, t, 'h%d' % (i + 1) if i + 1 < len(chain) else None, '', '')
+                  for i, (t, n) in enumerate(chain)]
+        rows, ops = in_memory(places, ['h0'], [G.Ban(http), *extra]).run()
+        return (ops[0]['set']['lat'] if ops else None), http.calls[0]['q']
+
+    def lat(self, contexts, *above, **kw):
+        return self.ask(contexts, *above, **kw)[0]
+
+    VIENNE = '86, Vienne, Nouvelle-Aquitaine'
+    HAUTE_VIENNE = '87, Haute-Vienne, Nouvelle-Aquitaine'
+
+    def test_vienne_is_not_haute_vienne(self):
+        for typ in ('Department', 'Province'):
+            with self.subTest(type=typ):
+                self.assertEqual(self.lat([self.HAUTE_VIENNE, self.VIENNE], (typ, 'Vienne')), 42)
+                self.assertEqual(self.lat([self.HAUTE_VIENNE, self.VIENNE], (typ, 'Haute-Vienne')), 41)
+                self.assertIsNone(self.lat([self.HAUTE_VIENNE], (typ, 'Vienne')))
+
+    def test_no_context_and_the_region_prove_nothing(self):
+        for name in ('Vienne', 'Département Exemple'):
+            for context in (None, 86, '', '86', 'Vienne', '98, Autre, Vienne', '98, Autre, Département Exemple'):
+                with self.subTest(name=name, context=context):
+                    self.assertIsNone(self.lat([context], ('Department', name)))
+
+    def test_the_next_provider_is_asked_when_the_ban_confirms_nothing(self):
+        other = Spot([G.cand(48, 2, 'settlement', ['Villexemple'], 'fake', cc='fr')])
+        self.assertEqual(self.lat([self.HAUTE_VIENNE], ('Department', 'Vienne'), extra=[other]), 48)
+
+    def test_former_names(self):
+        for old, now in (('Côtes-du-Nord', "22, Côtes-d'Armor, Bretagne"),
+                         ('Basses-Pyrénées', '64, Pyrénées-Atlantiques, Nouvelle-Aquitaine'),
+                         ('Basses-Alpes', "04, Alpes-de-Haute-Provence, Provence-Alpes-Côte d'Azur"),
+                         ('Seine-Inférieure', '76, Seine-Maritime, Normandie'),
+                         ('Charente-Inférieure', '17, Charente-Maritime, Nouvelle-Aquitaine'),
+                         ('Loire-Inférieure', '44, Loire-Atlantique, Pays de la Loire'),
+                         ('Mayenne-et-Loire', '49, Maine-et-Loire, Pays de la Loire'),
+                         ('Seine', '93, Seine-Saint-Denis, Île-de-France'), ('Seine (75)', '92, Hauts-de-Seine, IDF'),
+                         ('Seine-et-Oise', "95, Val-d'Oise, Île-de-France"), ('Meurthe', '57, Moselle, Grand Est'),
+                         ('Corse', '2B, Haute-Corse, Corse'), ('Corse (20)', '2A, Corse-du-Sud, Corse'),
+                         ('Corse 20', '2A, Corse-du-Sud, Corse'), ('20', '2A, Corse-du-Sud, Corse'),
+                         ('20', '2B, Haute-Corse, Corse')):
+            for typ in ('Department', 'Province'):
+                with self.subTest(name=old, type=typ):
+                    self.assertEqual(self.lat([self.VIENNE, now], (typ, old)), 42)
+                    self.assertIsNone(self.lat([self.VIENNE], (typ, old)))
+
+    def test_ways_of_writing_a_department(self):
+        here, away = '41, Loir-et-Cher, Centre-Val de Loire', '37, Indre-et-Loire, Centre-Val de Loire'
+        for label in ('Loir-et-Cher (41)', '41 - Loir-et-Cher', 'LOIR ET CHER', '41', 'Loir-et-Cher (Centre)',
+                      'Département du Loir-et-Cher'):
+            for typ in ('Department', 'Province'):
+                with self.subTest(label=label, type=typ):
+                    self.assertEqual(self.lat([away, here], (typ, label)), 42)
+        self.assertEqual(self.lat([away, "01, Ain, Auvergne-Rhône-Alpes"], ('Department', "L'Ain (1)")), 42)
+        self.assertEqual(self.lat([away, '974, La Réunion'], ('Department', 'La Réunion')), 42)
+
+    def test_a_label_that_contradicts_itself_confirms_nothing(self):
+        both = ['41, Loir-et-Cher, Centre-Val de Loire', '37, Indre-et-Loire, Centre-Val de Loire']
+        for typ in ('Department', 'Province'):
+            self.assertIsNone(self.lat(both[:1], (typ, 'Loir-et-Cher (37)')))
+            self.assertIsNone(self.lat(both[1:], (typ, 'Loir-et-Cher (37)')))
+        self.assertIsNone(self.lat([self.VIENNE], ('Department', 'Vienne (Haute-Vienne)')))
+
+    def test_a_department_the_table_does_not_know_must_match_whole(self):
+        exact = '98, Departement exemple, Région Exemple'
+        longer = '97, Département Exemple du Nord, Région Exemple'
+        self.assertEqual(self.lat([longer, exact], ('Department', 'Département Exemple')), 42)
+        self.assertIsNone(self.lat([longer], ('Department', 'Département Exemple')))
+        # a number beside an unknown name is not enough: départements outside France once had today's numbers
+        self.assertIsNone(self.lat(['91, Essonne, Île-de-France'], ('Department', 'Territoire Exemple (91)')))
+
+    def test_an_old_province_is_only_a_hint(self):
+        self.assertEqual(self.ask([self.VIENNE], ('Province', 'Province Exemple')), (41, 'Villexemple Province Exemple'))
+
+    def test_which_name_above_decides(self):
+        typed = ('Department', 'Vienne')
+        self.assertEqual(self.ask([self.HAUTE_VIENNE, self.VIENNE], ('Province', 'Haute-Vienne'), typed),
+                         (42, 'Villexemple Vienne'))
+        self.assertEqual(self.ask([self.HAUTE_VIENNE, self.VIENNE], ('Province', 'Province Exemple'),
+                                  ('Province', 'Vienne')), (42, 'Villexemple Vienne'))
+        self.assertEqual(self.lat([self.HAUTE_VIENNE, self.VIENNE], ('Department', ' '), ('Province', 'Vienne')), 42)
+
+    def test_every_department_of_today_has_its_own_number(self):
+        today = [d.strip().split(' ', 1) for d in G.FR_DEPARTMENTS.split(',')]
+        self.assertEqual((len(today), len({c for c, _ in today}), len({n for _, n in today})), (101, 101, 101))
+        for code, name in today:
+            self.assertEqual(G.department_codes('%s (%s)' % (name, code)), {code.lower()})
 
 
 class BadInputs(unittest.TestCase):

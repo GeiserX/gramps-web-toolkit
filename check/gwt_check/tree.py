@@ -151,9 +151,11 @@ def _read_started(meta: dict) -> tuple[int | None, bool]:
 
 
 def save(data: dict, path: str) -> None:
+    # json.dumps, not json.dump: only the first uses the C encoder, several times faster on a whole tree
+    raw = json.dumps(data, ensure_ascii=False).encode()
     opener = gzip.open if path.endswith(".gz") else open
-    with opener(path, "wt", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False)
+    with opener(path, "wb") as fh:
+        fh.write(raw)
 
 
 def load_xml(path: str) -> Tree:
@@ -180,7 +182,10 @@ def load_xml(path: str) -> Tree:
                 elif t == "families":
                     o["father_handle"] = next((h(c) for k, c in kids if k == "father"), "")
                     o["mother_handle"] = next((h(c) for k, c in kids if k == "mother"), "")
-                    o["child_ref_list"] = [{"ref": h(c)} for k, c in kids if k == "childref"]
+                    o["child_ref_list"] = [
+                        {k_: v_ for k_, v_ in (("ref", h(c)), ("frel", c.get("frel")), ("mrel", c.get("mrel"))) if v_ is not None}
+                        for k, c in kids if k == "childref"
+                    ]
                 elif t == "tags":
                     o["name"] = el.get("name") or ""
                 data[t].append(o)

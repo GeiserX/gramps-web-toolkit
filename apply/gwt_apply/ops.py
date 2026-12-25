@@ -12,7 +12,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .client import ApiError, Client, Retryable
+from .client import ApiError, Client, Retryable, Stale
 from .dates import DateError, date_key, parse_date
 from .merge_guard import same_day_review_required
 
@@ -1346,9 +1346,9 @@ class Applier:
                     break
                 except ApiError as exc:
                     lost.extend(f"answer lost on try {attempt}: {write_path}" for write_path in self.c.unknown_write)
-                    res.status = "error"
+                    res.status = "conflict" if isinstance(exc, Stale) and exc.status == 412 else "error"
                     self.actions += [f"{line}; the server may hold that write" for line in lost]
-                    self.actions.append(f"error: {exc}")
+                    self.actions.append(f"{res.status}: {exc}")
                     break
                 except Exception as exc:  # a bug or an input validate() let through: stop here, never a traceback
                     lost.extend(f"answer lost on try {attempt}: {write_path}" for write_path in self.c.unknown_write)

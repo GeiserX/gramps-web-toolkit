@@ -1,4 +1,6 @@
 import json, os, time, unittest, tempfile, io, contextlib
+from unittest.mock import patch
+
 import gwt_geneanet as g
 
 FX = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixtures')
@@ -1207,6 +1209,30 @@ class SnapshotAgeUnrounded(unittest.TestCase):
         live = SnapshotAge._live(started=1000.0)
         out = g.snapshot_age(live, 24, now=1000.0 + 24 * 3600 + 60)
         self.assertEqual((out['snapshot_age_hours'], out['stale']), (24.0, True))
+
+
+class BatchNameLookup(unittest.TestCase):
+    PEOPLE = [{'gramps_id': 'I1', 'handle': 'h1', 'name_given': 'Alba', 'name_surname': 'Zorvalo'},
+              {'gramps_id': 'I2', 'handle': 'h2', 'name_given': 'Luis', 'name_surname': 'Barela'},
+              {'gramps_id': 'I3', 'handle': 'h3', 'name_given': 'Luis', 'name_surname': 'Varela'}]
+    RECS = [{'record_id': f'demo/{i}', 'structured': True, 'husband': {'name': 'Luis Barela', 'surname': 'Barela'},
+             'wife': {'name': 'Alba Zorvalo', 'surname': 'Zorvalo'}} for i in (1, 2)]
+
+    def test_match_folds_each_stored_name_once_for_all_records(self):
+        with tempfile.TemporaryDirectory() as d:
+            paths = [os.path.join(d, n) for n in ('dump.json', 'records.jsonl', 'quarantine.txt')]
+            for path, text in zip(paths, (json.dumps({'objects': {'people': self.PEOPLE}}),
+                                          '\n'.join(json.dumps(r) for r in self.RECS), 'Barela, Varela')):
+                with open(path, 'w', encoding='utf-8') as f:
+                    f.write(text)
+            live = g.Live(paths[0], paths[2])
+            expected = [g.judge_record(live, r) for r in self.RECS]
+            self.assertEqual([r['refs'] for r in expected], [['I1', 'I2']] * 2)
+            out = io.StringIO()
+            with patch.object(g.nov, '_full_keys', wraps=g.nov._full_keys) as keys, contextlib.redirect_stdout(out):
+                g.main(['match', '--records', paths[1], '--dump', paths[0], '--quarantine', paths[2]])
+            self.assertEqual(json.loads(out.getvalue())['results'], expected)
+            self.assertEqual(keys.call_count, len(self.PEOPLE))
 
 
 if __name__ == '__main__':

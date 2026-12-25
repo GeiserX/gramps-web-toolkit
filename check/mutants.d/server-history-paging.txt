@@ -1,0 +1,8 @@
+gwt_check/server.py | {"sort": "-id"} | {} | server history asks for the newest transactions first
+gwt_check/server.py | params.update(page=1, pagesize=limit) | params.update(pagesize=limit) | server history sends page=1, without which the server ignores pagesize
+gwt_check/server.py | params.update(page=1, pagesize=limit) | params.update(page=1) | server history asks for as many rows as --limit, not the default page of the server
+gwt_check/server.py | params.update(page=1, pagesize=limit) | params.update(page=2, pagesize=limit) | server history reads the first page
+gwt_check/server.py |     if limit > 0: |     if True: | server history never asks for a page of size 0 or less, which the server refuses
+gwt_check/server.py | (r.get("timestamp") or 0, r.get("id") or 0), reverse=True)[:limit] | (r.get("timestamp") or 0, r.get("id") or 0), reverse=True) | server history cuts to --limit when a server ignores pagesize
+gwt_check/server.py | rows = sorted(rows, key=lambda r: (r.get("timestamp") or 0, r.get("id") or 0), reverse=True)[:limit] | rows = rows[:limit] | server history sorts newest first when a server ignores sort
+gwt_check/server.py | (r.get("timestamp") or 0, r.get("id") or 0) | (r.get("timestamp") or 0) | server history breaks a tie of time by id, whatever order the server used

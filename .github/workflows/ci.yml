@@ -4,41 +4,87 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 2 * * 0"  # weekly: every package's mutants
+  workflow_dispatch:  # the same full mutants run, on demand
+
+# A new push to a pull request cancels the run it replaces. The event name keeps the weekly run and
+# pushes to main, which share a ref, out of each other's queue.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 jobs:
-  python:
+  tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
-          fetch-depth: 0  # the mutants step diffs the pull request against its base
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python -m pip install requests pytest pillow  # pillow: gwt-check --download tests on generated images
       - name: every package's tests
         run: python .github/scripts/run_tests.py
-      - name: mutants (packages this pull request touches; all on main)
+
+  # The packages a pull request touches; every package on the weekly and manual runs. All of them take
+  # about 10 hours one after another, past GitHub's 6-hour job limit, so the rows are split over
+  # runners. Not over processes on one runner: some tests assert a time limit, and a busy CPU would
+  # fail them and count a mutant as killed. A push to main skips this: its pull request ran it.
+  mutants:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the diff against the pull request's base
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install requests pytest pillow
+      - name: mutants
         env:
           BASE: ${{ github.base_ref }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
         run: |
-          if [ "${{ github.event_name }}" != pull_request ]; then
-            python .github/scripts/run_tests.py --mutants
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            python .github/scripts/run_tests.py --mutants --shard "$SHARD"
             exit 0
           fi
           changed=$(git diff --name-only "origin/$BASE...HEAD")
-          if printf '%s\n' "$changed" | grep -q '^\.github/'; then
-            python .github/scripts/run_tests.py --mutants
-          else
-            pkgs=$(printf '%s\n' "$changed" | { grep / || true; } | cut -d/ -f1 | sort -u | paste -sd, -)
-            python .github/scripts/run_tests.py --mutants --only "${pkgs:-none}"
-          fi
+          # core holds the tests and the mutants of .github/scripts
+          pkgs=$(printf '%s\n' "$changed" | { grep / || true; } | cut -d/ -f1 | sed 's/^\.github$/core/' | sort -u | paste -sd, -)
+          python .github/scripts/run_tests.py --mutants --shard "$SHARD" --only "${pkgs:-none}"
+
+  # The required check. It always runs, because a skipped required check would count as passed.
+  python:
+    if: always()
+    needs: [tests, mutants]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: tests and mutants passed
+        env:
+          TESTS: ${{ needs.tests.result }}
+          MUTANTS: ${{ needs.mutants.result }}
+        run: |
+          echo "tests: $TESTS, mutants: $MUTANTS"
+          [ "$TESTS" = success ] || exit 1
+          [ "$MUTANTS" = success ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$MUTANTS" = skipped ]; }
 
   wheel:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -54,6 +100,7 @@ jobs:
 
   spanish-poller:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

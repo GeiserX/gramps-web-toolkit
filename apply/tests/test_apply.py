@@ -1277,7 +1277,8 @@ def test_apply_on_a_current_snapshot_reads_almost_nothing(fake, scan, tmp_path, 
     assert main([str(changes), "--snapshot", str(snap), "--apply"]) == 0, capsys.readouterr()
     calls = fake.calls[start:]
     gets = [c for c in calls if c[0] == "GET"]
-    lists = [c for c in gets if c[1].endswith("/")]
+    assert gets.count(("GET", "/api/metadata/")) == 1  # the server version, once, for If-Match
+    lists = [c for c in gets if c[1].endswith("/") and c[1] != "/api/metadata/"]
     assert len(lists) == 6  # the check: one read of handles and stamps per class the plan touched
     # single reads: the stamp check before each PUT, and objects this run wrote, which the snapshot does not have
     # (Anna changed when her new family was written, so the update of her name reads her and checks her again)
@@ -2954,7 +2955,9 @@ def test_a_snapshot_since_an_older_one_reads_only_what_changed(fake, scan, tmp_p
     assert main(["--save-snapshot", str(after), "--since", str(before)]) == 0
     calls = fake.calls[start:]
     assert not [c for c in calls if c[0] != "GET" and c[1] != "/api/token/"]
-    assert len([c for c in calls if c[0] == "GET"]) <= 9 * 2  # per class: the stamps, and the changed objects at most
+    # per class: the stamps twice (the second time nothing moved) and the changed objects at most; then the members
+    # of the changed families
+    assert len([c for c in calls if c[0] == "GET"]) <= 10 * 3 + 1
     assert main(["--save-snapshot", str(full)]) == 0
     from gwt_apply import snapshot
     by_handle = lambda p: {cls: {o["handle"]: o for o in rows} for cls, rows in snapshot.load(str(p))["objects"].items()}

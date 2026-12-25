@@ -289,6 +289,15 @@ class View:
         elif kind == "link_child":
             self._link(self.resolve(op.get("family"), "Family"), self.resolve(op.get("child"), "Person"),
                        op.get("frel") or "Birth", op.get("mrel") or "Birth")
+        elif kind == "update_family":
+            fh = self.resolve(op.get("family"), "Family")
+            s = op.get("set") if isinstance(op.get("set"), dict) else {}
+            if fh in self.families:
+                for side in ("father", "mother"):
+                    ph = self.resolve(s.get(side), "Person")
+                    if ph in self.people and not self.families[fh].get(side + "_handle"):
+                        self._own(self.families, fh)[side + "_handle"] = ph
+                        self._own(self.people, ph).setdefault("family_list", []).append(fh)
         elif kind == "add_association":
             p, t = self.resolve(op.get("person"), "Person"), self.resolve(op.get("target"), "Person")
             if p in self.people and t:

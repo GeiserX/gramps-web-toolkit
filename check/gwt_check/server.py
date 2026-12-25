@@ -14,9 +14,15 @@ from .client import Client
 
 def history(client: Client, limit: int = 20) -> list[dict]:
     """The newest transactions: id, time, user and how many objects each one changed, never their contents.
-    The server answers the whole list oldest first and ignores `pagesize` and `sort` here, so this sorts it."""
-    _, rows = client.get("/transactions/history/", {})
-    rows = sorted(rows, key=lambda r: r.get("timestamp") or 0, reverse=True)[:limit]
+    The server only pages when `page` comes with `pagesize`, and refuses a page of size 0. Paged servers
+    select the newest `limit` transactions by server transaction id (`sort=-id`, the API's commit order).
+    The rows are still sorted and cut here, for a server that ignores the parameters and answers the whole
+    list oldest first."""
+    params = {"sort": "-id"}
+    if limit > 0:
+        params.update(page=1, pagesize=limit)
+    _, rows = client.get("/transactions/history/", params)
+    rows = sorted(rows, key=lambda r: (r.get("timestamp") or 0, r.get("id") or 0), reverse=True)[:limit]
     out = []
     for r in rows:
         conn = r.get("connection")

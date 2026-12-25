@@ -1,0 +1,34 @@
+# The living rule through citations and sources. file | exact text | replacement | why
+gwt_lint/rules_tree.py | if cls not in ("Citation", "Source"): | if True: | a quotation on a citation or source that reaches a living person is living-quote
+gwt_lint/rules_tree.py | if cls not in ("Citation", "Source"): | if cls != "Citation": | a source is followed to its citations
+gwt_lint/rules_tree.py | if cls not in ("Citation", "Source"): | if cls != "Source": | a citation is followed to what it hangs on
+gwt_lint/rules_tree.py | for w in reached[cls, ref]: | for w in [view.label(h) for h in view.people]: | a citation that reaches only the dead is clean
+gwt_lint/rules_tree.py | if w not in direct: | if True: | a person the note hangs on directly gets one finding, not two
+gwt_lint/rules_tree.py | f"{ref}, which reaches {w}", | f"{ref}", | the message names the living person reached
+gwt_lint/rules_tree.py | for cls, objs in (("Person", view.people), ("Family", view.families), ("Event", view.events)): | for cls, objs in (("Family", view.families), ("Event", view.events)): | a citation the snapshot has on a person reaches them
+gwt_lint/rules_tree.py | for cls, objs in (("Person", view.people), ("Family", view.families), ("Event", view.events)): | for cls, objs in (("Person", view.people), ("Event", view.events)): | a citation the snapshot has on a family reaches its spouses
+gwt_lint/rules_tree.py | for cls, objs in (("Person", view.people), ("Family", view.families), ("Event", view.events)): | for cls, objs in (("Person", view.people), ("Family", view.families)): | a citation the snapshot has on an event reaches its people
+gwt_lint/rules_tree.py | todo += x.values() | pass | a citation on a person's event link reaches them
+gwt_lint/rules_tree.py | self.on.setdefault(c, []).append(("Person", view.gid(cr.get("ref")))) | pass | a citation on a child link reaches the child
+gwt_lint/rules_tree.py | self.of.setdefault(c.get("source_handle"), []).append(h) | pass | a source reaches through the citations the snapshot has of it
+gwt_lint/rules_tree.py | [h] if cls == "Citation" else self.of.get(h, []) | [h] if cls == "Citation" else [c for cs in self.of.values() for c in cs] | a source reaches only through its own citations
+gwt_lint/rules_tree.py | self._add(f"key:{op.get('key')}", attach_targets(op), op.get("source")) | pass | a citation the list adds is followed
+gwt_lint/rules_tree.py | self._add(f"key:{op.get('key')}", attach_targets(op), op.get("source")) | self._add(f"key:{op.get('key')}", attach_targets(op)) | a source reaches through a citation the list adds
+gwt_lint/rules_tree.py | self._add(op["object"].get("citation"), attach_targets(op)) | pass | an existing citation the list attaches to a living person reaches them
+gwt_lint/rules_tree.py | self._add(op.get("citation"), [], s.get("source")) | pass | a citation the list moves counts for its new source
+gwt_lint/rules_tree.py | self._add(op.get("citation"), [("ChildRef", (op.get("family"), op.get("child")))]) | pass | the citation of a repaired child link reaches the child
+gwt_lint/rules_tree.py | if made in view.tree.handles[cls]: | if False: | a citation or source an earlier list made is found by its key
+gwt_lint/rules_tree.py | if aliases and (cls, ref) in aliases: | if False: | keys that reuse snapshot sources or citations resolve to their snapshot handles
+gwt_lint/rules_tree.py | aliases[("Source", k)] = matches[0] | pass | reused snapshot source titles map to the snapshot source
+gwt_lint/rules_tree.py | aliases[("Citation", k)] = matches[0] | pass | reused snapshot citations map to the snapshot citation
+gwt_lint/rules_tree.py | self.extra_owners.setdefault(eh, []).append(("Person", op["person"])) | pass | link_event adds the linked person to citation reachability
+gwt_lint/rules_tree.py | self.extra_owners.setdefault(eh, []).extend(dsts) | pass | move_event adds the destination owner to citation reachability
+gwt_lint/rules_tree.py | self.on.setdefault(c, []).extend(dsts) | pass | citations carried on a moved EventRef reach the destination owner
+gwt_lint/rules_tree.py | people, _, _ = _people(view, cls, ref, stored_keys=True) | people, _, _ = _people(view, cls, ref, stored_keys=False) | earlier-list keys on citation owners resolve to living people
+gwt_lint/rules_tree.py | ntype = op.get("type") if kind != "update_note" else self._note_type(view, ctx.ops, op) | ntype = op.get("type") | update_note checks its effective Transcript type from set.type or the stored note
+gwt_lint/rules_tree.py | or (kind == "update_note" and ntype == "Transcript" and "type" in s) | or False | a type-only update_note to Transcript is still checked
+gwt_lint/rules_tree.py | targets = targets + self._list_note_owners(view, ctx.ops, op.get("note")) | pass | update_note includes note attachments added by the same list
+gwt_lint/framework.py | self._own(self.families, fh)[side + "_handle"] = ph | pass | update_family parent slots are projected so family citations reach the added living parent
+gwt_lint/rules_tree.py | held = {"Person": view.people, "Family": view.families, "Event": view.events, | held = {"Person": view.people, "Event": view.events, | an update_note is judged by the family the note is on
+gwt_lint/rules_tree.py | "Citation": view.tree.handles["Citation"], "Source": view.tree.handles["Source"]} | "Source": view.tree.handles["Source"]} | an update_note is judged by the citation the note is on
+gwt_lint/rules_tree.py | "Citation": view.tree.handles["Citation"], "Source": view.tree.handles["Source"]} | "Citation": view.tree.handles["Citation"]} | an update_note is judged by the source the note is on

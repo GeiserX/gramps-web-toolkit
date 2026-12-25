@@ -675,9 +675,10 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--live", action="store_true",
                        help="the old strict read: stop when the tree changes mid-read instead of reading again what moved")
 
-    from . import documents
+    from . import documents, wedding_baptism
     documents.arguments(sub.add_parser("documentos", help="offline inventory of vital document gaps",
                                        description=documents.__doc__))
+    wedding_baptism.arguments(sub.add_parser("cruza-boda-bautismo", help="private offline marriage and baptism index comparison"))
 
     p = sub.add_parser("component-review", help="offline component and evidence review; never a deletion plan")
     p.add_argument("tree", help="full saved JSON dump, no live requests")
@@ -850,6 +851,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.cmd == "documentos":
         return documents.run(args)
+    if args.cmd == "cruza-boda-bautismo":
+        return wedding_baptism.run(args)
     try:
         handler = COMMAND_HANDLERS.get(args.cmd)
         if handler is not None:

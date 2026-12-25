@@ -1,0 +1,11 @@
+gwt_apply/client.py | headers={"If-Match": etag} if etag else {}) | headers={}) | every update on 3.26.0 or later is conditional on the object just read
+gwt_apply/client.py | headers={"If-Match": etag} if etag else {}) | headers={"If-Match": str(etag)}) | an object read without an ETag is still updated
+gwt_apply/client.py | return re.sub(r':(?:gzip|br|deflate|zstd)("?)$', r"\1", (etag or "").strip()) or None | return (etag or "").strip() or None | 3.26.0 to 3.27.0 refuse an ETag that keeps its compression suffix
+gwt_apply/client.py | if not backlinks:  # with any query parameter | if True:  # with any query parameter | a read with backlinks never replaces the object's ETag
+gwt_apply/client.py | return bool(m) and (int(m[1]), int(m[2])) >= (3, 26) | return True | a server before 3.26.0 gets no If-Match, or it would refuse every update
+gwt_apply/client.py | return bool(m) and (int(m[1]), int(m[2])) >= (3, 26) | return bool(m) and (int(m[1]), int(m[2])) >= (3, 27) | 3.26 already takes the ETag as If-Match
+gwt_apply/client.py | if self._conditional is None: | if True: | the server version is read once per run
+gwt_apply/client.py | if etag and r.status_code == 412: | if False: | a 412 names the object and the concurrent change
+gwt_apply/client.py | if r.status_code >= 500 or "database is locked" in r.text[:2000].lower(): | if r.status_code >= 412 or "database is locked" in r.text[:2000].lower(): | a 412 is never retried like a busy server
+gwt_apply/client.py | self.diverged.add((cls, obj["handle"]))  # 412: stop --until-done | pass | a 412 stops --until-done from running another pass that would overwrite the concurrent edit
+gwt_apply/ops.py | res.status = "conflict" if isinstance(exc, Stale) and exc.status == 412 else "error" | res.status = "error" | a 412 is recorded as a conflict so gwt-run stops without retrying

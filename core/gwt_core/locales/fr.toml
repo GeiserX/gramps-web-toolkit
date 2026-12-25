@@ -110,5 +110,6 @@ other = ["oncle", "cousin", "feu", "feue"]
 principal = ["mariage de", "baptême de", "bapteme de", "baptise de", "baptie de", "baptêse de", "baptêe de", "enterrement de", "inhumation de"]
 friends = ["amis de l'époux", "amis de l'épouse"]
 doubt_elided = ["n'"]
-doubt_words = ["ne", "pas", "jamais", "sans", "non", "ni", "aucun", "aucune", "peut-être", "peut être", "peutêtre", "ou", "soit"]
-doubt_stems = ["probabl", "vraisemblabl", "possibl", "suppos", "semble", "incertain", "douteu"]
+# a word counts anywhere in the clause; one written «{role} word {name}» counts only between a role marker and a name
+doubt_words = ["ne", "pas", "jamais", "sans", "non", "ni", "aucun", "aucune", "peut-être", "peut être", "peutêtre", "ou", "soit", "{role} présumé {name}", "{role} présumée {name}", "{role} présumés {name}", "{role} présumées {name}", "{role} serait {name}", "{role} seraient {name}"]
+doubt_stems = ["probabl", "vraisemblabl", "possibl", "suppos", "semble", "incertain", "douteu", "sous réserve de confirmation"]
