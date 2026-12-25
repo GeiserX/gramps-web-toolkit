@@ -1,0 +1,16 @@
+gwt_rawstore.py | if not SHA.fullmatch(parts[0]): | if False: | a manifest hash that is not 64 hex digits never becomes a cache path
+gwt_rawstore.py | if not SHA.fullmatch(parts[0]): | if not SHA.match(parts[0]): | a hash with more than 64 digits is damage
+gwt_rawstore.py | if len(parts) != len(COLUMNS): | if False: | a line with a missing cell is damage, not a line to skip
+gwt_rawstore.py | if not re.fullmatch(r'[0-9]+', parts[1]): | if False: | a size that is not a whole number is damage
+gwt_rawstore.py | return '' if parts[3] else 'the path is empty' | return '' | a row with no path is damage
+gwt_rawstore.py | clash.add(parts[3]) | pass | of two different rows for one path, neither is trusted
+gwt_rawstore.py | if rows.setdefault(parts[3], row) == row: | if rows.setdefault(parts[3], row) is row: | the same row twice is not damage
+gwt_rawstore.py | (n == 1 and tuple(parts) == COLUMNS) or not line.strip() | (n == 1 and tuple(parts) == COLUMNS) | a blank line is not damage
+gwt_rawstore.py | raise SystemExit('gwt-rawstore: damaged manifest, nothing | print('gwt-rawstore: damaged manifest, nothing | put never rewrites a damaged manifest from the rows it could read
+gwt_rawstore.py | for folder in sorted({os.path.dirname(f) or '.' for f in files}): | for folder in (): | a damaged manifest stops the run before the first request
+gwt_rawstore.py | bad += len(problems) | bad += 0 | verify counts a damaged line as bad
+gwt_rawstore.py | log('BAD  %s' % why) | pass | verify names each damaged line
+gwt_rawstore.py | elif problems:   # a hash needs no manifest | elif False:   # a hash needs no manifest | get names the damaged manifest a missing path may sit in
+gwt_rawstore.py | rows, problems = parse_manifest(folder or '.') | rows, problems = read_manifest(folder or '.'), [] | a fetch by hash works beside a damaged manifest
+gwt_rawstore.py | return list({(os.path.realpath(os.path.dirname(p)), os.path.basename(p)): p for p in reversed(out)}.values())[::-1] | return out | a file named twice is uploaded and removed once
+gwt_rawstore.py | {(os.path.realpath(os.path.dirname(p)), os.path.basename(p)): p for | {os.path.realpath(p): p for | a symbolic link keeps its own manifest row

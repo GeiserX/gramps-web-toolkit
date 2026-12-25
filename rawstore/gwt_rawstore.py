@@ -32,6 +32,7 @@ COLUMNS = ('sha256', 'size', 'key', 'path')
 EMPTY_SHA = hashlib.sha256(b'').hexdigest()
 CHUNK = 1 << 20
 TRIES, WAIT = 3, 2.0   # put: attempts per file, and seconds before the first retry (doubled each time)
+SHA = re.compile(r'[0-9a-f]{64}')
 GIT_BATCH = 1000   # migrate: names per git rm call; tens of thousands of names pass the argument limit
 
 
@@ -177,19 +178,53 @@ class S3:
 # ---------------------------------------------------------------- manifest
 
 
-def read_manifest(folder):
-    """{relative path: (sha256, size, key)} for the folder's rawstore.tsv, empty when there is none."""
+def _row_problem(parts):
+    """Why a manifest line is not a row, or ''. The hash becomes a path in the cache, so only 64 hex digits pass."""
+    if len(parts) != len(COLUMNS):
+        return '%d field(s), not %d' % (len(parts), len(COLUMNS))
+    if not SHA.fullmatch(parts[0]):
+        return 'the sha256 is not 64 lowercase hex digits'
+    if not re.fullmatch(r'[0-9]+', parts[1]):
+        return 'the size is not a whole number'
+    return '' if parts[3] else 'the path is empty'
+
+
+def parse_manifest(folder):
+    """(rows, problems) of the folder's rawstore.tsv: rows as {relative path: (sha256, size, key)}, problems as one
+    '<file> line N: why' per line that is not a row. A path with two different rows is in neither: which one is
+    right is not known."""
     path = os.path.join(folder, MANIFEST)
-    rows = {}
+    rows, problems, clash = {}, [], set()
     if os.path.isfile(path):
         with open(path, encoding='utf-8') as f:
-            for i, line in enumerate(f):
+            for n, line in enumerate(f, 1):
                 parts = line.rstrip('\n').split('\t')
-                if i == 0 and tuple(parts) == COLUMNS:
+                if (n == 1 and tuple(parts) == COLUMNS) or not line.strip():
                     continue
-                if len(parts) == 4:
-                    rows[parts[3]] = (parts[0], int(parts[1]), parts[2])
+                why = _row_problem(parts)
+                if not why:
+                    row = (parts[0], int(parts[1]), parts[2])
+                    if rows.setdefault(parts[3], row) == row:
+                        continue
+                    why = '%s already has a different row' % parts[3]
+                    clash.add(parts[3])
+                problems.append('%s line %d: %s' % (path, n, why))
+    return {rel: row for rel, row in rows.items() if rel not in clash}, problems
+
+
+def read_manifest(folder):
+    """The rows of the folder's rawstore.tsv, empty when there is none. A damaged line stops the run: whoever
+    rewrites the file from these rows would erase it."""
+    rows, problems = parse_manifest(folder)
+    if problems:
+        raise SystemExit('gwt-rawstore: damaged manifest, nothing was changed; fix it by hand:\n  ' + '\n  '.join(problems))
     return rows
+
+
+def check_manifests(files):
+    """Read the manifest beside every file before the first request, so a damaged one stops the run at the start."""
+    for folder in sorted({os.path.dirname(f) or '.' for f in files}):
+        read_manifest(folder)
 
 
 def write_manifest(folder, rows):
@@ -213,7 +248,8 @@ def manifests_under(roots):
 
 
 def expand(paths, everything=False):
-    """Files named directly, plus binary files (by extension) found under named directories."""
+    """Files named directly, plus binary files (by extension) found under named directories. Each directory entry
+    once, however many of the paths reach it; two links to one file are two entries."""
     out = []
     for p in paths:
         if os.path.isdir(p):
@@ -224,7 +260,7 @@ def expand(paths, everything=False):
             out.append(p)
         else:
             raise SystemExit('gwt-rawstore: no such file: ' + p)
-    return out
+    return list({(os.path.realpath(os.path.dirname(p)), os.path.basename(p)): p for p in reversed(out)}.values())[::-1]
 
 
 # ---------------------------------------------------------------- operations
@@ -275,6 +311,7 @@ def put(store, files, prefix='', remove=False, jobs=4, log=print):
                 log('retry %s after %s' % (path, describe(e)), file=sys.stderr)
                 time.sleep(WAIT * 2 ** n)
 
+    check_manifests(files)
     by_folder, failed = {}, []
     with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
         futs = {ex.submit(one, f): f for f in files}
@@ -306,7 +343,7 @@ def put(store, files, prefix='', remove=False, jobs=4, log=print):
 def resolve(store, ref, prefix=''):
     """A path listed in a manifest, or a sha256 (full, or a prefix of 8+ hex) -> (sha, size or None, key, name)."""
     folder, name = os.path.split(ref)
-    rows = read_manifest(folder or '.')
+    rows, problems = parse_manifest(folder or '.')
     if name in rows:
         sha, size, key = rows[name]
         return sha, size, key, name
@@ -318,6 +355,8 @@ def resolve(store, ref, prefix=''):
             return key[len(prefix):].split('/')[1], None, key, key.rsplit('/', 1)[1]
         if len(shas) > 1:
             raise SystemExit('gwt-rawstore: %s is ambiguous (%d objects)' % (ref, len(shas)))
+    elif problems:   # a hash needs no manifest; a path that is missing may sit on one of these lines
+        raise SystemExit('gwt-rawstore: no usable row for %s in a damaged manifest:\n  %s' % (ref, '\n  '.join(problems)))
     raise SystemExit('gwt-rawstore: %s is not in a manifest or the store' % ref)
 
 
@@ -343,7 +382,12 @@ def get(store, ref, cache, target=None, prefix=''):
 def verify(store, roots, deep=False, log=print):
     bad = total = 0
     for folder in manifests_under(roots):
-        for rel, (sha, size, key) in sorted(read_manifest(folder).items()):
+        rows, problems = parse_manifest(folder)
+        total += len(problems)
+        bad += len(problems)
+        for why in problems:
+            log('BAD  %s' % why)
+        for rel, (sha, size, key) in sorted(rows.items()):
             total += 1
             where = os.path.join(folder, rel)
             problem = None
@@ -398,6 +442,7 @@ def plan(store, files, prefix='', remove=False, evict=False, jobs=4, log=print):
         except Exception as e:
             return path, None, None, None, e
 
+    check_manifests(files)
     manifests, failed = {}, 0
     up, have, listed, ext = [0, 0], [0, 0], 0, {}
     with concurrent.futures.ThreadPoolExecutor(max(1, jobs)) as ex:
