@@ -89,8 +89,10 @@ class Store:
     def done(self, stem: str, label: str, image_url: str, manifest_url: str) -> Path | None:
         """If a finished file exists (on disk or in the bucket), make sure it has a row and return it."""
         p = self.find(stem)
-        if p and p.name not in self.rows and p.exists():
-            self.record(p, label, image_url, manifest_url)
+        if p and p.exists():
+            have = self.rows.get(p.name)
+            if have is None or have.get("sha256") != sha256_file(p):
+                self.record(p, label, image_url, manifest_url)
         return p
 
     def write(self, stem: str, chunks, content_type: str, label: str, image_url: str, manifest_url: str) -> Path:
@@ -134,12 +136,12 @@ class Store:
                 "manifest_url": manifest_url, "sha256": sha256_file(path), "fetched_at": now()}
 
     def record(self, path: Path, label: str, image_url: str, manifest_url: str) -> None:
-        """Give a file that was found on disk its row, unless the manifest has one for its name. A file that
-        `write` put in place does not come here: it is new, so it gets its row whatever the manifest says."""
+        """Give a file that was found on disk its row, unless the manifest already holds its sha256."""
         row = self._row(path, label, image_url, manifest_url)
         with self._lock():
             self._read_rows()  # under the lock: a row another run added since this store was made
-            if path.name in self.rows:
+            have = self.rows.get(path.name)
+            if have is not None and have.get("sha256") == row["sha256"]:
                 return  # one row per file, whoever wrote it
             self._append(row)
 

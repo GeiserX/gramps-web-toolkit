@@ -783,6 +783,10 @@ def staged_out(path):
     it is refused before the separator is dropped, so `list.jsonl/` never replaces `list.jsonl`."""
     if path.endswith(SEPARATORS):
         raise NotADirectoryError('%s ends in a path separator, so it names a folder and not a file' % path)
+    try:
+        os.lstat(path)  # catch ENOTDIR such as existing.jsonl/. before realpath strips /.
+    except FileNotFoundError:
+        pass
     target = os.path.realpath(path)  # --out is a link: the file it names is replaced and the link stays
     if os.path.lexists(target) and not os.path.isfile(target):
         return open(target, 'w', encoding='utf-8'), None, target

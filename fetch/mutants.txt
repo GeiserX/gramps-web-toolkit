@@ -192,7 +192,7 @@ gwt_fetch/iiif.py | if data[i] != 0xFF: | if False: | a byte that is not a marke
 gwt_fetch/iiif.py | if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7: | if marker == 0xD8: | a restart marker, which has no length, is stepped over before the frame
 gwt_fetch/iiif.py | marker not in (0xC4, 0xC8, 0xCC): | True: | a Huffman table before the frame is not read as the frame, so its bytes are never taken for the width
 gwt_fetch/store.py | name = self.stored.get(stem) | name = None | a file whose rawstore.tsv row says it is in the bucket is not downloaded again
-gwt_fetch/store.py | if p and p.name not in self.rows and p.exists(): | if p and p.name not in self.rows: | done() never hashes a file that lives only in the bucket
+gwt_fetch/store.py | if p and p.exists(): | if p: | done() never hashes a file that lives only in the bucket
 gwt_fetch/cli.py | if rs.is_binary_name(f) and (folder / f).is_file() | if (folder / f).is_file() | --rawstore moves binaries only; text files stay in git
 gwt_fetch/cli.py | if rs.is_binary_name(f) and (folder / f).is_file() | if rs.is_binary_name(f) | a second --rawstore run does not fail on files already in the bucket
 gwt_fetch/cli.py | rc = max(rc, 1) | rc = rc | --rawstore exits 1 when the bucket does not confirm a file

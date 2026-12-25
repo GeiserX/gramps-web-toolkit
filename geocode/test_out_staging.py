@@ -168,6 +168,15 @@ class StagedOut(unittest.TestCase):
         code, err = self.run_('--geonames', DUMP, http=http)
         self.assertEqual((code, http.calls), (2, []))
 
+    def test_a_dot_under_an_existing_file_is_refused_and_keeps_the_file(self):
+        self.old_list()
+        http = FakeHttp()
+        self.out = self.out + '/.'
+        code, err = self.run_('--geonames', DUMP, http=http)
+        self.assertEqual((code, http.calls), (2, []), err)
+        with open(os.path.join(self.dir, 'changes.jsonl'), encoding='utf-8') as f:
+            self.assertEqual(f.read(), OLD)
+
     def test_the_staged_file_is_private_while_the_run_lasts(self):
         seen = []
 

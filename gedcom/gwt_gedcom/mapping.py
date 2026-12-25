@@ -544,7 +544,7 @@ class Builder:
             if target not in cit["attach"]:
                 cit["attach"].append(target)
             texts = self.cit_texts.setdefault(cit["key"], [])
-            for t in data.all("TEXT") if data else []:  # every TEXT, and every reading of a citation the file repeats
+            for t in (*(data.all("TEXT") if data else ()), *s.all("TEXT")):  # every DATA/TEXT and direct SOUR/TEXT
                 text = t.value.strip()
                 if not text:
                     continue

@@ -272,6 +272,20 @@ def test_a_name_downloaded_again_after_its_file_was_deleted_gets_the_new_checksu
         assert len(rows(folder / "manifest.tsv")) == 2
 
 
+def test_done_repairs_stale_checksum_when_redownload_died_before_append(tmp_path, monkeypatch):
+    import hashlib
+    store = Store(tmp_path)
+    one = store.write("scan", [b"one"], "image/jpeg", "a", "http://i/1", "http://m")
+    one.unlink()
+    monkeypatch.setattr(store, "_append", lambda _row: (_ for _ in ()).throw(OSError("killed after rename")))
+    with pytest.raises(OSError):
+        store.write("scan", [b"two"], "image/jpeg", "b", "http://i/2", "http://m")
+    reopened = Store(tmp_path)
+    assert reopened.done("scan", "b", "http://i/2", "http://m") == one
+    assert reopened.rows["scan.jpg"]["sha256"] == hashlib.sha256(b"two").hexdigest()
+    assert len(rows(tmp_path / "manifest.tsv")) == 2
+
+
 def test_a_new_file_gets_its_row_in_the_lock_that_put_it_in_place(tmp_path, monkeypatch):
     fcntl = pytest.importorskip("fcntl")
     store, held = Store(tmp_path), []

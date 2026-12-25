@@ -24,3 +24,5 @@ gwt_fetch/store.py | self._size = os.stat(self.manifest).st_size | pass | a stor
 gwt_fetch/store.py | self._size = size | pass | a manifest that did not change is not read again
 gwt_fetch/store.py | self._append(self._row(final, label, image_url, manifest_url))  # a new file | self.rows.get(final.name) or self._append(self._row(final, label, image_url, manifest_url))  # a new file | a name downloaded again after its file was deleted gets a row with the new checksum
 gwt_fetch/store.py | self._read_rows()  # in the lock that put the file in place | pass  # in the lock that put the file in place | a store that writes reads the rows other stores added first
+gwt_fetch/store.py | if have is None or have.get("sha256") != sha256_file(p): | if have is None: | done repairs a stale checksum left by a redownload killed before append
+gwt_fetch/store.py | if have is not None and have.get("sha256") == row["sha256"]: | if have is not None: | record appends a new row when the manifest holds a stale checksum for the file

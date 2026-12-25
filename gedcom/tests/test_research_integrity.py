@@ -224,7 +224,8 @@ CITED = "1 SOUR @S1@\n2 PAGE f. 3\n2 DATA\n3 TEXT first reading\n"
     CITED + CITED.replace("first", "second"),  # the same citation twice, each with its own reading
     CITED + "3 TEXT second reading\n",  # one citation with two TEXT lines
     CITED + CITED.replace("first", "second") + CITED + "3 TEXT second reading\n",  # and each reading again
-], ids=["two citations", "two TEXT lines", "repeated"])
+    "1 SOUR Parish book\n2 TEXT first reading\n2 TEXT second reading\n",  # inline SOUR with direct TEXT lines
+], ids=["two citations", "two TEXT lines", "repeated", "inline SOUR direct TEXT"])
 def test_every_reading_of_one_citation_is_kept_as_its_own_note(cited):
     ops, report = run(notes_file(cited, "0 @S1@ SOUR\n1 TITL Parish book\n"))
     (cit,) = by_op(ops, "add_citation")
