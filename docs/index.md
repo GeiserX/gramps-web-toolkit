@@ -163,6 +163,7 @@ The toolkit works for genealogy in any country. `gwt-spanish-poller` and some `g
 
 - [Development](development.md): tests, building this site, and the rules for a change.
 - [Shared rules and locales](rules.md): one rule for who may be living, name folding and date reading, and a word table per language.
+- [Repository tidy report, 2026-12-25](tidy-repo-report-2026-12-25.md): what the maintenance sweep changed, the guards it added, and the decisions still open.
 - `vueread/` (`gwt_vueread`): import-only Python library packaged in the wheel for AD41 viewers and image montages (no CLI).
 
 ## Useful tools & discounts
