@@ -377,6 +377,51 @@ class MailCheckTest(unittest.TestCase):
                 _, rows = self.replies(sent, [self.answer('r1', '04/12/2026', **extra)])
                 self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1')])
 
+    def test_same_day_explicit_timestamps_compare_as_instants(self):
+        sent = [self.mail('s1', '2026-12-04T16:00:00+01:00', thread='t1')]
+        for dt in ('2026-12-04T14:58:00Z', '2026-12-04T16:00:00+01:00'):
+            for extra in ({'thread': 't1'}, {}):
+                with self.subTest(dt=dt, extra=extra):
+                    self.assertEqual(self.replies(sent, [self.answer('r0', dt, **extra)])[1], [])
+        _, rows = self.replies(sent, [self.answer('r1', '2026-12-04T15:01:00Z', thread='t1')])
+        self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1')])
+        # Calendar days at the two source offsets can disagree in the opposite order to the instants.
+        sent = [self.mail('s2', '2026-12-05T00:30:00+02:00', thread='t2')]
+        _, rows = self.replies(sent, [self.answer('r2', '2026-12-04T23:00:00Z', thread='t2')])
+        self.assertEqual([(r[0], r[4]) for r in rows], [('s2', 'r2')])
+
+    def test_only_offset_qualified_valid_timestamps_are_comparable(self):
+        for value in (None, '2026-12-04', '2026-12-04T16:00:00', '2026-02-30T09:00Z',
+                      '2026-12-04T25:00Z', '2026-12-04T15:60Z', '2026-12-04T15:00+00:60'):
+            with self.subTest(value=value):
+                self.assertIsNone(M.reply_instant(value))
+        self.assertEqual(M.reply_instant('2026-12-04T15:00:30.125Z'),
+                         M.reply_instant('2026-12-04 16:00:30.125+01:00'))
+
+    def test_a_known_thread_blocks_subject_fallback_if_its_precise_sends_are_later(self):
+        later = self.mail('late', '2026-12-04T16:00:00Z', thread='t1')
+        earlier = self.mail('early', '2026-12-04T10:00:00Z', thread='t2')
+        incoming = self.answer('r1', '2026-12-04T11:00:00Z', thread='t1')
+        for fallback in (earlier, earlier | {'thread': ''}):
+            with self.subTest(fallback=fallback):
+                self.assertEqual(self.replies([later, fallback], [incoming])[1], [])
+                rows = self.replies([later, fallback], [incoming | {'thread': 'unknown'}])[1]
+                self.assertEqual([(r[0], r[4]) for r in rows], [('early', 'r1')])
+        self.assertEqual(self.replies([later | {'date': '2026-12-05'},
+                                       earlier | {'date': '2026-12-04'}],
+                                      [incoming | {'date': '2026-12-04'}])[1][0][0], 'early')
+
+    def test_mixed_day_only_and_timestamp_rows_do_not_claim_chronology(self):
+        later = self.mail('sent', '2026-12-04T16:00:00Z', thread='t1')
+        incoming = self.answer('reply', '2026-12-03', thread='t1')
+        self.assertEqual(self.replies([later], [incoming])[1][0][0], 'sent')
+
+    def test_an_answer_does_not_close_a_same_day_reminder_that_has_not_yet_been_sent(self):
+        sent = [self.mail('s1', '2026-12-04T10:00:00Z', thread='t1'),
+                self.mail('s2', '2026-12-04T16:00:00Z', thread='t1')]
+        _, rows = self.replies(sent, [self.answer('r1', '2026-12-04T11:00:00Z', thread='t1')])
+        self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1')])
+
     def test_a_reply_after_a_reminder_in_the_same_thread_answers_the_request_and_its_reminder(self):
         for first, reminder in (({'thread': 't1'}, {'thread': 't1'}), ({}, {'thread': 's1'})):
             for day in ('2026-12-14', '2026-12-15'):  # the day of the reminder, and the day after

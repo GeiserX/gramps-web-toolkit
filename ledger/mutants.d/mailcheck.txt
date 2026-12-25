@@ -25,7 +25,7 @@ gwt_mailcheck.py | if str(mail.get('thread') or '').strip() in ids: | if str(mai
 gwt_mailcheck.py | for k in ('thread', 'id')} - {''} | for k in ('thread', 'id')} | an empty thread never matches
 gwt_mailcheck.py | for k in ('thread', 'id')} - {''} | for k in ('thread',)} - {''} | a thread equal to the sent id is a reply
 gwt_mailcheck.py | if not wanted or subject_key(mail.get('subject', '')) != wanted: | if False: | another subject is not a reply
-gwt_mailcheck.py | if sent_day and mail_day and mail_day < sent_day: | if False: | mail from before sending is not a reply
+gwt_mailcheck.py | elif sent_day and mail_day and mail_day < sent_day: | elif False: | mail from before sending is not a reply
 gwt_mailcheck.py | if not addresses(sent.get('to', '')) & addresses(mail.get('from', '')): | if False: | another sender is not a reply
 gwt_mailcheck.py | not 1 <= int(value) <= 3650 | not 1 <= int(value) <= 3651 | a follow-up more than 3650 days away is refused
 gwt_mailcheck.py | except (OSError, ValueError, OverflowError, csv.Error) as exc: | except (OSError, ValueError, csv.Error) as exc: | a date past the calendar is a clean error

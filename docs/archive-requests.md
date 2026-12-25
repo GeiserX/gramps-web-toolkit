@@ -126,6 +126,6 @@ ambiguous   s2   archivo@example.org   Solicitud   2026-12-08   r1   2026-12-04
   recorded in other threads are excluded, while a request with the same subject and no recorded thread still competes.
   When no candidate shares the incoming thread, `replies` falls back to matching by sender and subject across recorded
   threads as well.
-- An answer from the sending day counts. An answer from before that day never does.
+- With two day-only dates, an answer from the sending day counts, and an answer from before that day does not. With two offset-qualified timestamps, the answer must be strictly later. If these timestamps rule out the identified thread, do not assign the reply to another thread by subject. A mixed pair with only one timestamp does not establish chronological order.
 - A request that already has a `respuesta` can still be a candidate, because the mail may be the answer it had. When every
   candidate has one, nothing is printed.

@@ -1,0 +1,4 @@
+gwt_mailcheck.py | if mail_time <= sent_time: | if mail_time < sent_time: | timestamps that name the same instant do not establish an order
+gwt_mailcheck.py | if mail_time <= sent_time: | if False: | a reply cannot be attributed to a send that has not happened yet
+gwt_mailcheck.py | elif thread and reply_instant(incoming.get('date')) is not None and any( | elif False and any( | rejecting the time of a mapped thread cannot reattribute the reply by subject
+gwt_mailcheck.py | thread & thread_ids(m) and reply_instant(m.get('date')) is not None for m in sent | reply_instant(m.get('date')) is not None for m in sent | an unrecognized thread retains the subject fallback

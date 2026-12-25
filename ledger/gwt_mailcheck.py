@@ -28,7 +28,9 @@ written by the tool.
 
 `replies` crosses the sent-mail sheet with an export of the inbox and prints, for every sent row with no reply yet,
 the sent id, recipient, subject and the date and id of the answer: the same thread (`hilo`/`thread`, or the sent
-id), or the recipient writing back on the same subject; never a mail from before the sending day. Fill `respuesta`
+id), or the recipient writing back on the same subject. With two offset-qualified timestamps, the answer must be
+strictly later. If this rules out the known thread, its reply is not assigned to another request by subject.
+Two day-only rows still use the existing day comparison. A mixed day-only and time row cannot establish order. Fill `respuesta`
 from it and the row leaves `due`. A match is a lead to read, never proof the archive answered the request.
 An answer that fits several requests is given to none of them: each candidate gets a line that starts with
 `ambiguous`, then the same five columns and the sending day. A request and its reminders in one thread count as one
@@ -290,12 +292,27 @@ def thread_ids(sent):
     return {str(sent.get(k) or '').strip() for k in ('thread', 'id')} - {''}
 
 
+def reply_instant(value):
+    """An explicit offset makes the order of two timestamps comparable."""
+    text = str(value or '').strip()
+    if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}[T ](?:[01][0-9]|2[0-3]):[0-5][0-9]'
+                        r'(?::[0-5][0-9](?:\.[0-9]{1,6})?)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])', text):
+        return None
+    try:
+        return datetime.datetime.fromisoformat(text.replace('Z', '+00:00'))
+    except ValueError:
+        return None
+
+
 def is_reply(sent, mail):
-    """Is `mail` (from the inbox) an answer to `sent`? The same thread, or the recipient writing back on the same
-    subject; never from before the day of sending (when both days can be read)."""
+    """Match shared thread or sender and subject, without reversing any known chronology."""
     ids = thread_ids(sent)
+    sent_time, mail_time = reply_instant(sent.get('date')), reply_instant(mail.get('date'))
     sent_day, mail_day = parse_day(sent.get('date')), parse_day(mail.get('date'))
-    if sent_day and mail_day and mail_day < sent_day:
+    if sent_time is not None and mail_time is not None:
+        if mail_time <= sent_time:
+            return False
+    elif sent_day and mail_day and mail_day < sent_day:
         return False
     if str(mail.get('thread') or '').strip() in ids:
         return True
@@ -314,6 +331,10 @@ def candidates(sent, incoming):
     thread = thread_ids({'thread': incoming.get('thread')})
     if any(thread & thread_ids(m) for m in found):
         found = [m for m in found if thread & thread_ids(m) or not str(m.get('thread') or '').strip()]
+    elif thread and reply_instant(incoming.get('date')) is not None and any(
+            thread & thread_ids(m) and reply_instant(m.get('date')) is not None for m in sent):
+        # Precision ruled out the known thread; it did not turn its reply into another request's.
+        return []
     return found
 
 
