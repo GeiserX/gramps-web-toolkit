@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 import gzip
 import json
 import re
+import subprocess
 
 import pytest
 
@@ -115,7 +116,8 @@ def results(tmp_path_factory):
 
 
 def refused(done):
-    return done.returncode == 2 and bool(done.stderr.strip()) and TRACEBACK not in done.stderr
+    # Both streams: a tool that catches an error and prints its traceback on stdout has not refused anything either.
+    return done.returncode == 2 and bool(done.stderr.strip()) and TRACEBACK not in done.stdout + done.stderr
 
 
 @pytest.mark.parametrize("row", ROWS)
@@ -125,7 +127,14 @@ def test_bad_input_is_exit_2_without_a_traceback(row, results):
         assert not refused(done), f"{row} is fixed: remove it from KNOWN"
         assert TRACEBACK in done.stderr and done.stderr.strip().splitlines()[-1].startswith(KNOWN[row]), done.stderr[-400:]
     else:
-        assert refused(done), (done.returncode, done.stderr[-400:])
+        assert refused(done), (done.returncode, done.stdout[-400:], done.stderr[-400:])
+
+
+@pytest.mark.parametrize("code, out, err, ok", [
+    (2, "", "gwt-x: bad file", True), (1, "", "gwt-x: bad file", False), (2, "", "", False), (2, "bad file", "", False),
+    (2, "", TRACEBACK, False), (2, TRACEBACK, "gwt-x: bad file", False)])
+def test_what_counts_as_refused(code, out, err, ok):
+    assert refused(subprocess.CompletedProcess([], code, out, err)) is ok
 
 
 def test_the_known_rows_exist():

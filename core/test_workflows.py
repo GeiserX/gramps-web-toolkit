@@ -2,34 +2,102 @@
 from pathlib import Path
 import re
 
+import pytest
+
 WORKFLOWS = Path(__file__).resolve().parents[1] / ".github" / "workflows"
-USES = re.compile(r"^\s*(?:-\s+)?uses:\s*(\S+)\s*(.*)$", re.M)
+KEY = re.compile(r"""(?<![\w-])["']?uses["']?\s*:""")
+PINNED = re.compile(r"\s*(?:- )?uses: [\w.-]+(?:/[\w.-]+)+@[0-9a-f]{40} # v\d+\.\d+\.\d+")
+ROWS_STEP = "python .github/scripts/run_tests.py --rows"
+
+
+def uses(text):
+    """The lines with a `uses` key, however the YAML is written: a step, an inline {uses: ...}, a quoted key."""
+    return [line for line in text.splitlines() if not line.lstrip().startswith("#") and KEY.search(line)]
 
 
 def unpinned(text):
-    """The actions of a workflow that are not pinned to a full commit with its version in a comment."""
-    return [ref for ref, comment in USES.findall(text)
-            if not re.search(r"@[0-9a-f]{40}$", ref) or not re.match(r"# v\d+\.\d+\.\d+$", comment.strip())]
+    """The `uses` lines that are not one action pinned to a full commit, with its version in a comment."""
+    return [line.strip() for line in uses(text) if not PINNED.fullmatch(line.rstrip())]
 
 
 def test_the_release_runs_only_pinned_actions():
     # A tag can be moved. These jobs build, sign and publish the package, so a moved tag would change what ships.
     text = (WORKFLOWS / "release.yml").read_text(encoding="utf-8")
-    assert len(USES.findall(text)) >= 10, "the scan lost the steps"
+    assert len(uses(text)) >= 10, "the scan lost the steps"
     assert unpinned(text) == []
 
 
 def test_a_tag_a_branch_or_a_missing_version_is_not_a_pin():
     sha = "a" * 40
     for line in ("uses: actions/checkout@v7", "- uses: actions/checkout@main", f"uses: actions/checkout@{sha[:12]} # v7.0.1",
-                 f"uses: actions/checkout@{sha}"):
+                 f"uses: actions/checkout@{sha}", "- {uses: actions/checkout@v7}", "- { name: get, uses: actions/checkout@v7 }",
+                 '- "uses": actions/checkout@v7', "- uses : actions/checkout@v7", "- uses:", "- uses: docker://alpine:3.20",
+                 f"steps: [{{uses: actions/checkout@{sha}}}, {{uses: actions/setup-python@v7}}] # v7.0.1"):
         assert unpinned(f"      {line}\n"), line
-    assert unpinned(f"      - uses: actions/checkout@{sha} # v7.0.1\n") == []
+    assert unpinned(f"      - uses: actions/checkout@{sha} # v7.0.1\n      # uses: a note\n") == []
+
+
+def block(text, head):
+    """The lines under `head`, without comments, up to the next line that is not indented deeper."""
+    lines = [line for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    assert lines.count(head) == 1, f"{head!r} must be there once"
+    depth, out = len(head) - len(head.lstrip()), []
+    for line in lines[lines.index(head) + 1:]:
+        if len(line) - len(line.lstrip()) <= depth:
+            break
+        out.append(line)
+    return out
+
+
+def rows_check_problems(text):
+    """Why a pull request could pass `ci.yml` with a stale mutant row, or []. Any key not named here is a problem: an
+    `if`, a `continue-on-error`, a `needs` or a `shell` can each skip the step or hide its result."""
+    problems = []
+    if "pull_request:" not in [line.strip() for line in block(text, "on:")]:
+        problems.append("the workflow does not run on every pull request")
+    elif block(text, "  pull_request:"):
+        problems.append("pull_request has a filter")
+    if re.search(r"^(defaults|env):", text, re.M):
+        problems.append("the workflow sets defaults for every step")
+    job = block(text, "  tests:")
+    keys = {line.strip().split(":")[0] for line in job if re.match(r" {4}\S", line)}
+    if keys != {"runs-on", "timeout-minutes", "steps"}:
+        problems.append(f"the tests job has the keys {sorted(keys)}")
+    steps = re.split(r"^ {6}- ", "\n".join(block("\n".join(job), "    steps:")), flags=re.M)[1:]
+    found = [step for step in steps if ROWS_STEP in step]
+    if len(found) != 1:
+        return problems + [f"{len(found)} steps run {ROWS_STEP}"]
+    lines = sorted(line.strip() for line in found[0].splitlines() if not line.strip().startswith("name: "))
+    if lines != [f"run: {ROWS_STEP}"]:
+        problems.append(f"the step has more than its command: {lines}")
+    gate = "\n".join(block(text, "  python:"))
+    if "needs: [tests, mutants]" not in gate or '[ "$TESTS" = success ] || exit 1' not in gate:
+        problems.append("the required check does not wait for the tests job")
+    return problems
 
 
 def test_every_pull_request_checks_the_mutant_rows_of_every_package():
     # The mutants job runs only the packages a change touches, but a row may target a file of another package.
-    jobs = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8").split("\njobs:\n")[1]
-    tests = re.split(r"\n  (?=[\w-]+:\n)", jobs)[0]
-    assert tests.lstrip().startswith("tests:")
-    assert re.search(r"^\s+run: python \.github/scripts/run_tests\.py --rows$", tests, re.M)
+    assert rows_check_problems((WORKFLOWS / "ci.yml").read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("old, new", [
+    (ROWS_STEP, ROWS_STEP + " --only core"),
+    (ROWS_STEP, ROWS_STEP + " || true"),
+    (ROWS_STEP, "true"),
+    (ROWS_STEP, ROWS_STEP + "\n        if: github.event_name == 'push'"),
+    (ROWS_STEP, ROWS_STEP + "\n        if: false"),
+    (ROWS_STEP, ROWS_STEP + "\n        continue-on-error: true"),
+    (ROWS_STEP, ROWS_STEP + "\n        shell: bash -c 'true {0}'"),
+    ("- name: every mutant row still applies", "- if: false\n        name: every mutant row still applies"),
+    ("  tests:\n", "  tests:\n    if: github.event_name == 'push'\n"),
+    ("  tests:\n", "  tests:\n    continue-on-error: true\n"),
+    ("  pull_request:\n", ""),
+    ("  pull_request:\n", "  pull_request:\n    paths: [core/**]\n"),
+    ('[ "$TESTS" = success ] || exit 1', "true"),
+])
+def test_every_way_to_skip_the_rows_check_is_seen(old, new):
+    text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    end = "\n" if old == ROWS_STEP else ""
+    assert text.count(old + end) == 1
+    assert rows_check_problems(text.replace(old + end, new + end))

@@ -1,9 +1,8 @@
-"""Every gwt-read source writes candidates gwt-rank can read, dates included.
+"""Every gwt-read source writes candidates gwt-rank can read, events and years included.
 
 docs/read.md promises "the normalized records gwt-rank reads". Each source below builds candidates from its own invented
-fixture, and they go through gwt-rank's reader. A new source fails here until it has a line in SOURCES."""
+fixture, and they go through gwt-rank's reader. A new source fails here until it has a line in SOURCES and EVENTS."""
 import json
-import re
 import sys
 
 import pytest
@@ -94,6 +93,39 @@ SOURCES = {
     ("kramerius", "search"): lambda: gwt_kramerius.candidates(doc("kramerius/search-v7.json")),
 }
 
+# The events in each fixture: one {event: year} per candidate, in order. None: the record gives no year.
+EVENTS = {
+    ("pares", "search"): [{}, {}, {}],
+    ("genae", "bautismos"): [{"baptism": 1851}, {"baptism": 1872}],
+    ("genae", "casados"): [{"marriage": 1875}, {"marriage": 1875}],
+    ("genae", "defunciones"): [{"death": 1899}],
+    ("boe", "search"): [{"mention": 1902}, {"mention": 1949}],
+    ("insee", "search"): [{"birth": 1921, "death": 1985}, {"birth": 1925, "death": 1985}],
+    ("familysearch", "search"): [{"birth": 1851}],
+    ("openarch", "search"): [{"marriage": 1856}, {"birth": 1859}],
+    ("openarch", "record"): [{"marriage": 1856, "birth": None}, *[{"marriage": 1856}] * 4],
+    ("wikitree", "search"): [{"birth": 1851, "death": 1920}, {}],
+    ("archiveorg", "search"): [{}, {}],
+    ("matchid", "search"): [{"birth": 1902, "death": 1985}, {"birth": 1910, "death": 1999}],
+    ("riksarkivet", "search"): [{}, {}],
+    ("tna", "search"): [{}, {}],
+    ("tna", "record"): [{}],
+    ("census1950", "search"): [{"residence": 1950}] * 4,
+    ("digitalnz", "search"): [{}, {}],
+    ("dokuklik", "baptism"): [{"baptism": 1810}, {"baptism": 1812}],
+    ("dokuklik", "marriage"): [{"marriage": 1815}],
+    ("hiski", "search"): [{"vihityt": 1790}, {"vihityt": 1791}],
+    ("digitalarkivet", "search"): [{"event": 1900}, {"event": 1898}],
+    ("geneteka", "births"): [{"birth": 1843}, {"birth": 1845}],
+    ("freeukgen", "freereg"): [{"Baptism": 1801}, {"Marriage": 1825}],
+    ("freeukgen", "freecen"): [{"census": 1851, "birth": 1822}],
+    ("bvph", "search"): [{}, {}, {}],
+    ("delpher", "search"): [{}, {}],
+    ("trove", "search"): [{}, {}],
+    ("kramerius", "search"): [{}, {}],
+}
+RANKED = ("birth", "baptism", "christening", "death", "burial", "cremation")  # the events gwt-rank keeps
+
 # Sources gwt-rank still refuses (exit 2): they write the year as text.
 KNOWN_REFUSED = [("freeukgen", "freecen"), ("geneteka", "births")]
 # Sources whose event has a date and no `year`, so the date never scores.
@@ -110,10 +142,16 @@ def refused(candidates):
     return "" if len(rows) == len(candidates) else "rows were lost"
 
 
-def undated(candidates):
-    """True when an event names a year in its date but not in `year`, the only place gwt-rank looks."""
-    return any(event.get("year") is None and re.search(r"\b1[5-9]\d\d\b", str(event.get("date") or ""))
-               for c in candidates for event in c["events"].values())
+def years(events):
+    """{event: its first year and last year}, as written: a year as text is not the number."""
+    return {kind: (event.get("year"), event.get("year_to")) for kind, event in events.items()}
+
+
+def undated(key, candidates):
+    """True when an event of the fixture has a year and the candidate does not say it in `year`, the only place
+    gwt-rank looks."""
+    return any(want[kind] is not None and c["events"].get(kind, {}).get("year") is None
+               for c, want in zip(candidates, EVENTS[key]) for kind in want)
 
 
 @pytest.fixture(scope="module")
@@ -123,6 +161,7 @@ def built():
 
 def test_every_source_is_covered():
     assert {source for source, _ in SOURCES} == set(gwt_read.sources())
+    assert set(EVENTS) == set(SOURCES)
 
 
 def test_every_fixture_gives_candidates(built):
@@ -136,5 +175,18 @@ def test_rank_reads_the_candidates_of_every_source(built):
 
 
 def test_rank_gets_the_year_of_every_dated_event(built):
-    diff = ratchet.compare([key for key, candidates in built.items() if undated(candidates)], KNOWN_UNDATED, "KNOWN_UNDATED")
+    diff = ratchet.compare([key for key, candidates in built.items() if undated(key, candidates)], KNOWN_UNDATED, "KNOWN_UNDATED")
     assert not diff, diff
+
+
+@pytest.mark.parametrize("key", SOURCES, ids="-".join)
+def test_a_source_names_every_event_of_its_fixture(key, built):
+    assert [list(c["events"]) for c in built[key]] == [list(want) for want in EVENTS[key]]
+
+
+@pytest.mark.parametrize("key", [k for k in SOURCES if k not in KNOWN_REFUSED + KNOWN_UNDATED], ids="-".join)
+def test_a_source_and_gwt_rank_give_every_year_as_a_number(key, built):
+    want = [{kind: (year, year) for kind, year in events.items()} for events in EVENTS[key]]
+    assert [years(c["events"]) for c in built[key]] == want
+    rows = gwt_rank.normalized_rows({"candidates": built[key]})
+    assert [years(r["events"]) for r in rows] == [{k: y for k, y in w.items() if k in RANKED} for w in want]

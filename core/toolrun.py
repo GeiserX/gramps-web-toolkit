@@ -21,15 +21,23 @@ sys.argv = sys.argv[2:]
 sys.exit(getattr(importlib.import_module(module), func)())
 """
 
-# One process per tool reads the --help of the tool and of every subcommand: a process per page takes six times longer.
+# One process per tool asks the tool and every subcommand for --help: a process per page takes six times longer. The
+# options come from the argparse parser that answers, never from the text, where a sentence may name another option.
 HELP = """
-import contextlib, importlib, io, json, re, sys
+import argparse, contextlib, importlib, io, json, re, sys
 module, func = sys.argv[1].split(":")
 name, extra = sys.argv[2], json.loads(sys.argv[3])
 main = getattr(importlib.import_module(module), func)
+asked = []
+print_help = argparse.ArgumentParser.print_help
+def note(parser, file=None):
+    asked.append(parser)
+    print_help(parser, file)
+argparse.ArgumentParser.print_help = note
 pages, todo = {}, [[]] + extra
 while todo:
     path = todo.pop()
+    asked.clear()
     out = io.StringIO()
     sys.argv = [name, *path, "--help"]
     with contextlib.redirect_stdout(out):
@@ -40,7 +48,11 @@ while todo:
     if code:
         sys.exit("%s --help: exit %s" % (" ".join([name, *path]), code))
     text = out.getvalue()
-    pages[" ".join([name, *path])] = text
+    if len(asked) > 1 or not asked and "--" in text:  # a hand-written help is fine only while it has no options
+        sys.exit("%s --help: answered by %d parsers, not one" % (" ".join([name, *path]), len(asked)))
+    actions = asked[0]._option_string_actions if asked else {}
+    long = {o[2:]: a.nargs != 0 for o, a in actions.items() if o.startswith("--")}
+    pages[" ".join([name, *path])] = {"flags": sorted(long), "values": sorted(o for o in long if long[o])}
     # argparse writes the subcommands as {a,b,c} followed by `...`, sometimes on the next line
     usage = text.split("\\n\\n", 1)[0]
     for group in re.finditer(r"\\{([a-z0-9][a-z0-9,-]*)\\}(?=\\s*\\.\\.\\.)", usage):
@@ -61,8 +73,9 @@ def run(name, args, home):
     return _python(RUN, [SCRIPTS[name], name, *args], home)
 
 
-def help_pages(name, home, extra=()):
-    """{'gwt-tool sub': its --help text} for the tool and every subcommand; `extra` adds paths no usage line lists."""
+def options(name, home, extra=()):
+    """{'gwt-tool sub': {flags, values}} for the tool and every subcommand: its long options, and those that take a
+    value. `extra` adds paths no usage line lists."""
     done = _python(HELP, [SCRIPTS[name], name, json.dumps(list(extra))], home)
     if done.returncode:
         raise AssertionError(f"{name}: {done.stderr[-400:]}")

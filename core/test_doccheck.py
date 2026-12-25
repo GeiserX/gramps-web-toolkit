@@ -64,18 +64,17 @@ KNOWN_EXAMPLES = [
     ('rawstore.md', '--rawstore is not an option of `gwt-fetch`'),
     ('vocab.md', '--acts is not an option of `gwt-books`'),
 ]
-VALUE_FLAG = re.compile(r'--([A-Za-z0-9][A-Za-z0-9_-]*)[ =](?:[A-Z][A-Z0-9_\-]*\b|\{|\[?[A-Z])')
-EXTRA_PATHS = {'gwt-leads': [['archives', 'probe']]}  # answers only as the pair, so no usage line lists it
+# Subcommands no usage line lists: `archives probe` answers only as the pair, and the rest are named in the description.
+EXTRA_PATHS = {'gwt-leads': [['archives', 'probe']], 'gwt-import-gedcom': [['audit'], ['split'], ['export']]}
 
 
 def help_map():
-    """(flags, value flags) of every tool and subcommand, keyed (tool, *subcommand), from their own --help."""
+    """(flags, value flags) of every tool and subcommand, keyed (tool, *subcommand), from their own parsers."""
     with tempfile.TemporaryDirectory() as home, ThreadPoolExecutor(8) as pool:
         pages = {}
-        for tool in pool.map(lambda name: toolrun.help_pages(name, home, EXTRA_PATHS.get(name, ())), toolrun.SCRIPTS):
+        for tool in pool.map(lambda name: toolrun.options(name, home, EXTRA_PATHS.get(name, ())), toolrun.SCRIPTS):
             pages.update(tool)
-    return ({tuple(k.split()): set(doccheck.FLAG.findall(v)) for k, v in pages.items()},
-            {tuple(k.split()): set(VALUE_FLAG.findall(v)) for k, v in pages.items()})
+    return tuple({tuple(k.split()): set(v[part]) for k, v in pages.items()} for part in ('flags', 'values'))
 
 
 class RealDocsTest(unittest.TestCase):

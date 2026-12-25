@@ -6,7 +6,7 @@ import tomllib
 import ratchet
 
 ROOT = Path(__file__).resolve().parents[1]
-CLAIM = re.compile(r"Python\s*(?:>=|≥)?\s*(\d+)\.(\d+)")
+CLAIM = re.compile(r"python[\s*_`]*(?:versions?\s+)?(?:>=|≥)?[\s*_`]*(\d+)\.(\d+)", re.I)
 
 # Pages that still name an older Python.
 KNOWN_OLD = [("docs/fscache.md", "3.8"), ("docs/gate.md", "3.8"), ("docs/import-excel.md", "3.8"),
@@ -33,9 +33,10 @@ def test_no_page_names_a_python_below_the_required_one():
 
 
 def test_every_spelling_of_an_old_version_is_read():
-    for text in ("Python 3.8", "Python 3.8+", "Python >= 3.10", "Python ≥3.9", "Python\n3.8", "Python 2.7"):
+    for text in ("Python 3.8", "Python 3.8+", "Python >= 3.10", "Python ≥3.9", "Python\n3.8", "Python 2.7", "python 3.8", "PYTHON 3.8", "python3.9 -m venv",
+                 "**Python** 3.8", "Python `3.8`", "Python version 3.8", "python>=3.10"):
         assert old_claims(text, (3, 11)), text
-    assert old_claims("Python 3.11, Python 3.12+ and Python 3.20", (3, 11)) == []
+    assert old_claims("Python 3.11, python3.12, Python 3.12+ and Python 3.20", (3, 11)) == []
 
 
 def test_the_list_can_only_shrink():

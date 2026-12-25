@@ -1,0 +1,2 @@
+# PARES search results.
+gwt_pares.py | if not link: | if False: | a result row with no link to a description is skipped, never a crash

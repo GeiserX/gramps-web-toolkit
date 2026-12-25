@@ -1,7 +1,10 @@
 'use strict';
 // The poller never accepts or rejects a notification, and downloads a communication only from an allowed
-// sender, only once. A whole poll runs here against a fake browser that writes down every click, whatever
-// the poller clicks with, and the list of clicks must be exactly the one below. Every name and id is made up.
+// sender, only once. A whole poll runs here against a fake browser with a small DOM behind it. The browser
+// writes down every act: a click by locator, by mouse or inside evaluate(), a request, a page it opens. The
+// list of acts must be exactly the one below. The poller's callbacks run for real against that DOM, and
+// whatever the fake does not model is written down too, so a new way to act cannot pass unseen.
+// Every name and id is made up.
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
@@ -25,57 +28,162 @@ const LISTS = {
   ],
 };
 
-function fakePage(clicks) {
-  let tab = 'home';
-  const points = [];
-  // Any chain of getBy…/first()/nth() ends in a click that is written down with what it was aimed at.
-  const target = (what) => ({
-    first: () => target(what), last: () => target(what), nth: () => target(what), filter: () => target(what),
-    locator: (s) => target(`${what} ${s}`), getByText: (s) => target(`${what} ${s}`), getByRole: (r, o) => target(`${what} ${(o && o.name) || r}`),
-    count: async () => 0,
-    click: async () => {
-      clicks.push(what);
-      if (what === 'Notificaciones pendientes') tab = 'pending';
-      if (what === '#pane-button-1') tab = 'done';
-      if (what === 'Comunicaciones') tab = 'comm';
-    },
+// What the code under test holds is wrapped, so the use of anything the fake does not have is an act as well.
+// Symbols and the names a promise or JSON looks for are not a use.
+const PROBES = new Set(['then', 'toJSON', 'constructor']);
+function strict(name, object, acts) {
+  const refuse = (what) => { acts.push(`not modelled: ${what}`); throw new Error(`the fake browser has no ${what}`); };
+  return new Proxy(object, {
+    get: (o, key) => (key in o || typeof key === 'symbol' || PROBES.has(key) ? o[key] : refuse(`${name}.${key}`)),
+    set: (o, key) => refuse(`${name}.${key} =`),
   });
-  return {
-    goto: async () => { tab = 'home'; },
+}
+
+const flat = (s) => String(s).replace(/\s+/g, ' ').trim();
+
+// An element: a tag, its own text or its children, and maybe a shadow root. `onClick` moves the page, and
+// `points` holds every element, so a mouse click at a height finds the one drawn there.
+function element(acts, points, tag, content, { id = '', className = '', shadow = null, onClick = () => {}, act = null } = {}) {
+  const children = Array.isArray(content) ? content : [];
+  const own = Array.isArray(content) ? null : content;
+  const under = (list) => list.flatMap(c => [c, ...under(c.children)]);
+  const el = {
+    tagName: tag.toUpperCase(), id, className, children,
+    shadowRoot: shadow && strict('shadowRoot', { querySelectorAll: (s) => under(shadow).filter(matcher(s, acts)) }, acts),
+    get innerText() { return own ?? children.map(c => c.innerText).join('\n'); },
+    get textContent() { return own ?? children.map(c => c.textContent).join(''); },
+    querySelectorAll: (s) => under(children).filter(matcher(s, acts)),
+    scrollIntoView: () => {},
+    getBoundingClientRect: () => ({ x: 0, y: 10 * points.indexOf(proxy), width: 10, height: 10 }),
+    click: () => { acts.push(act || flat(el.innerText)); onClick(); },
+    dispatchEvent: (event) => { acts.push(`${event.type} event on ${act || flat(el.innerText)}`); },
+    remove: () => { if (tag !== 'app-chat-bot-view') acts.push(`removed ${tag}`); },
+  };
+  const proxy = strict(tag, el, acts);
+  points.push(proxy);
+  return proxy;
+}
+// The selectors the poller uses: *, tag, #id, .class.
+function matcher(selector, acts) {
+  const m = /^(?:(\*)|([a-z][\w-]*)|#([\w-]+)|\.([\w-]+))$/.exec(selector);
+  if (!m) { acts.push(`not modelled: selector ${selector}`); throw new Error(`the fake browser cannot read ${selector}`); }
+  return (el) => Boolean(m[1]) || (m[2] && el.tagName === m[2].toUpperCase()) || (m[3] && el.id === m[3])
+    || Boolean(m[4] && el.className.split(' ').includes(m[4]));
+}
+
+function fakePage(acts) {
+  const points = [];
+  let view = 'home';
+  const make = (tag, content, options) => element(acts, points, tag, content, options);
+  const row = (cells) => {
+    const id = cells[2];
+    const last = cells.at(-1).split('\n').map(label => make('button', label, {
+      act: `${label} in ${id}`, onClick: () => { if (label === 'Detalles') view = 'detail'; },
+    }));
+    return make('tr', [...cells.slice(0, -1).map(c => make('td', c)), make('td', last)]);
+  };
+  const tabs = [
+    make('span', 'Notificaciones pendientes', { onClick: () => { view = 'pending'; } }),
+    make('span', 'Notificaciones realizadas', { id: 'pane-button-1', onClick: () => { view = 'done'; } }),
+    make('span', 'Comunicaciones', { onClick: () => { view = 'comm'; } }),
+  ];
+  // Like DEHú, the lists sit inside a web component. The chat bot is there because the poller removes it.
+  const inside = (content) => [...tabs, make('app-chat-bot-view', ''), make('app-list', [], { shadow: content })];
+  const views = { home: inside([]), detail: inside([make('button', 'Ver documentos')]) };
+  for (const [key, [header, ...rows]] of Object.entries(LISTS)) {
+    views[key] = inside([make('table', [make('tr', header.map(c => make('th', c))), ...rows.map(row)])]);
+  }
+  const shown = () => views[view];
+  // Locators read through shadow roots, as Playwright's do.
+  const deep = (list) => list.flatMap(el => [el, ...deep(el.children), ...(el.shadowRoot ? deep(shadowOf(el)) : [])]);
+  const shadowOf = (el) => el.shadowRoot.querySelectorAll('*').filter((c, _, all) => !all.some(p => p.children.includes(c)));
+  const textMatch = (want, exact) => (el) => (want instanceof RegExp ? want.test(flat(el.innerText))
+    : exact ? flat(el.innerText) === want : flat(el.innerText).toLowerCase().includes(want.toLowerCase()));
+  const byText = (scope, want, { exact = false } = {}) => {
+    const hits = deep(scope).filter(textMatch(want, exact));
+    return hits.filter(el => !deep(el.children).some(c => hits.includes(c)));
+  };
+  const byRole = (scope, role, { name = '', exact = false } = {}) =>
+    deep(scope).filter(el => el.tagName === role.toUpperCase()).filter(textMatch(name, exact));
+  const locate = (find) => strict('locator', {
+    first: () => locate(() => find().slice(0, 1)), last: () => locate(() => find().slice(-1)),
+    nth: (n) => locate(() => find().slice(n, n + 1)),
+    filter: ({ hasText = '' } = {}) => locate(() => find().filter(textMatch(hasText, false))),
+    locator: (s) => locate(() => deep(find().flatMap(el => el.children)).filter(matcher(s, acts))),
+    getByText: (want, o) => locate(() => byText(find().flatMap(el => el.children), want, o)),
+    getByRole: (role, o) => locate(() => byRole(find().flatMap(el => el.children), role, o)),
+    count: async () => find().length,
+    isVisible: async () => find().length > 0,
+    innerText: async () => find()[0].innerText,
+    click: async () => {
+      const [el] = find();
+      if (!el) { acts.push('click on a missing element'); throw new Error('Timeout: no element to click'); }
+      el.click();
+    },
+  }, acts);
+  const document = strict('document', {
+    querySelectorAll: (s) => shown().flatMap(el => [el, ...el.querySelectorAll('*')]).filter(matcher(s, acts)),
+  }, acts);
+  class Event { constructor(type) { this.type = type; } }
+  // A callback of evaluate() is rebuilt from its source, as in a real browser, with the page's own globals. One that
+  // fails is an act too: the poller may swallow the error, and what the callback was after would stay unseen.
+  const globals = {
+    document, Event, MouseEvent: Event, PointerEvent: Event, KeyboardEvent: Event,
+    location: strict('location', {}, acts), navigator: strict('navigator', {}, acts),
+    fetch: async (url) => { acts.push(`request to ${url}`); return {}; },
+    XMLHttpRequest: class { open(method, url) { acts.push(`request to ${url}`); } send() {} },
+  };
+  globals.window = globals.self = globals.globalThis = strict('window', { ...globals }, acts);
+  const answer = 'https://dehu.example/api/v1/communications/x/document';
+  return strict('page', {
+    goto: async (url) => { acts.push(`open ${url}`); view = 'home'; },
     waitForTimeout: async () => {},
-    waitForURL: async () => {},
+    waitForURL: async (rx) => { if (!rx.test(view === 'detail' ? '/communication-detail/' : '/')) throw new Error('not there'); },
     waitForResponse: async (match) => {
-      const url = 'https://dehu.example/api/v1/communications/x/document';
-      if (!match({ url: () => url })) throw new Error('no such answer');
-      return { url: () => url, json: async () => ({ mimeType: 'application/pdf', content: Buffer.from('invented').toString('base64') }) };
+      if (!match({ url: () => answer })) throw new Error('no such answer');
+      return { url: () => answer, json: async () => ({ mimeType: 'application/pdf', content: Buffer.from('invented').toString('base64') }) };
     },
     innerText: async () => 'Notificaciones pendientes\n1\nNotificaciones realizadas\n1\n',
     url: () => 'https://dehu.example/es/home-view',
     content: async () => '',
     screenshot: async () => {},
-    click: async (selector) => { clicks.push(selector); },
-    locator: target,
-    getByText: (text) => target(String(text)),
-    getByRole: (role, options) => target(String((options && options.name) || role)),
-    // The table when asked for rows; a point when asked where a button is, remembered for mouse.click.
-    evaluate: async (_, arg) => {
-      if (!arg) return { rows: LISTS[tab] || [], total: null };
-      points.push(`${arg[0]} in ${arg[1] || 'the page'}`);
-      return { x: points.length - 1, y: 0 };
+    click: async (selector) => locate(() => deep(shown()).filter(matcher(selector, acts))).click(),
+    locator: (selector) => locate(() => deep(shown()).filter(matcher(selector, acts))),
+    getByText: (want, o) => locate(() => byText(shown(), want, o)),
+    getByRole: (role, o) => locate(() => byRole(shown(), role, o)),
+    evaluate: async (callback, arg) => {
+      try {
+        return await new Function(...Object.keys(globals), `return (${callback});`)(...Object.values(globals))(arg);
+      } catch (e) {
+        acts.push(`evaluate failed: ${e.message}`);
+        throw e;
+      }
     },
-    mouse: { click: async (x) => { clicks.push(points[x]); } },
-  };
+    mouse: strict('mouse', {
+      click: async (x, y) => {
+        const el = points[Math.floor(y / 10)];
+        if (!el || !deep(shown()).includes(el)) acts.push(`click on nothing at ${x},${y}`);
+        else el.click();
+      },
+    }, acts),
+  }, acts);
 }
 
 async function poll(t, senders) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poller-clicks-'));
-  const clicks = [], load = Module._load;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'poller-acts-'));
+  const acts = [], load = Module._load;
   t.after(() => { Module._load = load; fs.rmSync(dir, { recursive: true, force: true }); });
-  const page = fakePage(clicks);
-  const context = {
+  const page = fakePage(acts);
+  const context = strict('context', {
     pages: () => [page], close: async () => {}, setExtraHTTPHeaders: async () => {},
-    newCDPSession: async () => ({ send: async () => ({ userAgent: 'HeadlessChrome' }) }),
-  };
+    newCDPSession: async () => strict('session', {
+      send: async (method) => {
+        // The two calls that name the browser. Anything else over devtools could click.
+        if (!['Browser.getVersion', 'Network.setUserAgentOverride'].includes(method)) acts.push(`devtools ${method}`);
+        return { userAgent: 'HeadlessChrome' };
+      },
+    }, acts),
+  }, acts);
   Module._load = (name, ...rest) => (name === 'playwright' ? { chromium: { launchPersistentContext: async () => context } } : load(name, ...rest));
   fs.writeFileSync(path.join(dir, 'p.json'), JSON.stringify({ polled_at: 'a', downloaded_ids: [SEEN] }));
   const config = path.join(dir, 'config.json');
@@ -83,22 +191,68 @@ async function poll(t, senders) {
     state_dir: dir, download_senders: senders, people: [{ id: 'p', sede: false, auth: { kind: 'pkcs12', pfx: 'none.p12' } }],
   }));
   const code = await main(['--config', config]);
-  return { code, clicks, state: JSON.parse(fs.readFileSync(path.join(dir, 'p.json'), 'utf8')) };
+  return { code, acts, state: JSON.parse(fs.readFileSync(path.join(dir, 'p.json'), 'utf8')) };
 }
 
-const LISTING = ['Notificaciones pendientes', '#pane-button-1', 'Comunicaciones'];
+const HOME = 'open https://dehu.redsara.es/es/home-view', START = 'open https://dehu.redsara.es/';
+const LISTING = [START, 'Notificaciones pendientes', 'Notificaciones realizadas', HOME, 'Comunicaciones'];
+const PENDING = '000000000000000000b1';
 
 test('a poll with a pending notification clicks the three tabs and nothing else', async (t) => {
-  const { code, clicks, state } = await poll(t, []);
-  assert.deepStrictEqual(state.dehu.pending.map(n => n.id), ['000000000000000000b1'], 'the notification must be on the page');
-  assert.deepStrictEqual(clicks, LISTING);
+  const { code, acts, state } = await poll(t, []);
+  assert.deepStrictEqual(state.dehu.pending.map(n => n.id), [PENDING], 'the notification must be on the page');
+  assert.deepStrictEqual(acts, LISTING);
   assert.strictEqual(code, EXIT_CHANGED);
 });
 
 test('only a new communication from an allowed sender is opened and downloaded', async (t) => {
-  const { clicks, state } = await poll(t, ['registro de prueba']);
+  const { acts, state } = await poll(t, ['registro de prueba']);
   assert.strictEqual(state.dehu.communications.length, 3);
-  assert.deepStrictEqual(clicks, [...LISTING, 'Comunicaciones', `^Detalles?$ in ${WANTED}`, '^Ver documentos$ in the page']);
+  assert.deepStrictEqual(acts, [...LISTING, HOME, 'Comunicaciones', `Detalles in ${WANTED}`, 'Ver documentos']);
   assert.deepStrictEqual(state.downloaded.map(f => path.basename(f)), [`2026-11-13-${WANTED}.pdf`]);
   assert.deepStrictEqual(state.downloaded_ids, [SEEN, WANTED]);
 });
+
+// The two tests above are worth something only if the fake writes down a click however it is made.
+const inPage = (act) => (page) => page.evaluate(act);
+const WAYS = {
+  'a locator': (page) => page.getByText('Aceptar').first().click(),
+  'a locator, only when count() finds the button': async (page) => {
+    const button = page.getByRole('button', { name: 'Aceptar' });
+    if (await button.count() > 0) await button.first().click();
+  },
+  'a locator inside the row': (page) => page.locator('tr').getByText('Aceptar', { exact: true }).click(),
+  'click() inside evaluate()': inPage(() => {
+    const visit = (root) => {
+      for (const el of root.querySelectorAll('*')) {
+        if (el.tagName === 'BUTTON' && el.textContent === 'Aceptar') el.click();
+        if (el.shadowRoot) visit(el.shadowRoot);
+      }
+    };
+    visit(document);
+  }),
+  'an event inside evaluate()': inPage(() => {
+    for (const host of document.querySelectorAll('app-list')) {
+      for (const el of host.shadowRoot.querySelectorAll('button')) if (el.innerText === 'Aceptar') el.dispatchEvent(new MouseEvent('click'));
+    }
+  }),
+  'the mouse, at the point the page gives': async (page) => {
+    const at = await page.evaluate(() => {
+      const [host] = document.querySelectorAll('app-list');
+      const b = [...host.shadowRoot.querySelectorAll('button')].find(el => el.innerText === 'Aceptar').getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    });
+    await page.mouse.click(at.x, at.y);
+  },
+  'a request from the page': inPage(() => fetch('/api/Aceptar', { method: 'POST' })),
+  'a key press, which the fake does not model': (page) => page.keyboard.press('Aceptar'),
+  'a DOM call the fake does not model': inPage(() => document.querySelectorAll('app-list')[0].shadowRoot.querySelector('button').click()),
+};
+for (const [way, accept] of Object.entries(WAYS)) {
+  test(`the fake browser writes down ${way}`, async () => {
+    const acts = [], page = fakePage(acts);
+    await page.getByText('Notificaciones pendientes', { exact: true }).click();
+    await Promise.resolve().then(() => accept(page)).catch(() => {});  // the poller may swallow the error too
+    assert.match(acts.slice(1).join(', '), /Aceptar|not modelled/);
+  });
+}
