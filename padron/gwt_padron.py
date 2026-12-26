@@ -206,7 +206,9 @@ def stated_birthplace(row):
 def birth_search(row, census_year, today=None):
     """Local search brief, not an act finding, claim, confirmed identity or outbound search."""
     stated, warning = census_birth(row, census_year)
-    age_window = birth_window(census_year, row.get('edad'))
+    raw_age = str(row.get('edad') or '').strip()
+    age_window = birth_window(census_year, raw_age)
+    impossible_age = age_window is None and re.fullmatch(r'[+-]?\d(?:_?\d)*', raw_age)
     windows = []
     if stated:
         y = stated['anio']
@@ -216,14 +218,17 @@ def birth_search(row, census_year, today=None):
         windows.append({'base': 'edad-estimada', 'anios': age_window})
     if len(windows) > 1:
         warning = 'fecha-y-edad-discrepan'
-    plan = {}
+    plan = {'aviso_edad': 'edad-fuera-de-rango'} if impossible_age else {}
     if warning:
         plan['aviso'] = warning
     if not windows:
         return None, plan or None
     window = windows[0]['anios']
     if any(not 1000 <= part['anios'][0] <= part['anios'][1] <= census_year + 1 for part in windows):
-        return None, {'aviso': 'ventana-fuera-de-rango'}
+        plan['aviso'] = 'ventana-fuera-de-rango'
+        if stated:
+            plan['fecha_escrita'] = dict(valor=stated['valor'], precision=stated['precision'])
+        return None, plan
     today = today or datetime.date.today()
     if not (row.get('nombre') or '').strip() or any(part['anios'][1] >= today.year - 100 for part in windows):
         # Do not emit actionable targets for unnamed or possibly living people.
@@ -335,6 +340,8 @@ def print_report(entries):
                 line = f"  {m['nombre']} ({m['rol']}) -> sin edad, sin ventana"
             if plan.get('aviso'):
                 line += ' | ' + plan['aviso']
+            if plan.get('aviso_edad'):
+                line += ' | ' + plan['aviso_edad']
             if m['candidatos']:
                 for c in m['candidatos']:
                     print(f"{line} | candidato: card {c['card']} {c['fecha']} padres {c['padres']}")

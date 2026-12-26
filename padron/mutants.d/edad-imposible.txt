@@ -1,0 +1,4 @@
+gwt_padron.py | plan = {'aviso_edad': 'edad-fuera-de-rango'} if impossible_age else {} | plan = {} | an impossible integer is distinct from a missing age
+gwt_padron.py | impossible_age = age_window is None and re.fullmatch(r'[+-]?\d(?:_?\d)*', raw_age) | impossible_age = age_window is None | a blank or unreadable age is not an impossible integer
+gwt_padron.py | re.fullmatch(r'[+-]?\d(?:_?\d)*', raw_age) | re.fullmatch(r'[+-]?[0-9]+', raw_age) | the warning recognizes Unicode decimal ages accepted by int
+gwt_padron.py | plan['fecha_escrita'] = dict(valor=stated['valor'], precision=stated['precision']) | pass | a recognized date stays visible even when its search window is disallowed
