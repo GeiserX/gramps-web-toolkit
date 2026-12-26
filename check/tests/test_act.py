@@ -201,6 +201,8 @@ def test_a_badly_typed_act_is_refused_as_bad_input_not_a_crash(tmp_path, capsys,
     a.write_text(json.dumps({**_act(), **bad}))
     d = tmp_path / "t.json"
     d.write_text(json.dumps({"tree": "x", "dumped_at": "", "objects": selftest.clean_tree()}))
+    with pytest.raises(BadInput):
+        load_act(str(a))
     assert main(["act", str(a), str(d)]) == 2
 
 

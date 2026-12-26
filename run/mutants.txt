@@ -13,7 +13,7 @@ gwt_run.py | self.pre.unlink()  # half a snapshot | pass  # half a snapshot | a 
 gwt_run.py | if now - last >= stall: | if False: | the watchdog ends a step that shows no progress
 gwt_run.py | if grown != sizes: | if False: | an API call in the step's log counts as progress
 gwt_run.py | if code == 1 and new: | if False: | a new gwt-check finding stops the run with exit 7
-gwt_run.py | if tries == 1: | if False: | the first apply try checks the tree against the backup before any write
+gwt_run.py | if not self._wrote():  # nothing written yet | if False:  # nothing written yet | the first apply try checks the tree against the backup before any write
 gwt_run.py | if code == 2 or (rows and before and counts["not run"] == len(rows)): | if False: | an apply that stopped before its first write (a refused server backup, bad input) is not tried again
 gwt_run.py | for this in range(1, self.args.apply_tries + 1): | for this in range(step.get("tries", 0) + 1, self.args.apply_tries + 1): | --apply-tries counts the tries of this invocation, not of every run
 gwt_run.py | if self.state.get("target") != self.target: | if False: | a rerun pointed at another server or tree is refused
@@ -25,7 +25,7 @@ gwt_run.py | except BaseException:  # Ctrl-C | except ZeroDivisionError:  # Ctrl
 gwt_run.py | handlers = {sig: signal.signal(sig, _signalled) for sig in (signal.SIGTERM, signal.SIGHUP)} | handlers = {} | SIGTERM on gwt-run stops the run cleanly and marks the step stopped
 gwt_run.py | lines = [f"[refused] {p}" for p in problems] | lines = [] | a dry run that stops on a likely duplicate names the op behind it
 gwt_run.py | {r['reason'] or actions.get(r['key'], '')} | {r['reason']} | a refused skip says why it is a skip
-gwt_run.py | self.mark("apply", "refused" if tries == 1 else "failed", exit=code) | self.mark("apply", "refused", exit=code) | an apply try that stops before writing, after an earlier try wrote, never lets a rerun take the backup again
+gwt_run.py | "refused" if not self._wrote() else "failed" | "refused" | an apply try that stops before writing, after an earlier try wrote, never lets a rerun take the backup again
 gwt_run.py | raise Stop(EXIT["verify"], | print(EXIT["verify"], | a verify that reads an op as missing stops the run with exit 6
 gwt_run.py | written = steps["apply"]["status"] not in ("todo", "refused") | written = steps["apply"]["status"] not in ("todo",) | an apply refused before any write lets a rerun start over from a new backup
 gwt_run.py | if any('"server-backup"' in line and json.loads(line).get("event") == "server-backup" | if any('"server-backup"' in line | only the server's confirmation counts as a server backup, never a logged refusal

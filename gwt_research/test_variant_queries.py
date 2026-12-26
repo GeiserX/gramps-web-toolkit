@@ -276,6 +276,23 @@ def test_cli_invalid_input_exits_2(tmp_path):
     assert run.returncode == 2 and "duplicate" in run.stderr
 
 
+@pytest.mark.parametrize("old, new, message", [
+    ('"event_year": 1905', '"event_year": NaN', "invalid JSON constant: NaN"),
+    ('"event_year": 1905', '"event_year": Infinity', "invalid JSON constant: Infinity"),
+    ('"event_year": 1905', '"event_year": 1905, "event_year": 1905', "duplicate JSON field: 'event_year'")])
+def test_cli_refuses_json_that_is_valid_but_for_one_field(tmp_path, capsys, old, new, message):
+    paths = tmp_path / "suggest.json", tmp_path / "person.json"
+    good = json.dumps(person(1905))
+    paths[0].write_text(json.dumps(suggest()), encoding="utf-8")
+    paths[1].write_text(good, encoding="utf-8")
+    assert vq.main([*map(str, paths), "invented-source"]) == 0
+    capsys.readouterr()
+    paths[1].write_text(good.replace(old, new), encoding="utf-8")
+    assert vq.main([*map(str, paths), "invented-source"]) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and message in err
+
+
 def test_cli_expansion_flags(tmp_path):
     run = _cli(tmp_path, suggest(), person(1905), "--expand-year")
     assert run.returncode == 0

@@ -1,0 +1,6 @@
+# DIGIBIB viewers: a second run, a refused image and a page with no image.
+gwt_fetch/digibib.py | if store and store.done(stem, pg.label, "", view): | if False: | a second run never asks again for a finished page
+gwt_fetch/digibib.py | if not r.ok or not ctype.startswith("image/"): | if not ctype.startswith("image/"): | an HTTP error is never saved as an image
+gwt_fetch/digibib.py | if not r.ok or not ctype.startswith("image/"): | if not r.ok: | a web page is never saved as an image
+gwt_fetch/digibib.py | if not m: | if False: | a page with no image link does not stop the run
+gwt_fetch/digibib.py | return 1 if failed else 0 | return 0 | a missing page reaches the exit code

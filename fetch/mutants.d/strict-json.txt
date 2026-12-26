@@ -1,0 +1,4 @@
+gwt_fetch/index_locator.py | object_pairs_hook=_unique, | object_pairs_hook=dict, | a repeated field in a locator is refused, not read as the last one
+gwt_fetch/index_locator.py | parse_constant=_reject_constant) | parse_constant=float) | NaN and Infinity in a locator are refused
+gwt_fetch/surname_clusters.py | object_pairs_hook=_unique_fields, | object_pairs_hook=dict, | a repeated field in a cluster file is refused, not read as the last one
+gwt_fetch/surname_clusters.py | parse_constant=_bad_constant) | parse_constant=float) | NaN and Infinity in a cluster file are refused

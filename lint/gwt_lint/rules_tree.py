@@ -210,7 +210,7 @@ def _mentions(text, names, words, window=8) -> bool:
 def _changed(view, ref, s) -> list[str]:
     """The fields of an update_event's `set` that differ from what the event has, compared as gwt-apply compares
     them before it skips the op as a no-op: a date by what it means, a place by the place it names."""
-    ev = view.events.get(view.resolve(ref, "Event")) or {}
+    ev = view.events.get(_stored_or_made(view, "Event", ref)) or {}
     out = []
     for k, v in s.items():
         if k == "date":
@@ -219,7 +219,7 @@ def _changed(view, ref, s) -> list[str]:
             except dates.DateError:  # gwt-apply refuses the op: nothing to call a no-op
                 same = False
         elif k == "place":
-            same = (view.resolve(v, "Place") if v else None) == (ev.get("place") or None)
+            same = (_stored_or_made(view, "Place", v) if v else None) == (ev.get("place") or None)
         elif k in ("type", "description"):
             same = text_of(ev.get(k)) == v
         else:
@@ -265,8 +265,14 @@ class Protect(Rule):
             names.append((fold(view.gid(h)), first[0] if first else "", set(fold(sur).split())))
         words = _life_words(sec.get("locales") or LOCALES)
 
+        given = _events_given(view, ctx.ops)
+
         def hit(cls, ref):
-            people, families, _ = _people(view, cls, ref, families_as_spouses=False)
+            people, families, _ = _people(view, cls, ref, families_as_spouses=False, stored_keys=True)
+            if cls == "Event":  # and whoever this list links the event to, before or after this op
+                for c, r in given.get(_stored_or_made(view, "Event", ref), []):
+                    p, f, _ = _people(view, c, r, families_as_spouses=False, stored_keys=True)
+                    people, families = people + p, families + f
             who = [h for h in people if h in prot] + [f for f in families if f in fams]
             return [view.label(h) if h in view.people else f"family {view.gid(h)}" for h in who]
 
@@ -276,9 +282,9 @@ class Protect(Rule):
                 for cls, ref in attach_targets({"to": op.get("from")}):
                     for who in hit(cls, ref):
                         out.append(self.finding("protect-event", op, f"removes an event from protected {who}"))
-            if kind in ("add_event", "move_event"):
-                owners = [("Person", op.get("person")), ("Family", op.get("family"))] if kind == "add_event" \
-                    else attach_targets({"to": op.get("to")})
+            if kind in ("add_event", "move_event", "link_event"):
+                owners = attach_targets({"to": op.get("to")}) if kind == "move_event" \
+                    else [("Person", op.get("person")), ("Family", op.get("family"))]
                 for who in (w for cls, ref in owners if ref for w in hit(cls, ref)):
                     out.append(self.finding("protect-event", op, f"adds an event to protected {who}"))
             elif kind == "update_event":
@@ -343,6 +349,20 @@ def _cited(obj) -> set[str]:
     return out
 
 
+def _events_given(view, ops) -> dict[str, list[tuple[str, object]]]:
+    """Event handle -> [(class, ref)] of who the list's add_event, link_event and move_event ops give the event to. An
+    add_event counts too: its key can name an event an earlier run stored before it linked it to anyone."""
+    out = {}
+    for op in ops:
+        ref = f"key:{op.get('key')}" if op["op"] == "add_event" else op.get("event")
+        to = [("Person", op.get("person")), ("Family", op.get("family"))] if op["op"] in ("add_event", "link_event") else \
+            attach_targets({"to": op.get("to")}) if op["op"] == "move_event" else []
+        eh = _stored_or_made(view, "Event", ref) if to else None
+        if eh:
+            out.setdefault(eh, []).extend((c, r) for c, r in to if r)
+    return out
+
+
 class _Citers:
     """What each citation and source hangs on, in the snapshot and through the links the list adds."""
 
@@ -351,7 +371,7 @@ class _Citers:
         self.aliases = self._build_aliases(view, ops)
         self.on = {}  # citation handle -> [(class, ref)] of what cites it
         self.of = {}  # source handle -> the citations of it
-        self.extra_owners = {}  # event handle -> [(class, ref)] added by link_event or move_event
+        self.extra_owners = _events_given(view, ops)
         for cls, objs in (("Person", view.people), ("Family", view.families), ("Event", view.events)):
             for h, o in objs.items():
                 for c in _cited(o):
@@ -372,15 +392,10 @@ class _Citers:
                 self._add(op.get("citation"), [], s.get("source"))
             elif kind == "repair_child_backlink":
                 self._add(op.get("citation"), [("ChildRef", (op.get("family"), op.get("child")))])
-            elif kind == "link_event":
-                eh = _stored_or_made(view, "Event", op.get("event"))
-                if eh and op.get("person"):
-                    self.extra_owners.setdefault(eh, []).append(("Person", op["person"]))
             elif kind == "move_event":
                 eh = _stored_or_made(view, "Event", op.get("event"))
                 dsts = attach_targets({"to": op.get("to")})
                 if eh and dsts:
-                    self.extra_owners.setdefault(eh, []).extend(dsts)
                     for scls, sref in attach_targets({"to": op.get("from")}):
                         sh = _stored_or_made(view, scls, sref)
                         src = (view.people if scls == "Person" else view.families).get(sh)
@@ -494,6 +509,7 @@ class Living(Rule):
                 out += [f"{view.label(h)} ({living(h)[1]})" for h in people if living(h)[0]]
             return list(dict.fromkeys(out))
 
+        given = _events_given(view, ctx.ops)
         out, citers, reached = [], None, {}
         for op in ctx.ops:
             kind = op["op"]
@@ -530,7 +546,8 @@ class Living(Rule):
                     targets = attach_targets(op) if kind != "update_note" else self._note_owners(view, op.get("note"))
                     if kind == "update_note":
                         targets = targets + self._list_note_owners(view, ctx.ops, op.get("note"))
-                    direct = alive(targets)
+                    direct = alive(targets + [who for cls, ref in targets if cls == "Event"  # who the list links it to
+                                              for who in given.get(_stored_or_made(view, "Event", ref), [])])
                     for w in direct:
                         out.append(self.finding("living-quote", op, f"a quotation attached to {w}",
                                                 "summarise it without the quotation"))

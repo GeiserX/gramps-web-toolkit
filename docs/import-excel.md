@@ -1,6 +1,6 @@
 # gwt-import-excel
 
-Turns rows of a research workbook (.xlsx), such as a cousin's spreadsheet or an archive's index, into a [gwt-apply](apply.md) change list for review. It never writes to Gramps and never decides who is a duplicate: [gwt-apply's preflight](apply.md) does. Python 3.8+, standard library only.
+Turns rows of a research workbook (.xlsx), such as a cousin's spreadsheet or an archive's index, into a [gwt-apply](apply.md) change list for review. It never writes to Gramps and never decides who is a duplicate: [gwt-apply's preflight](apply.md) does. Python 3.11+, standard library only.
 
 ```sh
 cd importxl

@@ -65,6 +65,15 @@ class Controls(Base):
         self.assertEqual([r[1] for r in rows if r[0] == 'control'], ['before', 'after'])
         self.assertEqual(['Smith' in r.full_url for r in net.requests], [True, False, True])
 
+    def test_passing_after_control_publishes_both_files(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, RESULTS), (200, RESULTS))
+        code, rows, text = self.search(net, gate, '--controls', 'after')
+        self.assertEqual(code, 0, text)
+        paths = [r[1] for r in rows if r[0] in ('evidence', 'candidates')]
+        self.assertEqual(len(paths), 2)
+        self.assertEqual(self.out_files(), sorted(os.path.basename(p) for p in paths))
+
     def test_a_short_canary_before_means_no_search(self):
         gate = FakeGate()
         net = FakeNet(gate, (200, ONE))
@@ -111,6 +120,32 @@ class Controls(Base):
         kept = self.out_files()
         code, _, _ = self.search(net, gate, '--controls', 'after')
         self.assertEqual((code, self.out_files()), (gwt_reader.EXIT_WALL, kept))
+
+    def test_after_control_preserves_sibling_writes_even_to_the_same_key(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, NONE), (200, ONE))
+        key = gwt_reader.search_key('placeholder', [])
+        paths = []
+
+        def concurrent(req, timeout):
+            response = net(req, timeout)
+            if len(net.requests) == 2:
+                for name in ['other.txt', key + '.json']:
+                    path = os.path.join(self.out, name)
+                    with open(path, 'w') as f:
+                        f.write('sibling')
+                    paths.append(path)
+            return response
+
+        from unittest.mock import patch
+        with patch.object(gwt_reader, 'search_key', return_value=key):
+            code, rows, _ = self.search(concurrent, gate, '--controls', 'after')
+        self.assertEqual(code, gwt_reader.EXIT_WALL)
+        self.assertEqual([r[0] for r in rows].count('removed'), 2)
+        self.assertEqual(self.out_files(), sorted(os.path.basename(p) for p in paths))
+        for path in paths:
+            with open(path) as f:
+                self.assertEqual(f.read(), 'sibling')
 
     def test_controls_read_the_search_fresh_not_from_the_cache(self):
         gate = FakeGate()

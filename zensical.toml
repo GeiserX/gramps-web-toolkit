@@ -145,6 +145,7 @@ nav = [
   { Development = [
       { Development = "development.md" },
       { "Shared rules and locales" = "rules.md" },
+      { "Repository tidy report 2026-12-25" = "tidy-repo-report-2026-12-25.md" },
     ] },
   { "Tools & Discounts" = "tools.md" },
 ]

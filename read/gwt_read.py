@@ -1007,7 +1007,6 @@ def _saved_collections_args(c):
 
 
 def _fs_build(src, a, urlopen, gate):
-    urlopen = urlopen or urllib.request.urlopen
     token = token_from_env()
     if not token:
         err('no session token: set GWT_FS_TOKEN, or GWT_FS_TOKEN_FILE to a file holding it (mode 600)')
@@ -1202,40 +1201,51 @@ def main(argv=None, urlopen=None, gate=None, srcs=None):
             c = run_controls(src, src['_search_parser'], a, R, 'before')
             if c:
                 return c
-        files, stored = _listing(a.out), []
+        if when == 'before':
+            return cmd(a, R)
+        stored = []
         store = R.cache.store
-        R.cache.store = lambda *s: stored.append(s[:4]) or store(*s)
+
+        def track_store(*args):
+            saved = store(*args)
+            if saved:
+                stored.append(args[:4])
+            return saved
+
+        R.cache.store = track_store
         try:
-            code = cmd(a, R)
+            with gwt_reader.stage_writes() as files:
+                code = cmd(a, R)
         finally:
             R.cache.store = store
         if when in ('after', 'both') and code in (EXIT_OK, EXIT_EMPTY):
-            undo = lambda: _undo(a.out, files, R.cache, stored)
+            undo = lambda: _undo(files, R.cache, stored)
             try:
                 c = run_controls(src, src['_search_parser'], a, R, 'after', undo)
-            except (gwt_reader.Stop, Paused):
+            except BaseException:
                 undo()      # a canary that was stopped proved nothing either: the run is void all the same
                 raise
             if c:
                 return c
+        try:
+            for tmp, path in files:
+                os.replace(tmp, path)
+        finally:
+            for tmp, _ in files:
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(tmp)
         return code
     return _run(R, bracketed, a)
 
 
-def _listing(folder):
-    """{file name: mtime} of a folder, empty when it does not exist yet."""
-    try:
-        return {e.name: e.stat().st_mtime_ns for e in os.scandir(folder) if e.is_file()}
-    except OSError:
-        return {}
-
-
-def _undo(folder, before, cache, stored):
-    """A void run leaves nothing that reads as "none": the files the search wrote and the answers it cached go."""
-    for name, mtime in _listing(folder).items():
-        if before.get(name) != mtime:
-            os.remove(os.path.join(folder, name))
-            out('removed\t%s' % os.path.join(folder, name))
+def _undo(files, cache, stored):
+    """Discard only this run's staged files, even if another lane wrote the same final path."""
+    for tmp, path in files:
+        try:
+            os.remove(tmp)
+        except FileNotFoundError:
+            continue
+        out('removed\t%s' % path)
     for method, url, headers, data in stored:
         cache.forget(method, url, headers, data)
 

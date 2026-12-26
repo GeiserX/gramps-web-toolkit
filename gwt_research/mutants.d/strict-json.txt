@@ -1,0 +1,2 @@
+variant_queries.py | object_pairs_hook=_unique_fields, | object_pairs_hook=dict, | a repeated field is refused, not read as the last one
+variant_queries.py | parse_constant=_bad_constant) | parse_constant=float) | NaN and Infinity are refused

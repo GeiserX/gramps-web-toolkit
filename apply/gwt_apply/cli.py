@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import glob
 import hashlib
 import json
 import math
@@ -10,12 +11,14 @@ import os
 import re
 import secrets
 import signal
+import stat
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
 
 from . import revert, snapshot, version
+from .attempts import created_by_run, unsettled
 from .client import ApiError, Client, Retryable, url_problem
 from .dupes import preflight
 from .lock import LockHeld, TreeLock, read_lock
@@ -34,6 +37,15 @@ def read_config(path: str | None) -> dict:
                     conf[k.strip()] = v.strip().strip("'\"")
     conf.update({k: v for k, v in os.environ.items() if k.startswith("GWT_")})
     return conf
+
+
+def _config(path: str | None) -> dict | None:
+    """`read_config`, or None after saying why the --config file cannot be read."""
+    try:
+        return read_config(path)
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"--config: {path}: {exc}", file=sys.stderr)
+        return None
 
 
 def settings_problem(conf: dict) -> str | None:
@@ -127,6 +139,11 @@ def _plan_on_snapshot(ops: list[dict], snap: dict, client: Client, *, tag: str |
     if changed:
         more = [f"... and {len(changed) - 40} more"] if len(changed) > 40 else []
         return changed[:40] + more + ["the tree changed since the snapshot; take a new one"]
+    # a run that stops halfway has not come to its last ops: the next try must know what their references meant too
+    planned = {ref: handle for ref, handle in planner.meant.items() if ref not in client.meant}
+    if planned:
+        client.meant.update(planned)
+        client.log(event="planned", meant=[[*ref, handle] for ref, handle in planned.items()])
     return []
 
 
@@ -153,6 +170,33 @@ def _log_dir(tree: str | None) -> Path:
     return state_dir() / "gwt-apply" / folder
 
 
+def _earlier_logs(args, tree: str | None):
+    """The logs of earlier runs, where this run would keep its own."""
+    if args.log:
+        p = Path(args.log)
+        return p.parent.glob(f"{glob.escape(p.stem)}.*{glob.escape(p.suffix or '.jsonl')}")
+    return _log_dir(tree).glob("gwt-apply-*.jsonl")
+
+
+def _unsettled(args, tree: str | None) -> tuple[dict, dict, dict, dict]:
+    """The writes earlier --apply runs of this same list tried and never saw confirmed (`attempts.unsettled`), plus
+    objects those earlier runs actually POSTed (`attempts.created_by_run`). A line cut off by a kill is passed over."""
+    sha, entries = _sha256(args.change_list), []
+    for log in sorted(_earlier_logs(args, tree), key=lambda p: p.stat().st_mtime_ns):
+        run = []
+        for line in log.read_bytes().splitlines():
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict):
+                run.append(entry)
+        if run and run[0].get("event") == "start" and run[0].get("list_sha256") == sha and not run[0].get("dry_run") \
+                and (not tree or run[0].get("tree") == tree):
+            entries += run
+    return (*unsettled(entries), created_by_run(entries))
+
+
 def _landed(args, tree: str | None) -> frozenset:
     """The op keys an earlier --apply of this same list (same sha256) logged as done, from the logs where this run
     would keep its own. A removal of theirs that finds nothing has landed: a rerun after a crash skips it, while on a
@@ -160,13 +204,8 @@ def _landed(args, tree: str | None) -> frozenset:
     if not args.change_list:
         return frozenset()
     sha = _sha256(args.change_list)
-    if args.log:
-        p = Path(args.log)
-        logs = p.parent.glob(f"{p.stem}.*{p.suffix or '.jsonl'}")
-    else:
-        logs = _log_dir(tree).glob("gwt-apply-*.jsonl")
     keys: set[str] = set()
-    for log in logs:
+    for log in _earlier_logs(args, tree):
         try:
             lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
         except (OSError, ValueError):
@@ -249,7 +288,9 @@ def _revert(args, argv: list[str]) -> int:
     except (OSError, ValueError) as exc:
         print(f"revert: {exc}", file=sys.stderr)
         return 2
-    conf = read_config(args.config)
+    conf = _config(args.config)
+    if conf is None:
+        return 2
     problem = settings_problem(conf)
     if problem:
         print(problem, file=sys.stderr)
@@ -367,6 +408,9 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     ap.add_argument("--retries", type=_at_least_one, default=5,
                     help="tries per op, and for the login and reads before the first op (at least 1)")
     ap.add_argument("--retry-wait", type=float, default=30.0, help="seconds after a busy server")
+    ap.add_argument("--retry-guard", action="store_true",
+                    help="with --apply and --log: this run tries the same list again, so stop at an object someone changed "
+                         "after an earlier run tried to write or delete it and got no confirmation (gwt-run passes it)")
     ap.add_argument("--until-done", action="store_true",
                     help="with --apply: repeat the whole pass until one writes nothing (\"0 done\"), then verify the "
                          "whole list; at most --until-done-max passes")
@@ -411,6 +455,8 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         ap.error("--wait-lock is for a list apply; a --revert takes the lock at once")
     if args.wait_lock and args.break_lock:
         ap.error("--wait-lock and --break-lock do not mix: one waits for the holder, the other takes the lock at once")
+    if args.revert and args.retry_guard:
+        ap.error("--retry-guard is for a list apply: a --revert compares every object with the log anyway")
     if args.revert:
         if args.change_list or args.save_snapshot or args.snapshot:
             ap.error("--revert stands alone: no change list, --snapshot or --save-snapshot")
@@ -425,6 +471,8 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         ap.error("--server-backup goes with --apply: a dry run writes nothing, so it needs no backup")
     if args.verify and (args.apply or args.save_snapshot):
         ap.error("--verify is a dry run: no --apply or --save-snapshot")
+    if args.retry_guard and not (args.change_list and args.apply and args.log):
+        ap.error("--retry-guard goes with a change list, --apply and the --log of the earlier runs")
     if args.reloop and not args.apply:
         ap.error("--reloop goes with --apply: it reads again what an apply could not confirm")
     if args.continue_on_conflict and not args.apply:
@@ -474,7 +522,9 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
         return 2
     offline = snap is not None and not args.apply
 
-    conf = read_config(args.config)
+    conf = _config(args.config)
+    if conf is None:
+        return 2
     problem = None if offline else settings_problem(conf)
     if problem:
         print(problem, file=sys.stderr)
@@ -495,6 +545,8 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     _first_line(run_id, log)
     outcome: dict = {}
     landed = _landed(args, conf.get("GWT_TREE") or (snap or {}).get("tree"))
+    if args.retry_guard:
+        client.tried, client.doomed, client.meant, client.created = _unsettled(args, conf.get("GWT_TREE"))
     return _ended(client, lambda: _run(args, argv, client, run_id, ops, snap, old, offline, outcome, landed,
                                                   backup_conf), outcome)
 
@@ -863,4 +915,10 @@ def _write_json(path: str | None, ops: list[dict], results: list, not_run: str) 
     rows = [{"key": r.key, "op": r.op, "status": r.status, "reason": _reason(r), **({"noop": True} if r.noop else {})}
             for r in results]
     rows += [{"key": op["key"], "op": op["op"], "status": "not run", "reason": not_run} for op in ops[len(results):]]
-    Path(path).write_text(json.dumps(rows, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    # 0600, as the log: the reasons quote the tree's data
+    with open(path, "w", encoding="utf-8", opener=lambda p, flags: os.open(p, flags, 0o600)) as fh:
+        info = os.fstat(fh.fileno())
+        # never the mode of a device, of what a link points at, or of someone else's file
+        if stat.S_ISREG(info.st_mode) and not os.path.islink(path) and info.st_uid == os.geteuid():
+            os.fchmod(fh.fileno(), 0o600)  # a file an earlier version left readable by everyone
+        fh.write(json.dumps(rows, ensure_ascii=False, indent=1) + "\n")

@@ -1,0 +1,102 @@
+# What a retry may write over or delete, and what a killed run leaves in doubt. file | exact text | replacement | why
+gwt_apply/client.py | ports = tuple(PORTS.get(x.scheme) if x.port is None else x.port for x in (a, b)) | ports = (a.port, b.port) | a port left out is the standard one of its scheme
+gwt_apply/client.py | if ours and self.tried_state(cls, fresh) not in ours: | if False: | a write that may have been sent is not sent again over a person's edit
+gwt_apply/client.py | self._no_retry(path, "someone changed the object after an earlier try to write or delete it") | pass | gwt-run learns that a person's edit stopped the next try
+gwt_apply/client.py | raise ApiError(f"update {cls} {obj.get('gramps_id') or obj['handle']}: someone changed it after an earlier try " | raise Retryable(f"update {cls} {obj.get('gramps_id') or obj['handle']}: someone changed it after an earlier try " | a write stopped by a person's edit is not retried by its op
+gwt_apply/client.py | self.tried[key] = ([self.tried_state(cls, before), self.tried_state(cls, body)], self._op_keys()) | pass | an op that starts over remembers what its first PUT was about
+gwt_apply/client.py | if cls != "Person" or k not in ("family_list", "parent_family_list")} | if True} | the server's own edit of a person's family lists is nobody's change
+gwt_apply/client.py | self.log(event="delete-preimage", path=path, object=record)  # for | pass  # for | a run killed during a DELETE leaves what it meant to delete
+gwt_apply/client.py | self.doomed.setdefault((cls, handle), ([self.checked[(cls, handle)]], self._op_keys())) | pass | a DELETE without an answer remembers the object it was for
+gwt_apply/ops.py | if key in self.c.doomed and state not in self.c.doomed[key][0]: | if False: | a DELETE is not repeated on an object a person edited meanwhile
+gwt_apply/ops.py | self.c._no_retry(f"/{NAMESPACE[cls]}/{obj['handle']}", "someone changed the object after an earlier try to delete it") | pass | gwt-run learns that a person's edit stopped a delete
+gwt_apply/ops.py | self.c.diverged.add(key) | pass | --until-done does not repeat a delete a person's edit stopped
+gwt_apply/ops.py | self.tallied([("delete", "Note", handle)], lambda: self.c.remove("Note", handle, record=kept)) | self.tallied([("delete", "Note", handle)], lambda: self.c.remove("Note", handle)) | the log holds the mark unlink_child deletes
+gwt_apply/ops.py | self.c.remove("Repository", loser["handle"], record=gone) | self.c.remove("Repository", loser["handle"]) | the log holds the repository a merge deletes
+gwt_apply/ops.py | if any(_same_part(r, role) for r in roles): | if roles: | an event the person only witnessed is not theirs because its key exists
+gwt_apply/ops.py | if any(_same_part(r, role) for r in roles): | if _same_part((roles or ["x"])[0], role): | an event listed twice counts when one of the roles is the target's own
+gwt_apply/ops.py | self.c.settle(op["key"]) | pass | an op that is done leaves nothing in doubt
+gwt_apply/snapshot.py | elif a.get("gramps_id") != b.get("gramps_id"): | elif False: | an object the plan read by its handle keeps its Gramps ID
+gwt_apply/revert.py | elif made_id is None and cls != "Tag": | elif False: | an object whose first Gramps ID nobody knows is left to a person
+gwt_apply/revert.py | elif made_id is None and cls != "Tag": | elif made_id is None: | a tag has no Gramps ID to miss
+gwt_apply/revert.py | s.setdefault("state", state) != state: | False: | a repeated delete is for the object as the first try found it
+gwt_apply/revert.py | refs = _busy(lambda: drop(s), retries, retry_wait) | refs = drop(s) | a busy answer to a delete of a revert is tried again
+gwt_apply/attempts.py | if e.get("dry_run"): | if False: | a dry run tried nothing
+gwt_apply/attempts.py | parts[1] != LOCK_HANDLE | True | the lock note is no attempt
+gwt_apply/attempts.py | if status is None or e.get("busy") is not False: | if status is None: | a busy answer is no refusal, whatever its status
+gwt_apply/attempts.py | 400 <= status < 500 or | False or | a write the server refused is not in doubt
+gwt_apply/attempts.py | or (e["method"] == "DELETE" and status == 200) | or False | a delete the server confirmed is not in doubt
+gwt_apply/attempts.py | if event == "no-retry": | if False: | a person who was told about an object is not stopped again
+gwt_apply/attempts.py | doomed.setdefault(key, ([Client.tried_state(key[0], e["object"])], ops)) | doomed[key] = ([Client.tried_state(key[0], e["object"])], ops) | the first delete says what the run meant to delete
+gwt_apply/attempts.py | frozenset(e.get("keys") or [e.get("key")]) | frozenset([e.get("key")]) | a write for several ops is settled by any of them
+gwt_apply/cli.py | if args.retry_guard: | if True: | only a run that asks for it looks at what earlier ones tried
+gwt_apply/cli.py | if args.retry_guard: | if False: | --retry-guard reads what earlier runs tried
+gwt_apply/cli.py | if args.retry_guard and not (args.change_list and args.apply and args.log): | if False: | --retry-guard without --log would read nothing
+gwt_apply/cli.py | for log in sorted(_earlier_logs(args, tree), key=lambda p: p.stat().st_mtime_ns): | for log in sorted(_earlier_logs(args, tree)): | the last run of a list has the last word
+gwt_apply/cli.py | if run and run[0].get("event") == "start" and run[0].get("list_sha256") == sha and not run[0].get("dry_run") | if run and run[0].get("event") == "start" and not run[0].get("dry_run") | the log of another list says nothing about this one
+gwt_apply/cli.py | if run and run[0].get("event") == "start" and run[0].get("list_sha256") == sha and not run[0].get("dry_run") | if run and run[0].get("event") == "start" and run[0].get("list_sha256") == sha | the log of a dry run holds no attempt
+gwt_apply/cli.py | if isinstance(entry, dict): | if True: | a log line that is no entry is passed over
+gwt_apply/attempts.py | if status is None or e.get("busy") is not False: | if status is None or e.get("busy"): | a line that does not say whether the server was busy leaves the write in doubt
+gwt_apply/attempts.py | doomed[key] = ([Client.tried_state(key[0], e["after"])], doomed[key][1]) | pass | a delete is for the object as the list itself left it
+gwt_apply/attempts.py | doomed[key] = ([Client.tried_state(key[0], e["after"])], doomed[key][1]) | doomed[key] = ([Client.tried_state(key[0], e["after"])], ops) | a delete is not settled by the op ahead of it
+gwt_apply/attempts.py | doomed[key][0].append(tried[key][0][1]) | pass | a write of the list that may have landed is no edit to its delete
+gwt_apply/attempts.py | named, writes = {}, False | pass | what an older run that wrote nothing took a reference for does not count
+gwt_apply/attempts.py | meant, writes = {**named, **meant}, True | meant, writes = {**meant, **named}, True | a reference means what the first run took it for
+gwt_apply/attempts.py | meant, writes = {**named, **meant}, True | writes = True | a reference named before the first write counts
+gwt_apply/attempts.py | meant = {k: h for k, h in meant.items() if k[1:] != (e.get("cls"), e.get("ref"))} | pass | a person is told once that a reference names another object
+gwt_apply/attempts.py | meant = {k: h for k, h in meant.items() if k[1:] != (e.get("cls"), e.get("ref"))} | meant = {k: h for k, h in meant.items() if k != (e.get("key"), e.get("cls"), e.get("ref"))} | and not again by every op that names it
+gwt_apply/client.py | busy = r.status_code >= 500 or "database is locked" in r.text[:2000].lower() | busy = r.status_code >= 500 or "database is locked" in r.text[:500].lower() | the words can come late in the answer
+gwt_apply/client.py | entry["busy"] = busy  # the | entry["busy"] = False  # the | the next try sees the answer as this one did
+gwt_apply/client.py | self.doomed[key][0].append(self.tried_state(cls, body)) | pass | a write of this run that got no answer is no edit to its delete
+gwt_apply/client.py | self.doomed[key] = ([self.tried_state(cls, body)], self.doomed[key][1]) | pass | a write of this run ahead of the delete narrows what the delete may find
+gwt_apply/ops.py | return self._meant(cls, ref, handle if self.c.exists(cls, handle) else None) | return handle if self.c.exists(cls, handle) else None | a delete by key never takes another object
+gwt_apply/ops.py | if before != handle: | if False: | an op never goes to the next object with the same Gramps ID
+gwt_apply/ops.py | self.c.log(event="named", cls=cls, ref=ref, handle=handle) | pass | the next try reads from the log what a reference meant
+gwt_apply/ops.py | self.c.diverged.add((cls, before)) | pass | --until-done does not go on after a reference moved
+gwt_apply/cli.py | {glob.escape(p.stem)}.* | {p.stem}.* | a --log name with brackets is no pattern
+gwt_apply/cli.py | {glob.escape(p.suffix or '.jsonl')} | {p.suffix or '.jsonl'} | nor is its extension
+gwt_apply/cli.py | if args.revert and args.retry_guard: | if False: | --retry-guard is not passed over in silence on a revert
+gwt_apply/revert.py | or status >= 500 or e.get("busy"): | or status >= 500: | a revert counts a busy write whatever its status
+gwt_apply/snapshot.py | if f"{cls} {gid} was made after the snapshot" not in problems:  # the | if True:  # the | an object made since is reported once
+gwt_apply/client.py | [state for kept in (self.tried, self.doomed) if | [state for kept in (self.tried,) if | an op ahead of the delete does not write over the edit that should stop it
+gwt_apply/client.py | [state for kept in (self.tried, self.doomed) if | [state for kept in (self.doomed,) if | a lost PUT is not sent again over an edit
+gwt_apply/client.py | if theirs & set(keys)}): | if False}): | an op that skips looks at the whole object it left in doubt
+gwt_apply/client.py | if theirs & set(keys)}): | if True}): | an op settles only what it was itself about
+gwt_apply/client.py | if live is not None and state not in ours: | if False: | an edit of another field stops the ops after a skip
+gwt_apply/client.py | if live is not None and state not in ours: | if state not in ours: | an object that is gone leaves nothing to keep
+gwt_apply/client.py | raise Stale(f"{cls} {live.get('gramps_id') or handle}: someone changed it after | raise ApiError(f"{cls} {live.get('gramps_id') or handle}: someone changed it after | someone's edit is a conflict, not an error
+gwt_apply/client.py | self.log(event="settled", path=path, after=state) | pass | the next try reads from the log that an object is no longer in doubt
+gwt_apply/client.py | self.doomed[key] = ([state], self.doomed[key][1]) | pass | the delete after a skip may find only what the skip saw
+gwt_apply/client.py | if self.tried.pop(key, None) and key in self.doomed: | if self.tried.pop(key, None) and False: | what a refused write held is not the list's when someone else writes it
+gwt_apply/client.py | self.log(event="update-refused", path=path)  # the | pass  # the | the next try learns that a redirect refused the write
+gwt_apply/client.py | for handle in (winner, loser):  # while | for handle in (loser,):  # while | a merge does not hide an edit of its winner
+gwt_apply/client.py | for handle in (winner, loser):  # while | for handle in (winner,):  # while | a merge does not delete an edited loser
+gwt_apply/ops.py | if not self._holding: | if False: | an op that finds its change in place does not take another field for its own
+gwt_apply/ops.py | self.c.settle(*(r.key for r in results)) | pass | the one write of held associations is looked at whole too
+gwt_apply/ops.py | self.c.meant.setdefault((key, cls, ref), handle) | pass | the plan knows what the ops the run never comes to are about
+gwt_apply/cli.py | for ref, handle in planner.meant.items() if ref not in client.meant} | for ref, handle in planner.meant.items()} | a later plan does not change what the first try meant
+gwt_apply/cli.py | client.log(event="planned", meant= | dict(event="planned", meant= | the next try reads the plan's references from the log
+gwt_apply/attempts.py | (meant if writes else named).setdefault(tuple(ref), handle) | named.setdefault(tuple(ref), handle) | a reference first named after the first write counts too
+gwt_apply/attempts.py | (meant if writes else named).setdefault(tuple(ref), handle) | meant.setdefault(tuple(ref), handle) | a run that wrote nothing binds no reference
+gwt_apply/attempts.py | elif event in ("named", "planned"): | elif event == "named": | a delete the run never came to is for the object of its plan
+gwt_apply/attempts.py | elif event == "settled" or (event == "update-readback" and e.get("state") == "verified"): | elif event == "settled" or event == "update-readback": | a readback that differs leaves the write in doubt
+gwt_apply/attempts.py | elif event == "settled" or (event == "update-readback" and e.get("state") == "verified"): | elif event == "update-readback" and e.get("state") == "verified": | an object seen as the list left it is not in doubt
+gwt_apply/attempts.py | if event == "settled" and e.get("after") is None: | if False: | an object seen gone is not in doubt
+gwt_apply/attempts.py | if event == "settled" and e.get("after") is None: | if event == "settled": | an op ahead of the delete does not settle the delete
+gwt_apply/attempts.py | elif event == "update-refused" or (e.get("method") == "PUT" and _answered(e)): | elif e.get("method") == "PUT" and _answered(e): | a write a redirect refused is not in doubt
+gwt_apply/attempts.py | elif event == "update-refused" or (e.get("method") == "PUT" and _answered(e)): | elif event == "update-refused": | nor is one the server refused
+gwt_apply/attempts.py | if tried.pop(key, None) and key in doomed: | if tried.pop(key, None) and False: | what a refused write held does not let a later delete through
+gwt_apply/attempts.py | doomed[key][0].pop() | doomed[key][0].clear() | an earlier write without an answer stays what the delete may find
+gwt_apply/attempts.py | doomed[key][0].pop() | doomed.pop(key) | a refused PUT says nothing about the DELETE before it
+gwt_apply/ops.py | if handle is None:  # gone since, | if False:  # gone since, | an object that is gone is no other object
+gwt_apply/ops.py | if before is None: | if False: | an ID the plan found free is not the object someone gave it since
+gwt_apply/ops.py | if (cls, handle) in self.c.created and self.c.created[(cls, handle)] in (None, ref): | if False: | an ID a later op of the list actually created and took is not someone else's
+gwt_apply/ops.py | if (cls, handle) in self.c.created and self.c.created[(cls, handle)] in (None, ref): | if True: | an ID someone took since is told to a person, not passed over
+gwt_apply/ops.py | if (cls, handle) in self.c.created and self.c.created[(cls, handle)] in (None, ref): | if (cls, handle) in self.c.created: | a create that took a different ID does not authorize another ID
+gwt_apply/attempts.py | if status == 201 or status is None or e.get("busy") is not False: | if False: | earlier POST creates are read back from the log
+gwt_apply/attempts.py | if status == 201 or status is None or e.get("busy") is not False: | if True: | a definitively refused POST create does not count as made by this list
+gwt_apply/ops.py | self.c.diverged.add((cls, handle)) | pass | --until-done does not go on after a free ID was taken
+gwt_apply/ops.py | self.c._no_retry(f"/{NAMESPACE[cls]}/{handle}", f"{ref} named no object in an earlier try and names this one now", | dict( | gwt-run learns that a free ID was taken
+gwt_apply/ops.py | return self._meant(cls, ref, handle if self.c.exists(cls, handle) else None) | return self._meant(cls, ref, handle) if self.c.exists(cls, handle) else None | a key no object had is not the object of another list later
+gwt_apply/ops.py | return self._meant(cls, ref, None) | return None | a plan binds an ID that no object has
+gwt_apply/ops.py | self.c.meant.setdefault((key, cls, ref), handle) | self.c.meant.update({(key, cls, ref): handle} if handle != stable_handle(ref[4:]) else {}) | a key the plan was to make is not what someone made since
+gwt_apply/ops.py | self.c.meant.setdefault((key, cls, ref), handle) | self.c.meant.update({(key, cls, ref): handle} if handle else {}) | the plan keeps an ID it found free

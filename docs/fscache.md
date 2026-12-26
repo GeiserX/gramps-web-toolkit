@@ -2,7 +2,7 @@
 
 FamilySearch and similar sites block an account or an IP address after too many requests. Research agents ask for the same record, image or film listing again and again. `gwt-fscache` keeps every good answer on disk, so a repeated request costs zero network calls and does not use up the rate limit.
 
-Standard library only, Python 3.8 or newer.
+Standard library only, Python 3.11 or newer.
 
 ## What it stores
 

@@ -10,7 +10,15 @@ Keep all nine digits of the film's DGS number, including leading zeros. Check ea
 gwt-fulltext url --group 000000042 --text "por nombre Ana" --variants Dobar
 ```
 
-One address per line: each `--text`, then one for each spelling variant of the surname (the name as written, then a b/v, r/s, z/c, y/i, ll/y, r/l, e/ie, s/z or a/e change, a final un/o change (Edarzun, Edarzo), or a final s added or dropped; then a single r doubled where a Spanish rr can stand, between vowels or at the start of a word, or an rr made single (Maria reaches marria, Rosa reaches rrosa, but never marrti or velarr), and last the article la or el fused or split: it splits off only when the rest still has four or more letters, so Larosa reaches rosa but Elena never gives ena, and it is fused only onto a name of one word, so de la Rosa never gives lade la rosa, and never onto a name that already starts with that same article, so Elena gives laelena but never elelena while Orden still gives laorden; the doubled forms of the article spellings come last of all (larrosa before rosa), and a word split from an article never doubles its first r, so Larosa reaches rosa but not rrosa (Rosa itself still reaches rrosa). The list comes most plausible first, so a cut short list keeps the likeliest spellings; each is one change on the name as written, so Siefre gives Sefre, Zefra gives Sefra, Dorgas gives Dorgaz and Gomundo gives Gomundos, but two changes at once, as in Sefra and Siefre or Chervon and Chavon, are for the table below). The group must be nine digits; anything else is refused instead of being padded.
+Prints one address per line: each `--text`, followed by one for each spelling variant of the surname, ordered most plausible first so a shortened list keeps the likeliest spellings. Each generated variant applies a single change to the name as written (two changes at once, as in `Sefra`/`Siefre` or `Chervon`/`Chavon`, belong in the table below):
+
+1. The name as written.
+2. Single-letter and ending swaps: `b`/`v`, `r`/`s`, `z`/`c`, `y`/`i`, `ll`/`y`, `r`/`l`, `e`/`ie`, `s`/`z`, `a`/`e`, final `un`/`o` (`Edarzun`, `Edarzo`), or a final `s` added or dropped (`Siefre` -> `Sefre`, `Zefra` -> `Sefra`, `Dorgas` -> `Dorgaz`, `Gomundo` -> `Gomundos`).
+3. Spanish `r`/`rr` changes: a single `r` doubled where a Spanish `rr` can stand (between vowels or at the start of a word), or `rr` made single (`Maria` -> `marria`, `Rosa` -> `rrosa`, never `marrti` or `velarr`).
+4. Article fusion and splitting (`la`, `el`): an article splits off only when the remainder still has four or more letters (`Larosa` -> `rosa`, never `Elena` -> `ena`). An article fuses only onto a single-word name (`de la Rosa` never gives `lade la rosa`) and never onto a name that already starts with the same article (`Elena` gives `laelena`, never `elelena`, while `Orden` gives `laorden`).
+5. Doubled `rr` forms of article spellings come last (`larrosa` before `rosa`). A word split from an article never doubles its initial `r` (`Larosa` -> `rosa`, not `rrosa`, while `Rosa` itself still reaches `rrosa`).
+
+The `--group` value must be nine digits; anything else is refused instead of padded.
 
 ## Examples of spelling changes
 

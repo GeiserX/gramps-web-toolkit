@@ -308,7 +308,7 @@ def _serve(monkeypatch, d, write=None):
 
     server = LiveServer(d, write)
     server.missing_files = {"hO0001"}
-    monkeypatch.setattr(clientmod.urllib.request, "urlopen", server)
+    monkeypatch.setattr(clientmod.urllib.request.OpenerDirector, "open", staticmethod(server))
     monkeypatch.setattr(clientmod.time, "sleep", lambda s: None)
     for k, v in {"GWT_URL": "https://gramps.example.org", "GWT_USERNAME": "u", "GWT_PASSWORD": "pw"}.items():
         monkeypatch.setenv(k, v)

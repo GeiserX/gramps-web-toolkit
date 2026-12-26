@@ -155,6 +155,19 @@ def test_cli_json_and_exit_codes_without_network():
         assert invoke([str(path), "Alfa"])[0] == 2
 
 
+@pytest.mark.parametrize("old, new, message", [
+    ('"provenance": "invented note B"', '"provenance": NaN', "invalid JSON constant: NaN"),
+    ('"cluster_id": "demo-beta"', '"cluster_id": "demo-beta", "cluster_id": "demo-beta"', "duplicate JSON field: 'cluster_id'")])
+def test_cli_refuses_json_that_is_valid_but_for_one_field(tmp_path, old, new, message):
+    path = tmp_path / "invented.json"
+    good = json.dumps(config())
+    path.write_text(good, encoding="utf-8")
+    assert invoke([str(path), "Alfa"])[0] == 0
+    path.write_text(good.replace(old, new, 1), encoding="utf-8")
+    code, out, err = invoke([str(path), "Alfa"])
+    assert code == 2 and not out and message in err
+
+
 def test_help_states_scope_and_review_requirement():
     code, out, err = invoke(["--help"])
     assert code == 0 and not err

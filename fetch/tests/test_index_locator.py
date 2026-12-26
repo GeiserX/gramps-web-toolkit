@@ -51,6 +51,22 @@ def test_cli_uses_no_network_and_rejects_duplicate_json(tmp_path, capsys, monkey
     path.write_text(json.dumps(locator().__dict__))
     assert main(['index-locate', str(path)]) == 0
     assert json.loads(capsys.readouterr().out)['state'] == 'mapping_needed'
-    path.write_text('{"book_id":"BookA","book_id":"BookB"}')
+
+
+@pytest.mark.parametrize('field, repeated, message', [
+    ('"book_id": "BookA"', '"book_id": "BookA", "book_id": "BookA"', 'duplicate JSON field: book_id'),
+    ('"number": 12', '"number": NaN', 'non-JSON constant: NaN'),
+    ('"number": 12', '"number": -Infinity', 'non-JSON constant: -Infinity')])
+def test_cli_refuses_json_that_is_valid_but_for_one_field(tmp_path, capsys, field, repeated, message):
+    import json
+    from gwt_fetch.cli import main
+    path = tmp_path / 'reference.json'
+    good = json.dumps(locator().__dict__)
+    assert good.count(field) == 1
+    path.write_text(good)
+    assert main(['index-locate', str(path)]) == 0
+    capsys.readouterr()
+    path.write_text(good.replace(field, repeated))
     assert main(['index-locate', str(path)]) == 2
-    assert capsys.readouterr().out == ''
+    out, err = capsys.readouterr()
+    assert out == '' and message in err

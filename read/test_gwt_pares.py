@@ -55,6 +55,12 @@ class Pares(Base):
         return self.run_pares(['search', '--given', 'Ana', '--surname', 'Zorvalo'], net, gate)
 
 
+class Rows(unittest.TestCase):
+    def test_a_row_without_a_link_is_skipped_and_the_others_are_kept(self):
+        page = control_page(3).decode().replace('<a href="/ParesBusquedas20/catalogo/description/8000001">', '<a>')
+        self.assertEqual([c['id'] for c in gwt_pares.search_candidates(page)], ['8000000', '8000002'])
+
+
 class Search(Pares):
     def test_search_writes_envelope_and_candidates_gwt_rank_ranks(self):
         gate = FakeGate()

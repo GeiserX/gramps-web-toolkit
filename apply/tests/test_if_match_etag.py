@@ -131,7 +131,9 @@ def test_a_write_in_between_is_a_named_conflict_and_is_kept(tmp_path):
     assert f.store["events"]["event"]["type"] == "Birth"
     assert not c.unconfirmed and not c.unknown_write and not c.written  # refused: nothing is in doubt
     lines = [json.loads(x) for x in (tmp_path / "log.jsonl").read_text().splitlines()]
-    assert (lines[-1]["method"], lines[-1]["status"]) == ("PUT", 412)
+    last = [x for x in lines if "method" in x][-1]
+    assert (last["method"], last["status"]) == ("PUT", 412)
+    assert lines[-1]["event"] == "no-retry"  # gwt-run must not write over the other change
 
 
 def test_an_op_refused_with_412_is_not_tried_again():

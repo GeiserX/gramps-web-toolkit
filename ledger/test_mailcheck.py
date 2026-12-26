@@ -377,6 +377,219 @@ class MailCheckTest(unittest.TestCase):
                 _, rows = self.replies(sent, [self.answer('r1', '04/12/2026', **extra)])
                 self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1')])
 
+    def matched(self, sent_date, mail_date):
+        """Is a mail of `mail_date` an answer to a request of `sent_date`, by thread or by subject?"""
+        found = {bool(self.replies([self.mail('s1', sent_date, thread='t1')],
+                                   [self.answer('r1', mail_date, **thread)])[1]) for thread in ({'thread': 't1'}, {})}
+        self.assertEqual(len(found), 1, 'the thread and the subject disagree about the date')
+        return found.pop()
+
+    def test_same_day_explicit_timestamps_compare_as_instants(self):
+        for sent, mail, answer in (
+                ('2026-12-04T16:00:00+01:00', '2026-12-04T14:58:00Z', False),
+                ('2026-12-04T16:00:00+01:00', '2026-12-04T15:01:00Z', True),
+                # The calendar days at the two offsets can disagree in the opposite order to the instants.
+                ('2026-12-05T00:30:00+02:00', '2026-12-04T23:00:00Z', True),
+                ('2026-12-04T20:00:00-05:00', '2026-12-05T00:59:00Z', False),
+                ('2026-12-04T20:00:00-05:00', '2026-12-05T01:01:00Z', True)):
+            with self.subTest(sent=sent, mail=mail):
+                self.assertEqual(self.matched(sent, mail), answer)
+
+    def test_two_times_compare_at_the_precision_both_have(self):
+        for sent, mail, answer in (
+                ('2026-12-04T14:43:54+01:00', '2026-12-04T14:43+01:00', True),   # any second of 14:43
+                ('2026-12-04T14:43:54+01:00', '2026-12-04T14:42+01:00', False),
+                ('2026-12-04T14:43+01:00', '2026-12-04T14:43:05+01:00', True),
+                ('2026-12-04T14:43+01:00', '2026-12-04T14:42:59+01:00', False),
+                ('2026-12-04T16:00:00Z', '2026-12-04T16:00:00Z', True),          # an automatic answer
+                ('2026-12-04T16:00:01Z', '2026-12-04T16:00:00Z', False),
+                ('2026-12-04T16:00:00.250Z', '2026-12-04T16:00:00Z', True),
+                ('2026-12-04T16:00:00.123456788Z', '2026-12-04T16:00:00.123456789Z', True),
+                ('2026-12-04T16:00:00.123456789Z', '2026-12-04T16:00:00.123456788Z', False),
+                ('2026-12-04T16:00:00.1234567891Z', '2026-12-04T16:00:00.1234567890Z', False),  # past nanoseconds
+                ('2026-12-04T16:00:00.1234567890Z', '2026-12-04T16:00:00.1234567891Z', True),
+                ('2026-12-04T16:00:00-0500', '2026-12-04T20:59:59Z', False),
+                ('2026-12-04T16:00:00-0500', '2026-12-04T21:00:00Z', True),
+                (' 2026-12-04T16:00:00Z ', '\t2026-12-04T15:59:59Z\n', False)):
+            with self.subTest(sent=sent, mail=mail):
+                self.assertEqual(self.matched(sent, mail), answer)
+
+    def test_a_date_cell_is_read_as_its_day_and_its_instant(self):
+        day = datetime.date(2026, 12, 4)
+        for value, instant in (
+                ('2026-12-04', ''), ('04/12/2026', ''), ('2026-12-04 16:00', ''), ('2026-12-04T16:00:00', ''),
+                ('2026-12-04T16:00Z', '2026-12-04T16:00'),
+                ('2026-12-04t16:00:30z', '2026-12-04T16:00:30'),
+                ('2026-12-04 16:00:30 +0100', '2026-12-04T15:00:30'),
+                ('2026-12-04T20:00:30-05:00', '2026-12-05T01:00:30'),
+                ('2026-12-04 16:00:30.125+01:00', '2026-12-04T15:00:30.125'),
+                ('2026-12-04T15:00:30.123456789Z', '2026-12-04T15:00:30.123456789'),
+                ('Fri, 4 Dec 2026 16:00:30 +0100', '2026-12-04T15:00:30'),
+                ('4 Dec 2026 16:00 GMT', '2026-12-04T16:00'),
+                ('Fri, 04 Dec 2026 16:00:30 +0000 (UTC)', '2026-12-04T16:00:30'),
+                ('Fri, 4 Dec 2026 16:00:30 -0000', '2026-12-04T16:00:30'),  # UTC, sent from an unknown zone
+                ('Fri, 4 Dec 2026 16:00:30 -0500', '2026-12-04T21:00:30'),
+                ('2026-12-04T16:00:30-0500', '2026-12-04T21:00:30'),
+                ('Fri, 4 Dec 2026 16:00:30 +0100(CET)', '2026-12-04T15:00:30'),
+                ('Fri, 4 Dec 2026 16:00:30\t+0100', '2026-12-04T15:00:30'),
+                ('Fri,\r\n 4 Dec 2026 16:00:30 +0100 (a (b)) (c)', '2026-12-04T15:00:30'),
+                ('Fri, 4 (d) Dec(m)2026 16:00:30 +0100', '2026-12-04T15:00:30'),
+                ('Fri, 4 Dec 2026 16:00:30 +0100 (a \\) b)', '2026-12-04T15:00:30'),
+                ('Fri (local), 4 Dec 2026 16:00:30 +0100', '2026-12-04T15:00:30'),
+                (' \t2026-12-04T16:00:30Z \n', '2026-12-04T16:00:30'), (' 2026-12-04 ', ''),
+                ('  Fri, 4 Dec 2026 16:00:30 +0100  ', '2026-12-04T15:00:30'),
+                ('Fri, 4 Dec 2026 16:00:30 CET', ''), ('Fri, 4 Dec 2026 16:00:30', '')):
+            with self.subTest(value=value):
+                self.assertEqual(M.moment(value), (day, instant))
+
+    def test_a_cell_that_is_no_date_has_neither_day_nor_instant(self):
+        for value in (None, '', 'ayer', '2026-02-30T09:00Z', '2026-12-04T24:00Z', '2026-12-04T25:00Z',
+                      '2026-12-04T15:60Z', '2026-12-04T15:00:60Z', '2026-12-04T15:00+00:60', '2026-12-04T15:00+24:00',
+                      '2026-12-04T1\u0665:00Z', '0001-01-01T00:00+14:00', 'Fri, 30 Feb 2026 16:00:00 +0000',
+                      'Fri, 4 Dec 2026 25:00:00 +0000', 'Fri, 4 Dec 2026 16:00:60 +0000', 'Fri, 4 Xyz 2026 16:00:00 +0000',
+                      'Fri, 4 Dec 2026 16:00:00 +9900', 'Fri, 4 Dec 2026 16:00:00 +0060', 'Fri, 4 Dec 2026 16:00:00 -0060',
+                      'Fri, 4 Dec 2026 16:00:00 +0100 x', 'Fri, 4 Dec 2026 16:00:00 +01000', 'x Fri, 4 Dec 2026 16:00:00 +0100',
+                      'Fri, 4 Dec 2026 16:00:00 +0100 (a', 'Fri, 4 Dec 2026 16:00:00 +0100 a)',
+                      'Fri, 4 Dec 2026 16:00:00 +0100 )a(', 'Fri, 4 Dec 2026 16:00:00 +0100 (a (b)',
+                      'Mon, 1 Jan 0001 16:00:00 +0000', 'Fri, 4 Dec 0002 16:00:00 +0000',
+                      'Fri, 4 Dec 0070 16:00:00 +0000', 'Fri, 4 Dec 0999 16:00:00 +0000', 'Fri, 4 Dec 26 16:00:00 +0000',
+                      '2026-12-04T16:00Z (UTC)', '2026-12-04T16:00Z x'):
+            with self.subTest(value=value):
+                self.assertEqual(M.moment(value), (None, ''))
+        self.assertEqual(M.moment('Wed, 1 Jan 1000 16:00:00 +0000'), (datetime.date(1000, 1, 1), '1000-01-01T16:00:00'))
+
+    def test_a_sent_row_without_a_readable_date_can_still_be_answered(self):
+        for date in (None, '', '  ', 'ayer'):
+            for mail in ('2026-12-04', '2026-12-04 16:00', '2026-12-04T16:00:00Z', 'Fri, 4 Dec 2026 16:00:00 +0100'):
+                with self.subTest(date=date, mail=mail):
+                    self.assertTrue(self.matched(date, mail))
+        undated = {'id': 's1', 'to': TO, 'subject': 'Solicitud'}
+        self.assertEqual(len(self.replies([undated], [self.answer('r1', '2026-12-04T16:00:00Z')])[1]), 1)
+
+    def test_a_mail_header_date_is_compared_with_a_sheet_timestamp(self):
+        self.assertFalse(self.matched('2026-12-04T16:00:00Z', 'Fri, 4 Dec 2026 16:59:59 +0100'))
+        self.assertTrue(self.matched('2026-12-04T16:00:00Z', 'Fri, 4 Dec 2026 17:00:00 +0100'))
+        self.assertFalse(self.matched('2026-12-04T16:00:00Z', 'Fri, 4 Dec 2026 15:59:59 -0000'))
+        self.assertTrue(self.matched('2026-12-04T16:00:00Z', 'Fri, 4 Dec 2026 16:00:00 -0000'))
+        self.assertFalse(self.matched('2026-12-04T16:00:00Z', 'Fri (local), 4 Dec 2026 15:59:59 +0000'))
+
+    def test_dates_without_two_instants_compare_by_day_with_one_day_of_margin(self):
+        later, day_before, two_before = ('2026-12-04T16:00:00Z', '2026-12-04 16:00', '2026-12-04'), '03', '02'
+        for sent in later:
+            for mail in ('2026-12-{}T10:00:00+02:00', '2026-12-{} 10:00', '2026-12-{}'):
+                plain = sent == '2026-12-04' and mail == '2026-12-{}'
+                if sent.endswith('Z') and '+' in mail:
+                    continue  # two instants
+                with self.subTest(sent=sent, mail=mail):
+                    self.assertEqual(self.matched(sent, mail.format(day_before)), not plain)
+                    self.assertFalse(self.matched(sent, mail.format(two_before)))
+                    self.assertTrue(self.matched(sent, mail.format('04')))
+        self.assertTrue(self.matched('2026-12-04T16:00:00Z', 'sin fecha'))  # no day to compare
+
+    def test_a_known_thread_blocks_a_request_in_another_thread_when_its_own_was_sent_later(self):
+        for late, early, mail in (('2026-12-04T16:00:00Z', '2026-12-04T10:00:00Z', '2026-12-04T11:00:00Z'),
+                                  ('2026-12-05', '2026-12-03', '2026-12-04')):
+            for later in (self.mail('late', late, thread='t1'), self.mail('t1', late)):  # by its thread, by its id
+                with self.subTest(late=late, later=later):
+                    earlier, incoming = self.mail('early', early, thread='t2'), self.answer('r1', mail, thread='t1')
+                    self.assertEqual(self.replies([later, earlier], [incoming])[1], [])
+                    for sent, reply in (([later, earlier], incoming | {'thread': 'unknown'}),
+                                        ([later, earlier | {'thread': ''}], incoming)):  # it may be the first mail of t1
+                        self.assertEqual([(r[0], r[4]) for r in self.replies(sent, [reply])[1]], [('early', 'r1')])
+
+    def test_the_sent_mail_in_a_thread_export_is_not_its_own_answer(self):
+        for date in ('2026-12-04T16:00:00Z', '2026-12-04'):
+            with self.subTest(date=date):
+                sent = [self.mail('m1', date, thread='t1')]
+                own = {'id': 'm1', 'from': 'yo@example.net', 'subject': 'Solicitud', 'date': date, 'thread': 't1'}
+                self.assertEqual(self.replies(sent, [own])[1], [])
+                # Folders that number their mail can give a real answer the same id.
+                self.assertEqual([r[4] for r in self.replies(sent, [self.answer('m1', date, thread='t1')])[1]], ['m1'])
+        nameless = {'id': '', 'from': 'otra@example.org', 'subject': 'Aviso', 'date': '2026-12-05', 'thread': 't1'}
+        self.assertEqual(len(self.replies([self.mail('', '2026-12-04', thread='t1')], [nameless])[1]), 1)
+
+    ME = 'yo@example.net'
+
+    def copy_of(self, sent, **changes):
+        """The sent mail as a thread export shows it."""
+        return {k: sent.get(k, '') for k in ('id', 'subject', 'date', 'thread')} | {'from': f'Yo <{self.ME}>'} | changes
+
+    def answered(self, sent, *inbox):
+        return [(r[0], r[-1]) for r in self.replies(sent, list(inbox))[1]]
+
+    def test_the_copy_of_a_sent_mail_answers_no_other_request_in_its_thread(self):
+        for extra in ({}, {'account': self.ME}, {'from': f'Yo <{self.ME.upper()}>'}, {'account': 'trabajo'}):
+            for later in ('Recordatorio', 'Solicitud'):
+                with self.subTest(extra=extra, later=later):
+                    sent = [self.mail('s1', '2026-12-04T16:00:00Z', thread='t', **extra),
+                            self.mail('s2', '2026-12-04T16:30:00Z', later, thread='t', **extra)]
+                    self.assertEqual(self.answered(sent, self.copy_of(sent[1])), [])
+                    self.assertEqual(self.answered(sent[::-1], self.copy_of(sent[1])), [])
+                    # An answer after the copy still counts.
+                    reply = self.answer('r1', '2026-12-04T16:10:00Z', thread='t')
+                    self.assertEqual(self.answered(sent, self.copy_of(sent[1]), reply), [('s1', 'r1')])
+
+    def test_an_answer_from_a_colleague_with_the_id_of_the_sent_mail_is_kept(self):
+        staff = {'from': 'staff@example.org', 'thread': 't'}
+        for extra in ({}, {'account': self.ME}, {'account': 'trabajo'}):
+            sent = [self.mail('1', '2026-12-04', thread='t', **extra)]
+            for mail in (self.answer('1', '2026-12-05', **staff), self.answer('1', '2026-12-04', **staff),
+                         self.answer('1', '2026-12-05', 'Solicitud', **staff)):
+                with self.subTest(extra=extra, mail=mail):
+                    self.assertEqual(self.answered(sent, mail), [('1', '1')])
+        # The recorded account decides, even when all the rest is equal.
+        sent = [self.mail('1', '2026-12-04', thread='t', account=self.ME)]
+        self.assertEqual(self.answered(sent, self.copy_of(sent[0], **staff)), [('1', '1')])
+        # An unrelated accountless sent row in another thread does not suppress a reply with the same local id.
+        sent = [self.mail('s1', '2026-12-04', thread='t'),
+                self.mail('1', '2026-12-05', 'Re: Solicitud', thread='u') | {'reply': '2026-12-05'}]
+        self.assertEqual(self.answered(sent, self.answer('1', '2026-12-05', 'Re: Solicitud', **staff)), [('s1', '1')])
+        # A sent row with no recorded thread still excludes its own outgoing copy from answering an earlier request.
+        earlier = self.mail('s0', '2026-12-01', 'Otra', thread='t')
+        unthreaded = self.mail('s1', '2026-12-04')
+        self.assertEqual(self.answered([earlier, unthreaded], self.copy_of(unthreaded, thread='t')), [])
+
+    def test_the_copy_of_a_mail_to_oneself_is_not_an_answer_when_the_sender_is_recorded(self):
+        for date, column in (('2026-12-04', 'account'), ('2026-12-04T16:00:00Z', 'account'), ('2026-12-04', 'from')):
+            with self.subTest(date=date, column=column):
+                own = self.mail('s1', date, thread='t', **{column: self.ME}) | {'to': self.ME}
+                self.assertEqual(self.answered([own], self.copy_of(own)), [])
+                self.assertEqual(self.answered([own], self.copy_of(own, id='r1')), [('s1', 'r1')])  # another mail
+
+    def test_without_an_account_the_dates_and_the_sender_tell_a_copy_from_an_answer(self):
+        sent = self.mail('1', '2026-12-04T16:00:00Z', thread='t')
+        for changes, answers in (({}, []), ({'subject': ' solicitud '}, []), ({'date': '2026-12-04'}, []), ({'date': ''}, []),
+                                 ({'date': '2026-12-04T16:00:01Z'}, [('1', '1')]), ({'from': TO}, [('1', '1')]),
+                                 ({'subject': 'Re: Solicitud'}, [('1', '1')])):
+            with self.subTest(changes=changes):
+                self.assertEqual(self.answered([sent], self.copy_of(sent, **changes)), answers)
+        # Written before the sending, it is no copy: it may answer an earlier request of the thread.
+        earlier = self.mail('s0', '2026-12-01T10:00:00Z', 'Otra', thread='t')
+        self.assertEqual(self.answered([earlier, sent], self.copy_of(sent, date='2026-12-02T10:00:00Z')), [('s0', '1')])
+
+    def test_spaces_around_an_id_do_not_hide_the_copy_of_a_sent_mail(self):
+        for sent_id, mail_id in ((' s1 ', 's1'), ('s1', ' s1 '), (' s1', 's1\t')):
+            for extra in ({}, {'account': self.ME}):
+                with self.subTest(sent=sent_id, mail=mail_id, extra=extra):
+                    sent = self.mail(sent_id, '2026-12-04', thread='t', **extra)
+                    self.assertEqual(self.answered([sent], self.copy_of(sent, id=mail_id)), [])
+        blank = self.mail(' ', '2026-12-04', thread='t', account=self.ME)  # no id on either side is no match
+        self.assertEqual(len(self.answered([blank], self.copy_of(blank))), 1)
+
+    def test_a_sheet_records_the_account_in_a_cuenta_or_account_column(self):
+        inbox = self.write('i.csv', f'de,asunto,id,fecha,hilo\n{self.ME},Solicitud,s1,2026-12-04,t\n')
+        for column in ('cuenta', 'account'):
+            with self.subTest(column=column):
+                sent = self.write('s.csv', f'destino,asunto,id_gmail,fecha,hilo,{column}\n'
+                                           f'{self.ME},Solicitud,s1,2026-12-04,t,{self.ME}\n')
+                self.assertEqual(run('replies', '--sent', sent, '--inbox', inbox), (0, ''))
+
+    def test_an_answer_does_not_close_a_same_day_reminder_that_has_not_yet_been_sent(self):
+        sent = [self.mail('s1', '2026-12-04T10:00:00Z', thread='t1'),
+                self.mail('s2', '2026-12-04T16:00:00Z', thread='t1')]
+        _, rows = self.replies(sent, [self.answer('r1', '2026-12-04T11:00:00Z', thread='t1')])
+        self.assertEqual([(r[0], r[4]) for r in rows], [('s1', 'r1')])
+
     def test_a_reply_after_a_reminder_in_the_same_thread_answers_the_request_and_its_reminder(self):
         for first, reminder in (({'thread': 't1'}, {'thread': 't1'}), ({}, {'thread': 's1'})):
             for day in ('2026-12-14', '2026-12-15'):  # the day of the reminder, and the day after

@@ -14,7 +14,7 @@ gwt_apply/snapshot.py | raise ApiError(f"the tree kept changing: | return read; 
 gwt_apply/snapshot.py | families = {*gone, *stale} | families = set() | the members of a changed family are read again, whatever their stamps say
 gwt_apply/snapshot.py | if any(f in families or f not in objects["Family"] for f in named): | if False: | people paged before their family changed or went away are read again, though the family no longer names them
 gwt_apply/snapshot.py | if any(f in families or f not in objects["Family"] for f in named): | if any(f in families for f in named): | people who name a family deleted before it was paged are read again
-gwt_apply/snapshot.py | with gzip.open(path, "xb") as fh: | with gzip.open(path, "wb") as fh: | a snapshot is never written over another file
+gwt_apply/snapshot.py | os.O_EXCL | os.O_TRUNC | a snapshot is never written over another file
 gwt_apply/snapshot.py | raw = json.dumps(data, ensure_ascii=False).encode() | raw = json.dumps(data).encode() | the file is byte for byte what it was before the fast encoder
 gwt_apply/snapshot.py | out |= {fam.get("father_handle"), fam.get("mother_handle")} | pass | the father and mother of a changed family are read again
 gwt_apply/snapshot.py | out |= {ref.get("ref") for ref in fam.get("child_ref_list") or []} | pass | the children of a changed family are read again

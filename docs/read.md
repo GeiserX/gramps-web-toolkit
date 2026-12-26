@@ -19,6 +19,8 @@ gwt read saved collections --input catalogue.json --name Nortia --year 1851 --ou
 
 It never logs in and never asks for a password. PARES, Genae, the BOE and the INSEE files need no account. For FamilySearch you sign in in your own browser, and the tool uses that session's token. Standard library only.
 
+Redirects to a different host, port or scheme drop bearer tokens and API keys. A page reader checks the expected content even when a server returns JSON with HTTP 200 or the response comes from the cache. Searches with an after-control publish their files only once it passes, so a failed control leaves other lanes’ files alone.
+
 ## The reader shape
 
 [gwt-mh](myheritage.md) (MyHeritage) and `gwt-read` (FamilySearch, PARES, Genae, BOE, INSEE) write the same files, from `read/gwt_reader.py`:

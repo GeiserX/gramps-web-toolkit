@@ -6,5 +6,5 @@ gwt_apply/cli.py | tally=tally, spouse_unlinks=owed) | tally=tally) | the passes
 gwt_apply/cli.py | spouse_unlinks=set(owed or ())).run(ops) | ).run(ops) | the final verification does not pass a spouse unlink that still owes its note
 gwt_apply/ops.py | for verb, cls, _ in sorted(self._maybe):  # those writes landed: count each once | for verb, cls, _ in []: | a write whose answer was lost and that reads back in place is counted in the TALLY
 gwt_apply/ops.py | self._maybe.update(counts) | pass | a write whose answer was lost is remembered until a retry reads it back
-gwt_apply/ops.py | elif unanswered:  # the try whose answer was lost wrote them | elif False: | a held association write whose answer was lost is counted once it reads back
+gwt_apply/ops.py | if missing or unanswered:  # now, | if missing:  # now, | a held association write whose answer was lost is counted once it reads back
 gwt_apply/snapshot.py | while f"{_PREFIX[cls]}9{n:06d}" in taken: | while False: | a stand-in ID never repeats an ID the snapshot already has

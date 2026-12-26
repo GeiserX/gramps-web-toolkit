@@ -1,0 +1,11 @@
+# The CI scripts' own exits: each line here could go and every check would still look green.
+../.github/scripts/run_tests.py | failed += 1 | pass | a package with red tests is counted
+../.github/scripts/run_tests.py | return 1 if failed or errors else 0 | return 0 | a failure reaches the exit code of the tests job
+../.github/scripts/run_tests.py | return 1 if failed or errors else 0 | return 1 if failed else 0 | an untested tool reaches the exit code
+../.github/scripts/run_tests.py | ok = e.returncode == 0 | ok = True | a red ci-extra.sh fails its package
+../.github/scripts/run_tests.py | elif ships_tool(d) and d.name not in UNTESTED: | elif False: | a new tool with no tests is named
+../.github/scripts/run_tests.py | if not tested: | if False: | a scan that finds nothing is an error
+../.github/scripts/run_tests.py | elif r.returncode == 1: | elif True: | a pytest crash is not a killed mutant
+../.github/scripts/check_wheel_sweep.py | sys.exit(bool(problems)) | sys.exit(0) | a packaging gap reaches the exit code
+../.github/scripts/site-check.py | return 1 if errors else 0 | return 0 | a fault in the built site reaches the exit code
+../.github/scripts/site-check.py | print(f"ERROR {site_dir}: no index.html (did the build run?)") | return 0 | a build that wrote nothing is an error

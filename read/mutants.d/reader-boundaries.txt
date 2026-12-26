@@ -1,0 +1,11 @@
+gwt_reader.py | target.remove_header('Authorization') | pass | redirects cannot forward bearer credentials to another host
+gwt_reader.py | target.remove_header('X-api-key') | pass | cross-host redirects drop the Trove key
+gwt_reader.py | except (OSError, http.client.HTTPException) as e: | except OSError as e: | a broken response is transient
+gwt_reader.py | if page is None or expect is not None: | if True: | page readers validate JSON error bodies
+gwt_reader.py | if cached and page is not None and expect is None: | if False: | a cached error cannot become a GEDCOM file
+gwt_reader.py | fd, tmp = tempfile.mkstemp(dir=d, suffix='.part') | tmp = path + '.part'; fd = os.open(tmp, os.O_WRONLY + os.O_CREAT, 0o600) | concurrent writes have distinct temporary names
+gwt_reader.py | fcntl.flock(fd, fcntl.LOCK_EX) | pass | concurrent manifest merges cannot lose rows
+gwt_read.py | os.replace(tmp, path) | pass | passing controls publish the search files
+gwt_reader.py | if port is None: | if False: | an explicit default port preserves same-origin bearer and API key headers
+gwt_read.py | except FileNotFoundError: | except FileExistsError: | a missing temporary file cannot prevent cache cleanup
+gwt_reader.py | os.fchmod(fd, _output_mode(tmp)) | pass | public archive files follow the caller's umask

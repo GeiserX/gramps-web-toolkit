@@ -21,6 +21,8 @@ Settings come from the environment, or from a `KEY=VALUE` file passed with `--co
 
 It exits `0` with no new findings and `1` with new findings. Findings of a check marked for information only, today `unconnected`, `parent-age`, `marriage-age`, `sibling-spacing`, `lifespan`, `death-age-mismatch`, `marriage-age-mismatch`, `dup-citation`, `dup-source-ark` and `date-false-precision`, are printed as `info` and never count as new. It exits `2` on bad input, which covers a file that is not a dump, missing settings, a failed login, and a live tree that never settles (below).
 
+Dumps and JSON check reports written to files use owner-only permissions (`0600` on POSIX), including when replacing older files. When that mode cannot be set on an older file (it belongs to another account), the command stops and the file keeps its contents. If the path is a symbolic link, the file it points at keeps its mode. A redirect to another host, port or scheme drops the authorization header. Rate limits can specify a delay in seconds or an HTTP date, up to one day.
+
 ## Reading a tree that is being written to
 
 A live read takes a while, and an apply may be writing to the tree meanwhile. Reading page by page, a write shifts the pages, so an object comes twice or not at all, and a person read before a note was attached to it makes that note look like an orphan. So `gwt-check` does not trust the pages. After paging through every type it compares the `change` stamp of every object with one list per type, a single request each, and reads again whatever moved, appeared or went away, plus the father, mother and children of every family that moved (writing a family edits their family lists, see [Check after a write](#check-after-a-write)). It repeats that until a pass finds nothing moved.
@@ -425,6 +427,8 @@ gwt-check public owner.json.gz guest.json.gz
 | `private-reference` | a visible object still holds the handle of a private one (a family listing a private child, say) |
 | `private-name` | a private person's full name is written in a visible note, citation page, event description, media description or path, or source title, author or publication info; punctuation counts as a word break; a name a visible person also bears is not reported, and neither is a name of fewer than 8 characters or one word |
 | `living-visible` | a visible person has no death or burial of their own and a birth or baptism of their own within the last 110 calendar years, including the boundary year, read from the owner dump so a hidden burial still counts (the rule of `living-media-sensitive`, which also counts people with no dated birth; here they are left out) |
+
+For a birth or baptism range or span, the last possible year counts. An open “after” or “from” date alone cannot rule out a living person.
 
 It exits 1 when there is a finding of the first three kinds: those mean the server shows a guest what the owner hid. `living-visible` is listed but does not set the exit code, because Gramps Web never hides a person for being alive: a guest sees a living person unless the owner marks the person, or their events, private. A guest dump with objects the owner dump lacks, one read from another tree, or an empty one is refused. Dump the owner and the guest one after the other: a tree edited between the two reads shows as differences that are not leaks.
 

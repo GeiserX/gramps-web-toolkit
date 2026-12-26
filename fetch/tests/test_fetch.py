@@ -206,6 +206,42 @@ def test_digibib_pages_and_challenge(tmp_path):
         digibib.run(ns(url=base + "?path=5", out=str(tmp_path / "b")), blocked)
 
 
+def digibib_site(answers):
+    """A viewer whose pages 1, 2, ... give these images; None is a page with no image link."""
+    base = "https://bv.example/es/catalogo_imagenes/"
+    def view(url, params):
+        if "presentacion=pagina" not in url:
+            return Resp(f"<title>Diario</title><a href='x?numPags={len(answers)}'>")
+        n = int(url.split("posicion=")[1].split("&")[0])
+        return Resp("<p>Sin imagen</p>" if answers[n - 1] is None else f"<img src='imagen_id.do?idImagen={n}&formato=jpg'>")
+    images = {f"{base}imagen_id.do?idImagen={n}&*": a for n, a in enumerate(answers, 1) if a}
+    return base + "grupo.do?path=5", FakeClient({base + "grupo.do*": view, **images})
+
+
+def test_digibib_resumes_without_asking_again_for_a_finished_page(tmp_path):
+    good = [Resp(b"one", "image/jpeg"), Resp(b"two", "image/jpeg")]
+    url, client = digibib_site(good)
+    assert digibib.run(ns(url=url, out=str(tmp_path), pages="1"), client) == 0
+    url, client = digibib_site(good)
+    assert digibib.run(ns(url=url, out=str(tmp_path)), client) == 0
+    asked = [u for u, _, _ in client.calls]
+    assert len(asked) == 3 and not [u for u in asked if "posicion=1&" in u or "idImagen=1&" in u]
+    assert [r["file"] for r in rows(tmp_path / "manifest.tsv")] == ["0001_p-1.jpg", "0002_p-2.jpg"]
+
+
+@pytest.mark.parametrize("bad, said", [
+    (Resp(b"gone", "image/jpeg", 404), "HTTP 404 image/jpeg for"),
+    (Resp("<p>Acceso denegado</p>"), "HTTP 200 text/html for"),
+    (None, "no image on page 1 "),
+])
+def test_digibib_a_page_without_an_image_is_an_error_and_the_next_one_is_still_saved(tmp_path, capsys, bad, said):
+    url, client = digibib_site([bad, Resp(b"two", "image/jpeg")])
+    assert digibib.run(ns(url=url, out=str(tmp_path)), client) == 1
+    assert said in capsys.readouterr().err
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["0002_p-2.jpg", "manifest.tsv"]
+    assert [r["file"] for r in rows(tmp_path / "manifest.tsv")] == ["0002_p-2.jpg"]
+
+
 def test_digibib_single_file_object(tmp_path):
     url = "https://arq.example/gl/catalogo_imagenes/grupo.do?path=9"
     c = FakeClient({url: Resp(b"%PDF-1.7", "application/pdf")})

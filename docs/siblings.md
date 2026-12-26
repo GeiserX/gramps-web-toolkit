@@ -32,7 +32,7 @@ Exit 0 when at least one open book is listed, 1 when no open book can be read fo
 
 ## Limits
 
-Without a usable birth year, a non-private person can still appear if another personal event places them before 1900. Private people without a birth year, death or burial stay hidden. Review the input before sharing reports.
+Without a usable birth year, a non-private person can still appear if another personal event places them before 1900. A birth after or from 1900 or a later year, with no last year given, always counts as recent. Private people without a birth year, death or burial stay hidden. Review the input before sharing reports.
 
 A row is a place to look, not a finding: a wedding found there names parents only once the act is read and the person is shown to be the sibling. Other people's trees are clues. A homonym of the sibling in the same book is possible. The windows are ranges, not dates.
 

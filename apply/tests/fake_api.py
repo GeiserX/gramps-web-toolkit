@@ -133,7 +133,8 @@ class FakeGrampsWeb:
 
     # -- the HTTP surface ---------------------------------------------------
 
-    def request(self, method, url, headers=None, params=None, json=None, data=None, timeout=None):
+    def request(self, method, url, headers=None, params=None, json=None, data=None, timeout=None,
+                allow_redirects=True):
         path = urlparse(url).path
         self.calls.append((method, path))
         self.headers.append(dict(headers or {}))

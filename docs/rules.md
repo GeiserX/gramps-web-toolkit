@@ -26,12 +26,16 @@ find_ids("DNI 12345678Z")               # [("dni", "12345678Z")]
 |---|---|---|
 | A death, burial or cremation of their own | not living | `death-recorded`, `burial-recorded`, `cremation-recorded` |
 | A dated birth, baptism or christening of their own | living if less than `years` ago | `born-1950`, `baptised-1950` |
-| A birth «after Y» with Y less than `years` ago | living | `born-after-1950` |
+| A birth «after Y» or «from Y» with Y less than `years` ago | living | `born-after-1950` |
 | One end of a DNA association (an association whose relation is `DNA`) | living | `dna-match` |
 | Other dated evidence (below) | living if the tightest bound is less than `years` ago | `census-1851`, `child-born-1990` |
 | Nothing dated | `undated` | `no-dates` |
 
-Every date is read by the latest year it allows, so an uncertain date can only make a person more likely living: `bet 1900 and 1930` and `from 1900 to 1930` count as 1930, `abt` and `bef` as the year written, and `aft 1900` gives no upper bound at all (it is living only when 1900 itself is inside the window). A date in another calendar (Julian, Hebrew, Islamic, Persian, French Republican) is read through its `sortval`, so an Islamic 1400 counts as 1979.
+The rule uses the latest possible year. Both `bet 1900 and 1930` and `from 1900 to 1930` count as 1930. For `abt` and `bef`, it uses the year written.
+
+Neither `aft 1900` nor `from 1900` gives an upper bound. The same applies to a range or span without an end year. If the first year falls inside the window, the person counts as possibly living. Otherwise the remaining evidence decides.
+
+A date in another calendar (Julian, Hebrew, Islamic, Persian, French Republican) is read through its `sortval`, so an Islamic 1400 counts as 1979.
 
 Other evidence, each the latest year the person can have been born. A relative's year is the earliest dated event of theirs, of any type: a child who died in 1750 was born by 1750.
 

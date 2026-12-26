@@ -11,6 +11,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 
 from . import version
 from .tree import TYPES
@@ -40,6 +42,41 @@ TRIES = 6
 def backoff(attempt: int) -> float:
     """5, 10, 20, 40, then 60 s at most between tries."""
     return min(60.0, 5.0 * 2 ** (attempt - 1))
+
+
+def _retry_after(headers, default):
+    value = next((v for k, v in headers.items() if k.lower() == "retry-after"), "")
+    if not isinstance(value, str) or not value or len(value) > 128:
+        return default
+    value = value.strip()
+    try:
+        if value.isascii() and value.isdecimal():
+            delay = int(value)
+        else:
+            when = parsedate_to_datetime(value)
+            if when.tzinfo is None:
+                when = when.replace(tzinfo=timezone.utc)
+            delay = when.timestamp() - time.time()
+    except (ValueError, TypeError, OverflowError, OSError):
+        return default
+    return min(86400, max(0, delay))
+
+
+def _origin(request):
+    # A proxy can change request.host. Compare the actual URLs.
+    parts = urllib.parse.urlsplit(request.full_url)
+    port = parts.port
+    if port is None:
+        port = {"http": 80, "https": 443}.get(parts.scheme)
+    return parts.scheme, parts.hostname, port
+
+
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if target and _origin(req) != _origin(target):
+            target.remove_header("Authorization")
+        return target
 
 
 def api_base(url: str) -> str:
@@ -72,7 +109,7 @@ class Client:
         # a persistent Gramps Web access token of scope "sync": exchanged for a JWT instead of the password
         self._sync_token = token
         self.expected_tree = tree
-        self.open = opener or urllib.request.urlopen
+        self.open = opener or urllib.request.build_opener(_Redirect()).open
         self.sleep = sleep
         self.token: str | None = None
         self.tree: str | None = None
@@ -109,7 +146,7 @@ class Client:
             if status != 429:
                 break
             # logins are rate-limited: wait as told, never retry in a burst
-            self.sleep(float(headers.get("Retry-After") or 10 * attempt))
+            self.sleep(_retry_after(headers, 10 * attempt))
         if status != 200:
             raise ApiError(f"login failed: HTTP {status}")
         self.token = json.loads(data)["access_token"]
@@ -148,7 +185,7 @@ class Client:
             if status == 429 or status >= 500:
                 last = f"HTTP {status}"
                 if attempt < TRIES:
-                    self.sleep(float(headers.get("Retry-After") or backoff(attempt)))
+                    self.sleep(_retry_after(headers, backoff(attempt)))
                 continue
             raise ApiError(f"GET {path}: HTTP {status}")
         raise ApiError(f"GET {path}: gave up after {TRIES} tries, last {last}")

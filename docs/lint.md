@@ -39,7 +39,7 @@ living: ok
 exit 2: a rule had nothing to check (1 finding from 3 rules)
 ```
 
-`-v` adds each rule's notes, such as the blood path of every person in scope (`I11 (Mario Ruiz): I1 > child I6 > spouse I11`). `--json` prints one object: `exit`, and per rule its `status` (`ok`, `findings` or `nothing`), the `reason` for `nothing`, its `info` notes and its `findings`, each with `rule`, `code`, `key`, `line`, `message` and `fix`. When the run cannot start (an unreadable input, a bad setting), `--json` prints `{"list", "exit": 2, "error"}`.
+`-v` / `--verbose` adds each rule's notes, such as the blood path of every person in scope (`I11 (Mario Ruiz): I1 > child I6 > spouse I11`). For evidence checks against saved records and signed image readings, pass `--records DIR` and `--readings TSV` (see [Evidence rules](lint-evidence.md)). `--json` prints one object: `exit`, and per rule its `status` (`ok`, `findings` or `nothing`), the `reason` for `nothing`, its `info` notes and its `findings`, each with `rule`, `code`, `key`, `line`, `message` and `fix`. When the run cannot start (an unreadable input, a bad setting), `--json` prints `{"list", "exit": 2, "error"}`.
 
 ## Summary
 
@@ -106,7 +106,7 @@ People who asked to stay out of the tree (the tree's owners, say) get no new dat
 
 | Code | When |
 |---|---|
-| `protect-event` | an event added to, moved to or removed from a protected person or their family |
+| `protect-event` | an event added to, linked to (`link_event`), moved to or removed from a protected person or their family |
 | `protect-date` | the date of a protected person's event changed |
 | `protect-place` | the place of a protected person's event changed |
 | `protect-link` | a change to a protected person’s parent, child or spouse links, including backlink repairs |
@@ -115,7 +115,7 @@ People who asked to stay out of the tree (the tree's owners, say) get no new dat
 | `protect-text` | new text names a protected person near a life-event word |
 | `protect-unknown` | a protected ID is not in the snapshot, so nothing protects that person |
 
-Tags are not data about the person, so `add_tag` and `remove_tag` pass. Text that names a protected person without a full name or ID ("her daughter was born...") is not caught.
+A protected person counts however the list names them: by Gramps ID, by the key of an earlier list, or through an event that this list links or moves to them. Tags are not data about the person, so `add_tag` and `remove_tag` pass. Text that names a protected person without a full name or ID ("her daughter was born...") is not caught.
 
 Nothing to check: no protected IDs.
 

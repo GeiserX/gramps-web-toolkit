@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import os
 import sys
 from datetime import datetime, timezone
 
@@ -168,7 +169,9 @@ def _write(path: str, tree: str | None, taken: datetime, objects: dict[str, list
             "read_started": int(started.timestamp()), "objects": objects}
     # json.dumps, not json.dump: only the first uses the C encoder, several times faster on a whole tree
     raw = json.dumps(data, ensure_ascii=False).encode()
-    with gzip.open(path, "xb") as fh:  # never over another snapshot
+    # O_EXCL: never over another snapshot. 0600: it holds the whole tree, private records and living people included
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "wb") as out, gzip.GzipFile(filename="", mode="wb", fileobj=out) as fh:
         fh.write(raw)
 
 
@@ -296,23 +299,46 @@ def check(client: Client, snap: dict, planner: Client) -> list[str]:
     touched: dict[str, set[str]] = {}
     for cls, h in planner.reads | set(planner.pending):
         touched.setdefault(cls, set()).add(h)
+    named: dict[str, dict[str, str | None]] = {}
+    for (cls, gid), h in planner.named.items():
+        named.setdefault(cls, {})[gid] = h
     problems = []
-    for cls in sorted(set(touched) | planner.listed):
+    for cls in sorted(set(touched) | set(named) | planner.listed):
         r = client._request("GET", f"/{NAMESPACE[cls]}/", params={"keys": "handle,change,gramps_id"})
         if r.status_code != 200:
             raise ApiError(f"GET {cls} list: HTTP {r.status_code}", r.status_code)
         # the apply's own lock note is not a change to the tree
         now = {row["handle"]: row for row in r.json() if row["handle"] != LOCK_HANDLE}
         then = {o["handle"]: o for o in objects.get(cls, []) if o["handle"] != LOCK_HANDLE}
+        said = set()  # one line per object, whatever the plan did with it
         for h in sorted(touched.get(cls, ())):
             a, b = then.get(h), now.get(h)
-            label = f"{cls} {(b or a or {}).get('gramps_id') or h}"
-            if a is None and b is not None:
+            if a is None and b is None:
+                continue
+            label = f"{cls} {(b or a).get('gramps_id') or h}"
+            if a is None:
                 problems.append(f"{label} was made after the snapshot")
-            elif a is not None and b is None:
+            elif b is None:
                 problems.append(f"{label} was deleted after the snapshot")
-            elif a is not None and a.get("change") != b.get("change"):
+            elif a.get("gramps_id") != b.get("gramps_id"):  # `change` counts seconds, so the same stamp proves nothing
+                problems.append(f"{cls} {a.get('gramps_id') or h} has another Gramps ID since the snapshot")
+            elif a.get("change") != b.get("change"):
                 problems.append(f"{label} changed after the snapshot")
+            else:
+                continue
+            said.add(h)
+        # an object the plan only named by its Gramps ID: the ID must still mean the same object, or still be free
+        holders = {row.get("gramps_id"): h for h, row in now.items()}
+        for gid, h in sorted(named.get(cls, {}).items()):
+            if h in said:
+                continue
+            if h is None and gid in holders:
+                if f"{cls} {gid} was made after the snapshot" not in problems:  # the plan can also know it by its handle
+                    problems.append(f"{cls} {gid} was made after the snapshot")
+            elif h is not None and h not in now:
+                problems.append(f"{cls} {gid} was deleted after the snapshot")
+            elif h is not None and now[h].get("gramps_id") != gid:
+                problems.append(f"{cls} {gid} has another Gramps ID since the snapshot")
         if cls in planner.listed:
             added = set(now) - set(then)
             gone = set(then) - set(now)
