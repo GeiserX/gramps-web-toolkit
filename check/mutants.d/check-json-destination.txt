@@ -1,0 +1,1 @@
+gwt_check/cli.py | print(f"gwt-check: could not write JSON report to {args.json!r}: {exc}", file=sys.stderr) | raise | a destination or write error returns 2 instead of escaping the CLI

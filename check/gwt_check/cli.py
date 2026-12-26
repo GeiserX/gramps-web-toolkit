@@ -624,11 +624,15 @@ def _print_check_report(args, report):
         json.dump(report, sys.stdout, ensure_ascii=False, indent=1)
         print()
     else:
+        if args.json:
+            try:
+                with open(args.json, "w", encoding="utf-8") as fh:
+                    json.dump(report, fh, ensure_ascii=False, indent=1)
+            except (OSError, ValueError) as exc:
+                print(f"gwt-check: could not write JSON report to {args.json!r}: {exc}", file=sys.stderr)
+                return 2
         print_report(report, args.limit)
         print(f"read {report['seconds']['read']} s, checks {report['seconds']['check']} s")
-        if args.json:
-            with open(args.json, "w", encoding="utf-8") as fh:
-                json.dump(report, fh, ensure_ascii=False, indent=1)
     return 1 if report["new"] else 0
 
 

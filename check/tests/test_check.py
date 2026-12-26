@@ -1913,3 +1913,33 @@ def test_false_precision_is_info_and_needs_the_event_in_scope(tmp_path, capsys):
     dump.write_text(json.dumps(d), encoding="utf-8")
     assert main(["check", str(dump)]) == 0
     assert "info date-false-precision" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('destination', ('directory', 'missing-parent', 'file-as-parent'))
+def test_check_json_destination_error_is_not_reported_as_success(tmp_path, capsys, destination):
+    dump = _write(tmp_path, 'clean.json', selftest.clean_tree())
+    path = {
+        'directory': tmp_path,
+        'missing-parent': tmp_path / 'missing' / 'report.json',
+        'file-as-parent': tmp_path / 'clean.json' / 'report.json',
+    }[destination]
+    assert main(['check', dump, '--json', str(path)]) == 2
+    out = capsys.readouterr()
+    assert out.out == ''
+    assert 'could not write JSON report' in out.err
+    assert str(path) in out.err
+
+
+def test_check_json_write_failure_is_not_reported_as_success(tmp_path, capsys, monkeypatch):
+    dump = _write(tmp_path, 'clean.json', selftest.clean_tree())
+    dest = tmp_path / 'report.json'
+
+    def failed_write(*args, **kwargs):
+        raise OSError('synthetic write failure')
+
+    with monkeypatch.context() as m:
+        m.setattr(json, 'dump', failed_write)
+        assert main(['check', dump, '--json', str(dest)]) == 2
+    out = capsys.readouterr()
+    assert out.out == ''
+    assert 'synthetic write failure' in out.err
