@@ -1,0 +1,1 @@
+- `gwt-cross` conserva la forma del TSV y JSON habitual. En empates, ordena los IDs, muestra el motivo del primer ID y avisa si cualquier candidato puede ser un homónimo. No cambia la salida de coincidencias únicas ni el comparador vacío del empate. `--tie-details` muestra los motivos por candidato.

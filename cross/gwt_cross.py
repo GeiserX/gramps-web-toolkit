@@ -236,15 +236,28 @@ def compare(row, person):
     return {k: v for k, v in out.items() if v}
 
 
-def lead_of(r, top, tied, with_compare, counts=None, common=0):
+def lead_of(r, top, tied, with_compare, counts=None, common=0, tie_details=False):
     """One lead: the row, its best score and the people tied at it (with compare: what it adds to the one person)."""
-    lead = {"score": top, "person": ",".join(p["id"] for _, p in tied), "why": "+".join(tied[0][0][1]),
-            "row": r["raw"], "ref": r["ref"], "ties": len(tied)}
+    if len(tied) > 1:
+        tied = sorted(tied, key=lambda item: item[1]["id"])
+    candidates = []
+    for (_, reasons), person in tied:
+        candidate = {"person": person["id"], "why": "+".join(reasons)}
+        if homonym_risk(person, reasons, counts or {}, common):
+            candidate["homonym"] = True
+            candidate["why"] += "+homonimo?"
+        candidates.append(candidate)
+    lead = {"score": top, "person": ",".join(c["person"] for c in candidates),
+            "why": candidates[0]["why"], "row": r["raw"], "ref": r["ref"], "ties": len(tied)}
+    if tie_details and len(candidates) > 1:
+        lead["candidates"] = candidates
+        lead["why"] = " | ".join(f'{c["person"]}: {c["why"]}' for c in candidates)
     if with_compare:
         lead["compare"] = compare(r, tied[0][1]) if len(tied) == 1 else {}  # a tie compares nothing
-    if homonym_risk(tied[0][1], tied[0][0][1], counts or {}, common):
+    if any(c.get("homonym") for c in candidates):
         lead["homonym"] = True
-        lead["why"] += "+homonimo?"
+        if not (tie_details and len(candidates) > 1) and not candidates[0].get("homonym"):
+            lead["why"] += "+homonimo?"
     return lead
 
 
@@ -265,7 +278,7 @@ def homonym_risk(person, why, counts, common):
     return max((counts.get(x, 0) for x in person["surnames"]), default=0) >= common
 
 
-def cross(rows, people, min_score, with_compare=False, common=0):
+def cross(rows, people, min_score, with_compare=False, common=0, tie_details=False):
     """Rows are only scored against people with a surname word that starts with the same sound letter (after the
     phonetic key: v/b, g/j, c/k share a letter): 20,000 rows against 5,000 people stays under a few seconds."""
     found, counts = [], surname_counts(people) if common else {}
@@ -282,7 +295,7 @@ def cross(rows, people, min_score, with_compare=False, common=0):
             # no candidates at all: top is 0 by default, but there is nobody to tie, so no lead
             # (a --min-score of 0 used to fall into lead_of with an empty tie and stop with an IndexError)
             tied = [(x, p) for x, p in scored if x[0] == top]  # equal scores: show every person, never pick one by order
-            found.append(lead_of(r, top, tied, with_compare, counts, common))
+            found.append(lead_of(r, top, tied, with_compare, counts, common, tie_details))
     return sorted(found, key=lambda f: -f["score"])
 
 
@@ -375,6 +388,8 @@ def main(argv=None):
     p.add_argument("--common", type=int, default=0, metavar="N",
                    help="a surname borne by N people of the tree or more is common: a row whose only agreement is "
                         "names (no place, no year) gets +homonimo? in why and homonym in JSON (default 0: off)")
+    p.add_argument("--tie-details", action="store_true",
+                   help="show reasons labelled by candidate ID for ties (also provides candidates in JSON)")
     p.add_argument("--limit", type=int, default=0, help="print at most this many rows (0 = all)")
     p.add_argument("--format", choices=("tsv", "json"), default="tsv")
     a = p.parse_args(argv)
@@ -391,7 +406,7 @@ def main(argv=None):
     except (OSError, ValueError, KeyError, LookupError) as e:
         print("gwt-cross: cannot read the index or the dump: %s" % e, file=sys.stderr)
         return 2
-    found = cross(rows, people, a.min_score, a.compare, a.common)
+    found = cross(rows, people, a.min_score, a.compare, a.common, a.tie_details)
     if a.limit > 0:
         found = found[:a.limit]
     print("gwt-cross: %d rows, %d people, %d leads" % (len(rows), len(people), len(found)), file=sys.stderr)

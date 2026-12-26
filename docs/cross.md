@@ -16,6 +16,7 @@ Output (tab separated): `score`, Gramps ID, what agreed, the index reference, th
 | `--limit N` | print the best N |
 | `--format json` | the same rows as JSON |
 | `--compare` | for a row that fits one person, say what it adds field by field (see below) |
+| `--tie-details` | show reasons beside each tied ID in `why`, and add `candidates` to tied JSON rows only |
 | `--common N` | a surname borne by N people of the tree or more is common (Dorgas, Vargas): a row whose only agreement is names, with no place and no year, is marked as a probable namesake (see below). Default 0: off |
 | `--no-death` | only people with no death event of their own in the tree: who in the index is their death? |
 | `--encoding E` | force the encoding; by default UTF-8 (with or without BOM), UTF-16 or Windows-1252, whichever decodes |
@@ -41,7 +42,7 @@ Example: `birth=near place=agree`. A field the row does not have is left out. A 
 
 ## Common surnames: `--common`
 
-In a tree with many Dorgas or Vargas, a row that agrees only on surname and given name fits any of them. With `--common 5`, a lead whose person bears a surname that five people or more of the tree bear, and whose row agreed on neither place nor year, gets `+homonimo?` at the end of `why` (and `"homonym": true` in JSON). The score does not change and the row is not dropped: it is a lead to check against a place or a year before anyone believes it. A row that agrees on a place or a year is never marked. A person with several surnames counts by the most common one. Without the flag nothing is marked.
+In a tree with many Dorgas or Vargas, a row that agrees only on surname and given name fits any of them. With `--common 5`, a lead whose person bears a surname that five people or more of the tree bear, and whose row agreed on neither place nor year, gets `+homonimo?` at the end of `why` (and `"homonym": true` in JSON). The score does not change and the row is not dropped: it is a lead to check against a place or a year before anyone believes it. A person with an agreeing place or year is not marked individually. In a tie, every candidate is checked for a namesake risk. By default, `person` lists the IDs in order and `why` shows the lowest ID's reasons in the usual `+`-separated format. This is a stable display choice, not a winner. Any tied candidate's risk yields the group warning (`+homonimo?` at the end of `why`, and `"homonym": true` in JSON). The default TSV columns and JSON fields are unchanged, but the ID order, displayed reason and presence of the warning can change in a tie. With `--tie-details`, `why` shows the IDs and each candidate's own reasons; JSON additionally includes `candidates` for tied rows. Neither mode compares a tie to an individual. Output for a single candidate is unchanged. A person with several surnames counts by the most common one. Without `--common`, no one is marked.
 
 ## The INSEE file of deceased people
 

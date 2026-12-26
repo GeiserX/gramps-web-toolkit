@@ -180,6 +180,74 @@ class CrossTest(unittest.TestCase):
         self.assertEqual(json.loads(out)[0]["compare"], {})
         self.assertEqual(json.loads(out)[0]["ties"], 2)
 
+    def test_tied_name_matches_keep_candidate_reasons_and_warning_in_either_order(self):
+        from pathlib import Path
+
+        names_only = {"handle": "a", "gramps_id": "IFICT1", "primary_name": {
+            "first_name": "Nelia Varo", "surname_list": [{"surname": "Zorvalo"}]}}
+        near_year = {"handle": "b", "gramps_id": "IFICT2", "primary_name": {
+            "first_name": "Nelia", "surname_list": [{"surname": "Zorvalo"}]},
+            "event_ref_list": [{"ref": "e-fict", "role": "Primary"}]}
+        event = {"handle": "e-fict", "type": "Birth", "date": {"dateval": [0, 0, 1840, False]}}
+        Path(self.idx).write_text("surname,given,year,place,ref\nZorvalo,Nelia Varo,1850,,FICT-1\n",
+                                  encoding="utf-8")
+        expected = [{"person": "IFICT1", "why": "apellido+nombre+nombre completo+homonimo?", "homonym": True},
+                    {"person": "IFICT2", "why": "apellido+nombre+ano~"}]
+        args = (self.idx, "--dump", self.dump, "--compare", "--common", "2")
+        outputs = []
+        default_outputs = []
+        for people in ([names_only, near_year], [near_year, names_only]):
+            Path(self.dump).write_text(json.dumps({"objects": {"people": people, "events": [event]}}),
+                                       encoding="utf-8")
+            _, normal_json, _ = self.run_(*args, "--format", "json")
+            normal, = json.loads(normal_json)
+            self.assertEqual(set(normal), {"score", "person", "why", "row", "ref", "ties", "compare", "homonym"})
+            self.assertEqual((normal["person"], normal["why"], normal["compare"]),
+                             ("IFICT1,IFICT2", expected[0]["why"], {}))
+            _, normal_tsv, _ = self.run_(*args)
+            normal_fields = normal_tsv.rstrip("\n").split("\t")
+            self.assertEqual((len(normal_fields), normal_fields[2], normal_fields[-1]), (6, expected[0]["why"], ""))
+            default_outputs.append((normal_json, normal_tsv))
+            code, output, _ = self.run_(*args, "--tie-details", "--format", "json")
+            self.assertEqual(code, 0)
+            lead, = json.loads(output)
+            self.assertEqual(lead["person"], "IFICT1,IFICT2")
+            self.assertEqual(lead["score"], 8)
+            self.assertEqual(lead["ties"], 2)
+            self.assertIs(lead["homonym"], True)
+            self.assertEqual(lead["candidates"], expected)
+            self.assertEqual(lead["compare"], {})
+            code, text, _ = self.run_(*args, "--tie-details")
+            self.assertEqual(code, 0)
+            fields = text.rstrip("\n").split("\t")
+            self.assertEqual(len(fields), 6)
+            self.assertEqual(fields[2], " | ".join(f'{c["person"]}: {c["why"]}' for c in expected))
+            self.assertEqual(fields[-1], "")
+            outputs.append((output, text))
+        self.assertEqual(outputs[0], outputs[1])
+        self.assertEqual(default_outputs[0], default_outputs[1])
+        _, output, _ = self.run_(self.idx, "--dump", self.dump, "--tie-details", "--format", "json")
+        lead, = json.loads(output)
+        self.assertNotIn("homonym", lead)
+        self.assertNotIn("homonimo?", lead["why"])
+        self.assertTrue(all("homonym" not in c for c in lead["candidates"]))
+        self.assertNotIn("compare", lead)
+
+    def test_tied_lead_has_warning_when_only_later_candidate_is_a_possible_namesake(self):
+        row = {"raw": {}, "ref": "FICT-2"}
+        tied = [((8, ["apellido", "nombre", "ano~"]), {"id": "IFICT2", "surnames": ["zavril"]}),
+                ((8, ["apellido", "nombre", "nombre completo"]), {"id": "IFICT9", "surnames": ["zavril"]})]
+        default = C.lead_of(row, 8, tied, True, {"zavril": 2}, 2)
+        self.assertEqual(default["person"], "IFICT2,IFICT9")
+        self.assertIs(default["homonym"], True)
+        self.assertNotIn("candidates", default)
+        self.assertEqual(default["why"], "apellido+nombre+ano~+homonimo?")
+        lead = C.lead_of(row, 8, tied, True, {"zavril": 2}, 2, tie_details=True)
+        self.assertIs(lead["homonym"], True)
+        self.assertNotIn("homonym", lead["candidates"][0])
+        self.assertIs(lead["candidates"][1]["homonym"], True)
+        self.assertEqual(lead["compare"], {})
+
     def test_a_names_only_row_with_a_common_surname_is_marked_a_probable_namesake(self):
         counts = {"dorgas": 3, "sefra": 1}
         names_only = ["apellido", "nombre"]

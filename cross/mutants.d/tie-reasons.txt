@@ -1,0 +1,3 @@
+gwt_cross.py | tied = sorted(tied, key=lambda item: item[1]["id"]) | tied = list(tied) | equal-score reasons and IDs are stable when the candidate input order changes
+gwt_cross.py | if any(c.get("homonym") for c in candidates): | if candidates[0].get("homonym"): | a tied lead keeps the warning even when only a later candidate is a possible namesake
+gwt_cross.py | if tie_details and len(candidates) > 1: | if len(candidates) > 1: | candidate details and the candidates field require explicit opt-in
