@@ -6,7 +6,7 @@ A census page (padron) gives each household member a name, a role and an age. Re
 gwt-padron PADRON.tsv --anio 1750 [--cards CARDS.tsv] [--hojas HOJAS.tsv] [--json]
 ```
 
-The padron TSV has a header and the columns `hogar`, `nombre`, `rol`, `edad`; an empty `edad` leaves no age estimate. An optional date can still provide a window. Roles map without case or accents: `cabeza`/`marido`/`jefe` is the head, `esposa`/`mujer` the spouse, `hijo`/`hija` a child, anything else stays `otro`.
+The padron TSV has a header and the columns `hogar`, `nombre`, `rol`, `edad`; an empty `edad` leaves no age estimate. An optional date can still provide a window. Rows with an empty `hogar` (or `num_familia` in the Murcia layout) are reported separately; sharing a `paraje` alone does not identify a household, so such a row keeps its `paraje` only as context (`paraje: ...`, never as a household number). Roles map without case or accents: `cabeza`/`marido`/`jefe` is the head, `esposa`/`mujer` the spouse, `hijo`/`hija` a child, anything else stays `otro`.
 
 For age alone, the birth window is `anio - edad` plus one year each side, edges included (ages on a census are often off by one). For a head with a spouse and children, the marriage window runs from six years before the eldest child's earliest birth year to one year before it. That window is a guess to aim a search, never a fact: a couple can marry earlier or later.
 

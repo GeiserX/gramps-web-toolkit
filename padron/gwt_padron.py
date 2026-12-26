@@ -72,7 +72,8 @@ def role_of(text):
 MURCIA = ('num_familia', 'nombre', 'apellido1', 'rol', 'edad')
 
 def from_murcia(row):
-    hogar = f"{(row.get('paraje') or '').strip()} {(row.get('num_familia') or '').strip()}".strip()
+    familia = (row.get('num_familia') or '').strip()
+    hogar = f"{(row.get('paraje') or '').strip()} {familia}".strip() if familia else ''
     nombre = ' '.join(x for x in ((row.get('nombre') or '').strip(), (row.get('apellido1') or '').strip(),
                                   (row.get('apellido2') or '').strip()) if x)
     out = {'hogar': hogar, 'nombre': nombre, 'rol': row.get('rol'), 'edad': row.get('edad'),
@@ -136,7 +137,7 @@ def households(rows):
     out = []
     for row in rows:
         hogar = (row.get('hogar') or '').strip()
-        if not out or out[-1][0] != hogar:
+        if not hogar or not out or out[-1][0] != hogar:
             out.append((hogar, []))
         out[-1][1].append(row)
     return out
@@ -282,6 +283,10 @@ def report(rows, anio, cards, hojas):
         spouse = next((m for m in rep if m['rol'] == 'esposa'), None)
         children = [m for m in rep if m['rol'] == 'hijo']
         entry = {'hogar': hogar, **household_places(members), 'miembros': []}
+        if not hogar:
+            paraje = next(((r.get('contexto') or '').strip() for r in members if (r.get('contexto') or '').strip()), '')
+            if paraje:
+                entry['paraje'] = paraje
         for m in rep:
             plan = m.get('busqueda_actas', {})
             windows = [w['anios'] for w in plan.get('ventanas', [])]
@@ -305,6 +310,8 @@ def report(rows, anio, cards, hojas):
 def print_report(entries):
     for e in entries:
         places = ''.join(f" | {f}: {e[f]}" for f in PLACE_FIELDS if f in e)
+        if e.get('paraje'):
+            places += f" | paraje: {e['paraje']}"
         print(f"hogar {e['hogar']}{places}")
         for m in e['miembros']:
             plan = m.get('busqueda_actas', {})

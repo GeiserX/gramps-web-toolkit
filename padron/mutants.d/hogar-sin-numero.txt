@@ -1,0 +1,3 @@
+gwt_padron.py |         if not hogar or not out or out[-1][0] != hogar: |         if not out or out[-1][0] != hogar: | blank household ids never group
+gwt_padron.py |  if familia else '' |  | a blank family number is not the hamlet
+gwt_padron.py |         if not hogar: |         if False: | a row without a household number keeps its paraje as context, never as a household
