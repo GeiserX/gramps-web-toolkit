@@ -258,6 +258,21 @@ def member_report(row, anio):
     return result
 
 
+PERSON_NAME_MARKERS = BIRTHPLACE_MARKERS | {
+    'anonimo', 'anonima', 'sin nombre', 'nn', 'n n', 'nomen nescio', 'id', 'idem',
+    'sin identificar', 'no identificado', 'no identificada', 'no legible', 'ininteligible',
+    'sin determinar', 'sin registrar', 'no consignado', 'no consignada', 'en blanco',
+    'desconocemos', 'no se puede leer', 'sin transcribir',
+}
+
+
+def named_person(text):
+    words = re.findall(r'[^\W\d_]+', norm(text))
+    return (bool(words) and '?' not in text and '¿' not in text
+            and ' '.join(words) not in PERSON_NAME_MARKERS
+            and words[0] != 'idem' and words[:2] != ['igual', 'que'])
+
+
 def marriage_window(children):
     years = [w[0] for w in (c['nacimiento'] for c in children) if w]
     if not years:
@@ -295,8 +310,10 @@ def report(rows, anio, cards, hojas):
     out = []
     for hogar, members in households(rows):
         rep = [member_report(r, anio) for r in members]
-        head = next((m for m in rep if m['rol'] == 'cabeza'), rep[0] if rep else None)
-        spouse = next((m for m in rep if m['rol'] == 'esposa'), None)
+        heads = [m for m in rep if m['rol'] == 'cabeza']
+        spouses = [m for m in rep if m['rol'] == 'esposa']
+        head = heads[0] if len(heads) == 1 and named_person(heads[0]['nombre']) else None
+        spouse = spouses[0] if len(spouses) == 1 and named_person(spouses[0]['nombre']) else None
         children = [m for m in rep if m['rol'] == 'hijo']
         entry = {'hogar': hogar, **household_places(members), 'miembros': []}
         if not hogar:

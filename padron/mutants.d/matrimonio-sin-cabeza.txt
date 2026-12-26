@@ -1,0 +1,4 @@
+gwt_padron.py | heads[0] if len(heads) == 1 and named_person(heads[0]['nombre']) else None | rep[0] if rep else None | no head may be inferred from position
+gwt_padron.py | spouses[0] if len(spouses) == 1 and named_person(spouses[0]['nombre']) else None | spouses[0] if spouses else None | a duplicate or unnamed spouse cannot create a marriage lead
+gwt_padron.py | and ' '.join(words) not in PERSON_NAME_MARKERS | and True | unknown-name markers are not named people
+gwt_padron.py | and '?' not in text and '¿' not in text | and True | a questioned name is not a reliable marriage lead
