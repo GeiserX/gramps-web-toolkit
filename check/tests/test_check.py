@@ -1943,3 +1943,25 @@ def test_check_json_write_failure_is_not_reported_as_success(tmp_path, capsys, m
     out = capsys.readouterr()
     assert out.out == ''
     assert 'synthetic write failure' in out.err
+
+
+def test_check_rejects_negative_limit_before_loading(tmp_path, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(['check', str(tmp_path / 'absent.json'), '--limit', '-1'])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ''
+    assert 'argument --limit:' in captured.err
+    assert 'non-negative' in captured.err
+
+
+@pytest.mark.parametrize(('limit', 'visible'), ((None, 30), ('0', 0), ('2', 2)))
+def test_check_limit_keeps_zero_default_and_positive_behavior(tmp_path, capsys, limit, visible):
+    tree = selftest.clean_tree()
+    tree['notes'].extend({'handle': f'synthetic-{i}', 'gramps_id': f'N{i:03d}', 'private': False,
+                          'type': 'General', 'text': {'string': 'Synthetic'}} for i in range(100, 141))
+    dump = _write(tmp_path, 'tree.json', tree)
+    assert main(['check', dump] + ([] if limit is None else ['--limit', limit])) == 1
+    captured = capsys.readouterr()
+    assert sum(line.startswith('  N1') for line in captured.out.splitlines()) == visible
+    assert f'{41 - visible} more (--limit, or --json for all)' in captured.out

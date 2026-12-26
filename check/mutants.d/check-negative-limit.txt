@@ -1,0 +1,2 @@
+gwt_check/cli.py | if limit < 0: | if limit <= 0: | a zero finding display limit remains valid
+gwt_check/cli.py | type=_nonnegative_check_limit, default=30 | type=int, default=30 | check rejects a negative limit before reading the input

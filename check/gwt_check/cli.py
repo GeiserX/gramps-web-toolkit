@@ -636,6 +636,13 @@ def _print_check_report(args, report):
     return 1 if report["new"] else 0
 
 
+def _nonnegative_check_limit(value: str) -> int:
+    limit = int(value)
+    if limit < 0:
+        raise argparse.ArgumentTypeError("expected a non-negative integer")
+    return limit
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     from . import documents, dossier, surname_audit, wedding_baptism
@@ -692,7 +699,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--from", dest="from_tree", metavar="OLD",
                    help="a dump or gwt-apply snapshot of this tree: start from it and read again only what changed "
                         "since, instead of the whole tree; implies --baseline OLD unless --baseline or --known is given")
-    p.add_argument("--limit", type=int, default=30, help="findings printed per check (default 30)")
+    p.add_argument("--limit", type=_nonnegative_check_limit, default=30, help="findings printed per check (non-negative, default 30)")
     p.add_argument("--download", action="store_true",
                    help="read every image's thumbnail for media-tiny, media-uniform and media-dup-page (live tree, needs Pillow)")
     live_opts(p)
