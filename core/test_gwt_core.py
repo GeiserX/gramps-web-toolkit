@@ -83,6 +83,33 @@ class Dispatcher(unittest.TestCase):
             self.assertEqual(code, 0, name)
             self.assertIn("usage: gwt-" + name, out.replace("\n", " "), name)
 
+    def test_prefixed_console_scripts_supply_the_missing_aliases(self):
+        from importlib.metadata import EntryPoint
+
+        entries = [EntryPoint('gwt-film', 'gwt_film:main', 'console_scripts'),
+                   EntryPoint('gwt-other', 'gwt_other:main', 'other'),
+                   EntryPoint('foreign', 'foreign:main', 'console_scripts'),
+                   EntryPoint('gwt', 'gwt_core.cli:main', 'console_scripts')]
+        self.assertEqual(cli._prefixed(entries), {'film': entries[0]})
+        code, out, err = run(['film', '--help'])
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('usage: gwt-film', out)
+        for name in ('film', 'viewmap', 'lease'):
+            self.assertIn('  ' + name + ' ', run([])[1])
+
+    def test_console_fallback_uses_a_wrapper_argv_and_restores_it(self):
+        from types import SimpleNamespace
+
+        original = sys.argv
+        def target():
+            self.assertEqual(sys.argv, ['gwt-fixture', 'one', 'two'])
+            raise SystemExit(7)
+
+        with self.assertRaises(SystemExit) as stopped:
+            cli.run_console(SimpleNamespace(name='gwt-fixture', load=lambda: target), ['one', 'two'])
+        self.assertEqual(stopped.exception.code, 7)
+        self.assertIs(sys.argv, original)
+
     def test_access_ready_help_uses_the_packaged_access_command(self):
         code, out, err = run(["access", "ready", "--help"])
         self.assertEqual((code, err), (0, ""))

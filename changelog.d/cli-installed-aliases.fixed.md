@@ -1,0 +1,1 @@
+Every installed `gwt-<tool>` script now also runs as `gwt <tool>`, including `film`, `viewmap`, and `lease`. The original command names still work. The installation guide distinguishes released versions on PyPI from an exact Git revision.

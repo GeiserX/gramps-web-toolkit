@@ -5,7 +5,7 @@ import importlib.util
 import sys
 from pathlib import Path
 
-from .version import version
+from .version import DIST, version
 
 TOOLS = {
     "queue-audit": ("gwt_queue_audit", "offline read-only queue consistency audit"),
@@ -69,6 +69,42 @@ def mh():
     return run("mh", sys.argv[1:])
 
 
+def console_aliases():
+    """Map packaged gwt-* commands to their console launchers without importing any tool."""
+    from importlib.metadata import EntryPoint, PackageNotFoundError, distribution
+
+    # In a checkout (including an editable install), prefer its declared scripts over
+    # a possibly older installation on sys.path. Installed wheels use their own metadata.
+    source = Path(__file__).resolve()
+    if source.parents[1].name == "core" and (project := source.parents[2] / "pyproject.toml").is_file():
+        import tomllib
+
+        with project.open("rb") as stream:
+            entries = (EntryPoint(name, target, "console_scripts")
+                       for name, target in tomllib.load(stream)["project"]["scripts"].items())
+            return _prefixed(entries)
+    try:
+        return _prefixed(distribution(DIST).entry_points)
+    except PackageNotFoundError:
+        return {}
+
+
+def _prefixed(entries):
+    return {entry.name[4:]: entry for entry in entries
+            if entry.group == "console_scripts" and entry.name.startswith("gwt-")}
+
+
+def run_console(entry, argv):
+    # Call it as the installed gwt-* wrapper does. Some entry points take no argv
+    # parameter, so passing a list to main() would not preserve their contract.
+    original = sys.argv
+    try:
+        sys.argv = [entry.name, *argv]
+        return entry.load()()
+    finally:
+        sys.argv = original
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv and argv[0] in ("-V", "--version"):
@@ -76,10 +112,15 @@ def main(argv=None):
         return 0
     if argv and argv[0] in TOOLS:
         return run(argv[0], argv[1:])
+    aliases = console_aliases()
+    if argv and argv[0] in aliases:
+        return run_console(aliases[argv[0]], argv[1:])
     out = sys.stdout if not argv or argv[0] in ("-h", "--help") else sys.stderr
     if out is sys.stderr:
         print("gwt: unknown tool %r" % argv[0], file=out)
     print("usage: gwt <tool> [args...]   (gwt <tool> --help for its options)\n\ntools:", file=out)
     for name, (_, line) in TOOLS.items():
         print("  %-13s %s" % (name, line), file=out)
+    for name in sorted(aliases.keys() - TOOLS.keys()):
+        print("  %-13s same as %s" % (name, aliases[name].name), file=out)
     return 0 if out is sys.stdout else 2

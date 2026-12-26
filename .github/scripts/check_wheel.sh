@@ -22,7 +22,7 @@ try:
     import tomllib
 except ModuleNotFoundError:  # Python < 3.11 outside CI
     import tomli as tomllib
-from gwt_core.cli import TOOLS
+from gwt_core.cli import TOOLS, console_aliases
 import gwt_reader
 # gwt_mh_browser loads only on a real `gwt mh` run (not on --help), so it is listed by name here, and
 # gwt_reader (the shape gwt-mh and gwt-read share) with every gwt-read source module its registry names
@@ -34,7 +34,12 @@ for mod in [m.split(":")[0] for m in scripts.values()] + [m for m, _ in TOOLS.va
     f = os.path.realpath(importlib.import_module(mod).__file__)
     if not f.startswith(venv + os.sep):
         sys.exit(f"{mod} loaded from {f}, not from the installed wheel")
-print(" ".join(TOOLS))
+# Expected aliases come from the project's declared scripts, not the dispatcher.
+expected = {name[4:] for name in scripts if name.startswith("gwt-")}
+actual = set(TOOLS) | console_aliases().keys()
+if actual != expected:
+    sys.exit(f"wheel alias mismatch: missing {sorted(expected - actual)}; extra {sorted(actual - expected)}")
+print(" ".join(sorted(expected)))
 PY
 )
 scripts=$("$bin/python" - "$root/pyproject.toml" <<'PY'

@@ -16,7 +16,8 @@ def rule_coverage(registered, plants):
 def inventory(scripts, aliases, sources, controls):
     tested = {'gwt-check': ('check-selftest',), 'gwt-ledger': ('ledger-partial-is-not-negative',
               'ledger-fixture-mark', 'ledger-fixture-readback'),
-              'gwt-mailcheck': ('mailcheck-same-reference-changed-subject',)}
+              'gwt-mailcheck': ('mailcheck-same-reference-changed-subject',),
+              'gwt-film': ('film-alias-locate', 'film-console-locate')}
     outcomes = {row['check']: row['outcome'] for row in controls}
     return {'console_entry_points': [dict(entry=name, packaging_probe='version' if name == 'gwt' else 'help',
                 functional=[dict(mode=mode, outcome=outcomes[mode]) for mode in tested.get(name, ())],
@@ -68,6 +69,14 @@ def exercise(bin_dir, registered, plants):
              0, lambda out: len(list(lane_dir.glob('*.tsv'))) == 1 and not ledger.exists())
         test('ledger-fixture-readback', ledger_args + ['query', '--ark', ark, '--total', '4'], 0,
              lambda out: json.loads(out)['covered'] == [[2, 3]] and json.loads(out)['unread'] == [[1, 1], [4, 4]])
+        film = Path(private) / 'films.tsv'
+        fixture = 'film\timage\tfolio\tside\tnote\tseen\nfixture-film\t42\t7\tv\t\t2026-01-01\n'
+        film.write_text(fixture, encoding='utf-8')
+        locate = ['--log', str(film), 'locate', '--film', 'fixture-film', '--folio', '7', '--side', 'v']
+        def located(out):
+            return out.splitlines()[-1:] == ['open image 42'] and film.read_text(encoding='utf-8') == fixture
+        test('film-alias-locate', ['gwt', 'film', *locate], 0, located)
+        test('film-console-locate', ['gwt-film', *locate], 0, located)
         sent = Path(private) / 'sent.json'
         sent.write_text(json.dumps([dict(to='archive@example.invalid', subject='original subject', id='m-fixture',
                                          date='2026-01-01', ref='invented-book-89-folio-3-entry-1')]), encoding='utf-8')
@@ -86,12 +95,12 @@ def main(argv):
     import tomllib
     from gwt_check.checks import CHECKS
     from gwt_check.selftest import PLANTS
-    from gwt_core.cli import TOOLS
+    from gwt_core.cli import TOOLS, console_aliases
     from gwt_read import sources
     with Path(argv[2]).open('rb') as project:
         scripts = tomllib.load(project)['project']['scripts']
     result = exercise(Path(argv[1]), CHECKS, PLANTS)
-    result['entry_inventory'] = inventory(scripts, TOOLS, sources(), result['functional_checks'])
+    result['entry_inventory'] = inventory(scripts, TOOLS.keys() | console_aliases().keys(), sources(), result['functional_checks'])
     print(json.dumps(result, sort_keys=True))
     return int(bool(result['rule_fixtures']['missing']) or any(row['outcome'] != 'pass'
                for row in result['functional_checks']))
