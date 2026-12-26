@@ -1,0 +1,1 @@
+- `gwt-report daily` no longer repeats the three-page alert when a newly logged clue refers to a page already counted on an earlier day.

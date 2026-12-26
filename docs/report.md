@@ -238,8 +238,8 @@ day. `--agent` keeps one agent's rows, `--lang` prints Spanish (default) or Engl
 `found` or `hallazgo`; reading findings are coverage rows marked `hallazgo`.
 
 Clue alerts: a person reaches three distinct pages (book, ark, image) counted up to the
-report's day, and the clue that crosses the threshold arrived that day; an old alert does
-not fire again. A marriage or child clue on the day is always an alert. Exit `0` with
+report's day, and a newly counted page was logged that day; rereading a page does not make
+an old threshold alert fire again. A marriage or child clue on the day is always an alert. Exit `0` with
 anything to report, `1` when the day shows nothing and there is no queue, `2` on bad input.
 
 ## Structured occupations, offline

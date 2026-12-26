@@ -1,5 +1,6 @@
-import io, json, os, tempfile, unittest
+import io, json, os, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 
 import gwt_report as R
 
@@ -99,6 +100,40 @@ class Daily(unittest.TestCase):
     def test_an_old_alert_does_not_fire_again(self):
         _, out, _ = run(['daily', '--date', '2026-12-02', '--clues', self.clues])
         self.assertNotIn('Alertas', out)
+
+    def test_reread_does_not_cross_threshold_again(self):
+        with open(self.clues, 'a', encoding='utf-8') as stream:
+            row = CLUES_ROWS[0][:-2] + ('2026-12-04', 'a2')
+            stream.write('\t'.join(row) + '\n')
+        code, out, _ = run(['daily', '--date', '2026-12-04', '--clues', self.clues, '--json'])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)['clues'], {'new': 1, 'alerts': []})
+
+    def test_new_godmother_clue_on_counted_page_does_not_repeat_threshold(self):
+        clues_cli = Path(__file__).resolve().parents[1] / 'novelty' / 'gwt_clues.py'
+        with tempfile.TemporaryDirectory() as folder:
+            clues = os.path.join(folder, 'clues.tsv')
+            for day, kind, page in ((1, 'witness', 1), (2, 'witness', 2), (3, 'witness', 3), (4, 'godmother', 3)):
+                result = subprocess.run([sys.executable, str(clues_cli), 'add', '--file', clues,
+                    '--person', 'Fictional Label X', '--kind', kind, '--book', 'Book-X', '--ark', 'Source-X',
+                    '--image', str(page), '--state', 'clue', '--date', f'2026-01-{day:02d}'],
+                    capture_output=True, text=True, check=True)
+                self.assertEqual(result.stdout.strip(), 'added')
+            for day, expected in ((2, False), (3, True), (4, False)):
+                args = ['daily', '--date', f'2026-01-{day:02d}', '--clues', clues]
+                code, text, _ = run(args)
+                json_code, output, _ = run([*args, '--json'])
+                self.assertEqual((code, json_code), (0, 0))
+                self.assertEqual('3 apariciones' in text, expected)
+                self.assertEqual(json.loads(output)['clues'], {'new': 1, 'alerts': [
+                    {'person': 'Fictional Label X', 'appearances': 3, 'kind': ''}] if expected else []})
+
+    def test_reread_for_filtered_agent_not_credit_for_anothers_new_page(self):
+        with open(self.clues, 'a', encoding='utf-8') as stream:
+            row = CLUES_ROWS[0][:-2] + ('2026-12-03', 'a2')
+            stream.write('\t'.join(row) + '\n')
+        _, out, _ = run(['daily', '--date', '2026-12-03', '--clues', self.clues, '--agent', 'a2', '--json'])
+        self.assertEqual([a['kind'] for a in json.loads(out)['clues']['alerts']], ['marriage'])
 
     def test_agent_filter_keeps_one_agent(self):
         _, out, _ = run(['daily', '--date', '2026-12-03', '--ledger', self.ledger, '--agent', 'A2'])

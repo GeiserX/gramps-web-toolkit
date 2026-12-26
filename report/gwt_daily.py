@@ -68,12 +68,16 @@ def clue_alerts(all_rows, today_rows, date):
     """People who reach ALERT_PAGES appearances with a clue from today, and today's
     marriage/child clues. The count is over the file up to the report's day: a page counts
     once, and a clue of a later day does not fire the alert early."""
-    pages, display = {}, {}
+    pages, prior, display = {}, {}, {}
     for r in all_rows:
-        if (r.get('date') or '')[:10] > date:
+        stamp = (r.get('date') or '')[:10]
+        if stamp > date:
             continue
         key = fold(r['person'])
-        pages.setdefault(key, set()).add((fold(r['book']), r['ark'], r['image']))
+        page = (fold(r['book']), r['ark'], r['image'])
+        pages.setdefault(key, set()).add(page)
+        if stamp < date:
+            prior.setdefault(key, set()).add(page)
         display.setdefault(key, r['person'])
     alerts = []
     today_pages = {}
@@ -81,8 +85,9 @@ def clue_alerts(all_rows, today_rows, date):
         key = fold(r['person'])
         today_pages.setdefault(key, set()).add((fold(r['book']), r['ark'], r['image']))
     for key, got in today_pages.items():
-        total = len(pages[key])
-        if total - len(got) < ALERT_PAGES <= total:
+        before = prior.get(key, frozenset())
+        total = len(pages.get(key, ()))
+        if got - before and len(before) < ALERT_PAGES <= total:
             alerts.append({'person': display[key], 'appearances': total, 'kind': ''})
     for r in today_rows:
         if fold(r['kind']) in ALERT_KINDS:
