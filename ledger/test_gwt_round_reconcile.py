@@ -254,3 +254,40 @@ def test_no_partial_read_id_or_evidence_reference_can_attest_to_interval(timelin
     assert 'distinct-audited-body-interval' not in json.dumps(out)
     interval['body_read_evidence'] = {'record-id':use, 'review-ref':'partial-later', 'earlier-review-ref':'partial-earlier'}[which]
     with pytest.raises(ValueError): cut(data, 13, 20, 21)
+
+
+def two_span_receipts(timeline):
+    data = deepcopy(timeline)
+    data['readings'] = data['reviews'] = data['reopened'] = []
+    first = dict(key='work-a', session='follow', started_at=tm(17), confirmed_through=tm(20),
+                 reported_at=tm(20), attested_by='reviewer-demo', attestation_kind='body-reading-interval',
+                 body_read_evidence='work-proof-a')
+    second = dict(first, key='work-b', session='compare', reported_at=tm(21))
+    data['reading_spans'] = [first, second]
+    return data
+
+
+def test_one_interval_receipt_cannot_attest_two_readers(timeline):
+    data = two_span_receipts(timeline)
+    # Before the second acuse there is still one independently reported reader.
+    assert cut(data, 17, 20, 20)['readers_in_window'] == 1
+    with pytest.raises(ValueError):
+        cut(data, 17, 20, 21)
+    data['reading_spans'].reverse()
+    with pytest.raises(ValueError):
+        cut(data, 17, 20, 21)
+    data['reading_spans'][0]['body_read_evidence'] = 'work-proof-b'
+    out = cut(data, 17, 20, 21)
+    assert (out['readers_in_window'], out['active_before_end'], out['distinct_originals_in_read_window']) == (2, 2, 0)
+
+
+@pytest.mark.parametrize('changed', ({'started_at': tm(18)}, {'confirmed_through': tm(19)},
+                                     {'attested_by': 'other-reviewer'}))
+def test_exact_repeat_is_harmless_but_same_receipt_cannot_change_scope(timeline, changed):
+    data = two_span_receipts(timeline)
+    first = data['reading_spans'][0]
+    data['reading_spans'][1] = dict(first, key='repeat', reported_at=tm(21))
+    assert cut(data, 17, 20, 21)['readers_in_window'] == 1
+    data['reading_spans'][1].update(changed)
+    with pytest.raises(ValueError):
+        cut(data, 17, 20, 21)

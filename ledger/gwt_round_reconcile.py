@@ -212,12 +212,12 @@ def report(data, start, end, as_of):
     # interval proof under either name, including an earlier or superseded review in this projection.
     partial_review_refs = {row['evidence'] for row in data['reviews'] if row['reading'] in partial_read_ids}
     non_interval_proofs = access_receipts | partial_read_ids | partial_review_refs
-    span_ids = set()
+    span_ids, span_receipts = set(), {}
     for row in spans:
         required(row, 'key', 'session', 'started_at', 'confirmed_through', 'reported_at', 'attested_by',
                  'attestation_kind', 'body_read_evidence')
         key, session = token(row['key']), token(row['session'])
-        token(row['attested_by'])
+        attester = token(row['attested_by'])
         proof = token(row['body_read_evidence'])
         if row['attestation_kind'] != 'body-reading-interval' or proof in non_interval_proofs:
             raise ValueError
@@ -228,6 +228,10 @@ def report(data, start, end, as_of):
         who, _, opened, open_reported, closed, _ = sessions[session]
         if not opened <= lo < hi <= reported or reported < open_reported or (closed is not None and hi > closed):
             raise ValueError
+        if reported <= as_of:
+            scope = (session, lo, hi, attester)
+            if span_receipts.setdefault(proof, scope) != scope:
+                raise ValueError
         if reported <= as_of and lo < end and hi > start:
             effective.add(who)
             if hi >= end:

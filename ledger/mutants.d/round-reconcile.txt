@@ -22,5 +22,9 @@ gwt_round_reconcile.py | (closed is not None and hi > closed) | False | counts r
 gwt_round_reconcile.py | for row in data['sessions'] for field in ('key','body_evidence') | for row in [] for field in ('key','body_evidence') | allows access evidence to certify body reading
 gwt_round_reconcile.py | partial_read_ids = {record['key'] for record in data['readings'] if record['quality'] not in ('full-body','full-copy')} | partial_read_ids = set() | allows the record ID of a partial result to certify body reading
 gwt_round_reconcile.py | row['attestation_kind'] != 'body-reading-interval' | False | counts an attestation of the rubric as reading
-gwt_round_reconcile.py | token(row['attested_by']) | pass | silently permits an unchecked blank attester
+gwt_round_reconcile.py | attester = token(row['attested_by']) | attester = row['attested_by'] | silently permits an unchecked blank attester
 gwt_round_reconcile.py | partial_review_refs = {row['evidence'] for row in data['reviews'] if row['reading'] in partial_read_ids} | partial_review_refs = set() | allows a review evidence reference of a partial result to certify body reading
+gwt_round_reconcile.py | if span_receipts.setdefault(proof, scope) != scope: | if False: | permite reutilizar el recibo para otro lector o tramo
+gwt_round_reconcile.py | scope = (session, lo, hi, attester) | scope = (lo, hi, attester) | ignora la sesión de lectura del recibo
+gwt_round_reconcile.py | scope = (session, lo, hi, attester) | scope = (session, attester) | ignora el tramo de lectura del recibo
+gwt_round_reconcile.py | scope = (session, lo, hi, attester) | scope = (session, lo, hi) | ignora el revisor del recibo
