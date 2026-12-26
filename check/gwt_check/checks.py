@@ -740,21 +740,25 @@ def _years_differ(bp: set, bq: set):
     return bp and bq and not ({x[0] for x in bp} & {x[0] for x in bq})
 
 
-def _births_apart(T: dict, p: dict, q: dict) -> bool:
-    a = homonyms._homonym_birth_span(p, T['events'])
-    b = homonyms._homonym_birth_span(q, T['events'])
+def _spans_apart(a, b) -> bool:
+    """Two birth spans that cannot be the same person: one ends before the other begins."""
     return bool(a and b) and (a.hi < b.lo or b.hi < a.lo)
 
 
+def _births_apart(T: dict, p: dict, q: dict) -> bool:
+    return _spans_apart(homonyms._homonym_birth_span(p, T['events']),
+                        homonyms._homonym_birth_span(q, T['events']))
+
+
 def _same_name_pair(T: dict, out: Findings, n: str, facts: dict, p: dict, q: dict) -> None:
-    bp, pp, sp, cp = facts[p["handle"]]
-    bq, pq, sq, cq = facts[q["handle"]]
+    bp, pp, sp, cp, span_p = facts[p["handle"]]
+    bq, pq, sq, cq, span_q = facts[q["handle"]]
     pair = ",".join(sorted((p["gramps_id"], q["gramps_id"])))
     if bp and bq and _compatible(bp, bq):
         out.add("dup-person-birth", pair, n)
     # a shared relative proves nothing when one is the other's parent; a shared birth date still does
     if (pp & pq or sp & sq or cp & cq) and not _years_differ(bp, bq) \
-            and not _parent_and_child(T, p["handle"], q["handle"]) and not _births_apart(T, p, q):
+            and not _parent_and_child(T, p["handle"], q["handle"]) and not _spans_apart(span_p, span_q):
         out.add("dup-person-relative", pair, f"{n}, {_kin_why(pp, pq, sp, sq, cp, cq)}")
 
 
@@ -772,7 +776,8 @@ def same_name_checks(T: dict, out: Findings, in_scope) -> None:
     for n, group in _name_groups(T["people"]).items():
         if len(group) < 2 or not any(in_scope("people", p["handle"]) for p in group):
             continue
-        facts = {p["handle"]: (_births(E, p), *_kin(T, p)) for p in group}
+        # one birth span per person, never one per same-name pair
+        facts = {p["handle"]: (_births(E, p), *_kin(T, p), homonyms._homonym_birth_span(p, E)) for p in group}
         for i, p in enumerate(group):
             for q in group[i + 1:]:
                 if not (in_scope("people", p["handle"]) or in_scope("people", q["handle"])):

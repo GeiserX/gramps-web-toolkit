@@ -168,7 +168,8 @@ gwt_check/homonyms.py | self.witness = (p, q, a, b) | self.witness = (p, q, a, b
 gwt_check/checks.py | accepted = {typ} if primaries else {typ}.union(fallbacks) | accepted = {typ} | a primary baptism fallback without a primary birth is accepted
 gwt_check/checks.py | accepted = {typ} if primaries else {typ}.union(fallbacks) | accepted = {typ}.union(fallbacks) | an exact primary vital event takes precedence over a fallback
 gwt_check/checks.py | e.get("type") not in accepted | False | wrong-side and unrelated events stay findings
-gwt_check/checks.py | and not _parent_and_child(T, p["handle"], q["handle"]) and not _births_apart(T, p, q): | and not _parent_and_child(T, p["handle"], q["handle"]): | namesakes whose births cannot overlap get no same-relative hint
+gwt_check/checks.py | and not _parent_and_child(T, p["handle"], q["handle"]) and not _spans_apart(span_p, span_q): | and not _parent_and_child(T, p["handle"], q["handle"]): | namesakes whose births cannot overlap get no same-relative hint
+gwt_check/checks.py | homonyms._homonym_birth_span(p, E)) for p in group} | None) for p in group} | the birth span of each person is read once per name group
 gwt_check/checks.py | if near or (kin_shared and not (yp and yq) and not _births_apart(T, T["people"][h], T["people"][c])): | if near or (kin_shared and not (yp and yq)): | namesakes whose births cannot overlap get no fuzzy same-relative hint
 gwt_check/checks.py | return bool(a and b) and (a.hi < b.lo or b.hi < a.lo) | return bool(a and b) and (a.hi <= b.lo or b.hi <= a.lo) | two births on the same day overlap
 gwt_check/homonyms.py | if span is None: | if False: | one unreadable birth date leaves the birth unknown

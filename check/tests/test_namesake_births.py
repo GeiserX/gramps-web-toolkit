@@ -1,6 +1,7 @@
 """Kin-based duplicate hints and birth dates that cannot overlap. Invented people only."""
 
 import copy
+import random
 
 from gwt_check import checks, selftest
 from gwt_check.tree import Tree
@@ -90,3 +91,65 @@ def test_fuzzy_kin_hint_is_left_out_when_the_births_cannot_overlap():
     assert fuzzy([_date(1795, modifier=BEFORE)], [_date(1800)]) == set()
     assert fuzzy([_date(1800)], [_date(1795, modifier=BEFORE)]) == set()
     assert fuzzy([], [_date(1800)])  # the control: an unknown birth still gives the hint
+
+
+def test_open_windows_that_touch_keep_the_kin_hint():
+    # a.hi == b.lo: one could be born the same year the other one's window opens
+    assert "dup-person-relative" in hints(namesakes([_date(1799, modifier=AFTER)], [_date(1799, modifier=BEFORE)]))
+    assert "dup-person-relative" in hints(namesakes([_date(1799, modifier=BEFORE)], [_date(1799, modifier=AFTER)]))
+
+
+def test_two_shared_relatives_report_the_pair_once():
+    d = namesakes([_date(1800)], [_date(1800)])
+    father = next(x for x in d["people"] if x["gramps_id"] == "I0901")
+    other = next(x for x in d["people"] if x["gramps_id"] == "I0902")
+    selftest._new_family(d, "F0999", father["handle"], other["handle"])
+    found, _ = checks.run_checks(Tree(d, source="t"))
+    pair = [f for f in found if f["key"] == "I0911,I0912" and f["check"] == "dup-person-relative"]
+    assert len(pair) == 1
+
+
+def _scan_pairwise(T):
+    """The same-name findings with each birth span read again for every pair, the way it was before."""
+    out = checks.Findings()
+    E = T["events"]
+    for n, group in checks._name_groups(T["people"]).items():
+        if len(group) < 2:
+            continue
+        facts = {p["handle"]: (checks._births(E, p), *checks._kin(T, p)) for p in group}
+        for i, p in enumerate(group):
+            for q in group[i + 1:]:
+                bp, pp, sp, cp = facts[p["handle"]]
+                bq, pq, sq, cq = facts[q["handle"]]
+                pair = ",".join(sorted((p["gramps_id"], q["gramps_id"])))
+                if bp and bq and checks._compatible(bp, bq):
+                    out.add("dup-person-birth", pair, n)
+                if (pp & pq or sp & sq or cp & cq) and not checks._years_differ(bp, bq) \
+                        and not checks._parent_and_child(T, p["handle"], q["handle"]) \
+                        and not checks._births_apart(T, p, q):
+                    out.add("dup-person-relative", pair, f"{n}, {checks._kin_why(pp, pq, sp, sq, cp, cq)}")
+    return out.items
+
+
+def _random_namesakes(seed):
+    rng = random.Random(seed)
+    d = selftest.clean_tree()
+    people = []
+    for i in range(5):
+        p = selftest._new_person(d, f"I2{i:03d}", "Teo", "Lumbre Vado")
+        people.append(p)
+        for j in range(rng.choice([0, 1, 1, 2])):
+            _event(d, p, f"E2{i:03d}{j}", "Birth",
+                   _date(rng.choice([1700, 1705, 1706, 1720]), modifier=rng.choice([0, 0, BEFORE, AFTER])))
+    selftest._new_family(d, "F2000", people[0]["handle"], people[1]["handle"],
+                         kids=[people[2]["handle"], people[3]["handle"]])
+    return d
+
+
+def test_one_span_per_person_finds_exactly_what_one_per_pair_found():
+    for seed in range(60):
+        d = _random_namesakes(seed)
+        T = Tree(d, source="t").objs
+        mine = checks.Findings()
+        checks.same_name_checks(T, mine, lambda kind, handle: True)
+        assert mine.items == _scan_pairwise(T), seed
