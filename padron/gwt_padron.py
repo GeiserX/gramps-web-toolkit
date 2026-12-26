@@ -79,7 +79,7 @@ def from_murcia(row):
                                   (row.get('apellido2') or '').strip()) if x)
     out = {'hogar': hogar, 'nombre': nombre, 'rol': row.get('rol'), 'edad': row.get('edad'),
            'contexto': (row.get('paraje') or '').strip()}
-    for field in PLACE_FIELDS + BIRTH_FIELDS:
+    for field in PLACE_FIELDS + BIRTH_FIELDS + ('apellido1', 'apellido2'):
         out[field] = row.get(field) or ''
     return out
 
@@ -398,6 +398,22 @@ def print_report(entries):
                 print()
     return 0
 
+def surname_words(text):
+    return re.findall(r'[^\W\d_]+', norm(text))
+
+
+def has_surname(row, surname):
+    wanted = surname_words(surname)
+    if not wanted:
+        return False
+    if 'apellido1' in row and 'apellido2' in row:
+        fields = [surname_words(row.get('apellido1')), surname_words(row.get('apellido2'))]
+    else:
+        name_parts = (row.get('nombre') or '').split(maxsplit=1)
+        fields = [surname_words(name_parts[1]) if len(name_parts) > 1 else []]
+    return any(words[j:j + len(wanted)] == wanted for words in fields for j in range(len(words)))
+
+
 def cmd_seguir(args):
     rows = read_tsv(args.padron, COLUMNS)
     if rows is None:
@@ -411,7 +427,7 @@ def cmd_seguir(args):
     for row in rows:
         if first_name(row.get('nombre')) != first_name(args.nombre or ''):
             continue
-        if args.apellido and norm(row.get('nombre', '')).find(norm(args.apellido)) < 0:
+        if args.apellido and not has_surname(row, args.apellido):
             continue
         m = member_report(row, args.anio)
         plan = m.get('busqueda_actas', {})
