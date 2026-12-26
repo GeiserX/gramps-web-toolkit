@@ -848,11 +848,11 @@ def export_rows(records, verdicts):
 
 
 _RESULTS_EVENT_RE = re.compile(r'\b(' + '|'.join((
-    'Marriage', 'Birth', 'Death', 'Baptism', 'Burial', 'Date',
+    'Marriage', 'Birth', 'Death', 'Baptism', 'Burial', 'Date', 'Fecha',
     'Mariage', 'Naissance', 'D\xe9c\xe8s', 'Bapt\xeame', 'S\xe9pulture',
     'Matrimonio', 'Nacimiento', 'Defunci\xf3n', 'Bautismo', 'Entierro')) + r')\s+(\d{4})\b\s*(.*)')
-_RESULTS_TREE_RE = re.compile(r'\bFamily tree of\s+')
-_RESULTS_ARCHIVES_RE = re.compile(r'\bArchives\s*:\s*')
+_RESULTS_TREE_RE = re.compile(r'\b(?:Family tree of|Árbol de)\s+')
+_RESULTS_ARCHIVES_RE = re.compile(r'\b(?:Archives|Archivos)\s*:\s*')
 
 
 def parse_results_line(line, found_by):
@@ -874,7 +874,7 @@ def parse_results_line(line, found_by):
         marker, row['source'], key = arch_m, 'archives', 'collection'
     else:
         row['raw'] = line
-        row['warnings'].append('no "Family tree of" or "Archives :" marker: not a results line')
+        row['warnings'].append('no family tree or archive source marker: not a results line')
         return row
     rest = text[marker.end():]
     ev = _RESULTS_EVENT_RE.search(rest)
@@ -901,7 +901,7 @@ def parse_results_line(line, found_by):
     if rel_m:
         row['relationship'] = rel_m.group(1)
         person = person[:rel_m.start()]
-    sp_m = re.search(r'\s+Spouse\s*:\s*(.*?)\s*$', person)
+    sp_m = re.search(r'\s+(?:Spouse|Cónyuge)\s*:\s*(.*?)\s*$', person)
     if sp_m:
         row['spouse'] = sp_m.group(1)
         person = person[:sp_m.start()]

@@ -1,0 +1,4 @@
+gwt_geneanet.py | Árbol de) | Árbol descartado) | Spanish tree labels are structured
+gwt_geneanet.py | Archivos) | Archivos descartados) | Spanish archive labels are structured
+gwt_geneanet.py | Cónyuge) | Cónyuge descartado) | the Spanish spouse label stays separate from the name
+gwt_geneanet.py | , 'Date', 'Fecha', | , 'Date', | a generic Spanish date is not part of the source label
