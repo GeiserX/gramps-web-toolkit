@@ -1,0 +1,2 @@
+gwt_padron.py | if int(number) <= INFANT_AGE_LIMITS[unit] else None | if True else None | out-of-range infant quantities cannot create a birth window
+gwt_padron.py | return (anio - 1, anio) if int(number) | return (anio, anio) if int(number) | an infant age must not produce a one-year point

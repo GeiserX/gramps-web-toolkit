@@ -123,7 +123,13 @@ def year_of(date_iso):
     except ValueError:
         return None
 
+INFANT_AGE_LIMITS = {'mes': 11, 'meses': 11, 'semana': 52, 'semanas': 52, 'dia': 364, 'dias': 364}
+
 def birth_window(anio, edad):
+    infant = re.fullmatch(r'([0-9]{1,3})\s+(mes(?:es)?|semanas?|dias?)', norm(edad).strip())
+    if infant:
+        number, unit = infant.groups()
+        return (anio - 1, anio) if int(number) <= INFANT_AGE_LIMITS[unit] else None
     try:
         age = int(str(edad).strip())
         if age < 0 or age > 130:
