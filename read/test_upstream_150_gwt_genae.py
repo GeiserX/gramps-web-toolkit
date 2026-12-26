@@ -73,20 +73,20 @@ class Localities(unittest.TestCase):
         self.assertIn('did you mean: 701 Villazul', str(ctx.exception))
 
     def test_two_options_with_one_name_stop_and_list_their_ids(self):
-        page = ('<option value="711" data-provincia="mu">Villazul</option>'
-                '<option value="712" data-provincia="mu">Villazul</option>')
+        page = ('<select name="l"><option value="711" data-provincia="mu">Villazul</option>'
+                '<option value="712" data-provincia="mu">Villazul</option></select>')
         with self.assertRaises(gwt_genae.LocalityError) as ctx:
             gwt_genae.resolve_locality('Villazul', 'mu', gwt_genae.locality_map(page))
         self.assertIn('711 Villazul', str(ctx.exception))
         self.assertIn('712 Villazul', str(ctx.exception))
 
     def test_options_parse_whatever_their_attribute_order(self):
-        page = '<option data-provincia="mu" class="x" value="701">Villazul</option>'
+        page = '<select name="l"><option data-provincia="mu" class="x" value="701">Villazul</option></select>'
         self.assertTrue(gwt_genae.is_locality_list(page))
         self.assertEqual(gwt_genae.locality_map(page), {'mu': [('701', 'Villazul')]})
 
     def test_an_option_without_a_numeric_id_is_not_a_locality(self):
-        page = '<option value="todas" data-provincia="mu">Todas</option>'
+        page = '<select name="l"><option value="todas" data-provincia="mu">Todas</option></select>'
         self.assertFalse(gwt_genae.is_locality_list(page))
         self.assertEqual(gwt_genae.locality_map(page), {})
 

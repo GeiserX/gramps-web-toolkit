@@ -21,6 +21,7 @@ No grandparent entry is promoted to a relative. When a filtered search omits the
 marks it as `place_filter` instead of filling it in.
 """
 import html, re, unicodedata, urllib.parse
+from html.parser import HTMLParser
 
 HOST = 'https://genae.org'
 SOURCE = 'genae'
@@ -45,10 +46,6 @@ def text(fragment):
     return re.sub(r'\s+', ' ', t).strip()
 
 
-_OPTION = re.compile(r'<option\b([^>]*)>(.*?)</option>', re.S)
-_ATTR = re.compile(r'([\w-]+)="([^"]*)"')
-
-
 class LocalityError(ValueError):
     """A --locality the site does not list under the province: an unknown or ambiguous name, or an unknown id."""
 
@@ -63,24 +60,113 @@ def fold(name):
                                           if not unicodedata.combining(c)).casefold()).strip()
 
 
+def _unique_attribute(attrs, key):
+    """An absent attribute is empty; a repeated one is not an unambiguous value."""
+    values = [value or '' for name, value in attrs if name == key]
+    return values[0] if len(values) == 1 else '' if not values else None
+
+
+class _LocalityForm(HTMLParser):
+    """Take choices from events inside one real locality select, never reparse its attributes."""
+    CDATA_CONTENT_ELEMENTS = ('script', 'style', 'textarea', 'title', 'xmp', 'iframe',
+                              'noembed', 'noframes', 'noscript')
+
+    def __init__(self):
+        super().__init__()
+        self.controls = self.select_depth = self.template_depth = 0
+        self.active = self.closed = self.invalid = False
+        self.raw_text = self.option = None
+        self.group_prov = ''
+        self.rows = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'template':
+            self.template_depth += 1
+        if self.template_depth:
+            return
+        if tag in self.CDATA_CONTENT_ELEMENTS:
+            self.raw_text = tag
+        if tag == 'select':
+            named = _unique_attribute(attrs, 'name') == 'l'
+            self.controls += named
+            if self.select_depth and (self.active or named):
+                self.invalid = True
+            self.select_depth += 1
+            self.active = named and self.select_depth == 1
+            self.group_prov = ''
+            self.option = None
+        elif not self.active:
+            return
+        elif tag == 'optgroup':
+            self.group_prov = _unique_attribute(attrs, 'data-provincia') or ''
+            self.option = None
+        elif tag == 'option':
+            lid = _unique_attribute(attrs, 'value') or ''
+            own = _unique_attribute(attrs, 'data-provincia')
+            province = (own or self.group_prov) if own is not None else ''
+            self.option = (lid, province, [])
+        elif tag == 'br' and self.option is not None:
+            self.option[2].append(' ')
+
+    def handle_endtag(self, tag):
+        if tag == 'template':
+            self.template_depth = max(0, self.template_depth - 1)
+            return
+        if self.template_depth:
+            return
+        if tag == self.raw_text:
+            self.raw_text = None
+        if tag == 'select':
+            if self.active:
+                self.closed = True
+            self.select_depth = max(0, self.select_depth - 1)
+            self.active = False
+            self.option = None
+            self.group_prov = ''
+        elif self.active and tag == 'optgroup':
+            self.group_prov = ''
+            self.option = None
+        elif self.active and tag == 'option' and self.option is not None:
+            lid, province, text_parts = self.option
+            if re.fullmatch(r'[0-9]+', lid) and re.fullmatch(r'\w+', province):
+                label = re.sub(r'\s+', ' ', ''.join(text_parts)).strip()
+                self.rows.append((lid, province, label))
+            self.option = None
+
+    def handle_data(self, data):
+        if self.option is not None and not self.template_depth and self.raw_text is None:
+            self.option[2].append(data)
+
+
+def _locality_form(page):
+    parser = _LocalityForm()
+    parser.feed(page or '')
+    parser.close()
+    return parser
+
+
 def _options(page):
-    """(id, province, label) of each locality <option>, its attributes in any order."""
-    for attrs, label in _OPTION.findall(page or ''):
-        a = dict(_ATTR.findall(attrs))
-        if re.fullmatch(r'[0-9]+', a.get('value', '')) and re.fullmatch(r'\w+', a.get('data-provincia', '')):
-            yield a['value'], a['data-provincia'], label
+    form = _locality_form(page)
+    if form.controls != 1 or not form.closed or form.invalid:
+        return ()
+    return form.rows
 
 
 def is_locality_list(page):
-    """True for the site's search form, which lists every locality as <option value=id data-provincia=..>."""
-    return any(True for _ in _options(page))
+    """True for the site's search form when the locality control lists province-tagged choices."""
+    return bool(_options(page))
+
+
+def is_search_form(page):
+    """A locality control can identify the search form even if no options can be read."""
+    return bool(_locality_form(page).controls)
 
 
 def locality_map(page):
     """{province: [(id, label)]} from the search form's locality <select>."""
     out = {}
     for lid, prov, label in _options(page):
-        out.setdefault(prov, []).append((lid, text(label)))
+        out.setdefault(prov, []).append((lid, label))
     return out
 
 

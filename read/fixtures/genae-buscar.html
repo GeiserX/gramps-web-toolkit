@@ -1,0 +1,43 @@
+<!-- Public search form from https://genae.org/buscar (captured 2026-12-07), trimmed to the selects gwt-read parses. -->
+<!DOCTYPE html>
+<html lang="es">
+<body>
+<form id="form-busqueda" action="/buscar" method="get">
+  <select class="busqueda-operador" name="on">
+    <option value="" selected>Empieza por</option>
+    <option value="c">Contiene</option>
+  </select>
+  <select name="r" x-model="provincia">
+    <option value="mu" data-desde="1503" data-hasta="1968" selected>Murcia</option>
+    <option value="ab" data-desde="1531" data-hasta="1920">Albacete</option>
+    <option value="al" data-desde="1559" data-hasta="1927">Alicante</option>
+    <option value="am" data-desde="1494" data-hasta="1930">Almería</option>
+    <option value="gr" data-desde="1564" data-hasta="1948">Granada</option>
+    <option value="ot" data-desde="1911" data-hasta="1926">Otras</option>
+    <option value="to" data-desde="1494" data-hasta="1968">Todas</option>
+  </select>
+  <select name="l" x-model="localidad" x-ref="localidad">
+    <option value="">Todas</option>
+    <optgroup label="Albacete" data-provincia="ab">
+      <option value="1007" data-desde="1531" data-hasta="1902" data-sin-registros="[]">Almansa</option>
+      <option value="1006" data-desde="1577" data-hasta="1905" data-sin-registros="[]">Hellin</option>
+    </optgroup>
+    <optgroup label="Alicante" data-provincia="al">
+      <option value="2007" data-desde="1581" data-hasta="1903" data-sin-registros="[[1780,1780]]">Orihuela</option>
+    </optgroup>
+    <optgroup label="Murcia" data-provincia="mu">
+      <option value="3" data-desde="1790" data-hasta="1929" data-sin-registros="[]">Aguilas</option>
+      <option value="136" data-desde="1910" data-hasta="1950" data-sin-registros="[[1937,1938]]">El Esparragal (Puerto Lumbreras)</option>
+      <option value="114" data-desde="1914" data-hasta="1931" data-sin-registros="[]">El Garrobillo (Águilas)</option>
+      <option value="67" data-desde="1529" data-hasta="1950" data-sin-registros="[[1530,1530]]">Lorca</option>
+      <option value="82" data-desde="1655" data-hasta="1926" data-sin-registros="[]">Puerto Lumbreras</option>
+      <option value="93" data-desde="1708" data-hasta="1904" data-sin-registros="[]">Torre-Pacheco</option>
+      <option value="94" data-desde="1564" data-hasta="1913" data-sin-registros="[]">Totana</option>
+    </optgroup>
+    <optgroup label="Otras" data-provincia="ot">
+      <option value="2020" data-desde="1911" data-hasta="1926" data-sin-registros="[[1912,1912]]">Orán (Argelia)</option>
+    </optgroup>
+  </select>
+</form>
+</body>
+</html>
