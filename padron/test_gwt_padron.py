@@ -164,11 +164,43 @@ class PadronPlaces(unittest.TestCase):
             fh.write(text)
         return path
 
-    def test_household_shows_the_first_non_empty_place_values(self):
+    def test_household_does_not_pick_between_different_place_values(self):
         path = self._write('p.tsv', PLACES)
         code, out, _ = run([path, '--anio', '1900'])
         self.assertEqual(code, 0)
-        self.assertIn('hogar 1 | residencia: Calle Inventada 4 | parcela: Parcela Roja | jurisdiccion: Parroquia Falsa', out)
+        self.assertIn('hogar 1 | residencia: sin determinar (observado: Calle Inventada 4 / Otra Calle 9)'
+                      ' | parcela: Parcela Roja | jurisdiccion: Parroquia Falsa\n', out)
+
+    def test_place_conflict_is_stable_under_reversed_rows(self):
+        header = "hogar\tnombre\trol\tedad\tresidencia\tparcela\tjurisdiccion\n"
+        rows = ["1\tZorvalo Quirell\tcabeza\t40\t Casa B \tHaza Brineda\tBrineda\n",
+                "1\tBrineda Zorvalo\tesposa\t35\tCasa A\t\tBrineda \n",
+                "1\tQuirell Zorvalo\thijo\t10\t\t \t\n"]
+        for name, order in (('a.tsv', rows), ('b.tsv', rows[::-1])):
+            path = self._write(name, header + ''.join(order))
+            code, out, _ = run([path, '--anio', '1900', '--json'])
+            self.assertEqual(code, 0)
+            home = json.loads(out)['hogares'][0]
+            self.assertEqual(home['conflictos'], {'residencia': ['Casa A', 'Casa B']})
+            self.assertNotIn('residencia', home)
+            self.assertEqual((home['parcela'], home['jurisdiccion']), ('Haza Brineda', 'Brineda'))
+            self.assertEqual({m['nombre']: m['nacimiento'] for m in home['miembros']},
+                             {'Zorvalo Quirell': [1859, 1861], 'Brineda Zorvalo': [1864, 1866],
+                              'Quirell Zorvalo': [1889, 1891]})
+            code, out, _ = run([path, '--anio', '1900'])
+            self.assertIn('hogar 1 | residencia: sin determinar (observado: Casa A / Casa B)'
+                          ' | parcela: Haza Brineda | jurisdiccion: Brineda\n', out)
+
+    def test_parcel_and_jurisdiction_conflicts_are_reported_per_household(self):
+        path = self._write('p.tsv', "hogar\tnombre\trol\tedad\tparcela\tjurisdiccion\n"
+                           "1\tZorvalo\tcabeza\t40\tHaza A\tBrineda\n"
+                           "1\tQuirell\thijo\t9\tHaza B\tZorvalo\n"
+                           "2\tBrineda\tcabeza\t50\tHaza B\tBrineda\n")
+        code, out, _ = run([path, '--anio', '1900', '--json'])
+        first, second = json.loads(out)['hogares']
+        self.assertEqual(first['conflictos'], {'parcela': ['Haza A', 'Haza B'],
+                                               'jurisdiccion': ['Brineda', 'Zorvalo']})
+        self.assertNotIn('conflictos', second)
 
     def test_household_without_places_prints_as_before(self):
         path = self._write('p.tsv', PLACES)
@@ -186,7 +218,7 @@ class PadronPlaces(unittest.TestCase):
         path = self._write('p.tsv', PLACES)
         code, out, _ = run([path, '--anio', '1900', '--json'])
         homes = json.loads(out)['hogares']
-        self.assertEqual(homes[0]['residencia'], 'Calle Inventada 4')
+        self.assertEqual(homes[0]['parcela'], 'Parcela Roja')
         self.assertEqual(homes[0]['jurisdiccion'], 'Parroquia Falsa')
         self.assertNotIn('residencia', homes[1])
 

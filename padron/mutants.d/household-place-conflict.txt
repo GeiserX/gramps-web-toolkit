@@ -1,0 +1,8 @@
+gwt_padron.py | values = sorted({(m.get(field) or '').strip() for m in members} - {''}) | values = sorted({(m.get(field) or '').strip() for m in members}) | a blank cell is not a competing value
+gwt_padron.py | values = sorted({(m.get(field) or '').strip() for m in members} - {''}) | values = list(dict.fromkeys(v for v in ((m.get(field) or '').strip() for m in members) if v)) | conflict values do not depend on row order
+gwt_padron.py | values = sorted({(m.get(field) or '').strip() for m in members} - {''}) | values = sorted({m.get(field) or '' for m in members} - {''}) | padding does not make two values differ
+gwt_padron.py |         if len(values) == 1: |         if values: | differing values never assert a definite place
+gwt_padron.py |             conflicts[field] = values |             pass | differing values are kept as conflicts
+gwt_padron.py |         out['conflictos'] = conflicts |         pass | conflicts reach the household output
+gwt_padron.py |             elif f in e.get('conflictos', {}): |             elif False: | the text report states the uncertainty
+gwt_padron.py |             if f in e: |             if f not in e: | the text report prints only the places a household has

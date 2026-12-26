@@ -60,7 +60,7 @@ An unclosed quote, a header or cell spanning lines (including extra cells in com
 Rules:
 
 - The columns are optional. A file without them reads and prints exactly as before.
-- A household shows the first non-empty value among its members. Empty cells are skipped.
+- Empty cells are skipped. A household shows a field as definite only when its non-empty values are identical after trimming. Different values (even in case or accents) are all kept, sorted, and none is chosen: the text report prints `residencia: sin determinar (observado: Casa A / Casa B)`, and `--json` omits that key and lists the values under `conflictos`.
 - The text report adds ` | residencia: ... | parcela: ... | jurisdiccion: ...` to the `hogar` line, only for the fields the household has.
 - `--json` adds the same keys to each household, only when present.
 - Values are copied as read (trimmed). The tool does not guess a place, does not normalise it and does not write it anywhere. The windows and the crossings with `--cards` and `--hojas` do not change.

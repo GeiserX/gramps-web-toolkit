@@ -17,7 +17,8 @@ keeps the written date and uses the age as a separate estimate. Lines starting w
 
 Optional place columns, in either layout: residencia (street and number or the house as the census states it),
 parcela (the plot or estate) and jurisdiccion (the parish, district or municipality that counted the household).
-A household shows the first non-empty value among its members; a household with none prints exactly as before.
+A household shows a value when its non-empty cells agree; different values are all listed as undetermined
+(conflictos in --json) and none is chosen. A household with none prints exactly as before.
 They are copied as read: the tool never guesses a place and never writes one into any tree.
 
 seguir follows one person into another census: it prints every member whose first given name matches
@@ -149,12 +150,16 @@ def households(rows):
     return out
 
 def household_places(members):
-    """The first non-empty residencia, parcela and jurisdiccion of a household; empty fields are left out."""
-    out = {}
+    """A place field with one distinct non-empty value is definite; several go to conflictos, sorted, none chosen."""
+    out, conflicts = {}, {}
     for field in PLACE_FIELDS:
-        value = next(((m.get(field) or '').strip() for m in members if (m.get(field) or '').strip()), '')
-        if value:
-            out[field] = value
+        values = sorted({(m.get(field) or '').strip() for m in members} - {''})
+        if len(values) == 1:
+            out[field] = values[0]
+        elif values:
+            conflicts[field] = values
+    if conflicts:
+        out['conflictos'] = conflicts
     return out
 
 def census_birth(row, census_year):
@@ -320,7 +325,12 @@ def report(rows, anio, cards, hojas):
 
 def print_report(entries):
     for e in entries:
-        places = ''.join(f" | {f}: {e[f]}" for f in PLACE_FIELDS if f in e)
+        places = ''
+        for f in PLACE_FIELDS:
+            if f in e:
+                places += f" | {f}: {e[f]}"
+            elif f in e.get('conflictos', {}):
+                places += f" | {f}: sin determinar (observado: {' / '.join(e['conflictos'][f])})"
         if e.get('paraje'):
             places += f" | paraje: {e['paraje']}"
         print(f"hogar {e['hogar']}{places}")
