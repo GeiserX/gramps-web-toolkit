@@ -182,7 +182,8 @@ def print_report(report: dict, limit: int) -> None:
     if "diff" in report:
         d = report["diff"]
         for k in ("changed", "new"):
-            print(f"{k}: " + ", ".join(f"{len(v)} {t}" for t, v in d[k].items() if v) or f"{k}: none")
+            details = ", ".join(f"{len(v)} {t}" for t, v in d[k].items() if v) or "none"
+            print(f"{k}: {details}")
         if d["last change"]:
             print(f"last change: {d['last change']['gramps_id']} at {d['last change']['change']}")
     sosa_partial = False

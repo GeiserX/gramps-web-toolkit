@@ -1,0 +1,2 @@
+gwt_check/cli.py | if v) or "none" | if v) | empty text diff summaries explicitly say none
+gwt_check/cli.py | print(f"{k}: {details}") | print(f"{k}: none") | a nonempty text diff still reports the actual counts

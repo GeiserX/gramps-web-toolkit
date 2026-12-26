@@ -1965,3 +1965,31 @@ def test_check_limit_keeps_zero_default_and_positive_behavior(tmp_path, capsys, 
     captured = capsys.readouterr()
     assert sum(line.startswith('  N1') for line in captured.out.splitlines()) == visible
     assert f'{41 - visible} more (--limit, or --json for all)' in captured.out
+
+
+def test_check_since_identical_dump_prints_none(tmp_path, capsys):
+    dump = _write(tmp_path, 'tree.json', selftest.clean_tree())
+    args = ['check', dump, '--since', dump]
+    assert main(args) == 0
+    headings = [line for line in capsys.readouterr().out.splitlines() if line.startswith(('changed:', 'new:'))]
+    assert headings == ['changed: none', 'new: none']
+    assert main([*args, '--json', '-']) == 0
+    diff = json.loads(capsys.readouterr().out)['diff']
+    assert all(not ids for heading in ('changed', 'new') for ids in diff[heading].values())
+
+
+def test_check_since_nonempty_diff_preserves_counts_and_ids(tmp_path, capsys):
+    tree = selftest.clean_tree()
+    before = _write(tmp_path, 'before.json', tree)
+    changed = tree['notes'][0]
+    changed['change'] += 1
+    selftest.p_orphan_note(tree)
+    after = _write(tmp_path, 'after.json', tree)
+    args = ['check', after, '--since', before]
+    assert main(args) == 1
+    headings = [line for line in capsys.readouterr().out.splitlines() if line.startswith(('changed:', 'new:'))]
+    assert headings == ['changed: 1 notes', 'new: 1 notes']
+    assert main([*args, '--json', '-']) == 1
+    diff = json.loads(capsys.readouterr().out)['diff']
+    assert diff['changed']['notes'] == [changed['gramps_id']]
+    assert diff['new']['notes'] == ['N0099']
