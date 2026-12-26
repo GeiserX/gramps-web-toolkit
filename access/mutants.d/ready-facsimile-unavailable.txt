@@ -1,0 +1,6 @@
+gwt_access.py | temporary = "facsimile-unavailable" | temporary = "facsimile-forbidden" | a temporary failure does not become a prohibition
+gwt_access.py | return temporary or uncertain | return uncertain | catalog evidence cannot survive an exact temporary viewer failure
+gwt_access.py | if denied["level"] == "facsimile-forbidden": | if False: | a distinct 403 must not disappear when a 503 is also recorded
+gwt_access.py | if not exact_temporary: | if True: | changing nominal years alone does not recover an exact URL
+gwt_access.py | exact_temporary = field == "permalink" and denied["level"] == "facsimile-unavailable" | exact_temporary = denied["level"] == "facsimile-unavailable" | a shared shelfmark alone is not URL identity
+gwt_access.py | exact_temporary = field == "permalink" and denied["level"] == "facsimile-unavailable" | exact_temporary = field == "permalink" | existing 403 remains scoped by target years

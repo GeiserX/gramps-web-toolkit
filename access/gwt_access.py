@@ -305,7 +305,8 @@ EVIDENCE_COLS = ("task", "archive", "parish", "record_type", "year_from", "year_
                  "first_unread", "rubric", "resume")
 TARGET_COLS = ("task", "commune", "parish", "record_type", "year_from", "year_to")
 READY_RESUMES = ("", "bounded-jump", "rubric-confirmed-unread")
-EVIDENCE_LEVELS = ("index", "inventory", "restriction", "access", "facsimile-forbidden")
+VIEWER_FAILURE_LEVELS = ("facsimile-forbidden", "facsimile-unavailable")
+EVIDENCE_LEVELS = ("index", "inventory", "restriction", "access", *VIEWER_FAILURE_LEVELS)
 
 
 def _leaf(value, kind):
@@ -352,7 +353,7 @@ def evidence_rows(path):
             if (url.scheme not in ("https", "http") or not url.hostname or url.username is not None
                     or any(ch.isspace() for ch in row["permalink"])):
                 raise ValueError("permalink must be an archive HTTP(S) URL without a login")
-        if row["level"] == "facsimile-forbidden":
+        if row["level"] in VIEWER_FAILURE_LEVELS:
             if (not row["permalink"] or row["first"] != row["last"]
                     or bool(kind) != bool(row["first"])
                     or any(row[k] for k in ("first_unread", "rubric", "resume"))):
@@ -404,7 +405,7 @@ def _copy_restrictions(rows):
         return key
 
     for row in rows:
-        if row["level"] == "facsimile-forbidden":
+        if row["level"] in VIEWER_FAILURE_LEVELS:
             continue  # a failed delivery route is not a statement about every copy alias
         keys = _copy_keys(row)
         for key in keys:
@@ -422,7 +423,7 @@ def _copy_restrictions(rows):
 def _viewer_failures(rows):
     failures = {}
     for row in rows:
-        if row["level"] == "facsimile-forbidden":
+        if row["level"] in VIEWER_FAILURE_LEVELS:
             for key in _copy_keys(row):
                 failures.setdefault(key, []).append(row)
     return failures
@@ -433,9 +434,14 @@ def _viewer_failure(row, target, failures):
     field = "permalink" if row["permalink"] else "shelfmark"
     key = next(k for k in _copy_keys(row) if k[-2] == field)
     uncertain = None
+    temporary = None
     for denied in failures.get(key, ()):
-        if denied["year_from"] > target["year_to"] or target["year_from"] > denied["year_to"]:
-            continue
+        # A temporary failure of the exact URL is a property of that resource,
+        # not of the requested years. Shelfmark-only matches are not URL identity.
+        exact_temporary = field == "permalink" and denied["level"] == "facsimile-unavailable"
+        if not exact_temporary:
+            if denied["year_from"] > target["year_to"] or target["year_from"] > denied["year_to"]:
+                continue
         kind = denied["locator_kind"]
         if kind and kind != row["locator_kind"]:
             uncertain = uncertain or "facsimile-locator-unconfirmed"
@@ -443,9 +449,12 @@ def _viewer_failure(row, target, failures):
         if kind and denied["first"] != row["first_unread"]:
             continue
         if row["permalink"]:
-            return "facsimile-forbidden"
-        uncertain = "facsimile-route-unconfirmed"
-    return uncertain
+            if denied["level"] == "facsimile-forbidden":
+                return "facsimile-forbidden"
+            temporary = "facsimile-unavailable"
+        else:
+            uncertain = "facsimile-route-unconfirmed"
+    return temporary or uncertain
 
 
 def _coverage_key(row):
@@ -463,7 +472,8 @@ def _verdict(row, coverage, target):
         seen.add(coverage_status(found))
     if row["level"] != "access":
         return {"index": "index-only", "inventory": "inventory-only", "restriction": "restricted",
-                "facsimile-forbidden": "facsimile-forbidden"}[row["level"]], seen
+                "facsimile-forbidden": "facsimile-forbidden",
+                "facsimile-unavailable": "facsimile-unavailable"}[row["level"]], seen
     if not row["locator_kind"]:
         return "access-without-exact-locator", seen
     exact = _exact_copy(row, target)
