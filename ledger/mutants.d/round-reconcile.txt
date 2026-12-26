@@ -29,3 +29,6 @@ gwt_round_reconcile.py | scope = (session, lo, hi, attester) | scope = (lo, hi, 
 gwt_round_reconcile.py | scope = (session, lo, hi, attester) | scope = (session, attester) | ignora el tramo de lectura del recibo
 gwt_round_reconcile.py | scope = (session, lo, hi, attester) | scope = (session, lo, hi) | ignora el revisor del recibo
 gwt_round_reconcile.py | same_exemplar or state != 'other-exemplar-reviewed' | state != 'other-exemplar-reviewed' | permite relabelar un asiento distinto del mismo ejemplar
+gwt_round_reconcile.py | or witness[5] is None | or False | permite afirmar un original sin folio físico
+gwt_round_reconcile.py | and witness[5] is None | and True | presenta todos los cuerpos como pendientes de folio
+gwt_round_reconcile.py | if pending: | if True: | añade una clave al esquema anterior aunque no haya localizadores pendientes

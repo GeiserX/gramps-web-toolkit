@@ -47,10 +47,12 @@ def place(data, *, manifestation=False):
     fields = ('unit', 'folio', 'face', 'entry', 'kind')
     fields = (('route', 'portal', 'repository', 'view') if manifestation else ('archive',)) + fields
     required(data, *fields)
-    if data['kind'] not in KINDS or data['face'] not in ('recto', 'verso', 'single'):
+    pending_locator = manifestation and data['folio'] is None and data['face'] is None
+    if data['kind'] not in KINDS or (not pending_locator and data['face'] not in ('recto', 'verso', 'single')):
         raise ValueError
     for f in fields:
-        token(data[f])
+        if not (pending_locator and f in ('folio', 'face', 'entry') and data[f] is None):
+            token(data[f])
     return tuple(data[f] for f in fields)
 
 
@@ -111,7 +113,7 @@ def resolve(data, readings, as_of):
             act = place(act)
             physical = physical_key(witness)
             same_exemplar = act[:2] == physical[:2]
-            if (quality not in ('full-body', 'full-copy') or act[-1] != witness[-1]
+            if (quality not in ('full-body', 'full-copy') or witness[5] is None or act[-1] != witness[-1]
                     or ((same_exemplar or state != 'other-exemplar-reviewed') and act != physical)):
                 raise ValueError
         elif act is not None:
@@ -253,7 +255,7 @@ def report(data, start, end, as_of):
             guards[effect] += 1
         if effect != 'private' and all(flags):
             direct_first[person] = min(at, direct_first.get(person, at))
-    return {
+    summary = {
         'version': 2, 'readers_in_window': len(effective), 'active_before_end': len(active),
         'readers_with_body_access_in_window': len(access), 'body_access_open_before_end': len(access_open),
         'distinct_originals_in_read_window': originals,
@@ -265,6 +267,11 @@ def report(data, start, end, as_of):
         'new_proven_reopened_direct_people': sum(during(at) for at in direct_first.values()),
         'review_attestations_not_live_validation': True,
     }
+    pending = sum(during(at) and reported <= as_of and quality in ('full-body', 'full-copy') and witness[5] is None
+                  for at, reported, quality, witness in readings.values())
+    if pending:
+        summary['body_readings_pending_physical_locator_in_read_window'] = pending
+    return summary
 
 
 def unique(pairs):

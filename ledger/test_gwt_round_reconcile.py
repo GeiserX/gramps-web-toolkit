@@ -323,3 +323,49 @@ def test_one_other_exemplar_cannot_point_to_two_canonical_entries(timeline):
     data['reviews'][1]['canonical_act'] = act('4')
     with pytest.raises(ValueError):
         cut(data, 13, 22)
+
+
+@pytest.mark.parametrize('entry', (None, '4'))
+@pytest.mark.parametrize('status', ('unreviewed','possible-duplicate'))
+def test_a_body_without_visible_folio_is_pending_and_preserves_other_original(timeline, entry, status):
+    data = deepcopy(timeline)
+    a, b = data['readings'][:2]
+    b['manifestation'].update(folio=None, face=None, entry=entry)
+    data['readings'] = [a,b]
+    data['reviews'] = [data['reviews'][0], review('copy-a', 19, status)]
+    data['reopened'] = [reopened('later-citation','copy-a',21)]
+    out = cut(data, 13, 22)
+    assert (out['readers_in_window'],out['distinct_originals_in_read_window']) == (2,1)
+    assert out['verified_manifestations_in_read_window'] == 1
+    assert out['body_readings_pending_physical_locator_in_read_window'] == 1
+    assert out['reopened_saves']['private'] == 0
+    assert 'body_readings_pending_physical_locator_in_read_window' not in cut(data, 13, 19, 22)
+    data['reviews'][1] = review('copy-a',19,'other-exemplar-reviewed',act())
+    with pytest.raises(ValueError):
+        cut(data, 13, 22)
+
+
+@pytest.mark.parametrize('missing', ({'folio': None}, {'face': None}, {'entry': None}))
+def test_partial_physical_labels_are_not_treated_as_exact(timeline, missing):
+    data = deepcopy(timeline)
+    data['readings'][0]['manifestation'].update(missing)
+    with pytest.raises(ValueError):
+        cut(data, 13, 22)
+
+
+def test_absent_folio_counts_received_body_observations_not_portals_or_people(timeline):
+    data = deepcopy(timeline)
+    a, b, c = data['readings'][:3]
+    for row in (a, b, c):
+        row['manifestation'].update(folio=None, face=None, entry=None)
+    a['quality'] = 'crop'
+    c.update(session=b['session'], observed_at=b['observed_at'], reported_at=tm(24))
+    c['manifestation']['route'] = b['manifestation']['route']
+    data.update(readings=[a, b, c], reviews=[], reopened=[])
+    key = 'body_readings_pending_physical_locator_in_read_window'
+    assert key not in cut(data, 13, 19, 24)
+    known = cut(data, 13, 22, 23)
+    assert (known[key], known['readers_in_window']) == (1, 1)
+    after = cut(data, 13, 22, 24)
+    assert (after[key], after['readers_in_window']) == (2, 1)
+    assert after['distinct_originals_in_read_window'] == 0
