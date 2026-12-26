@@ -26,6 +26,8 @@ class H(http.server.BaseHTTPRequestHandler):
             body = b"<html><head><title>404 Not Found</title></head><body>x</body></html>"
         elif "emptybody" in self.path:
             body = b""
+        elif "forbiddentitle" in self.path:
+            body = b"<html><title>Forbidden</title></html>"
         elif "captcha" in self.path:
             body = b"<html>please solve the CAPTCHA</html>"
         else:
@@ -158,6 +160,16 @@ class BatchTest(unittest.TestCase):
         self.templates(("a", self.base + "/captcha?q={query}"))
         self.run_("--fetch", "--out", os.path.join(self.d.name, "raw"))
         self.assertEqual(Q.read_file(self.q)[0]["status"], "open")
+
+    def test_new_forbidden_title_stops_following_requests_for_host(self):
+        self.queue(('a', 'forbiddentitle', 9), ('a', 'ordinary', 8))
+        self.templates(('a', self.base + '/{query}'))
+        with tempfile.TemporaryDirectory() as raw:
+            code, out, _ = self.run_('--fetch', '--out', raw)
+            self.assertEqual(code, 0)
+            self.assertIn('skipped (host blocked this run)', out)
+            self.assertNotIn('/ordinary', HITS)
+            self.assertFalse(os.path.exists(os.path.join(raw, 'q1.html.resume')))
 
     def test_resume_skips_finished_tasks_and_retries_errors(self):
         self.queue(("a", "one", 9), ("a", "jsonerr two", 8))

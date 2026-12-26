@@ -15,8 +15,8 @@ login, no captcha solving. The page is saved as OUT/<task id>.html for the reade
 A captcha or rate limit is not "nothing found". Every fetch is listed in OUT/outcomes.tsv, and the ones a person
 has to do by hand (captcha, 403/429, host left alone) are also in OUT/manual.tsv with their URL. Both files are
 written as each fetch ends, so an interrupted run loses nothing. A second run with --resume reads them and skips
-every task that already has a saved page or a final state (blocked, denied): only errors and new tasks are
-tried. Without --resume both files start empty, as before. With --mark the queue row of such a task becomes done with result "blocked" (robots.txt: "denied") and a note with the reason, so
+blocked/denied tasks and local pages with a receipt for the current URL and exact bytes. Plausible but
+unverified pages are held for manual review, not fetched again; errors and new tasks are tried. Without --resume both files start empty, as before. With --mark the queue row of such a task becomes done with result "blocked" (robots.txt: "denied") and a note with the reason, so
 it counts as not searched (a re-seed does not skip it) and shows in `gwt-queue list --result blocked`. Without
 --mark the queue is never changed. A 200 answer that is an error (empty, a JSON error object, a page titled
 error or not found) is not a result: nothing is saved, it shows as result "error" in outcomes.tsv and the task stays open. A page that came back ok is left to the reader (`gwt-queue done`).
@@ -29,11 +29,15 @@ Exit 0 when at least one URL was built, 1 when no open task has a template, 2 on
 """
 import argparse
 import csv
+import hashlib
+import html
 import json
 import os
 import re
 import shutil
+import stat
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -49,6 +53,22 @@ BLOCK_MARKERS = ("captcha", "too many requests", "demasiadas solicitudes", "acce
 
 
 ERROR_TITLES = ("404", "not found", "no encontrad", "introuvable", "error", "erreur", "service unavailable", "bad gateway")
+
+
+def block_page(body):
+    """The same content check applies to fresh responses and saved pages."""
+    sample = body[:20000].decode('utf-8', 'replace')
+    if any(marker in sample.casefold() for marker in BLOCK_MARKERS):
+        return True
+    title = re.search(r'<title[^>]*>(.*?)</title>', sample, re.I | re.S)
+    if not title:
+        return False
+    label = ' '.join(html.unescape(title[1]).casefold().split())
+    if re.match(r'(?:http\s*)?(?:error\s*)?(?:401|403|429)\b', label):
+        return True
+    return re.match(r'(?:forbidden|access forbidden|permission denied|request denied|request blocked|'
+                    r'unauthorized|rate limit exceeded|acceso prohibido|accès interdit|accès refusé)'
+                    r'(?:[.!?]*$|\s*[-|:–])', label) is not None
 
 
 def bad_body(body):
@@ -138,7 +158,7 @@ class Polite:
             return "http %d" % e.code, b""
         except (urllib.error.URLError, OSError) as e:
             return "error %s" % e, b""
-        if any(m in body[:20000].decode("utf-8", "replace").lower() for m in BLOCK_MARKERS):
+        if block_page(body):
             self.blocked.add(host)
             return "blocked (captcha or rate limit page)", b""
         why = bad_body(body)
@@ -147,23 +167,98 @@ class Polite:
         return "ok", body
 
 
-def _resume_ids(out_dir):
-    """Ids an earlier run in out_dir finished: with --resume they are not fetched again.
+def _page_digest(url, body):
+    """Bind the fetched bytes to the request URL without saving another copy of search text."""
+    return hashlib.sha256(url.encode('utf-8') + b'\0' + body).hexdigest()
 
-    A task with a saved page (result ok and the file is there) or a final state (blocked, denied)
-    is done; an error was no usable page, so it is tried again. The last row of an id wins.
-    """
-    done = {}
+
+def _page_state(path, url):
+    """Verified, retryable invalid, or held for manual review without another request."""
     try:
-        with open(os.path.join(out_dir, "outcomes.tsv"), encoding="utf-8") as fh:  # skipcq: PTC-W6004 - a command line tool reads the file its user names
-            rows = list(csv.reader(fh, delimiter="\t"))
+        if os.path.islink(path) or (os.path.exists(path) and not os.path.isfile(path)):
+            return 'hold'
+        with open(path, 'rb') as fh:  # skipcq: PTC-W6004 - user-named output directory
+            body = fh.read()
+    except FileNotFoundError:
+        return 'retry'
     except OSError:
-        return set()
-    for row in rows[1:]:
-        if len(row) >= 4:
-            done[row[0]] = row[3]
-    return {i for i, res in done.items()
-            if res not in ("", "error") and (res != "ok" or os.path.exists(os.path.join(out_dir, f"{i}.html")))}
+        return 'hold'
+    if block_page(body):
+        return 'block-indicator'
+    if bad_body(body):
+        return 'retry'
+    try:
+        receipt = path + '.resume'
+        if os.path.islink(receipt) or not os.path.isfile(receipt):
+            return 'hold'
+        with open(receipt, 'rb') as fh:  # skipcq: PTC-W6004 - same queue-derived path
+            saved = fh.read(66)
+    except OSError:
+        return 'hold'
+    return 'verified' if saved == (_page_digest(url, body) + '\n').encode('ascii') else 'hold'
+
+
+def _record_state(status, result):
+    if result in ('blocked', 'denied'):
+        return result
+    final = outcome(status)
+    if final:
+        return final
+    if result in ('error', 'receipt-error') or (result == 'ok' and status == 'ok'):
+        return result
+    return ''
+
+
+def _resume_ids(out_dir, urls):
+    """For these task IDs only, hold doubtful records and respect final blocks and denials."""
+    last, blocked, doubtful = {}, set(), set()
+    try:
+        with open(os.path.join(out_dir, 'outcomes.tsv'), encoding='utf-8', newline='') as fh:  # skipcq: PTC-W6004
+            rows = csv.reader(fh, delimiter='\t', strict=True)
+            header = next(rows, None)
+            if header is not None and header != ['id', 'source', 'status', 'result', 'url']:
+                raise ValueError('invalid outcomes header')
+            for row in rows:
+                if not row or row[0] not in urls:
+                    continue
+                task = row[0]
+                if len(row) < 4:
+                    doubtful.add(task)
+                    continue
+                state = _record_state(row[2], row[3])
+                if state in ('blocked', 'denied'):
+                    blocked.add(task)
+                elif state in ("error", "receipt-error"):
+                    # A crash can truncate the URL after the result is already recorded.
+                    last[task] = (state, None)
+                elif state and len(row) == 5 and row[4]:
+                    last[task] = (state, row[4])
+                else:
+                    doubtful.add(task)
+    except FileNotFoundError:
+        pass
+    skip, hold = set(blocked), doubtful - blocked - last.keys()
+    for task in urls.keys() - blocked - last.keys():
+        # An interruption can leave a page on disk before the outcome is recorded.
+        if _page_state(os.path.join(out_dir, f'{task}.html'), urls[task]) != 'retry':
+            hold.add(task)
+    for task, (state, recorded_url) in last.items():
+        if task in blocked:
+            continue
+        path = os.path.join(out_dir, f'{task}.html')
+        if state in ('error', 'receipt-error'):
+            if state == 'receipt-error' or _page_state(path, urls[task]) != 'retry':
+                hold.add(task)
+            continue
+        if recorded_url != urls[task]:
+            hold.add(task)
+            continue
+        result = _page_state(path, recorded_url)
+        if result == 'verified':
+            skip.add(task)
+        elif result in ('hold', 'block-indicator'):
+            hold.add(task)
+    return skip, hold
 
 
 def _append_rows(path, head, rows):
@@ -223,19 +318,57 @@ def adopt(queue, src, out):
     return sorted(got)
 
 
+def _save_receipt(path, url, body):
+    """Write a fresh file next to the page without opening the receipt's existing path."""
+    receipt = path + '.resume'
+    try:
+        mode = os.lstat(receipt).st_mode
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISREG(mode):
+            return False
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='ascii', dir=os.path.dirname(path),
+                                         prefix='.resume-', delete=False) as stream:
+            tmp = stream.name
+            stream.write(_page_digest(url, body) + '\n')
+        os.replace(tmp, receipt)  # Changes the directory entry, never the previous target.
+    finally:
+        if tmp is not None:
+            try:
+                os.unlink(tmp)
+            except FileNotFoundError:
+                pass
+    return True
+
+
 def _fetch_all(a, todo, polite):
     """Fetch each task's page, politely, logging every outcome as it happens. Returns the closing counts."""
     out_path, man_path = os.path.join(a.out, "outcomes.tsv"), os.path.join(a.out, "manual.tsv")
     manual, marks, failed = [], {}, 0
     for r, t, url in todo:
         status, body = polite.fetch(url, t["delay"])
+        receipt_failed = False
         if body:
-            with open(os.path.join(a.out, f"{r['id']}.html"), "wb") as fh:  # skipcq: PTC-W6004 - a command line tool writes in the directory its user names
-                fh.write(body)
+            path = os.path.join(a.out, f"{r['id']}.html")
+            if status == 'ok' and not bad_body(body):
+                try:
+                    recorded = _save_receipt(path, url, body)
+                except OSError:
+                    recorded = False
+                if not recorded:
+                    receipt_failed = True
+                    print(f"gwt-batch: receipt not saved for {r['id']}; review before resuming", file=sys.stderr)
+            # On receipt failure, leave any earlier saved page untouched.
+            if not receipt_failed:
+                with open(path, 'wb') as fh:  # skipcq: PTC-W6004 - user-named output directory
+                    fh.write(body)
         print(f"{r['id']}\t{r['source']}\t{status}\t{len(body)} bytes\t{url}")
         res = outcome(status)
         _append_rows(out_path, "id\tsource\tstatus\tresult\turl",
-                     [(r["id"], r["source"], status, res or ("ok" if body else "error"), url)])
+                     [(r["id"], r["source"], status, res or ("receipt-error" if receipt_failed else "ok" if body else "error"), url)])
         if not res and not body:
             failed += 1
         if res:
@@ -250,15 +383,15 @@ def _fetch_all(a, todo, polite):
     return marks
 
 
-def _prepare_out(a):
+def _prepare_out(a, urls):
     """The --out directory for a fetch: fresh logs for a plain run, kept ones with --resume."""
     os.makedirs(a.out, exist_ok=True)
     if a.resume:
-        return _resume_ids(a.out)
+        return _resume_ids(a.out, urls)
     for name in ("outcomes.tsv", "manual.tsv"):  # a plain run starts its logs fresh
         if os.path.exists(os.path.join(a.out, name)):
             os.remove(os.path.join(a.out, name))
-    return set()
+    return set(), set()
 
 
 def main(argv=None):
@@ -272,7 +405,7 @@ def main(argv=None):
     p.add_argument("--out", default="raw")
     p.add_argument("--mark", action="store_true", help="record blocked/denied tasks in the queue (done, result blocked/denied)")
     p.add_argument("--delay", type=float, default=0.0, help="minimum seconds between requests to one host (never below the template's)")
-    p.add_argument("--resume", action="store_true", help="skip tasks an earlier run in --out already finished (saved page or final state) and append to its logs")
+    p.add_argument("--resume", action="store_true", help="resume verified pages and prior outcomes, keeping uncertain pages for manual review")
     a = p.parse_args(argv)
     if a.adopt:
         ids = adopt(a.queue, a.adopt, a.out)
@@ -291,10 +424,20 @@ def main(argv=None):
         return 1
     polite = Polite(a.delay)
     if a.fetch:
-        skip = _prepare_out(a)
+        urls = {r['id']: url for r, _, url in todo}
+        if len(urls) != len(todo) or any(not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,119}', task) for task in urls):
+            print('gwt-batch: invalid or duplicate task id in fetch scope', file=sys.stderr)
+            return 2
+        try:
+            skip, hold = _prepare_out(a, urls)
+        except (OSError, ValueError, csv.Error):
+            print('gwt-batch: cannot prepare output or verify prior outcomes', file=sys.stderr)
+            return 2
         if skip:
-            todo = [(r, t, url) for r, t, url in todo if r["id"] not in skip]
-            print(f"gwt-batch: {len(skip)} task(s) already finished in {a.out}: skipped", file=sys.stderr)
+            print(f'gwt-batch: {len(skip)} task(s) already finished in {a.out}: skipped', file=sys.stderr)
+        if hold:
+            print(f'gwt-batch: {len(hold)} prior outcome(s) need manual review; no fetch for those tasks', file=sys.stderr)
+        todo = [(r, t, url) for r, t, url in todo if r['id'] not in skip and r['id'] not in hold]
         marks = _fetch_all(a, todo, polite)
         if a.mark and marks:
             mark(a.queue, marks)

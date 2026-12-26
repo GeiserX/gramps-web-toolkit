@@ -1,0 +1,22 @@
+gwt_batch.py | url.encode('utf-8') + b'\0' + body | url.encode('utf-8') + b'\0' | byte changes cannot leave the receipt valid
+gwt_batch.py | if recorded_url != urls[task]: | if False: | an old URL cannot certify a current lookup
+gwt_batch.py | if any(marker in sample.casefold() for marker in BLOCK_MARKERS): | if False: | a saved block goes to manual review even with a matching receipt
+gwt_batch.py | if bad_body(body): | if False: | an empty or error page can be retried
+gwt_batch.py | if result in ('blocked', 'denied'): | if False: | a logged final result is honored even with unrecognized status
+gwt_batch.py | if final: | if False: | a block in the status is honored even with conflicting result
+gwt_batch.py | if header is not None and header != ['id', 'source', 'status', 'result', 'url']: | if False: | a malformed log header cannot enable silent retries
+gwt_batch.py | skip, hold = set(blocked), doubtful - blocked - last.keys() | skip, hold = blocked - last.keys(), doubtful - blocked - last.keys() | a later timeout does not clear a known block
+gwt_batch.py | if state in ('error', 'receipt-error'): | if state == 'receipt-error': | an error after a successful receipt still requires manual review
+gwt_batch.py | if result == 'verified': | if result in ('verified', 'hold', 'block-indicator'): | a legacy or changed page cannot count as finished
+gwt_batch.py | if _page_state(os.path.join(out_dir, f'{task}.html'), urls[task]) != 'retry': | if False: | a crash leaving an orphaned plausible page does not silently refetch it
+gwt_batch.py | if len(urls) != len(todo) or any(not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,119}', task) for task in urls): | if False: | ambiguous task IDs cannot reuse one receipt
+gwt_batch.py | if r['id'] not in skip and r['id'] not in hold] | if r['id'] not in skip] | held pages never trigger a fetch
+gwt_batch.py | or _page_state(path, urls[task]) != 'retry': | or _page_state(path, urls[task]) == 'block-indicator': | an error row does not allow refetching a saved plausible page
+gwt_batch.py | if re.match(r'(?:http\s*)?(?:error\s*)?(?:401|403|429)\b', label): | if False: | 403 and 429 page titles are held even with an error outcome
+gwt_batch.py | r'(?:forbidden|access forbidden|permission denied|request denied|request blocked|' | r'(?:access forbidden|permission denied|request denied|request blocked|' | a Forbidden title with no status number is a block
+gwt_batch.py | last[task] = (state, None) | doubtful.add(task) | a recognized error without a URL replaces an earlier success
+gwt_batch.py | if not stat.S_ISREG(mode): | if stat.S_ISDIR(mode): | an existing link is not accepted as a receipt destination
+gwt_batch.py | os.replace(tmp, receipt) | pass | update the receipt through the fresh regular file in the output directory
+gwt_batch.py | res or ("receipt-error" if receipt_failed else "ok" if body else "error") | res or ("ok" if body else "error") | a failed receipt write cannot be certified by old bytes
+gwt_batch.py | if not receipt_failed: | if True: | keep any earlier page unchanged when a new receipt cannot be saved
+gwt_batch.py | if state == 'receipt-error' or _page_state(path, urls[task]) != 'retry': | if _page_state(path, urls[task]) != 'retry': | a receipt failure is held for review even with no saved page

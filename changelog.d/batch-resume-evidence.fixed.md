@@ -1,0 +1,1 @@
+`gwt-batch --resume` solo cuenta un éxito si la URL actual y los bytes de la página coinciden con su comprobante local. Los éxitos dudosos quedan para revisión, y los bloqueos y denegaciones no se reintentan. Un error posterior no autoriza a sustituir una página conservada para revisión.
