@@ -38,6 +38,13 @@ class MissingCommandsTest(unittest.TestCase):
     def test_name_in_a_word_is_skipped(self):
         self.assertEqual(self.check('xgwt-ghost\n'), {})
 
+    def test_nested_page_keeps_its_relative_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, 'tutorial'))
+            with open(os.path.join(d, 'tutorial', 'page.md'), 'w', encoding='utf-8') as fh:
+                fh.write('Try gwt-ghost.\n')
+            self.assertEqual(doccheck.missing_commands(d, set()), {'gwt-ghost': ['tutorial/page.md:1']})
+
     def test_a_wrapper_file_counts(self):
         with tempfile.TemporaryDirectory() as d:
             os.mkdir(os.path.join(d, 'tool'))
@@ -119,3 +126,54 @@ class ExampleProblems(unittest.TestCase):
     def test_a_shell_comment_ends_the_command(self):
         got = self.problems('`gwt-leads --json # --bogus no cuenta`')
         self.assertEqual(got, {})
+
+    def test_unknown_flag_after_positional_argument(self):
+        got = self.problems('`gwt-who file.json --bogus`')
+        self.assertIn('--bogus is not an option', got['guia.md'][0])
+
+    def test_tilde_and_longer_fences(self):
+        got = self.problems('~~~sh\ngwt-who --bad\n~~~\n````sh\n```\ngwt-who --bad\n````')
+        self.assertEqual([p.split(':')[0] for p in got['guia.md']], ['2', '6'])
+
+    def test_continuation_reports_the_start_line(self):
+        got = self.problems('```sh\ngwt-who data ' + chr(92) + '\n  --bogus\n```')
+        self.assertTrue(got['guia.md'][0].startswith('2: --bogus'))
+
+    def test_normalize_every_pipeline_stage(self):
+        for cmd in ('gwt who', 'acts/gwt-who'):
+            got = self.problems(f'`cat input | {cmd} file --bogus`')
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
+    def test_quoted_comment_marker_and_pipe_are_data(self):
+        for value in ('#draft', '|', 'name#1'):
+            got = self.problems(f"`gwt-who --rows '{value}' --bogus`")
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
+    def test_tool_name_as_filename_does_not_dispatch(self):
+        self.assertEqual(self.problems('`gwt-who leads --surname Name`'), {})
+        self.assertIn('--format is not an option', self.problems('`gwt-who leads --format json`')['guia.md'][0])
+
+    def test_chained_commands_are_checked_on_their_own(self):
+        for sep in ('&&', ';', '||'):
+            self.assertEqual(self.problems(f'`gwt-leads --json {sep} gwt-acts who --rows h.tsv`'), {})
+            got = self.problems(f'`gwt-leads --json {sep} gwt-acts who --bogus`')
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
+    def test_redirections_are_not_separators(self):
+        for redir in ('2>&1', '>&2', '&>log.txt'):
+            self.assertEqual(self.problems(f'`gwt-leads --json {redir}`'), {})
+            got = self.problems(f'`gwt-leads --json {redir} --bogus`')
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
+    def test_quoted_separators_are_data(self):
+        for value in ('a;b', 'a && b'):
+            got = self.problems(f"`gwt-who --rows '{value}' --bogus`")
+            self.assertIn('--bogus is not an option', got['guia.md'][0])
+
+    def test_unclosed_quote_does_not_hide_a_complete_invalid_flag(self):
+        for separator in ('', 'gwt-who --rows valid && '):
+            got = self.problems(f'`{separator}gwt-leads --bogus "unfinished`')
+            self.assertIn('--bogus is not an option of `gwt-leads`', got['guia.md'][0])
+
+    def test_unclosed_quoted_value_is_not_split_into_flags(self):
+        self.assertEqual(self.problems('`gwt-leads --format "value with --bogus inside`'), {})
