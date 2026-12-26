@@ -4,7 +4,9 @@
   gwt-mailcheck check --to ADDR --subject TEXT --sent FILE [--sent FILE ...] [--topic TEXT] [--ref TEXT] [--explain]
   gwt-mailcheck due --sent FILE [--on YYYY-MM-DD]
   gwt-mailcheck replies --sent FILE --inbox FILE
-  gwt-mailcheck render TEMPLATE [--set name=value ...] [--fields]
+  gwt-mailcheck render TEMPLATE --intent FILE --review FILE --requests FILE --sent FILE [--set name=value ...]
+  gwt-mailcheck render TEMPLATE --fields
+  gwt-mailcheck pre-send --intent FILE --review FILE --requests FILE --sent FILE --message-revision SHA256
   gwt-mailcheck row --to ADDR --subject TEXT --sent FILE [--on DAY] [--days 10] [--id-gmail ID] [--account A]
 
 `check` looks for mail to the same recipient in the sent-mail files you give it. Exit 1 when one has the same
@@ -36,7 +38,8 @@ answered the request.
 
 `render` fills a letter template (ledger/mail-templates/): a first line `Asunto: ...`, a blank line, the body, with
 `{fields}`. A field left unfilled, empty, or a --set the template has no place for exits 2 and prints nothing, so
-a half-written letter never goes out. `--fields` lists the fields. Pipe the subject through `check` before sending.
+a half-written letter never goes out. `--fields` lists the fields without rendering. Every draft requires
+a fresh archive check; before sending, `pre-send` reads fresh evidence separately and never authorizes sending.
 
 `due` lists the rows of a sent-mail sheet whose follow-up date (`seguimiento` / `followup`) has come and that have
 no reply yet (`respuesta` / `reply` empty).
@@ -403,7 +406,7 @@ def parse_sets(pairs):
     for pair in pairs:
         name, sep, value = pair.partition('=')
         if not sep or not PLACEHOLDER.fullmatch('{' + name + '}'):
-            raise ValueError(f'--set {pair!r} is not name=value with a name of letters, digits and _')
+            raise ValueError('--set argument is not name=value with a name of letters, digits and _')
         values[name] = value.strip()
     return values
 
@@ -427,7 +430,17 @@ def run_render(args):
     if args.fields:
         print('\n'.join(sorted(set(PLACEHOLDER.findall(subject + '\n' + body)))))
         return 0
-    subject, body = render(subject, body, parse_sets(args.set))
+    from gwt_archive_mail import check_guard, draft_revision
+    values = parse_sets(args.set)
+    result, intent = check_guard(args, 'draft', draft_revision(subject, body, values))
+    if result['status'] != 'candidate-for-review':
+        print('gwt-mailcheck: ' + json.dumps(result, sort_keys=True), file=sys.stderr)
+        return 1
+    subject, body = render(subject, body, values)
+    if subject != intent['subject']:
+        print('gwt-mailcheck: unverified-history (rendered subject differs from reviewed intent)', file=sys.stderr)
+        return 1
+    print('gwt-mailcheck: ' + json.dumps(result, sort_keys=True), file=sys.stderr)
     print(f'Asunto: {subject}\n\n{body}', end='')
     return 0
 
@@ -515,7 +528,7 @@ def main(argv=None):
     check.add_argument('--topic', default='', help='what the mail asks about (e.g. testamentos-1795-1860)')
     check.add_argument('--ref', default='', help='the reference the archive gave (e.g. an expediente number)')
     check.add_argument('--explain', action='store_true', help='print JSON match reasons and a manual follow-up hint')
-    from gwt_archive_mail import configure_preflight, run_preflight
+    from gwt_archive_mail import configure_guard, configure_preflight, run_preflight, run_send_check
     configure_preflight(sub)
     pending = sub.add_parser('due', help='follow-ups that have come due and have no reply')
     pending.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
@@ -527,7 +540,11 @@ def main(argv=None):
     answers.add_argument('--sent', action='append', required=True, help='a sent-mail sheet export (repeatable)')
     answers.add_argument('--inbox', action='append', required=True,
                          help='received mail exported from the mailbox: de/from, asunto/subject, fecha/date, id, hilo/thread')
-    letter = sub.add_parser('render', help='fill an archive template; refuses unfilled or unknown fields')
+    letter = sub.add_parser('render', help='check private archive evidence, then fill a template')
+    configure_guard(letter)
+    send_check = sub.add_parser('pre-send', help='rerun the archive check against freshly reviewed evidence; never sends')
+    configure_guard(send_check)
+    send_check.add_argument('--message-revision', help='revision of the exact outgoing message, freshly computed')
     letter.add_argument('template', help='a template file: Asunto: ..., a blank line, the body, with {fields}')
     letter.add_argument('--set', action='append', default=[], help='name=value for a {field} (repeatable)')
     letter.add_argument('--fields', action='store_true', help='only list the template\'s fields')
@@ -543,7 +560,7 @@ def main(argv=None):
     row.add_argument('--topic', default='', help='what the mail asks about; a repeat to the same archive is refused')
     row.add_argument('--ref', default='', help='the reference the archive gave')
     args = parser.parse_args(argv)
-    runners = {'preflight': run_preflight, 'check': run_check, 'due': run_due, 'row': run_row, 'replies': run_replies, 'render': run_render}
+    runners = {'preflight': run_preflight, 'pre-send': run_send_check, 'check': run_check, 'due': run_due, 'row': run_row, 'replies': run_replies, 'render': run_render}
     try:
         return runners[args.cmd](args)
     except (OSError, ValueError, OverflowError) as exc:  # an unreadable file is never "nothing sent"

@@ -277,14 +277,51 @@ gwt-mailcheck row --to archivo@example.org --subject "Solicitud de partida" --se
 
 `replies --sent SHEET --inbox INBOX` crosses the sent-mail sheet with an export of received mail (`de`/`from`, `asunto`/`subject`, `fecha`/`date`, `id`, `hilo`/`thread`) and prints, for each sent row with no `respuesta` yet, the sent id, recipient, subject, and the date and id of the answer. A lead must follow a unique send on a known later day, in the same thread (or using the sent id as thread), or from the recipient on the same subject. When the incoming thread is known to the sheet, a different explicit thread vetoes a subject-only lead without deciding an otherwise ambiguous match. Review both messages before filling `respuesta` to take the row out of `due`. A match is a lead to read, not proof that the archive answered the request. A sent-mail file must have a `destino`/`to` column and an inbox file a `de`/`from` column: the wrong kind of file is refused (exit 2), never read as "nothing sent". Two mails with no subject never match by subject, only by thread.
 
-`render TEMPLATE --set name=value ...` fills a letter template from `ledger/mail-templates/` (one for a parish baptism request, one for a civil-registry certificate; copy and adapt them per archive). A template is a first line `Asunto: ...`, a blank line, then the body with `{fields}`; `--fields` lists them. A field left unfilled or empty, or a `--set` the template has no place for, exits 2 and prints nothing, so a half-written letter never goes out. The shipped templates are generic: no name, archive or case is real, and a request names only people who have died.
-
-```sh
-gwt-mailcheck render ledger/mail-templates/parroquia-bautismo.txt --set persona="Ana Zorvalo" --set anio=1850 \
-  --set archivo="Parish of San Pedro" --set lugar="San Pedro" --set datos="parents Luis and Eva" --set firma="Nerid Vexa"
-```
+`render` fills an archive letter template only after the [mandatory archive check](#mandatory-archive-draft-and-pre-send-checks).
+`render TEMPLATE --fields` lists placeholders without rendering. The template has a first line `Asunto: ...`, a
+blank line, then the body. An unfilled, empty or unknown field is an error. The shipped templates are generic.
 
 `check` compares the address (`Name <a@b.es>` and a list in To count) and the subject with `Re:`, `Fwd:`, case and accents ignored. A file it cannot read, or an empty `--to`, exits 2, never "nothing sent". `due` takes the date as `YYYY-MM-DD` or `DD/MM/YYYY` and lists rows whose `seguimiento` date has come and whose `respuesta` is empty, oldest first; a follow-up date it cannot read is named on stderr and left out. Run `check` before every send and record the send in your sent-mail sheet with its follow-up date. For letters, costs and `request due`, see Requests to archives above.
+
+### Mandatory archive draft and pre-send checks
+
+```sh
+gwt-mailcheck render TEMPLATE --intent intent.json --review draft-review.json --requests requests.tsv --sent sent.json
+gwt-mailcheck pre-send --intent intent.json --review send-review.json --requests requests.tsv --sent sent.json \
+  --message-revision SHA256
+```
+
+These inputs stay private. Do not include them in a bug report, PR or commit. Add `--set NAME=VALUE` for each template
+field and `--sent` for each reviewed export, in the reviewed order. The rendered subject must be the reviewed subject.
+Only `render --fields` can run with no evidence; it never emits a subject or body. `pre-send` emits a decision, not a
+letter. Both stop on a missing, stale, malformed or mismatched input. `already-requested` may include an exact known
+thread. A bare subject, a common inbox or a thread with several requests is not an exact link.
+
+The intent JSON has `account`, `to`, `institution`, `locality`, `subject` and `pieces`. Each piece has `scope`
+(the durable private key for this piece **and** action), `reference`, `kind` (`index`, `unit`, `act`), `action`
+(`orientation`, `quote`, `conditional-order`, `order`, `receipt`, `follow-up`) and `act_topic` (an exact `acta/` key for an act, or an empty string
+if no inventory act applies). A request about a book need not name the folio it asks about.
+
+The trusted local operator or adapter creates a review only after reading both sources. It contains `schema_version` (1), `stage` (`draft`
+or `pre-send`), UTC `checked_at` (YYYY-MM-DDTHH:MM:SSZ, at most five minutes old), a verbatim `intent`,
+`history_sha256`, `bridges`, `preflight`, `message_scopes` and `message_revision`. For a draft, the private reviewer must vet the exact template and field values against the checked pieces, scope and action.
+The draft revision is computed with the library's `draft_revision` on the parsed template subject, body and field map.
+A body or field change needs a new review even if the rendered subject is unchanged. For pre-send, the private adapter must freshly compute the SHA-256 of its canonical complete payload (account, sender,
+To/CC/BCC, subject, bodies, reply and thread references, and attachment contents and display names) and supply it as
+`--message-revision`; a mismatch stops the check. The Toolkit compares revisions; it does not read or lock a provider draft. `history_sha256` covers the full parsed `--sent`
+export list in order: UTF-8-compatible ASCII JSON with key sorting, ASCII escaping and no separator spaces. It binds
+the reviewed export to the check, but does not authenticate its author. `bridges` maps each scope to its reviewed
+`request_id`, `person_key`, `req_topic`, `act_topic` and `action`. Read the corresponding request ledger row for each
+piece; a planned row for another request does not count. The `req/` and `acta/` keys are taken from the reviewed
+cross-reference, never switched by changing a prefix. `preflight` maps scopes to their independently checked route
+and mailbox evidence as described below, dated in UTC. `message_scopes` maps reviewed sent message IDs to one or more
+exact scope keys when a single message concerned multiple pieces. It does not infer states from replies, invoices,
+payment requests or receipts. Do not label an ambiguous message with someone else's scope to clear a hold.
+
+A clean result is `candidate-for-review`, not email approval. There is no persisted pass, skip flag, mailbox connection,
+public cross-reference or sending command in the Toolkit. To enforce the second check, a sending adapter must obtain
+fresh mailbox evidence, run `pre-send` for the actual message, and separately verify the approved recipient, words,
+thread and applicable permissions. A successful render does not authorize even an unchanged message to go out.
 
 ### Verified archive-mail routes and follow-ups
 

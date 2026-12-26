@@ -94,14 +94,16 @@ Every email to an archive, parish or registry follows the same six steps. The to
 they never open a mailbox or a sheet and never send. Export the sent mail and the sheet, and pass the files
 (see [gwt-ledger](ledger.md), "Before sending: gwt-mailcheck").
 
-1. **Write.** `gwt-mailcheck render TEMPLATE --set ...` from a template, or your own words. A letter names only
-   people who have died, and never living people's data.
-2. **Check.** `gwt-mailcheck row --to ADDR --subject S --sent SENT...` before sending. Exit 1 means the same mail
-   was already sent: reply in that thread instead, or wait. Mail to the same address on another subject is listed:
-   read it first. Add `--topic LABEL` (and `--ref` when the archive gave a reference): mail to the same address on the
-   same topic is refused too, even with another subject; under another address of the same domain the same topic only
-   warns (`topic?`, one domain may group several archives) and the same reference still refuses.
-3. **Verify the route and send.** For archives or parishes, use the [reviewed route preflight](ledger.md#verified-archive-mail-routes-and-follow-ups) with the official office directory and checked mailbox. Then send by the owner's rules for approval, recipients and cost. Nothing here replaces them.
+1. **Read before writing.** Open the exact request for each piece in the request ledger. Read the messages in the
+   actual sending mailbox, verify the recipient against the official directory and attribute prior messages by exact
+   piece and action, not subject, address or thread alone. Keep the reviewed cross-reference and exports private.
+2. **Draft only with a current check.** Use [`gwt-mailcheck render`](ledger.md#mandatory-archive-draft-and-pre-send-checks)
+   with the exact reviewed intent, current ledger and mailbox export. A hold means no draft. A letter names only people
+   who have died, and never living people's data. `gwt-ruta` only reports the route, not a draft.
+3. **Check again just before sending.** Read the ledger and sending mailbox again and run `gwt-mailcheck pre-send`
+   with a new review of the exact intent and current files. Do not reuse the draft check. If there is a hold, stop.
+   The check does not send or grant permission to send. The sending operator must enforce it at the point of send and
+   still apply the owner's rules for approval, recipients and cost. Prepare the record with `gwt-mailcheck row`.
 4. **Record.** Add the row `row` printed to the sent-mail sheet, with the message id. Its follow-up date is 10 days
    later unless `--days` says otherwise.
 5. **Chase.** `gwt-mailcheck due --sent SHEET` lists follow-ups that have come and have no reply (`--group` puts them under each archive; `--all --ics` writes every pending follow-up as a calendar file to import). Chase in the same

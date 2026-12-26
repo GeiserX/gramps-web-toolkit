@@ -4,7 +4,7 @@
 Which archive or parish a request goes to, whether it may go out now or has to wait, and which
 destinations are off-limits is user policy, so it stays outside the repository: gwt-ruta reads a routing
 table TSV and applies it. The tool never sends anything; it prints the routing decision and, for a
-sendable route, the draft fields to hand to gwt-mailcheck check/render.
+candidate route, the routing fields for the mandatory gwt-mailcheck render check.
 
   gwt-ruta --tabla routes.tsv --lugar santomera --tipo defuncion --nombre "Fulano Exemple" \
       [--fecha "c. 1890"] [--ref "ark 3:1:XXXX-XXX"]
@@ -19,7 +19,7 @@ routes.tsv has a header and the columns:
   cc      copy address for the draft (optional, per row)
 
 accion drives the exit and the output:
-  enviar     draft fields printed (From/CC only when the row sets them), exit 0
+  enviar     route metadata printed (From/CC only when the row sets them), exit 0
   acumular   a one-line summary to append to the user's pending list, exit 0
   revisar    the request needs the owner's decision first, exit 0
   prohibido  the destination is blocked by a standing rule, exit 3
@@ -83,14 +83,12 @@ def main(argv=None):
     if accion != "enviar":
         print(f"gwt-ruta: accion desconocida '{ruta.get('accion', '')}' en la tabla", file=sys.stderr)
         return 2
-    print("\nBorrador listo para gwt-mailcheck check + render:")
+    print("\nSolo ruta: gwt-mailcheck render exige revisar el ledger y el buzón antes de redactar.")
     if ruta.get("from"):
         print(f"  From: {ruta['from']}")
     if ruta.get("cc"):
         print(f"  CC:   {ruta['cc']}")
     print(f"  Para: {dest}")
-    print(f"  Asunto: Solicitud de partida de {args.tipo} - {args.nombre} ({args.fecha})")
-    print(f"  Datos: nombre={args.nombre} tipo={args.tipo} fecha={args.fecha} ref={args.ref}")
     return 0
 
 

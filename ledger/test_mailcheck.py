@@ -10,6 +10,7 @@ from contextlib import redirect_stderr, redirect_stdout
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_mailcheck as M
+from test_archive_required import fixture
 
 TO = 'archivo@example.org'
 
@@ -339,7 +340,19 @@ class MailCheckTest(unittest.TestCase):
 
     def render(self, text, *sets, fields=False):
         path = self.write('plantilla.txt', text)
-        args = ['render', path] + [x for pair in sets for x in ('--set', pair)] + (['--fields'] if fields else [])
+        args = ['render', path] + [x for pair in sets for x in ('--set', pair)]
+        if fields:
+            args.append('--fields')
+        else:
+            subject = text.splitlines()[0].removeprefix('Asunto:').strip()
+            for pair in sets:
+                field, _, value = pair.partition('=')
+                subject = subject.replace('{' + field + '}', value.strip())
+            try:
+                template_fields = (*M.read_template(path), M.parse_sets(sets))
+            except ValueError:
+                template_fields = None  # The CLI rejects malformed input before checking its reviewed revision.
+            args.extend(fixture(self.dir.name, subject=M.cell(subject), template_fields=template_fields))
         out, err = io.StringIO(), io.StringIO()
         with redirect_stdout(out), redirect_stderr(err):
             code = M.main(args)
@@ -381,7 +394,9 @@ class MailCheckTest(unittest.TestCase):
                 self.assertEqual(M.main(['render', path, '--fields']), 0)
             sets = [x for field in out.getvalue().split() for x in ('--set', f'{field}=Valor {field}')]
             with redirect_stdout(io.StringIO()) as filled:
-                self.assertEqual(M.main(['render', path] + sets), 0)
+                subject = M.cell(M.fill(M.read_template(path)[0], M.parse_sets(sets[1::2])))
+                self.assertEqual(M.main(['render', path] + sets + fixture(self.dir.name, subject=subject,
+                                                   template_fields=(*M.read_template(path), M.parse_sets(sets[1::2])))), 0)
             self.assertTrue(filled.getvalue().startswith('Asunto: '), name)
             self.assertNotIn('{', filled.getvalue(), name)
 

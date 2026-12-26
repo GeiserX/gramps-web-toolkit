@@ -1,0 +1,12 @@
+gwt_mailcheck.py |     if result['status'] != 'candidate-for-review': |     if False: | sin una comprobación válida no se imprime ningún borrador
+gwt_mailcheck.py |     if subject != intent['subject']: |     if False: | no se redacta para un asunto diferente del revisado
+gwt_archive_mail.py | review['stage'] != stage or | False or | el control de borrador no sirve antes de enviar
+gwt_archive_mail.py | not dt.timedelta(0) <= now - checked_at <= GUARD_MAX_AGE | False | una revisión antigua no habilita el flujo
+gwt_archive_mail.py | or history_fingerprint(history) != review['history_sha256'] | or False | un buzón cambiado obliga a volver a comprobar
+gwt_archive_mail.py |         if (bridge['req_topic'], bridge['act_topic'], bridge['action']) != ( |         if False and (bridge['req_topic'], bridge['act_topic'], bridge['action']) != ( | un cruce privado distinto no concede el permiso de la pieza
+gwt_archive_mail.py |         if status == 'already-requested' or exact or row['sent']: |         if status == 'already-requested' or exact: | leer un envío nuevo en el ledger bloquea aunque no cambie el buzón
+gwt_archive_mail.py | now.date(), exact_scopes=True) | now.date(), exact_scopes=False) | asunto hilo y referencia compartidos no vuelven a atribuir una gestión ya localizada por pieza
+gwt_archive_mail.py | or review['message_revision'] != message_revision | or False | una versión de mensaje distinta no pasa el preenvío
+gwt_archive_mail.py | subject_template, body_template, values], ensure_ascii=True | subject_template, '', values], ensure_ascii=True | con el mismo asunto no se acepta otra plantilla de cuerpo
+gwt_archive_mail.py | subject_template, body_template, values], ensure_ascii=True | subject_template, body_template, {}], ensure_ascii=True | con el mismo asunto no se aceptan campos de otra pieza
+gwt_mailcheck.py | raise ValueError('--set argument is not name=value with a name of letters, digits and _') | raise ValueError(f'--set {pair!r} is not name=value with a name of letters, digits and _') | un argumento privado inválido no sale en el diagnóstico

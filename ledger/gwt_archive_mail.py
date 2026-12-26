@@ -1,6 +1,7 @@
 """Offline validation of reviewed archive-mail evidence. Nothing here sends mail."""
 import csv
 import datetime as dt
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -105,7 +106,7 @@ def distinguishes_request(row, current):
     return book != want_book or high < want_low or want_high < low
 
 
-def preflight(intent, evidence, history, as_of):
+def preflight(intent, evidence, history, as_of, *, exact_scopes=False):
     shape(evidence, 'route mailbox_review')
     route = shape(evidence['route'], 'institution locality to date official_url disposition')
     review = shape(evidence['mailbox_review'], 'account date scope complete')
@@ -142,7 +143,12 @@ def preflight(intent, evidence, history, as_of):
         seen[key] = row
     tag = 'req/' + intent['scope']
     rows = seen.values()
-    if any(r.get('topic', '').strip() == tag or (
+    if exact_scopes:
+        # A different reviewed req/ scope names a different question, even on the same subject,
+        # thread or reference. Untagged messages retain the conservative legacy matching.
+        rows = [r for r in rows if not (r.get('topic', '').startswith('req/')
+                and SCOPE.fullmatch(r['topic'][4:]) and r['topic'] != tag)]
+    if any(r.get('topic', '').strip() == tag or (not exact_scopes and
             mail.addresses(r['to']) == {to.casefold()} and r.get('ref', '').strip() == intent['reference']) for r in rows):
         return {'status': 'already-requested'}
     current_span = book_span(intent['reference'])
@@ -169,6 +175,148 @@ def run_preflight(args):
     history = plan.load_history(args.sent)
     result = preflight(vars(args), load_evidence(args.evidence), history, day(args.as_of))
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))
+    return 0 if result['status'] == 'candidate-for-review' else 1
+
+
+# A reviewed export is evidence from the operator, not a login, a signature or permission to send.
+# Require a short-lived review of the exact intent and exact snapshot, separately for each stage.
+GUARD_MAX_AGE = dt.timedelta(minutes=5)
+DRAFT_ACTIONS = ('orientation', 'quote', 'conditional-order', 'order', 'receipt', 'follow-up')
+REVISION = re.compile('[0-9a-f]{64}')
+
+
+def history_fingerprint(rows):
+    payload = json.dumps(rows, ensure_ascii=True, sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(payload.encode('ascii')).hexdigest()
+
+
+def draft_revision(subject_template, body_template, values):
+    # Bind the exact snapshot and parsed fields without substituting or exposing draft text.
+    payload = json.dumps(['archive-draft/v1', subject_template, body_template, values], ensure_ascii=True,
+                         sort_keys=True, separators=(',', ':'))
+    return hashlib.sha256(payload.encode('ascii')).hexdigest()
+
+
+def archive_guard(intent, review, requests, history, stage, now, message_revision=None):
+    shape(intent, 'account to institution locality subject pieces')
+    shape(review, 'schema_version stage checked_at intent history_sha256 bridges preflight message_scopes message_revision')
+    if type(review['schema_version']) is not int or review['schema_version'] != 1:
+        raise InvalidEvidence('unsupported archive review version')
+    stamp = literal(review['checked_at'])
+    if not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z', stamp):
+        raise InvalidEvidence('invalid mailbox review time')
+    checked_at = dt.datetime.fromisoformat(stamp[:-1] + '+00:00')
+    if (review['stage'] != stage or review['intent'] != intent or not dt.timedelta(0) <= now - checked_at <= GUARD_MAX_AGE
+            or history_fingerprint(history) != review['history_sha256']):
+        return {'status': 'unverified-history'}
+    if (not isinstance(message_revision, str) or not REVISION.fullmatch(message_revision)
+            or review['message_revision'] != message_revision):
+        return {'status': 'unverified-message'}
+    pieces, bridges = intent['pieces'], review['bridges']
+    if type(pieces) is not list or not pieces or type(bridges) is not dict:
+        raise InvalidEvidence('expected request pieces and a reviewed bridge per piece')
+    common = {k: literal(intent[k]) for k in ('account', 'to', 'institution', 'locality', 'subject')}
+    by_id = {row['id']: row for row in requests}
+    proofs = review['preflight']
+    if type(proofs) is not dict:
+        raise InvalidEvidence('expected reviewed preflight evidence per piece')
+    unique = set()
+    for item in pieces:
+        piece = shape(item, 'scope reference kind action act_topic')
+        scope, act_topic = literal(piece['scope']), piece['act_topic']
+        if (scope in unique or not SCOPE.fullmatch(scope) or piece['action'] not in DRAFT_ACTIONS
+                or not isinstance(act_topic, str) or (act_topic and (
+                    not act_topic.startswith('acta/') or not plan.valid_act_topic(act_topic)))
+                or (piece['kind'] == 'act' and not act_topic)):
+            raise InvalidEvidence('invalid archive piece or act key')
+        unique.add(scope)
+    if unique != bridges.keys() or unique != proofs.keys():
+        return {'status': 'unverified-history'}
+    message_scopes = review['message_scopes']
+    if type(message_scopes) is not dict or message_scopes.keys() - {r['id'] for r in history}:
+        raise InvalidEvidence('reviewed scope relations must cite a message in the checked export')
+    for scopes in message_scopes.values():
+        if (type(scopes) is not list or not scopes or any(not isinstance(k, str) or not SCOPE.fullmatch(k) for k in scopes)
+                or len(set(scopes)) != len(scopes)):
+            raise InvalidEvidence('invalid exact scopes for a reviewed message')
+    # Conflicting legacy tags cannot be silently rewritten by the review.
+    by_message = {}
+    for item in history:
+        if by_message.setdefault(item['id'], item) != item:
+            return {'status': 'unverified-history'}
+        topic = item.get('topic', '').strip()
+        if item['id'] in message_scopes and topic.startswith('req/') and topic[4:] not in message_scopes[item['id']]:
+            return {'status': 'unverified-history'}
+    ledger_ids = set()
+    for piece in pieces:
+        scope = piece['scope']
+        bridge = shape(bridges[scope], 'request_id person_key req_topic act_topic action')
+        if (bridge['req_topic'], bridge['act_topic'], bridge['action']) != (
+                'req/' + scope, piece['act_topic'], piece['action']):
+            return {'status': 'unverified-history'}
+        request_id = literal(bridge['request_id'])
+        row = by_id.get(request_id)
+        if (not row or request_id in ledger_ids or row['archive'] != intent['institution']
+                or row['person_key'] != literal(bridge['person_key']) or row['channel'] != 'email'):
+            return {'status': 'unverified-history'}
+        ledger_ids.add(request_id)
+        # Represent a many-to-many reviewed relation for this lookup without duplicating mail records.
+        scoped_history = []
+        for item in by_message.values():
+            scopes = message_scopes.get(item['id'])
+            if scopes:
+                item = dict(item, topic='req/' + (scope if scope in scopes else scopes[0]))
+            scoped_history.append(item)
+        result = preflight(dict(common, scope=scope, reference=piece['reference'], kind=piece['kind'], review_days=14),
+                           proofs[scope], scoped_history, now.date(), exact_scopes=True)
+        status = result['status']
+        if status in ('unverified-route', 'unverified-history'):
+            return {'status': status}
+        exact = [r for r in scoped_history if r.get('topic', '').strip() == bridge['req_topic']]
+        if piece['action'] == 'order' and piece['act_topic']:
+            exact.extend(r for r in by_message.values() if r.get('topic', '').strip() == piece['act_topic'])
+        if status == 'already-requested' or exact or row['sent']:
+            threads = set()
+            for item in exact:
+                thread = mail.mail_identifier(item.get('thread'))
+                if SCOPE.fullmatch(thread):
+                    threads.add(thread)
+            if row['sent'] and SCOPE.fullmatch(row['thread']):
+                threads.add(row['thread'])
+            result = {'status': 'already-requested'}
+            if len(threads) == 1:
+                result['thread'] = next(iter(threads))
+            return result
+        if status == 'ambiguous-history' or row['status'] != 'planned' or row['thread']:
+            return {'status': 'ambiguous-history'}
+    return {'status': 'candidate-for-review', 'pieces_checked': len(pieces), 'send_authorized': False}
+
+
+def configure_guard(parser):
+    for name in ('intent', 'review', 'requests'):
+        parser.add_argument('--' + name, type=Path, help='private archive-mail ' + name)
+    parser.add_argument('--sent', action='append', type=Path, help='freshly reviewed private mailbox export')
+
+
+def check_guard(args, stage, message_revision):
+    from gwt_ledger import REQUEST_COLUMNS, STATUSES
+
+    result, intent = {'status': 'unverified-history'}, None
+    if all((args.intent, args.review, args.requests, args.sent)):
+        try:
+            now = dt.datetime.now(dt.timezone.utc)
+            intent = load_evidence(args.intent)
+            result = archive_guard(intent, load_evidence(args.review),
+                                   load_requests(args.requests, REQUEST_COLUMNS, STATUSES, now.date()),
+                                   plan.load_history(args.sent), stage, now, message_revision)
+        except (ValueError, OverflowError, TypeError):
+            pass  # The private source and the values that failed validation never go to a diagnostic.
+    return result, intent
+
+
+def run_send_check(args):
+    result, _ = check_guard(args, 'pre-send', args.message_revision)
+    print(json.dumps(result, sort_keys=True))
     return 0 if result['status'] == 'candidate-for-review' else 1
 
 

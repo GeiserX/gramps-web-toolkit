@@ -1,0 +1,1 @@
+`gwt-mailcheck render` coteja el ledger de solicitudes y el buzón revisado antes de producir un borrador de archivo, con su plantilla y campos concretos. `pre-send` repite el control con datos vigentes, sin enviar ni aprobar correo. `gwt-ruta` da la ruta, sin preparar el asunto ni el texto.

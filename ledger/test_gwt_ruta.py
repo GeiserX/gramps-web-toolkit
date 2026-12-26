@@ -24,14 +24,16 @@ def test_norm_fold():
     assert gwt_ruta.norm("Santoméra ") == "SANTOMERA"
 
 
-def test_enviar_imprime_borrador(tmp_path):
+def test_enviar_imprime_solo_la_ruta_no_texto_de_borrador(tmp_path):
     r = _run(tmp_path, "--lugar", "villaejemplo", "--nombre", "Fulano Exemple", "--fecha", "c. 1890",
              "--ref", "ark1")
     assert r.returncode == 0
     assert "Parroquia del Ejemplo" in r.stdout
     assert "remitente@example.com" in r.stdout
     assert "copia@example.com" in r.stdout
-    assert "Fulano Exemple" in r.stdout
+    assert "gwt-mailcheck render" in r.stdout
+    assert "Asunto:" not in r.stdout
+    assert "Fulano Exemple" not in r.stdout
 
 
 def test_acumular_no_envia(tmp_path):
