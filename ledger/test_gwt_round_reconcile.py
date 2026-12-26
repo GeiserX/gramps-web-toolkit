@@ -291,3 +291,35 @@ def test_exact_repeat_is_harmless_but_same_receipt_cannot_change_scope(timeline,
     data['reading_spans'][1].update(changed)
     with pytest.raises(ValueError):
         cut(data, 17, 20, 21)
+
+
+@pytest.mark.parametrize('different', ({'entry':'4'}, {'folio':'18'}, {'face':'recto'}))
+def test_another_portal_cannot_relabel_a_distinct_entry_in_same_exemplar(timeline, different):
+    data = deepcopy(timeline)
+    a, b = data['readings'][:2]
+    canonical = act()
+    b['manifestation'].update(unit='book-a', folio='17', face='verso', entry='3')
+    data['readings'] = [a,b]
+    data['reviews'] = data['reviews'][:2]
+    data['reopened'] = []
+    assert cut(data, 13, 22)['distinct_originals_in_read_window'] == 1
+    b['manifestation'].update(different)
+    with pytest.raises(ValueError):
+        cut(data, 13, 22)
+    data['reviews'][1].update(status='distinct-reviewed',canonical_act=canonical | different)
+    out = cut(data, 13, 22)
+    assert (out['distinct_originals_in_read_window'], out['verified_manifestations_in_read_window']) == (2, 2)
+
+
+def test_one_other_exemplar_cannot_point_to_two_canonical_entries(timeline):
+    data = deepcopy(timeline)
+    first = data['readings'][1]
+    duplicate = dict(first, key='same-copy-other-route-label')
+    data['readings'] = [first, duplicate]
+    data['reviews'] = [review('copy-a', 19, 'other-exemplar-reviewed', act()),
+                       review(duplicate['key'], 20, 'other-exemplar-reviewed', act())]
+    data['reopened'] = []
+    assert cut(data, 13, 22)['distinct_originals_in_read_window'] == 1
+    data['reviews'][1]['canonical_act'] = act('4')
+    with pytest.raises(ValueError):
+        cut(data, 13, 22)

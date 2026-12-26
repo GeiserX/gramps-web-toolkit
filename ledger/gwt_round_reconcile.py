@@ -109,8 +109,10 @@ def resolve(data, readings, as_of):
         act = row['canonical_act']
         if state in ACCEPTED:
             act = place(act)
+            physical = physical_key(witness)
+            same_exemplar = act[:2] == physical[:2]
             if (quality not in ('full-body', 'full-copy') or act[-1] != witness[-1]
-                    or (state in ('same-leaf-reviewed', 'distinct-reviewed') and act != physical_key(witness))):
+                    or ((same_exemplar or state != 'other-exemplar-reviewed') and act != physical)):
                 raise ValueError
         elif act is not None:
             raise ValueError

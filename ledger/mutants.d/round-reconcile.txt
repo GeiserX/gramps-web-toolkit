@@ -3,7 +3,7 @@ gwt_round_reconcile.py | closed > start | closed >= start | closing at opening b
 gwt_round_reconcile.py | and actual >= closed | and False | a receipt beyond the active session is admitted
 gwt_round_reconcile.py | witness[0] != route | False | an observation carries a different route
 gwt_round_reconcile.py | quality not in ('full-body', 'full-copy') | False | promotes a mere index to an original
-gwt_round_reconcile.py | act != physical_key(witness) | False | treats a different folio as same leaf
+gwt_round_reconcile.py | act != physical | False | treats a different folio as same leaf
 gwt_round_reconcile.py | witnesses.setdefault(physical, act) != act | False | lets one physical entry have two identities
 gwt_round_reconcile.py | or row['tree_scope'] != scope | or False | permits a reopen from a different tree scope
 gwt_round_reconcile.py | seen.setdefault(key, signature) != signature | False | accepts conflicting reopened package
@@ -28,3 +28,4 @@ gwt_round_reconcile.py | if span_receipts.setdefault(proof, scope) != scope: | i
 gwt_round_reconcile.py | scope = (session, lo, hi, attester) | scope = (lo, hi, attester) | ignora la sesión de lectura del recibo
 gwt_round_reconcile.py | scope = (session, lo, hi, attester) | scope = (session, attester) | ignora el tramo de lectura del recibo
 gwt_round_reconcile.py | scope = (session, lo, hi, attester) | scope = (session, lo, hi) | ignora el revisor del recibo
+gwt_round_reconcile.py | same_exemplar or state != 'other-exemplar-reviewed' | state != 'other-exemplar-reviewed' | permite relabelar un asiento distinto del mismo ejemplar
