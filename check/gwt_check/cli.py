@@ -12,6 +12,7 @@ import time
 from .checks import CHECKS, INFO_CHECKS
 from .client import ApiError, Client, url_problem
 from .report import check, check_names
+from .evidence_conflicts import command as _command_evidence_conflicts
 from .links import LEVELS
 from . import media
 from .tree import READ_MARGIN, BadInput, Tree, load, save
@@ -578,6 +579,7 @@ COMMAND_HANDLERS = {
     'public': _command_public,
     'cites': _command_cites,
     'cite-gaps': _command_cite_gaps,
+    'evidence-conflicts': _command_evidence_conflicts,
     'fill-places': _command_fill_places,
     'insight': _command_insight,
     'repos': _command_repos,
@@ -771,6 +773,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
     live_opts(p)
+
+    p = sub.add_parser("evidence-conflicts", help="compare read evidence from a local JSON packet")
+    p.add_argument("packet", help="local version-1 evidence packet; no live reads")
+    p.add_argument("--private-report", metavar="FILE", help="write details to a new private file (mode 0600)")
 
     p = sub.add_parser("cite-gaps", help="events with no citation whose owner has a citation that writes their date; proposals only")
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")

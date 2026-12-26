@@ -1,0 +1,11 @@
+gwt_check/evidence_conflicts.py | if source == "unknown" or state == "unknown": | if state == "unknown": | Unknown provenance cannot assert a value.
+gwt_check/evidence_conflicts.py | comparable = target == subject and role in ROLES[event] and fact == field and same_occurrence | comparable = True | A reading must assert the same fact about the same principal.
+gwt_check/evidence_conflicts.py | elif value is not None: | elif False: | Silent or unread evidence cannot contain an asserted value.
+gwt_check/evidence_conflicts.py | "readings_disagree": len(values) > 1, | "readings_disagree": False, | Flag readings that differ even without a recorded value.
+gwt_check/evidence_conflicts.py | if key in obj: | if False: | Reject ambiguous repeated JSON keys.
+gwt_check/evidence_conflicts.py | os.O_EXCL | os.O_TRUNC | Never overwrite a private report.
+gwt_check/evidence_conflicts.py | same_occurrence = attributed == occurrence | same_occurrence = True | Never compare different or unlinked occurrences of a field.
+gwt_check/evidence_conflicts.py | elif own and document in ambiguous and target == subject and fact == field and attributed is not None: | elif False: | A conflicting explicit attribution is not agreement.
+gwt_check/evidence_conflicts.py | and role in ROLES[event] and not cited | and role in ROLES[event] | Separately cited marriages do not compete for the document own occurrence.
+gwt_check/evidence_conflicts.py | and fact == field and attributed is not None: | and fact == field: | A literal unlinked reading does not assert a competing occurrence.
+gwt_check/evidence_conflicts.py | and a separate difference; review required" if difference | and a separate difference; review required" if False | A separate difference is visible even when ambiguity takes exit-code priority.
