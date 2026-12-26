@@ -35,7 +35,7 @@ A modern census export (the 1901 layout, PH62/PH80) has its own columns: `distri
 gwt-padron seguir PADRON.tsv --anio 1910 --nombre Antonio [--apellido Gadro] --nacido-esperado 1894
 ```
 
-It prints every member whose first given name matches `--nombre` (and, when `--apellido` is given, whose full name contains that surname), with at least one retained birth window holding `--nacido-esperado`, including its edges. The output shows the actual matching window and whether its basis was the written date or estimated age. The written date, when known, stays separate. Exit 0 with candidates, 1 when nobody fits, 2 on unusable input. The expected year usually comes from an earlier census (`anio - edad` there); a candidate is a lead to verify against an act, never a match.
+It prints every member whose first given name matches `--nombre` (and, when `--apellido` is given, whose full name contains that surname), with at least one retained birth window holding `--nacido-esperado`, including its edges. The output shows the actual matching window and whether its basis was the written date or estimated age. The written date, when known, stays separate. Exit 0 with dated candidates, 1 when nobody fits and no otherwise matching row lacks a usable birth window, 2 on unusable input, and 3 when there are only undated leads. Undated leads produce only an aggregate warning on stderr even when there are also dated candidates. The expected year usually comes from an earlier census (`anio - edad` there); a candidate is a lead to verify against an act, never a match.
 
 ## From transcription to birth and baptism work
 

@@ -390,7 +390,7 @@ def cmd_seguir(args):
     except (TypeError, ValueError):
         print('gwt-padron: seguir needs --nacido-esperado YYYY', file=sys.stderr)
         return 2
-    found = []
+    found, undated = [], 0
     for row in rows:
         if first_name(row.get('nombre')) != first_name(args.nombre or ''):
             continue
@@ -402,6 +402,9 @@ def cmd_seguir(args):
         literal = windows[0].get('fecha') if windows else plan.get('fecha_escrita', {}).get('valor')
         if not windows and m['nacimiento']:
             windows = [{'anios': m['nacimiento'], 'base': 'fecha-escrita' if literal else 'edad-estimada'}]
+        if not windows:
+            undated += 1
+            continue
         match = next((w for w in windows if in_window(w['anios'], esperado)), None)
         if match is None:
             continue
@@ -414,6 +417,10 @@ def cmd_seguir(args):
         if literal:
             line += f" | fecha escrita: {literal}"
         print(line)
+    if undated:
+        print(f'gwt-padron: {undated} con ese nombre sin fecha ni edad utilizable: no quedan descartados', file=sys.stderr)
+        if not found:
+            return 3
     return 0 if found else 1
 
 FOLIO_FIELDS = ('unidad', 'seccion', 'sistema', 'mapa', 'criterio', 'inicial', 'desde', 'hasta')

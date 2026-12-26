@@ -1,0 +1,2 @@
+gwt_padron.py |             return 3 |             return 1 | undated is indeterminate, not a discard
+gwt_padron.py |             undated += 1 |             undated += 0 | otherwise matching people with no birth window are reported
