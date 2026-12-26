@@ -164,3 +164,38 @@ def test_verified_previous_view_cannot_extend_view_only_resume_to_another_screen
     data['cursor']['receipt'].update(scope='full', ref_sha256=hashlib.sha256(b'closed-views').hexdigest())
     with pytest.raises(ValueError):
         H.project(raw, data)
+
+
+@pytest.mark.parametrize('last_literal,next_literal', (('17','17'),('17','017'),('f. 017v','FOL. 17V'),
+                                                       ('XVII','17'),('17','17r')))
+def test_contiguous_take_keeps_last_if_leaf_advance_is_not_proven(cut,last_literal,next_literal):
+    raw, data = cut
+    fields = raw.decode().splitlines()[0].split('\t')
+    marker = dict(ark=data['source'], image_from='9', image_to='9', date='2031-01-10', result='partial',
+                  reader='reader-demo', scope='full', ref='recent-full')
+    raw += ('\t'.join(marker.get(field, '') for field in fields) + '\n').encode()
+    data['ledger_sha256'] = hashlib.sha256(raw).hexdigest()
+    mark = data['cursor']
+    mark['receipt'].update(scope='full', ref_sha256=hashlib.sha256(b'recent-full').hexdigest())
+    mark['last']['folio'] = last_literal
+    mark['next'] = dict(mark['last'], view=10, entry=1, folio=next_literal)
+    blocked = H.project(raw, data)
+    assert blocked['cursor_status'] == 'advance-not-attested'
+    assert blocked['handoff']['next'] is None
+    assert blocked['handoff']['last'] == mark['last']
+    assert blocked['handoff']['last']['folio'] == last_literal
+    assert blocked['next_visual_image'] == 10  # number only, never an exact approved point
+    mark['last']['folio'] = 'F. 017v'
+    mark['next'].update(folio='18', face='recto')
+    assert H.project(raw, data)['handoff']['next'] == mark['next']
+
+
+def test_same_view_equivalent_leaf_keeps_both_literals_and_exactly_advances_one_entry(cut):
+    raw, data = cut
+    mark = data['cursor']
+    mark['last']['folio'] = 'F. 017v'
+    mark['next']['folio'] = '17'
+    result = H.project(raw, data)
+    assert (result['handoff']['last']['folio'], result['handoff']['next']['folio']) == ('F. 017v','17')
+    mark['next']['entry'] = mark['last']['entry']
+    with pytest.raises(ValueError): H.project(raw, data)

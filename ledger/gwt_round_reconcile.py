@@ -178,7 +178,10 @@ def reopens(data, readings, accepted, as_of):
 
 
 def report(data, start, end, as_of):
-    required(data, 'version', 'tree_scope', 'custodian', 'sessions', 'readings', 'reviews', 'reopened')
+    if type(data) is not dict:
+        raise ValueError
+    required({k:v for k,v in data.items() if k != 'reading_spans'}, 'version', 'tree_scope', 'custodian',
+             'sessions', 'readings', 'reviews', 'reopened')
     if type(data['version']) is not int or data['version'] != 1 or not start < end <= as_of:
         raise ValueError
     def during(when):
@@ -187,16 +190,48 @@ def report(data, start, end, as_of):
     readings = get_reads(data, sessions)
     known, accepted = resolve(data, readings, as_of)
     saved = reopens(data, readings, accepted, as_of)
-    effective, active = set(), set()
+    access, access_open = set(), set()
     for who, _, opened, reported, closed, close_reported in sessions.values():
         if reported > as_of or opened >= end:
             continue
         if close_reported is not None and close_reported > as_of:
             closed = None
         if closed is None or closed > start:
-            effective.add(who)
+            access.add(who)
         if closed is None or closed >= end:
-            active.add(who)
+            access_open.add(who)
+    effective, active = set(), set()
+    for record in data['readings']:
+        at, reported, quality, _ = readings[record['key']]
+        if quality in ('full-body', 'full-copy') and during(at) and reported <= as_of:
+            effective.add(sessions[record['session']][0])
+    spans = rows(data, 'reading_spans') if 'reading_spans' in data else []
+    access_receipts = {row[field] for row in data['sessions'] for field in ('key','body_evidence')}
+    partial_read_ids = {record['key'] for record in data['readings'] if record['quality'] not in ('full-body','full-copy')}
+    # The projection uses separate IDs and evidence references. A partial observation is not a body
+    # interval proof under either name, including an earlier or superseded review in this projection.
+    partial_review_refs = {row['evidence'] for row in data['reviews'] if row['reading'] in partial_read_ids}
+    non_interval_proofs = access_receipts | partial_read_ids | partial_review_refs
+    span_ids = set()
+    for row in spans:
+        required(row, 'key', 'session', 'started_at', 'confirmed_through', 'reported_at', 'attested_by',
+                 'attestation_kind', 'body_read_evidence')
+        key, session = token(row['key']), token(row['session'])
+        token(row['attested_by'])
+        proof = token(row['body_read_evidence'])
+        if row['attestation_kind'] != 'body-reading-interval' or proof in non_interval_proofs:
+            raise ValueError
+        if key in span_ids or session not in sessions:
+            raise ValueError
+        span_ids.add(key)
+        lo, hi, reported = (stamp(row[k]) for k in ('started_at','confirmed_through','reported_at'))
+        who, _, opened, open_reported, closed, _ = sessions[session]
+        if not opened <= lo < hi <= reported or reported < open_reported or (closed is not None and hi > closed):
+            raise ValueError
+        if reported <= as_of and lo < end and hi > start:
+            effective.add(who)
+            if hi >= end:
+                active.add(who)
     first = {}
     for at, review, act, _ in accepted.values():
         # Once admitted, later checks of another exemplar of this act do not
@@ -213,7 +248,8 @@ def report(data, start, end, as_of):
         if effect != 'private' and all(flags):
             direct_first[person] = min(at, direct_first.get(person, at))
     return {
-        'version': 1, 'readers_in_window': len(effective), 'active_before_end': len(active),
+        'version': 2, 'readers_in_window': len(effective), 'active_before_end': len(active),
+        'readers_with_body_access_in_window': len(access), 'body_access_open_before_end': len(access_open),
         'distinct_originals_in_read_window': originals,
         'late_reviews_correcting_a_prior_read_window': corrections,
         'verified_manifestations_in_read_window': len({(a, physical_key(w)) for at, _, a, w in accepted.values() if during(at)}),

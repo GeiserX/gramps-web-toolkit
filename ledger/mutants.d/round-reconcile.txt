@@ -15,3 +15,12 @@ gwt_round_reconcile.py | first[act] = min((review, at), first.get(act, (review, 
 gwt_round_reconcile.py | admission.setdefault(key, when) | admission[key] = when | a no-change reconfirmation moves the first admission to its receipt time
 gwt_round_reconcile.py | admission.pop(key, None) | pass | withdrawal does not terminate the admission period
 gwt_round_reconcile.py | in sorted(decisions): | in decisions: | incoming row order substitutes for review chronology
+gwt_round_reconcile.py | if quality in ('full-body', 'full-copy') and during(at) and reported <= as_of: | if during(at) and reported <= as_of: | counts a crop as an effective reader
+gwt_round_reconcile.py | if reported <= as_of and lo < end and hi > start: | if lo < end and hi > start: | counts a reading interval before its attestation
+gwt_round_reconcile.py | if hi >= end: | if True: | reports expired evidence as reading at the cut
+gwt_round_reconcile.py | (closed is not None and hi > closed) | False | counts reading after the session has closed
+gwt_round_reconcile.py | for row in data['sessions'] for field in ('key','body_evidence') | for row in [] for field in ('key','body_evidence') | allows access evidence to certify body reading
+gwt_round_reconcile.py | partial_read_ids = {record['key'] for record in data['readings'] if record['quality'] not in ('full-body','full-copy')} | partial_read_ids = set() | allows the record ID of a partial result to certify body reading
+gwt_round_reconcile.py | row['attestation_kind'] != 'body-reading-interval' | False | counts an attestation of the rubric as reading
+gwt_round_reconcile.py | token(row['attested_by']) | pass | silently permits an unchecked blank attester
+gwt_round_reconcile.py | partial_review_refs = {row['evidence'] for row in data['reviews'] if row['reading'] in partial_read_ids} | partial_review_refs = set() | allows a review evidence reference of a partial result to certify body reading

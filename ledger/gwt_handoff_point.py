@@ -13,6 +13,8 @@ import gwt_ledger as ledger
 LIMIT = 8_000_000
 DIGEST = re.compile(r'[0-9a-f]{64}\Z')
 UTC = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z')
+NUMERIC_LEAF = re.compile(r'(?:(?:f|fol|folio)\.?\s*)?([0-9]+)\s*([rv])?\Z', re.IGNORECASE | re.ASCII)
+FACE_SUFFIX = {'r': 'recto', 'v': 'verso'}
 
 
 def closed(obj, *fields):
@@ -67,6 +69,29 @@ def cursor(obj, start, end):
         text(obj['folio'], 40)
     integer(obj['entry'])
     return obj
+
+
+def comparable_leaf(point):
+    """Yield a private comparison key without rewriting the attested literal."""
+    label = point['folio'].strip()
+    match = NUMERIC_LEAF.fullmatch(label)
+    if match is None:
+        return ('literal', label, point['face'])
+    number, suffix = match.groups()
+    if suffix is not None and FACE_SUFFIX[suffix.lower()] != point['face']:
+        return None
+    return ('decimal', number.lstrip('0') or '0', point['face'])
+
+
+def leaf_relation(last, nxt):
+    old, new = comparable_leaf(last), comparable_leaf(nxt)
+    if old is None or new is None:
+        return 'unresolved'
+    if old == new:
+        return 'same'
+    if old[0] == new[0] == 'decimal' or old[:2] == new[:2]:
+        return 'distinct'
+    return 'unresolved'
 
 
 def rows_from_bytes(raw):
@@ -146,6 +171,7 @@ def project(raw, data):
                and hashlib.sha256(r['ref'].encode()).hexdigest() == receipt['ref_sha256']]
     if len(matches) != 1 or (last['view'] == first and receipt['scope'] != 'crop'):
         raise ValueError
+    hold_advance = False
     if mark['state'] == 'resume-reviewed':
         nxt = cursor(mark['next'], start, end)
         if nxt['view'] != first:
@@ -156,21 +182,30 @@ def project(raw, data):
                     or last['view'] != nxt['view'] or last['screen_side'] != nxt['screen_side']
                     or nxt['entry'] != 1 + last['entry']):
                 raise ValueError
-        elif nxt['view'] == last['view']:
-            same_side = nxt['screen_side'] == last['screen_side']
-            same_leaf = (nxt['folio'], nxt['face']) == (last['folio'], last['face'])
-            if same_side != same_leaf or (same_leaf and nxt['entry'] != last['entry'] + 1):
+        else:
+            relation = leaf_relation(last, nxt)
+            if relation == 'unresolved' or (relation == 'same' and nxt['view'] != last['view']):
+                # A different take or spelling cannot certify a new leaf or a later ordinal.
+                hold_advance = True
+            elif nxt['view'] == last['view']:
+                same_side = nxt['screen_side'] == last['screen_side']
+                same_leaf = relation == 'same'
+                if same_side != same_leaf or (same_leaf and nxt['entry'] != last['entry'] + 1):
+                    raise ValueError
+                if not same_leaf and nxt['entry'] != 1:
+                    raise ValueError
+            elif nxt['entry'] != 1:
                 raise ValueError
-            if not same_leaf and nxt['entry'] != 1:
-                raise ValueError
-        elif nxt['entry'] != 1:
-            raise ValueError
     elif mark['next'] is not None:
         raise ValueError
     result['cursor_status'] = mark['state']
     # The approved literal is returned verbatim, even with multiple lines. No
     # other ledger row, raw reference, digest, reader or locator is printed.
     result['handoff'] = {k: v for k, v in mark.items() if k != 'receipt'}
+    if hold_advance:
+        result['cursor_status'] = 'advance-not-attested'
+        result['handoff'].update(state='advance-not-attested', next=None,
+                                 next_instruction='Cotejar que el siguiente punto avanza en el ejemplar antes de continuar.')
     return result
 
 

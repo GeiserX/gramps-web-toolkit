@@ -63,12 +63,12 @@ def timeline():
 
 
 def test_assignment_and_catalogue_not_counted_and_half_open_boundary(timeline):
-    assert (cut(timeline, 0, 8)['readers_in_window'], cut(timeline, 0, 8)['active_before_end']) == (0, 0)
-    assert (cut(timeline, 0, 9)['readers_in_window'], cut(timeline, 0, 9)['active_before_end']) == (1, 1)
-    assert (cut(timeline, 0, 12)['readers_in_window'], cut(timeline, 0, 12)['active_before_end']) == (1, 0)
-    assert (cut(timeline, 0, 14)['readers_in_window'], cut(timeline, 0, 14)['active_before_end']) == (2, 1)
-    assert cut(timeline, 23, 30)['readers_in_window'] == 0
-    assert cut(timeline, 30, 31)['active_before_end'] == 1
+    assert (cut(timeline, 0, 8)['readers_with_body_access_in_window'], cut(timeline, 0, 8)['body_access_open_before_end']) == (0, 0)
+    assert (cut(timeline, 0, 9)['readers_with_body_access_in_window'], cut(timeline, 0, 9)['body_access_open_before_end']) == (1, 1)
+    assert (cut(timeline, 0, 12)['readers_with_body_access_in_window'], cut(timeline, 0, 12)['body_access_open_before_end']) == (1, 0)
+    assert (cut(timeline, 0, 14)['readers_with_body_access_in_window'], cut(timeline, 0, 14)['body_access_open_before_end']) == (2, 1)
+    assert cut(timeline, 23, 30)['readers_with_body_access_in_window'] == 0
+    assert cut(timeline, 30, 31)['body_access_open_before_end'] == 1
     assert cut(timeline, 30, 31)['distinct_originals_in_read_window'] == 0
 
 
@@ -83,7 +83,7 @@ def test_reopened_guard_late_peer_and_different_entry_are_attributed_to_correct_
     assert later['reopened_saves'] == dict(private=1, link=1, create=0)
     assert later['new_proven_reopened_direct_people'] == 1
     revised = cut(timeline, 0, 30, 40)
-    assert revised['distinct_originals_in_read_window'] == 2 and revised['readers_in_window'] == 3
+    assert revised['distinct_originals_in_read_window'] == 2 and revised['readers_in_window'] == 2
     assert revised['reopened_saves'] == dict(private=0, link=0, create=0)
     no_body = cut(timeline, 34, 35)
     assert no_body['readers_in_window'] == no_body['distinct_originals_in_read_window'] == 0
@@ -188,3 +188,69 @@ def test_cli_refuses_invalid_projection_without_printing_ids_or_paths(timeline, 
     path.write_text('{"version":1,"version":2,"secret":"no-echo"}', encoding='utf-8')
     bad = subprocess.run(cmd, capture_output=True, text=True)
     assert bad.returncode == 2 and not bad.stdout and 'no-echo' not in bad.stderr and str(path) not in bad.stderr
+
+
+def test_access_and_crop_do_not_count_as_confirmed_readers(timeline):
+    data = deepcopy(timeline)
+    data['readings'] = [dict(data['readings'][0], quality='crop')]
+    data['reviews'] = data['reopened'] = []
+    with_crop = cut(data, 13, 20)
+    assert (with_crop['readers_in_window'], with_crop['active_before_end']) == (0, 0)
+    assert (with_crop['readers_with_body_access_in_window'], with_crop['body_access_open_before_end']) == (2, 2)
+    data['readings'] = []
+    assert cut(data, 13, 20) == with_crop
+
+
+def test_verified_reading_interval_is_separate_from_original_and_no_open_until_infinity(timeline):
+    data = deepcopy(timeline)
+    data['readings'] = data['reviews'] = data['reopened'] = []
+    evidence=dict(key='read-demo', session='follow', started_at=tm(15), confirmed_through=tm(20),
+                  reported_at=tm(21), attested_by='reviewer-demo', attestation_kind='body-reading-interval',
+                  body_read_evidence='reviewed-negative-pass')
+    data['reading_spans'] = [evidence]
+    exact = cut(data, 13, 20, 21)
+    assert (exact['readers_in_window'], exact['active_before_end'], exact['distinct_originals_in_read_window']) == (1, 1, 0)
+    assert cut(data, 13, 20, 20)['readers_in_window'] == 0
+    assert cut(data, 20, 21, 22)['readers_in_window'] == 0
+    assert cut(data, 13, 21, 22)['active_before_end'] == 0
+    data['reading_spans'][0] = dict(evidence, confirmed_through=tm(25), reported_at=tm(25))
+    with pytest.raises(ValueError): cut(data, 13, 20, 25)
+
+
+@pytest.mark.parametrize('bad_proof', ('same-access','other-access','session-id','crop','rubric','missing-attester','empty-attester'))
+def test_interval_requires_distinguishable_body_evidence_and_attribution(timeline, bad_proof):
+    data = deepcopy(timeline)
+    data['readings'] = [dict(data['readings'][0], quality='crop')]
+    data['reviews'] = data['reopened'] = []
+    interval = dict(key='work', session='follow', started_at=tm(15), confirmed_through=tm(20), reported_at=tm(21),
+                    attested_by='reviewer-demo', attestation_kind='body-reading-interval', body_read_evidence='separate-proof')
+    data['reading_spans'] = [interval]
+    assert cut(data, 13, 20, 21)['active_before_end'] == 1
+    if bad_proof == 'same-access': interval['body_read_evidence'] = data['sessions'][1]['body_evidence']
+    elif bad_proof == 'other-access': interval['body_read_evidence'] = data['sessions'][0]['body_evidence']
+    elif bad_proof == 'session-id': interval['body_read_evidence'] = data['sessions'][1]['key']
+    elif bad_proof == 'crop': interval['body_read_evidence'] = data['readings'][0]['key']
+    elif bad_proof == 'rubric': interval['attestation_kind'] = 'rubric'
+    elif bad_proof == 'missing-attester': interval.pop('attested_by')
+    else: interval['attested_by'] = ''
+    with pytest.raises(ValueError): cut(data, 13, 20, 21)
+
+
+@pytest.mark.parametrize('quality', ('crop', 'index', 'certificate-summary', 'candidate'))
+@pytest.mark.parametrize('which', ('record-id', 'review-ref', 'earlier-review-ref'))
+def test_no_partial_read_id_or_evidence_reference_can_attest_to_interval(timeline, quality, which):
+    data = deepcopy(timeline)
+    data['readings'] = [dict(data['readings'][0], quality=quality)]
+    use = data['readings'][0]['key']
+    data['reviews'] = [dict(review(use, 18, 'unreviewed'), evidence='partial-earlier'),
+                       dict(review(use, 19, 'withdrawn'), evidence='partial-later')]
+    data['reopened'] = []
+    interval = dict(key='work', session='follow', started_at=tm(15), confirmed_through=tm(20), reported_at=tm(21),
+                    attested_by='reviewer-demo', attestation_kind='body-reading-interval',
+                    body_read_evidence='distinct-audited-body-interval')
+    data['reading_spans'] = [interval]
+    out = cut(data, 13, 20, 21)
+    assert (out['readers_in_window'], out['active_before_end'], out['distinct_originals_in_read_window']) == (1, 1, 0)
+    assert 'distinct-audited-body-interval' not in json.dumps(out)
+    interval['body_read_evidence'] = {'record-id':use, 'review-ref':'partial-later', 'earlier-review-ref':'partial-earlier'}[which]
+    with pytest.raises(ValueError): cut(data, 13, 20, 21)

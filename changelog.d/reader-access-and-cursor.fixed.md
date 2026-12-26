@@ -1,0 +1,1 @@
+La conciliación de rondas distingue acceso, lectura efectiva y actividad confirmada al corte, sin reutilizar el recibo de acceso para acreditar lectura. El relevo conserva el último cursor en otra toma de la misma cara, incluso si el folio lleva ceros iniciales, hasta comprobar el avance.
