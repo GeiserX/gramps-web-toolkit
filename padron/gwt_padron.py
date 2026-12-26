@@ -283,6 +283,35 @@ def marriage_window(children):
 def in_window(window, year):
     return bool(window) and year is not None and window[0] <= year <= window[1]
 
+SURNAME_PARTICLES = {'de', 'del', 'la', 'las', 'los', 'el', 'y', 'e', 'da', 'das', 'do', 'dos', 'di', 'du', 'van', 'von'}
+SURNAME_MARKERS = BIRTHPLACE_MARKERS | {
+    'no legible', 'sin apellido', 'sin identificar', 'no identificado', 'no identificada',
+    'sin determinar', 'id', 'idem', 'n n', 'nn', 'no consignado', 'en blanco',
+}
+
+
+def surname_evidence(value):
+    value = value or ''
+    words = re.findall(r'[^\W\d_]+', norm(value))
+    if '?' in value or '¿' in value or ' '.join(words) in SURNAME_MARKERS:
+        return set()
+    if words and (words[0] in ('id', 'idem') or words[:2] in (['igual', 'que'], ['lo', 'mismo'])):
+        return set()
+    return set(words) - SURNAME_PARTICLES
+
+
+def other_surname(row, card):
+    # A flag, never a filter; common particles alone do not support agreement.
+    murcia = 'apellido1' in row and 'apellido2' in row
+    if murcia:
+        mine = surname_evidence(row.get('apellido1')) | surname_evidence(row.get('apellido2'))
+    else:
+        name_parts = (row.get('nombre') or '').split(maxsplit=1)
+        mine = surname_evidence(name_parts[1]) if len(name_parts) > 1 else set()
+    theirs = surname_evidence(card.get('surname'))
+    return bool(mine and theirs) and not mine & theirs
+
+
 def card_candidates(cards, name, window, *, extra_windows=()):
     first = first_name(name)
     out = []
@@ -320,7 +349,7 @@ def report(rows, anio, cards, hojas):
             paraje = next(((r.get('contexto') or '').strip() for r in members if (r.get('contexto') or '').strip()), '')
             if paraje:
                 entry['paraje'] = paraje
-        for m in rep:
+        for row, m in zip(members, rep):
             plan = m.get('busqueda_actas', {})
             windows = [w['anios'] for w in plan.get('ventanas', [])]
             found = card_candidates(cards, m['nombre'], windows[0], extra_windows=windows[1:]) if windows else []
@@ -328,7 +357,8 @@ def report(rows, anio, cards, hojas):
                 plan['cruce_local'] = ('pistas-por-cotejar' if found else 'sin-pistas-en-el-fichero') if cards else 'sin-fichero-de-actas'
             entry['miembros'].append({**m, 'candidatos': [
                 {'card': c.get('card', ''), 'fecha': c.get('date_iso', ''),
-                 'padres': f"{c.get('father', '')} y {c.get('mother', '')}".strip(' y')}
+                 'padres': f"{c.get('father', '')} y {c.get('mother', '')}".strip(' y'),
+                 **({'apellido_difiere': True} if other_surname(row, c) else {})}
                 for c in found]})
         if head and spouse:
             window = marriage_window(children)
@@ -371,7 +401,8 @@ def print_report(entries):
                 line += ' | ' + plan['aviso_edad']
             if m['candidatos']:
                 for c in m['candidatos']:
-                    print(f"{line} | candidato: card {c['card']} {c['fecha']} padres {c['padres']}")
+                    warning = ' | apellido distinto' if c.get('apellido_difiere') else ''
+                    print(f"{line} | candidato: card {c['card']} {c['fecha']} padres {c['padres']}{warning}")
                     line = ' ' * 2
             else:
                 print(line + (' | buscar' if plan.get('estado') == 'buscar-y-cotejar' else ''))

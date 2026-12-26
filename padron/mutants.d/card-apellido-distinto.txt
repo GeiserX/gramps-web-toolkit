@@ -1,0 +1,7 @@
+gwt_padron.py | return bool(mine and theirs) and not mine & theirs | return False | a contradicting surname is flagged
+gwt_padron.py | return bool(mine and theirs) and not mine & theirs | return not mine & theirs | a missing surname is not a contradiction
+gwt_padron.py |     murcia = 'apellido1' in row and 'apellido2' in row |     murcia = False | Murcia uses literal surname fields instead of treating another given name as a surname
+gwt_padron.py | if '?' in value or '¿' in value or ' '.join(words) in SURNAME_MARKERS: | if False: | an uncertain or placeholder surname cannot contradict a named surname
+gwt_padron.py | return set(words) - SURNAME_PARTICLES | return set(words) | sharing only a connective particle does not prevent a warning
+gwt_padron.py | mine = surname_evidence(name_parts[1]) if len(name_parts) > 1 else set() | mine = set(norm(row.get('nombre')).replace('-', ' ').split()[1:]) | a hyphenated given name does not become surname evidence
+gwt_padron.py | if words and (words[0] in ('id', 'idem') or words[:2] in (['igual', 'que'], ['lo', 'mismo'])): | if False: | editorial references are not surname evidence
