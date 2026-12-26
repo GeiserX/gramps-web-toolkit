@@ -48,11 +48,13 @@ def median_ids(T, people, types):
     return [found[i][1] for i in sorted(mid)] if found else []
 
 
-def sources(T, person, rule):
+def sources(T, person, rule, *, evidence=None):
     """Gramps ids of the events behind the rule: the person's own, or the relatives' birth or baptism events."""
+    if rule == 'age-in-act':
+        selected = E.age_with_event(T, person, evidence=evidence)
+        return [gid(selected[2])] if selected and selected[0] else []
     born = ('Birth',) + E.BAPTISM_TYPES
     ids = {'baptism': lambda: event_ids(T, [person], E.BAPTISM_TYPES),
-           'age-in-act': lambda: event_ids(T, [person], ('Death',) + E.BURIAL_TYPES),
            'siblings': lambda: median_ids(T, E.siblings(T, person), born),
            'child-25': lambda: event_ids(T, E.children(T, person), born),
            'parents-30': lambda: event_ids(T, E.parents(T, person), ('Birth',)),
@@ -92,7 +94,8 @@ def has_undated_birth(T, person):
 def person_entry(T, person):
     if person.get('private') or E.date_class(T, person, 'Birth') != 'none':
         return None
-    cands = E.birth_candidates(T, person)
+    evidence = E.RowEvidence(T, person)
+    cands = E.birth_candidates(T, person, evidence=evidence)
     chosen = E.first_rule(cands, E.BIRTH_RULES)
     if not chosen or not E.known_deceased(T, person, dict(birth=dict(year=chosen[1]))):
         return None
@@ -101,7 +104,8 @@ def person_entry(T, person):
     why = conflict(T, person, year)
     return dict(person=gid(person), birth_year=year, range=[year - low, year + high], rule=rule,
                 confidence='conflict' if why else conf, conflict=why,
-                action='fill-date' if has_undated_birth(T, person) else 'create-event', sources=sources(T, person, rule),
+                action='fill-date' if has_undated_birth(T, person) else 'create-event',
+                sources=sources(T, person, rule, evidence=evidence),
                 others={r: y for r, y in cands.items() if r != rule})
 
 

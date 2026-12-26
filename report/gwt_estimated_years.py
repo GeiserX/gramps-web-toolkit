@@ -65,6 +65,10 @@ class RowEvidence:
     def kids(self):
         return born_years(self.tree, children(self.tree, self.person))
 
+    @cached_property
+    def age_with_event(self):
+        return _select_age_in_act(self.own)
+
 
 def _own(T, person, evidence):
     return own_events(T, person) if evidence is None else evidence.own
@@ -144,17 +148,27 @@ def siblings(T, person):
     return out
 
 
-def age_in_act(T, person, *, evidence=None):
-    """The one whole-number age written on the person's Death or Burial event, or None when absent or ambiguous."""
-    for event, _ in _own(T, person, evidence):
+def _select_age_in_act(own):
+    """The first accepted whole-number age on an own death or burial, with that event and its year, if any."""
+    for event, year in own:
         if _type(event) not in ('Death',) + BURIAL_TYPES:
             continue
         for attr in event.get('attribute_list') or []:
             if R.text_of(attr.get('type')) == AGE_ATTRIBUTE:
                 nums = re.findall(r'\d+', R.text_of(attr.get('value')))
                 if len(nums) == 1 and 0 < int(nums[0]) < 110:
-                    return R.year_of(event), int(nums[0])
+                    return year, int(nums[0]), event
     return None
+
+
+def age_with_event(T, person, *, evidence=None):
+    return _select_age_in_act(own_events(T, person)) if evidence is None else evidence.age_with_event
+
+
+def age_in_act(T, person, *, evidence=None):
+    """Project the existing (event year, age) pair without exposing the supporting event."""
+    selected = age_with_event(T, person, evidence=evidence)
+    return selected[:2] if selected else None
 
 
 def born_years(T, people):
