@@ -29,17 +29,25 @@ A test that passes whether or not its guard is there protects nothing. `<pkg>/mu
 gwt_apply/ops.py | if name == "merge_person" and set(op.get("use_loser") or []) - set(USE_LOSER): | if False: | validate refuses an unknown use_loser vital
 ```
 
-The four fields are the file (relative to the package), the exact text to replace (it must occur exactly once), the replacement, and what the guard protects. `python3 .github/scripts/run_tests.py --mutants [--only PKG]` copies the package to a scratch folder once per row, applies the replacement, and runs the package's tests there. The run fails when a mutant survives (the tests still pass), or when a row's text is not found.
+The four fields are the file (relative to the package), the exact text to replace (it must occur exactly once), the replacement, and what the guard protects. `python3 .github/scripts/run_tests.py --mutants [--only PKG] [--base REF]` copies the package to a scratch folder once per row, applies the replacement, and runs the package's tests there. The run fails when a mutant survives (the tests still pass), or when a row's text is not found.
 
 Check the listings without running tests with `python3 .github/scripts/run_tests.py --rows`. Add `--only apply` to check one package. CI runs the full check on every pull request, because a row can name a file in another package. A mutation run checks all selected rows before it starts. Each mutation gets 300 seconds (`MUTANT_TIMEOUT`) to run its tests. A timeout fails the run and names the row.
 
-Rows can also go in `<pkg>/mutants.d/*.txt`, same format, read after `mutants.txt` in name order; a new gwt-read source puts its rows in `read/mutants.d/<id>.txt`, so changes made at the same time never edit one file. When you add a guard, add its row and a test that fails with the row applied. A pull request runs only the rows it can affect, with `--base origin/main`:
+Rows can also go in `<pkg>/mutants.d/*.txt`, same format, read after `mutants.txt` in name order; a new gwt-read source puts its rows in `read/mutants.d/<id>.txt`, so changes made at the same time never edit one file. When you add a guard, add its row and a test that fails with the row applied.
 
-- every new or edited row;
-- every row whose target file changed, whichever package lists it;
-- when a test file lost or changed lines, the rows of its package whose target file that test names.
+### Run only the rows a change can affect
 
-It runs every new row and at most 600 rows in all, unless the new rows alone are more. Past that limit the other rows are a sample spread over the changed files, and the log says how many were left out. Every row runs weekly and on a manual run of the `CI` workflow. Start a manual run on the branch when a pull request goes past the limit and needs the full check. The rows are split over several runners with `--shard I/N`, which runs part I of N.
+A pull request runs `python3 .github/scripts/run_tests.py --mutants --base origin/main`. Use the same command before you push. `--base REF` compares your files with the commit where your branch left `REF`. It also sees edits that you did not commit and new files that you did not add to git. It picks these rows:
+
+- Every new or edited row runs.
+- When a file changed, every row that targets it runs, whichever package lists the row.
+- When a Python file with rows changed, the rows of the files in its package that import it run too. This goes one import deep, and it stays inside the package.
+- When you edit, move or delete a `test_*.py` file, the rows of each file that the test names run. The rows of each file that no test of the package names run too. If the test names no file with rows, every row of the package runs. Added lines count, because one line can skip a test.
+- When you edit, move or delete any other file that has no rows, every row of its package runs. Examples are a test helper, a fixture, a data file and a module without rows. A new `conftest.py` does the same.
+
+A new test file or a new data file picks no rows, and a change to `docs/` alone picks only the rows that target the edited page. There is no limit on the number of rows. The log says how many files changed and how many rows run.
+
+The choice does not see everything. It does not follow an import into another package, a second import in a chain, or a helper that the tests of another package use. For example, `run/` tests use `apply/tests/fake_api.py`, but an edit there picks only the rows of `apply`. Check such a change with `--mutants --only run`, or start the `CI` workflow by hand on your branch. That run and the weekly run take every row. CI splits the rows over several runners with `--shard I/N`, which runs part I of N.
 
 ## Releases and the changelog
 

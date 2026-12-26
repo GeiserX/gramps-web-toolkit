@@ -23,3 +23,5 @@
 ../read/gwt_dokuklik.py | {'date': _s(date) or None, | {'date': (_s(date) or None) if kind != 'marriage' else None, | a date that disappears is found, for a source with no year too
 ../docs/spanish-poller.md | [--dump DIR] | [--dump DIR] [--unknown-flag] | a command that is not Python has its options checked too
 gwt_core/doccheck.py | tokens[i].lstrip('[').rstrip(']') | tokens[i] | an option in brackets is checked too
+../.github/workflows/ci.yml | --base "origin/$BASE" | --only none | a pull request runs the mutants its changes can affect
+../.github/workflows/ci.yml | if [ "$GITHUB_EVENT_NAME" = pull_request ]; then | if true; then | the weekly and the manual run keep every row

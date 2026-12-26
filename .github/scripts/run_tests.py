@@ -21,12 +21,13 @@ Usage:
   python3 .github/scripts/run_tests.py --rows [--only PKG[,PKG...]]
 
 --shard I/N runs every Nth mutant from the Ith on, so N machines share one run and each row runs once.
---base REF runs only the rows that the changes since REF can affect (see changed_rows), at most CHANGED_CAP of them;
-new rows always run. Without it every row runs.
+--base REF runs only the rows that the changes since REF can affect (see changed_rows), files not yet in git included.
+Without it every row runs.
 --rows checks the targets without running tests. A timeout during mutation testing fails the run.
 Standard library only.
 """
 import argparse
+import ast
 import os
 import re
 import shutil
@@ -47,8 +48,6 @@ UNTESTED = {
 
 PYTEST = [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"]
 MUTANT_TIMEOUT = 300  # seconds the tests may take on one mutant (run/ has ~79 subprocess tests, ~170s on CI); a hung mutant is stopped, not waited for
-
-CHANGED_CAP = 600  # rows --base runs at most, though every new row always runs; CI splits them over 4 runners
 
 
 def _skip(p):
@@ -204,42 +203,86 @@ def _git(*args):
     return subprocess.run(["git", "-C", str(ROOT), *args], stdout=subprocess.PIPE, text=True, check=True).stdout
 
 
-def _is_test(path):
-    return path.endswith(".py") and (Path(path).name.startswith("test_") or Path(path).name == "conftest.py"
-                                     or "tests" in Path(path).parts)
+def _changes(fork):
+    """{path: whether the file was there at `fork`} for every changed file. A file git does not track yet counts as added,
+    and --no-renames gives a moved file as one removed and one added."""
+    fields = _git("diff", "--name-status", "--no-renames", "-z", fork).split("\0")[:-1]
+    changed = {path: status != "A" for status, path in zip(fields[::2], fields[1::2])}
+    for path in _git("ls-files", "--others", "--exclude-standard", "-z").split("\0")[:-1]:
+        changed.setdefault(path, False)
+    return changed
+
+
+def _less_guarded(name, targets, changed, fork):
+    """Which of `targets`, the files that the rows of package `name` change, its tests may guard less after this change.
+
+    An edited test counts for the files it names, and for the files that no test of the package names: a test can reach
+    those through a command. All targets count when an edited test names none of them, when a file that no row changes is
+    edited (a helper, a fixture, a module without rows), and when a conftest.py is new or edited, because nothing says
+    which rows it affects. A new test or data file takes nothing away from the tests that were there."""
+    own = {path: old for path, old in changed.items() if path.startswith(f"{name}/")}
+    edited = {path for path, old in own.items() if old and re.fullmatch(r"test_.*\.py", Path(path).name)}
+    known = targets.union(edited)
+    if any((old or Path(path).name == "conftest.py") and path not in known
+           and not path.startswith((f"{name}/mutants.txt", f"{name}/mutants.d/")) for path, old in own.items()):
+        return targets
+    if not edited:
+        return set()
+    stems = {Path(target).stem for target in targets}
+
+    def named(text):
+        return {stem for stem in stems if re.search(rf"\b{re.escape(stem)}\b", text)}
+
+    texts = {path: _git("show", f"{fork}:{path}") for path in edited}
+    hits = [named(Path(path).stem.removeprefix("test_") + "\n" + text) for path, text in texts.items()]
+    if not all(hits):
+        return targets
+    for test in (ROOT / name).rglob("test_*.py"):  # with the edited ones, the tests as they were at `fork`
+        path = test.relative_to(ROOT).as_posix()
+        if path not in changed and not _skip(test):
+            texts[path] = test.read_text()
+    affected = set().union(*hits, stems - named("\n".join(texts.values())))
+    return {target for target in targets if Path(target).stem in affected}
+
+
+def _importers(name, targets, changed):
+    """The `targets` that import a changed target of package `name` directly, by the last part of its module name."""
+    moved = {Path(path).stem for path in targets & changed.keys() if path.startswith(f"{name}/")}
+    found = set()
+    for target in targets if moved else ():
+        if target.endswith(".py"):
+            for node in ast.walk(ast.parse((ROOT / target).read_text())):
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    names = [alias.name for alias in node.names] + [getattr(node, "module", None) or ""]
+                    if moved & {n.split(".")[-1] for n in names}:
+                        found.add(target)
+    return found
 
 
 def changed_rows(pkgs, base):
     """The {(listing, line number)} of the rows that the changes since `base` left the common history can affect:
-    a new or edited row; a row whose target file changed, whichever package lists it; and, when a test file lost or
-    changed lines, the rows of its package whose target that test named, because the test may guard less now."""
+    a new or edited row; a row whose target file changed, whichever package lists it; a row whose target imports a
+    changed file of the same package; and a row that the package's tests may guard less now (see _less_guarded)."""
     fork = _git("merge-base", base, "HEAD").strip()
-    changed = {}  # path -> True when lines were removed; --no-renames gives a moved file as one removed and one added
-    for entry in _git("diff", "--numstat", "--no-renames", "-z", fork).split("\0"):
-        if entry:
-            _added, removed, path = entry.split("\t", 2)
-            changed[path] = removed != "0"
-    weaker = [(path.split("/")[0], _git("show", f"{fork}:{path}")) for path, lost in changed.items() if lost and _is_test(path)]
-    new, near = [], []
+    changed = _changes(fork)
+    new, near = set(), set()
     for name in pkgs:
-        old_tests = "\n".join(text for pkg, text in weaker if pkg == name)
+        rows = []
         for listing in mutant_listings(ROOT / name):
             rel = listing.relative_to(ROOT).as_posix()
             lines = listing.read_text().splitlines()
             before = set(lines)
             if rel in changed:
-                before = set(_git("show", f"{fork}:{rel}").splitlines()) if _git("ls-tree", fork, "--", rel) else set()
+                before = set(_git("show", f"{fork}:{rel}").splitlines()) if changed[rel] else set()
             for n, file, _text, _repl, _why in read_mutants(listing):
-                target = (ROOT / name / file).resolve().relative_to(ROOT.resolve())
+                rows.append(((listing, n), (ROOT / name / file).resolve().relative_to(ROOT.resolve()).as_posix()))
                 if lines[n - 1] not in before:
-                    new.append((listing, n))
-                elif target.as_posix() in changed or re.search(rf"\b{re.escape(target.stem)}\b", old_tests):
-                    near.append((listing, n))
-    room = max(CHANGED_CAP - len(new), 0)
-    kept = near if len(near) <= room else [near[i * len(near) // room] for i in range(room)]  # spread over every file
-    print(f"{len(changed)} files changed since {base}: {len(new)} new rows and {len(kept)} of {len(near)} rows near the "
-          "change" + ("" if len(kept) == len(near) else f"; the other {len(near) - len(kept)} run in the weekly run"), flush=True)
-    return {*new, *kept}
+                    new.add((listing, n))
+        targets = {target for _row, target in rows}
+        affected = {*changed, *_less_guarded(name, targets, changed, fork), *_importers(name, targets, changed)}
+        near.update(row for row, target in rows if target in affected)
+    print(f"{len(changed)} files changed since {base}: {len(new)} new rows and {len(near - new)} rows near the change", flush=True)
+    return new.union(near)
 
 
 def run_mutants(pkgs, part=(1, 1), base=None):

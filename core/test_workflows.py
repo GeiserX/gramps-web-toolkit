@@ -23,6 +23,18 @@ REQUIRED = """\
           echo "tests: $TESTS, mutants: $MUTANTS"
           [ "$TESTS" = success ] || exit 1
           [ "$MUTANTS" = success ] || { [ "$GITHUB_EVENT_NAME" = push ] && [ "$MUTANTS" = skipped ]; }"""
+# The step that runs the mutants: the rows a pull request can affect, and every row on the weekly and the manual run.
+MUTANTS_STEP = """\
+      - name: mutants
+        env:
+          BASE: ${{ github.base_ref }}
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            python .github/scripts/run_tests.py --mutants --shard "$SHARD" --base "origin/$BASE"
+          else
+            python .github/scripts/run_tests.py --mutants --shard "$SHARD"
+          fi"""
 
 
 def uses(text):
@@ -95,7 +107,7 @@ def rows_check_problems(text):
 
 
 def test_every_pull_request_checks_the_mutant_rows_of_every_package():
-    # The mutants job runs only the packages a change touches, but a row may target a file of another package.
+    # The mutants job runs only the rows a change can affect, and a change can make any other row impossible to apply.
     assert rows_check_problems((WORKFLOWS / "ci.yml").read_text(encoding="utf-8")) == []
 
 
@@ -128,3 +140,43 @@ def test_every_way_to_skip_the_rows_check_is_seen(old, new):
     end = "\n" if old == ROWS_STEP else ""
     assert text.count(old + end) == 1
     assert rows_check_problems(text.replace(old + end, new + end))
+
+
+def mutants_step_problems(text):
+    """Why the mutants job of `ci.yml` could pass without the rows it must run, or []."""
+    problems = [f"no {event} run" for event in ("schedule", "workflow_dispatch")
+                if not any(line.startswith(f"  {event}:") for line in block(text, "on:"))]
+    job = block(text, "  mutants:")
+    keys = {line.strip().split(":")[0] for line in job if re.match(r" {4}\S", line)}
+    if keys != {"if", "runs-on", "timeout-minutes", "strategy", "steps"}:
+        problems.append(f"the mutants job has the keys {sorted(keys)}")
+    steps = re.split(r"^(?= {6}- )", "\n".join(block("\n".join(job), "    steps:")), flags=re.M)
+    if [step.rstrip("\n") for step in steps if "run_tests.py" in step] != [MUTANTS_STEP]:
+        problems.append("the step that runs the mutants is not MUTANTS_STEP")
+    return problems
+
+
+def test_a_pull_request_runs_the_rows_it_can_affect_and_the_other_runs_every_row():
+    assert mutants_step_problems((WORKFLOWS / "ci.yml").read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("old, new", [
+    ('--base "origin/$BASE"', "--only none"),
+    ('--base "origin/$BASE"', '--only core --base "origin/$BASE"'),
+    (' --base "origin/$BASE"', ""),
+    ("--shard \"$SHARD\" --base", "--base"),
+    ('--mutants --shard "$SHARD"\n', '--mutants --shard "$SHARD" --base origin/main\n'),
+    ('--mutants --shard "$SHARD"\n', "--mutants --shard 1/4\n"),
+    ('if [ "$GITHUB_EVENT_NAME" = pull_request ]; then', "if true; then"),
+    ("BASE: ${{ github.base_ref }}", "BASE: ${{ github.head_ref }}"),
+    ("${{ matrix.shard }}/${{ strategy.job-total }}", "1/${{ strategy.job-total }}"),
+    ("      - name: mutants\n", "      - name: mutants\n        if: false\n"),
+    ("      - name: mutants\n", "      - name: mutants\n        continue-on-error: true\n"),
+    ("  mutants:\n", "  mutants:\n    continue-on-error: true\n"),
+    ('  schedule:\n    - cron: "17 2 * * 0"', "  # no weekly run"),
+    ("  workflow_dispatch:", "  # no manual run"),
+])
+def test_every_way_to_run_the_wrong_mutants_is_seen(old, new):
+    text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    assert text.count(old) == 1
+    assert mutants_step_problems(text.replace(old, new))

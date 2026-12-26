@@ -2,11 +2,32 @@
 ../.github/scripts/run_tests.py | args.shard or (1, 1), args.base) | args.shard or (1, 1)) | --base reaches the mutation run
 ../.github/scripts/run_tests.py | rows = [row for row in rows if row[:2] in wanted] | pass | rows the change cannot affect are left out
 ../.github/scripts/run_tests.py | if lines[n - 1] not in before: | if False: | a new or edited row runs, though its target did not change
-../.github/scripts/run_tests.py | target.as_posix() in changed or | False or | the rows of a changed file run
-../.github/scripts/run_tests.py | if lost and _is_test(path)] | if False] | a test that lost lines brings back the rows it guards
-../.github/scripts/run_tests.py | if lost and _is_test(path)] | if _is_test(path)] | a test file with only added lines brings back no rows
-../.github/scripts/run_tests.py | room = max(CHANGED_CAP - len(new), 0) | room = len(near) | a very large change is capped
-../.github/scripts/run_tests.py | return {*new, *kept} | return {*kept} | the cap never drops a new row
+../.github/scripts/run_tests.py | affected = {*changed, | affected = { | the rows of a changed file run
+../.github/scripts/run_tests.py | *_less_guarded(name, targets, changed, fork), |  | | the rows a changed test or helper may guard less run
+../.github/scripts/run_tests.py | , *_importers(name, targets, changed)} | } | the rows of a module that imports a changed one run
+../.github/scripts/run_tests.py | return new.union(near) | return near | a new row always runs
+../.github/scripts/run_tests.py | return new.union(near) | return new.union(sorted(near)[:600]) | a large change runs every row near it, not a part of them
+../.github/scripts/run_tests.py | changed = {path: status != "A" | changed = {path: status == "D" | added lines can switch a test off, so any edit of a test brings back the rows it guards
+../.github/scripts/run_tests.py | for path, old in own.items() if old and re. | for path, old in own.items() if re. | a new test file brings back no rows
+../.github/scripts/run_tests.py | if any((old or Path(path).name == "conftest.py") | if any((False or Path(path).name == "conftest.py") | an edited helper or fixture brings every row of its package
+../.github/scripts/run_tests.py | if any((old or Path(path).name == "conftest.py") | if any((old or False) | a new conftest.py brings every row of its package
+../.github/scripts/run_tests.py | if any((old or Path(path).name == "conftest.py") | if any((True) | a new data file brings back no rows
+../.github/scripts/run_tests.py | known = targets.union(edited) | known = edited | an edited module with rows is not a helper
+../.github/scripts/run_tests.py | known = targets.union(edited) | known = targets | an edited test is not a helper
+../.github/scripts/run_tests.py | and not path.startswith((f"{name}/mutants.txt", f"{name}/mutants.d/")) | and True | an edited list of rows is not a helper
+../.github/scripts/run_tests.py | for path, old in changed.items() if path.startswith(f"{name}/")} | for path, old in changed.items()} | a helper brings the rows of its own package only
+../.github/scripts/run_tests.py | Path(path).stem.removeprefix("test_") | "" | the file name of a test says what it guards
+../.github/scripts/run_tests.py | if not all(hits): | if not any(hits): | an edited test that names no target brings every row of its package
+../.github/scripts/run_tests.py | set().union(*hits, stems - named( | set().union(*hits, set() and named( | a file that no test names is guarded by any edited test
+../.github/scripts/run_tests.py | if path not in changed and not _skip(test): | if not _skip(test): | a new test does not hide that no test named a file before
+../.github/scripts/run_tests.py | if path not in changed and not _skip(test): | if False: | a file that another test names is not brought back
+../.github/scripts/run_tests.py | for path in targets & changed.keys() if path.startswith(f"{name}/")} | for path in changed} | imports are followed inside one package
+../.github/scripts/run_tests.py | if target.endswith(".py"): | if True: | a target that is not Python has no imports to read
+../.github/scripts/run_tests.py | + [getattr(node, "module", None) or ""] |  | from X import name is an import of X
+../.github/scripts/run_tests.py | names = [alias.name for alias in node.names] | names = [] | import X is an import of X
+../.github/scripts/run_tests.py | if moved & {n.split(".")[-1] for n in names}: | if moved & set(names): | a module can be imported through its package
+../.github/scripts/run_tests.py | "ls-files", "--others", "--exclude-standard", "-z" | "ls-files", "--others", "--exclude-standard", "-z", "--", ":!*" | files git does not track yet are part of the change
+../.github/scripts/run_tests.py | changed.setdefault(path, False) | changed.setdefault(path, True) | a file git does not track yet counts as added
 ../.github/scripts/run_tests.py | stdout=subprocess.PIPE, text=True, check=True).stdout | stdout=subprocess.PIPE, text=True).stdout | a git error stops the run instead of reading as no changes
 ../.github/scripts/run_tests.py | fork = _git("merge-base", base, "HEAD").strip() | fork = base | commits that reached the base later are not part of the change
-../.github/scripts/run_tests.py | "--numstat", "--no-renames", "-z" | "--numstat", "-M", "-z" | a moved test counts as one that lost its lines
+../.github/scripts/run_tests.py | "--name-status", "--no-renames", "-z" | "--name-status", "-M", "-z" | a moved test counts as one that was removed

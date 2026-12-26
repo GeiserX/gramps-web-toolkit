@@ -79,8 +79,8 @@ def test_a_changed_file_brings_the_rows_another_package_lists_for_it(repo, no_py
 
 
 def test_a_change_no_row_can_see_runs_none(repo, no_pytest, capsys):
-    commit(repo, {"README.md": "new\n", "one/data.json": "{}\n", "two/test_new.py": "def test_more():\n    assert True\n",
-                  "one/test_alpha.py": TEST.format("alpha") + "\n\ndef test_more():\n    assert True\n"})
+    commit(repo, {"README.md": "new\n", "one/data.json": "{}\n", "one/fixtures/page.html": "<p>\n",
+                  "two/test_new.py": "def test_more():\n    assert True\n"})
     ran, out = run(capsys, "--base", "main")
     assert ran == [] and "0 mutants, 0 killed" in out
 
@@ -106,8 +106,8 @@ def test_a_test_that_guards_less_brings_back_the_rows_it_named(repo, capsys):
 
 def test_a_moved_test_counts_as_one_that_lost_its_lines(repo, no_pytest, capsys):
     git(repo, "mv", "one/test_alpha.py", "one/test_moved.py")
-    commit(repo, {})
-    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1"]
+    commit(repo, {"two/gamma.py": "VALUE = 1\nOTHER = 5\n"})  # a change listed after the move is still read
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "two/mutants.txt:1"]
 
 
 def test_commits_on_the_base_after_the_fork_are_not_part_of_the_change(repo, no_pytest, capsys):
@@ -134,15 +134,101 @@ def test_shards_split_the_chosen_rows_and_miss_none(repo, no_pytest, capsys):
     assert sorted(sum(parts, [])) == ["one/mutants.txt:1", "one/mutants.txt:2", "two/mutants.txt:2"]
 
 
-def test_the_cap_keeps_every_new_row_and_says_what_it_left_out(repo, no_pytest, monkeypatch, capsys):
-    monkeypatch.setattr(runner, "CHANGED_CAP", 2)
-    new = {"two/mutants.d/more.txt": "gamma.py | VALUE = 1 | VALUE = 5 | new row\n"}
-    commit(repo, {**{f"one/{mod}.py": "VALUE = 1\nOTHER = 5\n" for mod in ("alpha", "beta")}, **new})
+def test_every_row_near_a_large_change_runs(repo):
+    commit(repo, {"one/alpha.py": "VALUE = 1\n" + "".join(f"V{i} = 1\n" for i in range(700))})
+    git(repo, "branch", "-f", "main")
+    rows = "".join(f"alpha.py | V{i} = 1 | V{i} = 2 | w\n" for i in range(700))
+    commit(repo, {"one/mutants.d/many.txt": rows})
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"one/alpha.py": (repo / "one/alpha.py").read_text() + "OTHER = 5\n"})
+    assert len(runner.changed_rows(["one", "two"], "main")) == 701
+
+
+SKIP = "import pytest\n\npytestmark = pytest.mark.skip(reason='later')\n"
+
+
+@pytest.mark.parametrize("edit", [SKIP + TEST.format("alpha"),
+                                  TEST.format("alpha").replace("():\n", "():\n    return\n")], ids=["skip", "return"])
+def test_added_lines_that_switch_a_test_off_bring_back_the_rows_it_named(repo, capsys, edit):
+    commit(repo, {"one/test_alpha.py": edit})
+    ran, out = run(capsys, "--base", "main", code=1)
+    assert ran == ["one/mutants.txt:1"] and "SURVIVED" in out
+
+
+HELPERS = ["one/conftest.py", "one/tests/fake_api.py", "one/helper.py", "one/fixtures/page.html", "one/sources.tsv"]
+
+
+@pytest.mark.parametrize("helper", HELPERS)
+def test_an_edited_or_deleted_helper_brings_every_row_of_its_package_and_no_other(repo, no_pytest, capsys, helper):
+    commit(repo, {helper: "# one\n"})
+    git(repo, "branch", "-f", "main")
+    commit(repo, {helper: "# one\n# two\n"})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2"]
+    git(repo, "rm", "-q", helper)
+    commit(repo, {})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2"]
+
+
+def test_a_new_conftest_can_switch_tests_off_so_it_brings_every_row_of_its_package(repo, capsys):
+    commit(repo, {"one/conftest.py": "collect_ignore = ['test_alpha.py']\n"})
+    ran, out = run(capsys, "--base", "main", code=1)
+    assert ran == ["one/mutants.txt:1", "one/mutants.txt:2"] and "SURVIVED one/mutants.txt:1" in out
+
+
+def test_an_edited_test_brings_the_rows_that_no_test_of_the_package_names(repo, no_pytest, capsys):
+    # hidden.py is reached through a command, so no test names it: any edited test of `one` may be its guard
+    commit(repo, {"one/hidden.py": "VALUE = 1\n", "one/mutants.d/hidden.txt": "hidden.py | VALUE = 1 | VALUE = 2 | w\n"})
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"one/test_beta.py": TEST.format("beta") + "\n",
+                  "one/test_hidden_too.py": "import hidden\n"})  # a new test does not say who guarded hidden.py before
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.d/hidden.txt:1", "one/mutants.txt:2"]
+
+
+def test_an_edited_test_does_not_bring_the_rows_that_only_another_test_names(repo, no_pytest, capsys):
+    commit(repo, {"one/test_beta.py": TEST.format("beta") + "\n"})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:2"]
+
+
+def test_the_file_name_of_an_edited_test_counts_as_a_name(repo, no_pytest, capsys):
+    commit(repo, {"one/cli.py": "VALUE = 1\n", "one/mutants.d/cli.txt": "cli.py | VALUE = 1 | VALUE = 2 | w\n",
+                  "one/test_cli.py": "def test_run():\n    assert True\n", "one/test_alpha.py": "import alpha, cli\n"})
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"one/test_cli.py": "def test_run():\n    return\n"})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.d/cli.txt:1"]
+
+
+def test_an_edited_test_that_names_no_target_brings_every_row_of_its_package(repo, no_pytest, capsys):
+    commit(repo, {"one/test_flow.py": "def test_flow():\n    assert True\n"})
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"one/test_flow.py": "def test_flow():\n    return\n", "one/test_beta.py": TEST.format("beta") + "\n"})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2"]
+
+
+@pytest.mark.parametrize("line", ["from alpha import VALUE as A", "import alpha", "from . import alpha", "from .alpha import VALUE",
+                                  "from one.alpha import VALUE", "def f():\n    from alpha import (\n        VALUE)"])
+def test_a_changed_module_brings_the_rows_of_the_modules_that_import_it(repo, no_pytest, capsys, line):
+    commit(repo, {"one/beta.py": f"VALUE = 1\n{line}\n", "one/far.py": "import beta\nVALUE = 1\n",
+                  "one/mutants.d/far.txt": "far.py | VALUE = 1 | VALUE = 2 | w\nwords.txt | alpha | beta | not Python\n",
+                  "one/words.txt": "alpha: this does not parse\n", "one/test_far.py": "import far\nWORDS = 'words'\n",
+                  "two/gamma.py": "VALUE = 1\nimport alpha\n"})
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"one/alpha.py": "VALUE = 1\nOTHER = 5\n"})
+    # one step only, inside the package: not far.py, which imports beta.py, and not gamma.py in `two`
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2"]
+
+
+def test_files_git_does_not_track_yet_count_as_added(repo, no_pytest, capsys):
+    (repo / "two/mutants.d").mkdir()
+    (repo / "two/mutants.d/more.txt").write_text("gamma.py | VALUE = 1 | VALUE = 5 | new row\n")
+    (repo / "one/delta.py").write_text("VALUE = 1\n")
+    (repo / "one/data.json").write_text("{}\n")
     ran, out = run(capsys, "--base", "main")
-    assert len(ran) == 2 and "two/mutants.d/more.txt:1" in ran
-    assert "1 new rows and 1 of 3 rows near the change; the other 2 run in the weekly run" in out
-    monkeypatch.setattr(runner, "CHANGED_CAP", 0)
-    assert run(capsys, "--base", "main")[0] == ["two/mutants.d/more.txt:1"]
+    assert ran == ["two/mutants.d/more.txt:1"] and "3 files changed since main: 1 new rows and 0 rows near the change" in out
+
+
+def test_an_edit_that_is_not_committed_counts(repo, no_pytest, capsys):
+    (repo / "one/alpha.py").write_text("VALUE = 1\nOTHER = 5\n")
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1"]
 
 
 @pytest.mark.parametrize("base", ["no-such-branch", ""])
