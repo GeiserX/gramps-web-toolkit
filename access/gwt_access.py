@@ -448,6 +448,10 @@ def _viewer_failure(row, target, failures):
     return uncertain
 
 
+def _coverage_key(row):
+    return row["archive"], row["parish"], row["record_type"]
+
+
 def _verdict(row, coverage, target):
     """(reason it is not ready or None, the coverage statuses of its years)."""
     seen = set()
@@ -455,8 +459,7 @@ def _verdict(row, coverage, target):
     period = target or row
     for year in range(period["year_from"], period["year_to"] + 1):
         found = sorted({c["status"] for c in coverage
-                        if all(c[k] == row[k] for k in ("archive", "parish", "record_type"))
-                        and c["year_from"] <= year <= c["year_to"]})
+                        if c["year_from"] <= year <= c["year_to"]})
         seen.add(coverage_status(found))
     if row["level"] != "access":
         return {"index": "index-only", "inventory": "inventory-only", "restriction": "restricted",
@@ -476,7 +479,10 @@ def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=Non
     import gwt_queue as Q
 
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    coverage = list(coverage_rows(coverage_path))
+    # Validate the entire TSV before reading tasks, even for unused scopes.
+    coverage = {}
+    for assertion in coverage_rows(coverage_path):
+        coverage.setdefault(_coverage_key(assertion), []).append(assertion)
     with open(queue_path, encoding="utf-8", newline="") as stream:
         tasks = {t["id"]: t for t in Q.strict_rows(stream.read())}
     targets = {}
@@ -501,7 +507,7 @@ def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=Non
             waiting.append({"task": task["id"], "reason": "coverage-unknown"})
         for row in rows:
             target = targets.get(task["id"])
-            reason, seen = _verdict(row, coverage, target)
+            reason, seen = _verdict(row, coverage.get(_coverage_key(row), ()), target)
             if reason is None and any(lo <= target["year_to"] and target["year_from"] <= hi
                                       for key in _copy_keys(row) for lo, hi in restrictions.get(key, ())):
                 reason = "access-contradicts-restriction"

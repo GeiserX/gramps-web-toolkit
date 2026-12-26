@@ -261,3 +261,39 @@ def test_folio_boundaries_without_a_face_fail_without_partial_output(tmp_path, c
     c, q, e, t = files(tmp_path, [row(), bad])
     assert A.main(['ready', '--coverage', c, '--queue', q, '--evidence', e, '--targets', t]) == 2
     assert capsys.readouterr().out == ''
+
+
+@pytest.mark.parametrize('field,value', [(0, 'Otro Archivo'), (1, 'Parroquia Ajena'),
+                                         (2, 'burials'), (0, 'archivo ejemplo'),
+                                         (1, 'San Ejemplo '), (1, 'San Éjemplo')])
+def test_ready_ignores_coverage_outside_the_literal_scope(tmp_path, field, value):
+    unrelated = cov('restricted')
+    unrelated[field] = value
+    out = A.ready_report(*files(tmp_path, [row()], [cov('online'), unrelated]))
+    assert out['ready'][0]['coverage'] == ['online']
+
+
+def test_ready_keeps_every_matching_assertion_and_inclusive_year(tmp_path):
+    earlier = cov('online')
+    earlier[3:5] = [1799, 1800]
+    later = cov('unknown')
+    later[3:5] = [1801, 1802]
+    outside = cov('restricted')
+    outside[3:5] = [1798, 1799]
+    out = A.ready_report(*files(tmp_path, [row()], [earlier, later, earlier, outside]))
+    assert out['ready'][0]['coverage'] == ['online', 'unknown']
+    conflict = cov('restricted')
+    conflict[3:5] = [1800, 1800]
+    for coverage in ([earlier, conflict], [conflict, earlier]):
+        out = A.ready_report(*files(tmp_path, [row()], coverage))
+        assert out['ready'] == []
+        assert out['not_ready'][0]['reason'] == 'access-contradicts-coverage'
+
+
+def test_ready_parses_unused_coverage_even_without_tasks(tmp_path):
+    invalid = cov('online')
+    invalid[0] = 'Otro Archivo'
+    invalid[3:5] = [1801, 1800]
+    c, q, e, t = files(tmp_path, [], [cov('online'), invalid], tasks=())
+    with pytest.raises(ValueError, match='coverage TSV line 3'):
+        A.ready_report(c, q, e, t)

@@ -1,0 +1,6 @@
+gwt_access.py | return row["archive"], row["parish"], row["record_type"] | return row["parish"], row["record_type"] | coverage scope includes the exact archive
+gwt_access.py | return row["archive"], row["parish"], row["record_type"] | return row["archive"], row["record_type"] | coverage scope includes the historical parish
+gwt_access.py | return row["archive"], row["parish"], row["record_type"] | return row["archive"], row["parish"] | coverage scope includes the record type
+gwt_access.py | return row["archive"], row["parish"], row["record_type"] | return row["archive"].lower(), row["parish"].strip(), row["record_type"] | coverage scope never normalizes input
+gwt_access.py | coverage.setdefault(_coverage_key(assertion), []).append(assertion) | coverage[_coverage_key(assertion)] = [assertion] | all assertions in one scope remain relevant
+gwt_access.py | if c["year_from"] <= year <= c["year_to"]}) | if c["year_from"] < year < c["year_to"]}) | interval edges are inclusive inside each indexed scope
