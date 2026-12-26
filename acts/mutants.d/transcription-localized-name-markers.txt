@@ -1,0 +1,3 @@
+gwt_transcription_review.py | (?:ilegible|illisible) | (?:illisible) | Spanish editorial markers in names are uncertain even when both readers agree
+gwt_transcription_review.py | (?:ilegible|illisible) | (?:ilegible) | French editorial markers in names are uncertain even when both readers agree
+gwt_transcription_review.py | name_markers=f in NAME_FIELDS | name_markers=True | the localized name marker rule does not broaden the date field

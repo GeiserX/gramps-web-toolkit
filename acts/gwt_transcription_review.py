@@ -23,12 +23,14 @@ MAX_FIELD_CHARS = 2000
 MAX_FIELD_TOKENS = 300
 MAX_META_CHARS = 500
 FIELDS = ("given_names", "surname", "date", "act_type", "father", "mother")
+NAME_FIELDS = frozenset({"given_names", "surname", "father", "mother"})
 OPTIONAL_FIELDS = ("occupation",)
 PROVENANCE = ("engine", "reader")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 # Matched on the NFKC form of a token, so fullwidth "？" and "…" are caught, and
 # words such as "[unclear]," or "illegible." are caught despite punctuation.
 UNCERTAIN_RE = re.compile(r"\?|…|\.\.\.|\b(?:illegible|unclear|unreadable|gap)\b", re.I)
+NAME_MARKER_RE = re.compile(r"\[(?:ilegible|illisible)\]", re.I)
 # Reader values that name nobody: never a trusted identity.
 NO_IDENTITY = frozenset({"none", "unknown", "n/a", "na", "unspecified", "anonymous",
                          "tbd", "-", "?"})
@@ -135,7 +137,7 @@ def _span(toks, i1, i2):
     return {"tokens": toks[i1:i2], "range": [i1, i2]}
 
 
-def compare_field(text_a, text_b, *, occupation=False):
+def compare_field(text_a, text_b, *, occupation=False, name_markers=False):
     """Token-level comparison of one field. Returns a dict of findings."""
     ta, tb = tokens(text_a), tokens(text_b)
     diffs = []
@@ -146,7 +148,8 @@ def compare_field(text_a, text_b, *, occupation=False):
         diffs.append({"kind": kind, "a": _span(ta, a1, a2), "b": _span(tb, b1, b2)})
     def uncertain(t):
         return is_uncertain(t) or occupation and bool(re.search(
-            r"[\[\]]|\b(?:ilegible|illisible|dudoso|dudosa)\b", unicodedata.normalize("NFKC", t), re.I))
+            r"[\[\]]|\b(?:ilegible|illisible|dudoso|dudosa)\b", unicodedata.normalize("NFKC", t), re.I)
+        ) or name_markers and bool(NAME_MARKER_RE.search(unicodedata.normalize("NFKC", t)))
     unc = {"a": [t for t in ta if uncertain(t)], "b": [t for t in tb if uncertain(t)]}
     empty = {"a": not ta, "b": not tb}
     nfc_changed = {"a": bool(text_a) and unicodedata.normalize("NFC", text_a) != text_a,
@@ -175,7 +178,8 @@ def build_packet(doc):
     """Build the writer-review packet. Always needs human review."""
     warnings = validate(doc)
     a, b = doc["transcriptions"]
-    fields = {f: compare_field(a["fields"].get(f), b["fields"].get(f), occupation=f == "occupation")
+    fields = {f: compare_field(a["fields"].get(f), b["fields"].get(f), occupation=f == "occupation",
+                               name_markers=f in NAME_FIELDS)
               for f in review_fields(a, b)}
     counts = {}
     for r in fields.values():

@@ -58,6 +58,30 @@ def test_shared_illegible_marker_not_a_match():
     assert p["fields"]["surname"]["status"] == "uncertain"
 
 
+@pytest.mark.parametrize("field", ["given_names", "surname", "father", "mother"])
+@pytest.mark.parametrize("marker", ["[ilegible]", "[illisible]"])
+def test_localized_name_markers_keep_agreement_uncertain(field, marker):
+    text = f"Nivaro {marker},"
+    p = R.build_packet(doc({field: text}, {field: text}))
+    row = p["fields"][field]
+    assert row["status"] == "uncertain"
+    assert row["a"] == row["b"] == text
+    assert row["uncertain_tokens"] == {"a": [f"{marker},"], "b": [f"{marker},"]}
+    assert p["status_counts"] == {"match": 5, "uncertain": 1}
+    assert p["status"] == "needs-writer-review" and p["auto_verified"] is False
+
+
+def test_localized_name_markers_do_not_change_literal_names_or_other_fields():
+    p = R.build_packet(doc({"given_names": "Lirvo", "surname": "Vérix", "date": "[illisible]"},
+                           {"given_names": "Lirvo", "surname": "Verix", "date": "[illisible]"}))
+    assert p["fields"]["given_names"]["status"] == "match"
+    assert p["fields"]["surname"]["status"] == "disagree"
+    assert p["fields"]["date"]["status"] == "match"
+    for bare in ("ilegible", "illisible"):
+        row = R.build_packet(doc({"surname": bare}, {"surname": bare}))["fields"]["surname"]
+        assert row["status"] == "match" and row["uncertain_tokens"] == {"a": [], "b": []}
+
+
 def test_uncertain_tokens_listed():
     p = R.build_packet(doc({"father": "Jean [illegible]"}, {"father": "Jean Testin"}))
     f = p["fields"]["father"]

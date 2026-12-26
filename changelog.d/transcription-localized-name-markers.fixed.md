@@ -1,0 +1,1 @@
+- La revisión de transcripciones conserva como dudosos los nombres y apellidos que dos lectores marcan con `[ilegible]` o `[illisible]`, sin cambiar la grafía ni confirmar automáticamente el acta.

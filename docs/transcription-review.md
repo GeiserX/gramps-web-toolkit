@@ -48,6 +48,9 @@ is not a finding or permission to write; review it against the original image fi
 - Tokens such as `[illegible]`, `[unclear]`, `illegible,`, `[...]`, `???`, `…` or any
   token containing `?` (including fullwidth `？`) are listed as uncertain. Two
   outputs sharing the same marker are **not** a match: nobody read the word.
+  In given names, surnames and parents' names, `[ilegible]` and `[illisible]`
+  are also uncertainty markers. The bracketed spelling is shown as supplied; the
+  same words without brackets are not added to the list of markers.
 - Original text is always shown unchanged. The only normalisation is whitespace
   splitting and NFC composition; `nfc_recomposed` flags fields where NFC changed
   the text, and the packet `notes` disclose this.
