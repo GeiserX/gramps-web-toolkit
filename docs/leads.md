@@ -71,6 +71,9 @@ gwt-leads --root I0001 --source SRC --format queue --limit 200 tree.json.gz > se
 gwt-queue report
 ```
 
+`gwt-queue report --limit N` accepts non-negative integers and defaults to 20 due rows.
+Zero leaves the counts visible without listing individual tasks. A negative limit exits with code 2.
+
 Write the seeds to a file and chain with `&&`: piped into another command, a bad dump's exit 2 is lost.
 
 - The **query** is what a lane types into a search: the name, the birth year and the birth place, `Ana Peiró 1850 Villa`.

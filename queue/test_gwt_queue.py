@@ -1,5 +1,6 @@
 import datetime, io, json, os, subprocess, sys, tempfile, unittest
 from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gwt_queue as Q
@@ -250,6 +251,44 @@ class QueueTest(unittest.TestCase):
         self.assertIn('due\t1\t', out)
         self.assertIn('waiting\t1\t', out)
         self.assertIn('q1\t', out)
+
+    def test_report_rejects_negative_limit_without_changing_empty_or_nonempty_queue(self):
+        path = Path(self.path)
+        path.write_bytes(('\t'.join(Q.COLUMNS) + '\n').encode())
+        for size in (0, 1):
+            if size:
+                self.assertEqual(self.add(person='Persona Ficticia')[0], 0)
+            before = path.read_bytes()
+            for limit in (-1, -23):
+                with self.subTest(size=size, limit=limit):
+                    result = subprocess.run([sys.executable, CLI, '--queue', self.path, 'report',
+                                             '--limit', str(limit)], capture_output=True, text=True)
+                    self.assertEqual((result.returncode, result.stdout), (2, ''))
+                    self.assertIn('argument --limit:', result.stderr)
+                    self.assertIn('non-negative', result.stderr)
+                    self.assertEqual(path.read_bytes(), before)
+
+    def test_report_preserves_zero_default_and_positive_limits_without_writing(self):
+        path = Path(self.path)
+        path.write_bytes(('\t'.join(Q.COLUMNS) + '\n').encode())
+        cases = (((), 0), (('--limit', '0'), 0), (('--limit', '2'), 0),
+                 ((), 20), (('--limit', '0'), 0), (('--limit', '2'), 2), (('--limit', '23'), 23))
+        for index, (argv, visible) in enumerate(cases):
+            if index == 3:
+                for i in range(23):
+                    self.assertEqual(self.add(person=f'Persona Ficticia {i}')[0], 0)
+            total = 0 if index < 3 else 23
+            with self.subTest(total=total, argv=argv):
+                before = path.read_bytes()
+                code, out, err = run('--queue', self.path, 'report', *argv)
+                self.assertEqual((code, err), (0, ''))
+                lines = out.splitlines()
+                self.assertEqual(lines[0], f'due\t{total}\t(claimable now)')
+                self.assertEqual(len([s for s in lines if s.startswith('q')]), visible)
+                self.assertEqual([s for s in lines if s.startswith('...')],
+                                 [f'...\t{total - visible} more due (raise --limit)'] if total > visible else [])
+                self.assertEqual(lines[-2:], ['waiting\t0\t(open, not yet due)', 'failed\t0\t(parked after max tries)'])
+                self.assertEqual(path.read_bytes(), before)
 
     def test_list_filters(self):
         self.add()

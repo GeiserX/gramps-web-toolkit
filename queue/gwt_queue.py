@@ -358,6 +358,13 @@ def at_least_one(value):
     return n
 
 
+def nonnegative_report_limit(value):
+    n = int(value)
+    if n < 0:
+        raise argparse.ArgumentTypeError(f'must be a non-negative integer, not {n}')
+    return n
+
+
 def priority_value(priority):
     """The priority of a new row, parsed as `--priority` (argparse type=int) parses it. JSON adds floats and
     bools, which int() would truncate or coerce (2.9 to 2, true to 1), so those are refused."""
@@ -1053,7 +1060,8 @@ def run(argv=None):  # skipcq: PY-R1000 - a dispatch table: its complexity is th
     l.add_argument('--result', choices=RESULTS, help='e.g. blocked: searches a captcha or rate limit stopped, for a person to look at')
 
     rep = sub.add_parser('report', help='open leads: due tasks by priority, then not-yet-due and failed')
-    rep.add_argument('--limit', type=int, default=20)
+    rep.add_argument('--limit', type=nonnegative_report_limit, default=20,
+                     help='maximum due rows printed (non-negative, default 20)')
 
     sub.add_parser('stats', help='counts by status, kind, source and lane')
     pair = sub.add_parser('ready-pair', help='rank a local readiness snapshot, without claiming or changing the queue')

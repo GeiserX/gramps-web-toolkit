@@ -1,0 +1,2 @@
+gwt_queue.py | type=nonnegative_report_limit, default=20 | type=int, default=20 | queue report rejects a negative limit before reading the queue
+gwt_queue.py | if n < 0: | if n <= 0: | queue report still accepts a zero display limit
