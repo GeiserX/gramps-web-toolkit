@@ -7,12 +7,15 @@ says whether the person is already in the tree. It reads; it never writes to a t
   gwt-acts check CARDS.tsv [--dump dump.json] [--require-act-body]
 
 Header (any order): card, type, given, surname, date, date_iso, republican, father, mother, state, cote, ark,
-url, filiation, zoom, place, notes. Only the columns below are required in a card:
+url, filiation, zoom, place, notes, cote_ink. Only the columns below are required in a card:
 
   state       verificado-zoom | dudoso | por-confirmar-acta
   cote ark url filiation date_iso   where the act is, what it says of the parents, the day it carries
   classe matricule_no   required when type is matricule: the conscription class and the register number;
               date_iso is then the birth date the entry gives. unit, campaigns, decorations are free text.
+  cote_ink    optional: the cote written on the document itself when it differs from the catalogue's. The
+              citation always keeps the catalogue cote; a drift is reported on stderr with the card id and both
+              values, and it never rejects the card.
   zoom        required when state is verificado-zoom (the image or crop the identity lines were read on)
   republican  when set, date_iso must be what `gwt-dates` computes for it
 
@@ -158,6 +161,19 @@ def card_problems(card, *, require_act_body=False):
     out += republican_problems(get)
     out += source_problems(get, require_act_body=require_act_body)
     return out
+
+
+def cote_drift(card):
+    """The cote written on the document when it is not the catalogue's, as one message; [] when there is none.
+
+    A reader copies what the leaf says (an ink label such as 228/46 on leaves filed under 228/45), and the
+    citation must still carry the catalogue cote the archive's inventory uses. The card is not rejected: the
+    drift is reported so the writer sees it and cites the right one."""
+    catalogue = (card.get('cote') or '').strip()
+    ink = (card.get('cote_ink') or '').strip()
+    if not ink or not catalogue or dates.fold(ink) == dates.fold(catalogue):
+        return []
+    return [f'cote-ink {ink} differs from cote {catalogue}: the citation keeps the catalogue cote']
 
 
 def republican_problems(get):
@@ -436,6 +452,9 @@ def main(argv=None):
     print('card\tverdict\tdetail')
     for card, verdict, detail, _ in results:
         print(f'{cell(card)}\t{cell(verdict)}\t{cell(detail)}')
+    for card in cards:
+        for drift in cote_drift(card):
+            print(f'gwt-acts: card {cell(card.get("card"))}: {drift}', file=sys.stderr)
     return 1 if any(r[3] for r in results) else 0
 
 

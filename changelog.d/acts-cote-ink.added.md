@@ -1,0 +1,1 @@
+`gwt-acts check` acepta la columna opcional `cote_ink` con la signatura escrita en la propia hoja: cuando no coincide con la del catalogo, la cita sigue usando la del catalogo y el desvio se avisa por stderr con el identificador de la ficha y los dos valores, sin rechazar la ficha ni cambiar los codigos de salida.

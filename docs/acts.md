@@ -128,3 +128,12 @@ A valid manifest returns `review-together` with two fragment references or `keep
 Supply `schema_version: 1`, the `notice` to check and a `corrections` list. The notice uses `periodical`, `series`, `edition`, `issue`, `publication_day` (`YYYY-MM-DD`), `page` (positive integer) and `notice` (opaque local notice key). Each correction has a `location` with that same schema, a `printed_reference` with the exact original location it really cites, and `reference_verified` and `correction_verified` booleans. Don't fill a missing printed discriminator by guessing. The current comparison requires the same periodical, series and edition, with a later publication day; if two issues have the same day, this tool cannot settle their order.
 
 A single checked match gives `review-erratum` with the two locations. More than one gives `review-multiple`, without selecting the latest as true; no exact match gives `insufficient`. The JSON contains only locations, never the notice's prose or the proposed replacement fact. The command reads only the supplied file. Valid input returns JSON and exits 0; malformed input exits 2 with no JSON.
+
+## Cuando la tinta y el catalogo no dicen lo mismo
+
+Una hoja puede llevar escrita una signatura que no es la del catalogo: hoy mismo, en el AD41, las hojas 4 a 6 del
+228/45 van rotuladas a tinta "228/46" y "228/48", y el 228/41 esta rotulado "228/42". La ficha guarda en `cote` la
+signatura del catalogo, que es la que va en la cita, y admite una columna opcional `cote_ink` con lo que dice la
+propia hoja. Cuando las dos discrepan, `gwt-acts check` lo avisa por stderr con el identificador de la ficha y los
+dos valores, y la ficha sigue siendo valida: los codigos de salida no cambian y la tabla de salida tampoco. Si
+`cote_ink` falta, viene vacia o solo difiere en mayusculas y espacios, no se dice nada.

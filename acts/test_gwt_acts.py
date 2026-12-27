@@ -115,6 +115,57 @@ def test_cli_prints_a_tsv_and_exit_codes(tmp_path, capsys):
     assert A.main(['check', str(tmp_path / 'missing.tsv')]) == 2
 
 
+def test_a_cote_ink_that_differs_is_reported_and_the_card_stands(tmp_path, capsys):
+    cards = tmp_path / 'c.tsv'
+    row = card(cote='228/45', cote_ink='228/46')
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, list(row), delimiter='\t', lineterminator='\n')
+    w.writeheader()
+    w.writerow(row)
+    cards.write_text(buf.getvalue())
+    assert A.main(['check', str(cards)]) == 0, 'a drift is a warning, not a rejection'
+    cap = capsys.readouterr()
+    assert cap.out.splitlines()[1].split('\t')[1] == 'ok'
+    assert cap.err.count('\n') == 1, 'one line per drifting card'
+    assert 'card c1' in cap.err and '228/46' in cap.err and '228/45' in cap.err
+    assert 'keeps the catalogue cote' in cap.err
+
+
+def test_a_cote_ink_that_only_differs_in_case_or_spacing_is_silent():
+    assert A.cote_drift(card(cote='228/45', cote_ink=' 228/45 ')) == []
+    assert A.cote_drift(card(cote='6NUM0/000/001', cote_ink='6num0/000/001')) == []
+
+
+def test_a_card_without_cote_ink_says_nothing(tmp_path, capsys):
+    cards = tmp_path / 'c.tsv'
+    row = card()
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, list(row), delimiter='\t', lineterminator='\n')
+    w.writeheader()
+    w.writerow(row)
+    cards.write_text(buf.getvalue())
+    assert A.main(['check', str(cards)]) == 0
+    assert capsys.readouterr().err == '', 'the output of a card that names no ink cote does not change'
+
+
+def test_an_empty_cote_ink_is_the_same_as_none():
+    assert A.cote_drift(card(cote='228/45', cote_ink='')) == []
+    assert A.cote_drift(card(cote='228/45', cote_ink='   ')) == []
+
+
+def test_a_rejected_card_still_reports_its_drift(tmp_path, capsys):
+    cards = tmp_path / 'c.tsv'
+    row = card(cote='228/45', cote_ink='228/46', ark='')
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, list(row), delimiter='\t', lineterminator='\n')
+    w.writeheader()
+    w.writerow(row)
+    cards.write_text(buf.getvalue())
+    assert A.main(['check', str(cards)]) == 1
+    cap = capsys.readouterr()
+    assert 'missing ark' in cap.out and '228/46' in cap.err
+
+
 def test_a_sheet_with_other_column_names_is_one_message_not_a_line_per_row(tmp_path, capsys):
     sheet = tmp_path / 'sheet.tsv'
     sheet.write_text('hijo\tpadre\tmadre\tfecha\nAna Zorvalo\tLuis Zorvalo\tEva Lenoir\t30-07-1873\n' * 1)

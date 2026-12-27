@@ -1,0 +1,4 @@
+gwt_acts.py | if not ink or not catalogue or dates.fold(ink) == dates.fold(catalogue): | if not ink or not catalogue: | an ink cote equal to the catalogue's says nothing
+gwt_acts.py | dates.fold(ink) == dates.fold(catalogue) | ink == catalogue | the comparison ignores case, accents and spacing
+gwt_acts.py | for drift in cote_drift(card): | for drift in []: | every drifting card is reported
+gwt_acts.py | print(f'gwt-acts: card {cell(card.get("card"))}: {drift}', file=sys.stderr) | print(f'gwt-acts: card {cell(card.get("card"))}: {drift}') | the drift goes to stderr, not into the table
