@@ -135,6 +135,39 @@ class Daily(unittest.TestCase):
         _, out, _ = run(['daily', '--date', '2026-12-03', '--clues', self.clues, '--agent', 'a2', '--json'])
         self.assertEqual([a['kind'] for a in json.loads(out)['clues']['alerts']], ['marriage'])
 
+    def test_invalid_and_future_dates_do_not_help_cross_the_threshold(self):
+        rows = [CLUES_ROWS[0][:-2] + ('', 'a1'), CLUES_ROWS[1][:-2] + ('2026-12-02suffix', 'a1'),
+                CLUES_ROWS[2], CLUES_ROWS[0][:-2] + ('2026-12-04', 'a1')]
+        with tempfile.TemporaryDirectory() as folder:
+            clues = write(folder, 'clues.tsv', CLUES_HEAD, rows)
+            code, out, _ = run(['daily', '--date', '2026-12-03', '--clues', clues, '--json'])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)['clues'], {'new': 1, 'alerts': []})
+
+    def test_basic_iso_date_shape_is_not_a_written_calendar_date(self):
+        rows = [CLUES_ROWS[1][:-2] + ('20261203', 'a1'), CLUES_ROWS[1][:-2] + ('2026-12-03', 'a1')]
+        with tempfile.TemporaryDirectory() as folder:
+            clues = write(folder, 'clues.tsv', CLUES_HEAD, rows)
+            code, out, _ = run(['daily', '--date', '2026-12-03', '--clues', clues, '--json'])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)['clues'], {'new': 1, 'alerts': []})
+
+    def test_row_with_impossible_date_warns_and_is_not_counted(self):
+        rows = [CLUES_ROWS[1][:-2] + ('2026-02-30', 'a1'), CLUES_ROWS[1][:-2] + ('2026-12-03', 'a1')]
+        with tempfile.TemporaryDirectory() as folder:
+            clues = write(folder, 'clues.tsv', CLUES_HEAD, rows)
+            code, out, err = run(['daily', '--date', '2026-12-03', '--clues', clues, '--json'])
+        self.assertEqual(code, 0)
+        self.assertIn("row 1: unusable date '2026-02-30'", err)
+        self.assertEqual(json.loads(out)['clues'], {'new': 1, 'alerts': []})
+
+    def test_iso_datetime_is_read_in_its_written_day(self):
+        rows = [CLUES_ROWS[3][:-2] + ('2026-12-03T23:59:00-08:00', 'a2')]
+        with tempfile.TemporaryDirectory() as folder:
+            clues = write(folder, 'clues.tsv', CLUES_HEAD, rows)
+            _, out, _ = run(['daily', '--date', '2026-12-03', '--clues', clues, '--json'])
+        self.assertEqual(len(json.loads(out)['clues']['alerts']), 1)
+
     def test_agent_filter_keeps_one_agent(self):
         _, out, _ = run(['daily', '--date', '2026-12-03', '--ledger', self.ledger, '--agent', 'A2'])
         self.assertIn('Búsquedas: 1', out)
@@ -209,6 +242,10 @@ class Daily(unittest.TestCase):
     def test_a_bad_date_is_bad_input(self):
         code, _, _ = run(['daily', '--date', '03-12-2026', '--ledger', self.ledger])
         self.assertEqual(code, 2)
+
+    def test_impossible_calendar_date_is_bad_input(self):
+        code, out, _ = run(['daily', '--date', '2026-02-30', '--ledger', self.ledger, '--json'])
+        self.assertEqual((code, out), (2, ''))
 
 
 if __name__ == '__main__':

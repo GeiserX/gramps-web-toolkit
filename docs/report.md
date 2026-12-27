@@ -232,8 +232,8 @@ now (`next_at` empty or past), highest priority first, at most five in the text;
 lists them all. The queue is state, not day activity, but a quiet day with tasks in the
 queue still reports and exits `0`.
 
-A row belongs to the day when its date column starts with it, so a datetime belongs to its
-day. `--agent` keeps one agent's rows, `--lang` prints Spanish (default) or English, and
+A row belongs to the calendar date written in its date column, so an ISO datetime belongs
+to its written day. A row whose date column has any other shape, or names a day that does not exist, is not counted and is reported on stderr with its row number; only `--date` itself rejects the run. `--agent` keeps one agent's rows, `--lang` prints Spanish (default) or English, and
 `--json` prints the same data as JSON. Search findings are rows whose result is `hit`,
 `found` or `hallazgo`; reading findings are coverage rows marked `hallazgo`.
 

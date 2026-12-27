@@ -1,10 +1,10 @@
-gwt_daily.py | if not stamp.startswith(date): | if stamp != date: | a datetime row belongs to its day
+gwt_daily.py |         day = row_day(r) |         day = (r.get('date') or r.get('fecha') or '')[:10] | a datetime row belongs to its day
 gwt_daily.py | if got - before and len(before) < ALERT_PAGES <= total: | if got - before and len(before) < ALERT_PAGES < total: | a person reaching exactly 3 appearances today raises the alert
 gwt_daily.py | for r in rows if r['result'] in POSITIVE] | for r in rows if r['result'] not in POSITIVE] | a search with a hit is listed as a finding, a miss is not
 gwt_daily.py | if fold(r['kind']) in ALERT_KINDS: | if False: | a marriage or child clue today raises an alert
 gwt_daily.py | if agent and (r.get('agent') or r.get('agente') or '').strip().lower() != agent.lower(): | if False: | --agent keeps only that agent's rows
 gwt_daily.py | r['hallazgo_o_vacio'] == 'hallazgo' | r['hallazgo_o_vacio'] != 'hallazgo' | an image with a finding is listed, one read empty is not
-gwt_daily.py | if stamp > date: | if stamp >= date: | a clue of the day itself counts toward its own alert
+gwt_daily.py | if not stamp or stamp > date: | if not stamp or stamp >= date: | a clue of the day itself counts toward its own alert
 gwt_daily.py | if got - before and len(before) < ALERT_PAGES <= total: | if got and len(before - got) < ALERT_PAGES <= total: | rereading a page already counted is not a new threshold crossing
 gwt_daily.py | return f'{n} {one}' if n == 1 else f'{n} {many}' | return f'{n} {one}' if n != 1 else f'{n} {many}' | one book reads "1 libro", not "1 libros"
 gwt_daily.py | if r.get('status') != 'open': | if r.get('status') == 'open': | only an open task can be due
@@ -12,3 +12,6 @@ gwt_daily.py | if nxt and nxt > now: | if nxt and nxt < now: | a task with a fut
 gwt_daily.py | return (-priority, 0 if m else 1, int(m.group(1)) if m else 0, r.get('id', '')) | return (priority, 0 if m else 1, int(m.group(1)) if m else 0, r.get('id', '')) | a higher priority is due first
 gwt_daily.py | for f in q['due'][:5]) | for f in q['due'][:6]) | the evening message lists at most five due tasks
 gwt_daily.py | return 0 if activity or out.get('queue', {}).get('total', 0) else 1 | return 0 if activity else 1 | a queue with tasks is a report even on a quiet day
+gwt_daily.py | datetime.date.fromisoformat(date) | pass | an impossible calendar date is not accepted as a quiet day
+gwt_daily.py | if not DATE_SHAPE.fullmatch(stamp[:10]) or (len(stamp) > 10 and stamp[10] not in 'T '): | if False: | a malformed date column still counts as a day
+gwt_daily.py |         if not day: |         if False: | a row with an unusable date is dropped without a warning

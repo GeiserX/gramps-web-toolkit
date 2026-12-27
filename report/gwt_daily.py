@@ -10,12 +10,12 @@ Standard library only. It never touches the tree or the network.
     gwt report daily [--date YYYY-MM-DD] [--ledger L.tsv] [--coverage C.tsv] [--clues K.tsv]
                      [--queue Q.tsv] [--agent NAME] [--lang es|en] [--json]
 
-At least one log is required. A row belongs to the day when its date column starts with it
-(a datetime belongs to its day). `--agent` keeps one agent's rows. The queue section is state,
+At least one log is required. A row belongs to the calendar date written in its date column
+(an ISO datetime belongs to its written day). `--agent` keeps one agent's rows. The queue section is state,
 not day activity: counts by status and the open tasks due now, highest priority first (at most
 five in the text). Exit 0 with anything to report, 1 when the day shows nothing, 2 on bad input.
 """
-import csv, datetime, json, re
+import csv, datetime, json, re, sys
 from collections import Counter
 
 from gwt_report import fold
@@ -52,11 +52,26 @@ def read_tsv(path):
         return list(rd)
 
 
+def row_day(row):
+    """A valid ISO date or datetime, using the calendar day as written, not UTC."""
+    stamp = row.get('date') or row.get('fecha') or ''
+    if not DATE_SHAPE.fullmatch(stamp[:10]) or (len(stamp) > 10 and stamp[10] not in 'T '):
+        return ''
+    try:
+        return datetime.datetime.fromisoformat(stamp).date().isoformat()
+    except ValueError:
+        return ''
+
+
 def day_rows(rows, date, agent):
     out = []
-    for r in rows:
-        stamp = r.get('date') or r.get('fecha') or ''
-        if not stamp.startswith(date):
+    for number, r in enumerate(rows, 1):
+        day = row_day(r)
+        if not day:
+            stamp = r.get('date') or r.get('fecha') or ''
+            print(f'gwt-report: row {number}: unusable date {stamp!r}; the row is not counted',
+                  file=sys.stderr)
+        if day != date:
             continue
         if agent and (r.get('agent') or r.get('agente') or '').strip().lower() != agent.lower():
             continue
@@ -70,8 +85,8 @@ def clue_alerts(all_rows, today_rows, date):
     once, and a clue of a later day does not fire the alert early."""
     pages, prior, display = {}, {}, {}
     for r in all_rows:
-        stamp = (r.get('date') or '')[:10]
-        if stamp > date:
+        stamp = row_day(r)
+        if not stamp or stamp > date:
             continue
         key = fold(r['person'])
         page = (fold(r['book']), r['ark'], r['image'])
@@ -166,6 +181,7 @@ def run(args):
     date = args.date or datetime.date.today().isoformat()
     if not DATE_SHAPE.fullmatch(date):
         raise ValueError(f'--date {date}: YYYY-MM-DD')
+    datetime.date.fromisoformat(date)
     out = {'date': date}
     for name, collect in (('ledger', collect_ledger), ('coverage', collect_coverage), ('clues', collect_clues)):
         if getattr(args, name):

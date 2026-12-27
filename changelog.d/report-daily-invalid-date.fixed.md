@@ -1,0 +1,1 @@
+`gwt-report daily` asigna cada fila al día escrito en su columna de fecha y avisa por stderr, con el número de fila, cuando esa fecha no es utilizable o no existe; antes la fila se contaba en un día equivocado o se perdía en silencio. Una fecha imposible en `--date` sigue siendo entrada no válida.
