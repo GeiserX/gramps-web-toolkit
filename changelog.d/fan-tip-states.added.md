@@ -2,3 +2,4 @@
 - `gwt-fan --no-ids`: ninguna casilla escribe el id del arbol; solo el nombre y los anos.
 - `gwt-fan --private`: exportacion privada para el propietario; las personas vivas se nombran tambien. Sin la opcion se mantiene la regla de siempre y una persona viva sigue saliendo como id.
 - `gwt-fan --root-label` ya no exige `--compact`: sirve para poner el nombre en el centro de un abanico completo.
+- `gwt-fan --new` acepta tambien una tabla con cabecera, como la escribe el coordinador: si la cabecera nombra `gramps_id` (o `id`), lee solo esa columna, porque la columna `sosa` se tomaba por ids del arbol y contaba de mas (74 nuevos salian como 80). Una tabla con varias columnas y sin cabecera reconocible se rechaza con un mensaje claro en vez de contar mal.

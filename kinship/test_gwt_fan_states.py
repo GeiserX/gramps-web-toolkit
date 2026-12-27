@@ -140,6 +140,39 @@ class StatesTest(unittest.TestCase):
         self.assertNotIn('Sosa 4: Hipótesis', svg)
         self.assertIn('Sosa 8: Vínculo probado con acta', svg)
 
+    def test_a_new_file_that_is_a_table_reads_its_id_column_only(self):
+        # a coordinator's table has a sosa column too: counting it as tree ids turned 74 new into 80
+        path = os.path.join(tempfile.mkdtemp(), 'nuevos.tsv')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write('# sosa\tgeneracion\tgramps_id\tnombre\n2\t1\tI2\tDemo Uno\n8\t3\tI8\tDemo Dos\n')
+        tree = sib.Tree(build()['objects'])
+        sosa = F.ancestors(tree, 'I1', 4)
+        got = F.read_new(path, tree, sosa)
+        self.assertEqual(got, {n for n in sosa if sosa[n] in ('I2', 'I8')})
+
+    def test_a_new_file_with_columns_and_no_header_is_refused(self):
+        path = os.path.join(tempfile.mkdtemp(), 'raro.tsv')
+        with open(path, 'w', encoding='utf-8') as fh:
+            fh.write('I2\tuno\nI3\tdos\n')
+        tree = sib.Tree(build()['objects'])
+        with self.assertRaises(SystemExit) as caught:
+            F.read_new(path, tree, F.ancestors(tree, 'I1', 4))
+        self.assertIn('no gramps_id column', str(caught.exception))
+
+    def test_a_new_table_without_a_header_exits_2(self):
+        dump = os.path.join(tempfile.mkdtemp(), 'dump.json')
+        with open(dump, 'w', encoding='utf-8') as fh:
+            json.dump(build(), fh)
+        bad = os.path.join(tempfile.mkdtemp(), 'raro.tsv')
+        with open(bad, 'w', encoding='utf-8') as fh:
+            fh.write('I2\tuno\nI3\tdos\n')
+        out = os.path.join(tempfile.mkdtemp(), 'fan.svg')
+        err = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(err):
+            code = F.main(['--dump', dump, '--root', 'I1', '--out', out, '--new', bad])
+        self.assertEqual(code, 2)
+        self.assertIn('no gramps_id column', err.getvalue())
+
     def test_an_unreadable_states_table_exits_2(self):
         dump = os.path.join(tempfile.mkdtemp(), 'dump.json')
         with open(dump, 'w', encoding='utf-8') as fh:

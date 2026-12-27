@@ -34,7 +34,7 @@ Possibly living people are never named: their cell shows only the id, in the ima
 | `--out` | the SVG file to write (never the dump or the `--table` file) |
 | `--generations N` | rings to draw, 1 to 20 (default 12) |
 | `--auto` | read every known generation (up to 20) and draw one empty ring beyond the deepest known ancestor, so the next generation to search shows as a ring of empty cells; replaces `--generations` (an explicit `--generations` is ignored, with a warning on stderr); stderr also says how many generations were read and how many empty cells the extra ring has |
-| `--new FILE` | ids or Sosa numbers to draw in amber |
+| `--new FILE` | ids or Sosa numbers to draw in amber. A plain list, one per line or separated by commas or spaces. A table with a header is also accepted when the header names a `gramps_id` (or `id`) column: only that column is read, so a `sosa` column beside it is not counted as tree ids. A file with several columns and no such header is refused with a message and exit code 2, like the other input errors, instead of counting every number |
 | `--theme dark\|light` | dark (default) or light background |
 | `--mobile` | a 1080 px wide image with type of at least 24 px |
 | `--names-from N` | ring from which that case is named (default 4; a number above `--generations` turns it off; 1 or more) |
@@ -50,7 +50,7 @@ With `--mobile` and up to 6 rings the chart is one image 1080 px wide. With more
 
 An SVG opens in any browser. To send a PNG, convert it with any SVG tool (for example `magick -density 100 fan.svg fan.png`).
 
-Exit code 0 when the image is written, 2 for a bad dump, an unknown root, a bad number of rings or an unreadable `--new` file.
+Exit code 0 when the image is written, 2 for a bad dump, an unknown root, a bad number of rings, an unreadable `--new` file, or a `--new` table with several columns and no header naming its id column.
 
 ### Full fan for a phone
 
