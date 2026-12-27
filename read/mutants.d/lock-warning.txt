@@ -1,0 +1,3 @@
+# gwt-read says when the manifest merge could not take the lock. file | exact text | replacement | why
+gwt_reader.py |         except OSError as exc:  # a file system that refuses a lock: merge unlocked, as before, and say so |         except ZeroDivisionError as exc:  # a file system that refuses a lock: merge unlocked, as before, and say so | a folder that refuses a lock is said, not passed over
+gwt_reader.py |         print(f'gwt-read: no flock here: merging {path} unlocked, so two runs at once can lose a row', |         print(f'gwt-read: no flock here', | a platform without flock says the merge went unlocked

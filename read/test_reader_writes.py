@@ -3,6 +3,7 @@
 Invented data: payloads of one letter repeated, and manifest rows named after invented parishes.
 """
 import errno
+import io
 import os
 import subprocess
 import sys
@@ -111,12 +112,28 @@ class Writes(unittest.TestCase):
         self.assertEqual(list(self.tmp.glob('*.part')), [])
         self.assertFalse(path.exists())
 
-    def test_a_folder_that_refuses_a_lock_still_merges_the_manifest(self):
+    def test_a_platform_without_fcntl_still_merges_the_manifest_and_says_so(self):
         path = str(self.tmp / 'manifest.tsv')
         R.write_manifest(path, [{'file': 'zorvalo-a.txt', 'label': 'Zorvalo'}])
-        with mock.patch('fcntl.flock', side_effect=OSError(errno.ENOTSUP, 'not supported')):
+        err = io.StringIO()
+        # a platform without fcntl: the import itself fails, and the merge goes on unlocked
+        with mock.patch.dict(sys.modules, {'fcntl': None}), mock.patch('sys.stderr', err):
             R.write_manifest(path, [{'file': 'quirell-b.txt', 'label': 'Quirell'}])
         self.assertEqual([r['file'] for r in R.read_manifest(path)], ['quirell-b.txt', 'zorvalo-a.txt'])
+        said = err.getvalue()
+        self.assertIn('no flock here', said)
+        self.assertIn('can lose a row', said)
+
+    def test_a_folder_that_refuses_a_lock_still_merges_the_manifest_and_says_so(self):
+        path = str(self.tmp / 'manifest.tsv')
+        R.write_manifest(path, [{'file': 'zorvalo-a.txt', 'label': 'Zorvalo'}])
+        err = io.StringIO()
+        with mock.patch('sys.stderr', err), mock.patch('fcntl.flock', side_effect=OSError(errno.ENOTSUP, 'x')):
+            R.write_manifest(path, [{'file': 'quirell-b.txt', 'label': 'Quirell'}])
+        self.assertEqual([r['file'] for r in R.read_manifest(path)], ['quirell-b.txt', 'zorvalo-a.txt'])
+        said = err.getvalue()  # it says the merge went unlocked instead of passing silently
+        self.assertIn('cannot lock', said)
+        self.assertIn('can lose a row', said)
 
 
 if __name__ == '__main__':

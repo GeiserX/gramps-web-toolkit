@@ -3,4 +3,3 @@ gwt_reader.py | fd, tmp = tempfile.mkstemp(dir=d, suffix='.part') | tmp = path +
 gwt_reader.py | if hasattr(os, 'fchmod'): | if False: | a written file keeps the mode a plain write would give it
 gwt_reader.py | fcntl.flock(fd, fcntl.LOCK_EX) | pass | a row another run added is not lost
 gwt_reader.py |         os.remove(tmp) |         pass | a failed write leaves no temporary behind
-gwt_reader.py | except OSError:  # a file system that refuses a lock | except ZeroDivisionError:  # a file system that refuses a lock | a folder that refuses a lock still merges the manifest
