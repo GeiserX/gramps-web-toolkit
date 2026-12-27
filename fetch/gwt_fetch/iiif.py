@@ -316,14 +316,41 @@ def _reject_json_constant(_value):
     raise ValueError("nonstandard JSON constant")
 
 
+class ManifestError(ValueError):
+    """A manifest the reader will not use. The message says which refusal it is: a status, a page where a manifest
+    was expected, or the JSON itself. One line for all of them hid the difference between a WAF and a broken file."""
+
+
+def _refused_status(exc):
+    """The HTTP status behind a failed request, or None when the client raises something else."""
+    response = getattr(exc, "response", None)
+    return getattr(response, "status_code", None)
+
+
 def _read_manifest(client, manifest_url, referer):
     answer = client.get(manifest_url, referer=referer,
                         headers={"Accept": "application/json, application/ld+json"})
-    answer.raise_for_status()
-    manifest = json.loads(answer.content, object_pairs_hook=_unique_json_object,
-                          parse_constant=_reject_json_constant)
+    try:
+        answer.raise_for_status()
+    except Exception as exc:  # requests raises HTTPError; a client of a caller may raise its own
+        status = _refused_status(exc)
+        if status is None:
+            raise  # not a status this reader can name: keep the client's own error as it was
+        if status in (401, 403):
+            raise ManifestError(f"HTTP {status} for {manifest_url}: the archive refused this request "
+                                f"(it may want a Referer from its own viewer, or refuse a non-browser client)") from exc
+        raise ManifestError(f"HTTP {status} for {manifest_url}") from exc
+    head = answer.content.lstrip()[:200].lower()
+    if head.startswith(b"<"):
+        raise ManifestError(f"the server answered with a page, not a manifest ({manifest_url}): "
+                            f"a login, a consent screen or a bot gate, never JSON")
+    try:
+        manifest = json.loads(answer.content, object_pairs_hook=_unique_json_object,
+                              parse_constant=_reject_json_constant)
+    except ValueError as exc:
+        raise ManifestError(f"invalid or ambiguous JSON: {exc}") from exc
     if not isinstance(manifest, dict):
-        raise ValueError("a manifest must be a JSON object")
+        raise ManifestError("invalid or ambiguous JSON: a manifest must be a JSON object")
     return manifest
 
 
@@ -343,8 +370,8 @@ def run(args, client) -> int:
         client.delay = CANADIANA_DELAY
     try:
         manifest = _read_manifest(client, manifest_url, referer)
-    except (ValueError, RecursionError):
-        print("gwt-fetch: manifest refused: invalid or ambiguous JSON", file=sys.stderr)
+    except (ValueError, RecursionError) as exc:
+        print(f"gwt-fetch: manifest refused: {exc}", file=sys.stderr)
         return 1
     if _is_image_info(manifest):
         raise SystemExit(f"gwt-fetch: {manifest_url} is a IIIF Image API info.json, not a manifest; "

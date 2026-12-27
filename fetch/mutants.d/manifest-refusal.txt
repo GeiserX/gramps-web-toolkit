@@ -1,0 +1,4 @@
+gwt_fetch/iiif.py |         if status is None: |         if False: | a client's own error is not turned into a manifest refusal
+gwt_fetch/iiif.py |         if status in (401, 403): |         if False: | a refused request says the archive refused it
+gwt_fetch/iiif.py |     if head.startswith(b"<"): |     if False: | a page instead of a manifest is not called bad JSON
+gwt_fetch/iiif.py |         raise ManifestError(f"invalid or ambiguous JSON: {exc}") from exc |         raise ManifestError("invalid or ambiguous JSON") from exc | broken JSON keeps the reason it broke
