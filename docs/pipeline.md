@@ -1,5 +1,5 @@
 ---
-title: "How AI agents research a family tree without guessing"
+title: "How AI agents research a family tree, with checked sources"
 description: "The research pipeline: agents search, verifiers check the sources, a judge decides and one writer applies changes to Gramps Web, block by block."
 ---
 
