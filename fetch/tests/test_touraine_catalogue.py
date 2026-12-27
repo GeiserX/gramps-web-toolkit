@@ -133,10 +133,53 @@ def test_short_page_is_not_completion_evidence(catalogue):
 
 
 def test_repeated_page_stops_without_false_completion(catalogue):
-    c = client_for(Resp(table(row())), Resp(table(row())))
+    c = client_for(Resp(table(row())), Resp(table(row())), Resp(table()))
     result = catalogue.collect(c, "Exampleville")
     assert not result["complete"] and "repeated" in result["reason"]
+    assert len(c.calls) == 2
+    assert len(result["rows"]) == 1
+    kept, repeated = result["repeats"][0]
+    assert kept[1:] == (1, 1) and "page=1" in kept[0]
+    assert repeated[1:] == (2, 1) and "page=2" in repeated[0]
     assert catalogue.year_coverage(result)["uncovered"] is None
+
+
+def test_overlapping_page_keeps_distinct_rows_and_reports_sources(capsys):
+    first, duplicate = row(date="1700"), row("invent002", "6NUM/002", "1701")
+    changed = row("invent001", "6NUM/001", "1702")
+    c = client_for(Resp(table(first, duplicate)), Resp(table(duplicate, changed)))
+    assert touraine_catalogue.run(args(), c) == 1
+    output = capsys.readouterr()
+    data = list(csv.DictReader(io.StringIO(output.out), delimiter="\t"))
+    assert [(r["ark"], r["source_page"], r["source_row"], r["conflict"]) for r in data] == [
+        ("invent001", "1", "1", "yes"), ("invent002", "1", "2", "no"),
+        ("invent001", "2", "2", "yes")]
+    assert len(c.calls) == 2
+    assert "identical row kept at page 1, row 2" in output.err
+    assert "repeated at page 2, row 1" in output.err
+    assert "page=1" in output.err and "page=2" in output.err
+    assert "pagination=incomplete" in output.err and "uncovered=" not in output.err
+
+
+def test_distinct_metadata_for_same_ark_is_not_a_pagination_repeat(catalogue):
+    c = client_for(Resp(table(row(title="Version A"))),
+                   Resp(table(row(title="Version B"))), Resp(table()))
+    result = catalogue.collect(c, "Exampleville")
+    assert len(c.calls) == 3 and not result["complete"]
+    assert result["repeats"] == []
+    assert [(r["title"], r["conflict"], r["source_page"], r["source_row"]) for r in result["rows"]] == [
+        ("Version A", "yes", 1, 1), ("Version B", "yes", 2, 1)]
+    assert catalogue.year_coverage(result)["uncovered"] is None
+
+
+def test_repeat_within_page_does_not_hide_weak_place_evidence(catalogue):
+    c = client_for(Resp(table(row(), row(place="<a>Exampleville</a><a></a>"))))
+    result = catalogue.collect(c, "Exampleville")
+    assert len(c.calls) == 1 and not result["complete"]
+    assert len(result["rows"]) == 1
+    assert not result["rows"][0]["place_scope"]
+    assert result["repeats"][0][0][1:] == (1, 1)
+    assert result["repeats"][0][1][1:] == (1, 2)
 
 
 def test_page_limit_withholds_gaps(catalogue):

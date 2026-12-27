@@ -86,7 +86,9 @@ gwt_fetch/touraine_catalogue.py | re.fullmatch(r"([0-9]{4})(?:\s*[-–]\s*([0-9]
 gwt_fetch/touraine_catalogue.py | len(by_cote[row["cote"]]) > 1 or len(by_ark[row["ark"]]) > 1 | False | conflicting ARKs or metadata lose the conflict flag
 gwt_fetch/touraine_catalogue.py | if len(rows) != expected or len(rows) > per_page: | if False: | an unparsed record becomes an empty terminal table
 gwt_fetch/touraine_catalogue.py | if len(tables) != 1: | if False: | an unrecognised page is not reported incomplete
-gwt_fetch/touraine_catalogue.py | if signature in seen: | if False: | a repeated page does not stop pagination
+gwt_fetch/touraine_catalogue.py | if repeats: | if False: | a repeated row does not stop pagination after a repeated or overlapping page
+gwt_fetch/touraine_catalogue.py | tuple(row[key] for key in touraine.TABLE_COLUMNS) | (row["ark"],) | different metadata for one ARK is lost as a repeat
+gwt_fetch/touraine_catalogue.py | first["place_scope"] and row["place_scope"] | first["place_scope"] | an exact repeat hides weaker place evidence
 gwt_fetch/touraine_catalogue.py | if not rows and signals.next_page: | if False: | an empty table advertising another page loses its explicit incomplete reason
 gwt_fetch/touraine_catalogue.py | sorted(set(range(first, last + 1)) - covered) | [] | the internal uncovered year is hidden
 gwt_fetch/touraine_catalogue.py | for year in years(row["date"])} | for year in [years(row["date"]).start]} | the interior and end of each range disappear and overlaps become gaps

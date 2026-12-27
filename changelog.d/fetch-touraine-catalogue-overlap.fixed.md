@@ -1,0 +1,1 @@
+Touraine catalogue output keeps each exact record once, reports the sources of repeated rows, preserves metadata conflicts, and stops after a repeated or overlapping page without claiming complete coverage.

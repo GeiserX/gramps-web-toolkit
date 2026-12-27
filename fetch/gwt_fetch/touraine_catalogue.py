@@ -145,12 +145,37 @@ def _mark_conflicts(rows: list[dict]) -> None:
         row["conflict"] = "yes" if conflict else "no"
 
 
+def _row_identity(row: dict) -> tuple:
+    return tuple(row[key] for key in touraine.TABLE_COLUMNS)
+
+
+def _source(row: dict) -> tuple[str, int, int]:
+    return row["source_url"], row["source_page"], row["source_row"]
+
+
+def _retain_page(result: dict, rows: list[dict], seen: dict) -> int:
+    """Keep each exact row once, plus every occurrence's source evidence."""
+    repeats = 0
+    for row in rows:
+        identity = _row_identity(row)
+        first = seen.get(identity)
+        if first is not None:
+            repeats += 1
+            result["repeats"].append((_source(first), _source(row)))
+            # An identical parsed row must not hide weaker place evidence.
+            first["place_scope"] = first["place_scope"] and row["place_scope"]
+        else:
+            seen[identity] = row
+            result["rows"].append(row)
+    return repeats
+
+
 def collect(client, query: str, per_page: int = 20, max_pages: int = MAX_PAGES) -> dict:
     """Keep partial evidence, and stop at the first refusal, error, repeat or page ceiling."""
     if not query.strip() or per_page not in touraine.TABLE_SIZES or not 1 <= max_pages <= MAX_PAGES:
         raise ValueError("give a nonblank place, --per-page 20/40/80 and --max-pages 1 to 100")
-    result = {"rows": [], "complete": False, "reason": "page limit reached"}
-    seen = set()
+    result = {"rows": [], "complete": False, "reason": "page limit reached", "repeats": []}
+    seen = {}
     for page in range(1, max_pages + 1):
         try:
             text = touraine.table_page(client, query, page, per_page)
@@ -165,13 +190,11 @@ def collect(client, query: str, per_page: int = 20, max_pages: int = MAX_PAGES) 
             result["reason"] = (f"completeness UNKNOWN on page {page}: no captured positive "
                                 "terminal layout and site-owned marker contract")
             break
-        signature = tuple(tuple(row[k] for k in touraine.TABLE_COLUMNS) for row in rows)
         _provenance(rows, query, page, per_page)
-        result["rows"].extend(rows)
-        if signature in seen:
-            result["reason"] = f"repeated results on page {page}"
+        repeats = _retain_page(result, rows, seen)
+        if repeats:
+            result["reason"] = f"repeated results on page {page} ({repeats}/{len(rows)} rows)"
             break
-        seen.add(signature)
     _mark_conflicts(result["rows"])
     return result
 
@@ -223,6 +246,9 @@ def run(args, client) -> int:
         print(f"gwt-fetch: {exc}", file=sys.stderr)
         return 2
     _print_rows(result["rows"])
+    for (first_url, first_page, first_row), (url, page, row) in result["repeats"]:
+        print(f"gwt-fetch: identical row kept at page {first_page}, row {first_row} ({first_url}); "
+              f"repeated at page {page}, row {row} ({url})", file=sys.stderr)
     report = year_coverage(result)
     status = "complete" if result["complete"] else "incomplete"
     coverage = "complete" if report["complete"] else "incomplete"
