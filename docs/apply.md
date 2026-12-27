@@ -186,7 +186,7 @@ Place names, place types and person names are compared without case, accents or 
 
 Types (event, note, place, family, attribute, repository, media type) are Gramps' internal English names, whatever language the web UI shows: `Research`, `Transcript`, `Baptism`, `Parish`. A name the server does not recognise is stored as a new custom type, separate from the built-in one; whether a translated name is recognised depends on the server's language, so do not rely on it. Custom types the tree already uses are written as they are.
 
-Dates are written in this format: `1890`, `1890-03`, `1890-03-14`, optionally after `abt`, `bef` or `aft`, and optionally after `est` or `calc`. Ranges are `bet 1890 and 1895`, spans `from 1890 to 1895`. A full date must be a real calendar day: `1890-02-31` is refused, `1892-02-29` is not. A date in the Julian or French Republican calendar starts with `julian` or `french`: `julian 1700-02-11`, `julian bet 1700 and 1701`, `french an XII-01-01` (or `french 12-01-01`; French months are 1-12 and 13 for the extra days). It keeps its own day, month and year, as Gramps stores them, and sorts on the Gregorian day it fell on, so `julian 1752-09-02` sorts the day before `1752-09-14`. Each calendar has its own leap years: `julian 1700-02-29` is a real day, `french 4-13-06` is not. A date that only makes sense as words is written `text: the winter of the great flood`, and Gramps keeps it as text, unsorted. Anything else is refused rather than stored as text.
+Dates are written in this format: `1890`, `1890-03`, `1890-03-14`, optionally after `abt`, `bef` or `aft`, and optionally after `est` or `calc`. Ranges are `bet 1890 and 1895`, spans `from 1890 to 1895`. A range or span that ends before it starts, such as `bet 1895 and 1890`, is refused. The two ends are compared only as far as both are written, so `bet 1890-03-14 and 1890-03` is in order. No calendar has a year 0, so `0`, `0-05-12` and `french 0` are refused; leave the date out when there is no year. A full date must be a real calendar day: `1890-02-31` is refused, `1892-02-29` is not. A date in the Julian or French Republican calendar starts with `julian` or `french`: `julian 1700-02-11`, `julian bet 1700 and 1701`, `french an XII-01-01` (or `french 12-01-01`; French months are 1-12 and 13 for the extra days). It keeps its own day, month and year, as Gramps stores them, and sorts on the Gregorian day it fell on, so `julian 1752-09-02` sorts the day before `1752-09-14`. Each calendar has its own leap years: `julian 1700-02-29` is a real day, `french 4-13-06` is not. A date that only makes sense as words is written `text: the winter of the great flood`, and Gramps keeps it as text, unsorted. Anything else is refused rather than stored as text.
 
 The prefixes `fr` and `republican` are aliases for `french` and follow the same date rules.
 
@@ -277,7 +277,7 @@ conflict: Citation C0123 has the same source and page with confidence 1; this op
 
 Within one list the same pair is refused before any request. **One page text per role**: give each role its own page text, for example `book 3, folio 12v, no. 40 (baptism)` and `book 3, folio 12v, no. 40 (godparent)`, so each citation keeps its own confidence and date.
 
-`add_media` still reuses by MD5 alone, the `[probable]` mark of `link_child` is still found by its prefix, and an object an earlier run made by the same key is skipped as before (an `add_person` only when it still names the same person, below), so a rerun of an applied list is still all `skip`.
+`add_media` still reuses by MD5 alone, the `[probable]` mark of `link_child` is still found by its prefix, and an object an earlier run made by the same key is skipped as before (an `add_person` only when it still names the same person, and an `add_citation` only when it still cites the same source and page, below), so a rerun of an applied list is still all `skip`.
 
 **A person key stands for one person.** An `add_person` whose key already made a person is a skip only when that person still has the op's first name and surname (compared without case and accents) and, when the op gives them, its gender and Gramps ID. Otherwise the op is a key collision: it names each field that differs, with the tree's value and the op's, and the list stops before the ops that would hang evidence on the wrong person. A key reused in another list for someone else is caught this way. Two cases still skip:
 
@@ -288,6 +288,17 @@ Outside those cases, a person corrected since the list landed (by hand or by ano
 
 ```
 conflict: key collision: 'p-john' already made Person I0042, and it differs: first_name 'Jon' in the tree, 'John' in this op. If it is the same person, corrected since, make this op match the tree or drop it (key:p-john still finds the person); if it is another person, give it a new key
+```
+
+**A citation key stands for one source and page.** An `add_citation` whose key already made a citation is a skip only when that citation still has the op's source and page (compared without the spaces around it). Otherwise the op is a key collision, and nothing is attached: reusing the citation would give this act the source and page of another one. The same two cases still skip:
+
+- a source or page that an `update_citation` of the same list sets on that citation (`key:<key>`, or the Gramps ID the `add_citation` gives). Only the values the list sets fit; any other source or page is a collision;
+- an op an earlier `--apply` of this same list logged as `done`.
+
+If it is the same citation, corrected since, make the `add_citation` match the tree. If it is another one, give it a new key.
+
+```
+conflict: key collision: 'c-bapt' already made Citation C0042, and it differs: page 'folio 12' in the tree, 'folio 40' in this op. If it is the same citation, corrected since, make this op match the tree; if it is another one, give it a new key
 ```
 
 The other `add_*` ops do not compare what a key already made yet: a reused key there is a skip whatever the object says, so keep keys unique across lists too.

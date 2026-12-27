@@ -1,0 +1,4 @@
+# gwt-siblings: a recent birth event keeps a deathless person possibly living. file | exact text | replacement | why
+gwt_siblings.py | return max(years, default=None) | return min(years, default=None) | an old baptism does not make a person born in 1950 look dead
+gwt_siblings.py | years.append(LIVING_FROM) | pass | «from 1950» outweighs an older baptism although it has no last year
+gwt_siblings.py | if _s(event.get('type')) in BIRTH_TYPES] | if _s(event.get('type')) == 'Birth'] | a recent baptism or christening counts as much as a recent birth

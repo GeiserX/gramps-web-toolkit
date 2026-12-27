@@ -192,7 +192,7 @@ def print_report(report: dict, limit: int) -> None:
     if "diff" in report:
         d = report["diff"]
         for k in ("changed", "new"):
-            print(f"{k}: " + ", ".join(f"{len(v)} {t}" for t, v in d[k].items() if v) or f"{k}: none")
+            print(f"{k}: " + (", ".join(f"{len(v)} {t}" for t, v in d[k].items() if v) or "none"))
         if d["last change"]:
             print(f"last change: {d['last change']['gramps_id']} at {d['last change']['change']}")
     if "ahnentafel" in report:
@@ -319,8 +319,6 @@ def _ask_server(server, client: Client, args):
 
 def _command_server(args):
     from . import server
-    if getattr(args, "limit", None) is not None and args.limit < 0:
-        raise BadInput("--limit must be nonnegative")
     if args.what == "search" and args.limit == 0:  # nothing to ask, so no login
         print(json.dumps([], ensure_ascii=False, indent=1))
         return 0
@@ -335,8 +333,6 @@ def _command_server(args):
 
 def _command_timeline(args):
     from .timeline import timeline
-    if args.limit < 0:
-        raise BadInput("--limit must be nonnegative")
     if args.limit == 0:  # nothing to ask, so no login
         print(json.dumps([], ensure_ascii=False, indent=1))
         return 0
@@ -606,12 +602,26 @@ def _print_check_report(args, report):
         json.dump(report, sys.stdout, ensure_ascii=False, indent=1)
         print()
     else:
+        if args.json:  # before the summary: a report that was not written must not print OK
+            try:
+                with open(args.json, "w", encoding="utf-8", opener=private_opener) as fh:
+                    json.dump(report, fh, ensure_ascii=False, indent=1)
+            except OSError as exc:
+                raise BadInput(f"--json {args.json}: {exc}") from exc
         print_report(report, args.limit)
         print(f"read {report['seconds']['read']} s, checks {report['seconds']['check']} s")
-        if args.json:
-            with open(args.json, "w", encoding="utf-8", opener=private_opener) as fh:
-                json.dump(report, fh, ensure_ascii=False, indent=1)
     return 1 if report["new"] else 0
+
+
+def _non_negative(value: str) -> int:
+    """A --limit: argparse stops with exit 2 on a negative one, which would cut rows off the end of a list."""
+    try:
+        n = int(value)
+    except ValueError:
+        n = -1
+    if n < 0:
+        raise argparse.ArgumentTypeError(f"must be a whole number, 0 or more, not {value!r}")
+    return n
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -657,7 +667,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--from", dest="from_tree", metavar="OLD",
                    help="a dump or gwt-apply snapshot of this tree: start from it and read again only what changed "
                         "since, instead of the whole tree; implies --baseline OLD unless --baseline or --known is given")
-    p.add_argument("--limit", type=int, default=30, help="findings printed per check (default 30)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="findings printed per check (default 30)")
     p.add_argument("--download", action="store_true",
                    help="read every image's thumbnail for media-tiny, media-uniform and media-dup-page (live tree, needs Pillow)")
     live_opts(p)
@@ -674,7 +684,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--type", dest="rtype", help="repository type, e.g. Archive")
     p.add_argument("--unlinked", action="store_true", help="also list sources with no repository and repositories no source lists")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
-    p.add_argument("--limit", type=int, default=30, help="sources listed with --unlinked, --suggest, --classify or --plan (default 30)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="sources listed with --unlinked, --suggest, --classify or --plan (default 30)")
     p.add_argument("--suggest", action="store_true", help="instead of the list: for each source with no repository, the one repository its publication info starts with; proposals only")
     p.add_argument("--ops", metavar="FILE", help="with --suggest or --plan, also write the proposals to a new file as gwt-apply ops with an empty ruling")
     p.add_argument("--plan", action="store_true", help="instead of the list: the --classify result as proposed gwt-apply ops (link a source to the one repository it names; add a repository many sources name), with letters, e-mails, requests and uncertain sources held; proposals only")
@@ -685,7 +695,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("find", help="people by surname, name or Gramps ID, with accents and old spellings folded; reads a dump, changes nothing")
     p.add_argument("term", help="a surname, a first name and surname, or a Gramps ID")
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
-    p.add_argument("--limit", type=int, default=30, help="people listed (default 30)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="people listed (default 30)")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
     live_opts(p)
 
@@ -705,7 +715,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
     p.add_argument("--ops", metavar="FILE", help="also write the proposals to a new file as gwt-apply update_event ops with an empty ruling")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
-    p.add_argument("--limit", type=int, default=30, help="proposals printed (default 30)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="proposals printed (default 30)")
     live_opts(p)
 
     p = sub.add_parser("links", help="which parent links have a record whose text names both parents; a report that changes nothing")
@@ -713,28 +723,28 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--level", choices=(*LEVELS, "flagged"), metavar="LEVEL",
                    help="list only the rows of this level (a level's full name, or 'flagged')")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
-    p.add_argument("--limit", type=int, default=30, help="rows printed (default 30)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="rows printed (default 30)")
     live_opts(p)
 
     p = sub.add_parser("component-evidence", help="citations, notes and media that two unconnected family groups share; a report that changes nothing")
     p.add_argument("tree", help="dump file (gwt-check dump, or check --save-dump)")
     p.add_argument("--root", help="Gramps ID whose family group is the main one (default: the largest)")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
-    p.add_argument("--limit", type=int, default=30, help="rows printed (default 30)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="rows printed (default 30)")
 
     p = sub.add_parser("act", help="set one transcribed act beside the tree: same date, place, parents, cited or not; a report that changes nothing")
     p.add_argument("actfile", help="JSON file with the act: kind, date, place, reference, subject, father, mother or spouse")
     p.add_argument("tree", help="dump file (gwt-check dump, or check --save-dump): one act is not worth a whole live read")
     p.add_argument("--person", metavar="GRAMPS_ID", help="the tree person the act is about; without it the act's name is searched")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
-    p.add_argument("--limit", type=int, default=30, help="people printed (default 30)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="people printed (default 30)")
 
     p = sub.add_parser("act-media", help="media on a person's events (event, citation, person, source kept apart), transcription notes and a file name proposal; a report that changes nothing, renames nothing")
     p.add_argument("tree", help="dump file or gwt-apply snapshot (local, read only; the live tree is never read)")
     p.add_argument("--person", action="append", required=True, metavar="GRAMPS_ID", help="a cited person (repeatable); nothing is searched by name")
     p.add_argument("--event", action="append", metavar="GRAMPS_ID", help="only this own event of the named persons (repeatable); default: all their own events")
     p.add_argument("--json", action="store_true", help="print the result as JSON, with the exact object references")
-    p.add_argument("--limit", type=int, default=30, help="person/event rows printed (default 30)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="person/event rows printed (default 30)")
 
     p = sub.add_parser("cites", help="events cited by another kind of act or a marginal mention; a report, never fails")
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
@@ -749,7 +759,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
     p.add_argument("--ops", metavar="FILE", help="also write the proposals to a new file as gwt-apply attach_existing ops with an empty ruling")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
-    p.add_argument("--limit", type=int, default=30, help="proposals printed (default 30)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="proposals printed (default 30)")
     live_opts(p)
 
     p = sub.add_parser("republican", help="recompute the Republican-to-Gregorian conversions written in notes; exits 1 when one differs")
@@ -761,7 +771,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("tree", nargs="?", help="dump file; without it the live tree is read")
     p.add_argument("--only", help="comma-separated sections: citations, discrepancies, witnesses")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
-    p.add_argument("--limit", type=int, default=15, help="lines printed per section (default 15)")
+    p.add_argument("--limit", type=_non_negative, default=15, help="lines printed per section (default 15)")
     live_opts(p)
 
     sub.add_parser("selftest", help="plant every error kind in a synthetic tree and prove each check fires")
@@ -770,12 +780,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("owner", help="dump read with an owner login")
     p.add_argument("guest", help="dump read with a guest login (same tree)")
     p.add_argument("--json", action="store_true", help="print the result as JSON")
-    p.add_argument("--limit", type=int, default=30, help="findings printed (default 30, 0 for all)")
+    p.add_argument("--limit", type=_non_negative, default=30, help="findings printed (default 30, 0 for all)")
 
     p = sub.add_parser("server", help="ask the server itself, read-only: history, relation, search, living")
     ss = p.add_subparsers(dest="what", required=True)
     q = ss.add_parser("history", help="the newest transactions: id, time, user, number of changes")
-    q.add_argument("--limit", type=int, default=20)
+    q.add_argument("--limit", type=_non_negative, default=20)
     q = ss.add_parser("undo-check", help="ask whether one transaction could be undone without a conflict (never undoes)")
     q.add_argument("transaction", type=int)
     q = ss.add_parser("relation", help="how one person is related to another, by handle")
@@ -784,18 +794,18 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--all", action="store_true", help="every path, not only the closest")
     q = ss.add_parser("search", help="full-text search: object type, Gramps ID and score, never the text")
     q.add_argument("query")
-    q.add_argument("--limit", type=int, default=10)
+    q.add_argument("--limit", type=_non_negative, default=10)
     q.add_argument("--type", help="restrict to one object type, e.g. note")
     q = ss.add_parser("living", help="where the server and possibly_living disagree about who is alive (Gramps IDs only)")
     q.add_argument("dump", help="a dump of the same tree")
     q.add_argument("--answers", help="a JSON file of saved server answers: only people missing from it are asked, and new answers are merged in")
-    q.add_argument("--limit", type=int, help="ask at most this many new people this run")
+    q.add_argument("--limit", type=_non_negative, help="ask at most this many new people this run")
     for q in ss.choices.values():
         q.add_argument("--config", help="KEY=VALUE file with GWT_URL, GWT_USERNAME and GWT_PASSWORD (or GWT_TOKEN), GWT_TREE")
 
     p = sub.add_parser("timeline", help="the events of people in date order, as the server lists them; Gramps IDs, types and dates only")
     p.add_argument("handles", nargs="+", help="person handles")
-    p.add_argument("--limit", type=int, default=200)
+    p.add_argument("--limit", type=_non_negative, default=200)
     p.add_argument("--config", help="KEY=VALUE file with GWT_URL, GWT_USERNAME and GWT_PASSWORD (or GWT_TOKEN), GWT_TREE")
 
     args = ap.parse_args(argv)
