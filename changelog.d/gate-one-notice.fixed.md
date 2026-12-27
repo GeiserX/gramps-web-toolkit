@@ -1,0 +1,1 @@
+`gwt-gate` avisa a la persona una sola vez por cada parada, aunque varias lanes la encuentren a la vez, y un aviso que nunca salio (la lane murio entre la parada y el aviso) lo manda la siguiente lane que lo reporta, en vez de perderse para siempre.
