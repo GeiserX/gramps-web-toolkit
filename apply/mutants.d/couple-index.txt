@@ -1,0 +1,3 @@
+gwt_apply/dupes.py | for first in {couple.father.full[0], couple.mother.full[0]}: | for first in {couple.father.full[0]}: | a couple written the other way round is never compared
+gwt_apply/dupes.py | return self._by_first.get(couple.father.full[0], []) | return [] | no couple is compared at all
+gwt_apply/dupes.py | if pair in seen.handles: | if False: | the same parents get a second family

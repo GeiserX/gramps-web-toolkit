@@ -27,10 +27,10 @@ gwt_apply/ops.py | str(n.get("type")).lower() == op["type"].lower() | True | a n
 gwt_apply/ops.py | (row.get(f) or "").strip() == op[f].strip() | True | a source with the same title but another author is not reused
 gwt_apply/ops.py | out.append(("date", date_key(row.get("date")) == date_key(parse_date(op["date"])), | out.append(("date", True, | a citation of the same page with another date is not reused
 gwt_apply/ops.py | rows.append(("description", theirs == op["description"].strip(), | rows.append(("description", True, | an undated event with another description is not folded into the existing one
-gwt_apply/dupes.py | return fold(a.first) == fold(b.first) != "" and bool(words - PARTICLES) | return fold(a.first) == fold(b.first) != "" and bool(words) | preflight does not call two couples the same on a shared "de" alone
+gwt_apply/dupes.py | return bool((set(a.full[1].split()) & set(b.full[1].split())) - PARTICLES) | return bool(set(a.full[1].split()) & set(b.full[1].split())) | preflight does not call two couples the same on a shared "de" alone
 gwt_apply/dupes.py | if not _same_couple(mine, other): | if False: | preflight flags only couples that look alike, not every pair of couples
-gwt_apply/dupes.py | if any(c.handles == pair for c in couples + seen): | if any(c.handles == pair for c in seen): | preflight leaves an add_family of two tree parents who already have a family to the apply, which reuses it
-gwt_apply/dupes.py | if any(c.handles == pair for c in couples + seen): | if any(c.handles == pair for c in couples): | preflight leaves a second add_family of the same parents to the apply, which reuses the first one's family
+gwt_apply/dupes.py | seen = CoupleIndex(couples)  # and each couple an op of the list makes, once it was compared | seen = CoupleIndex()  # and each couple an op of the list makes, once it was compared | preflight leaves an add_family of two tree parents who already have a family to the apply, which reuses it
+gwt_apply/dupes.py | seen.add(mine) | pass | preflight leaves a second add_family of the same parents to the apply, which reuses the first one's family
 gwt_apply/dupes.py | return _person_pass(ops, tree, ids, new) + _couple_pass(ops, tree, couples, new) | return _person_pass(ops, tree, ids, new) | preflight flags a couple already in the tree
 gwt_apply/ops.py | if not str(op.get("new_couple_reason") or "").strip() or not op.get("new_couple_of"): | if False: | validate refuses an allow_new_couple without its reason and compared families
 gwt_apply/cli.py | if not writes: | if False: | a dry run or a snapshot leaves no log anywhere unless --log is given
@@ -47,7 +47,7 @@ gwt_apply/dupes.py | return ((_same_spouse(a.father, b.father) and _same_spouse(
 gwt_apply/dupes.py | or (_same_spouse(a.father, b.mother) and _same_spouse(a.mother, b.father))) | or False) | preflight flags a tree couple written the other way round
 gwt_apply/dupes.py | continue  # the earlier op already says these are two couples | pass | an op named in an earlier op's new_couple_of needs no waiver of its own
 gwt_apply/dupes.py | if not any(op["op"] == "add_person" or (op["op"] == "add_family" and op.get("father") and op.get("mother")) | if not any(op["op"] == "add_person" | a list of only add_family ops is still compared with the tree's couples
-gwt_apply/dupes.py | return fold(a.first) == fold(b.first) != "" and bool(words - PARTICLES) | return fold(a.first) == fold(b.first) and bool(words - PARTICLES) | two spouses with no given name are not the same spouse
+gwt_apply/dupes.py | if not a.full[0] == b.full[0] != "": | if a.full[0] != b.full[0]: | two spouses with no given name are not the same spouse
 gwt_apply/dupes.py | continue  # a parent nobody can find: the apply reports it | pass | preflight leaves a family with a missing parent to the apply instead of crashing
 gwt_apply/ops.py | for f in ("children", "attach", "namesake_of", "new_couple_of", "use_loser"): | for f in ("children", "attach", "namesake_of", "use_loser"): | validate refuses a new_couple_of that is neither a list nor a text
 gwt_apply/ops.py | if handle is None and self.verify: | if False: | --verify reads an op on a Gramps ID merged away on the winner that carries the merge note

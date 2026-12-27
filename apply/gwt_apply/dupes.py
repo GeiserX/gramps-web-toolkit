@@ -18,6 +18,7 @@ Names are compared without case, accents or extra spaces.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from .dates import DateError, parse_date
 from .ops import _ref_list, fold, stable_handle
@@ -35,13 +36,13 @@ class Who:
     parents: set[str] = field(default_factory=set)
     spouses: set[str] = field(default_factory=set)
 
-    @property
+    @cached_property  # a pass compares each person many times, and never renames one
     def full(self) -> tuple[str, str]:
         return (fold(self.first), fold(self.surname))
 
-    @property
+    @cached_property
     def loose(self) -> tuple[str, str]:
-        first, sur = fold(self.first).split(), fold(self.surname).split()
+        first, sur = (part.split() for part in self.full)
         return (first[0] if first else "", sur[0] if sur else "")
 
     def label(self) -> str:
@@ -74,13 +75,34 @@ PARTICLES = {"de", "del", "la", "las", "los", "y", "e", "i", "da", "das", "do", 
 
 
 def _same_spouse(a: Who, b: Who) -> bool:
-    words = set(fold(a.surname).split()) & set(fold(b.surname).split())
-    return fold(a.first) == fold(b.first) != "" and bool(words - PARTICLES)
+    if not a.full[0] == b.full[0] != "":
+        return False
+    return bool((set(a.full[1].split()) & set(b.full[1].split())) - PARTICLES)
 
 
 def _same_couple(a: Couple, b: Couple) -> bool:
     return ((_same_spouse(a.father, b.father) and _same_spouse(a.mother, b.mother))
             or (_same_spouse(a.father, b.mother) and _same_spouse(a.mother, b.father)))
+
+
+class CoupleIndex:
+    """The couples seen so far, so a new one is compared with the few that can match it and not with every couple."""
+
+    def __init__(self, couples=()):
+        self.handles: set[tuple[str, str]] = set()  # the parents' handles of every couple
+        self._by_first: dict[str, list[Couple]] = {}  # folded given names of either spouse -> couples
+        for c in couples:
+            self.add(c)
+
+    def add(self, couple: Couple) -> None:
+        self.handles.add(couple.handles)
+        for first in {couple.father.full[0], couple.mother.full[0]}:
+            self._by_first.setdefault(first, []).append(couple)
+
+    def near(self, couple: Couple) -> list[Couple]:
+        """Every couple `_same_couple` can accept for this one (one spouse has the father's given names), in the order
+        they were added."""
+        return self._by_first.get(couple.father.full[0], [])
 
 
 def tree_people(client) -> tuple[list[Who], dict[str, set[str]], list[Couple]]:
@@ -217,7 +239,7 @@ def _couple_pass(ops: list[dict], tree: list[Who], couples: list[Couple], new: d
     # a family an earlier run of this list made is in the tree under stable_handle(key): it is still that op
     made = {stable_handle(k[4:]): k for k in by_key}
     problems = []
-    seen: list[Couple] = []
+    seen = CoupleIndex(couples)  # and each couple an op of the list makes, once it was compared
     for op in ops:
         if op["op"] != "add_family" or not (op.get("father") and op.get("mother")):
             continue
@@ -231,12 +253,12 @@ def _couple_pass(ops: list[dict], tree: list[Who], couples: list[Couple], new: d
             continue  # a parent nobody can find: the apply reports it
         # the handles the apply gives these parents: a person an op makes gets stable_handle(key)
         pair = tuple(w.handle or stable_handle(r[4:]) for r, w in zip((op["father"], op["mother"]), sides))
-        if any(c.handles == pair for c in couples + seen):
+        if pair in seen.handles:
             continue  # these very parents already have a family, in the tree or from an earlier op: the apply reuses it
         mine = Couple(f"key:{op['key']}", sides[0], sides[1], pair)
         compared = set(_ref_list(op.get("new_couple_of") or [])) if op.get("allow_new_couple") else set()
         compared |= {stable_handle(r[4:]) for r in compared if r.startswith("key:")}
-        for other in couples + seen:
+        for other in seen.near(mine):
             if other.ref in compared or (other.handle and other.handle in compared):
                 continue
             earlier = made.get(other.handle) if other.handle else other.ref
@@ -251,5 +273,5 @@ def _couple_pass(ops: list[dict], tree: list[Who], couples: list[Couple], new: d
                             f"family {other.ref} ({other.father.label()} x {other.mother.label()}) {where}{note}; "
                             "use that family, or set allow_new_couple with new_couple_reason and new_couple_of "
                             "naming it")
-        seen.append(mine)
+        seen.add(mine)
     return problems

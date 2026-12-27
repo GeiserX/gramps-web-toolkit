@@ -5488,3 +5488,19 @@ def test_a_key_that_already_made_another_citation_stops_instead_of_reusing_it(fa
         assert list(fake.store["citations"]) == made
         assert not fake.by_id("events", "E0002").get("citation_list")
     assert run(fake, [first])[0].status == "skip", "an exact repeat is still idempotent"
+
+
+def test_the_couple_index_finds_a_couple_written_the_other_way_round():
+    """Every couple is indexed under both spouses' given names, so the swapped case is still compared: a new couple
+    whose father is the made couple's mother has to find it, or the same family would be added twice."""
+    from gwt_apply.dupes import Couple, CoupleIndex, Who
+
+    anna, bob = Who("key:p-anna", "Anna", "Example"), Who("key:p-bob", "Bob", "Example")
+    made = Couple("key:f-ba", bob, anna, ("h-bob", "h-anna"))
+    index = CoupleIndex([made])
+    swapped = Couple("key:f-ab", anna, bob, ("h-anna", "h-bob"))
+    assert index.near(swapped) == [made], "the new father is the made couple's mother"
+    straight = Couple("key:f-ba2", bob, anna, ("h-bob2", "h-anna2"))
+    assert index.near(straight) == [made]
+    other = Couple("key:f-zz", Who("key:p-zed", "Zed", "Else"), anna, ("h-zed", "h-anna"))
+    assert index.near(other) == [], "a couple that shares no given name is not compared"
