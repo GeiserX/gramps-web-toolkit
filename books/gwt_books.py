@@ -28,7 +28,7 @@ never talks to a site. A person opens the image, then types what it showed.
 Dates are YYYY, YYYY-MM or YYYY-MM-DD. The log is a TSV: --log, else $GWT_BOOKS, else ./libros.tsv.
 Standard library only.
 """
-import argparse, calendar, csv, datetime, json, os, re, sys, tempfile
+import argparse, calendar, csv, datetime, json, os, re, sys, tempfile, unicodedata
 try:
     from gwt_core import usage
 except ImportError:  # from a checkout: look for the sibling core, else note nothing
@@ -747,6 +747,55 @@ def cmd_review_locator(args):
     return 0
 
 
+_LETTERS = str.maketrans({'ø': 'o', 'ß': 'ss', 'æ': 'ae', 'œ': 'oe', 'đ': 'd', 'ð': 'd', 'ł': 'l', 'þ': 'th'})
+
+
+def _folded(text):
+    """Words as they compare: lower case, no accents, a letter NFKD does not decompose written out, punctuation to
+    spaces."""
+    flat = unicodedata.normalize('NFKD', str(text or '')).lower().translate(_LETTERS)
+    flat = ''.join(c for c in flat if not unicodedata.combining(c)).lower()
+    return ' '.join(re.sub(r'[^0-9a-z]+', ' ', flat).split())
+
+
+def dup_acts(rows):
+    """The same entry seen in more than one book: one original, several copies. Two rows from different books on
+    the same date are a candidate; when what was read on them folds to the same words, the candidate is strong.
+    It never says they are the same act: that takes reading both, so the verdict only says where to look."""
+    by_date = {}
+    for row in rows:
+        by_date.setdefault(row['date'], []).append(row)
+    out = []
+    for day in sorted(by_date):
+        group = by_date[day]
+        books = sorted({r['book'] for r in group})
+        if len(books) < 2:
+            continue
+        words = {_folded((r.get('acts') or '') + ' ' + (r.get('note') or '')) for r in group}
+        one = len(words) == 1 and all(words)
+        out.append({'date': day, 'books': books,
+                    'views': [f"{r['book']}:{r['image']}" for r in group],
+                    'acts': '; '.join(sorted({r['acts'] for r in group if r.get('acts')})),
+                    'verdict': 'one original, several copies' if one else 'review'})
+    return out
+
+
+def cmd_dup_acts(args):
+    rows = read_log(args.log or 'libros.tsv')
+    found = dup_acts(rows)
+    if args.json:
+        print(json.dumps(found, ensure_ascii=False, indent=1))
+        return 0
+    if not found:
+        print('no entry appears in more than one book')
+        return 0
+    print('date\tbooks\tviews\tacts\tverdict')
+    for row in found:
+        print('\t'.join([row['date'], ','.join(row['books']), ','.join(row['views']), row['acts'] or '-',
+                         row['verdict']]))
+    return 0
+
+
 EPILOG = """examples:
   gwt-books add --book register-1 --image 120 --date 1905-03 --note baptisms
   gwt-books next --book register-1 --target 1926-05 --total 640
@@ -780,6 +829,10 @@ def main(argv=None):
     t.add_argument('--target')
     t.add_argument('--total', type=positive)
     sub.add_parser('books', help='every book in the log, one line each: how much of it is indexed')
+    d = sub.add_parser('dup-acts', help='the same entry seen in more than one book: one original, several copies')
+    d.add_argument('--log', default=argparse.SUPPRESS,
+                   help='the gwt-books log (default ./libros.tsv); accepted here or before the command')
+    d.add_argument('--json', action='store_true')
     r = sub.add_parser('read-so-far', help='what one reader left for the next: views, last one read, next to open')
     r.add_argument('--book', type=book_name, required=True)
     r.add_argument('--from', dest='from_date', help='first date of the stretch, YYYY[-MM[-DD]]')
@@ -808,7 +861,7 @@ def main(argv=None):
     run = {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
            'books': cmd_books, 'total': cmd_total, 'export': cmd_export, 'order-volumes': cmd_order_volumes,
            'review-views': cmd_review_views, 'review-locator': cmd_review_locator,
-           'read-so-far': cmd_read_so_far, 'merge': cmd_merge}[args.cmd]
+           'read-so-far': cmd_read_so_far, 'merge': cmd_merge, 'dup-acts': cmd_dup_acts}[args.cmd]
     if usage is None:  # run on its own, without the package: no notes, exactly as before
         return run(args)
     with usage.timed('gwt-books ' + args.cmd):

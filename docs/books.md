@@ -92,6 +92,16 @@ Name index first: the books sheet may have a sixth column `kind`: `indice` (a na
 If recorded dates go backwards, the queue keeps the candidate book but leaves its suggested image empty and explains which landmarks need checking. It reads three local files and writes nothing. It never fetches an image and never touches the tree. A row is a place to look, not a finding: the act stays a lead until someone reads it.
 
 
+## gwt-books dup-acts: one original in several portals
+
+The same entry can be in two books, two rolls or two portals. `gwt-books dup-acts [--log libros.tsv] [--json]` reads the views log and groups the rows by date across different books: when what was read on them folds to the same words (`bautismos, fol. 3` and `BAUTISMOS fol 3` are the same), it says **one original, several copies**; when only the date matches, it says **review**, because a date alone is not identity. One book twice on a date is not a copy of itself, and two rows with nothing read are no evidence either.
+
+```
+gwt-books dup-acts --log libros.tsv
+```
+
+The verdict only says where to look. Two rows are the same act when both have been read, not when a tool compares their labels.
+
 ## gwt-sweep: a whole book in small batches
 
 For a sweep of every image of a book, `gwt-sweep` keeps a local checkpoint so a stopped sweep resumes where it was, and a pause lock for when the site warns. It fetches nothing; the agent that opens the images asks it for a batch, reads it, then marks it done.

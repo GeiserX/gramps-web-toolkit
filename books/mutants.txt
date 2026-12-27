@@ -108,3 +108,9 @@ gwt_sweep.py | zone = B.zone(marks, B.parse_date(args.target), total) if marks e
 gwt_sweep.py | lines.append('still to read: ' + (_ranges(missing) if missing else 'nothing')) | lines.append('still to read: ' + _ranges(missing)) | a book with nothing left says nothing, not an empty list
 gwt_sweep.py | read = [m for m in marks if m[0] in done]  # a dated view the sweep has not marked read was not read | read = marks  # a dated view the sweep has not marked read was not read | a dated view the sweep has not read yet is neither the last read nor one to skip
 gwt_sweep.py | elif not read: | elif False: | with no dated view marked read, the handoff says so instead of naming one
+gwt_books.py | if len(books) < 2: | if len(books) < 1: | one book twice on a date is not a copy of itself
+gwt_books.py | one = len(words) == 1 and all(words) | one = len(words) == 1 | two rows with nothing read are no evidence that they are the same entry
+gwt_books.py | words = {_folded((r.get('acts') or '') + ' ' + (r.get('note') or '')) for r in group} | words = {(r.get('acts') or '') + ' ' + (r.get('note') or '') for r in group} | accents and case do not split the same words
+gwt_books.py | 'verdict': 'one original, several copies' if one else 'review'}) | 'verdict': 'one original, several copies'}) | different acts on the same date only ask for a review
+gwt_books.py | d.add_argument('--log', default=argparse.SUPPRESS, | d.add_argument('--log', default=None, | a --log given before the command is not lost by the command own option
+gwt_books.py | flat = unicodedata.normalize('NFKD', str(text or '')).lower().translate(_LETTERS) | flat = unicodedata.normalize('NFKD', str(text or '')).translate(_LETTERS) | a letter NFKD does not decompose (ss, o-slash, ae) is still a letter when two readings compare, and upper case reaches the same table
