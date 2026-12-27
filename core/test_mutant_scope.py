@@ -213,8 +213,8 @@ def test_a_changed_module_brings_the_rows_of_the_modules_that_import_it(repo, no
                   "two/gamma.py": "VALUE = 1\nimport alpha\n"})
     git(repo, "branch", "-f", "main")
     commit(repo, {"one/alpha.py": "VALUE = 1\nOTHER = 5\n"})
-    # one step only, inside the package: not far.py, which imports beta.py, and not gamma.py in `two`
-    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2"]
+    # one step only, inside the package: includes two/mutants.txt:2 (which also targets one/beta.py), not far.py or two/gamma.py
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2", "two/mutants.txt:2"]
 
 
 def test_files_git_does_not_track_yet_count_as_added(repo, no_pytest, capsys):
@@ -249,6 +249,13 @@ def test_a_new_pytest_config_brings_every_row_of_its_package(repo, no_pytest, ca
     assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2"]
 
 
+def test_a_new_pytest_ini_actually_catches_a_surviving_mutant(repo, capsys):
+    commit(repo, {"one/pytest.ini": "[pytest]\naddopts = -k beta\n"})
+    ran, out = run(capsys, "--base", "main", code=1)
+    assert ran == ["one/mutants.txt:1", "one/mutants.txt:2"] and "SURVIVED one/mutants.txt:1" in out
+
+
+@pytest.mark.skipif(pytest.version_tuple < (9, 0), reason="pytest.toml needs pytest 9.0")
 def test_a_new_pytest_toml_actually_catches_a_surviving_mutant(repo, capsys):
     commit(repo, {"one/pytest.toml": '[pytest]\naddopts = ["-k", "beta"]\n'})
     ran, out = run(capsys, "--base", "main", code=1)
@@ -329,3 +336,33 @@ def test_latin1_source_and_test_files_do_not_crash_selection(repo, no_pytest, ca
     assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1"]
     (repo / "one/latin.py").write_bytes(b"# -*- coding: latin-1 -*-\n# caf\xe9\nimport alpha\n")
     assert runner._importers("one", {"one/alpha.py", "one/latin.py"}, {"one/alpha.py": True}) == {"one/latin.py"}
+
+
+def test_an_edited_test_that_adds_a_target_name_brings_that_targets_rows(repo, no_pytest, capsys):
+    commit(repo, {"one/test_alpha.py": TEST.format("alpha") + "\nfrom beta import VALUE as B\n"})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2"]
+
+
+def test_repairing_non_utf8_base_pyproject_and_editing_latin1_test_do_not_crash(repo, no_pytest, capsys):
+    (repo / "pyproject.toml").write_bytes(b"\xff\xfeinvalid utf-8")
+    (repo / "one/test_latin.py").write_bytes(b"# -*- coding: latin-1 -*-\n# caf\xe9\nimport alpha\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-m", "non-utf8 base")
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"pyproject.toml": '[project]\nname = "demo"\n'})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2", "two/mutants.txt:1", "two/mutants.txt:2"]
+    git(repo, "reset", "--hard", "main")
+    (repo / "one/test_latin.py").write_bytes(b"# -*- coding: latin-1 -*-\n# caf\xe9 2\nimport alpha\n")
+    git(repo, "add", "one/test_latin.py")
+    git(repo, "commit", "-m", "edit latin1 test")
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1"]
+
+
+def test_a_cross_package_listing_for_a_same_package_importer_runs(repo, no_pytest, capsys):
+    commit(repo, {
+        "one/client.py": "import alpha\nCLIENT = 1\n",
+        "two/mutants.d/cross.txt": "../one/client.py | CLIENT = 1 | CLIENT = 2 | cross-pkg importer\n",
+    })
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"one/alpha.py": "VALUE = 1\nOTHER = 2\n"})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "two/mutants.d/cross.txt:1"]

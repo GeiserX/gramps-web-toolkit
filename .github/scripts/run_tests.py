@@ -204,6 +204,11 @@ def _git(*args):
     return subprocess.run(["git", "-C", str(ROOT), *args], stdout=subprocess.PIPE, text=True, check=True).stdout
 
 
+def _git_bytes(*args):
+    """git's raw bytes output; preserves check=True without failing UTF-8 decoding on historical blobs."""
+    return subprocess.run(["git", "-C", str(ROOT), *args], stdout=subprocess.PIPE, check=True).stdout
+
+
 def _changes(fork):
     """{path: whether the file was there at `fork`} for every changed file. A file git does not track yet counts as added,
     and --no-renames gives a moved file as one removed and one added."""
@@ -240,7 +245,7 @@ def _root_pytest_changed(changed, fork):
         if path != "pyproject.toml":
             return True
         cur = _pytest_toml((ROOT / path).read_bytes()) if (ROOT / path).exists() else None
-        prev = _pytest_toml(_git("show", f"{fork}:{path}")) if old else None
+        prev = _pytest_toml(_git_bytes("show", f"{fork}:{path}")) if old else None
         if cur != prev:
             return True
     return False
@@ -267,8 +272,10 @@ def _less_guarded(name, targets, changed, fork):
     def named(text):
         return {stem for stem in stems if re.search(rf"\b{re.escape(stem)}\b", text)}
 
-    texts = {path: _git("show", f"{fork}:{path}") for path in edited}
-    hits = [named(Path(path).stem.removeprefix("test_") + "\n" + text) for path, text in texts.items()]
+    texts = {path: _git_bytes("show", f"{fork}:{path}").decode("utf-8", errors="replace") for path in edited}
+    cur_texts = {path: ((ROOT / path).read_bytes().decode("utf-8", errors="replace") if (ROOT / path).exists() else "")
+                 for path in edited}
+    hits = [named(Path(path).stem.removeprefix("test_") + "\n" + texts[path] + "\n" + cur_texts[path]) for path in edited]
     if not all(hits):
         return targets
     for test in (ROOT / name).rglob("test_*.py"):  # with the edited ones, the tests as they were at `fork`
@@ -308,6 +315,7 @@ def changed_rows(pkgs, base):
     changed = _changes(fork)
     root_cfg = _root_pytest_changed(changed, fork)
     new, near = set(), set()
+    by_pkg = []
     for name in pkgs:
         rows = []
         for listing in mutant_listings(ROOT / name):
@@ -320,8 +328,16 @@ def changed_rows(pkgs, base):
                 rows.append(((listing, n), (ROOT / name / file).resolve().relative_to(ROOT.resolve()).as_posix()))
                 if lines[n - 1] not in before:
                     new.add((listing, n))
+        by_pkg.append((name, rows))
+    all_targets = {target for _name, rows in by_pkg for _row, target in rows}
+    imported = set()
+    if not root_cfg:
+        for pkg in {Path(target).parts[0] for target in all_targets if len(Path(target).parts) > 1}:
+            pkg_targets = {target for target in all_targets if target.startswith(f"{pkg}/")}
+            imported.update(_importers(pkg, pkg_targets, changed))
+    for name, rows in by_pkg:
         targets = {target for _row, target in rows}
-        affected = targets if root_cfg else {*changed, *_less_guarded(name, targets, changed, fork), *_importers(name, targets, changed)}
+        affected = targets if root_cfg else {*changed, *_less_guarded(name, targets, changed, fork), *imported}
         near.update(row for row, target in rows if target in affected)
     print(f"{len(changed)} files changed since {base}: {len(new)} new rows and {len(near - new)} rows near the change", flush=True)
     return new.union(near)

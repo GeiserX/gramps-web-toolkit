@@ -4,7 +4,8 @@
 ../.github/scripts/run_tests.py | if lines[n - 1] not in before: | if False: | a new or edited row runs, though its target did not change
 ../.github/scripts/run_tests.py | affected = targets if root_cfg else {*changed, | affected = targets if root_cfg else { | the rows of a changed file run
 ../.github/scripts/run_tests.py | *_less_guarded(name, targets, changed, fork), |  | | the rows a changed test or helper may guard less run
-../.github/scripts/run_tests.py | , *_importers(name, targets, changed)} | } | the rows of a module that imports a changed one run
+../.github/scripts/run_tests.py | , *imported} | } | the rows of a module that imports a changed one run
+../.github/scripts/run_tests.py | pkg_targets = {target for target in all_targets if target.startswith(f"{pkg}/")} | pkg_targets = {target for _r, target in by_pkg[0][1]} | cross-package listings of same-package importers run
 ../.github/scripts/run_tests.py | return new.union(near) | return near | a new row always runs
 ../.github/scripts/run_tests.py | return new.union(near) | return new.union(sorted(near)[:600]) | a large change runs every row near it, not a part of them
 ../.github/scripts/run_tests.py | changed = {path: status != "A" | changed = {path: status == "D" | added lines can switch a test off, so any edit of a test brings back the rows it guards
@@ -13,7 +14,8 @@
 ../.github/scripts/run_tests.py | if any((Path(path).name in PYTEST_CONFIG or (old and path not in known)) | if any((False or (old and path not in known)) | a new conftest.py or pytest config brings every row of its package
 ../.github/scripts/run_tests.py | if any((Path(path).name in PYTEST_CONFIG or (old and path not in known)) | if any((old or Path(path).name in PYTEST_CONFIG) and path not in known | a pytest config that has its own mutant still brings every row of its package
 ../.github/scripts/run_tests.py | if any((Path(path).name in PYTEST_CONFIG or (old and path not in known)) | if any((True) | a new data file brings back no rows
-../.github/scripts/run_tests.py | prev = _pytest_toml(_git("show", f"{fork}:{path}")) if old else None | prev = None | removing a root pyproject.toml pytest table brings every row
+../.github/scripts/run_tests.py | prev = _pytest_toml(_git_bytes("show", f"{fork}:{path}")) if old else None | prev = None | removing a root pyproject.toml pytest table brings every row
+../.github/scripts/run_tests.py | prev = _pytest_toml(_git_bytes("show", f"{fork}:{path}")) if old else None | prev = _pytest_toml(_git("show", f"{fork}:{path}")) if old else None | repairing a non-utf8 base root pyproject.toml does not crash
 ../.github/scripts/run_tests.py | return object() | return None | malformed or non-utf8 root pyproject.toml fails safe and brings every row
 ../.github/scripts/run_tests.py | PYTEST_CONFIG = {"conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg", "pyproject.toml"} | PYTEST_CONFIG = {"conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"} | new pytest 9 and hidden pytest config files bring every row of their package
 ../.github/scripts/run_tests.py | affected = targets if root_cfg else | affected = targets if False else | a root pytest config brings every row in the repository
@@ -25,6 +27,7 @@
 ../.github/scripts/run_tests.py | and not path.startswith((f"{name}/mutants.txt", f"{name}/mutants.d/")) | and True | an edited list of rows is not a helper
 ../.github/scripts/run_tests.py | for path, old in changed.items() if path.startswith(f"{name}/")} | for path, old in changed.items()} | a helper brings the rows of its own package only
 ../.github/scripts/run_tests.py | Path(path).stem.removeprefix("test_") | "" | the file name of a test says what it guards
+../.github/scripts/run_tests.py | + "\n" + cur_texts[path]) | ) | an edited test that adds a target name brings that targets rows
 ../.github/scripts/run_tests.py | if not all(hits): | if not any(hits): | an edited test that names no target brings every row of its package
 ../.github/scripts/run_tests.py | set().union(*hits, stems - named( | set().union(*hits, set() and named( | a file that no test names is guarded by any edited test
 ../.github/scripts/run_tests.py | if path not in changed and not _skip(test): | if not _skip(test): | a new test does not hide that no test named a file before
