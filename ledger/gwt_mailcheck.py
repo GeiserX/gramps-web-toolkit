@@ -193,6 +193,14 @@ def parse_day(text):
     return None
 
 
+EXPORTED_FIELDS = tuple(sorted(set(COLUMNS.values())))
+
+
+def comparable(mail):
+    """Only the fields an export carries: a format's extra keys are not a difference."""
+    return {field: mail.get(field) for field in EXPORTED_FIELDS}
+
+
 def sent_identity(mail):
     """An exported ID is only comparable within an explicitly named sending account."""
     account, message_id = (mail.get(field) for field in ('account', 'id'))
@@ -202,13 +210,13 @@ def sent_identity(mail):
 
 
 def reconcile_sent_copies(sent):
-    """Keep one exact copy. Retain conflicting variants as ambiguity evidence."""
+    """Keep one copy that agrees on the exported fields. Retain conflicting variants as ambiguity evidence."""
     first, conflicts, rows = {}, set(), []
     for mail in sent:
         key = sent_identity(mail)
         if key is not None:
             if key in first:
-                if first[key] == mail:
+                if comparable(first[key]) == comparable(mail):
                     continue
                 conflicts.add(key)
             else:

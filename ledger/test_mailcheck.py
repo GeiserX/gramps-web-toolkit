@@ -160,6 +160,23 @@ class MailCheckTest(unittest.TestCase):
         _, out = run('replies', *sent_files, '--inbox', inbox)
         self.assertEqual(out.splitlines(), [f"Sent-X\t{TO}\tFictional request\t2026-12-13\tIn-X"])
 
+    def test_extra_json_key_alone_is_not_a_conflict(self):
+        row = {'account': 'example@example.test', 'id': 'Sent-X', 'to': TO, 'subject': 'Fictional request',
+               'thread': 'Thread-X', 'date': '2026-12-01', 'followup': '2026-12-14', 'reply': ''}
+        extra = dict(row, etiqueta='ficticia', nota='otra clave que el export no declara')
+        a = self.write('first.json', json.dumps([row]))
+        b = self.write('extra.json', json.dumps([extra]))
+        sent_files = ('--sent', a, '--sent', b)
+        with redirect_stderr(io.StringIO()) as err, redirect_stdout(io.StringIO()) as out:
+            code = M.main(['due', *sent_files, '--on', '2026-12-14', '--ics'])
+        self.assertEqual(code, 0)
+        self.assertNotIn('conflicting exports', err.getvalue())
+        self.assertEqual(out.getvalue().count('BEGIN:VEVENT'), 1)
+        inbox = self.write('inbox.json', json.dumps([{'from': TO, 'subject': row['subject'],
+                           'thread': row['thread'], 'date': '2026-12-13', 'id': 'In-X'}]))
+        _, reply = run('replies', *sent_files, '--inbox', inbox)
+        self.assertEqual(reply.splitlines(), [f"Sent-X\t{TO}\tFictional request\t2026-12-13\tIn-X"])
+
     def test_conflicting_copies_hold_one_message_and_keep_unrelated_reminders(self):
         row = {'account': 'example@example.test', 'id': 'Sent-X', 'to': TO, 'subject': 'Fictional request',
                'thread': 'Thread-X', 'date': '2026-12-01', 'followup': '2026-12-14', 'reply': ''}

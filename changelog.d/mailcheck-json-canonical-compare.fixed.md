@@ -1,0 +1,1 @@
+`gwt-mailcheck` compara las copias exportadas de un envío solo por los campos que el export declara, así que una clave extra en un export JSON no marca un conflicto falso ni silencia el aviso de seguimiento y de respuesta.
