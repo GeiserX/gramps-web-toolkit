@@ -1,0 +1,1 @@
+`gwt-books read-so-far` avisa del extremo superior del tramo con la fecha mas alta del registro, no con la del ultimo asiento: si las fechas no van en orden de imagen, el aviso ya no nombra una fecha que no es la mayor.

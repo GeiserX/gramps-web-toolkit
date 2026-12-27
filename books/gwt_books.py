@@ -295,11 +295,13 @@ def read_so_far(vrows, lo=None, hi=None):
     inside = [r for r in vrows
               if (lo is None or parse_date(r['date']) >= lo) and (hi is None or parse_date(r['date']) <= hi)]
     warnings = []
-    if vrows and lo is not None and lo < parse_date(vrows[0]['date']):
-        warnings.append(f'the range starts before the earliest view recorded ({parse_date(vrows[0]["date"])}): '
+    earliest = min(parse_date(r['date']) for r in vrows) if vrows else None
+    if earliest is not None and lo is not None and lo < earliest:
+        warnings.append(f'the range starts before the earliest view recorded ({earliest}): '
                         'views before it are not in the log')
-    if vrows and hi is not None and hi > parse_date(vrows[-1]['date']):
-        warnings.append(f'the range ends after the latest view recorded ({parse_date(vrows[-1]["date"])}): '
+    latest = max(parse_date(r['date']) for r in vrows) if vrows else None
+    if latest is not None and hi is not None and hi > latest:
+        warnings.append(f'the range ends after the latest view recorded ({latest}): '
                         'views after it are not in the log')
     if not inside:
         return dict(views=[], last_view=None, next_image=None, warnings=warnings)
