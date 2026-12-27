@@ -88,3 +88,14 @@ gwt_book_gaps.py | a.lo is None or a.hi is None or a.lo > a.hi): | a.lo is None 
 gwt_book_gaps.py | not a.place or not a.kind or | not a.kind or | parish mode needs the place
 gwt_book_gaps.py | if row['first_year'] > row['last_year']: | if False: | a backwards span is refused with its line
 gwt_book_queue.py | if row['first_year'] > row['last_year']: | if False: | a backwards span in the books sheet is refused with its line
+gwt_catalogue.py | if first <= 0 or last <= 0 or last < first: | if first <= 0 or last <= 0: | a span that ends before it starts is not a span
+gwt_catalogue.py | proposals[key] = prop | proposals.setdefault(key, prop) | the last note for a book wins, never the first
+gwt_catalogue.py | if row['kind'] == NOT_A_CORRECTION: | if False: | a lacuna another copy covers is not a correction and gets no notice
+gwt_catalogue.py | if declared == seen: | if False: | a ficha the readings agree with has nothing to correct
+gwt_catalogue.py | 'fecha_apta_para_filtro': False, | 'fecha_apta_para_filtro': True, | a span read from images never filters as continuous coverage
+gwt_catalogue.py | for field in UNPROVEN:  # empty strings, never null: a loader that wants text never chokes on this row | for field in []:  # empty strings, never null: a loader that wants text never chokes on this row | an unproven field comes out as an empty string, never as null
+gwt_catalogue.py | images = f" (vistas {', '.join(prop['imagenes'])})" if prop['imagenes'] else '' | images = '' | the notice names the images the years came from
+gwt_catalogue.py | + (f"- Ficha: {prop['url']}\n" if prop['url'] else '') | + '' | the notice carries the ficha it is about
+gwt_catalogue.py | if proposals or lacunae: | if proposals: | a folder is made for the lacuna note too
+gwt_catalogue.py | if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', today): | if False: | a date that is not a date is refused, never stamped
+gwt_catalogue.py | out[key] = base if seen[base] == 1 else f'{base}-{seen[base]}' | out[key] = base | a book with two fichas, or two labels that fold to one file name, gets one notice each

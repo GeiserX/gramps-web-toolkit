@@ -105,6 +105,20 @@ gwt-sweep status
 
 The state file is JSON: `--state`, else `$GWT_SWEEP`, else `./barrido.json`.
 
+## gwt-catalogue: the Atlas correction and the notice for the archive
+
+`gwt-catalogue` turns those notes into the two things a wrong ficha needs: the correction for the Atlas and the notice for the archive that published it. It reads `catalogue.tsv` (`GWT_STATE_DIR`, else `~/.local/state/gwt`) and writes drafts into `--out`; it never calls the network and never sends anything.
+
+```
+gwt-catalogue drafts --out borradores
+```
+
+It writes `atlas-fuentes-propuesta.json` with one row per book the readings contradict, shaped as a `fuentes.json` row: `signatura`, `url`, `desde`, `hasta` (from the images read), `precision_fecha`, `fecha_apta_para_filtro`, `fecha_cotejo` and `nota`, plus `antes` (the years the ficha declares), `imagenes` (the views the readings came from) and `faltan`.
+
+This file is a work list, not a snapshot: it cannot be loaded by `gwt_fetch.catalogo_fuentes.load_snapshot` until a person fills every field named in `faltan` — `codigo_territorio`, `ine`, `archivo`, `nivel`, `acceso`, `relacion_territorial`, `siguiente_paso`, `municipio` and `punto`. They come out as empty strings, never as null and never invented: an Atlas row that invents its archive is worse than no row. The loader wants all thirteen text fields as strings, a two-digit `codigo_territorio` from 01 to 52, an empty or five-digit `ine` with the same province, an `https` URL and an explicit boolean for `fecha_apta_para_filtro`; the tests fill a proposal from `faltan` and load it, so the shape is the loader's, not an imitation. `fecha_apta_para_filtro` is always false, because a span read from images is not a declared continuous coverage.
+
+It also writes `aviso-<signatura>.md`, a draft notice in Spanish that states the span the ficha declares, the span the images show, the views they came from and the ficha's URL, asks only that the description's years be reviewed, and carries no personal data. A person reviews and signs it; the tool never sends it. Two labels that fold to the same file name (`MS/12` and `MS 12`) get one notice each, never one overwriting the other. A note of kind `lacuna` (a gap another copy covers) is not a correction: it goes to `lacunas.md` with no notice. A span that does not read as years, or one that ends before it starts, is refused with its reason, row by row, so a book with one bad row still gets the correction its good rows support.
+
 ## gwt-book-gaps: the years no book covers
 
 `gwt-book-gaps` reads the same books sheet as `gwt-book-queue`, with an optional `tipo` column (baptisms, marriages, burials; a different name from the queue's `kind`, so one sheet serves both tools), merges the years the books of each place and kind cover, and lists the gaps between them. It never fetches anything and reads no tree.
