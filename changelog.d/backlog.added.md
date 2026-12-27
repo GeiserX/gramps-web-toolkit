@@ -1,0 +1,1 @@
+`docs/backlog.md`: veinte fallos, huecos y mejoras del toolkit compilados el 27 de diciembre de 2026, cada uno con el caso que lo motiva, como comprobarlo y un coste estimado. Sale de lo que reportaron el coordinador y los lectores esa tarde; las dos entradas que #838 ya cerro no figuran.

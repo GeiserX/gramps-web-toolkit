@@ -19,6 +19,7 @@ requirements-docs.txt
 """
 nav = [
   { Home = "index.md" },
+  { Backlog = "backlog.md" },
   { "Get started" = [
       { "Getting started" = "getting-started.md" },
       { "What the toolkit already does" = "what-exists.md" },

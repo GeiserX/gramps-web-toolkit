@@ -1,0 +1,596 @@
+---
+title: "Backlog: fallos, huecos y mejoras del toolkit"
+description: "Las cosas que hoy fallan o faltan en gramps-web-toolkit, cada una con el caso que la motiva y como comprobarla. Es una lista de trabajo, no una promesa de fechas."
+---
+
+# Backlog
+
+Setenta y dos fallos, huecos y mejoras del toolkit, compilados el 27 de diciembre de 2026 a partir de lo que
+reportaron el coordinador, el escritor de Gramps y los lectores esa tarde. Incluye la tanda de Villazul. Cada uno lleva el caso que lo motiva, como comprobarlo y
+un coste estimado (S, M, L). No es una promesa de fechas: es la lista de la que sale el trabajo, en el orden
+que decida quien lo lleva.
+
+Origen de cada bloque: las tandas del coordinador y del escritor de Gramps (17), veinte de una revision propia del
+codigo y de lo que salio mal esa tarde, y las de los lectores de Murcia (10), FamilySearch (11), Almarzo (10)
+y Lumbre/Quirell (7) y Villazul (5, sin la que ya estaba en la lista). Las de Claude son las de la revision
+propia, marcadas aqui como tales.
+
+Tres entradas que estaban en la lista ya estan cerradas o en curso y no figuran: `missing-acts` ya dice cuantos
+enlaces excluye y por que, un enlace oculto por privacidad ya no se llama "padres ambiguos" (#838), y el abanico
+ya no pinta "vivo" a difuntos del XVII-XVIII (en revision).
+
+## 1. La ayuda de `missing-acts` no dice que `--root` es un handle ni que `--max-generation` tope en 12
+
+**Que pasa.** `gwt report missing-acts --help` no lo dice; se descubre cuando la raiz pasada como `gramps_id` falla o da cero. La guia (`docs/report.md`) ya lo explica desde #838, pero quien lee `--help` no la ve.
+
+**Como comprobarlo.** `gwt report missing-acts DUMP --help` y comparar con la guia.
+
+**Coste.** S
+
+## 2. El tope de 12 generaciones deja fuera las generaciones 13 a 15
+
+**Que pasa.** El abanico se entrega con 15 anillos y hay puntas vivas en las generaciones 13 y 14; `missing-acts` y los demas informes se paran en 12, asi que esas personas no aparecen en ninguna lista de actas que faltan.
+
+**Como comprobarlo.** Un arbol con antepasados en la generacion 13: `missing-acts` con `--max-generation 12` los omite y con 15 responde `max-generation must be between 0 and 12`.
+
+**Coste.** M
+
+## 3. `dup-acts` agrupa solo por fecha: dos parroquias distintas caen en la misma fila
+
+**Que pasa.** Zorvalo DEMO-5MI57/R2 y Villazul DEMO-4E259/2 comparten un 1750 y salen como duplicado. Un falso positivo hace revisar dos veces lo que no es lo mismo.
+
+**Como comprobarlo.** `gwt-books dup-acts` con esas dos filas: misma fila, parroquias distintas.
+
+**Coste.** S
+
+## 4. Falta el cotejo "ya esta leida": persona, tipo de acta y parroquia contra las citas del arbol
+
+**Que pasa.** Hoy se hace a mano sobre 848 filas (74 ya leidas, 28 posibles). Es la pregunta que decide si se abre el libro o no.
+
+**Como comprobarlo.** No hay comando: se responde con `gwt report missing-acts` y una busqueda manual en el volcado.
+
+**Coste.** M
+
+## 5. `book-queue --ready` da fila por libro e imagen, no ficha por persona
+
+**Que pasa.** Sirve para planificar folios, no para repartir trabajo: falta persona, acta, parroquia, anos y coleccion en una linea por persona.
+
+**Como comprobarlo.** `gwt-book-queue --ready` con la salida de `missing-acts`.
+
+**Coste.** S
+
+## 6. El rango declarado de un libro no queda marcado como fiable o no fiable
+
+**Que pasa.** Cuando un hito contradice la hoja del catalogo, hoy se avisa por stderr; el libro no queda marcado, asi que el siguiente lector se fia otra vez del rango.
+
+**Como comprobarlo.** Un libro con lecturas fuera del rango declarado: `catalogue.tsv` lo anota, la fila del libro no cambia.
+
+**Coste.** S
+
+## 7. `--log` es global, va antes del subcomando, y la ayuda del subcomando no lo dice
+
+**Que pasa.** Quien escribe `gwt-books next --log ...` recibe un error que no explica donde va el flag.
+
+**Como comprobarlo.** `gwt-books next --log x` frente a `gwt-books --log x next`.
+
+**Coste.** S
+
+## 8. Falta una tabla de puntas con estados que cruce abanico y volcado
+
+**Que pasa.** Hoy las cifras del abanico y las del escritor discreparon (495 frente a 508) porque nadie cruzaba casilla, persona y si tiene padres. El cruce de nombres entre la tabla de estados y las casillas, hecho a mano esta noche, cazo dos filas con el Sosa mal puesto (734-735, y 512-515 que era 514-515): dos fallos reales en una noche.
+
+**Como comprobarlo.** Comparar el TSV del abanico con el volcado a mano.
+
+**Coste.** M
+
+## 9. El abanico y el volcado no llevan marca de version cotejable
+
+**Que pasa.** El abanico deberia llevar la fecha del volcado con el que se genero y avisar cuando no coinciden; si no, se comparan dos arboles distintos sin saberlo.
+
+**Como comprobarlo.** Generar el abanico y mirar la cabecera: no hay fecha del volcado.
+
+**Coste.** S
+
+## 10. La captura de un SVG se recorta con ventana fija
+
+**Que pasa.** El abanico de 15 anillos que se entrego cortado no era el SVG: era la captura con ventana fija (3967x5155 recortado a 3700x3900).
+
+**Como comprobarlo.** Rasterizar un SVG con `viewBox` mayor que la ventana usada.
+
+**Coste.** S
+
+## 11. Falta un volcado compartido con edad
+
+**Que pasa.** Cada lector paga su propio volcado (58 peticiones, 44 s) y dos lectores pueden estar mirando arboles de horas distintas.
+
+**Como comprobarlo.** Dos herramientas seguidas: cada una pide su volcado.
+
+**Coste.** M
+
+## 12. Falta la cobertura y el ruido de una busqueda por palabras
+
+**Que pasa.** Un negativo no dice cuantas imagenes se miraron, y buscar un apellido devuelve el del cura. Con `cobertura` (cuantas imagenes del grupo aparecen en la respuesta guardada) y `ruido` (palabras en casi todas) un negativo pasa a tener alcance.
+
+**Como comprobarlo.** Una respuesta de `gwt-fulltext` guardada: no hay comando que diga cuantas imagenes del grupo faltan.
+
+**Coste.** S
+
+## 13. Falta un mapa versionado de que indices existen por parroquia y periodo
+
+**Que pasa.** Se busca un indice que no existe, o se barre cuando habia indice. El mapa deberia vivir en el repo, por parroquia y periodo.
+
+**Como comprobarlo.** No hay fichero ni comando que lo diga.
+
+**Coste.** M
+
+## 14. Falta el localizador de los indices de matrimonio por letra del nombre de pila
+
+**Que pasa.** Los indices de matrimonios son libros aparte ordenados por nombre de pila del novio y dan folio directo: saber en que bloque de imagenes cae la letra convierte un barrido de 244 imagenes en abrir una.
+
+**Como comprobarlo.** Hoy se resuelve mirando el libro a mano.
+
+**Coste.** M
+
+## 15. Falta avisar cuando la fecha de apertura y la del cuerpo del acta no son la misma
+
+**Que pasa.** El indice puede decir un mes y el acta otro (Murcia 1735: indice diciembre, acta noviembre). Se guardo bien porque el escritor razono; con prisa se guarda mal.
+
+**Como comprobarlo.** Una tarjeta con las dos fechas: nada lo comprueba.
+
+**Coste.** S
+
+## 16. La foliacion de tinta no es regular y nada lo comprueba cuando el lector la mide
+
+**Que pasa.** Unos 4 folios por imagen al principio y unos 2,8 despues; con el folio equivocado se da por no hallado (folio 139 de 1708-1724).
+
+**Como comprobarlo.** Abrir por folio de indice sin medir la foliacion.
+
+**Coste.** M
+
+## 17. Falta el aviso "esta vista la leyo otro esta semana"
+
+**Que pasa.** El log ya se fusiona y el relevo lleva la ultima vista; falta el aviso en el momento de abrir, con carril y fecha.
+
+**Como comprobarlo.** Abrir una vista que otro lector leyo: nada avisa.
+
+**Coste.** S
+
+## 18. Falta el relevo de una pagina por libro
+
+**Que pasa.** El relevo se cuenta por mensaje y se pierde: falta una pagina por libro con ultima vista, tramos que faltan, huecos declarados, contradicciones de fecha y que se buscaba.
+
+**Como comprobarlo.** No hay comando que lo imprima.
+
+**Coste.** M
+
+## 19. Con Python 3.10 las herramientas fallan sin decir como ejecutarlas
+
+**Que pasa.** Un agente entero se quedo sin toolkit: el paquete pide 3.11 y en 3.10 la salida es un `ModuleNotFoundError` de `tomllib` sin pista.
+
+**Como comprobarlo.** `python3.10 report/gwt-report --help`.
+
+**Coste.** M
+
+## 20. La ruta `iiif` de `gwt-fetch` falla entera en las unidades E-depot 259 de AD41
+
+**Que pasa.** Esas unidades no tienen `info.json` (404) y la ruta se para con un 404 sin contexto. Deberia decir que ese servidor no tiene endpoint IIIF de imagen, o ir por la imagen directa con el Referer del visor.
+
+**Como comprobarlo.** `gwt-fetch iiif` sobre una unidad 259 de AD41.
+
+**Coste.** S
+
+## 21. `gwt-fan` pierde el modificador y la calidad de la fecha
+
+**Que pasa.** "hacia 1685/1740" sale como "1685-1740" y estado consta; "antes de 21/10/1721" sale como "1721". Convierte estimaciones y techos en fechas documentadas, que es justo lo que el arbol no puede decir.
+
+**Como comprobarlo.** Un evento con fecha `About` o `Before`: `gwt-fan --table` y mirar la columna de anos y el estado.
+
+**Coste.** S
+
+## 22. `gwt-fan --table` no respeta `--private`
+
+**Que pasa.** La tabla deja en blanco nombres que el SVG si muestra: `table()` usa `unlocked()` y no `LOOK['private']`. Veinte filas afectadas en el abanico entregado.
+
+**Como comprobarlo.** `gwt-fan --private --table x.tsv` y comparar la tabla con el SVG.
+
+**Coste.** S
+
+## 23. `gwt-fan --states` avisa linea a linea y no da resumen
+
+**Que pasa.** Con un TSV de estados, el aviso de cada punta que no se pinta sale suelto por stderr; falta un resumen final: pintadas N, no pintadas M, motivo y Sosa de cada una.
+
+**Como comprobarlo.** `gwt-fan --states` con un Sosa que no es punta.
+
+**Coste.** S
+
+## 24. `gwt-fan --table` mete "repetido=N" en la columna del estado
+
+**Que pasa.** El estado (consta, vivo, sin defuncion) se pierde cuando la persona es un repetido, porque las dos cosas van en la misma columna.
+
+**Como comprobarlo.** `gwt-fan --table` con un antepasado repetido: la columna de estado dice `repetido=N`.
+
+**Coste.** S
+
+## 25. No hay volcado parcial: cada comprobacion exige el dump entero
+
+**Que pasa.** El volcado son 29,7 MB y llena `/workspace`; hace falta algo como `gwt-check dump --only IDS` o `--since` para trabajar con una parte.
+
+**Como comprobarlo.** `gwt-check dump` y medir el fichero.
+
+**Coste.** M
+
+## 26. Faltan acciones en bloque sobre etiquetas
+
+**Que pasa.** El arbol llego a 1.331 etiquetas, casi todas marcas de tanda: falta una herramienta de etiquetas con `merge` y `delete --from FILE --trace OUT`, para fusionar o borrar en bloque dejando traza.
+
+**Como comprobarlo.** No hay comando de etiquetas en bloque.
+
+**Coste.** M
+
+## 27. Auditoria de fechas: faltan las dos acciones sobre eventos sin cita
+
+**Que pasa.** Hoy se hizo con scripts propios sobre 40+134 eventos: listar los eventos con fecha y sin cita, y marcarlos en bloque como estimados con nota de origen (una auditoria y un marcado en bloque (`audit` y `mark-estimated`)).
+
+**Como comprobarlo.** No hay comando que liste ni que marque en bloque.
+
+**Coste.** M
+
+## 28. Anadir una referencia IIIF con region a una cita existente exige un script
+
+**Que pasa.** Con la cita y la fuente ya creadas, meter la referencia IIIF con su region obliga a tocar el texto a mano; falta una accion que lo haga sin tocar el resto.
+
+**Como comprobarlo.** Una cita existente: no hay accion que le anada la referencia.
+
+**Coste.** S
+
+## 29. El toolkit no les llega instalado a los lectores, ni se les dice que existe
+
+**Que pasa.** Un lector rehizo `gwt-film` y `gwt-fulltext` a mano con teselas e ImageMagick porque no estaba en el PATH ni era importable. El fallo no es de codigo: es de reparto.
+
+**Como comprobarlo.** En la sesion de un lector: `gwt-film --help` no existe.
+
+**Coste.** M
+
+## 30. `gwt-fulltext url` deberia negarse a imprimir direcciones con `q.groupName`
+
+**Que pasa.** Es la forma que no filtra: "Carceles" 38, "Soriano Carceles" 471, sin grupo 113.634. La forma buena es `c.collectionId=on` con `f.collectionId=`.
+
+**Como comprobarlo.** Una busqueda con `q.groupName` frente a la misma con los `collectionId`.
+
+**Coste.** S
+
+## 31. `gwt-fulltext` no controla el ritmo y un 429 se lee como "no hay resultados"
+
+**Que pasa.** A las seis llamadas seguidas el servicio contesta "Something Went Wrong"; la doc pide unos 25 s entre llamadas y el ayudante ni duerme ni avisa.
+
+**Como comprobarlo.** Seis llamadas seguidas con el ayudante actual.
+
+**Coste.** S
+
+## 32. Falta documentar el limite de zoom del visor de FamilySearch
+
+**Que pasa.** En deepzoom el nivel 12 es el mas profundo y el 14 da teselas rotas; hay que documentarlo en `familysearch-viewer.md` y guardarlo como limite de legibilidad.
+
+**Como comprobarlo.** Pedir el nivel 14 de una tesela.
+
+**Coste.** S
+
+## 33. `gwt-act-packet` no tiene campo explicito de "no legible" o "parcial" por nombre
+
+**Que pasa.** Hoy el apellido queda en prosa y una conjetura OCR puede confundirse con una lectura.
+
+**Como comprobarlo.** Una tarjeta con un nombre ilegible: no hay campo donde decirlo.
+
+**Coste.** S
+
+## 34. Falta un chequeo de homonimos de solo lectura antes de reportar
+
+**Que pasa.** Listar los homonimos del arbol con sus anclas antes de dar por identificada a una persona.
+
+**Como comprobarlo.** Un nombre repetido en el arbol: nada lo lista antes del parte.
+
+**Coste.** S
+
+## 35. `gwt-ledger` existe para repartir libros y nadie se lo paso
+
+**Que pasa.** Cada lector llevo su registro a mano. Falta que el reparto empiece por el ledger y que el parte lo actualice.
+
+**Como comprobarlo.** Repartir dos lectores: cada uno lleva su fichero.
+
+**Coste.** S
+
+## 36. La restriccion de un film se descubre al abrirlo
+
+**Que pasa.** Un film cerrado (004443851) se descubre al pedirlo; una fila de `gwt-access` lo diria antes de abrir.
+
+**Como comprobarlo.** Abrir un film restringido sin consultar `gwt-access`.
+
+**Coste.** S
+
+## 37. Un negativo necesita su cautela impresa
+
+**Que pasa.** La doc avisa de que una pagina con mal escaneo no esta en el indice; el resultado vacio deberia repetir siempre esa cautela, no solo la guia.
+
+**Como comprobarlo.** Un negativo del buscador: la salida no lleva la cautela.
+
+**Coste.** S
+
+## 38. Los recortes de evidencia se montan a mano
+
+**Que pasa.** `gwt-act-packet --root evidence/` los resuelve, pero no estaba a mano de quien los necesitaba: falta que el lector lo sepa (ver el primer punto, reparto).
+
+**Como comprobarlo.** Montar un paquete con recortes: se hace a mano.
+
+**Coste.** S
+
+## 39. `gwt-fan` no estampa la fecha del volcado cuando el JSON no la trae
+
+**Que pasa.** El abanico de una noche dice "Volcado: sin fecha"; deberia usar la fecha del fichero o exigir `--dumped-at`, para que dos abanicos se puedan cotejar.
+
+**Como comprobarlo.** Un dump sin `dumped_at`: el abanico no lleva fecha.
+
+**Coste.** S
+
+## 40. Falta una herramienta de mosaico por region
+
+**Que pasa.** Cuatro intentos fallidos en una tarde por montar a mano el mosaico de una region: falta una orden de mosaico que, dada un `<ark>` y una `--region x,y,w,h`, lea `image.xml` y calcule el nivel y las columnas sola, escribiendo un PNG.
+
+**Como comprobarlo.** Pedir una region de un tomo: se compone a mano.
+
+**Coste.** M
+
+## 41. El nivel de zoom nativo no se deduce de `image.xml`
+
+**Que pasa.** El nivel 12 era el nativo y el 13 no existe; hoy se adivina. Deberia salir del propio `image.xml`, que ya lo dice.
+
+**Como comprobarlo.** Comparar el nivel que se usa a mano con el que declara `image.xml`.
+
+**Coste.** S
+
+## 42. El ark de la vista no es el de la portada del tomo y no hay forma documentada de obtenerlo
+
+**Que pasa.** Se montaron teselas con el ark equivocado y salio la pagina equivocada. Falta un ayudante que devuelva el ark de la vista en pantalla y avise cuando no coincide con el de la URL.
+
+**Como comprobarlo.** Abrir una vista y comparar el ark de la URL con el de la imagen.
+
+**Coste.** M
+
+## 43. `docs/familysearch-viewer.md` dice que las teselas piden `Bearer` y hoy cargan sin token
+
+**Que pasa.** La nota esta desfasada o es de otro host: hay que verificarla y corregirla, porque manda a montar cabeceras que no hacen falta.
+
+**Como comprobarlo.** Cargar 24 teselas sin token.
+
+**Coste.** S
+
+## 44. Falta el recorte entregable cuando el acta no cabe en pantalla
+
+**Que pasa.** Se unieron dos capturas y se busco el desfase por diferencia de pixeles a mano: falta una orden de recorte que una dos capturas (`--shots a b --offset N`, o deteccion automatica) y ponga el ark en el nombre del fichero.
+
+**Como comprobarlo.** Un acta a caballo de dos capturas: se une a mano.
+
+**Coste.** M
+
+## 45. `gwt-viewmap` mapea vista a ano, pero faltan vista a folio y folio a vista
+
+**Que pasa.** Hubo que medir el mapa de foliacion del tomo a mano.
+
+**Como comprobarlo.** Pedir el folio de una vista: no hay comando.
+
+**Coste.** M
+
+## 46. Nada liga un indice con el tomo que describe
+
+**Que pasa.** El indice Matrimonios 1708-1724 (DGS 168885501) describe en realidad el tomo 1703-1726 (DGS 161675801); por eso se declaro un negativo en el tomo equivocado. Falta una linea "indice X describe tomo Y" en la hoja del libro.
+
+**Como comprobarlo.** Abrir el indice y el tomo: nada los relaciona.
+
+**Coste.** S
+
+## 47. La hoja del libro no tiene campo para los tramos que la coleccion no tiene
+
+**Que pasa.** Santa Maria de Gracia no tiene matrimonios 1726-1735 ni indices de bautismos 1709-1830, y no hay donde apuntarlo.
+
+**Como comprobarlo.** Mirar la hoja de un libro con tramos ausentes.
+
+**Coste.** S
+
+## 48. No esta escrita la ruta de entrada al visor que funciona cuando la otra falla
+
+**Que pasa.** `/ark:/61903/3:1:<grupo>?i=N` y leer los `a[href*="image/index"]` de la pagina de grupo funcionan cuando la ruta normal no; hay que documentarlo como metodo.
+
+**Como comprobarlo.** Entrar por la ruta normal en un tomo que la rechaza.
+
+**Coste.** S
+
+## 49. El "Image Index" automatico se cuela como dato si uno se fia
+
+**Que pasa.** Transcribio "Franco" donde el acta dice Sarrias, y 1827 donde dice 1837. La doc tiene que decirlo explicitamente.
+
+**Como comprobarlo.** Comparar el indice automatico con el acta.
+
+**Coste.** S
+
+## 50. No hay donde apuntar un entregable prometido con su estado
+
+**Que pasa.** Un recorte prometido estuvo pendiente desde las 18:21 sin sitio donde constara.
+
+**Como comprobarlo.** Prometer un recorte: se apunta en un mensaje y se pierde.
+
+**Coste.** S
+
+## 51. Falta un modulo AD41 equivalente a `gwt-ad37`
+
+**Que pasa.** Construccion de la URL IIIF, las dos cajas de la doble pagina y la resolucion maxima de cada cote se montaron a mano para 209/3 y 209/4.
+
+**Como comprobarlo.** Pedir las dos cajas de una doble pagina de AD41: no hay comando.
+
+**Coste.** M
+
+## 52. Falta convertir una caja de pantalla en region IIIF
+
+**Que pasa.** Se calibro el factor vertical a ojo y las cuatro primeras cosechas salieron descolocadas.
+
+**Como comprobarlo.** Medir una caja en pantalla y pedirla al servidor.
+
+**Coste.** M
+
+## 53. El registro de libros no guarda la direccion de las vistas por cote
+
+**Que pasa.** 209/3 y 209/4 van descendentes y 209/2 ascendente, y eso no se guarda en ningun sitio.
+
+**Como comprobarlo.** Mirar el registro de un libro leido en dos cotes.
+
+**Coste.** S
+
+## 54. No se detectan vistas duplicadas ni vistas que no existen
+
+**Que pasa.** v0099 y v0100 son la misma imagen; v0159 da 404. `dup-acts` cubre actas, no vistas.
+
+**Como comprobarlo.** Un libro con vistas repetidas: nada avisa.
+
+**Coste.** S
+
+## 55. Falta un tope de densidad de pixeles antes de aceptar un nombre o una edad
+
+**Que pasa.** El error "Jeanne/Renee Aubert" salio de leer a resolucion de pagina.
+
+**Como comprobarlo.** Leer un nombre a resolucion de pagina y compararlo con el original.
+
+**Coste.** S
+
+## 56. Las listas anuales del cura no se tratan como fuente de pistas
+
+**Que pasa.** Solo ahi se vio el hogar Michel Villazul x Francoise Almarzo. Deberian indexarse aparte, marcadas como pista y nunca como prueba.
+
+**Como comprobarlo.** Una lista anual: se lee a ojo y no queda registrada como pista.
+
+**Coste.** M
+
+## 57. No se registra la resolucion maxima que sirve cada visor
+
+**Que pasa.** 209/1 solo sirve unos 600 px; pedir 1500 devuelve "This url return nothing".
+
+**Como comprobarlo.** Pedir 1500 px a una unidad que no los tiene.
+
+**Coste.** S
+
+## 58. `gwt-act-packet` pide un TSV con formato distinto al del barrido del lector
+
+**Que pasa.** Falta un conversor del barrido al TSV del paquete.
+
+**Como comprobarlo.** Pasar un barrido a `gwt-act-packet`: se reescribe a mano.
+
+**Coste.** S
+
+## 59. Falta un estado de vista "ilegible por tinta"
+
+**Que pasa.** Hoy se lleva en texto libre y se pierde: no es lo mismo que "leida y negativa".
+
+**Como comprobarlo.** Una vista ilegible: el estado no existe.
+
+**Coste.** S
+
+## 60. No hay ruta de descarga masiva con la sesion del visor
+
+**Que pasa.** La descarga directa da 403 y el toolkit no tiene fetch con sesion: se resolvio con `execute-js` en la pestana y base64 por imagen, unas 50 lineas por unidad. Una orden de descarga por rango de vistas (`--ark --from --to --out DIR`) lo sustituiria.
+
+**Como comprobarlo.** Descargar una unidad entera: se hace con un script aparte.
+
+**Coste.** M
+
+## 61. No hay recorte a resolucion nativa
+
+**Que pasa.** Se hizo con un script de canvas a medida: falta una orden de recorte por vista (`--ark --n --region fx,fy,fw,fh --scale`).
+
+**Como comprobarlo.** Recortar una vista a nativa: script a mano.
+
+**Coste.** M
+
+## 62. No hay inventario de unidades por parroquia
+
+**Que pasa.** Cote, fecha, numero de medias y ark se sacan parseando el HTML de la busqueda: falta una orden por parroquia y cote (`--parish X --cote 6NUM6/281`) que de el mapa ano a ark.
+
+**Como comprobarlo.** Pedir las unidades de una parroquia: se parsea a mano.
+
+**Coste.** M
+
+## 63. No se detectan huecos ni series duplicadas
+
+**Que pasa.** Nazelles 6NUM6/163 no tiene 1759, 1762 ni 1763; Rochecorbon 6NUM6/203 tiene dos series paralelas que cubren los mismos anos. Sin aviso, un ano inexistente se puede dar por leido.
+
+**Como comprobarlo.** Un ano que la coleccion no tiene: nada lo dice.
+
+**Coste.** M
+
+## 64. `gwt-fetch` contra AD37 devuelve 403 sin decir que es un bloqueo deliberado
+
+**Que pasa.** Deberia detectarlo, decirlo y no reintentar, para que nadie caiga en falsear el User-Agent.
+
+**Como comprobarlo.** Pedir una imagen de AD37 con `gwt-fetch`.
+
+**Coste.** S
+
+## 65. `gwt-ad37 list` y `halves` solo sirven con lo que carga la sesion normal y no esta documentado que arks entran
+
+**Que pasa.** Falta decir que arks se pueden leer asi y cuales no.
+
+**Como comprobarlo.** Un ark que no carga en la sesion normal.
+
+**Coste.** S
+
+## 66. El trabajo en segundo plano devuelve las imagenes en base64 dentro de una cadena JSON
+
+**Que pasa.** Vienen en `content` con `.structured` vacio: un decodificador normal lee cero imagenes sin dar error. Si el toolkit lo envuelve, que exponga las imagenes ya decodificadas.
+
+**Como comprobarlo.** Leer la respuesta del trabajo en segundo plano.
+
+**Coste.** S
+
+## 67. El estado HIPOTESIS no tiene color en la leyenda de `gwt-fan`
+
+**Que pasa.** Una punta cuya filiacion consta solo en el indice o en el OCR, sin lectura de la tinta, cae en "hueco: no consta", que dice lo contrario de lo que se sabe. Puntas vivas hoy: 1972 y 1973 (Gines Balibrera y Francisca Alcaraz). La regla que se pidio: HIPOTESIS es consta en indice u OCR sin lectura del original, con color propio en el anillo y en la leyenda.
+
+**Como comprobarlo.** Un TSV de estados con una punta marcada HIPOTESIS: la leyenda no tiene esa entrada y la casilla se pinta como hueco.
+
+**Coste.** S
+
+## 68. Falta construir la URL de imagen de AD41 desde cote y vue
+
+**Que pasa.** La carpeta lleva la unidad a **tres** digitos (`..._259_006`) y el sufijo de vue a **cuatro** (`_0010`); `_259_06` con sufijo de tres digitos da 404.
+
+**Como comprobarlo.** Montar a mano una URL de 259/6 vista 10 con dos digitos en la unidad.
+
+**Coste.** S
+
+## 69. Falta sondear cuantas vues tiene una unidad sin ir una a una hasta el 404
+
+**Que pasa.** Hoy se cuenta a mano (259/6 = 16, 259/7 = 25): falta un sondeo que diga el total sin pedir vista por vista.
+
+**Como comprobarlo.** Contar las vistas de una unidad: se pide una a una hasta el 404.
+
+**Coste.** S
+
+## 70. Falta un `pages` que parta cada vue en mitades izquierda y derecha
+
+**Que pasa.** A 1900 px y contraste 1.5; `gwt-fetch crop --frac` sirve pero es una orden por recorte.
+
+**Como comprobarlo.** Partir una unidad entera en mitades: una orden por recorte.
+
+**Coste.** M
+
+## 71. Falta registrar la orientacion por vue
+
+**Que pasa.** Hay hojas sueltas y unidades enteras encuadernadas al reves (259/6 v0014L y v0016; 259/5, 259/16 y 259/18 enteras). Sin eso, una pagina al reves se clasifica como blanca.
+
+**Como comprobarlo.** Una vista al reves: se clasifica como blanca.
+
+**Coste.** S
+
+## 72. La ayuda de `gwt-fetch` no recoge el caso AD41 tal cual se comprobo
+
+**Que pasa.** Con el `User-Agent` descriptivo del toolkit y el `Referer` del visor la respuesta es 200; con el `User-Agent` de curl, 403; un navegador tambien entra, pero no se usa. Hay que dejarlo escrito en la ayuda, porque hoy se sigue parando por miedo al 403.
+
+**Como comprobarlo.** `gwt-fetch --help` y la guia: no dicen que con el UA del toolkit y el Referer basta.
+
+**Coste.** S
