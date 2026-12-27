@@ -792,3 +792,23 @@ def test_audit_takes_the_birth_before_the_baptism_and_skips_years_past_9999():
                  "1 DEAT\n2 DATE @#DJULIAN@ 31 DEC 9999\n0 TRLR"))
     assert _first(g.individuals[0], BIRTHS).tag == "BIRT"
     assert _sortval(g.individuals[0].first("DEAT")) == (0, 0)
+
+
+def test_a_joined_value_is_cut_again_under_the_gedcom_line_limit():
+    """A value the reader joined from CONC lines must be cut again: GEDCOM 5.x lines stay under 255 characters."""
+    from gwt_gedcom.parse import Line
+    from gwt_gedcom.split import _lines
+
+    text = 'Zorvalo ' * 80  # 640 characters, invented
+    out = _lines(Line(level=1, tag='NOTE', value=text), seven=False)
+    assert all(len(line) <= 255 for line in out), max(len(line) for line in out)
+    assert len(out) > 1
+
+
+def test_gedcom7_keeps_the_value_on_one_line():
+    from gwt_gedcom.parse import Line
+    from gwt_gedcom.split import _lines
+
+    text = 'Zorvalo ' * 80
+    out = _lines(Line(level=1, tag='NOTE', value=text), seven=True)
+    assert len(out) == 1, 'GEDCOM 7 has no CONC and no line limit'

@@ -1,0 +1,1 @@
+gwt_gedcom/split.py | chunks = [para] if seven or line.pointer is not None else _wrap_escaped(para, first=room) | chunks = [para] | a joined value is cut again under the GEDCOM 5.x line limit

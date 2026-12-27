@@ -1,0 +1,1 @@
+Portado de Sergio (#370): al partir un GEDCOM, un valor que el lector habia unido desde lineas CONC se vuelve a cortar para que cada linea quede por debajo de 255 caracteres; GEDCOM 7 no lleva CONC ni limite y un puntero nunca se corta.
