@@ -21,7 +21,7 @@ raised with a non-zero exit code, so nothing is ever saved as if it were a resul
 Session secrets never reach disk: write_search() scrubs every envelope, and the fetcher keeps the token out
 of the headers the cache sees. Standard library only.
 """
-import datetime, hashlib, json, os, re, struct, unicodedata
+import datetime, hashlib, json, os, re, struct, tempfile, unicodedata
 
 EXIT_OK, EXIT_ERROR, EXIT_EMPTY, EXIT_WALL, EXIT_DEAD, EXIT_PAUSED = 0, 1, 2, 3, 4, 6
 EXIT_RESTRICTED = 5      # the site refuses this one record to every account of this access level: a result, not a block
@@ -45,14 +45,29 @@ def now_iso():
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 
 
+def _output_mode(tmp):
+    """Read the normal creation mode without changing the process-wide umask during concurrent writes."""
+    probe = tmp + '.mode'
+    with open(probe, 'xb') as f:
+        os.unlink(probe)
+        return os.fstat(f.fileno()).st_mode & 0o666
+
+
 def write_atomic(path, data):
-    """Write to path.part, then rename: a reader never sees half a file."""
+    """Write to a temporary file of this writer's own, then rename: a reader never sees half a file, and two runs
+    writing one path never share a temporary, so one cannot leave the other's half-written bytes behind."""
     d = os.path.dirname(os.path.abspath(path))
     os.makedirs(d, exist_ok=True)
-    tmp = path + '.part'
-    with open(tmp, 'wb') as f:
-        f.write(data if isinstance(data, bytes) else data.encode('utf-8'))
-    os.replace(tmp, path)
+    fd, tmp = tempfile.mkstemp(dir=d, suffix='.part')
+    try:
+        with os.fdopen(fd, 'wb') as f:
+            f.write(data if isinstance(data, bytes) else data.encode('utf-8'))
+            if hasattr(os, 'fchmod'):
+                os.fchmod(fd, _output_mode(tmp))
+        os.replace(tmp, path)
+    except BaseException:
+        os.remove(tmp)
+        raise
 
 
 def write_json(path, obj):
@@ -176,7 +191,28 @@ def read_manifest(path):
 
 
 def write_manifest(path, rows):
-    """Merge by file name (a re-fetch replaces its row) and write sorted, so the file diffs cleanly."""
+    """Merge by file name (a re-fetch replaces its row) and write sorted, so the file diffs cleanly. The merge runs
+    under a lock on the folder itself, since the manifest inode changes with each replacement: two runs that add a
+    row at the same moment would otherwise both write what each of them read, and one row would be lost."""
+    try:
+        import fcntl
+    except ImportError:  # no flock on this platform: merge unlocked, as before
+        _merge_manifest(path, rows)
+        return
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        except OSError:  # a file system that refuses a lock: merge unlocked, as before
+            pass
+        _merge_manifest(path, rows)
+    finally:
+        os.close(fd)
+
+
+def _merge_manifest(path, rows):
     by_file = {r['file']: r for r in read_manifest(path)}
     for r in rows:
         by_file[r['file']] = r

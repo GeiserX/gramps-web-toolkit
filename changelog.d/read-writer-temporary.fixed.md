@@ -1,0 +1,1 @@
+`gwt-read` escribe cada fichero en un temporal suyo y luego lo renombra, y mezcla `manifest.tsv` bajo un candado en la carpeta: dos pasadas en la misma carpeta ya no comparten temporal ni pierden la fila que la otra acaba de anadir.

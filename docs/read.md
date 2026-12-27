@@ -30,6 +30,8 @@ It never logs in and never asks for a password. PARES, Genae, the BOE and the IN
 | `<out>/queries.tsv` | FamilySearch search only: one row for each search that was read, with the columns `day`, `account`, `lane`, `key`, `total` and `read` (see below) |
 | `manifest.tsv` | one row per file saved beside a record (an original image, a record page), in the columns [gwt-rawstore](rawstore.md) keeps |
 
+Every file is written to a temporary of that writer's own and then renamed into place, so a reader never sees half a file and two runs writing into one folder never share a temporary. `manifest.tsv` is merged under a lock on the folder itself, so a row another run added at the same moment is not lost.
+
 Each command prints the lines a lane needs for its ledger row, one per line, tab-separated:
 
 ```text

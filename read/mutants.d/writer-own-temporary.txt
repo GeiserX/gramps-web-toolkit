@@ -1,0 +1,6 @@
+# Each writer its own temporary, and the manifest merge under a lock on the folder. file | exact text | replacement | why
+gwt_reader.py | fd, tmp = tempfile.mkstemp(dir=d, suffix='.part') | tmp = path + '.part'; fd = os.open(tmp, os.O_WRONLY|os.O_CREAT|os.O_TRUNC, 0o666) | two runs writing one path never share a temporary
+gwt_reader.py | if hasattr(os, 'fchmod'): | if False: | a written file keeps the mode a plain write would give it
+gwt_reader.py | fcntl.flock(fd, fcntl.LOCK_EX) | pass | a row another run added is not lost
+gwt_reader.py |         os.remove(tmp) |         pass | a failed write leaves no temporary behind
+gwt_reader.py | except OSError:  # a file system that refuses a lock | except ZeroDivisionError:  # a file system that refuses a lock | a folder that refuses a lock still merges the manifest
