@@ -90,6 +90,7 @@ python3 .github/scripts/run_tests.py                        # every Python packa
 python3 .github/scripts/run_tests.py --only apply           # one package (or comma-separated list)
 python3 .github/scripts/run_tests.py --rows                 # validate all mutants.txt / mutants.d/*.txt rows
 python3 .github/scripts/run_tests.py --mutants --only apply # run mutation tests for a package
+python3 .github/scripts/run_tests.py --mutants --base origin/main # only the mutants your changes can affect, as CI does
 python3 .github/scripts/check_wheel_sweep.py                # verify wheel modules, scripts and dev-mode-dirs
 (cd spanish-poller && node --test)                          # Node tests for gwt-spanish-poller
 ```
