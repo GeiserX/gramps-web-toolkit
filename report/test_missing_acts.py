@@ -447,3 +447,45 @@ class SharedVisibility(unittest.TestCase):
                     record = next(iter(t.T[record_kind].values()))
                     record['private'] = 'yes'
                     self.assertFalse(M.cited(t.T, t.T['people']['f'], M.BIRTH, include_private))
+
+
+def private_tree():
+    """Both parents of the root are private, so the default privacy setting hides the whole line."""
+    t = tree(private=True)
+    t.T['people']['m']['private'] = True
+    return t
+
+
+class PrivacyZeros(unittest.TestCase):
+    """A tree whose parents are all private: the report lists nobody, and it must say why."""
+
+    def test_a_parent_hidden_by_privacy_is_named_as_privacy_and_not_as_ambiguity(self):
+        result = run_report(private_tree())
+        self.assertEqual((result['ancestors_listed'], result['people']), (0, []))
+        self.assertIn('private-link-excluded', result['excluded_links'])
+        self.assertNotIn('ambiguous-parents-excluded', result['excluded_links'])
+
+    def test_it_says_how_many_links_it_excluded_and_which_flag_opens_them(self):
+        result = run_report(private_tree())
+        self.assertEqual(result['excluded_links'], {'private-link-excluded': 2})
+        self.assertIn('--include-private-deceased', result['note'])
+
+    def test_with_the_private_flag_the_same_tree_is_listed_and_says_nothing(self):
+        result = run_report(private_tree(), include_private=True)
+        self.assertEqual(result['ancestors_listed'], 4)
+        self.assertEqual((result['excluded_links'], result['note']), ({}, ''))
+
+    def test_a_tree_that_still_lists_someone_says_nothing_about_the_links_it_dropped(self):
+        result = run_report(tree(private=True))
+        self.assertEqual((result['ancestors_listed'], result['excluded_links']),
+                         (1, {'private-link-excluded': 1}))
+        self.assertEqual(result['note'], '')
+
+    def test_two_families_naming_different_fathers_are_ambiguous_and_said_so(self):
+        t = tree()
+        t.person('f2', ['fd'])
+        t.family('fr2', 'f2', 'm', ['r'])
+        t.T['people']['r']['parent_family_list'] = ['fr', 'fr2']
+        result = run_report(t)
+        self.assertEqual(result['excluded_links'], {'ambiguous-parents-excluded': 1})
+        self.assertEqual(result['note'], '')

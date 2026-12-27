@@ -1,0 +1,5 @@
+gwt_pedigree_reports.py | blocked[role] = dict(slot=2*n+(role=='mother'), reason='private-link-excluded') | blocked[role] = dict(slot=2*n+(role=='mother'), reason='ambiguous-parents-excluded') | a private parent link is not an ambiguous one
+gwt_pedigree_reports.py |             if len(parents) != 1: |             if False: | two families giving the same role are ambiguous
+gwt_missing_acts.py |     if counts.get('private-link-excluded'): |     if False: | the note names privacy and the flag that opens it
+gwt_missing_acts.py |     if listed: |     if False: | a tree that lists people says nothing
+gwt_missing_acts.py |                     issue['reason'] for issue in issues)), note=exclusion_note(listed, issues), |                     issue['reason'] for issue in [])), note=exclusion_note(listed, issues), | the counts are of the links actually excluded

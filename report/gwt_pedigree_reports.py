@@ -51,9 +51,10 @@ def named(person):
 
 
 def parent_options(T, n, handle, include_private, issues):
-    """Collect tree-link candidates, excluding adoption before blockers."""
+    """Collect tree-link candidates, excluding adoption before blockers. A role blocked by privacy or by a conflict
+    keeps its own reason: calling it an ambiguous parent reads the same as "this side is empty"."""
     options = collections.defaultdict(set)
-    blocked_roles = set()
+    blocked = {}
     for parent, role, fh, ref in R.parent_steps(T, handle):
         relation = R.text_of(ref.get('frel' if role == 'father' else 'mrel'))
         if relation == 'Adopted':
@@ -62,17 +63,16 @@ def parent_options(T, n, handle, include_private, issues):
         fam = T['families'][fh]
         options[role].add(parent)
         if not include_private and (fam.get('private') or ref.get('private') or T['people'][parent].get('private')):
-            blocked_roles.add(role)
+            blocked[role] = dict(slot=2*n+(role=='mother'), reason='private-link-excluded')
             continue
         if (conflicted(T, fam) or conflicted(T, T['people'][handle]) or
                 conflicted(T, T['people'][parent])):
-            blocked_roles.add(role)
             issue = dict(slot=2*n+(role=='mother'), reason='conflicting-link-excluded')
             if deceased(T, T['people'][parent], include_private) and (include_private or not T['people'][parent].get('private')):
                 issue['candidate'] = parent
-            issues.append(issue)
+            blocked[role] = issue
             continue
-    return options, blocked_roles
+    return options, blocked
 
 
 def ancestry(T, root, max_generation=12, include_private=False):
@@ -90,10 +90,13 @@ def ancestry(T, root, max_generation=12, include_private=False):
             if any(True for _ in R.parent_steps(T, handle)):
                 issues.append(dict(slot=n, reason='generation-limit'))
             continue
-        options, blocked_roles = parent_options(T, n, handle, include_private, issues)
+        options, blocked = parent_options(T, n, handle, include_private, issues)
         for role, parents in options.items():
             child_slot = 2*n + (role == 'mother')
-            if role in blocked_roles or len(parents) != 1:
+            if role in blocked:
+                issues.append(blocked[role])
+                continue
+            if len(parents) != 1:
                 issues.append(dict(slot=child_slot, reason='ambiguous-parents-excluded'))
                 continue
             parent = next(iter(parents))

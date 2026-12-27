@@ -2,6 +2,7 @@
 act, the death or burial act, and the marriage act of each couple. A birth act that is missing while the person has
 parents in the tree comes first, because the parent link then rests on no act. Ids, a year hint and a place only;
 no names, no private people, no people who could be living. A citation counts only when it resolves to a citation and source record visible at the chosen privacy setting; it stays a citation, never a read original. Year and place hints only use records visible at the chosen setting. Nothing is written to the tree."""
+import collections
 import json
 import gwt_report as R
 import gwt_estimated_years as E
@@ -127,8 +128,23 @@ def couple_rows(T, slots, allowed, include_private=False):
     return rows
 
 
+def exclusion_note(listed, issues):
+    """Why nobody is listed, in the words of the exclusion that did it. A tree of private parents otherwise reads
+    exactly like a tree with nothing missing."""
+    if listed:
+        return ''
+    counts = collections.Counter(issue['reason'] for issue in issues)
+    if counts.get('private-link-excluded'):
+        return (f'no ancestor passed the filters: {counts["private-link-excluded"]} parent link(s) are hidden by '
+                f'privacy; rerun with --include-private-deceased')
+    if counts:
+        return 'no ancestor passed the filters; links excluded: ' + ', '.join(
+            f'{reason} {counts[reason]}' for reason in sorted(counts))
+    return ''
+
+
 def report(T, root, max_generation=12, include_private=False):
-    slots, _ = P.ancestry(T, root, max_generation, include_private)
+    slots, issues = P.ancestry(T, root, max_generation, include_private)
     listed, seen = {}, set()
     for n, h in sorted(slots.items()):
         if n > 1 and h not in seen and P.deceased(T, T['people'][h], include_private) \
@@ -143,7 +159,9 @@ def report(T, root, max_generation=12, include_private=False):
     return dict(schema_version=1, root=T['people'][root].get('gramps_id', root), max_generation=max_generation,
                 scope='acts still missing for deceased direct ancestors; ids only, never names',
                 ancestors_listed=len(listed), people_missing_acts=len(rows), by_priority=counts,
-                couples_without_marriage_act=len(couples), people=rows, couples=couples)
+                couples_without_marriage_act=len(couples), excluded_links=dict(collections.Counter(
+                    issue['reason'] for issue in issues)), note=exclusion_note(listed, issues),
+                people=rows, couples=couples)
 
 
 def run(args):

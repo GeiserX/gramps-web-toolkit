@@ -6,5 +6,5 @@ gwt_pedigree_reports.py | and eligible(T, T['people'][h], include_private)] | ] 
 gwt_pedigree_reports.py | if any(r['citation'] not in citations for r in supplied): | if False: | evidence cannot be attributed using someone elses citation
 gwt_occupations.py | if place.get('private') and not include_private:place = {} | if False:place = {} | private place labels and IDs are not emitted by default
 gwt_pedigree_reports.py | if not include_private and (fam.get('private') or ref.get('private') or T['people'][parent].get('private')): | if False: | private family and child references cannot reveal ancestors
-gwt_pedigree_reports.py | if role in blocked_roles or len(parents) != 1: | if len(parents) != 1: | a conflicting competitor blocks the role instead of selecting another father
+gwt_pedigree_reports.py |             if role in blocked: |             if False: | a conflicting competitor blocks the role instead of selecting another father
 gwt_pedigree_reports.py | if relation == 'Adopted': | if False: | adopted parents must not compete for a Birth parent slot
