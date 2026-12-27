@@ -1,3 +1,8 @@
+---
+title: "Find an ancestor's parents through siblings: gwt-siblings"
+description: "When a baptism cannot be read, list which weddings, deaths and children's baptisms of the siblings to look for, and which open books may hold them."
+---
+
 # gwt-siblings
 
 When the baptism of an ancestor is in a restricted book, the parents can still be reached by the brothers and sisters: their weddings and their deaths name the parents, and the baptisms of their children name the grandparents. `gwt-siblings` turns that route into a queue. It reads a [`gwt-check` dump](check.md) and two small files, offline and read-only. It never reads the server, never fetches an image and writes nothing. It prints ids only, never names, and skips people who may be alive.

@@ -1,3 +1,8 @@
+---
+title: "Search Spanish historical newspapers by name: gwt-read"
+description: "Search the text of the Biblioteca Virtual de Prensa Histórica for an exact name and get each page with its date, link and surrounding words."
+---
+
 # gwt-read bvph: Biblioteca Virtual de Prensa Histórica
 
 The [Biblioteca Virtual de Prensa Histórica](https://prensahistorica.mcu.es/) (BVPH) of the Spanish Ministry of Culture holds digitised Spanish newspapers and provincial bulletins from the 17th century to the late 20th, with the OCR text of every page. Its full-text search is public: no account, no key. Death notices, local news, lists of conscripts, emigrants and prize-winners name people that no register indexes.

@@ -1,3 +1,8 @@
+---
+title: "Search FreeREG and FreeCEN from the terminal: gwt-read"
+description: "Look up UK parish baptisms, marriages and burials, or censuses from 1841 to 1911, by surname, county and year. Not yet checked on the live sites."
+---
+
 # gwt-read freeukgen: FreeREG and FreeCEN
 
 Free UK Genealogy's volunteers transcribe English, Welsh and Scottish records. FreeREG (https://www.freereg.org.uk/) holds parish baptisms, marriages and burials from 1538; FreeCEN (https://www.freecen.org.uk/) the censuses of 1841 to 1911, strongest for Scotland and Cornwall. Both run the same open-source application, MyopicVicar (https://github.com/FreeUKGen/MyopicVicar), so one source reads both.

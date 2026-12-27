@@ -1,3 +1,8 @@
+---
+title: "Hosting and backup discounts for Gramps Web users"
+description: "Places to host Gramps Web and keep an off-site copy of your tree and documents, with referral links for pCloud, Hostinger VPS and Railway."
+---
+
 # Useful tools & discounts
 
 Tools and discounts that pair well with gramps-web-toolkit, for hosting Gramps Web and keeping an off-site copy of the tree and its archive documents.

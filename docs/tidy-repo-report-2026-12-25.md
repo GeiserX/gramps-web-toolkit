@@ -1,3 +1,8 @@
+---
+title: "Repository tidy report, 25 December 2026: what changed"
+description: "What the December 2026 clean-up covered: pull requests, new CI guards, deferred work, open decisions, and command contracts before and after."
+---
+
 # Repository Tidy Report — 2026-12-25
 
 This report records the end-to-end repository tidy sweep of `GeiserX/gramps-web-toolkit`, baselined at commit `3b0ac5f` (`origin/main`, `v1.11.0`). The sweep preserved the observable external contract while removing dead weight, eliminating quadratic hot paths, fixing verified correctness and privacy bugs, refreshing living documentation, and adding mechanical CI guards.

@@ -4,7 +4,7 @@ Instructions for coding agents working in this repository. `CLAUDE.md` imports t
 
 ## What this is
 
-Command-line tools for running AI research agents against a Gramps Web family tree. Each folder holds one tool family or library with its own tests; `docs/` has one page per tool, plus `pipeline.md` (how the pieces fit) and `hard-won.md` (the failures behind them). `docs/` is also the site at https://geiserx.github.io/gramps-web-toolkit/: a new page goes into the `zensical.toml` nav and `docs/index.md` (`docs/sources/*.md` pages go in `zensical.toml` and `docs/sources/index.md`), and `python3 -m zensical build --clean --strict` plus `python3 -I .github/scripts/site-check.py site` must pass. The toolkit is for any country; Spain-specific code says so in its name (`spanish-poller`) or in its docs (the Spanish sources in `gwt-fetch`).
+Command-line tools for running AI research agents against a Gramps Web family tree. Each folder holds one tool family or library with its own tests; `docs/` has one page per tool, plus `pipeline.md` (how the pieces fit) and `hard-won.md` (the failures behind them). `docs/` is also the site at https://geiserx.github.io/gramps-web-toolkit/: a new page goes into the `zensical.toml` nav and `docs/index.md` (`docs/sources/*.md` pages go in `zensical.toml` and `docs/sources/index.md`) with its own `title:` and `description:` in the front matter, and `python3 -m zensical build --clean --strict` plus `python3 -I .github/scripts/site-check.py site` must pass. The toolkit is for any country; Spain-specific code says so in its name (`spanish-poller`) or in its docs (the Spanish sources in `gwt-fetch`).
 
 ### Tool and library folders
 

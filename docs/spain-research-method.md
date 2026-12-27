@@ -1,3 +1,8 @@
+---
+title: "How to research ancestors in Spanish registers"
+description: "A working order for Spanish parish and civil books: census first, both spouses' parishes, marriage files, index coverage and reading by image."
+---
+
 # Research method for Spanish registers
 
 Working rules learned from reading Spanish parish and civil books by image. They add to [Finding church and civil registers](finding-registers.md) and [FamilySearch viewer notes](familysearch-viewer.md). Nothing here copies data from any archive.

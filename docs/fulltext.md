@@ -1,3 +1,8 @@
+---
+title: "Search old surname spellings in OCR text: gwt-fulltext"
+description: "Build full-text search addresses with spelling variants of a surname, and scan saved transcripts and results offline for hits you have not seen."
+---
+
 # gwt-fulltext
 
 `gwt-fulltext` works offline. It formats search addresses for manual use and reads saved transcripts, results and local research tables. Use files you are allowed to keep and store personal data outside the repository.

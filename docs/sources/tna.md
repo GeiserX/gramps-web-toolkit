@@ -1,3 +1,8 @@
+---
+title: "Search the UK National Archives catalogue: gwt-read"
+description: "Find wills, service records and naturalisation papers in Discovery, and see which of more than 2,500 UK archives holds the records you need."
+---
+
 # gwt-read tna: The National Archives (UK) Discovery
 
 [Discovery](https://discovery.nationalarchives.gov.uk/) is the catalogue of The National Archives at Kew and of more than 2,500 other UK archives. It names a person in many series: wills proved in the Prerogative Court of Canterbury (PROB 11, one entry per will), army and navy service records (WO 97, WO 363, ADM 188), naturalisation papers (HO 334, HO 405). For the local archives it says which record office holds a parish's registers or a family's papers. Its API is open, with no key and no login: https://discovery.nationalarchives.gov.uk/API/search/records .

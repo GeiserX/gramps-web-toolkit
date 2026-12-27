@@ -1,3 +1,8 @@
+---
+title: "Is a not-found search result reliable? gwt-negative"
+description: "Judge each search that found nothing as firm or partial, from the images read, the method and the spellings tried, and see what is still missing."
+---
+
 # gwt-negative
 
 "Not found" is a result only as firm as the search behind it. `gwt-negative` reads a TSV with one row per search that found nothing and says whether the negative is `firme` or `PARCIAL`, and what is missing. Offline and read-only; it touches no tree and no site.

@@ -1,3 +1,8 @@
+---
+title: "Estimate a birth year from ages in records: gwt-ventanas"
+description: "Combine the ages stated in baptism and burial acts into the narrowest birth window for each direct ancestor, and flag ages that contradict."
+---
+
 # gwt-ventanas
 
 A tighter birth window for a direct ancestor, from the ages the acts record. A baptism gives the age of the father or mother ("hijo de Delmor Quarvan 37 ans", "Julen Dorvay, 39, tuilier"), a burial the age of the deceased. An age N at an act of year Y means a birth between Y-N-1 and Y-N, and each new mention closes the window a little more. Offline and read-only; it touches no tree and no site. Possibly living people are skipped.

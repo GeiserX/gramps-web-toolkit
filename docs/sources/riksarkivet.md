@@ -1,3 +1,8 @@
+---
+title: "Find scanned Swedish church books, Riksarkivet: gwt-read"
+description: "Search the Swedish National Archives catalogue by parish, and get the scanned volumes with the IIIF manifest you need to save their pages."
+---
+
 # gwt-read riksarkivet: Swedish church books and other volumes
 
 [Riksarkivet](https://riksarkivet.se/), the Swedish National Archives, has scanned the church books of every Swedish parish (births, marriages, deaths, household examination rolls), estate inventories, court and military rolls, and shows them free. Its catalogue has an open search API, with no key and no login: https://data.riksarkivet.se/api/records . A search here finds the volumes a parish or a series holds and gives each volume's IIIF manifest, which [`gwt fetch iiif`](../fetch.md) reads to save the pages.

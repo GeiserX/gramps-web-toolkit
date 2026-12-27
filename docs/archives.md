@@ -1,3 +1,8 @@
+---
+title: "Find which archive holds a missing record: gwt-leads"
+description: "Use the built-in catalogue of about 200 archives and record portals, one file per country, to see where the record behind a tree gap may be kept."
+---
+
 # Archives catalogue
 
 A gap in a tree is only half a task. The other half is where the missing record is kept. `gwt-leads --archives FILE` can say that, but only from a file you write yourself, so a new user starts with nothing. And a search done in the wrong place gets counted as a negative. A city's index cannot hold a birth from the next town, and a register that starts in 1871 cannot hold a birth from 1850.

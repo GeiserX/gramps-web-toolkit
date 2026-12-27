@@ -1,3 +1,8 @@
+---
+title: "Find broken or stale tasks in a research queue file"
+description: "Audit a gwt-queue file without changing it: duplicate ids, lapsed claims, old blocked tasks, missing prerequisites and tasks that wait in a loop."
+---
+
 # Queue audit
 
 `queue/gwt_queue_audit.py` is an offline, read-only audit of a `gwt_queue` TSV file. It reports problems and

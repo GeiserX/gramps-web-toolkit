@@ -1,3 +1,8 @@
+---
+title: "Match tree places to a shared parish register: gwt-georef"
+description: "List the places in a tree that have no coordinates and propose them from a shared CSV of parishes, marked as exact, approximate or ambiguous."
+---
+
 # gwt-georef
 
 The map only shows the places that carry coordinates. `gwt-georef` lists the places of the tree that have none and proposes coordinates for them from a shared parish register: several agents catalogue where each parish and village sits, they share one CSV, and this matches the places of the tree against it by name, without case or accents.

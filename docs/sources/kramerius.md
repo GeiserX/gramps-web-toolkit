@@ -1,3 +1,8 @@
+---
+title: "Search Czech newspapers and books, Kramerius: gwt-read"
+description: "Search the page text of the Moravian Library and the Czech National Library by word or phrase, and get links to each public page and its image."
+---
+
 # gwt-read kramerius: Czech digital libraries
 
 Kramerius is the digital library software of Czech libraries. The Moravian Library (MZK) and the Czech National Library (NKP) each run an open search over the OCR text of every digitised page: newspapers, address books, school reports, printed lists of clergy, officials and soldiers. No key, no login.

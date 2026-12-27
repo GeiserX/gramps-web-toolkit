@@ -1,3 +1,8 @@
+---
+title: "Add coordinates to Gramps Web places: gwt-geocode"
+description: "Look up coordinates for the places your events use, in any country, and get a change list to review, so the places show on the Gramps Web map."
+---
+
 # gwt-geocode
 
 The Gramps Web map shows a marker only for places that have coordinates, and most trees have none, so the map stays empty. `gwt-geocode` finds coordinates for the places your events use, in any country, and writes them as a change list. `gwt-apply` then puts them in the tree, logged and revertible like any other change.

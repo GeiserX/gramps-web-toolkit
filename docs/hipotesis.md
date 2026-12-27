@@ -1,3 +1,8 @@
+---
+title: "Track unproven relatives in a family tree: gwt-hipotesis"
+description: "List the people tagged as hypotheses with their evidence, write the change list that adds new ones, and promote one when its act confirms it."
+---
+
 # gwt-hipotesis: hypotheses as first-class citizens of the tree
 
 A hypothesis is a person who MIGHT be a relative: a reviewed change list tags it (default tag `Hipotesis`, change it with `--etiqueta`), with a Research note saying the evidence and which act would confirm or refute it, and leaves it unlinked. `gwt-hipotesis` lists them with their evidence, writes the change list that loads them, and writes the one that promotes a confirmed one to a fact. Nothing here decides identity: a hypothesis stays a guess until its act is read, and a reviewer decides whether to apply the changes.

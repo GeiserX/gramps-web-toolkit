@@ -1,3 +1,8 @@
+---
+title: "Check that paged search results are complete"
+description: "Audit a JSON list of result pages for missing pages, repeated ids, a broken page order and totals that do not match, before you trust it as complete."
+---
+
 # Pagination audit
 
 `read/gwt_pagination_audit.py` audits a pagination **manifest** offline. It

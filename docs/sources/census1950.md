@@ -1,3 +1,8 @@
+---
+title: "Search the 1950 US census by name and state: gwt-read"
+description: "Query the National Archives name index for the 1950 census by name, state and county, and get the schedule line with a link to the page scan."
+---
+
 # gwt-read census1950: the 1950 US census
 
 The National Archives (NARA) released the [1950 United States census](https://1950census.archives.gov/) in 2022, for every state, Puerto Rico and the other territories, with a name index made by handwriting recognition. The search behind its viewer answers JSON, with no key and no login: https://1950census.archives.gov/api/search . The page scans are in NARA's public bucket on AWS Open Data, https://nara-1950-census.s3.amazonaws.com/ , readable without an account.

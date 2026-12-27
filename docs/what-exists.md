@@ -1,3 +1,8 @@
+---
+title: "Which Gramps Web command-line tool does your task"
+description: "Find your task in a table and get the command that already does it: reading the tree, applying changes, saving images and sharing agent work."
+---
+
 # What the toolkit already does
 
 Before you write a script of your own, find your task here. Each row names the command that already does it and the page that explains it. If nothing fits, say so in a pull request or to the maintainer before you build something that overlaps.

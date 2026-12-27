@@ -1,3 +1,8 @@
+---
+title: "Find impossible dates in a family tree: gwt-warn"
+description: "List children born before a parent, parents too young or too old, deaths before births, ancestry loops and probable duplicates from a tree dump."
+---
+
 # gwt-warn
 
 Lists the incoherences of a tree: a person who is their own ancestor, a child born before a parent, a parent too young or too old at a birth, and probable duplicates. Offline, on a `gwt-check` dump; it never writes to Gramps. Every line is a lead for the researcher, never a merge or a correction.
