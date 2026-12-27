@@ -1,0 +1,6 @@
+# gwt-books merge: one row per view, the earliest reading, and the disagreements named. file | exact text | replacement | why
+gwt_books.py | key = (row['book'], int(row['image']), parse_date(row['date'])) | key = (row['book'], int(row['image']), row['date']) | a short date and its first day are one view
+gwt_books.py | if (row['seen'] or '9999') < (have['seen'] or '9999'): | if False: | the row read earliest is the one kept
+gwt_books.py | if differ: | if False: | a disagreement between the two logs is named
+gwt_books.py | if head.split('\t') != list(COLUMNS): | if False: | a file that is not a log is refused
+gwt_books.py | if any(same_file(args.out, p) for p in paths): | if False: | a log being merged is never written over

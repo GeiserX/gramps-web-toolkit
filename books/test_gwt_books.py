@@ -483,3 +483,69 @@ def test_the_lower_warning_names_the_earliest_date_not_the_first_image():
             ('Bautismos 3', 11, '1788-01-01', '', '', '2026-12-26')]
     got = gb.read_so_far(gb.views(gb.read_log(book_log(rows)), 'Bautismos 3'), datetime.date(1787, 1, 1), None)
     assert any('the range starts before the earliest view recorded (1788-01-01)' in w for w in got['warnings'])
+
+
+FIRST = [('Bautismos 3', 40, '1789-01-10', 'baptisms', 'Vicente', '2026-12-20'),
+         ('Bautismos 3', 41, '1789-02-02', 'baptisms', '', '2026-12-20')]
+SECOND = [('Bautismos 3', 40, '1789-01-10', 'baptisms, burials', 'Vicente', '2026-12-18'),
+          ('Bautismos 3', 42, '1789-03-02', 'baptisms', 'Quirell', '2026-12-27'),
+          ('Bautismos 4', 1, '1800-01-01', 'baptisms', '', '2026-12-27')]
+
+
+def test_merge_unites_two_logs_one_row_per_view_and_keeps_the_earliest_seen(tmp_path, capsys):
+    """Two readers' logs become one: a view both read keeps the row read first, and the disagreement is named."""
+    out = tmp_path / 'merged.tsv'
+    assert gb.main(['merge', book_log(FIRST), book_log(SECOND), '--out', str(out)]) == 0
+    text, err = capsys.readouterr()
+    rows = gb.read_log(str(out))
+    assert [(r['book'], r['image'], r['date'], r['acts'], r['seen']) for r in rows] == [
+        ('Bautismos 3', '40', '1789-01-10', 'baptisms, burials', '2026-12-18'),
+        ('Bautismos 3', '41', '1789-02-02', 'baptisms', '2026-12-20'),
+        ('Bautismos 3', '42', '1789-03-02', 'baptisms', '2026-12-27'),
+        ('Bautismos 4', '1', '1800-01-01', 'baptisms', '2026-12-27'),
+    ]
+    assert 'merged 2 logs: 5 rows read, 1 of them on a view another log already had, 4 rows in' in text
+    assert 'Bautismos 3 image 40 (1789-01-10): the two logs disagree on acts' in err
+    assert 'kept the row read earliest (2026-12-18)' in err
+
+
+def test_merge_never_writes_over_a_log_it_is_merging(tmp_path):
+    a = book_log(FIRST)
+    with pytest.raises(SystemExit) as refused:
+        gb.main(['merge', a, book_log(SECOND), '--out', a])
+    assert 'refusing to write over' in str(refused.value)
+    assert [r['image'] for r in gb.read_log(a)] == ['40', '41'], 'the log being merged is untouched'
+
+
+def test_merge_refuses_a_file_that_is_not_a_log(tmp_path, capsys):
+    other = tmp_path / 'notes.tsv'
+    other.write_text('book\timage\nBautismos 3\t40\n', encoding='utf-8')
+    with pytest.raises(SystemExit) as refused:
+        gb.main(['merge', book_log(FIRST), str(other), '--out', str(tmp_path / 'm.tsv')])
+    assert 'not a gwt-books log' in str(refused.value)
+
+
+def test_merge_needs_two_logs(tmp_path, capsys):
+    with pytest.raises(SystemExit) as refused:
+        gb.main(['merge', book_log(FIRST), '--out', str(tmp_path / 'm.tsv')])
+    assert 'at least two logs' in str(refused.value)
+
+
+def test_a_merged_log_is_what_the_next_reader_resumes_from(tmp_path, capsys):
+    out = tmp_path / 'merged.tsv'
+    assert gb.main(['merge', book_log(FIRST), book_log(SECOND), '--out', str(out)]) == 0
+    capsys.readouterr()
+    assert gb.main(['--log', str(out), 'read-so-far', '--book', 'Bautismos 3']) == 0
+    text = capsys.readouterr().out
+    assert 'last view read: image 42 (1789-03-02' in text
+    assert 'next view to open: image 43' in text
+
+
+def test_merge_reads_a_short_date_as_the_same_day(tmp_path):
+    """1789-04 and 1789-04-01 name one day, so the two logs' rows for it are one view, not two."""
+    first = [('Bautismos 3', 40, '1789-04', 'baptisms', '', '2026-12-20')]
+    second = [('Bautismos 3', 40, '1789-04-01', 'baptisms', '', '2026-12-21')]
+    out = tmp_path / 'merged.tsv'
+    assert gb.main(['merge', book_log(first), book_log(second), '--out', str(out)]) == 0
+    rows = gb.read_log(str(out))
+    assert len(rows) == 1 and rows[0]['seen'] == '2026-12-20'

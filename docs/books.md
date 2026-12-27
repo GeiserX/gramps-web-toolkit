@@ -35,7 +35,12 @@ gwt-books export --book register-1 --out register-1.csv
 
 # every book in the log, one line each: how much of it is indexed, to pick the next one to work
 gwt-books books
+
+# two readers' logs into one: one row per book, image and date, the earliest reading, to a third file
+gwt-books merge ana.tsv luis.tsv --out libros.tsv
 ```
+
+`merge` unites two or more logs into a third: one row per book, image and date, keeping the row that was read **earliest** (its `seen`, and its own note, acts and officiant). A short date and its first day are the same day, so `1789-04` and `1789-04-01` are one view. When two rows of one view disagree on the note, the acts or the officiant, it keeps the earliest and says so on stderr, naming the book, the image and the fields, so a person can look; it never picks silently. It refuses to write over one of the logs it is merging, a file whose first line is not the log's columns, and fewer than two logs. The merged file is a normal log: `read-so-far`, `status` and `books` read it.
 
 `next` picks the image by linear interpolation between the nearest landmarks before and after the target. It never picks an image you already read. With no landmarks it opens the middle of the book (it needs `--total`). With landmarks on one side only it moves toward the other end. It prints the zone still to review (`remaining zone: image 101 to image 199 (99 images)`). With landmarks on one side only, the zone runs to the end of the book (or to `--total`) or back to image 1. When no image is left between the landmarks it says `remaining zone: none`. When two images next to each other bracket the target, it says so and stops: the date is on one of those two images, or on a page the images do not show. Review both. A date per image is all it records, so it cannot tell which page of an image holds a given date. It exits 1 when it has no image to suggest. `add` also takes `--acts` (what acts the image holds) and `--priest` (the officiant named on it), the per-view index: `show` and `export` list them. `add` refuses a tab or line break in `--book`, `--note`, `--acts` or `--priest`, an empty book, and an image or `--total` below 1. `books` needs no book: it prints one line per book in the log, by name: landmarks, the images and dates they span, and how many views have their acts and officiant recorded, so the next book to work is easy to pick; on an empty log it says how to start and exits 1.
 

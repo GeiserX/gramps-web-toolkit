@@ -1,0 +1,1 @@
+`gwt-books merge` une dos o mas registros en un tercero: una fila por libro, imagen y fecha, la lectura mas antigua, y avisa por stderr cuando dos filas de una misma vista no coinciden en nota, actos u oficiante.

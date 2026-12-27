@@ -19,6 +19,9 @@ never talks to a site. A person opens the image, then types what it showed.
                                                                of it is indexed, to pick the next book to work
   gwt-books read-so-far --book B [--from D1] [--to D2]         what one reader left for the next: the views in a
                                                                range, the last one read, the image to open next
+  gwt-books merge A.tsv B.tsv [C.tsv ...] --out FILE          unite two or more logs into a third: one row per
+                                                               book, image and date, the earliest seen, and a warning
+                                                               when two rows of one view disagree
 
 Dates are YYYY, YYYY-MM or YYYY-MM-DD. The log is a TSV: --log, else $GWT_BOOKS, else ./libros.tsv.
 Standard library only.
@@ -354,6 +357,59 @@ def cmd_read_so_far(args):
 RESUME_NEEDS = ('the date the image shows', 'the acts it holds, as read', 'the officiant named on it')
 
 
+MERGE_FIELDS = ('note', 'acts', 'priest')
+
+
+def merge_logs(paths):
+    """Unite logs into one: one row per book, image and date, the row read earliest, and the disagreements between
+    the rows of one view named. Returns (rows, warnings, counts)."""
+    rows, warnings, read = {}, [], {'in': 0, 'kept': 0, 'twice': 0}
+    for path in paths:
+        with open(path, encoding='utf-8') as fh:
+            head = fh.readline().rstrip('\n')
+        if head.split('\t') != list(COLUMNS):
+            raise SystemExit(f'{path}: not a gwt-books log: the first line must be the {len(COLUMNS)} columns '
+                             + ', '.join(COLUMNS))
+        for row in read_log(path):
+            read['in'] += 1
+            key = (row['book'], int(row['image']), parse_date(row['date']))
+            have = rows.get(key)
+            if have is None:
+                rows[key] = row
+                continue
+            read['twice'] += 1
+            if (row['seen'] or '9999') < (have['seen'] or '9999'):
+                rows[key], have = row, rows[key]
+            differ = [k for k in MERGE_FIELDS if row[k] != have[k]]
+            if differ:
+                warnings.append(f"{key[0]} image {key[1]} ({row['date']}): the two logs disagree on "
+                                + ', '.join(differ) + f"; kept the row read earliest ({rows[key]['seen']})")
+    read['kept'] = len(rows)
+    out = [rows[k] for k in sorted(rows)]
+    return out, warnings, read
+
+
+def cmd_merge(args):
+    paths = args.logs
+    if len(paths) < 2:
+        raise SystemExit('merge needs at least two logs to unite')
+    for path in paths:
+        if not os.path.isfile(path):
+            raise SystemExit(f'{path}: no such log')
+    if any(same_file(args.out, p) for p in paths):
+        raise SystemExit(f'{args.out}: refusing to write over one of the logs being merged; give another file')
+    rows, warnings, read = merge_logs(paths)
+    with open(args.out, 'w', encoding='utf-8') as fh:
+        fh.write('\t'.join(COLUMNS) + '\n')
+        for r in rows:
+            fh.write('\t'.join(str(r[c]) for c in COLUMNS) + '\n')
+    for warning in warnings:
+        print(f'gwt-books: {warning}', file=sys.stderr)
+    print(f"merged {len(paths)} logs: {read['in']} rows read, {read['twice']} of them on a view another log "
+          f"already had, {read['kept']} rows in {args.out}")
+    return 0
+
+
 def cmd_export(args):
     log = log_path(args)
     vrows = views(read_log(log), args.book)
@@ -648,6 +704,10 @@ def main(argv=None):
     r.add_argument('--to', dest='to_date', help='last date of the stretch, YYYY[-MM[-DD]]')
     r.add_argument('--json', action='store_true')
 
+    m = sub.add_parser('merge', help='unite two or more logs into a third, one row per book, image and date')
+    m.add_argument('logs', nargs='+', metavar='TSV')
+    m.add_argument('--out', required=True, help='the merged log to write (never one of the inputs)')
+
     e = sub.add_parser('export', help='the landmarks as CSV')
     e.add_argument('--book', type=book_name, required=True)
     e.add_argument('--out')
@@ -663,7 +723,7 @@ def main(argv=None):
     return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
             'books': cmd_books, 'export': cmd_export, 'order-volumes': cmd_order_volumes,
             'review-views': cmd_review_views, 'review-locator': cmd_review_locator,
-            'read-so-far': cmd_read_so_far}[args.cmd](args)
+            'read-so-far': cmd_read_so_far, 'merge': cmd_merge}[args.cmd](args)
 
 
 if __name__ == '__main__':
