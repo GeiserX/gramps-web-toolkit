@@ -1,0 +1,6 @@
+gwt_book_queue.py | key = (r['book'], r['image'] if r['kind'] == 'image' else None) | key = (r['book'], r['image'], r['person']) | the same image for several people is one folio, not one per person
+gwt_book_queue.py | if r['year'] not in folio['years']: | if True: | a folio lists each year once
+gwt_book_queue.py | folio['people'] = ','.join(folio['people']) | folio['people'] = ';'.join(folio['people']) | the people of a folio are comma separated
+gwt_book_queue.py | if args.folios: | if False: | --folios prints the folio table
+gwt_book_queue.py | folios = folio_rows(rows) | folios = [] | the JSON carries the folios it worked out
+gwt_book_queue.py | if act and act not in folio['missing']: | if act: | a folio names each missing act once

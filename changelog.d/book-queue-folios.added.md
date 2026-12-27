@@ -1,0 +1,1 @@
+`gwt-book-queue` gana la vista `--folios`: una fila por libro e imagen con las personas a las que sirve, para abrir una vez la imagen que necesitan varias, y `--json` añade el array `folios` junto a `rows` sin cambiar las claves que ya habia.

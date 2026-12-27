@@ -108,19 +108,53 @@ def queue_rows(missing, books, log):
     return rows, no_year
 
 
+def folio_rows(rows):
+    """The same queue seen as the folios to open: one row per book and image, with the people it serves, so an
+    image three people need is opened once. An index or a transcription has no image, so its rows fold into one
+    row per book: every name to look up there, in the same order. The order of `rows` is kept, so a folio comes
+    where its first person came."""
+    out, seen = [], {}
+    for r in rows:
+        key = (r['book'], r['image'] if r['kind'] == 'image' else None)
+        folio = seen.get(key)
+        if folio is None:
+            folio = seen[key] = dict(book=r['book'], image=r['image'], kind=r['kind'], why=r['why'],
+                                     people=[], missing=[], years=[])
+            out.append(folio)
+        if r['person'] not in folio['people']:
+            folio['people'].append(r['person'])
+        for act in r['missing'].split('+'):
+            if act and act not in folio['missing']:
+                folio['missing'].append(act)
+        if r['year'] not in folio['years']:
+            folio['years'].append(r['year'])
+    for folio in out:
+        folio['people'] = ','.join(folio['people'])
+        folio['missing'] = '+'.join(folio['missing'])
+        folio['years'] = ','.join(str(year) for year in folio['years'])
+    return out
+
+
 def run(args):
     with open(args.missing, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         missing = json.load(fh)
     books = read_books(args.books)
     rows, no_year = queue_rows(missing, books, B.read_log(args.log or 'libros.tsv'))
     rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book']))
+    folios = folio_rows(rows)
     if args.json:
-        print(json.dumps(dict(rows=rows, people_without_year=no_year), ensure_ascii=False, indent=2))
+        print(json.dumps(dict(rows=rows, folios=folios, people_without_year=no_year), ensure_ascii=False, indent=2))
         return 0
-    print('person\tgeneration\tmissing\tyear\tbook\tkind\timage\twhy')
-    for r in rows:
-        print('\t'.join(str(r[k] if r[k] is not None else '-') for k in
-                        ('person', 'generation', 'missing', 'year', 'book', 'kind', 'image', 'why')))
+    if args.folios:
+        print('book\timage\tkind\tpeople\tmissing\tyears\twhy')
+        for f in folios:
+            print('\t'.join(str(f[k] if f[k] is not None else '-') for k in
+                            ('book', 'image', 'kind', 'people', 'missing', 'years', 'why')))
+    else:
+        print('person\tgeneration\tmissing\tyear\tbook\tkind\timage\twhy')
+        for r in rows:
+            print('\t'.join(str(r[k] if r[k] is not None else '-') for k in
+                            ('person', 'generation', 'missing', 'year', 'book', 'kind', 'image', 'why')))
     if no_year:
         print(f'# {len(no_year)} people have no year hint: {", ".join(no_year)}', file=sys.stderr)
     return 0
@@ -132,6 +166,8 @@ def main(argv=None):
     p.add_argument('--books', required=True, help='TSV: book, place, first_year, last_year, total, kind (optional)')
     p.add_argument('--log', help='the gwt-books log (default ./libros.tsv)')
     p.add_argument('--json', action='store_true')
+    p.add_argument('--folios', action='store_true',
+                   help='one row per book and image, with the people it serves, instead of one per person')
     return run(p.parse_args(argv))
 
 

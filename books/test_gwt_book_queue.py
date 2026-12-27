@@ -88,6 +88,65 @@ class Queue(unittest.TestCase):
         self.assertIsNone(rows[0]['image'])
 
 
+class Folios(unittest.TestCase):
+    """The queue seen as folios: one line per book and image, so an image three people need is opened once."""
+
+    def files(self, people, sheet_lines, log_lines=()):
+        miss = Path(tempfile.mkdtemp()) / 'm.json'
+        miss.write_text(json.dumps(dict(people=people)), encoding='utf-8')
+        sheet = Path(tempfile.mkdtemp()) / 'books.tsv'
+        sheet.write_text(HEADER.rstrip('\n') + '\tkind\n' + '\n'.join(sheet_lines) + '\n', encoding='utf-8')
+        log = Path(tempfile.mkdtemp()) / 'l.tsv'
+        log.write_text(LOG_HEADER + ''.join(log_lines), encoding='utf-8')
+        return str(miss), str(sheet), str(log)
+
+    def run_folios(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out):
+            Q.main(list(argv))
+        return out.getvalue()
+
+    def test_three_people_of_one_year_open_one_image(self):
+        miss, sheet, log = self.files([person('P1', 1770), person('P2', 1770), person('P3', 1770)],
+                                      ['B1\t\t1700\t1800\t640\t'])
+        lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--folios').splitlines()
+        self.assertEqual(lines[0], 'book\timage\tkind\tpeople\tmissing\tyears\twhy')
+        self.assertEqual(len(lines), 2, 'the three people share one folio')
+        cells = lines[1].split('\t')
+        self.assertEqual((cells[0], cells[2], cells[3], cells[4], cells[5]),
+                         ('B1', 'image', 'P1,P2,P3', 'birth', '1770'))
+
+    def test_people_whose_year_lands_on_another_image_keep_their_own_folio(self):
+        miss, sheet, log = self.files([person('P1', 1770), person('P2', 1772)], ['B1\t\t1700\t1800\t640\t'],
+                                      ['B1\t100\t1750\t-\t\n', 'B1\t500\t1775\t-\t\n'])
+        lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--folios').splitlines()
+        self.assertEqual(len(lines), 3, 'two years, two images, two folios')
+        self.assertNotEqual(lines[1].split('\t')[1], lines[2].split('\t')[1])
+
+    def test_an_index_folds_into_one_row_per_book_without_an_image(self):
+        miss, sheet, log = self.files([person('P1', 1770), person('P2', 1780)],
+                                      ['IDX\t\t1700\t1800\t0\tindex'])
+        lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--folios').splitlines()
+        self.assertEqual(len(lines), 2, 'one name index to search, whatever the number of people')
+        cells = lines[1].split('\t')
+        self.assertEqual((cells[0], cells[1], cells[2], cells[3], cells[5]), ('IDX', '-', 'index', 'P1,P2', '1770,1780'))
+
+    def test_the_json_keeps_the_rows_and_adds_the_folios(self):
+        miss, sheet, log = self.files([person('P1', 1770), person('P2', 1770), person('P3', 1770)],
+                                      ['B1\t\t1700\t1800\t640\t'])
+        got = json.loads(self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--json'))
+        self.assertEqual(sorted(got), ['folios', 'people_without_year', 'rows'])
+        self.assertEqual(len(got['rows']), 3, 'the per-person rows are untouched')
+        self.assertEqual(len(got['folios']), 1)
+        self.assertEqual(got['folios'][0]['people'], 'P1,P2,P3')
+
+    def test_the_default_table_is_still_one_row_per_person(self):
+        miss, sheet, log = self.files([person('P1', 1770), person('P2', 1770)], ['B1\t\t1700\t1800\t640\t'])
+        lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log).splitlines()
+        self.assertEqual(lines[0], 'person\tgeneration\tmissing\tyear\tbook\tkind\timage\twhy')
+        self.assertEqual(len(lines), 3, 'without --folios nothing changes')
+
+
 class RegisterType(unittest.TestCase):
     def rows(self, tmp, lines, missing):
         sheet = Path(tmp) / 'books.tsv'
