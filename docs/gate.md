@@ -1,6 +1,6 @@
 ---
 title: "Share one request pace between agents: gwt-gate"
-description: "Give every script on a machine one common request pace per site, and slow down or pause all of them together when the site sends a warning."
+description: "Give the scripts that use the same gate one common request pace per site, and slow or pause them all together when the site sends a warning."
 ---
 
 # gwt-gate
