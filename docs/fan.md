@@ -40,6 +40,9 @@ Possibly living people are never named: their cell shows only the id, in the ima
 | `--names-from N` | ring from which that case is named (default 4; a number above `--generations` turns it off; 1 or more) |
 | `--outer-from N` | from ring N on the cells are drawn in colour only, with no text (1 or more; default: off, every ring that fits a label keeps it). The names of those cells stay in `--table`. Useful past ring 10, where a cell is only a few px wide |
 | `--table FILE` | every cell as TSV: sosa, id, name, years, status (`consta`, `sin fechas`, `vivo`, `nuevo` or `repetido=m`); tabs and line breaks in names become spaces |
+| `--states FILE` | a TSV of tip states (`sosa`, `estado` and the reason in the other columns): paints the state of each tip in its cell and in a thick ring just outside it, and counts every state in the legend. A range such as `852-855` paints every Sosa number in it. An unknown state stops the run instead of painting something doubtful. See the state table below |
+| `--no-ids` | no cell writes the tree id: name and years only |
+| `--private` | a private export for the owner alone: living people are named too. Without it the usual rule stands and a possibly living person shows only the id |
 
 ## On a phone
 
@@ -53,22 +56,24 @@ Exit code 0 when the image is written, 2 for a bad dump, an unknown root, a bad 
 
 `--compact` keeps every selected generation in one 1080 px wide image. It reduces the margin and replaces the long header with a short caption above the circle. If `--new` marks positions in one ring, the caption gives their count and generation, with the root counted as generation 1. When the selected depth exceeds the known ancestry, slim circles outline the empty outer rings without adding people. `--auto` still picks the depth from the tree. The branch colours and amber highlights stay the same. For a small batch (up to 12 new positions), amber dots keep narrow highlighted cells visible at phone size. Nearby positions share one numbered callout with a short line to the group; every selected cell remains amber. The long legend is still available in the default layout. For readable detail on deep lines, use `--mobile` instead or zoom into the SVG; `--table` still works with either layout.
 
-Use `--root-label LABEL` with `--compact` only for a private export whose owner approved that label. It replaces the centre text and does not change or expose the root record. Without it, the normal rules about displaying the root apply.
+Use `--root-label LABEL` only for a private export whose owner approved that label. It replaces the centre text and is also the title of the legend. Without it, the normal rules about displaying the root apply.
 
 ## Guía de diseño: puntas por estado
 
-Esta guía documenta una vista propuesta, ensayada con datos inventados. No es una opción disponible en `gwt-fan`: el comando conserva su aspecto y comportamiento actuales. La vista no cambia personas, relaciones ni notas de Gramps.
+Esta guía documenta la vista que pinta `gwt-fan --states` desde la tabla de puntas. No cambia personas, relaciones ni notas de Gramps: solo colorea la posición de cada punta y lo dice en la leyenda.
 
-La muestra mantiene el círculo completo, fondo oscuro y 15 generaciones, con la persona de partida en el centro, nombres donde caben y sin números Sosa en las celdas. Se colorea la **posición** del vínculo o el hueco inmediato que queda por investigar, no toda la rama. Si una persona figura dos veces, se revisa cada posición y su ámbito por separado. Si un estado y el ámbar de persona nueva coinciden, prevalece el estado en esa posición; las demás altas conservan su ámbar. La leyenda debe distinguir «hipótesis» (ámbar claro) de «alta nueva» (ámbar intenso), con rótulos diferentes que no obliguen a distinguir solo por el tono. Una marca en un hueco no añade ni da nombre a un progenitor.
+La muestra mantiene el círculo completo, fondo oscuro y 15 generaciones, con la persona de partida en el centro, nombres donde caben y sin números Sosa en las celdas (`--no-ids`). Se colorea la **posición** del vínculo o el hueco inmediato que queda por investigar, no toda la rama. Si una persona figura dos veces, se revisa cada posición y su ámbito por separado. Si un estado y el ámbar de persona nueva coinciden, prevalece el estado en esa posición; las demás altas conservan su ámbar. La leyenda separa «hipótesis» (magenta con puntos) de «nuevo hoy» (ámbar sólido) por color y por trama, no solo por el tono, y añade una línea que dice que los colores de estado son solo de las puntas. Una marca en un hueco no añade ni da nombre a un progenitor.
 
 | Color | Qué significa |
 |---|---|
-| Verde | Ese vínculo de filiación está acreditado por un acta: original leído o copia íntegra verificada, identidad comprobada, filiación explícita y cita precisa (archivo, unidad y folio o vista). Un acta que solo nombra a un progenitor acredita solo ese vínculo. |
+| Verde, sólido | `GUARDADA`: ese vínculo de filiación está acreditado por un acta: original leído o copia íntegra verificada, identidad comprobada, filiación explícita y cita precisa (archivo, unidad y folio o vista). Un acta que solo nombra a un progenitor acredita solo ese vínculo. |
 | Azul claro | Hay un enlace en el árbol; su documentación no se ha evaluado. Ni dos progenitores enlazados, ni `Birth`, ni la presencia de citas, por sí solos, dan derecho a marcarlo en verde. |
-| Ámbar claro | Hipótesis de filiación: indicio identificado y cotejado para el vínculo y el ámbito de esa posición. El color no crea ni verifica una relación. No presupone una etiqueta instalada en Gramps. |
-| Rojo | Hay un acto o una vía localizada, pero falta acceso al cuerpo del acta o falta recibir la copia. La leyenda distingue «por pedir», «pedida, sin copia» y «envío no acreditado» sin cambiar de color. |
-| Gris | Hay un límite de conservación o cobertura acreditado para ese ámbito exacto y una marca que sigue activa. La leyenda da un motivo breve revisado, no el texto de la nota privada. |
-| Blanco | Sin evaluar. No afirma que la rama esté abierta, cerrada o agotada. Los restantes huecos sin marca conservan el aspecto habitual. |
+| Rojo, sólido | `PEDIDA`, `BLOQUEADA` o `CERRADA POR ACCESO`: hay un acto o una vía localizada, pero falta acceso al cuerpo del acta o falta recibir la copia. La leyenda separa los tres casos con su nombre y su recuento sin cambiar de color. |
+| Amarillo vivo con rayas negras | `LIMITE DE ARCHIVO`: hay un límite de conservación o cobertura acreditado para ese ámbito exacto. La leyenda da un motivo breve revisado, no el texto de la nota privada. |
+| Magenta con puntos | `HIPOTESIS`: indicio identificado y cotejado para el vínculo y el ámbito de esa posición. El color no crea ni verifica una relación. |
+| Blanco | Sin evaluar. No afirma que la rama esté abierta, cerrada o agotada. |
+| Gris con rayas finas | El hueco de siempre: no consta el progenitor. No es un estado de la tabla y no se pinta desde `--states`. |
+| Ámbar, sólido | Solo lo nuevo de hoy (`--new`). No es un estado de la tabla: si una posición lleva estado, manda el estado. |
 
 El verde no significa «generación completa». Para afirmar que un tramo está documentado habría que definir sus límites y acreditar por separado todos los vínculos pertinentes.
 

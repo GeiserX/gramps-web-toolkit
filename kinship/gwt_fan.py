@@ -38,8 +38,24 @@ GAP = {'dark': '#3a3f4b', 'light': '#d4d7de'}
 THEME = {'dark': {'bg': '#14171f', 'ink': '#f3f4f6', 'soft': '#9ca3af', 'line': '#14171f'},
          'light': {'bg': '#ffffff', 'ink': '#111827', 'soft': '#4b5563', 'line': '#ffffff'}}
 MOBILE_WIDTH, MOBILE_RINGS, MOBILE_FONT, DESKTOP_FONT, PAD = 1080, 6, 24, 9, 20
+
+# Estado de la punta (--states): lo que se sabe de esa rama, no de la persona. El ambar sigue siendo solo "nuevo hoy"
+# y el gris rayado solo el hueco; la hipotesis lleva puntos y el limite de archivo rayas negras, para no confundirlos.
+STATE_FILL = {'guardada': '#16a34a', 'pedida': '#dc2626', 'bloqueada': '#b91c1c', 'cerrada': '#7f1d1d',
+              'hipotesis': '#c026d3', 'limite': '#ffe100', 'sinacta': '#b7a184', 'leida': '#84cc16'}
+STATE_PATTERN = {'hipotesis': 'hyp-dots', 'limite': 'file-stripe'}
+STATE_LABEL = {'guardada': 'Vínculo probado con acta', 'pedida': 'Falta el acta: copia pedida, en espera',
+               'bloqueada': 'Falta el acta: libro bloqueado', 'cerrada': 'Falta el acta: cerrado por acceso',
+               'hipotesis': 'Hipótesis', 'limite': 'Límite de archivo', 'sinacta': 'Falta su propia acta', 'leida': 'Acta propia leída'}
+STATE_ALIAS = {'guardada': 'guardada', 'pedida': 'pedida', 'bloqueada': 'bloqueada',
+               'cerrada por acceso': 'cerrada', 'hipotesis': 'hipotesis', 'hipótesis': 'hipotesis',
+               'limite de archivo': 'limite', 'límite de archivo': 'limite',
+               'falta su propia acta': 'sinacta', 'acta propia leida': 'leida', 'acta propia leída': 'leida',
+               'solo indicio': 'hipotesis'}
+STATE_ORDER = ('guardada', 'leida', 'pedida', 'bloqueada', 'cerrada', 'hipotesis', 'limite', 'sinacta')   # sinacta al final: es la mayoria y no debe tapar las demas
+STATE_BAND = 0.035      # grosor del anillo de estado, como fraccion del radio: se ve a simple vista en la punta
 OUTER_RING, OUTER_FONT = 9, 5   # past this ring the cells are narrow: a label may be as small as OUTER_FONT px (the SVG zooms)
-LOOK = {'outer_from': None}   # set by --outer-from: from that ring on the cells carry colour only, no text
+LOOK = {'outer_from': None, 'no_ids': False, 'private': False, 'title': None}   # --outer-from, --no-ids, --private, and the centre label used as the legend title
 ID_RINGS = 3             # the first rings also show the tree id of each person; the outer ones show the name only
 NAMES_FROM = 4           # from this ring on, a person with no events whose descendant on the line was born before 1900 is named
 
@@ -144,6 +160,43 @@ def cell_info(tree, pid, unlock=False):
     if person is None or tree.living(person):
         return [pid], 'vivo'
     return [name_of(person) or pid, years(tree, person)], 'consta'
+
+
+def load_states(path):
+    """(Sosa number -> state, cells it could not place) from a TSV of tips: sosa, estado and the reason in the other
+    columns. A range like 852-855 names every Sosa number in it, because a couple holds two slots. An unknown state
+    stops the run instead of painting something wrong."""
+    states, unplaced = {}, []
+    with open(path, encoding='utf-8') as fh:
+        rows = [line.rstrip('\n').split('\t') for line in fh if line.strip()]
+    if not rows:
+        raise SystemExit(f'{path}: the table is empty')
+    head = [c.strip().lower() for c in rows[0]]
+    col = {name: i for i, name in enumerate(head)}
+    if 'sosa' not in col or 'estado' not in col:
+        raise SystemExit(f'{path}: the table needs a sosa column and an estado column')
+    for row in rows[1:]:
+        cell = (row[col['sosa']] if col['sosa'] < len(row) else '').strip()
+        raw = (row[col['estado']] if col['estado'] < len(row) else '').strip().lower()
+        key = STATE_ALIAS.get(raw)
+        if key is None:
+            raise SystemExit(f'{path}: unknown estado {raw!r}; known: ' + ', '.join(sorted(STATE_ALIAS)))
+        nums = []
+        for part in cell.replace(' ', '').split(','):
+            if not part:
+                continue
+            if '-' in part:
+                a, b = part.split('-', 1)
+                if a.isascii() and a.isdigit() and b.isascii() and b.isdigit():
+                    nums.extend(range(int(a), int(b) + 1))
+            elif part.isascii() and part.isdigit():
+                nums.append(int(part))
+        if not nums:
+            unplaced.append(cell)
+            continue
+        for n in nums:
+            states[n] = key
+    return states, unplaced
 
 
 def colour(branch, gen, new, theme, gap=False, alt=False):
@@ -269,7 +322,7 @@ def compact_markers(points, cx, cy, background):
     return out
 
 
-def compact_legend(sosa, new, rings, theme, width, cut):
+def compact_legend(sosa, new, rings, theme, width, cut, states=None):
     """Place the update outside the circle. Count only new positions actually drawn."""
     pal = THEME[theme]
     visible = Counter(n.bit_length() - 1 for n in new if n in sosa and 1 <= n.bit_length() - 1 <= rings)
@@ -285,15 +338,40 @@ def compact_legend(sosa, new, rings, theme, width, cut):
     headline = (f'<text x="{width / 2:.0f}" y="48" text-anchor="middle" font-size="36" '
                 f'font-weight="bold" fill="{ink}">{escape(text)}</text>')
     empty = rings - max((n.bit_length() - 1 for n in sosa), default=0)
+    top = 66
     if empty > 0:
         note = '1 anillo sin datos' if empty == 1 else f'{empty} anillos sin datos'
         headline += (f'<text x="{width / 2:.0f}" y="79" text-anchor="middle" font-size="26" '
                      f'fill="{pal["soft"]}">{note}</text>')
-        return headline, 95
-    return headline, 66
+        top = 95
+    if states:
+        counts = {}
+        for n in sosa:
+            st = states.get(n)
+            if st:
+                counts[st] = counts.get(st, 0) + 1
+        fs = 22
+        x, y = 14, top + fs + 6
+        for key in STATE_ORDER:
+            if key not in counts:
+                continue
+            label = f'{STATE_LABEL[key]} ({counts[key]})'
+            w = fs * (len(label) * 0.56 + 2.6)
+            if x + w > width and x > 14:
+                x, y = 14, y + fs * 1.5
+            headline += (f'<rect x="{x}" y="{y - fs * 0.85:.0f}" width="{fs}" height="{fs}" rx="4" '
+                         f'fill="{STATE_FILL[key]}"/>')
+            if key in STATE_PATTERN:
+                headline += (f'<rect x="{x}" y="{y - fs * 0.85:.0f}" width="{fs}" height="{fs}" rx="4" '
+                             f'fill="url(#{STATE_PATTERN[key]})"/>')
+            headline += (f'<text x="{x + fs * 1.4:.0f}" y="{y:.0f}" font-size="{fs}" '
+                         f'fill="{pal["ink"]}">{escape(label)}</text>')
+            x += w
+        top = y + 12
+    return headline, top
 
 
-def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=False, branch=None, stats=None, names_from=NAMES_FROM, *, compact=False, center_label=None):
+def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=False, branch=None, stats=None, names_from=NAMES_FROM, *, compact=False, center_label=None, states=None):
     """The SVG text. `branch` (a Sosa number 4..7) draws only that grandparent line as a quarter fan."""
     pal = THEME[theme]
     minfont = MOBILE_FONT if mobile else DESKTOP_FONT
@@ -313,6 +391,8 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
         full = 90.0
     else:
         margin = max(PAD, outer * 0.02)
+        if states:
+            margin += outer * STATE_BAND + 4      # room for the state ring drawn outside the fan
         cx = cy = outer + margin
         cw = ch = 2 * (outer + margin)
         full = 360.0
@@ -334,13 +414,16 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
         r0, r1 = core + ring_w * rel, core + ring_w * (rel + 1)
         a0 = -90.0 + (n - base) * full / sectors
         a1 = a0 + full / sectors
-        fill = colour(branch_of(n), g, n in new, theme, gap=is_gap, alt=bool(n & 1))
+        st = None if is_gap else (states or {}).get(n)
+        fill = STATE_FILL[st] if st else colour(branch_of(n), g, n in new, theme, gap=is_gap, alt=bool(n & 1))
         narrow = compact and r1 * math.radians(a1 - a0) < 2.5
         path = sector_path(cx, cy, r0, r1, a0, a1, digits=4 if compact else 1)
         border = (f'stroke="{pal["ink"]}" stroke-dasharray="6 3" stroke-width="{0.5 if narrow else 3}"'
                   if n in again else 'stroke="none"' if narrow else f'stroke="{pal["line"]}" stroke-width="1.5"')
         body.append(f'<path d="{path}" fill="{fill}" {border}><title>Sosa {n}'
                     + (f' (repetido: es el mismo que {again[n]})' if n in again else '') + '</title></path>')
+        if st in STATE_PATTERN:
+            body.append(f'<path d="{path}" fill="url(#{STATE_PATTERN[st]})" stroke="none"/>')
         if not is_gap and n in new:
             drawn_new.add(n)
             # At phone width a deep cell can be less than a pixel across. Mark its position without changing its colour.
@@ -352,9 +435,9 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
             continue
         if colour_only(g):
             continue
-        parts, status = cell_info(tree, sosa[n], unlocked(tree, sosa, n, names_from))
+        parts, status = cell_info(tree, sosa[n], LOOK['private'] or unlocked(tree, sosa, n, names_from))
         mid, rm = (a0 + a1) / 2, (r0 + r1) / 2
-        text = ([sosa[n]] if g <= ID_RINGS and status != 'vivo' else []) + [x for x in parts if x]
+        text = ([sosa[n]] if g <= ID_RINGS and status != 'vivo' and not LOOK['no_ids'] else []) + [x for x in parts if x]
         lines, size = fit(text, rm * math.radians(a1 - a0), ring_w, OUTER_FONT if g > OUTER_RING else minfont)
         if not lines:
             continue
@@ -389,22 +472,44 @@ def render(tree, sosa, new, root_label, rings, theme='dark', dumped='', mobile=F
             empty_guides.append(f'<circle class="empty-ring" cx="{cx:.1f}" cy="{cy:.1f}" '
                                 f'r="{core + ring_w * g:.2f}" fill="none" stroke="{pal["soft"]}" '
                                 'stroke-width="1.6" stroke-opacity="0.52"/>')
-    head, top = (compact_legend(sosa, drawn_new, rings, theme, cw, cut) if compact else
-                 legend(tree, sosa, new, root_label, rings, theme, dumped, cw, mobile, branch, cut))
+    if states and not quarter and not compact:
+        band = outer * STATE_BAND
+        for n in sorted(states):
+            st = states[n]
+            if n not in sosa or st is None:
+                continue
+            g = n.bit_length() - 1
+            if g < first or g > rings:
+                continue
+            rel, base, sectors = g - 1, 1 << g, 1 << g
+            a0 = -90.0 + (n - base) * full / sectors
+            a1 = a0 + full / sectors
+            edge = core + ring_w * (rel + 1)
+            path = sector_path(cx, cy, edge + 1, edge + 1 + band, a0, a1, digits=2)
+            body.append(f'<path d="{path}" fill="{STATE_FILL[st]}" stroke="{pal["line"]}" stroke-width="0.8">'
+                        f'<title>Sosa {n}: {STATE_LABEL[st]}</title></path>')
+            if st in STATE_PATTERN:
+                body.append(f'<path d="{path}" fill="url(#{STATE_PATTERN[st]})" stroke="none"/>')
+    head, top = (compact_legend(sosa, drawn_new, rings, theme, cw, cut, states) if compact else
+                 legend(tree, sosa, new, root_label, rings, theme, dumped, cw, mobile, branch, cut, states))
     if stats is not None:
         stats['cut'] = cut
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {cw:.0f} {ch + top:.0f}" width="{cw:.0f}" height="{ch + top:.0f}" '
             f'font-family="DejaVu Sans, Verdana, sans-serif">\n<defs><pattern id="gap-hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-            f'<line x1="0" y1="0" x2="0" y2="8" stroke="{HATCH[theme]}" stroke-width="2"/></pattern></defs>\n'
+            f'<line x1="0" y1="0" x2="0" y2="8" stroke="{HATCH[theme]}" stroke-width="2"/></pattern>'
+            '<pattern id="hyp-dots" width="6" height="6" patternUnits="userSpaceOnUse">'
+            '<rect x="0.7" y="0.7" width="2.6" height="2.6" fill="#3b0764"/></pattern>'
+            '<pattern id="file-stripe" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+            '<line x1="0" y1="0" x2="0" y2="7" stroke="#000000" stroke-width="3.4"/></pattern></defs>\n'
             f'<rect width="100%" height="100%" fill="{pal["bg"]}"/>\n{head}\n'
             f'<g transform="translate(0,{top:.0f})">\n' + '\n'.join(empty_guides + body + labels + compact_markers(markers, cx, cy, pal["bg"])) + '\n</g>\n</svg>\n')
 
 
-def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, branch, cut=0):
+def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, branch, cut=0, states=None):
     """(svg text drawn above the fan, its height)."""
     pal = THEME[theme]
-    fs = 15 if not mobile else 30
-    lh = fs * 1.45
+    fs = max(15, int(width / 70)) if not mobile else 30
+    lh = fs * 1.5
     known = {}
     news = {}
     for n in sosa:
@@ -416,24 +521,38 @@ def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, bra
     total, total_new = len(sosa) - 1, len([n for n in new if n != 1])
     gaps = sum(1 for n in sosa for k in (2 * n, 2 * n + 1) if k not in sosa and n.bit_length() - 1 < rings)
     y = lh
-    out = [f'<text x="{fs}" y="{y:.0f}" font-size="{fs * 1.35:.0f}" font-weight="bold" fill="{pal["ink"]}">Abanico de ascendientes: {escape(root_label)}</text>']
+    title_label = LOOK.get('title') or root_label
+    out = [f'<text x="{fs}" y="{y:.0f}" font-size="{fs * 1.35:.0f}" font-weight="bold" fill="{pal["ink"]}">Abanico de ascendientes: {escape(title_label)}</text>']
     y += lh
-    lines = ['Centro: la persona raiz. Cada anillo es una generacion (1 padres, 2 abuelos, 3 bisabuelos...).',
-             'Hasta la generacion 3 cada casilla lleva su id del arbol; desde la 4 solo el nombre y los anos.']
+    lines = ['Centro: la persona raíz. Cada anillo es una generación (1 padres, 2 abuelos, 3 bisabuelos...).',
+             'Hasta la generación 3 cada casilla lleva su id del árbol; desde la 4 solo el nombre y los años.']
+    if LOOK['no_ids']:
+        lines[1] = 'Ninguna casilla lleva el id del árbol: solo el nombre y los años.'
     if mobile:
-        lines = ['Centro: la raiz. Cada anillo = una generacion.', 'Hasta la generacion 3, id; desde la 4, nombre.']
+        lines = ['Centro: la raíz. Cada anillo = una generación.', 'Hasta la generacion 3, id; desde la 4, nombre.']
+    if states:
+        lines = lines + ['Colores de estado solo en las puntas de cada rama: el anillo grueso de fuera marca el estado de esa punta.']
     for t in lines:
         out.append(f'<text x="{fs}" y="{y:.0f}" font-size="{fs}" fill="{pal["soft"]}">{escape(t)}</text>')
         y += lh
-    items = [(colour(i, 3, False, theme), 'Linea de ' + (label_of(tree, sosa, 4 + i))) for i in range(4) if 4 + i in sosa]
+    items = [(colour(i, 3, False, theme), 'Línea de ' + (label_of(tree, sosa, 4 + i))) for i in range(4) if 4 + i in sosa]
     items += [(AMBER, f'Nuevo ({total_new})'), (GAP[theme], f'Hueco: no consta ({gaps})')]
+    if states:
+        counts = {}
+        for n in sosa:
+            st = states.get(n)
+            if st:
+                counts[st] = counts.get(st, 0) + 1
+        for key in STATE_ORDER:
+            if key in counts:
+                items.append((STATE_FILL[key], f'{STATE_LABEL[key]} ({counts[key]})'))
     if again:
         items.append((pal['soft'], f'Repetido (borde discontinuo): mismo antepasado por otra linea ({len(again)})'))
     if branch is not None:
-        items = [(colour(branch - 4, 3, False, theme), 'Linea de ' + label_of(tree, sosa, branch))] + items[-2:]
+        items = [(colour(branch - 4, 3, False, theme), 'Línea de ' + label_of(tree, sosa, branch))] + items[-2:]
     x = fs
     for fill, text in items:
-        w = fs * (len(text) * 0.58 + 2.6)
+        w = fs * (len(text) * 0.66 + 3.4)
         if x + w > width and x > fs:
             x, y = fs, y + lh
         out.append(f'<rect x="{x:.0f}" y="{y - fs * 0.85:.0f}" width="{fs}" height="{fs}" rx="3" fill="{fill}"/>'
@@ -449,14 +568,18 @@ def legend(tree, sosa, new, root_label, rings, theme, dumped, width, mobile, bra
     out.append(f'<text x="{fs}" y="{y:.0f}" font-size="{fs}" fill="{pal["ink"]}">{escape(summary)}</text>')
     y += lh
     if not mobile:
-        row = ' '.join(f'{g}:{known.get(g, 0)}/{1 << g}' + (f'(+{news[g]})' if g in news else '') for g in range(1, rings + 1) if known.get(g))
-        out.append(f'<text x="{fs}" y="{y:.0f}" font-size="{fs * 0.9:.0f}" fill="{pal["soft"]}">Por anillo, conocidos/posibles (+nuevos): {escape(row)}</text>')
-        y += lh
+        chunks = [f'{g}:{known.get(g, 0)}/{1 << g}' + (f'(+{news[g]})' if g in news else '') for g in range(1, rings + 1) if known.get(g)]
+        per_line = max(3, int(width / (fs * 13)))
+        for start in range(0, len(chunks), per_line):
+            row = ' '.join(chunks[start:start + per_line])
+            head = 'Por anillo, conocidos/posibles (+nuevos): ' if start == 0 else ''
+            out.append(f'<text x="{fs}" y="{y:.0f}" font-size="{fs * 0.9:.0f}" fill="{pal["soft"]}">{escape(head + row)}</text>')
+            y += lh * 0.95
     return '\n'.join(out), y + lh * 0.3
 
 
 def label_of(tree, sosa, n):
-    parts, status = cell_info(tree, sosa[n])
+    parts, status = cell_info(tree, sosa[n], LOOK['private'])
     return parts[0]
 
 
@@ -483,11 +606,14 @@ def main(argv=None):
     ap.add_argument('--out', required=True, help='SVG file to write')
     ap.add_argument('--generations', type=int, default=12, help=f'rings to draw, 1 to {MAX_GEN} (default 12)')
     ap.add_argument('--new', help='text file of tree ids or Sosa numbers to draw in amber')
+    ap.add_argument('--states', help='TSV of tip states (sosa, estado, motivo...): GUARDADA, PEDIDA, BLOQUEADA, CERRADA POR ACCESO, HIPOTESIS, LIMITE DE ARCHIVO')
     ap.add_argument('--theme', choices=('dark', 'light'), default='dark')
     layout = ap.add_mutually_exclusive_group()
     layout.add_argument('--compact', action='store_true', help='one full-width 1080 px fan, without splitting into quarters')
     layout.add_argument('--mobile', action='store_true', help='1080 px wide, large type; one image per grandparent line past 6 rings')
-    ap.add_argument('--root-label', help='explicit centre label for an owner-approved private export; compact view only')
+    ap.add_argument('--root-label', help='explicit centre label for an owner-approved private export')
+    ap.add_argument('--no-ids', action='store_true', help='never write a tree id inside a cell: names and years only')
+    ap.add_argument('--private', action='store_true', help='a private export for the owner alone: living people are named too; the default keeps them as ids')
     ap.add_argument('--table', help='write every cell as TSV')
     ap.add_argument('--names-from', type=int, default=NAMES_FROM, help=f'ring from which a person with no events is named when a descendant on the line was born before 1900 (default {NAMES_FROM}; a number above --generations turns it off)')
     ap.add_argument('--outer-from', type=int, default=None, help='from this ring on draw colour only, no text (default: every ring that fits a label keeps it); the names stay in --table')
@@ -495,8 +621,8 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.root_label is not None:
         args.root_label = ' '.join(args.root_label.split())
-        if not args.compact or not args.root_label or len(args.root_label) > 60:
-            ap.error('--root-label needs --compact and a nonempty label of at most 60 characters')
+        if not args.root_label or len(args.root_label) > 60:
+            ap.error('--root-label needs a nonempty label of at most 60 characters')
     if not 1 <= args.generations <= MAX_GEN:
         print(f'gwt-fan: --generations must be between 1 and {MAX_GEN}', file=sys.stderr)
         return 2
@@ -507,6 +633,9 @@ def main(argv=None):
         print('gwt-fan: --outer-from must be 1 or more', file=sys.stderr)
         return 2
     LOOK['outer_from'] = args.outer_from
+    LOOK['no_ids'] = args.no_ids
+    LOOK['private'] = args.private
+    LOOK['title'] = args.root_label
     if args.auto:
         if any(a.startswith('--gen') for a in (sys.argv[1:] if argv is None else argv)):
             print('gwt-fan: warning: --auto replaces --generations, which is ignored', file=sys.stderr)
@@ -529,6 +658,22 @@ def main(argv=None):
         print(f'gwt-fan: {args.root} is not in the dump', file=sys.stderr)
         return 2
     sosa = ancestors(tree, args.root, args.generations)
+    try:
+        states, unplaced = load_states(args.states) if args.states else ({}, [])
+    except (OSError, SystemExit) as e:
+        print(f'gwt-fan: cannot read --states: {e}', file=sys.stderr)
+        return 2
+    for name in unplaced:
+        print(f'gwt-fan: --states: {name!r} names no Sosa number; left unpainted', file=sys.stderr)
+    if states:
+        # A tip is a person with no parents in the tree: a state anywhere else would colour the middle of a branch.
+        tips = {n for n in sosa if n != 1 and parents_of(tree, sosa[n]) == (None, None)}
+        for n in sorted(states):
+            if n not in sosa:
+                print(f'gwt-fan: --states: Sosa {n} is not in the chart; left unpainted', file=sys.stderr)
+            elif n not in tips:
+                print(f'gwt-fan: --states: Sosa {n} has parents, so it is not a tip; left unpainted', file=sys.stderr)
+        states = {n: st for n, st in states.items() if n in tips}
     try:
         new = read_new(args.new, tree, sosa) if args.new else set()
     except OSError as e:
@@ -553,11 +698,11 @@ def main(argv=None):
                 continue
             path = f'{stem}-{b - 3}{ext or ".svg"}'
             with open(path, 'w', encoding='utf-8') as fh:
-                fh.write(render(tree, sosa, new, label, rings, args.theme, dumped, True, b, stats, args.names_from))
+                fh.write(render(tree, sosa, new, label, rings, args.theme, dumped, True, b, stats, args.names_from, states=states))
             written.append(path)
     else:
         with open(args.out, 'w', encoding='utf-8') as fh:
-            fh.write(render(tree, sosa, new, label, min(rings, MOBILE_RINGS) if args.mobile else rings, args.theme, dumped, args.mobile, None, stats, args.names_from, compact=args.compact, center_label=args.root_label))
+            fh.write(render(tree, sosa, new, label, min(rings, MOBILE_RINGS) if args.mobile else rings, args.theme, dumped, args.mobile, None, stats, args.names_from, compact=args.compact, center_label=args.root_label, states=states))
         written.append(args.out)
     if args.table:
         with open(args.table, 'w', encoding='utf-8') as fh:

@@ -31,7 +31,7 @@ class CompactFan(Base):
         self.assertNotIn('Ines', self.svg())
 
     def test_cannot_combine_layouts_or_apply_label_to_legacy_layout(self):
-        for options in (('--compact', '--mobile'), ('--root-label', 'Explicit')):
+        for options in (('--compact', '--mobile'),):
             with self.assertRaises(SystemExit) as outcome, contextlib.redirect_stderr(io.StringIO()):
                 self.run_fan(*options)
             self.assertEqual(outcome.exception.code, 2)

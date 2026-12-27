@@ -1,0 +1,8 @@
+gwt_fan.py | fill = STATE_FILL[st] if st else colour(branch_of(n), g, n in new, theme, gap=is_gap, alt=bool(n & 1)) | fill = colour(branch_of(n), g, n in new, theme, gap=is_gap, alt=bool(n & 1)) | the state colour reaches the cell
+gwt_fan.py | key = STATE_ALIAS.get(raw) | key = raw | an estado written with an accent or in another case still maps
+gwt_fan.py | nums.extend(range(int(a), int(b) + 1)) | nums.append(int(a)) | a range paints every Sosa number in it
+gwt_fan.py | and not LOOK['no_ids'] else []) | else []) | --no-ids keeps the tree id out of the cell
+gwt_fan.py | parts, status = cell_info(tree, sosa[n], LOOK['private'] or unlocked(tree, sosa, n, names_from)) | parts, status = cell_info(tree, sosa[n], unlocked(tree, sosa, n, names_from)) | --private names a living person
+gwt_fan.py | title_label = LOOK.get('title') or root_label | title_label = root_label | --root-label is the legend title
+gwt_fan.py | STATE_PATTERN = {'hipotesis': 'hyp-dots', 'limite': 'file-stripe'} | STATE_PATTERN = {} | the pattern of a state is drawn over its colour
+gwt_fan.py | if a.isascii() and a.isdigit() and b.isascii() and b.isdigit(): | if a.isdigit() and b.isdigit(): | a digit that is not ascii does not crash the reader

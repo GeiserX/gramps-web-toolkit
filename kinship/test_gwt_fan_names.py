@@ -157,7 +157,7 @@ class Names(unittest.TestCase):
 
     def test_the_legend_no_longer_explains_sosa_numbers(self):
         _, svg, _ = self.run_fan(line(3, 1850))
-        self.assertIn('Hasta la generacion 3', svg)
+        self.assertIn('Hasta la generación 3', svg)
         self.assertNotIn('numero Sosa', svg)
 
     def test_names_from_1_is_accepted(self):

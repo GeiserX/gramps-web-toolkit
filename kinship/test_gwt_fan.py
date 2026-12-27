@@ -252,8 +252,8 @@ class Chart(Base):
     def test_the_legend_names_the_four_lines(self):
         data = chain(4)
         self.assertEqual(self.run_fan(data=data), 0)
-        self.assertIn('Linea de Hugo Fota', self.svg())
-        self.assertEqual(self.svg().count('Linea de '), 1)   # a single line of fathers has a single grandparent line
+        self.assertIn('Línea de Hugo Fota', self.svg())
+        self.assertEqual(self.svg().count('Línea de '), 1)   # a single line of fathers has a single grandparent line
 
     def test_a_chain_of_unreadable_cells_is_still_drawn(self):
         self.assertEqual(self.run_fan('--generations', '20', data=chain(21)), 0)
@@ -274,7 +274,7 @@ class Mobile(Base):
     def test_the_mobile_legend_is_short_and_wraps(self):
         self.assertEqual(self.run_fan('--mobile'), 0)
         text = self.svg()
-        self.assertIn('Centro: la raiz. Cada anillo = una generacion.', text)
+        self.assertIn('Centro: la raíz. Cada anillo = una generación.', text)
         self.assertNotIn('1 padres, 2 abuelos', text)
         ys = set(re.findall(r'<rect x="[\d.]+" y="([\d.]+)" width="30"', text))
         self.assertGreaterEqual(len(ys), 2)
@@ -287,7 +287,7 @@ class Mobile(Base):
         self.assertFalse(os.path.exists(self.path('fan-2.svg')))   # the chain has only one grandparent line
         titles = re.findall(r'<title>Sosa (\d+)</title>', self.svg('fan-1.svg'))
         self.assertTrue(titles and all(F.on_branch(int(n), 4) for n in titles))
-        self.assertIn('Linea de Hugo Fota', self.svg('fan-1.svg'))
+        self.assertIn('Línea de Hugo Fota', self.svg('fan-1.svg'))
         self.assertNotIn('<circle', self.svg('fan-1.svg'))
 
     def test_the_type_stays_large_or_the_label_is_dropped(self):
