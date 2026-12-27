@@ -39,6 +39,11 @@ Exit 1 on any of these, each printed as one ERROR line:
     site: the llmstxt plugin writes the copies, and only for pages its `sections` globs match.
   - a link that cannot be resolved to a file (a %00 in its path): an error, not a traceback;
   - an index.html that is not a content page (no md-content block, or a redirect stub);
+  - a page with no <title> or no meta description, or two pages with the same description or the same
+    <title>: a search result shows both. A page without its own `description:` gets the
+    site_description, which only the home page may use;
+  - a home page whose <title> starts with "Home" or "Inicio": it says nothing in a search result.
+    Set `title:` in the front matter; the nav name and the H1 can stay;
   - a site_url, or the canonical link standing in for it, that is not an absolute http(s) URL.
 And, from zensical.toml (Zensical drops what it does not know without a word; under MkDocs
 strict an unknown plugin aborted the build):
@@ -141,6 +146,7 @@ class Page(HTMLParser):
         self.styles: list[str] = []
         self.canonical: str | None = None
         self.title: str | None = None  # the <head> title text, once one opens
+        self.description = ""  # the <meta name="description"> content, spaces collapsed
         self.in_title = False
         self.content = False  # carries the theme's md-content block: a page, not a copied asset
         self.swallowed: list[str] = []  # raw tags that hide the rest of the page
@@ -172,6 +178,8 @@ class Page(HTMLParser):
             self.in_head = False
         if tag == "title" and self.in_head and self.title is None and not empty:
             self.title, self.in_title = "", True
+        if tag == "meta" and self.in_head and a.get("name", "").lower() == "description":
+            self.description = " ".join(a.get("content", "").split())
         if not empty:
             if tag == "article":
                 self.article += 1
@@ -326,6 +334,29 @@ def nav_contains_doc(nav, document):
     elif not isinstance(nav, list):
         return False
     return any(nav_contains_doc(entry, document) for entry in nav)
+
+
+def check_search_lines(pages, index, site, parse, site_description, errors: set[str]):
+    """Each page needs its own <title> and its own meta description: a search result shows both, and two
+    pages that say the same thing hide each other. The home page is read first, so a repeat names it."""
+    titles: dict[str, Path] = {}
+    descriptions: dict[str, Path] = {}
+    for page in sorted(pages, key=lambda p: p != index):
+        rel = page.relative_to(site)
+        doc = parse(page)
+        title = " ".join((doc.title or "").split())
+        if not title:
+            errors.add(f"{rel}: no <title>")
+        if not doc.description:
+            errors.add(f"{rel}: no meta description (set `description:` in the front matter)")
+        elif page != index and doc.description == site_description:
+            errors.add(f"{rel}: only the site_description, not its own (set `description:` in the front matter)")
+        for what, text, seen in (("title", title, titles), ("description", doc.description, descriptions)):
+            if text and seen.setdefault(text.casefold(), page) != page:
+                errors.add(f"{rel}: same {what} as {seen[text.casefold()].relative_to(site)} "
+                           f"(set `{what}:` in the front matter)")
+        if page == index and re.match(r"(home|inicio)\b", title, re.IGNORECASE):
+            errors.add(f"{rel}: the home page's title is {title!r}: set a `title:` that says what the project does")
 
 
 def check_configured_guides(site, directory_urls, nav, errors):
@@ -553,6 +584,9 @@ def main(site_dir: str, config_path: str) -> int:
     for page in pages:
         if page.resolve() not in nav_targets:
             errors.add(f"{page.relative_to(site)}: page is in no navigation entry (stray page)")
+
+    site_description = " ".join(str(cfg.get("site_description") or "").split())
+    check_search_lines(pages, index, site, parse, site_description, errors)
 
     if cfg:
         for name in plugins:

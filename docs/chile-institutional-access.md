@@ -1,3 +1,8 @@
+---
+title: "Chile: acceso a archivos y colecciones institucionales"
+description: "Cómo entrar en una sala, consultar material reservado, pedir una copia y usar la consulta pública de los archivos chilenos, sin confundirlas con un permiso general."
+---
+
 # Chile: acceso a archivos y colecciones
 
 Fuentes institucionales revisadas el **21 de diciembre de 2026**. Esta guía

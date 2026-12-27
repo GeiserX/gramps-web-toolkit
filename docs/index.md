@@ -1,4 +1,5 @@
 ---
+title: "Command-line tools for a Gramps Web tree"
 hide:
   - navigation
 ---

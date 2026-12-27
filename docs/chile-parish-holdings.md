@@ -1,3 +1,8 @@
+---
+title: "Chile: fondos parroquiales de Santiago"
+description: "Los tres subfondos del Archivo Histórico del Arzobispado de Santiago que describe la guía de 2015, con los años extremos de cada serie y lo que la guía no dice."
+---
+
 # Chile: fondos parroquiales de Santiago
 
 Esta muestra orienta hacia tres subfondos del Archivo Histórico del Arzobispado de

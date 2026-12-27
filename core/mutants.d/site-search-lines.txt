@@ -1,0 +1,5 @@
+../.github/scripts/site-check.py | if not title: | if False: | a page needs a title
+../.github/scripts/site-check.py | if not doc.description: | if False: | a page needs a description
+../.github/scripts/site-check.py | elif page != index and doc.description == site_description: | elif False: | only the home page may use the site_description
+../.github/scripts/site-check.py | if text and seen.setdefault(text.casefold(), page) != page: | if False: | two pages may not share a title or a description
+../.github/scripts/site-check.py | if page == index and re.match(r"(home|inicio)\b", title, re.IGNORECASE): | if False: | the home title may not start with Home

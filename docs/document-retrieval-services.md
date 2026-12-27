@@ -1,3 +1,8 @@
+---
+title: "Encargar búsquedas y copias de documentos genealógicos"
+description: "Qué datos preparar antes de escribir a un profesional, cómo acotar una localización y qué comprobar en un presupuesto antes de encargar una copia."
+---
+
 # Encargar búsquedas y copias de documentos genealógicos
 
 Guía para comparar un encargo privado antes de escribir a un profesional. No es un aval ni un presupuesto. Los servicios y tarifas se comprobaron en las páginas enlazadas el 23 de diciembre de 2026. La disponibilidad, el acceso efectivo a una serie y el precio final se confirman para cada encargo. No se ha contactado ni contratado a nadie para elaborar esta guía.
