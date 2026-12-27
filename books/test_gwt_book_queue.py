@@ -143,7 +143,7 @@ class Folios(unittest.TestCase):
         log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
         out = self.run_folios('--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready')
         lines = out.splitlines()
-        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista')
+        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista\tultima_vista')
         cells = [line.split('\t') for line in lines[1:]]
         self.assertTrue(cells, 'the ready view lists the folios to open')
         self.assertEqual(cells[0][2], 'Zorvalo')                                   # the parish, from the sheet
@@ -151,6 +151,24 @@ class Folios(unittest.TestCase):
         self.assertEqual(cells[0][0], 'P1,P2')                                      # one view serves both people
         self.assertEqual([int(c[5]) for c in cells], sorted(int(c[5]) for c in cells),
                          'the next view to open comes first')
+
+    def test_ready_carries_the_last_view_read_in_each_book(self):
+        # the handoff: whoever opens the folio sees where the reader before stopped in that same book
+        miss, sheet, log = self.files([person('P1', 1770), person('P2', 1790)],
+                                      ['B1\t\t1700\t1800\t640\t', 'B2\t\t1700\t1800\t640\t'],
+                                      ['B1\t100\t1750\t-\t\n', 'B1\t420\t1765\t-\t\n'])
+        lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready').splitlines()
+        rows = [dict(zip(lines[0].split('\t'), line.split('\t'))) for line in lines[1:]]
+        self.assertTrue(rows)
+        for row in rows:
+            if row['coleccion'] == 'B1':
+                self.assertEqual(row['ultima_vista'], '420', 'the last image read in B1')
+            else:
+                self.assertEqual(row['ultima_vista'], '-', 'a book with no readings has no handoff')
+
+    def test_last_views_takes_the_highest_image_of_each_book(self):
+        got = Q.last_views([dict(book='B1', image='10'), dict(book='B1', image='7'), dict(book='B2', image='3')])
+        self.assertEqual(got, {'B1': 10, 'B2': 3})
 
     def test_ready_orders_books_by_the_queue_and_views_inside_a_book(self):
         rows = [dict(book='B1', image=300, kind='image', person='P2', missing='birth', year=1790, why='w'),

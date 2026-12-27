@@ -1,0 +1,1 @@
+- `gwt-book-queue --ready` anade la columna `ultima_vista`: la ultima imagen leida en ese mismo libro segun el registro de vistas. Quien abre el folio ve donde se quedo el lector anterior en ese libro, y un libro sin lecturas lleva un guion en vez de una suposicion.

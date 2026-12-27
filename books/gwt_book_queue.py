@@ -178,14 +178,30 @@ def folio_rows(rows):
     return out
 
 
-READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista')
+READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista', 'ultima_vista')
 
 
-def ready_rows(rows, books):
+def last_views(log):
+    """(book -> the last image read in it) from the log: where the reader before this one stopped in that book, so a
+    folio list also carries the handoff and nobody reopens the tail of a book someone already walked."""
+    out = {}
+    for r in log:
+        try:
+            image = int(r['image'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        book = r.get('book')
+        if book and image > out.get(book, 0):
+            out[book] = image
+    return out
+
+
+def ready_rows(rows, books, last=None):
     """The folios as the six things a reader needs to open one: who it serves, which act, the parish, the years,
     the collection and the view. The next view to open comes first inside each book, and the books keep the order
     the queue gave them. `books` is the sheet, by book label, for the parish and the collection."""
     by_book = {b['book']: b for b in books}
+    last = last or {}
     views = folio_rows(rows)
     order = []
     for folio in views:
@@ -199,7 +215,8 @@ def ready_rows(rows, books):
         out.append({'persona': folio['people'], 'acta': folio['missing'] or '-',
                     'parroquia': book.get('place') or '-', 'años': folio['years'] or '-',
                     'coleccion': collection,
-                    'vista': folio['image'] if folio['image'] is not None else '-'})
+                    'vista': folio['image'] if folio['image'] is not None else '-',
+                    'ultima_vista': last.get(folio['book'], '-')})
     return out
 
 
@@ -207,7 +224,8 @@ def run(args):
     with open(args.missing, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         missing = json.load(fh)
     books = read_books(args.books)
-    rows, no_year = queue_rows(missing, books, B.read_log(args.log or 'libros.tsv'))
+    log = B.read_log(args.log or 'libros.tsv')
+    rows, no_year = queue_rows(missing, books, log)
     unreliable = [b for b in books if b.get('unreliable')]
     rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book']))
     folios = folio_rows(rows)
@@ -219,7 +237,7 @@ def run(args):
         return 0
     if args.ready:
         print('\t'.join(READY))
-        for row in ready_rows(rows, books):
+        for row in ready_rows(rows, books, last_views(log)):
             print('\t'.join(str(row[k]) for k in READY))
     elif args.folios:
         print('book\timage\tkind\tpeople\tmissing\tyears\twhy')

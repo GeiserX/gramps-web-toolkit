@@ -1,0 +1,2 @@
+gwt_book_queue.py | if book and image > out.get(book, 0): | if book: | the handoff is the highest image read, not the last row of the log
+gwt_book_queue.py | 'ultima_vista': last.get(folio['book'], '-')}) | 'ultima_vista': '-'}) | the ready row carries the handoff of its own book
