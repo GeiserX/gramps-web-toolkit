@@ -71,7 +71,7 @@ def read_log(path):
     if not lines:
         return []
     head = lines[0].split('\t')
-    if head != list(COLUMNS[:len(head)]) or not head:  # an older log may stop at note or seen, in that order
+    if len(head) not in (4, 5, len(COLUMNS)) or head != list(COLUMNS[:len(head)]):  # an older log stops at note or seen
         raise SystemExit(f'{path}: not a gwt-books log: its first line has {len(head)} columns and a log of views '
                          f'starts with {", ".join(COLUMNS)} in that order (an older log may stop at {COLUMNS[3]} or '
                          f'{COLUMNS[4]}). Another tool\'s file is not a log: give the log this tool writes, or start '
@@ -395,11 +395,8 @@ def merge_logs(paths):
     the rows of one view named. Returns (rows, warnings, counts)."""
     rows, warnings, read = {}, [], {'in': 0, 'kept': 0, 'twice': 0}
     for path in paths:
-        with open(path, encoding='utf-8') as fh:
-            head = fh.readline().rstrip('\n')
-        if head.split('\t') != list(COLUMNS):
-            raise SystemExit(f'{path}: not a gwt-books log: the first line must be the {len(COLUMNS)} columns '
-                             + ', '.join(COLUMNS))
+        # read_log is the one rule for what a log is: it refuses a foreign file naming the file and the line,
+        # and it reads an older log that stops at note or seen, so merge takes the same logs the other commands do.
         for row in read_log(path):
             read['in'] += 1
             key = (row['book'], int(row['image']), parse_date(row['date']))

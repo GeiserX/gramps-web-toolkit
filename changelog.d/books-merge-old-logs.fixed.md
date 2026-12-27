@@ -1,0 +1,1 @@
+`gwt-books merge` toma los mismos registros que el resto de comandos: además del registro actual de 7 columnas, lee uno antiguo que se queda en `note` o en `seen` (antes lo rechazaba aunque `status` o `books` lo leyeran sin problema), y sigue rechazando un fichero que no es un registro de vistas nombrando el fichero y la línea.

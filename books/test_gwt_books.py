@@ -529,6 +529,18 @@ def test_merge_refuses_a_file_that_is_not_a_log(tmp_path, capsys):
     assert 'not a gwt-books log' in str(refused.value)
 
 
+def test_merge_takes_an_older_log_that_stops_at_note(tmp_path, capsys):
+    """The same rule as the other commands: a log that stops at note is read, so merge takes it."""
+    old = tmp_path / 'old.tsv'
+    old.write_text('book\timage\tdate\tnote\nBautismos 3\t42\t1789-03-03\tzorvalo\n', encoding='utf-8')
+    out = tmp_path / 'm.tsv'
+    assert gb.main(['merge', str(old), book_log(FIRST), '--out', str(out)]) == 0
+    rows = gb.read_log(str(out))
+    assert [r['image'] for r in rows] == ['40', '41', '42']
+    assert rows[-1]['note'] == 'zorvalo', 'the view only the older log had is kept as it was'
+    assert len(open(str(out), encoding='utf-8').readline().rstrip('\n').split('\t')) == len(gb.COLUMNS)
+
+
 def test_merge_needs_two_logs(tmp_path, capsys):
     with pytest.raises(SystemExit) as refused:
         gb.main(['merge', book_log(FIRST), '--out', str(tmp_path / 'm.tsv')])
