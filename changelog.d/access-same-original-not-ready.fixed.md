@@ -1,0 +1,1 @@
+`gwt-access ready --same-original` nombra tambien las copias del mismo original que no estan listas, con el motivo, en el campo `same_original_not_ready` de la fila lista: antes solo avisaba cuando habia dos copias listas, asi que una copia pendiente desaparecia y el original parecia tener una sola. La fila pendiente sigue sin llevar signatura ni localizador.

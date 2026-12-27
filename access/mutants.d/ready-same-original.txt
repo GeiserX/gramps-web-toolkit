@@ -1,7 +1,7 @@
 gwt_access.py | raise ValueError(f"same-original group {group!r} names one copy: a group is two or more") | pass | a group of one copy is refused
 gwt_access.py | if owner.get(key, row["group"]) != row["group"]: | if False: | a shelfmark in two groups is refused
 gwt_access.py | if ahead is not None and item is not ahead: | if False: | the copy that is not the furthest along names the one that is
-gwt_access.py | item["same_original"] = sorted(f"{r['archive']} {r['shelfmark']}" for r in copies if r is not item) | item["same_original"] = sorted(f"{r['archive']} {r['shelfmark']}" for r in copies) | a copy does not list itself as another copy
+gwt_access.py | item["same_original"] = ready_others | item["same_original"] = ready_others + [f"{item['archive']} {item['shelfmark']}"] | a copy lists itself as another copy
 gwt_access.py | if same_original_path: | if False: | the file, when given, is read
 gwt_access.py | return leaf[0] + (0.5 if leaf[1] == "v" else 0.0) | return leaf[0] + 0.0 | the back of a folio counts as far as its front
 gwt_access.py | if last <= first: | if False: | a copy of one position has no share to compare

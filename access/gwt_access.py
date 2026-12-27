@@ -535,29 +535,42 @@ def _progress(row):
     return (_position(_leaf(row["first_unread"], kind)) - first) / (last - first)
 
 
-def same_original_notes(items, owner):
+def same_original_notes(items, owner, others=()):
     """Say, on every ready item that is a copy of one original, which other copies there are and which of them is
-    furthest along, so a reader opens one of them and not the same act twice. Items without a declared copy, and
-    groups with one copy among the ready items, are left exactly as they were.
+    furthest along, so a reader opens one of them and not the same act twice.
+
+    `others` are the rows of the same originals that are not ready, with the reason: a copy that is not ready is
+    still a copy, and naming it (and why it is not offered) keeps a reader from looking for it or from thinking the
+    original has one copy only. Items without a declared copy are left exactly as they were.
 
     Furthest along is measured as the share of each copy's own range already read, so a copy counted in views and a
     copy counted in folios can be compared. When a copy has no range to take a share of, the group names no
     preferred copy rather than ordering copies that cannot be ordered."""
-    by_group = {}
+    by_group, aside = {}, {}
     for item in items:
         group = owner.get((item["archive"], item["shelfmark"]))
         if group:
             by_group.setdefault(group, []).append(item)
-    for copies in by_group.values():
-        if len(copies) < 2:
+    for item in others:
+        group = owner.get((item.get("archive"), item.get("shelfmark")))
+        if group:
+            aside.setdefault(group, []).append(item)
+    for group in sorted(set(by_group) | set(aside)):
+        copies, missing = by_group.get(group, []), aside.get(group, [])
+        if not copies or len(copies) + len(missing) < 2:
             continue
         shares = {id(r): _progress(r) for r in copies}
         ahead = (None if None in shares.values() else
                  max(copies, key=lambda r: (shares[id(r)], r["archive"], r["shelfmark"])))
         for item in copies:
-            item["same_original"] = sorted(f"{r['archive']} {r['shelfmark']}" for r in copies if r is not item)
+            ready_others = sorted(f"{r['archive']} {r['shelfmark']}" for r in copies if r is not item)
+            if ready_others:  # an empty list would say the original has no other copy, which the note never said
+                item["same_original"] = ready_others
             if ahead is not None and item is not ahead:
                 item["same_original_preferred"] = f"{ahead['archive']} {ahead['shelfmark']}"
+            if missing:
+                item["same_original_not_ready"] = sorted(
+                    f"{r['archive']} {r['shelfmark']} ({r['reason']})" for r in missing)
 
 
 def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=None, same_original_path=None):
@@ -584,7 +597,7 @@ def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=Non
             by_task[row["task"]].append(row)
     restrictions = _copy_restrictions(row for rows in by_task.values() for row in rows)
     failures = _viewer_failures(row for rows in by_task.values() for row in rows)
-    ready, waiting = [], []
+    ready, waiting, not_ready_copies = [], [], []
     for task in sorted(tasks.values(), key=Q.by_priority):
         if task["status"] not in ("open", "claimed"):
             continue
@@ -606,6 +619,8 @@ def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=Non
             item = {"task": task["id"], "scope_match": _scope_match(row, target)}
             if reason:
                 waiting.append({**item, "reason": reason})
+                not_ready_copies.append({"archive": row["archive"], "shelfmark": row["shelfmark"],
+                                         "reason": reason})
             else:
                 detail = {k: row[k] for k in EVIDENCE_COLS if k not in ("task", "level")}
                 ready.append({**item, **detail, "coverage": sorted(seen),
@@ -613,7 +628,7 @@ def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=Non
     ready.sort(key=lambda r: (r["parish"], r["book"], r["year_from"], r["locator_kind"],
                               _leaf(r["first_unread"], r["locator_kind"])))
     if same_original_path:
-        same_original_notes(ready, same_original_groups(same_original_path))
+        same_original_notes(ready, same_original_groups(same_original_path), not_ready_copies)
     return {"schema_version": 2, "ready": ready, "not_ready": waiting,
             "scope": "declared local evidence; nothing was fetched or claimed; a missing row is never a negative"}
 

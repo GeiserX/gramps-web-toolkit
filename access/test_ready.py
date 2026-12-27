@@ -398,3 +398,43 @@ def test_the_back_of_a_folio_is_further_along_than_its_front(tmp_path):
     by_shelfmark = {r['shelfmark']: r for r in out['ready']}
     assert by_shelfmark['EX/4']['same_original_preferred'] == 'Archivo Ejemplo EX/3'
     assert 'same_original_preferred' not in by_shelfmark['EX/3']
+
+
+def test_a_copy_that_is_not_ready_is_named_as_a_copy(tmp_path):
+    """A copy of the same original that is not ready is still a copy: the ready one names it and why it is not offered."""
+    ready = row()
+    waiting = row('q2', kind='', first='', last='', book='Bautismos 4')
+    c, q, e, t = files(tmp_path, [ready, waiting], [cov('online')])
+    out = A.ready_report(c, q, e, t, same_original_path=same_file(
+        tmp_path, [('g1', 'Archivo Ejemplo', 'EX/3'), ('g1', 'Archivo Ejemplo', 'EX/4')]))
+    assert out['not_ready'][0]['reason'] == 'access-without-exact-locator'
+    item = out['ready'][0]
+    assert item['same_original_not_ready'] == ['Archivo Ejemplo EX/4 (access-without-exact-locator)']
+    assert 'same_original' not in item, 'the only other copy is not ready, so there is no ready copy to open'
+    assert 'same_original_preferred' not in item
+
+
+def test_ready_copies_and_a_copy_that_is_not_ready_are_both_named(tmp_path):
+    here = row(first='12', last='15')
+    there = row(first='20', last='25', book='Bautismos 4')
+    waiting = row('q2', kind='', first='', last='', book='Bautismos 5')
+    c, q, e, t = files(tmp_path, [here, there, waiting], [cov('online')])
+    out = A.ready_report(c, q, e, t, same_original_path=same_file(
+        tmp_path, [('g1', 'Archivo Ejemplo', 'EX/3'), ('g1', 'Archivo Ejemplo', 'EX/4'),
+                   ('g1', 'Archivo Ejemplo', 'EX/5')]))
+    by_first = {r['first']: r for r in out['ready']}
+    assert by_first['12']['same_original'] == ['Archivo Ejemplo EX/4']
+    assert by_first['12']['same_original_not_ready'] == ['Archivo Ejemplo EX/5 (access-without-exact-locator)']
+    assert by_first['20']['same_original'] == ['Archivo Ejemplo EX/3']
+    assert by_first['20']['same_original_not_ready'] == ['Archivo Ejemplo EX/5 (access-without-exact-locator)']
+
+
+def test_a_group_with_no_ready_copy_names_nothing(tmp_path):
+    """Nothing to annotate when no copy of the original is ready: the notes ride on the ready rows."""
+    a = row(kind='', first='', last='')
+    b = row('q2', kind='', first='', last='', book='Bautismos 4')
+    c, q, e, t = files(tmp_path, [a, b], [cov('online')])
+    out = A.ready_report(c, q, e, t, same_original_path=same_file(
+        tmp_path, [('g1', 'Archivo Ejemplo', 'EX/3'), ('g1', 'Archivo Ejemplo', 'EX/4')]))
+    assert out['ready'] == []
+    assert all('same_original' not in r for r in out['not_ready'])
