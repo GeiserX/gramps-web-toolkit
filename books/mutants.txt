@@ -99,3 +99,7 @@ gwt_catalogue.py | + (f"- Ficha: {prop['url']}\n" if prop['url'] else '') | + ''
 gwt_catalogue.py | if proposals or lacunae: | if proposals: | a folder is made for the lacuna note too
 gwt_catalogue.py | if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', today): | if False: | a date that is not a date is refused, never stamped
 gwt_catalogue.py | out[key] = base if seen[base] == 1 else f'{base}-{seen[base]}' | out[key] = base | a book with two fichas, or two labels that fold to one file name, gets one notice each
+gwt_book_queue.py | views.sort(key=lambda f: (order.index(f['book']), f['image'] if isinstance(f['image'], int) else 0)) | folios.sort(key=lambda f: (0, f['image'] if isinstance(f['image'], int) else 0)) | the ready view keeps the order the queue gave the books, never sorts them by view number
+gwt_book_queue.py | views.sort(key=lambda f: (order.index(f['book']), f['image'] if isinstance(f['image'], int) else 0)) | folios.sort(key=lambda f: (order.index(f['book']), 0)) | inside a book the ready view opens the next view first
+gwt_book_queue.py | collection = folio['book'] + (f" ({book['url']})" if book.get('url') else '') | collection = folio['book'] | the ready view names the collection and its ficha when the sheet has one
+gwt_book_queue.py | 'parroquia': book.get('place') or '-', | 'parroquia': '-', | the ready view names the parish the sheet gives

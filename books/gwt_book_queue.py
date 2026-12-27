@@ -32,7 +32,7 @@ def _usage():
 
 usage = _usage()
 
-COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind', 'tipo')
+COLUMNS = ('book', 'place', 'first_year', 'last_year', 'total', 'kind', 'tipo', 'url')
 KINDS = {'': 'image', 'imagen': 'image', 'image': 'image', 'indice': 'index', 'index': 'index',
          'transcripcion': 'transcription', 'transcription': 'transcription'}
 KIND_ORDER = {'index': 0, 'transcription': 1, 'image': 2}
@@ -178,6 +178,31 @@ def folio_rows(rows):
     return out
 
 
+READY = ('persona', 'acta', 'parroquia', 'años', 'coleccion', 'vista')
+
+
+def ready_rows(rows, books):
+    """The folios as the six things a reader needs to open one: who it serves, which act, the parish, the years,
+    the collection and the view. The next view to open comes first inside each book, and the books keep the order
+    the queue gave them. `books` is the sheet, by book label, for the parish and the collection."""
+    by_book = {b['book']: b for b in books}
+    views = folio_rows(rows)
+    order = []
+    for folio in views:
+        if folio['book'] not in order:
+            order.append(folio['book'])
+    views.sort(key=lambda f: (order.index(f['book']), f['image'] if isinstance(f['image'], int) else 0))
+    out = []
+    for folio in views:
+        book = by_book.get(folio['book']) or {}
+        collection = folio['book'] + (f" ({book['url']})" if book.get('url') else '')
+        out.append({'persona': folio['people'], 'acta': folio['missing'] or '-',
+                    'parroquia': book.get('place') or '-', 'años': folio['years'] or '-',
+                    'coleccion': collection,
+                    'vista': folio['image'] if folio['image'] is not None else '-'})
+    return out
+
+
 def run(args):
     with open(args.missing, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         missing = json.load(fh)
@@ -192,7 +217,11 @@ def run(args):
                                                         sheet_years=[b['first_year'], b['last_year']]) for b in unreliable]),
                          ensure_ascii=False, indent=2))
         return 0
-    if args.folios:
+    if args.ready:
+        print('\t'.join(READY))
+        for row in ready_rows(rows, books):
+            print('\t'.join(str(row[k]) for k in READY))
+    elif args.folios:
         print('book\timage\tkind\tpeople\tmissing\tyears\twhy')
         for f in folios:
             print('\t'.join(str(f[k] if f[k] is not None else '-') for k in
@@ -226,6 +255,9 @@ def main(argv=None):
     p.add_argument('--json', action='store_true')
     p.add_argument('--folios', action='store_true',
                    help='one row per book and image, with the people it serves, instead of one per person')
+    p.add_argument('--ready', action='store_true',
+                   help='the folios as a reader opens them: persona, acta, parroquia, años, coleccion, vista, '
+                        'the next view first')
     return run(p.parse_args(argv))
 
 

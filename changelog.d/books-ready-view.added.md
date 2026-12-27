@@ -1,0 +1,1 @@
+- `gwt-book-queue --ready`: los folios como los abre un lector, una línea por vista con `persona`, `acta`, `parroquia`, `años`, `coleccion` y `vista`, la vista siguiente primero dentro de cada libro y los libros en el orden de la cola. La parroquia y la colección salen de la hoja de libros (`place` y la columna opcional `url`); si no están, un guion, nunca una suposición.

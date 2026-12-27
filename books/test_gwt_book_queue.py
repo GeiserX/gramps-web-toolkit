@@ -132,6 +132,39 @@ class Folios(unittest.TestCase):
         cells = lines[1].split('\t')
         self.assertEqual((cells[0], cells[1], cells[2], cells[3], cells[5]), ('IDX', '-', 'index', 'P1,P2', '1770,1780'))
 
+    def test_ready_gives_a_reader_the_six_things_with_the_next_view_first(self):
+        miss = Path(tempfile.mkdtemp()) / 'm.json'
+        miss.write_text(json.dumps(dict(people=[person('P1', 1770), person('P2', 1772)])), encoding='utf-8')
+        sheet = Path(tempfile.mkdtemp()) / 'books.tsv'
+        sheet.write_text('book\tplace\tfirst_year\tlast_year\ttotal\tkind\turl\n'
+                         'DEMO-1\tZorvalo\t1700\t1800\t640\t\thttps://example.invalid/ficha/1\n',
+                         encoding='utf-8')
+        log = Path(tempfile.mkdtemp()) / 'l.tsv'
+        log.write_text(LOG_HEADER + 'DEMO-1\t100\t1750\t-\t\n', encoding='utf-8')
+        out = self.run_folios('--missing', str(miss), '--books', str(sheet), '--log', str(log), '--ready')
+        lines = out.splitlines()
+        self.assertEqual(lines[0], 'persona\tacta\tparroquia\taños\tcoleccion\tvista')
+        cells = [line.split('\t') for line in lines[1:]]
+        self.assertTrue(cells, 'the ready view lists the folios to open')
+        self.assertEqual(cells[0][2], 'Zorvalo')                                   # the parish, from the sheet
+        self.assertEqual(cells[0][4], 'DEMO-1 (https://example.invalid/ficha/1)')   # the collection and its ficha
+        self.assertEqual(cells[0][0], 'P1,P2')                                      # one view serves both people
+        self.assertEqual([int(c[5]) for c in cells], sorted(int(c[5]) for c in cells),
+                         'the next view to open comes first')
+
+    def test_ready_orders_books_by_the_queue_and_views_inside_a_book(self):
+        rows = [dict(book='B1', image=300, kind='image', person='P2', missing='birth', year=1790, why='w'),
+                dict(book='B2', image=10, kind='image', person='P1', missing='death', year=1760, why='w'),
+                dict(book='B1', image=100, kind='image', person='P3', missing='birth', year=1770, why='w')]
+        books = [dict(book='B1', place='Zorvalo', url=''), dict(book='B2', place='', url='https://example.invalid/2')]
+        got = [(r['coleccion'], r['vista']) for r in Q.ready_rows(rows, books)]
+        self.assertEqual(got, [('B1', 100), ('B1', 300), ('B2 (https://example.invalid/2)', 10)])
+
+    def test_ready_says_dash_when_the_sheet_has_no_parish_and_no_ficha(self):
+        miss, sheet, log = self.files([person('P1', 1770)], ['B1\t\t1700\t1800\t640\t'])
+        cells = self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--ready').splitlines()[1].split('\t')
+        self.assertEqual((cells[2], cells[4]), ('-', 'B1'))
+
     def test_the_json_keeps_the_rows_and_adds_the_folios(self):
         miss, sheet, log = self.files([person('P1', 1770), person('P2', 1770), person('P3', 1770)],
                                       ['B1\t\t1700\t1800\t640\t'])
