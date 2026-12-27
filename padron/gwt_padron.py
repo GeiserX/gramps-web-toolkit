@@ -290,12 +290,18 @@ SURNAME_MARKERS = BIRTHPLACE_MARKERS | {
 }
 
 
+def surname_marker(value, words):
+    if '?' in value or '¿' in value or ' '.join(words) in SURNAME_MARKERS:
+        return True
+    if words and (words[0] in ('id', 'idem') or words[:2] in (['igual', 'que'], ['lo', 'mismo'])):
+        return True
+    return False
+
+
 def surname_evidence(value):
     value = value or ''
     words = re.findall(r'[^\W\d_]+', norm(value))
-    if '?' in value or '¿' in value or ' '.join(words) in SURNAME_MARKERS:
-        return set()
-    if words and (words[0] in ('id', 'idem') or words[:2] in (['igual', 'que'], ['lo', 'mismo'])):
+    if surname_marker(value, words):
         return set()
     return set(words) - SURNAME_PARTICLES
 
@@ -549,7 +555,10 @@ def folio_plan(sections, queries):
         elif criterion == 'desconocido':
             row['estado'] = 'sin_criterio'
         else:
-            initial = folio_letters(query[FOLIO_FIELDS_BY_CRITERION[criterion]])[:1]
+            literal = query[FOLIO_FIELDS_BY_CRITERION[criterion]]
+            initial = folio_letters(literal)[:1] if named_person(literal) else ''
+            if criterion == 'apellido' and surname_marker(literal, re.findall(r'[^\W\d_]+', norm(literal))):
+                initial = ''
             if not initial or not initial.isalpha():
                 row['estado'] = 'falta_dato'
             elif initial not in ranges:

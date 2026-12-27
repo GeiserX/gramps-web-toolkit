@@ -9,3 +9,7 @@ gwt_padron.py | if left <= right: | if left < right: | one shared page is still 
 gwt_padron.py | or initial in ranges: | : | reject ambiguous duplicate initial rows
 gwt_padron.py | 'ñ' if char.lower() == 'ñ' else norm(char) | norm(char) | Ñ must not be sent to an N range
 gwt_padron.py | for char in unicodedata.normalize('NFC', text)) | for char in text) | decomposed Ñ works in both the index and the query
+gwt_padron.py | initial = folio_letters(literal)[:1] if named_person(literal) else '' | initial = folio_letters(literal)[:1] | editorial no-data markers must not select an initial
+gwt_padron.py | initial = folio_letters(literal)[:1] if named_person(literal) else '' | initial = folio_letters(literal)[:1] if named_person(literal) and not norm(literal).startswith('sin') else '' | valid names resembling marker prefixes still select an initial
+gwt_padron.py | if criterion == 'apellido' and surname_marker(literal, re.findall(r'[^\W\d_]+', norm(literal))): | if False: | existing surname-specific marks do not suggest a range
+gwt_padron.py | if criterion == 'apellido' and surname_marker(literal, re.findall(r'[^\W\d_]+', norm(literal))): | if criterion == 'apellido' and not surname_evidence(literal): | valid literal surname particles still select an initial

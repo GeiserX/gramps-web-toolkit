@@ -121,3 +121,47 @@ class Folio(unittest.TestCase):
         code, out, _ = self.run_case(queries)
         self.assertEqual(code, 0)
         self.assertEqual([row['tramo'] for row in json.loads(out)['consultas']], [[2, 3], [4, 5], [4, 5], [6, 7]])
+
+    def test_editorial_markers_do_not_turn_into_initials(self):
+        for section, criterion, column in [('p1', 'nombre', 2), ('p2', 'apellido', 3),
+                                           ('p3', 'cabeza_nombre', 4)]:
+            with self.subTest(criterion=criterion):
+                self.rows = [('u1', section, 'vista', criterion, 'N', '20', '21'),
+                             ('u1', section, 'vista', criterion, 'S', '29', '30')]
+                queries = []
+                for value in ('no consta', 's/d', '[ilegible]', '', 'Noralvo', 'Sinforiano'):
+                    q = ['u1', section, 'Nerio', 'Sabelo', 'Sabelo']
+                    q[column] = value
+                    queries.append(q)
+                code, out, _ = self.run_case(queries)
+                self.assertEqual(code, 0)
+                data = json.loads(out)
+                self.assertEqual([row['estado'] for row in data['consultas']], ['falta_dato']*4 + ['tramo']*2)
+                self.assertEqual(data['coincidencias'], [])
+                self.assertEqual([row['tramo'] for row in data['consultas'][-2:]], [[20, 21], [29, 30]])
+
+    def test_surname_markers_use_no_initial_without_removing_valid_ranges(self):
+        for marker, marker_initial in (('sin apellido', 'S'), ('lo mismo', 'L')):
+            with self.subTest(marker=marker):
+                self.rows = [('u1', 's2', 'vista', 'apellido', marker_initial, '1', '2'),
+                             ('u1', 's2', 'vista', 'apellido', 'D', '10', '12'),
+                             ('u1', 's2', 'vista', 'apellido', 'Ñ', '20', '22')]
+                code, out, err = self.run_case([('u1', 's2', '', value, '') for value in
+                                                (marker, 'D.', 'de', 'De Almarzo', 'Ñ.', 'Ñoralvo')])
+                self.assertEqual((code, err), (0, ''))
+                got = json.loads(out)
+                self.assertEqual([row['estado'] for row in got['consultas']], ['falta_dato'] + ['tramo'] * 5)
+                self.assertNotIn('tramo', got['consultas'][0])
+                self.assertEqual([row['tramo'] for row in got['consultas'][1:]],
+                                 [[10, 12]] * 3 + [[20, 22]] * 2)
+                self.assertEqual([row['consultas'] for row in got['coincidencias']],
+                                 [[2, 3], [2, 4], [3, 4], [5, 6]])
+
+    def test_surname_specific_markers_do_not_change_other_folio_criteria(self):
+        self.rows = [('u1', 's1', 'vista', 'nombre', 'S', '1', '2'),
+                     ('u1', 's3', 'vista', 'cabeza_nombre', 'L', '10', '12')]
+        code, out, err = self.run_case([('u1', 's1', 'sin apellido', '', ''),
+                                        ('u1', 's3', '', '', 'lo mismo')])
+        self.assertEqual((code, err), (0, ''))
+        got = json.loads(out)
+        self.assertEqual([row['tramo'] for row in got['consultas']], [[1, 2], [10, 12]])
