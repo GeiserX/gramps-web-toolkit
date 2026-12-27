@@ -1,3 +1,8 @@
+---
+title: "Label how relatives connect to one person: gwt-kinship"
+description: "Read a local JSON graph and mark each person as a direct ancestor, descendant, collateral, in-law or unconnected, with the path to the root."
+---
+
 # gwt-kinship
 
 Label relatives of one person in a local JSON graph. The tool prints JSON on standard output. It never updates the tree. Keep the report private because it includes identifiers and can include values from your research notes.

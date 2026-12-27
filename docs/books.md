@@ -1,3 +1,8 @@
+---
+title: "Find a date in an unindexed parish register: gwt-books"
+description: "Log the date you read on each image and get the next image to open, plus tools for whole-book sweeps, years no book covers and restricted films."
+---
+
 # gwt-books
 
 A parish register on an image viewer has no name index, but its images run in date order. To reach one date you open an image, read its date, and decide where to go next. `gwt-books` keeps those readings and says which image to open next, like a binary search that uses every date already seen.

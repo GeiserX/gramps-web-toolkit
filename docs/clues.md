@@ -1,3 +1,8 @@
+---
+title: "Keep a running register of family clues: gwt-clues"
+description: "Add up the clues about a person or couple over every book you read, and get an alert when it is time to look for the act that would settle it."
+---
+
 # gwt-clues
 
 A running register of clues about a person or a couple, summed over every book an agent reads. A clue points at someone without proving who they are: a godfather who appears three times, a witness at a marriage. Each book read alone shows one appearance; the register shows the total, and says when it is time to look for the act that would settle it.

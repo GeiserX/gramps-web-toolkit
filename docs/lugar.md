@@ -1,3 +1,8 @@
+---
+title: "Estimate where an ancestor was born: gwt-lugar"
+description: "For ancestors with no birth or baptism place, count where their children, spouses and siblings were born or baptised, as clues for which books to open."
+---
+
 # gwt-lugar
 
 A direct ancestor with no place of birth or baptism cannot be matched to a book, so [`gwt-siblings`](siblings.md) has nothing to look in. `gwt-lugar` reads a [`gwt-check` dump](check.md) and, for each such ancestor of the root, counts the places where the children, the spouses and the brothers and sisters already in the tree were born or baptised. Offline and read-only: it reads no server, fetches nothing and writes nothing.

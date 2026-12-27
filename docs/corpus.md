@@ -1,3 +1,8 @@
+---
+title: "Search all your downloaded records offline: gwt-corpus"
+description: "Build one full-text index of the pages, PDFs, tables and emails already on disk, search it before going back to a site, and cross a book with a tree."
+---
+
 # gwt-corpus
 
 Agents go back to rate-limited sites for records they already fetched weeks ago, and books and gazettes get crossed with the tree by one-off scripts. `gwt-corpus` keeps one offline full-text index of everything already on disk: the [gwt-fscache](fscache.md) answers, the envelopes [gwt-read](read.md) and [gwt-mh](myheritage.md) write, the text [gwt-fetch](fetch.md) saves, and any PDF, text, table, mail, HTML or JSON file you point it at. Search it first; go to the site only for what it does not have.

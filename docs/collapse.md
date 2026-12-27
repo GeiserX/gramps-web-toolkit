@@ -1,3 +1,8 @@
+---
+title: "Find pedigree collapse in a family tree: gwt-collapse"
+description: "List the ancestors who appear more than once in a person's ancestry, with every Sosa number they take and the generation, from an offline dump."
+---
+
 # gwt-collapse
 
 Lists the ancestors who appear more than once in a person's ancestry (pedigree collapse), with every Sosa number they take and the generation. It works offline on a `gwt-check dump` file and never writes to Gramps.

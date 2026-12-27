@@ -1,3 +1,8 @@
+---
+title: "Review doubtful words in transcriptions: gwt-doubts"
+description: "Write one small review sheet per image that has a doubtful word, then apply the corrections to a new sheet that keeps each original reading."
+---
+
 # gwt-doubts
 
 A transcription marks what the reader could not be sure of: `T_var` for an unreadable letter, a closing `?` for a guessed word. Reviewing a whole book means opening every image again, when only a handful of words need a second look. `gwt-doubts` reads the transcriptions sheet and writes one small sheet per image that has a doubt: the acts in full at the top, then the doubtful words, each with its reading and the words around it. The reviewer opens the image once and checks only what is marked. The crop of each doubt is the reviewer's step with its own viewer; `gwt-doubts` never touches an image.

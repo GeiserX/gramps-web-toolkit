@@ -1,3 +1,8 @@
+---
+title: "Check change-list claims against saved records: gwt-lint"
+description: "Four gwt-lint rules that compare quotations, record principals, parent and godparent roles, and baptism places with the records you saved."
+---
+
 # gwt-lint evidence rules
 
 Four [gwt-lint](lint.md) rules compare what a change list says with the records you saved:

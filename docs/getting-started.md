@@ -1,3 +1,8 @@
+---
+title: "Install the toolkit and connect it to Gramps Web"
+description: "What you need, how to install the tools with pipx, how to connect with a password or a token, and a first dry run against your Gramps Web tree."
+---
+
 # Getting started
 
 The toolkit is a set of command-line tools, one per folder in the repository, installed together as one Python package. Run `gwt` to list the commands available through the dispatcher. Other research tools run as standalone `gwt-<tool>` commands.

@@ -1,3 +1,8 @@
+---
+title: "French and Spanish military records: where to look"
+description: "Public sources for conscription registers, the Legion of Honour, war deaths and Spanish files, and how to record a matricule entry as an act card."
+---
+
 # Military records: what to look for and where
 
 A conscription entry (fiche matricule, France) can give the parents, the place of residence, a physical description, the trade, the units, the campaigns, wounds and decorations of a man. This page lists the public sources and how to record an entry as a `gwt-acts` card. It copies no data from any of them and it automates nothing.

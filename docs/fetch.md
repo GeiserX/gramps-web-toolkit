@@ -1,3 +1,8 @@
+---
+title: "Download archive images with their source: gwt-fetch"
+description: "Save register pages from IIIF archives and Spanish or French portals, with the source URL and checksum of each file, and search the Gaceta and BOE."
+---
+
 # gwt-fetch
 
 A research agent that opens a browser to save a register page is slow and leaves no trace of where the file came from. `gwt-fetch` downloads the file straight from the portal and writes one `manifest.tsv` row per file, so every image in your tree can be traced back to its source URL and checksum.

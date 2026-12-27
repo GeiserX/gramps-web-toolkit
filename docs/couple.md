@@ -1,3 +1,8 @@
+---
+title: "How are two people related? Kinship check: gwt-couple"
+description: "Get the closest relation, common ancestors and inbreeding coefficient for two people, or list every couple in the tree that shares an ancestor."
+---
+
 # gwt-couple
 
 Kinship between two people, or between the spouses of every family. Offline, on a `gwt-check` dump; it never writes to Gramps.

@@ -1,3 +1,8 @@
+---
+title: "Build an evidence packet for two readings: gwt-act-packet"
+description: "Tie a person, date and act type to an image and a crop, record two independent readings, and write a review table and a JSON manifest offline."
+---
+
 # gwt-act-packet
 
 Builds an offline evidence packet for act (record) readings. For each act it ties a person, date and type to
