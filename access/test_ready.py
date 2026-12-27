@@ -297,3 +297,49 @@ def test_ready_parses_unused_coverage_even_without_tasks(tmp_path):
     c, q, e, t = files(tmp_path, [], [cov('online'), invalid], tasks=())
     with pytest.raises(ValueError, match='coverage TSV line 3'):
         A.ready_report(c, q, e, t)
+
+
+def same_file(tmp_path, rows):
+    p = tmp_path / 'o.tsv'
+    p.write_text('group\tarchive\tshelfmark\n' + ''.join('\t'.join(r) + '\n' for r in rows), encoding='utf-8')
+    return str(p)
+
+
+def test_two_copies_of_one_original_say_which_one_to_open(tmp_path):
+    """Two shelfmarks of one original are one reading: the report names the other copy and which one is further."""
+    here = row(first='12', last='15')
+    there = row(first='20', last='25', book='Bautismos 4')
+    c, q, e, t = files(tmp_path, [here, there], [cov('online')], [('q1', 'open')])
+    out = A.ready_report(c, q, e, t, same_original_path=same_file(
+        tmp_path, [('g1', 'Archivo Ejemplo', 'EX/3'), ('g1', 'Archivo Ejemplo', 'EX/4')]))
+    by_first = {r['first']: r for r in out['ready']}
+    assert by_first['12']['same_original'] == ['Archivo Ejemplo EX/4']
+    assert by_first['12']['same_original_preferred'] == 'Archivo Ejemplo EX/4'
+    assert by_first['20']['same_original'] == ['Archivo Ejemplo EX/3']
+    assert 'same_original_preferred' not in by_first['20'], 'the copy that is further along is the one to open'
+
+
+def test_without_the_file_nothing_changes(tmp_path):
+    c, q, e, t = files(tmp_path, [row()], [cov('online')], [('q1', 'open')])
+    out = A.ready_report(c, q, e, t)
+    assert 'same_original' not in out['ready'][0]
+    assert 'same_original_preferred' not in out['ready'][0]
+
+
+@pytest.mark.parametrize('rows,why', [
+    ([('g1', 'Archivo Ejemplo', 'EX/3')], 'one copy'),
+    ([('g1', 'A', 'X/1'), ('g2', 'A', 'X/1')], 'already a copy'),
+    ([('g1', 'A', 'X/1'), ('g1', 'A', 'X/2'), ('g2', 'A', 'X/2'), ('g2', 'A', 'X/3')], 'already a copy'),
+])
+def test_a_bad_groups_file_is_refused(tmp_path, rows, why):
+    with pytest.raises(ValueError) as err:
+        A.same_original_groups(same_file(tmp_path, rows))
+    assert why in str(err.value)
+
+
+def test_the_cli_refuses_a_bad_groups_file_without_printing_a_report(tmp_path, capsys):
+    c, q, e, t = files(tmp_path, [row()], [cov('online')], [('q1', 'open')])
+    bad = same_file(tmp_path, [('g1', 'Archivo Ejemplo', 'EX/3')])
+    assert A.main(['ready', '--coverage', c, '--queue', q, '--evidence', e, '--targets', t,
+                   '--same-original', bad]) == 2
+    assert capsys.readouterr().out == ''

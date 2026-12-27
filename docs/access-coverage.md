@@ -182,3 +182,17 @@ misma vista y lado de pantalla, en el asiento siguiente. Sirve para relevar la
 lectura, no para identificar el asiento físico ni conciliar dos portales. Si
 falta la constancia del cursor exacto, no lo inventes.
 Las entradas inválidas a `ready` no imprimen rutas, filas ni resultados parciales.
+
+## Dos signaturas, un solo original
+
+Un mismo libro puede estar digitalizado dos veces, con signatura distinta en cada archivo o portal, y entonces el
+lector abre dos veces los mismos asientos. `gwt-access ready --same-original copias.tsv` recibe un TSV con cabecera
+`group`, `archive`, `shelfmark` y una fila por copia, y marca cada original listo con lo que hace falta para no
+repetir: `same_original` dice que otras copias existen, con archivo y signatura, y `same_original_preferred` nombra
+la copia que va mas avanzada, que es la que conviene abrir. La copia que va mas avanzada no lleva
+`same_original_preferred`, porque es ella.
+
+Lo declara una persona, no lo adivina el programa: un grupo necesita dos copias distintas, una signatura solo puede
+estar en un grupo, y un grupo de una sola copia se rechaza (salida 2, sin informe). Sin el fichero, la salida es
+exactamente la de antes. El aviso es informativo: no se descarta ninguna fila, porque una copia descartada en
+silencio es una lectura que nadie hace.

@@ -295,6 +295,8 @@ def parse_arguments(argv):
     rd = sub.add_parser("ready", help="list the originals that are really ready to read, from four local TSVs")
     for k in ("coverage", "queue", "evidence", "targets"):
         rd.add_argument("--" + k, required=True, metavar="TSV")
+    rd.add_argument("--same-original", metavar="TSV",
+                    help="group, archive, shelfmark: copies of one original under different custodians")
     sm = sub.add_parser("shelfmark", help="look up a supplied custodian crosswalk offline")
     sm.add_argument("manifest", metavar="JSON")
     return p, p.parse_args(argv)
@@ -484,7 +486,56 @@ def _verdict(row, coverage, target):
     return None, seen
 
 
-def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=None):
+SAME_ORIGINAL_COLS = ("group", "archive", "shelfmark")
+
+
+def same_original_groups(path):
+    """Which shelfmarks are one original under different custodians: group, archive, shelfmark, one row per copy.
+
+    A person declares it, nothing guesses it from the text. A group is two or more distinct copies, and a copy
+    belongs to one group only: a shelfmark listed twice under different groups, or a group of one, is refused."""
+    groups, owner = {}, {}
+    with Path(path).open(encoding="utf-8", newline="") as stream:
+        reader = csv.DictReader(stream, delimiter="\t", strict=True)
+        if reader.fieldnames is None or sorted(reader.fieldnames) != sorted(SAME_ORIGINAL_COLS):
+            raise ValueError("same-original TSV needs exactly these columns: " + "/".join(SAME_ORIGINAL_COLS))
+        for row in reader:
+            if None in row or any(not row[c] or row[c] != row[c].strip() for c in SAME_ORIGINAL_COLS):
+                raise ValueError(f"same-original TSV line {reader.line_num}: incomplete or malformed row")
+            key = (row["archive"], row["shelfmark"])
+            if owner.get(key, row["group"]) != row["group"]:
+                raise ValueError(f"same-original TSV line {reader.line_num}: "
+                                 f"{row['shelfmark']} is already a copy of another original")
+            owner[key] = row["group"]
+            copies = groups.setdefault(row["group"], [])
+            if key not in copies:
+                copies.append(key)
+    for group, copies in groups.items():
+        if len(copies) < 2:
+            raise ValueError(f"same-original group {group!r} names one copy: a group is two or more")
+    return owner
+
+
+def same_original_notes(items, owner):
+    """Say, on every ready item that is a copy of one original, which other copies there are and which of them is
+    furthest along, so a reader opens one of them and not the same act twice. Items without a declared copy, and
+    groups with one copy among the ready items, are left exactly as they were."""
+    by_group = {}
+    for item in items:
+        group = owner.get((item["archive"], item["shelfmark"]))
+        if group:
+            by_group.setdefault(group, []).append(item)
+    for copies in by_group.values():
+        if len(copies) < 2:
+            continue
+        ahead = max(copies, key=lambda r: (_leaf(r["first_unread"], r["locator_kind"]), r["shelfmark"]))
+        for item in copies:
+            item["same_original"] = sorted(f"{r['archive']} {r['shelfmark']}" for r in copies if r is not item)
+            if item is not ahead:
+                item["same_original_preferred"] = f"{ahead['archive']} {ahead['shelfmark']}"
+
+
+def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=None, same_original_path=None):
     """Open queue tasks whose exact target, copy and declared first unread rubric agree."""
     import gwt_queue as Q
 
@@ -536,13 +587,16 @@ def ready_report(coverage_path, queue_path, evidence_path, targets_path, now=Non
                               "pending": task["query"] or task["person_label"]})
     ready.sort(key=lambda r: (r["parish"], r["book"], r["year_from"], r["locator_kind"],
                               _leaf(r["first_unread"], r["locator_kind"])))
+    if same_original_path:
+        same_original_notes(ready, same_original_groups(same_original_path))
     return {"schema_version": 2, "ready": ready, "not_ready": waiting,
             "scope": "declared local evidence; nothing was fetched or claimed; a missing row is never a negative"}
 
 
 def ready_command(a):
     try:
-        report = ready_report(a.coverage, a.queue, a.evidence, a.targets)
+        report = ready_report(a.coverage, a.queue, a.evidence, a.targets,
+                              same_original_path=a.same_original)
     except (OSError, ValueError, csv.Error):
         print("gwt-access ready: invalid or unreadable local inputs", file=sys.stderr)
         return 2
