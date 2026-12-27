@@ -61,13 +61,37 @@ def log_path(args):
 
 
 def read_log(path):
+    """The log's rows. A file that is not a log of views is refused naming the file and the line, never with a
+    traceback: pointing this tool at another tool's file (a FamilySearch search ledger, for example) is a mistake
+    to read, not to crash on."""
     if not os.path.exists(path):
         return []
-    rows = []
     with open(path, encoding='utf-8') as fh:
-        for line in fh.read().splitlines()[1:]:
-            cells = line.split('\t') + [''] * len(COLUMNS)
-            rows.append(dict(zip(COLUMNS, cells)))
+        lines = fh.read().splitlines()
+    if not lines:
+        return []
+    head = lines[0].split('\t')
+    if head != list(COLUMNS[:len(head)]) or not head:  # an older log may stop at note or seen, in that order
+        raise SystemExit(f'{path}: not a gwt-books log: its first line has {len(head)} columns and a log of views '
+                         f'starts with {", ".join(COLUMNS)} in that order (an older log may stop at {COLUMNS[3]} or '
+                         f'{COLUMNS[4]}). Another tool\'s file is not a log: give the log this tool writes, or start '
+                         'one with gwt-books add')
+    rows = []
+    for number, line in enumerate(lines[1:], start=2):
+        if not line.strip():
+            continue
+        cells = line.split('\t')
+        if len(cells) > len(COLUMNS):
+            raise SystemExit(f'{path}: line {number} has {len(cells)} columns, more than the {len(COLUMNS)} a log row has')
+        cells += [''] * (len(COLUMNS) - len(cells))
+        row = dict(zip(COLUMNS, cells))
+        if not row['book'].strip():
+            raise SystemExit(f'{path}: line {number} has no book')
+        image = row['image'].strip()
+        if not (image.isascii() and image.isdigit()):  # isdigit() alone takes a superscript 2
+            raise SystemExit(f"{path}: line {number} has {row['image']!r} where the image goes, "
+                             'and a view is a whole image number')
+        rows.append(row)
     return rows
 
 

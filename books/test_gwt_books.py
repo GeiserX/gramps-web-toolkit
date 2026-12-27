@@ -562,3 +562,55 @@ def test_a_known_total_names_the_last_image_instead_of_the_end_of_the_book(tmp_p
     gb.main(['--log', log, 'next', '--book', 'B', '--target', '1950', '--total', '400'])
     out = capsys.readouterr().out
     assert 'image 400 is the last one of the book (--total 400)' in out
+FS_LEDGER = ('person_key\tperson_label\tsource\tquery\tdate\tresult\tevidence\tagent\tnext_date\t'
+             'control\tark\timage_from\timage_to\treader\tref\tscope\n'
+             '\t\t\t\t1789\t2\truns/x.json\tana\t\t\tark:/1\t40\t41\tana\t1\tparish\n')
+
+
+def test_a_foreign_file_is_refused_by_name_not_with_a_traceback(tmp_path):
+    """The FamilySearch search ledger has 16 columns and is not a log of views: say so, do not crash."""
+    foreign = tmp_path / 'familysearch.tsv'
+    foreign.write_text(FS_LEDGER, encoding='utf-8')
+    with pytest.raises(SystemExit) as refused:
+        gb.main(['--log', str(foreign), 'books'])
+    assert 'not a gwt-books log' in str(refused.value)
+    assert str(foreign) in str(refused.value)
+    assert '16 columns' in str(refused.value)
+
+
+def test_a_row_whose_image_is_not_a_number_names_the_line(tmp_path):
+    log = tmp_path / 'libros.tsv'
+    log.write_text('\t'.join(gb.COLUMNS) + '\nBautismos 3\t40\t1789-01-10\t\t2026-12-20\t\t\n'
+                   'Bautismos 3\t\t1789-02-02\t\t2026-12-20\t\t\n', encoding='utf-8')
+    with pytest.raises(SystemExit) as refused:
+        gb.main(['--log', str(log), 'books'])
+    assert 'line 3' in str(refused.value) and 'whole image number' in str(refused.value)
+
+
+def test_a_superscript_or_a_foreign_digit_in_the_image_is_refused_not_crashed(tmp_path):
+    """isdigit() says yes to a superscript two and int() then raises: the row is refused by name instead."""
+    for image in ('²', '١٢'):
+        log = tmp_path / 'libros.tsv'
+        log.write_text('\t'.join(gb.COLUMNS) + f'\nBautismos 3\t{image}\t1789-01-10\t\t2026-12-20\t\t\n',
+                       encoding='utf-8')
+        with pytest.raises(SystemExit) as refused:
+            gb.main(['--log', str(log), 'books'])
+        assert 'line 2' in str(refused.value) and 'whole image number' in str(refused.value)
+
+
+def test_an_old_log_still_reads_and_a_row_with_extra_columns_is_refused(tmp_path):
+    old = tmp_path / 'old.tsv'
+    old.write_text('book\timage\tdate\tnote\tseen\nBautismos 3\t40\t1789-01-10\t\t2026-12-20\n', encoding='utf-8')
+    assert gb.main(['--log', str(old), 'books']) == 0
+    wide = tmp_path / 'wide.tsv'  # a header with one column too many is not a log either
+    wide.write_text('\t'.join(gb.COLUMNS) + '\textra\nBautismos 3\t40\t1789-01-10\t\t2026-12-20\t\t\tx\n',
+                    encoding='utf-8')
+    with pytest.raises(SystemExit) as refused:
+        gb.main(['--log', str(wide), 'books'])
+    assert 'not a gwt-books log' in str(refused.value)
+    long_row = tmp_path / 'long.tsv'  # a right header and a row with one cell too many
+    long_row.write_text('\t'.join(gb.COLUMNS) + '\nBautismos 3\t40\t1789-01-10\t\t2026-12-20\t\t\tx\n',
+                        encoding='utf-8')
+    with pytest.raises(SystemExit) as refused:
+        gb.main(['--log', str(long_row), 'books'])
+    assert 'line 2 has 8 columns' in str(refused.value)

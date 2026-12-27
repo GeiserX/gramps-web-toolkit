@@ -1,0 +1,4 @@
+# gwt-books refuses a file that is not a log of views, naming the file and the line. file | exact text | replacement | why
+gwt_books.py |     if head != list(COLUMNS[:len(head)]) or not head:  # an older log may stop at note or seen, in that order |     if False:  # an older log may stop at note or seen, in that order | another tool's file is refused instead of crashing
+gwt_books.py |         if len(cells) > len(COLUMNS): |         if False: | a row with more cells than the log has columns is refused
+gwt_books.py |         if not (image.isascii() and image.isdigit()):  # isdigit() alone takes a superscript 2 |         if False: | a row whose image is not a whole number names its line
