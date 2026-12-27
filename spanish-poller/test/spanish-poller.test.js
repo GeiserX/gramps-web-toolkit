@@ -522,6 +522,40 @@ function configWith(extra) {
   return file;
 }
 
+test('timeout_minutes: 0 or a word is refused instead of quietly becoming 25', () => {
+  const withTimeout = (value) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gwt-poller-'));
+    const file = path.join(dir, 'config.json');
+    const cfg = { state_dir: path.join(dir, 'state'), people: [{ id: 'zorvalo', auth: { kind: 'chrome', chrome: '/tmp/quirell-profile' } }] };
+    if (value !== undefined) cfg.timeout_minutes = value;
+    fs.writeFileSync(file, JSON.stringify(cfg));
+    return file;
+  };
+  assert.strictEqual(loadConfig(withTimeout(undefined)).timeout_minutes, 25, 'absent still takes the default');
+  assert.strictEqual(loadConfig(withTimeout('')).timeout_minutes, 25, 'empty still takes the default');
+  assert.strictEqual(loadConfig(withTimeout('40')).timeout_minutes, 40);
+  assert.throws(() => loadConfig(withTimeout(0)), /timeout_minutes must be a positive whole number/);
+  assert.throws(() => loadConfig(withTimeout(-5)), /positive whole number/);
+  assert.throws(() => loadConfig(withTimeout('soon')), /positive whole number/);
+});
+
+test('main: a config it cannot read is said in one line, naming the file, not a stack', async () => {
+  const { main, EXIT_ERROR } = require('../gwt_spanish_poller.js');
+  const said = [];
+  const real = console.error;
+  console.error = (...a) => said.push(a.join(' '));
+  try {
+    assert.strictEqual(await main(['--config', path.join(os.tmpdir(), 'gwt-no-config-zorvalo.json')]), EXIT_ERROR);
+    assert.strictEqual(await main(['--config', configWith({ sede_days: 'soon' })]), EXIT_ERROR);
+  } finally {
+    console.error = real;
+  }
+  assert.strictEqual(said.length, 2, 'one line per refused config');
+  assert.match(said[0], /^gwt-spanish-poller: .*gwt-no-config-zorvalo\.json: ENOENT/);
+  assert.match(said[1], /config\.json: config: sede_days and sede_slice_days must be positive whole days$/);
+  for (const line of said) assert.doesNotMatch(line, /\n\s+at /, 'no stack trace');
+});
+
 test('sede_days: 0 is refused instead of quietly becoming 180', () => {
   assert.throws(() => loadConfig(configWith({ sede_days: 0 })), /positive whole days/);
   assert.throws(() => loadConfig(configWith({ sede_days: 'soon' })), /positive whole days/);

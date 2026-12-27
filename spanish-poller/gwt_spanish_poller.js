@@ -49,7 +49,10 @@ function loadConfig(file) {
   if (!Array.isArray(cfg.people) || !cfg.people.length) throw new Error('config: people[] is required');
   cfg.state_dir = expandHome(cfg.state_dir);
   cfg.download_senders = (cfg.download_senders || []).map(s => s.toLowerCase());
-  cfg.timeout_minutes = Number(cfg.timeout_minutes) || 25;
+  // absent or empty takes the default; a 0, a negative or a word is refused instead of quietly becoming 25
+  cfg.timeout_minutes = [undefined, null, ''].includes(cfg.timeout_minutes) ? 25 : Number(cfg.timeout_minutes);
+  if (!Number.isSafeInteger(cfg.timeout_minutes) || cfg.timeout_minutes <= 0)
+    throw new Error('config: timeout_minutes must be a positive whole number of minutes');
   for (const p of cfg.people) {
     if (!p.id || !/^[a-z0-9_-]+$/i.test(p.id)) throw new Error('config: every person needs an id of letters, digits, - or _');
     const a = p.auth || {};
@@ -898,7 +901,12 @@ async function main(argv) {
     console.error('usage: gwt-spanish-poller --config FILE [--only ID] [--dump DIR]   (or set GWT_SPANISH_POLLER_CONFIG)');
     return args.help ? EXIT_SAME : EXIT_ERROR;
   }
-  const cfg = loadConfig(expandHome(args.config));
+  let cfg;
+  try { cfg = loadConfig(expandHome(args.config)); } catch (e) {
+    // the config is a file a person writes by hand: say which file and what is wrong, in one line
+    console.error(`gwt-spanish-poller: ${args.config}: ${e.message}`);
+    return EXIT_ERROR;
+  }
   let changed = false, failed = false;
   for (const p of cfg.people) {
     if (args.only && p.id !== args.only) continue;

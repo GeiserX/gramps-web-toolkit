@@ -1,0 +1,1 @@
+`gwt-spanish-poller` rechaza un `timeout_minutes` que no sea un número entero positivo (antes un `0`, un negativo o una palabra se convertían en 25 sin decir nada) y, si no puede leer el fichero de configuración, lo dice en una línea con el nombre del fichero y el problema, en vez de terminar con la traza de node.

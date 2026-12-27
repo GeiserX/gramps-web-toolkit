@@ -41,6 +41,8 @@ The summary only gives counts it read in this run. A side that failed (`sede`, `
 
 Keep the config, the state and the certificates outside this repo.
 
+A config it cannot read is said in one line, naming the file and the problem (`gwt-spanish-poller: ~/poller.json: config: state_dir is required`), and the run ends with an error instead of a stack trace.
+
 ```json
 {
   "state_dir": "~/poller-state",
@@ -62,7 +64,7 @@ Keep the config, the state and the certificates outside this repo.
 | `sede`, `dehu` | `true` | Set to `false` to skip one side. |
 | `sede_role` | `Solicitante` | Search as `Solicitante`, `Inscrito` or `Ambos`. |
 | `sede_days`, `sede_slice_days` | 180, 30 | How far back to search, and in slices of how many days. A slice the sede calls too big is split in half. |
-| `timeout_minutes` | 25 | Per person. Past it the browser is closed and the run fails. |
+| `timeout_minutes` | 25 | Minutes each person's poll may take. Past it the browser is closed and the run fails. Absent or empty takes 25; a `0`, a negative number or a word is refused with a message, not turned into 25. |
 
 ### `chrome` mode needs a certificate policy
 
