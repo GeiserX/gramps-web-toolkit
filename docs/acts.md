@@ -13,13 +13,15 @@ gwt-acts check new-cards.tsv --require-act-body
 ## When the act names a curator
 
 ```sh
-gwt-acts hints cards.tsv                       # leads from every marriage card that names a curator
+gwt-acts check cards.tsv                       # the leads come out on their own, on stderr, with the verdicts
+gwt-acts check cards.tsv --no-hints            # the verdicts alone
+gwt-acts hints cards.tsv                       # the same leads as a table of their own
 gwt-acts hints cards.tsv --country es --majority 25
 ```
 
 A marriage that names a **curator or guardian** (`curateur`, `curatelle`, `tuteur`, `tutelle`, `curador`, `curadora`, `curatela`, `tutor`, `tutela`, with or without accents and in any case) may be the marriage of a minor. That is a **lead, not a fact**: the act may name the curator for another reason, and the command says nothing about the person and writes nothing to a tree. The words are looked for in the card's free text (`notes`, and `text` or `detail` when the sheet carries those columns).
 
-For each such marriage it prints one row per lead, with `card`, `persona`, `fecha`, `pista` and `por_que`:
+`check` prints them by itself, one line on stderr per lead, next to the card's verdict: nothing has to be asked for, and `--no-hints` turns them off. `hints` prints the same leads as a table with `card`, `persona`, `fecha`, `pista` and `por_que`:
 
 | lead | what it proposes |
 |---|---|
@@ -32,11 +34,13 @@ For each such marriage it prints one row per lead, with `card`, `persona`, `fech
 
 The age of majority comes from `--country`: 25 in France under the ancien regime and 25 in Spain, where the curator ad litem also exists for a minor's court acts. `--majority N` sets another age for another time or country; below 12 the command refuses (exit 2), because the window would make no sense.
 
-Only cards whose `type` is a marriage (`boda`, `mariage`, `marriage`, `matrimonio`, `casamiento`) are looked at; a card that names another act gives nothing. A card with no `type` at all is looked at, so a sheet that leaves the column out still gets its leads. Exit 0 when there are leads, 1 when there are none, 2 when the cards cannot be read or the arguments do not hold. It reads no tree, writes nothing and searches no archive: it says what to look for, not what is there.
+A card whose `type` is a marriage (`boda`, `mariage`, `marriage`, `matrimonio`, `casamiento`) is a Marriage event and is checked like the other acts. In `hints`, a card that names another act gives nothing, and a card with no `type` at all is still looked at, so a sheet that leaves the column out gets its leads. `hints` exits 0 when there are leads, 1 when there are none, 2 when the cards cannot be read or the arguments do not hold. It reads no tree, writes nothing and searches no archive: it says what to look for, not what is there.
 
 ## The card
 
 One row per act, with a header. Columns, in any order: `card`, `type`, `given`, `surname`, `date`, `date_iso`, `republican`, `father`, `mother`, `state`, `cote`, `ark`, `url`, `filiation`, `zoom`, `place`, `notes`.
+
+The `type` names the act: `bautismo`, `nacimiento`, `entierro`, `defuncion`, `matricule`, and a marriage under `boda`, `mariage`, `marriage`, `matrimonio` or `casamiento` (a Marriage event). Any other type is rejected.
 
 A card is **rejected** when:
 

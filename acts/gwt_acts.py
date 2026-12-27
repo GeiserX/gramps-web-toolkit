@@ -44,7 +44,7 @@ import gwt_dates as dates
 STATES = ('verificado-zoom', 'dudoso', 'por-confirmar-acta')
 REQUIRED = ('cote', 'ark', 'url', 'filiation', 'date_iso')
 SAME, POSSIBLE = 10, 7
-EVENTS = {'bautismo': 'Baptism', 'nacimiento': 'Birth', 'entierro': 'Burial', 'defuncion': 'Death'}
+EVENTS = {'bautismo': 'Baptism', 'nacimiento': 'Birth', 'entierro': 'Burial', 'defuncion': 'Death', 'boda': 'Marriage'}
 MILITARY = 'matricule'  # a conscription register entry: matched to a person, compared with no event
 MILITARY_REQUIRED = ('classe', 'matricule_no')
 DATE = re.compile(r'^(?:(bef|aft|abt) )?(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$')
@@ -95,10 +95,16 @@ def wrong_columns(cards):
     return ', '.join(have) if not set(have) & set(CARD_COLUMNS) else ''
 
 
+def event_type(text):
+    """The Gramps event a card's type names, or None. A marriage comes under any of the names a reader uses for it."""
+    kind = cross.norm(text)
+    return EVENTS.get('boda' if kind in MARRIAGE_TYPES else kind)
+
+
 def type_problems(get):
     out = []
     kind = cross.norm(get('type'))
-    if get('type') and kind not in EVENTS and kind != MILITARY:
+    if get('type') and not event_type(get('type')) and kind != MILITARY:
         out.append('type must be one of ' + ', '.join(EVENTS) + ', ' + MILITARY)
     if kind == MILITARY:
         out += [f'missing {k} (a matricule card needs the class and the register number)' for k in MILITARY_REQUIRED if not get(k)]
@@ -260,7 +266,7 @@ def lookup(card, people, by_id):
 
 
 def conflicts(card, qual, iso, tied, by_id):
-    kind = EVENTS.get(cross.norm(card.get('type')))
+    kind = event_type(card.get('type'))
     if not kind or qual == 'aft' or qual == 'abt' or (not qual and len(iso) != 10):
         return []
     out = []
@@ -525,7 +531,17 @@ def main(argv=None):
     c.add_argument('--dump', help='a gwt-check tree dump (JSON)')
     c.add_argument('--require-act-body', action='store_true',
                    help='require explicit source_kind=act-body on verificado-zoom cards')
+    c.add_argument('--no-hints', action='store_true',
+                   help='do not print the leads of a marriage that names a curator (they are printed by default)')
+    c.add_argument('--country', default='fr', choices=sorted(MAJORITY),
+                   help='whose age of majority the leads use: fr or es (default fr)')
+    c.add_argument('--majority', type=int, default=None,
+                   help='the age of majority the leads use (default: 25 in France and Spain)')
     args = ap.parse_args(argv)
+    majority = args.majority if args.majority is not None else MAJORITY[args.country]
+    if not args.no_hints and majority < MARRIAGE_AGE:
+        print(f'gwt-acts: --majority must be {MARRIAGE_AGE} or more', file=sys.stderr)
+        return 2
     try:
         cards = read_cards(args.cards)
         if wrong_columns(cards):
@@ -543,6 +559,12 @@ def main(argv=None):
     for card in cards:
         for drift in cote_drift(card):
             print(f'gwt-acts: card {cell(card.get("card"))}: {drift}', file=sys.stderr)
+    if not args.no_hints:
+        for card in cards:
+            if event_type(card.get('type')) != EVENTS['boda']:
+                continue
+            for row in hints(card, majority, args.country):
+                print(f'gwt-acts: card {cell(card.get("card"))}: pista {row[3]}: {row[4]}', file=sys.stderr)
     return 1 if any(r[3] for r in results) else 0
 
 

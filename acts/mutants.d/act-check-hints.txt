@@ -1,0 +1,4 @@
+gwt_acts.py |     if not args.no_hints: |     if False: | the leads come out without asking
+gwt_acts.py |     if not args.no_hints and majority < MARRIAGE_AGE: |     if False: | a majority below the marriage age is refused
+gwt_acts.py |             if event_type(card.get('type')) != EVENTS['boda']: |             if False: | only a marriage card gets the leads
+gwt_acts.py |     return EVENTS.get('boda' if kind in MARRIAGE_TYPES else kind) |     return EVENTS.get(kind) | a marriage is a Marriage event under any of its names
