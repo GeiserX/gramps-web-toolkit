@@ -150,6 +150,11 @@ def mutants_step_problems(text):
     keys = {line.strip().split(":")[0] for line in job if re.match(r" {4}\S", line)}
     if keys != {"if", "runs-on", "timeout-minutes", "strategy", "steps"}:
         problems.append(f"the mutants job has the keys {sorted(keys)}")
+    strategy = "\n".join(block("\n".join(job), "    strategy:"))
+    m = re.search(r"^\s+shard:\s*\[([^\]]+)\]\s*$", strategy, flags=re.M)
+    shards = [s.strip() for s in m.group(1).split(",")] if m else []
+    if not shards or shards != [str(i) for i in range(1, len(shards) + 1)]:
+        problems.append("the mutants shard matrix must list 1..N without duplicates or gaps")
     steps = re.split(r"^(?= {6}- )", "\n".join(block("\n".join(job), "    steps:")), flags=re.M)
     if [step.rstrip("\n") for step in steps if "run_tests.py" in step] != [MUTANTS_STEP]:
         problems.append("the step that runs the mutants is not MUTANTS_STEP")
@@ -173,6 +178,8 @@ def test_a_pull_request_runs_the_rows_it_can_affect_and_the_other_runs_every_row
     ("      - name: mutants\n", "      - name: mutants\n        if: false\n"),
     ("      - name: mutants\n", "      - name: mutants\n        continue-on-error: true\n"),
     ("  mutants:\n", "  mutants:\n    continue-on-error: true\n"),
+    ("shard: [1, 2, 3, 4]", "shard: [1, 2, 2, 4]"),
+    ("shard: [1, 2, 3, 4]", "shard: [1, 2, 4]"),
     ('  schedule:\n    - cron: "17 2 * * 0"', "  # no weekly run"),
     ("  workflow_dispatch:", "  # no manual run"),
 ])

@@ -2,7 +2,7 @@
 ../.github/scripts/run_tests.py | args.shard or (1, 1), args.base) | args.shard or (1, 1)) | --base reaches the mutation run
 ../.github/scripts/run_tests.py | rows = [row for row in rows if row[:2] in wanted] | pass | rows the change cannot affect are left out
 ../.github/scripts/run_tests.py | if lines[n - 1] not in before: | if False: | a new or edited row runs, though its target did not change
-../.github/scripts/run_tests.py | affected = {*changed, | affected = { | the rows of a changed file run
+../.github/scripts/run_tests.py | affected = targets if root_cfg else {*changed, | affected = targets if root_cfg else { | the rows of a changed file run
 ../.github/scripts/run_tests.py | *_less_guarded(name, targets, changed, fork), |  | | the rows a changed test or helper may guard less run
 ../.github/scripts/run_tests.py | , *_importers(name, targets, changed)} | } | the rows of a module that imports a changed one run
 ../.github/scripts/run_tests.py | return new.union(near) | return near | a new row always runs
@@ -12,7 +12,10 @@
 ../.github/scripts/run_tests.py | if any((old or Path(path).name in PYTEST_CONFIG) | if any((False or Path(path).name in PYTEST_CONFIG) | an edited helper or fixture brings every row of its package
 ../.github/scripts/run_tests.py | if any((old or Path(path).name in PYTEST_CONFIG) | if any((old or False) | a new conftest.py or pytest config brings every row of its package
 ../.github/scripts/run_tests.py | if any((old or Path(path).name in PYTEST_CONFIG) | if any((True) | a new data file brings back no rows
-../.github/scripts/run_tests.py | PYTEST_CONFIG = {"conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"} | PYTEST_CONFIG = {"conftest.py"} | new pytest config files bring every row of their package
+../.github/scripts/run_tests.py | PYTEST_CONFIG = {"conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg", "pyproject.toml"} | PYTEST_CONFIG = {"conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"} | new pytest 9 and hidden pytest config files bring every row of their package
+../.github/scripts/run_tests.py | affected = targets if root_cfg else | affected = targets if False else | a root pytest config brings every row in the repository
+../.github/scripts/run_tests.py | if cur != prev: | if False: | a root pyproject.toml pytest table change brings every row in the repository
+../.github/scripts/run_tests.py | if cur != prev: | if True: | a root pyproject.toml metadata edit brings no unrelated rows
 ../.github/scripts/run_tests.py | return p.parent.name if p.name == "__init__.py" else p.stem | return p.stem | a package initializer matches imports by its folder name
 ../.github/scripts/run_tests.py | known = targets.union(edited) | known = edited | an edited module with rows is not a helper
 ../.github/scripts/run_tests.py | known = targets.union(edited) | known = targets | an edited test is not a helper
@@ -27,7 +30,9 @@
 ../.github/scripts/run_tests.py | if target.endswith(".py"): | if True: | a target that is not Python has no imports to read
 ../.github/scripts/run_tests.py | + [getattr(node, "module", None) or ""] |  | from X import name is an import of X
 ../.github/scripts/run_tests.py | names = [alias.name for alias in node.names] | names = [] | import X is an import of X
-../.github/scripts/run_tests.py | if moved & {n.split(".")[-1] for n in names}: | if moved & set(names): | a module can be imported through its package
+../.github/scripts/run_tests.py | parts = {part for n in names for part in n.split(".") if part} | parts = {n.split(".")[-1] for n in names} | dotted imports match a changed package initializer
+../.github/scripts/run_tests.py | parts = {part for n in names for part in n.split(".") if part} | parts = set(names) | a module can be imported through its package
+../.github/scripts/run_tests.py | if getattr(node, "level", 0): | if False: | relative imports match a changed package initializer
 ../.github/scripts/run_tests.py | "ls-files", "--others", "--exclude-standard", "-z" | "ls-files", "--others", "--exclude-standard", "-z", "--", ":!*" | files git does not track yet are part of the change
 ../.github/scripts/run_tests.py | changed.setdefault(path, False) | changed.setdefault(path, True) | a file git does not track yet counts as added
 ../.github/scripts/run_tests.py | stdout=subprocess.PIPE, text=True, check=True).stdout | stdout=subprocess.PIPE, text=True).stdout | a git error stops the run instead of reading as no changes

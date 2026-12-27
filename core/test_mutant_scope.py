@@ -243,18 +243,52 @@ def test_base_needs_mutants(repo):
     assert stop.value.code == 2
 
 
-@pytest.mark.parametrize("name", ["pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"])
+@pytest.mark.parametrize("name", ["pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg", "pyproject.toml"])
 def test_a_new_pytest_config_brings_every_row_of_its_package(repo, no_pytest, capsys, name):
     commit(repo, {f"one/{name}": "[pytest]\naddopts = -k beta\n"})
     assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2"]
 
 
-@pytest.mark.parametrize("line", ["import lib", "from lib import VALUE"])
-def test_a_changed_package_init_brings_the_rows_of_its_importers(repo, no_pytest, capsys, line):
+def test_a_new_pytest_toml_actually_catches_a_surviving_mutant(repo, capsys):
+    commit(repo, {"one/pytest.toml": '[pytest]\naddopts = ["-k", "beta"]\n'})
+    ran, out = run(capsys, "--base", "main", code=1)
+    assert ran == ["one/mutants.txt:1", "one/mutants.txt:2"] and "SURVIVED one/mutants.txt:1" in out
+
+
+@pytest.mark.parametrize("name, body", [
+    ("conftest.py", "collect_ignore = ['test_alpha.py']\n"),
+    ("pytest.toml", '[pytest]\naddopts = ["-k", "beta"]\n'),
+    (".pytest.toml", '[pytest]\naddopts = ["-k", "beta"]\n'),
+    (".pytest.ini", "[pytest]\naddopts = -k beta\n"),
+    ("pyproject.toml", '[tool.pytest.ini_options]\naddopts = "-k beta"\n'),
+])
+def test_a_root_pytest_config_brings_every_row_of_every_package(repo, no_pytest, capsys, name, body):
+    commit(repo, {name: body})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2", "two/mutants.txt:1", "two/mutants.txt:2"]
+
+
+def test_root_pyproject_project_metadata_edit_does_not_select_unrelated_rows(repo, no_pytest, capsys):
+    commit(repo, {"pyproject.toml": '[project]\nname = "demo"\nversion = "1.0.0"\n'})
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"pyproject.toml": '[project]\nname = "demo"\nversion = "1.0.1"\n'})
+    assert run(capsys, "--base", "main")[0] == []
+
+
+@pytest.mark.parametrize("client, line", [
+    ("one/client.py", "import lib"),
+    ("one/client.py", "from lib import VALUE"),
+    ("one/client.py", "import lib.sub"),
+    ("one/client.py", "from lib.sub import FLAG"),
+    ("one/lib/client.py", "from . import VALUE"),
+    ("one/lib/sub/client.py", "from .. import VALUE"),
+])
+def test_a_changed_package_init_brings_the_rows_of_its_importers(repo, no_pytest, capsys, client, line):
+    rel_client = client.removeprefix("one/")
     commit(repo, {
         "one/lib/__init__.py": "VALUE = 1\n",
-        "one/client.py": f"{line}\nCLIENT = 1\n",
-        "one/mutants.d/pkg.txt": "lib/__init__.py | VALUE = 1 | VALUE = 2 | w\nclient.py | CLIENT = 1 | CLIENT = 2 | w\n",
+        "one/lib/sub/__init__.py": "FLAG = 1\n",
+        client: f"{line}\nCLIENT = 1\n",
+        "one/mutants.d/pkg.txt": f"lib/__init__.py | VALUE = 1 | VALUE = 2 | w\n{rel_client} | CLIENT = 1 | CLIENT = 2 | w\n",
     })
     git(repo, "branch", "-f", "main")
     commit(repo, {"one/lib/__init__.py": "VALUE = 1\nOTHER = 2\n"})

@@ -35,6 +35,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -213,7 +214,7 @@ def _changes(fork):
     return changed
 
 
-PYTEST_CONFIG = {"conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"}
+PYTEST_CONFIG = {"conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg", "pyproject.toml"}
 
 
 def _module_name(path):
@@ -222,14 +223,36 @@ def _module_name(path):
     return p.parent.name if p.name == "__init__.py" else p.stem
 
 
+def _pytest_toml(text):
+    """The [tool.pytest] table of a pyproject.toml, or a fresh sentinel if the file cannot be parsed."""
+    try:
+        return tomllib.loads(text).get("tool", {}).get("pytest")
+    except (tomllib.TOMLDecodeError, AttributeError):
+        return object()
+
+
+def _root_pytest_changed(changed, fork):
+    """Whether a repository-root pytest config changed in a way that can affect every package's tests."""
+    for path, old in changed.items():
+        if "/" in path or path not in PYTEST_CONFIG:
+            continue
+        if path != "pyproject.toml":
+            return True
+        cur = _pytest_toml((ROOT / path).read_text()) if (ROOT / path).exists() else None
+        prev = _pytest_toml(_git("show", f"{fork}:{path}")) if old else None
+        if cur != prev:
+            return True
+    return False
+
+
 def _less_guarded(name, targets, changed, fork):
     """Which of `targets`, the files that the rows of package `name` change, its tests may guard less after this change.
 
     An edited test counts for the files it names, and for the files that no test of the package names: a test can reach
     those through a command. All targets count when an edited test names none of them, when a file that no row changes is
-    edited (a helper, a fixture, a module without rows), and when a pytest config file (conftest.py, pytest.ini, tox.ini,
-    setup.cfg, pyproject.toml) is new or edited, because nothing says which rows it affects. A new test or data file
-    takes nothing away from the tests that were there."""
+    edited (a helper, a fixture, a module without rows), and when a pytest config file (conftest.py, pytest.ini,
+    .pytest.ini, pytest.toml, .pytest.toml, tox.ini, setup.cfg, pyproject.toml) is new or edited, because nothing says
+    which rows it affects. A new test or data file takes nothing away from the tests that were there."""
     own = {path: old for path, old in changed.items() if path.startswith(f"{name}/")}
     edited = {path for path, old in own.items() if old and re.fullmatch(r"test_.*\.py", Path(path).name)}
     known = targets.union(edited)
@@ -250,21 +273,27 @@ def _less_guarded(name, targets, changed, fork):
     for test in (ROOT / name).rglob("test_*.py"):  # with the edited ones, the tests as they were at `fork`
         path = test.relative_to(ROOT).as_posix()
         if path not in changed and not _skip(test):
-            texts[path] = test.read_text()
+            texts[path] = test.read_bytes().decode("utf-8", errors="replace")
     affected = set().union(*hits, stems - named("\n".join(texts.values())))
     return {target for target in targets if _module_name(target) in affected}
 
 
 def _importers(name, targets, changed):
-    """The `targets` that import a changed target of package `name` directly, by the last part of its module name."""
+    """The `targets` that import a changed target of package `name` directly, by module or package name."""
     moved = {_module_name(path) for path in targets & changed.keys() if path.startswith(f"{name}/")}
     found = set()
     for target in targets if moved else ():
         if target.endswith(".py"):
-            for node in ast.walk(ast.parse((ROOT / target).read_text())):
+            for node in ast.walk(ast.parse((ROOT / target).read_bytes())):
                 if isinstance(node, (ast.Import, ast.ImportFrom)):
                     names = [alias.name for alias in node.names] + [getattr(node, "module", None) or ""]
-                    if moved & {n.split(".")[-1] for n in names}:
+                    parts = {part for n in names for part in n.split(".") if part}
+                    if getattr(node, "level", 0):
+                        for parent in Path(target).parents[node.level - 1:]:
+                            pos = parent.as_posix()
+                            if pos == name or pos.startswith(f"{name}/"):
+                                parts.add(parent.name)
+                    if moved & parts:
                         found.add(target)
     return found
 
@@ -272,9 +301,11 @@ def _importers(name, targets, changed):
 def changed_rows(pkgs, base):
     """The {(listing, line number)} of the rows that the changes since `base` left the common history can affect:
     a new or edited row; a row whose target file changed, whichever package lists it; a row whose target imports a
-    changed file of the same package; and a row that the package's tests may guard less now (see _less_guarded)."""
+    changed file of the same package; a row that the package's tests may guard less now (see _less_guarded); and every
+    row in the repository when a root pytest config changed."""
     fork = _git("merge-base", base, "HEAD").strip()
     changed = _changes(fork)
+    root_cfg = _root_pytest_changed(changed, fork)
     new, near = set(), set()
     for name in pkgs:
         rows = []
@@ -289,7 +320,7 @@ def changed_rows(pkgs, base):
                 if lines[n - 1] not in before:
                     new.add((listing, n))
         targets = {target for _row, target in rows}
-        affected = {*changed, *_less_guarded(name, targets, changed, fork), *_importers(name, targets, changed)}
+        affected = targets if root_cfg else {*changed, *_less_guarded(name, targets, changed, fork), *_importers(name, targets, changed)}
         near.update(row for row, target in rows if target in affected)
     print(f"{len(changed)} files changed since {base}: {len(new)} new rows and {len(near - new)} rows near the change", flush=True)
     return new.union(near)

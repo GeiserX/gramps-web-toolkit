@@ -43,7 +43,7 @@ A pull request runs `python3 .github/scripts/run_tests.py --mutants --base origi
 - When a file changed, every row that targets it runs, whichever package lists the row.
 - When a Python file with rows changed, the rows of the files in its package that import it run too. This goes one import deep, and it stays inside the package.
 - When you edit, move or delete a `test_*.py` file, the rows of each file that the test names run. The rows of each file that no test of the package names run too. If the test names no file with rows, every row of the package runs. Added lines count, because one line can skip a test.
-- When you edit, move or delete any other file that has no rows, every row of its package runs. Examples are a test helper, a fixture, a data file and a module without rows. A new `conftest.py` or pytest config file (`pytest.ini`, `tox.ini`, `setup.cfg`, `pyproject.toml`) does the same.
+- When you edit, move or delete any other file that has no rows, every row of its package runs. Examples are a test helper, a fixture, a data file and a module without rows. A new `conftest.py` or pytest config file (`pytest.ini`, `.pytest.ini`, `pytest.toml`, `.pytest.toml`, `tox.ini`, `setup.cfg`, `pyproject.toml`) does the same. A change to a repository-root pytest config file, or to `[tool.pytest]` in the root `pyproject.toml`, runs every row in the repository.
 
 A new test file or a new data file picks no rows, and a change to `docs/` alone picks only the rows that target the edited page. There is no limit on the number of rows. The log says how many files changed and how many rows run.
 
