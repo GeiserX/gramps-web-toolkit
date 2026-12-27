@@ -1,3 +1,8 @@
+---
+title: "Check a genealogy post for private details: gwt-blog"
+description: "Turn a find sheet and its image crops into a local Markdown draft, and check it for recent years and for the names of living people you list."
+---
+
 # gwt-blog
 
 `gwt-blog` checks a JSON find sheet and its image crops, then writes a local Markdown draft marked **BORRADOR**. It runs offline using the Python standard library. It has no publishing command and makes no changes to the tree.

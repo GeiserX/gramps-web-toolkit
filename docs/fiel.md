@@ -1,3 +1,8 @@
+---
+title: "Check a transcription against its OCR text: gwt-fiel"
+description: "Test each field you read, such as a name or a parent, against the words in the saved OCR window, and list which fields the text does not support."
+---
+
 # gwt-fiel: check a reading against its OCR window, field by field
 
 Use `--card` for words you read in the OCR window. The checker ignores accents, case and word order. Each field needs at least one word longer than two characters, and every such word must appear as a whole word in the window. For example, `Ana` does not match `Juliana`. A match tells you that the words occur in the window. You still need to check which person they describe.

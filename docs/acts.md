@@ -1,3 +1,8 @@
+---
+title: "Check transcribed parish and civil acts: gwt-acts"
+description: "Check that each act card is complete and consistent, and see whether its person is already in a Gramps Web tree dump. It never writes to the tree."
+---
+
 # gwt-acts
 
 A reader of a register hands over what an act says. Before any of it goes into the tree, `gwt-acts` checks the card and, with a tree dump, says whether the person is already there. It reads a TSV and a [`gwt-check` dump](check.md) and writes nothing, to a tree or anywhere else. It never fetches.

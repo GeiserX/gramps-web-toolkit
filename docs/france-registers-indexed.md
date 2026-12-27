@@ -1,3 +1,8 @@
+---
+title: "French parish and civil registers: what is indexed online"
+description: "See which registers are online for Indre-et-Loire, Loir-et-Cher and Nord, which indexes cover them, and the date each source was checked."
+---
+
 # France: which registers exist, and what is indexed
 
 This page records, for the French departments this project has worked in, which parish and civil register books are online and which indexes cover them, with the page that says so and the date it was checked. Sites change their coverage, so re-check a line before you rely on it. The page copies no record data from any source and automates nothing. For the national entry points (FranceArchives, the data.gouv dataset) see [Finding church and civil registers](finding-registers.md).

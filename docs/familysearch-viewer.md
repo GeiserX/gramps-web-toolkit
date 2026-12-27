@@ -1,3 +1,8 @@
+---
+title: "How to record and cite a FamilySearch viewer image"
+description: "Identify the right page in the FamilySearch viewer, confirm it against the original, note the image and folio, and record what stays uncertain."
+---
+
 # FamilySearch viewer notes
 
 Use the viewer's normal controls to inspect a record you have permission to read. Check the collection's [image rights](https://www.familysearch.org/en/help/helpcenter/article/do-i-have-a-legal-right-to-use-images-i-find-on-familysearch) and [terms](https://www.familysearch.org/en/legal/terms) before saving or sharing a copy. If the viewer restricts access, record the restriction and stop. Keep account and session information out of notes and scripts.

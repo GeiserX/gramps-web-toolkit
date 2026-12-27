@@ -1,3 +1,8 @@
+---
+title: "Turn Genae index rows into a checklist of acts to read"
+description: "Take saved Genae candidates and get a review table that shows whether the original act has been located and whether two readings of it agree."
+---
+
 # gwt-genae-act-link
 
 A [Genae](https://genae.org) row is an index lead, not the parish book. `read/gwt_genae_act_link.py` turns the candidates `gwt_genae` produces into a checklist for finding and reading the original act, and writes a review TSV and JSON. The review TSV is not directly a [gwt-acts](acts.md) card sheet: to make a card for `gwt-acts`, map `image_url` to `url` and supply the required `type`, `given`, `surname`, `url`, `cote`, `ark`, `date_iso`, `filiation` and `state` fields from the act. It is offline: it fetches nothing, runs no OCR and writes no tree.

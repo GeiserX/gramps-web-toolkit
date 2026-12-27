@@ -1,3 +1,8 @@
+---
+title: "Cache answers from rate-limited websites: gwt-fscache"
+description: "Keep good answers from FamilySearch and similar sites on disk, so a request still in the cache makes no network call and uses no rate limit."
+---
+
 # gwt-fscache
 
 FamilySearch and similar sites block an account or an IP address after too many requests. Research agents ask for the same record, image or film listing again and again. `gwt-fscache` keeps every good answer on disk, so a repeated request costs zero network calls and does not use up the rate limit.

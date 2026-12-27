@@ -1,3 +1,8 @@
+---
+title: "Import a GEDCOM into Gramps Web and review duplicates"
+description: "Use gwt-import-gedcom to add a GEDCOM to a tree that already has people: look-alikes wait for your decision. It can also audit, split and export."
+---
+
 # gwt-import-gedcom
 
 Turns a GEDCOM file (5.5.1 or 7) into a [gwt-apply](apply.md) change list for review. It never writes to Gramps. Anyone who looks like a person already in your tree is held back until you say who they are, so importing a GEDCOM a second time, or a cousin's GEDCOM that overlaps yours, does not fill the tree with duplicates. Gramps Web's own import never merges anyone. It also audits a GEDCOM before you import it, and splits one into separate trees. Python 3.11+, standard library plus gwt-apply.

@@ -1,3 +1,8 @@
+---
+title: "Find places written in notes and citations: gwt-lugar-fuentes"
+description: "For ancestors with no birthplace, list the places that the citations and notes of their relatives already name but the tree has not loaded."
+---
+
 # gwt-lugar-fuentes
 
 [`gwt-lugar`](lugar.md) guesses the birthplace of an ancestor from the places of the relatives. It has little to work with when those relatives have no place loaded either. `gwt-lugar-fuentes` finds places the tree already writes down but has not loaded: for each direct ancestor of the root with no place of birth, baptism or christening, it looks at the children, spouses and brothers and sisters whose own birth, baptism or christening has no place but has a citation or a note that writes one, and at the ancestor's own birth sources. Load those places first and `gwt-lugar` has support.

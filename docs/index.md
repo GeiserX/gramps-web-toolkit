@@ -1,4 +1,6 @@
 ---
+title: "Gramps Web tools for AI genealogy research agents"
+description: "Command-line tools that let AI agents research a Gramps Web family tree while a judge decides and one writer applies the changes, with backups."
 hide:
   - navigation
 ---

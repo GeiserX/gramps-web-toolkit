@@ -1,3 +1,8 @@
+---
+title: "Agent quickstart: is this person already in the tree?"
+description: "A short guide for agents that read records: get the tools without installing them, ask a tree dump about a person, and pick the right command."
+---
+
 # Agent quickstart
 
 Short guide for an agent that reads records and wants to know, before it writes anything down, whether a person is already in the tree. Everything on this page is offline and read-only except `gwt-read`, which reads one public site slowly and stops on any block. Nothing here writes to a tree: the person who runs the tree server is the only writer.

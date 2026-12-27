@@ -1,3 +1,8 @@
+---
+title: "Log genealogy searches to avoid repeats: gwt-ledger"
+description: "Keep one shared log of what was searched, where and with what result, plus archive requests, due dates and the image ranges already read."
+---
+
 # gwt-ledger
 
 When several research agents work the same tree at once, they repeat each other's searches. A negative search costs as much as a positive one and leaves nothing in the tree, so nobody sees it was done. `gwt-ledger` is one TSV file every agent reads before a search and appends to after it.

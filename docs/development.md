@@ -1,3 +1,8 @@
+---
+title: "Contributor guide: run the tests and build the docs"
+description: "Run the test suites and mutation checks, register a new tool, build the documentation site, and follow the rules for a change and a release."
+---
+
 # Development
 
 Each folder is one tool with its own tests. A change touches one folder, its page under `docs/`, and its line in the README when the tool's one-line summary changes.

@@ -1,3 +1,8 @@
+---
+title: "Import DNA matches into Gramps Web: gwt-import-dna"
+description: "Turn downloaded DNA match and segment files into a change list that fills the Gramps Web DNA view, with the shared segments for each match."
+---
+
 # gwt-import-dna
 
 Gramps Web has a DNA view: open a person, and it lists their DNA matches with the shared segments drawn on a chromosome map. It has no importer, though, so a tester with hundreds of matches would have to type them in one by one. `gwt-import-dna` reads the match lists a testing site lets you download and writes a [gwt-apply](apply.md) change list that fills the DNA view. It never writes to Gramps itself. Python 3.11+, standard library only.

@@ -1,3 +1,8 @@
+---
+title: "Match a name index against your family tree: gwt-cross"
+description: "Score the rows of a downloaded CSV or TSV index, or INSEE death files, against the people in a tree dump, and list the best leads to check."
+---
+
 # gwt-cross
 
 Cross a downloaded name index against the people of the tree. Everything runs offline: it reads a CSV or TSV and a `gwt-check` dump, and prints the rows that agree. A score is a lead for the reader, never an identification.

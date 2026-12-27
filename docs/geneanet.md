@@ -1,3 +1,8 @@
+---
+title: "Compare saved Geneanet pages with a tree: gwt-geneanet"
+description: "Read saved Geneanet index pages as records and see whether each one confirms, contradicts or adds to the tree. It works offline, with no requests."
+---
+
 # gwt-geneanet
 
 `gwt-geneanet` reads Geneanet archival-index pages (Cercles) as structured records and says, for each one, whether the tree already has it. It is offline and never writes to the tree.
