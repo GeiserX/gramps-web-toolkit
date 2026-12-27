@@ -1,0 +1,3 @@
+# gwt-books total: the size of a book is recorded once and next/status use it. file | exact text | replacement | why
+gwt_books.py |     return args.total if args.total is not None else read_totals(log_path(args)).get(book) |     return args.total | the size recorded with `total` is used when --total is absent
+gwt_books.py |             if len(cells) != 2 or not (size.isascii() and size.isdigit()) or int(size) < 1: |             if False: | a recorded size that is not a number is refused, naming the line

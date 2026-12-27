@@ -1,0 +1,1 @@
+`gwt-books total --book B --total N` guarda una vez cuántas imágenes tiene el libro, en un `totales.tsv` junto al registro, y `next` y `status` lo usan como si se hubiera pasado `--total`: deja de haber que repetirlo en cada llamada. Un `--total` explícito sigue mandando.

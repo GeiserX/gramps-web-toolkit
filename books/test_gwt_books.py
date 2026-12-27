@@ -541,6 +541,46 @@ def test_merge_takes_an_older_log_that_stops_at_note(tmp_path, capsys):
     assert len(open(str(out), encoding='utf-8').readline().rstrip('\n').split('\t')) == len(gb.COLUMNS)
 
 
+def test_the_book_size_is_recorded_once_and_next_uses_it(tmp_path, capsys):
+    log = str(tmp_path / 'libros.tsv')
+    gb.main(['--log', log, 'add', '--book', 'Bautismos 3', '--image', '214', '--date', '1789-04-11'])
+    capsys.readouterr()
+    assert gb.main(['--log', log, 'total', '--book', 'Bautismos 3', '--total', '640']) == 0
+    assert 'recorded' in capsys.readouterr().out
+    assert (tmp_path / 'totales.tsv').read_text(encoding='utf-8') == 'Bautismos 3\t640\n'
+    gb.main(['--log', log, 'next', '--book', 'Bautismos 3', '--target', '1790'])
+    out = capsys.readouterr().out
+    assert 'to image 640' in out, 'the recorded size bounds the zone without --total'
+
+
+def test_an_explicit_total_still_wins_over_the_recorded_one(tmp_path, capsys):
+    log = str(tmp_path / 'libros.tsv')
+    gb.main(['--log', log, 'add', '--book', 'Bautismos 3', '--image', '214', '--date', '1789-04-11'])
+    gb.main(['--log', log, 'total', '--book', 'Bautismos 3', '--total', '640'])
+    capsys.readouterr()
+    gb.main(['--log', log, 'next', '--book', 'Bautismos 3', '--target', '1790', '--total', '300'])
+    assert 'to image 300' in capsys.readouterr().out
+
+
+def test_a_size_below_an_image_already_read_is_refused_when_it_is_recorded(tmp_path, capsys):
+    log = str(tmp_path / 'libros.tsv')
+    gb.main(['--log', log, 'add', '--book', 'Bautismos 3', '--image', '100', '--date', '1789-04-11'])
+    capsys.readouterr()
+    with pytest.raises(SystemExit) as refused:
+        gb.main(['--log', log, 'total', '--book', 'Bautismos 3', '--total', '50'])
+    assert '--total 50 is below image 100' in str(refused.value)
+    assert not (tmp_path / 'totales.tsv').exists(), 'nothing is recorded when the size cannot be right'
+
+
+def test_a_recorded_size_that_is_not_a_number_is_refused(tmp_path):
+    log = str(tmp_path / 'libros.tsv')
+    gb.main(['--log', log, 'add', '--book', 'Bautismos 3', '--image', '214', '--date', '1789-04-11'])
+    (tmp_path / 'totales.tsv').write_text('Bautismos 3\tmuchas\n', encoding='utf-8')
+    with pytest.raises(SystemExit) as refused:
+        gb.main(['--log', log, 'next', '--book', 'Bautismos 3', '--target', '1790'])
+    assert 'totales.tsv' in str(refused.value) and 'line 1' in str(refused.value)
+
+
 def test_merge_needs_two_logs(tmp_path, capsys):
     with pytest.raises(SystemExit) as refused:
         gb.main(['merge', book_log(FIRST), '--out', str(tmp_path / 'm.tsv')])

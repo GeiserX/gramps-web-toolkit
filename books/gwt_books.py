@@ -15,6 +15,8 @@ never talks to a site. A person opens the image, then types what it showed.
   gwt-books export --book B [--out FILE]                       the landmarks as CSV
   gwt-books order-volumes --seam JSON --from D --to D           suggest a first volume without excluding the other
   gwt-books review-views JSON                                   review a possible folio discontinuity
+  gwt-books total --book B --total N                           record how many images the book has, once, so
+                                                               next and status need no --total
   gwt-books books                                              every book in the log, one line each: how much
                                                                of it is indexed, to pick the next book to work
   gwt-books read-so-far --book B [--from D1] [--to D2]         what one reader left for the next: the views in a
@@ -58,6 +60,34 @@ def parse_end(text):
 
 def log_path(args):
     return args.log or os.environ.get('GWT_BOOKS') or 'libros.tsv'
+
+
+def totals_path(log):
+    """Where the size of each book is kept once, beside its log: book and the number of images in it."""
+    return os.path.join(os.path.dirname(os.path.abspath(log)), 'totales.tsv')
+
+
+def read_totals(log):
+    """The book sizes recorded with `gwt-books total`: book, then the number of images in it."""
+    path = totals_path(log)
+    if not os.path.exists(path):
+        return {}
+    out = {}
+    with open(path, encoding='utf-8') as fh:
+        for number, line in enumerate(fh.read().splitlines(), 1):
+            if not line.strip():
+                continue
+            cells = line.split('\t')
+            size = cells[1].strip() if len(cells) > 1 else ''
+            if len(cells) != 2 or not (size.isascii() and size.isdigit()) or int(size) < 1:
+                raise SystemExit(f'{path}: line {number} needs a book and the number of images in it')
+            out[cells[0]] = int(size)
+    return out
+
+
+def book_total(args, book):
+    """The book's size: --total wins, else the number recorded once with `gwt-books total`."""
+    return args.total if args.total is not None else read_totals(log_path(args)).get(book)
 
 
 def read_log(path):
@@ -249,11 +279,12 @@ def check_total(marks, total):
 
 def cmd_next(args):
     marks = landmarks(read_log(log_path(args)), args.book)
-    check_total(marks, args.total)
+    total = book_total(args, args.book)
+    check_total(marks, total)
     target = parse_date(args.target)
-    image, why = suggest(marks, target, args.total)
+    image, why = suggest(marks, target, total)
     print(why if image is None else f'open image {image}: {why}')
-    z = zone(marks, target, args.total)
+    z = zone(marks, target, total)
     if z:
         print(zone_line(z))
     return 1 if image is None else 0
@@ -281,13 +312,14 @@ def cmd_status(args):
     if not marks:
         print(f'{args.book}: no landmarks yet. Open an image, then: gwt-books add --book "{args.book}" --image N --date D')
         return 1
-    check_total(marks, args.total)
+    total = book_total(args, args.book)
+    check_total(marks, total)
     print(f'{args.book}: {len(marks)} landmarks, images {marks[0][0]} to {marks[-1][0]}, dates {marks[0][1]} to {marks[-1][1]}')
     if args.target:
         target = parse_date(args.target)
-        image, why = suggest(marks, target, args.total)
+        image, why = suggest(marks, target, total)
         print(f'target {args.target}: ' + (f'next open image {image} ({why})' if image else why))
-        z = zone(marks, target, args.total)
+        z = zone(marks, target, total)
         if z:
             print(zone_line(z))
     return 0
@@ -414,6 +446,21 @@ def merge_logs(paths):
     read['kept'] = len(rows)
     out = [rows[k] for k in sorted(rows)]
     return out, warnings, read
+
+
+def cmd_total(args):
+    """Record the size of a book once, beside the log, so `next` and `status` stop asking for it every time."""
+    log = log_path(args)
+    check_total(landmarks(read_log(log), args.book), args.total)  # a size below an image already read is refused here
+    path = totals_path(log)
+    rows = read_totals(log)
+    rows[args.book] = args.total
+    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as fh:
+        for name in sorted(rows):
+            fh.write(f'{name}\t{rows[name]}\n')
+    print(f'{args.book}: {args.total} images recorded in {path}')
+    return 0
 
 
 def cmd_merge(args):
@@ -730,6 +777,9 @@ def main(argv=None):
     r.add_argument('--from', dest='from_date', help='first date of the stretch, YYYY[-MM[-DD]]')
     r.add_argument('--to', dest='to_date', help='last date of the stretch, YYYY[-MM[-DD]]')
     r.add_argument('--json', action='store_true')
+    tot = sub.add_parser('total', help='record how many images a book has, once, so next and status need no --total')
+    tot.add_argument('--book', type=book_name, required=True)
+    tot.add_argument('--total', type=positive, required=True)
 
     m = sub.add_parser('merge', help='unite two or more logs into a third, one row per book, image and date')
     m.add_argument('logs', nargs='+', metavar='TSV')
@@ -748,7 +798,7 @@ def main(argv=None):
     check.add_argument('manifest', metavar='JSON')
     args = ap.parse_args(argv)
     return {'add': cmd_add, 'next': cmd_next, 'show': cmd_show, 'status': cmd_status,
-            'books': cmd_books, 'export': cmd_export, 'order-volumes': cmd_order_volumes,
+            'books': cmd_books, 'total': cmd_total, 'export': cmd_export, 'order-volumes': cmd_order_volumes,
             'review-views': cmd_review_views, 'review-locator': cmd_review_locator,
             'read-so-far': cmd_read_so_far, 'merge': cmd_merge}[args.cmd](args)
 
