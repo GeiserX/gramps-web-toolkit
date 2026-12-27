@@ -5632,12 +5632,13 @@ class AutoFamilyMergeFake(MergingFake):
                     self.store["families"].pop(hb, None)
 
 
-def test_a_missing_family_without_a_merge_note_stops_even_after_a_person_merge():
+def test_auto_family_merge_is_recognized_on_apply_and_restart():
     fake = AutoFamilyMergeFake()
     _twin_couples(fake)
     res = run(fake, TWIN_OPS)
-    assert [r.status for r in res] == ["done", "done", "conflict"], [r.actions for r in res]
-    assert "has no note of this merge" in res[2].actions[-1]
+    assert [r.status for r in res] == ["done", "done", "skip"], [r.actions for r in res]
+    assert [r.status for r in run(fake, TWIN_OPS)] == ["skip"] * 3
+    assert not any("/families/" in path and "/merge/" in path for _, path in fake.writes())
 
 
 def test_a_missing_loser_family_with_no_person_merge_in_the_run_still_conflicts():
@@ -6080,3 +6081,197 @@ def test_a_rename_after_an_unconfirmed_rename_to_the_same_title_is_a_conflict(fa
     assert res[0].status == "error" and "readback differs" in res[0].actions[-1], res[0].actions
     assert res[1].status == "conflict" and "S0002 already has the title" in res[1].actions[-1], res[1].actions
     assert fake.store["sources"]["s2"]["title"] == "Parish books, marriages"
+
+
+# A server can compute date fields and maintain both sides of a family link on PUT.
+@pytest.mark.parametrize("wrong_day", [False, True])
+def test_event_date_readback_checks_the_date_not_derived_fields(fake, wrong_day):
+    fake.add("events", {"handle": "event", "type": "Birth", "date": parse_date("1800"), "year": 1800})
+    request = fake.request
+
+    def normalize(method, url, **kwargs):
+        response = request(method, url, **kwargs)
+        if method == "PUT" and "/events/" in url:
+            event = fake.store["events"]["event"]
+            event["year"] = 1810
+            event["date"].update(year=1810, sortval=1234, format=None)
+            if wrong_day:
+                event["date"]["dateval"][0] = 7
+        return response
+
+    fake.request = normalize
+    client = Client("https://gw.example", "u", "pw", session=fake, dry_run=False)
+    client.readback_waits = ()
+    op = {"op": "update_event", "key": "correct-date", "ruling": R, "event": "E0001", "set": {"date": "1810-02-03"}}
+    result = Applier(client).run([op])[0]
+    assert result.status == ("error" if wrong_day else "done"), result.actions
+    if wrong_day:
+        assert "readback differs" in result.actions[-1]
+
+
+def test_empty_spouse_readback_still_attaches_reason(fake):
+    _spouses(fake)
+    original = fake._family_refs
+
+    def normalize(old, new):
+        original(old, new)
+        if new["father_handle"] is None:
+            new["father_handle"] = ""
+            fake.store["people"]["rick"]["family_list"].clear()
+
+    fake._family_refs = normalize
+    client = Client("https://gw.example", "u", "pw", session=fake, dry_run=False)
+    client.readback_waits = ()
+    result = Applier(client).run([_spouse_op()])[0]
+    assert result.status == "done", result.actions
+    assert fake.store["people"]["rick"]["note_list"] == [stable_handle("u-rick#unlinked")]
+
+
+def test_spouse_reason_survives_restart_after_family_put(fake, env, tmp_path, monkeypatch):
+    _spouses(fake)
+    path = _changes(tmp_path, [_spouse_op()])
+    log = str(tmp_path / "unlink.jsonl")
+    request = fake.request
+
+    def cut(method, url, **kwargs):
+        if method == "POST" and url.endswith("/objects/") and kwargs["json"][0]["handle"] == stable_handle("u-rick#unlinked"):
+            return Resp(400, {})
+        response = request(method, url, **kwargs)
+        if method == "PUT" and "/families/" in url:
+            fake.store["people"]["rick"]["family_list"].clear()
+        return response
+
+    monkeypatch.setattr(fake, "request", cut)
+    assert main([str(path), "--apply", "--log", log]) == 1
+    assert not fake.store["people"]["rick"]["family_list"]
+    monkeypatch.setattr(fake, "request", request)
+    assert main([str(path), "--verify", "--log", log]) == 1
+    assert main([str(path), "--apply", "--log", log]) == 0
+    assert fake.store["people"]["rick"]["note_list"] == [stable_handle("u-rick#unlinked")]
+    assert main([str(path), "--verify", "--log", log]) == 0
+
+
+@pytest.mark.parametrize("finish", ["merge", "delete"])
+@pytest.mark.parametrize("verify", [False, True])
+def test_update_before_later_removal_is_not_replayed(finish, verify):
+    fake = MergingFake()
+    for h in ("keep", "drop"):
+        fake.add("people", {"handle": h, "primary_name": {"first_name": h}})
+    op = {"op": "update_person", "key": "edit", "ruling": R, "person": "I0002", "set": {"first_name": "Corrected"}}
+    end = (_merge("Person", "finish", "I0001", "I0002") if finish == "merge" else
+           {"op": "delete", "key": "finish", "ruling": R, "object": {"person": "I0002"}, "expect_unreferenced": True})
+    ops = [op, end]
+    assert validate(ops) == []
+    assert [r.status for r in run(fake, ops)] == ["done", "done"]
+    writes = len(fake.writes())
+    client = Client("https://gw.example", "u", "pw", session=fake, dry_run=verify)
+    result = Applier(client, verify=verify, landed=frozenset() if verify else {"edit", "finish"}).run(ops)
+    assert [r.status for r in result] == ["skip", "skip"], [r.actions for r in result]
+    assert len(fake.writes()) == writes
+    assert fake.store["people"]["keep"]["primary_name"]["first_name"] == "keep"
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_corrected_copy_resumes_unchanged_removals_with_explicit_log(fake, tmp_path, env, legacy):
+    fake.add("notes", {"handle": "old"})
+    fake.store["people"]["anna"]["note_list"] = ["old"]
+    ops = [{"op": "detach", "key": "detach", "ruling": R, "target": {"person": "I0001"}, "object": {"note": "N0001"}},
+           {"op": "delete", "key": "remove", "ruling": R, "object": {"note": "N0001"}, "expect_unreferenced": True}]
+    path = _changes(tmp_path, ops)
+    log = str(tmp_path / "cleanup.jsonl")
+    assert main([str(path), "--apply", "--log", log]) == 0
+    if legacy:
+        saved, = tmp_path.glob("cleanup.*.jsonl")
+        entries = _lines(saved)
+        entries[0].pop("removals", None)
+        saved.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
+    else:
+        path.unlink()
+    copy = _changes(tmp_path, ops + [{"op": "add_tag", "key": "last", "ruling": R,
+                                         "target": {"person": "I0001"}, "name": "reviewed"}], "copy.jsonl")
+    assert main([str(copy), "--apply", "--log", log]) == 0
+    changed = _changes(tmp_path, [dict(ops[1], object={"note": "N0999"})], "different.jsonl")
+    assert main([str(changed), "--apply", "--log", log]) == 1
+
+
+def test_already_linked_siblings_do_not_block_preflight_on_resume(fake):
+    from gwt_apply.dupes import preflight
+
+    fake.add("people", {"handle": "older", "primary_name": {"first_name": "Test One",
+                                                            "surname_list": [{"surname": "Sample"}]}})
+    ops = [{"op": "add_person", "key": "younger", "ruling": R, "first_name": "Test Two", "surname": "Sample"},
+           {"op": "add_family", "key": "parents", "ruling": R, "mother": "I0001", "children": ["I0002", "key:younger"]}]
+    assert preflight(ops, Client("https://gw.example", "u", "pw", session=fake)) == []
+    assert [r.status for r in run(fake, ops)] == ["done", "done"]
+    assert preflight(ops, Client("https://gw.example", "u", "pw", session=fake)) == []
+    # A third child who hasn't been added must still be checked against both siblings.
+    other = [dict(ops[0], key="third", first_name="Test Three"), dict(ops[1], children=["key:third"])]
+    assert len(preflight(other, Client("https://gw.example", "u", "pw", session=fake))) == 2
+
+
+def test_single_parent_reuse_refuses_a_second_marriage(fake):
+    fake.add("events", {"handle": "first", "type": "Marriage", "date": parse_date("1810")})
+    fake.add("families", {"handle": "old", "mother_handle": "anna",
+                          "event_ref_list": [{"ref": "first", "role": "Family"}]})
+    ops = [{"op": "add_family", "key": "another", "ruling": R, "mother": "I0001"},
+           {"op": "add_event", "key": "second", "ruling": R, "family": "key:another", "type": "Marriage", "date": "1820"}]
+    result = run(fake, ops)
+    assert result[-1].status == "conflict" and "Marriage" in result[-1].actions[-1]
+    assert not fake.writes()
+    assert [r.status for r in run(fake, [ops[0], dict(ops[1], date="1810")])] == ["skip", "skip"]
+
+
+def test_auto_family_merge_cannot_take_a_reassigned_family_id():
+    fake = AutoFamilyMergeFake()
+    _twin_couples(fake)
+    run(fake, TWIN_OPS)
+    fake.add("families", {"handle": "replacement", "gramps_id": "F0002", "father_handle": "dad"})
+    count = len(fake.writes())
+    result = run(fake, TWIN_OPS)
+    assert result[-1].status == "conflict"
+    assert len(fake.writes()) == count and "replacement" in fake.store["families"]
+
+
+def test_family_merge_recognizes_the_servers_merged_id():
+    fake = MergingFake()
+    fake.add("families", {"handle": "survivor",
+                          "attribute_list": [{"type": "Merged Gramps ID", "value": "F0002"}]})
+    assert run(fake, TWIN_OPS[2:])[0].status == "skip"
+    assert not fake.writes()
+
+
+def test_single_parent_guard_survives_confirmed_prefix(fake):
+    fake.add("events", {"handle": "first", "type": "Marriage", "date": parse_date("1810")})
+    fake.add("families", {"handle": "old", "mother_handle": "anna",
+                          "event_ref_list": [{"ref": "first", "role": "Family"}]})
+    ops = [{"op": "add_family", "key": "reused", "ruling": R, "mother": "I0001"},
+           {"op": "add_event", "key": "new", "ruling": R, "family": "key:reused", "type": "Marriage", "date": "1820"}]
+    client = Client("https://gw.example", "u", "pw", session=fake, dry_run=False)
+    result = Applier(client, keymap={"reused": "old"}).run(ops, resume=1)
+    assert result[-1].status == "conflict"
+    assert not fake.writes()
+
+
+def test_two_stored_child_keys_still_check_for_exact_namesakes(fake):
+    from gwt_apply.dupes import preflight
+
+    ops = [{"op": "add_person", "key": "child-one", "ruling": R, "first_name": "Test One", "surname": "Sample"},
+           {"op": "add_person", "key": "child-two", "ruling": R, "first_name": "Test Two", "surname": "Sample"},
+           {"op": "add_family", "key": "parents", "ruling": R, "mother": "I0001",
+            "children": ["key:child-one", "key:child-two"]}]
+    assert [r.status for r in run(fake, ops)] == ["done"] * 3
+    client = Client("https://gw.example", "u", "pw", session=fake)
+    assert preflight(ops, client) == []
+    ops[1]["first_name"] = "Test One"
+    assert "same name" in preflight(ops, client)[0]
+
+
+def test_explicit_log_keeps_complete_records_before_a_torn_tail(fake, env, tmp_path):
+    fake.add("notes", {"handle": "old"})
+    op = {"op": "delete", "key": "remove", "ruling": R, "object": {"note": "N0001"}, "expect_unreferenced": True}
+    path = _changes(tmp_path, [op])
+    assert main([str(path), "--apply", "--log", str(tmp_path / "cleanup.jsonl")]) == 0
+    saved, = tmp_path.glob("cleanup.*.jsonl")
+    with saved.open("ab") as log:
+        log.write(b'{"event": "op", "key": ')
+    assert main([str(path), "--log", str(saved)]) == 0

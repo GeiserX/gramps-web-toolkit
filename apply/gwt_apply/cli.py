@@ -130,6 +130,7 @@ def _plan_on_snapshot(ops: list[dict], snap: dict, client: Client, *, tag: str |
     """Plan the whole list on the snapshot, offline; then what stops the plan or changed since the snapshot."""
     planner = Client(client.base[: -len("/api")], "", "", dry_run=True)
     planner.use_snapshot(snap, offline=True)
+    planner.spouse_cuts = client.spouse_cuts
     problems = preflight(ops, planner)
     plan = Applier(planner, retries=1, retry_wait=0, tag=tag, landed=landed).run(ops)
     problems += [f"[{r.status}] {r.key}: {r.actions[-1]}" for r in plan if r.status in ("conflict", "error")]
@@ -197,26 +198,79 @@ def _unsettled(args, tree: str | None) -> tuple[dict, dict, dict, dict]:
     return (*unsettled(entries), created_by_run(entries))
 
 
-def _landed(args, tree: str | None) -> frozenset:
-    """The op keys an earlier --apply of this same list (same sha256) logged as done, from the logs where this run
-    would keep its own. A removal of theirs that finds nothing has landed: a rerun after a crash skips it, while on a
-    list's first run the same removal is a conflict (a mistyped ID)."""
+def _removals(ops: list[dict]) -> dict[str, str]:
+    """Fingerprint the entire removal, including its targets and ruling. Keys alone can be reused."""
+    names = {"detach", "fix_ref", "remove_tag", "unlink_child", "unlink_spouse", "unlink_event",
+             "delete", "delete_place", "remove_alternate_name", "unlink_repository"}
+    return {op["key"]: hashlib.sha256(json.dumps(op, sort_keys=True).encode()).hexdigest()
+            for op in ops if op["op"] in names}
+
+
+def _prior_removals(header: dict) -> dict[str, str]:
+    if isinstance(header.get("removals"), dict):
+        return header["removals"]
+    # Older logs recorded the original file and its digest, but no individual operations.
+    original = header.get("list")
+    try:
+        if original and Path(original).is_file() and _sha256(original) == header.get("list_sha256"):
+            return _removals(load_change_list(original))
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return {}
+
+
+def _landed(args, tree: str | None, ops=(), spouse_cuts=None) -> frozenset:
+    """Completed writes from this list. An explicit log can also prove unchanged removals in an edited copy."""
     if not args.change_list:
         return frozenset()
-    sha = _sha256(args.change_list)
+    sha, removals = _sha256(args.change_list), _removals(ops)
     keys: set[str] = set()
-    for log in _earlier_logs(args, tree):
+    logs = list(_earlier_logs(args, tree))
+    if args.log and Path(args.log).is_file():
+        logs.append(Path(args.log))
+    for log in logs:
         try:
-            lines = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()]
-        except (OSError, ValueError):
+            raw = log.read_bytes().splitlines()
+        except OSError:
             continue
-        if not lines or lines[0].get("event") != "start" or lines[0].get("list_sha256") != sha or lines[0].get("dry_run"):
+        lines = []
+        for line in raw:
+            if not line.strip():
+                continue
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                break  # a kill can interrupt the last line, after complete records
+            if not isinstance(entry, dict):
+                break
+            lines.append(entry)
+        if not lines or lines[0].get("event") != "start" or lines[0].get("dry_run"):
             continue
-        # A live apply can also log simulated operations from --reloop or --until-done.
         if tree and lines[0].get("tree") != tree:
             continue
-        keys |= {e["key"] for e in lines if not e.get("dry_run")
-                 and e.get("event") == "op" and e.get("status") == "done" and e.get("key")}
+        same = lines[0].get("list_sha256") == sha
+        prior = _prior_removals(lines[0]) if not same and args.log and tree and removals else {}
+        if not same and not prior:
+            continue
+        preimages = {}
+        for e in lines:
+            key = e.get("key")
+            if not key or e.get("dry_run"):
+                continue
+            if not same and (key not in removals or removals[key] != prior.get(key)):
+                continue
+            if e.get("event") == "op" and e.get("status") == "done":
+                keys.add(key)
+            if spouse_cuts is not None and e.get("op") == "unlink_spouse":
+                if e.get("event") == "update-preimage":
+                    preimages[key] = e.get("before") or {}
+                elif ((e.get("method") == "PUT" and e.get("status") == 200)
+                      or (e.get("event") == "update-reconciliation" and e.get("state") == "landed")):
+                    before = preimages.get(key, {})
+                    after = e.get("body") or e.get("after") or {}
+                    for role in ("father_handle", "mother_handle"):
+                        if before.get(role) and role in after and not after[role] and before.get("handle") == after.get("handle"):
+                            spouse_cuts[key] = (before["handle"], before[role])
     return frozenset(keys)
 
 
@@ -544,7 +598,7 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     client = _client(conf, dry_run=not args.apply, log_path=log)
     _first_line(run_id, log)
     outcome: dict = {}
-    landed = _landed(args, conf.get("GWT_TREE") or (snap or {}).get("tree"))
+    landed = _landed(args, conf.get("GWT_TREE") or (snap or {}).get("tree"), ops, client.spouse_cuts)
     if args.retry_guard:
         client.tried, client.doomed, client.meant, client.created = _unsettled(args, conf.get("GWT_TREE"))
     return _ended(client, lambda: _run(args, argv, client, run_id, ops, snap, old, offline, outcome, landed,
@@ -716,7 +770,7 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
          landed: frozenset = frozenset(), backup_conf: dict | None = None) -> int:
     client.run_info = {"run": run_id, "version": version(), "argv": argv, "list": args.change_list,
                        "list_sha256": _sha256(args.change_list) if args.change_list else None,
-                       "snapshot": args.snapshot}
+                       "snapshot": args.snapshot, "removals": _removals(ops)}
     try:
         if offline:
             client.use_snapshot(snap, offline=True)

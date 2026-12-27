@@ -6,7 +6,7 @@ gwt_apply/client.py |     "attribute_list": {"private": False, "citation_list": 
 gwt_apply/client.py | ("alternate_names", "surname_list"): {"prefix": "", "origintype": "", "connector": ""} | ("alternate_names", "surname_list"): {} | a bare surname reads back with the connector Gramps fills
 gwt_apply/client.py |     if ref.get("rect") == []: |     if False: | a media reference with no region reads back as [] from the API
 gwt_apply/client.py |     if _empty_date(ref.get("date")): |     if False: | a name with no date reads back with an empty Date
-gwt_apply/client.py | if k != "_class" and not (k == "format" and v is None and "dateval" in value)} | if k != "_class"} | a written date reads back with the format None that Gramps keeps
+gwt_apply/client.py | if row.get("format") is None: | if False: | a written date reads back with the format None that Gramps keeps
 gwt_apply/explain.py |     if op.get("name"):  # a place's other name is one text |     if False: | a place's other name is shown in add and remove explanations
 gwt_apply/explain.py | labels.get(r[4:], r[4:]) if r.startswith("key:") else r for r in refs | labels.get(r[4:], r[4:]) if r.startswith("key:") else labels.get(r, r) for r in refs | a raw Gramps ID parent is never labelled with a list key of the same text
 gwt_apply/ops.py | if value.startswith("key:") and field not in PROSE_FIELDS else [] | if value.startswith("key:") else [] | a note whose text reads key:x is not held back by a failed op x

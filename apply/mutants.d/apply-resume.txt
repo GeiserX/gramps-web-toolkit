@@ -1,0 +1,9 @@
+gwt_apply/client.py | row.pop("sortval", None) | pass | a computed sort value does not invalidate the written date
+gwt_apply/client.py | if row.get(role) == "": | if False: | an empty spouse slot reads as null or an empty string
+gwt_apply/cli.py | removals[key] != prior.get(key) | False | an edited removal cannot claim an earlier write by key alone
+gwt_apply/cli.py | spouse_cuts[key] = (before["handle"], before[role]) | pass | an interrupted unlink still owes its reason note
+gwt_apply/ops.py | if index < at and (self.verify or delete["key"] in self.landed) | if False and (self.verify or delete["key"] in self.landed) | a later deletion supersedes the earlier update
+gwt_apply/ops.py | and self._merge_done(cls, merge)): | and False): | a completed merge supersedes the earlier update
+gwt_apply/dupes.py | and b.ref not in a.linked_siblings: | : | sibling links added by this list do not create a new namesake warning
+gwt_apply/ops.py | if recorded or (pair and pair[0] == winner["handle"]): | if recorded: | a confirmed person merge can explain the missing family
+gwt_apply/ops.py | if marriages and not matched: | if False: | a reused single-parent family cannot silently gain a different marriage

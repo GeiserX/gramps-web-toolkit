@@ -273,6 +273,8 @@ class Client:
         # None when no object had it
         self.meant: dict[tuple[str, str, str], str | None] = {}
         self.created: dict[tuple[str, str], str | None] = {}  # (class, handle) -> gramps_id created by this list
+        # Successful family PUTs from an interrupted unlink, before the reason note was attached.
+        self.spouse_cuts: dict[str, tuple[str, str]] = {}
         self.checked: dict[tuple[str, str], dict] = {}  # what the look right before a delete found
         self._etags: dict[tuple[str, str], str | None] = {}  # the If-Match value of each object's last plain GET
         self._conditional: bool | None = None  # whether the server's ETags work as If-Match; asked before the first PUT
@@ -751,9 +753,19 @@ class Client:
     def _update_state(obj: dict) -> dict:
         """Canonical semantic object for readback; Gramps class tags are transport metadata."""
         def clean(value):
-            if isinstance(value, dict):  # a Date's format is None unless a display format was chosen; we never send it
-                return {k: clean(v) for k, v in value.items()
-                        if k != "_class" and not (k == "format" and v is None and "dateval" in value)}
+            if isinstance(value, dict):
+                row = {k: clean(v) for k, v in value.items() if k != "_class"}
+                if "dateval" in row:
+                    row.pop("sortval", None)
+                    row.pop("year", None)
+                    if row.get("format") is None:
+                        row.pop("format", None)
+                if isinstance(row.get("date"), dict) and "dateval" in row["date"]:
+                    row.pop("year", None)  # derived from the date, like sortval
+                for role in ("father_handle", "mother_handle"):
+                    if row.get(role) == "":
+                        row[role] = None
+                return row
             if isinstance(value, list):
                 return [clean(v) for v in value]
             return value

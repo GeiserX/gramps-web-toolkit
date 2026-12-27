@@ -35,6 +35,8 @@ class Who:
     years: set[int] = field(default_factory=set)
     parents: set[str] = field(default_factory=set)
     spouses: set[str] = field(default_factory=set)
+    parent_families: set[str] = field(default_factory=set)
+    linked_siblings: set[str] = field(default_factory=set)
 
     @cached_property  # a pass compares each person many times, and never renames one
     def full(self) -> tuple[str, str]:
@@ -129,6 +131,7 @@ def tree_people(client) -> tuple[list[Who], dict[str, set[str]], list[Couple]]:
                     who.years.add(y)
         for fh in p.get("parent_family_list") or []:
             fam = families.get(fh) or {}
+            who.parent_families.add(fam.get("gramps_id") or fh)
             who.parents |= {ids[h] for h in (fam.get("father_handle"), fam.get("mother_handle")) if h in ids}
         for fh in p.get("family_list") or []:
             fam = families.get(fh) or {}
@@ -177,7 +180,7 @@ def _alike(a: Who, b: Who) -> str | None:
         return None
     if any(abs(x - y) <= 2 for x in a.years for y in b.years):
         return "same first name and first surname, born within two years"
-    if a.parents & b.parents:
+    if a.parents & b.parents and b.ref not in a.linked_siblings:
         return "same first name and first surname, a parent in common"
     if a.spouses & b.spouses:
         return "same first name and first surname, a spouse in common"
@@ -194,12 +197,33 @@ def preflight(ops: list[dict], client) -> list[str]:
     parent_ids = {w.handle: w.ref for w in tree}
     # people an earlier run of this list already made are the ops themselves, not duplicates of them
     made = {stable_handle(op["key"]) for op in ops if op["op"] == "add_person"}
+    existing = {w.ref: w for w in tree}
     tree = [w for w in tree if w.handle not in made]
     ids = {w.ref for w in tree}
     new = list_people(ops, family_parents)
+
+    def tree_id(r):
+        return parent_ids.get(stable_handle(r[4:]), r) if r.startswith("key:") else r
+
     for who in new.values():
-        who.parents = {parent_ids.get(stable_handle(r[4:]), r) if r.startswith("key:") else r
-                       for r in who.parents}
+        who.parents = {tree_id(r) for r in who.parents}
+    # The first pass can itself supply the shared parent that would block the next pass.
+    children = {}
+    for op in ops:
+        if op["op"] == "add_family":
+            children["key:" + op["key"]] = set(op.get("children") or [])
+        elif op["op"] == "link_child":
+            children.setdefault(op["family"], set()).add(op["child"])
+    for family, group in children.items():
+        present = {r: existing[tree_id(r)] for r in group if tree_id(r) in existing}
+        for ref in present.keys() & new.keys():
+            stored = present[ref]
+            if not stored.parents & new[ref].parents:
+                continue
+            for other, sibling in present.items():
+                shared = stored.parent_families & sibling.parent_families
+                if shared and (family in shared or family.startswith("key:")):
+                    new[ref].linked_siblings.add(other if other in new else sibling.ref)
     return _person_pass(ops, tree, ids, new) + _couple_pass(ops, tree, couples, new)
 
 
