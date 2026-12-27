@@ -213,22 +213,32 @@ def _changes(fork):
     return changed
 
 
+PYTEST_CONFIG = {"conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"}
+
+
+def _module_name(path):
+    """The importable leaf name of a file: a package initializer is imported by its folder name."""
+    p = Path(path)
+    return p.parent.name if p.name == "__init__.py" else p.stem
+
+
 def _less_guarded(name, targets, changed, fork):
     """Which of `targets`, the files that the rows of package `name` change, its tests may guard less after this change.
 
     An edited test counts for the files it names, and for the files that no test of the package names: a test can reach
     those through a command. All targets count when an edited test names none of them, when a file that no row changes is
-    edited (a helper, a fixture, a module without rows), and when a conftest.py is new or edited, because nothing says
-    which rows it affects. A new test or data file takes nothing away from the tests that were there."""
+    edited (a helper, a fixture, a module without rows), and when a pytest config file (conftest.py, pytest.ini, tox.ini,
+    setup.cfg, pyproject.toml) is new or edited, because nothing says which rows it affects. A new test or data file
+    takes nothing away from the tests that were there."""
     own = {path: old for path, old in changed.items() if path.startswith(f"{name}/")}
     edited = {path for path, old in own.items() if old and re.fullmatch(r"test_.*\.py", Path(path).name)}
     known = targets.union(edited)
-    if any((old or Path(path).name == "conftest.py") and path not in known
+    if any((old or Path(path).name in PYTEST_CONFIG) and path not in known
            and not path.startswith((f"{name}/mutants.txt", f"{name}/mutants.d/")) for path, old in own.items()):
         return targets
     if not edited:
         return set()
-    stems = {Path(target).stem for target in targets}
+    stems = {_module_name(target) for target in targets}
 
     def named(text):
         return {stem for stem in stems if re.search(rf"\b{re.escape(stem)}\b", text)}
@@ -242,12 +252,12 @@ def _less_guarded(name, targets, changed, fork):
         if path not in changed and not _skip(test):
             texts[path] = test.read_text()
     affected = set().union(*hits, stems - named("\n".join(texts.values())))
-    return {target for target in targets if Path(target).stem in affected}
+    return {target for target in targets if _module_name(target) in affected}
 
 
 def _importers(name, targets, changed):
     """The `targets` that import a changed target of package `name` directly, by the last part of its module name."""
-    moved = {Path(path).stem for path in targets & changed.keys() if path.startswith(f"{name}/")}
+    moved = {_module_name(path) for path in targets & changed.keys() if path.startswith(f"{name}/")}
     found = set()
     for target in targets if moved else ():
         if target.endswith(".py"):

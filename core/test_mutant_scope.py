@@ -241,3 +241,21 @@ def test_base_needs_mutants(repo):
     with pytest.raises(SystemExit) as stop:
         runner.main(["--base", "main"])
     assert stop.value.code == 2
+
+
+@pytest.mark.parametrize("name", ["pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"])
+def test_a_new_pytest_config_brings_every_row_of_its_package(repo, no_pytest, capsys, name):
+    commit(repo, {f"one/{name}": "[pytest]\naddopts = -k beta\n"})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.txt:1", "one/mutants.txt:2"]
+
+
+@pytest.mark.parametrize("line", ["import lib", "from lib import VALUE"])
+def test_a_changed_package_init_brings_the_rows_of_its_importers(repo, no_pytest, capsys, line):
+    commit(repo, {
+        "one/lib/__init__.py": "VALUE = 1\n",
+        "one/client.py": f"{line}\nCLIENT = 1\n",
+        "one/mutants.d/pkg.txt": "lib/__init__.py | VALUE = 1 | VALUE = 2 | w\nclient.py | CLIENT = 1 | CLIENT = 2 | w\n",
+    })
+    git(repo, "branch", "-f", "main")
+    commit(repo, {"one/lib/__init__.py": "VALUE = 1\nOTHER = 2\n"})
+    assert run(capsys, "--base", "main")[0] == ["one/mutants.d/pkg.txt:1", "one/mutants.d/pkg.txt:2"]

@@ -9,9 +9,11 @@
 ../.github/scripts/run_tests.py | return new.union(near) | return new.union(sorted(near)[:600]) | a large change runs every row near it, not a part of them
 ../.github/scripts/run_tests.py | changed = {path: status != "A" | changed = {path: status == "D" | added lines can switch a test off, so any edit of a test brings back the rows it guards
 ../.github/scripts/run_tests.py | for path, old in own.items() if old and re. | for path, old in own.items() if re. | a new test file brings back no rows
-../.github/scripts/run_tests.py | if any((old or Path(path).name == "conftest.py") | if any((False or Path(path).name == "conftest.py") | an edited helper or fixture brings every row of its package
-../.github/scripts/run_tests.py | if any((old or Path(path).name == "conftest.py") | if any((old or False) | a new conftest.py brings every row of its package
-../.github/scripts/run_tests.py | if any((old or Path(path).name == "conftest.py") | if any((True) | a new data file brings back no rows
+../.github/scripts/run_tests.py | if any((old or Path(path).name in PYTEST_CONFIG) | if any((False or Path(path).name in PYTEST_CONFIG) | an edited helper or fixture brings every row of its package
+../.github/scripts/run_tests.py | if any((old or Path(path).name in PYTEST_CONFIG) | if any((old or False) | a new conftest.py or pytest config brings every row of its package
+../.github/scripts/run_tests.py | if any((old or Path(path).name in PYTEST_CONFIG) | if any((True) | a new data file brings back no rows
+../.github/scripts/run_tests.py | PYTEST_CONFIG = {"conftest.py", "pytest.ini", "tox.ini", "setup.cfg", "pyproject.toml"} | PYTEST_CONFIG = {"conftest.py"} | new pytest config files bring every row of their package
+../.github/scripts/run_tests.py | return p.parent.name if p.name == "__init__.py" else p.stem | return p.stem | a package initializer matches imports by its folder name
 ../.github/scripts/run_tests.py | known = targets.union(edited) | known = edited | an edited module with rows is not a helper
 ../.github/scripts/run_tests.py | known = targets.union(edited) | known = targets | an edited test is not a helper
 ../.github/scripts/run_tests.py | and not path.startswith((f"{name}/mutants.txt", f"{name}/mutants.d/")) | and True | an edited list of rows is not a helper
