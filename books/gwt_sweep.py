@@ -11,6 +11,8 @@ resumes where it was and a warning from the site stops every batch until the pau
   gwt-sweep pause  --hours H --reason "..."            lock: no batch is given until the time passes
   gwt-sweep resume                                     lift the lock now
   gwt-sweep status [--book B]                          progress per book and the lock
+  gwt-sweep relevo --book B [--log F] [--target D]     what the next reader needs: the last view read, what is
+                                                       still missing, what not to read again
 
 The state is a JSON file: --state, else $GWT_SWEEP, else ./barrido.json. Standard library only.
 """
@@ -209,8 +211,57 @@ def cmd_check_controls(args):
     return 0
 
 
+def _ranges(numbers):
+    """1-10,14,20-22 of a set of images: what is left, said short."""
+    out, run = [], []
+    for n in sorted(numbers):
+        if run and n == run[-1] + 1:
+            run.append(n)
+            continue
+        if run:
+            out.append(f'{run[0]}-{run[-1]}' if len(run) > 1 else str(run[0]))
+        run = [n]
+    if run:
+        out.append(f'{run[0]}-{run[-1]}' if len(run) > 1 else str(run[0]))
+    return ','.join(out)
+
+
+def cmd_relevo(state, args, at):
+    """The handoff: the last view this book has read, the images still missing, the acts already read (so the next
+    reader does not read them again) and, with --target, the window the search still has to look at."""
+    import gwt_books as B
+    book = state['books'].get(args.book)
+    if book is None:
+        return f'{args.book}: no sweep state for this book (gwt-sweep start --book {args.book} --total N)'
+    total, first = book['total'], book['first']
+    done = set(book['done'])
+    missing = [n for n in range(first, total + 1) if n not in done]
+    lines = [f'{args.book}: {len(done)} of {total - first + 1} views done ({first}-{total})']
+    log = B.read_log(args.log or 'libros.tsv') if os.path.exists(args.log or 'libros.tsv') else {}
+    marks = B.landmarks(log, args.book)
+    read = [m for m in marks if m[0] in done]  # a dated view the sweep has not marked read was not read
+    if not marks:
+        lines.append('no view of this book has a date yet: the next reader starts at the first missing image')
+    elif not read:
+        lines.append('no dated view has been marked read yet: the next reader starts at the first missing image')
+    else:
+        image, day, acts = read[-1]
+        lines.append(f'last view read: {image} ({day.isoformat()})' + (f', acts: {acts}' if acts else ''))
+        lines.append('already read, do not repeat: ' + '; '.join(
+            f'{m[0]} = {m[1].isoformat()}' + (f' ({m[2]})' if m[2] else '') for m in read))
+    lines.append('still to read: ' + (_ranges(missing) if missing else 'nothing'))
+    if args.target:
+        zone = B.zone(marks, B.parse_date(args.target), total) if marks else None
+        if zone is None:
+            lines.append(f'no window for {args.target}: no dated view yet, or the dates are out of order')
+        else:
+            lo, hi, count = zone
+            lines.append(f'window for {args.target}: {lo}-{hi if hi is not None else total} ({count} views between)')
+    return '\n'.join(lines)
+
+
 COMMANDS = {'start': cmd_start, 'next': cmd_next, 'done': cmd_done, 'pause': cmd_pause,
-            'resume': cmd_resume, 'status': cmd_status}
+            'resume': cmd_resume, 'status': cmd_status, 'relevo': cmd_relevo}
 CHANGES = ('start', 'done', 'pause', 'resume')
 
 
@@ -222,6 +273,9 @@ def build_parser():
         p = sub.add_parser(name)
         if name not in ('pause', 'resume'):
             p.add_argument('--book', required=name != 'status')
+        if name == 'relevo':
+            p.add_argument('--log', help='the gwt-books log (default ./libros.tsv)')
+            p.add_argument('--target', help='the date the search is after, to say which window is left')
         if name == 'start':
             p.add_argument('--total', type=int, required=True)
             p.add_argument('--first', type=int, default=1)

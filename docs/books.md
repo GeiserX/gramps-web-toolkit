@@ -121,6 +121,16 @@ This file is a work list, not a snapshot: it cannot be loaded by `gwt_fetch.cata
 
 It also writes `aviso-<signatura>.md`, a draft notice in Spanish that states the span the ficha declares, the span the images show, the views they came from and the ficha's URL, asks only that the description's years be reviewed, and carries no personal data. A person reviews and signs it; the tool never sends it. Two labels that fold to the same file name (`MS/12` and `MS 12`) get one notice each, never one overwriting the other. A note of kind `lacuna` (a gap another copy covers) is not a correction: it goes to `lacunas.md` with no notice. A span that does not read as years, or one that ends before it starts, is refused with its reason, row by row, so a book with one bad row still gets the correction its good rows support.
 
+## gwt-sweep relevo: the handoff between readers
+
+`gwt-sweep relevo --book B [--log libros.tsv] [--target D]` puts the sweep state and the views log together, which is what a reader taking over needs and neither file says alone:
+
+```
+gwt-sweep relevo --book DEMO-1 --log libros.tsv --target 1695-06-01
+```
+
+It prints the progress of the book, the **last view read** with its date and the acts it holds, the images **still to read** as compressed ranges, the views **already read so it does not read them again** (a dated view the sweep has not marked read is not in that list), and with `--target`, the **window the search still has to look at** and how many views lie between the landmarks. A book with no sweep state says how to start one; a book with no dated view says the next reader starts at the first missing image.
+
 ## gwt-book-gaps: the years no book covers
 
 `gwt-book-gaps` reads the same books sheet as `gwt-book-queue`, with an optional `tipo` column (baptisms, marriages, burials; a different name from the queue's `kind`, so one sheet serves both tools), merges the years the books of each place and kind cover, and lists the gaps between them. It never fetches anything and reads no tree.

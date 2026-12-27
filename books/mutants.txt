@@ -103,3 +103,8 @@ gwt_book_queue.py | views.sort(key=lambda f: (order.index(f['book']), f['image']
 gwt_book_queue.py | views.sort(key=lambda f: (order.index(f['book']), f['image'] if isinstance(f['image'], int) else 0)) | folios.sort(key=lambda f: (order.index(f['book']), 0)) | inside a book the ready view opens the next view first
 gwt_book_queue.py | collection = folio['book'] + (f" ({book['url']})" if book.get('url') else '') | collection = folio['book'] | the ready view names the collection and its ficha when the sheet has one
 gwt_book_queue.py | 'parroquia': book.get('place') or '-', | 'parroquia': '-', | the ready view names the parish the sheet gives
+gwt_sweep.py | if run and n == run[-1] + 1: | if False: | the handoff says what is left as compressed ranges, not one image per line
+gwt_sweep.py | zone = B.zone(marks, B.parse_date(args.target), total) if marks else None | zone = None | with a target the handoff says which window is left
+gwt_sweep.py | lines.append('still to read: ' + (_ranges(missing) if missing else 'nothing')) | lines.append('still to read: ' + _ranges(missing)) | a book with nothing left says nothing, not an empty list
+gwt_sweep.py | read = [m for m in marks if m[0] in done]  # a dated view the sweep has not marked read was not read | read = marks  # a dated view the sweep has not marked read was not read | a dated view the sweep has not read yet is neither the last read nor one to skip
+gwt_sweep.py | elif not read: | elif False: | with no dated view marked read, the handoff says so instead of naming one
