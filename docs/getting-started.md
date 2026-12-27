@@ -22,6 +22,8 @@ The commands above install the latest published release, which can lag behind Gi
 
 `gwt --help` lists the subcommands in your version. `gwt <tool> ...` loads only the selected tool, and `gwt <tool> --help` prints its options. For example, `gwt film --help` and `gwt-film --help` are equivalent on the current Git revision. On older releases, some tools only have the `gwt-<tool>` spelling. Existing `gwt-<tool>` scripts keep working. The PyPI package named `gwt` is an unrelated project: install `gramps-web-toolkit`, never `gwt`.
 
+A copy that is behind says so. When `gwt <tool>` runs from a checkout whose `origin/main` is ahead of its `HEAD`, it prints one line on stderr before the tool answers: how many commits behind it is, both commit ids and `git pull --ff-only`. A checkout with no `origin/main` at all gets a line saying it cannot tell, which is the copy that silently keeps working two merges old. It reads only what git already holds locally, never fetches, and says nothing from an installed wheel. `gwt-book-queue` gives the same line, because a queue handed out by an old copy is the case it was built for.
+
 To work on the code, install the clone in editable mode: `python3 -m pip install -e .` at its root. The tools still run from their folders too (`ledger/gwt-ledger`, `check/gwt-check`, ...).
 
 Two tools are not in the package. [gwt-spanish-poller](spanish-poller.md) needs Node 18+ and `npm install` in its folder. [ocr-bench](ocr-bench.md) needs one virtualenv per engine, built by `ocr-bench/setup.sh`. Read their pages.

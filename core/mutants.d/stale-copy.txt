@@ -1,0 +1,5 @@
+gwt_core/stalecopy.py | now['state'] == 'behind' | now['state'] == 'current' | a copy behind main says how far
+gwt_core/stalecopy.py | now['state'] == 'no-remote' | now['state'] == 'current' | a copy with no remote says it cannot tell
+gwt_core/stalecopy.py | 'state': 'behind' if behind else 'current' | 'state': 'behind' if behind else 'behind' | behind is not current
+gwt_core/stalecopy.py | if (parent / '.git').exists(): | if (parent / '.git').exists() and False: | the checkout is found from the code inside it
+gwt_core/cli.py | warning = _stale_line() | warning = '' | the dispatcher warns before the tool runs

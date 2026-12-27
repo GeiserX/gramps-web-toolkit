@@ -60,6 +60,22 @@ def _module(name):
     return mod
 
 
+def _stale_line():
+    """The line about a copy that is behind main, or ''. A warning never breaks the tool it warns about."""
+    try:
+        from .stalecopy import line
+        return line()
+    except Exception:
+        return ''
+
+
+def _warn_stale():
+    """Say it on stderr when this copy is behind main, before a tool answers with what it has."""
+    warning = _stale_line()
+    if warning:
+        print(warning, file=sys.stderr)
+
+
 def run(tool, argv):
     sys.argv[0] = "gwt-" + tool
     return _module(TOOLS[tool][0]).main(argv)
@@ -111,9 +127,11 @@ def main(argv=None):
         print("gwt " + version())
         return 0
     if argv and argv[0] in TOOLS:
+        _warn_stale()
         return run(argv[0], argv[1:])
     aliases = console_aliases()
     if argv and argv[0] in aliases:
+        _warn_stale()
         return run_console(aliases[argv[0]], argv[1:])
     out = sys.stdout if not argv or argv[0] in ("-h", "--help") else sys.stderr
     if out is sys.stderr:

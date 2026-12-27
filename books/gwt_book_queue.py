@@ -11,6 +11,26 @@ import os
 import sys
 import unicodedata
 import gwt_books as B
+def _stale_line():
+    # the same warning the `gwt` command gives: a copy nobody pulled must say so before it hands out a queue
+    try:
+        from gwt_core import stalecopy
+    except ImportError:
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sibling = os.path.join(here, 'core')
+        if not (os.path.isdir(os.path.join(sibling, 'gwt_core')) and sibling not in sys.path):
+            return ''
+        sys.path.insert(0, sibling)
+        try:
+            from gwt_core import stalecopy
+        except ImportError:
+            return ''
+    try:
+        return stalecopy.line(__file__)
+    except Exception:
+        return ''
+
+
 def _usage():
     # the notes live in gwt_core, which is not installed: from a checkout the folders are on the path, or the
     # tool runs from its own folder, so look for the sibling core before giving up
@@ -221,6 +241,9 @@ def ready_rows(rows, books, last=None):
 
 
 def run(args):
+    warning = _stale_line()
+    if warning:
+        print(warning, file=sys.stderr)
     with open(args.missing, encoding='utf-8') as fh:  # skipcq: PTC-W6004
         missing = json.load(fh)
     books = read_books(args.books)

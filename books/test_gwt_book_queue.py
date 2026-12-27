@@ -255,6 +255,30 @@ class Folios(unittest.TestCase):
         self.assertEqual(len(lines), 3, 'without --folios nothing changes')
 
 
+class StaleCopyWarning(unittest.TestCase):
+    """A copy nobody pulled says so before it hands out a queue."""
+
+    def run_queue(self, line):
+        missing = Path(tempfile.mkdtemp()) / 'missing.json'
+        missing.write_text('{"people": []}', encoding='utf-8')
+        books = Path(tempfile.mkdtemp()) / 'books.tsv'
+        books.write_text('book\tplace\tfirst_year\tlast_year\ttotal\n', encoding='utf-8')
+        args = mock.Mock(missing=str(missing), books=str(books), log=str(Path(tempfile.mkdtemp()) / 'log.tsv'),
+                         json=False, ready=True, folios=False, usage=None)
+        err = StringIO()
+        with mock.patch.object(Q, '_stale_line', return_value=line), \
+                redirect_stdout(StringIO()), redirect_stderr(err):
+            Q.run(args)
+        return err.getvalue()
+
+    def test_a_stale_copy_warns_on_stderr(self):
+        err = self.run_queue('gwt: this copy is 2 commit(s) behind origin/main')
+        self.assertIn('2 commit(s) behind origin/main', err)
+
+    def test_a_current_copy_says_nothing(self):
+        self.assertEqual(self.run_queue('').strip(), '')
+
+
 class RegisterType(unittest.TestCase):
     def rows(self, tmp, lines, missing):
         sheet = Path(tmp) / 'books.tsv'
