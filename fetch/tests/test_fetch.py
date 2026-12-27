@@ -1091,3 +1091,25 @@ def test_names_does_not_hide_other_ocr_read_errors(monkeypatch, tmp_path):
     args = cli.parser().parse_args(['names', 'Alma/Zorvalo Quirell', '--out', str(tmp_path)])
     with pytest.raises(IsADirectoryError):
         names.run(args, None)
+
+
+def test_gazeta_refuses_a_date_that_does_not_exist_instead_of_answering_zero(capsys):
+    """The gazeta form answers an impossible date with an empty page, which reads as a result of 0."""
+    from types import SimpleNamespace
+
+    class NoClient:
+        def get(self, *a, **k):
+            raise AssertionError('the search must not leave for a date that cannot exist')
+
+    args = SimpleNamespace(action='search', text='Betanzos', title='', date_from='1879-02-30', date_to='',
+                           gazette='', limit=5, out='', refs=[])
+    assert gazeta.run(args, NoClient()) == 2
+    assert 'not a date that exists' in capsys.readouterr().err
+
+
+def test_the_shared_date_check_accepts_a_date_the_form_can_read():
+    from types import SimpleNamespace
+
+    assert boe.date_problem(SimpleNamespace(date_from='1879-02-28', date_to='1880-01-01')) == ''
+    assert boe.date_problem(SimpleNamespace(date_from='1879-13-01', date_to=''))
+    assert boe.date_problem(SimpleNamespace(date_from='1880-01-01', date_to='1879-01-01')) == '--from is after --to'

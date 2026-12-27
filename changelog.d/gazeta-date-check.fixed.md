@@ -1,0 +1,1 @@
+Portado de Sergio (#370): `gwt-fetch gazeta search` comprueba las fechas con la misma funcion que `boe` y se niega con salida 2 y un mensaje cuando la fecha no existe, en vez de devolver una busqueda vacia; ademas reconoce el cuadro de error de boe.es y lo trata como negativa, no como cero resultados.

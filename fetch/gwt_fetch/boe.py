@@ -35,6 +35,17 @@ def problem(args) -> str:
             return f"{flag} is empty"
     if not (args.text or args.title):
         return "boe search needs --text or --title"
+    bad = date_problem(args)
+    if bad:
+        return bad
+    if not 1 <= args.limit <= MAX_LIMIT:
+        return f"--limit must be between 1 and {MAX_LIMIT}"
+    return ""
+
+
+def date_problem(args) -> str:
+    """What is wrong with --from and --to, or an empty string. The gazeta search has the same form and the same
+    quiet answer to a bad date, so it asks here too."""
     for flag, value in (("--from", args.date_from), ("--to", args.date_to)):
         if value:
             if not ISO.fullmatch(value):  # Python 3.11 also reads 19790101 and 1979-W01-1
@@ -45,8 +56,6 @@ def problem(args) -> str:
                 return f"{flag} {value!r} is not a date that exists"
     if args.date_from and args.date_to and args.date_from > args.date_to:
         return "--from is after --to"
-    if not 1 <= args.limit <= MAX_LIMIT:
-        return f"--limit must be between 1 and {MAX_LIMIT}"
     return ""
 
 

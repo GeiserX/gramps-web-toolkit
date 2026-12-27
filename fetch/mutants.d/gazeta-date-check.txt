@@ -1,0 +1,1 @@
+gwt_fetch/gazeta.py | bad = boe.date_problem(args)  # the form quietly returns nothing for a date that is not YYYY-MM-DD | bad = '' | gazeta search refuses a date that cannot exist instead of answering zero
