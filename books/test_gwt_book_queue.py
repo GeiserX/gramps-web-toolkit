@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 import gwt_book_queue as Q
@@ -135,10 +135,51 @@ class Folios(unittest.TestCase):
         miss, sheet, log = self.files([person('P1', 1770), person('P2', 1770), person('P3', 1770)],
                                       ['B1\t\t1700\t1800\t640\t'])
         got = json.loads(self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--json'))
-        self.assertEqual(sorted(got), ['folios', 'people_without_year', 'rows'])
+        self.assertEqual(sorted(got), ['folios', 'people_without_year', 'rows', 'unreliable_coverage'])
+        self.assertEqual(got['unreliable_coverage'], [], 'nothing contradicts this sheet')
         self.assertEqual(len(got['rows']), 3, 'the per-person rows are untouched')
         self.assertEqual(len(got['folios']), 1)
         self.assertEqual(got['folios'][0]['people'], 'P1,P2,P3')
+
+    def test_a_reading_outside_the_declared_span_marks_the_book_and_stops_using_that_span(self):
+        # 004444232 item 11 says 1743-1746 and image 290 shows 12/1750: the sheet years are not a limit
+        miss, sheet, log = self.files([person('P1', 1750)], ['B1\t\t1743\t1746\t294\t'])
+        with open(log, 'a', encoding='utf-8') as fh:
+            fh.write('B1\t290\t1750-12-01\tzorvalo\t2026-12-20\n')
+        said = StringIO()
+        with redirect_stderr(said):
+            lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log).splitlines()
+        self.assertEqual(len(lines), 2, 'the year its own image shows is not left out')
+        self.assertIn('B1', said.getvalue())
+        self.assertIn('not a limit', said.getvalue())
+        got = json.loads(self.run_folios('--missing', miss, '--books', sheet, '--log', log, '--json'))
+        self.assertEqual(got['unreliable_coverage'], [dict(book='B1', log_years=[1750, 1750], sheet_years=[1743, 1746])])
+
+    def test_a_year_the_sheet_span_and_its_margin_would_leave_out_is_still_listed(self):
+        # the span is 1743-1746, so its margin reaches 1751; the log shows 1770, so 1770 is listed
+        miss, sheet, log = self.files([person('P1', 1770)], ['B1\t\t1743\t1746\t294\t'])
+        with open(log, 'a', encoding='utf-8') as fh:
+            fh.write('B1\t290\t1770-12-01\tzorvalo\t2026-12-20\n')
+        with redirect_stderr(StringIO()):
+            lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log).splitlines()
+        self.assertEqual(len(lines), 2, 'the years its own image shows are not cut by the sheet span')
+
+    def test_a_contradicted_span_keeps_the_years_it_declares_and_adds_the_ones_it_shows(self):
+        # 1743-1746 with a reading of 12/1750: the hints of 1743 and 1744 keep their rows, and 1755 still comes in
+        miss, sheet, log = self.files([person('P1', 1743), person('P2', 1744), person('P3', 1755)],
+                                      ['B1\t\t1743\t1746\t294\t'])
+        with open(log, 'a', encoding='utf-8') as fh:
+            fh.write('B1\t290\t1750-12-01\tzorvalo\t2026-12-20\n')
+        with redirect_stderr(StringIO()):
+            lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log).splitlines()
+        self.assertEqual(sorted(line.split('\t')[0] for line in lines[1:]), ['P1', 'P2', 'P3'])
+
+    def test_a_reading_inside_the_declared_span_leaves_the_sheet_years_in_charge(self):
+        miss, sheet, log = self.files([person('P1', 1760)], ['B1\t\t1743\t1746\t294\t'])
+        with open(log, 'a', encoding='utf-8') as fh:
+            fh.write('B1\t290\t1744-12-01\tzorvalo\t2026-12-20\n')
+        lines = self.run_folios('--missing', miss, '--books', sheet, '--log', log).splitlines()
+        self.assertEqual(len(lines), 1, 'the sheet still decides, and 1760 is outside its span and margin')
 
     def test_the_default_table_is_still_one_row_per_person(self):
         miss, sheet, log = self.files([person('P1', 1770), person('P2', 1770)], ['B1\t\t1700\t1800\t640\t'])

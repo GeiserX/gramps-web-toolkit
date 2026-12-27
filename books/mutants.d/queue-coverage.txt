@@ -1,0 +1,3 @@
+# gwt-book-queue: a reading outside the sheet's span is marked and the span stops being a limit. file | exact text | replacement | why
+gwt_book_queue.py |     if book.get('unreliable'): |     if False: | a book whose own reading contradicts its sheet years is not limited by them
+gwt_book_queue.py |         book['unreliable'] = bool(years) and (years[0] < book['first_year'] or years[-1] > book['last_year']) |         book['unreliable'] = False | a reading outside the declared span marks the book

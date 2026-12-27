@@ -60,8 +60,29 @@ def read_books(path):
     return out
 
 
+def read_years(log, name):
+    """The years the log's own readings of one book show."""
+    return sorted({day.year for _, day, _ in B.landmarks(log, name)})
+
+
+def mark_coverage(books, log):
+    """A book whose own readings fall outside the span its sheet row declares: those years are then not a limit,
+    because the images say otherwise (an item declared 1743-1746 whose image 290 shows 1750 is not only 1743-1746),
+    and the book is named so a person can fix the sheet."""
+    for book in books:
+        years = read_years(log, book['book'])
+        book['read_years'] = years
+        book['unreliable'] = bool(years) and (years[0] < book['first_year'] or years[-1] > book['last_year'])
+    return [book for book in books if book['unreliable']]
+
+
 def covers(book, year, span=SPAN):
-    return book['first_year'] - span <= year <= book['last_year'] + span
+    first, last = book['first_year'], book['last_year']
+    if book.get('unreliable'):
+        # a reading contradicts the declared span, so neither side is dropped: the union of the two decides, and the
+        # years the sheet declares that nothing contradicts keep their rows
+        first, last = min(first, book['read_years'][0]), max(last, book['read_years'][-1])
+    return first - span <= year <= last + span
 
 
 def same_place(book, place):
@@ -89,6 +110,7 @@ def next_image(log, book, year):
 
 def queue_rows(missing, books, log):
     """One row per (missing person, covering book); people with no year hint come back separately."""
+    mark_coverage(books, log)
     rows, no_year, seen = [], [], set()
     for person in sorted(missing.get('people', []), key=lambda p: p.get('slot', 0)):
         if person['person'] in seen:
@@ -140,10 +162,14 @@ def run(args):
         missing = json.load(fh)
     books = read_books(args.books)
     rows, no_year = queue_rows(missing, books, B.read_log(args.log or 'libros.tsv'))
+    unreliable = [b for b in books if b.get('unreliable')]
     rows.sort(key=lambda r: (ORDER.get(r['priority'], 9), r['generation'], r['person'], KIND_ORDER[r['kind']], r['book']))
     folios = folio_rows(rows)
     if args.json:
-        print(json.dumps(dict(rows=rows, folios=folios, people_without_year=no_year), ensure_ascii=False, indent=2))
+        print(json.dumps(dict(rows=rows, folios=folios, people_without_year=no_year,
+                              unreliable_coverage=[dict(book=b['book'], log_years=[b['read_years'][0], b['read_years'][-1]],
+                                                        sheet_years=[b['first_year'], b['last_year']]) for b in unreliable]),
+                         ensure_ascii=False, indent=2))
         return 0
     if args.folios:
         print('book\timage\tkind\tpeople\tmissing\tyears\twhy')
@@ -155,6 +181,10 @@ def run(args):
         for r in rows:
             print('\t'.join(str(r[k] if r[k] is not None else '-') for k in
                             ('person', 'generation', 'missing', 'year', 'book', 'kind', 'image', 'why')))
+    for book in unreliable:
+        print(f"gwt-book-queue: {book['book']}: its log shows {book['read_years'][0]}-{book['read_years'][-1]} "
+              f"and the sheet says {book['first_year']}-{book['last_year']}: the sheet years are not a limit for it",
+              file=sys.stderr)
     if no_year:
         print(f'# {len(no_year)} people have no year hint: {", ".join(no_year)}', file=sys.stderr)
     return 0

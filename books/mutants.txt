@@ -47,8 +47,8 @@ gwt_fsrestrict.py | STATUS_ORDER[status_of(r)] | STATUS_ORDER['open'] | restrict
 gwt_fsrestrict.py | if year and ranges and not any(a <= year <= b for a, b in ranges): | if year and not any(a <= year <= b for a, b in ranges): | a row with unreadable years is dropped by --year
 gwt_fsrestrict.py | mark = ('YEARS-UNREADABLE',) if year and not years_of(row) else () | mark = () | an unreadable-years row is not marked
 gwt_fsrestrict.py | if unknown: | if False: | only unknown rows exit 0 without a note
-gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span < year <= book['last_year'] + span | a year exactly five before the first year is covered
-gwt_book_queue.py | return book['first_year'] - span <= year <= book['last_year'] + span | return book['first_year'] - span <= year < book['last_year'] + span | a year exactly five after the last year is covered
+gwt_book_queue.py |     return first - span <= year <= last + span |     return first - span < year <= last + span | a year exactly five before the first year is covered
+gwt_book_queue.py |     return first - span <= year <= last + span |     return first - span <= year < last + span | a year exactly five after the last year is covered
 gwt_book_queue.py | return not book['place'] or not place or fold(book['place']) == fold(place) | return fold(book['place']) == fold(place) | an empty place on either side matches every book
 gwt_book_queue.py | return not book['place'] or not place or fold(book['place']) == fold(place) | return not book['place'] or not place or book['place'] == place | places match without case or accents
 gwt_book_queue.py | if not year: | if year: | people with no year hint are returned apart
