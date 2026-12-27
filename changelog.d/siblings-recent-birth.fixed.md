@@ -1,0 +1,1 @@
+`gwt-siblings` ya no deja de considerar viva a una persona porque un evento de nacimiento antiguo (mal dato) pese mas que otro reciente: un nacimiento de 1900 o despues, sin defuncion ni entierro, basta para no listarla.

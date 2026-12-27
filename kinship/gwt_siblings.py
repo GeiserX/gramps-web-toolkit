@@ -97,8 +97,11 @@ class Tree:
                 found.append((str(event['type']), year_of(event)))
         return found
 
+    def birth_years(self, person):
+        return [y for kind, y in self.event_years(person, ('Birth', 'Baptism', 'Christening')) if y]
+
     def birth_year(self, person):
-        years = [y for kind, y in self.event_years(person, ('Birth', 'Baptism', 'Christening')) if y]
+        years = self.birth_years(person)
         return min(years) if years else None
 
     def has(self, person, kind):
@@ -120,14 +123,16 @@ class Tree:
     def living(self, person):
         """Possibly alive, so never listed, as a sibling or as a child: no events at all (a redacted
         person may be anyone, alive included); private with no Death or Burial and no birth before
-        LIVING_FROM; or born LIVING_FROM or later with no Death or Burial."""
+        LIVING_FROM; or a birth event as recent as LIVING_FROM with no Death or Burial. One recent birth
+        event is enough: an older one on the same person is bad data, not proof of an old birth."""
         if not person.get('event_ref_list'):
             return True
         deathless = not self.event_years(person, ('Death', 'Burial'))
         birth = self.birth_year(person)
+        recent = any(year >= LIVING_FROM for year in self.birth_years(person))
         if person.get('private') and deathless and not (birth and birth < LIVING_FROM):
             return True
-        return bool(birth and birth >= LIVING_FROM and deathless)
+        return bool(recent and deathless)
 
     def siblings(self, pid):
         out = []

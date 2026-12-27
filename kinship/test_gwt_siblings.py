@@ -158,6 +158,19 @@ class Siblings(unittest.TestCase):
         del priv['private']
         self.assertFalse(t.living(priv))
 
+    def test_a_recent_birth_event_outweighs_an_older_one(self):
+        t = S.Tree(tree()['objects'])
+        child = t.people['I4']
+        child['event_ref_list'].append({'ref': 'e4b'})
+        t.events['e4b'] = ev('e4b', 'Baptism', 1850)  # an older baptism on the same person: bad data, not proof
+        self.assertTrue(t.living(child))  # a birth in 1950 keeps the person possibly living
+        self.assertNotIn('I4', S.queue(t, 'I1', [])[2])
+        t.events['e4']['date'] = {'modifier': 7, 'dateval': [0, 0, 1950, False]}  # «from 1950»: no last year
+        self.assertTrue(t.living(child))
+        t.events['e4']['date'] = {}
+        t.events['e4b']['date'] = {}
+        self.assertFalse(t.living(child))  # nothing says the birth was recent
+
     def test_a_redacted_or_private_person_is_skipped_as_sibling_and_as_child(self):
         t = tree()['objects']
         t['people'].append({'gramps_id': 'I9', 'handle': 'p9', 'event_ref_list': [],
