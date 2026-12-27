@@ -1,3 +1,8 @@
+---
+title: "Estimate birth years from a census page: gwt-padron"
+description: "Turn the ages in a household list into birth and marriage windows, and match them with transcribed acts to see which records are still missing."
+---
+
 # gwt-padron: turn a census page into search leads
 
 A census page (padron) gives each household member a name, a role and an age. Read by hand it answers "who lived here"; read with the year it answers "when was each one born, and which baptism and marriage acts should exist". `gwt-padron` does that arithmetic and crosses the leads with the acts already transcribed, so you can focus on missing acts. Reports contain names. Keep them as private as the census itself.

@@ -1,3 +1,8 @@
+---
+title: "Share research tasks between agents: gwt-queue"
+description: "Keep pending genealogy searches in one file, hand them to agents one at a time with a lease, and reopen the tasks that a stopped agent dropped."
+---
+
 # gwt-queue
 
 [gwt-ledger](ledger.md) remembers what was already searched. Nothing remembered what comes **next**: each lane picked its own targets, the planner's priorities lived in a brief nobody else could read, and a lane that died mid-task took its claimed work to the grave. `gwt-queue` is one TSV file that holds the pending research tasks, hands them out to lanes one at a time, and reopens the ones a dead lane dropped.

@@ -1,3 +1,8 @@
+---
+title: "Search Dutch newspapers on Delpher by name: gwt-read"
+description: "Search the OCR text of Dutch newspapers from 1618 to 1995 through the national library's open API, with no key, and read the article text."
+---
+
 # gwt-read delpher: Dutch newspapers
 
 [Delpher](https://www.delpher.nl/) is the Dutch national library's (KB) collection of digitised newspapers from 1618 to 1995, cut into articles with their OCR text. Family announcements (births, marriages, deaths), notices and news name people for every decade the registers are closed. This source reads the KB's open SRU API, no key and no login.

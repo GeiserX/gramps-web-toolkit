@@ -1,3 +1,8 @@
+---
+title: "Sort surname hits from other families: gwt-noise"
+description: "Write rules once for misread spellings and nearby names, then sort search hits into noise, doubtful and worth a close second reading of the image."
+---
+
 # gwt-noise
 
 When an agent searches a book for a surname, most hits are another family: Zorvolo for Zorvalo, Fouquet for Foucher. A deep re-read of each one is slow. `gwt-noise` sorts the hits with rules the researcher writes once: which spellings are probably noise, which names next to them make a hit worth a deep re-read, and which names must never be mixed in one finding.

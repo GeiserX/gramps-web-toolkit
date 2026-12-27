@@ -1,3 +1,8 @@
+---
+title: "Audit a manifest of paged search results for gaps"
+description: "Check a JSON manifest of result pages offline for missing pages, repeated ids, a broken page order and wrong totals. It never checks the live source."
+---
+
 # Pagination audit
 
 `read/gwt_pagination_audit.py` audits a pagination **manifest** offline. It

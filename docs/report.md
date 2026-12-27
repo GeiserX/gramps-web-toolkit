@@ -1,3 +1,8 @@
+---
+title: "Family tree reports from a Gramps Web dump: gwt-report"
+description: "Trace how two people are related, list what is new in the tree, find missing acts and pedigree gaps, and check profiles before they go public."
+---
+
 # gwt-report
 
 `gwt-report` reads local files and uses only the Python standard library. It can trace relationships, summarize changes, report on direct ancestors, review a day of research or check proposed public profiles. It makes no changes to the tree.

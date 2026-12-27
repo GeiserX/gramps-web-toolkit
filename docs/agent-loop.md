@@ -1,6 +1,6 @@
 ---
 title: "Run an autonomous genealogy research loop with AI agents"
-description: "Wire the queue, leads, ledger, gate and cache into one loop where an agent finds gaps, skips searches already logged and hands findings to a judge."
+description: "Wire the queue, leads, ledger, gate and cache into one loop where an agent finds gaps, skips finished searches that are not due again and hands findings to a judge."
 ---
 
 # The autonomous research loop

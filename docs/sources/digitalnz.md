@@ -1,3 +1,8 @@
+---
+title: "Search New Zealand newspapers, Papers Past: gwt-read"
+description: "Find birth, death and marriage notices, shipping lists and obituaries in Papers Past through the DigitalNZ API, by phrase and by year."
+---
+
 # gwt-read digitalnz: Papers Past, New Zealand newspapers
 
 [Papers Past](https://paperspast.natlib.govt.nz/) (National Library of New Zealand) holds the scanned text of New Zealand newspapers from 1839: births, deaths and marriages notices, shipping lists, court reports, obituaries. Its own site sits behind a bot wall, so this reader never asks it. It searches the [DigitalNZ](https://digitalnz.org/) API instead, which indexes the same articles with their text, kept to the Papers Past collection: https://api.digitalnz.org/records.json .

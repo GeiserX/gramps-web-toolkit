@@ -1,3 +1,8 @@
+---
+title: "Tours Sainte-Croix parish registers 1701-1782: name table"
+description: "Use the alphabetical table of baptisms, marriages and burials to find a person in Sainte-Croix, Tours, and then the page of the parish register."
+---
+
 # Tours, Sainte-Croix parish, 1701-1782: the alphabetical table
 
 Method for finding a person in the parish of Sainte-Croix in Tours when there is no name index. It uses the registers of the Indre-et-Loire archives; how their viewer works, and its limits, are in [gwt-ad37](ad37.md). The table is a way to find the page, not a source: a fact needs the act and its crop.

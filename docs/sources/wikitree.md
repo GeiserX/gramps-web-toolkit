@@ -1,3 +1,8 @@
+---
+title: "Search WikiTree profiles and ancestors: gwt-read"
+description: "Find public WikiTree profiles by name, year and birthplace, or read one profile with up to 10 generations of ancestors. No login is needed."
+---
+
 # gwt-read wikitree: WikiTree
 
 [WikiTree](https://www.wikitree.com/) is a free shared family tree that covers the whole world, with one profile per person. Its API (https://github.com/wikitree/wikitree-api) answers without a login for public profiles. A profile is what other researchers believe, not a record: a candidate here is a lead to a person and to the sources the profile cites, never evidence on its own.

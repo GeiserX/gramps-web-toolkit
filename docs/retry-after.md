@@ -1,3 +1,8 @@
+---
+title: "Parse an HTTP Retry-After header offline: gwt-retry-after"
+description: "Turn a Retry-After value, in seconds or as a date, into a proposed block time for one host, offline. Pass the response's Date header to cancel clock skew."
+---
+
 # Retry-After helper
 
 `gate/gwt_retry_after.py` is an offline, standard-library-only helper that turns

@@ -1,3 +1,8 @@
+---
+title: "Is this finding new to the family tree? gwt-novelty"
+description: "Compare candidate people with a tree dump and get one verdict each: already present, possible, in conflict or new. It works offline and read-only."
+---
+
 # gwt-novelty
 
 Before an agent reports a finding, `gwt-novelty` says whether the tree already has it. It is offline and never writes to the tree.

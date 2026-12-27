@@ -1,3 +1,8 @@
+---
+title: "Search Australian newspapers on Trove: gwt-read"
+description: "Find family notices, funerals and court news in Trove with your own free API key, by words, year, state and category, with the article text."
+---
+
 # gwt-read trove: Australian newspapers
 
 [Trove](https://trove.nla.gov.au/), from the National Library of Australia, holds Australian newspapers from 1803 into the 1950s and later, and government gazettes, cut into articles with their OCR text: family notices (births, marriages, deaths), funerals, probate and court news, shipping arrivals. This source reads its v3 API, which needs a personal API key.

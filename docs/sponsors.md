@@ -1,3 +1,8 @@
+---
+title: "Find repeated godparents and birth gaps: gwt-sponsors"
+description: "Group baptism rows by godparents or by parents to see who sponsors again and again, and where a gap between children may hide a missing sibling."
+---
+
 # gwt-sponsors
 
 Reading a parish book act by act, nobody sees the patterns that only show up across acts: the godfather who stands at the font for the fifth time, the couple whose children come every two years and then stop for four. `gwt-sponsors` reads a TSV of transcription rows and finds both, offline. It never touches the tree or the network.

@@ -1,3 +1,8 @@
+---
+title: "Look up reviewed surname spellings: gwt-surname-clusters"
+description: "Get the spellings a person has grouped under one surname, with the source of each, from a local JSON file. It never guesses a family link."
+---
+
 # Surname clusters
 
 `gwt surname-clusters CONFIG ALIAS` and `gwt-surname-clusters CONFIG ALIAS` read a local UTF-8 JSON file and print JSON. They never fetch records or change the tree, ledger or configuration. Gramps is the source of truth; an old workbook is only an archived backup.

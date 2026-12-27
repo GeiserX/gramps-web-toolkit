@@ -1,3 +1,8 @@
+---
+title: "Search Finnish parish registers in HisKi: gwt-read"
+description: "Look up baptisms, marriages, burials and moves in the HisKi index, one parish and book at a time, by name, village and year. Covers the 1600s to about 1900."
+---
+
 # gwt-read hiski: Finnish parish registers
 
 HisKi is the Finnish Genealogical Society's index of parish registers: baptisms, marriages, burials and moves, parish by parish, from the 1600s to about 1900 (each parish's own years are on its page). https://hiski.genealogia.fi/hiski?en
