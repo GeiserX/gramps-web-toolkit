@@ -1,6 +1,6 @@
 ---
 title: "Cache answers from rate-limited websites: gwt-fscache"
-description: "Keep every good answer from FamilySearch and similar sites on disk, so a repeated request makes no network call and uses none of the rate limit."
+description: "Keep good answers from FamilySearch and similar sites on disk, so a request still in the cache makes no network call and uses no rate limit."
 ---
 
 # gwt-fscache
