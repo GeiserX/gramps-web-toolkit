@@ -5466,3 +5466,25 @@ def test_a_file_already_on_the_server_is_not_read_back(fake, scan):
     res = run(fake, _scan_op(scan))
     assert "file: file already on server" in res[0].actions
     assert not [c for c in fake.calls if c[0] == "GET" and c[1].endswith("/file")]
+
+
+def test_a_key_that_already_made_another_citation_stops_instead_of_reusing_it(fake):
+    """A citation's provenance is part of its identity: the same key with another source or page would give the
+    second act the first citation's source and leaf, so the op stops where a person has to decide."""
+    fake.add("sources", {"handle": "src2", "title": "Second register of Springfield"})
+    fake.add("events", {"handle": "ev1", "type": "Baptism"})
+    fake.add("events", {"handle": "ev2", "type": "Baptism"})
+    first = {"op": "add_citation", "key": "c-invented", "ruling": R, "source": "S0001", "page": "leaf 2",
+             "attach": [{"event": "E0001"}]}
+    assert run(fake, [first])[0].status == "done"
+    made = list(fake.store["citations"])
+    assert len(made) == 1
+    for source, page in (("S0002", "leaf 2"), ("S0001", "leaf 4")):
+        later = {**first, "source": source, "page": page, "attach": [{"event": "E0002"}]}
+        result = run(fake, [later])[0]
+        assert result.status == "conflict", result.actions
+        assert "another source or page" in " ".join(result.actions)
+        assert len(fake.store["citations"]) == 1, "the first citation is not reused or changed"
+        assert list(fake.store["citations"]) == made
+        assert not fake.by_id("events", "E0002").get("citation_list")
+    assert run(fake, [first])[0].status == "skip", "an exact repeat is still idempotent"

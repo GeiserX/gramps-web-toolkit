@@ -1,0 +1,3 @@
+gwt_apply/ops.py | why = fits(obj) if fits is not None else None | why = None | a key that already made something else stops instead of skipping
+gwt_apply/ops.py | if why: | if False: | the conflict the fits rule reports is raised, not ignored
+gwt_apply/ops.py | if row.get("source_handle") == source and (row.get("page") or "").strip() == page: | if True: | a citation of another source or page does not fit the op

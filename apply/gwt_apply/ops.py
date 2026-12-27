@@ -1330,11 +1330,16 @@ class Applier:
             self.c.context, self._flushing, self.c.unknown_write = context, False, unknown
         return failed
 
-    def _existing(self, cls: str, op: dict) -> dict | None:
-        """The object an earlier run made for this key, if any."""
+    def _existing(self, cls: str, op: dict, fits=None) -> dict | None:
+        """The object an earlier run made for this key, if any. With `fits`, an object of that key that does not
+        fit this op is a conflict: the key is taken by something else, and reusing it would hand this op the other
+        object's identity instead of stopping where a person has to decide. `fits` returns why it does not fit."""
         handle = stable_handle(op["key"])
         obj = self.c.get(cls, handle) if self.c.exists(cls, handle) else None
         if obj is not None:
+            why = fits(obj) if fits is not None else None
+            if why:
+                raise Conflict(f"key {op['key']!r} already made {cls} {self.label(obj)}: {why}")
             self.keymap[op["key"]] = handle
             self.actions.append(f"skip: {cls} {self.label(obj)} already made by key {op['key']!r}")
         return obj
@@ -2469,7 +2474,16 @@ class Applier:
     def add_citation(self, op):
         source = self.resolve("Source", op["source"])
         page = op["page"].strip()
-        cit = self._existing("Citation", op)
+
+        def fits(row):
+            """A citation's provenance is part of its identity: the same key with another source or page would
+            give this act the first citation's source and leaf, so the op stops instead of reusing it."""
+            if row.get("source_handle") == source and (row.get("page") or "").strip() == page:
+                return None
+            return ("it cites another source or page, and reusing it would give this act that provenance: give "
+                    "this role its own key, or correct that citation with update_citation")
+
+        cit = self._existing("Citation", op, fits)
 
         def same_page(row):  # a citation of the tree this add reuses, when its confidence and date agree
             return row.get("source_handle") == source and (row.get("page") or "").strip() == page

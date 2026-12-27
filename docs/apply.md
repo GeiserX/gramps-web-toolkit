@@ -264,7 +264,7 @@ Outside those cases, a person corrected since the list landed (by hand or by ano
 conflict: key collision: 'p-john' already made Person I0042, and it differs: first_name 'Jon' in the tree, 'John' in this op. If it is the same person, corrected since, make this op match the tree or drop it (key:p-john still finds the person); if it is another person, give it a new key
 ```
 
-The other `add_*` ops do not compare what a key already made yet: a reused key there is a skip whatever the object says, so keep keys unique across lists too.
+**A citation key stands for one provenance.** An `add_citation` whose key already made a citation is a skip only when that citation still names the op's source and the same page (compared without the surrounding spaces). Otherwise the op stops as a key collision and names the citation: a citation's source and leaf are what it is, so reusing it would hang the first act's provenance on the second. Give the second role its own key, or correct that citation with `update_citation`. The other `add_*` ops do not compare what a key already made yet: a reused key there is a skip whatever the object says, so keep keys unique across lists too.
 
 ### DNA matches
 
