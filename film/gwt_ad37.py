@@ -1,7 +1,8 @@
 """gwt-ad37: addresses and crop boxes for the public viewer of the Indre-et-Loire departmental archives.
 
   gwt-ad37 register --ark ARK
-  gwt-ad37 list --ark ARK [--count 400]
+  gwt-ad37 list --ark ARK [--count N]
+  gwt-ad37 units --base BASE.json [--rest RANGE.json ...]
   gwt-ad37 image --uuid UUID
   gwt-ad37 halves --width W --height H [--target 1500]
   gwt-ad37 scan --count N --every N --width W --height H [--strip 12]
@@ -17,6 +18,7 @@ import datetime
 import json
 import re
 import sys
+from pathlib import Path
 
 from gwt_landing import SOURCES, compare_landing, landing_objects
 
@@ -35,10 +37,60 @@ def register_url(ark):
     return f'{HOST}/ark:/37621/{check_ark(ark)}'
 
 
-def list_url(ark, count):
+def list_url(ark, count=None):
+    """The address of the image list. Without a count it asks for the whole list, which is the only call that
+    returns `counts.media`, the true number of views; with a count it asks for that range, which the API caps at
+    fifteen and answers as a flat object keyed by index."""
+    if count is None:
+        return f'{HOST}/visualizer/api?arkName={check_ark(ark)}&group=0'
     if count < 1:
         raise ValueError('the count is at least 1')
     return f'{HOST}/visualizer/api?arkName={check_ark(ark)}&start=0&end={count}&group=0'
+
+
+def range_url(ark, start, end):
+    """The address of one range of the image list: `start` alone is refused, and an `end` past the last view
+    answers something else, so the caller asks for a range it knows is inside the unit."""
+    if not 0 <= start <= end:
+        raise ValueError('a range needs 0 <= start <= end')
+    return f'{HOST}/visualizer/api?arkName={check_ark(ark)}&start={start}&end={end}&group=0'
+
+
+def _view(row):
+    """One view of an API answer: its uuid and the addresses the archive serves it at."""
+    uuid = row.get('uuid') if isinstance(row, dict) else None
+    if not isinstance(uuid, str) or not UUID.fullmatch(uuid):
+        raise ValueError('a view without a uuid: ' + repr(row))
+    return {'uuid': uuid, 'url': row.get('url') or image_url(uuid), 'native': image_url(uuid)}
+
+
+def views(base, *rest):
+    """Every view of a unit, from the whole-list answer and the ranges that complete it.
+
+    The whole-list answer carries `counts.media`, the true number of views, but its `media` array is cut at
+    fifteen; a range answer is a flat object keyed by the index of each view. The views come in index order and
+    the answer says how many are still missing, so a short list is never taken for the whole unit."""
+    if not isinstance(base, dict) or not isinstance(base.get('media'), list):
+        raise ValueError('the whole-list answer has no media array')
+    rows = [_view(row) for row in base['media']]
+    for answer in rest:
+        if not isinstance(answer, dict):
+            raise ValueError('a range answer is an object keyed by index')
+        keys = sorted((key for key in answer if str(key).isdigit()), key=int)
+        if not keys:
+            raise ValueError('a range answer has no indexed views: it is not the answer to a start/end call')
+        rows.extend(_view(answer[key]) for key in keys)
+    total = (base.get('counts') or {}).get('media') if isinstance(base.get('counts'), dict) else None
+    if not isinstance(total, int) or isinstance(total, bool):
+        raise ValueError('the whole-list answer has no counts.media')
+    seen, ordered = set(), []
+    for row in rows:
+        if row['uuid'] not in seen:
+            seen.add(row['uuid'])
+            ordered.append(row)
+    for i, row in enumerate(ordered, 1):
+        row['index'] = i
+    return ordered, max(0, total - len(ordered))
 
 
 def image_url(uuid):
@@ -194,6 +246,21 @@ def cmd_list(args):
     return 0
 
 
+def cmd_units(args):
+    """Print every view of a unit from the saved answers: index, uuid and the native image address."""
+    base = json.loads(Path(args.base).read_text(encoding='utf-8'))
+    rest = [json.loads(Path(path).read_text(encoding='utf-8')) for path in args.rest or []]
+    rows, missing = views(base, *rest)
+    for row in rows:
+        print(f"{row['index']}\t{row['uuid']}\t{row['native']}")
+    if missing:
+        print(f'gwt-ad37: {missing} view(s) missing: the whole-list answer has {len(base["media"])} of '
+              f'{base["counts"]["media"]} views; ask for the rest with a range and pass it as --rest',
+              file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_image(args):
     print(image_url(args.uuid))
     return 0
@@ -304,6 +371,10 @@ def main(argv=None):
     li.add_argument('--ark', required=True)
     li.add_argument('--count', type=int, default=400, help='the last image index, counted from 0; the API refuses an index past the end of the register, so ask in batches of 100 (default 400)')
     li.set_defaults(fn=cmd_list)
+    un = sub.add_parser('units', help='every view of a unit from the saved API answers: index, uuid and the native image')
+    un.add_argument('--base', required=True, help='the whole-list answer (no start or end): it carries counts.media and up to 15 views')
+    un.add_argument('--rest', action='append', help='a range answer (start and end) for the views the whole-list answer cut; repeatable')
+    un.set_defaults(fn=cmd_units)
     im = sub.add_parser('image', help='the address of one full image')
     im.add_argument('--uuid', required=True)
     im.set_defaults(fn=cmd_image)

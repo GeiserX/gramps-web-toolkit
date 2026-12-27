@@ -1,0 +1,5 @@
+gwt_ad37.py |     return ordered, max(0, total - len(ordered)) |     return ordered, 0 | a short list is never taken for the whole unit
+gwt_ad37.py |         keys = sorted((key for key in answer if str(key).isdigit()), key=int) |         keys = sorted(answer, key=str) | a range answer is read by its indexed keys
+gwt_ad37.py |         if not keys: |         if False: | a range answer without indexed views is refused
+gwt_ad37.py |         if row['uuid'] not in seen: |         if True: | a view repeated between the answers is listed once
+gwt_ad37.py |     if count is None: |     if False: | the whole list is the call without a range
