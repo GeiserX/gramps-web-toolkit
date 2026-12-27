@@ -1,5 +1,5 @@
 ---
-title: "Import a GEDCOM into Gramps Web without duplicates"
+title: "Import a GEDCOM into Gramps Web and review duplicates"
 description: "Use gwt-import-gedcom to add a GEDCOM to a tree that already has people: look-alikes wait for your decision. It can also audit, split and export."
 ---
 

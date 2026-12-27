@@ -1,6 +1,6 @@
 ---
 title: "Genealogy site addresses tried, and what each returned"
-description: "A log of outside addresses that were tried, with the conditions, the result, the robots.txt rule and the date, so nobody repeats the same test."
+description: "A log of outside addresses that were tried, with the conditions, the result, the robots.txt rule and the date, so you can skip a test already done."
 ---
 
 # External endpoints tried

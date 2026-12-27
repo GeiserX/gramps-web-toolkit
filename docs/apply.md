@@ -1,6 +1,6 @@
 ---
 title: "Apply a change list to a Gramps Web tree: gwt-apply"
-description: "Write a reviewed change list to Gramps Web. It reads before every write, skips what is already there, logs each call and is a dry run by default."
+description: "Write a reviewed change list to Gramps Web. It reads before every write, skips what is already there, logs each real run and is a dry run by default."
 ---
 
 # gwt-apply

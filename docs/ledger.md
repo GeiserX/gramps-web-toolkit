@@ -1,5 +1,5 @@
 ---
-title: "Log genealogy searches so none is repeated: gwt-ledger"
+title: "Log genealogy searches to avoid repeats: gwt-ledger"
 description: "Keep one shared log of what was searched, where and with what result, plus archive requests, due dates and the image ranges already read."
 ---
 
