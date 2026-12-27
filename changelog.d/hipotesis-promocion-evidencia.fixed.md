@@ -1,0 +1,1 @@
+- `gwt-hipotesis promover` rechaza un acta o un motivo vacíos o compuestos solo de espacios y no emite un plan que retire la etiqueta de hipótesis.

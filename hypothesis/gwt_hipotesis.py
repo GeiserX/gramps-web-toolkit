@@ -158,10 +158,14 @@ def cmd_cargar(args):
     return 0
 
 def cmd_promover(args):
+    acta, motivo = args.acta.strip(), args.motivo.strip()
+    if not acta or not motivo:
+        print('gwt-hipotesis: promover needs non-blank --acta and --motivo', file=sys.stderr)
+        return 2
     ops = [{'op': 'remove_tag', 'key': f'promocion-{args.persona}-tag', 'ruling': args.ruling,
             'target': {'person': args.persona}, 'name': args.etiqueta, 'expect': 'present'},
            {'op': 'add_note', 'key': f'promocion-{args.persona}-nota', 'ruling': args.ruling,
-            'type': 'Research', 'text': f'Confirmada por {args.acta.strip()}: {args.motivo.strip()}',
+            'type': 'Research', 'text': f'Confirmada por {acta}: {motivo}',
             'attach': [{'person': args.persona}]}]
     for op in ops:
         print(json.dumps(op, ensure_ascii=False))

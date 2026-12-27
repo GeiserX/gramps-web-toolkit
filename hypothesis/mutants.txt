@@ -13,3 +13,5 @@ gwt_hipotesis.py | if len(set(fields)) != len(fields): | if False: | a repeated 
 gwt_hipotesis.py | if None in row or any(value is None for value in row.values()): | if None in row: | a truncated row cannot silently leave a column unfilled
 gwt_hipotesis.py | if None in row or any(value is None for value in row.values()): | if any(value is None for value in row.values()): | surplus fields cannot silently leave the header scope
 gwt_hipotesis.py | reader = csv.DictReader(fh, delimiter='\t', strict=True) | reader = csv.DictReader(fh, delimiter='\t') | malformed quotes make the whole plan invalid
+gwt_hipotesis.py |     if not acta or not motivo: |     if False: | a blank act or reason still writes a promotion plan
+gwt_hipotesis.py |     acta, motivo = args.acta.strip(), args.motivo.strip() |     acta, motivo = args.acta, args.motivo | padding survives into the promotion plan

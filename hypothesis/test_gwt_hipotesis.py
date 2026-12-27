@@ -151,6 +151,28 @@ class Hipotesis(unittest.TestCase):
         self.assertIn('Confirmada por bautismo Villaverde 1704: padres y fecha cuadran', ops[1]['text'])
         self.assertIn('agente del servidor', err)
 
+    def _promover_rejects_missing_evidence(self, flag, other_flag, other_value):
+        argv = ['promover', '--persona', 'I9001', '--ruling', 'r100', other_flag, other_value]
+        for value in (None, '', ' \t', '\u00a0\u2003\u3000'):
+            with self.subTest(flag=flag, value=value):
+                code, out, err = run(argv if value is None else argv + [flag, value])
+                self.assertEqual((code, out), (2, ''))
+                self.assertIn(flag, err)
+
+    def test_promover_rejects_missing_act_with_valid_reason(self):
+        self._promover_rejects_missing_evidence('--acta', '--motivo', 'filiazione esplicita')
+
+    def test_promover_rejects_missing_reason_with_valid_act(self):
+        self._promover_rejects_missing_evidence('--motivo', '--acta', 'atto inventato')
+
+    def test_promover_trims_nonblank_act_and_reason_without_changing_plan(self):
+        def plan(acta, motivo):
+            return run(['promover', '--persona', 'I9001', '--acta', acta, '--motivo', motivo, '--ruling', 'r100'])
+        bare = plan('atto inventato', 'filiazione esplicita')
+        padded = plan('\u00a0atto inventato  ', '\tfiliazione esplicita\u2003')
+        self.assertEqual(padded, bare)
+        self.assertEqual(bare[0], 0)
+
     def test_promover_needs_all_fields(self):
         code, _, err = run(['promover', '--persona', 'I9001'])
         self.assertEqual(code, 2)
