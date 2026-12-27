@@ -1,0 +1,10 @@
+tool	note
+ad37	the catalogue search refuses a bare keyword (400 "La requete emise est invalide"): pass target=, and for a parish target=controlledAccessGeographicName
+fulltext	one word only; narrow with q.groupName=<DGS>, and cut the saved answer to your film, place or years afterwards with `gwt-fulltext filtra`
+fulltext	the OCR is a finder, never a negative: a page it cannot read is not in the index at all, so a missing hit proves nothing
+fan	--generations N draws N rings, the outer ones empty when the tree is shallower; --auto reads every known generation and adds one empty ring
+books	`status --target` and `export` close a year of a register without doubts, and the log's own readings are a book's limit, not the sheet's years
+fs	Spanish marriage indexes are separate books with their own DGS, ordered by the groom's given name, and they give the book and folio of the act
+restrict	a film marked restringido in the gwt-fsrestrict register does not open through the full-text search either: check the register before spending a session
+viewer	the "Enter Image number" field only navigates when the number is written with the input native setter and then blur plus Enter
+viewer	the Transcript panel gives the text of the whole item: fix the act with it before hunting the line on the image

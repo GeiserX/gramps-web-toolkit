@@ -8,6 +8,7 @@ from pathlib import Path
 from .version import DIST, version
 
 TOOLS = {
+    "brief": ("gwt_core.brief", "what this copy knows and what the field taught about a tool"),
     "queue-audit": ("gwt_queue_audit", "offline read-only queue consistency audit"),
     "install-doctor": ("gwt_install_doctor", "offline static packaging diagnostic"),
     "retry-after": ("gwt_retry_after", "offline Retry-After proposal, never changes live gate state"),
