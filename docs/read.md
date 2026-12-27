@@ -56,6 +56,15 @@ Every request goes the same way (the INSEE source makes none). A fresh answer in
 | JSON of an unexpected shape, the Genae search form whose localities cannot be parsed, or another HTTP error (a 404, a 501) | nothing saved, the gate is not told | 1 |
 | the gate is paused, or another command of this FamilySearch account is running (the account lock) | no request at all | 6 |
 
+A search that finds nothing always exits 2, so the answer alone does not say why. The run ends with a
+`conclusion` line whose third field says how the collection's years sit against the years asked:
+`covered` (it holds them all: nothing matched), `partial` or `outside` (the collection does not hold those
+years, so the empty answer is not a negative), `unknown` (the collection does not say its years, or was
+picked with `--collection` by id, which does not read the catalogue), or `not-asked` (no year was asked).
+A search that finds something keeps its shape and prints no `conclusion` line. Whoever records an empty
+answer as a negative (`none` in `gwt-ledger`) can do so only when the state is `covered`; the other states
+leave it `unproven`.
+
 ## Canary controls
 
 A search that finds nothing proves nothing unless the site could have answered. A site under a soft block can answer HTTP 200 with an empty page skeleton, a site can change its "no results" wording, and a filter can stop working. Each source therefore declares canary searches: public, neutral queries that any working copy of the site answers with at least a known number of rows.

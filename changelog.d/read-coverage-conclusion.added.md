@@ -1,0 +1,1 @@
+`gwt-read familysearch search` termina una busqueda vacia con una linea `conclusion` que dice si la coleccion cubre los anos pedidos (`covered`, `partial`, `outside`, `unknown` o `not-asked`), tambien al elegir la coleccion por id; el codigo de salida sigue siendo 2 y una busqueda con resultados no cambia.

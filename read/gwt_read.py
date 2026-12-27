@@ -686,13 +686,19 @@ def pick_collection(rows, name):
     return None, carry
 
 
+def years_span(years):
+    """The first and last year of a collection row's years: 'A-B', or a lone 'A'."""
+    first, _, last = years.partition('-')
+    return int(first), int(last or first)
+
+
 def coverage_gap(row, asked, window):
     """The asked years (each +-window) the collection's years do not cover, as 'A-B' spans clipped to the
     asked range; [] when it covers them all or its years are unknown. The gap is printed before the search, so
     an empty answer is never read as 'no results' when the collection does not hold those years at all."""
     if not asked or not row['years']:
         return []
-    start, end = (int(y) for y in row['years'].split('-'))
+    start, end = years_span(row['years'])
     lo, hi = min(asked) - window, max(asked) + window
     gaps = []
     if lo < start:
@@ -700,6 +706,26 @@ def coverage_gap(row, asked, window):
     if hi > end:
         gaps.append(f'{max(lo, end + 1)}-{hi}')
     return gaps
+
+
+COVERAGE_STATES = ('covered', 'partial', 'outside', 'unknown', 'not-asked')
+
+
+def coverage_state(row, asked, window):
+    """How the collection's years sit against the asked years, as one word a consumer can branch on: 'covered'
+    when it holds them all, 'partial' when some fall outside, 'outside' when none fall inside, 'unknown' when
+    the collection does not say its years (or was picked by id, so the catalogue was never read), and
+    'not-asked' when no year was asked. `coverage_gap` prints the spans; this is the word that keeps an empty
+    answer from being read as 'no such record' when the collection does not hold those years at all."""
+    if not asked:
+        return 'not-asked'
+    if not row or not row.get('years'):
+        return 'unknown'
+    if not coverage_gap(row, asked, window):
+        return 'covered'
+    start, end = years_span(row['years'])
+    lo, hi = min(asked) - window, max(asked) + window
+    return 'outside' if hi < start or lo > end else 'partial'
 
 
 def write_collections(out_dir, rows):
@@ -735,6 +761,8 @@ def cmd_search(a, R):
     if cname and a.collection:
         err('give --collection or --collection-name, not both')
         return EXIT_USAGE
+    asked = [y for y in (a.by, a.dy, a.my) if y]
+    coverage = coverage_state(None, asked, a.years)
     if cname:
         st, rh, body, cached = R.get(collections_url(), {'accept': ACCEPT_SEARCH}, expect=is_collection_list,
                                      refresh=a.refresh)
@@ -747,7 +775,8 @@ def cmd_search(a, R):
             return EXIT_USAGE
         a.collection = row['id']
         out(f"collection\t{row['id']}\t{row['title']}")
-        gaps = coverage_gap(row, [y for y in (a.by, a.dy, a.my) if y], a.years)
+        coverage = coverage_state(row, asked, a.years)
+        gaps = coverage_gap(row, asked, a.years)
         if gaps:
             out(f"coverage\t{row['id']} covers {row['years']}; not covered: {', '.join(gaps)}")
     if getattr(a, 'parents_only', False) and not (a.father or a.mother):
@@ -785,8 +814,12 @@ def cmd_search(a, R):
     if pages > 1 and merged:
         _write_all(first_base, merged, getattr(a, 'near', ()), mark=mark)
     if mark:
-        return EXIT_OK if [c for c in merged if c.get('parents_only') != 'out'] else EXIT_EMPTY
-    return code if not merged else EXIT_OK
+        code = EXIT_OK if [c for c in merged if c.get('parents_only') != 'out'] else EXIT_EMPTY
+    else:
+        code = code if not merged else EXIT_OK
+    if code == EXIT_EMPTY:
+        out(f'conclusion\tempty\t{coverage}')
+    return code
 
 
 def _write_all(base, cands, near, mark=None):

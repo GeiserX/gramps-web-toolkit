@@ -421,6 +421,90 @@ class CollectionName(Base):
         self.assertEqual(len(net.requests), 0, 'the option check runs before any request')
 
 
+EMPTY_SEARCH = {'results': 0, 'entries': []}
+
+
+class CoverageConclusion(Base):
+    """An empty answer says whether the collection covers the asked years: the exit code stays 2, and the
+    conclusion line is what keeps a coverage gap from being recorded as 'no such record'."""
+
+    def search_empty(self, gate, *extra, collections=False):
+        answers = [(200, json.dumps(EMPTY_SEARCH).encode())]
+        if collections:
+            answers.insert(0, (200, json.dumps(COLLECTION_LIST).encode()))
+        net = FakeNet(gate, *answers)
+        return self.run_fs(['search', '--surname', 'Zorvalo', *extra], net, gate)
+
+    def test_empty_inside_the_years_says_covered(self):
+        code, lines, _ = self.search_empty(FakeGate(), '--collection-name', 'Alabama', '--by', '1851',
+                                           collections=True)
+        self.assertEqual(code, 2)
+        self.assertEqual(lines['conclusion'], 'empty\tcovered')
+        self.assertNotIn('coverage', lines, 'nothing to warn about: the collection holds those years')
+
+    def test_empty_above_the_years_says_outside(self):
+        code, lines, _ = self.search_empty(FakeGate(), '--collection-name', 'Alabama', '--by', '1600',
+                                           collections=True)
+        self.assertEqual(code, 2)
+        self.assertEqual(lines['conclusion'], 'empty\toutside')
+        self.assertEqual(lines['coverage'], '1743384 covers 1711-1992; not covered: 1598-1602')
+
+    def test_empty_across_the_lower_edge_says_partial(self):
+        code, lines, _ = self.search_empty(FakeGate(), '--collection-name', 'Alabama', '--by', '1712',
+                                           '--dy', '1700', collections=True)
+        self.assertEqual(code, 2)
+        self.assertEqual(lines['conclusion'], 'empty\tpartial')
+        self.assertEqual(lines['coverage'], '1743384 covers 1711-1992; not covered: 1698-1710')
+
+    def test_empty_from_a_collection_without_years_says_unknown(self):
+        code, lines, _ = self.search_empty(FakeGate(), '--collection-name', 'Villazul Bautismos',
+                                           '--by', '1851', collections=True)
+        self.assertEqual(code, 2)
+        self.assertEqual(lines['conclusion'], 'empty\tunknown')
+        self.assertNotIn('coverage', lines, 'a collection without years says nothing about coverage')
+
+    def test_empty_from_a_collection_picked_by_id_says_unknown(self):
+        gate = FakeGate()
+        code, lines, _ = self.search_empty(gate, '--collection', '1743384', '--by', '1851')
+        self.assertEqual(code, 2)
+        self.assertEqual(lines['conclusion'], 'empty\tunknown',
+                         'the catalogue is not read for an id, so the years are not known')
+        self.assertEqual(len(gate.waits), 1, 'picking by id still makes one request, not two')
+
+    def test_empty_without_a_year_says_not_asked(self):
+        code, lines, _ = self.search_empty(FakeGate(), '--collection-name', 'Alabama', collections=True)
+        self.assertEqual(code, 2)
+        self.assertEqual(lines['conclusion'], 'empty\tnot-asked')
+
+    def test_an_answer_with_results_says_nothing_new(self):
+        gate = FakeGate()
+        net = FakeNet(gate, (200, json.dumps(SEARCH).encode()))
+        code, lines, _ = self.run_fs(['search', '--given', 'Ana', '--surname', 'Zorvalo', '--by', '1851'], net, gate)
+        self.assertEqual(code, 0)
+        self.assertNotIn('conclusion', lines, 'the shape of a search that found something does not change')
+
+    def test_the_state_of_each_shape(self):
+        rows = gwt_read.collection_rows(COLLECTION_LIST)
+        alabama = [r for r in rows if r['id'] == '1743384'][0]
+        self.assertEqual(gwt_read.coverage_state(alabama, [1851], 2), 'covered')
+        self.assertEqual(gwt_read.coverage_state(alabama, [1600], 2), 'outside')
+        self.assertEqual(gwt_read.coverage_state(alabama, [1712, 1700], 2), 'partial')
+        self.assertEqual(gwt_read.coverage_state(None, [1851], 2), 'unknown')
+        self.assertEqual(gwt_read.coverage_state({'years': ''}, [1851], 2), 'unknown')
+        self.assertEqual(gwt_read.coverage_state(alabama, [], 2), 'not-asked')
+
+    def test_a_lone_year_is_its_own_span(self):
+        self.assertEqual(gwt_read.years_span('1850'), (1850, 1850))
+        self.assertEqual(gwt_read.years_span('1700-1950'), (1700, 1950))
+        lone = {'years': '1850'}
+        self.assertEqual(gwt_read.coverage_gap(lone, [1850], 0), [], 'the year itself is covered')
+        self.assertEqual(gwt_read.coverage_state(lone, [1850], 0), 'covered')
+        self.assertEqual(gwt_read.coverage_gap(lone, [1850], 2), ['1848-1849', '1851-1852'],
+                         'the window around a lone year is not covered by it')
+        self.assertEqual(gwt_read.coverage_state(lone, [1850], 2), 'partial')
+        self.assertEqual(gwt_read.coverage_state(lone, [1900], 2), 'outside')
+
+
 class SessionAuth(Base):
     TOKEN2 = 'tok-ZZ9-invented-session-abcdef0123456789'
 

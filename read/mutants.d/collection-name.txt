@@ -4,3 +4,9 @@ gwt_read.py | if cname and a.collection: | if cname and False: | --collection an
 gwt_read.py | if len(exact) == 1: | if len(exact) >= 1: | two collections with the same title pick none, never the first
 gwt_read.py | gaps.append(f'{lo}-{min(hi, start - 1)}') | gaps.append(f'{lo}-{start - 1}') | the gap below is clipped to the asked range
 gwt_read.py | gaps.append(f'{max(lo, end + 1)}-{hi}') | gaps.append(f'{end + 1}-{hi}') | the gap above is clipped to the asked range
+gwt_read.py | if not coverage_gap(row, asked, window): | if True: | an empty answer inside the collection's years is covered, not partial
+gwt_read.py | return 'outside' if hi < start or lo > end else 'partial' | return 'outside' if hi < start and lo > end else 'partial' | an asked range wholly above or below the collection is outside, never partial
+gwt_read.py | if not row or not row.get('years'): | if not row: | a collection row without years is unknown coverage, not covered
+gwt_read.py | return 'not-asked' | return 'unknown' | no year asked is not-asked, never unknown
+gwt_read.py | out(f'conclusion\tempty\t{coverage}') | out(f'conclusion\tempty\tunknown') | an empty search says the state it worked out, not a fixed word
+gwt_read.py | return int(first), int(last or first) | return int(first), int(first) | a lone year spans itself, and a range keeps its last year
