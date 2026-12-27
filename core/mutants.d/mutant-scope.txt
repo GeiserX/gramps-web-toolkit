@@ -1,0 +1,6 @@
+../.github/scripts/run_tests.py |     if any(path not in targets and path not in edited |     if any(path not in targets | an edited helper runs every row of the package
+../.github/scripts/run_tests.py |                     if moved & parts: |                     if False: | a target that imports a changed module is near the change
+../.github/scripts/run_tests.py |     return any("/" not in path and Path(path).name in PYTEST_CONFIG for path in changed) |     return any(Path(path).name in PYTEST_CONFIG for path in changed) | only a root pytest config affects every package
+../.github/scripts/run_tests.py |         near.update(row for row, _target in rows if row[0].relative_to(ROOT).as_posix() in changed) |         near.update(row for row, _target in rows if False) | a changed listing brings its rows
+../.github/scripts/run_tests.py |     return rows if wanted is None else [row for row in rows if (row[0], row[1]) in wanted] |     return rows | the selected rows are the ones the change can affect
+../.github/scripts/run_tests.py |     affected = set().union(*hits, stems - named("\n".join(texts.values()))) |     affected = set().union(*hits) | a target no test names is still near an edited test

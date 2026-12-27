@@ -43,11 +43,13 @@ def test_real_mutation_is_killed_after_control(tmp_path, monkeypatch, capsys):
     assert "1 mutants, 1 killed" in capsys.readouterr().out
 
 
-def test_changed_files_keep_only_rows_for_those_files(tmp_path, monkeypatch, capsys):
+def test_changed_files_keep_only_the_rows_the_change_can_affect(tmp_path, monkeypatch, capsys):
     setup_repo(tmp_path, monkeypatch, "from value import VALUE\ndef test_value():\n    assert VALUE == 1\n")
-    assert runner.run_mutants(["probe"], changed={"probe/other.py"}) == 0
+    assert runner.run_mutants(["probe"], changed={"other/x.py"}) == 0  # nothing changed in this package
     assert "0 mutants, 0 killed" in capsys.readouterr().out
     assert runner.run_mutants(["probe"], changed={"probe/value.py"}) == 1  # the no-op row survives
+    assert "1 mutants, 0 killed" in capsys.readouterr().out
+    assert runner.run_mutants(["probe"], changed={"probe/helper.py"}) == 1  # a file no row changes runs them all
     assert "1 mutants, 0 killed" in capsys.readouterr().out
 
 

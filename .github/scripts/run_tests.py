@@ -19,12 +19,16 @@ Usage:
   python3 .github/scripts/run_tests.py [--only PKG[,PKG...]]
   python3 .github/scripts/run_tests.py --mutants [--only PKG[,PKG...]] [--shard I/N]
   python3 .github/scripts/run_tests.py --mutants --changed-files FILE [--budget SECONDS]
+  python3 .github/scripts/run_tests.py --mutants --base REF [--budget SECONDS]
   python3 .github/scripts/run_tests.py --rows [--only PKG[,PKG...]]
 
---changed-files FILE (one repo-relative path per line, as `git diff --name-only` prints) keeps only
-the rows that target a changed file, or sit in a changed listing; --budget SECONDS stops starting
-new mutants after that long and says how many were left, without failing. A pull request uses both;
-the full list still runs on main (nightly), so a skipped row is late, never lost.
+--changed-files FILE (one repository-relative path per line, as `git diff --name-only` prints) keeps only
+the rows that those paths can affect (see changed_rows: a row whose target file changed, a row whose target
+imports a changed file of the same package, a row in a changed listing, a row that the package's tests may
+guard less now, and every row when a root pytest config changed); --base REF takes the same paths from
+`git diff REF...HEAD` plus the files git does not track yet. --budget SECONDS stops starting new mutants
+after that long and says how many were left, without failing. A pull request uses both; the full list
+still runs on main (nightly), so a skipped row is late, never lost.
 
 --shard I/N runs every Nth selected row from the Ith, using the same checkout and filters
 for all shards. It cannot be combined with --budget.
@@ -32,6 +36,7 @@ for all shards. It cannot be combined with --budget.
 Standard library only.
 """
 import argparse
+import ast
 import os
 import re
 import shutil
@@ -40,6 +45,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -195,6 +201,115 @@ def shard(text):
     return i, n
 
 
+def _module_name(path):
+    """The importable leaf name of a file: a package initializer is imported by its folder name."""
+    p = Path(path)
+    return p.parent.name if p.name == "__init__.py" else p.stem
+
+
+PYTEST_CONFIG = {"conftest.py", "pytest.ini", ".pytest.ini", "pytest.toml", ".pytest.toml", "tox.ini", "setup.cfg"}
+
+
+def root_pytest_changed(changed):
+    """Whether a repository-root pytest config changed, which can affect every package's tests."""
+    return any("/" not in path and Path(path).name in PYTEST_CONFIG for path in changed)
+
+
+def less_guarded(name, targets, changed):
+    """Which of `targets`, the files that the rows of package `name` change, its tests may guard less after this change.
+
+    All targets count when a file that no row of the package changes is edited (a test, a helper, a fixture, a pytest
+    config), because nothing says which rows it reaches. A changed test alone narrows to the targets it names by module,
+    plus the targets no test of the package names: a test can reach those through a command."""
+    own = {path for path in changed if path.startswith(f"{name}/")}
+    edited = {path for path in own if re.fullmatch(r"test_.*\.py", Path(path).name)}
+    if any(path not in targets and path not in edited
+           and not path.startswith((f"{name}/mutants.txt", f"{name}/mutants.d/")) for path in own):
+        return targets
+    if not edited:
+        return set()
+    stems = {_module_name(target) for target in targets}
+
+    def named(text):
+        return {stem for stem in stems if re.search(rf"\b{re.escape(stem)}\b", text)}
+
+    texts = {path: ((ROOT / path).read_bytes().decode("utf-8", errors="replace") if (ROOT / path).exists() else "")
+             for path in edited}
+    hits = [named(Path(path).stem.removeprefix("test_") + "\n" + texts[path]) for path in edited]
+    if not all(hits):
+        return targets
+    for test in (ROOT / name).rglob("test_*.py"):
+        path = test.relative_to(ROOT).as_posix()
+        if path not in changed and not _skip(test):
+            texts[path] = test.read_bytes().decode("utf-8", errors="replace")
+    affected = set().union(*hits, stems - named("\n".join(texts.values())))
+    return {target for target in targets if _module_name(target) in affected}
+
+
+def importers(name, targets, changed):
+    """The `targets` that import a changed target of package `name` directly, by module or package name."""
+    moved = {_module_name(path) for path in targets & changed if path.startswith(f"{name}/")}
+    found = set()
+    for target in targets if moved else ():
+        if target.endswith(".py"):
+            for node in ast.walk(ast.parse((ROOT / target).read_bytes())):
+                if isinstance(node, (ast.Import, ast.ImportFrom)):
+                    names = [alias.name for alias in node.names] + [getattr(node, "module", None) or ""]
+                    parts = {part for n in names for part in n.split(".") if part}
+                    if getattr(node, "level", 0):
+                        for parent in Path(target).parents[node.level - 1:]:
+                            pos = parent.as_posix()
+                            if pos == name or pos.startswith(f"{name}/"):
+                                parts.add(parent.name)
+                    if moved & parts:
+                        found.add(target)
+    return found
+
+
+def changed_rows(pkgs, changed):
+    """The {(listing, line number)} of the rows a change to `changed` (repository-relative paths) can affect: a row
+    whose target file changed, whichever package lists it; a row whose target imports a changed file of the same
+    package; a row that the package's tests may guard less now (see less_guarded); a row in a changed listing; and
+    every row in the repository when a root pytest config changed."""
+    changed = set(changed)
+    root_cfg = root_pytest_changed(changed)
+    near = set()
+    by_pkg = []
+    for name in pkgs:
+        rows = []
+        for listing in mutant_listings(ROOT / name):
+            for n, file, _text, _repl, _why in read_mutants(listing):
+                rows.append(((listing, n), (ROOT / name / file).resolve().relative_to(ROOT.resolve()).as_posix()))
+        by_pkg.append((name, rows))
+    all_targets = {target for _name, rows in by_pkg for _row, target in rows}
+    imported = set()
+    if not root_cfg:
+        for pkg in {Path(target).parts[0] for target in all_targets if len(Path(target).parts) > 1}:
+            imported.update(importers(pkg, {t for t in all_targets if t.startswith(f"{pkg}/")}, changed))
+    for name, rows in by_pkg:
+        targets = {target for _row, target in rows}
+        listings = {listing.relative_to(ROOT).as_posix() for listing in mutant_listings(ROOT / name)}
+        affected = targets if root_cfg else {*changed, *less_guarded(name, targets, changed), *imported}
+        near.update(row for row, target in rows if target in affected)
+        near.update(row for row, _target in rows if row[0].relative_to(ROOT).as_posix() in changed)
+    print(f"{len(changed)} files changed: {len(near)} rows near the change", flush=True)
+    return near
+
+
+def git_changes(base):
+    """The repository-relative paths that differ between `base` and HEAD, with a file git does not track yet counted."""
+    out = subprocess.run(["git", "-C", str(ROOT), "diff", "--name-only", "--no-renames", f"{base}...HEAD"],
+                         stdout=subprocess.PIPE, text=True, check=True).stdout.split()
+    out += subprocess.run(["git", "-C", str(ROOT), "ls-files", "--others", "--exclude-standard"],
+                          stdout=subprocess.PIPE, text=True, check=True).stdout.split()
+    return set(out)
+
+
+def scoped_rows(rows, wanted):
+    """The rows a run keeps: every one when no --base was given, only the selected ones otherwise."""
+    return rows if wanted is None else [row for row in rows if (row[0], row[1]) in wanted]
+
+
 def run_mutants(pkgs, changed=None, budget=None, part=(1, 1)):
     total = killed = skipped = offset = 0
     problems = row_problems(pkgs)
@@ -203,6 +318,7 @@ def run_mutants(pkgs, changed=None, budget=None, part=(1, 1)):
             print(f"FAIL {p}", flush=True)
         print(f"{len(problems)} mutants rows cannot apply; no mutant was run")
         return len(problems)
+    wanted = changed_rows(pkgs, changed) if changed is not None else None
     started = time.monotonic()
     for name in pkgs:
         listings = mutant_listings(ROOT / name)
@@ -213,8 +329,7 @@ def run_mutants(pkgs, changed=None, budget=None, part=(1, 1)):
         except ValueError as exc:
             problems.append(str(exc))
             continue
-        if changed is not None:
-            rows = [r for r in rows if f"{name}/{r[2]}" in changed or r[0].relative_to(ROOT).as_posix() in changed]
+        rows = scoped_rows(rows, wanted)
         mine = [row for i, row in enumerate(rows, offset) if i % part[1] == part[0] - 1]
         offset += len(rows)
         if not mine:
@@ -265,7 +380,8 @@ def main(argv=None):
     ap.add_argument("--mutants", action="store_true", help="apply each <pkg>/mutants.txt row and fail if tests still pass")
     ap.add_argument("--rows", action="store_true",
                     help="only check that every mutants row can apply (file exists, text occurs once); runs no test")
-    ap.add_argument("--changed-files", metavar="FILE", help="with --mutants: only rows that target a path listed in FILE")
+    ap.add_argument("--changed-files", metavar="FILE", help="with --mutants: only the rows that the paths in FILE can affect")
+    ap.add_argument("--base", metavar="REF", help="with --mutants: the same, with the paths taken from git diff REF...HEAD")
     ap.add_argument("--budget", type=int, metavar="SECONDS", help="with --mutants: stop starting new mutants after this long")
     ap.add_argument("--shard", type=shard, metavar="I/N", help="with --mutants: run only part I of N")
     args = ap.parse_args(argv)
@@ -288,9 +404,13 @@ def main(argv=None):
         return 1 if problems else 0
     if args.mutants:
         pkgs = [p for p in tested if not only or p in only]
+        if args.changed_files and args.base:
+            ap.error("--changed-files and --base cannot be combined")
         changed = None
         if args.changed_files:
             changed = {l.strip() for l in Path(args.changed_files).read_text().splitlines() if l.strip()}
+        elif args.base:
+            changed = git_changes(args.base)
         return 1 if run_mutants(pkgs, changed, args.budget, args.shard or (1, 1)) else 0
     unknown = sorted(set(only) - set(tested))
     if unknown:
