@@ -5629,6 +5629,7 @@ class AutoFamilyMergeFake(MergingFake):
             for hb, fb in fams[i + 1:]:
                 if fa.get("father_handle") and (fa.get("father_handle"), fa.get("mother_handle")) == (
                         fb.get("father_handle"), fb.get("mother_handle")):
+                    fa["attribute_list"].append({"type": "Merged Gramps ID", "value": fb["gramps_id"]})
                     self.store["families"].pop(hb, None)
 
 
@@ -6171,8 +6172,8 @@ def test_update_before_later_removal_is_not_replayed(finish, verify):
     assert fake.store["people"]["keep"]["primary_name"]["first_name"] == "keep"
 
 
-@pytest.mark.parametrize("legacy", [True, False])
-def test_corrected_copy_resumes_unchanged_removals_with_explicit_log(fake, tmp_path, env, legacy):
+@pytest.mark.parametrize("exact_path", [True, False])
+def test_corrected_copy_resumes_unchanged_removals_with_explicit_log(fake, tmp_path, env, exact_path):
     fake.add("notes", {"handle": "old"})
     fake.store["people"]["anna"]["note_list"] = ["old"]
     ops = [{"op": "detach", "key": "detach", "ruling": R, "target": {"person": "I0001"}, "object": {"note": "N0001"}},
@@ -6180,13 +6181,10 @@ def test_corrected_copy_resumes_unchanged_removals_with_explicit_log(fake, tmp_p
     path = _changes(tmp_path, ops)
     log = str(tmp_path / "cleanup.jsonl")
     assert main([str(path), "--apply", "--log", log]) == 0
-    if legacy:
+    if exact_path:
         saved, = tmp_path.glob("cleanup.*.jsonl")
-        entries = _lines(saved)
-        entries[0].pop("removals", None)
-        saved.write_text("".join(json.dumps(entry) + "\n" for entry in entries))
-    else:
-        path.unlink()
+        log = str(saved)
+    path.unlink()
     copy = _changes(tmp_path, ops + [{"op": "add_tag", "key": "last", "ruling": R,
                                          "target": {"person": "I0001"}, "name": "reviewed"}], "copy.jsonl")
     assert main([str(copy), "--apply", "--log", log]) == 0
@@ -6275,3 +6273,110 @@ def test_explicit_log_keeps_complete_records_before_a_torn_tail(fake, env, tmp_p
     with saved.open("ab") as log:
         log.write(b'{"event": "op", "key": ')
     assert main([str(path), "--log", str(saved)]) == 0
+
+
+@pytest.mark.parametrize("kind", ["association", "child_ref"])
+@pytest.mark.parametrize("field", ["note_list", "citation_list"])
+def test_resume_nested_dedupe_uses_the_reference(fake, kind, field):
+    fake.add("people", {"handle": "relative"})
+    link = {"ref": "relative", field: ["one", "one", "two"]}
+    if kind == "association":
+        target = {kind: {"person": "I0001", "target": "I0002"}}
+        link["rel"] = "Friend"
+        fake.store["people"]["anna"]["person_ref_list"] = [link]
+        ns, handle, refs = "people", "anna", "person_ref_list"
+    else:
+        target = {kind: {"family": "F0001", "child": "I0002"}}
+        fake.add("families", {"handle": "parent", "mother_handle": "anna", "child_ref_list": [link]})
+        ns, handle, refs = "families", "parent", "child_ref_list"
+    ops = [{"op": "dedupe_list", "key": "cleanup", "ruling": R, "target": target, "list": field}]
+    assert validate(ops) == []
+    result = run(fake, ops)[0]
+    assert result.status == "done", result.actions
+    assert fake.store[ns][handle][refs][0][field] == ["one", "two"]
+    assert run(fake, ops)[0].status == "skip"
+
+
+@pytest.mark.parametrize("verify", [True, False])
+def test_resume_unlink_checks_full_reason(fake, env, tmp_path, verify):
+    _spouses(fake)
+    path = _changes(tmp_path, [_spouse_op()])
+    assert main([str(path), "--apply"]) == 0
+    assert main([str(path), "--verify"]) == 0
+    note = fake.store["notes"][stable_handle("u-rick#unlinked")]
+    note["text"]["string"] = _spouse_op()["reason"]  # lost the family prefix
+    assert main([str(path), "--verify" if verify else "--apply"]) == 1
+    assert note["text"]["string"] == _spouse_op()["reason"]
+
+
+def test_resume_auto_merge_rechecks_cached_family_after_lost_answer():
+    fake = AutoFamilyMergeFake()
+    _twin_couples(fake)
+    fake.drop_after = ("POST", "/api/people/mum/merge/mum2")
+    client = Client("https://gw.example", "u", "pw", session=fake, dry_run=False)
+    assert client.handle_for_gramps_id("Family", "F0002") == "f2"
+    result = Applier(client, retries=2, retry_wait=0).run(TWIN_OPS)
+    assert [r.status for r in result] == ["done", "done", "skip"], [r.actions for r in result]
+    assert result[1].answer_lost
+
+
+def test_resume_pair_is_not_proof_of_transfer():
+    fake = MergingFake()
+    _twin_couples(fake)
+    assert [r.status for r in run(fake, TWIN_OPS[:2])] == ["done", "done"]
+    # Reproduce the recorded prediction and an independent deletion.
+    note = fake.store["notes"][stable_handle("m-mum#merge")]
+    note["text"]["string"] += "\nFamily pair: F0001 F0002 f1 f2"
+    del fake.store["families"]["f2"]
+    for verify in (True, False):
+        client = Client("https://gw.example", "u", "pw", session=fake, dry_run=verify)
+        result = Applier(client, verify=verify).run(TWIN_OPS)
+        assert result[-1].status == "conflict", result[-1].actions
+
+
+@pytest.mark.parametrize("source", ["elsewhere", "unknown"])
+def test_resume_edited_copy_requires_same_deployment(fake, env, tmp_path, monkeypatch, source):
+    fake.add("notes", {"handle": "old"})
+    op = {"op": "delete", "key": "remove", "ruling": R, "object": {"note": "N0001"}, "expect_unreferenced": True}
+    original = _changes(tmp_path, [op])
+    log = str(tmp_path / "deploy.jsonl")
+    assert main([str(original), "--apply", "--log", log]) == 0
+    saved, = tmp_path.glob("deploy.*.jsonl")
+    if source == "elsewhere":
+        monkeypatch.setenv("GWT_URL", "https://other.example")
+    else:
+        entries = _lines(saved)
+        entries[0].pop("deployment_sha256", None)
+        saved.write_text("".join(json.dumps(e) + "\n" for e in entries))
+    edited = _changes(tmp_path, [op, {"op": "add_tag", "key": "later", "ruling": R,
+                                      "target": {"person": "I0001"}, "name": "checked"}], "edited.jsonl")
+    assert main([str(edited), "--log", log]) == 1
+
+
+def test_resume_sibling_exception_is_bound_to_the_requested_family(fake):
+    from gwt_apply.dupes import preflight
+
+    fake.add("people", {"handle": "older", "primary_name": {"first_name": "Test One",
+                                                            "surname_list": [{"surname": "Sample"}]}})
+    ops = [{"op": "add_person", "key": "young", "ruling": R, "first_name": "Test Two", "surname": "Sample"},
+           {"op": "add_family", "key": "intended", "ruling": R, "mother": "I0001",
+            "children": ["I0002", "key:young"]}]
+    assert run(fake, ops[:1])[0].status == "done"
+    fake.add("families", {"handle": "other", "mother_handle": "anna",
+                          "child_ref_list": [{"ref": "older"}, {"ref": stable_handle("young")}]})
+    fake.add("families", {"handle": stable_handle("intended"), "mother_handle": "anna"})
+    problems = preflight(ops, Client("https://gw.example", "u", "pw", session=fake))
+    assert len(problems) == 1 and "a parent in common" in problems[0]
+
+
+def test_resume_sibling_exception_tracks_a_reused_family(fake):
+    from gwt_apply.dupes import preflight
+
+    fake.add("people", {"handle": "older", "primary_name": {"first_name": "Test One",
+                                                            "surname_list": [{"surname": "Sample"}]}})
+    fake.add("families", {"handle": "reused", "mother_handle": "anna"})
+    ops = [{"op": "add_person", "key": "young", "ruling": R, "first_name": "Test Two", "surname": "Sample"},
+           {"op": "add_family", "key": "parents", "ruling": R, "mother": "I0001",
+            "children": ["I0002", "key:young"]}]
+    assert [r.status for r in run(fake, ops)] == ["done", "done"]
+    assert preflight(ops, Client("https://gw.example", "u", "pw", session=fake)) == []

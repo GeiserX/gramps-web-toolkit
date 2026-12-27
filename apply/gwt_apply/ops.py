@@ -1565,9 +1565,13 @@ class Applier:
             if field == "child_ref":
                 field = "family"
             cls, ref = DELETABLE[field], op[field]
-        elif op["op"] in ("set_attribute", "set_external_id", "add_tag", "remove_tag", "dedupe_list",
-                          "reorder_refs", "add_alternate_name", "remove_alternate_name"):
+        elif op["op"] in ("add_tag", "remove_tag"):
             cls, ref = _tag_target(op["target"])
+        elif op["op"] in ("set_attribute", "set_external_id", "dedupe_list", "reorder_refs",
+                          "add_alternate_name", "remove_alternate_name"):
+            cls, ref = _parse_target(op["target"])  # dedupe_list also accepts nested targets
+            if not isinstance(ref, str):
+                return False
         else:
             return False
         at, merge = self._merge_of.get(ref, (-1, None))
@@ -2247,6 +2251,13 @@ class Applier:
             names = [self.label(e) if e else r["ref"] for r in events for e in [self.c.get("Event", r["ref"])]]
             raise Conflict(f"Family {flabel} lists {', '.join(names)}, which describe this couple; "
                            "unlink_event or move_event them first")
+        note_key = op["key"] + "#unlinked"
+        text = f"[unlinked as spouse from Family {flabel}] {op['reason'].strip()}"
+        handle = stable_handle(note_key)
+        if self.c.exists("Note", handle):
+            note = self.c.get("Note", handle) or {}
+            if (note.get("text") or {}).get("string") != text:
+                raise Conflict(f"the reason note for unlinking Person {plabel} from Family {flabel} differs")
         self._spouse_unlinks.add(op["key"])  # before the first write: the reason note is owed from here on
         if role is not None:
             before = copy.deepcopy(family)
@@ -2255,8 +2266,7 @@ class Applier:
             if not listed:
                 self.actions.append(f"the tree was inconsistent: Person {plabel} did not list Family {flabel}; "
                                     "fixed the family's side only")
-        self.add_note({"key": op["key"] + "#unlinked", "type": "Research",
-                       "text": f"[unlinked as spouse from Family {flabel}] {op['reason'].strip()}",
+        self.add_note({"key": note_key, "type": "Research", "text": text,
                        "attach": [{"person": op["spouse"]}]})
         person = self.c.get("Person", who)  # again: the note went on it
         person.setdefault("_class", "Person")
@@ -3213,13 +3223,15 @@ class Applier:
                 text = ((self.c.get("Note", note) or {}).get("text") or {}).get("string") or ""
                 for a, b, h, k in re.findall(r"^Family pair: (\S+) (\S+) (\S+) (\S+)$", text, re.MULTILINE):
                     self._family_pairs[a, b] = (h, k)
+                    self.c.unsure.add(("Family", k))
             self.c.merge_landed(cls, winner["handle"])  # a try of this run whose answer was lost did it
             self.actions.append(f"skip: {cls} {op['loser']} is already merged into {self.label(winner)}{now}")
             return True
         if cls == "Family" and not replaced:
             recorded = any(a.get("type") == "Merged Gramps ID" and a.get("value") == ref
                            for a in winner.get("attribute_list") or [])
-            if recorded or (pair and pair[0] == winner["handle"]):
+            # The pair predicts the merge. The surviving family must also record receiving the loser.
+            if recorded and (not pair or pair[0] == winner["handle"]):
                 self.actions.append(f"skip: Gramps already combined Family {ref} with {self.label(winner)}")
                 return True
         if replaced:

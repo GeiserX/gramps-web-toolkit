@@ -107,7 +107,7 @@ class CoupleIndex:
         return self._by_first.get(couple.father.full[0], [])
 
 
-def tree_people(client) -> tuple[list[Who], dict[str, set[str]], list[Couple]]:
+def tree_people(client, ops=()) -> tuple[list[Who], dict[str, set[str]], list[Couple]]:
     """Everyone in the tree, with birth years, parents and spouses, each family's parents, and every family with
     both parents, from three list reads."""
     people = client.list_all("Person", ["primary_name", "gramps_id", "event_ref_list", "parent_family_list", "family_list"])
@@ -118,6 +118,23 @@ def tree_people(client) -> tuple[list[Who], dict[str, set[str]], list[Couple]]:
         f.get("gramps_id") or h: {ids[x] for x in (f.get("father_handle"), f.get("mother_handle")) if x in ids}
         for h, f in families.items()
     }
+    # Match add_family: its own handle wins, otherwise reuse a listed family with those exact parent roles.
+    handles = {gid: h for h, gid in ids.items()}
+    listed = {p["handle"]: p.get("family_list") or [] for p in people}
+    aliases: dict[str, set[str]] = {}
+    for op in ops:
+        if op["op"] != "add_family":
+            continue
+        handle = stable_handle(op["key"])
+        if handle not in families:
+            father, mother = (op.get(role) or "" for role in ("father", "mother"))
+            parents = tuple(stable_handle(r[4:]) if r.startswith("key:") else handles.get(r, r) for r in (father, mother))
+            matches = [h for h in listed.get(parents[0] or parents[1], []) if h in families
+                       and (families[h].get("father_handle") or "", families[h].get("mother_handle") or "") == parents]
+            if len(matches) != 1:
+                continue
+            handle = matches[0]
+        aliases.setdefault(handle, set()).add("key:" + op["key"])
     out = []
     for p in people:
         n = p.get("primary_name") or {}
@@ -132,6 +149,7 @@ def tree_people(client) -> tuple[list[Who], dict[str, set[str]], list[Couple]]:
         for fh in p.get("parent_family_list") or []:
             fam = families.get(fh) or {}
             who.parent_families.add(fam.get("gramps_id") or fh)
+            who.parent_families.update(aliases.get(fh, ()))
             who.parents |= {ids[h] for h in (fam.get("father_handle"), fam.get("mother_handle")) if h in ids}
         for fh in p.get("family_list") or []:
             fam = families.get(fh) or {}
@@ -192,7 +210,7 @@ def preflight(ops: list[dict], client) -> list[str]:
     if not any(op["op"] == "add_person" or (op["op"] == "add_family" and op.get("father") and op.get("mother"))
                for op in ops):
         return []
-    tree, family_parents, couples = tree_people(client)
+    tree, family_parents, couples = tree_people(client, ops)
     # Keep IDs for parents an earlier run made, even when their ops are in this list.
     parent_ids = {w.handle: w.ref for w in tree}
     # people an earlier run of this list already made are the ops themselves, not duplicates of them
@@ -222,7 +240,7 @@ def preflight(ops: list[dict], client) -> list[str]:
                 continue
             for other, sibling in present.items():
                 shared = stored.parent_families & sibling.parent_families
-                if shared and (family in shared or family.startswith("key:")):
+                if family in shared:
                     new[ref].linked_siblings.add(other if other in new else sibling.ref)
     return _person_pass(ops, tree, ids, new) + _couple_pass(ops, tree, couples, new)
 

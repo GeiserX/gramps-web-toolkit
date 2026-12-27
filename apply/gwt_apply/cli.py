@@ -206,20 +206,12 @@ def _removals(ops: list[dict]) -> dict[str, str]:
             for op in ops if op["op"] in names}
 
 
-def _prior_removals(header: dict) -> dict[str, str]:
-    if isinstance(header.get("removals"), dict):
-        return header["removals"]
-    # Older logs recorded the original file and its digest, but no individual operations.
-    original = header.get("list")
-    try:
-        if original and Path(original).is_file() and _sha256(original) == header.get("list_sha256"):
-            return _removals(load_change_list(original))
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return {}
+def _deployment(client: Client) -> str:
+    """Fingerprint the API root without recording the deployment URL."""
+    return hashlib.sha256(client.base.encode()).hexdigest()
 
 
-def _landed(args, tree: str | None, ops=(), spouse_cuts=None) -> frozenset:
+def _landed(args, tree: str | None, ops=(), spouse_cuts=None, deployment=None) -> frozenset:
     """Completed writes from this list. An explicit log can also prove unchanged removals in an edited copy."""
     if not args.change_list:
         return frozenset()
@@ -249,8 +241,12 @@ def _landed(args, tree: str | None, ops=(), spouse_cuts=None) -> frozenset:
         if tree and lines[0].get("tree") != tree:
             continue
         same = lines[0].get("list_sha256") == sha
-        prior = _prior_removals(lines[0]) if not same and args.log and tree and removals else {}
-        if not same and not prior:
+        # Two deployments can have the same tree ID. Older logs cannot establish the destination of an edited list.
+        source = lines[0].get("deployment_sha256")
+        if source and deployment and source != deployment:
+            continue
+        prior = lines[0].get("removals")
+        if not same and not (args.log and tree and deployment and source == deployment and isinstance(prior, dict)):
             continue
         preimages = {}
         for e in lines:
@@ -598,7 +594,8 @@ def main(argv: list[str] | None = None) -> int:  # skipcq: PY-R1000 - one guard 
     client = _client(conf, dry_run=not args.apply, log_path=log)
     _first_line(run_id, log)
     outcome: dict = {}
-    landed = _landed(args, conf.get("GWT_TREE") or (snap or {}).get("tree"), ops, client.spouse_cuts)
+    deployment = _deployment(client) if conf.get("GWT_URL") else None
+    landed = _landed(args, conf.get("GWT_TREE") or (snap or {}).get("tree"), ops, client.spouse_cuts, deployment)
     if args.retry_guard:
         client.tried, client.doomed, client.meant, client.created = _unsettled(args, conf.get("GWT_TREE"))
     return _ended(client, lambda: _run(args, argv, client, run_id, ops, snap, old, offline, outcome, landed,
@@ -770,7 +767,8 @@ def _run(args, argv, client: Client, run_id: str, ops, snap, old, offline: bool,
          landed: frozenset = frozenset(), backup_conf: dict | None = None) -> int:
     client.run_info = {"run": run_id, "version": version(), "argv": argv, "list": args.change_list,
                        "list_sha256": _sha256(args.change_list) if args.change_list else None,
-                       "snapshot": args.snapshot, "removals": _removals(ops)}
+                       "snapshot": args.snapshot, "removals": _removals(ops),
+                       "deployment_sha256": _deployment(client)}
     try:
         if offline:
             client.use_snapshot(snap, offline=True)

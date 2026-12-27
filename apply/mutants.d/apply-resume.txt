@@ -5,5 +5,11 @@ gwt_apply/cli.py | spouse_cuts[key] = (before["handle"], before[role]) | pass | 
 gwt_apply/ops.py | if index < at and (self.verify or delete["key"] in self.landed) | if False and (self.verify or delete["key"] in self.landed) | a later deletion supersedes the earlier update
 gwt_apply/ops.py | and self._merge_done(cls, merge)): | and False): | a completed merge supersedes the earlier update
 gwt_apply/dupes.py | and b.ref not in a.linked_siblings: | : | sibling links added by this list do not create a new namesake warning
-gwt_apply/ops.py | if recorded or (pair and pair[0] == winner["handle"]): | if recorded: | a confirmed person merge can explain the missing family
+gwt_apply/ops.py | if recorded and (not pair or pair[0] == winner["handle"]): | if recorded or pair: | a proposed family pair alone cannot prove the transfer
 gwt_apply/ops.py | if marriages and not matched: | if False: | a reused single-parent family cannot silently gain a different marriage
+gwt_apply/ops.py | cls, ref = _parse_target(op["target"])  # dedupe_list also accepts nested targets | cls, ref = _tag_target(op["target"]) | nested references belong to the containing object
+gwt_apply/ops.py | if (note.get("text") or {}).get("string") != text: | if False: | verification rejects edits to the full unlink reason
+gwt_apply/ops.py | self.c.unsure.add(("Family", k)) | pass | a recovered person merge rechecks the cached family
+gwt_apply/cli.py | and deployment and source == deployment and isinstance(prior, dict) | and isinstance(prior, dict) | an unbound log cannot prove an edited list
+gwt_apply/dupes.py | if family in shared: | if shared: | another shared family cannot waive a namesake warning
+gwt_apply/dupes.py | if len(matches) != 1: | if True: | the reused family still accounts for the shared parent
