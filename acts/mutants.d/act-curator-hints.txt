@@ -1,0 +1,6 @@
+gwt_acts.py |     if not words: |     if False: | a card without a curator word gives no leads
+gwt_acts.py | f'entre {year - majority} y {year - MARRIAGE_AGE}: mayoria de edad {majority} anos ({country}) ' | f'entre {year - 25} y {year - MARRIAGE_AGE}: mayoria de edad 25 anos ({country}) ' | the baptism window uses the majority it was given
+gwt_acts.py | if kind and not any(t in kind for t in MARRIAGE_TYPES): | if False: | a card that is not a marriage gives no leads
+gwt_acts.py | MAJORITY = {'fr': 25, 'es': 25} | MAJORITY = {'fr': 25, 'es': 21} | Spain's majority is not France's
+gwt_acts.py |     if majority < MARRIAGE_AGE: |     if False: | a majority below the marriage age is refused
+gwt_acts.py | 'nombra el parentesco del curador: si es tio o primo, el padre probablemente ha muerto' | 'nombra el parentesco del curador' | the last lead says what to look for

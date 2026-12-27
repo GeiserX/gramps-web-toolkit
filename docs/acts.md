@@ -10,6 +10,30 @@ gwt-acts check cards.tsv --dump dump.json   # and is the person already in the t
 gwt-acts check new-cards.tsv --require-act-body
 ```
 
+## When the act names a curator
+
+```sh
+gwt-acts hints cards.tsv                       # leads from every marriage card that names a curator
+gwt-acts hints cards.tsv --country es --majority 25
+```
+
+A marriage that names a **curator or guardian** (`curateur`, `curatelle`, `tuteur`, `tutelle`, `curador`, `curadora`, `curatela`, `tutor`, `tutela`, with or without accents and in any case) may be the marriage of a minor. That is a **lead, not a fact**: the act may name the curator for another reason, and the command says nothing about the person and writes nothing to a tree. The words are looked for in the card's free text (`notes`, and `text` or `detail` when the sheet carries those columns).
+
+For each such marriage it prints one row per lead, with `card`, `persona`, `fecha`, `pista` and `por_que`:
+
+| lead | what it proposes |
+|---|---|
+| `menor-con-curador` | the act names a curator: the person may be a minor, this is not asserted |
+| `ventana-bautismo` | the baptism falls between the marriage minus the age of majority and the marriage minus 12, the youngest age at which the Church married; only when the card carries `date_iso` |
+| `entierro-padre-madre` | look for the burials of the parents before the marriage; **probable, not certain**, because a minor may be emancipated and a missing burial proves nothing |
+| `acta-tutela-curatela` | the guardianship record of the local court, which usually names the guardian and says why |
+| `contrato-matrimonial` | the marriage contract before a notary, of the same year or the one before |
+| `parentesco-del-curador` | the curator's kinship to the person: an uncle or a cousin usually means the father has died |
+
+The age of majority comes from `--country`: 25 in France under the ancien regime and 25 in Spain, where the curator ad litem also exists for a minor's court acts. `--majority N` sets another age for another time or country; below 12 the command refuses (exit 2), because the window would make no sense.
+
+Only cards whose `type` is a marriage (`boda`, `mariage`, `marriage`, `matrimonio`, `casamiento`) are looked at; a card that names another act gives nothing. A card with no `type` at all is looked at, so a sheet that leaves the column out still gets its leads. Exit 0 when there are leads, 1 when there are none, 2 when the cards cannot be read or the arguments do not hold. It reads no tree, writes nothing and searches no archive: it says what to look for, not what is there.
+
 ## The card
 
 One row per act, with a header. Columns, in any order: `card`, `type`, `given`, `surname`, `date`, `date_iso`, `republican`, `father`, `mother`, `state`, `cote`, `ark`, `url`, `filiation`, `zoom`, `place`, `notes`.

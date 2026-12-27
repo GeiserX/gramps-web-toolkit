@@ -5,6 +5,7 @@ A reader of a register hands over one card per act (a TSV row). This checks the 
 says whether the person is already in the tree. It reads; it never writes to a tree and never fetches anything.
 
   gwt-acts check CARDS.tsv [--dump dump.json] [--require-act-body]
+  gwt-acts hints CARDS.tsv [--country fr|es] [--majority N]
 
 Header (any order): card, type, given, surname, date, date_iso, republican, father, mother, state, cote, ark,
 url, filiation, zoom, place, notes, cote_ink. Only the columns below are required in a card:
@@ -32,7 +33,7 @@ is reported, never replaced.
 Output: one TSV line per card (card, verdict, detail). Exit 0 when nothing was rejected and no conflict was
 found, 1 otherwise, 2 when a file cannot be read.
 """
-import argparse, csv, datetime, json, os, re, sys
+import argparse, csv, datetime, json, os, re, sys, unicodedata
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 for sibling in ('cross', 'dates'):
@@ -421,12 +422,99 @@ def _erratum_main(argv):
     return 0
 
 
+CURATOR_WORDS = ('curateur', 'curatrice', 'curatelle', 'tuteur', 'tutrice', 'tutelle', 'curador', 'curadora',
+                 'curatela', 'tutor', 'tutela')
+MARRIAGE_TYPES = ('boda', 'bodas', 'mariage', 'marriage', 'matrimonio', 'casamiento')
+MAJORITY = {'fr': 25, 'es': 25}   # Francia, antiguo regimen, y Espana: 25 anos; en Espana ademas curador ad litem
+MARRIAGE_AGE = 12                  # edad minima legal para casarse en las dos epocas; por debajo no se busca
+
+
+def _folded(text):
+    """The text in lower case and without accents, so a word is found however it was typed."""
+    flat = unicodedata.normalize('NFKD', str(text or '')).lower()
+    return ''.join(c for c in flat if not unicodedata.combining(c))
+
+
+def curator_words(card):
+    """The curator or guardian words a card carries, in the order they appear in its text: the sign that the person
+    in the act may have been a minor, which is a lead and never a fact."""
+    text = _folded(' '.join(str(card.get(k) or '') for k in ('notes', 'text', 'detail', 'filiation')))
+    found = []
+    for word in CURATOR_WORDS:
+        at = text.find(word)
+        if at >= 0:
+            found.append((at, word))
+    return [w for _, w in sorted(found)]
+
+
+def hints(card, majority=25, country='fr'):
+    """Automatic leads from a marriage card: what to look for next, never a fact and never a link. Each row is
+    (card, person, date, lead, why). A card with no curator word gives no leads: without that sign the person may
+    simply have been of age, and the leads would send a reader after nothing."""
+    words = curator_words(card)
+    if not words:
+        return []
+    who = ' '.join(x for x in (card.get('given'), card.get('surname')) if x) or '-'
+    when = card.get('date_iso') or card.get('date') or '-'
+    out = [(card.get('card') or '-', who, when, 'menor-con-curador',
+            'el acta nombra ' + ', '.join(words) + ': la persona puede ser menor de edad, no se afirma')]
+    year = None
+    iso = str(card.get('date_iso') or '')
+    if len(iso) >= 4 and iso[:4].isdigit():
+        year = int(iso[:4])
+    if year:
+        out.append((card.get('card') or '-', who, when, 'ventana-bautismo',
+                    f'entre {year - majority} y {year - MARRIAGE_AGE}: mayoria de edad {majority} anos ({country}) '
+                    f'y casamiento desde los {MARRIAGE_AGE}'))
+    out += [(card.get('card') or '-', who, when, 'entierro-padre-madre',
+             'probable, no seguro: puede estar emancipado, asi que la ausencia de entierro no prueba nada'),
+            (card.get('card') or '-', who, when, 'acta-tutela-curatela',
+             'busca el acto de tutela o curatela: suele nombrar al tutor y decir por que'),
+            (card.get('card') or '-', who, when, 'contrato-matrimonial',
+             'busca el contrato matrimonial ante notario del mismo ano o del anterior'),
+            (card.get('card') or '-', who, when, 'parentesco-del-curador',
+             'nombra el parentesco del curador: si es tio o primo, el padre probablemente ha muerto')]
+    return out
+
+
+def _hints_main(argv):
+    ap = argparse.ArgumentParser(prog='gwt-acts hints',
+                                 description='automatic leads from a marriage card that names a curator or a guardian')
+    ap.add_argument('cards')
+    ap.add_argument('--majority', type=int, default=None,
+                    help='age of majority to use (default: 25 in France and Spain)')
+    ap.add_argument('--country', default='fr', choices=sorted(MAJORITY),
+                    help='whose majority applies: fr or es (default fr)')
+    args = ap.parse_args(argv)
+    majority = args.majority if args.majority is not None else MAJORITY[args.country]
+    if majority < MARRIAGE_AGE:
+        print(f'gwt-acts: --majority must be {MARRIAGE_AGE} or more', file=sys.stderr)
+        return 2
+    try:
+        cards = read_cards(args.cards)
+    except (OSError, ValueError, csv.Error) as e:
+        print(f'gwt-acts: cannot read the cards: {e}', file=sys.stderr)
+        return 2
+    rows = []
+    for card in cards:
+        kind = _folded(card.get('type'))
+        if kind and not any(t in kind for t in MARRIAGE_TYPES):
+            continue
+        rows += hints(card, majority, args.country)
+    print('card\tpersona\tfecha\tpista\tpor_que')
+    for row in rows:
+        print('\t'.join(cell(x) for x in row))
+    return 0 if rows else 1
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ['continuation']:
         return _continuation_main(argv[1:])
     if argv[:1] == ['erratum']:
         return _erratum_main(argv[1:])
+    if argv[:1] == ['hints']:
+        return _hints_main(argv[1:])
     if argv[:1] == ['who']:
         import gwt_who
         return gwt_who.main(argv[1:])
