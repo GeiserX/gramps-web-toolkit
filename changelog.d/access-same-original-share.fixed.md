@@ -1,0 +1,1 @@
+`gwt-access ready --same-original` elige la copia mas avanzada por la parte ya leida de cada una y no por el numero del localizador: una copia contada en vistas y otra en folios, o dos copias con tramos distintos, ya no mandan al lector a la copia equivocada; si una copia es de una sola posicion, el grupo no nombra ninguna preferida.

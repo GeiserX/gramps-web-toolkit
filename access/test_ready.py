@@ -343,3 +343,58 @@ def test_the_cli_refuses_a_bad_groups_file_without_printing_a_report(tmp_path, c
     assert A.main(['ready', '--coverage', c, '--queue', q, '--evidence', e, '--targets', t,
                    '--same-original', bad]) == 2
     assert capsys.readouterr().out == ''
+
+
+def test_a_view_number_and_a_folio_number_are_not_ordered_by_size(tmp_path):
+    """One copy counts views and the other folios: the larger number is not the copy that is further along."""
+    folios = row(kind='folio', first='400r', last='1000v')
+    folios[16] = '420r'
+    views = row(first='5', last='40', book='Bautismos 4')
+    views[16] = '30'
+    c, q, e, t = files(tmp_path, [folios, views], [cov('online')], [('q1', 'open')])
+    out = A.ready_report(c, q, e, t, same_original_path=same_file(
+        tmp_path, [('g1', 'Archivo Ejemplo', 'EX/3'), ('g1', 'Archivo Ejemplo', 'EX/4')]))
+    by_first = {r['first']: r for r in out['ready']}
+    assert by_first['400r']['same_original_preferred'] == 'Archivo Ejemplo EX/4'
+    assert 'same_original_preferred' not in by_first['5'], 'the copy that is further along is the one to open'
+
+
+def test_two_copies_of_one_original_are_compared_by_the_share_already_read(tmp_path):
+    """Two view-numbered copies can still start at different numbers: the share read, not the number, says which."""
+    ahead = row(first='10', last='100')
+    ahead[16] = '60'
+    behind = row(first='500', last='600', book='Bautismos 4')
+    behind[16] = '505'
+    c, q, e, t = files(tmp_path, [ahead, behind], [cov('online')], [('q1', 'open')])
+    out = A.ready_report(c, q, e, t, same_original_path=same_file(
+        tmp_path, [('g1', 'Archivo Ejemplo', 'EX/3'), ('g1', 'Archivo Ejemplo', 'EX/4')]))
+    by_first = {r['first']: r for r in out['ready']}
+    assert by_first['500']['same_original_preferred'] == 'Archivo Ejemplo EX/3'
+    assert 'same_original_preferred' not in by_first['10']
+
+
+def test_a_copy_of_a_single_position_names_no_preferred_copy(tmp_path):
+    """A copy whose range is one position has no share to compare, so the group is listed without a preference."""
+    single = row(kind='folio', first='9v', last='9v')
+    other = row(first='12', last='15', book='Bautismos 4')
+    other[16] = '13'
+    c, q, e, t = files(tmp_path, [single, other], [cov('online')], [('q1', 'open')])
+    out = A.ready_report(c, q, e, t, same_original_path=same_file(
+        tmp_path, [('g1', 'Archivo Ejemplo', 'EX/3'), ('g1', 'Archivo Ejemplo', 'EX/4')]))
+    assert {r['first']: r['same_original'] for r in out['ready']} == {
+        '9v': ['Archivo Ejemplo EX/4'], '12': ['Archivo Ejemplo EX/3']}
+    assert all('same_original_preferred' not in r for r in out['ready'])
+
+
+def test_the_back_of_a_folio_is_further_along_than_its_front(tmp_path):
+    """A folio has two faces, and a copy at 41v has read more than one at 41r: the face decides, not the number."""
+    back = row(kind='folio', first='40r', last='41v')
+    back[16] = '41v'
+    front = row(kind='folio', first='40r', last='41v', book='Bautismos 4')
+    front[16] = '41r'
+    c, q, e, t = files(tmp_path, [back, front], [cov('online')], [('q1', 'open')])
+    out = A.ready_report(c, q, e, t, same_original_path=same_file(
+        tmp_path, [('g1', 'Archivo Ejemplo', 'EX/3'), ('g1', 'Archivo Ejemplo', 'EX/4')]))
+    by_shelfmark = {r['shelfmark']: r for r in out['ready']}
+    assert by_shelfmark['EX/4']['same_original_preferred'] == 'Archivo Ejemplo EX/3'
+    assert 'same_original_preferred' not in by_shelfmark['EX/3']

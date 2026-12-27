@@ -516,10 +516,33 @@ def same_original_groups(path):
     return owner
 
 
+def _position(leaf):
+    """A locator as one number, so two ends of a range can be measured: the number, and half a step for the back
+    of a folio, which comes after its front."""
+    return leaf[0] + (0.5 if leaf[1] == "v" else 0.0)
+
+
+def _progress(row):
+    """How much of its own copy a reader has already read, as a share of that copy's locator range, or None when the
+    copy is a single position and a share of it means nothing.
+
+    A share, not the raw number: copies of one original are numbered by their own custodian, one may count views and
+    the other folios, and the larger number is not the copy that is further along."""
+    kind = row["locator_kind"]
+    first, last = _position(_leaf(row["first"], kind)), _position(_leaf(row["last"], kind))
+    if last <= first:
+        return None
+    return (_position(_leaf(row["first_unread"], kind)) - first) / (last - first)
+
+
 def same_original_notes(items, owner):
     """Say, on every ready item that is a copy of one original, which other copies there are and which of them is
     furthest along, so a reader opens one of them and not the same act twice. Items without a declared copy, and
-    groups with one copy among the ready items, are left exactly as they were."""
+    groups with one copy among the ready items, are left exactly as they were.
+
+    Furthest along is measured as the share of each copy's own range already read, so a copy counted in views and a
+    copy counted in folios can be compared. When a copy has no range to take a share of, the group names no
+    preferred copy rather than ordering copies that cannot be ordered."""
     by_group = {}
     for item in items:
         group = owner.get((item["archive"], item["shelfmark"]))
@@ -528,10 +551,12 @@ def same_original_notes(items, owner):
     for copies in by_group.values():
         if len(copies) < 2:
             continue
-        ahead = max(copies, key=lambda r: (_leaf(r["first_unread"], r["locator_kind"]), r["shelfmark"]))
+        shares = {id(r): _progress(r) for r in copies}
+        ahead = (None if None in shares.values() else
+                 max(copies, key=lambda r: (shares[id(r)], r["archive"], r["shelfmark"])))
         for item in copies:
             item["same_original"] = sorted(f"{r['archive']} {r['shelfmark']}" for r in copies if r is not item)
-            if item is not ahead:
+            if ahead is not None and item is not ahead:
                 item["same_original_preferred"] = f"{ahead['archive']} {ahead['shelfmark']}"
 
 
